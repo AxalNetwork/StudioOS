@@ -17,6 +17,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { OG_ROUTES, SITE_NAME, ogTagsFor, prerenderedRoutes } from '../src/lib/ogRegistry.js';
+import { SAFE_TITLE } from '../src/lib/pageTitles.js';
 
 const h = React.createElement;
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -74,7 +75,10 @@ test('an unknown URL renders Page not found with its own title, noindex and no h
   assert.notEqual(shown.title, HOME.title, 'the home title is gone');
   assert.deepEqual(shown.robots, ['noindex']);
   assert.deepEqual(shown.canonicals, [], 'no canonical while the 404 is shown');
-  assert.equal(left.title, HOME.title, 'unmounting puts the home title back');
+  // D8681 (#8923): the route-title hook names the tab for every address before a page draws, and an address no
+  // screen names gets SAFE_TITLE. The 404 hands back the title it found, so leaving shows that, never its own.
+  assert.equal(left.title, SAFE_TITLE, 'unmounting puts back the title the 404 found');
+  assert.notEqual(left.title, shown.title, 'and the not-found title goes with it');
   assert.deepEqual(left.canonicals, [HOME.url], 'and the shell\'s canonical, once');
   assert.deepEqual(left.robots, [], 'and drops the noindex it added');
 });
