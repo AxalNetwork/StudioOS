@@ -147,7 +147,9 @@ export async function webhookSignature(key: string, unixSeconds: number, body: s
 
 /** What the channel needs from outside, replaceable in tests. */
 export const WEBHOOK_DEPS = {
-  fetch: (url: string, init: RequestInit): Promise<Response> => fetch(url, init),
+  // D9173: the transport itself is bounded; the channel's own 10s signal wins when it passes one.
+  fetch: (url: string, init: RequestInit): Promise<Response> =>
+    fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(WEBHOOK_LIMITS.timeoutMs) }),
   hostRefusal: (url: string) => publicHostRefusal(url),
   nowSeconds: () => Math.floor(WORK_GRAPH_DEPS.now().getTime() / 1000),
 };
