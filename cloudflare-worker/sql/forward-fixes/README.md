@@ -20,3 +20,4 @@ than once. A fix never deletes rows.
 | `202611261004_5585_release_line_names.fix.sql` | D5585-p16: re-creates the line names table's index and its four triggers. |
 | `202611270444_7928_bls_ce_source.fix.sql` | D7928: keeps the `bls-ce` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
 | `202611272117_9034_cf_dlq_mirror_once.fix.sql` | D9034: skips a duplicate `cf_dlq_mirror` insert without an error, so a rolled-back Worker's plain INSERT of an already mirrored dead letter is acknowledged, not retried. |
+| `202611271256_7928_bls_ce_verified_terms.fix.sql` | D7928-p2: keeps the `bls-ce` source disabled, so a rolled-back Worker that still expects the guessed table layout imports nothing. |
