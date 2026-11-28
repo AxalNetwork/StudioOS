@@ -1,7 +1,6 @@
 {
-  "total": 66,
+  "total": 54,
   "files": {
-    "frontend/test/admin_page_refusals_d940.test.mjs": 12,
     "frontend/test/call_invite_6052.test.mjs": 4,
     "frontend/test/connector_page_connect_d753.test.mjs": 4,
     "frontend/test/cycle_new_venture_d688.test.mjs": 3,

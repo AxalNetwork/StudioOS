@@ -18,7 +18,7 @@ import { BASELINE_PATH, ROOT, baselineFrom, fileKey, readBaseline, verdict } fro
 import { readCounter, waitForAct } from './_waitUntil.mjs';
 
 /** The suite's act-warning total after #9211. It may only be lowered. */
-const CEILING = 66;
+const CEILING = 54;
 
 const FIXTURE = fileURLToPath(new URL('./act_warning_9211.fixture.mjs', import.meta.url));
 const LOADER = fileURLToPath(new URL('./_deck-loader.mjs', import.meta.url));
