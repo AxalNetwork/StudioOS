@@ -1,3 +1,4 @@
+import { codeWord, readConnectorReturn } from './connectorsRoute.js';
 /**
  * D651 (#1463) — the Connectors page's pure rules: what each connector is
  * called, where it sits, what its status says, which rows a search keeps, and
@@ -105,7 +106,7 @@ export const FIRST_PARTY = [
  * disconnect, so both pages always say the same thing.
  */
 // D5810: the Teams sign-in marker, for `IntegrationsRedirect` (App.jsx's import list is frozen, D5615).
-export { takeSignInFrom } from './teamsConnector.js';
+export { takeSignInFrom } from './connectorSignIn.js';
 
 export const SHARED_CONNECTION = Object.freeze({ teams: 'microsoft' });
 /** The first-party key whose connection a key uses: its own, or the one it shares. */
@@ -463,23 +464,7 @@ export function discoverSections(catalogue, chip = 'All', { q = '', suggestions 
  * returns to `/integrations?…` and the page reads that query to say how the
  * sign-in went.
  */
-export function connectorsRedirect({ search = '', hash = '' } = {}, { from = null } = {}) {
-  const ret = oauthReturn(search);
-  if (!ret) return { pathname: '/account/connectors', search, hash };
-  // D715 decision 3: a return here naming Mercury is crafted and never reaches the Mercury page, whose mount makes the audited read.
-  // D840's sign-in returns to the Mercury page itself (`routes/mercury_oauth.ts`), never through here.
-  if (ret.key === 'mercury') return { pathname: '/account/connectors', search: stripReturn(search, ret.strip), hash };
-  // D5810: a Microsoft sign-in begun on the Teams page (`takeSignInFrom`) returns to it.
-  if (ret.key === 'microsoft' && from === 'teams') return { pathname: connectorPagePath('teams'), search, hash };
-  // D753 — a sign-in comes back to its own connector's page.
-  return { pathname: connectorPagePath(ret.key), search, hash };
-}
-
-/** D753 — a connector's own page, for a valid key; the hub otherwise. */
-export function connectorPagePath(key) {
-  const k = codeWord(String(key || '').toLowerCase());
-  return k && k.length <= 40 ? `/account/connectors/${k}` : '/account/connectors';
-}
+export { connectorsRedirect, connectorPagePath } from './connectorsRoute.js';
 
 /** The once-only notice about the rename is remembered under this key. */
 export const MOVED_SEEN_KEY = 'axal.connectors.movedSeen';
@@ -509,18 +494,15 @@ const GOOGLE_ERRORS = {
  *   ?google=error&reason=…  | ?microsoft=error&reason=… | ?linkedin=error&linkedin_error=… → cancelled or refused
  *   ?linkedin=error&linkedin_error=not_configured → unconfigured (D751)
  */
-const WORD = /^[a-z0-9_]+$/;
-/** A query value the page may print: a lowercase code word, else nothing (a link-maker's sentence never reaches the sheet). */
-export function codeWord(v) {
-  const s = String(v || '');
-  return WORD.test(s) ? s : '';
-}
+export { codeWord } from './connectorsRoute.js';
 
 export function oauthReturn(search) {
+  const route = readConnectorReturn(search);
+  if (!route) return null;
   const p = new URLSearchParams(search || '');
-  const oauth = p.get('oauth');
+  const oauth = route.kind === 'oauth' ? route.value : null;
   if (oauth) {
-    const key = codeWord((p.get('provider') || '').toLowerCase());
+    const key = route.key;
     const reason = codeWord(p.get('reason'));
     const strip = ['oauth', 'provider', 'reason'];
     if (!key) return null;
@@ -538,9 +520,9 @@ export function oauthReturn(search) {
     return { key, view: 'refused', reason, banner: '', strip };
   }
   for (const key of ['google', 'microsoft']) {
-    const v = p.get(key);
-    if (!v) continue;
-    const strip = [key, 'warn', 'google_email', 'reason'];
+    if (route.kind !== 'workspace' || route.key !== key) continue;
+    const v = route.value;
+    const strip = route.strip;
     // The Google address is printed in the banner, so only an address-shaped value is.
     const ge = /^[^\s<>"'`]{1,254}@[^\s<>"'`]{1,254}$/.test(p.get('google_email') || '') ? p.get('google_email') : '';
     if (v === 'connected') {
@@ -556,7 +538,7 @@ export function oauthReturn(search) {
     const words = key === 'google' && Object.hasOwn(GOOGLE_ERRORS, reason) ? GOOGLE_ERRORS[reason](ge) : '';
     return { key, view: 'refused', reason, banner: words, strip };
   }
-  const li = p.get('linkedin');
+  const li = route.kind === 'linkedin' ? route.value : null;
   if (li) {
     const strip = ['linkedin', 'linkedin_error'];
     if (li === 'connected') return { key: 'linkedin', view: 'connected', reason: '', banner: '', strip };
@@ -644,12 +626,7 @@ export function coreSystemOffer(read, p, conn) {
 }
 
 /** The query left once a return has been read, so a reload does not replay it. */
-export function stripReturn(search, keys) {
-  const p = new URLSearchParams(search || '');
-  for (const k of keys || []) p.delete(k);
-  const s = p.toString();
-  return s ? `?${s}` : '';
-}
+export { stripReturn } from './connectorsRoute.js';
 
 // ---------- The connect flow -----------------------------------------------
 

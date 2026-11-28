@@ -30,6 +30,8 @@ also exercises a `project_id` deep link.
 
 | File | Guarantee |
 | --- | --- |
+| `airail_settle_ready_9206.test.mjs` | D9206: stable placeholders cannot settle the route render before its rail or standalone page is ready; a ready page settles promptly. |
+| `api_entry_build_9206.test.mjs` | D9206: real bundler fixture proves static and selected dynamic imports omit unrelated API domains while preserving synchronous helpers, object identity, namespace compatibility and shared transport state. |
 | `macbook_worker_7881.test.mjs` | D7881: exact dispatch ownership, bounded busy/offline/API fallback, cancellation, failure identities and real Mac test failure propagation. |
 | `macbook_admission_7881.test.mjs` | D7881: active parent delegation, exact source and plan artifact, complete same-repository merge-queue provenance, and final liveness recheck. |
 | `macbook_workflow_7881.test.mjs` | D7881: trusted checkout ordering, plan selection, original gate semantics, trace transfer, owned-child cancellation and run-scoped cleanup, with mutation/restoration cases. |

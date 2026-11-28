@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
+import { apiEntryPlugin } from './apiEntryPlugin.mjs';
 
 const disableRocketLoader = {
   name: 'disable-cloudflare-rocket-loader',
@@ -18,7 +19,7 @@ const disableRocketLoader = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), disableRocketLoader],
+  plugins: [apiEntryPlugin(path.resolve(__dirname, '..')), react(), tailwindcss(), disableRocketLoader],
   // Oxc's es2020 target applies to transformed dev sources, not plain .js.
   // Production uses Vite 8's baseline-widely-available default (Safari 16.4).
   // A lower target cannot make unsupported RegExp features work at runtime;

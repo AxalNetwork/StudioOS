@@ -63,3 +63,11 @@ building blocks.
 - No component invents data to fill a gap. An absent value renders as absent.
 
 D6135 (#6135): `OnboardingWizard.jsx` optionally requires a confirmed final progress save and accepts a completion renderer with a resumed-completion flag. Investor onboarding uses these hooks for an honest profile-copy result; founder and partner defaults stay unchanged.
+
+## Deferred HQ strip (D9206)
+
+| File | Purpose |
+| --- | --- |
+| `HqStripLinks.jsx` | Strip links and state presentation without the platform model. |
+| `hqStripContext.js` | One context shared by the eager links and deferred reader. |
+| `HqSubNavStripShell.jsx` | Suspense boundary that loads the HQ strip reader only when rendered. |

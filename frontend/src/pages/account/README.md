@@ -8,6 +8,8 @@ live here, one file each:
 
 | File | What it holds |
 | --- | --- |
+| `connectorSignIn.js` | D9206: the once-only Teams sign-in origin marker and its original 15-minute validity rule, independent of page models. |
+| `connectorsRoute.js` | D9206: provider-return classification, safe connector addresses and return-query cleanup; shared by the shell and connector page model. |
 | `AccountCenter.jsx` | The shared kit: the section list (`AccountSectionNav`, the `lg` column), `PanelCard`, `FieldRow`, `Switch`, `Chips`, `Outcome`, `LoadingRows`, and `useAccountRead`, which keeps loading, read and unreadable apart (D568). D700: `AccountPhoneIndex`, the A1m index rows, and `AccountPhoneFrame`, a phone's `/account`: the index at bare `/account`, and each section as its own page under a ‹ Back bar D753 F8 (#1992): below `sm`, `BTN`'s buttons and `INPUT`'s fields are 44px tall |
 | `builder/` | D1315 (#2418): Account › Builder (was Developer) at `/account/builder`, for every profile: MCP and services, API keys, API usage, Activity and their drawers; `/account/developer…` forwards here with a 308. D1320 (#2481) draws API usage and Activity's request history and drawer (APIU1–APIU12). See its README |
 | `companies/` | D1134 (#2422): Companies and projects, now Portfolio at `/account/portfolio` (D1415 part 4), second in the list; see its README. D1140 (#3020): "Your companies" (the KYB entity records) is drawn on its Companies tab, and the full company settings live at `/account/portfolio/<uid>/settings`; `/company-settings` and the `/account/companies…` addresses are retired (D2319) |

@@ -36,34 +36,7 @@
  */
 
 /** The fixed status vocabulary (D4860), each with the symbol it is drawn with. */
-export const STATUS = {
-  Healthy: { sym: '✓', tone: 'ok' },
-  Degraded: { sym: '◐', tone: 'warn' },
-  Critical: { sym: '✕', tone: 'bad' },
-  Unknown: { sym: '?', tone: 'unknown' },
-  Disabled: { sym: '–', tone: 'neutral' },
-  'Not configured': { sym: '○', tone: 'neutral' },
-  Stale: { sym: '◷', tone: 'warn' },
-  Partial: { sym: '◑', tone: 'warn' },
-  Available: { sym: '✓', tone: 'ok' },
-  Unavailable: { sym: '✕', tone: 'bad' },
-  Normal: { sym: '✓', tone: 'ok' },
-  Tripped: { sym: '■', tone: 'bad' },
-  Enabled: { sym: '●', tone: 'ok' },
-  Error: { sym: '✕', tone: 'bad' },
-  Unbound: { sym: '○', tone: 'neutral' },
-  Configured: { sym: '●', tone: 'neutral' },
-  'Verified recently': { sym: '✓', tone: 'ok' },
-  'Verification stale': { sym: '◷', tone: 'warn' },
-  'Not active': { sym: '–', tone: 'neutral' },
-  Active: { sym: '■', tone: 'warn' },
-  Reading: { sym: '…', tone: 'neutral' },
-  'Not recorded': { sym: '○', tone: 'neutral' },
-  Planned: { sym: '◇', tone: 'neutral' },
-  // D5304: a managed key past, or within 30 days of, the expiry its provider reported.
-  Expired: { sym: '✕', tone: 'bad' },
-  Expiring: { sym: '◷', tone: 'warn' },
-};
+export { STATUS } from '../../lib/platformStatus.js';
 
 /** The severities of the Needs attention queue, most severe first. */
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Info'];

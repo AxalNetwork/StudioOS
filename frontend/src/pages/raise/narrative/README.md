@@ -7,6 +7,7 @@ The founder's Investor narrative tool at `/raise/investor-narrative` (D906,
 
 | File | What it is |
 |---|---|
+| `narrativeAccess.js` | D9206: the narrative boundary-role set, shared with the shell without importing narrative derivations. |
 | `NarrativeTool.jsx` | The tool's tab bar (`NarrativeTabBar`), drawn under the module page's header on Home, and its tab pages (`NarrativeTabPage`): Story, Positioning, Check and Versions with Compare. |
 | `NarrativeAdmin.jsx` | D914 (#2698): an admin's reason gate and the NAR13 read-only banner, the notes thread, the founder's "Who read this narrative", and the NAR14a and NAR14b panels. D1463 (#3713): the gate is `../../../ui/ReasonGate.jsx` in grant mode (8 hours, 3–200 characters), under `AccessBanner`'s countdown; the founder's list shows each read's span and is on Home too. |
 | `narrativeModel.js` | Pure: the addresses, the tabs, the words, and every derivation from the reads (the saved versions, one version's words and its consistency check, two versions side by side, the positioning rows; D909's tiles, Needs you, footer, based-on and Read by lines, and New version's "Creates v[n] for …" line). |
