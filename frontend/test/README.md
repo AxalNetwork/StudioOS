@@ -303,4 +303,6 @@ run remains the integration signal for JavaScript, SQLite and child processes.
 | `company_analysis_saved_work_7814.test.mjs` | D7814: late re-reads, loaded-record saves and mounted dirty/clean navigation guards. |
 | `public_mobile_menu_8839.test.mjs` | D8839: mounted mobile menu Escape, focus return, reopening, click/route close and listener cleanup. |
 | `effective_legal_facts_8831.test.mjs` | D8831: approved policy corrections, protected regulatory rows, email-only notice and existing receipt versions. |
+| `licence_statements_initial_invoice_9112.test.mjs` | D9112 L46 and L46B invoice rendering, status, PDF and partial failure. |
 `capital_overview_6079.test.mjs` (D6079) checks independently rendered source states, real evidence and source-specific retry.
+| `research_observation_render_7718.test.mjs` | Country observations, coverage and inspector/CSV parity (D7718). |
