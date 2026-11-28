@@ -393,3 +393,8 @@ d3fc77058c8f8af5fc25d452fafbf7c6b6b36cdc:.gitleaksignore:generic-api-key:338
 # repeated string instead, so no later commit carries it. Scoped to the one
 # finding, as D334's entry is.
 0badfc1e29f55e721cf85f0a139982257e81bc32:cloudflare-worker/test/unauthenticated_body_9192.test.ts:generic-api-key:17
+# D7674-p3 (#7674): the synthetic JWT signing string in the merge test's first
+# commit. It signed test tokens for an in-memory database only and was never a
+# credential. The next commit generates the key at run time from random UUIDs,
+# so no later commit carries a literal. Scoped to the one finding, as D334's entry is.
+3138c16c7958ed33025fe27f5268eb085b7b60aa:cloudflare-worker/test/network_directory_merge_7674.test.ts:generic-api-key:17
