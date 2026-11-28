@@ -42,7 +42,7 @@
  */
 import type { Env } from '../types';
 import {
-  REGION_TERMS, STAGE_TERMS, compareStatements,
+  CENT_DIGITS, REGION_TERMS, STAGE_TERMS, compareStatements,
   type CurrencyBasis, type Qualifier, type RegionTerm, type StageTerm,
 } from './researchFundObservations';
 
@@ -179,7 +179,9 @@ export function mandateConditions(q: MandateQuery, omit: 'stage' | 'invests_in' 
     else if (q.cheque === 'worded') {
       where.push(`uid IN (${uidsWith('initial_cheque')}) AND uid NOT IN (SELECT fund_uid FROM ${CHEQUE_STMT} WHERE ${COMPARABLE})`);
     } else {
-      const cents = q.cheque * 100;
+      // The store keeps hundredths whatever the currency (researchFundObservations' CENT_DIGITS), so the
+      // asked amount is scaled the same way, not by lib/money's minor unit, which differs for JPY or KWD.
+      const cents = Math.round(q.cheque * 10 ** CENT_DIGITS);
       where.push(`uid IN (SELECT fund_uid FROM ${CHEQUE_STMT} WHERE ${COMPARABLE} AND currency = ?
         AND (min_cents IS NULL OR min_cents <= ?) AND (max_cents IS NULL OR max_cents >= ?))`);
       binds.push(q.cheque_currency, cents, cents);
