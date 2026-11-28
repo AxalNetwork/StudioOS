@@ -27,6 +27,7 @@
  * Axal item with an overlapping title is flagged `possible_duplicate`, never
  * merged.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import type { CalendarEvent } from '../calendar';
 
@@ -168,7 +169,7 @@ function item(kind: ExternalKind, o: {
 export async function googleEvents(env: Env, userId: number, fromIso: string, toIso: string, deps: ExternalDeps = {}): Promise<ExternalRead> {
   const tok = await (deps.token ?? storedToken)(env, 'google', userId);
   if (!tok) throw new NoSource();
-  const fetcher = deps.fetcher ?? fetch;
+  const fetcher = deps.fetcher ?? providerFetch;
   const out: ExternalRead = [];
   let pageToken: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -204,7 +205,7 @@ export async function googleEvents(env: Env, userId: number, fromIso: string, to
 export async function microsoftEvents(env: Env, userId: number, fromIso: string, toIso: string, deps: ExternalDeps = {}): Promise<ExternalRead> {
   const tok = await (deps.token ?? storedToken)(env, 'microsoft', userId);
   if (!tok) throw new NoSource();
-  const fetcher = deps.fetcher ?? fetch;
+  const fetcher = deps.fetcher ?? providerFetch;
   const out: ExternalRead = [];
   const first = new URL(GRAPH_VIEW);
   first.search = new URLSearchParams({

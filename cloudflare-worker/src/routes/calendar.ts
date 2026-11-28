@@ -1,3 +1,4 @@
+import { providerFetch } from '../util/fetchWithTimeout';
 import { holdsLicence, holdsOnlyLicence, heldLicences } from '../services/accountLicences';
 /**
  * Calendar routes — port of backend/app/api/routes/calendar.py.
@@ -1469,7 +1470,7 @@ calendar.get('/google/status', safe('g_status', 'Could not load Google status', 
 
 /** Revoke Google's grant before dropping the only locally stored refresh token. */
 export async function revokeAndDisconnectGoogle(
-  env: Env, userId: number, fetcher: typeof fetch = fetch,
+  env: Env, userId: number, fetcher: typeof fetch = providerFetch,
   options: { preserveCalendarSync?: boolean; preserveGoogleIdentity?: boolean } = {},
 ): Promise<void> {
   const token = await loadRefreshTokenExport(env, 'google_oauth_tokens', userId);

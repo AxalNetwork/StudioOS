@@ -9,6 +9,7 @@
  *   GET /u/:handle           — public user card
  *   GET /p/:partner_slug     — public partner card (uid)
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth, getCurrentUser } from '../auth';
@@ -699,7 +700,7 @@ type HealthSnapshot = {
 async function fetchHealthSnapshot(c: Parameters<typeof requireAuth>[0]): Promise<HealthSnapshot | null> {
   try {
     const origin = new URL(c.req.url).origin;
-    const res = await fetch(`${origin}/api/health`, { headers: { 'User-Agent': 'axal-status-page' } });
+    const res = await fetchWithTimeout(`${origin}/api/health`, { headers: { 'User-Agent': 'axal-status-page' } });
     if (!res.ok) return null;
     return (await res.json()) as HealthSnapshot;
   } catch {
@@ -1031,7 +1032,7 @@ publicRoutes.get('/changelog', async (c) => {
       'User-Agent': 'axal-studioos-changelog',
     };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=50`, { headers });
+    const res = await fetchWithTimeout(`https://api.github.com/repos/${repo}/releases?per_page=50`, { headers });
     if (!res.ok) {
       // Quietly degrade to an empty list rather than failing the public page.
       return c.json({ entries: [] });

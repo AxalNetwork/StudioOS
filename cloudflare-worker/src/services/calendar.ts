@@ -11,6 +11,7 @@
  * They are kept as side-by-side pairs (no shared interface) so each
  * provider's quirks stay legible.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import { cohortDateEvents, complianceDueEvents, complianceState, dealClosingEvents, interviewCallEvents, type ComplianceFacts } from './calendar/sourceReaders';
 import { contentPlannedEvents, publishSendEvents } from './calendar/growReaders';
 import { pageOnlyKinds } from './calendar/registry';
@@ -281,7 +282,7 @@ export function buildGoogleAuthUrl(env: Env, state: string, loginHint?: string, 
 /** Revoke every Google OAuth scope attached to this refresh token. */
 export async function revokeGoogleOAuthGrant(
   refreshToken: string,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = providerFetch,
 ): Promise<void> {
   const body = new URLSearchParams({ token: refreshToken });
   const response = await fetchWithTimeout('https://oauth2.googleapis.com/revoke', {
@@ -319,7 +320,7 @@ export function buildMicrosoftAuthUrl(env: Env, state: string): string {
 // Error so callers can map to a HTTP status.
 // ===========================================================================
 async function fetchWithTimeout(
-  url: string, init: RequestInit, timeoutMs = 10_000, fetcher: typeof fetch = fetch,
+  url: string, init: RequestInit, timeoutMs = 10_000, fetcher: typeof fetch = providerFetch,
 ): Promise<Response> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
