@@ -21,7 +21,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 
 import {
-  ASSIGN_LABEL, ASSIGN_NOTE, ASSIGN_WORK_PATH_LIVE, SUGGEST_LABEL, SUPPORT_TICKET_PATH, TICKET_LABEL, TICKET_NOTE,
+  ASSIGN_LABEL, ASSIGN_NOTE, ASSIGN_WORK_PATH, SUGGEST_LABEL, SUPPORT_TICKET_PATH, TICKET_LABEL, TICKET_NOTE,
   TasksPanelView, TicketsPanelView, assignWorkHref,
 } from '../src/components/advisor/EadwynPanels.jsx';
 import { suggestNote } from '../src/lib/eadwynTickets.js';
@@ -49,7 +49,9 @@ const noop = () => {};
 const tasks = (o = {}) => html(h(TasksPanelView, { list: LIST, rewards: PAYS, onSuggest: noop, onStart: noop, onRetry: noop, onOlder: noop, now: NOW, ...o }));
 const tickets = (o = {}) => html(h(TicketsPanelView, { tickets: ready([]), balance: ready({ balance: 5 }), rewards: PAYS, onRetry: noop, now: NOW, ...o }));
 const SCOPE = { companyUid: 'co_ab12', projectId: 7 };
-const LIVE_HREF = assignWorkHref(SCOPE, true);
+// #8767's route as PR #8968 mounts it, injected here: frontend/src holds no such address until it lands (links_retired_4736).
+const WORK_PATH = '/account/companies/:uid/work';
+const LIVE_HREF = assignWorkHref(SCOPE, WORK_PATH);
 
 test('the three labels are three different names', () => {
   assert.equal(SUGGEST_LABEL, 'Suggest a community task');
@@ -104,21 +106,23 @@ for (const variant of [undefined, 'phone']) {
   });
 }
 
-test('assignWorkHref: null while not live or without a company; encodes the company; project is optional', () => {
-  assert.equal(ASSIGN_WORK_PATH_LIVE, false, '#8767 (PR #8968) is not on main');
+test('assignWorkHref: null with no path, a path naming no company, or no company; encodes the company; project is optional', () => {
+  assert.equal(ASSIGN_WORK_PATH, null, '#8767 (PR #8968) is not on main');
   assert.equal(assignWorkHref(SCOPE), null);
-  assert.equal(assignWorkHref(SCOPE, false), null);
-  assert.equal(assignWorkHref(null, true), null);
-  assert.equal(assignWorkHref({ projectId: 7 }, true), null);
-  assert.equal(assignWorkHref({ companyUid: 'a/b' }, true), '/account/companies/a%2Fb/work?tab=tasks');
-  assert.equal(assignWorkHref({ companyUid: 'c', projectId: '' }, true), '/account/companies/c/work?tab=tasks');
-  assert.equal(assignWorkHref({ companyUid: 'c', projectId: 0 }, true), '/account/companies/c/work?tab=tasks&project=0');
+  assert.equal(assignWorkHref(SCOPE, null), null);
+  assert.equal(assignWorkHref(SCOPE, ''), null);
+  assert.equal(assignWorkHref(SCOPE, '/work'), null);
+  assert.equal(assignWorkHref(null, WORK_PATH), null);
+  assert.equal(assignWorkHref({ projectId: 7 }, WORK_PATH), null);
+  assert.equal(assignWorkHref({ companyUid: 'a/b' }, WORK_PATH), '/account/companies/a%2Fb/work?tab=tasks');
+  assert.equal(assignWorkHref({ companyUid: 'c', projectId: '' }, WORK_PATH), '/account/companies/c/work?tab=tasks');
+  assert.equal(assignWorkHref({ companyUid: 'c', projectId: 0 }, WORK_PATH), '/account/companies/c/work?tab=tasks&project=0');
 });
 
-test('the switch cannot be on while main has no company Work route', () => {
+test('the path cannot be set while main does not mount it', () => {
   const routes = read('frontend/src/routes/team.jsx');
-  const hasPath = /path="\/account\/companies\/:uid\/work"/.test(routes);
-  if (!hasPath) assert.equal(ASSIGN_WORK_PATH_LIVE, false, 'Assign project work would link to a 404');
+  if (ASSIGN_WORK_PATH != null) assert.ok(routes.includes(`path="${ASSIGN_WORK_PATH}"`), 'Assign project work would link to a 404');
+  if (!routes.includes(`path="${WORK_PATH}"`)) assert.equal(ASSIGN_WORK_PATH, null, 'Assign project work would link to a 404');
 });
 
 test('the suggestion line is the one function, so the reward semantics stay D606\'s', () => {

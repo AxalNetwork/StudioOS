@@ -239,8 +239,8 @@ function PhoneTasksView({ list, mine, next, tasks, onSuggest, onStart, onRetry, 
  *                             #8767 restores (`/account/companies/:uid/work`,
  *                             forwarded to Team › Tasks). That path is in open
  *                             PR #8968, not on main, so the button is HIDDEN
- *                             until ASSIGN_WORK_PATH_LIVE is flipped, never
- *                             drawn as a link that 404s.
+ *                             while ASSIGN_WORK_PATH is null, never drawn as
+ *                             a link that 404s.
  *   Open a support ticket     the Help Center's own ticket form, on no type.
  *                             Nothing from the conversation is copied in.
  */
@@ -251,19 +251,24 @@ export const ASSIGN_NOTE = 'Opens Work on the company’s Team › Tasks, where 
 export const TICKET_NOTE = 'Opens the Help Center ticket form. Nothing from this conversation is copied into it.';
 export const SUPPORT_TICKET_PATH = '/help/tickets?new=1';
 
-/** Flip to true once #8767's `/account/companies/:uid/work` route is on main (PR #8968). */
-export const ASSIGN_WORK_PATH_LIVE = false;
+/**
+ * #8767's company Work route, written as `routes/team.jsx` mounts it (`:uid`
+ * is the company), or null while that route is not on main (it is in PR
+ * #8968). Null hides Assign project work. Set it when the route lands; the
+ * address must pass links_retired_4736 then.
+ */
+export const ASSIGN_WORK_PATH = null;
 
 /**
  * Where "Assign project work" goes for `scope` ({ companyUid, projectId? }),
- * or null, and so no button, while the path is not live or there is no
- * company to assign in.
+ * or null, and so no button, while there is no path, the path names no
+ * company, or there is no company to assign in.
  */
-export function assignWorkHref(scope, live = ASSIGN_WORK_PATH_LIVE) {
-  if (!live || !scope?.companyUid) return null;
+export function assignWorkHref(scope, path = ASSIGN_WORK_PATH) {
+  if (!path || !path.includes(':uid') || !scope?.companyUid) return null;
   const q = new URLSearchParams({ tab: 'tasks' });
   if (scope.projectId != null && scope.projectId !== '') q.set('project', String(scope.projectId));
-  return `/account/companies/${encodeURIComponent(scope.companyUid)}/work?${q}`;
+  return `${path.replace(':uid', encodeURIComponent(scope.companyUid))}?${q}`;
 }
 
 /** One named action: the button (or link), and one line under it saying what happens next. */
