@@ -1,4 +1,9 @@
 /**
+ *
+ * From frontend/test/README.md (moved by #6472): D6476-p7: a synthetic
+ * `readLandingDecision()` result built by the real `landPr.decide()`, one
+ * option per gate to break; read by the ejection handler's policy and recovery
+ * suites.
  * D6476-p7: a synthetic landing decision, shaped exactly like the feeder reader's readLandingDecision() result
  * ({ pr, report, ...landPr.decide(facts) }), built by the real landPr.decide() from facts that pass every gate.
  * Each option breaks one fact, so a test names the gate it refuses on.

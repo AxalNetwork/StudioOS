@@ -85,6 +85,8 @@ test('receipt validation refuses spoofed audience, arbitrary Slack content and p
 test('mutations: pagination, traffic weights, replay cursor and explicit unknown source are necessary',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'cf-source-5673-'));let source=readFileSync(new URL('../src/services/cloudflareDeployments.ts',import.meta.url),'utf8');
   source=source.replace("'./cloudflareSourceReceipt'",JSON.stringify(new URL('../src/services/cloudflareSourceReceipt.ts',import.meta.url).href));
+  // #9173: the service now imports the bounded fetch too; the copy in tmp reaches it by absolute URL as well.
+  source=source.replace("'../util/fetchWithTimeout'",JSON.stringify(new URL('../src/util/fetchWithTimeout.ts',import.meta.url).href));
   const variants:[string,string,string,(factory:typeof reconcileCfScript)=>Promise<void>][]=[
     ['paging','rows.length<100','rows.length<=100',async factory=>{const f=fixture(1205);try{await f.run({},factory);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM cf_source_receipts').get()!.n,2410);}finally{f.db.close();}}],
     ['weights','weight:v.percentage','weight:100',async factory=>{const f=fixture();try{f.deps[2].versions=[{version_id:uid(10000),percentage:25},{version_id:uid(10001),percentage:75}];await f.run({},factory);const r=(await pendingCfSourceReceipts(d1Over(f.db) as any)).find(r=>r.versions.length===2)!;assert.deepEqual(r.versions.map(v=>v.weight),[25,75]);}finally{f.db.close();}}],
