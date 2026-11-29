@@ -2896,6 +2896,15 @@ Introductions (#7062):
 - **`Network Introductions Teammate Decision Page.dc.html`**, **`Network Introductions Teammate Decision · Boards.dc.html`**: 29 frames, keys NIT01 to NITH (D7066).
 
 None is built yet. People, companies, credits and dates are sample content. Owner questions on each issue are drawn as option A and marked ⚑; each decision lists what is frontend-only, what needs backend work and what waits on the owner.
+## Landed 2026-11-29 — Agent capacity: the Team engine card, requests for an agent, and HQ's team capacity ceilings (#7078)
+
+**Approved by the owner on 2026-11-29** (recorded on #7078, with the renumbering and option A for the ◇ values, #9454). Drawn on 2026-11-29 by slot S07 from the design prompt on #7078 (comment of 2026-11-27), continuing the landed `Agent Engine` (D1531, TM10 to TM19) and `HQ AI Agents` (D4137, SA0 to SA24) canvases with their shells, tokens and components copied verbatim. Two pairs, each a page plus its boards:
+
+- **`Agent Engine Capacity Page.dc.html`**, **`Agent Engine Capacity · Boards.dc.html`**: TM20 to TM30, Team › Settings (the TM19a engine card grown: capacity, sub-agents, backlog stop, daily limit, the live line, what it can cost) and Team › People and agents (requests for an agent, Approve and Decline), D7078.
+- **`HQ AI Agents Team Capacity Page.dc.html`**, **`HQ AI Agents Team Capacity · Boards.dc.html`**: SA38 to SA43, Operations › Policies › Team capacity, D4137-p7. The prompt numbered these SA25 to SA30; open PR #8928 already uses SA25 to SA37.
+
+Violet dashed ◇ tags mark values the platform does not record yet (runs now, why the next task is not starting, what live runs have reserved, the per-run ceiling as a team sees it, a request's plan title, teams at the HQ ceiling); the build hides them until the Worker reads them. Every person, agent, team and figure is bracketed sample content. None is built yet.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).
