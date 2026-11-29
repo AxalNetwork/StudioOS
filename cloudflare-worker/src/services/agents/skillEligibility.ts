@@ -23,7 +23,7 @@
  * Reads only. Nothing here attaches, publishes or grants anything.
  */
 import type { Env } from '../../types';
-import { attachCheck, versionOf, versionRoles, versionTags, type SkillRow } from './skillLinks';
+import { attachCheck, directReads, versionRoles, versionTags, type GateReads, type SkillRow } from './skillLinks';
 import { personaOf, type AreaKey } from './personas';
 import { FIRST_TEN } from './skillInputs';
 import type { Tag } from './skills';
@@ -78,18 +78,19 @@ export const isUnpublished = (s: Pick<SkillRow, 'status' | 'current_version'>) =
  * The one rule. `agent` null judges the skill alone (the directory); `pinned` is the version the agent already has.
  * A read that throws is `unreadable`, never eligible and never dropped.
  */
-export async function eligibilityOf(env: Env, agent: GateAgent | null, s: SkillRow, opts: { pinned?: number | null; category: ReadonlyMap<string, string> }): Promise<Eligibility> {
+export async function eligibilityOf(env: Env, agent: GateAgent | null, s: SkillRow, opts: { pinned?: number | null; category: ReadonlyMap<string, string>; reads?: GateReads }): Promise<Eligibility> {
   const none = { tool: null, fit: false };
   if (isUnpublished(s)) return { state: 'listed', code: 'version_not_published', ...none };
+  const reads = opts.reads ?? directReads(env);
   let v;
-  try { v = await versionOf(env, s.id, s.current_version); } catch { v = null; }
+  try { v = await reads.version(s.id, s.current_version); } catch { v = null; }
   if (!v) return { state: 'unreadable', code: 'unreadable', ...none };
   const fit = fitOf({ roles: versionRoles(v), tags: versionTags(v) }, agent, opts.category);
   if (!agent) return { state: 'published', code: null, tool: null, fit };
   const pinned = opts.pinned ?? null;
   if (pinned != null) return { state: 'attached', code: null, tool: null, fit };
   let blocked;
-  try { blocked = await attachCheck(env, agent, s, s.current_version, null); } catch { return { state: 'unreadable', code: 'unreadable', tool: null, fit }; }
+  try { blocked = await attachCheck(env, agent, s, s.current_version, null, reads); } catch { return { state: 'unreadable', code: 'unreadable', tool: null, fit }; }
   if (blocked) return { state: 'blocked', code: blocked.code, tool: blocked.tool ?? null, ...(blocked.capability ? { capability: blocked.capability } : {}), fit };
   return { state: 'eligible', code: null, tool: null, fit };
 }

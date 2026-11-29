@@ -229,6 +229,8 @@ export const availableSkills = async (uid) => shaped(await throughSkill(() => te
 export const eligibleSkills = async (scope, id, draft) => shaped(await throughSkill(() => teamAgentsApi.eligibleSkills(scope, id, draft)), fromWorkerEligible);
 /** `GET /api/teams/skills/:uid/agents` → `{ agents }` the member can see. */
 export const skillAgents = (uid) => throughSkill(() => teamAgentsApi.skillAgents(uid));
+/** D8768 part 4: `GET /api/teams/skills/yours?company=<uid>` → `{ agents, skills }`, per published skill the counts of the caller's agents. */
+export const skillsYours = (companyUid) => throughSkill(() => teamAgentsApi.skillsYours(companyUid));
 /** `GET /api/teams/skills/:uid/assignable` → `{ agents }`, each with `assigned` and `blocked`. */
 export const assignable = (uid) => throughSkill(() => teamAgentsApi.assignable(uid));
 /** `POST /api/teams/skills/:uid/assign { agent_uids }` → `{ added, refused }`. */
