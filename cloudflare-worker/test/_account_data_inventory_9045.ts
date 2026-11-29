@@ -99,6 +99,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['admin_notices', 'user_id issued_by_user_id reviewed_by_user_id', 'communications'],
   ['admin_profile_audit', 'admin_user_id viewed_user_id', 'audit'],
   ['admin_publications', 'created_by', 'personal'],
+  ['advisor_answer_keys', 'user_id', 'personal'],
   ['advisor_answer_revisions', 'user_id', 'personal'],
   ['advisor_answers', 'user_id', 'personal'],
   ['advisor_booking_price_events', 'actor_user_id', 'communications'],
