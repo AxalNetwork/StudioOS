@@ -399,7 +399,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
     tools: [
       tool('read_profile', 'your profile', 'read', 'Reads your Calendly user and organization, when you connect.', null, ["clBearerFetch(token, '/users/me')"]),
       tool('create_webhook_subscription', 'a booking webhook', 'account', 'Subscribes Axal VC to your booking events.', null, ['`${CL_API}/webhook_subscriptions`']),
-      tool('delete_webhook_subscription', 'the booking webhook', 'account', 'Removes that subscription.', null, ["await fetch(uri, { method: 'DELETE'"]),
+      tool('delete_webhook_subscription', 'the booking webhook', 'account', 'Removes that subscription.', null, ["await fetchWithTimeout(uri, { method: 'DELETE'"]),
       tool('list_scheduled_events', 'scheduled events', 'read', 'Lists your scheduled events.', 'customer_research', ['`/scheduled_events?user=${encodeURIComponent(userUri)}`']),
       tool('read_invitee', 'invitees', 'read', 'Reads who booked each event.', null, ['`${path}/invitees?count=1`']),
       tool('receive_bookings', 'bookings', 'inbound', 'Calendly tells Axal VC when an event is booked or canceled.', null, ['async function webhook(']),
@@ -423,7 +423,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
       'New connections are paused while Salesforce is coming soon. A connection made before the pause keeps working: Axal VC reads opportunity stages into Capital relationships, updates an opportunity when its deal stage changes, and creates or updates an account and its contact when you ask.',
     ],
     tools: [
-      tool('read_identity', 'your identity', 'read', 'Reads your Salesforce identity, when you connect.', null, ['await fetch(idUrl,']),
+      tool('read_identity', 'your identity', 'read', 'Reads your Salesforce identity, when you connect.', null, ['await fetchWithTimeout(idUrl,']),
       tool('query_opportunities', 'opportunity stages', 'read', 'Reads your opportunities and their stages.', 'capital_relationships', ['`/query?q=${encodeURIComponent(soql)}`']),
       tool('describe_opportunity', 'opportunity fields', 'read', 'Reads the opportunity’s fields and stages, to map stages both ways.', null, ["'/sobjects/Opportunity/describe'"]),
       tool('update_opportunity', 'opportunity stages', 'write', 'Updates an opportunity, automatically, when its deal stage changes on Axal VC.', null,
@@ -502,7 +502,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
     ],
     tools: [
       tool('post_message', 'alerts', 'write', 'Posts an alert to the channel you chose, when Axal VC has one for you.', null,
-        ['async function postSlackBlocks(webhook: string', 'await fetch(webhook, {']),
+        ['async function postSlackBlocks(webhook: string', 'await fetchWithTimeout(webhook, {']),
     ],
     prompts: [],
     prompts_reason: notRead('Slack'),
@@ -747,7 +747,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
         ['return await fetch(`${MEET_API}/spaces`, {']),
       tool('list_events', 'calendar events', 'read', 'Reads events on your primary calendar.', 'customer_research',
         ['calendarFetch(token, `/calendars/primary/events?${q}`)', 'calendarFetch(token, `/calendars/primary/events/${eventId}`)']),
-      tool('read_meet_transcripts', 'Meet transcripts', 'read', 'Reads a Meet call’s transcript, when you have allowed it.', 'customer_research', ['fetch(`${MEET_API}${path}`']),
+      tool('read_meet_transcripts', 'Meet transcripts', 'read', 'Reads a Meet call’s transcript, when you have allowed it.', 'customer_research', ['fetchWithTimeout(`${MEET_API}${path}`']),
     ],
     prompts: [],
     prompts_reason: notRead('Google Calendar'),
@@ -891,7 +891,7 @@ export const FIRST_PARTY_PAGES: { linkedin: ConnectorPage; teams: ConnectorPage 
       'Axal VC cannot read your LinkedIn messages, post for you, or see your connections without your file.',
     ],
     tools: [
-      tool('read_identity', 'your identity', 'read', 'Confirms who you are: your name and email address, once, at sign-in.', null, ['fetch(LINKEDIN_USERINFO_URL']),
+      tool('read_identity', 'your identity', 'read', 'Confirms who you are: your name and email address, once, at sign-in.', null, ['fetchWithTimeout(LINKEDIN_USERINFO_URL']),
       tool('import_connections', 'your connections file', 'read', 'Imports the Connections.csv you download from LinkedIn and upload. Nothing is read from LinkedIn without your file. They land in your Network.', null, ['parseConnectionsCsv(']),
     ],
     prompts: [],

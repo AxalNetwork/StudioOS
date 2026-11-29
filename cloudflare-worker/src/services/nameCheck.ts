@@ -34,6 +34,7 @@
 // for ~1h, keyed by jurisdiction + sha256(normalized name), so repeat lookups
 // are near-instant and we don't hammer the registries.
 
+import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { sha256Hex } from './pdf';
 import { cataloguePlace } from './formationCatalogueReaders';
@@ -395,7 +396,7 @@ export async function checkCompanyName(
   deps: NameCheckDeps = {},
 ): Promise<NameCheckResult> {
   const now = deps.now || (() => new Date());
-  const fetchImpl = deps.fetchImpl || fetch;
+  const fetchImpl = deps.fetchImpl || providerFetch;
   const timeoutMs = deps.timeoutMs ?? 10000;
   const normalized = normalizeName(rawName);
   const registry = await registryFor(env, jurisdictionId);
