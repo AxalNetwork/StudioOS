@@ -32,6 +32,7 @@ The candidate need not be the exact `main` tip ([D8932](../architecture/decision
 
 - is at most 30 commits and 6 hours behind the tip;
 - is not older than the version production serves, the `sha` from `GET https://axal.vc/api/public/version`.
+  A Worker built before that route ([#8094](https://github.com/AxalNetwork/StudioOS/pull/8094)) answers it with the generic API 404 (`{"detail":"Not found"}`); the candidate must then descend from `4b837124b9`, the commit that added the route ([D9253](../architecture/decisions/D9253.md)).
 
 The candidate is refused in these cases:
 
@@ -40,7 +41,7 @@ The candidate is refused in these cases:
 | Further behind the tip than the bound | `superseded` |
 | Diverged from `main`, or ahead of it | `untrusted` |
 | Older than the deployed version | `stale` |
-| Deployed version unreadable (non-tip candidate) | `unreadable` |
+| Deployed version unreadable (non-tip candidate; any answer but a SHA or D9253's route-less 404) | `unreadable` |
 
 The initial job skips a `superseded` or `stale` candidate; under the lock, every refusal stops the release. The evidence records `main`, `behind_by` and `deployed`. A completed CI push can use the merge-queue result through CI's exact-SHA reuse logic. A different merge-group SHA provides no proof for this candidate.
 
