@@ -9,6 +9,12 @@
     "kind": "public_content",
     "state": "unreviewed"
   },
+  "POST /api/newsletter/fresh-link": {
+    "review": "no_gate_found",
+    "kind": "public_content",
+    "state": "public_by_design",
+    "note": "D7014: public by design. It mails only an address already on the list, answers every address the same, creates nothing, and sits behind Turnstile, the newsletter_public per-IP cap and per-address pacing."
+  },
   "POST /api/newsletter/subscribe": {
     "review": "no_gate_found",
     "kind": "public_content",

@@ -22,8 +22,8 @@
  *                   figure-free narrative words its text areas write from
  */
 import type { Env } from '../../types';
-import { ARCS, cutUnproven, planFor, STAGE_LABELS, type Stage } from '../narrative/arcs';
-import { CARD_CATALOGUE, numberIn, type Audience } from './newDeck';
+import { ARCS, cutUnproven, planFor, proofOf, STAGE_LABELS, type Stage } from '../narrative/arcs';
+import { CARD_CATALOGUE, numberIn, type Audience, type OutlineRow } from './newDeck';
 import { chartable } from './assist';
 import { structureOf } from './structures';
 import type { SourceItem } from './sources';
@@ -181,6 +181,32 @@ export function cardsFor(stage: Stage, investorType: Audience | null, items: rea
     left_out: cut.left_out.map((l) => ({ card: l.card, title: l.title, line: notEvidenced(l.title) })),
     warnings: plan.warnings.filter((w) => w.code === 'missing_proof').map((w) => ({ card: w.card, message: notEvidenced(titleOf(w.card)) })),
   };
+}
+
+/** The line a New deck card the grid does not draw yet carries (the appendix of every figure). */
+export const notDrawn = (title: string) => `${title} is not drawn by this build yet`;
+
+/**
+ * D9438 (#9438): New deck's outline as the cut. The founder's cards in their order with their titles; each is
+ * kept only where the grid draws it and its proof is on record, as the stage's arc is (`cardsFor`). A card
+ * named twice is planned once. `why` is the row's message, else its purpose.
+ */
+export function cardsForOutline(stage: Stage, rows: readonly OutlineRow[], items: readonly SourceItem[]): CardCut {
+  const cut: CardCut = { stage, stage_label: STAGE_LABELS[stage], cards: [], left_out: [], warnings: [] };
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (seen.has(r.card)) continue;
+    seen.add(r.card);
+    if (!GRID[r.card]) { cut.left_out.push({ card: r.card, title: r.title, line: notDrawn(r.title) }); continue; }
+    const proof = proofOf(r.card, items, new Set());
+    if (proof === 'missing') {
+      cut.left_out.push({ card: r.card, title: r.title, line: notEvidenced(r.title) });
+      cut.warnings.push({ card: r.card, message: notEvidenced(r.title) });
+      continue;
+    }
+    cut.cards.push({ card: r.card, title: r.title, why: r.message || r.purpose, proof });
+  }
+  return cut;
 }
 
 export type GridCard = { card: string; uid: string; title: string; structure: string; areas: Array<{ id: string; element: string }> };

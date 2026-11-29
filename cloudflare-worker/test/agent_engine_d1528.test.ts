@@ -7,6 +7,19 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/agent_engine_d1528.test.ts
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): D1528 (#3847):
+ * `_agent_engine_fixture.ts` is the agent engine's world: the real migrated schema, the scope
+ * objects as `ScopeCore`s over in-memory storage, a fake Workflow binding and queue, a step
+ * harness that memoises by step name and can crash before a result is saved, and a fake `agentRun`
+ * that keeps E2's one-hold promise. `agent_engine_d1528.test.ts` (the loop, the queue, the routes,
+ * erasure), `agent_runtime_contract.test.ts` (the runtime contract, every case on `do` and on
+ * `sdk`, whose Agent the fixture fakes as `FakeSdkHost`, and the `do` → `sdk` → `do` switch) and
+ * `agent_engine_bindings_d1528.test.ts` (wrangler.toml's three tables and a branch's config) run
+ * on it; each case removes its copy of the template as it closes. #3852:
+ * `agents_sdk_rules_3852.test.ts` holds the Agents SDK runtime to its three rules (no model call
+ * but through `run()`, no SDK tool, no approval but the approvals queue), the exact pin and the
+ * wiring.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -856,9 +869,11 @@ test('routes: start, runs, run, cancel and engine, behind the flag and the gates
       engine: 'on', halted: false, scope_paused: false, max_parallel_runs: 2, autonomy: 'manual',
       capacity: {
         mode: 'fixed', elastic_max_runs: null, lanes_per_agent: 1, review_backlog_max: null, daily_runs_per_agent: null,
-        offered: { elastic_max_runs: null, lanes_per_agent: null },
+        offered: { elastic_max_runs: null, lanes_per_agent: null, per_run_microusd: null },
         in_force: { parallel_runs: 2, lanes_per_agent: 1, review_backlog: 5, daily_runs_per_agent: 20 },
       },
+      // D9454: nothing live after the cancel, and the next ready task would start.
+      live: { runs_now: 0, next_blocked: null, agents: [{ uid: hex(AGENT, 'b'), runs_now: 0, reserved_microusd: 0 }] },
     });
     assert.equal((await call(w, SPONSOR, 'PUT', `/project/${PROJECT}/engine`, { max_parallel_runs: 6 })).body.error, 'invalid_engine');
     assert.equal((await call(w, SPONSOR, 'PUT', `/project/${PROJECT}/engine`, { paused: 'yes' })).body.error, 'invalid_engine');

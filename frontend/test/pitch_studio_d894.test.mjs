@@ -855,13 +855,16 @@ test('D1604 home: the deck card, Start from, Data ready and Investor links; Vers
 
 test('D1604 one-click: the brief is the context read\'s; Build waits for it, and the quote and build carry it', async () => {
   const { newDeckApi } = await import('../src/lib/api/newDeck.js');
+  // D9105 (#9105): the one-click is priced by the narrative outline and builds through the narrative build run.
+  const { deckNarrativeApi } = await import('../src/lib/api/deckNarrative.js');
   const real = { ...newDeckApi };
+  const realNarrative = { ...deckNarrativeApi };
   const sent = { quote: [], build: [] };
   let answer;
   const ctx = new Promise((r) => { answer = r; });
   newDeckApi.context = async () => ctx;
-  newDeckApi.quote = async (b) => { sent.quote.push(b); return { ai: true, hold_microusd: 6000, quote_uid: 'dq_synthetic' }; };
-  newDeckApi.build = async (b) => { sent.build.push(b); return { proposal: { id: 'p1' } }; };
+  deckNarrativeApi.outline = async (b) => { sent.quote.push(b); return { cards: [], quote: { quote_uid: 'nq_synthetic', hold_microusd: 6000, runs: 6 } }; };
+  deckNarrativeApi.build = async (b) => { sent.build.push(b); throw Object.assign(new Error('No card of this deck can be built from your records yet.'), { status: 422, code: 'nothing_to_run' }); };
   const m = await mount(h(PitchStudio, { tab: 'decks' }), '/raise/pitch?project_id=7', {
     listProjects: async () => [{ id: 7, name: 'Acme' }], deckListVersions: async () => ({ versions: [V4, V3] }),
     deckGet: async (id) => (Number(id) === 39 ? DECK3 : DECK4), deckEngagement: async () => engagement, 'cycles.module': async () => ({ card: cardOk, records }),
@@ -873,13 +876,13 @@ test('D1604 one-click: the brief is the context read\'s; Build waits for it, and
       audiences: [{ id: 'pre_seed_fund', label: 'Pre-seed fund' }], standard: { short: [1, 2, 3, 4, 5, 6] } });
     await m.settle();
     assert.equal(m.pr(m.by('pitch-studio-fast-build')).disabled, false);
-    assert.deepEqual(sent.quote.map((b) => [b.audience, b.length]), [['pre_seed_fund', 'short']], 'the inferred brief, not seed_fund');
+    assert.deepEqual(sent.quote.map((b) => [b.project_id, b.audience]), [[7, 'pre_seed_fund']], 'the inferred brief, not seed_fund');
     assert.match(m.text(), /6 cards from everything on record, for the Pre-seed fund audience/);
     await m.press(m.by('pitch-studio-fast-build'));
     const run = m.all().find((n) => n.tagName === 'BUTTON' && /Build deck/.test(n.textContent || ''));
     await m.press(run);
-    assert.deepEqual(sent.build.map((b) => [b.audience, b.length]), [['pre_seed_fund', 'short']]);
-  } finally { await m.unmount(); Object.assign(newDeckApi, real); }
+    assert.deepEqual(sent.build.map((b) => [b.audience, b.quote_uid]), [['pre_seed_fund', 'nq_synthetic']]);
+  } finally { await m.unmount(); Object.assign(newDeckApi, real); Object.assign(deckNarrativeApi, realNarrative); }
 });
 
 test('D1604 home states: loading reads as such; an empty studio offers New deck and the one-click; failed reads say so', async () => {

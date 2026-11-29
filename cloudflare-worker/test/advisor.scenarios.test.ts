@@ -101,7 +101,8 @@ function makeDb(seed: { user_id: number; user_role: Persona; project_id?: number
         }
         if (/FROM projects WHERE id = \?/.test(sql)) {
           const p = tables.projects.find((r) => r.id === params[0]);
-          return p ? { advisor_extras_json: p.advisor_extras_json ?? null } as any : null;
+          // D9285: ensureFounderProject reads the open project's founder to re-check the edit right.
+          return p ? { id: p.id, name: p.name, founder_id: p.founder_id ?? null, advisor_extras_json: p.advisor_extras_json ?? null } as any : null;
         }
         if (/FROM advisors WHERE/.test(sql)) {
           const m = tables.advisors.find((r) => r.user_id === params[0] || r.id === params[0]);
@@ -341,7 +342,11 @@ async function runScenario(
     // closes that gap.
     const value = synthAnswer(next);
     const evidence = next.requires_evidence ? 'eval-harness:test-evidence' : null;
-    const wr = await routeAnswer(env, userObj, next.id, value, evidence);
+    // D9285: a founder answers in their open project (the seeded one).
+    const space = s.user.project_id
+      ? { scope: 'project' as const, id: s.user.project_id, name: 'seed', companyId: null, projectId: s.user.project_id }
+      : null;
+    const wr = await routeAnswer(env, userObj, next.id, value, evidence, { space });
     writeResults.push({ id: next.id, status: wr.status, saved_to: wr.saved_to });
     // (5) writes land — every answered question must return a
     //     non-failed status. `saved` is the happy path; `noop` is

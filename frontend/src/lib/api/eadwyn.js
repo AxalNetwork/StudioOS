@@ -27,7 +27,12 @@ export const eadwynApi = {
     method: 'POST',
     body: body(isSpace(where) ? { scope: where.scope, id: where.id, workspace: where.workspace } : { workspace: where }),
   }),
-  conversation: (uid) => request(`/eadwyn/conversations/${enc(uid)}`),
+  // D9290 (#9290): one page of messages, the newest with no `before`. The answer's `page.before`
+  // is the id to pass for the next older page (null once there is none); `limit` is at most 100.
+  conversation: (uid, { before, limit } = {}) => {
+    const q = [before != null ? `before=${enc(before)}` : '', limit != null ? `limit=${enc(limit)}` : ''].filter(Boolean).join('&');
+    return request(`/eadwyn/conversations/${enc(uid)}${q ? `?${q}` : ''}`);
+  },
   remove: (uid) => request(`/eadwyn/conversations/${enc(uid)}`, { method: 'DELETE' }),
   // The whole set of switches, every time: the Worker keeps exactly this list.
   setConnectors: (uid, keys) => request(`/eadwyn/conversations/${enc(uid)}/connectors`, {
@@ -39,9 +44,11 @@ export const eadwynApi = {
     method: 'POST', body: body({ question, model, page, file, ...railBody() }),
   }),
   // A model call, so the longer timeout `aiWorkspaceExplain` carries too.
-  ask: (uid, { question, model, page, file }) => request(`/eadwyn/conversations/${enc(uid)}/ask`, {
+  // D9290: `runId`, kept by the caller across a retry of the same question, makes the retry a
+  // replay: the Worker returns the stored reply and never runs or charges it twice.
+  ask: (uid, { question, model, page, file, runId }) => request(`/eadwyn/conversations/${enc(uid)}/ask`, {
     // D768: the run carries `rail: { page, option, record }` (D765).
-    method: 'POST', timeoutMs: 60_000, body: body({ question, model, page, file, ...railBody() }),
+    method: 'POST', timeoutMs: 60_000, body: body({ question, model, page, file, ...(runId ? { run_id: runId } : {}), ...railBody() }),
   }),
   // No body, on purpose: confirm sends what the Worker stored and showed.
   confirmAction: (uid) => request(`/eadwyn/actions/${enc(uid)}/confirm`, { method: 'POST' }),
