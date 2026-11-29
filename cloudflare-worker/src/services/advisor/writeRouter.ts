@@ -533,7 +533,8 @@ async function tierForInvestorThesis(env: Env, user: User): Promise<{ ok: boolea
   const active = inGrace(subs.investor_subscription_status, subs.investor_subscription_renews_at)
     || inGrace(subs.subscription_status, subs.subscription_renews_at);
   if (active) return { ok: true };
-  return { ok: false, upgrade_link: '/billing/investor-upgrade' };
+  // D9171 (#9171): /pricing, where Investor Pro is sold; /billing/investor-upgrade was never a page.
+  return { ok: false, upgrade_link: '/pricing' };
 }
 
 // ---------------------------------------------------------------------------
@@ -1323,7 +1324,7 @@ async function routeAnswerInSpace(
       ).bind(dbValue, user.id).run();
       return {
         status: 'saved',
-        saved_to: { table: 'investor_profiles', column: m.col, id: user.id, page_url: '/investor-profile' },
+        saved_to: { table: 'investor_profiles', column: m.col, id: user.id, page_url: '/account/portfolio/settings#my-thesis' },
       };
     } catch (e) {
       // Column may not be migrated yet on legacy dev DBs — fall back
@@ -1332,7 +1333,7 @@ async function routeAnswerInSpace(
       if (ok) {
         return {
           status: 'saved',
-          saved_to: { table: 'user_advisor_extras', column: 'extras_json', id: user.id, page_url: '/investor-profile' },
+          saved_to: { table: 'user_advisor_extras', column: 'extras_json', id: user.id, page_url: '/account/portfolio/settings#my-thesis' },
           hint: 'Saved as a chat note (column not yet migrated).',
         };
       }
