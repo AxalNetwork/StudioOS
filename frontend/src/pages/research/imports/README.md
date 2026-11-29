@@ -9,8 +9,9 @@ exactly as captured, reads it back, and later decides and promotes its records.
 
 ## The rules for a file here
 
-- **No record value is drawn, stored or reported.** A page shows counts, record ids, digests, states and reason
-  codes. The chosen file and its records stay in memory while the page is open: never in `localStorage`,
+- **No record value is drawn, stored or reported**, except where a Super Admin opens one staged record (the record
+  page, D7753-p2: the Worker's one audited read, #7739 Q2 A) and the label the staged list takes from a source's name
+  column. Every other page shows counts, record ids, digests, states and reason codes. The chosen file and its records stay in memory while the page is open: never in `localStorage`,
   `sessionStorage`, IndexedDB, the Cache API or an address. Nothing from the file goes in a path or a query.
 - **Every error is a fixed sentence** before it is thrown, shown or reported (at most a source, a record index and a
   column name), because `frontend/src/lib/log.js` keeps and beacons what it is given. A Worker refusal is read by its

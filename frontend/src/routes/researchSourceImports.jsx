@@ -3,6 +3,9 @@ import { Route } from 'react-router-dom';
 
 const SourceImportsPage = lazy(() => import('../pages/research/imports/SourceImportsPage'));
 const SourceImportRun = lazy(() => import('../pages/research/imports/SourceImportRun'));
+const StagedRecords = lazy(() => import('../pages/research/imports/StagedRecords'));
+const SourceRecord = lazy(() => import('../pages/research/imports/SourceRecord'));
+const SourceImportReport = lazy(() => import('../pages/research/imports/SourceImportReport'));
 
 /**
  * D7753 (#7753) — Research › Funds › Source imports, the private Super Admin console (canvas D7738, boards FND-I00 to
@@ -10,15 +13,19 @@ const SourceImportRun = lazy(() => import('../pages/research/imports/SourceImpor
  *
  * THE GATE. `guard(['admin'], …)` draws the existing Admin only notice for anyone else, and `hqOnly` the existing
  * Super Admin only notice for an administrator without the elevation; in both the page never mounts, so it makes no
- * request. Writes need a recent step-up on the Worker (`requireSuperAdminWriteBar`). Records, columns, promotion and
- * the report (`/records`, `/columns/:source`, `/promote`, `/report`) are #7754 and #7755. Nothing from the file is
- * ever in an address: `:uid` is the Worker's own run id.
+ * request. Writes need a recent step-up on the Worker (`requireSuperAdminWriteBar`). Part 2 (D7753-p2) adds the
+ * staged records, one record with its decision, and the report (FND-I07 to FND-I09, FND-I12); columns and promotion
+ * (`/columns/:source`, `/promote`) wait for their Worker routes (#7747, #7751). Nothing from the file or a record is
+ * ever in an address: `:uid` is the Worker's own run id and `:id` the store's own record id.
  */
 export default function researchSourceImportsRoutes({ guard, hqOnly }) {
   return (
     <>
       <Route path="/research/source-imports" element={guard(['admin'], hqOnly(<SourceImportsPage />))} />
       <Route path="/research/source-imports/runs/:uid" element={guard(['admin'], hqOnly(<SourceImportRun />))} />
+      <Route path="/research/source-imports/records" element={guard(['admin'], hqOnly(<StagedRecords />))} />
+      <Route path="/research/source-imports/records/:id" element={guard(['admin'], hqOnly(<SourceRecord />))} />
+      <Route path="/research/source-imports/report" element={guard(['admin'], hqOnly(<SourceImportReport />))} />
     </>
   );
 }

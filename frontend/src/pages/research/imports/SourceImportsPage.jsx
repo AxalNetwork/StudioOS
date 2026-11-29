@@ -19,6 +19,8 @@ import {
   missingClass, openRunOf, outcomesLine, phaseLabel, problemSentence, readPackage, shortUid, storedCount,
 } from './importRun';
 import { ConsoleHeader, Crumb, Digest, Panel, ResultChip, Table, btn, foot, linkCls, mono, primaryBtn, utcStamp } from './consoleKit';
+import ConsoleTabs from './ConsoleTabs';
+import { OutcomesBySource, useMappingReport } from './SourceImportReport';
 
 const RUNNING = ['opening', 'sending', 'waiting', 'step_up', 'sealing', 'reading', 'reconciling'];
 const STEPS = ['Scope · file and check', 'Review · preview', 'Apply', 'Result'];
@@ -48,6 +50,7 @@ export default function SourceImportsPage() {
   const chooser = useRef(null);
   const opener = useRef(null);
   const [refused, setRefused] = useState(false);
+  const [outcomes, reloadOutcomes] = useMappingReport();
 
   if (refused || runsRead.state === 'refused') return <SuperAdminOnlyNotice />;
   const openRun = openRunOf(runsRead.runs);
@@ -58,6 +61,7 @@ export default function SourceImportsPage() {
       <ConsoleHeader action={(
         <button ref={opener} type="button" className={primaryBtn} onClick={() => setOpen(true)}>Choose a file</button>
       )} />
+      <ConsoleTabs current="runs" />
       {openRun ? (
         <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-axal-ink dark:border-amber-800 dark:bg-amber-900/20 dark:text-gray-100" data-testid="source-imports-open-run">
           Run <Link className={`${linkCls} ${mono}`} to={`/research/source-imports/runs/${encodeURIComponent(openRun.uid)}`}>{shortUid(openRun.uid)}</Link> is {resultLabel(openRun)?.text ?? openRun.status}. A new run waits until it is settled: choose the same file to resume it, or open the run.
@@ -65,9 +69,7 @@ export default function SourceImportsPage() {
       ) : null}
 
       <Panel title="Everything staged · five outcomes">
-        <p className="text-[13px] text-axal-ink dark:text-gray-100">
-          <Unrecorded reason="Counted once source records are reviewed and decided, which is not built yet" reasonVisible />
-        </p>
+        <OutcomesBySource read={outcomes} onRetry={reloadOutcomes} />
         <p className={`mt-2 ${foot}`}>Counts are of source records, not funds. The same organisation can appear in more than one source.</p>
       </Panel>
 
@@ -79,7 +81,7 @@ export default function SourceImportsPage() {
         <NewRun
           chooser={chooser}
           returnFocusTo={opener}
-          onClose={() => { setOpen(false); reloadRuns(); }}
+          onClose={() => { setOpen(false); reloadRuns(); reloadOutcomes(); }}
           onRefused={() => setRefused(true)}
         />
       ) : null}
