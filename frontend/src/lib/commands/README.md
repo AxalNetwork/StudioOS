@@ -2,18 +2,10 @@
 
 <!-- index: none -->
 
-D9276 (#9276): what a member may do from Eadwyn's composer, as one list
-generated from the code, and the parser that reads what they typed against it.
-Nothing here renders, fetches or writes; the composer (#9278) draws it.
-
-- `registry.js` builds an entry for every cycle module (`/<section>/<module>`)
-  and every Add form (`/<section>/<module><action>`, alias `/<alias>`) from
-  `../../pages/cycles/modules.js` and `../../pages/cycles/forms.js`, plus the
-  shortcuts `/record`, `/task`, `/ticket`, `/team` and `/explain`. Each entry
-  carries its stable id, aliases, the route guard's roles, scope, handler,
-  required inputs, coverage, preview, writer, result link and error behaviour.
-- `grammar.js` parses typed text into `{ entry }`, `{ suggestions }` or
-  `{ unknown }`, only ever among the entries the viewer may see.
+What a member may do from Eadwyn's composer, and the parser that reads what
+they typed against it, is decided in
+`documentation/architecture/decisions/D9276.md`; each file says what it holds
+in its own header comment.
 
 ## Rules
 

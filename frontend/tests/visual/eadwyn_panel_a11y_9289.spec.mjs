@@ -1,4 +1,13 @@
 /**
+ * From frontend/tests/visual/README.md (moved by #6472): D9289 (#9289):
+ * Eadwyn's chat on the founder's `/studio`, with only `/api/advisor/start`
+ * changed to give a long question. At 390: the composer is named, grows with a
+ * long answer and keeps two lines when the window is cut to 500px; the question
+ * wraps to two lines; no horizontal scroll. At 1440: the panel tabs by arrows,
+ * Home and End, Tab into the panel, and the fullscreen view's focus trap and
+ * focus return. A screenshot goes to the output folder (and
+ * `EADWYN_EVIDENCE_DIR`); no baselines.
+ *
  * D9289 (#9289): the Eadwyn chat on the founder's Studio, in Chromium, on the
  * real Worker and the built SPA. Only `/api/advisor/start` is changed, to make
  * the active question long; every other read is the Worker's.
