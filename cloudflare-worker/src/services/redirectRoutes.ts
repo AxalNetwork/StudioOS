@@ -99,6 +99,8 @@ export const REDIRECT_ROUTES: readonly RedirectRoute[] = Object.freeze([
   { path: '/notifications/*', keep: true },
   { path: '/help/:id', keep: true }, // sent Slack CTAs carry `/help/<id>` (tickets.ts)
   { path: '/tickets/:id', keep: true },
+  // D8767 Q1 A (#8767): the company Work board's old address forwards to Team › Tasks, keeping `?task=`; counted like the others.
+  { path: '/account/companies/:uid/work' },
   { path: '/support', keep: true },
   { path: '/plans-and-pricing', keep: true },
   { path: '/raise/capital/cap-table' }, // D1029: → /raise/cap-table?moved=cap-table
@@ -110,6 +112,7 @@ export const REDIRECT_ROUTES: readonly RedirectRoute[] = Object.freeze([
   { path: '/lp/customer-discovery', keep: true },
   { path: '/lp/investor', keep: true },
   { path: '/lp/partner', keep: true },
+  { path: '/lp/spinout-demo-day', keep: true }, // D6994: shared campaign links still forward to /events
   // D6118 (#6118): Partner network and Partnerships are one page at /grow/partnerships. Sent digests and
   // mail drafts carry the old module address, so it is kept; its records (/grow/partner-network/:id) are pages.
   { path: '/grow/partner-network', keep: true },
