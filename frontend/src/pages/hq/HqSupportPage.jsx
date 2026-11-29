@@ -66,7 +66,7 @@ import useRecordCrumb from '../admin/useRecordCrumb';
 import { escalationKindLabel, filterByKind, kindFilters } from '../../lib/escalationKinds';
 import HeaderAsk from '../../ui/HeaderAsk.jsx';
 import {
-  workspaceFromSearch, queueOverview, distributionState, workspaceMarks, escalationGroups, kindHoursOf,
+  workspaceFromSearch, linkedEscalation, queueOverview, distributionState, workspaceMarks, escalationGroups, kindHoursOf,
   recentDecisions, deliveryState, decisionStamp,
   hqTicketRows, hqTicketCount, branchCards, sourcesText, branchLabelOf, branchFreshness, supportRailSteps, offlineText,
 } from './support/supportWorkspaceModel.js';
@@ -1736,10 +1736,21 @@ export default function HqSupportPage() {
     onOpen: (item, button, nextUid) => { opener.current = button || null; setOpen({ item, next: nextUid || null }); },
     refFor: (uid) => (el) => { if (el) reviewButtons.current.set(uid, el); else reviewButtons.current.delete(uid); },
   };
+  // D8727 part 3 — the workspace is the address (`?tab=`), and so is one
+  // escalation (`&escalation=<uid>`, HQ home's rows). A link pushes history.
+  const [params, setParams] = useSearchParams();
+  const workspace = workspaceFromSearch(params.get('tab'));
+  const linkedUid = workspace === 'queue' ? params.get('escalation') : null;
   const closeSheet = useCallback((decided) => {
     if (open) setFocusAfter({ uid: decided ? open.next : open.item.uid });
     setOpen(null);
-  }, [open]);
+    // Closing the linked sheet drops the uid, so a reload shows the queue and Back still returns to HQ home.
+    if (params.get('escalation')) {
+      const next = new URLSearchParams(params);
+      next.delete('escalation');
+      setParams(next, { replace: true });
+    }
+  }, [open, params, setParams]);
   useEffect(() => {
     if (open || !focusAfter) return;
     // The last escalation, or a row removed by a concurrent refresh, has no Review to return to.
@@ -1748,15 +1759,24 @@ export default function HqSupportPage() {
     setFocusAfter(null);
   }, [open, focusAfter]);
 
+  // The linked escalation opens once, when the board it is on has been read.
+  const linkedDone = useRef(null);
+  const [linkNote, setLinkNote] = useState(null);
+  const linked = linkedEscalation(ready?.escalations, linkedUid);
+  useEffect(() => {
+    if (!linkedUid || linkedDone.current === linkedUid || linked.state === 'waiting') return;
+    linkedDone.current = linkedUid;
+    opener.current = null;
+    if (linked.state === 'found') setOpen({ item: linked.item, next: null });
+    setLinkNote(linked.state === 'missing' ? linked.text : null);
+  }, [linkedUid, linked]);
+
   const online = useOnline();
   // The page as a whole failed only when neither read answered.
   const failed = local === UNAVAILABLE && full === UNAVAILABLE;
   const coverage = supportCoverage(ready);
   const readAt = ready?.read_at ? String(ready.read_at).slice(11, 16) : null;
 
-  // D5034 — the workspace is the address (`?tab=`); a link pushes history.
-  const [params] = useSearchParams();
-  const workspace = workspaceFromSearch(params.get('tab'));
   const overview = queueOverview(ready, { failed, branchState });
   const distribution = distributionState(ready?.sla_policy, branchState);
   const marks = workspaceMarks(overview, recorded, distribution);
@@ -1894,7 +1914,14 @@ export default function HqSupportPage() {
         />
         {!online && <OfflineBanner text={offlineText(readAt)} />}
         <WorkspaceNav current={workspace} marks={marks} queueRef={queueLink} />
-        <div className="mt-4" data-testid="hq-support-workspace" data-workspace={workspace}>{body}</div>
+        <div className="mt-4" data-testid="hq-support-workspace" data-workspace={workspace}>
+          {workspace === 'queue' && linkNote && (
+            <p role="status" className="mb-3 rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2 text-[13px] text-axal-ink dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100" data-testid="hq-support-linked-missing">
+              {linkNote}
+            </p>
+          )}
+          {body}
+        </div>
         {open && (
           <EscalationDecision
             key={open.item.uid}
