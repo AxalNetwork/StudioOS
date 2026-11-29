@@ -305,3 +305,27 @@ export function newRequestId() {
   } catch { /* fall through */ }
   return `nr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`; // clock-ok: a request id, not a time
 }
+
+/**
+ * #8977 review A and B — how a failed write ended, from the Worker's refusal (`e.code`, `e.status`, `e.data` from
+ * lib/api.js): `rolled_back` when the Worker says every write was undone, `refused` for a 4xx refusal (nothing was
+ * written), and `unknown` for `save_outcome_unknown` (`rolled_back: null`), no answer at all, or any other server
+ * failure that does not say it was undone. Only the first two may be called "Nothing was …".
+ */
+export function writeOutcome(err) {
+  const code = err?.code || (typeof err?.data?.error === 'string' ? err.data.error : null);
+  if (code === 'save_outcome_unknown') return 'unknown';
+  if (code === 'save_rolled_back' || err?.data?.rolled_back === true) return 'rolled_back';
+  const status = Number(err?.status);
+  if (status >= 400 && status < 500) return 'refused';
+  return 'unknown';
+}
+
+/**
+ * #8977 review B — the body of the one request that makes `seg` the beachhead: its version, and the live beachhead it
+ * replaces as read (null when there is none), so the Worker changes both in one batch or neither.
+ */
+export function beachheadBody(seg, segments) {
+  const current = (segments || []).find((s) => s.beachhead && s.uid !== seg.uid) || null;
+  return { version: seg.version, replaces: current ? { uid: current.uid, version: current.version } : null };
+}
