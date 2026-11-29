@@ -15,7 +15,7 @@
 //     analysis's own 404 even for the owner of this one. A rerun cannot move an analysis to another venture.
 //   * The decision journal (`/api/journal/:uid`, its outcome, and the `/entries` aliases): a role gate first
 //     (admin, investor or Operating Partner; a founder and an advisor get 403 before any row is read), then the
-//     entry's owner or an admin. The `/entries` aliases reach no handler (D4570-p13) and change nothing for anyone.
+//     entry's owner, who alone writes it; an admin reads any entry but writes none (D4570-p13, the owner's answer). The `/entries` aliases reach no handler (D4570-p13) and change nothing for anyone.
 //   * Cap-table scenarios from the record (`/api/captable/scenarios/by-project/:projectId/{today,simulate}`): the
 //     venture's founder and its accepted co-founders and advisors read; a member in any other role, an investor (even one recorded as a member),
 //     an admin, the Super Admin, an Operating Partner and another founder do not (D1130: a raw read never inherits a
@@ -283,7 +283,7 @@ test('#4570 slice 13: the analysis\'s creator passes every competitor gate', asy
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM competitor_analyses WHERE id = 'ca-other'").get().n, 1);
 });
 
-test('#4570 slice 13: the journal answers its role gate before any row, then only the entry\'s owner or an admin', async () => {
+test('#4570 slice 13: the journal answers its role gate before any row, then only the entry\'s owner (an admin reads)', async () => {
   const f = fixture();
   const snapshot = snapshotOf(f.db);
   const before = snapshot();
@@ -332,16 +332,36 @@ test('#4570 slice 13: the journal\'s /entries aliases reach no handler, for anyo
   assert.equal(snapshot(), before, 'an /entries alias changed a row');
 });
 
-test('#4570 slice 13: the journal entry\'s owner and an admin pass every gate', async () => {
-  for (const who of [INVESTOR, ADMIN]) {
+test('#4570 slice 13: the journal entry\'s owner passes every gate', async () => {
+  const f = fixture();
+  assert.equal((await f.call(INVESTOR, 'GET', '/api/journal/je-own')).status, 200);
+  const put = await f.call(INVESTOR, 'PUT', '/api/journal/je-own', { thesis: 'A thesis rewritten by its owner' });
+  assert.equal(put.status, 200, put.text);
+  const out = await f.call(INVESTOR, 'POST', '/api/journal/je-own/outcome', { outcome_status: 'hit' });
+  assert.equal(out.status, 200, out.text);
+  assert.equal((await f.call(INVESTOR, 'DELETE', '/api/journal/je-own')).status, 200);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM decision_journal_entries WHERE uid = 'je-own'").get().n, 0);
+});
+
+test('#4570 slice 13 (the owner\'s answer A): an admin reads another person\'s journal entry but never rewrites, scores or deletes it', async () => {
+  for (const who of [ADMIN, SUPER]) {
     const f = fixture();
-    assert.equal((await f.call(who, 'GET', '/api/journal/je-own')).status, 200, WHO[who]);
-    const put = await f.call(who, 'PUT', '/api/journal/je-own', { thesis: `A thesis rewritten by ${who}` });
-    assert.equal(put.status, 200, put.text);
-    const out = await f.call(who, 'POST', '/api/journal/je-own/outcome', { outcome_status: 'hit' });
-    assert.equal(out.status, 200, out.text);
-    assert.equal((await f.call(who, 'DELETE', '/api/journal/je-own')).status, 200);
-    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM decision_journal_entries WHERE uid = 'je-own'").get().n, 0);
+    const snapshot = snapshotOf(f.db);
+    const read = await f.call(who, 'GET', '/api/journal/je-own');
+    assert.equal(read.status, 200, `${WHO[who]} reads the entry for support`);
+    const before = snapshot();
+    for (const [method, path, body] of [
+      ['PUT', '/api/journal/je-own', { thesis: 'A thesis rewritten by an admin' }],
+      ['POST', '/api/journal/je-own/outcome', { outcome_status: 'hit' }],
+      ['DELETE', '/api/journal/je-own', undefined],
+    ] as const) {
+      const res = await f.call(who, method, path, body as any);
+      assert.equal(res.status, 403, `${WHO[who]} ${method} ${path}: ${res.text.slice(0, 120)}`);
+      assert.deepEqual(named(res), [], `${WHO[who]} ${method}: the refusal names the entry`);
+    }
+    assert.equal(snapshot(), before, `${WHO[who]}: a refused journal write changed a row`);
+    // An unknown entry is still the 404 it is for everyone.
+    assert.equal((await f.call(who, 'PUT', '/api/journal/je-none', { thesis: 'A thesis of some length' })).status, 404);
   }
 });
 

@@ -4,7 +4,7 @@
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
-    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner only: an admin reads but never writes (D4570-p13, the owner's answer), and an admin or another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   },
   "DELETE /api/journal/entries/:id": {
     "review": "record_without_ownership_check",
@@ -18,7 +18,7 @@
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
-    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin (an admin reads any entry for support); another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   },
   "GET /api/journal/entries": {
     "review": "forwarded",
@@ -39,7 +39,7 @@
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
-    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner only: an admin reads but never writes (D4570-p13, the owner's answer), and an admin or another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   },
   "POST /api/journal/entries": {
     "review": "forwarded",
@@ -53,6 +53,6 @@
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
-    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner only: an admin reads but never writes (D4570-p13, the owner's answer), and an admin or another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   }
 }
