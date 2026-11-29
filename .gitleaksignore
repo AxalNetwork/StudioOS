@@ -393,6 +393,13 @@ d3fc77058c8f8af5fc25d452fafbf7c6b6b36cdc:.gitleaksignore:generic-api-key:338
 # repeated string instead, so no later commit carries it. Scoped to the one
 # finding, as D334's entry is.
 0badfc1e29f55e721cf85f0a139982257e81bc32:cloudflare-worker/test/unauthenticated_body_9192.test.ts:generic-api-key:17
+# #9167 / #9204 (owner's decision, 2026-11-28): not a credential. The synthetic
+# HS256 signing string in the bulk cohort chase test's first commit signs test
+# tokens for an in-memory database only. It reached PR #9241 when #9248 was
+# merged into that branch, and that commit cannot be rewritten. The next commit
+# builds the value at run time ('z'.repeat(64)), so no later commit carries a
+# literal. Scoped to the one finding, as D334's entry is.
+e4a3d984996669cda5b5f10b953377125c0277d8:cloudflare-worker/test/bulk_cohort_chase_9204.test.ts:generic-api-key:12
 # D7674-p3 (#7674): the synthetic JWT signing string in the merge test's first
 # commit. It signed test tokens for an in-memory database only and was never a
 # credential. The next commit generates the key at run time from random UUIDs,
