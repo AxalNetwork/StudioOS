@@ -611,8 +611,10 @@ async function openConversation(c: any, user: User, projectId: number, plan: Ope
   let thread: string | null = null;
   if (body?.thread_uid != null) {
     const named = typeof body.thread_uid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.thread_uid) ? body.thread_uid : null;
-    const own = named ? await c.env.DB.prepare('SELECT uid FROM eadwyn_conversations WHERE uid = ? AND user_id = ?')
-      .bind(named, user.id).first() as { uid: string } | null : null;
+    // D9279: the caller's own Eadwyn conversation, in this venture's project space (D9277), never another venture's.
+    const own = named ? await c.env.DB.prepare(
+      `SELECT uid FROM eadwyn_conversations WHERE uid = ? AND user_id = ? AND scope_kind = 'project' AND project_id = ?`,
+    ).bind(named, user.id, projectId).first() as { uid: string } | null : null;
     if (!own) return notFound('Thread');
     thread = own.uid;
   }

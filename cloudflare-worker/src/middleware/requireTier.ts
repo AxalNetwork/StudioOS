@@ -199,7 +199,10 @@ export async function ensureTierSchema(env: Env): Promise<void> {
 export const FREE_TIER_LIMITS = {
   projects: 1,
   discoveryInterviews: 5,
-  /** D9279: conversations recorded from the chat box, per venture: their own allowance, not the interview cap. */
+  /**
+   * D9279: conversations recorded from the chat box, per venture per UTC calendar month (the owner's answer of
+   * 2026-11-29: ten a month, as proposed): their own allowance, never the interview cap.
+   */
   conversationRecordings: 10,
   roadmapOkrs: 3,
 } as const;
@@ -230,8 +233,9 @@ export async function interviewCapRefusal(env: Env, userId: number, projectId: n
 
 /**
  * D9279 (#9279) — the free tier's allowance for conversations recorded from the chat box (the owner's answer 1: its
- * own, not the interview cap): the 402 body when `userId` is a founder below Growth whose venture already holds
- * FREE_TIER_LIMITS.conversationRecordings conversations, else null. The same member test as `interviewCapRefusal`.
+ * own, not the interview cap): the 402 body when `userId` is a founder below Growth whose venture has already opened
+ * FREE_TIER_LIMITS.conversationRecordings conversations this UTC calendar month, else null. A conversation from an
+ * earlier month does not count. The same member test as `interviewCapRefusal`.
  */
 export async function conversationCapRefusal(env: Env, userId: number, projectId: number): Promise<ReturnType<typeof tierUpsell> | null> {
   await ensureTierSchema(env);
@@ -242,7 +246,9 @@ export async function conversationCapRefusal(env: Env, userId: number, projectId
   const { heldLicences } = await import('../services/accountLicences');
   const held = await heldLicences(env.DB, user);
   if (!held.includes('founder') || userMeetsTier({ ...user, licences: held } as TierUser, 'growth')) return null;
-  const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'conversation'")
-    .bind(projectId).first<{ n: number }>();
+  const existing = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM discovery_interviews
+      WHERE project_id = ? AND kind = 'conversation' AND datetime(created_at) >= datetime('now', 'start of month')`,
+  ).bind(projectId).first<{ n: number }>();
   return Number(existing?.n ?? 0) >= FREE_TIER_LIMITS.conversationRecordings ? tierUpsell('growth') : null;
 }

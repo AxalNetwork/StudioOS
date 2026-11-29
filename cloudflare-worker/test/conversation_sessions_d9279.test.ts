@@ -26,7 +26,8 @@ import { freshSchema } from './_schema_once.mjs';
 import { withGuard } from './_guard_stub.mjs';
 import { __resetForTest } from '../src/services/aiRouter.ts';
 import sessions from '../src/routes/founder_validate_sessions.ts';
-import structure from '../src/routes/founder_validate_structure.ts';
+import structure, { storePlacements } from '../src/routes/founder_validate_structure.ts';
+import { parsePlacements } from '../src/services/interviewStructuring.ts';
 import progress from '../src/routes/progress.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { FREE_TIER_LIMITS, conversationCapRefusal, interviewCapRefusal } from '../src/middleware/requireTier.ts';
@@ -50,8 +51,10 @@ function world() {
     async run(model: string) {
       if (/whisper|nova|flux/.test(model)) return { text: QUOTE, transcription_info: { language: 'en' }, segments: [{ start: 0, end: 2.5, text: QUOTE }] };
       // Structuring proposes one cited pain: it must stay a pending proposal.
+      // A pain severity too, which a conversation never stores (the owner's answer A, 2026-11-29).
       return { response: JSON.stringify({ placements: [
         { kind: 'pain_severity', payload: { phrase: 'Invoicing takes a day', severity: 'severe' }, cite: { from: 0, to: 2500 }, quote: QUOTE },
+        { kind: 'demand_signal', payload: { signal: 'need_to_have', detail: 'A day a week on invoicing' }, cite: { from: 0, to: 2500 }, quote: QUOTE },
       ] }) };
     },
   });
@@ -187,19 +190,34 @@ test('the cap follows decision 1: a conversation has its own allowance and is no
   assert.ok(await conversationCapRefusal(v.env, FOUNDER, PROJECT));
   v.db.prepare("UPDATE users SET subscription_tier = 'growth' WHERE id = ?").run(FOUNDER);
   assert.equal(await conversationCapRefusal(v.env, FOUNDER, PROJECT), null, 'Growth has no conversation allowance');
+
+  // The allowance is per UTC calendar month (the owner's answer of 2026-11-29): last month's do not count.
+  // Mutation checked: the start-of-month predicate dropped → the earlier month's ten refuse.
+  const m = world();
+  for (let i = 0; i < FREE_TIER_LIMITS.conversationRecordings; i++) {
+    m.db.prepare("INSERT INTO discovery_interviews (project_id, interviewee_name, kind, created_at) VALUES (?, ?, 'conversation', datetime('now', 'start of month', '-1 day'))").run(PROJECT, `Old sync ${i}`);
+  }
+  assert.equal(await conversationCapRefusal(m.env, FOUNDER, PROJECT), null, 'an earlier month spent this month');
+  m.db.prepare("INSERT INTO discovery_interviews (project_id, interviewee_name, kind) VALUES (?, 'This month', 'conversation')").run(PROJECT);
+  assert.equal(await conversationCapRefusal(m.env, FOUNDER, PROJECT), null, 'one this month is within the allowance');
 });
 
 // ── the thread ─────────────────────────────────────────────────────────────
 
 test('the thread it was started from is the caller\'s own Eadwyn conversation, kept and returned', async () => {
   const w = world();
-  w.db.prepare("INSERT INTO eadwyn_conversations (uid, user_id, workspace) VALUES ('thread-mine', ?, 'Build'), ('thread-theirs', ?, 'Build')").run(FOUNDER, OUTSIDER);
+  // D9279: the caller's own thread, in this venture's project space (D9277).
+  w.db.prepare('INSERT INTO projects (id, name, founder_id) VALUES (11, ?, 100)').run('Second Synthetic Venture');
+  w.db.prepare(`INSERT INTO eadwyn_conversations (uid, user_id, workspace, scope_kind, project_id) VALUES
+    ('thread-mine', ?, 'Build', 'project', ${PROJECT}), ('thread-theirs', ?, 'Build', 'project', ${PROJECT}),
+    ('thread-other-venture', ?, 'Build', 'project', 11), ('thread-unscoped', ?, 'Build', NULL, NULL)`).run(FOUNDER, OUTSIDER, FOUNDER, FOUNDER);
   const mine = await open(w, { thread_uid: 'thread-mine' });
   assert.equal(mine.status, 201, JSON.stringify(mine.body));
   assert.equal(mine.body.thread, 'thread-mine');
   assert.equal(mine.body.session.origin_thread_uid, 'thread-mine');
   const before = counts(w.db);
-  for (const thread_uid of ['thread-theirs', 'no-such-thread', '../x']) {
+  // Mutation checked: the project predicate dropped → thread-other-venture and thread-unscoped open (201).
+  for (const thread_uid of ['thread-theirs', 'thread-other-venture', 'thread-unscoped', 'no-such-thread', '../x']) {
     assert.equal((await open(w, { thread_uid, client_key: `t-${thread_uid}` })).status, 404, thread_uid);
   }
   assert.deepEqual(counts(w.db), before);
@@ -218,6 +236,50 @@ test('structuring a conversation proposes placements that stay pending until acc
   const run = await call(w.env, FOUNDER, 'POST', `/api/founder/validate/sessions/${s.id}/structure`);
   assert.equal(run.status, 201, JSON.stringify(run.body));
   const proposals = w.db.prepare('SELECT kind, status FROM validate_proposals WHERE session_id = ?').all(s.id) as any[];
-  assert.deepEqual(proposals.map((p) => [p.kind, p.status]), [['pain_severity', 'pending']]);
+  assert.deepEqual(proposals.map((p) => [p.kind, p.status]), [['demand_signal', 'pending']], 'only a module placement, pending; no pain severity');
   assert.equal((w.db.prepare('SELECT COUNT(*) AS n FROM interview_pain_severities').get() as any).n, 0, 'a placement landed without an accept');
+  assert.equal((w.db.prepare('SELECT COUNT(*) AS n FROM demand_signals').get() as any).n, 0, 'a placement landed without an accept');
+});
+
+test('answer A: pain severity, ICP fit and segment are never proposed from, or accepted onto, a conversation; a customer interview keeps them', async () => {
+  // Ported from #9422 d20713b944 onto this implementation's kinds ('interview' / 'conversation').
+  // Mutations checked: placementAllowedFor always true → the conversation stores all four and the accept answers 200;
+  // the storePlacements filter dropped → four stored; the acceptPlacement check dropped → 200.
+  const w = world();
+  const segments = [
+    { start: 0, end: 4000, speaker: 'Me', text: 'How painful is reporting for your team?' },
+    { start: 4000, end: 9000, speaker: '[Partner]', text: 'Reporting takes us two days a month and we hate it.' },
+  ];
+  const cite = { from: 4000, to: 9000 }, quote = 'Reporting takes us two days a month and we hate it.';
+  const parsed = parsePlacements(JSON.stringify({ placements: [
+    { kind: 'pain_severity', payload: { phrase: 'Monthly reporting', severity: 'real' }, cite, quote },
+    { kind: 'icp_fit', payload: { fit: 'strong', reason: 'An operations team that reports monthly.' }, cite, quote },
+    { kind: 'segment', payload: { name: 'Operations teams' }, cite, quote },
+    { kind: 'demand_signal', payload: { signal: 'need_to_have', detail: 'Two days a month' }, cite, quote },
+  ] }), segments as any, { hypotheses: [], painGroups: [] } as any);
+  assert.equal(parsed.placements.length, 4);
+
+  const conv = (await open(w)).body.session;
+  await storePlacements(w.env, { projectId: PROJECT, sessionId: conv.id, interviewId: conv.interview_id, runId: 'run-a', userId: FOUNDER, model: 'test-model', placements: parsed.placements });
+  const kinds = (sid: number) => (w.db.prepare('SELECT kind FROM validate_proposals WHERE session_id = ? ORDER BY kind').all(sid) as any[]).map((r) => r.kind);
+  assert.deepEqual(kinds(conv.id), ['demand_signal'], 'a conversation was offered a placement that writes onto a customer interview');
+
+  // One that reached the table some other way is refused at accept and stays pending.
+  for (const kind of ['pain_severity', 'icp_fit', 'segment']) {
+    const payload = parsed.placements.find((p: any) => p.kind === kind)!.payload;
+    const { lastInsertRowid } = w.db.prepare(`INSERT INTO validate_proposals (project_id, kind, payload_json, model, task, created_by, surface, fill_class, target_ref, session_id, run_id, cite_from, cite_to)
+      VALUES (?, ?, ?, 'test-model', 'structure_interview', ?, 'validate/interview', 'restatement', ?, ?, 'run-x', 4000, 9000)`)
+      .run(PROJECT, kind, JSON.stringify(payload), FOUNDER, `interview:${conv.interview_id}`, conv.id);
+    const res = await call(w.env, FOUNDER, 'POST', `/api/founder/validate/placements/${Number(lastInsertRowid)}/accept`);
+    assert.equal(res.status, 409, `${kind}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.error, 'customer_interview_only');
+    assert.equal((w.db.prepare('SELECT status FROM validate_proposals WHERE id = ?').get(Number(lastInsertRowid)) as any).status, 'pending', `${kind} was decided`);
+  }
+
+  // A customer interview (kind 'interview') is offered all four, as before.
+  const { lastInsertRowid: custId } = w.db.prepare("INSERT INTO discovery_interviews (project_id, interviewee_name) VALUES (?, 'A customer')").run(PROJECT);
+  assert.equal((w.db.prepare('SELECT kind FROM discovery_interviews WHERE id = ?').get(Number(custId)) as any).kind, 'interview');
+  await storePlacements(w.env, { projectId: PROJECT, sessionId: null as any, interviewId: Number(custId), runId: 'run-b', userId: FOUNDER, model: 'test-model', placements: parsed.placements });
+  const custKinds = (w.db.prepare("SELECT kind FROM validate_proposals WHERE run_id = 'run-b' ORDER BY kind").all() as any[]).map((r) => r.kind);
+  assert.deepEqual(custKinds, ['demand_signal', 'icp_fit', 'pain_severity', 'segment']);
 });
