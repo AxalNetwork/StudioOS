@@ -1,3 +1,4 @@
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { loadRefreshTokenExport, refreshGoogleAccessToken, reencryptRefreshTokenExport } from '../calendar';
 import { WorkspaceError, validFileId, workspaceConnection } from './workspace';
@@ -57,7 +58,7 @@ function multipartBody(name: string, bytes: Uint8Array, boundary: string): Uint8
 }
 
 /** Create the exported presentation in the member's Drive; the file's id, whether Drive converted it, and where it opens. */
-export async function createPresentation(env: Env, userId: number, file: { name: string; bytes: Uint8Array }, fetcher: typeof fetch = fetch): Promise<CreatedPresentation> {
+export async function createPresentation(env: Env, userId: number, file: { name: string; bytes: Uint8Array }, fetcher: typeof fetch = providerFetch): Promise<CreatedPresentation> {
   if (file.bytes.length > DRIVE_UPLOAD_MAX_BYTES) throw new WorkspaceError('presentation_too_large', 413);
   const state = await workspaceConnection(env, userId);
   if (state !== 'ready') throw new WorkspaceError(state, 409);

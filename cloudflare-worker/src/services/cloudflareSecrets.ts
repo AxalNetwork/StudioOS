@@ -23,6 +23,7 @@
  * to a stable error code (`cloudflare_api_token_missing`,
  * `cf_api_forbidden`, `cf_api_failed`) for the UI toast.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { branchOf } from '../util/branch';
 
@@ -101,7 +102,7 @@ export async function setSecret(env: Env, name: string, value: string): Promise<
   }
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWithTimeout(
       `${CF_API_BASE}/accounts/${encodeURIComponent(cfg.accountId)}/workers/scripts/${encodeURIComponent(cfg.script)}/secrets`,
       {
         method: 'PUT',
@@ -158,7 +159,7 @@ export async function deleteSecret(env: Env, name: string): Promise<CfSecretResu
   if (!name) return { ok: false, status: 0, code: 'cf_api_failed', error: 'secret name is required' };
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWithTimeout(
       `${CF_API_BASE}/accounts/${encodeURIComponent(cfg.accountId)}/workers/scripts/${encodeURIComponent(cfg.script)}/secrets/${encodeURIComponent(name)}`,
       {
         method: 'DELETE',
