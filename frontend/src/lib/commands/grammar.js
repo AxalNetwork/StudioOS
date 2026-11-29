@@ -1,4 +1,8 @@
 /**
+ * From frontend/src/lib/commands/README.md (moved by #6472): `grammar.js`
+ * parses typed text into `{ entry }`, `{ suggestions }` or `{ unknown }`, only
+ * ever among the entries the viewer may see.
+ *
  * D9276 (#9276): the composer's command grammar, a pure parser over the
  * registry (`./registry.js`). It answers one of three shapes and nothing else:
  *   - `{ entry }`: the text named one listed entry the viewer may see;

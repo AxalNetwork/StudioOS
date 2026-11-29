@@ -1,3 +1,6 @@
+// From cloudflare-worker/test/README.md (moved by #6472): D9173 checks a
+// stalled transport and caller cancellation.
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fetchWithTimeout, providerFetch } from '../src/util/fetchWithTimeout';
