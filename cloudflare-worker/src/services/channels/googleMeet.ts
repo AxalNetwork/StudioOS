@@ -60,6 +60,7 @@
  *     would need a Drive scope, which is the owner's call (#2518 question 1B).
  *     conferenceRecords/{r}/recordings     state FILE_GENERATED; driveDestination.exportUri (a drive.google.com view link)
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import {
   deleteEventFromGoogle, googleOAuthAvailable, loadRefreshTokenExport, reencryptRefreshTokenExport, refreshGoogleAccessToken,
@@ -463,7 +464,7 @@ interface Recording { name?: string; state?: string; startTime?: string; driveDe
 async function meetGet<T>(token: string, path: string): Promise<T | null> {
   let res: Response;
   try {
-    res = await fetch(`${MEET_API}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    res = await fetchWithTimeout(`${MEET_API}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   } catch {
     throw new MeetingProviderError('meet_unreachable', true);
   }

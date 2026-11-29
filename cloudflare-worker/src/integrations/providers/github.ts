@@ -36,6 +36,7 @@
  *
  * IMPORTANT: imported once from index.ts so registerProvider() runs at boot.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import { oauthCallbackUrl } from '../../util/url';
 import type { Env, User } from '../../types';
@@ -104,7 +105,7 @@ export function githubInstallUrl(env: Env): string | null {
 }
 
 async function gh(token: string, path: string): Promise<Response> {
-  return fetch(path.startsWith('http') ? path : `${API}${path}`, {
+  return fetchWithTimeout(path.startsWith('http') ? path : `${API}${path}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
@@ -470,7 +471,7 @@ function pullStatements(env: Env, row: IntegrationRow, projectId: number, repo: 
 async function connect(c: Context<{ Bindings: Env }>, _user: User, input: ConnectInput): Promise<ConnectResult> {
   if (!input.oauth_code) throw new Error('github_requires_oauth_code: complete the GitHub authorization first.');
   const { id, secret } = await ensureCreds(c.env);
-  const res = await fetch('https://github.com/login/oauth/access_token', {
+  const res = await fetchWithTimeout('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams({ client_id: id, client_secret: secret, code: input.oauth_code, redirect_uri: redirectUri(c.env) }),

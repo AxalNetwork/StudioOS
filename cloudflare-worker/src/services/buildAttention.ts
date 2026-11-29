@@ -16,6 +16,7 @@
  * else gets `restricted`, which reveals nothing about it.
  */
 import type { Env } from '../types';
+import type { FeatureTrail } from './buildFeatureTrail';
 import type { BuildRead, BuildProject } from './cycleFocus';
 
 export type Evidence<T> = { state: 'recorded'; value: T } | { state: 'not_recorded' | 'unreadable'; value: null };
@@ -102,6 +103,8 @@ export interface BuildSignals {
   plan: PlanPreview;
   /** recorded null: no core system or tool is failing. */
   tool: Evidence<ToolSignal | null>;
+  /** D8775 part 3: the first feature's trail (`buildFeatureTrail.ts`), when the overview read it. */
+  trail?: FeatureTrail | { state: 'unreadable' };
 }
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.slice(0, 10))

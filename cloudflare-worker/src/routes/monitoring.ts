@@ -42,13 +42,16 @@ monitoring.get('/metrics', async (c) => {
   const minutes = clampMinutes(c.req.query('minutes'));
   const since = new Date(Date.now() - minutes * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
 
-  // Bucket request rows into 1-minute buckets
+  // Bucket request rows into 1-minute buckets.
+  // D9202: 'request' rows are sampled (middleware/observability.ts) and each
+  // row's `value` is the number of requests it stands for, so counts are
+  // SUM(value) and averages are weighted by it. Pre-D9202 rows carry value 1.
   const rpm = await sql`
     SELECT strftime('%Y-%m-%d %H:%M:00', timestamp) AS bucket,
-           COUNT(*) AS count,
-           AVG(json_extract(labels, '$.latency_ms')) AS avg_latency,
-           SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) >= 500 THEN 1 ELSE 0 END) AS errors_5xx,
-           SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) = 429 THEN 1 ELSE 0 END) AS rate_limited
+           SUM(value) AS count,
+           SUM(json_extract(labels, '$.latency_ms') * value) / NULLIF(SUM(value), 0) AS avg_latency,
+           SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) >= 500 THEN value ELSE 0 END) AS errors_5xx,
+           SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) = 429 THEN value ELSE 0 END) AS rate_limited
     FROM system_metrics
     WHERE metric_name = 'request' AND timestamp >= ${since}
     GROUP BY bucket
@@ -56,7 +59,7 @@ monitoring.get('/metrics', async (c) => {
   `;
 
   const aiCalls = await sql`
-    SELECT strftime('%Y-%m-%d %H:%M:00', timestamp) AS bucket, COUNT(*) AS count
+    SELECT strftime('%Y-%m-%d %H:%M:00', timestamp) AS bucket, SUM(value) AS count
     FROM system_metrics
     WHERE metric_name = 'request' AND timestamp >= ${since}
       AND (json_extract(labels, '$.endpoint') LIKE '/api/scoring/%'
@@ -74,8 +77,8 @@ monitoring.get('/metrics', async (c) => {
 
   const topEndpoints = await sql`
     SELECT json_extract(labels, '$.endpoint') AS endpoint,
-           COUNT(*) AS hits,
-           AVG(json_extract(labels, '$.latency_ms')) AS avg_latency
+           SUM(value) AS hits,
+           SUM(json_extract(labels, '$.latency_ms') * value) / NULLIF(SUM(value), 0) AS avg_latency
     FROM system_metrics
     WHERE metric_name = 'request' AND timestamp >= ${since}
     GROUP BY endpoint ORDER BY hits DESC LIMIT 10
@@ -84,10 +87,10 @@ monitoring.get('/metrics', async (c) => {
   // System-health rollup
   const lastHour = await sql`
     SELECT
-      COUNT(*) AS total,
-      SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) >= 500 THEN 1 ELSE 0 END) AS errors_5xx,
-      SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) = 429 THEN 1 ELSE 0 END) AS rate_limited,
-      AVG(json_extract(labels, '$.latency_ms')) AS avg_latency
+      COALESCE(SUM(value), 0) AS total,
+      SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) >= 500 THEN value ELSE 0 END) AS errors_5xx,
+      SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) = 429 THEN value ELSE 0 END) AS rate_limited,
+      SUM(json_extract(labels, '$.latency_ms') * value) / NULLIF(SUM(value), 0) AS avg_latency
     FROM system_metrics
     WHERE metric_name = 'request' AND timestamp >= ${since}
   `;
@@ -178,17 +181,18 @@ async function anomalies(c: any, withAi: boolean) {
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
   const prevSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
 
+  // D9202: sampled rows — SUM(value) counts, value-weighted averages.
   const lastHour = await sql`
     SELECT json_extract(labels, '$.endpoint') AS endpoint,
-           COUNT(*) AS hits,
-           AVG(json_extract(labels, '$.latency_ms')) AS avg_latency,
-           SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) >= 500 THEN 1 ELSE 0 END) AS errors
+           SUM(value) AS hits,
+           SUM(json_extract(labels, '$.latency_ms') * value) / NULLIF(SUM(value), 0) AS avg_latency,
+           SUM(CASE WHEN CAST(json_extract(labels, '$.status') AS INTEGER) >= 500 THEN value ELSE 0 END) AS errors
     FROM system_metrics
     WHERE metric_name = 'request' AND timestamp >= ${since}
     GROUP BY endpoint ORDER BY hits DESC LIMIT 10
   `;
   const last24 = await sql`
-    SELECT json_extract(labels, '$.endpoint') AS endpoint, COUNT(*) AS hits
+    SELECT json_extract(labels, '$.endpoint') AS endpoint, SUM(value) AS hits
     FROM system_metrics
     WHERE metric_name = 'request' AND timestamp >= ${prevSince}
     GROUP BY endpoint
@@ -281,7 +285,7 @@ monitoring.get('/throughput', async (c) => {
   }
   const sql = getSQL(c.env);
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
-  const total = await sql`SELECT COUNT(*) AS c FROM system_metrics WHERE metric_name='request' AND timestamp >= ${since}`;
+  const total = await sql`SELECT COALESCE(SUM(value), 0) AS c FROM system_metrics WHERE metric_name='request' AND timestamp >= ${since}`;
   const spinouts = await sql`SELECT COUNT(*) AS c FROM activity_logs WHERE action LIKE 'spinout_%' AND created_at >= ${since}`;
   await sql.end();
   return c.json({
@@ -426,16 +430,24 @@ monitoring.post('/score-flags/:id/waiver', async (c) => {
   return c.json({ ok: true });
 });
 
-// ---------- /cleanup (manual; safe to call by admin or cron) ----------
+// ---------- /cleanup (manual) ----------
+// D9033 (#9033): the same prune the 03:00 cron runs (services/logRetention.ts),
+// so the button and the cron cannot drift: 30 days, bounded batches, the four
+// log tables. A table that fails is named in `failed`; the others still run.
 monitoring.post('/cleanup', async (c) => {
   await requireAdmin(c);
-  const sql = getSQL(c.env);
-  const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
-  const r1 = await sql`DELETE FROM system_metrics WHERE timestamp < ${cutoff}`;
-  const r2 = await sql`DELETE FROM rate_limit_logs WHERE created_at < ${cutoff}`;
-  const r3 = await sql`DELETE FROM error_logs WHERE created_at < ${cutoff}`;
-  await sql.end();
-  return c.json({ purged: { system_metrics: r1, rate_limit_logs: r2, error_logs: r3 }, cutoff });
+  const { pruneLogTables } = await import('../services/logRetention');
+  const { cutoff, results } = await pruneLogTables(c.env);
+  const purged: Record<string, number> = {};
+  const failed: string[] = [];
+  for (const r of results) {
+    purged[r.table] = r.deleted;
+    if (!r.ok) {
+      failed.push(r.table);
+      console.error('[monitoring] log prune failed', r.table, (r.error as Error)?.name);
+    }
+  }
+  return c.json({ purged, failed, capped: results.filter((r) => r.capped).map((r) => r.table), cutoff });
 });
 
 export default monitoring;

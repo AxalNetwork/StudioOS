@@ -77,6 +77,9 @@ function company(db: InstanceType<typeof DatabaseSync>, uid: string, country: st
 }
 
 function fund(db: InstanceType<typeof DatabaseSync>, uid: string, hq: string | null, sizeCents: number | null, year: number | null, focus: string | null, source = EUR_SOURCE) {
+  // D7933: a list is served only with a permitting terms review; a synthetic list is given one (a reviewed list keeps its own).
+  db.prepare(`INSERT OR IGNORE INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+              VALUES (?, ?, 'not found', 'synthetic', 'cite only', 'synthetic review', '2026-09-28')`).run(source, source);
   db.prepare(
     `INSERT INTO research_fund_directory (uid, name, hq, fund_size_cents, fund_year, sector_focus, source_name, source_url, as_of)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'https://example.org/sheet', '2026-09-28')`,
@@ -569,8 +572,7 @@ test('D597: a fund list taken down for its terms is neither counted nor named in
   fund(db, 'x2', 'USA', 60_000_000_00, 2013, 'Fintech', EUR_SOURCE);
   const served = (await get(db)).body;
   assert.equal(served.totals.funds.value, 5, 'served while its list stands');
-  db.prepare(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
-              VALUES (?, ?, 'not found', 'e', 'not allowed', 'Its terms forbid republishing.', '2026-10-06')`).run(removed, removed);
+  db.prepare(`UPDATE research_fund_sources SET verdict = 'not allowed', verdict_reason = 'Its terms forbid republishing.' WHERE source_name = ?`).run(removed);
   const { totals, money } = (await get(db)).body;
   assert.equal(totals.funds.value, 4);
   assert.deepEqual(totals.fund_sources.names, [{ name: EUR_SOURCE, funds: 4 }]);
@@ -671,7 +673,8 @@ test('H7: the fund directory, the company directory and the signals are each rea
   assert.equal(status, 200);
   const reading = (re: RegExp) => ran.filter((s) => re.test(s)).length;
   assert.equal(reading(/research_fund_directory/), 1, 'the served-funds dedupe runs once');
-  assert.equal(reading(/NOT EXISTS/), 1);
+  // D7933: the gate is now EXISTS over a permitting review (it was NOT EXISTS over a not-allowed one).
+  assert.equal(reading(/EXISTS \(SELECT 1 FROM research_fund_sources/), 1);
   assert.equal(reading(/research_company_directory/), 1);
   assert.equal(reading(/FROM signals\b/), 1);
   // The shared reads still fill both the totals and their sections.

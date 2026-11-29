@@ -30,7 +30,7 @@ import { grantsOf } from './agentTools';
 import { missingTools, type Tag } from './skills';
 import { logEvent, type AgentRow } from './teams';
 import { skillRunRefusal } from './skillModeration';
-import { requireCapability, toolCapability } from '../agentCapabilities';
+import { requireCapability, toolCapability, type CapabilityCheck } from '../agentCapabilities';
 
 const LEVEL: Record<string, number> = { aware: 1, working: 2, proficient: 3, advanced: 4, expert: 5 };
 
@@ -84,25 +84,42 @@ export async function agentCompanyId(env: Env, a: Pick<AgentRow, 'scope_kind' | 
 type AgentPart = Pick<AgentRow, 'scope_kind' | 'company_id' | 'project_id' | 'role_key' | 'tool_grants_json'> & { id?: number | null };
 
 /**
+ * D8768 part 4: the four reads the attach gate makes. `directReads` asks D1 each time; `skillEligibilityBatch.ts`
+ * answers them from rows read once for many agents and skills, so a directory can judge every pair with the same gate.
+ */
+export type GateReads = {
+  version(skillId: number, version: number): Promise<VersionRow | null>;
+  companyOf(a: Pick<AgentRow, 'scope_kind' | 'company_id' | 'project_id'>): Promise<number | null>;
+  runRefusal(skillId: number, version: number): Promise<unknown | null>;
+  capability(agent: { id: number } | null, name: string | null): Promise<CapabilityCheck>;
+};
+export const directReads = (env: Env): GateReads => ({
+  version: (id, v) => versionOf(env, id, v),
+  companyOf: (a) => agentCompanyId(env, a),
+  runRefusal: (id, v) => skillRunRefusal(env, id, v),
+  capability: (agent, name) => requireCapability(env, agent, name),
+});
+
+/**
  * Why `a` may not be given `s` at `version`; null when it may. `pinned` is the
  * version the agent already has: keeping it is never refused, so a retired
  * skill stays pinned and readable.
  */
-export async function attachCheck(env: Env, a: AgentPart, s: SkillRow, version: number, pinned: number | null = null): Promise<Blocked | null> {
-  if (s.scope === 'company' && s.company_id !== await agentCompanyId(env, a)) return { code: 'not_found' };
+export async function attachCheck(env: Env, a: AgentPart, s: SkillRow, version: number, pinned: number | null = null, reads: GateReads = directReads(env)): Promise<Blocked | null> {
+  if (s.scope === 'company' && s.company_id !== await reads.companyOf(a)) return { code: 'not_found' };
   if (!Number.isSafeInteger(version) || version < 1 || version > s.current_version) return { code: 'version_not_published' };
-  const v = await versionOf(env, s.id, version);
+  const v = await reads.version(s.id, version);
   if (!v) return { code: 'version_not_published' };
   if (pinned === version) return null;
   if (s.status === 'retired') return { code: 'skill_retired' };
   // D4534: the run gate's own rule, so nothing is pinned that would be refused at run: an open suspension,
   // or an older version a suspension covered when the company republished to lift it.
-  if (await skillRunRefusal(env, s.id, version)) return { code: 'skill_suspended' };
+  if (await reads.runRefusal(s.id, version)) return { code: 'skill_suspended' };
   const missing = missingTools(versionTools(v), grantsOf(a.tool_grants_json));
   if (missing.length) return { code: 'tool_not_approved', tool: { key: missing[0], label: toolLabel(missing[0]) } };
   // D8070: each tool's declared capability, held by the agent (an agent not yet added holds none).
   for (const tool of versionTools(v)) {
-    const capable = await requireCapability(env, a.id == null ? null : { id: a.id }, toolCapability(tool));
+    const capable = await reads.capability(a.id == null ? null : { id: a.id }, toolCapability(tool));
     if (!capable.ok) return { code: 'capability_missing', tool: { key: tool, label: toolLabel(tool) }, capability: { code: capable.code, name: capable.capability } };
   }
   return null;
