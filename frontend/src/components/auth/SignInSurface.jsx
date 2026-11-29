@@ -17,6 +17,12 @@ import './signInSurface.css';
  * limited to the visual viewport and scrolls inside itself, and a focused
  * field is scrolled into view (SGN-11).
  *
+ * D9175 (#9175): on a first visit the cookie banner (CookieConsent) sits above
+ * the sheet. While both are drawn the sheet's focus scope takes in the
+ * banner's buttons, so Tab reaches Accept all and Reject all, and the sheet
+ * reserves the space the banner covers (`--cookie-banner-space`, set by the
+ * banner), so the banner never sits over one of the sheet's controls.
+ *
  * The page owns the steps; this owns only the container. `onEscape` is called
  * for Escape inside it; return true to say the page handled it (a Back).
  */
@@ -37,6 +43,20 @@ export function usePhoneLayout() {
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** D9175: how the cookie banner marks itself (`BANNER_ATTR` in CookieConsent.jsx). */
+export const COOKIE_BANNER_SELECTOR = '[data-cookie-banner]';
+
+const visible = (n) => n.offsetParent !== null || n === document.activeElement;
+
+/**
+ * The open sheet's focus scope, in Tab order: the sheet's controls, then the
+ * cookie banner's when it is drawn. Exported for the component test.
+ */
+export function focusScope(sheet, doc = document) {
+  const banner = doc.querySelector(COOKIE_BANNER_SELECTOR);
+  const of = (root) => (root ? [...root.querySelectorAll(FOCUSABLE)].filter(visible) : []);
+  return { items: [...of(sheet), ...of(banner)], banner };
+}
 
 export default function SignInSurface({ phone, labelledBy, onEscape, children, testId = 'signin-surface' }) {
   const [open, setOpen] = useState(true);
@@ -77,22 +97,33 @@ export default function SignInSurface({ phone, labelledBy, onEscape, children, t
 
   const close = () => { closedOnce.current = true; setOpen(false); };
 
+  // Focus containment for the open sheet, banner included (D9175). On the
+  // document, not the sheet, because Tab is also pressed from the banner,
+  // which is outside the sheet's subtree.
+  useEffect(() => {
+    if (!phone || !open) return undefined;
+    const onTab = (e) => {
+      if (e.key !== 'Tab' || !sheetRef.current) return;
+      const { items, banner } = focusScope(sheetRef.current);
+      const active = document.activeElement;
+      const inside = sheetRef.current.contains(active) || !!banner?.contains(active);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && (active === first || !inside)) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (active === last || !inside)) {
+        e.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener('keydown', onTab);
+    return () => document.removeEventListener('keydown', onTab);
+  }, [phone, open]);
+
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
       if (onEscape?.()) { e.stopPropagation(); return; }
       if (phone) { e.stopPropagation(); close(); }
-      return;
-    }
-    if (!phone || e.key !== 'Tab' || !sheetRef.current) return;
-    // Focus containment for the open sheet.
-    const items = [...sheetRef.current.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null || n === document.activeElement);
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && (document.activeElement === first || !sheetRef.current.contains(document.activeElement))) {
-      e.preventDefault(); last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault(); first.focus();
     }
   };
 
