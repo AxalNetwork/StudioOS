@@ -1,6 +1,7 @@
 /**
  * Admin-only infrastructure routes — queue inspection, metrics, manual trigger.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAdmin, selectJwt } from '../auth';
@@ -564,7 +565,7 @@ infra.get('/ws-check', async (c) => {
           'sec-websocket-protocol': `bearer.${probeToken}`,
         },
       });
-      const resp = await fetch(req);
+      const resp = await fetchWithTimeout(req);
       checks.pipeline_route = {
         ok: resp.status === 101,
         detail: `handshake=${resp.status}`,
@@ -581,7 +582,7 @@ infra.get('/ws-check', async (c) => {
           'sec-websocket-protocol': `bearer.${probeToken}`,
         },
       });
-      const resp = await fetch(req);
+      const resp = await fetchWithTimeout(req);
       checks.onboarding_route = {
         ok: resp.status === 101,
         detail: `handshake=${resp.status}`,

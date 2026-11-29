@@ -1,4 +1,9 @@
-/** D7705 (#7705): real SQLite create/answer history, rollback and a source-level market-writer inventory. */
+/** D7705 (#7705): real SQLite create/answer history, rollback and a source-level market-writer inventory.
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): D7705: real-SQLite create/answer actor
+ * history, zero preservation, refused-answer fallback, atomic rollback and literal/dynamic writer
+ * inventory.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -38,7 +43,7 @@ function fixture() {
   }, rows(id: number) {
     return db.prepare('SELECT figure,value,method,source_title,source_url,market_source_id,set_by,sizing_version_id FROM market_figures WHERE project_id=? ORDER BY figure').all(id).map(r => ({ ...r }));
   }, answer(value: string) {
-    return routeAnswer(env, { id: 1, role: 'founder', founder_id: 11, email: 'founder@example.test', name: 'Synthetic Founder' } as any, 'founder.project.som_usd', value, 'Synthetic source');
+    return routeAnswer(env, { id: 1, role: 'founder', founder_id: 11, email: 'founder@example.test', name: 'Synthetic Founder' } as any, 'founder.project.som_usd', value, 'Synthetic source', { space: { scope: 'project', id: 1, name: 'Existing venture', companyId: null, projectId: 1 } });
   } };
 }
 const intake = { ...Object.fromEntries(REQUIRED_OFFICIAL_INPUTS.map(k => [k, 0])), name: 'Synthetic intake', founder_name: 'Synthetic applicant', founder_email: 'applicant@example.test', tam: 1000, sam: 0 };

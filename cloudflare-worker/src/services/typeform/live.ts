@@ -14,6 +14,7 @@
  *   revoked, changed, unreadable grant,
  *   or the connection gone               -> access_revoked
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import type { IntegrationRow } from '../../integrations/registry';
 import { typeformSession } from '../../integrations/providers/typeform';
@@ -21,7 +22,7 @@ import { TypeformError } from '../../integrations/typeformOAuth';
 import { TypeformReadError, type FetchLike } from './api';
 import { TypeformSessionBusy, type ImportDeps } from './importer';
 
-const noRedirect: FetchLike = (url, init) => fetch(url, { ...init, redirect: 'error' });
+const noRedirect: FetchLike = (url, init) => fetchWithTimeout(url, { ...init, redirect: 'error' });
 
 /** The grant failure as the importer stores it. Exported for the test. */
 export function sessionFailure(e: unknown): Error {
