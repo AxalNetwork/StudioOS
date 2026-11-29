@@ -523,7 +523,11 @@ test('the console\'s source writes to no storage and puts nothing from the file 
 test('the route area is lazy, Super Admin only on HQ, and an admin without the elevation gets the existing notice', () => {
   const routes = readFileSync(resolve(ROOT, 'frontend/src/routes/researchSourceImports.jsx'), 'utf8');
   const lines = [...routes.matchAll(/<Route path="([^"]+)" element=\{([^\n]+)\} \/>/g)];
-  assert.deepEqual(lines.map((m) => m[1]), ['/research/source-imports', '/research/source-imports/runs/:uid']);
+  assert.deepEqual(lines.map((m) => m[1]), [
+    '/research/source-imports', '/research/source-imports/runs/:uid',
+    // Part 2 (D7753-p2): the sub-routes D7738 Q1 A names for records and the report.
+    '/research/source-imports/records', '/research/source-imports/records/:id', '/research/source-imports/report',
+  ]);
   for (const m of lines) assert.match(m[2], /^guard\(\['admin'\], hqOnly\(<[A-Za-z]+ \/>\)\)$/);
   assert.doesNotMatch(routes, /^import [A-Za-z]+ from '\.\.\/pages/m, 'pages are lazy');
   // hqOnly draws the existing SuperAdminOnlyNotice, so the page never mounts and makes no request.
