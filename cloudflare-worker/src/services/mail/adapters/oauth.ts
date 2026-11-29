@@ -17,6 +17,7 @@
  * A refresh the provider answers `invalid_grant` is `expired`, in a sentence;
  * any other failure is `unreachable`. Nothing a provider says is passed on.
  */
+import { fetchWithTimeout } from '../../../util/fetchWithTimeout';
 import type { Env } from '../../../types';
 import { buildMime, b64url, bytesB64 } from './mime';
 import { AdapterError, type Creds, type MailAdapter, type OAuthCreds, type Outgoing, type ThreadMessage } from './types';
@@ -77,7 +78,7 @@ async function token(env: Env, p: OAuthProvider, body: Record<string, string>): 
   const url = p === 'outlook' ? `${MS_AUTHORITY}/${msTenant(env)}/oauth2/v2.0/token` : GOOGLE_TOKEN;
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    res = await fetchWithTimeout(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, ...body }) });
   } catch { throw unreachable(p); }
   const json: any = await res.json().catch(() => null);
@@ -115,7 +116,7 @@ async function refreshed(env: Env, p: OAuthProvider, creds: Creds, read = false)
 }
 
 async function graph(access: string, path: string, init: RequestInit = {}): Promise<any> {
-  const res = await fetch(`${GRAPH}${path}`, { ...init, headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json', ...(init.headers || {}) } });
+  const res = await fetchWithTimeout(`${GRAPH}${path}`, { ...init, headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json', ...(init.headers || {}) } });
   if (res.status === 401) throw expired('outlook');
   if (res.status === 403) throw consent('outlook');
   if (!res.ok) throw unreachable('outlook');
@@ -130,7 +131,7 @@ export const outlookAdapter: MailAdapter = {
     // message id, so none is recorded: reading the thread back is a `Mail.Read` grant's work and says so itself.
     let res: Response;
     try {
-      res = await fetch(`${GRAPH}/me/sendMail`, { method: 'POST', headers: { authorization: `Bearer ${t.access}`, 'content-type': 'application/json' },
+      res = await fetchWithTimeout(`${GRAPH}/me/sendMail`, { method: 'POST', headers: { authorization: `Bearer ${t.access}`, 'content-type': 'application/json' },
         body: JSON.stringify({
           message: {
             subject: msg.subject, body: { contentType: 'Text', content: msg.body }, toRecipients: [{ emailAddress: { address: msg.to } }],
@@ -194,7 +195,7 @@ export const gmailAdapter: MailAdapter = {
     const messageId = `${crypto.randomUUID()}@axal.vc`;
     let res: Response;
     try {
-      res = await fetch(GMAIL_SEND, { method: 'POST', headers: { authorization: `Bearer ${t.access}`, 'content-type': 'application/json' },
+      res = await fetchWithTimeout(GMAIL_SEND, { method: 'POST', headers: { authorization: `Bearer ${t.access}`, 'content-type': 'application/json' },
         body: JSON.stringify({ raw: b64url(buildMime(msg, messageId)) }) });
     } catch { throw uncertain('gmail'); }
     if (res.status === 401) throw expired('gmail');
@@ -210,6 +211,6 @@ export const gmailAdapter: MailAdapter = {
   },
   async revoke(_env, creds) {
     if (creds.kind !== 'oauth') return;
-    try { await fetch(`${GOOGLE_REVOKE}?${new URLSearchParams({ token: creds.refresh_token })}`, { method: 'POST' }); } catch { /* forgotten here either way */ }
+    try { await fetchWithTimeout(`${GOOGLE_REVOKE}?${new URLSearchParams({ token: creds.refresh_token })}`, { method: 'POST' }); } catch { /* forgotten here either way */ }
   },
 };

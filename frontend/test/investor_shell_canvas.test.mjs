@@ -60,6 +60,8 @@ test('investor Fund zones match Pages · Investor Fund (IF1–IF4)', () => {
 test('investor Network zones match Pages · Investor Network (IN1–IN3)', () => {
   const network = investor.rows.find((r) => r.label === 'Network');
   assert.deepEqual(network.zones.map((z) => [z.slug, archetypeLabel(z)]), [
+    // D9025 (#9025): People, the shared directory, first after the Overview (D7676 Q1, answer A).
+    ['people', 'COLLECTION'],
     ['relationships', 'MATCH ENGINE'],
     ['introductions', 'FEED'],
     ['organizations', 'COLLECTION'],
@@ -104,6 +106,8 @@ test('D1424 (#3700): each investor zone header fills the primary D1424 names, or
     'funds/lps': ['Add LP'],
     'funds/calls': ['New call'],
     'funds/reporting': ['New reporting period'],
+    // D6257 (#6257, NW3.1): the Introductions zone's request sheet.
+    'network/introductions': ['Request an intro'],
     'portfolio/updates': ['Chase all overdue'],
     'portfolio/value-add': ['Log support'],
     'research/ask': ['New brief'],

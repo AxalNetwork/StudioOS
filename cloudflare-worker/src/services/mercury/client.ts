@@ -23,6 +23,7 @@
  * three read paths, and the `limit` / `offset` / `start` / `order` query
  * parameters. The owner's first connect is the live check.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import { DeadlineExceeded, withDeadline } from '../../util/deadline';
 
 /** UNVERIFIED: Mercury's API base URL, as recalled. */
@@ -70,7 +71,7 @@ export function isReadPath(path: string): boolean {
 }
 
 /** One GET to an allowlisted path. The only request this file can make. */
-async function read(token: string, path: string, query: Record<string, string | number> = {}, fetcher: MercuryFetch = fetch): Promise<unknown> {
+async function read(token: string, path: string, query: Record<string, string | number> = {}, fetcher: MercuryFetch = providerFetch): Promise<unknown> {
   if (!isReadPath(path)) throw new MercuryClientError('path_not_allowed');
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (QUERY_KEYS.has(k)) params.set(k, String(v));

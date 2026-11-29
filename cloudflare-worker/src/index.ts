@@ -2123,10 +2123,18 @@ const studioos = {
       // tick that finds it held can record WHICH tick holds it.
       const leaseHolder = leaseHolderValue(crypto.randomUUID(), event.scheduledTime, triggerKey);
       let heldBy: string | null = null;
+      // D9205 (#9205): an atomic take in the AiGovernor Durable Object, not a KV get then put, so two ticks cannot
+      // both take the lease and a released one is free at once. KV only without the binding. Dynamic import (D5615).
+      const atomicLease = env.AI_GOVERNOR ? await import('./services/atomicLease') : null;
       try {
-        const existing = await env.RATE_LIMITS.get(LEASE_KEY);
-        if (existing) heldBy = existing;
-        else await env.RATE_LIMITS.put(LEASE_KEY, leaseHolder, { expirationTtl: 90 });
+        if (atomicLease) {
+          const took = await atomicLease.takeCronLease(env, leaseHolder);
+          if (!took.taken) heldBy = took.heldBy;
+        } else {
+          const existing = await env.RATE_LIMITS.get(LEASE_KEY);
+          if (existing) heldBy = existing;
+          else await env.RATE_LIMITS.put(LEASE_KEY, leaseHolder, { expirationTtl: 90 });
+        }
       } catch (e) {
         console.error('[cron] lease acquire failed', e);
       }
@@ -2417,6 +2425,14 @@ const studioos = {
           if (r.drafts || r.paused || r.resumed || r.recovered) console.info(`[cron] interview sessions drafts=${r.drafts} paused=${r.paused} resumed=${r.resumed} recovered=${r.recovered}`);
         } catch (e) {
           taskFailed('interview session sweep', e instanceof Error ? e.message : 'error');
+        }
+        // D6710 (#6710): a partner offer on a formation case past its expiry returns to HQ's queue with an event.
+        try {
+          const { expireOffers } = await import('./services/formationAssignments');
+          const r = await expireOffers(env, now);
+          if (r.expired) cronSummary.push(`formation offers expired=${r.expired}`);
+        } catch (e) {
+          taskFailed('formation offer expiry', e instanceof Error ? e.message : 'error');
         }
         if (now.getUTCHours() === 3 && now.getUTCMinutes() === 50) {
           try {
@@ -2847,6 +2863,20 @@ const studioos = {
             if (!p.readable) console.warn('[cron] cron_run_history prune could not read the table');
             else if (p.deleted || p.capped) console.info(`[cron] cron_run_history pruned=${p.deleted} batches=${p.batches} kept=${p.kept}${p.capped ? ' capped' : ''}`);
           } catch (e) { taskFailed('cron_run_history prune', e); }
+        }
+        // D5586 part 5 — the swarm admission retention, daily at 03:17 UTC (the
+        // owner's answer C1). One bounded call on the WorkspaceAdmission
+        // coordinator retires settled and withdrawn tickets past their age; a
+        // pass that does not finish carries on tomorrow. D1's audit is never
+        // pruned (B1). NOT GATED ON `hqCadences`: each deployment has its own
+        // coordinator, and one with no binding logs nothing.
+        if (now.getUTCHours() === 3 && now.getUTCMinutes() === 17) {
+          try {
+            const { scheduledSwarmRetention } = await import('./services/agents/swarmRetentionSchedule');
+            const r = await scheduledSwarmRetention(env);
+            if (r.level === 'warn') console.warn(r.line);
+            else if (r.level === 'info') console.info(r.line);
+          } catch (e) { taskFailed('swarm retention', e); }
         }
         // D358 — the Profiling v2 evolution loop (PROFILING_V2.md §7.8). Every
         // minute of 03:00–03:59 UTC except :15 and :45 (heavier jobs), one
@@ -3473,8 +3503,11 @@ const studioos = {
           console.error('[cron] cron history write failed', dbErr);
         }
         try {
-          const cur = await env.RATE_LIMITS.get(LEASE_KEY);
-          if (cur === leaseHolder) await env.RATE_LIMITS.delete(LEASE_KEY);
+          if (atomicLease) await atomicLease.releaseCronLease(env, leaseHolder);
+          else {
+            const cur = await env.RATE_LIMITS.get(LEASE_KEY);
+            if (cur === leaseHolder) await env.RATE_LIMITS.delete(LEASE_KEY);
+          }
         } catch {}
       }
     })();

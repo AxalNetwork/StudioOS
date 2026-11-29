@@ -107,7 +107,9 @@ test('the overview cards draw HQ\'s figures, labelled, with each line linking to
   assert.match(t, /Exploring 2 · Projects in Trash 0/);
   assert.match(t, /1 deactivated, not counted above/);
   assert.match(t, /No total: a lane could not be read/);
-  assert.match(t, /KYC · 4 pending · oldest 4 days · past the window/);
+  // D8728 part 3 (SAD21): the Inbox's word for the same 72 hours.
+  assert.match(t, /KYC · 4 pending · oldest 4 days · overdue/);
+  assert.doesNotMatch(t, /past the window/);
   assert.match(t, /Jobs · 1 pending · oldest created 5h/);
   assert.match(t, /LP applications could not be read/);
   assert.doesNotMatch(t, /Events · 0 pending/, 'an empty lane is not listed on the card');
@@ -155,7 +157,8 @@ test('the needs-a-decision strip: on HQ the Seats tile is Accounts, and Approval
   const t = text(h(StudioNeedsDecisionView, { user: null, glance: PAYLOAD }));
   assert.match(t, /Accounts 12 accounts · 7 founder/);
   assert.doesNotMatch(t, /Seats/);
-  assert.match(t, /Approvals Unreadable 1 lane could not be read, so no total · worst: KYC/);
+  // D8728: the band word is the platform's, Unavailable.
+  assert.match(t, /Approvals Unavailable 1 lane could not be read, so no total · worst: KYC/);
   const order = orderNeedsDecision([{ key: 'accounts', glance: hqAccountsView(PAYLOAD.accounts) }, { key: 'approvals', glance: hqApprovalsView(PAYLOAD.approvals) }]);
   assert.equal(order[0].key, 'approvals', 'an unreadable lane ranks the Approvals tile first');
 });
