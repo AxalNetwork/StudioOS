@@ -60,14 +60,14 @@
     "kind": "public_content",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
-    "note": "The tracker's own founder, an admin or an Operating Partner (D6038); every other account gets 403 and nothing changes; a receipt document from another venture is refused (400) even for the owner; no credentials or a disabled owner get 401."
+    "note": "The tracker's own founder or an admin; an Operating Partner reads trackers (D6038) but writes none (D4570-p11); every other account gets 403 and nothing changes; a receipt document from another venture is refused (400) even for the owner; no credentials or a disabled owner get 401."
   },
   "POST /api/legal/83b/trackers/:id/receipt": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
-    "note": "The tracker's own founder, an admin or an Operating Partner (D6038); every other account gets 403 before the upload is read, and nothing is stored or changed; no credentials or a disabled owner get 401."
+    "note": "The tracker's own founder or an admin; an Operating Partner reads trackers (D6038) but writes none (D4570-p11); every other account gets 403 before the upload is read, and nothing is stored or changed; no credentials or a disabled owner get 401."
   },
   "POST /api/legal/esign/sign/:token": {
     "review": "optional_auth",

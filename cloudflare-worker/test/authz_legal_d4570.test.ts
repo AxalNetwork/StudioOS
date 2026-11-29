@@ -20,8 +20,8 @@
 //   * The two libraries (2): the legal library (founders and admins, D758) and the e-sign template a caller may send
 //     (D411). Each decides by role before it reads, so an outside role gets the same answer for a real and an unknown
 //     key.
-//   * 83(b) tracker writes (2): the tracker's own founder, an admin or an Operating Partner (D6038). Anyone else is
-//     refused and nothing changes; a receipt document from another venture is refused even for the owner.
+//   * 83(b) tracker writes (2, plus the create): the tracker's own founder or an admin. An Operating Partner reads every
+//     tracker (D6038) but writes none (D4570-p11, the owner's answer). Anyone else is refused and nothing changes; a receipt document from another venture is refused even for the owner.
 //   * Co-founder agreement positions (2, D354): a named party, the venture's owner or staff reads; anyone else gets
 //     the draft-not-found 404 a missing draft gets. Only a named party records a position, and only their own.
 //   * The signing link (5): no session; the token alone opens its own recipient's row. An unknown, expired or voided
@@ -58,6 +58,8 @@ const WHO: Record<number, string> = {
 };
 const EVERYONE = [FOUNDER, COFOUNDER, INVESTOR, PARTNER, OTHER_FOUNDER, ADVISOR, ADMIN, SUPER];
 const STAFF = [PARTNER, ADMIN, SUPER];
+// D4570-p11 (the owner's answer, 2026-11-29): Operating Partners read every 83(b) tracker but write none.
+const TRACKER_WRITERS = [ADMIN, SUPER];
 
 // Markers a leak check can find. None is a real person, company or document.
 const LEAKS = ['Numbat', 'numbat', 'NUMBAT'];
@@ -270,11 +272,11 @@ test('#4570 slice 11: the legal library and the send template answer by role, be
   assert.deepEqual(outbound.splice(0), []);
 });
 
-test('#4570 slice 11: an 83(b) tracker is changed only by its founder or staff; everyone else is refused and nothing changes', async () => {
+test('#4570 slice 11: an 83(b) tracker is created and changed only by its founder or an admin; an Operating Partner and everyone else are refused and nothing changes', async () => {
   const f = fixture();
   const before = f.snapshot();
   for (const r of TRACKER_WRITES) {
-    for (const who of EVERYONE.filter((w) => w !== FOUNDER && !STAFF.includes(w))) {
+    for (const who of EVERYONE.filter((w) => w !== FOUNDER && !TRACKER_WRITERS.includes(w))) {
       const res = r.method === 'POST' ? await f.call(who, 'POST', r.path, undefined, pdfForm()) : await f.call(who, r.method, r.path, r.body);
       assert.equal(res.status, 403, `${r.route}: ${WHO[who]} got ${res.status} ${res.text.slice(0, 120)}`);
       assert.deepEqual(named(res), [], `${r.route}: ${WHO[who]}'s refusal names the tracker`);
@@ -282,6 +284,12 @@ test('#4570 slice 11: an 83(b) tracker is changed only by its founder or staff; 
     }
     // A missing tracker is a 404 for everyone.
     assert.equal((await f.call(OTHER_FOUNDER, r.method, r.missing, r.body)).status, 404, `${r.route}: a missing tracker`);
+  }
+  // Creating a tracker for the venture: an Operating Partner is refused like any non-owner (D4570-p11).
+  for (const who of [PARTNER, OTHER_FOUNDER, INVESTOR, ADVISOR, COFOUNDER]) {
+    const res = await f.call(who, 'POST', '/api/legal/83b/trackers', { project_id: 20, taxpayer_name: 'Synthetic Taxpayer', grant_date: '2026-11-20' });
+    assert.equal(res.status, 403, `create: ${WHO[who]} got ${res.status} ${res.text.slice(0, 120)}`);
+    assert.equal(f.snapshot(), before, `create: ${WHO[who]}'s refusal changed a row`);
   }
   // The owner's own tracker cannot take another venture's document as its receipt.
   const cross = await f.call(FOUNDER, 'PATCH', '/api/legal/83b/trackers/501', { receipt_doc_id: 591 });
@@ -390,8 +398,8 @@ test('#4570 slice 11: no credentials, and an account that is disabled, get 401 o
 });
 
 test('#4570 slice 11: the rightful caller passes every gate, so each refusal above is the gate', async () => {
-  // 83(b): the founder and staff change the tracker; the founder's receipt is stored and linked.
-  for (const who of [FOUNDER, ...STAFF]) {
+  // 83(b): the founder and an admin change the tracker; the receipt is stored and linked.
+  for (const who of [FOUNDER, ...TRACKER_WRITERS]) {
     const f = fixture();
     const r = await f.call(who, 'PATCH', '/api/legal/83b/trackers/501', { notes: `noted by ${who}`, receipt_doc_id: 592 });
     assert.equal(r.status, 200, `${WHO[who]} PATCH: ${r.text.slice(0, 160)}`);
@@ -399,6 +407,13 @@ test('#4570 slice 11: the rightful caller passes every gate, so each refusal abo
     const up = await f.call(who, 'POST', '/api/legal/83b/trackers/501/receipt', undefined, pdfForm());
     assert.equal(up.status, 200, `${WHO[who]} receipt: ${up.text.slice(0, 160)}`);
     assert.equal([...f.objects.keys()].filter((k) => k.startsWith('83b-receipts/t-n/')).length, 1, `${WHO[who]}'s receipt is stored`);
+  }
+  // Create: the venture's founder and an admin may open a tracker for it.
+  for (const who of [FOUNDER, ...TRACKER_WRITERS]) {
+    const f = fixture();
+    const res = await f.call(who, 'POST', '/api/legal/83b/trackers', { project_id: 20, taxpayer_name: 'Synthetic Taxpayer', grant_date: '2026-11-20' });
+    assert.ok(res.status === 200 || res.status === 201, `${WHO[who]} create: ${res.status} ${res.text.slice(0, 160)}`);
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM section_83b_trackers WHERE project_id = 20 AND taxpayer_name = 'Synthetic Taxpayer'").get()!.n, 1);
   }
   // Positions: each party records their own.
   {
