@@ -4,12 +4,13 @@ name: Landing bot serial refresh
 # main was (ciClassify's inherited_main_failure), through GitHub's update-branch,
 # one at a time at LANDING_BOT_REFRESH_PER_WINDOW per LANDING_BOT_REFRESH_WINDOW_MIN
 # minutes, stopping at once if main goes red or a breaker opens (owner, 2026-11-16;
-# amends D5398's rule against bulk refresh). Polls every 10 minutes: the #4571
-# guard (WF-4) forbids workflow_run. Never force-pushes, never touches main, never queues.
+# amends D5398's rule against bulk refresh). Polls, because the #4571 guard (WF-4)
+# forbids workflow_run. Never force-pushes, never touches main, never queues.
+# D9051 (#9051): its 10-minute schedule ran `skipped` on every run while
+# LANDING_BOT_ENABLED is off, so it was removed; dispatch is kept, and the
+# polling clock returns with option A.
 
 on:
-  schedule:
-    - cron: '5-59/10 * * * *'
   workflow_dispatch:
     inputs:
       pr:
