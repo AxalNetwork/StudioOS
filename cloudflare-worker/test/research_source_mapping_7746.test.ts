@@ -103,6 +103,9 @@ async function fixture(env: Record<string, unknown> = {}) {
   fund.run('example-new-capital-i', 'Example New Capital I', 'https://new-capital.example.org', 'I', 'Invented catalogue 7746');
   fund.run('example-zeta-seed', 'Example Zeta Seed', 'https://zeta-other.example.org', null, 'Invented catalogue 7746');
   fund.run('example-withheld-fund', 'Example Withheld Fund', 'https://withheld.example.org', null, 'Invented withheld 7746');
+  // D7933 (#9432): a list is served only with a review row that permits it, so the invented catalogue has one.
+  db.prepare(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+    VALUES ('Invented catalogue 7746', 'Invented catalogue', 'not found', 'invented', 'cite only', 'invented review', '2026-11-20')`).run();
   db.prepare(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
     VALUES ('Invented withheld 7746', 'Invented withheld list', 'not found', 'invented', 'not allowed', 'invented', '2026-11-20')`).run();
   db.prepare(`INSERT INTO research_fund_directory_uid_moves (old_uid, new_uid, moved_on) VALUES ('exampleoldcapital', 'example-new-capital-i', '2026-11-20')`).run();

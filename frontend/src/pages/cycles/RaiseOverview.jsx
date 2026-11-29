@@ -28,6 +28,7 @@ import { Link } from 'react-router-dom';
 import { Unreadable } from '../../ui';
 import { useAuth } from '../../hooks/useAuthSync';
 import { ShareStatusButton } from './evidence/ShareStatus';
+import FromBuildNote from './FromBuildNote';
 import { linkSearch, raisePrimaryAction } from './cycleModel';
 import { addHref as capRelAddHref } from '../raise/caprel/capRelModel';
 import {
@@ -149,13 +150,18 @@ export function RaiseOverviewView({ raw, status, search = '', message = '', read
 /** Raise's `Overview` (CycleRoute's `def.Overview` props): the phone root below 1024px, V2 above it. */
 export default function RaiseOverview(props) {
   const { user } = useAuth() || {};
+  // D9103 (#9103, BUX29C): "From Build", once, after the way out of Build set the stage to Raise.
   if (props.phone) {
-    return <PhoneCycleRoot cycle="raise" raw={props.raw} status={props.status} search={props.search} projectId={props.projectId} message={props.message}
-      openAction={props.openAction} onChanged={props.onChanged} onRetry={props.onRetry} />;
+    return <>
+      <FromBuildNote className="mb-4" />
+      <PhoneCycleRoot cycle="raise" raw={props.raw} status={props.status} search={props.search} projectId={props.projectId} message={props.message}
+        openAction={props.openAction} onChanged={props.onChanged} onRetry={props.onRetry} />
+    </>;
   }
   // `data` is the read as adapted (Raise's is unchanged) and takes a card's Retry (`onRetryCard`); `raw` is the first answer.
   // "Also in" follows the overview, as the shared branch of CycleRoute draws it after `CycleOverview` (D563).
   return <>
+    <FromBuildNote />
     <RaiseOverviewView {...props} raw={props.data ?? props.raw} role={user?.role ?? null} />
     <AlsoIn role="founder" row="Raise" />
   </>;

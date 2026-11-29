@@ -436,6 +436,23 @@ router.get('/agents/:uid/skills/:slug/readiness', async (c) => {
   } catch (e) { return mapError(c, e); }
 });
 
+/**
+ * D8769-p4 (#8769, owner Q6 A): an agent's last accepted output for its profile, to anyone who can read the
+ * team: `{ available: true, value: { kind, decided_at } | null }`, or `{ available: false }` when the read
+ * failed, so "Not recorded" and "nothing accepted yet" never look alike. Accepted counts an edit the person
+ * accepted. Only the kind (`draft`, `proposal` or `note`) and the decision time are read.
+ */
+export async function lastAccepted(env: Env, agentId: number): Promise<{ available: true; value: { kind: string; decided_at: string } | null } | { available: false }> {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT kind, decided_at FROM ai_rail_proposals
+        WHERE agent_id = ? AND status IN ('accepted', 'edited') AND decided_at IS NOT NULL
+        ORDER BY datetime(decided_at) DESC, id DESC LIMIT 1`,
+    ).bind(agentId).first<{ kind: string; decided_at: string }>();
+    return { available: true, value: row ? { kind: String(row.kind), decided_at: String(row.decided_at) } : null };
+  } catch { return { available: false }; }
+}
+
 router.get('/agents/:uid', async (c) => {
   try {
     const user = await requireAuth(c);
@@ -457,6 +474,9 @@ router.get('/agents/:uid', async (c) => {
       proposals = Object.fromEntries(PROPOSAL_STATUSES.map((st) => [st, 0]));
       for (const row of r.results ?? []) if (row.status in proposals) proposals[row.status] = Number(row.n);
     } catch { proposals = null; }
+    // D8769-p4 (#8769, owner Q6 A): the agent's last accepted output, as its kind and the day it was decided only.
+    // The row is its sponsor's (migration 506); its text, payload and who decided it never leave here.
+    const last_accepted = await lastAccepted(c.env, a.id);
     const ev = await c.env.DB.prepare(
       `SELECT e.kind, e.created_at, e.detail_json, e.proposal_uid, u.uid AS actor_uid, u.name AS actor_name
          FROM team_agent_events e LEFT JOIN users u ON u.id = e.actor_user_id
@@ -471,6 +491,7 @@ router.get('/agents/:uid', async (c) => {
       cap_microusd: a.source === 'mcp_client' ? null : a.monthly_cap_microusd,
       month_spend: agent.month_spend,
       proposals,
+      last_accepted,
       events: (ev.results ?? []).map((e) => ({
         kind: e.kind,
         actor: e.actor_uid ? { uid: e.actor_uid, name: e.actor_name } : null,
