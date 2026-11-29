@@ -16,8 +16,15 @@
  * another code prints as the code ("CHF 75M"). The size currency control
  * offers the currencies the answer lists (`size_currencies`), and no sentence
  * falls back to "euros": a currency is named by its own word or code.
+ *
+ * D7756 (#7756, boards RFD-08, RFD-09): the three mandate filters D7749
+ * serves — `stage`, `invests_in`, and `cheque` with `cheque_currency` — their
+ * chips, the lines that say what each leaves out (each count is the answer's
+ * own facet, never a sum), a row's stage, geography and cheque from its
+ * `mandate` block, and `coverage.mandate`. Nothing here filters, counts or
+ * adds: every number printed is one the answer carries.
  */
-import { currencyCode } from '../../lib/money.js';
+import { currencyCode, toMajorString } from '../../lib/money.js';
 
 export const PAGE_SIZES = [25, 50, 100];
 
@@ -86,7 +93,41 @@ export function sizeCurrencyOptions(data, asked = 'EUR') {
 export const EMPTY_QUERY = Object.freeze({
   q: '', hq_country: '', focus: '', size_band: '', size_min: '', size_max: '', size_currency: 'EUR',
   vintage: '', eif: false, eifo: false, sort: 'name', limit: 25, offset: 0,
+  // D7756: D7749's keys. `cheque` is a whole amount (sent only with `cheque_currency`), `worded` or `none`;
+  // `cheque_currency` alone is the control's chosen currency and is never sent without an amount.
+  stage: '', invests_in: '', cheque: '', cheque_currency: '',
 });
+
+/** D7756: the address and query keys D7749 reads, as the Worker names them (short enough for a kept sign-in link). */
+export const MANDATE_KEYS = ['stage', 'invests_in', 'cheque', 'cheque_currency'];
+const CHEQUE_AMOUNT_RE = /^\d{1,13}$/;
+const CHEQUE_SIDES = ['worded', 'none'];
+const CURRENCY_RE = /^[A-Z]{3}$/;
+
+/** D7756: a typed cheque as the whole units the Worker reads: digits only ("500,000" → "500000"). */
+export function chequeAmount(text) {
+  return String(text ?? '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '').slice(0, 13);
+}
+
+/**
+ * D7756: the three mandate filters as D7749 reads them. An amount is sent only
+ * with its currency (there is no default currency), and a currency is never
+ * sent without an amount (the Worker refuses both).
+ */
+export function mandateParams(query) {
+  const cheque = String(query?.cheque || '');
+  const ccy = CURRENCY_RE.test(query?.cheque_currency || '') ? query.cheque_currency : '';
+  const amount = CHEQUE_AMOUNT_RE.test(cheque);
+  return {
+    stage: query?.stage || undefined,
+    invests_in: query?.invests_in || undefined,
+    cheque: amount ? (ccy ? cheque : undefined) : (CHEQUE_SIDES.includes(cheque) ? cheque : undefined),
+    cheque_currency: amount && ccy ? ccy : undefined,
+  };
+}
+
+/** True when the cheque filter asks an amount in a named currency. */
+export const chequeAsked = (query) => CHEQUE_AMOUNT_RE.test(String(query?.cheque || '')) && CURRENCY_RE.test(query?.cheque_currency || '');
 
 /** D7166: a size field, in millions as typed, as the whole units the Worker reads; '' or a bad value is none. */
 export function millionsToUnits(v) {
@@ -108,6 +149,8 @@ export function toParams(query) {
     vintage: query.vintage || undefined,
     eif: query.eif ? 1 : undefined,
     eifo: query.eifo ? 1 : undefined,
+    // D7756: only the mandate keys asked are sent (an undefined key is left out, not sent empty).
+    ...Object.fromEntries(Object.entries(mandateParams(query)).filter(([, v]) => v !== undefined)),
     sort: query.sort,
     limit: query.limit,
     offset: query.offset,
@@ -206,7 +249,7 @@ export const recorded = has;
 /** The filters in force, each with its label and the patch that removes it. */
 export function activeFilters(query, facets) {
   const label = (list, value) => (list || []).find((x) => x.value === value)?.label || value;
-  const out = [];
+  const out = [...mandateFilters(query, facets)];
   if (query.hq_country) out.push({ key: 'hq_country', label: `HQ: ${label(facets?.hq_country, query.hq_country)}` });
   if (query.focus) out.push({ key: 'focus', label: `Focus: ${label(facets?.focus, query.focus)}` });
   const ccy = query.size_currency || 'EUR';
@@ -383,6 +426,8 @@ export function restoredLine(query, facets, data) {
 export function removeFilter(key) {
   if (key === 'eif' || key === 'eifo') return { [key]: false };
   if (key === 'size' || key === 'size_band') return { size_band: '', size_min: '', size_max: '' };
+  // D7756: the cheque chip clears the amount (or its other side) and the currency chosen with it.
+  if (key === 'cheque') return { cheque: '', cheque_currency: '' };
   return { [key]: '' };
 }
 
@@ -421,7 +466,7 @@ export function citationOf(item) {
  * list. Only values that differ from `EMPTY_QUERY` are written; other
  * parameters (`view`) are kept as they are.
  */
-const TEXT_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'size_min', 'size_max', 'size_currency', 'vintage', 'sort'];
+const TEXT_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'size_min', 'size_max', 'size_currency', 'vintage', 'sort', ...MANDATE_KEYS];
 export function queryFromSearch(params) {
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : null);
   const out = { ...EMPTY_QUERY };
@@ -429,6 +474,10 @@ export function queryFromSearch(params) {
     const v = get(k);
     if (v != null && v !== '') out[k] = String(v).slice(0, 200);
   }
+  // D7756: an amount from the address with no currency is dropped; the Worker refuses it and no currency is assumed.
+  if (!CURRENCY_RE.test(out.cheque_currency)) out.cheque_currency = '';
+  if (CHEQUE_AMOUNT_RE.test(out.cheque) && !out.cheque_currency) out.cheque = '';
+  if (out.cheque && !CHEQUE_AMOUNT_RE.test(out.cheque) && !CHEQUE_SIDES.includes(out.cheque)) out.cheque = '';
   out.eif = get('eif') === '1';
   out.eifo = get('eifo') === '1';
   const limit = Number(get('limit'));
@@ -456,4 +505,244 @@ export function searchFromQuery(query, base) {
 export function directoryHref(filter = {}) {
   const params = searchFromQuery({ ...EMPTY_QUERY, ...filter }, 'view=directory');
   return `/research/funds?${params.toString()}`;
+}
+
+// ---------------------------------------------------------------------------
+// D7756 (#7756, RFD-08, RFD-09): the mandate filters, a row's mandate and its coverage.
+// ---------------------------------------------------------------------------
+
+/** A term the answer's facets do not label yet ("series_a" → "Series a"); the facets' own label wins. */
+function termWord(term) {
+  const t = String(term || '').replace(/_/g, ' ');
+  return t ? `${t[0].toUpperCase()}${t.slice(1)}` : t;
+}
+
+const facetEntry = (list, value) => (Array.isArray(list) ? list.find((x) => x.value === value) : null) || null;
+
+/** The stage a facet value names, by the answer's own label. */
+export function stageWord(value, facets) {
+  return facetEntry(facets?.stage, value)?.label || termWord(value);
+}
+
+/** Where a facet value invests, by the answer's own label; a region says it is one. */
+export function placeWord(value, facets) {
+  const e = facetEntry(facets?.invests_in, value);
+  const label = e?.label || (value === 'global' ? 'Global' : value);
+  return e?.vocabulary === 'region' ? `${label} (region)` : label;
+}
+
+/** "US$500,000": a whole amount the founder typed, in the asked currency. Never converted. */
+export function chequeAskedText(query) {
+  return `${currencyMark(query.cheque_currency)}${num(Number(query.cheque))}`;
+}
+
+/** The chips of the three mandate filters, before HQ's. */
+function mandateFilters(query, facets) {
+  const out = [];
+  if (query.stage) {
+    out.push({ key: 'stage', label: `Investment stage: ${query.stage === 'none' ? 'states no stage' : stageWord(query.stage, facets)}` });
+  }
+  if (query.invests_in) {
+    out.push({ key: 'invests_in', label: `Invests in: ${query.invests_in === 'none' ? 'states no investment geography' : placeWord(query.invests_in, facets)}` });
+  }
+  if (chequeAsked(query)) out.push({ key: 'cheque', label: `Cheque: ${chequeAskedText(query)} (${query.cheque_currency})` });
+  else if (query.cheque === 'worded') out.push({ key: 'cheque', label: 'Cheque: worded, not a range or a bound' });
+  else if (query.cheque === 'none') out.push({ key: 'cheque', label: 'Cheque: states no cheque' });
+  return out;
+}
+
+const records = (n) => `${num(n)} ${n === 1 ? 'record' : 'records'}`;
+
+/**
+ * D7756 (RFD-08): under the count, what each mandate filter leaves out, with
+ * Show them. Every count is a facet the answer carries: the stage and
+ * geography `none` entries (each facet leaves its own filter out, so that is
+ * what picking `none` returns), `facets_unmapped`, `facets.cheque_not_comparable`
+ * and `facets.cheque.worded` / `.none`. Nothing is added: one record can hold
+ * two stages, so no line sums options. Empty when the statements could not be read.
+ */
+export function mandateExclusions(query, data) {
+  const f = data?.facets;
+  if (!f || data?.mandate_status !== 'ok') return [];
+  const out = [];
+  const noneOf = (list) => Number(facetEntry(list, 'none')?.count ?? 0);
+  const side = (key, n, what, patch, extra) => {
+    if (!n && !extra) return;
+    out.push({
+      key,
+      text: n ? `${records(n)} that match your other filters ${n === 1 ? 'states' : 'state'} no ${what}.` : null,
+      show: n ? { patch, label: `Show them: the ${records(n)} that state no ${what}` } : null,
+      note: extra || null,
+    });
+  };
+  if (query.stage && query.stage !== 'none') {
+    const u = Number(data.facets_unmapped?.stage ?? 0);
+    side('stage', noneOf(f.stage), 'stage', { stage: 'none' },
+      u ? `${records(u)} ${u === 1 ? 'states' : 'state'} a stage worded in a way the filter cannot place, counted in neither.` : null);
+  }
+  if (query.invests_in && query.invests_in !== 'none') {
+    const u = Number(data.facets_unmapped?.invests_in ?? 0);
+    side('invests_in', noneOf(f.invests_in), 'investment geography', { invests_in: 'none' },
+      u ? `${records(u)} ${u === 1 ? 'states' : 'state'} a place worded in a way the filter cannot place, counted in neither.` : null);
+  }
+  if (chequeAsked(query) && f.cheque) {
+    const n = Number(f.cheque_not_comparable ?? 0);
+    const w = Number(f.cheque.worded ?? 0);
+    if (n) {
+      out.push({
+        key: 'cheque_not_comparable',
+        text: `${num(n)} ${n === 1 ? 'cheque' : 'cheques'} cannot be compared in ${query.cheque_currency}: an average, a typical amount, no stated currency, or another currency.`,
+        note: w ? `${num(w)} of them ${w === 1 ? 'is' : 'are'} worded, not a range or a bound.` : null,
+        show: w ? { patch: { cheque: 'worded' }, label: `Show them: the ${records(w)} whose cheque is worded` } : null,
+      });
+    }
+    const none = Number(f.cheque.none ?? 0);
+    if (none) out.push({ key: 'cheque_none', text: `${records(none)} ${none === 1 ? 'states' : 'state'} no cheque.`, show: { patch: { cheque: 'none' }, label: `Show them: the ${records(none)} that state no cheque` }, note: null });
+  }
+  return out;
+}
+
+/** D7756 (RFD-08C): after Show them, the swap said once, with the answer's own total. Null until it answers. */
+export function swapLine(key, data) {
+  if (!data || typeof data.total !== 'number') return null;
+  const what = { stage: 'state no stage', invests_in: 'state no investment geography', cheque_not_comparable: 'state a worded cheque', cheque_none: 'state no cheque' }[key];
+  if (!what) return null;
+  return { title: `Showing the ${records(data.total)} that ${what}.`, body: 'Your other filters are kept. Remove its chip to go back.' };
+}
+
+/** True when the Show them that set `key` is still the filter in force. */
+export function swapInForce(key, query) {
+  return (key === 'stage' && query.stage === 'none') || (key === 'invests_in' && query.invests_in === 'none')
+    || (key === 'cheque_not_comparable' && query.cheque === 'worded') || (key === 'cheque_none' && query.cheque === 'none');
+}
+
+/** The cheque currencies the answer offers (`facets.cheque.currencies`), with the asked one kept. */
+export function chequeCurrencyOptions(facets, asked) {
+  const listed = Array.isArray(facets?.cheque?.currencies) ? facets.cheque.currencies.filter((c) => CURRENCY_RE.test(c?.currency || '')) : [];
+  const out = listed.map((c) => ({ value: c.currency, count: Number(c.count ?? 0) }));
+  if (CURRENCY_RE.test(asked || '') && !out.some((c) => c.value === asked)) out.push({ value: asked, count: null });
+  return out;
+}
+
+/**
+ * D7756: whether a mandate filter can be offered: 'ok'; 'unavailable' when the
+ * answer says the statements could not be read; 'unrecorded' when the
+ * directory's coverage counts no record that states it; 'waiting' before an answer.
+ */
+export function mandateFilterState(data, key) {
+  if (!data) return 'waiting';
+  const m = data.coverage?.mandate;
+  if (data.mandate_status !== 'ok' || m?.status !== 'ok') return 'unavailable';
+  const n = { stage: m.stage, invests_in: m.geography, cheque: m.cheque }[key];
+  return Number(n || 0) > 0 ? 'ok' : 'unrecorded';
+}
+
+/** A stated bound in minor units → "US$275k", "€1.2m", through the money layer as the profile reads it. Never converted. */
+export function chequeFigure(cents, currency) {
+  if (cents == null || !Number.isFinite(Number(cents)) || !currencyCode(currency)) return null;
+  const major = Number(toMajorString(Math.round(Number(cents)), currency));
+  if (!Number.isFinite(major)) return null;
+  const mark = currencyMark(currency);
+  if (major >= 1e6) return `${mark}${(major / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })}m`;
+  if (major >= 1e3) return `${mark}${(major / 1e3).toLocaleString('en-US', { maximumFractionDigits: 1 })}k`;
+  return `${mark}${major.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+}
+
+const QUALIFIER_WORDS = Object.freeze({
+  range: 'a range', lower_bound: 'a lower bound', upper_bound: 'an upper bound', typical: 'a typical amount',
+  average_first: 'an average first cheque', exact: 'an exact amount', as_stated: 'as stated',
+});
+
+/** The statement's provenance in the shape the shared source chip reads, joined to the answer's own `sources`. */
+export function mandateProvenance(p, sources) {
+  if (!p) return null;
+  const s = (sources || []).find((x) => x?.name === p.source_name) || null;
+  return {
+    list_name: s?.title || s?.name || p.source_name || null,
+    publisher: s?.publisher || null,
+    reported_on: p.reported_on || null,
+    imported_on: p.imported_on || null,
+    published_url: s?.published_url || s?.url || p.source_url || null,
+    verdict: s?.verdict || null,
+  };
+}
+
+function factOf(key, label, block, text, extra = {}) {
+  const st = block?.statements?.[0] || null;
+  return { key, label, state: 'stated', text, sources: Number(block?.source_count || 0), provenance: st?.provenance || null, ...extra };
+}
+
+/**
+ * D7756 (RFD-09): a row's stage, investment geography and cheque from its
+ * `mandate` block, each with the provenance of its first statement for one
+ * source chip and the answer's `source_count`. A term the store could not
+ * place reads as the source worded it. A cheque that is a range or a bound in
+ * a named currency reads as its bounds; any other reads as worded, with its
+ * qualifier, never as bounds. A block that is missing or `unavailable` is
+ * Unavailable, never Not recorded; a row that states none is Not recorded once.
+ */
+export function mandateOf(item, data) {
+  const m = item?.mandate;
+  if (!m || m.status !== 'ok') return { state: 'unavailable', reason: m?.reason || 'Stage, geography and cheque could not be read.' };
+  const facts = [];
+  const st = m.stage;
+  if (!st || st.status === 'not_recorded') facts.push({ key: 'stage', label: 'Stage', state: 'not_recorded' });
+  else if (st.status === 'stated') facts.push(factOf('stage', 'Stage', st, (st.terms || []).map((t) => stageWord(t, data?.facets)).join(', ')));
+  else facts.push(factOf('stage', 'Stage', st, st.statements?.[0]?.wording || 'Worded by the source', { worded: true, note: 'as the source words it; not placed in the list of stages' }));
+
+  const g = m.geography;
+  if (!g || g.status === 'not_recorded') facts.push({ key: 'geography', label: 'Invests in', state: 'not_recorded' });
+  else if (g.status === 'stated') {
+    const regions = (g.terms?.regions || []).map((r) => placeWord(r, data?.facets));
+    const countries = (g.terms?.countries || []).map((c) => facetEntry(data?.facets?.invests_in, c)?.label || c);
+    facts.push(factOf('geography', 'Invests in', g, [...regions, ...countries].join(', ')));
+  } else facts.push(factOf('geography', 'Invests in', g, g.statements?.[0]?.wording || 'Worded by the source', { worded: true, note: 'as the source words it; not placed in a region or country' }));
+
+  const c = m.cheque;
+  const s = c?.statements?.[0] || null;
+  if (!c || c.status === 'not_recorded' || !s) facts.push({ key: 'cheque', label: 'Cheque', state: 'not_recorded' });
+  else if (s.comparable) {
+    const lo = chequeFigure(s.min_cents, s.currency);
+    const hi = chequeFigure(s.max_cents, s.currency);
+    const text = lo && hi ? `${lo} to ${hi}` : lo ? `from ${lo}` : `up to ${hi}`;
+    facts.push(factOf('cheque', 'Cheque', c, text, { comparable: true, note: `${QUALIFIER_WORDS[s.qualifier] || 'a range'} in ${s.currency}` }));
+  } else {
+    const unverified = !['stated', 'reviewed'].includes(s.currency_basis) || !s.currency;
+    const note = [QUALIFIER_WORDS[s.qualifier] || 'as stated', unverified ? 'currency not verified' : null].filter(Boolean).join(' · ');
+    facts.push(factOf('cheque', 'Cheque', c, s.wording || 'Worded by the source', { worded: true, comparable: false, note }));
+  }
+  if (facts.every((f) => f.state === 'not_recorded')) return { state: 'none', text: 'No source states a stage, a place or a cheque for this record.' };
+  return { state: 'ok', facts };
+}
+
+/** D7756: the Sheet's fallback when its own read carries no `proposed` fields (D7167): it says nothing of other funds. */
+export const SHEET_STAGE_UNANSWERED = 'This fund’s read did not answer its stage.';
+export const SHEET_GEOGRAPHY_UNANSWERED = 'This fund’s read did not answer where it invests. Manager HQ is where the manager is based, not where it invests.';
+
+/** D7756 (RFD-09B): the coverage disclosure's zero sentences for a cheque and a stated manager. */
+export const CHEQUE_REASON = 'No list records a cheque for any record yet.';
+export const MANAGER_REASON = 'No list states a manager for any record yet.';
+
+/**
+ * D7756 (RFD-09B): mandate coverage from `coverage.mandate`: the records of the
+ * whole directory with each fact stated, and how many cheques can be compared.
+ * A count of zero keeps the fixed sentence; a block marked unavailable (or an
+ * answer without one) is Unavailable.
+ */
+export function mandateCoverageRows(coverage) {
+  const m = coverage?.mandate;
+  if (!m || m.status !== 'ok') return { state: 'unavailable' };
+  const total = Number(m.total ?? coverage?.total ?? 0);
+  const n = (k) => Number(m[k] ?? 0);
+  return {
+    state: 'ok',
+    total,
+    rows: [
+      { key: 'stage', label: 'Stage', n: n('stage'), zero: STAGE_REASON },
+      { key: 'geography', label: 'Investment geography', n: n('geography'), zero: GEOGRAPHY_REASON },
+      { key: 'cheque', label: 'Cheque', n: n('cheque'), zero: CHEQUE_REASON,
+        sub: n('cheque') ? `${num(n('cheque_comparable'))} of them can be compared: a range or a bound in a named currency. No other cheque matches a cheque filter.` : null },
+      { key: 'manager', label: 'Stated manager', n: n('manager'), zero: MANAGER_REASON },
+    ],
+  };
 }

@@ -12,6 +12,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, BarChart3, Handshake, CheckCircle, Loader2 } from 'lucide-react';
 import { request } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
+import useForcedLightTheme from '../hooks/useForcedLightTheme';
 
 const TOPICS = [
   { id: 'product', label: '30-min product demo', icon: Calendar, desc: 'Live walkthrough of the founder workspace and the admin pages.' },
@@ -115,6 +116,8 @@ function ContactForm({ topic }) {
 }
 
 export default function DemoPage() {
+  // D9177 (#9177): a public page; a member's stored dark theme must not turn its light surfaces dark.
+  useForcedLightTheme();
   const [search, setSearch] = useSearchParams();
   const topic = TOPICS.find((t) => t.id === search.get('topic'))?.id || 'product';
 

@@ -197,17 +197,18 @@ test('RFD-06 row 5: a removed chip hands focus to the next chip, else Clear all,
 test('Investment geography reads Not recorded wherever the boards draw it, and is no filter', () => {
   // The Sheet (desktop) and the bottom sheet (phone) draw the same facts (RFD-02B, RFD-03C/D).
   const sheet = renderedText(renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(FundDetails, { item: OPP }))));
-  assert.match(sheet, /Investment geographyNot recordedNo list records where a fund invests\./);
+  assert.match(sheet, /Investment geographyNot recordedThis fund’s read did not answer where it invests\./); // D7756
   // With D7167's proposed fields, it reads that field's own Not recorded.
   const proposed = { investment_geography: { status: 'not_recorded', value: null, reason: 'No source states where this vehicle invests.' } };
   const withProposed = renderedText(renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(FundDetails, { item: { ...OPP, proposed } }))));
   assert.match(withProposed, /Investment geography/);
   assert.doesNotMatch(withProposed, /Investment geography(?!Not recorded)[A-Z][a-z]+ /, 'no place is shown');
-  // The coverage disclosure (RFD-02D).
-  const { html, text } = view();
+  // The coverage disclosure (RFD-02D). D7756: from `coverage.mandate`; the fixed sentence only at a count of zero.
+  const zero = { status: 'ok', total: 1966, stage: 0, geography: 0, cheque: 0, manager: 0, cheque_comparable: 0 };
+  const { html, text } = view({ result: { loading: false, error: null, data: { ...DATA, mandate_status: 'ok', coverage: { ...DATA.coverage, mandate: zero } } } });
   assert.match(html, /data-testid="fund-directory-geography"/);
-  assert.match(text, /Investment geographyNot recordedNo list records it, so it is not offered as a filter\./);
-  // No filter, no sort and no query key for it.
+  assert.match(text, /Investment geographyNot recordedNo list records where a fund invests\./);
+  // D7756: where it invests is filtered as `invests_in`, never as a `geography` key nor from the HQ.
   assert.doesNotMatch(html, /id="fd-geo|geography=/);
   assert.equal(Object.keys(read.EMPTY_QUERY).some((k) => /geo/.test(k)), false);
 });

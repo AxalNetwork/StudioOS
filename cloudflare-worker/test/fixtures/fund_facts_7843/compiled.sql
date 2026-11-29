@@ -26,8 +26,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'), 'manager_name', 'Tidewater Partners', 'Quill Meadow Investor Notes', 'https://tidewater.example/about', 'tw-name', '2026-10-02', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Quill Meadow Investor Notes' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -39,8 +38,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'), 'investment_stage', 'Pre-seed to Series A', 'Quill Meadow Investor Notes', 'https://tidewater.example/approach', 'tw-stage', '2026-10-02', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Quill Meadow Investor Notes' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 INSERT INTO research_fund_observation_terms (observation_id, vocabulary, term)
@@ -61,8 +59,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'), 'investment_geography', 'Germany and France; the Nordics; Europe', 'Quill Meadow Investor Notes', 'https://tidewater.example/approach', 'tw-geo', '2026-10-02', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Quill Meadow Investor Notes' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 INSERT INTO research_fund_observation_terms (observation_id, vocabulary, term)
@@ -83,8 +80,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'), 'initial_cheque', 'EUR 250k - 1m', 'Quill Meadow Investor Notes', 'https://tidewater.example/approach', 'tw-cheque', '2026-10-02', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', 'range', 25000000, 100000000, NULL,
   'EUR', 'stated', NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'tidewater-partners'), 'tidewater-partners'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Quill Meadow Investor Notes' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -96,8 +92,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'pinecrest-old'), 'pinecrest-old'), 'initial_cheque', 'Typically USD 500k', 'Harbour Lantern Fund Index', 'https://pinecrest.example/faq', 'pc-cheque', '2026-09-14', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', 'typical', NULL, NULL, 50000000,
   'USD', 'stated', NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'pinecrest-old'), 'pinecrest-old'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'pinecrest-old'), 'pinecrest-old'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Harbour Lantern Fund Index' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -109,8 +104,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'), 'initial_cheque', 'From $100k', 'Harbour Lantern Fund Index', 'https://marrow.example/founders', 'mb-cheque', '2026-08-30', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', 'lower_bound', 10000000, NULL, NULL,
   NULL, 'symbol_only', NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Harbour Lantern Fund Index' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -122,8 +116,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'pinecrest-ii'), 'pinecrest-ii'), 'initial_cheque', '250k', 'Harbour Lantern Fund Index', 'https://pinecrest.example/sheet', 'pc-cheque-sheet', '2026-09-14', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', 'exact', NULL, NULL, 25000000,
   NULL, 'heading_only', NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'pinecrest-ii'), 'pinecrest-ii'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'pinecrest-ii'), 'pinecrest-ii'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Harbour Lantern Fund Index' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -135,8 +128,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'), 'stated_fund_capital', '€40m', 'Harbour Lantern Fund Index', 'https://marrow.example/fund-i', 'mb-capital', '2026-08-30', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', 'exact', NULL, NULL, 4000000000,
   NULL, 'symbol_only', NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Harbour Lantern Fund Index' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -148,8 +140,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'), 'lead_preference', 'Leads or co-leads seed rounds', 'Harbour Lantern Fund Index', 'https://marrow.example/founders', 'mb-lead', '2026-08-30', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Harbour Lantern Fund Index' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -161,8 +152,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'), 'sector_focus', 'Climate software', 'Harbour Lantern Fund Index', 'https://marrow.example/thesis', 'mb-sector-1', '2026-05-01', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Harbour Lantern Fund Index' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -174,8 +164,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'), 'sector_focus', 'Climate software and industrial automation', 'Harbour Lantern Fund Index', 'https://marrow.example/thesis', 'mb-sector-2', '2026-09-01', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Harbour Lantern Fund Index' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 UPDATE research_fund_observations SET period_end = '2026-09-01'
@@ -191,8 +180,7 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'ghost-fund'), 'ghost-fund'), 'description', 'A fund the directory does not serve', 'Quill Meadow Investor Notes', 'https://ghost.example/', 'gh-desc', '2026-10-02', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'ghost-fund'), 'ghost-fund'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'ghost-fund'), 'ghost-fund'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Quill Meadow Investor Notes' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
 
@@ -204,7 +192,6 @@ INSERT INTO research_fund_observations
 SELECT COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'), 'interests', 'Grid storage', 'Slate Orchard Fund Sheet', 'https://marrow.example/news', 'so-interests', '2026-10-02', NULL, NULL,
   '2026-11-21', NULL, NULL, 'manual', NULL, NULL, NULL, NULL,
   NULL, NULL, NULL
- WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
+ WHERE EXISTS (SELECT 1 FROM (SELECT * FROM research_fund_directory d WHERE EXISTS (SELECT 1 FROM research_fund_sources tg WHERE tg.source_name = d.source_name AND tg.verdict IN ('republish allowed', 'cite only'))) AS f WHERE f.uid = COALESCE((SELECT m.new_uid FROM research_fund_directory_uid_moves m WHERE m.old_uid = 'marrow-i'), 'marrow-i'))
    AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = 'Slate Orchard Fund Sheet' AND s.verdict = 'not allowed')
 ON CONFLICT (fund_uid, fact, source_name, source_record_ref) DO NOTHING;
