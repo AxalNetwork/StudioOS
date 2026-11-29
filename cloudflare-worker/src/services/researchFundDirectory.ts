@@ -100,6 +100,7 @@
 import type { Env } from '../types';
 import { loadOverrides, mapFundFocus, mapFundHq } from './researchTaxonomy';
 import { fundProfile } from './researchFundProfile';
+import { likeNeedle } from '../util/likeSearch';
 import {
   MANDATE_BASIS, MANDATE_UNAVAILABLE_BLOCK, MandateUnavailableError, chequeFacet, managerNameCondition, mandateAsked,
   mandateConditions, mandateCoverage, parseMandateQuery, readMandates, termFacet, type MandateQuery,
@@ -336,11 +337,6 @@ export function parseDirectoryQuery(get: (k: string) => string | undefined): Dir
   return q;
 }
 
-/** `%`, `_` and `\` match themselves inside a LIKE … ESCAPE '\' pattern. */
-export function likeLiteral(s: string): string {
-  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
 type Overrides = Awaited<ReturnType<typeof loadOverrides>>;
 
 /** Every distinct raw value of `column`, with how many rows carry it under `clause`. */
@@ -442,8 +438,8 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
   const binds: unknown[] = [];
   if (q.q) {
     // D7749: the name, or the name with its fund number (which holds the vehicle label on its own), or a
-    // served manager_name statement.
-    const needle = `%${likeLiteral(q.q)}%`;
+    // served manager_name statement. D9167: one capped needle for all three, so no pattern passes D1's 50 bytes.
+    const needle = likeNeedle(q.q, 0) ?? '%';
     const any = [`name LIKE ? ESCAPE '\\'`, `(name || ' ' || fund_number) LIKE ? ESCAPE '\\'`];
     binds.push(needle, needle);
     if (r.store) { const m = managerNameCondition(needle); any.push(m.sql); binds.push(...m.binds); }
