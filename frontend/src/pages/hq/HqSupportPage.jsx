@@ -1765,6 +1765,8 @@ export default function HqSupportPage() {
   const linked = linkedEscalation(ready?.escalations, linkedUid);
   useEffect(() => {
     if (!linkedUid || linkedDone.current === linkedUid || linked.state === 'waiting') return;
+    // A failed read leaves the link pending for a successful retry or refresh.
+    if (linked.state === 'unreadable') return;
     linkedDone.current = linkedUid;
     opener.current = null;
     if (linked.state === 'found') setOpen({ item: linked.item, next: null });

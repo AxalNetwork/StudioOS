@@ -7,7 +7,8 @@
  * drops the uid from the address and returns focus to its row); it is not on a
  * complete board (answered since); it is not on a board cut to its oldest rows
  * (answered or further down: both said); the link is on another workspace; the
- * board could not be read (the queue's own Unreadable speaks, no second note).
+ * board could not be read (the queue's own Unreadable speaks, no second note);
+ * refreshing that unreadable board recovers and opens the linked sheet.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/hq_support_linked_8727.test.mjs
  */
@@ -37,7 +38,7 @@ function stub(t, escalations) {
     if (escalations instanceof Error) throw escalations;
     return {
       read_at: '2026-11-12T10:00:00Z',
-      escalations,
+      escalations: typeof escalations === 'function' ? escalations() : escalations,
       tickets: { available: true, complete: true, open: 0, buckets: { hq_held: empty, admin_product: empty } },
       branch_tickets: { lines: [] },
       recent_decisions: { available: true, items: [] },
@@ -104,6 +105,23 @@ test('the uid is read on the Queue only: another workspace opens no sheet', asyn
 test('an unreadable board adds no second note: the queue already says it could not be read', async (t) => {
   const { find } = await mount(t, '/admin/hq-support?tab=queue&escalation=case-1', { available: false, reason: 'HQ’s escalation board could not be read.' });
   assert.equal(find('sheet'), null);
+  assert.equal(find('linked-missing'), null);
+});
+
+test('the linked escalation opens after Refresh recovers an unreadable board', async (t) => {
+  let escalations = { available: false, reason: 'HQ’s escalation board could not be read.' };
+  const { document, find, where } = await mount(t, '/admin/hq-support?tab=queue&escalation=case-1', () => escalations);
+  assert.equal(find('sheet'), null);
+  assert.equal(find('linked-missing'), null);
+  assert.equal(where.search, '?tab=queue&escalation=case-1');
+
+  escalations = board(OPEN);
+  await act(async () => reactProps(find('refresh')).onClick());
+
+  const sheet = find('sheet');
+  assert.ok(sheet, 'a failed read consumed the link before the board recovered');
+  assert.match(sheet.textContent, /Last case/);
+  assert.equal(document.activeElement, find('sheet-outcome-answered'));
   assert.equal(find('linked-missing'), null);
 });
 
