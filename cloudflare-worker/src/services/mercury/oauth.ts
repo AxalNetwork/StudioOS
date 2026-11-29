@@ -30,6 +30,7 @@
  * endpoint reports `scope`, and that revocation is offered. The owner's first
  * live sign-in confirms them.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import type { IntegrationRow } from '../../integrations/registry';
 import { decryptCredentials, encryptCredentials, type CredentialBlob } from '../../integrations/secrets';
@@ -124,7 +125,7 @@ function serverMetadataUrls(issuer: string): string[] {
 }
 
 /** Step 1: the authorization server for Mercury's MCP server, checked. */
-export async function discover(fetcher: MercuryFetch = fetch): Promise<AuthServer> {
+export async function discover(fetcher: MercuryFetch = providerFetch): Promise<AuthServer> {
   let issuer: string | null = null;
   for (const url of resourceMetadataUrls(MERCURY_MCP_RESOURCE)) {
     const { status, body } = await getJson(fetcher, url);
@@ -169,7 +170,7 @@ async function readClient(env: Env, key: string): Promise<RegisteredClient | nul
 }
 
 /** Step 2: this environment's client for `redirectUri`, registered on first use. */
-export async function registeredClient(env: Env, server: AuthServer, redirectUri: string, fetcher: MercuryFetch = fetch): Promise<RegisteredClient> {
+export async function registeredClient(env: Env, server: AuthServer, redirectUri: string, fetcher: MercuryFetch = providerFetch): Promise<RegisteredClient> {
   const key = clientKey(redirectUri);
   const stored = await readClient(env, key);
   if (stored && stored.issuer === server.issuer && stored.redirect_uri === redirectUri) return stored;
@@ -253,7 +254,7 @@ function toCredentials(body: Record<string, unknown> | null, client: RegisteredC
 }
 
 /** Step 3's second half: the code and the verifier for the member's tokens. */
-export async function exchangeCode(server: AuthServer, client: RegisteredClient, p: { code: string; verifier: string }, fetcher: MercuryFetch = fetch): Promise<McpCredentials> {
+export async function exchangeCode(server: AuthServer, client: RegisteredClient, p: { code: string; verifier: string }, fetcher: MercuryFetch = providerFetch): Promise<McpCredentials> {
   const form = new URLSearchParams({
     grant_type: 'authorization_code', code: p.code, redirect_uri: client.redirect_uri,
     client_id: client.client_id, code_verifier: p.verifier, resource: MERCURY_MCP_RESOURCE,
@@ -264,7 +265,7 @@ export async function exchangeCode(server: AuthServer, client: RegisteredClient,
 }
 
 /** Step 6, best effort: revoke one token. Never throws. */
-export async function revokeToken(server: AuthServer, client: RegisteredClient, token: string, hint: 'access_token' | 'refresh_token', fetcher: MercuryFetch = fetch): Promise<boolean> {
+export async function revokeToken(server: AuthServer, client: RegisteredClient, token: string, hint: 'access_token' | 'refresh_token', fetcher: MercuryFetch = providerFetch): Promise<boolean> {
   if (!server.revocation_endpoint || !token) return false;
   try {
     const form = new URLSearchParams({ token, token_type_hint: hint, client_id: client.client_id });
@@ -274,7 +275,7 @@ export async function revokeToken(server: AuthServer, client: RegisteredClient, 
 }
 
 /** Revoke a grant's refresh and access tokens, best effort. */
-export async function revokeGrant(env: Env, creds: Pick<McpCredentials, 'access_token' | 'refresh_token' | 'client_key'>, fetcher: MercuryFetch = fetch): Promise<void> {
+export async function revokeGrant(env: Env, creds: Pick<McpCredentials, 'access_token' | 'refresh_token' | 'client_key'>, fetcher: MercuryFetch = providerFetch): Promise<void> {
   try {
     const client = await readClient(env, creds.client_key);
     if (!client) return;
@@ -303,7 +304,7 @@ async function markRefreshRefused(env: Env, row: IntegrationRow): Promise<void> 
  * Null when Mercury refuses the refresh (the row is then `error`) or there is
  * no refresh token. Behind the lease, a second caller re-reads the row instead.
  */
-export async function refreshCredentials(env: Env, row: IntegrationRow, creds: McpCredentials, fetcher: MercuryFetch = fetch): Promise<McpCredentials | null> {
+export async function refreshCredentials(env: Env, row: IntegrationRow, creds: McpCredentials, fetcher: MercuryFetch = providerFetch): Promise<McpCredentials | null> {
   if (!creds.refresh_token) return null;
   const lease = await acquireRefreshLease(env, MERCURY_OAUTH_PROVIDER, row.uid);
   try {
