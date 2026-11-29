@@ -20,6 +20,8 @@ import DocumentImport from './DocumentImport';
 import { notDonePill } from './cardStatusModel';
 import { LATER, aiOffState } from './deckV2Model';
 import { AiOffBanner } from './DeckAsk';
+import ReturnBanner from './ReturnBanner';
+import { bannerDeckIds } from './buildRunModel';
 import useAssistMode from '../../../hooks/useAssistMode';
 import useMenuFocus from './useMenuFocus';
 import useDeckPresence from './useDeckPresence';
@@ -151,6 +153,10 @@ export default function StudioHome({ reads, readOnly, q }) {
   return (
     <div className="flex flex-col gap-3.5" data-testid="pitch-studio-home">
       {!readOnly ? <AiOffBanner state={aiOffState({ aiOn })} testId="pitch-studio-ai-off" /> : null}
+      {/* D9105 (#9105, pd2c): writers only (the Worker answers anyone else 404). It reads the current version and the
+          newest version after it that is not current, where a deck build writes; a finished run on any older version
+          (an area run on a version since replaced) does not show. Two reads at most, never one per version. */}
+      {!readOnly && current?.id ? <ReturnBanner deckIds={bannerDeckIds(versions, current)} q={q} /> : null}
       {current?.id ? <NewInData current={current} q={q} /> : null}
       <div className="grid gap-3.5 lg:grid-cols-3">
         {current ? (
