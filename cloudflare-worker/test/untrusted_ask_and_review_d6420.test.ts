@@ -47,6 +47,8 @@ const inputs = (over: Record<string, unknown> = {}) => ({
   reads: [{ key: 'hubspot', source: { key: 'hubspot', name: 'HubSpot', as_of: null }, facts: ['Deal: Acme', `Deal: ${INJECT}`] }],
   sendable: [],
   turns: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'Hello.' }],
+  // D9277: the run is given its space.
+  space: { scope: 'company', id: 41, name: 'Synthetic', companyId: 41, projectId: null },
   ...over,
 } as any);
 
@@ -70,7 +72,7 @@ test('an ask: the attached file and the connector lines travel as delimited data
   assert.equal(inside.ATTACHED_FILE, `Q3 notes. ${INJECT}`, 'the file text is left as written');
   assert.equal(inside.CONNECTOR_ROW, `- Deal: Acme\n- Deal: ${INJECT}`);
   assert.ok(!outside.toLowerCase().includes('ignore previous instructions'), 'the injected text appears only inside a block');
-  assert.equal(outside, 'Connector data:\n[HubSpot]\n\nAttached file:\n\nQuestion:\nWhat is my MRR?', 'the caller-typed file name is not written beside the file');
+  assert.equal(outside, 'Connector data:\n[HubSpot]\n\nAttached file (read for this message only; it is not kept for later turns):\n\nQuestion:\nWhat is my MRR?', 'the caller-typed file name is not written beside the file');
   assert.ok(text.endsWith('\n\nQuestion:\nWhat is my MRR?'), 'the question comes last, as typed');
   // The guard still checks what the member typed and attached.
   assert.equal(o.guardText, `What is my MRR?\n\nQ3 notes. ${INJECT}`);

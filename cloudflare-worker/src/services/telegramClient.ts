@@ -15,6 +15,7 @@
  * a response body, and the token is provisioned via
  *   wrangler secret put TELEGRAM_BOT_TOKEN --env production
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 
 const API_BASE = 'https://api.telegram.org/bot';
@@ -101,7 +102,7 @@ async function call<T>(
   const url = `${API_BASE}${token}/${method}`;
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetchWithTimeout(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -226,7 +227,7 @@ async function sendMultipart(
   const url = `${API_BASE}${token}/${method}`;
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', body: form });
+    res = await fetchWithTimeout(url, { method: 'POST', body: form });
   } catch (e) {
     recordFailure();
     if (attempt < 2) {

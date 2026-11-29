@@ -18,6 +18,7 @@
  * it runs everywhere including the typecheck/test env, and we only need enough
  * signal text to feed the LLM synthesis step.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { dohResolver, guardHost, isPublicAddress, type Resolver } from '../integrations/customMcp';
 
@@ -286,7 +287,7 @@ let resolverForTest: Resolver | null = null;
 /** Tests answer DNS themselves; production always uses DNS over HTTPS. */
 export function __setPublicResolverForTest(r: Resolver | null): void { resolverForTest = r; }
 /** The resolver every member-URL fetch uses. */
-export const publicResolver = (): Resolver => resolverForTest ?? dohResolver(fetch);
+export const publicResolver = (): Resolver => resolverForTest ?? dohResolver(providerFetch);
 
 /** Why a URL may not be fetched from the server, or null: the name rules, then every resolved address public. */
 export async function publicHostRefusal(url: string, resolve: Resolver = publicResolver()): Promise<'unsafe_url' | 'host_refused' | null> {
@@ -305,7 +306,7 @@ export const PUBLIC_FETCH_HOPS = 5;
  * redirect's target) must pass `publicHostRefusal`; redirects are followed by
  * hand, never by the runtime.
  */
-export async function publicFetch(url: string, init: RequestInit, resolve: Resolver = publicResolver(), fetcher: typeof fetch = fetch):
+export async function publicFetch(url: string, init: RequestInit, resolve: Resolver = publicResolver(), fetcher: typeof fetch = providerFetch):
   Promise<{ ok: true; res: Response; url: string } | { ok: false; code: 'unsafe_url' | 'host_refused' | 'too_many_redirects' }> {
   let at = url;
   for (let hop = 0; hop <= PUBLIC_FETCH_HOPS; hop += 1) {

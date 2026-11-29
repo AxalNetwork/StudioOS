@@ -19,3 +19,9 @@ than once. A fix never deletes rows.
 | `202611270508_7744_research_fund_size_currency_and_kind.fix.sql` | D7744: puts back the fund list defaults table and the currency and kind triggers if a hand recovery dropped them; a rolled-back Worker needs nothing else. |
 | `202611261004_5585_release_line_names.fix.sql` | D5585-p16: re-creates the line names table's index and its four triggers. |
 | `202611270444_7928_bls_ce_source.fix.sql` | D7928: keeps the `bls-ce` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
+| `202611272324_5585_release_site_origins.fix.sql` | D5585-p18: re-creates the site origins table's index and its three triggers. |
+| `202611271256_7928_bls_ce_verified_terms.fix.sql` | D7928-p2: keeps the `bls-ce` source disabled, so a rolled-back Worker that still expects the guessed table layout imports nothing. |
+| `202611281133_5585_release_webhooks.fix.sql` | D5585-p20: re-creates the webhook tables' indexes and five triggers. |
+| `202611281123_7929_sec_edgar_facts_source.fix.sql` | D7929: keeps the `sec-edgar-facts` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
+| `202611281314_9277_eadwyn_space.fix.sql` | D9277: re-runs the company-scope backfill and re-creates the space index and the four company-XOR-project triggers; a rolled-back Worker needs nothing else. |
+| `202611290048_9290_eadwyn_turn_run.fix.sql` | D9290: re-creates the partial unique index that holds one member turn and one reply per run id; a rolled-back Worker needs nothing else. |
