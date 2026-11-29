@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio Home Founder Eadwyn Workspace · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Studio · Eadwyn · #9274 · for #9278, #9280 and #9282 · rail chrome from #5130 (ERL)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Eadwyn in Studio: commands from the composer, recording a session from the chat, and Teams of people and agents</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Studio’s Eadwyn chat, full screen, for a founder in Project Atlas (company Atlas Labs) with a research lead and one AI agent. The chat composer, the right-hand panel and its Tasks and My tickets tabs stay; the first tab becomes Teams. The header names the space (D9277) and the audience sits beside Send (“Only you” or “Project Atlas team · 3 people, 1 agent”). “/” and Actions open one picker over #9276’s registry; selecting opens the module’s own form, and only its Save writes. Record opens a consent step and returns a session card with findings to accept and Build from this. Team rooms mark people and agents differently, and an agent’s write waits for a named person. Shell #3704 (switcher top-left, union sidebar, Portfolio in the Account menu); the shared rail is #5130’s and, by the owner’s decision of 29 Nov (D652 amendment), carries no chat box and no prompting: commands start only here, in the Studio conversation panel. States follow D5129 with ERL’s glyphs. A violet dashed ◇ marks backend work and an amber ⚑ an owner decision, drawn as option A; neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · Project Atlas and Atlas Labs are the brief’s names; [Maya Ruiz], [Noah Brandt], [Priya Nair], the agents, the segment, the session and every figure are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="15">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Studio Home Founder Eadwyn Workspace Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['ECM-0', 'Before · what main draws today', 'Read from the code at 936900aa5b: no picker, no Actions, no Record in the composer; the panel is Conversation · Tasks · My tickets; no team rooms.', [C('ECM0', false, 1200, 565)]],
+      ['CMD-1', 'The / picker', 'An upward listbox over the composer. A: “/” with shortcuts first and keyboard focus on the first row. B: “segment”. C: no matches, nothing sent and nothing saved as the answer. D: the full /validate/ideal-customer-profile<create-segment>. E: the phone sheet with the keyboard open.', [F('CMD1', 'A · “/” · focus on row 1', 920), C('CMD1B', 'B · “segment”', 900, 422), C('CMD1C', 'C · No matches', 900, 412), C('CMD1D', 'D · The full command', 900, 450), P('CMD1P', 'E · Phone 390 · keyboard open')]],
+      ['CMD-2', 'Actions button', 'Actions opens the same list with a search field focused; grouped by cycle, filtered by role and the open space. Esc closes and returns focus to Actions.', [C('CMD2', false, 900, 750)]],
+      ['CMD-3', 'The module’s own form in a sheet', 'A: New segment over the chat with the Project Atlas chip. B: Segment left blank (“Segment is required.”) and a refusal kept in the form. C: Cancel back to the thread, the interview question still waiting. D: the phone page with the keyboard open.', [F('CMD3', 'A · New segment', 920), C('CMD3B', 'B · Missing field · refusal', 940, 963), F('CMD3C', 'C · Cancel', 920), P('CMD3P', 'D · Phone 390')]],
+      ['CMD-4', 'Receipt in the thread', 'A: “Segment created · Open segment”, naming what, where and who asked, then the interview resumes. B: every receipt state: Prepared, Awaiting approval, Saved, Failed with the draft kept, Cancelled.', [F('CMD4', 'A · Saved', 920), C('CMD4B', 'B · Receipt states', 960, 476)]],
+      ['CMD-5', 'Choose project', 'In Atlas Labs’ company chat, a project-only action first asks which project. A project the member can only view is listed and disabled, with why.', [F('CMD5', false, 920)]],
+      ['REC-1', 'Record from the chat · consent', 'A: Record in the composer opens Record a session: record here, or send the notetaker to a call; title, what it is, and the recorder’s consent for everyone. B: the notetaker form, the option where it is not available yet, and Start held until consent.', [F('REC1', 'A · Consent step', 920), C('REC1B', 'B · Notetaker · not available · no consent', 960, 459)]],
+      ['REC-2', 'Recording pill and the thread while recording', 'A: the session card in the thread and the live chip in place of Record. B: the pill’s states (RecordingPill.jsx) and the card while processing or stopped. C: the phone with the pill.', [F('REC2', 'A · Recording', 952), C('REC2B', 'B · Pill and card states', 960, 537), P('REC2P', 'C · Phone 390')]],
+      ['REC-3', 'Result card', 'A: summary, proposed findings with Accept or Discard, Accept all, Open review, Build from this. B: Build from this open, accepted and discarded findings, receipts and a refused accept. C: Create customer segment opened prefilled. D: phone.', [F('REC3', 'A · Ready', 1420), C('REC3B', 'B · Build from this', 1200, 688), F('REC3C', 'C · Prefilled form', 920), P('REC3P', 'D · Phone 390')]],
+      ['TEAM-1', 'The Teams tab', 'A: Teams · Tasks · My tickets. The private Eadwyn chat and the interview (“Only you”) first, then the project room and the company room. B: loading, unreadable, no room yet. C: Tasks and My tickets kept as on main.', [F('TEAM1', 'A · Teams', 952), C('TEAM1B', 'B · States', 1200, 572), C('TEAM1C', 'C · Tasks and My tickets kept', 820, 409)]],
+      ['TEAM-2', 'A team room', 'A: Everyone in Project Atlas: people and agents drawn differently, an @Research agent request, a proposal approved with “requested by · approved by”, and a second proposal waiting for [Maya Ruiz]. B: Atlas Labs’ room with a paused agent saying why and a removed author. C: the @ list, an unreadable room, a former member.', [F('TEAM2', 'A · Project room', 1380), F('TEAM2B', 'B · Company room · paused agent', 920), C('TEAM2C', 'C · @ list and states', 1200, 341)]],
+      ['TEAM-3', 'Phone', 'A: the Eadwyn menu, Chat · Teams · Tasks · My tickets, one tap away with the keyboard open and the unsent text kept. B: Teams. C: a room thread with the keyboard open.', [P('TEAM3A', 'A · Menu'), P('TEAM3B', 'B · Teams'), P('TEAM3C', 'C · Room · keyboard open')]],
+      ['ECM-D', 'Dark mode', 'The picker, the result card, the room and the phone room on the dark tokens.', [F('CMD1K', 'Picker', 920), F('REC3K', 'Result card', 1370), F('TEAM2K', 'Room · waiting for approval', 920), P('TEAM3K', 'Phone room')]],
+      ['ECM-A', 'Accessibility', 'Headings, focus order, the combobox and its live region, sheets, cards and rooms, and the phone with the keyboard open.', [C('ECMA', false, 1200, 501)]],
+      ['ECM-H', 'Engineering handoff', 'What main has, with files; ◇ #9279, #9281, #9283 and the receipt after reload; ⚑ four owner decisions (A drawn); acceptance mapped to boards; ids; the owner’s 29 Nov rail decision.', [C('ECMH', false, 1200, 1331)]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

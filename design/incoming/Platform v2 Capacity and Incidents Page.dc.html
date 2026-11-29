@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform v2 Capacity and Incidents · board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+body{margin:0}
+.cv{--mo:'Roboto Mono',ui-monospace,monospace;--sg:'Space Grotesk',system-ui,sans-serif;font-family:var(--sg);background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;position:relative;font-size:13px;line-height:1.45;overflow:hidden}
+.cv *{box-sizing:border-box}
+.cv a{color:var(--vt);text-decoration:none}
+.cv button{font-family:var(--sg);cursor:pointer}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ol,.cv ul,.cv dl,.cv dd,.cv dt{margin:0;padding:0}
+.cv ol,.cv ul{list-style:none}
+.mo{font-family:var(--mo)}
+.mu{color:var(--mu)}
+.eye{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}
+.sd .lg{padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;letter-spacing:-.01em}
+.logo{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}
+.sd .grp{padding:6px 20px 4px}
+.sd nav{display:flex;flex-direction:column;gap:2px}
+.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
+.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.mn{min-width:0;display:flex;flex-direction:column}
+.tb{height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px}
+.srch{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair);border-radius:7px;background:var(--card);color:var(--mu);font-size:12.5px;width:280px}
+.bdg{padding:4px 9px;border-radius:999px;font:700 10px var(--mo);letter-spacing:.06em;color:#fff;background:#334155}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}
+.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px var(--mo)}
+.sp{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}
+.sp .e{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0}
+.sp .vt{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.bd{padding:24px 30px 40px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding-bottom:4px}
+.hd h1{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.hd p{font-size:13px;color:var(--mu);margin-top:4px}
+.hr{display:flex;flex-direction:column;align-items:flex-end;gap:7px;position:relative}
+.meta{display:flex;align-items:center;gap:8px;font:500 12px var(--mo);color:var(--mu);flex-wrap:wrap}
+.lk{background:none;border:0;padding:0 2px;color:var(--vt);font:700 12px var(--sg);min-height:24px}
+.info{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:999px;border:1px solid var(--hair);background:var(--card);color:var(--mu);font:700 10px var(--mo);padding:0}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair)}
+.seg button{min-height:28px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12px var(--sg);white-space:nowrap}
+.seg button[aria-checked=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--hair)}
+.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.k{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px 13px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+.k.att{border-color:var(--amE);box-shadow:inset 3px 0 0 var(--amD)}
+.kv{font:700 26px var(--mo);letter-spacing:-.03em;line-height:1.15}
+.kv.un{font:700 15px var(--sg);color:var(--mu);letter-spacing:0;line-height:1.95}
+.ks{font-size:12px;color:var(--mu);line-height:1.45}
+.dl{font:700 12px var(--mo)}
+.up{color:var(--pos)}
+.dn{color:var(--mu)}
+.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ch h2{font-size:15px;font-weight:800;letter-spacing:-.01em}
+.ch .sm{font:500 12px var(--mo);color:var(--mu)}
+.ins{font-size:14.5px;font-weight:600;line-height:1.45;letter-spacing:-.005em}
+.ins b{font-family:var(--mo);font-weight:700}
+.sub{font-size:12.5px;color:var(--mu);line-height:1.5}
+.cf{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--hair);flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px var(--sg);white-space:nowrap;border:1px solid var(--hair);background:var(--card);color:var(--ink)!important}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.btn.t{border-color:transparent;background:transparent;color:var(--vt)!important;padding:0 4px}
+.btn[aria-disabled=true]{opacity:.6;cursor:default}
+.foot{font-size:11.5px;color:var(--mu);line-height:1.5}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px var(--sg);line-height:1.6;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.pl.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.pl.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.pl.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.pl.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:var(--amD);flex:none}
+.kt{display:inline-flex;justify-content:center;min-width:64px;padding:2px 6px;border-radius:5px;font:700 9.5px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);background:var(--raised);border:1px solid var(--hair)}
+.q li+li{border-top:1px solid var(--hair)}
+.qr{display:grid;grid-template-columns:70px minmax(0,1fr) auto 12px;gap:12px;align-items:center;padding:9px 6px;margin:0 -6px;border-radius:8px;color:var(--ink)!important}
+.qr:hover{background:var(--raised)}
+.qt{display:block;font-size:13px;font-weight:700;line-height:1.35}
+.qs{display:block;font-size:12px;color:var(--mu)}
+.qa{font:600 12px var(--mo);color:var(--mu);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.qa.o{color:var(--amT)}
+.chev{color:var(--mu);font-size:15px;line-height:1}
+.lgd{display:flex;gap:16px;flex-wrap:wrap;font-size:12px}
+.lgd>span{display:inline-flex;align-items:center;gap:7px}
+.lgd b{font:700 12px var(--mo)}
+.sw{width:16px;height:0;border-top:3px solid;flex:none}
+.br{display:grid;grid-template-columns:128px minmax(0,1fr) 84px;gap:10px;align-items:center;font-size:12.5px}
+.trk{display:block;height:10px;border-radius:3px;background:var(--raised);overflow:hidden;border:1px solid var(--hair)}
+.fil{display:block;height:100%;background:var(--vi)}
+.bv{font:600 12px var(--mo);text-align:right;white-space:nowrap}
+.bv span{color:var(--mu);font-weight:500}
+.st{display:grid;gap:14px 18px}
+.st dt{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.st dd{font:700 19px var(--mo);letter-spacing:-.02em;margin-top:3px;line-height:1.2}
+.st dd small{display:block;font:500 11.5px var(--sg);color:var(--mu);letter-spacing:0;margin-top:2px}
+.nu{display:grid;grid-template-columns:44px minmax(0,1fr);gap:11px;align-items:start;padding:9px 0;border-top:1px solid var(--hair)}
+.db{display:flex;flex-direction:column;align-items:center;padding:4px 0;border:1px solid var(--hair);border-radius:8px;background:var(--raised);line-height:1.15}
+.db b{font:700 16px var(--mo)}
+.db span{font:700 9px var(--mo);letter-spacing:.06em;color:var(--mu);text-transform:uppercase}
+.ar{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--hair)}
+.ar .w{font:500 12px var(--mo);color:var(--mu);white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font:600 12px var(--sg);white-space:nowrap}
+.chips button[aria-checked=true]{color:var(--vt);background:var(--lav);border-color:var(--lavE);font-weight:700}
+.chips button span{font-family:var(--mo);color:var(--mu);font-weight:500;margin-left:4px}
+.mg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.mi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:13px 16px;color:var(--ink)!important;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.mi:nth-child(3n){border-right:0}
+.mi:nth-last-child(-n+3){border-bottom:0}
+.mi:hover{background:var(--raised)}
+.mi b{font-size:13.5px;font-weight:800}
+.mi .d{grid-column:1;font-size:12px;color:var(--mu)}
+.mi .o{grid-row:1/3;grid-column:2;align-self:center;display:flex;align-items:center;gap:10px;font:700 12.5px var(--sg);color:var(--vt)}
+.s2{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.s2 h2{font-size:15px;font-weight:800;letter-spacing:-.01em}
+.ai{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px 16px;border:1px dashed var(--hair2);border-radius:12px;background:transparent;color:var(--ink);text-align:left;font:500 13px var(--sg)}
+.ai b{font-weight:700}
+.ai .x{margin-left:auto;color:var(--vt);font-weight:700;white-space:nowrap}
+.aix{border:1px dashed var(--hair2);border-radius:12px;padding:4px 16px 12px}
+.aix .ai{border:0;padding:10px 0;border-radius:0}
+.aix dl{display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 18px}
+.aix dt,.aix dd{padding:9px 0;border-top:1px solid var(--hair);font-size:12.5px;line-height:1.5}
+.aix dt{font-weight:700}
+.aix dd{color:var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5}
+.nt.r{background:var(--negBg);border-color:var(--negE)}
+.nt.a{background:var(--amBg);border-color:var(--amE)}
+.nt.g{background:var(--posBg);border-color:var(--posE)}
+.ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px var(--sg);background:var(--mu);color:var(--card);margin-top:1px}
+.nt.r .ic{background:var(--neg)}
+.nt.a .ic{background:var(--amT)}
+.nt.g .ic{background:var(--pos)}
+.nt .bt{margin-left:auto;flex:none}
+.sk{display:block;border-radius:6px;background:var(--skel)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.tbl .n{text-align:right;font-family:var(--mo)}
+.tbl td.n{font-weight:600}
+.tbl td.na{color:var(--mu);font-weight:500}
+.tbl tr.cur td{background:var(--raised)}
+.tbl td b{font-weight:700}
+.tbl td small{display:block;color:var(--mu);font-size:11.5px}
+.dim{position:absolute;inset:0;background:var(--dim);z-index:3}
+.dlg{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:1060px;z-index:4;background:var(--card);border:1px solid var(--hair);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.28);display:flex;flex-direction:column}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px 14px;border-bottom:1px solid var(--hair)}
+.dh h2{font-size:19px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+.dc{padding:16px 22px;display:flex;flex-direction:column;gap:14px}
+.df{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 22px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 16px 16px}
+.strip{display:grid;border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.strip>div{padding:10px 14px;border-right:1px solid var(--hair);min-width:0}
+.strip>div:last-child{border-right:0}
+.strip b{display:block;font:700 18px var(--mo);letter-spacing:-.02em;margin-top:2px}
+.strip small{display:block;font-size:11px;color:var(--mu)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.inp{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);color:var(--mu);font-size:12.5px;min-width:260px}
+.dd{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);color:var(--ink);font:600 12px var(--sg);white-space:nowrap}
+.dd.on{border-color:var(--lavE);background:var(--lav);color:var(--vt)}
+.pg{display:flex;justify-content:space-between;align-items:center;gap:10px;font:500 12px var(--mo);color:var(--mu);flex-wrap:wrap}
+.pg .pb{display:flex;gap:5px;align-items:center}
+.pg button{min-width:30px;height:30px;border-radius:7px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font:600 12px var(--mo);padding:0 6px}
+.pg button[aria-current=page]{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--hair)}
+.tabs button{border:0;background:none;padding:8px 0 9px;font:600 13px var(--sg);color:var(--mu);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:800;border-color:var(--vi)}
+.tabs button span{font-family:var(--mo);font-weight:500;color:var(--mu);margin-left:4px}
+.tip{position:absolute;right:0;top:calc(100% + 8px);z-index:5;width:320px;padding:12px 14px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.55;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:left}
+.tip b{display:block;margin-bottom:3px}
+.ph{width:390px;display:flex;flex-direction:column}
+.pt{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)}
+.pi{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:700 18px var(--sg);padding:0 8px}
+.pbd{padding:16px 16px 28px;display:flex;flex-direction:column;gap:14px}
+.ph .hd h1{font-size:22px}
+.ph .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+.ph .seg button{min-height:40px}
+.ph .kp{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ph .k{padding:12px 13px}
+.ph .kv{font-size:22px}
+.ph .btn{min-height:44px}
+.ph .lk{min-height:44px}
+.ph .info{width:44px;height:44px;border:0;background:transparent}
+.ph .qr{grid-template-columns:minmax(0,1fr) auto 12px;min-height:56px}
+.ph .chips{flex-wrap:nowrap;overflow:hidden}
+.ph .chips button{min-height:40px}
+.ph .ar{grid-template-columns:minmax(0,1fr) auto;min-height:52px}
+.disc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;min-height:58px;padding:9px 0;border:0;border-top:1px solid var(--hair);background:none;color:var(--ink);text-align:left}
+.disc b{font-size:14px;font-weight:700}
+.disc span{grid-column:1;font-size:12px;color:var(--mu)}
+.disc i{grid-row:1/3;grid-column:2;font-style:normal;color:var(--mu);font-size:16px}
+.pl2{display:flex;flex-direction:column}
+.pl2 a{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;gap:10px;align-items:center;min-height:52px;padding:6px 0;border-top:1px solid var(--hair);color:var(--ink)!important}
+.pl2 a:first-child{border-top:0}
+.pl2 a b{font-size:13.5px}
+.pl2 a small{display:block;font-size:12px;color:var(--mu)}
+.pbar{position:absolute;left:0;right:0;bottom:0;padding:10px 16px 14px;background:var(--card);border-top:1px solid var(--hair);display:flex}
+.pbar .btn{flex:1}
+  
+.scp{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;border:1px solid var(--hair);background:var(--card);font:600 11px var(--mo);color:var(--mu)}
+.ptabs{display:flex;gap:24px;border-bottom:1px solid var(--hair)}
+.ptabs a{display:inline-flex;align-items:center;gap:7px;padding:9px 0 10px;font:600 13.5px var(--sg);color:var(--mu)!important;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ptabs a[aria-current=page]{color:var(--ink)!important;font-weight:800;border-color:var(--vi)}
+.ptabs a span{font:600 11px var(--mo);color:var(--mu);padding:0 7px;border-radius:999px;background:var(--raised);border:1px solid var(--hair)}
+.us{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+.us>div{padding:11px 16px;border-right:1px solid var(--hair);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
+.us>div:last-child{border-right:0}
+.us .v{font:700 22px var(--mo);letter-spacing:-.03em;line-height:1.1}
+.us .s{font-size:12px;color:var(--mu)}
+.us .ov .v{color:var(--neg)}
+.us .ow{background:var(--amBg);box-shadow:inset 0 -2px 0 var(--amD)}
+.us .un .v{font:700 13px var(--sg);color:var(--neg);letter-spacing:0}
+.wvr{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.wv{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair)}
+.wv button{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 13px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12.5px var(--sg);white-space:nowrap}
+.wv button[aria-checked=true]{background:var(--card);color:var(--ink);font-weight:800;box-shadow:0 0 0 1px var(--hair)}
+.wv button span{font:600 11px var(--mo);color:var(--mu)}
+.wv button .r{color:var(--neg)}
+.qc{background:var(--card);border:1px solid var(--hair);border-radius:12px;min-width:0;position:relative}
+.qtb{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+.qtb .inp{min-width:340px}
+.fchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:9px 14px;border-bottom:1px solid var(--hair);background:var(--raised)}
+.fc{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 4px 0 10px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:600 12px var(--sg)}
+.fc button{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;border:0;background:transparent;color:var(--vt);padding:0;font-size:12px}
+.aq{width:100%;border-collapse:collapse;font-size:13px}
+.aq th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap;background:var(--card)}
+.aq td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.aq td:first-child,.aq th:first-child{padding-left:14px;width:34px}
+.aq td:last-child,.aq th:last-child{padding-right:12px;width:44px;text-align:right}
+.aq input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#7c3aed;vertical-align:middle}
+.aq .rq a{display:block;color:var(--ink);font-weight:700;font-size:13.5px;line-height:1.3}
+.aq .rq small{display:block;font-size:12px;color:var(--mu);margin-top:1px}
+.aq .wt{white-space:nowrap}
+.aq .wt b{font:600 12.5px var(--mo);margin-right:7px}
+.aq tr.band th{background:var(--raised);font:700 10px var(--mo);letter-spacing:.07em;color:var(--mu);padding:7px 14px}
+.aq tr.band.o th{color:var(--neg);background:var(--negBg)}
+.aq tr.band.d th{color:var(--amT);background:var(--amBg)}
+.aq tr.sel td{background:var(--lav)}
+.aq tr.open td{background:var(--lav)}
+.aq tr.open td:first-child{box-shadow:inset 3px 0 0 var(--vi)}
+.aq tr:hover td{background:var(--raised)}
+.own{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.ava{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 9px var(--mo);flex:none}
+.ava.me{background:#7c3aed;color:#fff}
+.noown{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.noown em{font-style:normal;color:var(--amT);font-weight:700;font-size:12.5px}
+.bsm{min-height:26px!important;padding:0 9px!important;font-size:12px!important;border-radius:7px!important}
+.mo3{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mu);font-size:16px;padding:0;margin-left:auto}
+.mo3[aria-expanded=true]{border-color:var(--hair);background:var(--raised);color:var(--ink)}
+.pop{position:absolute;z-index:6;background:var(--card);border:1px solid var(--hair);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.18);padding:5px;min-width:180px;display:flex;flex-direction:column}
+.pop button,.pop a{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--ink)!important;font:600 12.5px var(--sg);text-align:left}
+.pop button:hover,.pop .fv{background:var(--raised)}
+.qft{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;font:500 12px var(--mo);color:var(--mu);flex-wrap:wrap}
+.qft .pb{display:flex;gap:5px;align-items:center}
+.qft button{min-width:30px;height:30px;border-radius:7px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font:600 12px var(--mo);padding:0 8px}
+.qft button[aria-current=page]{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.bulk{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:12px;background:#18181b;color:#fff;box-shadow:0 14px 40px rgba(0,0,0,.28);font:600 13px var(--sg)}
+.bulk b{font-family:var(--mo)}
+.bulk .btn{min-height:32px}
+.bulk .gh{background:transparent;border-color:rgba(255,255,255,.25);color:#fff!important}
+.ownc{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--amE);background:var(--amBg);font-size:12.5px}
+.ownc b{font-family:var(--mo)}
+.ownc .ic{background:var(--amT)}
+.drw{position:absolute;top:0;right:0;bottom:0;width:600px;z-index:5;background:var(--card);border-left:1px solid var(--hair);border-radius:16px 0 0 16px;box-shadow:-20px 0 60px rgba(0,0,0,.16);display:flex;flex-direction:column}
+.drh{padding:16px 22px 14px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:8px}
+.drh .tr{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.drh h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.drh .mt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.drb{padding:16px 22px;display:flex;flex-direction:column;gap:18px;overflow:hidden;flex:1}
+.drb h3{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);margin-bottom:8px}
+.fx{display:grid;grid-template-columns:140px minmax(0,1fr);border-top:1px solid var(--hair)}
+.fx dt,.fx dd{padding:8px 0;border-bottom:1px solid var(--hair);font-size:12.5px;line-height:1.45}
+.fx dt{color:var(--mu)}
+.fx dd{font-weight:600}
+.fx dd .mo{font-weight:600}
+.hist li{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px dashed var(--hair)}
+.hist li span:first-child{font:500 11.5px var(--mo);color:var(--mu)}
+.drf{padding:14px 22px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:0 0 0 16px}
+.drf .ln{font-size:12px;color:var(--mu);line-height:1.5}
+.ownbox{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)}
+.mdl{position:absolute;left:50%;top:90px;transform:translateX(-50%);z-index:8;width:540px;background:var(--card);border:1px solid var(--hair);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.mdh{padding:18px 22px 12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.mdh h2{font-size:18px;font-weight:800;letter-spacing:-.02em}
+.mdb{padding:0 22px 16px;display:flex;flex-direction:column;gap:12px}
+.mdf{padding:12px 22px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px;background:var(--raised);border-radius:0 0 16px 16px}
+.dim2{position:absolute;inset:0;background:var(--dim);z-index:7}
+.dim1{position:absolute;inset:0;background:var(--dim);opacity:.45;z-index:4}
+.rv{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.rv label{display:grid;grid-template-columns:20px 26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--hair);font-size:13px;cursor:pointer}
+.rv label:last-child{border-bottom:0}
+.rv label.on{background:var(--lav)}
+.rv input{accent-color:#7c3aed;width:16px;height:16px;margin:0}
+.rv small{font:500 11.5px var(--mo);color:var(--mu)}
+.ex{display:grid;grid-template-columns:130px minmax(0,1fr);border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.ex dt,.ex dd{padding:9px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;line-height:1.5}
+.ex dt{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);background:var(--raised)}
+.ex dt:nth-last-child(2),.ex dd:last-child{border-bottom:0}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld label{font-size:12.5px;font-weight:700}
+.fld label span{font-weight:500;color:var(--mu)}
+.ta{min-height:76px;padding:9px 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);font-size:12.5px;color:var(--ink);line-height:1.5}
+.selb{display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:0 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);font-size:12.5px;font-weight:600}
+.ack{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--lavE);background:var(--lav);border-radius:10px;font-size:12.5px;line-height:1.5}
+.ack input{accent-color:#7c3aed;width:16px;height:16px;margin:2px 0 0;flex:none}
+.btn.dg{background:var(--neg);border-color:var(--neg);color:#fff!important}
+.fpan{position:absolute;z-index:6;width:560px;background:var(--card);border:1px solid var(--hair);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.2);display:flex;flex-direction:column}
+.fpan .fb{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px;padding:16px 18px}
+.fpan fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;min-width:0}
+.fpan legend{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);margin-bottom:6px;padding:0}
+.ck{display:flex;align-items:center;gap:9px;min-height:28px;font-size:12.5px}
+.ck input{accent-color:#7c3aed;width:15px;height:15px;margin:0}
+.ck small{margin-left:auto;font:500 11px var(--mo);color:var(--mu)}
+.fpan .ff{display:flex;justify-content:space-between;align-items:center;padding:11px 18px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 12px 12px}
+.toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;border-radius:12px;background:#18181b;color:#fff;font:600 13px var(--sg);box-shadow:0 14px 40px rgba(0,0,0,.28);white-space:nowrap}
+.toast .ok{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;background:#10b981;color:#fff;font-size:12px}
+.toast a{color:#c4b5fd!important}
+.lane{width:100%;border-collapse:collapse;font-size:13px}
+.lane th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 14px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.lane td{padding:10px 14px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.lane tr:last-child td{border-bottom:0}
+.lane td b{font-weight:700}
+.lane .n{font-family:var(--mo);white-space:nowrap}
+.lane small{display:block;font-size:11.5px;color:var(--mu);font-family:var(--sg)}
+.lane tr.fail td{background:var(--negBg)}
+.lc{display:inline-flex;gap:5px;margin-left:6px;vertical-align:1px}
+.stp{display:flex;align-items:center;gap:0;font-size:12px}
+.stp span{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--hair);background:var(--card);color:var(--mu);font-weight:600}
+.stp span:first-child{border-radius:999px 0 0 999px}
+.stp span:last-child{border-radius:0 999px 999px 0}
+.stp span+span{border-left:0}
+.stp span.on{background:var(--lav);color:var(--vt);border-color:var(--lavE);font-weight:800}
+.stp span.nx{border-style:dashed}
+.cred{border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.cred li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 12px;border-bottom:1px solid var(--hair);align-items:center}
+.cred li:last-child{border-bottom:0}
+.cred b{font-size:13px}
+.cred small{grid-column:1;font-size:12px;color:var(--mu)}
+.cred .act{grid-row:1/3;grid-column:2}
+.eadx{width:340px!important;align-items:stretch!important;padding:0!important;gap:0!important}
+.pcard{padding:13px 0;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px}
+.pcard:first-child{border-top:0}
+.pcard .r1{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.pcard b{font-size:14px}
+.pcard .r3{display:flex;gap:8px;align-items:center}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:8;background:var(--card);border-radius:16px 16px 0 0;box-shadow:0 -20px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:760px}
+.grab{width:40px;height:4px;border-radius:999px;background:var(--hair2);margin:8px auto 0}
+.ph .ck{min-height:44px;font-size:14px}
+.ph .ck input{width:20px;height:20px}
+
+.otag{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font:700 9.5px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);border:1px solid var(--hair2);background:var(--card);white-space:nowrap}
+.otag.tpl{border-style:dashed}
+.otag.gov{color:var(--ink)}
+.otag.rev{color:var(--vt);border-color:var(--lavE)}
+.pl.dash{border-style:dashed}
+.pl.seal{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pl.ovr{background:var(--card);border:1.5px solid var(--ink);color:var(--ink)}
+.pl.inc{border-style:dashed;border-color:var(--amD);color:var(--amT);background:var(--card)}
+.pl.miss{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.pl.void{text-decoration:line-through}
+.sline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--mu)}
+.sline b{color:var(--ink);font-weight:600}
+.rep{display:inline-flex;align-items:center;gap:4px;padding:0 6px;min-height:22px;border-radius:6px;border:1px dashed var(--hair2);background:transparent;color:var(--mu);font:600 11.5px var(--sg)}
+.rep:hover{color:var(--vt);border-color:var(--lavE)}
+.wrn{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:6px;background:var(--amBg);border:1px solid var(--amE);color:var(--amT);font:700 11.5px var(--sg)}
+.ctab{width:100%;border-collapse:collapse;font-size:12.5px}
+.ctab th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 12px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.ctab td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:top}
+.ctab tr:last-child td{border-bottom:0}
+.ctab td.mo{font-size:12px;white-space:nowrap}
+.ctab .tt{display:block;font-weight:700;font-size:13px;color:var(--ink);line-height:1.35}
+.ctab .ts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin-top:2px}
+.ctab tr.sel td{background:var(--lav)}
+.ctab tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--vi)}
+.ctab tr.inc td{background:var(--amBg)}
+.mx{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+.mx a{display:flex;flex-direction:column;gap:3px;padding:11px 14px;border-right:1px solid var(--hair);color:var(--ink)!important;min-width:0}
+.mx a:last-child{border-right:0}
+.mx a:hover{background:var(--raised)}
+.mx .v{font:700 22px var(--mo);letter-spacing:-.03em;line-height:1.15}
+.mx .s{font-size:11.5px;color:var(--mu)}
+.mx .go{font:700 11.5px var(--sg);color:var(--vt);margin-top:2px}
+.lib{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:0 0 9px;font:600 12.5px var(--sg);color:var(--mu)}
+.org{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 0}
+.org .nd{padding:8px 14px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);text-align:center;min-width:200px}
+.org .nd b{display:block;font-size:13px}
+.org .nd small{font:500 11px var(--mo);color:var(--mu)}
+.org .vl{width:1px;height:14px;background:var(--hair2)}
+.org .hz{display:grid;grid-template-columns:1fr 1fr;gap:28px;position:relative;padding-top:14px}
+.org .hz:before{content:'';position:absolute;top:0;left:25%;right:25%;height:1px;background:var(--hair2)}
+.org .br2{display:flex;flex-direction:column;align-items:center;position:relative}
+.org .br2:before{content:'';position:absolute;top:-14px;left:50%;width:1px;height:14px;background:var(--hair2)}
+.org .pc{font:700 11px var(--mo);color:var(--ink);background:var(--raised);border:1px solid var(--hair);border-radius:999px;padding:0 7px;margin-bottom:6px}
+.ef{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.ef>div{padding:11px 14px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:3px;min-width:0}
+.ef>div:last-child{border-right:0}
+.ef b{font-size:13px;line-height:1.35}
+.ef small{font-size:11.5px;color:var(--mu)}
+.ws{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.kv2{display:grid;grid-template-columns:170px minmax(0,1fr);border-top:1px solid var(--hair)}
+.kv2 dt,.kv2 dd{padding:8px 0;border-bottom:1px solid var(--hair);font-size:12.5px;line-height:1.45}
+.kv2 dt{color:var(--mu)}
+.kv2 dd{font-weight:600}
+.ai2{border:1px dashed var(--lavE);border-radius:10px;background:var(--lav);padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+.cs2{border:1.5px solid var(--ink);border-radius:10px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+.vh li{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 0;border-top:1px solid var(--hair)}
+.vh .vn{font:700 13px var(--mo)}
+.tree{display:flex;flex-direction:column}
+.tree li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--hair)}
+.tree .tl{font:500 13px var(--mo);color:var(--mu);text-align:center}
+.optc{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border:1px solid var(--hair);border-radius:10px}
+.optc.on{border:1.5px solid var(--vi);background:var(--lav)}
+.optc input{accent-color:#7c3aed;width:16px;height:16px;margin:2px 0 0;flex:none}
+.srch2{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 14px;border:1.5px solid var(--vi);border-radius:9px;background:var(--card);font-size:15px;font-weight:600}
+.res li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:11px 14px;border-top:1px solid var(--hair)}
+.res li:first-child{border-top:0}
+.res .t{font-size:14px;font-weight:700;color:var(--ink)}
+.res .m{display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mu)}
+.res mark{background:var(--lav);color:var(--vt);padding:0 1px;border-radius:2px}
+.dk{background:#fff;color:#18181b;width:1200px;padding:40px 48px;font-family:var(--sg)}
+.dk h1{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.dk h2{font-size:16px;font-weight:800;margin:26px 0 8px;letter-spacing:-.01em}
+.dk p{font-size:13px;line-height:1.6;color:#3f3a49;margin:0 0 8px;max-width:980px}
+.dt{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.5}
+.dt th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:#6b6577;padding:8px 10px;border-bottom:1.5px solid #18181b;background:#fafafb}
+.dt td{padding:9px 10px;border-bottom:1px solid #ececf1;vertical-align:top}
+.dt td:first-child{font-weight:700;width:200px}
+.dt code{font:500 11.5px var(--mo);background:#f4f3f7;padding:1px 4px;border-radius:4px}
+.dk .cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+
+.btn.p{background:var(--ink);border-color:var(--ink);color:var(--card)!important}
+.pl.unk{border-style:dashed;color:var(--mu);background:var(--card)}
+.pl.nc{border-style:dashed;color:var(--mu);background:transparent}
+.pl.rf{background:var(--neg);border-color:var(--neg);color:#fff}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:center;padding:16px 20px;background:var(--card);border:1px solid var(--hair);border-radius:12px;position:relative}
+.hb:before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--hbc)}
+.hb .st{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.hb h2{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.hb .sv{font:800 20px var(--sg);letter-spacing:-.02em;color:var(--hbt)}
+.hb .ln2{grid-column:1/-1;display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--mu)}
+.hb .ln2 span{display:inline-flex;align-items:center;gap:6px}
+.hb .ln2 b{color:var(--ink);font-family:var(--mo);font-weight:600}
+.ver{display:flex;gap:6px 14px;flex-wrap:wrap;font:500 11.5px var(--mo);color:var(--mu)}
+.ver b{color:var(--ink);font-weight:600}
+.scope{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:600 10.5px var(--mo);color:var(--mu);white-space:nowrap}
+.na li{display:grid;grid-template-columns:78px minmax(0,1fr) 120px auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
+.na li:first-child{border-top:0}
+.na .t{font-size:13px;font-weight:700;line-height:1.35}
+.na .d{font-size:12px;color:var(--mu);line-height:1.45}
+.na .o{font:500 11.5px var(--mo);color:var(--mu);line-height:1.5}
+.sev{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:70px;padding:2px 7px;border-radius:6px;font:700 10px var(--mo);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--hair2);color:var(--mu);background:var(--card)}
+.sev.c{background:var(--neg);border-color:var(--neg);color:#fff}
+.sev.h{color:var(--neg);border-color:var(--negE);background:var(--negBg)}
+.sev.m{color:var(--amT);border-color:var(--amE);background:var(--amBg)}
+.sys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.sb{background:var(--card);border:1px solid var(--hair);border-radius:12px;display:flex;flex-direction:column;min-width:0}
+.sb .h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px 8px}
+.sb .h h3{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.sb .km{padding:0 14px 10px;display:flex;flex-direction:column;gap:2px}
+.sb .km b{font:700 20px var(--mo);letter-spacing:-.02em}
+.sb .km span{font-size:12px;color:var(--mu)}
+.kvs{display:flex;flex-direction:column;border-top:1px solid var(--hair)}
+.kvs>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 14px;border-bottom:1px solid var(--hair);font-size:12.5px}
+.kvs>div:last-child{border-bottom:0}
+.kvs>div>span:first-child{color:var(--mu)}
+.kvs>div>span:last-child{text-align:right;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.kvs .m{font-family:var(--mo)}
+.sb .f{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--hair);font:500 11px var(--mo);color:var(--mu)}
+.fr{display:inline-flex;align-items:center;gap:5px;font:500 11px var(--mo);color:var(--mu);white-space:nowrap}
+.fr i{width:7px;height:7px;border-radius:999px;display:inline-block}
+.fr.ok i{background:var(--pos)}
+.fr.st i{background:var(--amD)}
+.fr.un i{background:transparent;border:1.5px dashed var(--mu)}
+.feed li{display:grid;grid-template-columns:96px 120px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--hair);font-size:12.5px}
+.feed li:first-child{border-top:0}
+.feed .w{font:500 11.5px var(--mo);color:var(--mu)}
+.cov{display:flex;flex-direction:column}
+.cov>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-top:1px solid var(--hair);align-items:center}
+.cov>div:first-child{border-top:0}
+.cov b{font-size:13px}
+.cov small{grid-column:1;font-size:11.5px;color:var(--mu)}
+.cov .v{grid-row:1/3;grid-column:2;font:700 14px var(--mo);text-align:right}
+.cov .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--raised);overflow:hidden;border:1px solid var(--hair)}
+.cov .bar i{display:block;height:100%;background:var(--pos)}
+.cg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.cg section{padding:12px 14px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:2px}
+.cg h3{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);margin-bottom:4px}
+.cg a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;color:var(--ink)!important;font-size:13px;font-weight:600}
+.cg a:hover{color:var(--vt)!important}
+.disc2{font:600 12px var(--sg);color:var(--vt);background:none;border:0;padding:0;display:inline-flex;gap:5px;align-items:center}
+.how{border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.55;color:var(--mu);background:var(--raised)}
+.how b{color:var(--ink)}
+.whk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.whk>div{padding:10px 12px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:3px;min-width:0}
+.whk>div:nth-child(4n){border-right:0}
+.whk>div:nth-last-child(-n+4){border-bottom:0}
+.whk b{font:600 13px var(--mo)}
+.whk small{font-size:11px;color:var(--mu)}
+.days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:70px}
+.days>div{display:flex;flex-direction:column;align-items:center;gap:3px;justify-content:flex-end;height:100%}
+.days i{display:block;width:100%;border-radius:2px 2px 0 0;background:var(--pos)}
+.days i.z{height:2px!important;background:var(--neg)}
+.days span{font:500 9.5px var(--mo);color:var(--mu)}
+.sw3{display:grid;grid-template-columns:minmax(0,1.2fr) 150px minmax(0,1.6fr) 150px auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--hair);font-size:12.5px}
+.sw3.hd{border-top:0;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--hair)}
+.sw3 b{font-size:13px}
+.sw3 .im{color:var(--mu);font-size:12px;line-height:1.45}
+.prev{border:1px dashed var(--hair2);border-radius:12px;padding:12px 14px;background:transparent}
+
+.wst{display:flex;gap:4px;border-bottom:1px solid var(--hair);margin-top:-4px}
+.wst a{display:inline-flex;align-items:center;gap:7px;padding:9px 12px 10px;font:600 13px var(--sg);color:var(--mu)!important;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.wst a[aria-current=page]{color:var(--ink)!important;font-weight:800;border-color:var(--vi)}
+.wst a .n{font:700 10.5px var(--mo);padding:0 6px;border-radius:999px;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.wst a .n.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.wst a .n.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.stt{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px var(--sg);line-height:1.6;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.stt svg{flex:none}
+.stt.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.stt.xar{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.stt.fl{color:#fff;background:var(--neg);border-color:var(--neg)}
+.stt.xst{color:var(--amT);background:transparent;border-color:var(--amE);border-style:dashed}
+.stt.un{color:var(--ink);background:var(--card);border-color:var(--hair2);border-style:dashed}
+.stt.ni{color:var(--mu);background:transparent;border-color:var(--hair2);border-style:dotted}
+.stt.na{color:var(--mu);background:transparent;border-color:transparent}
+.stt.mz{color:var(--ink);background:var(--card);border-color:var(--hair2)}
+.stt.pd{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.arq{display:flex;flex-direction:column}
+.arq li{display:grid;grid-template-columns:118px minmax(0,1fr) 150px auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}
+.arq li:first-child{border-top:0}
+.arq .t{font-weight:800;font-size:13.5px}
+.arq .d{font-size:12.5px;color:var(--mu);margin-top:2px;line-height:1.45}
+.arq .w{font:500 11.5px var(--mo);color:var(--mu)}
+.ops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.ops>a{display:flex;flex-direction:column;gap:6px;padding:13px 15px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);color:var(--ink)!important;min-width:0}
+.ops>a:nth-child(4n){border-right:0}
+.ops>a:nth-last-child(-n+4){border-bottom:0}
+.ops .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ops .h b{font-size:12.5px;font-weight:800}
+.ops .v{font-size:13px;font-weight:600;line-height:1.4}
+.ops .v .mo{font-weight:700}
+.ops .f{font:500 11px var(--mo);color:var(--mu)}
+.srcl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
+.srcl .dots{display:inline-flex;gap:3px}
+.srcl .dots i{width:8px;height:8px;border-radius:2px;background:var(--pos)}
+.srcl .dots i.x{background:transparent;border:1.5px solid var(--neg)}
+.raw{font:500 11px var(--mo);color:var(--mu)}
+.code{font:500 11.5px var(--mo);background:var(--raised);border:1px solid var(--hair);border-radius:6px;padding:8px 10px;line-height:1.55;white-space:pre-wrap;word-break:break-all;color:var(--ink)}
+.etb{width:100%;border-collapse:collapse;font-size:12.5px}
+.etb th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 12px;border-bottom:1px solid var(--hair);white-space:nowrap;background:var(--raised)}
+.etb td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.etb td.w{font:500 11.5px var(--mo);color:var(--mu);white-space:nowrap}
+.etb td b{font-weight:700}
+.etb td small{display:block;color:var(--mu);font-size:11.5px}
+.etb tr.sel td{background:var(--lav)}
+.etb tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--vi)}
+.etb tr.day th{background:var(--card);color:var(--ink);font:700 11px var(--mo);letter-spacing:.02em;text-transform:none;padding:10px 12px 6px}
+.lo{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;border-top:1px solid var(--hair)}
+.lo small{font:500 11.5px var(--mo);color:var(--mu)}
+.scopebox{border:1.5px solid var(--ink);border-radius:10px;padding:11px 13px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.5}
+.scopebox b{font-size:13px}
+.scopebox ul{display:flex;flex-direction:column;gap:3px}
+.scopebox li{display:flex;gap:8px}
+.scopebox li span:first-child{width:16px;flex:none;text-align:center;font-weight:800}
+.you{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--amE);background:var(--amBg);color:var(--amT);font-size:12.5px;line-height:1.5}
+.steps3{display:flex;gap:6px;font:700 10.5px var(--mo);letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+.steps3 span{display:inline-flex;align-items:center;gap:5px}
+.steps3 span i{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;border:1px solid var(--hair2);font-style:normal;font-size:10px}
+.steps3 span.on{color:var(--ink)}
+.steps3 span.on i{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.steps3 span.dn i{background:var(--pos);color:#fff;border-color:var(--pos)}
+.rz{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.rz li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:9px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;align-items:center}
+.rz li:last-child{border-bottom:0}
+.rz li small{grid-column:1;color:var(--mu);font-size:11.5px}
+.rz li .stt{grid-row:1/3;grid-column:2}
+.dl3{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--card)}
+.dl3>div{padding:12px 14px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:3px}
+.dl3>div:last-child{border-right:0}
+.dl3 b{font:700 15px var(--mo);letter-spacing:-.01em}
+.dl3 small{font-size:11.5px;color:var(--mu)}
+.life{display:flex;align-items:center;gap:0;font-size:11.5px;font-weight:700}
+.life span{padding:4px 10px;border:1px solid var(--hair);color:var(--mu);background:var(--card)}
+.life span+span{border-left:0}
+.life span:first-child{border-radius:999px 0 0 999px}
+.life span:last-child{border-radius:0 999px 999px 0}
+.life span.dn{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.life span.on{color:#fff;background:var(--ink);border-color:var(--ink)}
+.diff{border:1px solid var(--hair);border-radius:10px;overflow:hidden;font-size:12.5px;line-height:1.55}
+.diff .hd2{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--raised);border-bottom:1px solid var(--hair);font-weight:700}
+.diff .ln{display:grid;grid-template-columns:22px minmax(0,1fr);padding:3px 12px}
+.diff .ln.del{background:var(--negBg);color:var(--neg)}
+.diff .ln.add{background:var(--posBg);color:var(--pos)}
+.diff .ln.del span:last-child{text-decoration:line-through}
+.diff .ln span:first-child{font:700 12px var(--mo)}
+.frac{display:flex;flex-direction:column;gap:4px}
+.frac b{font:700 15px var(--mo);letter-spacing:-.01em}
+.frac b span{color:var(--mu);font-weight:500}
+.frac small{font-size:12px;color:var(--mu);line-height:1.45}
+.sam{display:inline-flex;gap:5px;align-items:center;font:600 11px var(--mo);color:var(--amT)}
+.ev2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.fail{border:1.5px solid var(--neg);border-radius:12px;background:var(--card);overflow:hidden}
+.fail .top{background:var(--negBg);padding:14px 16px;display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid var(--negE)}
+.fail .pipe{display:flex;align-items:center;gap:0;padding:14px 16px}
+.fail .pipe span{flex:1;text-align:center;padding:7px 4px;font-size:11.5px;font-weight:700;border:1px solid var(--hair);background:var(--card);color:var(--pos)}
+.fail .pipe span+span{border-left:0}
+.fail .pipe span.x{background:var(--neg);color:#fff;border-color:var(--neg)}
+.fail .pipe span.sk2{color:var(--mu);border-style:dashed}
+.prm{display:flex;flex-direction:column;gap:6px}
+.prm button{text-align:left;min-height:34px;padding:6px 11px;border-radius:9px;border:1px solid var(--hair);background:var(--card);font:600 12.5px var(--sg);color:var(--ink)}
+.prm button:hover{border-color:var(--lavE);background:var(--lav)}
+.mc{border:1px solid var(--hair);border-radius:12px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.mc .r1{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mc b{font-size:14px}
+.mc small{font-size:12px;color:var(--mu)}
+.ph .wst{overflow:hidden}
+.ph .wst a{padding:12px 10px;min-height:44px}
+.ph .arq li{grid-template-columns:minmax(0,1fr);gap:6px}
+.stx{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:0;border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--card)}
+.stx>div{padding:12px 10px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.stx>div:last-child{border-right:0}
+.stx small{font-size:11px;color:var(--mu);line-height:1.4}
+.lim{border-left:3px solid var(--hair2);padding:4px 0 4px 10px;font-size:12px;color:var(--mu);line-height:1.5}
+.lim b{color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cv .btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.stx{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:8px!important;border:0!important;background:none!important;overflow:visible!important}
+.stx>div{border:1px solid var(--hair)!important;border-radius:10px;background:var(--card)}
+.acts{display:flex;justify-content:flex-end;align-items:center;gap:4px;white-space:nowrap}
+.ops .h{flex-wrap:wrap;align-items:flex-start}
+.ph .wst{flex:none}
+
+.st-bh{display:flex;gap:14px;align-items:flex-start}
+.st-bh h1{font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
+.st-bh p{font-size:13px;color:var(--mu);margin-top:4px;max-width:1060px;line-height:1.55}
+.st-id{font:700 11px var(--mo);padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--bg);white-space:nowrap;margin-top:2px}
+.st-sec{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px}
+.st-sh{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.st-note{font-size:12px;color:var(--mu)}
+.st-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.st-sep{width:1px;height:20px;background:var(--hair2);margin:0 6px}
+.st-gray{filter:grayscale(1)}
+/* chips */
+.st-c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px var(--sg);line-height:1.6;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu);vertical-align:middle}
+.st-c svg{flex:none}
+.st-nr{color:var(--mu);background:transparent;border-color:var(--hair2);border-style:dotted;border-width:1.5px}
+.st-na{color:var(--mu);background:transparent;border-color:transparent;padding-left:2px}
+.st-un{color:var(--ink);background:var(--card);border-color:var(--hair2);border-style:dashed;border-width:1.5px}
+.st-un svg{color:var(--neg)}
+.st-rf{color:var(--ink);background:var(--raised);border-color:var(--ink);border-width:1px}
+.st-stale{color:var(--amT);background:transparent;border-color:var(--amE);border-style:dashed;border-width:1.5px}
+.st-part{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.st-pv{color:var(--mu);background:transparent;border-color:var(--hair2);border-style:dashed;border-width:1.5px;font-style:italic}
+.st-nc{color:var(--mu);background:transparent;border-color:var(--hair2);border-style:dotted;border-width:1.5px}
+.st-l-ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.st-l-am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.st-l-mu{color:var(--mu);background:var(--raised);border-color:var(--hair2)}
+.st-l-fl{color:#fff;background:var(--neg);border-color:var(--neg)}
+.st-retry{display:inline-flex;align-items:center;gap:4px;font:700 11.5px var(--sg);color:var(--vt);background:transparent;border:0;padding:2px 4px;border-radius:6px;vertical-align:middle}
+.st-unin{display:inline-flex;align-items:center;gap:4px;color:var(--neg);font-weight:800}
+.st-nrin{color:var(--mu);font-style:italic;font-weight:600}
+.st-nain{color:var(--mu)}
+.st-why{display:block;font-size:12px;color:var(--mu);line-height:1.45}
+.st-route{font:700 12px var(--sg)}
+.st-zero{color:var(--ink)!important;font-weight:800}
+.st-cellnr{color:var(--mu)}
+.st-stack{font:800 20px var(--mo);letter-spacing:-.02em}
+.st-eng{display:inline-flex;font:700 11px var(--mo);color:var(--vt);background:var(--lav);border:1px dashed var(--lavE);border-radius:6px;padding:1px 6px}
+.st-spec{font:500 11px var(--mo)}
+/* tiles */
+.st-tiles{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}
+.st-t5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.st-tw{display:flex;flex-direction:column;gap:6px;min-width:0}
+.st-cap2{font:700 10px var(--mo);letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.st-tile{display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;min-height:150px;align-items:flex-start}
+.st-tl{font-size:12px;color:var(--mu);font-weight:600}
+.st-tv{font:800 26px var(--mo);letter-spacing:-.03em;line-height:1.1;color:var(--ink)}
+.st-ts{display:flex;flex-direction:column;gap:5px;align-items:flex-start;font-size:12px}
+.st-tna{opacity:1}
+.st-big-nr{color:var(--mu);font-weight:500}
+.st-big-un{display:inline-grid;place-items:center;width:30px;height:30px;border:1.5px dashed var(--hair2);border-radius:8px;font:800 18px var(--sg);color:var(--neg)}
+.st-big-rf{display:inline-grid;place-items:center;width:30px;height:30px;border:1px solid var(--ink);border-radius:8px;font:700 18px var(--sg);color:var(--ink);background:var(--raised)}
+.st-provv{color:var(--mu);font-style:italic}
+.st-wh{font:700 15px var(--sg);color:var(--mu);font-style:italic}
+.st-withheld{border-style:dashed}
+.st-mini{min-height:120px}
+.st-sk{display:inline-block;height:12px;border-radius:5px;background:var(--skel)}
+/* prose */
+.st-prose{font-size:14px;line-height:1.7;padding:6px 0;border-bottom:1px solid var(--hair)}
+.st-prose:last-child{border-bottom:0}
+/* tables */
+.st-tb{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.45}
+.st-tb th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1.5px solid var(--ink)}
+.st-tb td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.st-tb .n{text-align:right;font-family:var(--mo)}
+.st-tb code,.st-dict code,.st-sec code,.st-bh code,.st-rules code,.st-opt code,.st-foot2 code{font:500 11px var(--mo);background:var(--raised);border:1px solid var(--hair);padding:0 4px;border-radius:4px}
+.st-dict{background:var(--card);border-radius:12px;overflow:hidden}
+.st-dict td:first-child{font-weight:800;white-space:nowrap}
+.st-dict td:first-child small{display:block;font:600 10px var(--mo);color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
+.st-dict td:nth-child(4){font:700 13px var(--mo);color:var(--mu);white-space:nowrap}
+.st-modrow td{background:var(--raised)}
+.st-in th{border-bottom:1px solid var(--hair2)}
+.st-none-ex{font-size:12px;color:var(--mu)}
+.st-foot2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;font-size:12px;color:var(--mu);line-height:1.5}
+.st-foot2 b{color:var(--ink)}
+/* lists */
+.st-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--hair)}
+.st-list li:first-child{border-top:0}
+.st-list li>span:first-child{display:flex;flex-direction:column}
+.st-list small{font-size:12px;color:var(--mu)}
+.st-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.st-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.st-lb{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-height:190px}
+.st-lbh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.st-lbh b{font-size:14px}
+.st-cnt{font:700 11px var(--mo);padding:1px 7px;border-radius:999px;border:1px solid var(--hair);background:var(--raised);color:var(--ink)}
+.st-none{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-radius:9px;background:var(--raised);font-size:13px}
+.st-unbox,.st-rfbox{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:9px;font-size:12.5px;line-height:1.5}
+.st-unbox{border:1.5px dashed var(--hair2);background:var(--card)}
+.st-unbox svg{color:var(--neg);margin-top:3px}
+.st-unbox div,.st-rfbox div{display:flex;flex-direction:column;gap:3px;flex:1}
+.st-unbox span,.st-rfbox span{color:var(--mu)}
+.st-rfbox{border:1px solid var(--ink);background:var(--raised)}
+.st-rfbox svg{margin-top:3px}
+.st-pb{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;background:var(--amBg);border:1px solid var(--amE);color:var(--ink);font-size:12.5px;line-height:1.45}
+.st-pb svg{color:var(--amT);flex:none}
+.st-pb>span{flex:1}
+.st-skl>div{display:flex;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
+.st-skl>div:first-child{border-top:0}
+/* charts */
+.st-ch{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.st-chh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.st-chh b{font-size:14px}
+.st-ch svg{font-family:var(--sg)}
+.st-rule{font:700 13px var(--sg);padding:12px 14px;border-left:3px solid var(--vi);background:var(--card);border-radius:0 9px 9px 0}
+/* composite */
+.st-comp{background:var(--card);border:1px solid var(--hair);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.st-ch2{display:flex;justify-content:space-between;align-items:flex-end}
+.st-ch2 h2{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.st-comp .st-tile{background:var(--raised)}
+.st-rules{display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.5;list-style:disc!important;padding-left:18px!important}
+.st-prov{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:500 11.5px var(--mo);color:var(--mu)}
+/* phone */
+.st-pt{display:flex;justify-content:space-between;padding:12px 18px 8px;font:700 12px var(--sg);border-bottom:1px solid var(--hair);background:var(--card)}
+.st-plist{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.st-plist>div{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:12px;border-top:1px solid var(--hair)}
+.st-plist>div:first-child{border-top:0}
+.st-plist span{font-size:12.5px}
+/* do / don't */
+.st-dd{display:flex;flex-direction:column;gap:8px}
+.st-ddt{font:800 14px var(--sg)}
+.st-ddp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.st-dn,.st-do{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px}
+.st-dn{border:1.5px solid var(--negE);background:var(--negBg)}
+.st-do{border:1.5px solid var(--posE);background:var(--posBg)}
+.st-ddl{display:inline-flex;align-items:center;gap:5px;font:800 11px var(--mo);text-transform:uppercase;letter-spacing:.05em}
+.st-dn .st-ddl{color:var(--neg)}
+.st-do .st-ddl{color:var(--pos)}
+/* options */
+.st-opt{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.st-opt p{font-size:12.5px;line-height:1.55;color:var(--mu)}
+.st-opt b{font-size:15px}
+.st-on{border:2px solid var(--vi)}
+.st-ol{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--vt)}
+.st-code{font:500 12px/1.6 var(--mo);background:var(--raised);border:1px solid var(--hair);border-radius:10px;padding:12px 14px;white-space:pre-wrap;margin:0;color:var(--ink)}
+.st-whyi{font-size:12px;color:var(--mu)}
+.st-ch svg text{font-family:'Space Grotesk',system-ui,sans-serif}
+.st-ch svg text[font-family]{font-family:'Roboto Mono',ui-monospace,monospace}
+.st-plist~.st-lb{min-height:0}
+
+/* HPC · Platform v2 Capacity and Incidents (#9096) */
+.hpc .btn.p{background:var(--ink);border-color:var(--ink);color:var(--card)!important}
+.hpc-pt{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:#6d28d9;background:#f5f3ff;border:1px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap;vertical-align:middle}
+.hpc-fq{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:#92400e;background:#fffbeb;border:1px dashed #f59e0b;border-radius:6px;padding:1px 6px;white-space:nowrap;vertical-align:middle}
+.hpc-ph{display:inline-flex;align-items:center;font:600 11px var(--mo);color:var(--mu);border:1.5px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.hpc-ann{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px dashed #a78bfa;border-radius:10px;font:500 11px var(--mo);color:#6d28d9;background:transparent}
+.hpc-ann b{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase}
+.hpc-mut{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.hpc-mut small{font-size:11.5px;color:var(--mu);line-height:1.4;white-space:normal}
+.hpc-al{display:flex;flex-direction:column}
+.hpc-al li{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--hair)}
+.hpc-al li span b{display:block;font-size:13px}
+.hpc-al li span small{display:block;font-size:12px;color:var(--mu)}
+.hpc-al li>.hpc-mut{max-width:330px}
+.hpc-fg{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--hair)}
+.hpc-fh{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:700}
+.hpc-fvw{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hpc-fv{font:700 22px var(--mo);letter-spacing:-.02em}
+.hpc-fu{font-size:12px;color:var(--mu)}
+.hpc-src{font-size:11.5px;color:var(--mu);line-height:1.45}
+.hpc-srcl{display:flex;justify-content:space-between;gap:10px;align-items:center;font:500 11px var(--mo);color:var(--mu);border-top:1px solid var(--hair);padding-top:8px}
+.hpc-bar{position:relative;height:14px;border-radius:7px;background:var(--raised);border:1px solid var(--hair2);margin-top:26px}
+.hpc-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px 0 0 6px;background:var(--amD)}
+.hpc-tk{position:absolute;top:-24px;bottom:-4px;width:0;border-left:2px dashed var(--amD)}
+.hpc-tk.c{border-left-color:var(--neg)}
+.hpc-tk em{position:absolute;top:0;left:5px;font:700 10.5px var(--sg);font-style:normal;color:var(--amT);white-space:nowrap}
+.hpc-tk.c em{color:var(--neg)}
+.hpc-bl{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mu)}
+.hpc-unb{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px;border:1.5px dashed var(--hair2);border-radius:10px}
+.hpc-unb p{font-size:13px}
+.hpc-nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.hpc-nums div{display:flex;flex-direction:column;padding:8px 10px;border-right:1px solid var(--hair)}
+.hpc-nums div:last-child{border-right:0}
+.hpc-nums b{font-size:18px}
+.hpc-nums span{font-size:11.5px;color:var(--mu)}
+.hpc-bind{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.hpc-bind div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--hair);font-size:12px}
+.hpc-bind small{color:var(--mu);font-size:11.5px}
+.hpc-warn{font-weight:700;font-size:12.5px;color:var(--amT)}
+.hpc-lg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:11.5px;color:var(--mu)}
+.hpc-lg span{display:inline-flex;align-items:center;gap:6px}
+.hpc-lg i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.hpc-lg i.g{width:10px;height:10px;border-radius:999px;border:1.5px solid var(--mu);background:var(--card)}
+.hpc-lg i.d{height:0;border-top:2px dashed;background:none}
+.hpc-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.hpc-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.hpc-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.hpc-durs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hpc-durs button{min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font:600 12.5px var(--sg)}
+.hpc-durs button[aria-checked=true]{border:1.5px solid var(--vi);background:var(--lav);color:var(--vt);font-weight:800}
+.hpc-durs.ph2 button{min-height:44px;flex:1 0 28%}
+.hpc-hrs{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mu)}
+.hpc-err{font-size:12px;font-weight:700;color:var(--neg)}
+.hpc-ta{min-height:64px;padding:9px 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);font-size:13px;line-height:1.5;color:var(--ink)}
+.hpc-ta.er{border-color:var(--neg)}
+.hpc-cnt{align-self:flex-end;font-size:11px;color:var(--mu)}
+.hpc-sug{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border:1px solid var(--hair2);border-left:3px solid var(--ink);border-radius:10px;background:var(--raised);font-size:12.5px;line-height:1.5}
+.hpc-otp{display:flex;gap:8px}
+.hpc-otp span{width:44px;height:48px;border:1px solid var(--hair2);border-radius:9px;display:grid;place-items:center;font:700 20px var(--mo)}
+.hpc-det{display:flex;flex-direction:column}
+.hpc-det li{display:grid;grid-template-columns:90px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--hair)}
+.hpc-det li span b{display:block;font-size:13px}
+.hpc-det li span small{display:block;font-size:12px;color:var(--mu)}
+.hpc-svc{display:inline-flex;align-items:center;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:600 11.5px var(--sg);color:var(--ink);background:var(--card)}
+.hpc-svc.all{border-style:dashed;color:var(--mu)}
+.hpc-ic{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--hair);border-radius:12px;background:var(--card)}
+.hpc-ic.hl{border:1.5px solid var(--vi);box-shadow:0 0 0 3px var(--lav)}
+.hpc-ich{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hpc-ich h3{font-size:14.5px;font-weight:800;letter-spacing:-.01em}
+.hpc-icm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--mu)}
+.hpc-lu{font-size:12.5px;line-height:1.5}
+.hpc-lu .mo{font-size:11px;color:var(--mu);margin-right:4px}
+.hpc-tl{display:flex;flex-direction:column;gap:8px;border-left:2px solid var(--hair);padding-left:12px}
+.hpc-tl li span{font-size:10.5px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
+.hpc-tl li p{font-size:12.5px;line-height:1.5}
+.hpc-tl li.nw{position:relative}
+.hpc-tl li.nw:before{content:'';position:absolute;left:-17px;top:3px;width:8px;height:8px;border-radius:999px;background:var(--vi)}
+.hpc-sevc{display:flex;flex-direction:column;gap:6px}
+.hpc-svl{border:1px solid var(--hair);border-radius:10px;padding:8px 12px 10px;margin:0;display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.hpc-svl legend{font-size:12.5px;font-weight:700;padding:0 4px}
+.hpc-svl legend span{font-weight:500;color:var(--mu)}
+.hpc-svl .ck small{font:500 11px var(--sg);color:var(--mu)}
+.hpc-pv{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px dashed var(--hair2);border-radius:12px;background:var(--raised);align-self:start}
+.hpc-pub{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid #e5e7eb;border-radius:16px;background:#fff;color:#111827;font-size:13px}
+.hpc-pub small{font-size:11px;color:#6b7280}
+.hpc-pub ol{border-left:2px solid #e5e7eb;padding-left:12px}
+.hpc-pub ol p{font-size:13px;color:#1f2937;margin-top:2px}
+.hpc-pubsev{padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#fee2e2;color:#991b1b}
+.hpc-frag{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--hair);border-radius:12px;background:var(--card)}
+.hpc-empty{height:90px;border:1.5px dotted var(--hair2);border-radius:10px}
+.hpc-new{background:var(--lav)}
+.hpc-pop{background:var(--card);border:1px solid var(--hair);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.12);display:flex;flex-direction:column}
+.hpc-not{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-top:1px solid var(--hair);color:var(--ink)!important}
+.hpc-not b{font-size:13px}
+.hpc-not span{font-size:12px;color:var(--mu)}
+.hpc-not small{font-size:11px;color:var(--mu)}
+.hpc-pal{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid var(--amE);border-radius:12px;background:var(--card)}
+.hpc-pal b{font-size:14px}
+.hpc-full{position:absolute;inset:0;z-index:8;background:var(--card);display:flex;flex-direction:column;overflow:hidden}
+.hpc-doc{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:24px 28px}
+.hpc-doc h1{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.hpc-doc h2{font-size:15px;font-weight:800;margin:12px 0 6px}
+.hpc-doc p{font-size:13px;line-height:1.6;max-width:1300px}
+.hpc-doc code{font:500 11.5px var(--mo);background:var(--raised);padding:1px 4px;border-radius:4px}
+.hpc-doc .dt td:first-child{width:210px}
+.hpc-cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.hpc-mini{display:flex;flex-direction:column;gap:8px;font-size:12.5px;line-height:1.5}
+.hpc-moved{display:flex;flex-direction:column;gap:8px}
+.hpc-fs{border:1px solid var(--hair);border-radius:10px;padding:6px 12px;margin:0}
+.hpc-fs legend{font-size:12px;font-weight:700;padding:0 4px}
+.hpc-dk .hpc-pub{background:#111827;border-color:#1f2937;color:#f3f4f6}
+.hpc-dk .hpc-pub small{color:#9ca3af}
+.hpc-dk .hpc-pub ol{border-color:#1f2937}
+.hpc-dk .hpc-pub ol p{color:#e5e7eb}
+.hpc-dk .hpc-pubsev{background:rgba(248,113,113,.15);color:#fca5a5}
+.hpc-dk .hpc-pt{background:rgba(167,139,250,.12);color:#c4b5fd}
+.hpc-dk .hpc-fq{background:rgba(245,158,11,.12);color:#fcd34d}
+.hpc-dk .hpc-ann{color:#c4b5fd}
+.hpc-tk.c em{left:auto;right:5px}
+.hpc-q{display:flex;flex-direction:column;gap:6px;border:1px solid var(--hair);border-radius:10px;padding:10px 0 2px}
+.hpc-q .ch{padding:0 12px}
+.hpc-q h3{font-size:13.5px;font-weight:800}
+.hpc-q .kvs>div{padding:6px 12px}
+.hpc-tk.c{top:-4px;bottom:-22px}
+.hpc-tk.c em{top:auto;bottom:0;left:auto;right:5px}
+.hpc-bar+.hpc-bl{margin-top:22px}
+.hpc-q .ch{flex-wrap:nowrap}
+.hpc .ck input,.hpc .optc input{accent-color:var(--vi)}
+.hpc .toast a{color:#6ee7b7!important}
+.hpc .hpc-tl{padding-left:12px}
+.hpc .hpc-pub ol{padding-left:12px}
+.hpc .hpc-bind div{grid-template-columns:minmax(0,1fr) auto}
+.hpc .hpc-bind div>span:first-child{display:flex;flex-direction:column;min-width:0}
+.hpc .hpc-bind small{font-size:11px}
+.hpc-rrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--hair)}
+.hpc-rrow b{display:block;font-size:12.5px;line-height:1.35}
+.hpc-rrow small{display:block;font-size:11px;color:var(--mu);margin-top:2px}
+.hpc-bdg{position:absolute;top:-6px;right:-8px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--ink);color:var(--card);font:700 10px var(--mo);display:grid;place-items:center}
+.hpc-prop{display:flex;flex-direction:column;gap:8px;margin-top:6px;padding:12px 14px;border:1px solid var(--hair2);border-left:3px solid #7c3aed;border-radius:10px;background:var(--raised);font-size:12.5px;line-height:1.5}
+.hpc .sp .e{background:#7c3aed;color:#fff}
+</style>
+</helmet>
+<div dangerouslySetInnerHTML="{{ html }}"></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": "1440px", "height": "900px"}, "board": {"editor": "enum", "default": "PL13", "options": ["PL13", "PL13E", "PL14", "PL14B", "PL15A", "PL15B", "PL15S", "PL15C", "PL15D", "PL16A", "PL16B", "PL16C", "PL16D", "PL16E", "PL16F", "PL17", "PL17E", "PL18A", "PL18B", "PL18C", "PL18D", "PL18E", "PL19A", "PL19B", "PL19C", "PL19D", "PL19E", "PL20A", "PL20B", "PL20C", "PL20D", "PL20E", "PL21A", "PL21B", "PL21C", "PL22A", "PL22B", "PL22C", "PL22D", "PL22E", "PL22F", "PL23A", "PL23B", "HPCH"]}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const B = this.props.board || 'PL13';
+    const dark = ['PL23A', 'PL23B'].includes(B);
+    const P = dark
+      ? { bg: '#0b1220', card: '#111827', raised: '#1a2332', ink: '#e5e7eb', mu: '#9ca3af', hair: '#273244', hair2: '#3b475c', vi: '#34d399', vt: '#6ee7b7', lav: 'rgba(52,211,153,.1)', lavE: 'rgba(52,211,153,.35)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.4)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.45)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.45)', amD: '#f59e0b', dim: 'rgba(3,7,18,.66)', skel: '#1f2937', skel2: '#273244' }
+      : { bg: '#f4f4f3', card: '#ffffff', raised: '#f8f8f7', ink: '#18181b', mu: '#5f6368', hair: '#e7e7e4', hair2: '#d4d4d0', vi: '#047857', vt: '#065f46', lav: '#ecfdf5', lavE: '#a7f3d0', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', amD: '#d97706', dim: 'rgba(24,24,27,.38)', skel: '#e7e7e4', skel2: '#f4f4f3' };
+    const VARS = Object.keys(P).map(k => '--' + k + ':' + P[k]).join(';');
+    const J = (a) => a.join('');
+    const pill = (tone, t) => '<span class="pl ' + (tone || '') + '">' + t + '</span>';
+    const bell = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+
+    /* ---------- status vocabulary (Platform v2, extended for capacity and incidents) ---------- */
+    const SX = { Healthy: ['g', '✓'], Degraded: ['a', '◐'], Critical: ['rf', '✕'], Unknown: ['unk', '?'], Disabled: ['', '–'], 'Not configured': ['nc', '○'], Stale: ['a', '◷'], Partial: ['a', '◑'], Available: ['g', '✓'], Normal: ['g', '✓'], Enabled: ['g', '●'], Error: ['r', '✕'], 'Not active': ['', '–'],
+      OK: ['g', '✓'], Warning: ['a', '▲'], 'Not running': ['nc', '–'], 'Not verified': ['rf', '✕'], Muted: ['', '◌'], Present: ['g', '●'], Missing: ['r', '✕'], Operational: ['g', '✓'], Outage: ['rf', '✕'], Investigating: ['', '◌'], Identified: ['', '◉'], Monitoring: ['', '◎'], Resolved: ['g', '✓'], Open: ['a', '●'], Cleared: ['', '✓'], 'None waiting': ['', '○'], Reading: ['unk', '…'] };
+    const sx = (s, label) => { const x = SX[s] || ['', '•']; return pill(x[0], '<span aria-hidden="true">' + x[1] + '</span> ' + (label || s)); };
+    const fr = (k, t) => '<span class="fr ' + k + '"><i aria-hidden="true"></i>' + t + '</span>';
+    const SEV = { Critical: 'c', High: 'h', Medium: 'm', Low: '', Info: '', Major: 'h', Minor: 'm' };
+    const sev = (s) => '<span class="sev ' + SEV[s] + '"><span aria-hidden="true">' + ({ Critical: '■', High: '▲', Medium: '◆', Low: '●', Info: 'i', Major: '▲', Minor: '●' })[s] + '</span>' + s + '</span>';
+    const scope = (t) => '<span class="scope" title="Scope">◎ ' + t + '</span>';
+
+    /* ---------- Platform States chips (st.js, D5129) ---------- */
+    const SV = (d) => '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12">' + d + '</svg>';
+    const G = {
+      nr: SV('<path d="M2 6h8" stroke="currentColor" stroke-width="1.8"/>'),
+      un: SV('<path d="M6 1.6v6" stroke="currentColor" stroke-width="2.2"/><circle cx="6" cy="10.2" r="1.2" fill="currentColor"/>'),
+      rf: SV('<circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.8 9.2l6.4-6.4" stroke="currentColor" stroke-width="1.6"/>'),
+      stale: SV('<circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 3.2V6l1.9 1.3" fill="none" stroke="currentColor" stroke-width="1.5"/>'),
+      part: SV('<circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 1.4a4.6 4.6 0 0 1 0 9.2z" fill="currentColor"/>'),
+      re: SV('<path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"/>')
+    };
+    const K = { nr: ['st-nr', 'nr', 'Not recorded'], na: ['st-na', '', 'Not applicable'], un: ['st-un', 'un', 'Unreadable'], rf: ['st-rf', 'rf', 'Refused'], stale: ['st-stale', 'stale', 'Stale'], part: ['st-part', 'part', 'Partial'] };
+    const chip = (k, label) => { const x = K[k]; return '<span class="st-c ' + x[0] + '">' + (x[1] ? G[x[1]] : '') + (label || x[2]) + '</span>'; };
+    const retry = (s) => '<button type="button" class="st-retry">' + G.re + (s || 'Try again') + '</button>';
+
+    /* ---------- annotation tags (not product copy) ---------- */
+    const PT = (t) => '<span class="hpc-pt">◇ ' + t + '</span>';
+    const FL = (t) => '<span class="hpc-fq">⚑ ' + t + '</span>';
+    const PH = (t) => '<span class="hpc-ph">◇ ' + t + '</span>';
+    const ANN = (rows) => '<aside class="hpc-ann" aria-label="Design annotations"><b>Accessibility</b>' + J(rows.map(r => '<span>' + r + '</span>')) + '</aside>';
+
+    /* ---------- shell (Platform v2) ---------- */
+    const NAV = ['Home', 'Licences', 'Programs', 'Funds', 'Fund admin', 'Contracts', 'Team', 'Revenue', 'Content', 'Platform', 'Integration keys', 'Support', 'Security', 'Settings'];
+    const eadMark = '<span style="display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#7c3aed;color:#fff;font-weight:800;font-size:12px">E</span>';
+    const gear = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+    /* Eadwyn rail (owner decision 29 Nov, D652 amendment): no chat box, no prompting. Header, Proposals waiting, Recent, states, trust line. */
+    const rail = (o) => '<aside class="sp eadx" aria-label="Eadwyn AI" style="width:340px;align-items:stretch;padding:0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--hair);min-height:52px"><span style="display:flex;gap:8px;align-items:center;min-width:0">' + eadMark + '<span style="display:flex;flex-direction:column;min-width:0"><b style="font-size:13.5px">Eadwyn AI</b><small style="font-size:11px;color:var(--mu)">Reads ' + o.reads + ' on this page</small></span></span><span style="display:flex;gap:6px"><button type="button" class="ib" aria-label="Eadwyn settings" aria-haspopup="dialog">' + gear + '</button><button type="button" class="ib" aria-label="Collapse Eadwyn" aria-expanded="true">›</button></span></div>'
+      + '<div style="padding:8px 16px;border-bottom:1px solid var(--hair)"><label class="ck" style="font-size:12px"><input type="checkbox">Pin open on this page<small style="font-family:var(--sg)">Opened for this visit</small></label></div>'
+      + '<div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px;font-size:12.5px;line-height:1.5;flex:1">'
+      + (o.props && o.props.length ? '<span class="eye">Proposals waiting · ' + o.props.length + '</span>' + J(o.props.map(r => '<div class="hpc-rrow"><span><b>' + r[0] + '</b><small>' + r[1] + '</small></span><button type="button" class="btn bsm">Review</button></div>')) : '<p class="mu">Nothing from Eadwyn on this page yet.</p>')
+      + (o.recent && o.recent.length ? '<span class="eye" style="margin-top:6px">Recent on this page</span>' + J(o.recent.map(r => '<div class="hpc-rrow"><span><b>' + r[0] + '</b><small>' + r[1] + '</small></span><button type="button" class="btn t bsm">Reopen</button></div>')) : '')
+      + '</div><p class="foot" style="padding:12px 16px;border-top:1px solid var(--hair)">Eadwyn proposes from what this page reads. Nothing is muted, published or changed until you press the button where the proposal lands.</p></aside>';
+    const spine = (n) => '<aside class="sp" aria-label="Eadwyn AI"><button type="button" class="e" aria-label="Open Eadwyn' + (n ? ', ' + n + ' proposal waiting' : '') + '" aria-expanded="false" style="position:relative">E' + (n ? '<span class="hpc-bdg" aria-hidden="true">' + n + '</span>' : '') + '</button><span class="vt" aria-hidden="true">Eadwyn</span></aside>';
+    const shell = (body, overlay, h, ead, sp) => '<div class="sh" style="min-height:' + (h || 900) + 'px' + (ead ? ';grid-template-columns:196px minmax(0,1fr) 340px' : '') + '">'
+      + '<aside class="sd"><div class="lg"><span class="logo" aria-hidden="true"></span>Axal VC</div><span class="eye grp">HQ</span><nav aria-label="HQ">' + J(NAV.map(t => '<a href="#"' + (t === 'Platform' ? ' aria-current="page"' : '') + '>' + t + '</a>')) + '</nav></aside>'
+      + '<div class="mn"><div class="tb"><div class="srch"><span aria-hidden="true">⌕</span>Search StudioOS</div><div style="display:flex;align-items:center;gap:12px"><span class="bdg" style="background:#881337">HQ</span><button type="button" class="ib" aria-label="Notifications">' + bell + '</button><span class="av" role="img" aria-label="Account: Iris Chen, Super Admin" style="background:var(--raised);color:var(--ink)">IC</span></div></div>'
+      + '<main class="bd" style="gap:16px">' + body + '</main></div>' + (ead ? rail(ead) : spine(sp || 0)) + (overlay || '') + '</div>';
+    const page = (body, o) => { o = o || {}; return '<div class="cv hpc' + (dark ? ' hpc-dk' : '') + '" style="' + VARS + ';width:1440px' + (o.h ? ';height:' + o.h + 'px' : '') + '">' + shell(body, o.overlay, o.h || 900, o.ead, o.sp) + '</div>'; };
+    const crop = (inner, w) => '<div class="cv hpc" style="' + VARS + ';width:' + (w || 900) + 'px;padding:20px;display:flex;flex-direction:column;gap:14px">' + inner + '</div>';
+    const crumb = (leaf) => '<nav aria-label="Breadcrumb" class="eye"><a href="#">Platform</a> › <a href="#">Infrastructure</a> › <span style="color:var(--ink)">' + leaf + '</span></nav>';
+    const head = (o) => '<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><div><span class="eye">HQ · Platform</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">' + o.title + '</h1><p style="font-size:13px;color:var(--mu);margin-top:3px;max-width:640px">' + o.sub + '</p></div>'
+      + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">' + (o.right || '') + '<div class="ver"><span aria-live="polite">Observed <b>' + (o.obs || '14:22 UTC') + '</b></span><button type="button" class="lk" style="color:var(--vt)">Refresh</button>' + scope('HQ') + '</div></div></header>';
+    const ib = (t) => '<button type="button" class="ib" aria-label="' + t + '">×</button>';
+
+    /* ---------- sample: capacity (Sun 29 Nov 2026, observed 14:22 UTC) ---------- */
+    const ALERTS = [
+      { id: 'a1', m: 'Job queue oldest message age', lv: 'Warning', opened: '29 Nov 13:56', ago: '26 min ago', seen: '14:11', last: '31 min', con: 'Cron and queues' },
+      { id: 'a2', m: 'D1 database size', lv: 'Warning', opened: '24 Nov 04:11', ago: '5 d 10 h ago', seen: '14:11', last: '5.19 GB', con: 'Storage' },
+      { id: 'a3', m: 'Last verified restore age', lv: 'Warning', opened: '28 Nov 03:41', ago: '1 d 10 h ago', seen: '14:11', last: '33 d', con: 'Security · restore drill', muted: 'Fri 4 Dec 14:00 UTC', why: '[Next drill booked for 2 Dec, after the bucket move]' }];
+    const CLEARED = [
+      { m: 'Agent queue oldest message age', lv: 'Critical', opened: '18 Nov 09:11', cleared: '18 Nov 10:26', last: '64 min' },
+      { m: 'Agent sweep oldest eligible task age', lv: 'Unreadable', opened: '9 Nov 22:41', cleared: '9 Nov 23:11', last: null }];
+    const muteBtn = (a, o) => { o = o || {}; return a.muted && !o.unmute ? '<span class="hpc-mut">' + sx('Muted', 'Muted until ' + a.muted) + '<small>' + a.why + '</small></span>' : '<button type="button" class="btn bsm' + (o.fv ? ' fv' : '') + '" aria-label="Mute ' + a.m + '">Mute</button>'; };
+    const alertRowsCompact = (rows) => '<ol class="hpc-al">' + J(rows.map(a => '<li>' + sx(a.lv) + '<span><b>' + a.m + '</b><small>last value <span class="mo">' + a.last + '</span> at ' + a.seen + ' · opened ' + a.ago + '</small></span>' + muteBtn(a) + '</li>')) + '</ol>';
+
+    const lvlBand = (lv, line, note) => { const c = { Warning: [P.amD, P.amT], OK: [P.pos, P.pos], Critical: [P.neg, P.neg], Unknown: [P.mu, P.mu], Reading: [P.hair2, P.mu] }[lv];
+      return '<section class="hb" aria-labelledby="cl-h" style="--hbc:' + c[0] + ';--hbt:' + c[1] + '"><div class="st"><h2 id="cl-h">Capacity level ·</h2><span class="sv">' + ({ Warning: '▲', OK: '✓', Critical: '✕', Unknown: '?', Reading: '…' })[lv] + ' ' + (lv === 'Reading' ? 'Reading…' : lv) + '</span>' + scope('HQ deployment') + '</div><div></div>'
+        + '<div class="ln2">' + J(line.map((l, i) => (i ? '<span aria-hidden="true">·</span>' : '') + '<span>' + l[0] + ' <b>' + l[1] + '</b></span>')) + '</div>' + (note ? '<p class="foot" style="grid-column:1/-1;font-size:12px">' + note + '</p>' : '') + '</section>'; };
+    const LINE = [['D1', '5.19 GB of 10 GB'], ['Job queue oldest', '42 min'], ['Agent queue', 'no message waiting'], ['Restore verified', '33 d ago'], ['Open alerts', '3 · 1 muted']];
+
+    const fig = (o) => '<div class="hpc-fg"><div class="hpc-fh"><span>' + o.n + '</span>' + (o.lv || '') + '</div><div class="hpc-fvw"><b class="hpc-fv">' + o.v + '</b>' + (o.u ? '<span class="hpc-fu">' + o.u + '</span>' : '') + '</div><span class="hpc-src">' + o.src + '</span></div>';
+    const d1bar = (pct, label) => '<div class="hpc-bar" role="img" aria-label="' + label + '"><i style="width:' + pct + '%"></i><span class="hpc-tk" style="left:50%"><em>5 GB review</em></span><span class="hpc-tk c" style="left:75%"><em>7.5 GB migration assessment</em></span></div><div class="hpc-bl"><span class="mo">0</span><span class="mo">10 GB plan limit</span></div>';
+    const grpDb = (o) => { o = o || {}; return '<section class="cd" aria-labelledby="g-db" style="gap:10px"><div class="ch"><h2 id="g-db">Database</h2>' + (o.un ? chip('un') : sx('Warning')) + '</div>'
+      + (o.un ? '<div class="hpc-unb"><b class="hpc-fv">' + chip('un', 'Unreadable') + '</b><p>D1 size could not be read: D1 did not answer in time. This is not 0 and not OK.</p>' + retry() + '</div>'
+        : '<div class="hpc-fvw"><b class="hpc-fv" style="font-size:26px">5.19 GB</b><span class="hpc-fu">of 10 GB · <b class="mo">52%</b></span></div>' + d1bar(51.9, 'D1 database size 5.19 GB of a 10 GB plan limit, 52 percent. Review line at 5 GB passed; migration assessment line at 7.5 GB.'))
+      + '<p class="foot">The 5 GB and 7.5 GB lines and the 10 GB limit are HQ policy set by deploy variables (<span class="mo">d1_limit_basis</span>: plan limit), not Cloudflare limits.</p><div class="hpc-srcl"><span>Source · D1 query metadata (meta.size_after) · live</span>' + fr(o.un ? 'un' : 'ok', o.un ? 'last success 13:52' : 'read 14:22') + '</div></section>'; };
+    const grpQ = (o) => { o = o || {}; const q = (n, lv, rows) => '<div class="hpc-q"><div class="ch"><h3>' + n + '</h3>' + lv + '</div><div class="kvs">' + J(rows.map(r => '<div><span>' + r[0] + '</span><span class="m">' + r[1] + '</span></div>')) + '</div></div>';
+      return '<section class="cd" aria-labelledby="g-q" style="gap:10px"><div class="ch"><h2 id="g-q">Queues</h2>' + sx('Warning') + '</div><div style="display:flex;flex-direction:column;gap:10px">'
+        + q('Job queue', sx('Warning'), [['Messages waiting now', '1,830'], ['Backlog size', '2.41 MB'], ['Oldest message', '<b>42 min</b>']])
+        + q('Agent queue', sx('OK'), [['Messages waiting now', '0'], ['Backlog size', '0 B'], ['Oldest message', '<span class="mu" style="font-family:var(--sg);white-space:nowrap">○ No message waiting</span>']])
+        + '</div><p class="foot">Oldest message: Warning at 15 min, Critical at 60 min. An empty queue says “No message waiting”, never 0 s.</p><div class="hpc-srcl"><span>Source · JOB_QUEUE.metrics(), AGENT_QUEUE.metrics() · live</span>' + fr('ok', 'read 14:22') + '</div></section>'; };
+    const grpAg = (o) => { o = o || {}; const off = o.off;
+      return '<section class="cd" aria-labelledby="g-ag" style="gap:10px"><div class="ch"><h2 id="g-ag">Agent work</h2>' + (off ? sx('Not running', 'Not running here') : sx('OK')) + '</div>'
+        + (off ? '<p class="sub" style="color:var(--ink)"><b>Not running here (engine off).</b> The agent engine is switched off on this deployment, so there is no sweep to measure. This is not 0 tasks.</p>'
+          : '<span class="eye">Latest 5-minute sweep · 14:20 UTC</span><div class="hpc-nums">' + J([['14', 'eligible'], ['14', 'examined'], ['11', 'admitted'], ['3', 'refused'], ['0', 'resent']].map(x => '<div><b class="mo">' + x[0] + '</b><span>' + x[1] + '</span></div>')) + '</div>'
+          + '<div class="kvs"><div><span>Oldest eligible task</span><span class="m">22 min ' + sx('OK') + '</span></div><div><span>Lifecycle repairs owed · unresolved</span><span class="m">2 · 0</span></div><div><span>Oldest repair owed</span><span class="m">18 min</span></div></div>')
+        + '<div class="hpc-srcl"><span>Source · system_metrics agent_sweep_*, agent_repair_* rows · thresholds 1 h / 6 h</span>' + fr(off ? 'un' : 'ok', off ? 'engine off' : 'last success 14:20') + '</div></section>'; };
+    const grpRm = (o) => { o = o || {}; const nv = o.nv;
+      return '<section class="cd" aria-labelledby="g-rm" style="gap:10px"><div class="ch"><h2 id="g-rm">Recovery and money</h2>' + (nv ? sx('Critical') : sx('Warning')) + '</div>'
+        + (nv ? fig({ n: 'Last verified restore', lv: sx('Not verified'), v: '<span style="color:var(--neg);font-family:var(--sg)">Not verified</span>', u: '', src: 'The latest drill on [1 Nov] failed at step [restore]; the marker keeps only the latest run, so no verified restore is on record. Critical.' })
+          : fig({ n: 'Last verified restore', lv: sx('Warning') + ' ' + sx('Muted'), v: '33 d', u: 'since the drill of 27 Oct 03:40 UTC · Warning 32 d, Critical 64 d', src: 'Source · drill-d1.json in the BACKUPS bucket' }))
+        + fig({ n: 'Settled AI charges without a usage row', lv: sx('OK'), v: '0', u: 'holds settled in the last 24 hours', src: 'Source · ai_budget_reservations (settled, surface ai, non-zero) with no ai_usage_logs row · a measured 0' })
+        + '<div class="hpc-srcl"><span>Read 14:22 UTC</span>' + fr('ok', 'last success 14:22') + '</div></section>'; };
+    const BIND = [['DB', 'D1'], ['JOB_QUEUE', 'Queue'], ['AGENT_QUEUE', 'Queue'], ['BACKUPS', 'R2'], ['FILES', 'R2'], ['KV_TOKENS', 'KV'], ['KV_RATE_LIMITS', 'KV'], ['AI', 'Workers AI'], ['VECTORIZE', 'Vectorize'], ['BROWSER', 'Browser']];
+    const bindings = () => '<section class="cd" aria-labelledby="g-bi" style="gap:8px"><div class="ch"><h2 id="g-bi">Bindings</h2><span class="sm">10 declared · 10 present</span></div><div class="hpc-bind">' + J(BIND.map(b => '<div><span><span class="mo">' + b[0] + '</span><small>' + b[1] + '</small></span>' + sx('Present') + '</div>')) + '</div><p class="foot">Present means the binding is declared on this Worker. Presence is not health.</p></section>';
+    const NRH = [['workers.requests_errors_cpu', 'Account analytics; needs a read-only analytics token.'], ['d1.reads_writes_latency', 'Account analytics; needs a read-only analytics token.'], ['queues.dlq_arrivals', 'No producer binding here; HQ · Platform reads the D1 dead-letter mirror instead.'], ['workflows.failures', 'Account analytics; needs a read-only analytics token.'], ['r2.stored_bytes', 'Account analytics; member file bytes are on Platform · Storage.'], ['durable_objects.vectorize.containers', 'No supported read through a binding.'], ['agents.halt_acknowledgement', 'The halt is a KV key with no acknowledgement time (#4594).'], ['d1.runtime_ddl_attempts', 'A build-time ratchet; the Worker counts no runtime ALTER.'], ['auth.monitor_state', 'Printed in a GitHub Actions run; nothing reaches the Worker.'], ['ai.gateway_quota_retries', 'The gateway path has no caller and its switch is off.'], ['d1.schema_parity', 'Printed in a GitHub Actions run; nothing reaches the Worker.']];
+    const notRead = (open) => '<section class="cd" aria-labelledby="g-nr" style="gap:6px"><button type="button" class="disc" aria-expanded="' + !!open + '" style="border-top:0;min-height:36px;padding:0"><b id="g-nr">Not read here (11)</b><i aria-hidden="true">' + (open ? '▴' : '▾') + '</i><span>What this console does not measure, with the Worker’s reason. Never shown as 0.</span></button>'
+      + (open ? '<div class="kvs">' + J(NRH.map(r => '<div><span class="mo" style="font-size:11.5px">' + r[0] + '</span><span style="font-weight:500;color:var(--mu);font-size:12px;max-width:520px">' + r[1] + '</span></div>')) + '</div>' : '') + '</section>';
+
+    /* ---------- charts ---------- */
+    const D1PTS = []; for (let i = 0; i < 90; i++) { const wob = [0, .02, -.01, .015, -.02, .01, 0, -.012][i % 8]; D1PTS.push([40, 41, 69].includes(i) ? null : +(1.81 + .038 * i + wob).toFixed(3)); }
+    D1PTS[89] = 5.19;
+    const chart = (o) => { const W = o.w, H = o.h, pl = 48, pr = 16, pt = 12, pb = 24, iw = W - pl - pr, ih = H - pt - pb, n = o.pts.length;
+      const x = i => pl + i * iw / (n - 1), y = v => pt + ih - (v / o.max) * ih;
+      let d = '', pen = false; o.pts.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1) + ' '; pen = true; });
+      const gaps = J(o.pts.map((v, i) => v == null ? '<rect x="' + (x(i) - 2.5).toFixed(1) + '" y="' + pt + '" width="5" height="' + ih + '" fill="' + P.raised + '" stroke="' + P.hair2 + '" stroke-dasharray="2 2"/><circle cx="' + x(i).toFixed(1) + '" cy="' + (pt + ih) + '" r="3.2" fill="' + P.card + '" stroke="' + P.mu + '" stroke-width="1.4"/>' : ''));
+      const lines = J((o.lines || []).map(l => '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(l[0]) + '" y2="' + y(l[0]) + '" stroke="' + l[2] + '" stroke-width="1.2" stroke-dasharray="5 4"/><text x="' + (W - pr - 4) + '" y="' + (y(l[0]) - 4) + '" text-anchor="end" font-family="Space Grotesk, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="' + l[2] + '">' + l[1] + '</text>'));
+      const yt = J((o.yt || [0, o.max / 2, o.max]).map(v => '<text x="' + (pl - 6) + '" y="' + (y(v) + 3) + '" text-anchor="end" font-family="Roboto Mono, ui-monospace, monospace" font-size="10" fill="' + P.mu + '">' + (o.fmt ? o.fmt(v) : v) + '</text><line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + P.hair + '"/>'));
+      const xt = J((o.xl || []).map(l => '<text x="' + x(l[0]) + '" y="' + (H - 6) + '" text-anchor="' + (l[0] === 0 ? 'start' : l[0] === n - 1 ? 'end' : 'middle') + '" font-family="Roboto Mono, ui-monospace, monospace" font-size="10" fill="' + P.mu + '">' + l[1] + '</text>'));
+      const last = o.pts[n - 1];
+      return '<svg role="img" aria-label="' + o.label + '" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" style="display:block">' + yt + gaps + lines + '<path d="' + d + '" fill="none" stroke="' + P.vi + '" stroke-width="2" stroke-linejoin="round"/>' + (last != null ? '<circle cx="' + x(n - 1) + '" cy="' + y(last) + '" r="3.5" fill="' + P.vi + '"/>' : '') + xt + '</svg>'; };
+    const XL90 = [[0, '1 Sep'], [30, '1 Oct'], [60, '31 Oct'], [89, '29 Nov']];
+    const d1chart = (w, h) => chart({ w: w, h: h, pts: D1PTS, max: 10.5, yt: [0, 2.5, 5, 7.5, 10], fmt: v => v + ' GB', lines: [[5, '5 GB · review', P.amD], [7.5, '7.5 GB · migration assessment', P.neg], [10, '10 GB · plan limit', P.ink]], xl: XL90, label: 'D1 database size, one point a day from 1 Sep to 29 Nov 2026, rising from 1.81 GB to 5.19 GB. Gaps on 11 Oct, 12 Oct and 9 Nov, when the size could not be read. Lines at 5, 7.5 and 10 GB.' });
+    const QPTS = []; for (let i = 0; i < 90; i++) QPTS.push(i === 69 ? null : [0, 1, 0, 2, 0, 0, 3, 1, 0, 0][i % 10]); QPTS[52] = 18; QPTS[70] = 9;
+    const SPTS = []; for (let i = 0; i < 90; i++) SPTS.push(i === 69 ? null : [6, 9, 12, 8, 22, 14, 7, 11, 18, 10][i % 10]);
+    const RPTS = []; for (let i = 0; i < 90; i++) { const d = i < 28 ? i + 3 : i < 56 ? i - 28 : i - 56; RPTS.push(d); }
+
+    /* ================= capacity console ================= */
+    const openStrip = (o) => { o = o || {}; return '<section class="cd" aria-labelledby="oa-h" style="gap:6px;border-color:var(--amE)"><div class="ch"><h2 id="oa-h">Open alerts · 3</h2><span style="display:flex;gap:8px;align-items:center"><button type="button" class="btn bsm">' + eadMark.replace('24px;height:24px', '16px;height:16px').replace('font-size:12px', 'font-size:9px') + ' Correlate with Eadwyn</button><a href="#" class="btn t bsm">All alerts and cleared ›</a></span></div>' + alertRowsCompact(ALERTS) + (o.prop ? capProp() : '') + '</section>'; };
+    const capBody = (o) => { o = o || {}; return crumb('Capacity') + head({ title: 'Capacity', sub: 'How full the HQ database is, how far behind the two queues are, whether the agent sweep and the restore drill keep up, and which capacity alerts are open. Read live on each visit.' })
+      + lvlBand('Warning', LINE, 'The overall level is the worst figure: Warning, from D1 past its 5 GB review line, the Job queue’s oldest message and the restore age. Every figure was read, so the level can be judged.')
+      + openStrip({ prop: o.prop })
+      + '<div class="g"><div class="c6" style="display:flex;flex-direction:column;gap:16px">' + grpDb() + grpAg() + bindings() + '</div><div class="c6" style="display:flex;flex-direction:column;gap:16px">' + grpQ() + grpRm() + notRead(false) + '<a href="#" class="btn" style="align-self:flex-start">Trend and projection ↓</a></div></div>' + (o.ann || ''); };
+    const RAILCAP = { reads: 'the capacity figures and alerts', props: [['Open Cron and queues, filtered to the Job queue', 'a correlation · from Correlate with Eadwyn · 14:22']], recent: [['Discarded · Agent queue oldest message age', '18 Nov 09:40']] };
+    const capProp = (o) => { o = o || {}; return '<section class="hpc-prop" aria-labelledby="cp-h"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + eadMark + '<b style="font-size:12.5px">Eadwyn · proposal</b><span class="pl">a correlation, not a cause</span><span class="foot">from Correlate with Eadwyn on the Job queue alert</span></div>'
+      + '<b id="cp-h" style="font-size:14px">Job queue oldest message is 42 min, and the backlog grew from 0 at the 04:11 snapshot to 1,830 now</b><p>The oldest waiting message was queued at about 13:40 UTC. The Dead letters console shows 12 dead letters waiting. Proposal: open Cron and queues, filtered to the Job queue.</p>'
+      + (o.edit ? '<fieldset class="hpc-fs"><legend>Open which console?</legend><label class="ck"><input type="radio" name="ec" checked>Cron and queues</label><label class="ck"><input type="radio" name="ec">Dead letters</label></fieldset><div style="display:flex;gap:6px"><a class="btn p bsm" href="#">Go</a><button type="button" class="btn bsm">Cancel</button></div>'
+        : '<div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn p bsm" href="#">Accept</a><button type="button" class="btn bsm">Edit</button><button type="button" class="btn bsm">Discard</button><span class="foot" style="align-self:center">Eadwyn never mutes or changes anything.</span></div>') + '</section>'; };
+    const A13 = ANN(['Headings: h1 Capacity; h2 per group (Capacity level, Open alerts, Database, Queues, Agent work, Recovery and money, Bindings, Not read here).', 'Focus order: breadcrumb → Refresh → each open alert’s Mute → group links → Not read here → Trend. Eadwyn’s rail follows the main column.', 'The observed time is aria-live polite; Refresh announces “Capacity read at 14:22 UTC”.', 'Levels are words with glyphs (✓ OK, ▲ Warning, ✕ Critical, ? Unknown); the D1 bar has a full text label.']);
+
+    /* ================= trend ================= */
+    const proj = () => '<section class="cd" aria-labelledby="pj-h" style="gap:10px"><div class="ch"><h2 id="pj-h">D1 projection</h2>' + pill('', 'Confidence · Medium') + '</div><div class="hpc-fvw"><b class="hpc-fv mo" style="font-size:30px">2027-04</b><span class="hpc-fu">month D1 reaches 10 GB</span></div>'
+      + '<p style="font-size:13px;line-height:1.55">At the growth of the last <b class="mo">87</b> measured days, D1 reaches 10 GB in <b class="mo">2027-04</b>. Confidence: <b>Medium</b>. Growth <b class="mo">38 MB</b> a day, R² <b class="mo">0.97</b>.</p>'
+      + '<p class="foot">[A straight line through 87 daily D1 sizes in the 90-day window (3 days unreadable). A month, never a day; confidence is Low or Medium, never High.]</p><p class="hpc-warn">This is a trend, not a forecast.</p><div class="kvs"><div><span>Window</span><span class="m">90 days</span></div><div><span>Points used</span><span class="m">87</span></div><div><span>Growth per day</span><span class="m">38 MB</span></div></div></section>';
+    const small = (t, pts, o) => '<section class="cd" style="gap:6px;padding:12px 14px"><div class="ch"><h3 style="font-size:13px;font-weight:800">' + t + '</h3><span class="sm">' + o.unit + '</span></div>' + chart({ w: 330, h: 140, pts: pts, max: o.max, yt: o.yt, fmt: o.fmt, lines: o.lines, xl: [[0, '1 Sep'], [89, '29 Nov']], label: o.label }) + '<p class="foot">' + o.foot + '</p></section>';
+    const trendBody = () => crumb('Capacity') + '<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div><span class="eye">HQ · Platform · Capacity</span><h2 style="font-size:20px;font-weight:800;letter-spacing:-.02em">Trend and projection</h2><p class="sub">One point a day from the 04:11 UTC snapshot. A day that could not be read is a gap with a hollow marker, never a zero.</p></div><div style="display:flex;gap:10px;align-items:center"><span class="mo" style="font-size:11px;color:var(--mu);white-space:nowrap">/admin/platform/capacity?days=90</span><div role="radiogroup" aria-label="Window" class="seg"><button type="button" role="radio" aria-checked="false">7 days</button><button type="button" role="radio" aria-checked="false">30 days</button><button type="button" role="radio" aria-checked="true">90 days</button><button type="button" role="radio" aria-checked="false">365 days</button></div></div></header>'
+      + '<div class="g"><section class="cd c8" aria-labelledby="d1t-h" style="gap:8px"><div class="ch"><h2 id="d1t-h">D1 database size</h2><span class="sm">GB (decimal) · last measured 29 Nov 04:11 UTC</span></div>' + d1chart(700, 300) + '<div class="hpc-lg"><span><i style="background:' + P.vi + '"></i>Daily size</span><span><i class="g"></i>Not readable that day (11 Oct, 12 Oct, 9 Nov)</span><span><i class="d" style="border-color:' + P.amD + '"></i>Review 5 GB</span><span><i class="d" style="border-color:' + P.neg + '"></i>Migration assessment 7.5 GB</span><span><i class="d" style="border-color:' + P.ink + '"></i>Plan limit 10 GB</span></div><button type="button" class="disc2" aria-expanded="false">View as table ▾</button></section><div class="c4">' + proj() + '</div></div>'
+      + '<div class="g">' + J([
+        ['Job queue oldest message age', QPTS, { unit: 'minutes', max: 70, yt: [0, 15, 60], fmt: v => v + 'm', lines: [[15, 'Warning 15 min', P.amD], [60, 'Critical 60 min', P.neg]], foot: 'Daily 04:11 snapshot. Today’s live reading (42 min, 14:22) is above, not on this line. A day with no message waiting sits on the baseline marked “none waiting”.', label: 'Job queue oldest message age, daily, mostly under 3 minutes, 18 minutes on 24 Oct, gap on 9 Nov.' }],
+        ['Agent sweep oldest eligible task', SPTS, { unit: 'minutes', max: 400, yt: [0, 60, 360], fmt: v => v >= 60 ? (v / 60) + 'h' : v + 'm', lines: [[60, 'Warning 1 h', P.amD], [360, 'Critical 6 h', P.neg]], foot: 'From the agent sweep rows. Gap on 9 Nov, when the sweep could not be read.', label: 'Agent sweep oldest eligible task age, daily, between 6 and 22 minutes, gap on 9 Nov.' }],
+        ['Last verified restore age', RPTS, { unit: 'days', max: 70, yt: [0, 32, 64], fmt: v => v + 'd', lines: [[32, 'Warning 32 d', P.amD], [64, 'Critical 64 d', P.neg]], foot: 'Resets on each verified drill (29 Sep, 27 Oct). 33 days today.', label: 'Last verified restore age in days, rising and resetting at drills on 29 Sep and 27 Oct, 33 days today.' }]].map(s => '<div class="c4">' + small(s[0], s[1], s[2]) + '</div>')) + '</div>';
+    const noMonth = () => '<div class="hpc-4">' + J([
+      [chip('nr', 'Not yet'), 'Needs 7 measured days across a week', 'Has 4. No month is drawn until there are 7 days across at least a week.'],
+      [sx('OK', 'Not growing'), 'Not growing', 'D1 has not grown over the window, so there is no month to reach.'],
+      [sx('Critical', 'At or over the limit'), 'At or over the limit', 'D1 is at or over 10 GB. Critical. No projection is needed.'],
+      [pill('', '→ Beyond 5 years'), 'More than five years out', 'At the current growth the limit is over five years away. No month is named.']].map(c => '<section class="cd" style="gap:8px"><div class="ch"><h3 style="font-size:13.5px;font-weight:800">D1 projection</h3>' + c[0] + '</div><b style="font-size:14px">' + c[1] + '</b><p class="foot">' + c[2] + '</p></section>')) + '</div>';
+
+    /* ================= alerts and mute ================= */
+    const alertTable = (o) => { o = o || {}; const rows = o.rows || ALERTS;
+      return '<section class="qc" aria-labelledby="at-h"><div class="ch" style="padding:12px 14px;border-bottom:1px solid var(--hair)"><h2 id="at-h">Alerts</h2><span class="sm">3 open · open first · notices go to every Super Admin</span></div><table class="ctab"><thead><tr><th scope="col">Severity</th><th scope="col">Figure</th><th scope="col">Opened</th><th scope="col">Last seen</th><th scope="col">Last value</th><th scope="col">Notices</th></tr></thead><tbody>'
+        + J(rows.map(a => '<tr' + (a.hl ? ' class="sel"' : '') + '><td>' + sx(a.lv) + '</td><td><span class="tt">' + a.m + '</span><span class="ts"><a href="#">' + a.con + ' ›</a></span></td><td class="mo">' + a.opened + '<span class="ts">' + a.ago + '</span></td><td class="mo">' + a.seen + '</td><td class="mo"><b>' + a.last + '</b></td><td style="max-width:300px">' + (a.cell || muteBtn(a, { fv: a.fv })) + '</td></tr>')) + '</tbody></table>'
+        + '<button type="button" class="disc" aria-expanded="' + !!o.cleared + '" style="padding:10px 14px;min-height:44px"><b>Cleared in the last 30 days (2)</b><i aria-hidden="true">' + (o.cleared ? '▴' : '▾') + '</i></button>'
+        + (o.cleared ? '<table class="ctab"><tbody>' + J(CLEARED.map(c => '<tr><td>' + (c.lv === 'Unreadable' ? chip('un') : sx(c.lv)) + '</td><td><span class="tt">' + c.m + '</span></td><td class="mo">opened ' + c.opened + '</td><td class="mo">cleared ' + c.cleared + '</td><td class="mo">' + (c.last ? '<b>' + c.last + '</b>' : chip('nr')) + '</td><td>' + sx('Cleared') + '</td></tr>')) + '</tbody></table>' : '') + '</section>'; };
+    const alertsBody = (o) => crumb('Capacity') + head({ title: 'Capacity', sub: 'Alerts: open episodes first, then those cleared in the last 30 days. A mute stops notices only.' }) + lvlBand('Warning', (o && o.line) || LINE) + alertTable(o)
+      + '<p class="foot">An alert opens when a figure crosses its warning line and clears on its own when it drops back. One open alert per figure. ' + PT('#9096 · Unmute before the time is up: no route') + '</p>';
+    const D1A = ALERTS[1];
+    const durChips = (sel, custom) => '<div class="hpc-durs" role="radiogroup" aria-label="Mute for">' + J(['1 h', '4 h', '24 h', '72 h', '7 days'].map(d => '<button type="button" role="radio" aria-checked="' + (d === sel) + '">' + d + '</button>')) + '<label class="hpc-hrs">or <span class="inp" style="min-width:0;width:74px' + (custom ? ';border-color:var(--neg)' : '') + '">' + (custom || '') + '</span> hours</label></div>';
+    const eadReason = (o) => { o = o || {}; return '<div class="hpc-sug" role="group" aria-label="Eadwyn suggestion">' + '<div style="display:flex;gap:8px;align-items:center">' + eadMark + '<b style="font-size:12.5px">Suggested reason</b><span class="pl">from this alert’s facts · after Draft with Eadwyn</span></div><p>[D1 size passed 5 GB on 24 Nov after steady growth of 38 MB a day; review planned]</p><div style="display:flex;gap:6px"><button type="button" class="btn bsm">Accept</button><button type="button" class="btn bsm">Edit</button><button type="button" class="btn bsm">Discard</button></div><span class="foot">Accept fills the field; Edit fills and focuses it; Discard hides this. You always press Mute.</span></div>'; };
+    const muteSheet = (o) => { o = o || {}; const reason = o.reason;
+      return '<div class="dim1"></div><aside class="drw" role="dialog" aria-modal="true" aria-labelledby="ms-h" style="width:560px"><div class="drh"><div class="tr"><span class="eye">Mute an alert</span>' + ib('Close') + '</div><h2 id="ms-h">D1 database size · Warning</h2><div class="mt">' + sx('Warning') + '<span class="mo">5.19 GB at 14:11</span><span class="mu">opened 24 Nov 04:11 · 5 d 10 h ago</span></div></div>'
+        + '<div class="drb"><div class="fld"><label>Mute for <span>1 to 168 hours</span></label>' + durChips(o.custom ? null : '72 h', o.custom) + (o.hoursErr ? '<span class="hpc-err" role="alert">✕ ' + o.hoursErr + '</span>' : '') + '</div>'
+        + '<div class="fld"><div style="display:flex;justify-content:space-between;align-items:center"><label for="mr">Reason <span>required · 5 to 500 characters</span></label><button type="button" class="btn bsm"' + (o.sug ? ' aria-pressed="true" style="border-color:var(--vi)"' : '') + '>Draft with Eadwyn</button></div><div class="hpc-ta' + (o.reasonErr ? ' er' : '') + (o.focusReason ? ' fv' : '') + '" id="mr">' + (reason || '<span class="mu">Why is this alert known and safe to quiet?</span>') + '</div><span class="hpc-cnt mo">' + (reason ? reason.replace(/<[^>]+>/g, '').length : 0) + ' / 500</span>' + (o.reasonErr ? '<span class="hpc-err" role="alert">✕ ' + o.reasonErr + '</span>' : '') + '</div>'
+        + (o.sug ? eadReason() : '')
+        + '<div class="nt"><span class="ic" aria-hidden="true">i</span><div>Notices stop until <b class="mo">Wed 2 Dec 14:22 UTC</b>. The alert is still tracked and clears on its own when the size drops below 5 GB.</div></div>'
+        + (o.banner || '') + '</div>'
+        + '<div class="drf"><span class="ln">Before it saves you confirm it’s you: your authenticator code and a fresh step-up.</span><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn">Cancel</button><button type="button" class="btn p"' + (o.busy ? ' aria-busy="true"' : '') + '>' + (o.busy ? 'Muting…' : 'Mute') + '</button></div></div></aside>'; };
+    const REASON = '[D1 size passed 5 GB on 24 Nov after steady growth of 38 MB a day; review planned]';
+    const stepUp = (o) => { o = o || {}; return '<div class="dim2"></div><div class="mdl" role="dialog" aria-modal="true" aria-label="Confirm it’s you" style="width:420px;top:200px"><div class="mdh"><div><h2>Confirm it’s you</h2><p class="sub">Sensitive action — re-enter your code</p></div>' + ib('Cancel') + '</div><div class="mdb"><span class="eye">' + (o.what || 'Muting D1 database size for 72 h') + '</span><div class="hpc-otp" role="group" aria-label="6-digit code">' + J(['4', '1', '8', '', '', ''].map((d, i) => '<span' + (i === 3 ? ' class="fv"' : '') + '>' + d + '</span>')) + '</div><p class="foot">The same check HQ asks for before any Super Admin write. Cancelling saves nothing.</p></div><div class="mdf"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Confirm</button></div></div>'; };
+
+    /* ================= incidents ================= */
+    const DET = [['Critical', 'The Stripe webhook refused 12 deliveries in a row', 'since 13:40 UTC', 'Webhooks'], ['Medium', '12 dead letters are waiting', 'since 13:58 UTC', 'Dead letters'], ['Low', 'Branch [lyon] has not been checked in 24 hours', 'since 28 Nov 14:05', 'Deployments and branches']];
+    const detected = (o) => { o = o || {}; return '<section class="cd hpc-detw" aria-labelledby="dt-h" style="gap:6px"><div class="ch"><h2 id="dt-h">Detected by the platform</h2><span class="sm">read only · ' + (o.rows || DET).length + ' now · not published</span></div><ol class="hpc-det">' + J((o.rows || DET).map((r, i) => '<li>' + sev(r[0]) + '<span><b>' + r[1] + '</b><small>' + r[2] + ' · observed ' + (o.obs ? o.obs.replace(' UTC', '') : '14:22') + '</small></span><a href="#" class="btn t bsm">' + r[3] + ' ›</a>' + (o.linked === i ? '<a href="#" class="btn bsm">Published · ' + I0.t + ' ›</a>' : '<span style="display:flex;gap:6px;justify-content:flex-end">' + (i === 0 ? '<button type="button" class="btn bsm">Draft with Eadwyn</button>' : '') + '<button type="button" class="btn bsm' + (o.fv === i ? ' fv' : '') + '">Draft a public incident</button></span>') + '</li>')) + '</ol><p class="foot">The platform’s own findings. They never appear on the status page unless someone publishes one, and are never added to the published count.</p></section>'; };
+    const SVCS = [['API and database', 'Operational'], ['Sign-in sessions', 'Degraded'], ['Rate limiting', 'Operational'], ['Live updates', 'Operational'], ['Onboarding chat', 'Operational'], ['AI scoring', 'Operational'], ['File storage', 'Degraded'], ['Search', 'Operational'], ['Background jobs', 'Operational'], ['Published pages', 'Operational'], ['Backups', 'Operational'], ['Document rendering', 'Operational']];
+    const I0 = { t: '[Checkout confirmations delayed]', sv: 'Critical', st: 'Investigating', svc: ['API and database'], at: '29 Nov 14:31 UTC', ups: [['Investigating', '14:31', '[Some payment confirmations are arriving late. Payments are not lost. We are investigating.]']] };
+    const I1 = { t: '[Sign-in emails delayed]', sv: 'Major', st: 'Identified', svc: ['Sign-in sessions'], at: '28 Nov 16:40 UTC', ups: [['Investigating', '28 Nov 16:40', '[Some sign-in emails are arriving late. We are looking into it.]'], ['Identified', '28 Nov 18:05', '[We found the cause in our email delivery and are fixing it.]']] };
+    const I2 = { t: '[Slow file uploads]', sv: 'Minor', st: 'Monitoring', svc: ['File storage'], at: '27 Nov 09:14 UTC', ups: [['Investigating', '27 Nov 09:14', '[File uploads are slower than usual.]'], ['Monitoring', '27 Nov 11:30', '[A fix is in place and uploads are back to normal speed. We are watching.]']] };
+    const R1 = { t: '[Search results incomplete]', sv: 'Minor', st: 'Resolved', svc: ['Search'], at: '12 Nov 10:02 UTC', res: '12 Nov 13:20', ups: [['Resolved', '12 Nov 13:20', '[Search is complete again.]']] };
+    const R2 = { t: '[Errors on some requests]', sv: 'Major', st: 'Resolved', svc: [], at: '3 Oct 08:47 UTC', res: '3 Oct 09:31', ups: [['Resolved', '3 Oct 09:31', '[Requests are succeeding again.]']] };
+    const svcChips = (a) => a.length ? J(a.map(s => '<span class="hpc-svc">' + s + '</span>')) : '<span class="hpc-svc all">All services</span>';
+    const incCard = (I, o) => { o = o || {}; const lu = I.ups[I.ups.length - 1];
+      return '<article class="hpc-ic' + (o.hl ? ' hl' : '') + '" aria-labelledby="ic-' + o.k + '"><div class="hpc-ich">' + sev(I.sv) + '<h3 id="ic-' + o.k + '">' + I.t + '</h3>' + sx(I.st) + '</div><div class="hpc-icm">' + svcChips(I.svc) + '<span class="mo">published ' + I.at + '</span>' + (o.who ? PH('published by · created_by not returned') : '') + '</div>'
+        + (o.timeline ? '<ol class="hpc-tl">' + J(I.ups.map((u, i) => '<li' + (o.newUp && i === I.ups.length - 1 ? ' class="nw"' : '') + '><span class="mo">' + u[0] + ' · ' + u[1] + '</span><p>' + u[2] + '</p></li>')) + '</ol>'
+          : (I.ups.length ? '<p class="hpc-lu"><span class="mo">' + lu[0] + ' · ' + lu[1] + '</span> ' + lu[2] + '</p>' : '<p class="hpc-lu">' + chip('nr', 'No update posted yet') + '</p>'))
+        + '<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn' + (o.ph ? '' : ' bsm') + (o.fv ? ' fv' : '') + '"' + (o.ph ? ' style="width:100%"' : '') + '>Post an update</button>' + (o.extra || '') + '</div></article>'; };
+    const pubHead = (n, o) => { o = o || {}; return '<div class="ch"><div><h2 id="pb-h">Published on the status page</h2><p class="sub">' + (n === 'un' ? chip('un') + ' The count of incidents published in the last 7 days could not be read. It is not 0.' : '<b class="mo" style="color:var(--ink)">' + n + '</b> published in the last 7 days, entered by hand') + '</p></div><button type="button" class="btn p' + (o.fv ? ' fv' : '') + '">Publish an incident</button></div>'; };
+    const published = (o) => { o = o || {}; return '<section class="cd" aria-labelledby="pb-h" style="gap:12px">' + pubHead(o.n || 2, o) + '<span class="eye">Open · ' + (o.open || [I1, I2]).length + '</span>' + J((o.open || [I1, I2]).map((I, i) => incCard(I, { k: 'o' + i, hl: o.hl === i, who: o.who && i === 0 }))) + '<button type="button" class="disc" aria-expanded="' + !!o.resOpen + '" style="min-height:44px"><b>Resolved, last 90 days (' + (o.resN || 2) + ')</b><i aria-hidden="true">' + (o.resOpen ? '▴' : '▾') + '</i></button>' + (o.foot || '') + '</section>'; };
+    const incHead = (obs) => crumb('Incidents') + head({ obs: obs, title: 'Incidents', sub: 'What the platform detected, and what HQ published on the public status page. The two are kept apart and never added together.', right: '<a href="#" class="btn bsm">View the public status page ↗</a>' });
+    const incBody = (o) => { o = o || {}; return incHead(o.obs) + '<div class="g"><div class="c12">' + detected(o) + '</div></div>' + published(o) + (o.after || ''); };
+    const RAILINC = { reads: 'detected and published incidents', props: [['Public incident draft · ' + I0.t, 'from Draft with Eadwyn on the Critical detected incident · 14:20']], recent: [['Update draft accepted · [Sign-in emails delayed]', '28 Nov 18:04']] };
+    /* publish sheet */
+    const sevCards = (sel) => '<div class="hpc-sevc" role="radiogroup" aria-label="Severity">' + J([['Minor', 'Its services show Degraded on /status.'], ['Major', 'Its services show Degraded on /status.'], ['Critical', 'Critical marks its services Down: /status shows them as Outage.']].map(s => '<label class="optc' + (s[0] === sel ? ' on' : '') + '"><input type="radio" name="sv"' + (s[0] === sel ? ' checked' : '') + '><span>' + sev(s[0]) + '<small style="display:block;margin-top:4px;font-size:12px;color:var(--mu)">' + s[1] + '</small></span></label>')) + '</div>';
+    const statusSeg = (sel, o) => { o = o || {}; return '<div role="radiogroup" aria-label="Status" class="seg">' + J(['Investigating', 'Identified', 'Monitoring'].concat(o.res ? ['Resolved'] : []).map(s => '<button type="button" role="radio" aria-checked="' + (s === sel) + '">' + s + '</button>')) + '</div>'; };
+    const svcList = (ticked) => '<fieldset class="hpc-svl"><legend>Affected services <span>none ticked: every service</span></legend>' + J(SVCS.map(s => '<label class="ck"><input type="checkbox"' + (ticked.includes(s[0]) ? ' checked' : '') + '>' + s[0] + '<small>' + (s[1] === 'Degraded' ? '◐ Degraded' : '✓ Operational') + '</small></label>')) + '</fieldset>';
+    const preview = (o) => { o = o || {}; return '<section class="hpc-pv" aria-labelledby="pv-h"><span class="eye" id="pv-h">Preview · as axal.vc/status will show it</span><div class="hpc-pub"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>' + (o.t || I0.t) + '</b><span style="display:flex;gap:6px;align-items:center"><span class="hpc-pubsev">Critical</span><small>29 Nov 2026, 14:31</small></span></div><p>Status: <b>investigating</b></p><ol><li><small>INVESTIGATING · 29 NOV 2026, 14:31</small><p>' + I0.ups[0][2] + '</p></li></ol></div>'
+      + '<span class="eye">Service rows it changes while open</span><div class="kvs"><div><span>API and database</span><span>' + sx('Operational') + ' → ' + sx('Outage') + '</span></div></div><p class="foot">Its days are painted in the service’s 90-day history. Resolving it returns the service to its probed state. The Trust Center and the Docs status strip read the same route.</p></section>'; };
+    const pubSheet = (o) => { o = o || {}; return '<div class="dim1"></div><aside class="drw" role="dialog" aria-modal="true" aria-labelledby="ps-h" style="width:960px"><div class="drh"><div class="tr"><span class="eye">Publish an incident · public</span>' + ib('Close') + '</div><h2 id="ps-h">Publish an incident</h2><div class="mt"><span class="mu">From the detected incident “The Stripe webhook refused 12 deliveries in a row” · Draft with Eadwyn</span>' + FL('Q1 A · owner answered 29 Nov: HQ Super Admins, two-step check, audited') + '</div></div>'
+      + '<div class="drb" style="display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px"><div style="display:flex;flex-direction:column;gap:14px">' + (o.noProp ? '' : '<div class="hpc-sug" role="group" aria-label="Eadwyn draft"><div style="display:flex;gap:8px;align-items:center">' + eadMark + '<b style="font-size:12.5px">Eadwyn drafted this form</b><span class="pl">public words only</span></div><p>Severity mapped from the detected one: Critical → Critical (High → Major, Medium or Low → Minor). No queue names, codes or member names.</p><div style="display:flex;gap:6px"><button type="button" class="btn bsm">Accept</button><button type="button" class="btn bsm">Edit</button><button type="button" class="btn bsm">Discard</button></div><span class="foot">Accept keeps the draft; Edit focuses the title; Discard clears the form. Nothing is published until you press Publish.</span></div>')
+      + '<div class="fld"><label>Title <span>required · public</span></label><div class="inp' + (o.titleErr ? '" style="border-color:var(--neg)' : (o.focusT ? ' fv' : '')) + '" style="color:var(--ink);min-height:38px">' + (o.titleErr ? '' : I0.t) + '</div>' + (o.titleErr ? '<span class="hpc-err" role="alert">✕ Give the incident a title.</span>' : '') + '</div>'
+      + '<div class="fld"><label>Severity</label>' + sevCards('Critical') + '</div>'
+      + '<div class="fld"><label>Status <span>Investigating by default</span></label>' + statusSeg('Investigating') + '</div>'
+      + svcList(['API and database'])
+      + '<div class="fld"><label>First update <span>optional · up to 4,000 characters</span></label><div class="hpc-ta">' + I0.ups[0][2] + '</div><span class="hpc-cnt mo">91 / 4,000</span></div>'
+      + (o.banner || '') + '</div>' + preview() + '</div>'
+      + '<div class="drf"><span class="ln">Public wording only: no queue names, error codes, member or company names. Next: review, then confirm it’s you.</span><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn">Cancel</button><button type="button" class="btn p"' + (o.busy ? ' aria-busy="true"' : '') + '>' + (o.busy ? 'Publishing…' : 'Review and publish') + '</button></div></div></aside>'; };
+    const confirmPub = () => '<div class="dim2"></div><div class="mdl" role="alertdialog" aria-modal="true" aria-labelledby="cp-h" style="width:520px;top:170px"><div class="mdh"><div><h2 id="cp-h">Publish to the public status page?</h2></div>' + ib('Back') + '</div><div class="mdb"><p style="font-size:13px;line-height:1.55">Anyone can read it at <b class="mo">axal.vc/status</b>. It stays there for 90 days. It cannot be edited or withdrawn; a correction is a new update.</p><div class="kvs"><div><span>Title</span><span>' + I0.t + '</span></div><div><span>Severity · status</span><span>' + sev('Critical') + ' ' + sx('Investigating') + '</span></div><div><span>Changes on /status</span><span>API and database → ' + sx('Outage') + '</span></div></div><div style="display:flex;gap:6px;flex-wrap:wrap">' + FL('Q3 A · owner answered 29 Nov: no edit, a correction is a new update') + PT('#9096 · edit or withdraw: no route') + '</div></div><div class="mdf"><button type="button" class="btn">Back</button><button type="button" class="btn p">Publish</button></div></div>';
+    const toast = (t) => '<div class="toast" role="status"><span class="ok" aria-hidden="true">✓</span>' + t + '</div>';
+
+    /* update sheet */
+    const I0b = { t: I0.t, sv: 'Critical', st: 'Monitoring', svc: I0.svc, at: I0.at, ups: I0.ups.concat([['Monitoring', '15:08', '[Confirmations are being recorded again. We are checking the ones delayed between 13:40 and 15:02.]']]) };
+    const updSheet = (o) => { o = o || {}; const res = o.res; const I = o.I || I0; const txt = o.txt === undefined ? I0b.ups[1][2] : o.txt;
+      return (o.noDim ? '' : '<div class="dim1"></div>') + '<aside class="drw" role="dialog" aria-modal="true" aria-labelledby="us-h" style="width:600px' + (o.inline ? ';position:relative;border-radius:16px;box-shadow:none;border:1px solid var(--hair)' : '') + '"><div class="drh"><div class="tr"><span class="eye">' + (res ? 'Resolve incident · public' : 'Post an update · public') + '</span>' + ib('Close') + '</div><h2 id="us-h">' + I.t + '</h2><div class="mt">' + sev(I.sv) + sx(I.st) + svcChips(I.svc) + '</div></div>'
+        + '<div class="drb">' + (o.warn || '') + '<div class="fld"><label>Status <span>' + (o.sug && !res ? 'was ' + I.st + '; Monitoring from Eadwyn’s draft' : 'was ' + I.st) + '</span></label>' + statusSeg(o.sel || (res ? 'Resolved' : 'Monitoring'), { res: 1 }) + '</div>'
+        + '<div class="fld"><div style="display:flex;justify-content:space-between;align-items:center"><label>Text <span>required · up to 4,000 characters</span></label><button type="button" class="btn bsm"' + (o.sug ? ' aria-pressed="true" style="border-color:var(--vi)"' : '') + '>Draft with Eadwyn</button></div><div class="hpc-ta' + (o.textErr ? ' er' : '') + '">' + (txt || '') + '</div><span class="hpc-cnt mo">' + (txt ? txt.length : 0) + ' / 4,000</span>' + (o.textErr ? '<span class="hpc-err" role="alert">✕ Write the update. It is what the public reads.</span>' : '') + '</div>'
+        + (o.sug || '')
+        + (res ? '<div class="nt g"><span class="ic" aria-hidden="true">✓</span><div>Its services return to their probed state on the status page.</div></div>' : '')
+        + (o.tl === false ? '' : '<span class="eye">Timeline with the new entry</span><ol class="hpc-tl">' + J(I.ups.map(u => '<li><span class="mo">' + u[0] + ' · ' + u[1] + '</span><p>' + u[2] + '</p></li>')) + '<li class="nw"><span class="mo">' + (o.sel || (res ? 'Resolved' : 'Monitoring')) + ' · now</span><p>' + (txt || '<span class="mu">…</span>') + '</p></li></ol>')
+        + (o.banner || '') + '</div>'
+        + '<div class="drf"><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">' + (res ? 'Resolve incident' : 'Post update') + '</button></div></div></aside>'; };
+    const eadUpd = (res) => '<div class="hpc-sug" role="group" aria-label="Eadwyn draft"><div style="display:flex;gap:8px;align-items:center">' + eadMark + '<b style="font-size:12.5px">Drafted from what changed</b></div><p>' + (res ? 'The detected incident cleared at 15:02 and no delivery has been refused since, so I propose <b>Resolved</b>: “[Payment confirmations are back to normal. The delayed ones from 13:40 to 15:02 have been recorded.]”' : 'Since your last update the detected incident cleared at 15:02. I propose Monitoring, not Resolved, until the delayed ones are checked.') + '</p><div style="display:flex;gap:6px"><button type="button" class="btn bsm">Accept</button><button type="button" class="btn bsm">Edit</button><button type="button" class="btn bsm">Discard</button></div></div>';
+
+    /* ================= failure banners ================= */
+    const fail = (t, o) => { o = o || {}; return '<div class="nt ' + (o.k || 'r') + '" role="alert"><span class="ic" aria-hidden="true">' + (o.g || '!') + '</span><div><b>' + t + '</b>' + (o.d ? '<div class="mu">' + o.d + '</div>' : '') + '</div>' + (o.retry === false ? '' : '<span class="bt">' + retry() + '</span>') + '</div>'; };
+    const frag = (lab, inner) => '<div class="hpc-frag"><span class="eye">' + lab + '</span>' + inner + '</div>';
+
+    /* ================= overview rows (PL-01, PL-07) ================= */
+    const kvs = (rows) => '<div class="kvs">' + J(rows.map(r => '<div' + (r[3] ? ' class="hpc-new"' : '') + '><span>' + r[0] + '</span><span' + (r[2] ? ' class="m"' : '') + '>' + r[1] + '</span></div>')) + '</div>';
+    const infraBlock = (o) => { o = o || {}; return '<section class="sb" aria-labelledby="s-inf"><div class="h"><h3 id="s-inf">Infrastructure</h3>' + sx('Degraded') + '</div><div class="km"><b>6/6</b><span>scheduled jobs healthy · last run 14:15</span></div>' + kvs([['Workers', sx('Unknown', 'Error rate unknown')], ['Telemetry', sx('Unknown', 'Unavailable')], ['DLQ depth', '12', 1], ['Cloudflare Queue', sx('Enabled')], ['Detected incidents', '3 now', 1],
+      ['<a href="#"><b>Capacity</b> ›</a>', sx('Warning') + ' <span class="mo">D1 5.19 GB of 10 GB · 3 open alerts</span>', 0, 1],
+      ['<a href="#"><b>Published incidents</b> ›</a>', '<span class="mo">' + (o.n || 2) + ' in 7 days, entered by hand</span>', 0, 1]]) + '<div class="f">' + fr('st', 'observed 14:22 · partial') + '<a href="#" style="font:700 12px var(--sg)">Infrastructure →</a></div></section>'; };
+    const consolesInfra = () => '<nav class="cg" aria-label="Detailed consoles" style="grid-template-columns:1fr"><section><h3>Infrastructure</h3>' + J([['Workers & runtime', '<span aria-hidden="true" class="mu">›</span>'], ['Cron & queues', sx('Warning', '42 min')], ['Telemetry', sx('Unknown')], ['<b>Capacity</b>', sx('Warning', '3 open alerts')], ['<b>Incidents</b>', pill('', '2 open · 3 detected')], ['Storage', '<span aria-hidden="true" class="mu">›</span>'], ['Topology', '<span aria-hidden="true" class="mu">›</span>'], ['Deployments & branches', '<span aria-hidden="true" class="mu">›</span>']].map(t => '<a href="#">' + t[0] + '<span>' + t[1] + '</span></a>')) + '</section></nav>';
+    const notice = () => '<div class="hpc-pop" role="dialog" aria-label="Notifications"><div class="ch" style="padding:10px 14px;border-bottom:1px solid var(--hair)"><h2 style="font-size:14px">Notifications</h2><span class="sm">2 new</span></div>'
+      + '<a href="#" class="hpc-not"><b>Warning: Job queue oldest message age</b><span>Job queue oldest message age is at the warning level.</span><small class="mo">13:56 · today links /admin/platform</small></a><a href="#" class="hpc-not"><b>Warning: D1 database size</b><span>D1 database size is at the warning level.</span><small class="mo">24 Nov 04:11</small></a></div>';
+
+    /* ================= phone ================= */
+    const pTop = () => '<div class="pt"><button type="button" class="pi" aria-label="Menu">☰</button><span style="display:flex;align-items:center;gap:7px"><span class="logo" aria-hidden="true"></span><b style="font-size:13px">Axal VC</b><span class="bdg" style="background:#881337">HQ</span></span><button type="button" class="pi" aria-label="Notifications">' + bell + '</button></div>';
+    const phone = (inner, over) => '<div class="cv hpc" style="' + VARS + '"><div class="ph" style="height:844px;position:relative;overflow:hidden">' + pTop() + '<main class="pbd" style="gap:12px">' + inner + '</main>' + (over || '') + '</div></div>';
+    const pHead = (t, sub) => '<div><span class="eye">Platform › Infrastructure</span><h1 style="font-size:22px;font-weight:800;letter-spacing:-.02em">' + t + '</h1><div class="ver" style="margin-top:4px"><span>' + sub + '</span></div></div>';
+    const pBand = () => '<section class="hb" aria-labelledby="mh" style="--hbc:' + P.amD + ';--hbt:' + P.amT + ';grid-template-columns:1fr;padding:12px 14px"><div class="st"><h2 id="mh" style="font-size:16px">Capacity level ·</h2><span class="sv" style="font-size:16px">▲ Warning</span></div><div class="ln2"><span>observed <b>14:22 UTC</b></span><span>scope <b>HQ</b></span></div></section>';
+    const pAlert = (a, i) => '<div class="hpc-pal">' + '<div style="display:flex;gap:8px;align-items:center">' + sx(a.lv) + '<span class="mo" style="font-size:12px">' + a.last + '</span></div><b>' + a.m + '</b><span class="ks">opened ' + a.ago + ' · last seen ' + a.seen + '</span>' + (a.muted ? '<span class="hpc-mut">' + sx('Muted', 'Muted until ' + a.muted) + '<small>' + a.why + '</small></span>' : '<button type="button" class="btn" style="width:100%">Mute</button>') + '</div>';
+    const pDisc = (t, v, lv, open) => '<button type="button" class="disc" aria-expanded="' + !!open + '"><b>' + t + '</b><span style="display:flex;gap:6px;align-items:center">' + lv + ' <span class="mo">' + v + '</span></span><i aria-hidden="true">' + (open ? '▴' : '▾') + '</i></button>';
+    const M22A = () => phone(pHead('Capacity', '5.19 GB of 10 GB · 3 open alerts') + pBand() + '<span class="eye">Open alerts · 3</span>' + J(ALERTS.slice(0, 2).map(pAlert)) + '<button type="button" class="disc" aria-expanded="false" style="min-height:48px"><b>1 muted · Last verified restore age</b><span>Muted until Fri 4 Dec 14:00 UTC</span><i aria-hidden="true">▾</i></button>'
+      + '<section class="cd" style="gap:0;padding:4px 14px">' + pDisc('Database', '5.19 GB · 52%', sx('Warning')) + pDisc('Queues', 'Job 42 min', sx('Warning')) + pDisc('Agent work', '14 eligible', sx('OK')) + pDisc('Recovery and money', '33 d', sx('Warning')) + '</section>');
+    const M22B = () => phone(pHead('Trend', '90 days · one point a day') + '<div class="fld"><label>Figure</label><div class="inp" style="min-height:44px;min-width:0;color:var(--ink)">D1 database size ▾</div></div><div role="radiogroup" aria-label="Window" class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button type="button" role="radio" aria-checked="false">7 d</button><button type="button" role="radio" aria-checked="false">30 d</button><button type="button" role="radio" aria-checked="true">90 d</button><button type="button" role="radio" aria-checked="false">365 d</button></div>'
+      + '<section class="cd" style="padding:10px 6px">' + chart({ w: 344, h: 210, pts: D1PTS, max: 10.5, yt: [0, 5, 7.5, 10], fmt: v => v + 'G', lines: [[5, '5 GB', P.amD], [7.5, '7.5 GB', P.neg], [10, '10 GB', P.ink]], xl: [[0, '1 Sep'], [89, '29 Nov']], label: 'D1 database size, daily, 1.81 GB to 5.19 GB, gaps on 11 Oct, 12 Oct and 9 Nov.' }) + '</section>'
+      + '<section class="cd" style="gap:6px"><div class="ch"><h2>D1 projection</h2>' + pill('', 'Medium') + '</div><b class="mo" style="font-size:24px">2027-04</b><p style="font-size:13px">At the growth of the last 87 measured days (38 MB a day, R² 0.97). This is a trend, not a forecast.</p></section>');
+    const M22C = () => phone(pHead('Capacity', '') + pBand(), '<div class="dim" style="z-index:7"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pm-h"><div class="grab" aria-hidden="true"></div><div style="padding:10px 16px 18px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="pm-h" style="font-size:17px;font-weight:800">Mute D1 database size</h2><button type="button" class="pi" aria-label="Close">×</button></div>'
+      + '<div class="fld"><label>Mute for</label><div class="hpc-durs ph2" role="radiogroup" aria-label="Mute for">' + J(['1 h', '4 h', '24 h', '72 h', '7 days'].map(d => '<button type="button" role="radio" aria-checked="' + (d === '72 h') + '">' + d + '</button>')) + '</div><label class="hpc-hrs">or <span class="inp" style="min-width:0;width:90px;min-height:44px"></span> hours, 1 to 168</label></div>'
+      + '<div class="fld"><label>Reason <span>5 to 500 characters</span></label><div class="hpc-ta" style="min-height:76px">' + REASON + '</div><span class="hpc-cnt mo">' + REASON.length + ' / 500</span></div><span class="foot">Filled from Eadwyn’s suggestion (Draft with Eadwyn, then Accept). Notices stop until Wed 2 Dec 14:22 UTC; the alert is still tracked.</span><button type="button" class="btn p" style="width:100%">Mute</button><button type="button" class="btn" style="width:100%">Cancel</button></div></div>');
+    const M22D = () => phone(pHead('Incidents', 'observed 14:22 UTC') + '<section class="cd" style="gap:0;padding:4px 14px"><span class="eye" style="padding:8px 0">Detected · 3 · not published</span>' + J(DET.slice(0, 2).map(r => '<div style="display:flex;flex-direction:column;gap:5px;padding:10px 0;border-top:1px solid var(--hair)"><div>' + sev(r[0]) + '</div>' + '<b style="font-size:13.5px">' + r[1] + '</b><span class="ks">' + r[2] + '</span><button type="button" class="btn">Draft a public incident</button></div>')) + '<button type="button" class="disc" aria-expanded="false" style="min-height:48px"><b>1 more · Low</b><i aria-hidden="true">▾</i></button></section>'
+      + '<button type="button" class="btn p" style="width:100%">Publish an incident</button><p class="sub"><b class="mo" style="color:var(--ink)">2</b> published in the last 7 days, entered by hand</p>' + incCard(I1, { k: 'p1', ph: 1 }));
+    const M22E = () => phone('', '<div class="hpc-full" role="dialog" aria-modal="true" aria-labelledby="pp-h"><div class="pt"><button type="button" class="pi" aria-label="Close">×</button><b id="pp-h" style="font-size:15px">Publish an incident</b><span style="width:44px"></span></div><div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">'
+      + '<div class="fld"><label>Title <span>required</span></label><div class="inp" style="min-height:44px;min-width:0;color:var(--ink)">' + I0.t + '</div></div><div class="fld"><label>Severity</label>' + sevCards('Critical') + '</div><div class="fld"><label>Status</label><div class="inp" style="min-height:44px;min-width:0;color:var(--ink)">Investigating ▾</div></div>'
+      + '<div class="fld"><label>First update <span>optional · 4,000</span></label><div class="hpc-ta">' + I0.ups[0][2] + '</div></div><button type="button" class="disc" aria-expanded="false" style="min-height:48px"><b>Affected services</b><span>API and database · none ticked means every service</span><i aria-hidden="true">›</i></button><button type="button" class="disc" aria-expanded="false" style="min-height:48px"><b>Preview what the public sees</b><span>API and database → Outage</span><i aria-hidden="true">▾</i></button>'
+      + '<button type="button" class="btn p" style="width:100%">Review and publish</button></div></div>');
+    const M22F = () => phone('', '<div class="hpc-full" role="dialog" aria-modal="true" aria-labelledby="pu-h"><div class="pt"><button type="button" class="pi" aria-label="Close">×</button><b id="pu-h" style="font-size:15px">Post an update</b><span style="width:44px"></span></div><div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px"><b style="font-size:15px">' + I0.t + '</b><div style="display:flex;gap:6px">' + sev('Critical') + sx('Investigating') + '</div>'
+      + '<div class="fld"><label>Status</label><div class="inp" style="min-height:44px;min-width:0;color:var(--ink)">Monitoring ▾</div></div><div class="fld"><label>Text <span>required</span></label><div class="hpc-ta" style="min-height:96px">' + I0b.ups[1][2] + '</div></div>' + eadUpd(false)
+      + '<button type="button" class="disc" aria-expanded="false" style="min-height:48px"><b>Preview the timeline</b><span>2 entries</span><i aria-hidden="true">▾</i></button><button type="button" class="btn p" style="width:100%">Post update</button></div></div>');
+
+    /* ================= handoff ================= */
+    const hrow = (a, b) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>';
+    const HAND = () => '<div class="hpc-doc"><span class="eye">PL-13 to PL-23 · handoff · frame HPCH</span><h1>Capacity and Incidents: what was checked, what is built, what waits</h1><p><b>Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment).</b> Continues Platform v2 (D4860): same shell, header, health band, severity labels, freshness lines and Detailed consoles; boards PL-13 to PL-23 as the prompt numbers them (no clash in the Platform v2 family; PL13+ on Learning and Pitch Deck canvases is another family). The landing writes <code>documentation/architecture/decisions/D4860-p6.md</code> (D4860, -p4 and -p5 exist on main). Owner answered 29 Nov: Q1 A, Q2 A, Q3 A.</p>'
+      + '<div class="hpc-cols"><div><h2>Checked on main 936900aa5b</h2><table class="dt"><tbody>'
+      + hrow('admin_platform.ts :682–:744', '<code>GET /capacity</code>, <code>/capacity/history</code> (days 1..365, 400 outside, 503 unreadable), <code>/capacity/alerts</code> (503, never empty), <code>POST /capacity/alerts/:id/mute</code> (<code>requireSuperAdminWriteBar</code>: TOTP + step-up; hours 1..168; reason 5..500; 404 “Alert not found, or it has already cleared.”; 503 “The alert could not be muted. Nothing changed.”; <code>logAdminAction platform_capacity_alert_muted</code>). The brief’s line numbers hold.')
+      + hrow('platformCapacity.ts, platformCapacitySignals.ts', 'Labels “D1 database size”, “Job queue oldest message age”, “Last verified restore age”, “Settled AI charges without a usage row”; <code>none_waiting</code>, <code>not_running</code>, <code>not_verified</code> (Critical); NOT_READ_HERE 6 + SIGNALS_NOT_READ_HERE 5 = 11 keys.')
+      + hrow('platformCapacityHistory.ts', '<code>alertNotice</code> :199–:206 returns <code>link: \'/admin/platform\'</code>; the alerts read (:368) selects <code>muted_until, mute_reason</code>, not <code>muted_by</code>; <code>MUTE_MAX_HOURS = 168</code>.')
+      + hrow('public.ts', '<code>POST /status/incidents</code> is now :1315 and <code>/:id/updates</code> :1341 (brief: :1285, :1311). Both use <code>requireAdminInline</code> (role admin), no TOTP, no step-up, no audit row. Severity defaults to minor and status to investigating when omitted; updates do not check the incident exists. <code>GET /status</code> :907 swallows a failed incident read (<code>catch { /* tables not yet present */ }</code>). An update with a non-resolved status reopens a resolved incident.')
+      + hrow('StatusPage.jsx', 'Down is labelled <b>Outage</b> in public; the incident card shows title, severity, time, “Status: …” and updates, not affected services. The previews draw exactly that.')
+      + hrow('platformSummary.ts :47, :198–:215', '<code>INCIDENT_BASIS</code> and <code>readIncidentSummary</code> (7 days, available:false + reason on failure).')
+      + hrow('frontend/src', 'No capacity or incident-write client: <code>git grep "platform/capacity|capacity/alerts|status/incidents" frontend/src</code> finds nothing. <code>PlatformPage.jsx:326</code> draws “Published incidents” as “n in 7 days, entered by hand”. <code>StepUpModal.jsx</code> draws “Confirm it’s you”.')
+      + '</tbody></table></div><div><h2>Requires engineering (◇ #9096 until filed)</h2><table class="dt"><tbody>'
+      + hrow('Q1 A gate', 'Move both incident writes to Super Admin with <code>requireSuperAdminWriteBar</code>, and <code>logAdminAction</code> each publish and update. The incidents build waits on this; the capacity build does not.')
+      + hrow('Edit or withdraw', 'No route; Q3 A draws none. A correction is a new update.')
+      + hrow('Loud incident read', 'An admin read that reports when <code>status_incidents</code> cannot be read. Until then PL-20 B cross-checks <code>health.published.available</code>.')
+      + hrow('Update to a missing incident', 'No 404; the screen posts only to incidents it listed.')
+      + hrow('Who published / posted', '<code>created_by</code> stored, not returned. Dashed placeholder on PL-20 E.')
+      + hrow('Who muted · Unmute', '<code>muted_by</code> stored, not returned; no unmute route. PL-15 C, PL-15 A.')
+      + hrow('Notice opens its alert', '<code>alertNotice</code> to link <code>/admin/platform/capacity?alert=&lt;id&gt;</code>; old notices keep /admin/platform. PL-21 C.')
+      + '</tbody></table><h2>Frontend only</h2><p>A new <code>frontend/src/lib/api/</code> module for the six routes; the two consoles at <code>/admin/platform/capacity</code> and <code>/admin/platform/incidents</code> (Q2 A); the overview rows; the trend window in the URL; Eadwyn’s proposals as rules over the page’s own reads (console choice, reason draft, incident draft, update draft); every state.</p></div></div>'
+      + '<h2>Acceptance → boards</h2><table class="dt"><tbody>'
+      + hrow('Boards PL-13 to PL-23 at their sizes', 'PL-13 to PL-21 desktop 1440 (crops for states), PL-22 phone 390 × 844, PL-23 dark.')
+      + hrow('Loaded, empty, Not recorded, Unreadable, Refused, loading', 'Capacity: PL-13, PL-16 A–F. Incidents: PL-17, PL-20 A–E.')
+      + hrow('Phone, 44 px, no wide table', 'PL-22 A–F: alerts as cards, groups as disclosures, mute as a bottom sheet, publish and update full screen.')
+      + hrow('Dark', 'PL-23 A (PL-13), PL-23 B (PL-18 A).')
+      + hrow('Eadwyn Accept, Edit, Discard, never acting', 'In place, started from page controls: PL-13 + PL-13 E (Open alerts card), PL-15 B (reason), PL-17 E + PL-18 A (publish form), PL-19 A–B (update text), PL-22 F. The rail only lists them (owner decision 29 Nov).')
+      + hrow('Handoffs', 'PL-21 A–C; alert rows link Cron and queues, Storage, Security; detected rows open PL-18; “View the public status page” opens /status in a new tab.')
+      + hrow('Only recorded values; ◇ as dashed placeholders', 'Every ◇ above is a dashed tag or placeholder.')
+      + hrow('Q1 who may publish', 'Owner answered 29 Nov: Q1 A, Q2 A, Q3 A, drawn throughout (⚑ tags on PL-18).')
+      + '</tbody></table><h2>Sibling canvases and samples</h2><p><b>Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment).</b> The rail (PL-13, PL-17, PL-23 A) carries only its header (E mark, Eadwyn AI, Reads…, settings, collapse), Proposals waiting with Review, Recent on this page with Reopen and the trust line; collapsed, a spine labelled EADWYN with a count badge. Eadwyn starts only from page controls: Correlate with Eadwyn (Open alerts), Draft with Eadwyn (mute reason, Critical detected row, update text); each proposal lands in place with Accept, Edit, Discard. The settings sheet is #5130’s. #9032’s new alert keys become more rows in PL-15 A. #9095’s Requested Tools boards follow on this canvas family at PL-24 to PL-28. When #8959 lands, its metrics leave Not read here for PL-13’s groups. The sample figures are one set: D1 5.19 GB (52%), crossing 5 GB on 24 Nov at 38 MB a day, projected 2027-04; Job queue 1,830 waiting, oldest 42 min; 3 open alerts, 1 muted; 2 published in 7 days, 3 after PL-18.</p></div>';
+
+    /* ================= route ================= */
+    let html = '';
+    if (B === 'PL13') html = page(capBody({ ann: A13, prop: 1 }), { h: 2010, ead: RAILCAP });
+    else if (B === 'PL13E') html = crop('<div class="hpc-3">' + J([['1 · Start on the page', '<p>The Super Admin presses <b>Correlate with Eadwyn</b> in the Open alerts header. Nothing in the rail starts work: it has no box, no prompt and no chips.</p>'], ['2 · The proposal lands here', '<p>The card appears under Open alerts with Accept, Edit and Discard. Accept opens <b>Cron and queues</b>, filtered to the Job queue; Discard removes it.</p>'], ['3 · Edit', '<div class="hpc-mini">' + capProp({ edit: 1 }) + '</div>'], ['4 · The rail lists it', '<p>Until it is accepted or discarded, the rail shows it under <b>Proposals waiting · 1</b> with Review, which scrolls to the card. Collapsed, the spine shows a 1 badge.</p><div style="display:flex;gap:10px;align-items:flex-start">' + spine(1) + '</div>'], ['Discard', '<p>The card closes and the row moves to Recent on this page with Reopen.</p><p class="foot">Eadwyn proposes; the Super Admin chooses. It never mutes, publishes or changes anything.</p>']].map(c => '<section class="cd" style="gap:8px"><span class="eye">' + c[0] + '</span>' + c[1] + '</section>')) + '</div>', 1200);
+    else if (B === 'PL14') html = page(trendBody(), { h: 1000, sp: 1 });
+    else if (B === 'PL14B') html = crop(noMonth(), 1200);
+    else if (B === 'PL15A') html = page(alertsBody({ cleared: true, rows: ALERTS.map((a, i) => Object.assign({}, a, i === 1 ? { fv: 1 } : {})) }), { h: 900 });
+    else if (B === 'PL15B') html = page(alertsBody(), { h: 900, overlay: muteSheet({ sug: 1 }) });
+    else if (B === 'PL15S') html = page(alertsBody(), { h: 900, overlay: muteSheet({ reason: REASON }) + stepUp() });
+    else if (B === 'PL15C') html = page(alertsBody({ line: LINE.slice(0, 4).concat([['Open alerts', '3 · 2 muted']]), rows: ALERTS.map((a, i) => i === 1 ? Object.assign({}, a, { hl: 1, cell: '<span class="hpc-mut">' + sx('Muted', 'Muted until Wed 2 Dec 14:22 UTC') + '<small>' + REASON + '</small>' + PH('who muted · muted_by not returned') + '</span>' }) : a) }), { h: 900, overlay: toast('Notices for D1 database size are muted until Wed 2 Dec 14:22 UTC.') });
+    else if (B === 'PL15D') html = crop('<div class="hpc-3">' + frag('Hours out of range · inline', '<div class="fld"><label>Mute for <span>1 to 168 hours</span></label>' + durChips(null, '200') + '<span class="hpc-err" role="alert">✕ Enter whole hours from 1 to 168.</span></div>')
+      + frag('Reason too short · inline', '<div class="fld"><label>Reason</label><div class="hpc-ta er">Know</div><span class="hpc-cnt mo">4 / 500</span><span class="hpc-err" role="alert">✕ Say why this alert is muted (5 to 500 characters).</span></div><p class="foot">Shown before sending when under 5 characters after trimming; the Worker’s 400 says the same.</p>')
+      + frag('404 · already cleared', fail('This alert has already cleared. Nothing to mute.', { k: 'a', g: 'i', retry: false, d: 'The alerts list reloads; the sheet stays open with your text until you close it.' }))
+      + frag('503 · not saved', fail('The alert could not be muted. Nothing changed.', { d: 'Your hours and reason are kept.' }))
+      + frag('Two-step check cancelled', fail('Not muted. The two-step check was not completed.', { k: 'n', g: 'i', retry: false, d: 'Press Mute again to retry the check.' }))
+      + frag('Saving', '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn">Cancel</button><button type="button" class="btn p" aria-busy="true">Muting…</button></div><p class="foot">The sheet keeps every field until the Worker answers.</p>') + '</div>', 1400);
+    else if (B === 'PL16A') html = crop('<div class="hpc-2"><section class="cd" style="gap:8px"><div class="ch"><h2>Trend</h2>' + chip('nr') + '</div><p style="font-size:13.5px"><b>No daily reading is stored yet.</b> The first one is taken at 04:11 UTC; the live reading above is current.</p><div class="hpc-empty" aria-hidden="true"></div></section>'
+      + '<section class="cd" style="gap:8px"><div class="ch"><h2>Alerts</h2>' + sx('OK', 'None open') + '</div><p style="font-size:13.5px"><b>No capacity alert has opened.</b> Alerts open when a figure crosses its warning line.</p><p class="foot">Nothing to do. <a href="#">How the thresholds work ›</a></p></section></div>', 1200);
+    else if (B === 'PL16B') html = crop(lvlBand('Unknown', [['D1', 'Unreadable'], ['Job queue oldest', '42 min'], ['Agent queue', 'no message waiting'], ['Restore verified', '33 d ago']], 'Can’t be judged while 1 figure is unreadable. Don’t treat this as OK.') + '<div class="hpc-2">' + grpDb({ un: 1 }) + '<section class="cd" style="gap:8px"><div class="ch"><h2>Alerts</h2></div><ol class="hpc-al"><li>' + chip('un') + '<span><b>D1 database size</b><small>readable in the last 48 hours, not now · opened 14:11</small></span><button type="button" class="btn bsm">Mute</button></li></ol><p class="foot">Unreadable is its own severity, not a value of 0.</p></section></div>', 1200);
+    else if (B === 'PL16C') html = crop('<div class="hpc-2">' + grpAg({ off: 1 }) + grpRm({ nv: 1 }) + '</div>', 1200);
+    else if (B === 'PL16D') html = crop('<div class="hpc-2"><section class="cd" style="gap:8px;border-color:var(--negE)"><div class="ch"><h2>Trend and projection</h2>' + chip('un') + '</div><p style="font-size:13.5px"><b>The capacity history could not be read.</b> The live reading and the alerts above still show.</p><div>' + retry() + '</div><p class="foot">HTTP 503 from /capacity/history. No line is drawn, flat or otherwise.</p></section>'
+      + '<section class="cd" style="gap:8px;border-color:var(--negE)"><div class="ch"><h2>Alerts</h2>' + chip('un') + '</div><p style="font-size:13.5px"><b>The capacity alerts could not be read. This is not an empty list.</b></p><div>' + retry() + '</div><p class="foot">HTTP 503 from /capacity/alerts. No rows and no count are drawn.</p></section></div>', 1200);
+    else if (B === 'PL16E') html = page(crumb('Capacity') + head({ title: 'Capacity', sub: 'How full the HQ database is, how far behind the two queues are, and which capacity alerts are open.', obs: 'reading…' }) + lvlBand('Reading', [['D1', '…'], ['Queues', '…'], ['Open alerts', '…']]) + '<div class="g">' + J([1, 2, 3, 4].map(() => '<div class="c6"><section class="cd" aria-busy="true" style="gap:10px"><span class="sk" style="width:30%;height:14px"></span><span class="sk" style="width:55%;height:28px"></span><span class="sk" style="width:100%;height:10px"></span><span class="sk" style="width:80%;height:10px"></span></section></div>')) + '</div><p class="foot" role="status">Reading capacity…</p>', { h: 900 });
+    else if (B === 'PL16F') html = crop('<div class="hpc-2"><section class="cd" style="gap:10px"><div class="ch"><h2>Capacity</h2>' + chip('rf') + '</div><p style="font-size:13.5px"><b>Capacity is for HQ Super Admins. Ask a Super Admin to add you.</b></p><p class="foot">Admin [Tom Becker] sees this; nothing of the reading is drawn. HTTP 403.</p></section>'
+      + '<section class="cd" style="gap:10px"><div class="ch"><h2>Capacity · branch [lyon]</h2>' + chip('rf') + '</div><p style="font-size:13.5px"><b>HQ only. Capacity is read on HQ.</b></p><p class="foot">On a branch every capacity route refuses with HQ_ONLY before reading, so there is no branch reading and no Mute.</p></section></div>', 1200);
+    else if (B === 'PL17') html = page(incBody({}) + ANN(['Headings: h1 Incidents; h2 Detected by the platform; h2 Published on the status page; h3 per incident card.', 'Focus order: breadcrumb → View the public status page → detected rows (console link, Draft) → Publish an incident → each card’s Post an update → Resolved disclosure.', 'Severity and status are words with glyphs; services are text chips. “View the public status page” announces “opens in a new tab”.']), { h: 1300, ead: RAILINC });
+    else if (B === 'PL17E') html = crop('<div class="hpc-3">' + J([['1 · Start on the page', '<p>On the Critical detected row the Super Admin presses <b>Draft with Eadwyn</b>.</p>'], ['2 · Lands in the form', '<p>PL-18’s Publish sheet opens filled with the draft (title, Critical, Investigating, API and database, first update) and Eadwyn’s Accept, Edit and Discard at the top. Edit focuses the title; Discard clears the form.</p>'], ['3 · Listed in the rail', '<p>Closed without publishing, the draft waits under <b>Proposals waiting · 1</b> with Review, which reopens the sheet. Nothing is published until Publish is pressed.</p>']].map(c => '<section class="cd" style="gap:8px"><span class="eye">' + c[0] + '</span>' + c[1] + '</section>')) + '</div>', 1200);
+    else if (B === 'PL18A') html = page(incBody({}), { h: 1180, overlay: pubSheet({}) });
+    else if (B === 'PL18B') html = page(incBody({}), { h: 1180, overlay: pubSheet({}) + confirmPub() });
+    else if (B === 'PL18C') html = page(incBody({}), { h: 1180, overlay: pubSheet({}) + stepUp({ what: 'Publishing [Checkout confirmations delayed] to axal.vc/status' }) });
+    else if (B === 'PL18D') html = page(incBody({ n: 3, open: [I0, I1, I2], hl: 0, linked: 0, obs: '14:31 UTC' }), { h: 1180, overlay: toast('Published. [API and database] now shows Outage on the status page. <a href="#">View /status ↗</a>') });
+    else if (B === 'PL18E') html = crop(infraBlock({ n: 3 }) + '<p class="foot">After PL-18: the overview row reads “3 in 7 days, entered by hand”.</p>', 520);
+    else if (B === 'PL19A') html = page(incBody({ n: 3, open: [I0, I1, I2], linked: 0, obs: '15:08 UTC', rows: DET.slice(1) }), { h: 1180, overlay: updSheet({ sug: eadUpd(false) }) });
+    else if (B === 'PL19B') html = crop(updSheet({ res: 1, noDim: 1, inline: 1, txt: '[Payment confirmations are back to normal. The delayed ones from 13:40 to 15:02 have been recorded.]', sug: eadUpd(true), I: I0b }), 640);
+    else if (B === 'PL19C') html = crop(updSheet({ noDim: 1, inline: 1, I: R1, sel: 'Investigating', txt: '[Some searches are incomplete again. We are looking into it.]', tl: false, warn: '<div class="nt a" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Posting Investigating, Identified or Monitoring reopens this incident in public.</b><div class="mu">It moves back to Open, and Search shows Degraded on /status.</div></div></div>' }), 640);
+    else if (B === 'PL19D') html = crop('<div class="hpc-3">' + frag('Save failed', fail('Not posted. The status page is unchanged.', { d: 'Your status and text are kept.' })) + frag('Text missing · inline', '<div class="fld"><label>Text</label><div class="hpc-ta er"></div><span class="hpc-err" role="alert">✕ Write the update. It is what the public reads.</span></div>')
+      + frag('Refused · 403', fail('Posting to the status page is for HQ Super Admins.', { k: 'n', g: '⊘', retry: false, d: 'Q1 A. ◇ the Worker accepts any admin today.' })) + frag('Two-step check cancelled', fail('Not posted. The two-step check was not completed.', { k: 'n', g: 'i', retry: false }))
+      + frag('Resolve · save failed', fail('Not resolved. The status page is unchanged.')) + frag('Resolve · refused, check cancelled', fail('Not resolved. Resolving is for HQ Super Admins.', { k: 'n', g: '⊘', retry: false }) + fail('Not resolved. The two-step check was not completed.', { k: 'n', g: 'i', retry: false })) + '</div>', 1400);
+    else if (B === 'PL19E') html = page(incBody({ n: 3, open: [I1, I2], resN: 3, resOpen: 1, obs: '15:40 UTC', rows: DET.slice(1), foot: '<div class="hpc-moved">' + incCard({ t: I0.t, sv: 'Critical', st: 'Resolved', svc: I0.svc, at: I0.at, ups: I0b.ups.concat([['Resolved', '15:40', '[Payment confirmations are back to normal. The delayed ones from 13:40 to 15:02 have been recorded.]']]) }, { k: 'r0', timeline: 1, newUp: 1, hl: 1 }) + incCard(R1, { k: 'r1' }) + incCard(R2, { k: 'r2' }) + '</div>' }), { h: 1560, overlay: toast('Resolved. [API and database] is back to its probed state on the status page.') });
+    else if (B === 'PL20A') html = crop('<section class="cd" style="gap:10px">' + pubHead(0) + '<div class="nt"><span class="ic" aria-hidden="true">○</span><div><b>No incident has been published in the last 90 days.</b><div class="mu">This counts only incidents an operator published. It says nothing about whether anything went wrong; see Detected.</div></div></div></section>', 1100);
+    else if (B === 'PL20B') html = crop('<section class="cd" style="gap:10px">' + pubHead('un') + '<div class="nt r" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>The published incidents could not be read, so this list may be incomplete.</b><div class="mu">The overview’s published count is unavailable (health.published.available is false). Detected still shows above; Publish stays available.</div></div><span class="bt">' + retry() + '</span></div>' + incCard(I1, { k: 'u1' }) + '<p>' + PT('#9096 · a dedicated admin read that reports its own failure; GET /status returns an empty list instead') + '</p></section>', 1100);
+    else if (B === 'PL20C') html = crop('<div class="hpc-3">' + frag('Publish failed', fail('Not published. Nothing is on the status page.', { d: 'Every field is kept.' })) + frag('Title missing · inline', '<div class="fld"><label>Title</label><div class="inp" style="border-color:var(--neg);min-height:38px"></div><span class="hpc-err" role="alert">✕ Give the incident a title.</span></div>')
+      + frag('Refused · 403', fail('Publishing to the status page is for HQ Super Admins.', { k: 'n', g: '⊘', retry: false, d: 'Q1 A. ◇ needs the Worker gate.' })) + frag('Two-step check cancelled', fail('Not published. The two-step check was not completed.', { k: 'n', g: 'i', retry: false })) + frag('First update over 4,000', '<div class="fld"><label>First update</label><div class="hpc-ta er">[…]</div><span class="hpc-cnt mo" style="color:var(--neg)">4,212 / 4,000</span><span class="hpc-err" role="alert">✕ Keep the update to 4,000 characters.</span></div>') + frag('Publishing', '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn">Cancel</button><button type="button" class="btn p" aria-busy="true">Publishing…</button></div>') + '</div>', 1400);
+    else if (B === 'PL20D') html = crop('<section class="cd" aria-busy="true" style="gap:10px"><div class="ch"><h2>Published on the status page</h2><span class="sm" role="status">Reading…</span></div>' + J([1, 2].map(() => '<div class="hpc-ic"><span class="sk" style="width:40%;height:14px"></span><span class="sk" style="width:70%;height:10px"></span><span class="sk" style="width:90%;height:10px"></span></div>')) + '</section>', 1100);
+    else if (B === 'PL20E') html = crop(incCard({ t: '[Slow dashboards]', sv: 'Minor', st: 'Investigating', svc: [], at: '29 Nov 12:05 UTC', ups: [] }, { k: 'n1', who: 1 }) + '<p class="foot">An incident published without a first update reads “No update posted yet”. No affected service means every service. Who published is stored (created_by) but not returned: dashed placeholder.</p>', 1100);
+    else if (B === 'PL21A') html = crop(infraBlock({}) + '<p class="foot">PL-01’s Infrastructure block with two rows added. Capacity links to /admin/platform/capacity (PL-13); Published incidents links to /admin/platform/incidents (PL-17). Q2 A.</p>', 520);
+    else if (B === 'PL21B') html = crop(consolesInfra() + '<p class="foot">PL-07’s Detailed consoles: Capacity and Incidents listed under Infrastructure with their live state.</p>', 460);
+    else if (B === 'PL21C') html = crop('<div class="hpc-2" style="grid-template-columns:400px minmax(0,1fr)">' + notice() + '<div style="display:flex;flex-direction:column;gap:10px">' + PT('#9096 · alertNotice to link /admin/platform/capacity?alert=&lt;id&gt;') + alertTable({ rows: ALERTS.map((a, i) => i === 0 ? Object.assign({}, a, { hl: 1 }) : a) }) + '<p class="foot">With the Worker change the notice opens Capacity with that alert’s row highlighted and focused. Notices already sent keep /admin/platform, which shows the Capacity row (PL-21 A).</p></div></div>', 1400);
+    else if (B === 'PL22A') html = M22A();
+    else if (B === 'PL22B') html = M22B();
+    else if (B === 'PL22C') html = M22C();
+    else if (B === 'PL22D') html = M22D();
+    else if (B === 'PL22E') html = M22E();
+    else if (B === 'PL22F') html = M22F();
+    else if (B === 'PL23A') html = page(capBody({ prop: 1 }), { h: 1860, ead: RAILCAP });
+    else if (B === 'PL23B') html = page(incBody({}), { h: 1180, overlay: pubSheet({}) });
+    else if (B === 'HPCH') html = crop(HAND(), 1400);
+    else html = page(capBody({}), { h: 1560 });
+    return { html: { __html: html } };
+  }
+}
+
+</script>
+</body>
+</html>

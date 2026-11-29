@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio v2 Saved Views · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Portfolio · Overview and Positions · #6209 · Portfolio v2 addendum, PF-20 to PF-29</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Saved views — name the filters and sort you use often on Overview and Positions, and get back to them in one click</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">A “Saved views ▾” control at the right end of each Portfolio table toolbar, on /portfolio (PF-01’s company table) and /portfolio/positions (PF-02’s register); no new route. It replaces PF-01’s footer note “Saved views · backend required”. It continues Portfolio v2 (PF-01 to PF-12, D4817) with its frame, header, performance strip, tables and chips, and numbers from PF-20 (PF-13 to PF-19 are taken twice by D6213 and D6217). Views are private to the member who saved them: an investor or an admin for their own views, never another member, the fund’s GP or an admin on someone’s behalf. A view stores filters and sort, never companies and never access. Storage and API are on main (PR #8168, D6209); only the menu is unbuilt. States follow Platform States (D5129): an empty list, Not recorded (“Any”) and Unreadable never look alike. Eadwyn is the shared rail (#5130) and only suggests a name. Violet dashed ◇ tags mark backend work not yet filed; amber ⚑ tags mark the owner questions Q1 to Q3, drawn as option A. Tags are annotations, not product copy. Frame keys drop the hyphen (PF20 = PF-20); the handoff is PSVH.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b (prompt re-checked on d47ab3e59b) · [Lena Sato], [Harbor Capital], the six bracketed companies, the bracketed views and every figure are fictional sample content</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="11">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="11">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Portfolio v2 Saved Views Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['PF-20', 'Overview · Saved views menu open', 'PF-01’s frame, header and performance strip, then the company table with “Saved views ▾” open: “Your saved views · Overview · private to you”, four views in name order, each with its settings in words and “Changed [date]”; the applied one carries a check and Applied; ⋯ per row; Save current view… and “4 of 100 saved”. B: the view applied, caption “2 of 6 companies · view: [Robotics, watch list] …”. C: ⚑ Q1 A, the person changed the sort: “[name] · changed”, Save as new view, Back to. D: focus order, live regions and headings.', [F('PF20', false, 1060), F('PF20B', 'B · view applied', 860), F('PF20C', 'C · view changed (⚑ Q1 A)', 860), C('PF20D', 'D · focus order, live regions, headings', 1480, 955)]],
+      ['PF-21', 'Save current view · dialog 560', 'A read-only list of exactly what will be stored (the six Overview settings, Any where blank), then Name with a name “Suggested by Eadwyn” the person can accept, edit or clear. The privacy line says a view stores filters, not companies. B: Positions, four settings and the as-of line. C: limit reached, Save off with the reason.', [F('PF21', false, 1000), C('PF21B', 'B · Positions', 660, 613), C('PF21C', 'C · 100 views reached', 660, 633)]],
+      ['PF-22', 'Positions · Saved views menu open', 'PF-02’s register with the As-of bar, the chips in the toolbar’s order (Needs attention · All · By stage · Marked down) and “Saved views ▾” open on its own list (⚑ Q3 A). B: “[Marked down, as of Q3 close]” applied re-reads the book as of 30 Sep 2026; the caption reads “… as of 30 Sep 2026 · view: [name] · 3 of 6”.', [F('PF22', false, 1000), F('PF22B', 'B · view with an as-of date applied', 900)]],
+      ['PF-23', 'Rename and delete', 'A: rename inline, counter from 90 characters. B: delete confirm, Scope → Review → Result, Delete view in the destructive style, Keep. C: conflict (409), typed name kept, Refresh list. D: receipt toasts, no Undo.', [C('PF23A', 'A · rename inline', 560, 535), C('PF23B', 'B · delete confirm', 560, 401), C('PF23C', 'C · conflict', 560, 367), C('PF23D', 'D · receipts', 560, 236)]],
+      ['PF-24', 'A view naming a stage or sector no longer in the book', '“[Series C, healthcare]” applied: both selects show the retired value with “none now”, never dropped or widened; the empty row says what is missing and how many companies are recorded, with Clear filters and Choose another view. B: Positions, stage only. C: the selects open.', [F('PF24', false, 880), F('PF24B', 'B · Positions', 820), C('PF24C', 'C · the selects open', 1140, 413)]],
+      ['PF-25', 'Empty', 'A: nothing saved yet, Save current view…; with no filter or sort changed it reads Set a filter first and is off, with the reason. After the first save: that one view, applied. D: Positions.', [C('PF25A', 'A · empty', 560, 255), C('PF25B', 'A · nothing to save yet', 560, 261), C('PF25C', 'After the first save', 560, 246), C('PF25D', 'B · Positions empty', 560, 255)]],
+      ['PF-26', 'States', 'Every state twice: loading, Not recorded (Any), Unreadable, Refused (View As; no investor licence), Admin Investor preview, saving, save failed, rename failed, delete failed and the table’s own read failing, on Overview (A) and Positions (B). C: Unreadable on a page whose table, filters, sort and Export still work.', [C('PF26', 'A · Overview', 1480, 1998), C('PF26B', 'B · Positions', 1480, 1929), F('PF26C', 'C · Unreadable, table usable', 1000)]],
+      ['PF-27', 'Phone 390', 'Search, then Saved views as a full-width 44px button, then PF-10c’s filters. Bottom sheet list, ⋯ second sheet, full-screen save, the no-match card. B: Positions with the As-of bar and wrapping chips. C: empty, loading, Unreadable and Refused in the sheet.', [P('PF27A', 'Overview · view applied'), P('PF27B', 'Saved views sheet'), P('PF27C', '⋯ second sheet'), P('PF27D', 'Save · full screen'), P('PF27E', 'No match · card'), P('PF27F', 'B · Positions · view applied'), P('PF27G', 'B · Positions sheet'), P('PF27H', 'B · Positions save'), P('PF27I', 'B · Positions no match'), P('PF27J', 'C · empty · Overview'), P('PF27K', 'C · empty · Positions'), P('PF27L', 'C · loading'), P('PF27M', 'C · Unreadable'), P('PF27N', 'C · Refused')]],
+      ['PF-28', 'Dark', 'PF-20 and PF-24 on the dark tokens; Applied, “none now” and the Unreadable tag keep their words and shapes.', [F('PF28', 'PF-20 · dark', 1060), F('PF28B', 'PF-24 · dark, list Unreadable', 880)]],
+      ['PF-29', 'Backend fit', 'Each value, its read, where it is stored, and what shows when it is missing or fails; the ◇ rows (update in place, default view, last applied) drawn disabled with “Not available yet”; the three owner questions.', [C('PF29', false, 1480, 971)]],
+      ['PSV-H', 'Handoff', 'Checked on main, frontend only, backend required, acceptance mapped to boards, sample changes and renumbering, and handoffs to Export, the company workspace and Eadwyn. Lands as D4817-p14.md.', [C('PSVH', false, 1480, 797)]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

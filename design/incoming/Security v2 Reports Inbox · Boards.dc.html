@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security v2 Reports Inbox · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ › Security › Reports · #9095 · continues Security v2 SE-01 to SE-12 (D4803)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Security reports — read what members filed and move each one on</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the Security v2 canvas: same frame, header, seven-workspace nav and SE-02 state vocabulary. New boards SE-13 to SE-19. A member files a security report from Help or the trust center; the Worker keeps it encrypted and tells every HQ Super Admin in the bell, but the bell’s link, /admin/security/reports, has no page on main. This page lists every report (oldest open first, at most 500), opens one in a drawer and moves it to Acknowledged, Resolved or Closed through Review → Result under the Super Admin write bar. Platform States (D5129): a measured 0, Not recorded, Not yet and a text that could not be opened never look alike. Eadwyn is the shared rail (#5130) and never reads a report’s text. Violet dashed ◇ tags mark Worker work; amber ⚑ tags mark the owner’s questions, drawn as option A. Neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 14:05 UTC · checked against main 936900aa5b · Super Admin [Iris Chen], Admin [Tom Becker], [Maya Ruiz], [Member A]–[Member I], every reference, page, address and date are fictional sample data</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="8">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Security v2 Reports Inbox Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['SE-13', 'Security reports · desktop 1440', 'A · The inbox: “3 open · oldest filed 2 days, 5 hours ago”, filter chips with counts, the table (Status word and glyph, Affected, Filed with age, Reporter, Last changed), open rows first and oldest first, and the drawer for the oldest open report with the full text, the reporter with Copy, the four dates, ◇ who moved it last and ◇ severity. The next move (Acknowledge) is the one primary. B · An Acknowledged report with the Change status menu open (all four, the current one checked). C · The entry points: the bell notice as it is on main, and the Security header link shown on every workspace.', [F('SE13', 'A · Inbox with the drawer', 1180), F('SE13B', 'B · Acknowledged · Change status menu', 1250), C('SE13C', 'C · Bell notice and header link', 1240, 316)]],
+      ['SE-14', 'Change status · Review → Result', 'A · Review: what changes (the reporter sees “Being looked at”, first acknowledged will read 29 Nov 2026, 14:05 UTC) and what does not (the text; ◇ the reporter is not told yet), and the audit line by reference and status only. B · Step-up needed: the code is asked inside the same dialog and Acknowledged stays chosen. C · Result: the toast, the row moves into Acknowledged, the counts and the header change. D · Reopen a Resolved report: “First resolved stays 20 Nov 2026.” E · A wrong code: nothing changed, the choice is kept.', [C('SE14A', 'A · Review', 680, 504), C('SE14B', 'B · Step-up in the dialog', 680, 429), F('SE14C', 'C · Result', 1180), C('SE14D', 'D · Reopen', 680, 460), C('SE14E', 'E · Wrong code', 680, 453)]],
+      ['SE-15', 'Overview entry and empty', 'A · Overview’s Action required gains “Security reports: 3 open, oldest 2 days ago” → Open reports. B · With none open the row moves to Checked and clear as “0 security reports open”, a measured zero, beside the failed-read wording that never shows 0. C · No report ever filed: the explanation, no action button, a link to the trust center’s Disclosure page. D · A filter with no rows: “No reports are Resolved.” with Show all.', [F('SE15A', 'A · Overview row', 760), C('SE15B', 'B · Measured zero', 1240, 371), F('SE15C', 'C · Never filed', 760), C('SE15D', 'D · Filter empty', 940, 317)]],
+      ['SE-16', 'States', 'A · Reading the list: loading (counts as skeletons, never 0), partial past 500 (complete = false, open and acknowledged exact, the rest “at least”), failed with what still works, refused for a plain Admin and for a branch administrator, and a reporter the join could not find. B · In the drawer and the dialog: one row whose text could not be opened (status still changeable), how to reproduce Not given, no authenticator, save failed with the choice kept, 404 “There is no such report.”, and ◇ who moved it last and severity.', [C('SE16A', 'A · Reading the list', 1440, 558), C('SE16B', 'B · Drawer and dialog', 1440, 659)]],
+      ['SE-17', 'Mobile 390', 'A · Title and counts, filter chips that scroll sideways, a card per report (status word and glyph, affected, filed age, reporter). B · Full-screen detail with the next move as a 48px full-width button at the foot. C · Review → Result as a bottom sheet with the step-up code inside it. Every target at least 44px; no table.', [P('SE17A', 'A · List'), P('SE17B', 'B · One report'), P('SE17C', 'C · Acknowledge sheet with step-up')]],
+      ['SE-18', 'Dark', 'A · SE-13 with the drawer open on the dark tokens. B · The row whose text could not be opened, selected, with its drawer. Status words and glyphs unchanged.', [F('SE18A', 'A · Inbox', 1180), F('SE18B', 'B · Unreadable row', 1180)]],
+      ['SE-19', 'Eadwyn in the reports inbox', 'Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment). A · The proposal lands above the list: “[2] reports have been Open for more than 4 hours … Acknowledge them?”, built from status and filed time, with Accept, Edit and Discard on the page; the rail (#5130 chrome, no Ask box, no chips) lists it under Proposals waiting with Review. B · Edit: untick reports first. C · Accept opens SE-14’s review for the first, then the next: one review each, the write bar applies, Eadwyn changes nothing itself. D · Discard, and the rail with nothing waiting.', [F('SE19A', 'A · The proposal on the page', 1180), C('SE19B', 'B · Edit', 800, 298), F('SE19C', 'C · Accept · review 1 of 2', 1180), C('SE19D', 'D · Discarded', 1040, 560)]],
+      ['SE-H', 'Handoff', 'What was checked on main (the routes, the service, App.jsx, the client methods with no caller, the write bar), frontend only, ◇ backend items, Q1 to Q3 drawn as A, accessibility (headings, focus order, live regions), acceptance mapped to boards, departures and hand-offs to Help Center v2. Frame key HSRH.', [W('HSRH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>
