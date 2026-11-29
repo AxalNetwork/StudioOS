@@ -14,7 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   OWNER_RELEASE_POLICY, RELEASE_POLICY_VERSION, approvalDecision, publishDecision, previewProjection,
-  PREVIEW_AUDIENCES, noticeIntentKey,
+  PREVIEW_AUDIENCES, noticeIntentKey, bindApproval, readerProjection, noticeDecision, recordIntent, validRelease,
 } from '../src/services/dealReleasePolicy.ts';
 import { project } from '../src/services/dealPreparation.ts';
 
@@ -25,9 +25,11 @@ const policy = OWNER_RELEASE_POLICY;
 const review = (over: Record<string, unknown> = {}) => approvalDecision({
   policy, actor: reviewer, authorId: author.id, preparationState: 'in_review', expectedRevisionId: 2, submittedRevisionId: 2, ...over,
 } as any);
-const approval = { revision_id: 2, reviewer_id: reviewer.id, author_id: author.id, policy_version: RELEASE_POLICY_VERSION };
+const DIGEST = (c: string) => c.repeat(64);
+const RELEASE = { deal_preparation_id: 7, revision_id: 2, content_digest: DIGEST('a'), manifest_digest: DIGEST('b'), audience: 'invited_nda' } as const;
+const approval = bindApproval({ policy, reviewerId: reviewer.id, authorId: author.id, release: RELEASE as any })!;
 const publish = (over: Record<string, unknown> = {}) => publishDecision({
-  policy, actor: superAdmin, approval, releaseRevisionId: 2, reviewerStillAdmin: true, issuerDrift: 'same', ...over,
+  policy, actor: superAdmin, approval, release: RELEASE, reviewerStillAdmin: true, issuerDrift: 'same', ...over,
 } as any);
 const refused = (r: { ok: boolean; code?: string }) => (r.ok ? 'ok' : r.code);
 
@@ -65,7 +67,7 @@ test('only a Super Admin publishes; an ordinary admin, the reviewer included, ca
 
 test('publication is bound to exactly the approved revision, policy, reviewer and issuer', () => {
   assert.equal(refused(publish({ approval: null })), 'no_approval');
-  assert.equal(refused(publish({ releaseRevisionId: 3 })), 'approval_stale', 'r3 edited after r2 was approved needs a new decision');
+  assert.equal(refused(publish({ release: { ...RELEASE, revision_id: 3 } })), 'approval_stale', 'r3 edited after r2 was approved needs a new decision');
   assert.equal(refused(publish({ approval: { ...approval, policy_version: 0 } })), 'approval_policy_superseded');
   assert.equal(refused(publish({ approval: { ...approval, reviewer_id: author.id } })), 'self_approval');
   assert.equal(refused(publish({ reviewerStillAdmin: false })), 'reviewer_revoked');
@@ -112,4 +114,51 @@ test('one logical notice has one durable intent key; publish makes none', () => 
     assert.equal(noticeIntentKey(bad[0], bad[1]), null, String(bad));
   }
   assert.equal(OWNER_RELEASE_POLICY.publishNotifies, false);
+});
+
+test('#9441 carried: an approval is bound to the exact release, and any later change names what moved', () => {
+  // Mutations checked: each digest/audience comparison removed in turn → that line publishes ok; the preparation
+  // compare removed → another preparation's revision 2 publishes; bindApproval accepting a short digest.
+  assert.deepEqual({ ...approval }, { ...RELEASE, reviewer_id: reviewer.id, author_id: author.id, policy_version: RELEASE_POLICY_VERSION });
+  assert.equal(refused(publish({ release: { ...RELEASE, deal_preparation_id: 8 } })), 'approval_stale', 'another preparation');
+  assert.equal(refused(publish({ release: { ...RELEASE, content_digest: DIGEST('c') } })), 'content_changed');
+  assert.equal(refused(publish({ release: { ...RELEASE, manifest_digest: DIGEST('d') } })), 'manifest_changed');
+  assert.equal(refused(publish({ release: { ...RELEASE, audience: 'invited' } })), 'audience_changed', 'only the audience changed: still a new decision');
+  assert.equal(refused(publish({ release: { ...RELEASE, audience: 'everyone' } })), 'approval_stale', 'not a D5457 audience');
+  assert.equal(bindApproval({ policy, reviewerId: reviewer.id, authorId: author.id, release: { ...RELEASE, content_digest: 'abc' } as any }), null);
+  assert.equal(bindApproval({ policy, reviewerId: reviewer.id, authorId: author.id, release: { ...RELEASE, audience: 'x' } as any }), null);
+  assert.equal(validRelease(RELEASE as any), true);
+});
+
+test('#9441 carried: each retrieval reads the projection again; only an NDA in force gives the full package', () => {
+  // Mutations checked: an unreadable/expired NDA read as in force; a stranger given the teaser; a marketplace_teaser
+  // release reaching an invited investor.
+  const r = (relationship: string, nda: string, audience = 'invited_nda') => readerProjection({ audience, relationship, nda } as any);
+  assert.equal(r('invited', 'in_force'), 'investor');
+  assert.equal(r('committed', 'in_force'), 'investor');
+  for (const nda of ['none', 'expired', 'revoked', 'unreadable']) assert.equal(r('invited', nda), 'marketplace_teaser', nda);
+  assert.equal(r('none', 'in_force'), null, 'no relationship reads nothing');
+  assert.equal(r('invited', 'in_force', 'marketplace_teaser'), null, 'D5457 has no approved distribution for a marketplace teaser');
+  // A revocation applies on the next retrieval: the same reader, read again after the NDA is revoked.
+  assert.equal(r('invited', 'in_force'), 'investor');
+  assert.equal(r('invited', 'revoked'), 'marketplace_teaser');
+});
+
+test('#9441 carried: Send notice is an admin\'s press on a published release; a replay adds nothing', () => {
+  // Mutations checked: the published check removed; recipients not deduplicated; recordIntent storing a replay.
+  const press = (over: Record<string, unknown> = {}) => noticeDecision({
+    actor: reviewer, publicationState: 'published', releaseRevisionId: 2, operationKey: 'op_abc12345', recipients: [9, 4, 9, 'x'], ...over,
+  } as any);
+  const ok = press();
+  assert.equal(ok.ok, true);
+  assert.deepEqual((ok as any).intent, { key: 'deal-notice:r2:op_abc12345', release_revision_id: 2, pressed_by: reviewer.id, recipients: [4, 9] });
+  assert.equal(refused(press({ actor: { id: 5, role: 'investor' } })), 'not_admin');
+  assert.equal(refused(press({ actor: { ...reviewer, support_session: { id: 1 } } })), 'support_session');
+  assert.equal(refused(press({ publicationState: 'approved' })), 'not_published');
+  assert.equal(refused(press({ operationKey: 'bad key' })), 'invalid_key');
+  assert.equal(refused(press({ recipients: [] })), 'no_recipients');
+  const store = new Map();
+  assert.equal(recordIntent(store, (ok as any).intent).replayed, false);
+  assert.equal(recordIntent(store, (press() as any).intent).replayed, true, 'the same press again');
+  assert.equal(store.size, 1);
 });
