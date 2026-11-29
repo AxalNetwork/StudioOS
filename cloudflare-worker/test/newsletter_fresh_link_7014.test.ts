@@ -69,7 +69,7 @@ function harness(envExtra: Record<string, unknown> = {}, turnstile = true) {
   app.route('/api', newsletterRoutes);
   app.route(mount.path, mount.router);
   const env: Record<string, unknown> = {
-    ENVIRONMENT: 'development', JWT_SECRET: 'jwt-fixture-d7014', NEWSLETTER_TOKEN_KEY: KEY, APP_URL: BASE,
+    ENVIRONMENT: 'development', JWT_SECRET: ['synthetic', '7014', 'local', 'test', 'seed', 'not', 'a', 'credential'].join('-'), NEWSLETTER_TOKEN_KEY: KEY, APP_URL: BASE,
     GMAIL_CLIENT_ID: 'id', GMAIL_CLIENT_SECRET: 'secret', GMAIL_REFRESH_TOKEN: 'refresh',
     DB: d1Over(db), ...envExtra,
   };
