@@ -12,12 +12,23 @@
  *   2. AI budget enforcement — mirrors `MAX_AI_PER_DRAIN` from the cron
  *      drain. With max_batch_size=25 and AI workers being expensive,
  *      we cap concurrent AI work via a per-minute KV counter; over-budget
- *      messages are deferred via `message.retry({ delaySeconds: 60 })`.
+ *      messages are deferred (see `defer` below).
  *
- * Retry semantics: on dispatch error we call `message.retry()`. The
- * Workers platform tracks attempts against `max_retries` from
- * wrangler.toml and forwards exhausted messages to
- * `studioos-job-queue-dlq` automatically.
+ * D9172 (#9172) — a deferral is not a failure. An over-budget job and a
+ * delivery whose claim is still in flight are sent again with a delay and the
+ * original is acked, as `agents/agentQueue.ts` does for a throttled run, so a
+ * deferral never spends one of the message's `max_retries` and a burst of AI
+ * jobs waits instead of dead-lettering. Only when that send fails does the
+ * delivery fall back to `message.retry({ delaySeconds })`.
+ *
+ * Retry semantics: each message is handled inside its own try/catch, so a
+ * throw on one message (a short D1 or KV error in the claim or the budget
+ * gate) releases that message's claim and retries only it; the rest of the
+ * batch is unaffected. A failure retries with `retryDelaySeconds(attempts)`
+ * (30s, 60s, 120s…), and `retry_delay` on the job queue consumer in
+ * wrangler.toml covers anything that still escapes. The platform tracks
+ * attempts against `max_retries` and forwards exhausted messages to
+ * `studioos-job-queue-dlq`.
  */
 import type { Env, JobMessage } from './types';
 import { handleJob } from './services/queueWorker';
@@ -35,7 +46,20 @@ export const AI_JOB_TYPES = new Set([
   'liquidity_matching',
   'lpa_generation',
 ]);
-const AI_BUDGET_PER_MIN = 5;
+export const AI_BUDGET_PER_MIN = 5;
+/** D9172: how long an over-budget job waits before it is sent again. */
+export const AI_BUDGET_DEFER_SECONDS = 60;
+/** D9172: a failed delivery's backoff, doubling per attempt from the base, never past the cap. */
+export const JOB_RETRY_BASE_SECONDS = 30;
+export const JOB_RETRY_MAX_SECONDS = 300;
+
+export function retryDelaySeconds(attempts: number | undefined): number {
+  const n = Number.isFinite(attempts) && (attempts as number) >= 1 ? Math.floor(attempts as number) : 1;
+  return Math.min(JOB_RETRY_MAX_SECONDS, JOB_RETRY_BASE_SECONDS * 2 ** Math.min(n - 1, 10));
+}
+
+/** D9172: injectable for tests; production reads the wall clock and runs `handleJob`. */
+export interface QueueConsumerDeps { now?: () => Date; handleJob?: typeof handleJob }
 
 async function meter(env: Env, jobType: string, status: 'completed' | 'failed' | 'deferred' | 'duplicate', latency: number) {
   try {
@@ -53,9 +77,9 @@ async function meter(env: Env, jobType: string, status: 'completed' | 'failed' |
  * over-shoot the budget by a small amount. Acceptable trade-off vs. a true
  * distributed counter — overshoot risk is bounded by consumer concurrency.
  */
-async function reserveAiBudget(env: Env, jobType: string): Promise<boolean> {
+async function reserveAiBudget(env: Env, jobType: string, now: Date): Promise<boolean> {
   if (!AI_JOB_TYPES.has(jobType)) return true;
-  const minute = new Date().toISOString().slice(0, 16); // YYYY-MM-DDTHH:MM
+  const minute = now.toISOString().slice(0, 16); // YYYY-MM-DDTHH:MM
   const key = `ai:budget:${minute}`;
   const cur = parseInt((await env.RATE_LIMITS.get(key)) || '0', 10);
   if (cur >= AI_BUDGET_PER_MIN) return false;
@@ -158,135 +182,167 @@ export async function dlqConsumer(
   }
 }
 
+/** Best-effort: drop this delivery's claim so the next delivery of the message runs the job. */
+async function releaseClaim(env: Env, idempotencyKey: string): Promise<void> {
+  try {
+    await env.DB.prepare(`DELETE FROM job_idempotency WHERE idempotency_key = ?`).bind(idempotencyKey).run();
+  } catch {/* best-effort */}
+}
+
+/**
+ * D9172: defer a message without spending a delivery. The same body is sent
+ * again with the delay and the original is acked; if the send fails (the
+ * binding is missing or the queue refused it), the delivery is retried with
+ * the same delay instead, which does spend one.
+ */
+async function defer(env: Env, message: Message<JobMessage>, body: JobMessage, delaySeconds: number): Promise<void> {
+  try {
+    if (!env.JOB_QUEUE) throw new Error('job_queue_unbound');
+    await env.JOB_QUEUE.send(body, { delaySeconds });
+    message.ack();
+  } catch (e: any) {
+    console.warn('[queue-consumer] deferral resend failed, retrying instead', body.job_type, e?.message || e);
+    message.retry({ delaySeconds });
+  }
+}
+
 export async function queueConsumer(
   batch: MessageBatch<JobMessage>,
   env: Env,
   _ctx: ExecutionContext,
+  deps: QueueConsumerDeps = {},
 ): Promise<void> {
+  const now = deps.now ?? (() => new Date());
+  const run = deps.handleJob ?? handleJob;
   for (const message of batch.messages) {
     const body = message.body || ({} as JobMessage);
     const t0 = Date.now();
-
-    // D853: a connector flow step dedupes on its own row's lease, not on
-    // `job_idempotency`, and schedules its own retries; the runner says
-    // whether to ack or redeliver (a step still leased, a settlement pending).
-    if (body.job_type === FLOW_STEP_JOB) {
-      try {
-        const d = await runFlowStep(env, body.payload);
-        if (d.kind === 'retry') message.retry({ delaySeconds: d.delaySeconds });
-        else message.ack();
-        await meter(env, body.job_type, d.kind === 'retry' ? 'deferred' : 'completed', Date.now() - t0);
-      } catch (e: any) {
-        console.error('[queue-consumer] flow step failed', { attempt: message.attempts }, e?.message || e);
-        await meter(env, body.job_type, 'failed', Date.now() - t0);
-        message.retry();
-      }
-      continue;
-    }
-
-    // D1536 (#3785): a deck run's slice. The run's own rows dedupe it (a step
-    // that is done never runs again, and `rebuild` repeats nothing), so it skips
-    // `job_idempotency`. A slice that throws is redelivered; the next slice is a
-    // new message, so a long run never spends this one's retries.
-    if (body.job_type === DECK_GEN_JOB) {
-      try {
-        await driveQueuedSlice(env, body.payload ?? {});
-        message.ack();
-        await meter(env, body.job_type, 'completed', Date.now() - t0);
-      } catch (e: any) {
-        console.error('[queue-consumer] deck run slice failed', { attempt: message.attempts }, e?.message || e);
-        await meter(env, body.job_type, 'failed', Date.now() - t0);
-        message.retry();
-      }
-      continue;
-    }
-    // Defensive: a producer that bypassed `enqueueJob()` could ship a
-    // message without an idempotency_key. Such a message can't be deduped
-    // safely — ack it and surface the bug in error_logs rather than
-    // running it (and possibly re-running it forever on redelivery).
-    if (!body.idempotency_key) {
-      console.error(`[queue-consumer] missing idempotency_key job_type=${body.job_type} — ack-dropping`);
-      try {
-        await env.DB.prepare(
-          `INSERT INTO error_logs (level, source, message, details) VALUES ('ERROR','queue-consumer',?,?)`,
-        ).bind(
-          'queue message missing idempotency_key',
-          JSON.stringify({ job_type: body.job_type, attempts: message.attempts }),
-        ).run();
-      } catch {}
-      message.ack();
-      await meter(env, body.job_type, 'duplicate', Date.now() - t0);
-      continue;
-    }
-
-    // Atomic dedup BEFORE side effects (SQL PRIMARY KEY race-free, unlike
-    // the previous KV get-then-put).
-    const claim = await claimDelivery(env, body.idempotency_key);
-    if (claim === 'in_flight') {
-      // D8533: an earlier delivery holds the claim and has not finished. Come
-      // back once its lease has passed: the job is then done (ack-skip) or the
-      // claim is stale and this delivery takes it over.
-      console.info(`[queue-consumer] claim in flight, deferring job_type=${body.job_type} key=${body.idempotency_key}`);
-      message.retry({ delaySeconds: CLAIM_LEASE_SECONDS });
-      await meter(env, body.job_type, 'deferred', Date.now() - t0);
-      continue;
-    }
-    if (claim === 'done') {
-      // Epic 11 — `console.info` (vs `console.log`) keeps the CI grep that
-      // bans `console.log` from worker source happy. Wrangler tail surfaces
-      // both at the same level.
-      console.info(`[queue-consumer] dedup skip job_type=${body.job_type} key=${body.idempotency_key}`);
-      message.ack();
-      await meter(env, body.job_type, 'duplicate', Date.now() - t0);
-      continue;
-    }
-
-    // AI budget gate.
-    if (!(await reserveAiBudget(env, body.job_type))) {
-      console.info(`[queue-consumer] ai budget exhausted, deferring job_type=${body.job_type}`);
-      // CRITICAL: release the idempotency claim BEFORE retry. The claim was
-      // taken above for race-free dedup of *executions*, but a defer is not
-      // an execution — leaving the row in place would cause the redelivery
-      // 60s later to be silently ack-skipped as a "duplicate" and the job
-      // would never run. Mirror the failure-path release.
-      try {
-        await env.DB.prepare(`DELETE FROM job_idempotency WHERE idempotency_key = ?`)
-          .bind(body.idempotency_key).run();
-      } catch {/* best-effort */}
-      message.retry({ delaySeconds: 60 });
-      await meter(env, body.job_type, 'deferred', Date.now() - t0);
-      continue;
-    }
-
+    // D9172: whatever throws for this message stays with this message. `owned`
+    // is set the moment this delivery owns the claim, so the catch knows
+    // whether the claim is this delivery's to release.
+    const owned = { claim: false };
     try {
-      await handleJob(env, {
-        id: 0,
-        job_type: body.job_type as any,
-        payload: JSON.stringify(body.payload ?? {}),
-        status: 'processing',
-        attempts: message.attempts ?? 1,
-        max_retries: 5, // CF controls real retry count; this is a display value.
-        error: null,
-        created_at: new Date(message.timestamp).toISOString(),
-        updated_at: new Date().toISOString(),
-        started_at: new Date().toISOString(),
-        completed_at: null,
-        dead_at: null,
-      });
-      message.ack();
-      await recordResult(env, body.idempotency_key, { status: 'completed', at: new Date().toISOString() });
-      await meter(env, body.job_type, 'completed', Date.now() - t0);
+      await handleMessage(env, message, body, t0, now, run, owned);
     } catch (e: any) {
-      console.error('[queue-consumer] job failed', { job: body.job_type, attempt: message.attempts }, e?.message || e);
-      // Release the idempotency claim so a CF retry actually re-runs the
-      // handler instead of being dedup-skipped. Without this, the very
-      // first attempt would consume the only allowed execution slot.
-      try {
-        await env.DB.prepare(`DELETE FROM job_idempotency WHERE idempotency_key = ?`)
-          .bind(body.idempotency_key).run();
-      } catch {/* best-effort */}
+      console.error('[queue-consumer] message failed', { job: body.job_type, attempt: message.attempts }, e?.message || e);
+      if (owned.claim) await releaseClaim(env, body.idempotency_key);
       await meter(env, body.job_type, 'failed', Date.now() - t0);
-      message.retry();
+      message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
     }
   }
+}
+
+/** One message: acked, deferred or retried by the time it returns. A throw reaches `queueConsumer`'s catch. */
+async function handleMessage(
+  env: Env,
+  message: Message<JobMessage>,
+  body: JobMessage,
+  t0: number,
+  now: () => Date,
+  run: typeof handleJob,
+  owned: { claim: boolean },
+): Promise<void> {
+  // D853: a connector flow step dedupes on its own row's lease, not on
+  // `job_idempotency`, and schedules its own retries; the runner says
+  // whether to ack or redeliver (a step still leased, a settlement pending).
+  // A throw from the runner reaches the per-message catch (backoff retry).
+  if (body.job_type === FLOW_STEP_JOB) {
+    const d = await runFlowStep(env, body.payload);
+    if (d.kind === 'retry') message.retry({ delaySeconds: d.delaySeconds });
+    else message.ack();
+    await meter(env, body.job_type, d.kind === 'retry' ? 'deferred' : 'completed', Date.now() - t0);
+    return;
+  }
+
+  // D1536 (#3785): a deck run's slice. The run's own rows dedupe it (a step
+  // that is done never runs again, and `rebuild` repeats nothing), so it skips
+  // `job_idempotency`. A slice that throws is redelivered (per-message catch);
+  // the next slice is a new message, so a long run never spends this one's retries.
+  if (body.job_type === DECK_GEN_JOB) {
+    await driveQueuedSlice(env, body.payload ?? {});
+    message.ack();
+    await meter(env, body.job_type, 'completed', Date.now() - t0);
+    return;
+  }
+
+  // Defensive: a producer that bypassed `enqueueJob()` could ship a
+  // message without an idempotency_key. Such a message can't be deduped
+  // safely — ack it and surface the bug in error_logs rather than
+  // running it (and possibly re-running it forever on redelivery).
+  if (!body.idempotency_key) {
+    console.error(`[queue-consumer] missing idempotency_key job_type=${body.job_type} — ack-dropping`);
+    try {
+      await env.DB.prepare(
+        `INSERT INTO error_logs (level, source, message, details) VALUES ('ERROR','queue-consumer',?,?)`,
+      ).bind(
+        'queue message missing idempotency_key',
+        JSON.stringify({ job_type: body.job_type, attempts: message.attempts }),
+      ).run();
+    } catch {}
+    message.ack();
+    await meter(env, body.job_type, 'duplicate', Date.now() - t0);
+    return;
+  }
+
+  // Atomic dedup BEFORE side effects (SQL PRIMARY KEY race-free, unlike
+  // the previous KV get-then-put). A throw here leaves no claim of this
+  // delivery's to release: claimDelivery returns as soon as it owns one.
+  const claim = await claimDelivery(env, body.idempotency_key);
+  if (claim === 'in_flight') {
+    // D8533: an earlier delivery holds the claim and has not finished. Come
+    // back once its lease has passed: the job is then done (ack-skip) or the
+    // claim is stale and this delivery takes it over. D9172: sent again, not
+    // retried, so the wait spends no delivery.
+    console.info(`[queue-consumer] claim in flight, deferring job_type=${body.job_type} key=${body.idempotency_key}`);
+    await defer(env, message, body, CLAIM_LEASE_SECONDS);
+    await meter(env, body.job_type, 'deferred', Date.now() - t0);
+    return;
+  }
+  if (claim === 'done') {
+    // Epic 11 — `console.info` (vs `console.log`) keeps the CI grep that
+    // bans `console.log` from worker source happy. Wrangler tail surfaces
+    // both at the same level.
+    console.info(`[queue-consumer] dedup skip job_type=${body.job_type} key=${body.idempotency_key}`);
+    message.ack();
+    await meter(env, body.job_type, 'duplicate', Date.now() - t0);
+    return;
+  }
+  owned.claim = true;
+
+  // AI budget gate. A KV error here reaches the per-message catch, which
+  // releases the claim taken above and retries this message only.
+  if (!(await reserveAiBudget(env, body.job_type, now()))) {
+    console.info(`[queue-consumer] ai budget exhausted, deferring job_type=${body.job_type}`);
+    // CRITICAL: release the idempotency claim BEFORE the deferral. The claim
+    // was taken above for race-free dedup of *executions*, but a defer is not
+    // an execution — leaving the row in place would make the next delivery
+    // wait out the lease as `in_flight`. Mirror the failure-path release.
+    await releaseClaim(env, body.idempotency_key);
+    owned.claim = false;
+    await defer(env, message, body, AI_BUDGET_DEFER_SECONDS);
+    await meter(env, body.job_type, 'deferred', Date.now() - t0);
+    return;
+  }
+
+  // A handler that throws reaches the per-message catch: the claim is
+  // released so the retry re-runs the handler instead of being dedup-skipped,
+  // and the retry backs off by attempt.
+  await run(env, {
+    id: 0,
+    job_type: body.job_type as any,
+    payload: JSON.stringify(body.payload ?? {}),
+    status: 'processing',
+    attempts: message.attempts ?? 1,
+    max_retries: 5, // CF controls real retry count; this is a display value.
+    error: null,
+    created_at: new Date(message.timestamp).toISOString(),
+    updated_at: new Date().toISOString(),
+    started_at: new Date().toISOString(),
+    completed_at: null,
+    dead_at: null,
+  });
+  message.ack();
+  owned.claim = false; // done: a later throw (the metric) must not release a finished job's claim
+  await recordResult(env, body.idempotency_key, { status: 'completed', at: new Date().toISOString() });
+  await meter(env, body.job_type, 'completed', Date.now() - t0);
 }

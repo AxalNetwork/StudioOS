@@ -414,6 +414,9 @@ max_batch_timeout  = 10
 # out transient D1/upstream blips while still surfacing real failures.
 max_retries        = 3
 dead_letter_queue  = "studioos-job-queue-dlq"
+# D9172: a retried job backs off. The consumer passes its own per-attempt
+# delay (queue-consumer.ts retryDelaySeconds); this covers anything that escapes.
+retry_delay        = 30
 
 # Task #7 (IE) — DLQ consumer mirrors exhausted CF Queue messages to D1
 # so the admin panel can inspect and retry them.
@@ -902,6 +905,9 @@ max_batch_timeout  = 10
 # Mirror of the top-level consumer block (Wrangler env tables don't inherit).
 max_retries        = 3
 dead_letter_queue  = "studioos-job-queue-dlq"
+# D9172: a retried job backs off. The consumer passes its own per-attempt
+# delay (queue-consumer.ts retryDelaySeconds); this covers anything that escapes.
+retry_delay        = 30
 
 # Task #7 (IE) — production DLQ consumer
 [[env.production.queues.consumers]]
@@ -1229,6 +1235,9 @@ max_batch_size     = 25
 max_batch_timeout  = 10
 max_retries        = 3
 dead_letter_queue  = "studioos-job-queue-preview-dlq"
+# D9172: a retried job backs off. The consumer passes its own per-attempt
+# delay (queue-consumer.ts retryDelaySeconds); this covers anything that escapes.
+retry_delay        = 30
 
 # Task #7 (IE) — preview DLQ consumer
 [[env.preview.queues.consumers]]
