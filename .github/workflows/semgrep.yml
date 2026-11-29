@@ -115,11 +115,15 @@ jobs:
       contents: read
       actions: read
       security-events: write
-    # The scan itself takes ~4m40s on this repo and the rule packs grow. A
-    # timeout is a cancellation, and a cancelled job used to still reach the
-    # upload below (`always()` runs on cancel) — so the cap was one of the
-    # paths that could wipe the alert history. Headroom is free; keep it.
-    timeout-minutes: 20
+    # The scan once took ~4m40s here; the rule packs and the tree have grown.
+    # On 2026-11-29 the Scan step took 12-19 minutes on the shared runners
+    # (18,991 files, 1,090 rules), and one PR run hit the 20-minute cap
+    # mid-scan (run 46251633014), so the PR showed a red Scan with no
+    # finding behind it. A timeout is a cancellation, and a cancelled job
+    # used to still reach the upload below (`always()` runs on cancel), so
+    # the cap was one of the paths that could wipe the alert history.
+    # Headroom is free; keep it about twice the slowest measured scan.
+    timeout-minutes: 40
     container:
       # PINNED BY DIGEST, like every `uses:` in this directory. `:latest`
       # moved the scanner under us twice — GOTCHAS.md records both as finding
