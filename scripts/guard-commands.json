@@ -8,6 +8,13 @@
     "preflight": true
   },
   {
+    "id": "worker-fetch-timeouts",
+    "command": [
+      "node",
+      "scripts/check-worker-fetch-timeouts.mjs"
+    ]
+  },
+  {
     "id": "no-anthropic-in-prod",
     "command": [
       "node",

@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { NOT_SOLD } from '../services/planCatalogue';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -141,7 +142,7 @@ export async function stripeCall<T>(
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
     reqBody = params.toString();
   }
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method,
     headers,
     body: reqBody,
