@@ -45,6 +45,7 @@ import {
   CENT_DIGITS, REGION_TERMS, STAGE_TERMS, compareStatements,
   type CurrencyBasis, type Qualifier, type RegionTerm, type StageTerm,
 } from './researchFundObservations';
+import { servedSource } from './researchFundTermsGate';
 
 export const MANDATE_UNAVAILABLE = 'Unavailable: the fund statements could not be read';
 
@@ -134,7 +135,7 @@ const stmtFor = (facts: string) => `(SELECT o.id AS id, COALESCE(mv.new_uid, o.f
          v.min_cents, v.max_cents, NULL, v.currency, NULL
     FROM research_fund_vehicle_facts v
    WHERE v.field IN (${facts})
-     AND NOT EXISTS (SELECT 1 FROM research_fund_sources n WHERE n.source_name = v.source_name AND n.verdict = 'not allowed'))`;
+     AND ${servedSource('v.source_name')})`;
 
 /** One fact's statements (the fact is pushed into both branches, so D7743's (fact, fund_uid) index serves it). */
 const FACT_STMT: Readonly<Record<string, string>> = {
