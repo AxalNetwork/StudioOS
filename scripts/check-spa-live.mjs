@@ -141,6 +141,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assetPath, assetProblem, entriesFromLedger, entryRefsFromHtml, parseViteMapDeps } from './lib/spaChunks.mjs';
 import { CONNECTOR_READINESS_PATH, connectorReadinessVerdict, summaryMarkdown, warnLine } from './lib/connectorReadiness.mjs';
+import { shellCspProblems } from './lib/spaCsp.mjs';
 
 const DEFAULT_HOSTS = ['https://axal.vc', 'https://app.axal.vc'];
 
@@ -198,12 +199,15 @@ const API_PROBE_LIMITED_PATH =
 // Referrer-Policy, which is deliberately laxer on the public static surface
 // (GOTCHAS, "Referrer-Policy is two-tier"). HSTS is matched on the presence
 // of a max-age so a longer or shorter window is not a deploy failure; the
-// other three must be the exact value the file declares.
+// others must be the exact value the file declares. #9207 added
+// Cross-Origin-Resource-Policy; the opener policy is checked on /login by
+// assertOpenerPolicy below, which wants none at all (D722).
 const REQUIRED_SHELL_HEADERS = [
   ['strict-transport-security', /max-age=\d+/i],
   ['x-content-type-options', /^nosniff$/i],
   ['x-frame-options', /^deny$/i],
   ['referrer-policy', /^strict-origin-when-cross-origin$/i],
+  ['cross-origin-resource-policy', /^same-site$/i],
 ];
 
 // D722 — "Continue with Google" opens Google's own window from /login, and
@@ -438,6 +442,7 @@ async function fetchAssetMeta(url) {
     return {
       status: res.status,
       ctype: res.headers.get('content-type') || '',
+      cacheControl: res.headers.get('cache-control') || '',
       server: res.headers.get('server') || '',
       githubReqId: res.headers.get('x-github-request-id') || '',
     };
@@ -456,8 +461,9 @@ async function checkAsset(base, ref, quiet = false, attempts = RETRIES) {
   let lastErr = '';
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const { status, ctype } = await fetchAssetMeta(url);
-      const problem = assetProblem({ status, ctype }, ref);
+      const { status, ctype, cacheControl } = await fetchAssetMeta(url);
+      // D9168: every hashed file the shell references, the entry module first, leaves as immutable.
+      const problem = assetProblem({ status, ctype, cacheControl }, ref);
       if (!problem) return null;
       lastErr = problem;
     } catch (err) {
@@ -525,6 +531,7 @@ async function checkRoute(base, route, assetSink, entrySink) {
       if (route.shell) {
         problems.push(...assertShell(body));
         problems.push(...assertSecurityHeaders(headers));
+        problems.push(...shellCspProblems(headers, body)); // D9166
         if (route.path === GOOGLE_WINDOW_ROUTE) problems.push(...assertOpenerPolicy(headers));
         if (route.path === GOOGLE_WINDOW_ROUTE) problems.push(...assertSignInPolicy(headers, body));
         if (route.card) problems.push(...assertRecordCard(body));

@@ -8,6 +8,13 @@
     "preflight": true
   },
   {
+    "id": "worker-fetch-timeouts",
+    "command": [
+      "node",
+      "scripts/check-worker-fetch-timeouts.mjs"
+    ]
+  },
+  {
     "id": "no-anthropic-in-prod",
     "command": [
       "node",
@@ -516,6 +523,13 @@
     "command": [
       "node",
       "scripts/check-test-collection.mjs"
+    ]
+  },
+  {
+    "id": "check-like-patterns",
+    "command": [
+      "node",
+      "scripts/check-like-patterns.mjs"
     ]
   },
   {

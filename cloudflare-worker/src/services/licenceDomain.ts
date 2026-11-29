@@ -33,6 +33,7 @@
  * instead. A call that cannot be exercised and is not injected is a call
  * nothing can assert about.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import { withDeadline } from '../util/deadline';
 
 /**
@@ -281,7 +282,7 @@ export async function verifyRecords(
   hostname: string,
   token: string,
   now: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = providerFetch,
 ): Promise<VerifyResult> {
   const txtName = `${TXT_PREFIX}.${hostname}`;
   const want = `axal-verify=${token}`;
