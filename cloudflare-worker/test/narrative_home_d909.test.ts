@@ -130,6 +130,8 @@ test('parts.narrative: every version with where it started, when, by whom and wh
     [1, 'Seed fund', 'The Spin-Out deck wording', 'Fay Founder', null],
   ]);
   assert.ok(part.versions.every((v: any) => /^\d{4}-\d{2}-\d{2}$/.test(v.saved)), 'a day each');
+  // D9263 (#9263): each row carries its stored revision; v2's one section save moved it from 0 to 1.
+  assert.deepEqual(part.versions.map((v: any) => [v.version, v.revision]), [[3, 0], [2, 1], [1, 0]]);
   assert.deepEqual(part.deck, { version: 6, reads_narrative: true });
   assert.equal(part.spinout, true);
   // The newest is v3, blank: nothing compared, no mismatch. Never the v2 mismatch.
@@ -164,6 +166,9 @@ test('the versions table: Audience, Based on, Read by deck and By; a version sav
   assert.deepEqual([by[1].based_on, by[1].deck], ['The Spin-Out deck wording', 'No deck reads this version.']);
   assert.equal(by[3].based_on, 'Blank');
   assert.deepEqual([by[4].based_on, by[4].by], [null, null], 'Not recorded, never a guess');
+  // D9263: with no meta row the revision is null, never 0.
+  const v4 = (await home(db)).parts.narrative.versions.find((v: any) => v.version === 4);
+  assert.equal(v4.revision, null);
   assert.equal(recs.filters[0].label, 'Audience');
 });
 
