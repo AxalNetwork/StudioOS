@@ -2,8 +2,8 @@
 -- D7828 (#7828): compiled by scripts/import-company-facts.mjs from the reviewed manifest "company-facts-first".
 -- Regenerate and verify with --check; never edit by hand. Writes research_company_facts only.
 -- Reviewed 2026-11-29. A fact is written only where its company is served when this file is applied;
--- facts skipped then are this header's 106 facts less the rows with manifest_name 'company-facts-first'.
--- manifest sha256 715e04124f9ba7858a63142e74c61eca56dd85d139bd1b90eaa1b4f958bfb162
+-- facts skipped then are this header's 104 facts less the rows with manifest_name 'company-facts-first'.
+-- manifest sha256 f494a67cf2d57dac2b9e4c27e810391a890b27250d57cfb88665ee52f62b3f21
 -- fact q757307 atl-capability-collaboration capability a9072bf86a24dc5d86f6b8395f5ea55f2afb75579a8d3350ae7dad975d44168e
 -- fact q757307 atl-segment-startups-fortune500 customer_segment c2330a8e51d7cca524504c3e26fcade707b7b88b3174162cbdad4d2c5ca94677
 -- fact q757307 atl-markets-worldwide markets_served f24713185cc21fe73c94e562faf0e6a1e4820143b5c8f4a638ddd62e30e4b512
@@ -40,7 +40,6 @@
 -- fact q552581 sap-capability-operations capability 5011bda18ebe711058c257db0a47018fe4fbae8ab215f16ea3fe9fd666f47689
 -- fact q552581 sap-segment-sme customer_segment bcf65b58b355043704e748463a4c88949ad87dbc1ba1f0ffb04da78e62e40ac5
 -- fact q552581 sap-segment-any-size customer_segment 3440a694a25cea1ad8135a33e7bf3fb5b6ee3a71892c603d07e13b5c81f6d2d8
--- fact q552581 sap-markets-130-countries markets_served aeab4bf0496108624c0ad7efcbba6c5fcb45f2c49e02d5281f0c7b83b5550ebe
 -- fact q552581 sap-delivery-managed-saas delivery_model ef8fbccd5b810f32679aadbde2e6d8fba104f2aef1318bac2a8fb16ea1fe965c
 -- fact q552581 sap-partner-ecosystem partner_programme 01180181256125b425294292e23874aafc3d1739154a3d0a7acdc634e416ba86
 -- fact q552581 sap-integration-partner-apps integration_listing fdadbf0dc673447d9977fa8a4bd1b9a51508933ef6f0f2b2863d8b8a157e566f
@@ -91,7 +90,6 @@
 -- fact q1438774 sc-product-games product 3015fabc266624aacc40f6f65c93b568e2a3b6f52f1ccfe0eed4d2f0c6b748bf
 -- fact q1438774 sc-delivery-mobile-first delivery_model 0247a57fac219ba63e8f32d637e6e858b65fcc51839e3d947340eafb388f002c
 -- fact q1438774 sc-segment-player-communities customer_segment 116e7510b67236c94ed0fd6785b337aaaf7b5c4bc01135a7175928ef69f6d772
--- fact q1438774 sc-markets-worldwide markets_served 01d04e389ea0ee650e23a8fe80e615b31e38ff4c08061dbdb55d343e23c619e0
 -- fact q1381966 fk-capability-ecommerce capability 4be6725d5f39639652930d3974dc645e0c35b5c88a12c58b077f62198636176c
 -- fact q1381966 fk-markets-india markets_served 036b3a7828e02d39a2912c0b5ff7d1c27a3f9bc25c58d28f3eb11ad5d0521693
 -- fact q1381966 fk-product-categories product 20be1409444413863b29f450d3ca0d8a6886f269ea4a868221730188025a44f3
@@ -1097,34 +1095,6 @@ INSERT INTO research_company_facts
    market_country, published_at, retrieved_at, reviewed_at, reviewed_by, state, conflicts_with_key, replaces_key, manifest_name)
 SELECT 'q552581', 'sap-segment-any-size', 'customer_segment', 'Companies of any size or industry, through SAP partners', 'company_statement', 'https://www.sap.com/partners', 'SAP website', 'Regardless of your company size or industry, SAP partners can help you buy, build, implement, service, support, and run SAP solutions to fit your unique needs.', NULL,
   NULL, NULL, '2026-11-29T12:13:57Z', '2026-11-29', 'guillaumelauzier', 'found', NULL, NULL, 'company-facts-first'
- WHERE EXISTS (SELECT 1 FROM (SELECT d.id,d.uid,d.name,d.website,d.country,d.founded_year,d.sector,
- d.source_name,d.source_url,d.source_license,d.as_of,d.created_at,d.updated_at,
- d.sic_codes,d.competitor_status,d.diligence_status,d.employee_as_of,d.employee_count,
- d.employee_growth_pct,d.funding_currency,d.funding_total,d.last_funding_amount,
- d.last_funding_currency,d.last_funding_date,d.last_funding_type,d.market_share_as_of,
- d.market_share_pct,d.metrics_confidence,d.metrics_evidence_json,d.metrics_source_name,
- d.metrics_source_url,d.metrics_updated_at,d.revenue,d.revenue_as_of,d.revenue_currency,
- d.valuation,d.valuation_as_of,d.valuation_currency,d.website_verified_at,CASE r.reason_code
- WHEN 'verified' THEN 'The recorded evidence has been checked.'
- WHEN 'quality_hold' THEN 'This record is held while its quality is checked.'
- WHEN 'identity_uncertain' THEN 'This company’s identity needs confirmation.'
- WHEN 'source_unavailable' THEN 'The source could not be checked.'
- WHEN 'out_of_scope' THEN 'This record is outside the directory’s scope.'
- WHEN 'source_withdrawn' THEN 'The source has been withdrawn.'
- ELSE 'No review recorded' END AS reason,
- CASE WHEN r.status IS NULL THEN 'No review recorded' ELSE r.status END AS review_label,
- COALESCE(r.status,'not_recorded') AS review_status,r.reason_code,r.next_review_on,r.withdrawn_on
- FROM research_company_directory d LEFT JOIN research_company_reviews r ON r.uid=d.uid
- WHERE NOT EXISTS (SELECT 1 FROM research_company_reviews blocked
-   WHERE blocked.uid=d.uid AND blocked.status IN ('excluded','withdrawn'))) AS c WHERE c.uid = 'q552581')
-ON CONFLICT (company_uid, fact_key) DO NOTHING;
-
--- q552581 sap-markets-130-countries
-INSERT INTO research_company_facts
-  (company_uid, fact_key, attribute, value, statement_type, source_url, publisher, passage, source_field,
-   market_country, published_at, retrieved_at, reviewed_at, reviewed_by, state, conflicts_with_key, replaces_key, manifest_name)
-SELECT 'q552581', 'sap-markets-130-countries', 'markets_served', 'Offices in 130 countries', 'company_statement', 'https://www.sap.com/about/company.html', 'SAP website', 'Find locations of SAP offices in 130 countries, access specific SAP country and regional Web sites, and learn about SAP Experience Centers.', NULL,
-  NULL, NULL, '2026-11-29T12:13:56Z', '2026-11-29', 'guillaumelauzier', 'found', NULL, NULL, 'company-facts-first'
  WHERE EXISTS (SELECT 1 FROM (SELECT d.id,d.uid,d.name,d.website,d.country,d.founded_year,d.sector,
  d.source_name,d.source_url,d.source_license,d.as_of,d.created_at,d.updated_at,
  d.sic_codes,d.competitor_status,d.diligence_status,d.employee_as_of,d.employee_count,
@@ -2525,34 +2495,6 @@ INSERT INTO research_company_facts
    market_country, published_at, retrieved_at, reviewed_at, reviewed_by, state, conflicts_with_key, replaces_key, manifest_name)
 SELECT 'q1438774', 'sc-segment-player-communities', 'customer_segment', 'Wide and diverse player communities', 'company_statement', 'https://supercell.com/en/about-us/', 'Supercell website', 'This is why we try to design games that excite wide and diverse player communities as well as to expand the audience for otherwise smaller “niche” game concepts.', NULL,
   NULL, NULL, '2026-11-29T12:14:07Z', '2026-11-29', 'guillaumelauzier', 'found', NULL, NULL, 'company-facts-first'
- WHERE EXISTS (SELECT 1 FROM (SELECT d.id,d.uid,d.name,d.website,d.country,d.founded_year,d.sector,
- d.source_name,d.source_url,d.source_license,d.as_of,d.created_at,d.updated_at,
- d.sic_codes,d.competitor_status,d.diligence_status,d.employee_as_of,d.employee_count,
- d.employee_growth_pct,d.funding_currency,d.funding_total,d.last_funding_amount,
- d.last_funding_currency,d.last_funding_date,d.last_funding_type,d.market_share_as_of,
- d.market_share_pct,d.metrics_confidence,d.metrics_evidence_json,d.metrics_source_name,
- d.metrics_source_url,d.metrics_updated_at,d.revenue,d.revenue_as_of,d.revenue_currency,
- d.valuation,d.valuation_as_of,d.valuation_currency,d.website_verified_at,CASE r.reason_code
- WHEN 'verified' THEN 'The recorded evidence has been checked.'
- WHEN 'quality_hold' THEN 'This record is held while its quality is checked.'
- WHEN 'identity_uncertain' THEN 'This company’s identity needs confirmation.'
- WHEN 'source_unavailable' THEN 'The source could not be checked.'
- WHEN 'out_of_scope' THEN 'This record is outside the directory’s scope.'
- WHEN 'source_withdrawn' THEN 'The source has been withdrawn.'
- ELSE 'No review recorded' END AS reason,
- CASE WHEN r.status IS NULL THEN 'No review recorded' ELSE r.status END AS review_label,
- COALESCE(r.status,'not_recorded') AS review_status,r.reason_code,r.next_review_on,r.withdrawn_on
- FROM research_company_directory d LEFT JOIN research_company_reviews r ON r.uid=d.uid
- WHERE NOT EXISTS (SELECT 1 FROM research_company_reviews blocked
-   WHERE blocked.uid=d.uid AND blocked.status IN ('excluded','withdrawn'))) AS c WHERE c.uid = 'q1438774')
-ON CONFLICT (company_uid, fact_key) DO NOTHING;
-
--- q1438774 sc-markets-worldwide
-INSERT INTO research_company_facts
-  (company_uid, fact_key, attribute, value, statement_type, source_url, publisher, passage, source_field,
-   market_country, published_at, retrieved_at, reviewed_at, reviewed_by, state, conflicts_with_key, replaces_key, manifest_name)
-SELECT 'q1438774', 'sc-markets-worldwide', 'markets_served', 'Players around the world', 'company_statement', 'https://supercell.com/en/', 'Supercell website', 'Join us to create games that excite and help our players around the world make memories.', NULL,
-  NULL, NULL, '2026-11-29T12:12:57Z', '2026-11-29', 'guillaumelauzier', 'found', NULL, NULL, 'company-facts-first'
  WHERE EXISTS (SELECT 1 FROM (SELECT d.id,d.uid,d.name,d.website,d.country,d.founded_year,d.sector,
  d.source_name,d.source_url,d.source_license,d.as_of,d.created_at,d.updated_at,
  d.sic_codes,d.competitor_status,d.diligence_status,d.employee_as_of,d.employee_count,

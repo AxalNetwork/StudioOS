@@ -437,18 +437,6 @@
     },
     {
       "company_uid": "q552581",
-      "key": "sap-markets-130-countries",
-      "attribute": "markets_served",
-      "state": "found",
-      "value": "Offices in 130 countries",
-      "statement_type": "company_statement",
-      "source_url": "https://www.sap.com/about/company.html",
-      "publisher": "SAP website",
-      "passage": "Find locations of SAP offices in 130 countries, access specific SAP country and regional Web sites, and learn about SAP Experience Centers.",
-      "retrieved_at": "2026-11-29T12:13:56Z"
-    },
-    {
-      "company_uid": "q552581",
       "key": "sap-delivery-managed-saas",
       "attribute": "delivery_model",
       "state": "found",
@@ -1046,18 +1034,6 @@
       "publisher": "Supercell website",
       "passage": "This is why we try to design games that excite wide and diverse player communities as well as to expand the audience for otherwise smaller “niche” game concepts.",
       "retrieved_at": "2026-11-29T12:14:07Z"
-    },
-    {
-      "company_uid": "q1438774",
-      "key": "sc-markets-worldwide",
-      "attribute": "markets_served",
-      "state": "found",
-      "value": "Players around the world",
-      "statement_type": "company_statement",
-      "source_url": "https://supercell.com/en/",
-      "publisher": "Supercell website",
-      "passage": "Join us to create games that excite and help our players around the world make memories.",
-      "retrieved_at": "2026-11-29T12:12:57Z"
     },
     {
       "company_uid": "q1381966",
