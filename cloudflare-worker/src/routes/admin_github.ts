@@ -49,6 +49,7 @@
  * half. `has_token` is all the console needs, and D213's Platform payload
  * already refuses the name.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
@@ -201,7 +202,7 @@ r.post('/test', async (c) => {
     });
   }
   const repoFull = `${env.GITHUB_REPO_OWNER}/${env.GITHUB_REPO_NAME}`;
-  const gh = (path: string, init: RequestInit = {}) => fetch(`https://api.github.com/repos/${repoFull}${path}`, {
+  const gh = (path: string, init: RequestInit = {}) => fetchWithTimeout(`https://api.github.com/repos/${repoFull}${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${env.GITHUB_ACCESS_TOKEN}`,

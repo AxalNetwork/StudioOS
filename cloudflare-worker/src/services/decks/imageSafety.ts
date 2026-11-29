@@ -16,6 +16,7 @@
  * here: its own marking (the AI-image marking spec for counsel, #3763) must
  * survive.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import { imageInfo } from '../ai/shapes';
 import { sniffMime, EXTENSION, type MIMES } from '../aiImages';
 import { guardHost, type Resolver } from '../../integrations/customMcp';
@@ -183,7 +184,7 @@ export type Fetched = { ok: true; bytes: Uint8Array } | { ok: false; code: strin
  * addresses only; redirects are followed by hand, at most `MAX_REDIRECTS`;
  * the body is read to at most `maxBytes` (`MAX_EXTERNAL_BYTES` by default).
  */
-export async function fetchExternalImage(url: string, resolve: Resolver, fetcher: typeof fetch = fetch, deadlineMs = FETCH_DEADLINE_MS, maxBytes = MAX_EXTERNAL_BYTES): Promise<Fetched> {
+export async function fetchExternalImage(url: string, resolve: Resolver, fetcher: typeof fetch = providerFetch, deadlineMs = FETCH_DEADLINE_MS, maxBytes = MAX_EXTERNAL_BYTES): Promise<Fetched> {
   let at = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const refused = imageUrlRefusal(at);
