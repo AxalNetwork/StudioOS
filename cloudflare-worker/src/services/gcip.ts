@@ -20,6 +20,7 @@
  * SMS await this and return 503 on a missing key so Settings / Login
  * degrade gracefully.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { loadOauthCreds } from './providerOauthKeys';
 import { withDeadline } from '../util/deadline';
@@ -68,7 +69,7 @@ export async function deleteGcipPhone(
   }
   try {
     const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/accounts:update`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${env.GCIP_ADMIN_BEARER_TOKEN}`,
@@ -153,7 +154,7 @@ export async function sendVerificationCode(
   const recaptcha = recaptchaToken || (env as GcipEnv).GCIP_RECAPTCHA_TOKEN_FALLBACK || '';
   const body: Record<string, unknown> = { phoneNumber: phoneE164 };
   if (recaptcha) body.recaptchaToken = recaptcha;
-  const res = await fetch(`${ENDPOINT}/accounts:sendVerificationCode?key=${encodeURIComponent(key)}`, {
+  const res = await fetchWithTimeout(`${ENDPOINT}/accounts:sendVerificationCode?key=${encodeURIComponent(key)}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -197,7 +198,7 @@ export async function signInWithPhoneNumber(
 ): Promise<VerifyResult | VerifyError> {
   const key = await loadGcipApiKey(env);
   if (!key) return { ok: false, code: 'upstream_error', message: 'GCIP not configured' };
-  const res = await fetch(`${ENDPOINT}/accounts:signInWithPhoneNumber?key=${encodeURIComponent(key)}`, {
+  const res = await fetchWithTimeout(`${ENDPOINT}/accounts:signInWithPhoneNumber?key=${encodeURIComponent(key)}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ sessionInfo, code }),

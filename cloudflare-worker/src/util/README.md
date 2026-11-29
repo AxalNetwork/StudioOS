@@ -40,3 +40,4 @@ splits stay unrecorded; reads never correct or rewrite them. The legacy writer
 remains available until the old capital model is retired.
 
 | `errorPrivacy.ts` | D7256: classify unexpected failures and private error context, with bounded diagnostics and safe provider-error forwarding. |
+| `fetchWithTimeout.ts` | D9173 bounds external provider requests and preserves adapter deadlines. |

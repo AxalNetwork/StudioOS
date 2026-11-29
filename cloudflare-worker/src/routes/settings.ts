@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { holdsLicence } from '../services/accountLicences';
 import { memberFileStatement, missingMemberFileStatement, recheckMemberFileStatement } from '../services/memberFiles';
 /**
@@ -1691,7 +1692,7 @@ settings.post('/profile/linkedin-import/apply', async (c) => {
     let photoApplied = false;
     if (p.photo_url && isLinkedInImageHost(p.photo_url) && c.env.FILES) {
       try {
-        const res = await fetch(p.photo_url, { redirect: 'error' });
+        const res = await fetchWithTimeout(p.photo_url, { redirect: 'error' });
         const ct = (res.headers.get('content-type') || '').toLowerCase();
         if (res.ok && /^image\/(jpeg|png|webp)/.test(ct)) {
           const buf = new Uint8Array(await res.arrayBuffer());

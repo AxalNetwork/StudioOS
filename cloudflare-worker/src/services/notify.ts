@@ -26,6 +26,7 @@
  *  - `flushPendingDigests(env)` is what the cron calls to assemble each
  *    user's pending outbox into a single email at 09:00 user-tz.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { stripTrailingSlashes } from '../util/url';
 import { getUserSettings, isInQuietHours } from './userSettings';
@@ -214,7 +215,7 @@ function buildSlackBlocks(args: NotifyArgs, appUrl: string): Record<string, unkn
 
 async function postSlackBlocks(webhook: string, payload: Record<string, unknown>): Promise<void> {
   try {
-    const res = await fetch(webhook, {
+    const res = await fetchWithTimeout(webhook, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

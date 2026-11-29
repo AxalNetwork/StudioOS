@@ -22,6 +22,7 @@
  * audio is stored: the probe chunk the container sends is zeros, and only its
  * size is kept.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import { runtimeErrorCode, runtimeStage } from './meetingBotStartup';
 import type { Env, User } from '../types';
 import { BotError, botPlatform, type BotPlatform } from './meetingBots';
@@ -210,7 +211,7 @@ export function meetApiRefusal(httpStatus: number, body: any): { fact: string; f
 }
 
 /** Google's setup, each requirement set or missing. None of it gates a guest join; each gates a Meet feature the bot leans on. */
-export async function googleStage(env: Env, userId: number, now: number, doFetch: typeof fetch = fetch): Promise<DiagnoseRow> {
+export async function googleStage(env: Env, userId: number, now: number, doFetch: typeof fetch = providerFetch): Promise<DiagnoseRow> {
   const client = !!((env as any).GOOGLE_CAL_CLIENT_ID || env.GOOGLE_CLIENT_ID);
   const conn = await googleConnection(env, userId);
   const scopes = conn ? conn.scope.split(/[\s,]+/).filter(Boolean) : [];

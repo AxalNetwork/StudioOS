@@ -5,6 +5,7 @@
 // Credentials are pulled from the user's existing `integrations` row for
 // provider='affinity'.
 
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import { type IntegrationRow } from '../registry';
 import { decryptCredentials, type CredentialBlob } from '../secrets';
 import type { Env, User } from '../../types';
@@ -48,14 +49,14 @@ export async function listAffinityLists(env: Env, integrationId: number): Promis
   const row = await env.DB.prepare('SELECT * FROM integrations WHERE id = ? LIMIT 1').bind(integrationId).first<IntegrationRow>();
   if (!row) throw new Error('integration_not_found');
   const key = await affKey(env, row);
-  const res = await fetch(`${AFF_API}/lists`, { headers: { Authorization: affAuth(key) } });
+  const res = await fetchWithTimeout(`${AFF_API}/lists`, { headers: { Authorization: affAuth(key) } });
   if (!res.ok) throw new Error(`affinity_lists_failed: ${res.status}`);
   const lists = (await res.json()) as AffinityList[];
   const out: Array<{ id: string; label: string; stages: Array<{ id: string; label: string; order: number }> }> = [];
   for (const l of lists) {
     let stages: Array<{ id: string; label: string; order: number }> = [];
     try {
-      const fRes = await fetch(`${AFF_API}/lists/${l.id}/fields`, { headers: { Authorization: affAuth(key) } });
+      const fRes = await fetchWithTimeout(`${AFF_API}/lists/${l.id}/fields`, { headers: { Authorization: affAuth(key) } });
       if (fRes.ok) {
         const fields = (await fRes.json()) as AffinityStatusField[];
         const status = fields.find(f => /status|stage/i.test(f.name || ''));
@@ -79,7 +80,7 @@ async function resolveStatusFieldId(key: string, listId: string): Promise<number
   const cached = STATUS_FIELD_CACHE.get(listId);
   if (cached) return cached;
   try {
-    const fRes = await fetch(`${AFF_API}/lists/${listId}/fields`, { headers: { Authorization: affAuth(key) } });
+    const fRes = await fetchWithTimeout(`${AFF_API}/lists/${listId}/fields`, { headers: { Authorization: affAuth(key) } });
     if (!fRes.ok) return null;
     const fields = (await fRes.json()) as AffinityStatusField[];
     const status = fields.find(f => /status|stage/i.test(f.name || ''));
@@ -107,7 +108,7 @@ export async function importAffinityList(
   let pageToken: string | undefined;
   for (let page = 0; page < 20; page++) {
     const url = `${AFF_API}/lists/${encodeURIComponent(listId)}/list-entries${pageToken ? `?page_token=${encodeURIComponent(pageToken)}` : ''}`;
-    const res = await fetch(url, { headers: { Authorization: affAuth(key) } });
+    const res = await fetchWithTimeout(url, { headers: { Authorization: affAuth(key) } });
     if (!res.ok) { errors++; break; }
     const out = (await res.json()) as { list_entries?: AffinityListEntry[]; next_page_token?: string } | AffinityListEntry[];
     const entries: AffinityListEntry[] = Array.isArray(out) ? out : (out.list_entries || []);
@@ -121,7 +122,7 @@ export async function importAffinityList(
         let mapped = 'applied';
         if (statusFieldId) {
           try {
-            const fvRes = await fetch(
+            const fvRes = await fetchWithTimeout(
               `${AFF_API}/field-values?list_entry_id=${encodeURIComponent(String(e.id))}`,
               { headers: { Authorization: affAuth(key) } },
             );

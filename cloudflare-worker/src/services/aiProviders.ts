@@ -32,6 +32,7 @@
  *
  * Nothing here logs the key, the prompt or the answer.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import * as aiBudget from './aiBudget';
 import { MeteredRunStopped, MeteringRefused, meteredCall, type MeteredUsage } from './metering';
@@ -141,7 +142,7 @@ export function providerQuoteMicro(m: ProviderModel, req: ProviderRequest, multi
 
 const estimate = (micro: number, multiplier: number) => micro / multiplier / 1_000_000;
 
-export async function runProviderModel(env: Env, opts: ProviderRunOptions, deps: ProviderDeps = { fetch }): Promise<ProviderRunResult> {
+export async function runProviderModel(env: Env, opts: ProviderRunOptions, deps: ProviderDeps = { fetch: providerFetch }): Promise<ProviderRunResult> {
   const m = providerModelById(opts.model);
   if (!m || !providerOffered(m, env as unknown as ProviderSwitches)) return { ok: false, refusal: 'model_not_offered' };
   const usageOf = (latency: number, tokensIn: number, tokensOut: number, usd: number): UsageMeta => ({
