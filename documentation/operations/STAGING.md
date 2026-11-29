@@ -44,6 +44,13 @@ It cannot show:
 - that Cloudflare's validator will accept the same upload again, because it
   varies between attempts (#5532).
 
+**The shadow release job (D7148) is prepared and disabled.** It is
+`.github/staged-workflows/staging-shadow-release.yml`. It holds its own lock,
+`studioos-staging-release`, and production never waits on it. Each run writes
+`staging-release.json`, the record the #7149 probes read, and a job summary.
+Both carry the three limits above. The job cannot run until #7147 posts the
+verified resources of step 11 and the activation PR in D7148 §6 lands.
+
 ## Resource inventory
 
 This compares what `[env.preview]` declares with production's
