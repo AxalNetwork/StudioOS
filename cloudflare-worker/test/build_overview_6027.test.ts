@@ -11,6 +11,10 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/build_overview_6027.test.ts
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): #6027: Build overview focus order,
+ * material-blocker attention with record links, the private plan preview, part isolation, reader
+ * actions and D4603's statement count.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -237,12 +241,13 @@ test('6. the overview holds D4603\'s measurement: one statement more (the plan),
   // D4603 part 3 measured 21 statements at every size; the plan preview is one more, and the overdue count is a
   // subquery of Prototype / MVP's grouped statement over `idx_mvp_features_must_due`.
   // Mutation checked: the plan preview read as three statements → 24; the overdue count as its own statement → 23.
+  // D8775 part 3 (#8775): the first feature's trail is one more statement, its later stops as subqueries → 23.
   for (const n of [10, 100]) {
     const h = await buildReads(n); seedHolders(h.db, n); seedFilings(h.db); seedTools(h.db, n);
     try {
       const r = await h.get(`/api/cycles/build/overview?project=${PROJECT}`);
       assert.equal(r.status, 200);
-      assert.equal(r.statements, 22, `${n}: ${r.statements} statements`);
+      assert.equal(r.statements, 23, `${n}: ${r.statements} statements`);
       // The harness log keeps a statement's first 140 characters.
       assert.equal(r.log.filter((s) => /^SELECT p\.status, \(SELECT COUNT\(\*\) FROM build_plan_items/.test(s.sql)).length, 1);
       assert.equal(r.body.plan.state, 'not_recorded', 'the harness venture has no plan');

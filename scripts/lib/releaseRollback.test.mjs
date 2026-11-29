@@ -356,12 +356,12 @@ const ROLLBACK = job('rollback', 'schema-drift');
 const RSTEPS = steps(ROLLBACK);
 const step = (list, name) => list.find((s) => s.split('\n')[0] === name);
 
-test('the rollback job is skipped unless the mode is report or act, and runs under the production release lock', () => {
+test('the rollback job is skipped unless the mode is report or act, and runs in its own rollback group (D9053)', () => {
   assert.ok(WORKFLOW.indexOf('\n  spa-smoke:\n') < WORKFLOW.indexOf('\n  rollback:\n'), 'after the smoke');
   assert.match(ROLLBACK, /\n {4}needs: \[deploy, spa-smoke\]\n/);
   assert.match(ROLLBACK, /\n {4}if: always\(\) && needs\.deploy\.result == 'success' && \(vars\.RELEASE_ROLLBACK_MODE == 'report' \|\| vars\.RELEASE_ROLLBACK_MODE == 'act'\)\n/);
   assert.match(ROLLBACK, /\n {4}environment: production\n/);
-  assert.match(ROLLBACK, /\n {4}concurrency:\n {6}group: studioos-production-release\n {6}queue: max\n {6}cancel-in-progress: false\n/);
+  assert.match(ROLLBACK, /\n {4}concurrency:\n {6}group: studioos-production-rollback\n {6}queue: max\n {6}cancel-in-progress: false\n/);
   const decide = step(RSTEPS, 'Decide, and in act mode roll back and verify');
   assert.ok(decide, 'no decide step');
   assert.match(decide, /\n {8}continue-on-error: \$\{\{ vars\.RELEASE_ROLLBACK_MODE != 'act' \}\}\n/, 'report never turns a release red');

@@ -42,6 +42,9 @@ function fixture() {
   db.exec(sql('migrations/228_research_company_directory.sql').match(/CREATE TABLE IF NOT EXISTS research_company_directory \([\s\S]*?\n\);/)![0]);
   db.exec(sql('migrations/375_research_company_directory_columns.sql'));
   db.exec(sql('migrations/378_research_fund_directory_rebuild.sql').match(/CREATE TABLE IF NOT EXISTS research_fund_directory \(.*?\);/)![0]);
+  // D7744: each row's own size currency and record kind (migration 202611270508_7744), stamped for the listed lists.
+  db.exec(`CREATE TABLE IF NOT EXISTS research_fund_directory_reports (fund_uid TEXT NOT NULL, period TEXT NOT NULL, report_date TEXT, fund_size_cents INTEGER, source_url TEXT NOT NULL, PRIMARY KEY (fund_uid, period));`);
+  db.exec(readFileSync(new URL('../sql/migrations/202611270508_7744_research_fund_size_currency_and_kind.sql', import.meta.url), 'utf8'));
   db.exec(sql('migrations/406_research_fund_sources.sql').match(/CREATE TABLE IF NOT EXISTS research_fund_sources \([\s\S]*?\n\);/)![0]);
   db.exec(sql(MIGRATION));
   db.exec(sql('migrations/202611180051_7177_research_comparison_request_id.sql'));
@@ -56,7 +59,9 @@ function fixture() {
       NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)`);
   db.exec(`INSERT INTO research_fund_sources (source_name,title,terms_status,evidence,verdict,verdict_reason,reviewed_on) VALUES
     ('${EUR}','Euro Tech VC Funds','not found','e','cite only','r','2026-10-07'),
-    ('Taken down list','Taken down','not found','e','not allowed','r','2026-10-07')`);
+    ('Taken down list','Taken down','not found','e','not allowed','r','2026-10-07'),
+    -- D7933: a list is served only with a permitting terms review.
+    ('Another list','Another','not found','e','cite only','r','2026-10-07')`);
   db.exec(`INSERT INTO research_fund_directory (uid,name,hq,fund_number,fund_size_cents,fund_date,fund_year,sector_focus,notable_lps,eif_flag,eifo_flag,source_name,source_url,as_of) VALUES
     ('northwind','Northwind Seed','Copenhagen','Fund I',5000000000,'2024-03-01',2024,'Climate','EIF, family offices',1,0,'${EUR}','https://sheet.example/1','2026-10-01'),
     ('granite','Granite Ventures','London',NULL,7000000000,NULL,NULL,NULL,NULL,0,0,'Another list','https://sheet.example/2','2026-10-01'),

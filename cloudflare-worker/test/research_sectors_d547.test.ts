@@ -44,7 +44,13 @@ function freshDb() {
   db.exec(migration('375'));
   db.exec(tableFrom('229', 'research_market_directory'));
   db.exec(tableFrom('365', 'research_fund_directory'));
+  // D7744: each row's own size currency and record kind (migration 202611270508_7744), stamped for the listed lists.
+  db.exec(`CREATE TABLE IF NOT EXISTS research_fund_directory_reports (fund_uid TEXT NOT NULL, period TEXT NOT NULL, report_date TEXT, fund_size_cents INTEGER, source_url TEXT NOT NULL, PRIMARY KEY (fund_uid, period));`);
+  db.exec(readFileSync(new URL('../sql/migrations/202611270508_7744_research_fund_size_currency_and_kind.sql', import.meta.url), 'utf8'));
   db.exec(migration('406')); // D597: fund rows are read only through the terms review
+  // D7933: a list is served only with a permitting terms review; the synthetic 'EuroTech' list is given one.
+  db.exec(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+    VALUES ('EuroTech', 'EuroTech', 'not found', 'synthetic', 'cite only', 'synthetic review', '2026-09-29')`);
   db.exec(tableFrom('136', 'signals'));
   db.exec(migration('376'));
   db.exec(tableFrom('037', 'market_intel_rows'));
@@ -81,7 +87,8 @@ function freshDb() {
   s.run('s1', 'Payments rails', 'United Kingdom', '["payments","fintech"]', 'active', 2);
   s.run('s2', 'Archived fintech', 'United Kingdom', '["fintech"]', 'archived', 3);
   s.run('s3', 'Ops software', 'United States', '["vertical-saas"]', 'active', 1);
-  db.prepare('UPDATE research_fund_directory SET source_name = ? WHERE uid = ?').run(EUR_SOURCE, 'f1');
+  // D7744: a row moved onto the euro list by hand carries the currency that list stamps on insert.
+  db.prepare(`UPDATE research_fund_directory SET source_name = ?, fund_size_currency = 'EUR' WHERE uid = ?`).run(EUR_SOURCE, 'f1');
   db.prepare('UPDATE signals SET build_opportunity = ?, why_now = ?, confidence_score = ? WHERE id = ?').run('{"headline":"Payment reconciliation","wedge":"Reconcile","icp":"Treasurers","risks":"Integration"}', 'New rails', 82, 's1');
   return db;
 }
@@ -242,10 +249,12 @@ test('D597: a fund from a list taken down for its terms is never in a sector, no
   const removed = 'A list whose terms forbid republishing';
   db.prepare(`INSERT INTO research_fund_directory (uid, name, hq, sector_focus, source_name, source_url, as_of)
               VALUES ('f9', 'Removed Fin Fund', 'UK', 'Fintech', ?, 'https://sheet.example', '2026-09-29')`).run(removed);
+  // D7933: served only while its list has a permitting review.
+  db.prepare(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+              VALUES (?, ?, 'not found', 'e', 'cite only', 'synthetic review', '2026-10-06')`).run(removed, removed);
   const served = await get(db, '/sectors/fintech-defi');
   assert.equal(served.body.fund_count, 3, 'served while its list stands');
-  db.prepare(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
-              VALUES (?, ?, 'not found', 'e', 'not allowed', 'Its terms forbid republishing.', '2026-10-06')`).run(removed, removed);
+  db.prepare(`UPDATE research_fund_sources SET verdict = 'not allowed', verdict_reason = 'Its terms forbid republishing.' WHERE source_name = ?`).run(removed);
   const one = await get(db, '/sectors/fintech-defi');
   assert.equal(one.body.fund_count, 2);
   assert.ok(!JSON.stringify(one.body).includes('Removed Fin Fund'));

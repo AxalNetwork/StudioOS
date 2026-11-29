@@ -45,7 +45,9 @@ route or the 390 px check was not run.
 - **390 px**: not run in this mode, because it has no browser. A browser run
   writes `{ "<row id>": { "result": "pass" | "fail", "evidence": "…" } }` and
   `--phone` merges it. The row ids are `admin`, `founder`, `investor`,
-  `advisor`, `partner` and `pending`.
+  `advisor`, `partner` and `pending`. The browser run is
+  `frontend/tests/qualification/` (D8688 part 2): build `docs/`, run its
+  Playwright config, then pass its `test-results/role-phone-390.json` here.
 - **Preview only**: always `no` here. Every row runs as the role itself, never
   as an HQ preview. The role previews in #8689 cover navigation only and are
   not counted.
@@ -64,7 +66,20 @@ The command refuses to write a matrix that does.
 | Investor | Investor A: LP in one fund, GP of another | An invited deal is New for you → added at Screening with a private note → the note reads back. The funds list marks the LP position `lp` and the managed fund `gp`; the LP portal holds only the LP position → moved to Diligence | Investor B cannot open the deal (403), cannot read the note (404) and lists no fund. |
 | Advisor | Advisor A, December cohort | The assigned cohort opens → session-preparation guidance saved as a draft → after reload, listed and resumed at the next version → published in-app | The unassigned cohort refuses access (403). Advisor B cannot reach the draft (404). |
 | Operating Partner | Delivery Firm A | The fictional opportunity is an open lead → proposal draft saved → after reload, sent; the synthetic founder accepts; handed to delivery with a first-delivery milestone → milestone done | Firm B cannot reach the engagement or milestones and has no draft. |
-| Pending review (control) | none | The member reads its own state as Exploring. Role surfaces refuse it (403). | Lists no fund, deal or venture. |
+| Pending review (control), then activation | none until activation | The member reads its own state as Exploring and role surfaces refuse it (403) → it chooses the Investor licence and saves its wizard draft while under review → after reload the wizard resumes with its answers, and HQ's review queue lists it with Investor suggested → HQ's role assignment is refused before an agreement and before signature (409); HQ sends the binding agreement (a synthetic specimen, nothing delivered), the member signs it as itself, HQ assigns Investor, and the draft survives activation | Before activation it lists no fund, deal or venture. Another account cannot sign its agreement (403). |
+
+## Activation in the control (D8688 part 3)
+
+The control ends with the product's normal activation, run on the local HQ
+database only. HQ's library holds a **synthetic specimen** binding agreement
+(seeded by the fixture, never the counsel-approved text). HQ sends it through
+`POST /api/admin/exploring/users/:id/binding` with the native provider; no mail
+binding exists, so the send records `email_sent: false` and delivers nothing.
+The member signs through `POST /api/legal/esign/sign/:token` while signed in
+as itself; the signed copy goes to an in-memory bucket. Only then does
+`POST /api/admin/exploring/users/:id/assign-role` succeed. Nothing writes an
+envelope's status or a role directly. `--target` stays refused, so this never
+runs against a hosted database.
 
 ## The territory, and how the restricted Admin is provisioned
 

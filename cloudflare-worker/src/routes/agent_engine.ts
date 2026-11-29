@@ -48,6 +48,9 @@
  *                                                        PUT also takes capacity_mode ('fixed' | 'elastic'), elastic_max_runs, lanes_per_agent,
  *                                                        review_backlog_max and daily_runs_per_agent; 403 elastic_not_offered | lanes_not_offered
  *                                                        while HQ offers none, 400 invalid_engine above HQ's ceiling.
+ *                                                        D9454 (#9454): capacity.offered.per_run_microusd (HQ's per-run ceiling,
+ *                                                        null = none) and live: { runs_now, next_blocked (an admission code or
+ *                                                        null), agents: [{ uid, runs_now, reserved_microusd }] } | null.
  *
  * D1614 W3 (#3971) — a run in full, its retry, and a project's activity feed (`services/agents/runActivity.ts`):
  *
@@ -135,6 +138,7 @@ import { scopeSkillIds, skillBoard } from '../services/agents/skillEval';
 import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteDto, notesOf, retentionText } from '../services/agents/memory';
 import { isLatestAttempt, outcomeOf, projectActivity, runDetail } from '../services/agents/runActivity';
 import { WEEKS_DEFAULT, WEEKS_MAX, projectWorkload, setCapacity } from '../services/agents/workWorkload';
+import { liveBlock } from '../services/agents/engineLive';
 
 type C = Context<{ Bindings: Env }>;
 
@@ -666,7 +670,7 @@ export function capacityWrite(b: Record<string, unknown>, current: ScopeSettings
   return { ok: true, value };
 }
 
-async function engineDto(env: Env, s: Scope) {
+async function engineDto(env: Env, s: Scope, by: number | null) {
   const settings = await scopeSettings(env, refRef(s));
   // D7074: always HQ's ceilings here (not only when the scope uses them), so the page can say what is offered.
   const ceilings = await capacityCeilings(env);
@@ -684,7 +688,8 @@ async function engineDto(env: Env, s: Scope) {
       review_backlog_max: settings.review_backlog_max,
       daily_runs_per_agent: settings.daily_runs_per_agent,
       // What HQ offers: null means not offered.
-      offered: { elastic_max_runs: ceilings.elastic_runs, lanes_per_agent: lanesOffered(ceilings) ? ceilings.lanes : null },
+      // D9454: `per_run_microusd` is HQ's per-run ceiling, the most one run may hold (null: none set). No other policy field.
+      offered: { elastic_max_runs: ceilings.elastic_runs, lanes_per_agent: lanesOffered(ceilings) ? ceilings.lanes : null, per_run_microusd: ceilings.per_run_microusd },
       // What admission enforces now, after HQ's ceilings.
       in_force: {
         parallel_runs: parallelLimit(settings, ceilings),
@@ -693,6 +698,9 @@ async function engineDto(env: Env, s: Scope) {
         daily_runs_per_agent: dailyLimit(settings),
       },
     },
+    // D9454 (#9454): what runs now, why the next ready task would not start (an admission code, or null), and per agent
+    // what its live runs hold. Null when it cannot be read. A read: no run, no hold (`services/agents/engineLive.ts`).
+    live: await liveBlock(env, refRef(s), by),
   };
 }
 
@@ -703,7 +711,7 @@ router.get('/:scope/:id/engine', async (c) => {
     const s = await loadScope(c.env, c.req.param('scope'), c.req.param('id'));
     if (!s) return noScope(c);
     if (!(await canRead(c.env, s, user))) return notMember(c);
-    return c.json(await engineDto(c.env, s));
+    return c.json(await engineDto(c.env, s, Number(user.id)));
   } catch (e) { return mapError(c, e); }
 });
 
@@ -753,7 +761,7 @@ router.put('/:scope/:id/engine', async (c) => {
     // A pause stops admissions in the scope's object from the next request on; a resume rebuilds it from D1.
     if (b.paused === true) await rt.halt(ref, 'scope_paused');
     else if (b.paused === false) await rt.rebuild(ref);
-    return c.json(await engineDto(c.env, s));
+    return c.json(await engineDto(c.env, s, Number(user.id)));
   } catch (e) { return mapError(c, e); }
 });
 

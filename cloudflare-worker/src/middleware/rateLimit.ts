@@ -8,6 +8,10 @@ import type { MiddlewareHandler } from 'hono';
 import type { Env } from '../types';
 import { getCurrentUser } from '../auth';
 import { withDeadline, DeadlineExceeded } from '../util/deadline';
+import { bumpAtomicCounter } from '../services/atomicLease';
+import { recordPhase } from '../util/serverTiming';
+// D9169: index.ts takes the Server-Timing helpers from here, its existing import (D5615 freezes index.ts's imports).
+export { timePhase, withServerTiming } from '../util/serverTiming';
 // D4672 — before routing nothing names the segments, so opaque ones are redacted by shape.
 import { redactPath } from '../util/pathRedaction';
 
@@ -89,11 +93,12 @@ export const DECK_JUDGE = /^\/api\/decks\/areas\/[0-9a-f-]{36}\/judge\/?$/;
 export const DECK_NARRATIVE_BUILD = /^\/api\/decks\/narrative\/build\/?$/;
 
 // D810 — three of the four public newsletter routes, and nothing else under
-// the word. Unsubscribe is left out on purpose (S1's review): RFC 8058
+// the word; D7014 adds the fresh-link POST, which mails whatever address it is
+// given. Unsubscribe is left out on purpose (S1's review): RFC 8058
 // one-click POSTs arrive from the mailbox provider's servers, many people's
 // from a few addresses, so a per-IP cap would drop real unsubscribes. Its
 // HMAC-signed token cannot be guessed, so the cap bought nothing there.
-export const NEWSLETTER_PUBLIC = /^\/api\/newsletter\/(subscribe|confirm|preferences)$/;
+export const NEWSLETTER_PUBLIC = /^\/api\/newsletter\/(subscribe|confirm|preferences|fresh-link)$/;
 
 // D1075 — the trust center's public reads, and the subprocessor notices'
 // subscribe and confirm. Unsubscribe is outside, as the newsletter's is.
@@ -459,7 +464,7 @@ const BUCKETS: Bucket[] = [
   // D810 — the newsletter's public routes: a signup mails whatever address it
   // is given, and the confirm and preferences routes take a token a script
   // could try to guess. Unsubscribe is outside it (see NEWSLETTER_PUBLIC).
-  // 10/min/IP across the three: room for a
+  // 10/min/IP across them (D7014's fresh link too): room for a
   // person and a typo, nothing for a script. Each address is also paced to one
   // signup email per ten minutes in the route itself. failClosed: if KV is
   // down a public mail-sending write waits rather than running uncapped.
@@ -659,10 +664,13 @@ const RATE_LIMIT_EXEMPT = [
 ];
 
 // NOTE: KV is eventually consistent and the read-modify-write below is not
-// strictly atomic. For a venture-studio scale workload (dozens of partners,
-// double-digit RPS), the worst case is a small over-allowance at window
-// boundaries — acceptable. If/when traffic grows, swap this for a Durable
-// Object token-bucket or D1 transactional counter.
+// atomic: a read can be up to ~60s stale and KV takes ~1 write/s per key, so
+// concurrent requests can read the same count. That is accepted ONLY for the
+// fail-open buckets, where the worst case is a small over-allowance. D9205
+// (#9205): a `failClosed` bucket's counter is the `AiGovernor` Durable
+// Object's atomic counter instead (`bumpBucket`, services/atomicLease.ts), so
+// exactly `limit` requests pass and a counter write is no longer a KV write
+// that can fail into a 503; without the binding it stays on KV.
 // Fail-open is the DEFAULT: a KV outage should not lock out admins/partners
 // from running spinouts, and most buckets have their own RBAC checks
 // downstream. Buckets marked `failClosed` (abuse-prone / money-adjacent:
@@ -674,6 +682,12 @@ async function bumpCounter(kv: KVNamespace, key: string, windowSec: number): Pro
   // expirationTtl must be ≥ 60 in CF KV
   await kv.put(key, String(next), { expirationTtl: Math.max(60, windowSec) });
   return next;
+}
+
+/** D9205: one bucket's count for this request: atomic in `AiGovernor` for a fail-closed bucket, KV otherwise. */
+function bumpBucket(env: Env, b: Bucket, scopeKey: string, windowKey: number): Promise<number> {
+  if (b.failClosed && env.AI_GOVERNOR) return bumpAtomicCounter(env, scopeKey, windowKey, b.windowSec);
+  return bumpCounter(env.RATE_LIMITS, `${scopeKey}:${windowKey}`, b.windowSec);
 }
 
 async function logBlock(env: Env, ctx: ExecutionContext | undefined, opts: {
@@ -746,17 +760,23 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
         && !(b.scope === 'user' && !userId),
     );
 
+    // D9169 (#9169): the KV buckets are the request's `ratelimit` phase
+    // (Server-Timing), recorded at each of the three exits below; resolving the
+    // caller above is `auth` (auth.ts).
+    const limiterStart = performance.now();
+    const limiterDone = () => recordPhase(c.req.raw, 'ratelimit', performance.now() - limiterStart);
     for (let i = 0; i < matching.length; i++) {
       const b = matching[i];
 
       const windowKey = b.windowSec >= 3600 ? windowHour : windowMinute;
-      let key: string;
+      // D9205: the KV key is `<scopeKey>:<window>`, as before; the atomic counter is one object per scopeKey.
+      let scopeKey: string;
       if (b.scope === 'global') {
-        key = `rl:g:${b.name}:${windowKey}`;
+        scopeKey = `rl:g:${b.name}`;
       } else if (b.scope === 'ip') {
-        key = `rl:i:${clientIp}:${b.name}:${windowKey}`;
+        scopeKey = `rl:i:${clientIp}:${b.name}`;
       } else {
-        key = `rl:u:${userId}:${b.name}:${windowKey}`;
+        scopeKey = `rl:u:${userId}:${b.name}`;
       }
 
       let count = 0;
@@ -770,7 +790,7 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
         // 2026-09-12 sign-in returned "The server did not respond within 30s"
         // with nothing in the log, which is what that looks like from outside.
         count = await withDeadline(
-          bumpCounter(env.RATE_LIMITS, key, b.windowSec), KV_DEADLINE_MS, `ratelimit:${b.name}`,
+          bumpBucket(env, b, scopeKey, windowKey), KV_DEADLINE_MS, `ratelimit:${b.name}`,
         );
       } catch (e) {
         // KV outage OR a KV that never answered — deliberately the same branch,
@@ -796,6 +816,7 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
           await logBlock(env, ctx, {
             user_id: userId, endpoint: redactPath(path), bucket: named.name, count: -1, blocked: true,
           });
+          limiterDone();
           c.header('Retry-After', '30');
           c.header('X-RateLimit-Bucket', named.name);
           return c.json({
@@ -813,6 +834,7 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
         await logBlock(env, ctx, {
           user_id: userId, endpoint: redactPath(path), bucket: b.name, count, blocked: true,
         });
+        limiterDone();
         const retryAfter = b.windowSec >= 3600 ? 3600 : 60;
         c.header('Retry-After', String(retryAfter));
         c.header('X-RateLimit-Bucket', b.name);
@@ -825,6 +847,7 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
         }, 429);
       }
     }
+    limiterDone();
     return next();
   };
 };

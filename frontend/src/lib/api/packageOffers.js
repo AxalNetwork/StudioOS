@@ -1,5 +1,5 @@
 /** HQ package offer review and atomic acceptance clients; Worker routes/admin_package_offers.ts (#5024). */
-import { request } from '../api.js';
+import { api, request } from '../api.js';
 const enc = encodeURIComponent;
 export const packageOffersApi = {
   list: (licenceUid) => request(`/admin/licences/${enc(licenceUid)}/package-offers`),
@@ -12,4 +12,6 @@ export const packageOffersApi = {
   decline: (licenceUid, offerUid, body) => request(`/admin/licences/${enc(licenceUid)}/package-offers/${enc(offerUid)}/decline`, { method: 'POST', body: JSON.stringify(body || {}) }),
   expire: (licenceUid, offerUid, body) => request(`/admin/licences/${enc(licenceUid)}/package-offers/${enc(offerUid)}/expire`, { method: 'POST', body: JSON.stringify(body || {}) }),
   supersede: (licenceUid, offerUid, body) => request(`/admin/licences/${enc(licenceUid)}/package-offers/${enc(offerUid)}/supersede`, { method: 'POST', body: JSON.stringify(body || {}) }),
+  /** D9406: every decision on the licence's offers as CSV, through the shared download (a refusal throws). */
+  exportCsv: (licenceUid) => api._downloadCsv(`/admin/licences/${enc(licenceUid)}/package-offers/export.csv`, 'package-decisions.csv'),
 };

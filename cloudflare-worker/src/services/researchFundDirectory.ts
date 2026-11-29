@@ -9,24 +9,28 @@
  *
  * FILTERS (every value from the request is bound, never interpolated):
  *   q             the fund's name, as a substring; `%`, `_` and `\` match
- *                 themselves (LIKE … ESCAPE '\').
+ *                 themselves (LIKE … ESCAPE '\'). D7749: also the vehicle
+ *                 label (`fund_number`), the name plus the fund number, and a
+ *                 served current manager_name statement (D7743).
  *   hq_country    an ISO 3166-1 alpha-2 code, through #1080's crosswalk
  *                 (`mapFundHq`): every distinct HQ string that maps to the
  *                 code is matched, bound as one JSON array.
  *   focus         a market-directory slug, through `mapFundFocus` the same way.
- *   size_min/max  whole euros. Sizes are compared only where the currency is
- *                 known to be euros: the EuroTech rows (S1, 12:17Z on #1081 —
- *                 the lists are never banded, sorted or summed together
- *                 unconverted). A size filter therefore leaves out every row
- *                 whose currency is not recorded.
+ *   size_min/max  whole units of the asked `size_currency` (euros by default).
+ *                 Sizes are compared only on rows that record their size in
+ *                 that currency (S1, 12:17Z on #1081 — the lists are never
+ *                 banded, sorted or summed together unconverted). A size filter
+ *                 therefore leaves out every row whose currency is not recorded.
  *   vintage_from/to  `fund_year`, inclusive.
  *   eif / eifo    `1` backed; `0` not backed, which is only known when the row
  *                 records its LPs (`notable_lps`): a 0 flag with no LP text
  *                 means unknown (S1, 12:17Z).
- *   stage         refused with 400: the directory records no stage yet, and an
- *                 unfiltered answer must never pass for a filtered one.
- *   size_band     one of SIZE_BANDS (half-open euro bands), on the EuroTech list
- *                 only, like size_min/max; it cannot be combined with them.
+ *   stage, invests_in, cheque (+ cheque_currency)
+ *                 D7749: the mandate filters, over D7743's served current
+ *                 statements (services/researchFundMandate.ts). Before D7749
+ *                 `stage` was refused with 400 because nothing recorded it.
+ *   size_band     one of SIZE_BANDS (half-open bands of the asked currency), on
+ *                 the rows sized in it only, like size_min/max; it cannot be combined with them.
  *                 `none` (D7166 part 2, RFD-02's "Show them") is the other
  *                 side of a size filter: every match with no size in the
  *                 asked `size_currency`, the rows `size_not_comparable` counts.
@@ -52,15 +56,19 @@
  *                 table: it leaves out each row of a list whose terms forbid
  *                 republishing (`research_fund_sources.verdict = 'not allowed'`).
  *   source        on every row and in the profile: the list's name, publisher,
- *                 link and terms verdict. A list with no review row is still
- *                 served, and says its terms were not reviewed.
+ *                 link and terms verdict. D7933: a list with no review row is
+ *                 no longer served (it was, saying its terms were not reviewed).
  *   removed_sources  the lists taken down, with why and how many funds are withheld.
+ *   unreviewed_withheld  D7933: how many lists with no review row there are and
+ *                 how many fund rows they hold, counts only, never a name or a row.
+ *                 A fund of such a list answers `removed` like a taken-down one,
+ *                 with `verdict: null` and `withheld: 'not_reviewed'`.
  *
  * D7166 (#7166) — sizes in each list's own currency, and one row per vehicle:
- *   LIST_CURRENCY  the currency each list records sizes in: EuroTech in euros,
- *                 the Shai Goldman list in US dollars (migration 429, its 1A
- *                 note). A list not named there records no size in a known
- *                 currency. Sizes are never compared, banded or sorted across
+ *   currency      each list's own currency: EuroTech in euros, the Shai
+ *                 Goldman list in US dollars (migration 429, its 1A note).
+ *                 D7744 moved it from a LIST_CURRENCY map keyed by list name
+ *                 onto each row. Sizes are never compared, banded or sorted across
  *                 currencies: `size_currency` (EUR by default, or USD) picks
  *                 the one currency size_min/max, size_band, the size sort and
  *                 the size facet work in, and every other match is left out
@@ -69,42 +77,103 @@
  *                 plus fund number; each old manager uid that no longer names a
  *                 row is recorded in `research_fund_directory_uid_moves`, and
  *                 `getFund` follows it, so an old link opens the same vehicle.
+ *
+ * D7744 (#7744) — a row carries its own size currency and record kind
+ * (migration 202611270508_7744): `fund_size_currency` (three capitals or
+ * NULL) on each row and each report row, `record_kind` (vehicle, manager,
+ * accelerator, resource, or NULL) on each row, stamped from
+ * `research_fund_list_defaults` for the lists that table names. Every read
+ * here takes the currency from the row, never from the list's name, so a
+ * third list's GBP size is shown, filtered, banded and sorted in GBP, and a
+ * size with no currency is counted (`size_unknown_currency`) and never shown.
+ * `size_currency` takes any three-letter code (EUR by default); a code no
+ * served row holds matches no size and is not an error. `kind` filters on
+ * `record_kind` (`none`: not recorded), with a facet. Sizes are never converted.
+ *
+ * D7749 (#7749) — mandate filters and coverage. `stage`, `invests_in` and
+ * `cheque` filter on each row's own served current statements (D7743), with
+ * `facets.stage`, `facets.invests_in`, `facets.cheque` and
+ * `facets.cheque_not_comparable` (each leaving its own filter out, counting
+ * rows), the unmapped rows in `facets_unmapped`, `coverage.mandate`, and a
+ * `mandate` block on every row (services/researchFundMandate.ts holds the
+ * parsing, clauses, facets and summary; this file only wires them in). A
+ * statement store that cannot be read leaves the list, total and other facets
+ * answering, every mandate block `unavailable`, and a mandate filter refused
+ * (thrown, so the route answers 503), never an unfiltered list.
+ *
+ * D7750 (#7750) — how old and how uneven the records are. `sort=reported` and
+ * `-reported` order by each row's reported date (the latest of its full ISO
+ * `fund_date` and the reported dates of its served current statements,
+ * `REPORTED_DATES` in researchFundMandate.ts), undated rows last and counted
+ * (`reported_undated`); `reported_from` (YYYY-MM-DD) keeps the rows reported on
+ * or after it. Each row carries `reported`. `coverage.hq_regions` counts the
+ * whole served directory by the manager's HQ region (the crosswalk and
+ * `research_countries.region`, never where funds invest) with not recorded,
+ * not placed and several-regions buckets; `coverage.reported_years` by
+ * reported year with an undated bucket; `coverage.kinds` (D7744) by kind. Each
+ * sums to `coverage.total`. A statement store that cannot be read makes
+ * `reported` and `coverage.reported_years` read `unavailable` and refuses the
+ * reported sort and filter (503), never answering them from `fund_date` alone.
+ * No old-record flag: the approved canvas records no threshold (D7750.md).
  */
 import type { Env } from '../types';
 import { loadOverrides, mapFundFocus, mapFundHq } from './researchTaxonomy';
 import { fundProfile } from './researchFundProfile';
+import { likeNeedle } from '../util/likeSearch';
+import { SOURCE_WITHHELD_NOT_REVIEWED, servedSource } from './researchFundTermsGate';
+import {
+  MANDATE_BASIS, MANDATE_UNAVAILABLE_BLOCK, MandateUnavailableError, chequeFacet, managerNameCondition, mandateAsked,
+  mandateConditions, mandateCoverage, parseMandateQuery, readMandates, termFacet, type MandateQuery,
+  REPORTED_BASIS, REPORTED_DATES, REPORTED_UNDATED, isReportedDate,
+} from './researchFundMandate';
+import { RESEARCH_REGIONS } from './researchFundObservations';
 
-/** The source whose sizes are euros (`fund_size_cents` = euro cents). */
+/**
+ * The EuroTech list's name. D7744: no read decides a currency from it any
+ * more (the row carries `fund_size_currency`); it stays for the fixtures and
+ * the importers that name the list.
+ */
 export const EUR_SOURCE = 'EuroTech VC Funds (public spreadsheet)';
-/** D7166: the source whose sizes are US dollars (`fund_size_cents` = US cents, migration 429). */
+/** The Shai Goldman list's name (migration 429). Like EUR_SOURCE, never used to pick a currency. */
 export const USD_SOURCE = 'Shai Goldman — new VC funds at/below $200M';
 
-/** D7166: the currencies a size can be compared in, one list each. */
-export const SIZE_CURRENCIES = ['EUR', 'USD'] as const;
-export type SizeCurrency = typeof SIZE_CURRENCIES[number];
+/** D7744: a size currency is any three capital letters (the migration's trigger holds the same rule). */
+export type SizeCurrency = string;
+export const isSizeCurrency = (v: unknown): v is SizeCurrency => typeof v === 'string' && /^[A-Z]{3}$/.test(v);
 
-/** D7166: each list's size currency. A list not named here records none in a known currency. */
-export const LIST_CURRENCY: Readonly<Record<string, SizeCurrency>> = { [EUR_SOURCE]: 'EUR', [USD_SOURCE]: 'USD' };
+/** D7744: the record kinds migration 202611270508_7744's trigger allows; NULL is "kind not recorded". */
+export const RECORD_KINDS = ['vehicle', 'manager', 'accelerator', 'resource'] as const;
+export type RecordKind = typeof RECORD_KINDS[number];
+export const KIND_NOT_RECORDED = 'Kind not recorded';
+const isKind = (v: unknown): v is RecordKind => (RECORD_KINDS as readonly unknown[]).includes(v);
 
-/** The one list whose sizes are in `currency`. */
-export function currencySource(currency: SizeCurrency): string {
-  return currency === 'USD' ? USD_SOURCE : EUR_SOURCE;
+/**
+ * D7744: the one helper Markets and Overview use to choose a euro size — by the
+ * row's own currency, never its list's name. Null when the row has no size or
+ * its size is in another currency (or in none recorded).
+ */
+export function euroSizeCents(f: { fund_size_cents: number | null; fund_size_currency?: string | null }): number | null {
+  return f.fund_size_currency === 'EUR' && f.fund_size_cents != null ? Number(f.fund_size_cents) : null;
 }
+/** The same rule in SQL over a served fund row: its euro size, else NULL. A literal of this file. */
+export const EURO_SIZE_SQL = `CASE WHEN fund_size_currency = 'EUR' THEN fund_size_cents END`;
 
 /** The three terms verdicts migration 406's CHECK allows, and no other. */
 export const FUND_SOURCE_VERDICTS = ['republish allowed', 'cite only', 'not allowed'] as const;
 export type FundSourceVerdict = typeof FUND_SOURCE_VERDICTS[number];
 
 /**
- * D597 (#1232): the fund rows the API may serve — every row of
- * `research_fund_directory` except those of a list whose verdict is
- * 'not allowed' in `research_fund_sources` (migration 406). Read fund rows
- * as `FROM ${SERVED_FUNDS} AS f`, never from the table. A literal of this
- * file: no request value reaches it. If the sources table cannot be read,
- * the query fails and the page says "Unreadable"; it never serves every list.
+ * D597 (#1232), D7933 (#7933): the fund rows the API may serve — the rows of
+ * `research_fund_directory` whose list has a review row in
+ * `research_fund_sources` (migration 406) with a verdict that permits it
+ * (`republish allowed` or `cite only`, researchFundTermsGate.ts). A list with
+ * no review row, or a `not allowed` one, is withheld: D7933 replaced D597's
+ * fallback that served an unreviewed list (#7740 Q4 A). Read fund rows as
+ * `FROM ${SERVED_FUNDS} AS f`, never from the table. A literal of this file:
+ * no request value reaches it. If the sources table cannot be read, the query
+ * fails and the page says "Unreadable"; it never serves every list.
  */
-export const SERVED_FUNDS = `(SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed'))`;
+export const SERVED_FUNDS = `(SELECT * FROM research_fund_directory d WHERE ${servedSource('d.source_name')})`;
 
 /** One list's review, as migration 406 records it. */
 export interface FundSourceRow {
@@ -146,14 +215,17 @@ export const SORTS: Readonly<Record<string, string>> = {
   '-name': 'name COLLATE NOCASE DESC, uid ASC',
   'vintage': 'fund_year IS NULL, fund_year ASC, name COLLATE NOCASE, uid',
   '-vintage': 'fund_year IS NULL, fund_year DESC, name COLLATE NOCASE, uid',
-  // D7166: `?` is the list of the asked `size_currency` (`currencySource`), bound by `orderBy`.
-  'size': `(source_name = ? AND fund_size_cents IS NOT NULL) DESC, fund_size_cents ASC, name COLLATE NOCASE, uid`,
-  '-size': `(source_name = ? AND fund_size_cents IS NOT NULL) DESC, fund_size_cents DESC, name COLLATE NOCASE, uid`,
+  // D7744: `?` is the asked `size_currency`, matched against each row's own currency, bound by `orderBy`.
+  'size': `(fund_size_currency = ? AND fund_size_cents IS NOT NULL) DESC, fund_size_cents ASC, name COLLATE NOCASE, uid`,
+  '-size': `(fund_size_currency = ? AND fund_size_cents IS NOT NULL) DESC, fund_size_cents DESC, name COLLATE NOCASE, uid`,
+  // D7750: `rd_reported` is REPORTED_DATES joined by `listDirectory`; undated rows last in both directions.
+  'reported': 'rd_reported IS NULL, rd_reported ASC, name COLLATE NOCASE, uid',
+  '-reported': 'rd_reported IS NULL, rd_reported DESC, name COLLATE NOCASE, uid',
 };
 
 /** The binds `SORTS[q.sort]` takes: a size sort puts the asked currency's sized rows first. */
 export function orderBy(q: Pick<DirectoryQuery, 'sort' | 'size_currency'>): { binds: unknown[] } {
-  return { binds: SORTS[q.sort].includes('?') ? [currencySource(q.size_currency ?? 'EUR')] : [] };
+  return { binds: SORTS[q.sort].includes('?') ? [q.size_currency ?? 'EUR'] : [] };
 }
 
 /**
@@ -170,11 +242,14 @@ export const SIZE_BANDS: ReadonlyArray<{ value: string; label: string; min: numb
   { value: '500+', label: '€500M and over', min: 500_000_000_00, max: null },
 ];
 
-const CURRENCY_MARK: Readonly<Record<SizeCurrency, string>> = { EUR: '€', USD: 'US$' };
+const CURRENCY_MARK: Readonly<Record<string, string>> = { EUR: '€', USD: 'US$', GBP: '£' };
+/** D7744: the words a sentence names a currency by; any other code is named by itself. */
+const CURRENCY_WORD: Readonly<Record<string, string>> = { EUR: 'euros', USD: 'US dollars', GBP: 'pounds sterling' };
+export const currencyWord = (c: SizeCurrency) => CURRENCY_WORD[c] ?? c;
 
-/** D7166: SIZE_BANDS labelled in `currency`. */
+/** D7166: SIZE_BANDS labelled in `currency`; a code with no mark is written before the figure (D7744). */
 export function sizeBands(currency: SizeCurrency) {
-  return SIZE_BANDS.map((b) => ({ ...b, label: b.label.replaceAll('€', CURRENCY_MARK[currency]) }));
+  return SIZE_BANDS.map((b) => ({ ...b, label: b.label.replaceAll('€', CURRENCY_MARK[currency] ?? `${currency} `) }));
 }
 
 /** A bad query value. `reason` is a sentence this file wrote, safe for a refusal body (D278). */
@@ -184,7 +259,7 @@ export class DirectoryQueryError extends Error {
   constructor(field: string, reason: string) { super(reason); this.field = field; this.reason = reason; }
 }
 
-export interface DirectoryQuery {
+export interface DirectoryQuery extends MandateQuery {
   q: string;
   hq_country: string | null;
   focus: string | null;
@@ -199,6 +274,10 @@ export interface DirectoryQuery {
   sort: string;
   /** D7166: the one currency sizes are filtered, banded and sorted in. */
   size_currency: SizeCurrency;
+  /** D7744: one record kind, or `none` for a row whose kind is not recorded. */
+  kind?: RecordKind | 'none' | null;
+  /** D7750: rows whose reported date is on or after this full ISO date. */
+  reported_from?: string | null;
   limit: number;
   offset: number;
   /**
@@ -230,9 +309,8 @@ function flag(field: string, raw: string | undefined): 0 | 1 | null {
 
 /** Read and validate the query string; a bad value is a 400, never a silent default. */
 export function parseDirectoryQuery(get: (k: string) => string | undefined): DirectoryQuery {
-  if ((get('stage') ?? '') !== '') {
-    throw new DirectoryQueryError('stage', 'stage is not recorded in the fund directory yet, so it cannot be filtered on');
-  }
+  // D7749: stage, invests_in and cheque (services/researchFundMandate.ts); a bad value is a 400 naming its field.
+  const mandate = parseMandateQuery(get, (field, reason) => new DirectoryQueryError(field, reason));
   const hq = (get('hq_country') ?? '').trim().toUpperCase();
   if (hq && hq !== 'NONE' && !/^[A-Z]{2}$/.test(hq)) throw new DirectoryQueryError('hq_country', 'hq_country must be a two-letter country code');
   const focus = (get('focus') ?? '').trim().toLowerCase();
@@ -243,9 +321,18 @@ export function parseDirectoryQuery(get: (k: string) => string | undefined): Dir
   if (band && band !== 'none' && !SIZE_BANDS.some((b) => b.value === band)) {
     throw new DirectoryQueryError('size_band', `size_band must be one of ${SIZE_BANDS.map((b) => b.value).join(', ')}, none`);
   }
+  // D7744: any three-letter code; one no served row holds matches no size, which is not an error.
   const ccy = (get('size_currency') ?? '').trim().toUpperCase() || 'EUR';
-  if (!(SIZE_CURRENCIES as readonly string[]).includes(ccy)) {
-    throw new DirectoryQueryError('size_currency', `size_currency must be one of ${SIZE_CURRENCIES.join(', ')}`);
+  if (!isSizeCurrency(ccy)) {
+    throw new DirectoryQueryError('size_currency', 'size_currency must be a three-letter currency code, such as EUR');
+  }
+  const kind = (get('kind') ?? '').trim().toLowerCase();
+  if (kind && kind !== 'none' && !isKind(kind)) {
+    throw new DirectoryQueryError('kind', `kind must be one of ${RECORD_KINDS.join(', ')}, none`);
+  }
+  const reportedFrom = (get('reported_from') ?? '').trim();
+  if (reportedFrom && !isReportedDate(reportedFrom)) {
+    throw new DirectoryQueryError('reported_from', 'reported_from must be a date written YYYY-MM-DD');
   }
   const vRaw = (get('vintage') ?? '').trim().toLowerCase();
   const vintage = vRaw === 'none' ? 'none' as const : int('vintage', vRaw, 1900, 2100);
@@ -262,9 +349,12 @@ export function parseDirectoryQuery(get: (k: string) => string | undefined): Dir
     eif: flag('eif', get('eif')),
     eifo: flag('eifo', get('eifo')),
     sort,
-    size_currency: ccy as SizeCurrency,
+    size_currency: ccy,
+    kind: (kind || null) as RecordKind | 'none' | null,
+    reported_from: reportedFrom || null,
     limit: int('limit', get('limit'), 1, 100) ?? 25,
     offset: int('offset', get('offset'), 0, 1_000_000) ?? 0,
+    ...mandate,
   };
   if (q.size_min != null && q.size_max != null && q.size_min > q.size_max) {
     throw new DirectoryQueryError('size_min', 'size_min is above size_max');
@@ -279,11 +369,6 @@ export function parseDirectoryQuery(get: (k: string) => string | undefined): Dir
     throw new DirectoryQueryError('vintage_from', 'vintage_from is after vintage_to');
   }
   return q;
-}
-
-/** `%`, `_` and `\` match themselves inside a LIKE … ESCAPE '\' pattern. */
-export function likeLiteral(s: string): string {
-  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 type Overrides = Awaited<ReturnType<typeof loadOverrides>>;
@@ -317,42 +402,65 @@ async function rawValuesMappingTo(env: Env, column: 'hq' | 'sector_focus', targe
   return (rows.results || []).map((r) => r.v).filter((v) => map(v, overrides).targets.includes(target));
 }
 
-const COLUMNS = `uid, name, website, linkedin, hq, fund_number, fund_size_cents,
-  fund_date, quarter, fund_year, sector_focus, notable_lps,
-  eif_flag, eifo_flag, source_name, source_url, as_of`;
+/** D7744: a directory row's columns, in order; every read that builds a `DirectoryRow` by hand selects these. */
+export const DIRECTORY_COLUMNS = [
+  'uid', 'name', 'website', 'linkedin', 'hq', 'fund_number', 'fund_size_cents', 'fund_size_currency',
+  'fund_date', 'quarter', 'fund_year', 'sector_focus', 'notable_lps',
+  'eif_flag', 'eifo_flag', 'source_name', 'source_url', 'as_of', 'record_kind',
+] as const;
+
+/** The column list for a SELECT, each prefixed with `alias.` when one is given (a literal of the caller). */
+export function directoryColumns(alias = ''): string {
+  return DIRECTORY_COLUMNS.map((c) => (alias ? `${alias}.${c}` : c)).join(', ');
+}
+
+const COLUMNS = directoryColumns();
 
 export interface DirectoryRow {
   uid: string; name: string; website: string | null; linkedin: string | null; hq: string | null;
   fund_number: string | null; fund_size_cents: number | null; fund_date: string | null; quarter: string | null;
   fund_year: number | null; sector_focus: string | null; notable_lps: string | null;
   eif_flag: number; eifo_flag: number; source_name: string; source_url: string; as_of: string;
+  /** D7744: the size's currency as the row records it; NULL when none is recorded. */
+  fund_size_currency?: string | null;
+  /** D7744: what the row's list says the row is; NULL when not recorded. */
+  record_kind?: string | null;
 }
 
+/** The reason a size with no recorded currency is not shown (D7744: counted, never printed). */
+export const NO_SIZE_CURRENCY = 'Not recorded: this list records no size in a known currency';
+
 /**
- * A row as the API shows it: the currency its size is in, or why there is
- * none; EIF and EIFO as true, false, or null when unknown.
+ * A row as the API shows it: the currency its size is in (the row's own,
+ * D7744), or why there is none; EIF and EIFO as true, false, or null when
+ * unknown; its record kind, or why there is none.
  */
 export function presentFund(r: DirectoryRow) {
-  // D7166: each list's own currency (LIST_CURRENCY), not euros only.
-  const currency = LIST_CURRENCY[r.source_name] ?? null;
+  const { fund_size_currency: raw, ...rest } = r;
+  const currency = isSizeCurrency(raw) ? raw : null;
+  const sized = currency != null && r.fund_size_cents != null;
   const lpsKnown = typeof r.notable_lps === 'string' && r.notable_lps.trim() !== '';
   const backing = (f: number) => (f ? true : lpsKnown ? false : null);
+  const kind = isKind(r.record_kind) ? r.record_kind : null;
   return {
-    ...r,
-    fund_size_cents: currency ? r.fund_size_cents : null,
-    size_currency: currency && r.fund_size_cents != null ? currency : null,
-    ...(currency && r.fund_size_cents != null ? {} : {
-      size_reason: currency ? 'Not recorded' : 'Not recorded: this list records no size in a known currency',
-    }),
+    ...rest,
+    fund_size_cents: sized ? r.fund_size_cents : null,
+    size_currency: sized ? currency : null,
+    ...(sized ? {} : { size_reason: r.fund_size_cents == null ? 'Not recorded' : NO_SIZE_CURRENCY }),
+    record_kind: kind,
+    ...(kind ? {} : { record_kind_reason: KIND_NOT_RECORDED }),
     eif: backing(r.eif_flag),
     eifo: backing(r.eifo_flag),
   };
 }
 
-type FacetKey = 'hq_country' | 'focus' | 'size' | 'vintage' | 'eif' | 'eifo';
+type FacetKey = 'hq_country' | 'focus' | 'size' | 'vintage' | 'eif' | 'eifo' | 'kind' | 'stage' | 'invests_in' | 'cheque';
 
-/** The crosswalk's answer for an `hq_country` / `focus` filter (a JSON array), resolved once per request. */
-interface Resolved { hq: string | null; focus: string | null }
+/**
+ * The crosswalk's answer for an `hq_country` / `focus` filter (a JSON array), resolved once per request;
+ * `store`: D7749, whether the fund statements can be read (the mandate clauses are added only then).
+ */
+interface Resolved { hq: string | null; focus: string | null; store?: boolean }
 
 /**
  * The WHERE conditions for `q`, leaving out the filter named by `omit` (a
@@ -362,7 +470,15 @@ interface Resolved { hq: string | null; focus: string | null }
 function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null) {
   const where: string[] = [];
   const binds: unknown[] = [];
-  if (q.q) { where.push(`name LIKE ? ESCAPE '\\'`); binds.push(`%${likeLiteral(q.q)}%`); }
+  if (q.q) {
+    // D7749: the name, or the name with its fund number (which holds the vehicle label on its own), or a
+    // served manager_name statement. D9167: one capped needle for all three, so no pattern passes D1's 50 bytes.
+    const needle = likeNeedle(q.q, 0) ?? '%';
+    const any = [`name LIKE ? ESCAPE '\\'`, `(name || ' ' || fund_number) LIKE ? ESCAPE '\\'`];
+    binds.push(needle, needle);
+    if (r.store) { const m = managerNameCondition(needle); any.push(m.sql); binds.push(...m.binds); }
+    where.push(`(${any.join(' OR ')})`);
+  }
   if (q.hq_country && omit !== 'hq_country') {
     if (q.hq_country === 'none') where.push(`TRIM(COALESCE(hq, '')) = ''`);
     else { where.push(`hq IN (SELECT value FROM json_each(?))`); binds.push(r.hq); }
@@ -372,18 +488,18 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
     else { where.push(`sector_focus IN (SELECT value FROM json_each(?))`); binds.push(r.focus); }
   }
   if (q.size_band === 'none' && omit !== 'size') {
-    // D7166 part 2: the matches a size filter leaves out — no size in the asked currency's list
+    // D7166 part 2: the matches a size filter leaves out — no size in the asked currency
     // (no amount, another currency, or a currency not recorded), as `sizeFacet` counts them.
-    where.push(`(COALESCE(source_name, '') <> ? OR fund_size_cents IS NULL)`);
-    binds.push(currencySource(q.size_currency ?? 'EUR'));
+    where.push(`(COALESCE(fund_size_currency, '') <> ? OR fund_size_cents IS NULL)`);
+    binds.push(q.size_currency ?? 'EUR');
   }
   const band = q.size_band ? SIZE_BANDS.find((b) => b.value === q.size_band) ?? null : null;
   const lo = band ? band.min : (q.size_min != null ? q.size_min * 100 : null);
   const hi = band ? band.max : (q.size_max != null ? q.size_max * 100 : null);
   if ((band || q.size_min != null || q.size_max != null) && omit !== 'size') {
-    // D7166: whole units and bands of the asked currency, on that currency's list only.
-    where.push(`source_name = ? AND fund_size_cents IS NOT NULL`);
-    binds.push(currencySource(q.size_currency ?? 'EUR'));
+    // D7744: whole units and bands of the asked currency, on the rows that record their size in it.
+    where.push(`fund_size_currency = ? AND fund_size_cents IS NOT NULL`);
+    binds.push(q.size_currency ?? 'EUR');
     if (lo != null) { where.push(`fund_size_cents >= ?`); binds.push(lo); }
     // A band is half-open; size_max (whole euros) stays inclusive, as in steps 2–3.
     if (hi != null) { where.push(band ? `fund_size_cents < ?` : `fund_size_cents <= ?`); binds.push(hi); }
@@ -400,6 +516,10 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
     if (v === 1) where.push(`${col} = 1`);
     if (v === 0) where.push(`${col} = 0 AND TRIM(COALESCE(notable_lps, '')) <> ''`);
   }
+  if (q.kind && omit !== 'kind') {
+    if (q.kind === 'none') where.push(`record_kind IS NULL`);
+    else { where.push(`record_kind = ?`); binds.push(q.kind); }
+  }
   if (q.focus_in) {
     where.push(q.focus_in_blank
       ? `(sector_focus IN (SELECT value FROM json_each(?)) OR TRIM(COALESCE(sector_focus, '')) = '')`
@@ -407,6 +527,16 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
     binds.push(JSON.stringify(q.focus_in));
   }
   if (q.name_in) { where.push(`LOWER(TRIM(name)) IN (SELECT value FROM json_each(?))`); binds.push(JSON.stringify(q.name_in)); }
+  // D7750: only with a readable store (`listDirectory` refuses the filter otherwise).
+  if (q.reported_from && r.store) {
+    where.push(`uid IN (SELECT rd_uid FROM ${REPORTED_DATES} WHERE rd_reported >= ?)`);
+    binds.push(q.reported_from);
+  }
+  if (r.store) {
+    const m = mandateConditions(q, omit);
+    where.push(...m.where);
+    binds.push(...m.binds);
+  }
   return { where, binds };
 }
 
@@ -451,7 +581,7 @@ async function vintageFacet(env: Env, q: DirectoryQuery, r: Resolved) {
 }
 
 /**
- * Size bands count the asked currency's rows only (`currencySource`, D7166).
+ * Size bands count the rows whose own currency is the asked one (D7744).
  * Every other match — no size, a size in the other currency, or one in a
  * currency that is not recorded — is `not_comparable`, never put into a band.
  */
@@ -460,9 +590,9 @@ async function sizeFacet(env: Env, q: DirectoryQuery, r: Resolved) {
   const clause = whereClause(where);
   // `clause` is built from literals of `conditions`; every value is in `binds`.
   const rows = await env.DB.prepare(
-    `SELECT CASE WHEN source_name = ? THEN fund_size_cents END AS c, COUNT(*) AS n
+    `SELECT CASE WHEN fund_size_currency = ? THEN fund_size_cents END AS c, COUNT(*) AS n
        FROM ${SERVED_FUNDS} AS f ${clause} GROUP BY c`,
-  ).bind(currencySource(q.size_currency ?? 'EUR'), ...binds).all<{ c: number | null; n: number }>();
+  ).bind(q.size_currency ?? 'EUR', ...binds).all<{ c: number | null; n: number }>();
   const bands = sizeBands(q.size_currency ?? 'EUR').map((b) => ({ value: b.value, label: b.label, count: 0 }));
   let notComparable = 0;
   for (const row of rows.results || []) {
@@ -473,6 +603,27 @@ async function sizeFacet(env: Env, q: DirectoryQuery, r: Resolved) {
     if (k < 0) notComparable += n; else bands[k].count += n;
   }
   return { bands, not_comparable: notComparable };
+}
+
+/** D7744: matches per record kind, every other filter applied; `none` is the rows whose kind is not recorded. */
+async function kindFacet(env: Env, q: DirectoryQuery, r: Resolved) {
+  const { where, binds } = conditions(q, r, 'kind');
+  const clause = whereClause(where);
+  // `clause` is built from literals of `conditions`; every value is in `binds`.
+  const rows = await env.DB.prepare(
+    `SELECT record_kind AS v, COUNT(*) AS n FROM ${SERVED_FUNDS} AS f ${clause} GROUP BY record_kind`,
+  ).bind(...binds).all<{ v: string | null; n: number }>();
+  return kindCounts(rows.results || []);
+}
+
+/** The four kinds and `none`, each with its count, from `record_kind` groups; the counts sum to the rows grouped. */
+function kindCounts(rows: Array<{ v: string | null; n: number }>) {
+  const by = new Map(rows.map((x) => [x.v, Number(x.n)]));
+  const none = rows.filter((x) => !isKind(x.v)).reduce((t, x) => t + Number(x.n), 0);
+  return [
+    ...RECORD_KINDS.map((k) => ({ value: k as string, label: k[0].toUpperCase() + k.slice(1), count: by.get(k) ?? 0 })),
+    { value: 'none', label: KIND_NOT_RECORDED, count: none },
+  ];
 }
 
 /** Backed (flag 1), not backed (flag 0 with LP text), unknown (flag 0, no LP text). */
@@ -491,18 +642,20 @@ async function backingFacet(env: Env, q: DirectoryQuery, r: Resolved, field: 'ei
   return { backed: Number(row?.backed ?? 0), not_backed: Number(row?.not_backed ?? 0), unknown: Number(row?.unknown ?? 0) };
 }
 
+/** D7933: the lists held with no review row at all, and their fund rows; a literal of this file. */
+const UNREVIEWED_WITHHELD_SQL = `SELECT COUNT(DISTINCT d.source_name) AS lists, COUNT(*) AS funds FROM research_fund_directory d
+  WHERE NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name)`;
+
 /**
  * How many rows of the whole served directory carry each field, the lists it
  * holds with each one's review, and the lists taken down (D597) with how many
  * funds each withholds — a count, never a row.
  */
 async function coverageAndSources(env: Env, reviews: Map<string, FundSourceRow>) {
-  const [cov, src, gone] = await Promise.all([
+  const [cov, src, gone, unreviewed, sized, kinds] = await Promise.all([
     env.DB.prepare(
       `SELECT COUNT(*) AS total,
-              SUM(CASE WHEN source_name = ? AND fund_size_cents IS NOT NULL THEN 1 ELSE 0 END) AS size_eur,
-              SUM(CASE WHEN source_name = ? AND fund_size_cents IS NOT NULL THEN 1 ELSE 0 END) AS size_usd,
-              SUM(CASE WHEN source_name NOT IN (?, ?) AND fund_size_cents IS NOT NULL THEN 1 ELSE 0 END) AS size_unknown_currency,
+              SUM(CASE WHEN fund_size_currency IS NULL AND fund_size_cents IS NOT NULL THEN 1 ELSE 0 END) AS size_unknown_currency,
               SUM(CASE WHEN TRIM(COALESCE(hq, '')) <> '' THEN 1 ELSE 0 END) AS hq,
               SUM(CASE WHEN TRIM(COALESCE(website, '')) <> '' THEN 1 ELSE 0 END) AS website,
               SUM(CASE WHEN TRIM(COALESCE(linkedin, '')) <> '' THEN 1 ELSE 0 END) AS linkedin,
@@ -512,7 +665,7 @@ async function coverageAndSources(env: Env, reviews: Map<string, FundSourceRow>)
               SUM(CASE WHEN TRIM(COALESCE(fund_number, '')) <> '' THEN 1 ELSE 0 END) AS fund_number,
               MAX(as_of) AS as_of
          FROM ${SERVED_FUNDS} AS f`,
-    ).bind(EUR_SOURCE, USD_SOURCE, EUR_SOURCE, USD_SOURCE).first<Record<string, number | string | null>>(),
+    ).first<Record<string, number | string | null>>(),
     env.DB.prepare(
       `SELECT source_name AS name, MAX(source_url) AS url, COUNT(*) AS n, MAX(as_of) AS as_of
          FROM ${SERVED_FUNDS} AS f GROUP BY source_name ORDER BY COUNT(*) DESC, source_name`,
@@ -522,31 +675,60 @@ async function coverageAndSources(env: Env, reviews: Map<string, FundSourceRow>)
         WHERE source_name IN (SELECT source_name FROM research_fund_sources WHERE verdict = 'not allowed')
         GROUP BY source_name`,
     ).all<{ name: string; n: number }>(),
+    // D7933: the lists with no review row, withheld by SERVED_FUNDS: counts only, never a name or a row.
+    env.DB.prepare(UNREVIEWED_WITHHELD_SQL).first<{ lists: number | null; funds: number | null }>(),
+    // D7744: the sized rows per list and per the row's own currency (NULL: none recorded).
+    env.DB.prepare(
+      `SELECT source_name AS name, fund_size_currency AS c, COUNT(*) AS n FROM ${SERVED_FUNDS} AS f
+        WHERE fund_size_cents IS NOT NULL GROUP BY source_name, fund_size_currency`,
+    ).all<{ name: string; c: string | null; n: number }>(),
+    env.DB.prepare(`SELECT record_kind AS v, COUNT(*) AS n FROM ${SERVED_FUNDS} AS f GROUP BY record_kind`)
+      .all<{ v: string | null; n: number }>(),
   ]);
   const withheld = new Map((gone.results || []).map((g) => [g.name, Number(g.n)]));
   const n = (k: string) => Number(cov?.[k] ?? 0);
+  const byCurrency: Record<string, number> = {};
+  const listCurrencies = new Map<string, Set<string>>();
+  for (const x of sized.results || []) {
+    if (!isSizeCurrency(x.c)) continue;
+    byCurrency[x.c] = (byCurrency[x.c] ?? 0) + Number(x.n);
+    if (!listCurrencies.has(x.name)) listCurrencies.set(x.name, new Set());
+    listCurrencies.get(x.name)!.add(x.c);
+  }
+  const currenciesOf = (name: string) => [...(listCurrencies.get(name) ?? [])].sort();
   return {
     coverage: {
       total: n('total'),
       as_of: (cov?.as_of as string | null) ?? null,
       fields: {
-        size_eur: n('size_eur'),
-        size_usd: n('size_usd'),
+        size_eur: byCurrency.EUR ?? 0,
+        size_usd: byCurrency.USD ?? 0,
         size_unknown_currency: n('size_unknown_currency'),
+        // D7744: rows with a size, per the currency each row records it in.
+        size_by_currency: Object.fromEntries(Object.keys(byCurrency).sort().map((c) => [c, byCurrency[c]])),
         hq: n('hq'), website: n('website'), linkedin: n('linkedin'), sector_focus: n('sector_focus'),
         fund_year: n('fund_year'), notable_lps: n('notable_lps'), fund_number: n('fund_number'),
       },
+      // D7744: rows per record kind; `none` is the rows whose kind is not recorded. They sum to `total`.
+      kinds: kindCounts(kinds.results || []),
     },
+    /** D7744: the currencies the served sized rows hold: the options the size currency control offers. */
+    size_currencies: Object.keys(byCurrency).sort(),
     sources: (src.results || []).map((s) => {
       const cite = citeSource(s.name, s.url, reviews.get(s.name));
       return {
         name: s.name, url: s.url, rows: Number(s.n), as_of: s.as_of,
-        size_currency: LIST_CURRENCY[s.name] ?? null,
+        // D7744: the currencies this list's sized rows record; `size_currency` is that one when there is exactly one.
+        size_currencies: currenciesOf(s.name),
+        size_currency: currenciesOf(s.name).length === 1 ? currenciesOf(s.name)[0] : null,
         title: cite.title, publisher: cite.publisher, published_url: cite.url, verdict: cite.verdict,
         terms_status: cite.terms_status, terms_quote: cite.terms_quote, evidence_url: cite.evidence_url,
         reviewed_on: cite.reviewed_on, reason: cite.reason,
       };
     }),
+    unreviewed_withheld: {
+      lists: Number(unreviewed?.lists ?? 0), funds: Number(unreviewed?.funds ?? 0), reason: SOURCE_WITHHELD_NOT_REVIEWED,
+    },
     removed_sources: [...reviews.values()].filter((s) => s.verdict === 'not allowed')
       .sort((a, b) => a.source_name.localeCompare(b.source_name))
       .map((s) => ({
@@ -572,49 +754,177 @@ async function facetLabels(env: Env) {
   return { countries: toMap(countries), markets: toMap(markets) };
 }
 
-/** D7166: what a size comparison covers, per asked currency. */
-export const SIZE_BASIS: Readonly<Record<SizeCurrency, string>> = {
-  EUR: 'Sizes are compared and sorted in euros, on the EuroTech list only; the US dollar list is compared on its own, and other lists record no size in a known currency.',
-  USD: 'Sizes are compared and sorted in US dollars, on the Shai Goldman list only; the euro list is compared on its own, and other lists record no size in a known currency.',
-};
+/** D7744: what a size comparison covers, derived from the asked currency; it names no list. */
+export function sizeBasis(currency: SizeCurrency): string {
+  const word = currencyWord(currency);
+  return `Sizes are compared and sorted in ${word}, on the funds whose list records their size in ${word}; sizes in another currency are compared on their own and never converted, and a size with no recorded currency is not shown.`;
+}
+
+/** D7749: the matching uids under every filter but `omit`, for a mandate facet (`clause` from `conditions`, values in `binds`). */
+function matchesFor(q: DirectoryQuery, r: Resolved, omit: FacetKey) {
+  const { where, binds } = conditions(q, r, omit);
+  return { sql: `SELECT uid FROM ${SERVED_FUNDS} AS f ${whereClause(where)}`, binds };
+}
+
+/** D7750: the HQ region buckets beside the seven regions, so every served row counts once. */
+export const HQ_SEVERAL_REGIONS = 'HQ in more than one region';
+export const HQ_NOT_PLACED = 'HQ not placed';
+export const HQ_NOT_RECORDED = 'HQ not recorded';
+export const HQ_REGION_BASIS = 'HQ region is where the manager\'s headquarters is, read through the Research crosswalk; it is never where its funds invest. An HQ naming countries in two regions counts once, under more than one region; one the crosswalk places nowhere counts under not placed.';
+export const REPORTED_YEAR_UNDATED = 'Reported date not recorded';
+
+/** D7750: served rows per reported year (NULL: undated); literals of this file and researchFundMandate.ts only. */
+const REPORTED_YEARS_SQL = `SELECT substr(rd.rd_reported, 1, 4) AS y, COUNT(*) AS n
+  FROM ${SERVED_FUNDS} AS f LEFT JOIN ${REPORTED_DATES} AS rd ON rd.rd_uid = f.uid GROUP BY y ORDER BY y DESC`;
+
+/**
+ * D7750: the whole served directory (unfiltered, like `coverage.fields`) by
+ * the manager's HQ region and by reported year. Each list of counts sums to
+ * the served total. The reported years read the statement store, so they are
+ * `unavailable`, never zeros or `fund_date` alone, when `store` is false.
+ */
+async function recordAgeCoverage(env: Env, overrides: Overrides, store: boolean) {
+  const [hqRows, countries, years] = await Promise.all([
+    rawCounts(env, 'hq', '', []),
+    env.DB.prepare(`SELECT code, region FROM research_countries`).all<{ code: string; region: string }>(),
+    store ? env.DB.prepare(REPORTED_YEARS_SQL).all<{ y: string | null; n: number }>() : null,
+  ]);
+  const regionOf = new Map((countries.results || []).map((c) => [c.code, c.region]));
+  const by = new Map<string, number>();
+  let several = 0, notPlaced = 0, notRecorded = 0;
+  for (const row of hqRows) {
+    const n = Number(row.n);
+    if (String(row.v ?? '').trim() === '') { notRecorded += n; continue; }
+    const regions = new Set(mapFundHq(row.v, overrides).targets.map((t) => regionOf.get(t)).filter((x): x is string => !!x));
+    if (!regions.size) notPlaced += n;
+    else if (regions.size > 1) several += n;
+    else { const [only] = regions; by.set(only, (by.get(only) ?? 0) + n); }
+  }
+  const list = years?.results || [];
+  return {
+    hq_regions: {
+      label: 'HQ region',
+      basis: HQ_REGION_BASIS,
+      values: [
+        ...RESEARCH_REGIONS.map((reg) => ({ value: reg as string, label: reg as string, count: by.get(reg) ?? 0 })),
+        { value: 'several', label: HQ_SEVERAL_REGIONS, count: several },
+        { value: 'not_placed', label: HQ_NOT_PLACED, count: notPlaced },
+        { value: 'none', label: HQ_NOT_RECORDED, count: notRecorded },
+      ],
+    },
+    reported_years: years
+      ? {
+        status: 'ok' as const,
+        values: [
+          ...list.filter((x) => x.y != null).map((x) => ({ value: String(x.y), label: String(x.y), count: Number(x.n) })),
+          { value: 'none', label: REPORTED_YEAR_UNDATED, count: list.filter((x) => x.y == null).reduce((t, x) => t + Number(x.n), 0) },
+        ],
+      }
+      : MANDATE_UNAVAILABLE_BLOCK,
+  };
+}
+
+/**
+ * D7750: the count and page texts, with REPORTED_DATES joined when the store
+ * can be read. Every piece is a literal of this file or researchFundMandate.ts;
+ * `clause` is built by `conditions` and `sort` is a key of SORTS.
+ */
+function reportedReads(store: boolean, clause: string, sort: string) {
+  const from = store ? `${SERVED_FUNDS} AS f LEFT JOIN ${REPORTED_DATES} AS rd ON rd.rd_uid = f.uid` : `${SERVED_FUNDS} AS f`;
+  const undated = store ? ', SUM(CASE WHEN rd.rd_reported IS NULL THEN 1 ELSE 0 END) AS undated' : '';
+  const reported = store ? 'rd.rd_reported' : 'NULL';
+  return {
+    countSql: `SELECT COUNT(*) AS n${undated} FROM ${from} ${clause}`,
+    pageSql: `SELECT ${COLUMNS}, ${reported} AS rd_reported FROM ${from} ${clause} ORDER BY ${SORTS[sort]} LIMIT ? OFFSET ?`,
+  };
+}
+
+/** D7750: a page row's reported date as the API shows it. */
+function reportedBlock(store: boolean, date: string | null | undefined) {
+  if (!store) return MANDATE_UNAVAILABLE_BLOCK;
+  return date ? { status: 'dated' as const, date } : { status: 'undated' as const, date: null, reason: REPORTED_UNDATED };
+}
 
 export async function listDirectory(env: Env, q: DirectoryQuery) {
-  const [overrides, reviews] = await Promise.all([loadOverrides(env), loadFundSources(env)]);
+  const [overrides, reviews, mandateCov] = await Promise.all([loadOverrides(env), loadFundSources(env), mandateCoverage(env, SERVED_FUNDS)]);
+  // D7749: a mandate filter over a store that cannot be read is refused, never answered unfiltered.
+  const store = mandateCov.status === 'ok';
+  if (!store && mandateAsked(q)) throw new MandateUnavailableError();
+  // D7750: so is a reported sort or filter: answered from fund_date alone it would pass rows off as older.
+  const reportedAsked = q.sort === 'reported' || q.sort === '-reported' || q.reported_from != null;
+  if (!store && reportedAsked) throw new MandateUnavailableError();
   const [hqRaw, focusRaw] = await Promise.all([
     q.hq_country && q.hq_country !== 'none' ? rawValuesMappingTo(env, 'hq', q.hq_country, overrides) : null,
     q.focus && q.focus !== 'none' ? rawValuesMappingTo(env, 'sector_focus', q.focus, overrides) : null,
   ]);
-  const r: Resolved = { hq: hqRaw && JSON.stringify(hqRaw), focus: focusRaw && JSON.stringify(focusRaw) };
+  const r: Resolved = { hq: hqRaw && JSON.stringify(hqRaw), focus: focusRaw && JSON.stringify(focusRaw), store };
   const { where, binds } = conditions(q, r);
   const clause = whereClause(where);
   // `clause` is built from literals of `conditions`; every value is in `binds`.
   const order = orderBy(q);
-  const [count, page, whole, labels] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM ${SERVED_FUNDS} AS f ${clause}`).bind(...binds).first<{ n: number }>(),
-    env.DB.prepare(`SELECT ${COLUMNS} FROM ${SERVED_FUNDS} AS f ${clause} ORDER BY ${SORTS[q.sort]} LIMIT ? OFFSET ?`)
-      .bind(...binds, ...order.binds, q.limit, q.offset).all<DirectoryRow>(),
+  // D7750: each row's reported date, joined only when the statement store can be read. Both
+  // texts are literals of this file and researchFundMandate.ts; `clause` as above.
+  const { countSql, pageSql } = reportedReads(store, clause, q.sort);
+  const [count, page, whole, labels, age] = await Promise.all([
+    env.DB.prepare(countSql).bind(...binds).first<{ n: number; undated?: number | null }>(),
+    env.DB.prepare(pageSql).bind(...binds, ...order.binds, q.limit, q.offset).all<DirectoryRow & { rd_reported: string | null }>(),
     coverageAndSources(env, reviews),
     facetLabels(env),
+    recordAgeCoverage(env, overrides, store),
   ]);
-  const [hq, focus, vintage, size, eif, eifo] = await Promise.all([
+  const reportedOf = new Map((page.results || []).map((x) => [x.uid, x.rd_reported]));
+  const rows: DirectoryRow[] = (page.results || []).map(({ rd_reported: _r, ...x }) => x);
+  const mStage = matchesFor(q, r, 'stage'), mWhere = matchesFor(q, r, 'invests_in'), mCheque = matchesFor(q, r, 'cheque');
+  const [hq, focus, vintage, size, eif, eifo, kind, stageF, whereF, chequeF, mandates] = await Promise.all([
     placeFacet(env, 'hq', q, r, overrides, labels.countries, 'HQ not recorded'),
     placeFacet(env, 'sector_focus', q, r, overrides, labels.markets, 'Focus not recorded'),
     vintageFacet(env, q, r),
     sizeFacet(env, q, r),
     backingFacet(env, q, r, 'eif'),
     backingFacet(env, q, r, 'eifo'),
+    kindFacet(env, q, r),
+    store ? termFacet(env, 'stage', mStage.sql, mStage.binds, labels.countries) : null,
+    store ? termFacet(env, 'invests_in', mWhere.sql, mWhere.binds, labels.countries) : null,
+    store ? chequeFacet(env, q, mCheque.sql, mCheque.binds) : null,
+    store ? readMandates(env, rows.map((x) => x.uid)) : null,
   ]);
+  const { status: mandateStatus, reason: mandateReason, ...mandateCounts } = mandateCov;
   return {
-    items: (page.results || []).map((row) => presentCited(row, reviews)),
+    items: rows.map((row) => ({
+      ...presentCited(row, reviews), mandate: mandates?.get(row.uid) ?? MANDATE_UNAVAILABLE_BLOCK,
+      reported: reportedBlock(store, reportedOf.get(row.uid)),
+    })),
     total: Number(count?.n ?? 0),
+    // D7750: of the matches, how many have no reported date (they sort last); null when the store cannot be read.
+    reported_undated: store ? Number(count?.undated ?? 0) : null,
+    reported_from: q.reported_from ?? null,
+    reported_basis: REPORTED_BASIS,
     limit: q.limit,
     offset: q.offset,
     sort: q.sort,
     size_currency: q.size_currency,
-    size_basis: SIZE_BASIS[q.size_currency],
-    coverage: whole.coverage,
+    size_currencies: whole.size_currencies,
+    kind: q.kind ?? null,
+    // D7749: the mandate filters as read, and whether the statements could be read.
+    stage: q.stage ?? null,
+    invests_in: q.invests_in == null ? null : q.invests_in === 'none' ? 'none' : q.invests_in.term,
+    cheque: q.cheque ?? null,
+    cheque_currency: q.cheque_currency ?? null,
+    mandate_status: mandateStatus,
+    ...(mandateReason ? { mandate_reason: mandateReason } : {}),
+    mandate_basis: MANDATE_BASIS,
+    size_basis: sizeBasis(q.size_currency),
+    coverage: {
+      ...whole.coverage,
+      // D7749: rows of the whole served directory with each current mandate statement; `unavailable`, never zeros.
+      mandate: store ? { status: 'ok' as const, total: whole.coverage.total, ...mandateCounts } : MANDATE_UNAVAILABLE_BLOCK,
+      // D7750: by the manager's HQ region and by reported year, each summing to `total`.
+      hq_regions: age.hq_regions,
+      reported_years: age.reported_years,
+    },
     sources: whole.sources,
     removed_sources: whole.removed_sources,
+    unreviewed_withheld: whole.unreviewed_withheld,
     facets: {
       hq_country: hq.values,
       focus: focus.values,
@@ -623,15 +933,24 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
       size_not_comparable: size.not_comparable,
       eif,
       eifo,
+      kind,
+      // D7749: empty, and null for the cheque blocks, when the statements cannot be read (`mandate_status`).
+      stage: stageF?.values ?? [],
+      invests_in: whereF?.values ?? [],
+      cheque: chequeF?.cheque ?? null,
+      cheque_not_comparable: chequeF?.not_comparable ?? null,
     },
-    facets_unmapped: { hq_country: hq.unmapped, focus: focus.unmapped },
-    facets_basis: 'Each filter\'s counts apply every other active filter, not its own. A fund whose HQ or focus names two values counts under both; one the crosswalk places nowhere counts under neither. Size bands count euro sizes only.',
+    facets_unmapped: {
+      hq_country: hq.unmapped, focus: focus.unmapped,
+      stage: stageF ? stageF.unmapped : null, invests_in: whereF ? whereF.unmapped : null,
+    },
+    facets_basis: 'Each filter\'s counts apply every other active filter, not its own. A fund whose HQ or focus names two values counts under both; one the crosswalk places nowhere counts under neither. Size bands count sizes in the asked currency only.',
   };
 }
 
-/** `getFund`'s answer: `removed` alone for a list taken down, else the fund. */
+/** `getFund`'s answer: `removed` alone for a list taken down or (D7933) never reviewed, else the fund. */
 interface FundAnswer {
-  removed?: ReturnType<typeof citeSource>;
+  removed?: ReturnType<typeof citeSource> & { withheld?: 'not_allowed' | 'not_reviewed' };
   /** D7167: the item carries its dated provenance and the four proposed fields. */
   item?: ReturnType<typeof presentCited> & Pick<Awaited<ReturnType<typeof fundProfile>>, 'provenance' | 'proposed'>;
   /** D7167: the vehicle-labelled history (services/researchFundProfile.ts). */
@@ -649,7 +968,8 @@ interface FundAnswer {
  * `reports` stays an array so the existing page keeps reading it.
  *
  * A fund of a list taken down (D597) answers `{ removed }`: the list, its
- * publisher and why — never the fund's own fields.
+ * publisher and why — never the fund's own fields. D7933: so does a fund of a
+ * list with no review row, with `verdict: null` and `withheld: 'not_reviewed'`.
  *
  * D7167: the item also carries its dated `provenance` and the four `proposed`
  * fields, and the answer a vehicle-labelled `history` (services/researchFundProfile.ts).
@@ -668,22 +988,22 @@ export async function getFund(env: Env, uid: string, movedFrom: string | null = 
         .bind(uid).first<{ new_uid: string }>().catch(() => null);
       return move?.new_uid ? getFund(env, move.new_uid, uid) : null;
     }
-    const review = held ? reviews.get(held.source_name) : undefined;
-    if (review?.verdict !== 'not allowed') return null;
-    return { removed: citeSource(review.source_name, review.published_url, review) };
+    if (!held) return null;
+    const review = reviews.get(held.source_name);
+    if (review?.verdict === 'not allowed') return { removed: citeSource(review.source_name, review.published_url, review) };
+    // D7933: held but not served, so its list has no permitting review: withheld, fields never shown, never a 404.
+    return { removed: { ...citeSource(held.source_name, null, undefined), reason: SOURCE_WITHHELD_NOT_REVIEWED, withheld: 'not_reviewed' } };
   }
   try {
     const r = await env.DB.prepare(
-      `SELECT period, report_date, fund_size_cents, source_url
+      `SELECT period, report_date, fund_size_cents, fund_size_currency, source_url
          FROM research_fund_directory_reports WHERE fund_uid = ? ORDER BY period ASC`,
     ).bind(uid).all();
-    // A report's size is shown only in a known currency, like the fund's own.
-    const currency = LIST_CURRENCY[row.source_name] ?? null;
-    const reports = (r.results || []).map((x: Record<string, unknown>) => ({
-      ...x,
-      fund_size_cents: currency ? x.fund_size_cents : null,
-      size_currency: currency && x.fund_size_cents != null ? currency : null,
-    }));
+    // D7744: a report's size is shown only in the currency the report row records, like the fund's own.
+    const reports = (r.results || []).map(({ fund_size_currency: c, ...x }: Record<string, unknown>) => {
+      const sized = isSizeCurrency(c) && x.fund_size_cents != null;
+      return { ...x, fund_size_cents: sized ? x.fund_size_cents : null, size_currency: sized ? c : null };
+    });
     const profile = await fundProfile(env, row, reviews);
     return { item: { ...presentCited(row, reviews), provenance: profile.provenance, proposed: profile.proposed }, history: profile.history, reports, reports_status: 'ok' as const, moved_from: movedFrom };
   } catch {

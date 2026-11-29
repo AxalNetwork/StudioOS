@@ -35,6 +35,7 @@ import type { Env } from '../types';
 import { STAGES } from './companyProfileFields';
 import { COUNTRY_ALIASES, normalizeLabel, type Method } from './researchTaxonomy';
 import type { FundSourceVerdict } from './researchFundDirectory';
+import { servedSource } from './researchFundTermsGate';
 
 // ---------------------------------------------------------------------------
 // Facts and the columns the migration's CHECKs allow.
@@ -218,7 +219,7 @@ const UNIT = '(?:million|billion|mm|mn|bn|k|m|b)';
  * none (D7743): the currency is recorded beside the amount, never assumed, so the scale is fixed, as
  * `capTableClose.amountMinor` raises 10 to a currency's digits.
  */
-const CENT_DIGITS = 2;
+export const CENT_DIGITS = 2;
 const MULTIPLIER: Readonly<Record<string, number>> = {
   k: 1e3, m: 1e6, mm: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9,
 };
@@ -494,6 +495,18 @@ function vehicleFactStatement(v: VehicleFactRow): FundStatement {
 }
 
 /**
+ * The vehicle facts of the uids bound as a JSON array, from lists with a
+ * permitting review only (D7933: a list with no review row is withheld, as
+ * its rows are). A literal of this file and researchFundTermsGate.ts.
+ */
+const SERVED_VEHICLE_FACTS_SQL = `SELECT v.fund_uid, v.field, v.value_text, v.min_cents, v.max_cents, v.currency,
+            v.source_name, v.source_url, v.reported_on, v.imported_on, s.verdict
+       FROM research_fund_vehicle_facts v
+       LEFT JOIN research_fund_sources s ON s.source_name = v.source_name
+      WHERE v.fund_uid IN (SELECT value FROM json_each(?))
+        AND ${servedSource('v.source_name')}`;
+
+/**
  * Every served statement about `uids`, by uid, current and past apart, each
  * list in `compareStatements` order. A statement stored under a uid that moved
  * is returned under the new uid (one hop).
@@ -529,14 +542,7 @@ export async function readFundStatements(env: Env, uids: string[]): Promise<Map<
   }
 
   // research_fund_vehicle_facts under main's own gate (researchFundProfile.loadVehicleFacts).
-  const v = await env.DB.prepare(
-    `SELECT v.fund_uid, v.field, v.value_text, v.min_cents, v.max_cents, v.currency,
-            v.source_name, v.source_url, v.reported_on, v.imported_on, s.verdict
-       FROM research_fund_vehicle_facts v
-       LEFT JOIN research_fund_sources s ON s.source_name = v.source_name
-      WHERE v.fund_uid IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS (SELECT 1 FROM research_fund_sources n WHERE n.source_name = v.source_name AND n.verdict = 'not allowed')`,
-  ).bind(JSON.stringify(wanted)).all<VehicleFactRow>();
+  const v = await env.DB.prepare(SERVED_VEHICLE_FACTS_SQL).bind(JSON.stringify(wanted)).all<VehicleFactRow>();
 
   const all: FundStatement[] = [
     ...rows.map((o): FundStatement => ({

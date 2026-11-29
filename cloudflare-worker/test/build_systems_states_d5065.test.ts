@@ -18,10 +18,25 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/build_systems_states_d5065.test.ts
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): D5065 (#5065):
+ * `build_systems_states_d5065.test.ts` holds Operating Systems to one connection-state model — the
+ * shared state module in `src/services` — across the module read and the one-record read: active,
+ * error, revoked, disabled, an unrecognised status, a kind that maps nothing, and Workspace. It
+ * pins that a mapped connection is never "Not connected", that no record's pill, State fact and
+ * subtitle can disagree, that the primary action is Manage for a healthy system, Reconnect for a
+ * failing or disconnected one and Choose connector for an unmapped kind, that Workspace names the
+ * sync and sync-log fields that do not apply instead of reading as a missing row, and that another
+ * member's private connector name stays private in every state. Its mutation section breaks each
+ * guarded line on disk and re-runs this file in a child process filtered to the tests that must
+ * then fail, because the record read reaches the Build record specs through the cycle-records
+ * route and only a real import of the mutated tree exercises it; the source is restored in a
+ * `finally`. It also pins the SPA's tile map in `frontend/src/pages/cycles/CycleCharts.jsx` to the
+ * Worker's states, because a state with no tile of its own is drawn as Not connected.
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -34,6 +49,7 @@ import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
 import { isolatedMutationSource } from './_isolated_mutation_source.mjs';
+import { writeFileAtomic } from './_atomic_write.mjs';
 import { failedTests } from '../../scripts/lib/mutationCheck.mjs';
 import {
   SYSTEM_STATE_LABEL, SYSTEM_STATE_ORDER, disconnectedReason, systemActionIntent, systemStateOf,
@@ -384,9 +400,9 @@ if (!process.env.D5065_SKIP_MUTATIONS) {
     assert.equal(original.split(check.before).length - 1, 1, `mutation target is not unique: ${check.name}`);
     let result;
     try {
-      writeFileSync(file, original.replace(check.before, check.after));
+      writeFileAtomic(file, original.replace(check.before, check.after));
       result = run(check.pattern);
-    } finally { writeFileSync(file, original); }
+    } finally { writeFileAtomic(file, original); }
     assert.notEqual(result.status, 0, `the mutation went unnoticed by "${check.pattern}": ${(result.stdout ?? '').slice(-1500)}`);
     assert.ok(failedTests(result.stdout).some(name => name.includes(check.pattern)), `wrong mutation failure for ${check.name}: ${(result.stdout ?? '').slice(-1500)}`);
     assert.equal(readFileSync(file, 'utf8'), original, 'the private source was not restored');

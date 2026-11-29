@@ -38,8 +38,9 @@ import type { Env } from '../types';
 import { readListedTotals, type ListedTotals } from '../services/listedCompanies';
 import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
+import { likeNeedle, likePrefix } from '../util/likeSearch';
 import { companyGroups, companyPage, directoryNameOrder as byName, type CompanyGroup, type CompanyRow } from '../services/researchDirectoryReads';
-import { EUR_SOURCE, SERVED_FUNDS } from '../services/researchFundDirectory';
+import { euroSizeCents, NO_SIZE_CURRENCY, SERVED_FUNDS } from '../services/researchFundDirectory';
 import { distinctObservationsSql, liveIndexSql, liveRowSql, NO_LIVE_SOURCE_REASON, retrievedAtSql } from '../services/market_intel/liveRows';
 import { periodKey, storedWindow, WINDOW_DAYS } from '../services/market_intel/scoring';
 import {
@@ -57,6 +58,8 @@ const LIST_CAP = 50;
 
 interface FundRow {
   uid: string; name: string; hq: string | null; sector_focus: string | null; fund_size_cents: number | null;
+  /** D7744: the currency the row records its size in; NULL when none is recorded. */
+  fund_size_currency: string | null;
   fund_year: number | null; website: string | null; source_name: string; eif_flag: number; eifo_flag: number;
   notable_lps: string | null; as_of: string | null;
 }
@@ -79,7 +82,7 @@ function oneOf<T extends string>(v: string | undefined, allowed: readonly T[], f
 
 async function funds(env: Env): Promise<FundRow[]> {
   const r = await env.DB.prepare(
-    `SELECT uid, name, hq, sector_focus, fund_size_cents, fund_year, website, source_name,
+    `SELECT uid, name, hq, sector_focus, fund_size_cents, fund_size_currency, fund_year, website, source_name,
             eif_flag, eifo_flag, notable_lps, as_of
        FROM ${SERVED_FUNDS} AS f`,
   ).all<FundRow>();
@@ -117,13 +120,20 @@ const companyDto = (c: CompanyRow, ov: Overrides) => ({
 });
 
 /**
- * THE CURRENCY RULE (D533, as `researchFundDirectory.presentFund` applies it).
- * Only the EuroTech list records sizes in a known currency, euros. Any other
- * source's number is not a size anyone can compare, so it is null with a
- * reason, never printed as if it were euros or dollars.
+ * THE CURRENCY RULE (D533; D7744). These pages compare and print sizes in
+ * euros only (the Geography page prints every size here as euros), so only a
+ * row that records its size in euros has one here — chosen by the row's own
+ * currency through `euroSizeCents`, never by its list's name. Any other size
+ * is null with a reason, never printed as if it were euros.
  */
-export function eurSizeCents(f: Pick<FundRow, 'source_name' | 'fund_size_cents'>): number | null {
-  return f.source_name === EUR_SOURCE && f.fund_size_cents != null ? Number(f.fund_size_cents) : null;
+export function eurSizeCents(f: Pick<FundRow, 'fund_size_cents' | 'fund_size_currency'>): number | null {
+  return euroSizeCents(f);
+}
+
+/** Why a row has no euro size here: none recorded, none in a recorded currency, or one in another currency. */
+function noEuroSizeReason(f: Pick<FundRow, 'fund_size_cents' | 'fund_size_currency'>): string {
+  if (f.fund_size_cents == null) return 'Not recorded';
+  return f.fund_size_currency ? 'Not shown: this page compares sizes in euros only' : NO_SIZE_CURRENCY;
 }
 
 /** EIF/EIFO: true, false only when the fund names its LPs, otherwise null (unknown). */
@@ -140,7 +150,7 @@ const fundDto = (f: FundRow, ov: Overrides) => {
     fund_size_cents: size,
     size_currency: size != null ? 'EUR' : null,
     ...(size != null ? {} : {
-      size_reason: f.source_name === EUR_SOURCE ? 'Not recorded' : 'Not recorded: this list records no size in a known currency',
+      size_reason: noEuroSizeReason(f),
     }),
     eif: backing(f.eif_flag, f),
     eifo: backing(f.eifo_flag, f),
@@ -912,11 +922,11 @@ const LISTED_MAX_OFFSET = 200_000;
 const EDGAR_PAGE_SQL = {
   asc: `SELECT cik, name, ticker, exchange, other_listings, source_name, source_url, licence, as_of
           FROM research_public_companies
-         WHERE (? = '' OR name LIKE '%' || ? || '%' OR ticker LIKE ? || '%')
+         WHERE (? = '' OR name LIKE ? ESCAPE '\\' OR ticker LIKE ? ESCAPE '\\')
          ORDER BY name COLLATE NOCASE ASC, ticker LIMIT ? OFFSET ?`,
   desc: `SELECT cik, name, ticker, exchange, other_listings, source_name, source_url, licence, as_of
            FROM research_public_companies
-          WHERE (? = '' OR name LIKE '%' || ? || '%' OR ticker LIKE ? || '%')
+          WHERE (? = '' OR name LIKE ? ESCAPE '\\' OR ticker LIKE ? ESCAPE '\\')
           ORDER BY name COLLATE NOCASE DESC, ticker LIMIT ? OFFSET ?`,
 } as const;
 
@@ -936,13 +946,20 @@ function otherListings(text: string | null): Array<{ symbol: string; exchange: s
  * rows are in this result. Nothing to count when EDGAR is left out or no signal
  * company matched.
  */
+/**
+ * The three binds of a listed-company search: the term (blank means no filter),
+ * "name contains" and "ticker starts with", escaped and capped at D1's 50-byte
+ * LIKE limit (D9167).
+ */
+export const listedSearch = (q: string) => [q, likeNeedle(q, 1) ?? '', likePrefix(q) ?? ''] as const;
+
 export async function countInBoth(env: Env, edgarIn: boolean, q: string, symbols: string[]): Promise<number> {
   if (!edgarIn || symbols.length === 0) return 0;
   const r = await env.DB.prepare(
     `SELECT COUNT(DISTINCT ticker) AS n FROM research_public_companies
-      WHERE (? = '' OR name LIKE '%' || ? || '%' OR ticker LIKE ? || '%')
+      WHERE (? = '' OR name LIKE ? ESCAPE '\\' OR ticker LIKE ? ESCAPE '\\')
         AND ticker IN (SELECT value FROM json_each(?))`,
-  ).bind(q, q, q, JSON.stringify(symbols)).first<{ n: number }>();
+  ).bind(...listedSearch(q), JSON.stringify(symbols)).first<{ n: number }>();
   return Number(r?.n ?? 0);
 }
 
@@ -975,9 +992,9 @@ researchMarkets.get('/listed-companies', async (c) => {
       c.env.DB.prepare(
         `SELECT symbol, name, exchange, country, region, sector, market_cap, market_cap_band, employee_band, updated_at
            FROM signal_companies
-          WHERE (? = '' OR name LIKE '%' || ? || '%' OR symbol LIKE ? || '%')
+          WHERE (? = '' OR name LIKE ? ESCAPE '\\' OR symbol LIKE ? ESCAPE '\\')
             AND (? = '' OR sector = ?)`,
-      ).bind(q, q, q, sector, sector).all<ListedRow>(),
+      ).bind(...listedSearch(q), sector, sector).all<ListedRow>(),
       loadOverrides(c.env),
       // Both stores, unfiltered: their sizes, dates, and how many EDGAR tickers
       // are also a signal company's symbol (shown twice, once per source). The
@@ -986,8 +1003,8 @@ researchMarkets.get('/listed-companies', async (c) => {
       edgarIn
         ? c.env.DB.prepare(
           `SELECT COUNT(*) AS n FROM research_public_companies
-            WHERE (? = '' OR name LIKE '%' || ? || '%' OR ticker LIKE ? || '%')`,
-        ).bind(q, q, q).first<{ n: number }>()
+            WHERE (? = '' OR name LIKE ? ESCAPE '\\' OR ticker LIKE ? ESCAPE '\\')`,
+        ).bind(...listedSearch(q)).first<{ n: number }>()
         : Promise.resolve({ n: 0 }),
     ]);
     rows = signalIn ? (r.results || []) : [];
@@ -997,7 +1014,7 @@ researchMarkets.get('/listed-companies', async (c) => {
     place = async (skip, take) => {
       if (!edgarIn || take <= 0) return [];
       const page = await c.env.DB.prepare(EDGAR_PAGE_SQL[sortKey === '-name' ? 'desc' : 'asc'])
-        .bind(q, q, q, take, skip).all<EdgarRow>();
+        .bind(...listedSearch(q), take, skip).all<EdgarRow>();
       return page.results || [];
     };
   } catch (e) {

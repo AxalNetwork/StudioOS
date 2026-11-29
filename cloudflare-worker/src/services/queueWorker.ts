@@ -633,20 +633,16 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
 // test/queue_interview_process_d685.test.ts fails if the two differ.
 //
 // `interview_process` (D685 §5.9) is deliberately NOT here, though D685 §5.9.4
-// asked for it. On the Cloudflare Queues path, which every environment runs
-// (USE_CF_QUEUE = "true"), an over-cap message is deferred with
-// `message.retry({ delaySeconds: 60 })`, and Cloudflare counts an explicit
-// retry against the consumer's `max_retries` (3 in wrangler.toml). A message
-// deferred on four deliveries goes to the dead-letter queue, and nothing
-// replays it automatically: only an admin's manual DLQ retry
-// (`POST /api/infra/dlq/:id/retry` in routes/infra.ts) re-enqueues it. The cap
-// counts messages across the whole platform, five a minute, and a recording
-// sends one message for every 20 chunks (five minutes of audio at 15-second
-// chunks), so a few long recordings processed at once would fill it. Until
-// someone replays it, a dead-lettered message leaves its session in
-// `uploading` (the sweeper resumes it after 30 minutes) or `transcribing`
-// (only the member's Retry resumes it). Each AI call the job makes already
-// reserves and settles the member's own D640 budget.
+// asked for it. The cap counts messages across the whole platform, five a
+// minute, and a recording sends one message for every 20 chunks (five minutes
+// of audio at 15-second chunks), so a few long recordings processed at once
+// would fill it and delay transcription behind the platform's other AI work.
+// Until D9172 (#9172) an over-cap message on the Cloudflare Queues path was
+// deferred with `message.retry()`, which spent one of the consumer's
+// `max_retries` and dead-lettered a burst; `queue-consumer.ts` now sends it
+// again with a delay and acks the original, so a deferral spends nothing and
+// waits instead. Each AI call the job makes already reserves and settles the
+// member's own D640 budget.
 export const AI_JOB_TYPES = new Set(['interview_output', 'ai_scoring', 'traction_review', 'liquidity_valuation', 'liquidity_matching', 'lpa_generation']);
 const MAX_AI_PER_DRAIN = 5;
 

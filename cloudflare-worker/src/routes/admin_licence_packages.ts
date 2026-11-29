@@ -7,6 +7,7 @@
  *   GET    /                                       active versions, one per key — or every version with ?all=1
  *   GET    /:packageKey                             the key's active version and its programs           (404 if none active)
  *   GET    /:packageKey/versions                    every version of the key, newest first
+ *   GET    /:packageKey/versions/export.csv         every version and its programs as CSV, with who published and retired it (D9406)
  *   GET    /:packageKey/versions/:version            one version and its programs
  *   POST   /                                         a new package key's DRAFT v1, with its programs      (write bar)
  *   POST   /:packageKey/versions                     the key's next DRAFT version, with its programs      (write bar)
@@ -30,6 +31,8 @@ import type { RouteMount } from '../util/routeRegistry';
 import { mapError } from './_t13t14t15_helpers';
 import { refuse } from '../util/refusal';
 import { logAdminAction } from '../services/adminAudit';
+import { csvResponse, stamp } from '../services/csv';
+import { packageVersionsCsv } from '../services/packageExports';
 import {
   PackageError, readDelivery, activePackageDetail, createPackage, deleteDraftVersion, draftNextVersion, isPackageKey, listPackages,
   listVersions, publishVersion, retireVersion, unknownProgramKeys, updateDraftVersion, validatePackageInput, versionDetail,
@@ -118,6 +121,20 @@ packages.post('/:packageKey/versions', async (c) => {
     const pkg = await draftNextVersion(c.env, packageKey, v.value, actorOf(admin));
     await logAdminAction(c.env, admin.id, admin.email || '', 'licence_package_drafted', { package_key: packageKey, version: pkg.version });
     return c.json({ package: pkg }, 201);
+  } catch (e) { return answer(c, e); }
+});
+
+// D9406 (#9406): before `/:version`, so `export.csv` is never read as a version. One audit row, nothing else.
+packages.get('/:packageKey/versions/export.csv', async (c) => {
+  try {
+    const admin = await requireSuperAdmin(c);
+    const packageKey = c.req.param('packageKey');
+    if (!isPackageKey(packageKey)) return refuse(c, 404, { code: 'not_found', message: 'No package has that key.' });
+    const out = await packageVersionsCsv(c.env, packageKey);
+    if (!out) return refuse(c, 404, { code: 'not_found', message: 'No package has that key.' });
+    await logAdminAction(c.env, admin.id, admin.email || '', 'licence_packages.exported', { package_key: packageKey, rows: out.rows });
+    return csvResponse(out.body, `package-versions-${packageKey}-${stamp()}.csv`,
+      { 'Cache-Control': 'private, no-store', 'X-Export-Rows': String(out.rows) });
   } catch (e) { return answer(c, e); }
 });
 

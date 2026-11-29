@@ -56,7 +56,13 @@ function freshDb() {
   db.exec(migration('375'));
   db.exec(tableFrom('229', 'research_market_directory'));
   db.exec(tableFrom('365', 'research_fund_directory'));
+  // D7744: each row's own size currency and record kind (migration 202611270508_7744), stamped for the listed lists.
+  db.exec(`CREATE TABLE IF NOT EXISTS research_fund_directory_reports (fund_uid TEXT NOT NULL, period TEXT NOT NULL, report_date TEXT, fund_size_cents INTEGER, source_url TEXT NOT NULL, PRIMARY KEY (fund_uid, period));`);
+  db.exec(readFileSync(new URL('../sql/migrations/202611270508_7744_research_fund_size_currency_and_kind.sql', import.meta.url), 'utf8'));
   db.exec(migration('406'));
+  // D7933: a list is served only with a permitting terms review; the synthetic second list is given one.
+  db.exec(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+    VALUES ('Some other list', 'Some other list', 'not found', 'synthetic', 'cite only', 'synthetic review', '2026-09-28')`);
   db.exec(tableFrom('136', 'signals'));
   db.exec(tableFrom('136', 'signal_companies'));
   db.exec(tableFrom('136', 'signal_evidence'));
