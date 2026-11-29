@@ -8,10 +8,11 @@
  * that name the connector they read, and the "Ready to send" card.
  *
  *   GET    /connectors                 the member's connections, for the "+" menu
- *   GET    /conversations?workspace=   the member's conversations on that workspace
+ *   GET    /conversations?scope=&id=   the member's conversations in that company or project (D9277)
+ *   GET    /conversations?workspace=   the member's conversations on that workspace (older clients)
  *   GET    /conversations/mine         every conversation the member has, for Studio's phone list (D701)
- *   POST   /conversations              start one (every switch off)
- *   GET    /conversations/:uid         its messages and actions
+ *   POST   /conversations              { scope, id, workspace? } start one in that space (every switch off)
+ *   GET    /conversations/:uid?before=&limit=   one page of its messages, newest page first, and their actions (D9290)
  *   DELETE /conversations/:uid         delete it, with its messages and actions
  *   PUT    /conversations/:uid/connectors   the switches, as a whole set
  *   POST   /conversations/:uid/quote   what one run would hold, before Send (D1442)
@@ -30,10 +31,29 @@
  * build their run from one helper (`askRunOptions`), so the hold the panel
  * shows before Send is the hold the run places.
  *
- * A conversation belongs to the company that was active when it started. A
- * run, and a Send, happen only while that company is still the member's
- * active one (`company_changed` otherwise), and every reader re-reads the
- * member's link to it.
+ * D9277 (#9277): A CONVERSATION'S SPACE. Every conversation belongs to exactly
+ * one company or one project (`services/eadwynSpace.ts`), named when it starts
+ * and never moved. A project under a company is not in the company's space, and
+ * the company is not in the project's. Every read of a conversation, every
+ * switch change, quote, ask and Send re-reads the member's access to that space
+ * (403 `space_access_lost`); a pending action stores the space it was proposed
+ * in and confirm re-checks it. The connector readers and the run are given the
+ * space and read only its records; each source under an answer names it. A row
+ * from before spaces with no company stays readable by its owner, and is never
+ * run (409 `no_space`). Deleting a conversation and cancelling an action need
+ * no space: both are the owner's own, and neither reads or sends anything.
+ *
+ * A company space still runs only while that company is the member's active one
+ * (`company_changed` otherwise), as before.
+ *
+ * D9290 (#9290): A TURN IS STORED BEFORE ITS RUN. An ask carries a run id (`run_id`, or one the Worker makes). The
+ * member's turn is stored under it before the model is called, and nothing runs if it cannot be. The model's answer
+ * is parked on that turn in one small write, then stored as the reply under the same id; the run's hold is taken
+ * under the id too (`idempotencyKey`), so one id is charged once. A replayed request with that id returns the
+ * stored reply, finishes a parked one, or says the reply was lost; it never runs the model a second time. A reader
+ * that fails is listed under the answer as `unavailable`, never left out, and the model is told it could not be
+ * read. An attached file is read for that message only: its text is never stored, and the stored turn says so. The
+ * detail read is paged with `before=`.
  */
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -43,6 +63,18 @@ import { activeCompanyFor } from '../middleware/activeCompany';
 import { ensureTier } from '../middleware/requireTier';
 import { canAccessProject } from '../services/projectAccess';
 import { projectInActiveCompany } from '../services/tenancyScope';
+import {
+  SPACE_REFUSALS,
+  parseSpaceRef,
+  projectInSpace,
+  publicSpace,
+  recheckSpace,
+  resolveSpace,
+  spaceChecker,
+  spaceColumns,
+  type Space,
+  type SpaceCheck,
+} from '../services/eadwynSpace';
 import { run as aiRun, quoteRun, type RunOptions } from '../services/aiRouter';
 import { isExplorer } from '../services/fills/scopes';
 import { modelById, providerModelById } from '../services/ai/catalogue';
@@ -85,6 +117,11 @@ const UID_RE = /^[0-9a-f]{32}$/;
 const MAX_QUESTION = 2000;
 const MAX_FILE_TEXT = 8000;
 const HISTORY_TURNS = 10;
+/** D9290: a run id the client chose (a uuid, or 32 hex), or one the Worker made. */
+const RUN_ID_RE = /^[A-Za-z0-9-]{16,64}$/;
+/** D9290: the detail read's page, newest messages first. */
+const PAGE_DEFAULT = 50;
+const PAGE_MAX = 100;
 /** A row still `sending` this long after its claim stopped part-way; see `releaseStranded`. */
 const STRANDED_MINUTES = 10;
 
@@ -100,12 +137,14 @@ function safeJson<T>(s: string | null | undefined, def: T): T {
 
 interface ConversationRow {
   id: number; uid: string; user_id: number; company_id: number | null;
+  scope_kind: string | null; project_id: number | null;
   workspace: string; title: string; connectors_json: string;
   created_at: string; updated_at: string;
 }
 
 interface ActionRow {
   id: number; uid: string; conversation_id: number; user_id: number; company_id: number | null;
+  scope_kind: string | null; project_id: number | null;
   integration_id: number; provider_key: string; target_label: string; summary: string;
   payload_json: string; payload_hash: string; status: string; result_summary: string | null;
   created_at: string; decided_at: string | null;
@@ -130,10 +169,12 @@ async function loadConnections(env: Env, userId: number): Promise<IntegrationRow
   return rows.results ?? [];
 }
 
-function publicConversation(row: ConversationRow) {
+/** `space` is the one the member was just found to be in; null for a row with no company or project (D9277). */
+function publicConversation(row: ConversationRow, space: Space | null) {
   return {
     uid: row.uid,
     workspace: row.workspace,
+    space: publicSpace(space),
     title: row.title,
     connectors: parseConnectorKeys(row.connectors_json),
     created_at: row.created_at,
@@ -193,14 +234,50 @@ eadwyn.get('/connectors', async (c) => {
 
 // ────────────────────────────────────────────────────────────── conversations
 
+/** D9277: the refusal for a stored row whose space did not check out. */
+function spaceRefusal(c: Context<{ Bindings: Env }>, check: Extract<SpaceCheck, { ok: false }>) {
+  return check.reason === 'no_space'
+    ? refuse(c, 409, { code: 'no_space', message: SPACE_REFUSALS.no_space })
+    : refuse(c, 403, { code: 'space_access_lost', message: SPACE_REFUSALS.space_access_lost });
+}
+
+/**
+ * D9277: `?scope=company|project&id=` lists the member's conversations in that space, once the member is found to be
+ * in it (403 `space_not_member`). `?workspace=` keeps working for older clients: the rows on that workspace whose
+ * space the member is still in, plus their rows with no space.
+ */
 eadwyn.get('/conversations', async (c) => {
   const user = await requireAuth(c);
+  const scope = c.req.query('scope');
+  if (scope !== undefined || c.req.query('id') !== undefined) {
+    const ref = parseSpaceRef(scope, c.req.query('id'));
+    if (!ref) return refuse(c, 400, { code: 'space_invalid', message: SPACE_REFUSALS.space_invalid });
+    const space = await resolveSpace(c.env, user, ref);
+    if (!space) return refuse(c, 403, { code: 'space_not_member', message: SPACE_REFUSALS.space_not_member });
+    // A company row the previous Worker wrote has no scope_kind yet; it is still company scope.
+    const rows = ref.scope === 'company'
+      ? await c.env.DB.prepare(
+        'SELECT * FROM eadwyn_conversations WHERE user_id = ? AND (scope_kind = \'company\' OR scope_kind IS NULL) AND company_id = ? AND project_id IS NULL ' +
+        'ORDER BY updated_at DESC, id DESC LIMIT 20',
+      ).bind(user.id, ref.id).all<ConversationRow>()
+      : await c.env.DB.prepare(
+        'SELECT * FROM eadwyn_conversations WHERE user_id = ? AND scope_kind = \'project\' AND project_id = ? ORDER BY updated_at DESC, id DESC LIMIT 20',
+      ).bind(user.id, ref.id).all<ConversationRow>();
+    return c.json({ space: publicSpace(space), conversations: (rows.results ?? []).map((r) => publicConversation(r, space)) });
+  }
   const workspace = String(c.req.query('workspace') || '').trim().slice(0, 60);
   if (!workspace) return c.json({ error: 'workspace is required' }, 400);
   const rows = await c.env.DB.prepare(
     'SELECT * FROM eadwyn_conversations WHERE user_id = ? AND workspace = ? ORDER BY updated_at DESC, id DESC LIMIT 20',
   ).bind(user.id, workspace).all<ConversationRow>();
-  return c.json({ conversations: (rows.results ?? []).map(publicConversation) });
+  const check = spaceChecker(c.env, user);
+  const out: ReturnType<typeof publicConversation>[] = [];
+  for (const r of rows.results ?? []) {
+    const k = await check(r);
+    if (k.ok) out.push(publicConversation(r, k.space));
+    else if (k.reason === 'no_space') out.push(publicConversation(r, null));
+  }
+  return c.json({ conversations: out });
 });
 
 /**
@@ -227,6 +304,8 @@ interface MineRow {
   kind: 'eadwyn' | 'profiling';
   title: string;
   workspace: string | null;
+  /** D9277: the rail row's company or project; null for profiling and for a rail row with neither. */
+  space: { scope: 'company' | 'project'; id: number; name: string | null } | null;
   updated_at: string;
   messages: number;
   answered: number | null;
@@ -249,14 +328,21 @@ eadwyn.get('/conversations/mine', async (c) => {
 
   try {
     const rail = await c.env.DB.prepare(
-      `SELECT c.id, c.uid, c.workspace, c.title, c.updated_at,
+      `SELECT c.id, c.uid, c.workspace, c.title, c.updated_at, c.scope_kind, c.company_id, c.project_id,
               (SELECT COUNT(*) FROM eadwyn_messages m WHERE m.conversation_id = c.id) AS messages
          FROM eadwyn_conversations c
         WHERE c.user_id = ?
         ORDER BY c.updated_at DESC, c.id DESC
         LIMIT 20`,
-    ).bind(user.id).all<{ id: number; uid: string; workspace: string; title: string; updated_at: string; messages: number }>();
+    ).bind(user.id).all<{
+      id: number; uid: string; workspace: string; title: string; updated_at: string; messages: number;
+      scope_kind: string | null; company_id: number | null; project_id: number | null;
+    }>();
+    // D9277: a row whose space the member lost is left out; a row with no space is the owner's own and stays.
+    const check = spaceChecker(c.env, user);
     for (const r of rail.results ?? []) {
+      const k = await check(r);
+      if (!k.ok && k.reason === 'space_access_lost') continue;
       const title = String(r.title ?? '').trim();
       rows.push({
         _id: Number(r.id),
@@ -264,6 +350,7 @@ eadwyn.get('/conversations/mine', async (c) => {
         kind: 'eadwyn',
         title: title || `${r.workspace} conversation`,
         workspace: r.workspace,
+        space: k.ok ? publicSpace(k.space) : null,
         updated_at: r.updated_at,
         messages: Number(r.messages),
         answered: null,
@@ -300,6 +387,7 @@ eadwyn.get('/conversations/mine', async (c) => {
         kind: 'profiling',
         title: 'Profiling questions',
         workspace: null,
+        space: null,
         updated_at: row.updated_at,
         messages: Number(row.messages),
         answered: Number(row.answered_count),
@@ -318,21 +406,37 @@ eadwyn.get('/conversations/mine', async (c) => {
   return c.json({ conversations: rows.map(({ _id, ...r }) => r), unreadable });
 });
 
+/**
+ * D9277: `{ scope, id, workspace? }` starts a conversation in that company or project, once the member is found to be
+ * in it (403 `space_not_member`). An older client's `{ workspace }` alone starts one in the active company; with no
+ * active company there is no space to start it in (400 `space_required`).
+ */
 eadwyn.post('/conversations', async (c) => {
   const user = await requireAuth(c);
   const no = await askRefusal(c, user);
   if (no) return no;
-  const body = await c.req.json<{ workspace?: string }>().catch(() => null);
+  const body = await c.req.json<{ workspace?: string; scope?: unknown; id?: unknown }>().catch(() => null);
   const workspace = String(body?.workspace || '').trim().slice(0, 60);
-  if (!workspace) return c.json({ error: 'workspace is required' }, 400);
-  const companyId = await activeCompanyFor(c, user);
+  let space: Space | null;
+  if (body?.scope !== undefined || body?.id !== undefined) {
+    const ref = parseSpaceRef(body?.scope, body?.id);
+    if (!ref) return refuse(c, 400, { code: 'space_invalid', message: SPACE_REFUSALS.space_invalid });
+    space = await resolveSpace(c.env, user, ref);
+    if (!space) return refuse(c, 403, { code: 'space_not_member', message: SPACE_REFUSALS.space_not_member });
+  } else {
+    if (!workspace) return c.json({ error: 'workspace is required' }, 400);
+    const companyId = await activeCompanyFor(c, user);
+    space = companyId === null ? null : await resolveSpace(c.env, user, { scope: 'company', id: companyId });
+    if (!space) return refuse(c, 400, { code: 'space_required', message: SPACE_REFUSALS.space_required });
+  }
+  const cols = spaceColumns(space);
   const uid = newUid();
   // Every switch starts off: `connectors_json` takes its default, '[]'.
   await c.env.DB.prepare(
-    'INSERT INTO eadwyn_conversations (uid, user_id, company_id, workspace) VALUES (?, ?, ?, ?)',
-  ).bind(uid, user.id, companyId, workspace).run();
+    'INSERT INTO eadwyn_conversations (uid, user_id, scope_kind, company_id, project_id, workspace) VALUES (?, ?, ?, ?, ?, ?)',
+  ).bind(uid, user.id, cols.scope_kind, cols.company_id, cols.project_id, workspace || space.scope).run();
   const row = await loadConversation(c.env, uid, user.id);
-  return c.json({ conversation: row ? publicConversation(row) : null }, 201);
+  return c.json({ conversation: row ? publicConversation(row, space) : null }, 201);
 });
 
 /**
@@ -353,25 +457,61 @@ async function releaseStranded(env: Env, conversationId: number): Promise<void> 
   ).run();
 }
 
+/**
+ * GET /conversations/:uid?before=&limit= — D9290 (#9290): one page of the conversation, oldest first within the
+ * page. With no `before`, the newest `limit` messages (50 by default, at most 100); `before=<message id>`, the page
+ * older than that message. `page.before` is the id to pass for the next older page, null when there is none, and
+ * `page.has_more` says whether one exists. `actions` are the ones this page's replies proposed.
+ *
+ * A member turn whose reply is not stored carries `pending: true`: its run is still going, or its reply was never
+ * stored (an ask replayed with its `run_id` settles which). 400 `page_invalid` for a `before` or `limit` that is not
+ * a whole number above zero.
+ */
 eadwyn.get('/conversations/:uid', async (c) => {
   const user = await requireAuth(c);
   const conv = await loadConversation(c.env, c.req.param('uid'), user.id);
   if (!conv) return c.json({ error: 'not_found' }, 404);
+  // D9277: read only while the member is still in its space; a row with no space is its owner's to read.
+  const check = await recheckSpace(c.env, user, conv);
+  if (!check.ok && check.reason === 'space_access_lost') return spaceRefusal(c, check);
+  const rawBefore = c.req.query('before');
+  const rawLimit = c.req.query('limit');
+  const before = rawBefore === undefined || rawBefore === '' ? null : Number(rawBefore);
+  const limit = rawLimit === undefined || rawLimit === '' ? PAGE_DEFAULT : Number(rawLimit);
+  if ((before !== null && (!Number.isSafeInteger(before) || before < 1)) || !Number.isSafeInteger(limit) || limit < 1) {
+    return refuse(c, 400, { code: 'page_invalid', message: 'That page of the conversation could not be read: before and limit are whole numbers above zero.' });
+  }
+  const size = Math.min(limit, PAGE_MAX);
   await releaseStranded(c.env, conv.id);
-  const [messages, actions] = await Promise.all([
-    c.env.DB.prepare('SELECT id, role, content, sources_json, action_uid, created_at FROM eadwyn_messages WHERE conversation_id = ? ORDER BY id')
-      .bind(conv.id).all<{ id: number; role: string; content: string; sources_json: string; action_uid: string | null; created_at: string }>(),
-    c.env.DB.prepare('SELECT * FROM eadwyn_pending_actions WHERE conversation_id = ? ORDER BY id')
-      .bind(conv.id).all<ActionRow>(),
-  ]);
+  // One more than the page, newest first, to know whether an older page exists.
+  const rows = await c.env.DB.prepare(
+    'SELECT m.id, m.role, m.content, m.sources_json, m.action_uid, m.run_id, m.created_at, ' +
+    '(m.role = \'user\' AND m.run_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM eadwyn_messages a ' +
+    'WHERE a.conversation_id = m.conversation_id AND a.run_id = m.run_id AND a.role = \'assistant\')) AS pending ' +
+    'FROM eadwyn_messages m WHERE m.conversation_id = ? AND (? IS NULL OR m.id < ?) ORDER BY m.id DESC LIMIT ?',
+  ).bind(conv.id, before, before, size + 1).all<{
+    id: number; role: string; content: string; sources_json: string; action_uid: string | null;
+    run_id: string | null; created_at: string; pending: number;
+  }>();
+  const newest = rows.results ?? [];
+  const hasMore = newest.length > size;
+  const page = newest.slice(0, size).reverse();
+  const actionUids = page.map((m) => m.action_uid).filter((u): u is string => !!u);
+  const actions = actionUids.length
+    ? (await c.env.DB.prepare(
+      'SELECT * FROM eadwyn_pending_actions WHERE conversation_id = ? AND uid IN (SELECT value FROM json_each(?)) ORDER BY id',
+    ).bind(conv.id, JSON.stringify(actionUids)).all<ActionRow>()).results ?? []
+    : [];
   return c.json({
-    conversation: publicConversation(conv),
-    messages: (messages.results ?? []).map((m) => ({
+    conversation: publicConversation(conv, check.ok ? check.space : null),
+    messages: page.map((m) => ({
       id: m.id, role: m.role, content: m.content,
       sources: safeJson<ConnectorSource[]>(m.sources_json, []),
-      action_uid: m.action_uid, created_at: m.created_at,
+      action_uid: m.action_uid, run_id: m.run_id, created_at: m.created_at,
+      ...(m.pending ? { pending: true } : {}),
     })),
-    actions: (actions.results ?? []).map(publicAction),
+    actions: actions.map(publicAction),
+    page: { before: hasMore && page.length ? page[0].id : null, has_more: hasMore, limit: size },
   });
 });
 
@@ -393,6 +533,8 @@ eadwyn.put('/conversations/:uid/connectors', async (c) => {
   const user = await requireAuth(c);
   const conv = await loadConversation(c.env, c.req.param('uid'), user.id);
   if (!conv) return c.json({ error: 'not_found' }, 404);
+  const check = await recheckSpace(c.env, user, conv);
+  if (!check.ok) return spaceRefusal(c, check);
   const body = await c.req.json<{ keys?: unknown }>().catch(() => null);
   const keys = normaliseConnectorKeys(body?.keys);
   await c.env.DB.prepare(
@@ -439,23 +581,37 @@ export async function readForRun(
   user: User,
   enabledKeys: readonly string[],
   connections: readonly IntegrationRow[],
-  companyId: number | null,
+  space: Space | number | null,
   readers = CONNECTOR_READERS,
 ): Promise<{ readable: IntegrationRow[]; reads: AskedRead[] }> {
+  // D9277: a run is given its space. A bare number is a company (the shape before spaces).
+  const companyId = typeof space === 'number' ? space : space?.companyId ?? null;
+  const projectId = typeof space === 'number' ? null : space?.projectId ?? null;
+  const named = space !== null && typeof space === 'object' ? { scope: space.scope, id: space.id } : null;
   const readable = readableConnectors(enabledKeys, connections);
   const reads: AskedRead[] = [];
+  const scoped = (source: ConnectorSource): ConnectorSource => (named ? { ...source, space: named } : source);
   for (const row of readable) {
     const reader = readers[row.provider_key];
     if (!reader) continue;
     try {
-      const out = await reader(env, user, row, companyId);
+      const out = await reader(env, user, row, companyId, projectId);
+      const facts = out.facts.slice(0, 20).map((f) => String(f).slice(0, 300));
+      // D9290: "no matching records" is a read that found nothing, and the source says so.
+      const records = typeof out.records === 'number' ? out.records : facts.length;
       reads.push({
         key: row.provider_key,
-        source: sourceFor(row.provider_key, out.as_of ?? row.last_synced_at ?? null),
-        facts: out.facts.slice(0, 20).map((f) => String(f).slice(0, 300)),
+        source: scoped({ ...sourceFor(row.provider_key, out.as_of ?? row.last_synced_at ?? null), status: records > 0 ? 'read' : 'no_records' }),
+        facts,
       });
     } catch (e) {
+      // D9290: a reader that failed is listed as unavailable, with the connection's last sync where known. Never left out.
       console.warn('[eadwyn] read failed', row.provider_key, (e as Error).message);
+      reads.push({
+        key: row.provider_key,
+        source: scoped({ ...sourceFor(row.provider_key, row.last_synced_at ?? null), status: 'unavailable' }),
+        facts: [],
+      });
     }
   }
   return { readable, reads };
@@ -468,15 +624,26 @@ function companyChanged(c: Context<{ Bindings: Env }>) {
   });
 }
 
-/** The target must be the member's to write and in the conversation's company. */
-async function targetAllowed(env: Env, user: User, companyId: number | null, p: SendProposal): Promise<boolean> {
+/**
+ * D9277: the space a run, or a Send, happens in, re-checked now; or the refusal. A company space also runs only while
+ * that company is the member's active one (`company_changed`), as before spaces.
+ */
+async function runSpace(c: Context<{ Bindings: Env }>, user: User, row: ConversationRow | ActionRow): Promise<Space | Response> {
+  const check = await recheckSpace(c.env, user, row);
+  if (!check.ok) return spaceRefusal(c, check);
+  if (check.space.scope === 'company' && (await activeCompanyFor(c, user)) !== check.space.id) return companyChanged(c);
+  return check.space;
+}
+
+/** The target must be the member's to write and inside the space (D9277): its own project, or a project of its company. */
+async function targetAllowed(env: Env, user: User, space: Space, p: SendProposal): Promise<boolean> {
   const project = p.field === 'project_id'
     ? await env.DB.prepare('SELECT id, founder_id, company_id FROM projects WHERE id = ?')
       .bind(p.target_id).first<{ id: number; founder_id: number | null; company_id: number | null }>()
     : await env.DB.prepare('SELECT p.id, p.founder_id, p.company_id FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ?')
       .bind(p.target_id).first<{ id: number; founder_id: number | null; company_id: number | null }>();
   if (!project) return false;
-  if (!projectInActiveCompany(companyId, project)) return false;
+  if (!projectInSpace(space, project)) return false;
   return canAccessProject(env, user, project, { write: true });
 }
 
@@ -511,7 +678,20 @@ async function askRefusal(c: Context<{ Bindings: Env }>, user: User): Promise<Re
   return null;
 }
 
-type AskBody = { question?: string; model?: string; page?: string; file?: { name?: string; text?: string } };
+type AskBody = { question?: string; model?: string; page?: string; file?: { name?: string; text?: string }; run_id?: unknown };
+
+/**
+ * D9290: the member's stored turn. An attached file is read for this message only: its text is never stored, and the
+ * line says so, so the thread and every later turn's history say it is not kept.
+ */
+export function turnContent(question: string, fileName: string): string {
+  return fileName ? `${question}\n\n[Attached: ${fileName}. Read for this message only; not kept for later turns.]` : question;
+}
+
+/** The switched-on connections a reply may propose a send to. */
+function sendableOf(readable: readonly IntegrationRow[]): IntegrationRow[] {
+  return readable.filter((r) => SEND_TARGETS[r.provider_key] && getProviderImpl(r.provider_key)?.push && getProviderImpl(r.provider_key)?.preview);
+}
 
 /** What a run reads before it runs: the member's words, the switched-on connectors and the earlier turns. */
 interface AskInputs {
@@ -524,9 +704,12 @@ interface AskInputs {
   reads: AskedRead[];
   sendable: IntegrationRow[];
   turns: { role: 'user' | 'assistant'; content: string }[];
+  /** D9277: the conversation's space, re-checked for this request. */
+  space: Space;
 }
 
-async function askInputs(env: Env, user: User, conv: ConversationRow, body: AskBody | null, question: string): Promise<AskInputs> {
+/** `runId`: D9290, the ask's own turn, which is stored before the run and so is left out of its history. */
+async function askInputs(env: Env, user: User, conv: ConversationRow, space: Space, body: AskBody | null, question: string, runId = ''): Promise<AskInputs> {
   const model = String(body?.model || '').trim().slice(0, 120) || undefined;
   const page = typeof body?.page === 'string' ? body.page.slice(0, 200) : undefined;
   const fileName = String(body?.file?.name || '').trim().slice(0, 120);
@@ -534,15 +717,15 @@ async function askInputs(env: Env, user: User, conv: ConversationRow, body: AskB
 
   const enabled = parseConnectorKeys(conv.connectors_json);
   const connections = await loadConnections(env, user.id);
-  const { readable, reads } = await readForRun(env, user, enabled, connections, conv.company_id);
+  const { readable, reads } = await readForRun(env, user, enabled, connections, space);
 
   const history = await env.DB.prepare(
-    'SELECT role, content FROM eadwyn_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?',
-  ).bind(conv.id, HISTORY_TURNS).all<{ role: 'user' | 'assistant'; content: string }>();
+    'SELECT role, content FROM eadwyn_messages WHERE conversation_id = ? AND (run_id IS NULL OR run_id <> ?) ORDER BY id DESC LIMIT ?',
+  ).bind(conv.id, runId, HISTORY_TURNS).all<{ role: 'user' | 'assistant'; content: string }>();
   const turns = (history.results ?? []).reverse();
 
-  const sendable = readable.filter((r) => SEND_TARGETS[r.provider_key] && getProviderImpl(r.provider_key)?.push && getProviderImpl(r.provider_key)?.preview);
-  return { question, model, page, fileName, fileText, readable, reads, sendable, turns };
+  const sendable = sendableOf(readable);
+  return { question, model, page, fileName, fileText, readable, reads, sendable, turns, space };
 }
 
 /**
@@ -556,15 +739,26 @@ export function askRunOptions(c: Context<{ Bindings: Env }>, user: User, x: AskI
   const canPropose = x.sendable.length
     ? `Can propose:\n${x.sendable.map((r) => `- ${r.provider_key}: payload field ${SEND_TARGETS[r.provider_key].map((t) => `${t.field} (${t.label})`).join(' or ')}`).join('\n')}`
     : 'Can propose: nothing.';
+  // D9277: the space is named by kind and id only (its name is member-typed text, so it stays out of this message).
+  const spaceLine = `Space: this conversation belongs to one ${x.space.scope} (${x.space.scope} ${x.space.id}). ` +
+    `The connector data is that ${x.space.scope}'s only. Never answer about another company or project.`;
   // D6420 (D1506): what a connector returned and what the member attached are outside text. They
   // leave the system message and travel with the question, each inside its own block. The file's
   // name is caller-typed and is not written here. The member's stored message keeps it
-  // ("[Attached: name]"), so later turns replay it in a user message, never in the system message.
+  // (`turnContent`), so later turns replay it in a user message, never in the system message. D9290: the file's
+  // text is read for this message only and never stored.
+  // D9290: a connector that could not be read is named apart from the data (by its catalogue name), so the answer
+  // says it was unavailable instead of reading it as having no records.
+  const got = x.reads.filter((r) => r.source.status !== 'unavailable');
+  const lost = x.reads.filter((r) => r.source.status === 'unavailable');
   const data = [
-    x.reads.length
-      ? `Connector data:\n${x.reads.map((r) => `[${r.source.name}]\n${untrustedBlock('connector_row', r.facts.map((f) => `- ${f}`).join('\n'))}`).join('\n\n')}`
+    got.length
+      ? `Connector data:\n${got.map((r) => `[${r.source.name}]\n${untrustedBlock('connector_row', r.facts.map((f) => `- ${f}`).join('\n'))}`).join('\n\n')}`
       : 'Connector data: none. No connector is switched on, or none returned anything.',
-    x.fileText ? `Attached file:\n${untrustedBlock('attached_file', x.fileText)}` : '',
+    lost.length
+      ? `Unavailable connectors (switched on, but they could not be read for this answer; say so, and never treat them as having no records):\n${lost.map((r) => `- ${r.source.name}`).join('\n')}`
+      : '',
+    x.fileText ? `Attached file (read for this message only; it is not kept for later turns):\n${untrustedBlock('attached_file', x.fileText)}` : '',
   ].filter(Boolean).join('\n\n');
   return {
     task: 'workspace_explain',
@@ -573,7 +767,7 @@ export function askRunOptions(c: Context<{ Bindings: Env }>, user: User, x: AskI
     surface: x.page,
     // D765: the rail's page, else the page's workspace; asking Eadwyn is the option.
     rail: railFor(c, { page: pageFromPath(x.page, 'eadwyn'), option: 'ask:eadwyn' }),
-    systemPrompt: `${ASK_PROMPT}\n\n${canPropose}`,
+    systemPrompt: `${ASK_PROMPT}\n\n${spaceLine}\n\n${canPropose}`,
     messages: [...x.turns.map((t) => ({ role: t.role, content: t.content })), { role: 'user' as const, content: `${data}\n\nQuestion:\n${x.question}` }],
     maxTokens: 600,
     temperature: 0.2,
@@ -599,8 +793,9 @@ const modelLabel = (id: string): string | null => modelById(id)?.name ?? provide
  *     → { ai: true, hold_microusd, model, model_label }
  *     | { ai: false, reason, message }   a refusal the run itself would give (the switch, the budget, the model)
  *
- * 400 `question_required`, 403 `support_session_refused` / `no_profile`,
- * 404 for a uid that is not the caller's, 409 `company_changed`.
+ * 400 `question_required`, 403 `support_session_refused` / `no_profile` /
+ * `space_access_lost`, 404 for a uid that is not the caller's, 409
+ * `company_changed` / `no_space`.
  */
 eadwyn.post('/conversations/:uid/quote', async (c) => {
   await ensureIntegrationsSchema(c.env);
@@ -612,8 +807,9 @@ eadwyn.post('/conversations/:uid/quote', async (c) => {
   const body = await c.req.json<AskBody>().catch(() => null);
   const question = String(body?.question || '').trim().slice(0, MAX_QUESTION);
   if (!question) return refuse(c, 400, { code: 'question_required', message: 'Type a question to see what it holds.' });
-  if ((await activeCompanyFor(c, user)) !== conv.company_id) return companyChanged(c);
-  const q = await quoteRun(c.env, askRunOptions(c, user, await askInputs(c.env, user, conv, body, question)));
+  const space = await runSpace(c, user, conv);
+  if (space instanceof Response) return space;
+  const q = await quoteRun(c.env, askRunOptions(c, user, await askInputs(c.env, user, conv, space, body, question)));
   if (!q.ok) {
     const view = runRefusalView(q);
     return c.json({ ai: false, reason: view?.code ?? q.refusal, message: view?.message ?? 'The hold for this question could not be worked out. Nothing was run.' });
@@ -621,6 +817,22 @@ eadwyn.post('/conversations/:uid/quote', async (c) => {
   return c.json({ ai: true, hold_microusd: q.hold_microusd, model: q.model, model_label: modelLabel(q.model) });
 });
 
+/**
+ * POST /conversations/:uid/ask — one run (D652), its turn stored first (D9290, #9290).
+ *
+ *   { question ≤ 2000, page?, model?, file?, run_id? }
+ *     → { ok: true, run_id, answer, sources, action, usage, replayed? , lost? }
+ *
+ * In this order, after the gates: a `run_id` already stored in this conversation is a REPLAY (below). Otherwise the
+ * member's turn is stored under the run id (503 `turn_not_stored` and nothing runs if it cannot be), the model runs
+ * with its hold keyed to the run id, the answer is parked on the turn, and the reply is stored under the same id. A
+ * run that is refused or fails takes its turn back out, so the thread never shows a question nothing answered.
+ *
+ * A replay never runs the model again: a stored reply is returned as stored; a parked one is finished and returned;
+ * a run still going answers 409 `run_in_flight`; a run that was charged and whose reply was never parked is closed
+ * with a reply that says so (`lost: true`), and a run that was refunded answers 409 `run_not_answered`. The same
+ * run id with a different question answers 409 `run_id_reused`.
+ */
 eadwyn.post('/conversations/:uid/ask', async (c) => {
   await ensureIntegrationsSchema(c.env);
   const user = await requireAuth(c);
@@ -632,15 +844,64 @@ eadwyn.post('/conversations/:uid/ask', async (c) => {
   const body = await c.req.json<AskBody>().catch(() => null);
   const question = String(body?.question || '').trim().slice(0, MAX_QUESTION);
   if (!question) return c.json({ error: 'question is required' }, 400);
-  // Membership, re-read on every run: the active company is resolved against
-  // the member's company links now, not when the conversation started.
-  if ((await activeCompanyFor(c, user)) !== conv.company_id) return companyChanged(c);
+  const rawRun = body?.run_id;
+  if (rawRun !== undefined && rawRun !== null && (typeof rawRun !== 'string' || !RUN_ID_RE.test(rawRun))) {
+    return refuse(c, 400, { code: 'run_id_invalid', message: 'That run id cannot be read. Nothing was run.' });
+  }
+  const runId = typeof rawRun === 'string' ? rawRun : newUid();
+  // Membership, re-read on every run and every replay: the space is resolved against the
+  // member's access now, not when the conversation started.
+  const space = await runSpace(c, user, conv);
+  if (space instanceof Response) return space;
+  const content = turnContent(question, String(body?.file?.name || '').trim().slice(0, 120));
 
-  const inputs = await askInputs(c.env, user, conv, body, question);
-  const { reads, sendable, fileName, page } = inputs;
+  // D9290: a replay. Whatever the earlier request left is answered from what is stored.
+  const earlier = await loadTurn(c.env, conv.id, runId);
+  if (earlier && earlier.content !== content) {
+    return refuse(c, 409, { code: 'run_id_reused', message: 'That run id belongs to another question in this conversation. Nothing was run.' });
+  }
+  if (earlier) {
+    const settled = await settleStored(c, user, conv, space, runId);
+    if (settled) return settled;
+  }
+
+  const inputs = await askInputs(c.env, user, conv, space, body, question, runId);
+  const { reads, sendable, page } = inputs;
   const opts = askRunOptions(c, user, inputs);
+  // D9290: the hold is taken under the run id, so one run id takes one hold and runs the model once (D844, #3846).
+  opts.idempotencyKey = `eadwyn:${conv.uid}:${runId}`;
+
+  // D9290: the member's turn is stored before the model runs. Unstored, nothing runs.
+  if (!earlier) {
+    let stored = 0;
+    try {
+      const ins = await c.env.DB.prepare(
+        'INSERT OR IGNORE INTO eadwyn_messages (conversation_id, role, content, run_id) VALUES (?, \'user\', ?, ?)',
+      ).bind(conv.id, content, runId).run();
+      stored = Number(ins.meta?.changes ?? 0);
+    } catch (e) {
+      return refuse(c, 503, { code: 'turn_not_stored', message: 'Your question could not be saved, so it was not sent. Nothing was run or charged.', raw: (e as Error).message });
+    }
+    // Another request with this run id stored it first, between the read above and this write.
+    if (!stored) return runInFlight(c);
+  }
+
   // D765's and D552's listings read each call's task, page and rail at the call: all three are the builder's, named here.
   const r = await aiRun(c.env, { ...opts, task: opts.task, surface: page, rail: opts.rail });
+
+  if (r.refusal === 'step_replayed') {
+    // The run id's hold was taken before: by a request still running, or one that stopped after the model.
+    const settled = await settleStored(c, user, conv, space, runId);
+    if (settled) return settled;
+    if (r.replayedStatus === 'pending') return runInFlight(c);
+    if (r.replayedStatus === 'refunded') {
+      await dropTurn(c.env, conv.id, runId);
+      return refuse(c, 409, { code: 'run_not_answered', message: 'This question was not answered, and nothing was charged. Ask it again.' });
+    }
+    return c.json(await closeLost(c, user, conv, runId));
+  }
+  // Refused or failed: nothing was answered, so the turn comes back out of the thread.
+  if (!r.ok) await dropTurn(c.env, conv.id, runId);
 
   if (r.refusal === 'assist_off') return refuseAssistOff(c);
   if (r.refusal === 'guard_blocked') {
@@ -664,49 +925,39 @@ eadwyn.post('/conversations/:uid/ask', async (c) => {
   }
 
   const reply = parseModelReply(r.output || '');
-  const answer = reply.answer || 'No answer came back.';
-  const sources = reads.map((x) => x.source);
-
-  // RULE 2 in the route: a proposed write becomes a ROW, never a call. The
-  // provider's `push` is not reachable from this handler.
-  let action: ActionRow | null = null;
-  const proposal = validateSend(reply.send, sendable.map((s) => s.provider_key));
-  const integration = proposal ? sendable.find((s) => s.provider_key === proposal.connector) : undefined;
-  // RULE 3: the content is resolved now, by the provider's own builder, and
-  // stored with the payload. A target the provider cannot preview (gone, or
-  // in a company switched off for it) gives no card.
-  const content = proposal && integration && await targetAllowed(c.env, user, conv.company_id, proposal)
-    ? await previewFor(c.env, integration, proposal)
-    : null;
-  if (proposal && integration && content) {
-    const payloadJson = actionEnvelope(proposal, content);
-    const actionUid = newUid();
-    await c.env.DB.prepare(
-      'INSERT INTO eadwyn_pending_actions (uid, conversation_id, user_id, company_id, integration_id, provider_key, target_label, summary, payload_json, payload_hash) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(
-      actionUid, conv.id, user.id, conv.company_id, integration.id, proposal.connector,
-      content.target.slice(0, 200), proposal.summary, payloadJson, await payloadHash(payloadJson),
-    ).run();
-    action = await loadAction(c.env, actionUid, user.id);
+  const parked: ParkedReply = {
+    answer: reply.answer || 'No answer came back.',
+    send: reply.send ?? null,
+    sources: reads.map((x) => x.source),
+    action_uid: newUid(),
+  };
+  // D9290: the answer is parked on the turn in one small write, so a reply whose own row fails to store is finished
+  // on replay from here, without a second run. A park that fails leaves the run's hold to say it ran (`closeLost`).
+  try {
+    await c.env.DB.prepare('UPDATE eadwyn_messages SET reply_json = ? WHERE conversation_id = ? AND run_id = ? AND role = \'user\'')
+      .bind(JSON.stringify(parked), conv.id, runId).run();
+  } catch (e) {
+    console.warn('[eadwyn] reply not parked', (e as Error).message);
   }
 
-  await c.env.DB.batch([
-    c.env.DB.prepare('INSERT INTO eadwyn_messages (conversation_id, role, content) VALUES (?, \'user\', ?)')
-      .bind(conv.id, fileName ? `${question}\n\n[Attached: ${fileName}]` : question),
-    c.env.DB.prepare('INSERT INTO eadwyn_messages (conversation_id, role, content, sources_json, action_uid) VALUES (?, \'assistant\', ?, ?, ?)')
-      .bind(conv.id, answer, JSON.stringify(sources), action?.uid ?? null),
-    c.env.DB.prepare(
-      'UPDATE eadwyn_conversations SET updated_at = CURRENT_TIMESTAMP, title = CASE WHEN title = \'\' THEN ? ELSE title END WHERE id = ?',
-    ).bind(question.slice(0, 80), conv.id),
-  ]);
+  let action: ActionRow | null;
+  try {
+    action = await storeReply(c, user, conv, space, runId, question, parked, sendable);
+  } catch (e) {
+    return refuse(c, 503, {
+      code: 'reply_not_stored',
+      message: 'The answer came back but could not be saved. Reload, or ask again with the same run, to see it; it will not run or charge again.',
+      raw: (e as Error).message,
+    });
+  }
 
   return c.json({
     ok: true,
-    answer,
-    sources,
+    run_id: runId,
+    answer: parked.answer,
+    sources: parked.sources,
     action: action ? publicAction(action) : null,
-    // The run's receipt: what it cost, and which connectors it read.
+    // The run's receipt: what it cost, and which connectors it read (D9290: and which could not be read).
     usage: {
       model: r.usage.model,
       est_cost_usd: r.usage.est_cost_usd,
@@ -714,10 +965,152 @@ eadwyn.post('/conversations/:uid/ask', async (c) => {
       fallback_used: r.usage.fallback_used,
       prompt_tokens: r.usage.prompt_tokens,
       completion_tokens: r.usage.completion_tokens,
-      connectors_read: sources.map((s) => s.key),
+      connectors_read: parked.sources.filter((s) => s.status !== 'unavailable').map((s) => s.key),
+      connectors_unavailable: parked.sources.filter((s) => s.status === 'unavailable').map((s) => s.key),
     },
   });
 });
+
+/** D9290: what an answer leaves on its turn between the model and the reply's own row. */
+interface ParkedReply {
+  answer: string;
+  send: unknown;
+  sources: ConnectorSource[];
+  /** The uid the proposed action takes, chosen once, so a finish on replay cannot store a second card. */
+  action_uid: string;
+}
+
+interface TurnRow { id: number; content: string; reply_json: string | null }
+
+async function loadTurn(env: Env, conversationId: number, runId: string): Promise<TurnRow | null> {
+  return (await env.DB.prepare('SELECT id, content, reply_json FROM eadwyn_messages WHERE conversation_id = ? AND run_id = ? AND role = \'user\'')
+    .bind(conversationId, runId).first<TurnRow>()) || null;
+}
+
+/** A turn nothing answered, taken back out. Never one with a reply, stored or parked. */
+async function dropTurn(env: Env, conversationId: number, runId: string): Promise<void> {
+  try {
+    await env.DB.prepare(
+      'DELETE FROM eadwyn_messages WHERE conversation_id = ? AND run_id = ? AND role = \'user\' AND reply_json IS NULL ' +
+      'AND NOT EXISTS (SELECT 1 FROM eadwyn_messages a WHERE a.conversation_id = ? AND a.run_id = ? AND a.role = \'assistant\')',
+    ).bind(conversationId, runId, conversationId, runId).run();
+  } catch (e) {
+    // Left in place, it shows as `pending`, and a replay with its run id settles it.
+    console.warn('[eadwyn] turn not dropped', (e as Error).message);
+  }
+}
+
+function runInFlight(c: Context<{ Bindings: Env }>) {
+  return refuse(c, 409, { code: 'run_in_flight', message: 'This question is still being answered. Reload in a moment to see the answer.' });
+}
+
+/** The words a run that was charged, and whose answer was never saved, is closed with. */
+export const LOST_REPLY = 'This answer was not saved, so it cannot be shown. It was not run again, and nothing more was charged. Ask again for a new answer.';
+
+/**
+ * D9290: a replay answered from what is stored, or null when nothing is (the run is still to happen, or is going).
+ * A stored reply is returned as stored; a parked one is finished first. Neither runs the model or charges.
+ */
+async function settleStored(
+  c: Context<{ Bindings: Env }>, user: User, conv: ConversationRow, space: Space, runId: string,
+): Promise<Response | null> {
+  const reply = await c.env.DB.prepare(
+    'SELECT content, sources_json, action_uid, reply_json FROM eadwyn_messages WHERE conversation_id = ? AND run_id = ? AND role = \'assistant\'',
+  ).bind(conv.id, runId).first<{ content: string; sources_json: string; action_uid: string | null; reply_json: string | null }>();
+  if (reply) {
+    const action = reply.action_uid ? await loadAction(c.env, reply.action_uid, user.id) : null;
+    return c.json(replayBody(runId, reply.content, safeJson<ConnectorSource[]>(reply.sources_json, []), action, reply.reply_json === LOST_MARK));
+  }
+  const turn = await loadTurn(c.env, conv.id, runId);
+  const parked = safeJson<ParkedReply | null>(turn?.reply_json, null);
+  if (!turn || !parked || typeof parked.answer !== 'string') return null;
+  // The connections a send may go to, as now: a target that stopped being sendable gives no card.
+  const connections = await loadConnections(c.env, user.id);
+  const sendable = sendableOf(readableConnectors(parseConnectorKeys(conv.connectors_json), connections));
+  const question = turn.content.split('\n\n[Attached: ')[0];
+  const action = await storeReply(c, user, conv, space, runId, question, parked, sendable);
+  return c.json(replayBody(runId, parked.answer, Array.isArray(parked.sources) ? parked.sources : [], action, false));
+}
+
+/** The marker a lost reply's row carries in `reply_json`, so a later replay says `lost` too. */
+const LOST_MARK = '{"lost":true}';
+
+function replayBody(runId: string, answer: string, sources: ConnectorSource[], action: ActionRow | null, lost: boolean) {
+  return {
+    ok: true,
+    run_id: runId,
+    answer,
+    sources,
+    action: action ? publicAction(action) : null,
+    replayed: true,
+    ...(lost ? { lost: true } : {}),
+    // Nothing ran for this request, so nothing was charged for it.
+    usage: {
+      model: null, est_cost_usd: 0, cached: false, fallback_used: false, prompt_tokens: 0, completion_tokens: 0,
+      connectors_read: [] as string[], connectors_unavailable: [] as string[],
+    },
+  };
+}
+
+/** D9290: a run that was charged and whose answer was never parked: its turn is closed with a reply that says so. */
+async function closeLost(c: Context<{ Bindings: Env }>, user: User, conv: ConversationRow, runId: string) {
+  await c.env.DB.prepare(
+    'INSERT OR IGNORE INTO eadwyn_messages (conversation_id, role, content, run_id, reply_json) VALUES (?, \'assistant\', ?, ?, ?)',
+  ).bind(conv.id, LOST_REPLY, runId, LOST_MARK).run();
+  const settled = await c.env.DB.prepare(
+    'SELECT content, reply_json FROM eadwyn_messages WHERE conversation_id = ? AND run_id = ? AND role = \'assistant\'',
+  ).bind(conv.id, runId).first<{ content: string; reply_json: string | null }>();
+  return replayBody(runId, settled?.content ?? LOST_REPLY, [], null, (settled?.reply_json ?? LOST_MARK) === LOST_MARK);
+}
+
+/**
+ * D9290: the reply, stored under its run id, from the answer parked on the turn. Called by the ask and, for a reply
+ * whose row failed to store, by its replay. The action takes the parked uid, so a second finish finds the first
+ * card instead of storing another; the reply's row is `INSERT OR IGNORE` against the run's unique index.
+ */
+async function storeReply(
+  c: Context<{ Bindings: Env }>, user: User, conv: ConversationRow, space: Space, runId: string, question: string,
+  parked: ParkedReply, sendable: readonly IntegrationRow[],
+): Promise<ActionRow | null> {
+  // RULE 2 in the route: a proposed write becomes a ROW, never a call. The
+  // provider's `push` is not reachable from this handler.
+  let action = await loadAction(c.env, parked.action_uid, user.id);
+  if (!action) {
+    const proposal = validateSend(parked.send, sendable.map((s) => s.provider_key));
+    const integration = proposal ? sendable.find((s) => s.provider_key === proposal.connector) : undefined;
+    // RULE 3: the content is resolved now, by the provider's own builder, and
+    // stored with the payload. A target the provider cannot preview (gone, or
+    // in a company switched off for it) gives no card.
+    const content = proposal && integration && await targetAllowed(c.env, user, space, proposal)
+      ? await previewFor(c.env, integration, proposal)
+      : null;
+    if (proposal && integration && content) {
+      const payloadJson = actionEnvelope(proposal, content);
+      // D9277: the action records the space it was proposed in; confirm re-checks it.
+      const cols = spaceColumns(space);
+      await c.env.DB.prepare(
+        'INSERT OR IGNORE INTO eadwyn_pending_actions (uid, conversation_id, user_id, scope_kind, company_id, project_id, integration_id, provider_key, target_label, summary, payload_json, payload_hash) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(
+        parked.action_uid, conv.id, user.id, cols.scope_kind, cols.company_id, cols.project_id, integration.id, proposal.connector,
+        content.target.slice(0, 200), proposal.summary, payloadJson, await payloadHash(payloadJson),
+      ).run();
+      action = await loadAction(c.env, parked.action_uid, user.id);
+    }
+  }
+
+  // The reply and the turn's settling in one batch: the parked answer is cleared only with its reply stored.
+  await c.env.DB.batch([
+    c.env.DB.prepare('INSERT OR IGNORE INTO eadwyn_messages (conversation_id, role, content, sources_json, action_uid, run_id) VALUES (?, \'assistant\', ?, ?, ?, ?)')
+      .bind(conv.id, parked.answer, JSON.stringify(parked.sources), action?.uid ?? null, runId),
+    c.env.DB.prepare('UPDATE eadwyn_messages SET reply_json = NULL WHERE conversation_id = ? AND run_id = ? AND role = \'user\'')
+      .bind(conv.id, runId),
+    c.env.DB.prepare(
+      'UPDATE eadwyn_conversations SET updated_at = CURRENT_TIMESTAMP, title = CASE WHEN title = \'\' THEN ? ELSE title END WHERE id = ?',
+    ).bind(question.slice(0, 80), conv.id),
+  ]);
+  return action;
+}
 
 // ─────────────────────────────────────────────────────────────────── actions
 
@@ -730,11 +1123,12 @@ eadwyn.post('/conversations/:uid/ask', async (c) => {
  *   - its stored envelope re-hashes to `payload_hash` (`action_changed`), and
  *     has content (a row from before content was stored has none);
  *   - the connection is still active, the provider can push and preview;
- *   - the conversation's company is still the member's active one
- *     (`company_changed`);
+ *   - the member is still in the space the action was proposed in
+ *     (`space_access_lost`, D9277), and a company space is still the
+ *     member's active company (`company_changed`);
  *   - the same company-and-project guard `/api/integrations/:uid/push` runs
  *     (`pushScopeRefusal`: `company_not_enabled`, `project_not_enabled`);
- *   - the target is still the member's to write, in that company
+ *   - the target is still the member's to write, in that space
  *     (`target_not_allowed`): `targetAllowed`, run again, not trusted from
  *     the proposal;
  *   - the provider's preview, rebuilt now, is byte-for-byte the content the
@@ -775,7 +1169,8 @@ eadwyn.post('/actions/:uid/confirm', async (c) => {
     return refuse(c, 422, { code: 'push_not_supported', message: 'This connector cannot receive updates.' });
   }
 
-  if ((await activeCompanyFor(c, user)) !== action.company_id) return companyChanged(c);
+  const space = await runSpace(c, user, action);
+  if (space instanceof Response) return space;
   const scope = await pushScopeRefusal(c, user, row, envelope.send);
   if (scope) {
     return refuse(c, 403, {
@@ -786,8 +1181,8 @@ eadwyn.post('/actions/:uid/confirm', async (c) => {
     });
   }
   const proposal = validateSend({ connector: row.provider_key, payload: envelope.send }, [row.provider_key]);
-  if (!proposal || !(await targetAllowed(c.env, user, action.company_id, proposal))) {
-    return refuse(c, 403, { code: 'target_not_allowed', message: 'That record is no longer yours to update in this company, so nothing was sent.' });
+  if (!proposal || !(await targetAllowed(c.env, user, space, proposal))) {
+    return refuse(c, 403, { code: 'target_not_allowed', message: 'That record is no longer yours to update in this company or project, so nothing was sent.' });
   }
   const now = await previewFor(c.env, row, proposal);
   if (!now || canonicalContent(now) !== canonicalContent(envelope.content)) return contentChanged(c);
