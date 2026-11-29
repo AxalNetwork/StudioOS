@@ -168,11 +168,17 @@ async function mount(url, Page, handle) {
  * 2. /team
  * ------------------------------------------------------------------ */
 
-const LINKEDIN = /linkedin\.com\/in\//;
+/** A LinkedIn profile link: the host is linkedin.com itself (or www.), the path a profile's (`/in/…`). */
+const isLinkedInProfile = (href) => {
+  try {
+    const u = new URL(href);
+    return (u.hostname === 'linkedin.com' || u.hostname === 'www.linkedin.com') && u.pathname.startsWith('/in/');
+  } catch { return false; }
+};
 const tag = (n) => String(n.tagName || '').toUpperCase();
 /** The photo link: the LinkedIn link that holds no text, only a box or an image. */
 function photoLink(v) {
-  const links = v.nodes().filter((n) => tag(n) === 'A' && LINKEDIN.test(v.props(n).href || ''));
+  const links = v.nodes().filter((n) => tag(n) === 'A' && isLinkedInProfile(v.props(n).href || ''));
   assert.ok(links.length >= 1, 'the LinkedIn link renders');
   return links[0];
 }
