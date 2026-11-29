@@ -453,3 +453,30 @@ test('#4570 slice 12: an advisor writes to a cohort only while assigned, and edi
   assert.equal((f.db.prepare("SELECT body FROM cohort_guidance WHERE uid = 'g-a'").get() as any).body, 'Edited by its author');
   assert.deepEqual(outbound.splice(0), []);
 });
+
+test('#4570 slice 12 (the owner\'s answer A): once the assignment ends, published guidance is frozen to its author; a draft stays theirs to edit', async () => {
+  for (const p of MOUNTS) {
+    const f = fixture();
+    f.db.exec(`INSERT INTO cohort_guidance (uid, cohort_cycle_id, advisor_user_id, body, posted_at, created_at, updated_at, title, is_draft, version) VALUES
+      ('g-d',1,${ADVISOR},'Wombat draft body','${iso(-5)}','${iso(-5)}','${iso(-5)}','Wombat draft',1,1);
+      UPDATE advisor_cohort_assignments SET is_active = 0 WHERE uid = 'asg-a';`);
+    const before = f.snapshot();
+    // Published: every change (the words, an answer, a retirement) needs the current assignment, as publishing does.
+    for (const change of [{ body: 'Changed after leaving', version: 1 }, { answer: 'A late answer' }, { retired: true }]) {
+      const r = await f.call(ADVISOR, 'PATCH', `${p}/me/guidance/g-a`, change);
+      assert.equal(r.status, 403, `${p} ${JSON.stringify(change)}: ${r.text.slice(0, 160)}`);
+      assert.equal(r.json?.detail, 'You are not assigned to this cohort');
+    }
+    assert.equal(f.snapshot(), before, `${p}: a refused edit of published guidance changed a row`);
+    // A draft is the author's own work in progress: still editable, and still not sent to anyone.
+    const draft = await f.call(ADVISOR, 'PATCH', `${p}/me/guidance/g-d`, { body: 'Draft edited after leaving', version: 1 });
+    assert.equal(draft.status, 200, draft.text);
+    const row = f.db.prepare("SELECT body, is_draft FROM cohort_guidance WHERE uid = 'g-d'").get() as any;
+    assert.deepEqual([row.body, row.is_draft], ['Draft edited after leaving', 1]);
+    // Re-assigned, the author edits the published note again.
+    f.db.exec(`UPDATE advisor_cohort_assignments SET is_active = 1 WHERE uid = 'asg-a';`);
+    const back = await f.call(ADVISOR, 'PATCH', `${p}/me/guidance/g-a`, { body: 'Edited once assigned again', version: 1 });
+    assert.equal(back.status, 200, back.text);
+  }
+  assert.deepEqual(outbound.splice(0), []);
+});

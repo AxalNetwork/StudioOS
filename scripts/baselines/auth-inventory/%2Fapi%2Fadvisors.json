@@ -39,7 +39,7 @@
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
-    "note": "Only the advisor who wrote the row (advisor_user_id = caller). A non-advisor, an admin included, gets 403; another advisor, on the same cohort or none, gets the unknown guidance's 404; nothing changes. An author whose assignment ended can still edit (D4570-p12 owner question)."
+    "note": "Only the advisor who wrote the row (advisor_user_id = caller). A non-advisor, an admin included, gets 403; another advisor, on the same cohort or none, gets the unknown guidance's 404; nothing changes. Published guidance also needs the author's current assignment (403 otherwise, nothing changes); a draft needs authorship only (D4570-p12, the owner's answer)."
   },
   "POST /api/advisors/:uid/book": {
     "review": "forwarded",
