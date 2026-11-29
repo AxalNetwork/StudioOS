@@ -13,6 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import advisor from '../src/routes/advisor.ts';
+import { hardDeleteProject } from '../src/services/projectTrash.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { withGuard } from './_guard_stub.mjs';
 import { loadSchema } from './_schema_once.mjs';
@@ -201,5 +202,23 @@ test('D9285: a personal-preference answer stays on the member, in a project or a
     const row = db.prepare('SELECT user_id, digest_frequency FROM user_settings').all().map((r) => ({ ...r }));
     assert.deepEqual(row, [{ user_id: ADMIN, digest_frequency: 'Weekly' }]);
     assert.deepEqual(db.prepare('SELECT id, updated_at, advisor_extras_json FROM projects ORDER BY id').all().map((r) => ({ ...r })), before, 'no project changed');
+  } finally { db.close(); }
+});
+
+test('D9285: a hard-deleted venture keeps the member\'s interview and clears its space', async () => {
+  const db = fixture();
+  try {
+    const conv = await start(db, FOUNDER, 'founder');
+    const r = await call(db, FOUNDER, 'founder', '/answer', { conversation_id: conv, question_id: QID, value: PITCH, space: { scope: 'project', id: 12 } });
+    assert.equal(r.status, 200, r.text);
+    const messages = Number((db.prepare('SELECT COUNT(*) AS n FROM advisor_messages').get() as any).n);
+    await hardDeleteProject({ DB: d1Over(db), ENVIRONMENT: 'development' } as any, 12);
+    assert.equal(db.prepare('SELECT id FROM projects WHERE id = 12').get(), undefined, 'the venture is gone');
+    assert.deepEqual(convSpace(db, conv), { scope_kind: null, company_id: null, project_id: null }, 'the interview is kept with no space');
+    assert.equal(Number((db.prepare('SELECT COUNT(*) AS n FROM advisor_messages').get() as any).n), messages, 'its history is kept');
+    // Its next answer asks for a project rather than naming the gone one.
+    const next = await call(db, FOUNDER, 'founder', '/answer', { conversation_id: conv, question_id: QID, value: 'After the delete' });
+    assert.equal(next.status, 409, next.text);
+    assert.equal(next.json.error, 'space_required');
   } finally { db.close(); }
 });

@@ -106,6 +106,8 @@ const OVERRIDES: Record<string, (which: 'A' | 'B') => Record<string, unknown>> =
   // D9277: a project-scope row names its project and no company (its triggers).
   eadwyn_conversations: () => ({ company_id: null }),
   eadwyn_pending_actions: () => ({ company_id: null }),
+  // D9285: an interview in a project space names its project and no company.
+  advisor_conversations: () => ({ company_id: null, scope_kind: 'project' }),
 };
 const BEFORE: Record<string, (db: DatabaseSync) => void> = {
   work_graph_release_line_names: (db) => {
