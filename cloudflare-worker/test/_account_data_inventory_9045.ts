@@ -643,6 +643,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['network_intro_provisional_targets', 'reviewed_by created_by', 'personal'],
   ['network_intro_readiness', 'user_id reviewer_user_id', 'personal'],
   ['network_intro_requests', 'requester_user_id operator_user_id', 'personal'],
+  ['network_intro_staff_grants', 'user_id revoked_by granted_by', 'personal'],
   ['network_member_states', 'user_id directory_hidden_by resumed_by paused_by', 'personal'],
   ['network_profiles', 'linked_user_id created_by', 'personal'],
   ['newsletter_subscribers', 'user_id email', 'communications'],
