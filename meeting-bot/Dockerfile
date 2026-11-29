@@ -9,8 +9,10 @@ WORKDIR /app
 # compared. Moving the date: README § Rebuilds and the apt snapshot.
 # D9174 (#9174): moved past the base's epoch for security fixes (README step 2), and the base
 # image's own packages are upgraded from that same snapshot, so the image scan's fixable
-# HIGH/CRITICAL findings in libpam-modules, libzstd1 and librsvg2-2 clear.
-ARG DEBIAN_SNAPSHOT=20261129T000000Z
+# HIGH/CRITICAL findings in libpam-modules, libzstd1 and librsvg2-2 clear. Moved again the same day for
+# zlib1g's CVE-2026-85091 fix (1:1.2.13.dfsg-1+deb12u1, bookworm-security), which the 22:17Z scan found
+# fixable; snapshot.debian.org serves the latest snapshot at or before this timestamp.
+ARG DEBIAN_SNAPSHOT=20261129T230000Z
 RUN printf '%s\n' \
       'Types: deb' "URIs: http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}" \
       'Suites: bookworm bookworm-updates' 'Components: main' \
