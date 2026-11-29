@@ -18,8 +18,7 @@ import studies from '../src/routes/research_studies.ts';
 const app = new Hono().route('/api/research/projects', studies).route('/api/research/projects', projects);
 app.onError((error, c) => c.json({ detail: error.message }, error.message === 'Unauthorized' ? 401 : 500));
 const SECRET = 'unit-research-beachhead-8977-0123456789abcdef';
-const RID = '5d1c7e2a-0b0f-4e8b-9a61-3f2d7c9e4a77';
-const OWNER = 701, OTHER = 702, COFOUNDER = 703;
+const OWNER = 701, OTHER = 702;
 
 function fixture() {
   const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
@@ -64,7 +63,6 @@ async function call(f: F, method: string, path: string, body?: unknown, who = OW
   }, f.env);
   return { status: response.status, body: await response.json() as any };
 }
-const count = (f: F, table: string) => Number((f.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as any).n);
 const row = (f: F, sql: string, ...args: any[]) => f.db.prepare(sql).get(...args) as any;
 const receipts = (f: F) => f.db.prepare("SELECT action, details FROM activity_logs WHERE action LIKE 'research_%' ORDER BY id").all() as any[];
 const newProject = async (f: F, who = OWNER) => (await call(f, 'POST', '', { question: 'Who buys clinic scheduling software?' }, who)).body.item.uid as string;
