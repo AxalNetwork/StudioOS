@@ -18,6 +18,7 @@
  *     (`production`, else `sandbox`), never the request, because Intuit's
  *     development and production keys are separate apps.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { oauthCallbackUrl } from '../../util/url';
 import { loadOauthCreds, oauthCredsReady } from '../../services/providerOauthKeys';
@@ -60,7 +61,7 @@ async function approvedApp(env: Env) {
  * credentials inside it: a second caller sees the rotated token, never the
  * spent one. A caller that does not get the lease is told to retry.
  */
-export async function quickbooksAccessToken(env: Env, row: Pick<IntegrationRow, 'id' | 'uid'>, f: typeof fetch = fetch): Promise<string> {
+export async function quickbooksAccessToken(env: Env, row: Pick<IntegrationRow, 'id' | 'uid'>, f: typeof fetch = providerFetch): Promise<string> {
   const read = async () => {
     const current = await env.DB.prepare("SELECT credentials_enc FROM integrations WHERE id = ? AND provider_key = 'quickbooks' AND status = 'active'")
       .bind(row.id).first<{ credentials_enc: string }>();
@@ -123,7 +124,7 @@ const provider: ProviderImpl = {
     const realm = c.req.query('realmId');
     if (!isRealmId(realm)) throw new ConnectRefusal(400, 'quickbooks_realm_missing', 'QuickBooks did not say which company you chose. Sign in again and pick one.');
     const app = await approvedApp(c.env);
-    const tokens = await exchangeQuickBooksCode(fetch, app, input.oauth_code, redirectUri(c.env));
+    const tokens = await exchangeQuickBooksCode(providerFetch, app, input.oauth_code, redirectUri(c.env));
     const environment = quickbooksEnvironment(c.env);
     return {
       credentials: {
@@ -146,7 +147,7 @@ const provider: ProviderImpl = {
     const credentials = await decryptCredentials(c.env, row.uid, row.credentials_enc);
     const token = credentials?.refresh_token ?? credentials?.access_token;
     if (!token) return;
-    await revokeQuickBooksToken(fetch, await appCredentials(c.env), String(token));
+    await revokeQuickBooksToken(providerFetch, await appCredentials(c.env), String(token));
   },
 };
 

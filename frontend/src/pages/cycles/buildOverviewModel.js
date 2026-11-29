@@ -179,3 +179,28 @@ export function moduleCards(raw, search = '', readOnly = false, cards = raw?.car
     return { ...base, state: 'ok', sentence: c.caption || 'Open the module to see its records.', link: next || page, retry: false };
   });
 }
+
+/** D8775 part 3 (BLV00): where the work is at each stop, in the canvas's words. */
+export const TRAIL_WHERE = { in: '■ In Axal', leaves: '↗ Leaves Axal', outside: '◌ Outside Axal' };
+const TRAIL_GLYPH = { done: '✓', current: '◐', not_yet: '…' };
+const TRAIL_KEYS = ['evidence', 'must_have', 'builder', 'brief', 'prototype', 'test', 'pitch'];
+
+/**
+ * D8775 part 3 (#8775, BLV01 and BLV20): the first feature's trail from evidence to pitch, as the Worker
+ * reads it (`trail`, `services/buildFeatureTrail.ts`). `none` (no feature, or every feature accepted for
+ * Pitch) draws nothing; a failed or missing read is `unreadable`, never an empty trail. A stop's words are
+ * the Worker's; a stop whose state is not one of the three reads Not yet, never done.
+ */
+export function featureTrailView(raw) {
+  const t = raw?.trail;
+  if (t?.state === 'none') return { state: 'none' };
+  if (t?.state !== 'ready' || !t.feature || typeof t.feature.title !== 'string' || !Array.isArray(t.stops)) return { state: 'unreadable' };
+  const stops = t.stops.filter((s) => s && TRAIL_KEYS.includes(s.key)).map((s, i) => {
+    const state = ['done', 'current', 'not_yet'].includes(s.state) ? s.state : 'not_yet';
+    return {
+      key: s.key, n: i + 1, label: String(s.label || s.key), state, glyph: TRAIL_GLYPH[state],
+      value: state === 'not_yet' ? 'Not yet' : String(s.value || ''), where: TRAIL_WHERE[s.where] || null,
+    };
+  });
+  return { state: 'ready', title: t.feature.title, stops, current: stops.find((s) => s.state === 'current') || null, href: safeHref(t.href) };
+}

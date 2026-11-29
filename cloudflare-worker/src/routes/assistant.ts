@@ -37,6 +37,7 @@
  *
  * Out of scope: destructive tool actions, voice.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth, requireAdmin } from '../auth';
@@ -404,7 +405,7 @@ async function anthropicCall(env: Env, opts: {
   if (!env.ANTHROPIC_API_KEY) {
     throw new Error('ANTHROPIC_API_KEY not configured');
   }
-  return fetch('https://api.anthropic.com/v1/messages', {
+  return fetchWithTimeout('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
