@@ -1,6 +1,6 @@
 # Personal data, retention and processor evidence register (#5510)
 
-**Status:** Draft evidence inventory — **owner approval pending**. This is not an approved regulatory retention schedule, processor inventory or record of processing activities. No row below is signed off until the reviewers in [§7](#7-open-owner-designations) are designated and record an actual review date. **History:** 11 November baseline (#5598); 13 November technical review (S18, [D5510](../architecture/decisions/D5510.md)); 27 November reconciliation with main, the Research import store and the backup retention sources (S34). 29 November: the owner's IP and browser-string retention for sign-in links, sessions and the activity log ([D9047](../architecture/decisions/D9047.md)).
+**Status:** Draft evidence inventory — **owner approval pending**. This is not an approved regulatory retention schedule, processor inventory or record of processing activities. No row below is signed off until the reviewers in [§7](#7-open-owner-designations) are designated and record an actual review date. **History:** 11 November baseline (#5598); 13 November technical review (S18, [D5510](../architecture/decisions/D5510.md)); 27 November reconciliation with main, the Research import store and the backup retention sources (S34); 29 November recipients read from code, with two lists checked on every PR ([§3.1](#31-recipients-the-code-can-reach-29-november-2026), [D5510-p2](../architecture/decisions/D5510-p2.md)). 29 November: the owner's IP and browser-string retention for sign-in links, sessions and the activity log ([D9047](../architecture/decisions/D9047.md)).
 
 **Technical review, 13 November 2026.** S18 (Codex) reviewed [StudioOS main at 573c8738](https://github.com/AxalNetwork/StudioOS/tree/573c8738ebfd131f420d16bae1be7c51b982ff51), ran synthetic journeys, observed anonymous public pages and checked deployed Cloudflare metadata and aggregate signals. The 11 November baseline covered source and Worker binding classes. Vendor approval and legal review dates are **pending**.
 
@@ -16,6 +16,8 @@
 **Read-only Cloudflare check (2026-11-11):** `studioos` Worker settings returned 124 bindings: 46 plain-text, 49 secret-text, 4 R2, 3 KV, 2 Vectorize, 2 Queues, 10 Durable Object, 1 D1, 1 Workflow, 1 Workers AI, 1 Analytics Engine, 1 assets, 1 browser, 1 Images, 1 Stream. This confirms configured classes of bindings, **not** the current effective values of secrets, which vendors receive a payload, contract approval, storage region or successful invocation. No secret names, values or sensitive customer settings are published in this record.
 
 **VentureSpace stores (D8530, #8530):** what a venture's move, Trash, restore and hard delete, and its owner's account erasure, do to each store that holds a venture's data (every D1 table with a `project_id` or `company_id` column, the R2 prefixes under a venture's or a company's id, the vector indexes, queues and agent scope object) is recorded in one place, in code: `cloudflare-worker/src/services/ventureSpaceDataInventory.ts`. This register does not repeat it. CI fails when a new such store is not listed, and the lifecycle test runs each event on a synthetic venture and reads every store, so an answer there is what the code does; the undecided answers are the owner's questions in [D8530](../architecture/decisions/D8530.md).
+
+**Account stores (D9045, #9045):** every store that names a person (every D1 table with a `user_id`/`*_user_id` or `email`/`*_email` column or a foreign key to `users`, `users` itself, the R2 prefixes under a user id, the KV namespaces and the other bindings), what account erasure (`eraseAccountAgents`, the only erasure code) does to each today, and whether the data export carries it, is recorded in one place, in code: `cloudflare-worker/test/_account_data_inventory_9045.ts`. This register does not repeat it. CI fails when a new such store is not listed, and the erasure test runs the erasure on a synthetic person and reads every store; the undecided answers are the owner's questions in [D9045](../architecture/decisions/D9045.md).
 
 The [deck retention inventory](DATA_RETENTION.md) identifies stores that survive deck or venture deletion. #4675 owns the DSR execution and audit evidence; this document owns what should be examined, not the implementation of an erasure engine. #5509 owns opt-in referral handling. #5511 owns the effective public notice text. #4683 owns the Trust publication transaction and subprocessor notice lifecycle.
 
@@ -59,6 +61,79 @@ Engineering can verify a recipient while its contractual role remains open. For 
 
 Browser storage is first-party state. D1, R2 and Durable Objects are Cloudflare products. A connector directory entry or installed package alone does not establish processor status.
 
+### 3.1 Recipients the code can reach (29 November 2026)
+
+The table above lists the services observed or tested on 13 November. This section lists every recipient that the code on main can send data to, read from source. Two of the lists are checked against the code on every PR by `scripts/lib/processorRegister5510.test.mjs` ([D5510-p2](../architecture/decisions/D5510-p2.md)). That test fails when the SPA's Content-Security-Policy allows a new third-party origin, or a new connector module lands under `cloudflare-worker/src/integrations/providers/`, until a row here says what the new entry receives. It also fails when a row names an origin or module that is gone. This is the "new vendor updates this record" step of [§5](#5-operating-update-and-verification-protocol) for those two sources.
+
+A row records only that a code path exists and what it sends. It does not establish that the path is switched on in production, which account it uses, or whether the vendor acts as a processor. Every row is **CODE VERIFIED** and **VENDOR UNVERIFIED** unless §3 already covers it. "In §3" marks the services observed on 13 November.
+
+**Browser origins.** These are the third-party origins allowed by the SPA's CSP (`scripts/lib/spaCsp.mjs`). [D9166](../architecture/decisions/D9166.md) names the file that needs each one. A browser contacts an origin only when a page loads from it, and the visitor's IP address, user agent and the referring Axal page go with every such request. `img-src` and `media-src` allow any `https:` origin, so the CSP does not bound image and media recipients. A member-supplied image URL, or the seeded wellbeing experts' `api.dicebear.com` avatars, reaches its host without a row here.
+
+<!-- browser-recipients:begin -->
+| Origin | Loaded by, and when | What the third party receives | In §3 |
+|---|---|---|---|
+| `js.stripe.com`, `api.stripe.com`, `hooks.stripe.com`, `*.stripe.network` | `lib/stripe.js` and the Payment Element forms, plus Stripe's 3DS frames | Stripe.js telemetry and the card details typed into Stripe's own frames. §3 records Stripe.js loading on `/pricing/products` before a plan is chosen | Yes (Stripe) |
+| `challenges.cloudflare.com` | `lib/turnstile.js` on the register, login and contact forms | Challenge signals. The Worker sends the token, plus the IP when that option is on (`services/turnstile.ts`) | Yes (Turnstile) |
+| `accounts.google.com` | `lib/googlePopup.js` (Google Identity Services) when Google sign-in or a Google grant is used | The member's Google session and the client ID. §3 records the possible preload when popup mode is configured | Yes (Google Identity) |
+| `apis.google.com`, `docs.google.com` | `lib/googleWorkspacePicker.js`, when a member opens the Google file picker (`GoogleWorkspaceFiles.jsx`, `cycles/FromGoogle.jsx`) | The member's Google session and the picker's OAuth token. The member chooses which files to share | No |
+| `www.google.com`, `www.gstatic.com` | `lib/recaptcha.js`, for optional SMS second-factor enrolment (`SettingsPage.jsx`) | reCAPTCHA signals. The phone number goes to Identity Platform through the Worker | Yes (reCAPTCHA) |
+| `connect.facebook.net`, `www.facebook.com` | `pages/account/whatsappSignup.js`, which loads Meta's SDK only when a member starts WhatsApp Embedded Signup | The member's Meta session and the Embedded Signup exchange | No |
+| `fonts.googleapis.com`, `fonts.gstatic.com` | `index.html` (the shell's fonts) and `raise/pitch/templatePreviewModel.js` | Request metadata on every page, before any consent choice (§3) | Yes (Google Fonts) |
+| `www.youtube-nocookie.com`, `player.vimeo.com`, `iframe.videodelivery.net`, `*.cloudflarestream.com` | `learning/learningModel.js`, when a lesson embeds a video | Request metadata and playback signals for the embedded video | No |
+| `calendly.com` | `DemoPage.jsx`, when the demo booking frame is shown | Whatever the visitor types into Calendly's own form | No |
+| `*.cloudflareaccess.com` | The connect list shared with the Worker's CSP, for Cloudflare Access sign-in on operator tools | The operator's Access session | Covered by Cloudflare hosting |
+<!-- browser-recipients:end -->
+
+**Member connectors.** Each module under `integrations/providers/` is a connection a member makes with their own account or key. Every request carries the member's credential and the query the feature needs. "Read" means data flows into StudioOS only. "Sends" names the StudioOS data that leaves. Disconnect behaviour is in each module's header. No member account was examined for this list.
+
+<!-- connector-recipients:begin -->
+| Module | Service and direction | StudioOS data that leaves | In §3 |
+|---|---|---|---|
+| `providers/hubspot.ts` | HubSpot CRM, sends | The deals and companies a member pushes (name, description, sector), with the founder's name and email as the first contact (`pushProjectCompany`) | No |
+| `providers/salesforce.ts` | Salesforce, sends | The opportunities and accounts a member pushes, with the founder's name and email as the first contact (`pushProjectAccount`) | No |
+| `providers/docusign.ts` | DocuSign, sends | The documents in an envelope and each signer's name and email, when a member sends through DocuSign rather than in-house e-sign | No |
+| `providers/calendly.ts` | Calendly, read plus a webhook | A webhook subscription. Calendly sends back event and invitee names and emails | No |
+| `providers/slack.ts` | Slack incoming webhook, sends | The notification text for the member's chosen events, posted to the channel they picked | No |
+| `providers/beehiiv.ts` | Beehiiv (hosted MCP), read plus drafts | A newsletter draft's title and HTML, only when the founder publishes one. It is never sent to subscribers | No |
+| `providers/x.ts` | X, read, plus posting when a publish grant is held | A post's text, only on the founder's publish step with `tweet.write` granted | No |
+| `providers/crunchbase.ts` | Crunchbase, read (member's API key) | The company names and domains being enriched | No |
+| `providers/affinity.ts` | Affinity, read (member's API key) | None beyond the list request. Lists are imported as deals | No |
+| `providers/carta.ts` | Carta, read | None beyond the request | No |
+| `providers/stripe.ts` | The member's own Stripe account, read | None beyond the request. This is separate from Axal's own billing in §3 | No |
+| `providers/github.ts` | GitHub, read | None beyond the request | No |
+| `providers/google_search_console.ts` | Google Search Console, read | None beyond the request | No |
+| `providers/typeform.ts` | Typeform, read (one chosen form) | None beyond the request | No |
+| `providers/quickbooks.ts` | QuickBooks Online, read | None beyond the request | No |
+| `providers/mercury.ts` | Mercury banking, read | None beyond the request | No |
+| `providers/tiktok.ts` | TikTok, read | None beyond the request | No |
+| `providers/facebook.ts` | Meta (Facebook) Graph, read | None beyond the request | No |
+| `providers/linear.ts` | Linear (hosted MCP), read | The MCP tool calls the member's features make | No |
+| `providers/notion.ts` | Notion (hosted MCP), read | The MCP tool calls the member's features make | No |
+| `providers/posthog.ts` | PostHog (hosted MCP), read | The MCP tool calls the member's features make | No |
+| `providers/vercel.ts` | Vercel, read | None beyond the request | No |
+| `providers/cloudflare.ts` | The member's own Cloudflare (Code Mode MCP), read | The generated read code the feature runs | No |
+<!-- connector-recipients:end -->
+
+**Other server-side recipients.** These are the Worker's other outbound calls, read from source on 29 November. Unlike the two lists above, no test checks this list, because a call's host is often built at run time. It is a starting list for vendor review, not a complete one.
+
+| Recipient | Code | What it sends | In §3 |
+|---|---|---|---|
+| Anthropic Messages API, and Cloudflare AI Gateway when configured | `services/ai/providers/anthropic.ts`, `gateway.ts` | Prompts and the workspace context a run selects | Yes (External AI providers) |
+| Microsoft Graph and Microsoft sign-in | `services/calendar.ts`, `calendar/externalReaders.ts`, `mail/adapters/oauth.ts`, `channels/teamsMeet.ts` | Calendar event copies, mail reads for a connected mailbox, and Teams meetings created on the member's calendar | Yes (Microsoft) |
+| Google Calendar, Meet, Sheets, Drive, Slides and Forms | `services/calendar.ts`, `channels/googleMeet.ts`, `fundSheets.ts`, `google/*` | Event copies, meeting spaces, Super Admin fund research sheets, and files the member creates or imports | Partly (Workspace) |
+| Zoom | `services/channels/zoom.ts` | Meeting creation on the member's own Zoom account for an interview call | Yes (meeting services) |
+| Telegram Bot API, WhatsApp Cloud API (Meta) | `services/channels/telegram.ts`, `whatsapp.ts`, `telegramClient.ts` | Message text and media for the member's connected business channels | No |
+| Sign in with Apple, Sign in with LinkedIn | `services/appleIdToken.ts`, `routes/linkedin.ts` | The token exchange. The provider returns the member's identity claims | No |
+| Company-name registries: UK Companies House, OpenCorporates, Singapore's data.gov.sg, Estonia's business register | `services/nameCheck.ts` | The proposed company name being checked | No |
+| Public data sources: World Bank, Eurostat, US Census, SEC EDGAR, OpenAlex, Crossref, arXiv, FRED, BLS, USPTO, Hacker News search, Yahoo Finance and sanctions lists | `services/ventureScoring/`, `marketObservations/`, `market_intel/sources/`, `signals/`, `sanctions.ts`, `market-data.ts` | Search terms, symbols or dataset requests. No member identity is sent | No |
+| Eventbrite | `services/eventSyndication/eventbrite.ts` | Event listings an operator syndicates | No |
+| GitHub (platform account) | `services/agents/agentPublisherBroker.ts`, the support mirror | Agent-published repository content, and mirrored ordinary tickets (§3) | Partly (support mirror) |
+| Cloudflare API and DNS-over-HTTPS | `services/cloudflareSecrets.ts`, `ai/catalogueDrift.ts`, `integrations/customMcp.ts` | Operator configuration calls, and the DNS lookup of a member-added MCP server's host | Covered by Cloudflare hosting |
+| A member-added MCP server | `integrations/customMcp.ts` | The tool calls the member's features make, to a URL the member supplies | No |
+| The meeting bot | `meeting-bot/` (its own Worker and container, #3588) | The bot joins Zoom, Google Meet or Teams meetings and captures audio there | Yes (meeting services) |
+
+The rows marked "No" are new to this register. Each needs the vendor record of [§5](#5-operating-update-and-verification-protocol) step 4 before the Trust subset can list it or rule it out. The vendor/Trust custodian ([§7](#7-open-owner-designations)) decides which are processors. HubSpot, Salesforce, DocuSign and Slack send StudioOS records out, so their review comes first.
+
 ## 4. Retention and deletion exceptions requiring explicit decision
 
 | Record class | Observed trigger/period | Decision/evidence gap |
@@ -94,7 +169,7 @@ The questions this raises for the owner are in [§7](#7-open-owner-designations)
 
 ## 5. Operating update and verification protocol
 
-1. **Detect a new field/vendor:** the PR's Help/privacy impact decision identifies changed collection, processor integration, AI provider, tracking, role or storage. Link its route/schema and data class to a row here before publication. No editor should hand-type a new retention date without approved evidence.
+1. **Detect a new field/vendor:** the PR's Help/privacy impact decision identifies changed collection, processor integration, AI provider, tracking, role or storage. Link its route/schema and data class to a row here before publication. A new third-party origin in the SPA's CSP or a new connector module fails `scripts/lib/processorRegister5510.test.mjs` until §3.1 has its row. No editor should hand-type a new retention date without approved evidence.
 2. **Route to owners:** Privacy/Legal owns purpose and legal basis; Engineering names live calls and stores; Security checks access/scope/region; Product explains the customer workflow; Finance/GP reviews investor/financial obligations; Trust owner prepares the public subset and notice date.
 3. **Verify the flow with synthetic data in an approved environment:** sign up, consent and revoke, contact, recording and delete audio, optional connector grant/revoke, paid test checkout, KYC synthetic case, DSR request and manual fulfillment. Capture a redacted request trace, D1 store names, R2 key class, any processor transmission, expiry/hold result and replay/backup behavior **in a restricted evidence location**. No production-user payloads or actual identity documents in GitHub.
 4. **Review vendor record:** service, real legal counterparty, data categories and roles, purpose, geography, transfer basis, contract/DPA/version, approved access, subcontractors, retention, deletion API/procedure, incident notice, owner and review date. Status may be **proposed**, **configured**, **active-verified**, **off**, **retired** or **unknown**.
