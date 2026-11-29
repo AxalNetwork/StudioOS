@@ -15,18 +15,25 @@
  * Needs attention drawn under the next action and the plan row carrying the
  * plan's counts (BD2); the Build tabs and the plan entry are #4602's.
  *
+ * D9103 (#9103, BD29 of the Build v2 Not Drawn canvas): the way out of Build
+ * (`BuildWayOut.jsx`) sits where the Next card is. Once it has something to
+ * say (Build done, one condition open, or no must-haves) it takes the Next
+ * card's place; on a phone it is drawn above the next action.
+ *
  * Each part fails on its own and offers its own retry. The words for a state
  * come from `BuildState` below, one local component so #5129's shared state
  * component can replace it in one place.
  */
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import BuildWayOut from './BuildWayOut';
 import { CycleHeader } from './CycleOverview';
 import PhoneCycleRoot from './PhoneCycleRoot';
 import { isPlainClick } from './cycleModel';
 import { ROOT_ACTION_PATHS } from './validatePhone';
 import HeaderAsk from '../../ui/HeaderAsk.jsx';
 import { Unrecorded, Unreadable } from '../../ui';
-import { attentionView, buildReadOnly, moduleCards, nextAction, overviewForViewer, planPreview, statusStrip } from './buildOverviewModel';
+import { attentionView, buildReadOnly, featureTrailView, moduleCards, nextAction, overviewForViewer, planPreview, statusStrip } from './buildOverviewModel';
 
 const CARD = 'flex min-w-0 flex-col gap-3 rounded-xl border border-axal-hairline bg-white px-4 py-3.5 dark:border-gray-800 dark:bg-gray-900';
 const H2 = 'm-0 text-[14px] font-extrabold text-axal-ink dark:text-gray-100';
@@ -173,6 +180,47 @@ function PlanCard({ plan, onRetry }) {
   );
 }
 
+const STOP = {
+  done: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200',
+  current: 'border-axal-violet bg-axal-lavender text-axal-violet-deep dark:border-violet-500 dark:bg-violet-900/30 dark:text-violet-200',
+  not_yet: 'border-dashed border-gray-300 bg-transparent text-gray-600 dark:border-gray-600 dark:text-gray-400',
+};
+
+/**
+ * D8775 part 3 (BLV01 desktop, BLV20 phone): the first feature from evidence to pitch, one record, seven
+ * stops, each saying where the work is. A row on desktop, a list on the phone; the Next card above holds
+ * the one primary, so this card carries only a text link to the feature.
+ */
+export function FeatureTrail({ view, onRetry, vertical = false }) {
+  if (!view || view.state === 'none') return null;
+  if (view.state === 'unreadable') {
+    return (
+      <section className={CARD} aria-label="The first feature's trail" data-testid="build-trail" data-state="unreadable">
+        <Unreadable what="The first feature's trail" claim="This is not a claim that nothing is built." onRetry={onRetry} />
+      </section>
+    );
+  }
+  return (
+    <section className={CARD} aria-labelledby="build-trail-title" data-testid="build-trail" data-state="ready" data-current={view.current?.key || ''}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="build-trail-title" className={H2}>{view.title} · from evidence to pitch</h2>
+        <span className={MUTED}>One feature, one record · each stop says where the work is</span>
+      </div>
+      <ol className={`m-0 grid list-none gap-2 p-0 ${vertical ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7'}`} aria-label={`${view.title} · from evidence to pitch`}>
+        {view.stops.map((s) => (
+          <li key={s.key} className={`flex min-h-[44px] min-w-0 flex-col gap-0.5 rounded-[10px] border px-2.5 py-2 ${STOP[s.state]}`}
+            data-testid={`build-trail-${s.key}`} data-state={s.state} aria-current={s.state === 'current' ? 'step' : undefined}>
+            <span className="flex items-center gap-1.5 text-[11px] font-bold"><span aria-hidden="true">{s.glyph}</span>{s.n} · {s.label}</span>
+            <span className={`text-[12px] leading-snug ${s.state === 'current' ? 'font-bold' : ''}`}>{s.value}</span>
+            {s.where && <span className="text-[10.5px] opacity-80">{s.where}</span>}
+          </li>
+        ))}
+      </ol>
+      {view.href && <Link to={view.href} className={`${TEXT_LINK} self-start`} data-testid="build-trail-open">Open {view.title} →</Link>}
+    </section>
+  );
+}
+
 function Modules({ cards, onRetryCard }) {
   if (!cards.length) return null;
   return (
@@ -210,11 +258,13 @@ function Loading() {
 }
 
 /** BD2: Needs attention under the phone's next action, three rows and the count, each row one 52px target. */
-function PhoneAttention({ view, onRetry, readOnly }) {
+function PhoneAttention({ view, onRetry, readOnly, trail }) {
   const rows = view.items.slice(0, 3);
   return (
     <div className="mt-[26px] flex flex-col gap-3" data-testid="build-phone-extra">
       {readOnly && <p role="status" className="m-0 text-[13px] text-axal-ink dark:text-gray-100"><BuildState state="read_only" /></p>}
+      {/* D8775 part 3 (BLV20): the first-task path under the next action, one stop per row. */}
+      <FeatureTrail view={trail} onRetry={onRetry} vertical />
       <section className={CARD} aria-labelledby="build-phone-attention-title" data-testid="build-attention" data-state={view.state}>
         <div className="flex items-baseline justify-between gap-2">
           <h2 id="build-phone-attention-title" className={H2}>Needs attention</h2>
@@ -247,12 +297,20 @@ export default function BuildOverview({ raw, data, status, search = '', message 
   const viewRaw = ready ? overviewForViewer(raw, readOnly) : raw;
   const attention = ready ? attentionView(raw, readOnly) : null;
   const plan = ready ? planPreview(raw, search) : null;
+  const trail = ready ? featureTrailView(raw) : null;
+  // D9103: the way out takes the Next card's place once it names an action of its own.
+  const [wayOutState, setWayOutState] = useState(null);
+  const wayOut = ready && projectId
+    ? <BuildWayOut overview={raw} projectId={projectId} search={search} readOnly={readOnly} refused={raw?.plan?.state === 'restricted'} phone={phone} onView={setWayOutState} />
+    : null;
+  const wayOutLeads = ['done', 'open', 'empty'].includes(wayOutState);
 
   if (phone) {
     return (
       <PhoneCycleRoot cycle="build" raw={viewRaw} status={status} search={search} projectId={projectId} message={message}
         openAction={readOnly ? undefined : openAction} onChanged={onChanged} onRetry={onRetry}
-        after={attention ? <PhoneAttention view={attention} onRetry={onRetry} readOnly={readOnly} /> : null}
+        before={wayOut ? <div className="mb-[26px]" data-testid="build-phone-way-out">{wayOut}</div> : null}
+        after={attention ? <PhoneAttention view={attention} onRetry={onRetry} readOnly={readOnly} trail={trail} /> : null}
         planLine={plan?.line || null} />
     );
   }
@@ -277,8 +335,10 @@ export default function BuildOverview({ raw, data, status, search = '', message 
                   <BuildState state="read_only" reason="you can read this venture’s Build, and its write actions are the founders’." />
                 </div>
               )}
-              <NextCard focus={nextAction(viewRaw, search)} openAction={readOnly ? undefined : openAction} />
+              {wayOut}
+              {!wayOutLeads && <NextCard focus={nextAction(viewRaw, search)} openAction={readOnly ? undefined : openAction} />}
               <StatusStrip items={statusStrip(raw, search)} />
+              <FeatureTrail view={trail} onRetry={onRetry} />
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
                 <div className="min-w-0 lg:col-span-7"><Attention view={attention} onRetry={onRetry} /></div>
                 <div className="min-w-0 lg:col-span-5"><PlanCard plan={plan} onRetry={onRetry} /></div>

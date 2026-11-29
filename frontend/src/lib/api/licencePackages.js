@@ -11,11 +11,12 @@
 //   PUT  /api/admin/licence-packages/:key/versions/:version        edit a DRAFT                → { package }
 //   POST /api/admin/licence-packages/:key/versions/:version/publish  draft → active, { reason } → { package, retired_version }
 //   POST /api/admin/licence-packages/:key/versions/:version/retire   active → retired, { reason } → { package }
+// D9406 (#9406): GET /api/admin/licence-packages/:key/versions/export.csv → CSV, one row per version and program.
 // DELETE of a draft is on the router but L29 draws no door to it, so it has no client (D5897 §4).
 // D5898 (#5898, part 1 (c)) adds one read of routes/admin_package_pricing.ts (D5023, Super Admin on HQ):
 //   GET /api/admin/licences/:uid/package-pricing?package=&version= → { licence_uid, snapshot, country_index_ppm,
 //        index_reason, model_version, packages: [recommendation, …] }; a preview, it writes nothing.
-import { request } from '../api.js';
+import { api, request } from '../api.js';
 
 const enc = encodeURIComponent;
 
@@ -23,6 +24,8 @@ export const licencePackagesApi = {
   /** Every version of every package key (`?all=1`), drafts and retired ones included. */
   catalogue: () => request('/admin/licence-packages?all=1'),
   versions: (packageKey) => request(`/admin/licence-packages/${enc(packageKey)}/versions`),
+  /** D9406: every version of the key and its programs as CSV, with who published and retired each. */
+  exportVersionsCsv: (packageKey) => api._downloadCsv(`/admin/licence-packages/${enc(packageKey)}/versions/export.csv`, 'package-versions.csv'),
   updateItemDelivery: (packageKey, version, program, body) => request(
     `/admin/licence-packages/${enc(packageKey)}/versions/${enc(version)}/items/${enc(program)}/delivery`,
     { method: 'PATCH', body: JSON.stringify(body) },

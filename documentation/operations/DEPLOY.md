@@ -32,6 +32,7 @@ The candidate need not be the exact `main` tip ([D8932](../architecture/decision
 
 - is at most 30 commits and 6 hours behind the tip;
 - is not older than the version production serves, the `sha` from `GET https://axal.vc/api/public/version`.
+  A Worker built before that route ([#8094](https://github.com/AxalNetwork/StudioOS/pull/8094)) answers it with the generic API 404 (`{"detail":"Not found"}`); the candidate must then descend from `4b837124b9`, the commit that added the route ([D9253](../architecture/decisions/D9253.md)).
 
 The candidate is refused in these cases:
 
@@ -40,7 +41,7 @@ The candidate is refused in these cases:
 | Further behind the tip than the bound | `superseded` |
 | Diverged from `main`, or ahead of it | `untrusted` |
 | Older than the deployed version | `stale` |
-| Deployed version unreadable (non-tip candidate) | `unreadable` |
+| Deployed version unreadable (non-tip candidate; any answer but a SHA or D9253's route-less 404) | `unreadable` |
 
 The initial job skips a `superseded` or `stale` candidate; under the lock, every refusal stops the release. The evidence records `main`, `behind_by` and `deployed`. A completed CI push can use the merge-queue result through CI's exact-SHA reuse logic. A different merge-group SHA provides no proof for this candidate.
 
@@ -49,6 +50,45 @@ Under the lock, the release job revalidates eligibility, builds the SPA from the
 The job applies pending D1 migrations, then publishes through Wrangler on the same pinned checkout. The published Worker receives the candidate in `WORKER_DEPLOY_VERSION`. The artifact records the preflight bundle digest and the resulting Worker version ID. Wrangler packages again at publication, so the digest identifies the prepared check artifact. The workflow records admission, migrations and publishing separately. Live smoke, branch rollout and schema parity remain distinct jobs.
 
 **Provenance report (shadow, D8517).** The first admission step that runs any code of the candidate is "Report commit provenance (shadow)". It finds the head SHA of the last successful run of this workflow on `main`, lists the changes on the candidate's first-parent line since then, and for each merged pull request prints one row in the job summary: slot, task, whether `scripts/ci/agent-provenance.mjs` passes on the pull request's head (`pass`, `fail`, `human` when no commit names any identity trailer, or `unavailable`), and which session trailer each commit used (`Agent-Session` or the pre-2026-12-01 `Claude-Session`). It reads with the token the job already has (contents and actions read) and fetches `refs/pull/<n>/head`. It cannot fail the release: the step is `continue-on-error`, every command in it ends `|| true`, and the script exits 0 on any error, printing what it could not read. A missing previous deploy reports only the candidate commit. It is a report for the owner, who decides after two weeks whether it becomes a gate. Run it by hand with `node scripts/ci/agent-provenance.mjs --shadow --candidate <sha> --previous <sha>`.
+
+### 1.1.1 One running release, and only the newest one waiting (D9053)
+
+The `deploy` job holds the `studioos-production-release` concurrency group
+with `cancel-in-progress: false` and GitHub's default queue
+([D9053](../architecture/decisions/D9053.md)). A running deploy, including
+one waiting for its `production` approval, is never cancelled. At most one
+newer candidate waits behind it. When a third candidate reaches the group, GitHub cancels
+the waiting one and keeps the newest. The cancelled run ends `cancelled`;
+its commit ships with the newer one, so nothing needs re-running. Before
+D9053 the group had `queue: max`: every superseded candidate stayed pending
+and asked for its own approval, and on 2026-11-27 sixty-eight of them were
+cancelled by hand (#8317). The `branches` job's `studioos-branch-rollout`
+group works the same way, since each rollout redeploys every branch at its
+own HQ commit.
+
+The automatic rollback (§3) has its own group, `studioos-production-rollback`,
+so a newer pending deploy can never replace a pending rollback. The two still
+exclude each other (`scripts/release-lock-peers.mjs`):
+
+- **Deploy waits.** Before it restores the retention ledger or writes
+  anything, the step "Wait for another run's automatic rollback" waits while
+  another run's rollback job is queued, pending or running. It ignores a
+  rollback that waits for its reviewer. After 31 minutes, or five failed
+  reads in a row, it fails the deploy with nothing written; re-run it once
+  the rollback has finished.
+- **Rollback yields.** In `act`, the step "Yield to a release that is
+  running" runs just before the decision. If another run's deploy is running,
+  or the runs cannot be read, the decision runs in `report` mode. If it would
+  have rolled back, the job pages ("Page when the rollback yielded"). Check
+  that release, and fix forward if it fails.
+
+Each job is running before it reads the other, so one of them always sees
+the other. The rollback never waits, so they cannot deadlock.
+
+Manual D1 writes (§1.2) still use `queue: max` in the same release group.
+GitHub does not document what happens when jobs with different `queue`
+values share a group. A newer pending deploy may therefore cancel a pending
+manual write. If that happens, dispatch the write again.
 
 ### 1.2 Manual D1 maintenance
 
@@ -400,7 +440,8 @@ release needs the compatibility check above before any rollback.
 `RELEASE_ROLLBACK_MODE` selects it; unset (or any other value) is off and the
 `rollback` job of `cloudflare-worker-deploy.yml` is skipped. When it is
 `report` or `act`, that job runs after `spa-smoke` under the
-`studioos-production-release` lock and the `production` environment:
+`studioos-production-rollback` group (§1.1.1: never while another run's
+deploy is running) and the `production` environment:
 
 - If `spa-smoke` passed, or did not finish, nothing is decided. If it failed,
   the job runs the same smoke once more. A failure followed by a pass is
@@ -607,6 +648,23 @@ block is missing or malformed, or when it was dispatched with
 exists for hosts with no network route to production. If you set it, the deploy
 is unverified until you check by other means — say so rather than reporting a
 clean deploy.
+
+**Production that stops shipping opens an alert (D9050, #9050).** A deploy run
+whose `build and deploy studioos Worker` job was skipped or cancelled still ends
+`success`, so a failed run is not the signal. The hourly `ops-schedules` check
+(`.github/workflows/github-alerts.yml`, `scripts/lib/releaseHealth.mjs`) reads
+this workflow's last 30 `main` runs and, newest first, each run's jobs until one
+published: its `Deploy to Cloudflare Worker` step concluded `success` (a job
+that failed at `Apply pending D1 migrations` did not). The check adds
+`release_stale` to the `[alert] scheduled production operations not running`
+issue when that run started more than 24 hours ago (`RELEASE_MAX_AGE_MS`) and the
+`main` tip is not the commit it published. The alert names that commit and its
+age. A deploy job waiting on the production environment's approval for more than
+an hour adds `approval_pending`. The reason clears on the first hourly read that
+finds a publish in the last 24 hours, or finds the published commit at the
+`main` tip. The issue closes once no scheduled operation has a reason left. If
+the check cannot read the listing, the jobs or the tip, an open alert stays open
+and the check fails visibly.
 
 ### 5.1 A 401 from a token you minted is not a broken deploy
 

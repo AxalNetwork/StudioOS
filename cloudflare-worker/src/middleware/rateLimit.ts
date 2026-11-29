@@ -9,6 +9,9 @@ import type { Env } from '../types';
 import { getCurrentUser } from '../auth';
 import { withDeadline, DeadlineExceeded } from '../util/deadline';
 import { bumpAtomicCounter } from '../services/atomicLease';
+import { recordPhase } from '../util/serverTiming';
+// D9169: index.ts takes the Server-Timing helpers from here, its existing import (D5615 freezes index.ts's imports).
+export { timePhase, withServerTiming } from '../util/serverTiming';
 // D4672 — before routing nothing names the segments, so opaque ones are redacted by shape.
 import { redactPath } from '../util/pathRedaction';
 
@@ -90,11 +93,12 @@ export const DECK_JUDGE = /^\/api\/decks\/areas\/[0-9a-f-]{36}\/judge\/?$/;
 export const DECK_NARRATIVE_BUILD = /^\/api\/decks\/narrative\/build\/?$/;
 
 // D810 — three of the four public newsletter routes, and nothing else under
-// the word. Unsubscribe is left out on purpose (S1's review): RFC 8058
+// the word; D7014 adds the fresh-link POST, which mails whatever address it is
+// given. Unsubscribe is left out on purpose (S1's review): RFC 8058
 // one-click POSTs arrive from the mailbox provider's servers, many people's
 // from a few addresses, so a per-IP cap would drop real unsubscribes. Its
 // HMAC-signed token cannot be guessed, so the cap bought nothing there.
-export const NEWSLETTER_PUBLIC = /^\/api\/newsletter\/(subscribe|confirm|preferences)$/;
+export const NEWSLETTER_PUBLIC = /^\/api\/newsletter\/(subscribe|confirm|preferences|fresh-link)$/;
 
 // D1075 — the trust center's public reads, and the subprocessor notices'
 // subscribe and confirm. Unsubscribe is outside, as the newsletter's is.
@@ -460,7 +464,7 @@ const BUCKETS: Bucket[] = [
   // D810 — the newsletter's public routes: a signup mails whatever address it
   // is given, and the confirm and preferences routes take a token a script
   // could try to guess. Unsubscribe is outside it (see NEWSLETTER_PUBLIC).
-  // 10/min/IP across the three: room for a
+  // 10/min/IP across them (D7014's fresh link too): room for a
   // person and a typo, nothing for a script. Each address is also paced to one
   // signup email per ten minutes in the route itself. failClosed: if KV is
   // down a public mail-sending write waits rather than running uncapped.
@@ -756,6 +760,11 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
         && !(b.scope === 'user' && !userId),
     );
 
+    // D9169 (#9169): the KV buckets are the request's `ratelimit` phase
+    // (Server-Timing), recorded at each of the three exits below; resolving the
+    // caller above is `auth` (auth.ts).
+    const limiterStart = performance.now();
+    const limiterDone = () => recordPhase(c.req.raw, 'ratelimit', performance.now() - limiterStart);
     for (let i = 0; i < matching.length; i++) {
       const b = matching[i];
 
@@ -807,6 +816,7 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
           await logBlock(env, ctx, {
             user_id: userId, endpoint: redactPath(path), bucket: named.name, count: -1, blocked: true,
           });
+          limiterDone();
           c.header('Retry-After', '30');
           c.header('X-RateLimit-Bucket', named.name);
           return c.json({
@@ -824,6 +834,7 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
         await logBlock(env, ctx, {
           user_id: userId, endpoint: redactPath(path), bucket: b.name, count, blocked: true,
         });
+        limiterDone();
         const retryAfter = b.windowSec >= 3600 ? 3600 : 60;
         c.header('Retry-After', String(retryAfter));
         c.header('X-RateLimit-Bucket', b.name);
@@ -836,6 +847,7 @@ export const rateLimitMiddleware = (): MiddlewareHandler<{ Bindings: Env }> => {
         }, 429);
       }
     }
+    limiterDone();
     return next();
   };
 };

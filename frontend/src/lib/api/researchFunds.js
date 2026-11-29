@@ -11,6 +11,13 @@
 // 410 { detail, reason, removed } for a fund whose list was taken down.
 // D7167 (#7167): `get`'s item also carries `provenance` and `proposed`, the
 // answer a vehicle-labelled `history`, and its 410 names `error: 'source_withdrawn'`.
+// D7749/D7756 (#7756): `list` also takes stage (a term or none), invests_in (a
+// country code, a region, global or none) and cheque (a whole amount, sent only
+// with cheque_currency, or worded or none), and answers them echoed with
+// mandate_status, mandate_basis, facets.stage, facets.invests_in, facets.cheque
+// { currencies, worded, none }, facets.cheque_not_comparable, facets_unmapped
+// stage and invests_in, coverage.mandate, and a `mandate` block on every item;
+// a mandate filter over statements that cannot be read is a 503.
 // Read by pages/research/FundDirectory.jsx and FundCatalogProfile.jsx.
 import { request } from '../api.js';
 

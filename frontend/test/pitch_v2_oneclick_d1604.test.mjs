@@ -4,8 +4,9 @@
 // What this file holds the one-click to:
 //   · the brief is the context read's (#3877's `inferred`, else `fast_path`),
 //     never a literal `seed_fund` of the client's;
-//   · the build shows honest progress: what it will write, the time so far,
-//     and no Stop, because the synchronous build on main cannot stop;
+//   · the build shows honest progress: what it will write and the time so far
+//     until the run answers; D9105 (#9105): then the run itself, with Stop,
+//     because the one-click now starts a run (`POST /api/decks/narrative/build`);
 //   · the missing-data cut: a card whose only content is "Not recorded on
 //     StudioOS yet" is unticked, listed under "Left out · add data to
 //     include" with where to record it, and keep-slides receives the kept
@@ -32,6 +33,8 @@ import { api } from '../src/lib/api.js';
 import { newDeckApi } from '../src/lib/api/newDeck.js';
 import { deckEditorApi } from '../src/lib/api/deckEditor.js';
 import { deckImagesApi } from '../src/lib/api/deckImages.js';
+import { deckNarrativeApi } from '../src/lib/api/deckNarrative.js';
+import { deckBatchesApi } from '../src/lib/api/deckBatches.js';
 import OneClickBuild, { ProposalReview } from '../src/pages/raise/pitch/OneClickBuild.jsx';
 import {
   ACCEPT_ALL_PRESENT, ACCEPT_LINE, ACCEPT_THEME_LINE, ALREADY_KEPT, LEFT_OUT, MISSING_PREFIX, SAVED_THEMED_LINE, acceptBody, buildingLine, defaultTicks, elapsedLine,
@@ -132,15 +135,18 @@ test('#3877 freshness, the build line and the images plan read as drawn; a parti
   assert.ok(overlayContrast(readableOverlay()) >= CONTRAST_MIN, 'the kept overlay reads at 4.5:1, as the Worker requires');
 });
 
-test('no literal brief and no Stop: the one-click reads its brief, and progress draws nothing it cannot do', () => {
+test('no literal brief, and Stop only for a run: the one-click reads its brief, and progress draws nothing it cannot do', () => {
   for (const f of ['PitchStudio.jsx', 'NewDeck.jsx', 'OneClickBuild.jsx', 'StudioHome.jsx', 'oneClickModel.js']) {
     assert.doesNotMatch(codeOnly(read(`${PITCH}/${f}`)), /'seed_fund'/, `${f}: no hard-coded audience`);
   }
   const one = codeOnly(read(`${PITCH}/OneClickBuild.jsx`));
   assert.match(one, /fastBrief\(ctx\)/, 'the brief is the context read\'s');
   const progress = codeOnly(read(`${PITCH}/BuildProgress.jsx`));
-  assert.doesNotMatch(progress, /\bStop\b|Escape|'Esc'/, 'a press that cannot stop is not drawn');
-  assert.match(progress, /availability\('batch'\)/, 'live rows wait on #3753 through the adapter');
+  // D9105: Stop is drawn only in the run's panel, and stops through the adapter's cancelBatch.
+  assert.match(progress, /\{canStop \? \(/, 'Stop is drawn only while the run can be stopped');
+  assert.match(progress, /await cancelBatch\(uid\)/, 'Stop is cancelBatch');
+  assert.match(progress, /\{batchUid \? \(\s*<RunPanel/, 'the run panel only with a run');
+  assert.doesNotMatch(progress, /availability\('batch'\)|Coming later/, 'no greyed live line: the build is a run');
 });
 
 test('deckImagesApi.plan is the one new client method, on a route that is on main', () => {
@@ -154,7 +160,7 @@ test('deckImagesApi.plan is the one new client method, on a route that is on mai
  * The drawn one-click and review
  * ------------------------------------------------------------------ */
 
-const ORIGINAL = { api: { ...api }, newDeck: { ...newDeckApi }, editor: { ...deckEditorApi }, images: { ...deckImagesApi } };
+const ORIGINAL = { api: { ...api }, newDeck: { ...newDeckApi }, editor: { ...deckEditorApi }, images: { ...deckImagesApi }, narrative: { ...deckNarrativeApi }, batches: { ...deckBatchesApi } };
 
 function Where() {
   const at = useLocation();
@@ -163,7 +169,7 @@ function Where() {
 
 async function mount(element, stubs = {}, url = '/raise/pitch/new?project_id=1') {
   const calls = [];
-  const homes = { api, newDeck: newDeckApi, editor: deckEditorApi, images: deckImagesApi };
+  const homes = { api, newDeck: newDeckApi, editor: deckEditorApi, images: deckImagesApi, narrative: deckNarrativeApi, batches: deckBatchesApi };
   for (const [key, fn] of Object.entries(stubs)) {
     const [home, name] = key.split('.');
     homes[home][name] = (...a) => { calls.push([key, ...a]); return fn(...a); };
@@ -194,6 +200,7 @@ async function mount(element, stubs = {}, url = '/raise/pitch/new?project_id=1')
     async close() {
       await act(async () => root.unmount()); restore();
       Object.assign(api, ORIGINAL.api); Object.assign(newDeckApi, ORIGINAL.newDeck); Object.assign(deckEditorApi, ORIGINAL.editor); Object.assign(deckImagesApi, ORIGINAL.images);
+      Object.assign(deckNarrativeApi, ORIGINAL.narrative); Object.assign(deckBatchesApi, ORIGINAL.batches);
     },
   };
 }
@@ -201,12 +208,20 @@ async function mount(element, stubs = {}, url = '/raise/pitch/new?project_id=1')
 const CTX = { audiences: [{ id: 'pre_seed_fund', label: 'Pre-seed fund' }], fast_path: { audience: 'pre_seed_fund', length: 'short' }, round: { uid: 'round-1' },
   standard: { short: [{ card: 'title', title: 'Title' }, { card: 'team', title: 'Team' }] } };
 
-test('the one-click: Build says what it holds, shows the cards it will write while it runs, and lands on the review', async () => {
+const RUN_UID = 'aaaaaaaa-0000-4000-8000-000000000004';
+const PLAN = { project_id: 1, cards: [{ card: 'title', uid: 'c-title', title: 'Title' }, { card: 'team', uid: 'c-team', title: 'Team' }],
+  quote: { class: 'deck_build', quote_uid: 'nq_synthetic', hold_microusd: 6000, runs: 2, refused: 0 } };
+const DONE = { uid: RUN_UID, deck_id: 20, state: 'done', state_line: 'Done', quote_microusd: 6000, held_microusd: 6000, charged_microusd: 0, counts: {}, steps: [] };
+
+test('the one-click: Build says what it holds, shows the cards it will write until the run answers, follows the run and lands on its review', async () => {
   let finish;
   const m = await mount(h(OneClickBuild, { projectId: 1, q: '?project_id=1', as: 'section' }), {
     'newDeck.context': async () => CTX,
-    'newDeck.quote': async () => ({ ai: true, hold_microusd: 6000, quote_uid: 'dq_synthetic' }),
-    'newDeck.build': () => new Promise((r) => { finish = r; }),
+    'narrative.outline': async () => PLAN,
+    'narrative.build': () => new Promise((r) => { finish = r; }),
+    'batches.events': async () => { throw Object.assign(new Error('Live progress is not available here.'), { status: 503, code: 'runtime_unavailable' }); },
+    'batches.batch': async () => DONE,
+    'batches.markSeen': async () => ({ ok: true }),
   }, '/raise/pitch?project_id=1');
   try {
     await m.press(m.by('pitch-studio-fast-build'));
@@ -218,24 +233,27 @@ test('the one-click: Build says what it holds, shows the cards it will write whi
     assert.deepEqual([m.pr(announce).role, m.pr(announce)['aria-live'], m.text(announce)], ['status', 'polite', '']);
     await m.fire(m.by('pitch-studio-fast-run'));
     assert.equal(m.text(m.by('pitch-studio-fast-announce')), 'Building 2 cards from your records.');
-    // While the synchronous build runs: what it writes and the polite line; no Stop, no footer to press.
+    // Until the run answers: what it writes and the polite line; no Stop yet, no footer to press.
     const progress = m.by('pitch-build-progress');
-    assert.ok(progress, 'BuildProgress while the build runs');
+    assert.ok(progress, 'BuildProgress while the build starts');
     // Mutation checked: put aria-busy back on the section → this fails (a busy ancestor holds the announcement).
     assert.equal(m.pr(progress)['aria-busy'], undefined, 'nothing holds the announcement back');
     assert.equal(m.pr(m.by('pitch-build-progress-line')).role, undefined, 'one live region, not two');
     assert.match(m.text(m.by('pitch-build-progress-line')), /^Building 2 cards from your records\.$/);
     assert.match(m.text(m.by('pitch-build-progress-cards')), /01 Title 02 Team/);
-    assert.ok(!m.all().some((n) => n.tagName === 'BUTTON' && /\bStop\b/.test(n.textContent || '')), 'no Stop on main');
-    assert.match(m.text(m.by('pitch-build-progress-live-later')), /Live progress per card Coming later/);
-    const [, body, headers] = m.named('newDeck.build')[0];
-    // Mutation checked: drop round_ref from the build body → this fails.
-    assert.deepEqual(body, { project_id: 1, one_click: true, audience: 'pre_seed_fund', length: 'short', round_ref: 'round-1', quote_uid: 'dq_synthetic' }, 'the read\'s brief and round, nothing guessed, and the accepted quote (D4597); D1509: the press names itself so grid_generate can stop it');
-    assert.equal(m.named('newDeck.quote')[0][1].round_ref, 'round-1', 'the quote prices the same build');
-    assert.equal(headers['X-Rail-Option'], encodeURIComponent('deck:build'));
-    await act(async () => { finish({ proposal: { id: 77 } }); });
+    assert.ok(!m.all().some((n) => n.tagName === 'BUTTON' && /\bStop\b/.test(n.textContent || '')), 'no Stop before there is a run to stop');
+    const [, body, key] = m.named('narrative.build')[0];
+    assert.deepEqual(body, { project_id: 1, audience: 'pre_seed_fund', quote_uid: 'nq_synthetic' }, 'the read\'s brief and the accepted quote (D4597), nothing guessed');
+    assert.match(key, /^oneclick-/, 'one Idempotency-Key per press');
+    assert.equal(m.named('narrative.outline')[0][1].audience, 'pre_seed_fund', 'the quote prices the same build');
+    await act(async () => { finish({ deck_id: 20, batch_uid: RUN_UID, class: 'deck_build', hold_microusd: 6000, proposals: [], refused: [] }); });
     await m.settle();
-    assert.equal(m.text(m.by('landed')), '/raise/pitch/new?project_id=1&proposal=77', 'the review of the proposal');
+    // A run with no steps says so; it ended, so its state is announced and Review is offered.
+    assert.match(m.text(m.by('pitch-build-progress-empty')), /no steps/);
+    assert.equal(m.text(m.by('pitch-studio-fast-announce')), 'Done');
+    await m.press(m.by('pitch-build-progress-review'));
+    assert.deepEqual(m.named('batches.markSeen').map(([, u]) => u), [RUN_UID]);
+    assert.equal(m.text(m.by('landed')), `/raise/pitch/new?project_id=1&build=20&batch=${RUN_UID}`, 'the review of the run');
   } finally { await m.close(); }
 });
 
