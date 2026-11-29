@@ -24,7 +24,7 @@
  *     the migration applies. No user id, name or email is written into the file. A database without exactly one
  *     Super Admin gets no reviewed hosts (the domain rows need a reviewer); everything else still applies.
  */
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
