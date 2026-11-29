@@ -100,6 +100,21 @@
  * statement store that cannot be read leaves the list, total and other facets
  * answering, every mandate block `unavailable`, and a mandate filter refused
  * (thrown, so the route answers 503), never an unfiltered list.
+ *
+ * D7750 (#7750) — how old and how uneven the records are. `sort=reported` and
+ * `-reported` order by each row's reported date (the latest of its full ISO
+ * `fund_date` and the reported dates of its served current statements,
+ * `REPORTED_DATES` in researchFundMandate.ts), undated rows last and counted
+ * (`reported_undated`); `reported_from` (YYYY-MM-DD) keeps the rows reported on
+ * or after it. Each row carries `reported`. `coverage.hq_regions` counts the
+ * whole served directory by the manager's HQ region (the crosswalk and
+ * `research_countries.region`, never where funds invest) with not recorded,
+ * not placed and several-regions buckets; `coverage.reported_years` by
+ * reported year with an undated bucket; `coverage.kinds` (D7744) by kind. Each
+ * sums to `coverage.total`. A statement store that cannot be read makes
+ * `reported` and `coverage.reported_years` read `unavailable` and refuses the
+ * reported sort and filter (503), never answering them from `fund_date` alone.
+ * No old-record flag: the approved canvas records no threshold (D7750.md).
  */
 import type { Env } from '../types';
 import { loadOverrides, mapFundFocus, mapFundHq } from './researchTaxonomy';
@@ -109,7 +124,9 @@ import { SOURCE_WITHHELD_NOT_REVIEWED, servedSource } from './researchFundTermsG
 import {
   MANDATE_BASIS, MANDATE_UNAVAILABLE_BLOCK, MandateUnavailableError, chequeFacet, managerNameCondition, mandateAsked,
   mandateConditions, mandateCoverage, parseMandateQuery, readMandates, termFacet, type MandateQuery,
+  REPORTED_BASIS, REPORTED_DATES, REPORTED_UNDATED, isReportedDate,
 } from './researchFundMandate';
+import { RESEARCH_REGIONS } from './researchFundObservations';
 
 /**
  * The EuroTech list's name. D7744: no read decides a currency from it any
@@ -201,6 +218,9 @@ export const SORTS: Readonly<Record<string, string>> = {
   // D7744: `?` is the asked `size_currency`, matched against each row's own currency, bound by `orderBy`.
   'size': `(fund_size_currency = ? AND fund_size_cents IS NOT NULL) DESC, fund_size_cents ASC, name COLLATE NOCASE, uid`,
   '-size': `(fund_size_currency = ? AND fund_size_cents IS NOT NULL) DESC, fund_size_cents DESC, name COLLATE NOCASE, uid`,
+  // D7750: `rd_reported` is REPORTED_DATES joined by `listDirectory`; undated rows last in both directions.
+  'reported': 'rd_reported IS NULL, rd_reported ASC, name COLLATE NOCASE, uid',
+  '-reported': 'rd_reported IS NULL, rd_reported DESC, name COLLATE NOCASE, uid',
 };
 
 /** The binds `SORTS[q.sort]` takes: a size sort puts the asked currency's sized rows first. */
@@ -256,6 +276,8 @@ export interface DirectoryQuery extends MandateQuery {
   size_currency: SizeCurrency;
   /** D7744: one record kind, or `none` for a row whose kind is not recorded. */
   kind?: RecordKind | 'none' | null;
+  /** D7750: rows whose reported date is on or after this full ISO date. */
+  reported_from?: string | null;
   limit: number;
   offset: number;
   /**
@@ -308,6 +330,10 @@ export function parseDirectoryQuery(get: (k: string) => string | undefined): Dir
   if (kind && kind !== 'none' && !isKind(kind)) {
     throw new DirectoryQueryError('kind', `kind must be one of ${RECORD_KINDS.join(', ')}, none`);
   }
+  const reportedFrom = (get('reported_from') ?? '').trim();
+  if (reportedFrom && !isReportedDate(reportedFrom)) {
+    throw new DirectoryQueryError('reported_from', 'reported_from must be a date written YYYY-MM-DD');
+  }
   const vRaw = (get('vintage') ?? '').trim().toLowerCase();
   const vintage = vRaw === 'none' ? 'none' as const : int('vintage', vRaw, 1900, 2100);
   const q = {
@@ -325,6 +351,7 @@ export function parseDirectoryQuery(get: (k: string) => string | undefined): Dir
     sort,
     size_currency: ccy,
     kind: (kind || null) as RecordKind | 'none' | null,
+    reported_from: reportedFrom || null,
     limit: int('limit', get('limit'), 1, 100) ?? 25,
     offset: int('offset', get('offset'), 0, 1_000_000) ?? 0,
     ...mandate,
@@ -500,6 +527,11 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
     binds.push(JSON.stringify(q.focus_in));
   }
   if (q.name_in) { where.push(`LOWER(TRIM(name)) IN (SELECT value FROM json_each(?))`); binds.push(JSON.stringify(q.name_in)); }
+  // D7750: only with a readable store (`listDirectory` refuses the filter otherwise).
+  if (q.reported_from && r.store) {
+    where.push(`uid IN (SELECT rd_uid FROM ${REPORTED_DATES} WHERE rd_reported >= ?)`);
+    binds.push(q.reported_from);
+  }
   if (r.store) {
     const m = mandateConditions(q, omit);
     where.push(...m.where);
@@ -734,11 +766,93 @@ function matchesFor(q: DirectoryQuery, r: Resolved, omit: FacetKey) {
   return { sql: `SELECT uid FROM ${SERVED_FUNDS} AS f ${whereClause(where)}`, binds };
 }
 
+/** D7750: the HQ region buckets beside the seven regions, so every served row counts once. */
+export const HQ_SEVERAL_REGIONS = 'HQ in more than one region';
+export const HQ_NOT_PLACED = 'HQ not placed';
+export const HQ_NOT_RECORDED = 'HQ not recorded';
+export const HQ_REGION_BASIS = 'HQ region is where the manager\'s headquarters is, read through the Research crosswalk; it is never where its funds invest. An HQ naming countries in two regions counts once, under more than one region; one the crosswalk places nowhere counts under not placed.';
+export const REPORTED_YEAR_UNDATED = 'Reported date not recorded';
+
+/** D7750: served rows per reported year (NULL: undated); literals of this file and researchFundMandate.ts only. */
+const REPORTED_YEARS_SQL = `SELECT substr(rd.rd_reported, 1, 4) AS y, COUNT(*) AS n
+  FROM ${SERVED_FUNDS} AS f LEFT JOIN ${REPORTED_DATES} AS rd ON rd.rd_uid = f.uid GROUP BY y ORDER BY y DESC`;
+
+/**
+ * D7750: the whole served directory (unfiltered, like `coverage.fields`) by
+ * the manager's HQ region and by reported year. Each list of counts sums to
+ * the served total. The reported years read the statement store, so they are
+ * `unavailable`, never zeros or `fund_date` alone, when `store` is false.
+ */
+async function recordAgeCoverage(env: Env, overrides: Overrides, store: boolean) {
+  const [hqRows, countries, years] = await Promise.all([
+    rawCounts(env, 'hq', '', []),
+    env.DB.prepare(`SELECT code, region FROM research_countries`).all<{ code: string; region: string }>(),
+    store ? env.DB.prepare(REPORTED_YEARS_SQL).all<{ y: string | null; n: number }>() : null,
+  ]);
+  const regionOf = new Map((countries.results || []).map((c) => [c.code, c.region]));
+  const by = new Map<string, number>();
+  let several = 0, notPlaced = 0, notRecorded = 0;
+  for (const row of hqRows) {
+    const n = Number(row.n);
+    if (String(row.v ?? '').trim() === '') { notRecorded += n; continue; }
+    const regions = new Set(mapFundHq(row.v, overrides).targets.map((t) => regionOf.get(t)).filter((x): x is string => !!x));
+    if (!regions.size) notPlaced += n;
+    else if (regions.size > 1) several += n;
+    else { const [only] = regions; by.set(only, (by.get(only) ?? 0) + n); }
+  }
+  const list = years?.results || [];
+  return {
+    hq_regions: {
+      label: 'HQ region',
+      basis: HQ_REGION_BASIS,
+      values: [
+        ...RESEARCH_REGIONS.map((reg) => ({ value: reg as string, label: reg as string, count: by.get(reg) ?? 0 })),
+        { value: 'several', label: HQ_SEVERAL_REGIONS, count: several },
+        { value: 'not_placed', label: HQ_NOT_PLACED, count: notPlaced },
+        { value: 'none', label: HQ_NOT_RECORDED, count: notRecorded },
+      ],
+    },
+    reported_years: years
+      ? {
+        status: 'ok' as const,
+        values: [
+          ...list.filter((x) => x.y != null).map((x) => ({ value: String(x.y), label: String(x.y), count: Number(x.n) })),
+          { value: 'none', label: REPORTED_YEAR_UNDATED, count: list.filter((x) => x.y == null).reduce((t, x) => t + Number(x.n), 0) },
+        ],
+      }
+      : MANDATE_UNAVAILABLE_BLOCK,
+  };
+}
+
+/**
+ * D7750: the count and page texts, with REPORTED_DATES joined when the store
+ * can be read. Every piece is a literal of this file or researchFundMandate.ts;
+ * `clause` is built by `conditions` and `sort` is a key of SORTS.
+ */
+function reportedReads(store: boolean, clause: string, sort: string) {
+  const from = store ? `${SERVED_FUNDS} AS f LEFT JOIN ${REPORTED_DATES} AS rd ON rd.rd_uid = f.uid` : `${SERVED_FUNDS} AS f`;
+  const undated = store ? ', SUM(CASE WHEN rd.rd_reported IS NULL THEN 1 ELSE 0 END) AS undated' : '';
+  const reported = store ? 'rd.rd_reported' : 'NULL';
+  return {
+    countSql: `SELECT COUNT(*) AS n${undated} FROM ${from} ${clause}`,
+    pageSql: `SELECT ${COLUMNS}, ${reported} AS rd_reported FROM ${from} ${clause} ORDER BY ${SORTS[sort]} LIMIT ? OFFSET ?`,
+  };
+}
+
+/** D7750: a page row's reported date as the API shows it. */
+function reportedBlock(store: boolean, date: string | null | undefined) {
+  if (!store) return MANDATE_UNAVAILABLE_BLOCK;
+  return date ? { status: 'dated' as const, date } : { status: 'undated' as const, date: null, reason: REPORTED_UNDATED };
+}
+
 export async function listDirectory(env: Env, q: DirectoryQuery) {
   const [overrides, reviews, mandateCov] = await Promise.all([loadOverrides(env), loadFundSources(env), mandateCoverage(env, SERVED_FUNDS)]);
   // D7749: a mandate filter over a store that cannot be read is refused, never answered unfiltered.
   const store = mandateCov.status === 'ok';
   if (!store && mandateAsked(q)) throw new MandateUnavailableError();
+  // D7750: so is a reported sort or filter: answered from fund_date alone it would pass rows off as older.
+  const reportedAsked = q.sort === 'reported' || q.sort === '-reported' || q.reported_from != null;
+  if (!store && reportedAsked) throw new MandateUnavailableError();
   const [hqRaw, focusRaw] = await Promise.all([
     q.hq_country && q.hq_country !== 'none' ? rawValuesMappingTo(env, 'hq', q.hq_country, overrides) : null,
     q.focus && q.focus !== 'none' ? rawValuesMappingTo(env, 'sector_focus', q.focus, overrides) : null,
@@ -748,14 +862,18 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
   const clause = whereClause(where);
   // `clause` is built from literals of `conditions`; every value is in `binds`.
   const order = orderBy(q);
-  const [count, page, whole, labels] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM ${SERVED_FUNDS} AS f ${clause}`).bind(...binds).first<{ n: number }>(),
-    env.DB.prepare(`SELECT ${COLUMNS} FROM ${SERVED_FUNDS} AS f ${clause} ORDER BY ${SORTS[q.sort]} LIMIT ? OFFSET ?`)
-      .bind(...binds, ...order.binds, q.limit, q.offset).all<DirectoryRow>(),
+  // D7750: each row's reported date, joined only when the statement store can be read. Both
+  // texts are literals of this file and researchFundMandate.ts; `clause` as above.
+  const { countSql, pageSql } = reportedReads(store, clause, q.sort);
+  const [count, page, whole, labels, age] = await Promise.all([
+    env.DB.prepare(countSql).bind(...binds).first<{ n: number; undated?: number | null }>(),
+    env.DB.prepare(pageSql).bind(...binds, ...order.binds, q.limit, q.offset).all<DirectoryRow & { rd_reported: string | null }>(),
     coverageAndSources(env, reviews),
     facetLabels(env),
+    recordAgeCoverage(env, overrides, store),
   ]);
-  const rows = page.results || [];
+  const reportedOf = new Map((page.results || []).map((x) => [x.uid, x.rd_reported]));
+  const rows: DirectoryRow[] = (page.results || []).map(({ rd_reported: _r, ...x }) => x);
   const mStage = matchesFor(q, r, 'stage'), mWhere = matchesFor(q, r, 'invests_in'), mCheque = matchesFor(q, r, 'cheque');
   const [hq, focus, vintage, size, eif, eifo, kind, stageF, whereF, chequeF, mandates] = await Promise.all([
     placeFacet(env, 'hq', q, r, overrides, labels.countries, 'HQ not recorded'),
@@ -772,8 +890,15 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
   ]);
   const { status: mandateStatus, reason: mandateReason, ...mandateCounts } = mandateCov;
   return {
-    items: rows.map((row) => ({ ...presentCited(row, reviews), mandate: mandates?.get(row.uid) ?? MANDATE_UNAVAILABLE_BLOCK })),
+    items: rows.map((row) => ({
+      ...presentCited(row, reviews), mandate: mandates?.get(row.uid) ?? MANDATE_UNAVAILABLE_BLOCK,
+      reported: reportedBlock(store, reportedOf.get(row.uid)),
+    })),
     total: Number(count?.n ?? 0),
+    // D7750: of the matches, how many have no reported date (they sort last); null when the store cannot be read.
+    reported_undated: store ? Number(count?.undated ?? 0) : null,
+    reported_from: q.reported_from ?? null,
+    reported_basis: REPORTED_BASIS,
     limit: q.limit,
     offset: q.offset,
     sort: q.sort,
@@ -793,6 +918,9 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
       ...whole.coverage,
       // D7749: rows of the whole served directory with each current mandate statement; `unavailable`, never zeros.
       mandate: store ? { status: 'ok' as const, total: whole.coverage.total, ...mandateCounts } : MANDATE_UNAVAILABLE_BLOCK,
+      // D7750: by the manager's HQ region and by reported year, each summing to `total`.
+      hq_regions: age.hq_regions,
+      reported_years: age.reported_years,
     },
     sources: whole.sources,
     removed_sources: whole.removed_sources,
