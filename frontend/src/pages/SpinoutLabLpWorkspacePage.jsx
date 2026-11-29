@@ -2,8 +2,10 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '../hooks/useAuthSync';
 import { showsProof } from './investor/proofOfFundsModel';
 import { useProofTargets, ProofDoor } from './investor/ProofOfFunds';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { api, spinoutLab } from '../lib/api';
+import { trustAccreditationApi } from '../lib/api/trustAccreditation';
+import { accreditationState } from './trust/memberTrustModel';
 import { lpAccessState, lpHasReports, SPINOUT_FUND_SLUG, fundTerms, LP_STATES } from '../lib/spinoutFundModel';
 import { PROFILE_CHIP, standingWords, EXTERNAL_DOCS, LBL, Chip } from './investor/fund/FundWorkspaceSupport';
 import { programFigures, fundFigures } from '../lib/spinoutFundFigures';
@@ -88,6 +90,8 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
   // The caller's KYC record from Trust (D372). `loaded: false` is "could not
   // read", which the onboarding table says rather than guessing a status.
   const [kyc, setKyc] = useState({ loaded: false, status: null });
+  // D6139: the caller's accreditation letter, as /trust/me reads it.
+  const [accreditation, setAccreditation] = useState({ loaded: false, state: null });
   const [reportErr, setReportErr] = useState('');
 
   const load = async () => {
@@ -97,15 +101,20 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
     // raise aggregates) fail independently: a metrics outage must not blank
     // the viewer's standing, and vice versa. A metrics failure draws its fund
     // figures "Unreadable", never a stand-in.
-    const [portalRes, metricsRes, appRes, kycRes] = await Promise.allSettled([
+    const [portalRes, metricsRes, appRes, kycRes, accRes] = await Promise.allSettled([
       api.fundsLpPortal(),
       spinoutLab.fundMetrics(),
       spinoutLab.lpApplication(),
       api.kycStatus(),
+      trustAccreditationApi.mine(),
     ]);
     setKyc(kycRes.status === 'fulfilled'
       ? { loaded: true, status: kycRes.value?.kyc_status ?? null }
       : { loaded: false, status: null });
+    // D6139: the same accreditation state /trust/me draws; a failed read is not "no letter".
+    setAccreditation(accRes.status === 'fulfilled' && Array.isArray(accRes.value?.items)
+      ? { loaded: true, state: accreditationState(accRes.value) }
+      : { loaded: false, state: null });
     if (portalRes.status === 'fulfilled') {
       setPortal(portalRes.value);
     } else {
@@ -331,7 +340,7 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
         isAdmin={isAdmin}
       />
     ),
-    onboarding: <FundOnboardingSection kyc={kyc} application={application} applicationLoaded={applicationLoaded} portal={portal} />,
+    onboarding: <FundOnboardingSection kyc={kyc} accreditation={accreditation} application={application} applicationLoaded={applicationLoaded} portal={portal} />,
   };
 
   const body = (
@@ -364,6 +373,12 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
           <span className="text-[11px] text-gray-500 dark:text-gray-400">
             Preview only — changes nothing and is never applied for non-admins.
           </span>
+          <Link
+            to="/admin/fund-admin/lps"
+            className="inline-flex min-h-[44px] items-center rounded-lg px-2 text-[12px] font-semibold text-violet-700 dark:text-violet-300 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600"
+          >
+            Open fund admin
+          </Link>
         </div>
       )}
 

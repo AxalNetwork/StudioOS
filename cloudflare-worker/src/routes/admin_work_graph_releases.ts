@@ -15,6 +15,7 @@
  *   POST /manifests/:manifest/takedown  { tenant_id, company_id, digest, component?: { revision_uid, digest }, reason_code, evidence_ref, authority, idempotency_key }
  *   POST /lines/:line/repin             { tenant_id, company_id, target_manifest_uid, expected_manifest_uid, idempotency_key }
  *   PUT  /lines/:line/name              part 16: { tenant_id, company_id, name, expected_seq, idempotency_key }   name or rename a line
+ *   POST /lines                         part 22: { tenant_id, company_id, audience, project_id?, name?, idempotency_key }   register a line
  *   GET  /site-origins?tenant_id&company_id   part 18: the origins whose browsers may read the company's site records
  *   POST /site-origins                  part 18: { tenant_id, company_id, op: allow|remove, origin, expected_seq, idempotency_key }
  *   GET  /webhooks?tenant_id&company_id   part 20: the company's signed-webhook destinations, and whether signing is set
@@ -60,8 +61,8 @@ import { logAdminAction } from '../services/adminAudit';
 import type { Actor, Scope } from '../services/workGraphContracts';
 import type { Cost } from '../services/workGraphRevisions';
 import {
-  Meter, outOfScope, publishRelease, publishedRelease, readLine, readManifest, releaseStatus, scopeOf,
-  type PublishEffect, type ReleaseRefusal,
+  AUDIENCES, Meter, outOfScope, publishRelease, publishedRelease, readLine, readManifest, registerReleaseLine, releaseStatus, scopeOf,
+  type Audience, type PublishEffect, type ReleaseRefusal,
 } from '../services/workGraphReleases';
 import { repinRelease, servedRelease, takedownRelease, type TakedownReason } from '../services/workGraphReleaseTakedowns';
 import { drainReleaseEffects } from '../services/workGraphReleaseAdapters';
@@ -76,10 +77,10 @@ import { companyUnderOtherTenant } from '../services/workGraphReleaseAuthorities
 import {
   RELEASE_DIRECTORY_LIMITS, listGrantCandidates, listReleaseScopes, releasePeople, releaseSwitches,
 } from '../services/workGraphReleaseDirectory';
-import type { ReleaseState } from '../services/workGraphReleases';
-import { UNNAMED, lineNameFields, lineNamesOf, setReleaseLineName } from '../services/workGraphReleaseLineNames';
+import { UNNAMED, lineNameFields, lineNamesOf, normaliseLineName, setReleaseLineName } from '../services/workGraphReleaseLineNames';
 import { changeSiteOrigin, siteOriginHistory, siteOriginsOf } from '../services/workGraphReleaseSiteOrigins';
 import { changeWebhook, webhookDestination, webhooksOf } from '../services/workGraphReleaseWebhooks';
+import { releasePeopleIds } from '../services/workGraphReleaseReviews';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -116,16 +117,6 @@ async function body(c: Context): Promise<Record<string, any> | null> {
   } catch { return null; }
 }
 const queryScope = (c: Context): Scope | null => scopeFrom(c.req.query('tenant_id'), c.req.query('company_id'));
-
-/**
- * Part 11: every person a release evaluation names — its author, the reviewers who count and those who do not. Whoever
- * asked for changes (`changesRequestedBy`) is among the latter: their live decision is `changes_requested` there.
- * Part 14 (D5585-p14): and every attester of a pinned piece, or the person an attesting agent run acted for.
- */
-const releasePeopleIds = (rel: ReleaseState | null): number[] => (rel ? [
-  rel.authorUserId, ...rel.approvals.map((a) => a.reviewerUserId), ...rel.notCounted.map((d) => d.reviewerUserId),
-  ...rel.components.flatMap((c) => c.attestations.map((a) => a.userId)),
-] : []);
 
 /** Part 11: the names of the people an answer names, and the statement it cost. */
 async function named(env: Env, ids: Iterable<number | null | undefined>) {
@@ -306,6 +297,60 @@ r.put('/lines/:line/name', async (c) => {
   }
   await out('named', { name: res.name, seq: res.seq, replayed: res.replayed });
   return c.json({ ok: true, scope, lineAssetUid: lineUid, lineName: res.name, lineNameSeq: res.seq, replayed: res.replayed, cost: res.cost });
+});
+
+// Part 22 (D5585-p22): register a release line. Until now a line existed only once a service registered one, and no
+// route did. The project, when named, is one of the company's own; a name, when given, is checked before anything is
+// written and becomes the line's first name (part 16's store, seq 1). The line's audience never changes after this.
+r.post('/lines', async (c) => {
+  const user = await requireSuperAdminWriteBar(c);
+  const b = await body(c);
+  const scope = b && scopeFrom(b.tenant_id, b.company_id);
+  if (!b || !scope) return badScope(c);
+  const projectId = b.project_id == null ? null : b.project_id;
+  if (!(AUDIENCES as readonly string[]).includes(b.audience) || typeof b.idempotency_key !== 'string' || !b.idempotency_key
+    || (projectId !== null && !(Number.isSafeInteger(projectId) && projectId > 0)) || (b.name != null && typeof b.name !== 'string')) {
+    return refuse(c, 400, { code: 'malformed', message: 'A new line names its audience (internal, investors, partners or public), an idempotency key, and optionally a project of the company and a name.' });
+  }
+  const audience = b.audience as Audience;
+  const key = b.idempotency_key.slice(0, 160);
+  const base = { tenant_id: scope.tenantId, company_id: scope.companyId, audience, project_id: projectId, idempotency_key: key };
+  const out = async (outcome: string, extra: Record<string, unknown> = {}) => audit(c, user, 'work_graph_release_line_register', { ...base, outcome, ...extra });
+  const m = new Meter(c.env);
+  const name = b.name == null ? null : normaliseLineName(b.name);
+  if (b.name != null && name === null) { await out('line_name_invalid'); return refused(c, { code: 'line_name_invalid', ids: [], cost: m.cost }); }
+  if (await companyUnderOtherTenant(c.env, m, { tenantId: scope.tenantId, companyId: scope.companyId })) {
+    await out('wrong_tenant');
+    return refused(c, { code: 'wrong_tenant', ids: [String(scope.companyId)], cost: m.cost });
+  }
+  if (projectId !== null && !(await m.first<{ id: number }>(c.env.DB.prepare(
+    'SELECT id FROM projects WHERE id = ? AND company_id = ? AND deleted_at IS NULL',
+  ).bind(projectId, scope.companyId)))) {
+    await out('unknown_project');
+    return refused(c, { code: 'unknown_project', ids: [String(projectId)], cost: m.cost });
+  }
+  const reg = await registerReleaseLine(c.env, await releaseAdminContext(c.env, { ...scope, projectId }), {
+    scope: { ...scope, projectId }, audience, actor: { kind: 'person', userId: Number(user.id) }, idempotencyKey: key,
+  });
+  if (!reg.ok) { await out(reg.code, { ids: reg.ids.slice(0, 20) }); return refused(c, { ...(reg as ReleaseRefusal), cost: addCost(m.cost, reg.cost) }); }
+  let lineName: string | null = null, lineNameSeq = 0, cost = addCost(m.cost, reg.cost);
+  if (name !== null) {
+    // Its own key, derived from the line's, so a replay of this request replays the naming too.
+    const n = await setReleaseLineName(c.env, {
+      scope, lineAssetUid: reg.lineAssetUid, name, expectedSeq: 0, actorUserId: Number(user.id), idempotencyKey: `line-register:${key}`.slice(0, 160),
+    });
+    cost = addCost(cost, n.cost);
+    if (!n.ok) {
+      await out(n.code, { line_asset_uid: reg.lineAssetUid, ids: n.ids.slice(0, 20) });
+      return refused(c, { code: n.code, ids: [reg.lineAssetUid, ...n.ids.filter((x) => x !== reg.lineAssetUid)], cost, ...(n.current ? { current: n.current } : {}) });
+    }
+    lineName = n.name; lineNameSeq = n.seq;
+  }
+  await out('registered', { line_asset_uid: reg.lineAssetUid, named: name !== null, replayed: reg.replayed });
+  return c.json({
+    ok: true, scope, lineAssetUid: reg.lineAssetUid, audience, projectId, lineName, lineNameSeq,
+    lineNameReason: lineName === null ? 'not_recorded' : null, replayed: reg.replayed, cost,
+  });
 });
 
 // Part 18 (D5585-p18): the origins whose browsers may read this company's published site records (part 9).

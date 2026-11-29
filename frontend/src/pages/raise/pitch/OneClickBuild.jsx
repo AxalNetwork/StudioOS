@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { connectorsApi } from '../../../lib/api/connectors';
@@ -10,6 +10,8 @@ import { railPressHeaders } from '../../../lib/railPage';
 import { Lightbox } from '../../../ui';
 import { useRailOption } from '../../../ui/railCrumbs';
 import BuildProgress, { BuildAnnouncer } from './BuildProgress';
+import { markSeen, narrativeOutline } from './deckV2Adapter';
+import { cardTitles, narrativePrice, runReviewHref } from './buildRunModel';
 import { BlockGrid, gridBlocks } from './BlockGrid';
 import { ACCEPT_ALL, DISCARD, HOLD, NOT_ON } from './deckV2Model';
 import { THEME_LABELS, cardColours } from './editorModel';
@@ -35,10 +37,19 @@ import { EDIT_PATH, STUDIO_PATH } from './pitchStudioModel';
  *                   `fast_path`; never a literal of the client's), the quote,
  *                   the connectors' freshness with Sync now, then Build:
  *                   a dialog that says what it does and holds, the build
- *                   (`POST /api/decks/generate`, rail option deck:build) with
- *                   BuildProgress while it runs, and the review. Drawn on the
+ *                   and BuildProgress while it runs, then Review. Drawn on the
  *                   studio's home (Start from) and on top of New deck, where
  *                   it builds with the page's own audience, length and sources.
+ *                   D9105 (#9105, the owner's (a)): the build is a run. Its
+ *                   price is `POST /api/decks/narrative/outline`'s quote and
+ *                   the press is `POST /api/decks/narrative/build` (through
+ *                   `deckV2Adapter.narrativeOutline`), which answers the run's
+ *                   `batch_uid` at once; BuildProgress follows the run with
+ *                   Stop (Esc, the dialog's own Escape), and its Review marks
+ *                   the run seen and opens `RunReview` on New deck. The
+ *                   narrative build plans its own cards from the venture's
+ *                   stage and the audience: length, round and exclusions are
+ *                   not sent (the route takes none of them).
  *   ProposalReview  "Your deck · Proposed": every card drawn on The Grid in the
  *                   theme it will carry, each ticked unless its only content
  *                   is "Not recorded on StudioOS yet" (the missing-data cut,
@@ -135,17 +146,24 @@ export default function OneClickBuild({
   const [read, setRead] = useState(given ? { status: 'ok', data: given } : { status: 'loading', data: null });
   // D4597 (#4597): the price is a state (loading, unavailable, free, metered, stale), never a missing quote read as "free".
   const [slot, setSlot] = useState({ status: 'loading' });
-  const price = priceState(slot);
+  const price = narrativePrice(slot);
   // D1540: a stale pinned quote (used, lapsed, or another run's) asks for the price again.
   const [requote, setRequote] = useState(0);
   const [open, setOpen] = useState(false);
   const [startedAt, setStartedAt] = useState(null);
   const [refusal, setRefusal] = useState(null);
+  // D9105: the run the build started ({ deckId, batchUid }), its end, and Stop for the dialog's Escape.
+  const [run, setRun] = useState(null);
+  const [ended, setEnded] = useState(null);
+  const stopRef = useRef(null);
+  const pressKey = useRef(null);
   const ctx = given || read.data;
   const brief = chosen || (read.status === 'ok' || given ? fastBrief(ctx) : null);
   const ex = Array.isArray(exclude) ? exclude : [];
   const exKey = ex.join(',');
-  const busy = startedAt != null;
+  const starting = startedAt != null;
+  const following = run != null && !ended;
+  const busy = starting || following;
   // D1509 (#3760): `grid_generate` off for this member — the one press cannot run, and says so before it is pressed.
   const switchedOff = ctx?.grid_generate === false;
   // The venture's round, as New deck's own Build sends it: the brief's when the page gives one, else the read's.
@@ -166,33 +184,60 @@ export default function OneClickBuild({
     let live = true;
     // Any change to what the price depends on (audience, length, round, exclusions) drops the old quote at once.
     setSlot({ status: 'loading' });
-    newDeckApi.quote({ project_id: projectId, one_click: true, step: 'build', audience: brief.audience, length: brief.length, round_ref: roundRef, ...(ex.length ? { exclude: ex } : {}) })
-      .then((qt) => { if (live) setSlot({ status: 'ok', quote: qt }); }, (e) => { if (live) setSlot({ status: 'failed', message: refusalOf(e)?.message || null }); reportError('pitch-oneclick:quote', e); });
+    // D9105: the narrative build holds only its own plan's quote, so the price is the outline's.
+    narrativeOutline({ projectId, audience: brief.audience }).then((a) => {
+      if (!live) return;
+      if (a?.available === true) setSlot({ status: 'ok', outline: a.value });
+      else { setSlot({ status: 'failed', message: a?.unreadable ? a.reason : null }); if (a?.unreadable) reportError('pitch-oneclick:quote', a); }
+    });
     return () => { live = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, brief?.audience, brief?.length, roundRef, exKey, requote, switchedOff]);
 
+  const outline = slot.status === 'ok' ? slot.outline : null;
+  const byUid = useMemo(() => cardTitles(outline), [outline]);
   const titles = useMemo(() => {
+    if (Array.isArray(outline?.cards) && outline.cards.length) return outline.cards.map((c) => c.title).filter(Boolean);
     const rows = brief ? ctx?.standard?.[brief.length] : null;
     return Array.isArray(rows) ? rows.map((r) => (typeof r === 'object' && r ? r.title : null)).filter(Boolean) : [];
-  }, [ctx, brief?.length]);
+  }, [outline, ctx, brief?.length]);
+  const cardCount = titles.length || brief?.cards || null;
 
   const build = async () => {
     // Nothing metered runs on a price that was not read, accepted and pinned.
-    if (!brief || !canConfirm(price)) return;
-    setStartedAt(Date.now()); setRefusal(null);
-    try {
-      // D1540: the quote shown is pinned; the build settles at no more than it.
-      const r = await newDeckApi.build({ project_id: projectId, one_click: true, audience: brief.audience, length: brief.length, round_ref: roundRef, ...(ex.length ? { exclude: ex } : {}), ...(quoteUidOf(price) ? { quote_uid: quoteUidOf(price) } : {}) }, railPressHeaders('deck:build'));
-      setOpen(false);
-      setRequote((k) => k + 1);
-      if (onBuilt) onBuilt(r); else navigate(reviewHref(q, r.proposal.id));
-    } catch (e) {
-      const why = refusalOf(e);
-      // A stale or missing quote: price it again, and ask again. The dialog is closed so the new price is read first.
-      if (why?.code === 'quote_stale' || why?.code === 'quote_required') { setSlot({ status: 'stale' }); setRequote((k) => k + 1); }
-      setRefusal(why); setOpen(false); reportError('pitch-oneclick:build', e);
-    } finally { setStartedAt(null); }
+    if (!brief || !canConfirm(price) || busy) return;
+    setStartedAt(Date.now()); setRefusal(null); setEnded(null);
+    // One key per press: a retried press is the same build and is never held twice.
+    if (!pressKey.current) pressKey.current = `oneclick-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    // D1540: the quote shown is pinned; the build holds no more than it.
+    const a = await narrativeOutline({ projectId, audience: brief.audience, run: true, quoteUid: quoteUidOf(price), idempotencyKey: pressKey.current });
+    setStartedAt(null);
+    if (a?.available === true && a.value?.batch_uid) {
+      pressKey.current = null;
+      setRun({ deckId: a.value.deck_id, batchUid: a.value.batch_uid });
+      return;
+    }
+    const why = { code: a?.code ?? null, message: a?.reason || 'The build could not start. Nothing was charged.' };
+    // A stale quote: price it again, and ask again. The dialog is closed so the new price is read first.
+    if (why.code === 'quote_stale' || why.code === 'quote_required') { pressKey.current = null; setSlot({ status: 'stale' }); setRequote((k) => k + 1); }
+    if (why.code !== 'build_in_flight') pressKey.current = null;
+    setRefusal(why); setOpen(false); reportError('pitch-oneclick:build', a);
+  };
+
+  /** The run ended: its state is announced; Review marks it seen and opens it. */
+  const onEnded = (r) => setEnded(r);
+  const review = async () => {
+    if (!run) return;
+    const seen = await markSeen(run.batchUid);
+    if (seen?.available !== true) reportError('pitch-oneclick:seen', seen);
+    const landed = { deck_id: run.deckId, batch_uid: run.batchUid };
+    setOpen(false); setRun(null); setEnded(null); setRequote((k) => k + 1);
+    if (onBuilt) onBuilt(landed); else navigate(runReviewHref(NEW_PATH, q, run.deckId, run.batchUid));
+  };
+  const close = () => {
+    if (starting) return;
+    // The build continues after the dialog closes; its proposals wait, and the studio's banner brings them back.
+    setOpen(false); setRun(null); setEnded(null);
   };
 
   const wrap = Tag === 'li'
@@ -214,18 +259,21 @@ export default function OneClickBuild({
       <button type="button" className={PRIMARY} onClick={() => setOpen(true)} disabled={!brief || switchedOff}
         aria-busy={read.status === 'loading' && !given ? 'true' : undefined} data-testid={`${testId}-build`}>Build</button>
       {open ? (
-        <Lightbox label={title} title={title} width={560} onClose={() => !busy && setOpen(false)} testId={`${testId}-dialog`}
-          footer={busy ? null : (
+        <Lightbox label={title} title={title} width={560} onClose={close} onEscape={following ? () => stopRef.current?.() : close} testId={`${testId}-dialog`}
+          footer={busy || run ? null : (
             <div className="flex justify-end gap-2">
               <button type="button" className={GHOST} onClick={() => setOpen(false)}>Cancel</button>
               <button type="button" className={PRIMARY} onClick={build} disabled={!canConfirm(price)} data-testid={`${testId}-run`}>Build deck</button>
             </div>
           )}>
           {/* Mounted with the dialog and empty until the build starts, so the change is announced. */}
-          <BuildAnnouncer text={busy ? buildingLine(brief?.cards ?? null) : ''} testId={`${testId}-announce`} />
-          {busy ? <BuildProgress cards={brief?.cards ?? null} titles={titles} startedAt={startedAt} /> : (
+          <BuildAnnouncer text={ended ? ended.state_line : busy ? buildingLine(cardCount) : ''} testId={`${testId}-announce`} />
+          {busy || run ? (
+            <BuildProgress cards={cardCount} titles={titles} startedAt={startedAt} batchUid={run?.batchUid ?? null} cardTitles={byUid}
+              escRef={stopRef} onEnded={onEnded} onReview={review} />
+          ) : (
             <div className="flex flex-col gap-2">
-              <p className={`m-0 ${MUTED}`} data-testid={`${testId}-sentence`}>{buildSentence(price, brief?.cards ?? null)}</p>
+              <p className={`m-0 ${MUTED}`} data-testid={`${testId}-sentence`}>{buildSentence(price, cardCount)}</p>
               {price.kind === 'metered' ? <span className="font-mono text-[11.5px] text-axal-muted dark:text-gray-400" data-testid={`${testId}-hold`}>{HOLD(aiTokens(price.hold))}</span> : null}
               {priceNote(price) && price.kind !== 'loading' ? (
                 <button type="button" className={GHOST} onClick={() => setRequote((k) => k + 1)} data-testid={`${testId}-reprice`}>{PRICE_RETRY}</button>

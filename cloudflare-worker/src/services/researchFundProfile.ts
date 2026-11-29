@@ -33,6 +33,7 @@
 import type { Env } from '../types';
 import { directoryColumns, presentFund, type DirectoryRow, type FundSourceRow } from './researchFundDirectory';
 import { isMoneyFact, readFundStatements, type FundStatement, type FundStatements } from './researchFundObservations';
+import { servedSource } from './researchFundTermsGate';
 
 export const PROPOSED_FIELDS = ['manager_name', 'investment_stage', 'investment_geography', 'initial_cheque'] as const;
 export type ProposedField = typeof PROPOSED_FIELDS[number];
@@ -86,20 +87,22 @@ export interface FactRow {
   source_name: string; source_url: string | null; reported_on: string | null; imported_on: string;
 }
 
+/** D7933: the vehicle facts of the bound uids from lists with a permitting review; a literal of this file and the gate's. */
+const VEHICLE_FACTS_SQL = `SELECT v.fund_uid, v.field, v.value_text, v.min_cents, v.max_cents, v.currency,
+            v.source_name, v.source_url, v.reported_on, v.imported_on
+       FROM research_fund_vehicle_facts v
+      WHERE v.fund_uid IN (SELECT value FROM json_each(?))
+        AND ${servedSource('v.source_name')}`;
+
 /**
  * The proposed fields of `uids`, by uid then field. A fact read from a list
- * whose terms forbid republishing (D597) is left out, as its rows are.
+ * whose terms forbid republishing (D597), or (D7933) a list with no review
+ * row, is left out, as its rows are.
  */
 export async function loadVehicleFacts(env: Env, uids: string[]): Promise<Map<string, Map<ProposedField, FactRow>>> {
   const out = new Map<string, Map<ProposedField, FactRow>>();
   if (!uids.length) return out;
-  const r = await env.DB.prepare(
-    `SELECT v.fund_uid, v.field, v.value_text, v.min_cents, v.max_cents, v.currency,
-            v.source_name, v.source_url, v.reported_on, v.imported_on
-       FROM research_fund_vehicle_facts v
-      WHERE v.fund_uid IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = v.source_name AND s.verdict = 'not allowed')`,
-  ).bind(JSON.stringify([...new Set(uids)])).all<FactRow>();
+  const r = await env.DB.prepare(VEHICLE_FACTS_SQL).bind(JSON.stringify([...new Set(uids)])).all<FactRow>();
   for (const f of r.results || []) {
     if (!out.has(f.fund_uid)) out.set(f.fund_uid, new Map());
     out.get(f.fund_uid)!.set(f.field, f);
@@ -134,6 +137,18 @@ export function presentProposed(facts: Map<ProposedField, FactRow> | null, revie
 const label = (v: unknown) => String(v ?? '').trim().toLowerCase();
 
 /**
+ * The served vehicles a manager_name fact links, from lists with permitting reviews (D7933); literals only.
+ * A function, not a constant: researchFundDirectory.ts imports this file, so its column list is read at call time.
+ */
+const managerVehiclesSql = () => `SELECT ${directoryColumns('d')}
+           FROM research_fund_directory d
+           JOIN research_fund_vehicle_facts v ON v.fund_uid = d.uid AND v.field = 'manager_name'
+          WHERE LOWER(TRIM(v.value_text)) = LOWER(TRIM(?))
+            AND ${servedSource('d.source_name')} AND ${servedSource('v.source_name')}
+          ORDER BY d.fund_date IS NULL, d.fund_date DESC, d.uid
+          LIMIT 50`;
+
+/**
  * The manager's vehicles and this vehicle's observations. Each part fails on
  * its own and says so (`unavailable`); neither is passed off as empty.
  */
@@ -151,17 +166,8 @@ export async function vehicleHistory(env: Env, row: DirectoryRow, manager: Propo
       : 'No source names the manager of this vehicle, so its other vehicles cannot be listed.';
   } else {
     try {
-      const r = await env.DB.prepare(
-        // D7744: the directory's column list (with each row's size currency), a literal of researchFundDirectory.ts.
-        `SELECT ${directoryColumns('d')}
-           FROM research_fund_directory d
-           JOIN research_fund_vehicle_facts v ON v.fund_uid = d.uid AND v.field = 'manager_name'
-          WHERE LOWER(TRIM(v.value_text)) = LOWER(TRIM(?))
-            AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.verdict = 'not allowed'
-                             AND (s.source_name = d.source_name OR s.source_name = v.source_name))
-          ORDER BY d.fund_date IS NULL, d.fund_date DESC, d.uid
-          LIMIT 50`,
-      ).bind(manager.value as string).all<DirectoryRow>();
+      // D7744: the directory's column list (with each row's size currency); D7933: both lists' reviews permit serving.
+      const r = await env.DB.prepare(managerVehiclesSql()).bind(manager.value as string).all<DirectoryRow>();
       history.vehicles = (r.results || []).map((v) => {
         const p = presentFund(v);
         return {
@@ -433,6 +439,20 @@ export async function withdrawnSourceOf(env: Env, uid: string): Promise<FundSour
        FROM research_fund_directory d JOIN research_fund_sources s ON s.source_name = d.source_name
       WHERE d.uid = ? AND s.verdict = 'not allowed'`,
   ).bind(uid).first<FundSourceRow>();
+}
+
+/** D7933: a held row whose list has no permitting review; a literal of this file and the gate's. */
+const WITHHELD_ROW_SQL = `SELECT d.source_name FROM research_fund_directory d WHERE d.uid = ? AND NOT ${servedSource('d.source_name')}`;
+
+/**
+ * D7933: is `uid` held in the directory but not served? Returns its list's
+ * name, with the `not allowed` review when that is why, or `review: null` when
+ * the list has no permitting review. Null when the uid is served or not held.
+ */
+export async function withheldSourceOf(env: Env, uid: string): Promise<{ source_name: string; review: FundSourceRow | null } | null> {
+  const held = await env.DB.prepare(WITHHELD_ROW_SQL).bind(uid).first<{ source_name: string }>();
+  if (!held) return null;
+  return { source_name: held.source_name, review: await withdrawnSourceOf(env, uid) };
 }
 
 /** The refusal sentence for a withdrawn source (D278: written here, never raw). */

@@ -44,6 +44,8 @@ const OPP = {
   fund_size_cents: 7_500_000_000, size_currency: 'EUR', fund_date: '2023-09-25', quarter: '2023-Q3', fund_year: 2023,
   sector_focus: 'B2B-Software', notable_lps: null, eif: null, eifo: null, source_name: EUR, source_url: 'https://repo.example/eu.csv',
   as_of: '2026-10-04', source: { name: EUR, reason: 'Cited with a link.' }, provenance: PROV, proposed: PROPOSED,
+  // D7757: the read names the record's kind (D7744); only a vehicle is titled "Fund vehicle".
+  record_kind: 'vehicle',
 };
 const HISTORY = {
   manager: 'Dawn Capital', vehicles_status: 'ok', observations_status: 'ok', unlabelled_reports: 4,
@@ -83,7 +85,7 @@ test('the proposed fields: recorded with a chip, Not recorded with its reason, a
   const rows = proposedRows({ ...PROPOSED, initial_cheque: { status: 'recorded', value: { min_cents: 50_000_000, max_cents: 300_000_000, currency: 'EUR' }, provenance: PROV } },
     ['manager_name', 'investment_geography', 'initial_cheque']);
   assert.deepEqual(rows.map((r) => [r.label, r.state, r.text]), [
-    ['Manager', 'recorded', 'Dawn Capital'], ['Investment geography', 'not_recorded', 'Not recorded'], ['Initial cheque range', 'recorded', '€500k–€3m'],
+    ['Manager', 'recorded', 'Dawn Capital'], ['Investment geography', 'not_recorded', 'Not recorded'], ['Initial cheque', 'recorded', '€500k–€3m'],
   ]);
   assert.equal(rows[0].chip, '@Euro_VC · reported 25 Sep 2023');
   // Mutation checked: treat an unavailable field as not recorded → 'not_recorded'.

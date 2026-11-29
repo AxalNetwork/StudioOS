@@ -1,4 +1,4 @@
-/** HQ package offer decisions, review and atomic acceptance (#5024). */
+/** HQ package offer decisions, review and atomic acceptance (#5024), and their CSV export (D9406). */
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
@@ -7,6 +7,9 @@ import adminLicences from './admin_licences';
 import { byUid } from '../services/licenceLedgerCore';
 import { PackageError } from '../services/licencePackagesStore';
 import { PackagePricingError } from '../services/packagePricing';
+import { logAdminAction } from '../services/adminAudit';
+import { csvResponse, stamp } from '../services/csv';
+import { offerDecisionsCsv } from '../services/packageExports';
 import { acceptPackageOffer, changePackageOfferState, createPackageOffer, getPackageOffer, listPackageOffers,
   PackageOfferError, presentPackageOffer, reviewPackageOffer } from '../services/packageOffers';
 
@@ -35,6 +38,19 @@ r.post('/:uid/package-offers', async (c) => {
     const actor = await requireSuperAdminWriteBar(c);
     const result = await createPackageOffer(c.env, c.req.param('uid'), await bodyOf(c), actor);
     return c.json(result, result.created ? 201 : 200);
+  } catch (e) { return answer(c, e); }
+});
+// D9406 (#9406): every decision on the licence's offers, oldest first, as CSV. Registered before
+// `/:offer` so `export.csv` is never read as an offer id. Writes one audit row and nothing else.
+r.get('/:uid/package-offers/export.csv', async (c) => {
+  try {
+    const admin = await requireSuperAdmin(c);
+    const licence = await byUid(c.env, c.req.param('uid'));
+    if (!licence) throw new PackageOfferError(404, 'not_found', 'No licence has that id.');
+    const out = await offerDecisionsCsv(c.env, licence.uid);
+    await logAdminAction(c.env, admin.id, admin.email || '', 'licence_package_offers.exported', { licence_uid: licence.uid, rows: out.rows });
+    return csvResponse(out.body, `package-decisions-${licence.licence_ref || licence.uid}-${stamp()}.csv`,
+      { 'Cache-Control': 'private, no-store', 'X-Export-Rows': String(out.rows) });
   } catch (e) { return answer(c, e); }
 });
 r.get('/:uid/package-offers/:offer', async (c) => {

@@ -123,7 +123,8 @@ test('the plan gate\'s upgrade link returns to the AIRail, never the lightbox', 
 test('the one-click build sends back the quote it showed, and a stale quote asks for the price again', () => {
   const src = read('frontend/src/pages/raise/pitch/OneClickBuild.jsx');
   // D4597: the quote is a price state; the press names the exact accepted quote and a stale or missing one asks again.
-  assert.match(src, /quoteUidOf\(price\) \? \{ quote_uid: quoteUidOf\(price\) \}/);
-  assert.match(src, /why\?\.code === 'quote_stale' \|\| why\?\.code === 'quote_required'\) \{ setSlot\(\{ status: 'stale' \}\); setRequote/);
+  // D9105 (#9105): the press is the narrative build run, and names the plan's quote.
+  assert.match(src, /run: true, quoteUid: quoteUidOf\(price\)/);
+  assert.match(src, /why\.code === 'quote_stale' \|\| why\.code === 'quote_required'\) \{ pressKey\.current = null; setSlot\(\{ status: 'stale' \}\); setRequote/);
   assert.match(src, /roundRef, exKey, requote, switchedOff\]/);
 });
