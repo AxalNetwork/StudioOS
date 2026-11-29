@@ -37,6 +37,7 @@
  *
  * IMPORTANT: imported once from index.ts so registerProvider() runs at boot.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import { stripTrailingSlashes, callbackBase, oauthCallbackUrl } from '../../util/url';
 import type { Env, User } from '../../types';
@@ -126,7 +127,7 @@ async function exchangeCode(env: Env, code: string, isDemo: boolean): Promise<To
     code,
     redirect_uri: redirectUri(env),
   });
-  const res = await fetch(`${authHost(isDemo)}/oauth/token`, {
+  const res = await fetchWithTimeout(`${authHost(isDemo)}/oauth/token`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -148,7 +149,7 @@ async function refreshAccessToken(env: Env, refreshToken: string, isDemo: boolea
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
   });
-  const res = await fetch(`${authHost(isDemo)}/oauth/token`, {
+  const res = await fetchWithTimeout(`${authHost(isDemo)}/oauth/token`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -166,7 +167,7 @@ async function refreshAccessToken(env: Env, refreshToken: string, isDemo: boolea
 }
 
 async function fetchUserInfo(accessToken: string, isDemo: boolean): Promise<UserInfoResponse> {
-  const res = await fetch(`${authHost(isDemo)}/oauth/userinfo`, {
+  const res = await fetchWithTimeout(`${authHost(isDemo)}/oauth/userinfo`, {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
   });
   if (!res.ok) {
@@ -253,14 +254,14 @@ async function dsFetch(env: Env, row: IntegrationRow, path: string, init: Reques
   headers.set('Authorization', `Bearer ${token}`);
   if (!headers.has('Accept')) headers.set('Accept', 'application/json');
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  let res = await fetch(url, { ...init, headers });
+  let res = await fetchWithTimeout(url, { ...init, headers });
   if (res.status === 401) {
     token = await refreshAndPersist(env, row);
     const headers2 = new Headers(init.headers || {});
     headers2.set('Authorization', `Bearer ${token}`);
     if (!headers2.has('Accept')) headers2.set('Accept', 'application/json');
     if (init.body && !headers2.has('Content-Type')) headers2.set('Content-Type', 'application/json');
-    res = await fetch(url, { ...init, headers: headers2 });
+    res = await fetchWithTimeout(url, { ...init, headers: headers2 });
   }
   return res;
 }
@@ -1200,7 +1201,7 @@ async function disconnect(c: Context<{ Bindings: Env }>, _user: User, row: Integ
     if (rt) {
       const { id, secret } = await ensureCreds(c.env);
       const basic = btoa(`${id}:${secret}`);
-      await fetch(`${authHost(isDemo)}/oauth/revoke`, {
+      await fetchWithTimeout(`${authHost(isDemo)}/oauth/revoke`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -1216,7 +1217,7 @@ async function revokeGranted(env: Env, result: ConnectResult): Promise<void> {
   const refresh = typeof result.credentials.refresh_token === 'string' ? result.credentials.refresh_token : '';
   if (!refresh) return;
   const { id, secret } = await ensureCreds(env);
-  await fetch(`${authHost(result.config?.is_demo !== false)}/oauth/revoke`, {
+  await fetchWithTimeout(`${authHost(result.config?.is_demo !== false)}/oauth/revoke`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',

@@ -15,6 +15,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
 import { h, mountForm, propsOf, textOf } from './_form_d695.mjs';
 import { mutationCheck } from './_record_d696.mjs';
+import { waitForAct } from './_waitUntil.mjs';
 import CycleRoute from '../src/pages/cycles/CycleRoute.jsx';
 import CycleModulePage from '../src/pages/cycles/CycleModulePage.jsx';
 import PhoneModulePage from '../src/pages/cycles/PhoneModulePage.jsx';
@@ -414,6 +415,9 @@ test('6: Record a decision starts with the new interview evidence checked, and t
   }));
   try {
     await m.flush();
+    // The evidence panel is a lazy chunk (formAssistants.js). Under load it finished loading after
+    // this test had moved on, outside act, and the act-warnings baseline (D9211) failed the file.
+    await waitForAct(() => m.nodes().some((n) => propsOf(n)?.['data-testid'] === 'verdict-evidence'), { label: 'the lazy evidence panel drawn' });
     const box = (value) => m.nodes().find((n) => n.tagName === 'INPUT' && propsOf(n).name === 'evidence' && propsOf(n).value === value);
     assert.deepEqual(['evidence-1', 'pain-3-9', 'pain-4-2'].map((v) => propsOf(box(v)).checked), [false, true, true]);
     assert.ok(m.text().includes('2 of 5 needed before a verdict is given.'));

@@ -1,4 +1,11 @@
 /**
+ * From frontend/tests/visual/README.md (moved by #6472): D8717 (#8717):
+ * Pricing's billing interval in the address. Per audience (Founder, Investor,
+ * Advisor, Operating Partner) at 1440 and 390: Yearly, the card's signup,
+ * browser Back restoring the audience and Yearly with the catalogue's figure,
+ * total and destination, Forward, a deliberate Monthly, no history entry per
+ * press; deep links and reload. Synthetic prices, no payment, no baselines.
+ *
  * #8717 — browser Back from an annual signup must not return Pricing to Monthly. In Chromium on the built SPA and the
  * real Worker (this folder's `server.ts`), at 1440 and 390 px, for every audience with a paid card (Founder, Investor,
  * Advisor, Operating Partner):

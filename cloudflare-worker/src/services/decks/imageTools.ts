@@ -23,6 +23,7 @@
  * (`deck_images.image_tool`, migration 766). The founder keeps it or reverts it,
  * as with an edit (D1544).
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { GATEWAY_IMAGE_MODELS, gatewayImageModelFor, imageToolOn, type GatewayImageModel, type ImageToolId } from '../ai/catalogue';
 import * as aiBudget from '../aiBudget';
@@ -155,7 +156,7 @@ export async function runImageTool(env: Env, input: {
   const who = { userId: input.userId, surface: input.surface, railOption: input.option };
   // The deck's own AI Gateway (D1504), built by the router as every gateway option is: a `deck:` option is a deck run.
   const gateway = deckGatewayOptionFor(env, { task: TASK, userId: input.userId, rail: { page: 'Founder · Raise · Pitch deck', option: input.option } });
-  const get = deps.fetch ?? fetch;
+  const get = deps.fetch ?? providerFetch;
   const started = Date.now();
   let done;
   try {

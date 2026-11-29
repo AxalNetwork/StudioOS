@@ -402,3 +402,18 @@ test('wiring: mounted ahead of billing, the client names the three routes, and s
   assert.match(read('frontend/src/components/PaywallModal.jsx'), /openCheckout\(/);
   assert.match(read('cloudflare-worker/src/routes/billing.ts'), /billing\.post\('\/tier\/checkout'/);
 });
+
+test('checkout start maps a stalled Stripe subscription lookup to plan_check_unavailable', { timeout: 2000 }, async t => {
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', () => controller.signal);
+  const urls: string[] = [];
+  t.mock.method(globalThis, 'fetch', (url: string) => {
+    urls.push(String(url));
+    queueMicrotask(() => controller.abort(new DOMException('deadline', 'TimeoutError')));
+    return new Promise(() => {});
+  });
+  const result = await start(database(), FOUNDER, { plan_key: 'founder:growth' });
+  assert.deepEqual(urls, ['https://api.stripe.com/v1/subscriptions?customer=cus_founder&status=all&limit=20']);
+  assert.equal(result.status, 503, result.text);
+  assert.equal(result.body.error, 'plan_check_unavailable');
+});
