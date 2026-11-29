@@ -2761,6 +2761,22 @@ const studioos = {
         // late. `branch_licence_copy.test.ts` pins this block in its ungated
         // list, so a later edit that tidies it under the HQ gate fails the
         // build.
+        // D9047 (#9047) — the owner's IP and browser-string retention (1A, 2A,
+        // 3A): sign-in links deleted 30 days after expiry or use; an ended
+        // session's ip/user_agent cleared after 90 days, row kept; activity_logs
+        // ip_address/user_agent cleared after 90 days, action kept. Bounded
+        // batches; the cutoffs come from the tick's minute. NOT GATED ON
+        // `hqCadences`, on the D122/D200 precedent: every deployment holds its
+        // own rows. DAILY at 04:05, a minute no other block uses.
+        if (now.getUTCHours() === 4 && now.getUTCMinutes() === 5) {
+          try {
+            const { sweepIpUaRetention, ipUaRetentionLine } = await import('./services/ipUaRetention');
+            const r = ipUaRetentionLine(await sweepIpUaRetention(env, now));
+            if (r.level === 'warn') taskFailed('ip/ua retention', r.line);
+            else if (r.level === 'info') { console.info(r.line); cronTasks.done('ip/ua retention', r.line); }
+            else cronTasks.skipped('ip/ua retention', 'nothing past its window');
+          } catch (e) { taskFailed('ip/ua retention', e); }
+        }
         if (now.getUTCHours() === 4 && now.getUTCMinutes() === 50) {
           try {
             const { pruneSecurityEvents } = await import('./services/securityEvents');
