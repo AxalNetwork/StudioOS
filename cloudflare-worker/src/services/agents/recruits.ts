@@ -91,6 +91,27 @@ async function agentRef(env: Env, id: number | null) {
   return { uid: a.uid, persona: p ? { key: p.key, name: p.name } : null };
 }
 
+/**
+ * D9454 (#9454): the title of the plan a request came from. A plan is one
+ * proposal on `goal:<uid>` (`planner.ts`), so its title is that goal's, read
+ * through the proposal and only within the request's own team. Null when the
+ * proposal or its goal is gone, the goal is another team's, or it cannot be
+ * read (a request's proposal is a plan by construction, `recruitStatements`): a request is
+ * never refused over it.
+ */
+export async function planTitle(env: Env, r: Pick<RecruitRow, 'plan_proposal_uid' | 'scope_kind' | 'company_id' | 'project_id'>): Promise<string | null> {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT g.title FROM ai_rail_proposals p
+         JOIN scope_goals g ON p.record_ref = 'goal:' || g.uid
+        WHERE p.uid = ? AND g.scope_kind = ? AND IFNULL(g.company_id, 0) = ? AND IFNULL(g.project_id, 0) = ?`,
+    ).bind(r.plan_proposal_uid, r.scope_kind, r.company_id ?? 0, r.project_id ?? 0).first<{ title: string | null }>();
+    return typeof row?.title === 'string' && row.title ? row.title : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One request as the team reads it. */
 export async function recruitDto(env: Env, r: RecruitRow) {
   const tasks = await tasksOf(env, r.id);
@@ -100,6 +121,7 @@ export async function recruitDto(env: Env, r: RecruitRow) {
     role: { key: r.role_key, name: role?.name ?? r.role_key },
     status: r.status,
     plan: r.plan_proposal_uid,
+    plan_title: await planTitle(env, r),
     asked_by: await agentRef(env, r.planner_agent_id),
     requested_by: await personOf(env, r.requested_by_user_id),
     tasks: tasks.map((t) => ({ uid: t.uid, title: t.title, module: t.module, status: t.status })),

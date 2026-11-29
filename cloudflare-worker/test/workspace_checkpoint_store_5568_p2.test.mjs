@@ -1,4 +1,10 @@
 /**
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): D5568 part 2: the
+ * pointer and runner stores on a real SQLite Durable Object with the adapter on
+ * a real Miniflare R2 bucket (test-only object): racing commits, restart, a
+ * runner cancel fencing the old writer, rollback, the store's refusals, the
+ * fenced head, retention GC; mutations S1 to S7 in its header.
  * D5568 part 2: the checkpoint pointer store on a real SQLite Durable Object and the R2 adapter on a real Miniflare R2
  * bucket, hosted in a test-only object (no binding in wrangler.toml). Concurrent commits, restart, a D5565 runner
  * generation bump fencing a writer with no fence() call, rollback, the store's own refusals, the fenced delete,

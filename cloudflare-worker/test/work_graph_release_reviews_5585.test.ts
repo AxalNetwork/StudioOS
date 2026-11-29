@@ -14,6 +14,8 @@
  *      reviewer's; stale digest; the evidence counts in the evaluation.
  *   5. Pending: only manifests the person can decide, not their own, not published, not taken down, and not already
  *      decided by them (a withdrawal puts one back); ids and digests only.
+ *   6. The release read (part 21, D5585-p21): the gates and `no_authority`; the same evaluation as the Super Admin read,
+ *      other reviewers' decisions included; `mine`; names of linked people only; not found and another company.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/work_graph_release_reviews_5585.test.ts
@@ -140,7 +142,7 @@ test('1. flag off: every reviewer route refuses 404 before any D1 read; the rout
   assert.equal((mount as any).before, undefined);
   const routes: [string, string, unknown?][] = [
     ['GET', `/pending?${Q}`], ['POST', '/manifests/m1/decisions', dec({ digest: 'a'.repeat(64) }, 'code', 'maintainer', 'approve', 'k')],
-    ['POST', '/attestations', { ...IN }],
+    ['POST', '/attestations', { ...IN }], ['GET', `/manifests/m1?${Q}`],
   ];
   for (const flag of [undefined, '', 'true', 'ON', 'off', 'preview']) {
     for (const who of [BOB, SUPER, null]) {
@@ -371,7 +373,7 @@ test('5. pending: only what an authority the person holds can decide, not their 
   // Nothing held, nothing pending: not for BOB, and not for a linked Super Admin.
   assert.deepEqual((await pending(env, BOB)).pending, []);
   link(w, 70, SUPER);
-  assert.deepEqual(await pending(env, SUPER), { ok: true, scope: { tenantId: 7, companyId: 70, projectId: null }, authorities: [], pending: [], people: {}, cost: { d1Statements: 0, d1Batches: 0 } });
+  assert.deepEqual(await pending(env, SUPER), { ok: true, scope: { tenantId: 7, companyId: 70, projectId: null }, authorities: [], pending: [], renderPending: [], people: {}, cost: { d1Statements: 0, d1Batches: 0 } });
 
   await grant(w, BOB, 'maintainer');
   await grant(w, CAROL, 'brand_owner');
@@ -426,4 +428,72 @@ test('5. pending: only what an authority the person holds can decide, not their 
   // Unlinked from the company: not a member any more.
   w.db.prepare('DELETE FROM user_company_links WHERE company_id = 70 AND user_id = ?').run(BOB);
   assert.equal((await call(env, 'GET', `/pending?${Q}`)).body.error, 'not_member');
+});
+
+test('6. the release read: gated like pending, needs an authority; the Super Admin evaluation, with mine and linked names', async () => {
+  const w = fresh();
+  const env = envOf(w);
+  const { website, copy, line } = await publicLine(w);
+  const m = await cut(w, line, [[website, 'code'], [copy, 'marketing']], 'm-read');
+  const read = (who: number | null, uid = m.manifestUid, q = Q) => call(env, 'GET', `/manifests/${uid}?${q}`, { who });
+
+  // Gates: no session; not linked; another tenant; revoked by the resolver; linked with no authority; malformed.
+  assert.equal((await read(null)).status, 401);
+  assert.deepEqual([(await read(OUTSIDER)).status, (await read(OUTSIDER)).body.error], [403, 'not_member']);
+  const none = await read(BOB);
+  assert.deepEqual([none.status, none.body.error], [403, 'no_authority'], 'nothing to decide here, so nothing to read');
+  assert.match(none.body.message, /You do not hold a release authority/);
+  await grant(w, BOB, 'maintainer');
+  await grant(w, CAROL, 'brand_owner');
+  await grant(w, ERIN, 'maintainer');
+  assert.equal((await read(BOB, m.manifestUid, 'tenant_id=8&company_id=70')).body.error, 'wrong_tenant');
+  const real = RELEASE_ADMIN_DEPS.revokedUsers;
+  RELEASE_ADMIN_DEPS.revokedUsers = async () => new Set([BOB]);
+  try { assert.equal((await read(BOB)).body.error, 'revoked_author'); } finally { RELEASE_ADMIN_DEPS.revokedUsers = real; }
+  assert.deepEqual([(await read(BOB, 'x'.repeat(81))).status, (await read(BOB, 'x'.repeat(81))).body.error], [400, 'malformed']);
+  assert.equal((await call(env, 'GET', `/manifests/${m.manifestUid}?tenant_id=7`, { who: BOB })).status, 400);
+  assert.deepEqual([(await read(BOB, 'no-such-manifest')).status, (await read(BOB, 'no-such-manifest')).body.error], [404, 'not_found']);
+
+  // Decisions by others: CAROL approves marketing, ERIN asks for changes on code. BOB has not decided.
+  assert.equal((await decide(env, CAROL, m, 'marketing', 'brand_owner', 'approve', 'r-1')).status, 200);
+  assert.equal((await decide(env, ERIN, m, 'code', 'maintainer', 'request_changes', 'r-2')).status, 200);
+  const bob = await read(BOB);
+  assert.equal(bob.status, 200, JSON.stringify(bob.body));
+  const admin = await call(env, 'GET', `/manifests/${m.manifestUid}?${Q}`, { who: SUPER, base: ADMIN_BASE });
+  assert.equal(admin.status, 200, JSON.stringify(admin.body));
+  assert.deepEqual(bob.body.release, admin.body.release, 'the same evaluation as the Super Admin read');
+  assert.deepEqual(bob.body.release.approvals.map((a: any) => [a.profile, a.reviewerUserId]), [['marketing', CAROL]], 'another reviewer\'s approval counts');
+  assert.deepEqual(bob.body.release.changesRequestedBy, [ERIN]);
+  assert.deepEqual(bob.body.mine, { authorities: ['maintainer'], decidable: ['code'], author: false, decisions: [] });
+  assert.deepEqual(Object.keys(bob.body).sort(), ['cost', 'mine', 'ok', 'people', 'release', 'scope']);
+  const copyOnly = await cut(w, line, [[copy, 'marketing']], 'm-copy');
+  assert.deepEqual((await read(BOB, copyOnly.manifestUid)).body.mine.decidable, [], 'only the profiles this manifest pins');
+  assert.ok(bob.body.cost.d1Statements > 0);
+
+  // Their own decisions, and whether each counts.
+  assert.equal((await decide(env, BOB, m, 'code', 'maintainer', 'approve', 'r-3')).status, 200);
+  assert.deepEqual((await read(BOB)).body.mine.decisions.map((d: any) => [d.profile, d.decision, d.authority, d.counts, d.reason]),
+    [['code', 'approve', 'maintainer', true, null]]);
+  assert.deepEqual((await read(ERIN)).body.mine.decisions.map((d: any) => [d.profile, d.decision, d.counts, d.reason]),
+    [['code', 'request_changes', false, 'changes_requested']]);
+  assert.deepEqual((await read(CAROL)).body.mine, {
+    authorities: ['brand_owner'], decidable: ['marketing'], author: false,
+    decisions: [{ profile: 'marketing', decision: 'approve', authority: 'brand_owner', decidedAt: (await read(CAROL)).body.mine.decisions[0].decidedAt, counts: true, reason: null }],
+  });
+  await grant(w, AUTHOR, 'maintainer');
+  assert.equal((await read(AUTHOR)).body.mine.author, true, 'the author reads it, and is told they cut it');
+
+  // Names: linked people only. ERIN unlinked keeps her id in the release, without a name here; the Super Admin read names her.
+  w.db.prepare('DELETE FROM user_company_links WHERE company_id = 70 AND user_id = ?').run(ERIN);
+  const named = await read(BOB);
+  assert.deepEqual(named.body.people[String(ERIN)], { name: null });
+  assert.deepEqual(named.body.people[String(CAROL)], { name: `P${CAROL}` });
+  assert.deepEqual(named.body.people[String(AUTHOR)], { name: `P${AUTHOR}` });
+  assert.deepEqual((await call(env, 'GET', `/manifests/${m.manifestUid}?${Q}`, { who: SUPER, base: ADMIN_BASE })).body.people[String(ERIN)], { name: `P${ERIN}` });
+  assert.ok(!JSON.stringify(named.body).includes('@'), 'no email anywhere');
+
+  // A manifest of another company: CAROL holds an authority in company 71 too, and reads company 70's manifest there.
+  await grant(w, CAROL, 'marketing_lead', { tenantId: 7, companyId: 71 });
+  const cross = await read(CAROL, m.manifestUid, 'tenant_id=7&company_id=71');
+  assert.deepEqual([cross.status, cross.body.error], [403, 'wrong_tenant'], 'a manifest of company 70 is not read under company 71');
 });

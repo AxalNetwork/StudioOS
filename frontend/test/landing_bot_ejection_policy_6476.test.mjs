@@ -1,4 +1,10 @@
 /**
+ *
+ * From frontend/test/README.md (moved by #6472): D6476-p7: the ejection handler
+ * re-queues only after a fresh landing decision for the exact head allows it
+ * (LANDING_AUTO now and on the report, #5500, the merge-queue rule, the stalled
+ * alert); each refusal waits or hands back with its reason, including through
+ * the real reader.
  * D6476-p7: before the ejection handler re-queues anything it reads the landing policy for the exact head it will
  * name (landPr.decide() through the feeder reader's readLandingDecision()), needs LANDING_AUTO true now and on that
  * head's report, no stalled alert, #5500 done and main still requiring the merge queue. Each refusal is a fixture:

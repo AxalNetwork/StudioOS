@@ -20,7 +20,7 @@ import { codeOnly } from './_codeOnly.mjs';
 import { FundDirectoryView } from '../src/pages/research/FundDirectory.jsx';
 import FundCatalogProfile, { FundCatalogView } from '../src/pages/research/FundCatalogProfile.jsx';
 import {
-  EMPTY_QUERY, STAGE_REASON, backingOf, pageList, rangeLabel, sizeOf, toParams,
+  EMPTY_QUERY, SHEET_STAGE_UNANSWERED, STAGE_REASON, backingOf, pageList, rangeLabel, sizeOf, toParams,
 } from '../src/pages/research/fundDirectoryRead.js';
 
 const read = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
@@ -43,7 +43,7 @@ const ZETA = row({ uid: 'zeta', name: 'Zeta Deep Tech', hq: 'Berlin', fund_size_
 const FILLER = Array.from({ length: 22 }, (_, k) => row({ uid: `f${k}`, name: `Filler ${k}`, size_reason: 'Not recorded' }));
 
 const DATA = {
-  items: [ALPHA, BETA, ZETA, ...FILLER], total: 2616, limit: 25, offset: 0, sort: 'name',
+  items: [ALPHA, BETA, ZETA, ...FILLER], total: 2616, limit: 25, offset: 0, sort: 'name', size_currencies: ['EUR', 'USD'],
   size_basis: 'Sizes are compared and sorted in euros, on the EuroTech list only; other lists record no size in a known currency.',
   source: 'Public fund spreadsheets', source_boundary: 'Reported fund-size snapshots and discovery metadata only.',
   coverage: { total: 2616, as_of: '2026-10-04', fields: { size_eur: 1001, size_unknown_currency: 3, hq: 2500, website: 1200,
@@ -125,8 +125,12 @@ test('populated: coverage from the API, and stage "Not recorded" with its reason
   assert.match(text, /What the fund lists record/);
   assert.match(text, /Funds with each field filled, of 2,616/);
   assert.match(text, /Size in a known currency1,001 \/ 2,616/);
-  assert.match(text, /3 more funds hold a size from a list whose currency is not recorded/);
-  assert.ok(text.includes(`StageNot recorded${STAGE_REASON}`), 'Stage reads Not recorded with its reason');
+  assert.match(text, /3 more funds hold sizes whose currency is not recorded/); // D7744: counted per row, not per list
+  // D7756: stage coverage reads `coverage.mandate`; an answer without it is Unavailable, and the fixed sentence is for a count of zero.
+  assert.match(text, /Stage, investment geography and cheque!?Unavailable/);
+  const zero = directory({ result: { loading: false, error: null, data: { ...DATA, coverage: { ...DATA.coverage,
+    mandate: { status: 'ok', total: 2616, stage: 0, geography: 0, cheque: 0, manager: 0, cheque_comparable: 0 } } } } }).text;
+  assert.ok(zero.includes(`StageNot recorded${STAGE_REASON}`), 'Stage reads Not recorded with its reason at a count of zero');
 });
 
 test('populated: the filters, with counts and "not recorded" options', () => {
@@ -178,7 +182,8 @@ test('drawer: the vehicle\'s facts, stage and size "Not recorded" with reasons; 
   // D7167 (FND-P01): the Sheet names the vehicle; the old per-manager report list is not shown.
   assert.match(text, /Fund vehicle/);
   assert.match(text, /Reported sizeNot recordedNot recorded: this list records no size in a known currency/);
-  assert.ok(text.includes(`Investment stageNot recorded${STAGE_REASON}`), 'Stage reads Not recorded with its reason');
+  // D7756: a Sheet read without `proposed` speaks for this fund, not for the whole directory.
+  assert.ok(text.includes(`Investment stageNot recorded${SHEET_STAGE_UNANSWERED}`), 'Stage reads Not recorded with its reason');
   assert.match(text, /EIF \/ EIFONot recordedWith no LPs listed, EIF and EIFO backing is unknown, not absent\./);
   assert.doesNotMatch(text, /The reports could not be read/);
   assert.match(text, /Save to shortlist/, 'D7167: the button is "Save to shortlist"');

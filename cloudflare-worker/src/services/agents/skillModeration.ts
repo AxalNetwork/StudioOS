@@ -47,6 +47,17 @@ export async function skillRunRefusal(env: Env, skillId: number, pinnedVersion: 
 }
 
 /**
+ * D8768 part 4: `skillRunRefusal`'s rule over suspension rows already read (`action = 'suspend'`), for a directory
+ * that judges many skills at once. The same condition as the query above.
+ */
+export type SuspendRow = { skill_id: number; version: number | null; cleared_at: string | null; cleared_how: string | null };
+export function suspendedAt(rows: readonly SuspendRow[], skillId: number, pinnedVersion: number): { code: 'skill_suspended'; message: string } | null {
+  const hit = rows.some((r) => r.skill_id === skillId
+    && (r.cleared_at == null || (r.cleared_how === 'republished' && r.version != null && Number(r.version) >= pinnedVersion)));
+  return hit ? { code: 'skill_suspended', message: SUSPENDED_MESSAGE } : null;
+}
+
+/**
  * The statement that closes an open flag or suspension when the company
  * publishes `version`: the publish route runs it in the same batch.
  */

@@ -11,7 +11,8 @@
 //   node scripts/release-rollback.mjs ledger <ledger.json> <spa-smoke-previous.json>
 //
 // `decide` runs in the `rollback` job of cloudflare-worker-deploy.yml, after
-// `spa-smoke`, under the `studioos-production-release` lock. It reads from the
+// `spa-smoke`, in the `studioos-production-rollback` group, while no other run's
+// deploy is running (D9053, `release-lock-peers.mjs`). It reads from the
 // deploy's evidence directory rollback-class.json (D7151: the class and the
 // recorded previous version) and outcome.md (the version this release
 // published), and from the environment:

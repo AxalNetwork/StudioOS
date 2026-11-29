@@ -73,7 +73,7 @@ const COMPANY_DATA: Answer = { is: 'not_applicable', reason: 'keyed to a company
 const unspecified = (question: QuestionId, today: Today): Answer => ({ is: 'unspecified', question, today });
 
 /** What the hard delete does to a D1 table (see `hardDeleteOf`). */
-type HardDelete = 'cleanup' | 'cascade' | 'kept_audit' | 'kept_receipts' | 'set_null' | 'refuses' | 'left' | 'company';
+type HardDelete = 'cleanup' | 'cascade' | 'kept_audit' | 'kept_receipts' | 'kept_private' | 'set_null' | 'refuses' | 'left' | 'company';
 type Keyed = 'p' | 'c' | 'pc';
 
 /**
@@ -85,6 +85,7 @@ type Keyed = 'p' | 'c' | 'pc';
  *   kept_audit     `activity_logs`: kept with project_id set to NULL, the audit trail rule in `hardDeleteProject`.
  *   kept_receipts  `capital_calls`: a call with receipts is kept with project_id set to NULL (financial records); one
  *                  without is deleted.
+ *   kept_private   `advisor_conversations`: the member's own interview, kept with its space cleared (D9285).
  *   set_null       kept with project_id set to NULL by `ON DELETE SET NULL`; nobody stated why (Q5).
  *   refuses        its project_id references projects with no action and nothing deletes it first, so the delete
  *                  fails while a row exists (Q4).
@@ -95,6 +96,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['activity_logs', 'p', 'kept_audit'],
   ['advisor_client_access_log', 'p', 'cascade'],
   ['advisor_client_grants', 'p', 'cascade'],
+  ['advisor_conversations', 'pc', 'kept_private'], // D9285: the member's own interview; its space only names the venture
   ['advisor_profiles', 'c', 'company'],
   ['advisor_startups', 'p', 'left'],
   ['agent_custom_roles', 'pc', 'refuses'],
@@ -214,8 +216,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['discovery_interviews', 'p', 'cleanup'],
   ['documents', 'pc', 'cleanup'],
   ['durability_checklist', 'p', 'cascade'],
-  ['eadwyn_conversations', 'c', 'company'],
-  ['eadwyn_pending_actions', 'c', 'company'],
+  ['eadwyn_conversations', 'pc', 'cascade'], // D9277: a project space's project_id is ON DELETE CASCADE
+  ['eadwyn_pending_actions', 'pc', 'cascade'], // D9277: as its conversation
   ['engagements', 'pc', 'left'],
   ['events', 'p', 'refuses'],
   ['facebook_page_facts', 'p', 'cascade'],
@@ -337,6 +339,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['raise_investor_updates', 'p', 'left'],
   ['raise_ledger_selections', 'p', 'cascade'],
   ['raise_pro_rata', 'p', 'left'],
+  ['raise_search_console_selections', 'p', 'cascade'],
   ['raise_prospect_invites', 'p', 'cascade'],
   ['raise_prospect_signals', 'p', 'cascade'],
   ['raise_prospects', 'p', 'left'],
@@ -365,6 +368,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_study_decisions', 'p', 'left'],
   ['research_study_links', 'p', 'left'],
   ['research_study_questions', 'p', 'left'],
+  ['research_study_refs', 'p', 'left'],
   ['research_study_segments', 'p', 'left'],
   ['revenue_entries', 'p', 'cascade'],
   ['revenue_movements', 'p', 'cascade'],
@@ -462,10 +466,16 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['work_graph_release_line_names', 'c', 'company'],
   ['work_graph_release_lines', 'pc', 'left'],
   ['work_graph_release_manifests', 'pc', 'left'],
+  ['work_graph_release_site_origins', 'c', 'company'],
   ['work_graph_release_takedowns', 'pc', 'left'],
+  ['work_graph_release_webhook_sends', 'c', 'company'],
+  ['work_graph_release_webhooks', 'c', 'company'],
   ['work_graph_revision_flags', 'c', 'company'],
   ['work_graph_revisions', 'pc', 'left'],
   ['workflows', 'p', 'left'],
+  ['x_grow_audience_facts', 'p', 'cascade'],
+  ['x_grow_links', 'p', 'cascade'],
+  ['x_grow_post_facts', 'p', 'cascade'],
 ];
 
 const HARD_DELETE: Record<HardDelete, Answer> = {
@@ -473,6 +483,7 @@ const HARD_DELETE: Record<HardDelete, Answer> = {
   cascade: { is: 'removed', by: 'ON DELETE CASCADE from projects' },
   kept_audit: { is: 'kept', reason: 'the audit trail: hardDeleteProject keeps each entry with project_id set to NULL' },
   kept_receipts: { is: 'kept', reason: 'financial records: a call with receipts is kept with project_id set to NULL; one without is removed' },
+  kept_private: { is: 'kept', reason: 'the member\'s own Studio interview (Only you): hardDeleteProject keeps it and clears its space, so its next answer asks for a project (D9285)' },
   set_null: unspecified('Q5', 'unlinked'),
   refuses: unspecified('Q4', 'refuses'),
   left: unspecified('Q3', 'untouched'),
@@ -490,6 +501,12 @@ const ERASURE: Record<string, Answer> = {
  *  the room again from the new company. */
 const MOVE: Record<string, Answer> = {
   data_room_grants: { is: 'changed', by: "projectMoveStatements (an active grant becomes 'revoked', D8535)" },
+  // D9277: a row names one project or one company, never both, so a project-space conversation and its actions
+  // follow the venture and keep no company it left.
+  eadwyn_conversations: FOLLOWS,
+  eadwyn_pending_actions: FOLLOWS,
+  // D9285: the same company XOR project shape, so a project-space interview follows the venture.
+  advisor_conversations: FOLLOWS,
 };
 
 function d1Store([name, keyed, hard]: readonly [string, Keyed, HardDelete]): Store {

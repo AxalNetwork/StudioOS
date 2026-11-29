@@ -4,8 +4,8 @@
  * Single entry point every Personal Advisor feature (banks, write-router
  * LLM tool-calls, guardrails, find/deep-link, MI extractors, publication
  * synthesis) calls into. Production: Workers AI only.
- * The dev/eval-only provider (Task #31) is documented separately under
- * `docs/dev/`; this file no longer references it by name.
+ * The dev/eval-only provider (Task #31) is gated in `routes/assistant.ts`
+ * and documented in D5339; this file no longer references it by name.
  *
  * Public API:
  *   run(env, opts) → Promise<RunResult>
@@ -329,8 +329,9 @@ export interface RunOptions {
   // #3846 (#3742 E2): a retried step's identity. `idempotencyKey` goes to
   // `reserveAiBudget`, so the same key takes one hold however often it is sent
   // (D844), and a replayed hold runs nothing (`step_replayed`). `executionId`
-  // is written on the hold (migration 632's `execution_id`). Only
-  // `services/agents/agentRun.ts` sets them; every other caller leaves both
+  // is written on the hold (migration 632's `execution_id`).
+  // `services/agents/agentRun.ts` sets both; `routes/eadwyn.ts` sets
+  // `idempotencyKey` to an ask's run id (D9290); every other caller leaves both
   // out and behaves as before.
   idempotencyKey?: string;
   executionId?: string;
