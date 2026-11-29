@@ -17,6 +17,7 @@
  * the caller marks its slots unreadable. The caller's signal ends the reads
  * at its deadline.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import type { IntegrationRow } from '../../integrations/registry';
 import { getActiveAccessToken } from '../../integrations/providers/hubspot';
@@ -48,7 +49,7 @@ export class HubspotCountError extends Error {
 export async function hubspotPipelineCounts(
   env: Env, row: IntegrationRow, opts: { fetcher?: HubspotFetch; signal?: AbortSignal } = {},
 ): Promise<PipelineCounts> {
-  const fetcher = opts.fetcher ?? ((u: string, i?: RequestInit) => fetch(u, i));
+  const fetcher = opts.fetcher ?? ((u: string, i?: RequestInit) => fetchWithTimeout(u, i));
   const token = await getActiveAccessToken(env, row);
   const search = async (object: 'deals' | 'companies', filter: Filter, property: (typeof READ_PROPERTIES)[number], limit: number, after?: string): Promise<SearchAnswer> => {
     const res = await fetcher(`${HS_API}/crm/v3/objects/${object}/search`, {

@@ -5,6 +5,7 @@
  * in, reconnecting and disconnecting go through `/api/integrations`
  * (provider `quickbooks`); this router writes only statement revisions.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
@@ -92,7 +93,7 @@ r.post('/connection/:id/sync', async (c) => {
   if (!uid) return refuse(c, 404, { code: 'connection_not_found', message: sentence('connection_not_found') });
   try {
     const result = await syncQuickBooks(c.env, { user, projectId }, integrationId, { statements: body.statements, basis: body.basis }, {
-      fetch,
+      fetch: providerFetch,
       accessToken: async (id) => {
         try { return await quickbooksAccessToken(c.env, { id, uid: uid.uid }); }
         // The sync records a failure's code alone; a token failure keeps its own code.
