@@ -237,3 +237,49 @@ test('a conversation\'s placements are proposals: nothing reaches a module until
   assert.equal((db.prepare('SELECT status FROM validate_proposals WHERE id = ?').get(proposal.id) as any).status, 'accepted');
   assert.equal(count('SELECT COUNT(*) AS n FROM demand_signals'), 1, 'the accepted proposal did not reach its module');
 });
+
+test('answer A: pain severity, ICP fit and segment are never proposed from, or accepted onto, a conversation; a customer interview keeps them', async () => {
+  const { db, env, call } = fixture();
+  const segments = [
+    { start: 0, end: 4000, speaker: 'Me', text: 'How painful is reporting for your team?' },
+    { start: 4000, end: 9000, speaker: '[Partner]', text: 'Reporting takes us two days a month and we hate it.' },
+  ];
+  const cite = { from: 4000, to: 9000 }, quote = 'Reporting takes us two days a month and we hate it.';
+  const raw = JSON.stringify({ placements: [
+    { kind: 'pain_severity', payload: { phrase: 'Monthly reporting', severity: 'real' }, cite, quote },
+    { kind: 'icp_fit', payload: { fit: 'strong', reason: 'An operations team that reports monthly.' }, cite, quote },
+    { kind: 'segment', payload: { name: 'Operations teams' }, cite, quote },
+    { kind: 'demand_signal', payload: { signal: 'need_to_have', detail: 'Two days a month' }, cite, quote },
+  ] });
+  const parsed = parsePlacements(raw, segments as any, { hypotheses: [], painGroups: [] } as any);
+  assert.equal(parsed.placements.length, 4);
+
+  // A conversation's run stores only the kinds that land in their own modules.
+  const conv = (await call(1, 'POST', '/v/sessions', conversation({ purpose: 'call', title: 'Call with a design partner' }))).body.session;
+  await storePlacements(env, { projectId: P, sessionId: conv.id, interviewId: conv.interview_id, runId: 'run-a', userId: 1, model: 'test-model', placements: parsed.placements });
+  const convKinds = (db.prepare('SELECT kind FROM validate_proposals WHERE session_id = ? ORDER BY kind').all(conv.id) as any[]).map((r) => r.kind);
+  assert.deepEqual(convKinds, ['demand_signal'], 'a conversation was offered a placement that writes onto a customer interview');
+
+  // One that reached the table some other way is refused at accept and stays pending.
+  for (const kind of ['pain_severity', 'icp_fit', 'segment']) {
+    const payload = parsed.placements.find((p) => p.kind === kind)!.payload;
+    const { lastInsertRowid } = db.prepare(`INSERT INTO validate_proposals (project_id, kind, payload_json, model, task, created_by, surface, fill_class, target_ref, session_id, run_id, cite_from, cite_to)
+      VALUES (?, ?, ?, 'test-model', 'structure_interview', 1, 'validate/interview', 'restatement', ?, ?, 'run-x', 4000, 9000)`)
+      .run(P, kind, JSON.stringify(payload), `interview:${conv.interview_id}`, conv.id);
+    const before = db.prepare('SELECT interviewee_company, interviewee_role FROM discovery_interviews WHERE id = ?').get(conv.interview_id);
+    const res = await call(1, 'POST', `/v/placements/${Number(lastInsertRowid)}/accept`);
+    assert.equal(res.status, 409, `${kind}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.error, 'customer_interview_only');
+    assert.equal((db.prepare('SELECT status FROM validate_proposals WHERE id = ?').get(Number(lastInsertRowid)) as any).status, 'pending', `${kind} was decided`);
+    assert.deepEqual(db.prepare('SELECT interviewee_company, interviewee_role FROM discovery_interviews WHERE id = ?').get(conv.interview_id), before);
+  }
+
+  // A customer interview is offered all four, as before.
+  const cust = (await call(1, 'POST', '/v/sessions', customer('[Customer]'))).body.session;
+  await storePlacements(env, { projectId: P, sessionId: cust.id, interviewId: cust.interview_id, runId: 'run-b', userId: 1, model: 'test-model', placements: parsed.placements });
+  const custKinds = (db.prepare('SELECT kind FROM validate_proposals WHERE session_id = ? ORDER BY kind').all(cust.id) as any[]).map((r) => r.kind);
+  assert.deepEqual(custKinds, ['demand_signal', 'icp_fit', 'pain_severity', 'segment']);
+  const icp = db.prepare("SELECT id FROM validate_proposals WHERE session_id = ? AND kind = 'icp_fit'").get(cust.id) as any;
+  const ok = await call(1, 'POST', `/v/placements/${icp.id}/accept`);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+});
