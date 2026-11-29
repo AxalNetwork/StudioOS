@@ -21,7 +21,7 @@ test('an admin in their own view gets the standalone LP workspace, not null', ()
   // The admin branch: gated on 'admin' exactly (a licence-admitted non-investor keeps today's branch),
   // drawing the page standalone (no `embedded`), so it carries its own header and standing chip.
   assert.match(line, /effectiveRole === 'admin' \? <SpinoutLabLpWorkspacePage \/> :/);
-  assert.doesNotMatch(line, /effectiveRole !== 'investor'/, 'the gate is admin, not "not investor"');
+  assert.doesNotMatch(line, /effectiveRole !== 'investor' \? <SpinoutLabLpWorkspacePage/, 'the admin gate is admin, not "not investor"');
   assert.doesNotMatch(line, /<SpinoutLabLpWorkspacePage[^>]*embedded/, 'the admin page is standalone, not embedded');
   // Through the already-imported InvestorWorkspacePage module: App.jsx's import specifiers are frozen (D5615).
   assert.match(app, /const SpinoutLabLpWorkspacePage = lazy\(\(\) => import\('\.\/pages\/investor\/InvestorWorkspacePage'\)\.then\(\(m\) => \(\{ default: m\.SpinoutLabLpWorkspacePage \}\)\)\);/);
@@ -48,4 +48,17 @@ test('the standalone arm still draws the header and the viewer\'s own standing c
   assert.match(standalone, /<WorkspaceHeader[\s\S]*?title="Spin-Out Lab &middot; LP &amp; Investor Workspace"/);
   assert.match(standalone, /\{!loading && !err && \([\s\S]*?data-testid="lp-standing"[\s\S]*?\{user\.name\}/);
   assert.match(standalone, /\{loading \? <LpSkeleton \/> : body\}/);
+});
+
+// D9442 (#9442): RoleGuard admits a member whose held licences include Investor (D4473) although their role is not
+// investor; investorWorkspace() returns its `null` component for them, so they got a blank main area.
+test('a member admitted by an Investor licence gets the investor shell, not null', () => {
+  const line = routeLine('/spinout-lab/investor-workspace');
+  // Their branch sits between the admin and the investor branches, gated on the licence for a non-investor role.
+  assert.match(line, /effectiveRole === 'admin' \? <SpinoutLabLpWorkspacePage \/> : effectiveRole !== 'investor' && holds\('investor'\) \? <InvestorWorkspacePage page="axal-vc-fund" \/> : investorWorkspace\('axal-vc-fund', null\)\)\}/);
+  // No children: InvestorWorkspacePage's body draws the embedded workspace for 'axal-vc-fund' only when it has none.
+  assert.doesNotMatch(line, /<InvestorWorkspacePage page="axal-vc-fund"[^/]*>[^<]*</);
+  assert.match(investorPage, /if \(children\) return children;\n\s*if \(page === 'axal-vc-fund'\) return <SpinoutLabLpWorkspacePage embedded \/>;/);
+  // Every branch the guard can reach draws something: the last branch is reached only by a real investor.
+  assert.doesNotMatch(line, /: null\)/);
 });

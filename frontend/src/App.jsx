@@ -2786,8 +2786,10 @@ function AppInner() {
           route: this content is for investors and admins only. */}
       {/* D9114 (#9114): an admin in their own view gets the standalone LP workspace with its Admin preview strip,
           not the `null` investorWorkspace returns for a non-investor (a blank main area). Gated on 'admin', not on
-          "not investor", so a member admitted by an Investor licence keeps today's branch. */}
-      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : investorWorkspace('axal-vc-fund', null))} />
+          "not investor": a member admitted by an Investor licence has its own branch (D9442, below). */}
+      {/* D9442 (#9442): a member admitted by an Investor licence (a founder who holds Investor) gets the investor's
+          shell with the embedded workspace, as an investor does, not the `null` investorWorkspace returns for them. */}
+      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : effectiveRole !== 'investor' && holds('investor') ? <InvestorWorkspacePage page="axal-vc-fund" /> : investorWorkspace('axal-vc-fund', null))} />
       {/* Lab tool page — the founder's company record (design: workspace tool
           pages). labRoles admits the active lab member's own role; admins can
           open it for support. */}
