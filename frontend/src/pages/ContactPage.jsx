@@ -1,11 +1,12 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import SitePage from '../components/site/SitePage';
 import { Eyebrow, FilterPills } from '../components/site/SiteBlocks';
 import { request } from '../lib/api';
 import { enquiryProgramKey } from '../lib/siteFirm';
 import { PROGRAMS } from '../lib/programGrants';
-import { loadTurnstile } from '../lib/turnstile';
+import { useTurnstile } from '../lib/useTurnstile';
+import VerificationUnavailable from '../components/VerificationUnavailable';
 import { openCohortCopy } from '../lib/spinoutLab';
 import './site/contact.css';
 
@@ -26,9 +27,6 @@ import './site/contact.css';
  * addresses are not printed. Each intent still reaches its own mailbox,
  * server-side (`CONTACT_MAILBOX` in contact.ts).
  */
-
-const TURNSTILE_SITE_KEY =
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_TURNSTILE_SITE_KEY) || '';
 
 /**
  * The eight intents, keyed as `contact.ts`'s CONTACT_INTENTS keys them and in
@@ -133,7 +131,8 @@ const REFUSALS = {
   invalid_link: 'The link must start with http:// or https:// and be at most 500 characters.',
 };
 
-export default function ContactPage() {
+/** `turnstileOptions` ({ siteKey, load }) goes to `useTurnstile`; the route passes none, so the build's key is used. */
+export default function ContactPage({ turnstileOptions } = {}) {
   const [params] = useSearchParams();
   const topic = params.get('topic');
   const cohort = openCohortCopy();
@@ -149,67 +148,20 @@ export default function ContactPage() {
   const companyLabel = companyRequired(intent) ? 'Company or project name' : 'Company or project name (optional)';
   const [form, setForm] = useState(EMPTY);
   const [status, setStatus] = useState({ state: 'idle', error: '', reference: '', intent: '' });
-  const [turnstileToken, setTurnstileToken] = useState('');
-
-  const turnstileRef = useRef(null);
-  const turnstileWidgetId = useRef(null);
-
   const update = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  // ---- Cloudflare Turnstile widget lifecycle (mirrors RegisterPage) ----
+  // Cloudflare Turnstile (D9176: `lib/useTurnstile.js`, which also says when the challenge could not load).
   const formVisible = status.state !== 'sent';
-  useEffect(() => {
-    if (!TURNSTILE_SITE_KEY || !formVisible) return;
-    let cancelled = false;
-    let interval;
-
-    const renderTurnstile = () => {
-      if (cancelled || !turnstileRef.current) return;
-      if (turnstileWidgetId.current !== null) {
-        try { window.turnstile.remove(turnstileWidgetId.current); } catch {}
-      }
-      turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
-        sitekey: TURNSTILE_SITE_KEY,
-        callback: (token) => setTurnstileToken(token),
-        'expired-callback': () => setTurnstileToken(''),
-        theme: 'light',
-      });
-    };
-
-    loadTurnstile().catch(() => {});
-    if (typeof window.turnstile === 'undefined') {
-      // Cap polling at 50 attempts (~10s) so a blocked Turnstile script
-      // (ad blocker, offline) doesn't leak an interval per mount.
-      let attempts = 0;
-      interval = setInterval(() => {
-        attempts += 1;
-        if (typeof window.turnstile !== 'undefined' && turnstileRef.current) {
-          clearInterval(interval);
-          renderTurnstile();
-        } else if (attempts >= 50) {
-          clearInterval(interval);
-        }
-      }, 200);
-    } else {
-      renderTurnstile();
-    }
-
-    return () => {
-      cancelled = true;
-      if (interval) clearInterval(interval);
-      if (turnstileWidgetId.current !== null) {
-        try { window.turnstile.remove(turnstileWidgetId.current); } catch {}
-        turnstileWidgetId.current = null;
-      }
-    };
-  }, [formVisible]);
+  const turnstile = useTurnstile(formVisible, turnstileOptions);
+  const turnstileToken = turnstile.token;
 
   const fail = (error) => setStatus({ state: 'error', error, reference: '', intent: '' });
 
   const submit = async (e) => {
     e.preventDefault();
-    if (TURNSTILE_SITE_KEY && !turnstileToken) {
-      fail('Please complete the verification challenge.');
+    if (turnstile.required && !turnstileToken) {
+      // D9176: never ask for a challenge the page could not show; the alert above Send explains it.
+      if (!turnstile.failed) fail('Please complete the verification challenge.');
       return;
     }
     if (!isHttpLink(form.link)) {
@@ -224,14 +176,11 @@ export default function ContactPage() {
       });
       setStatus({ state: 'sent', error: '', reference: typeof res?.reference === 'string' ? res.reference : '', intent });
       setForm(EMPTY);
-      setTurnstileToken('');
+      turnstile.reset();
     } catch (err) {
       // D258 — the refusal's code is `err.code`; `err.message` is its sentence.
       fail(REFUSALS[err?.code] || err?.message || 'Something went wrong. Please try again.');
-      if (TURNSTILE_SITE_KEY && turnstileWidgetId.current !== null) {
-        try { window.turnstile.reset(turnstileWidgetId.current); } catch {}
-        setTurnstileToken('');
-      }
+      if (turnstile.required) turnstile.reset();
     }
   };
 
@@ -347,12 +296,14 @@ export default function ContactPage() {
 
                 {status.state === 'error' && <p className="ax-contact-error" role="alert">{status.error}</p>}
 
-                {TURNSTILE_SITE_KEY && <div ref={turnstileRef} />}
+                {turnstile.required && <div ref={turnstile.ref} />}
+                {turnstile.failed && <VerificationUnavailable id="ax-contact-verify" what="your enquiry" subject="Enquiry" />}
 
                 <button
                   type="submit"
                   className="ax-btn ax-btn-lg ax-btn-primary ax-contact-send"
-                  disabled={status.state === 'sending' || Boolean(TURNSTILE_SITE_KEY && !turnstileToken)}
+                  disabled={status.state === 'sending' || Boolean(turnstile.required && !turnstileToken)}
+                  aria-describedby={turnstile.failed ? 'ax-contact-verify' : undefined}
                 >
                   {status.state === 'sending' ? 'Sending…' : 'Send enquiry →'}
                 </button>
