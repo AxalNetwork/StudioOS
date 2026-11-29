@@ -40,6 +40,7 @@ import type { RouteMount } from '../util/routeRegistry';
 import { isSuperAdmin, requireAdmin, requireAuth, requireBranchNotSuspended, requireStepUp } from '../auth';
 import { mapError, nowIso } from './_t13t14t15_helpers';
 import { refuse } from '../util/refusal';
+import { readJsonObject } from '../util/jsonBody';
 import { hashEmail } from '../util/hashEmail';
 import { investorPreviewRefusal } from '../util/investorPreview';
 import { putRecordOrThrow } from '../services/recordStore';
@@ -251,7 +252,8 @@ review.post('/admin/accreditation/:id/decision', async (c) => {
     if (Number(row.user_id) === Number(admin.id)) {
       return refuse(c, 403, { code: 'own_letter', message: 'Another reviewer decides your own letter.' });
     }
-    const body = await c.req.json().catch(() => ({} as any));
+    const body = await readJsonObject<any>(c, { allowEmpty: true });
+    if (body instanceof Response) return body;
     const decision = String(body?.decision ?? '');
     if (!['in_review', 'accept', 'send_back'].includes(decision)) {
       return refuse(c, 400, { code: 'bad_decision', message: 'decision must be in_review, accept or send_back.' });
