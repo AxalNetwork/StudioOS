@@ -18,7 +18,6 @@ building blocks.
 | `brand/` | Brand builder; `brand/templates/` holds the landing-page previews. |
 | `checkout/` | D1048 (#2451): the checkout sheet that opens in place to buy a plan, and its pure model; see its README. |
 | `cofounder/` | Co-founder agreement and matching. |
-| `command-center/` | Founder command-centre widgets. |
 | `discovery/` | Customer-discovery tooling. |
 | `hqReview/` | HQ review pieces from the Ops canvas (D634): a review comment with Delete beside Resolve, and an identity field masked until Show, whose showing the Worker logs. Their words live in `hqReviewCopy.js`. |
 | `deals/` | The deal room's screens from the Ops canvas (D630): joining and leaving with the quota, the Invitations, Transfers and References tabs, and a syndicate's close drawer. `/deals` and `/deals/:dealId` both mount them, and their words live in `dealRoomCopy.js`. |
@@ -62,4 +61,6 @@ building blocks.
 - Dark mode is required (`check-dark-mode` runs on every build).
 - No component invents data to fill a gap. An absent value renders as absent.
 
-D6135 (#6135): `OnboardingWizard.jsx` optionally requires a confirmed final progress save and accepts a completion renderer with a resumed-completion flag. Investor onboarding uses these hooks for an honest profile-copy result; founder and partner defaults stay unchanged.
+D6131 part 3: `OnboardingWizard.jsx` lets the investor review flow finish with
+its atomic profile write and pass the saved result to the ending. Founder and
+partner wizards use the standard progress-only completion.

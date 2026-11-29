@@ -35,6 +35,7 @@
  * (`timed_out`), is answered from the ledger and never mailed twice. Only a
  * `refused` send throws for Stripe to retry: nothing left, so a retry is safe.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { sendBrandedInvoiceEmailBound } from './email';
 import { bindingKey } from '../util/schemaBootstrap';
@@ -122,7 +123,7 @@ async function sendReceipt(
 async function fetchPdfBytes(url: string | null | undefined): Promise<Uint8Array | null> {
   if (!url) return null;
   try {
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (!res.ok) return null;
     const buf = await res.arrayBuffer();
     return new Uint8Array(buf);
