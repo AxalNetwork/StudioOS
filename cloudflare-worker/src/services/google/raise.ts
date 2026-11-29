@@ -22,6 +22,7 @@
  * domains; no address, title or description is stored, returned or logged.
  * Logs hold counts and codes only.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import { liveFiles, trashReady } from '../dataRoomTrash';
 import type { Env, User } from '../../types';
 import { loadRefreshTokenExport, refreshGoogleAccessToken, reencryptRefreshTokenExport } from '../calendar';
@@ -92,7 +93,7 @@ async function sha256(text: string): Promise<string> {
 // ───────────────────────────────────────────────────────────── Calendar
 
 /** The member's Calendar grant, read only: events in [from, to], each reduced to its day and attendee domains. */
-export function calendarEventDays(env: Env, userId: number, fetcher: typeof fetch = fetch): EventDays {
+export function calendarEventDays(env: Env, userId: number, fetcher: typeof fetch = providerFetch): EventDays {
   return async (fromIso, toIso) => {
     const row = await env.DB.prepare('SELECT scope FROM google_oauth_tokens WHERE user_id = ?').bind(userId).first<{ scope: string | null }>();
     if (!row) throw new WorkspaceError('google_not_connected', 409);

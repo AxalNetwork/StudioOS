@@ -159,11 +159,8 @@ export function isPublicPath(pathname) {
     || currentPath === '/for-investors'
     || currentPath === '/for-service-partners'
     || currentPath === '/for-advisors'
-    // The Spin-Out demo day page and the four retired /lp/* addresses that
-    // forward to the door pages (#2321). Public surfaces: a background
-    // settings/me 401 for an anonymous visitor must not bounce
-    // them to /login.
-    || currentPath.startsWith('/lp/')
+    // These four legacy addresses forward to public door pages (#2321).
+    || ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner'].includes(currentPath)
     || currentPath === '/directory'
     // Task #9 — Public Network layer: Circles (+ /communities redirect).
     // Public marketing surfaces: a background settings/me 401 for an
@@ -2743,7 +2740,7 @@ export const api = {
   // Phase 0.2 / Task #23 — onboarding wizard progress.
   onboardingGetProgress: () => request('/onboarding/progress'),
   onboardingSaveProgress: (payload) => request('/onboarding/progress', { method: 'PUT', body: JSON.stringify(payload) }),
-  onboardingComplete: (flow) => request('/onboarding/complete', { method: 'POST', body: JSON.stringify({ flow }) }),
+  onboardingComplete: (flow, data) => request('/onboarding/complete', { method: 'POST', body: JSON.stringify({ flow, data }) }),
   // `accepted_terms` is required by the route, not decorative: this gate is where
   // acceptance of the Terms and Privacy Policy is collected and recorded, because
   // it is the one screen every fresh signup passes whatever the auth method.
