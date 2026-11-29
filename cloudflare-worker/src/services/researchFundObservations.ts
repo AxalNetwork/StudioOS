@@ -218,7 +218,7 @@ const UNIT = '(?:million|billion|mm|mn|bn|k|m|b)';
  * none (D7743): the currency is recorded beside the amount, never assumed, so the scale is fixed, as
  * `capTableClose.amountMinor` raises 10 to a currency's digits.
  */
-const CENT_DIGITS = 2;
+export const CENT_DIGITS = 2;
 const MULTIPLIER: Readonly<Record<string, number>> = {
   k: 1e3, m: 1e6, mm: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9,
 };
