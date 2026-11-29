@@ -9,12 +9,17 @@ import { TERMS, TERM_ORDER, termWord } from '../grants/grantsModel';
 import { indexWord } from './packageCompareModel';
 import Sheet from '../../../ui/Sheet';
 import AdminBoardFrame from '../AdminBoardFrame';
-import { money, priceText, reviewedPrice, canAccept, operation, validReason, offerFailure, loadPending, savePending, stateDecisionStatus } from './packageOfferModel';
+import { money, priceText, reviewedPrice, canAccept, operation, validReason, offerFailure, loadPending, savePending, stateDecisionStatus, grantDatesPrograms, refusalConflicts, GRANT_DATES_NOTE } from './packageOfferModel';
 
 const CARD = 'min-w-0 space-y-3 rounded-xl border border-gray-200 bg-white p-4 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100';
 const BTN = 'min-h-[44px] cursor-pointer rounded-md border border-gray-300 px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 disabled:cursor-default disabled:opacity-50 dark:border-gray-700';
 const INPUT = 'min-h-[44px] w-full rounded-md border border-gray-300 bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-950';
 function Terms({ terms = {} }) { return <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">{TERM_ORDER.filter(k => k !== 'currency' && Object.hasOwn(terms, k)).map(k => <React.Fragment key={k}><dt>{TERMS[k].label}</dt><dd>{termWord(k, terms[k], terms)}</dd></React.Fragment>)}</dl>; }
+/** #5026 3B: names the kept grants whose end date HQ must extend in Program Grants; it changes nothing itself. */
+function GrantDatesNote({ programs, licenceUid }) {
+  if (!programs.length) return null;
+  return <div role="note" data-testid="grant-dates-note" className="space-y-2 rounded-md border border-amber-300 p-3 dark:border-amber-700"><p className="font-semibold">Grant end dates to extend: {programs.map(k => k.replaceAll('_', ' ')).join(', ')}</p><p>{GRANT_DATES_NOTE}</p><Link className={BTN} to={`/admin/licences/programs/studio/${encodeURIComponent(licenceUid)}`}>Open Program Grants for this licence</Link></div>;
+}
 function browserStorage() { try { return window.sessionStorage; } catch { return null; } }
 const DEFAULT_API = { ...packageOffersApi, pricing: licencePackagesApi.pricing };
 export function LicencePackageOffers(props) { return <Offers key={`${props.actorId}:${props.licenceUid}`} {...props} />; }
@@ -25,7 +30,7 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
   const [sheet, setSheet] = useState(null), [review, setReview] = useState(null), [step, setStep] = useState('review');
   const [price, setPrice] = useState(''), [override, setOverride] = useState(''), [reason, setReason] = useState('');
   const [dates, setDates] = useState({ starts_on: '', ends_on: '', expires_on: '' }), [history, setHistory] = useState(null);
-  const [stateRetryReady, setStateRetryReady] = useState(false);
+  const [stateRetryReady, setStateRetryReady] = useState(false), [refused, setRefused] = useState([]);
   const [pending, setPending] = useState(() => loadPending(storage, storageKey));
   const alive = useRef(true), locked = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -63,7 +68,7 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
     if (!op || locked.current) return;
     const retrying = !!pending;
     if (retrying && !['create', 'accept'].includes(op.action) && !stateRetryReady) return;
-    locked.current = true; setBusy(true); setError(''); setNotice(''); setStateRetryReady(false); keep(op);
+    locked.current = true; setBusy(true); setError(''); setNotice(''); setStateRetryReady(false); setRefused([]); keep(op);
     try {
       await (op.action === 'create' ? api.create(licenceUid, op.body) : api[op.action](licenceUid, op.offer, op.body));
       savePending(storage, storageKey, null);
@@ -72,10 +77,11 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
     } catch (e) {
       if (!alive.current) return;
       setError(retrying ? `${offerFailure(e)} The earlier outcome remains unconfirmed; the pending operation is retained.` : offerFailure(e));
+      if (e?.status >= 400 && e.status < 500) setRefused(grantDatesPrograms(refusalConflicts(e)));
       if (!retrying && e?.status >= 400 && e.status < 500) { keep(null); setReview(null); setStep('review'); }
     } finally { locked.current = false; if (alive.current) setBusy(false); }
   }
-  const begin = (offer, action) => { setSheet({ offer, action }); setStep('review'); setReview(null); setHistory(null); setPrice(priceText(offer.recommended_annual_fee_cents, offer.currency)); setOverride(''); setReason(''); setError(''); };
+  const begin = (offer, action) => { setRefused([]); setSheet({ offer, action }); setStep('review'); setReview(null); setHistory(null); setPrice(priceText(offer.recommended_annual_fee_cents, offer.currency)); setOverride(''); setReason(''); setError(''); };
   const priceInput = sheet?.offer ? reviewedPrice(sheet.offer, price, override) : null;
   const readReview = () => readAction(async () => {
     const result = await api.review(licenceUid, sheet.offer.uid, priceInput);
@@ -87,7 +93,7 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
   return <div className="min-w-0 space-y-4" data-testid="licence-package-offers">
     <section className={CARD}><h2 className="text-base font-bold">Axal VC package offers</h2><p>Immutable versions and prices for this licence. Accepting is an HQ decision; nothing is sent or signed here.</p>
       <button type="button" className={BTN} disabled={busy} onClick={() => { setError(''); setRound(n => n + 1); }}>Read offers again</button>
-      {notice && <div role="status"><p>{notice}</p><Link className={BTN} to={`/admin/licences?licence=${encodeURIComponent(licenceUid)}&tab=deploy`}>Check branch delivery</Link></div>}{error && <p role="alert">{error}</p>}
+      {notice && <div role="status"><p>{notice}</p><Link className={BTN} to={`/admin/licences?licence=${encodeURIComponent(licenceUid)}&tab=deploy`}>Check branch delivery</Link></div>}{error && <p role="alert">{error}</p>}{!sheet && <GrantDatesNote programs={refused} licenceUid={licenceUid} />}
       {pending && <div role="alert"><p>An operation is awaiting confirmation. Its exact inputs and any applicable key are retained for this account and licence. Read before retrying; do not start another operation.</p>{['create', 'accept'].includes(pending.action) ? <button type="button" className={BTN} disabled={busy} onClick={() => send(pending)}>Retry the same operation</button> : <><button type="button" className={BTN} disabled={busy} onClick={reconcileState}>Read recorded decision</button>{stateRetryReady && <button type="button" className={BTN} disabled={busy} onClick={() => send(pending)}>Retry original revision</button>}</>}</div>}
       {items === null ? <p role="status">Reading recorded offers…</p> : <>
         {!items.some(o => o.state === 'accepted') && <p>No accepted Axal VC package recorded in this offer history. Programs may still be standalone grants; no package does not mean no programs.</p>}
@@ -113,14 +119,14 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
         {sheet.action === 'accept' ? <>
           <label className="block">Accepted annual price ({offer.currency})<input className={INPUT} disabled={blocked || step === 'accept'} inputMode="decimal" value={price} onChange={e => changePrice(setPrice, e.target.value)} /></label>
           <label className="block">Price override reason (required when different)<textarea className={INPUT} disabled={blocked || step === 'accept'} maxLength={500} value={override} onChange={e => changePrice(setOverride, e.target.value)} /></label>
-          {review && <><h3 className="font-bold">2 · Conflicts with existing grants</h3>{review.conflicts.length ? review.conflicts.map((c, i) => <p role="alert" key={i}>{c.program_key} · {c.message}</p>) : <p>No conflicts in this review. A concurrent change requires review again.</p>}
+          {review && <><h3 className="font-bold">2 · Conflicts with existing grants</h3>{review.conflicts.length ? <>{review.conflicts.map((c, i) => <p role="alert" key={i}>{c.program_key} · {c.message}</p>)}<GrantDatesNote programs={grantDatesPrograms(review.conflicts)} licenceUid={licenceUid} /></> : <p>No conflicts in this review. A concurrent change requires review again.</p>}
             <h3 className="font-bold">3 · Agreements that must be prepared</h3><p>Strategy: {review.legal?.strategy || 'Not recorded'} · Legal gate: {review.legal?.legal_gate || 'Not recorded'} · Policy version {review.legal?.policy_version ?? 'Not recorded'}</p><p>No agreement is sent, signed or made in force by this screen.</p>
             <h3 className="font-bold">4 · Effect on branch and program grants</h3>{review.grants.map(g => <section key={g.program_key}><h4 className="font-semibold">{g.program_key.replaceAll('_', ' ')}: {g.action === 'retained' ? 'Existing grant retained' : 'New grant proposed'}</h4><Terms terms={g.terms} /></section>)}<p>{review.branch_sync}</p><p>{review.accepted_program_allocation}</p><p>Reviewed accepted price: {money(review.price?.accepted_annual_fee_cents, offer.currency)}</p>
           </>}
         </> : <p>This records “{sheet.action}” for only this unaccepted offer at revision {offer.revision}. It does not terminate, reprice, invoice or replace an accepted package or its grants.</p>}
       </>}
       {sheet.action !== 'history' && <label className="block">Reason (10–500 characters)<textarea className={INPUT} disabled={blocked} value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>}
-      {error && <p role="alert">{error}</p>}{pending && <p role="alert">Outcome is awaiting confirmation; close this sheet to use its retained retry or recorded-decision check on the page.</p>}
+      {error && <p role="alert">{error}</p>}<GrantDatesNote programs={refused} licenceUid={licenceUid} />{pending && <p role="alert">Outcome is awaiting confirmation; close this sheet to use its retained retry or recorded-decision check on the page.</p>}
       </div>
     </Sheet>}
   </div>;
