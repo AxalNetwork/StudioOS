@@ -96,7 +96,7 @@ const mailed: { to: string; code: string }[] = [];
 const sessions: Record<number, string> = {};
 const jwt = (claims: Record<string, unknown>) =>
   new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('30m').sign(new TextEncoder().encode(SECRET));
-const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString(); // clock-ok: relative
 
 /** A fresh, seeded Worker: every person and record is synthetic. */
 function fixture() {
