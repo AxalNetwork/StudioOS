@@ -1,4 +1,12 @@
 /**
+ * From frontend/src/lib/commands/README.md (moved by #6472): `registry.js`
+ * builds an entry for every cycle module (`/<section>/<module>`) and every Add
+ * form (`/<section>/<module><action>`, alias `/<alias>`) from
+ * `../../pages/cycles/modules.js` and `../../pages/cycles/forms.js`, plus the
+ * shortcuts `/record`, `/task`, `/ticket`, `/team` and `/explain`. Each entry
+ * carries its stable id, aliases, the route guard's roles, scope, handler,
+ * required inputs, coverage, preview, writer, result link and error behaviour.
+ *
  * D9276 (#9276): every command Eadwyn's composer may offer, generated from the
  * cycles' own modules (`pages/cycles/modules.js`, the list each
  * `pages/cycles/defs/*.jsx` draws) and each module's Add forms

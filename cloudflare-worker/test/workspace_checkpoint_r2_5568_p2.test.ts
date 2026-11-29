@@ -1,4 +1,10 @@
 /**
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): D5568 part 2: the R2
+ * checkpoint adapter on a faultable in-memory bucket: key, namespace and prefix
+ * scope, checksum on put, read-back loss, null and corruption, corruption at
+ * rest, paging, the fenced delete, and the service's typed refusals through it;
+ * mutations R1 to R7 in its header.
  * D5568 part 2: the R2 checkpoint adapter's contract on an in-memory R2-shaped bucket with fault injection: namespace,
  * key and prefix scope, SHA-256 on put, read-back verify, missing object, corrupted-at-rest read, paginated list and the
  * fenced delete; and the checkpoint service mapping the adapter's refusals. Synthetic data, no network, R2 or Cloudflare.
