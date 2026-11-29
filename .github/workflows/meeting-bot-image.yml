@@ -54,6 +54,32 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
         run: node scripts/build-meeting-bot-image.mjs >> "$GITHUB_OUTPUT"
+      # D9174 (#9174): the same checksum-verified Trivy as agent-compute-image.yml, on the image the step above built.
+      - name: Install checksum-verified scanner
+        env:
+          TRIVY_VERSION: '0.76.2'
+        run: |
+          curl --fail --location --output /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --location --output /tmp/trivy-checksums.txt "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt"
+          cd /tmp
+          expected=$(awk -v name="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" '$2 == name { print $1 }' trivy-checksums.txt)
+          test "${#expected}" = 64
+          printf '%s  trivy.tar.gz\n' "$expected" | sha256sum --check
+          tar -xzf trivy.tar.gz trivy
+      - name: Scan the runtime image (fails on HIGH or CRITICAL)
+        env:
+          IMAGE: ${{ steps.runtime.outputs.image }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/meeting-bot-image-scan"
+          /tmp/trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+            --format json --output "$RUNNER_TEMP/meeting-bot-image-scan/scan.json" "$IMAGE"
+      - name: Retain the scan
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meeting-bot-image-scan
+          path: ${{ runner.temp }}/meeting-bot-image-scan
+          if-no-files-found: ignore
       - name: Boot the real image without provider network access
         env:
           IMAGE: ${{ steps.runtime.outputs.image }}
