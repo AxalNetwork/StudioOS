@@ -872,6 +872,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['team_allowlists', 'updated_by', 'personal'],
   ['team_members', 'social_email', 'personal'],
   ['team_rulebooks', 'created_by', 'workspace'],
+  ['team_room_messages', 'author_user_id', 'workspace'],
+  ['team_rooms', 'created_by', 'workspace'],
   ['telegram_business_connections', 'telegram_user_id user_id', 'communications'],
   ['telegram_captures', 'user_id', 'communications'],
   ['telegram_join_requests', 'user_id', 'communications'],
@@ -997,6 +999,8 @@ const ERASURE: Record<string, ErasureAnswer> = {
   // still name the person, so whether that is enough is the owner's question.
   scope_tasks: { is: 'unspecified', question: 'Q5', today: 'changed' },
   agent_duties: { is: 'unspecified', question: 'Q5', today: 'changed' },
+  // D9281: the person's room messages are kept for the room, with the name they posted under cleared ("Former member").
+  team_room_messages: { is: 'changed', by: 'eraseAccountAgents (eraseRoomAuthorship: the author name on the person\'s room messages is cleared)' },
 };
 
 /** What `GET /api/settings/data-export` carries (its handler, `exportAgentData` and the rule book it reads). */
