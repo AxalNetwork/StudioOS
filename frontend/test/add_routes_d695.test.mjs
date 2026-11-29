@@ -28,6 +28,8 @@ import { installDocument } from './_contracts_dom.mjs';
 import { srcFilesWith } from './_srcFilesWith.mjs';
 import { card } from './_cycle_fixtures.mjs';
 import { h, mutationCheck, propsOf, textOf } from './_form_d695.mjs';
+// Warm CycleRoute's lazy steps so each resolves in a microtask, inside the settle's act (#9211 act-warnings gate).
+import './_cycleSteps.mjs';
 
 const routePath = 'pages/cycles/CycleRoute.jsx';
 const routeSource = readFileSync(new URL('../src/' + routePath, import.meta.url), 'utf8');

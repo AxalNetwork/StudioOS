@@ -408,7 +408,7 @@ test('the client sends ids, notes and lists only in POST bodies; its one query i
   const api = read('frontend/src/lib/api/researchSourceMappings.js');
   const paths = [...api.matchAll(/request\((`[^`]+`|'[^']+')/g)].map((m) => m[1]);
   assert.deepEqual(paths, [
-    '`/research-source-imports/mappings${mappingQuery(filters)}`', '`/research-source-imports/mappings/report${offsetOf(offset)}`',
+    `\`/research-source-imports/mappings\${mappingQuery(filters)}\``, `\`/research-source-imports/mappings/report\${offsetOf(offset)}\``,
     "'/research-source-imports/mappings/record'", "'/research-source-imports/mappings/decide'",
     "'/research-source-imports/mappings/bulk/preview'", "'/research-source-imports/mappings/bulk/apply'",
   ]);

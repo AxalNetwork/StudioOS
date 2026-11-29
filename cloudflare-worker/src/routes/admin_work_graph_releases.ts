@@ -77,10 +77,10 @@ import { companyUnderOtherTenant } from '../services/workGraphReleaseAuthorities
 import {
   RELEASE_DIRECTORY_LIMITS, listGrantCandidates, listReleaseScopes, releasePeople, releaseSwitches,
 } from '../services/workGraphReleaseDirectory';
-import type { ReleaseState } from '../services/workGraphReleases';
 import { UNNAMED, lineNameFields, lineNamesOf, normaliseLineName, setReleaseLineName } from '../services/workGraphReleaseLineNames';
 import { changeSiteOrigin, siteOriginHistory, siteOriginsOf } from '../services/workGraphReleaseSiteOrigins';
 import { changeWebhook, webhookDestination, webhooksOf } from '../services/workGraphReleaseWebhooks';
+import { releasePeopleIds } from '../services/workGraphReleaseReviews';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -117,16 +117,6 @@ async function body(c: Context): Promise<Record<string, any> | null> {
   } catch { return null; }
 }
 const queryScope = (c: Context): Scope | null => scopeFrom(c.req.query('tenant_id'), c.req.query('company_id'));
-
-/**
- * Part 11: every person a release evaluation names — its author, the reviewers who count and those who do not. Whoever
- * asked for changes (`changesRequestedBy`) is among the latter: their live decision is `changes_requested` there.
- * Part 14 (D5585-p14): and every attester of a pinned piece, or the person an attesting agent run acted for.
- */
-const releasePeopleIds = (rel: ReleaseState | null): number[] => (rel ? [
-  rel.authorUserId, ...rel.approvals.map((a) => a.reviewerUserId), ...rel.notCounted.map((d) => d.reviewerUserId),
-  ...rel.components.flatMap((c) => c.attestations.map((a) => a.userId)),
-] : []);
 
 /** Part 11: the names of the people an answer names, and the statement it cost. */
 async function named(env: Env, ids: Iterable<number | null | undefined>) {

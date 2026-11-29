@@ -601,6 +601,20 @@ async function withNames(env: Env, rows: any[]): Promise<any[]> {
   return rows.map((r) => ({ ...r, round_name: roundName.get(r.round_ref) ?? null, created_by_name: userName.get(Number(r.created_by)) ?? null }));
 }
 
+/**
+ * D9438 (#9438): whether saving `row` is the venture's first version: the row is a narrative build's
+ * (`deck_area_batches`, class `deck_build`), is not current, and no version of the venture is. Then the save
+ * has no base. Any other non-current row is an old version, and saving onto it stays a 409.
+ */
+export async function firstFromBuild(env: Env, row: { id: number | string; project_id: number | string; is_current: number | string }): Promise<boolean> {
+  if (Number(row.is_current) === 1) return false;
+  const r = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM pitch_decks WHERE project_id = ? AND is_current = 1) AS current,
+      (SELECT COUNT(*) FROM deck_area_batches WHERE deck_id = ? AND class = 'deck_build') AS builds`)
+    .bind(Number(row.project_id), Number(row.id)).first<{ current: number; builds: number }>().catch(() => null);
+  return !!r && Number(r.current) === 0 && Number(r.builds) > 0;
+}
+
 /** #3748: the current row the caller read, not a client-supplied version. */
 type DeckVersionBase = { id: number; version: number };
 
@@ -638,6 +652,9 @@ export async function insertVersion(env: Env, projectId: number, slides: any[], 
   const metaArgs = [title, userId, meta.audience ?? null, meta.round_ref ?? null, theme ? JSON.stringify(theme) : null, hash] as const;
   // D1 batches are transactional. A stale UPDATE changes no row, so the
   // following INSERT does nothing; MAX(version) is read inside the same batch.
+  // With no base, the INSERT writes only while the venture has no current
+  // version (D9438: a narrative build's own version is never current, so a
+  // venture's first save is not refused for it); a second first save loses.
   // The blobs go in the same batch, after the version and only when it was
   // written (`changes() = 1`), so a prune runs wholly before or after both.
   const results = blobs
@@ -646,7 +663,7 @@ export async function insertVersion(env: Env, projectId: number, slides: any[], 
       env.DB.prepare(`INSERT INTO pitch_decks (project_id, version, slides, title, is_current, created_by, audience, round_ref, theme_json, content_hash, card_hashes)
         SELECT ?, COALESCE(MAX(version), 0) + 1, ?, ?, 1, ?, ?, ?, ?, ?, ?
           FROM pitch_decks WHERE project_id = ?
-        HAVING changes() = 1 OR (? IS NULL AND COUNT(*) = 0)`)
+        HAVING changes() = 1 OR (? IS NULL AND COALESCE(SUM(is_current), 0) = 0)`)
         .bind(projectId, JSON.stringify(stored), ...metaArgs, JSON.stringify(blobs.hashes), projectId, base?.id ?? null),
       env.DB.prepare(`INSERT OR IGNORE INTO pitch_card_blobs (hash, json)
         SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?) WHERE changes() = 1`)
@@ -657,7 +674,7 @@ export async function insertVersion(env: Env, projectId: number, slides: any[], 
       env.DB.prepare(`INSERT INTO pitch_decks (project_id, version, slides, title, is_current, created_by, audience, round_ref, theme_json, content_hash)
         SELECT ?, COALESCE(MAX(version), 0) + 1, ?, ?, 1, ?, ?, ?, ?, ?
           FROM pitch_decks WHERE project_id = ?
-        HAVING changes() = 1 OR (? IS NULL AND COUNT(*) = 0)`)
+        HAVING changes() = 1 OR (? IS NULL AND COALESCE(SUM(is_current), 0) = 0)`)
         .bind(projectId, JSON.stringify(stored), ...metaArgs, projectId, base?.id ?? null),
     ]);
   if (Number(results[1]?.meta?.changes) !== 1) {
@@ -1411,11 +1428,13 @@ decks.put('/:id', async (c) => {
   }
   // D1501 (#3751): `If-Match: <rev>` names the version the editor read (a deck's rev is its version).
   // A stale one is refused before anything is read or written, with the server's copy.
+  // D9438 (#9438): a narrative build's version, saved by a venture with no current version, is its first.
+  const first = Number(row.is_current) !== 1 && await firstFromBuild(c.env, row);
   const ifMatch = c.req.header('if-match');
   if (ifMatch != null) {
     const rev = revOf(ifMatch);
     if (rev == null) return c.json({ error: 'invalid_if_match', code: 'invalid_if_match', message: 'If-Match must be the version you edited, a whole number.' }, 400);
-    if (rev !== Number(row.version) || Number(row.is_current) !== 1) return c.json(await versionConflictBody(c.env, Number(row.project_id)), 409);
+    if (rev !== Number(row.version) || (Number(row.is_current) !== 1 && !first)) return c.json(await versionConflictBody(c.env, Number(row.project_id)), 409);
   }
   const body = await c.req.json().catch(() => ({} as any));
   // D1500: a save in another model's shape is refused, never stripped: an
@@ -1461,7 +1480,7 @@ decks.put('/:id', async (c) => {
   // D1510 (#3761): a save that changes any card's structure is the editor funnel's first step.
   const structureChanged = structuresChanged(priorSlides, slides);
   const newId = await insertVersion(c.env, Number(row.project_id), slides, title, Number(user.id) || null, meta,
-    { id: Number(row.id), version: Number(row.version) });
+    first ? null : { id: Number(row.id), version: Number(row.version) });
   // Only the save whose version won reaches here: each new assignment is told once.
   if (assigned.length) {
     await notifyAssignments(c.env, { projectId: Number(row.project_id), deckId: Number(newId), by: { id: Number(user.id), name: user.name ?? null }, assigned });

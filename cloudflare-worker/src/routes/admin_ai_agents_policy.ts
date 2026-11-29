@@ -2,7 +2,9 @@
  * D4162 (#4162, H4 of #4137) — HQ › AI agents › Operations › Policies (SA6,
  * SA6b, SA9d), mounted at `/api/admin/ai-agents/policy`. Super Admin only.
  *
- *   GET    /                         the policy: models per area, locks, caps, read tools, guardrails, the kill switch
+ *   GET    /                         the policy: models per area, locks, caps, read tools, guardrails, the kill switch;
+ *                                     D9454 (#9454): elastic_ceiling { days, teams: [{ scope_kind, scope_id, scope_name, times,
+ *                                     days, last_day, ceiling }] } | null, the teams that ran at the elastic ceiling
  *   PUT    /models  { areas: { <area>: { suggested: [≤3], default } }, reason }
  *   POST   /locks   { model, reason }          lock a model off platform-wide
  *   DELETE /locks/:model  { reason }           unlock it
@@ -47,6 +49,7 @@ import {
   PAUSE_WORD, areaModelsOf, capacityCeilingsOf, capsOf, guardrailCounts, readPolicy, readToolsOf, reasonProblem, type Policy, type Problem,
 } from '../services/agents/aiPolicy';
 import { modelById } from '../services/ai/catalogue';
+import { elasticCeilingTeams } from '../services/agents/engineLive';
 import { personaOf } from '../services/agents/personas';
 import {
   CAPABILITY_REASON_MAX, capabilityMatrix, capabilityOf, capabilityReason, ceilingOf, expandCapabilities, grantStatement, liveGrants,
@@ -82,7 +85,8 @@ r.get('/', async (c) => {
   await requireSuperAdmin(c);
   const p = await policyOr(c);
   if (p instanceof Response) return p;
-  return c.json({ policy: p, guardrails: await guardrailCounts(c.env) });
+  // D9454 (#9454): the teams that ran at HQ's elastic ceiling (last 30 UTC days), for SA38; null when unreadable.
+  return c.json({ policy: p, guardrails: await guardrailCounts(c.env), elastic_ceiling: await elasticCeilingTeams(c.env) });
 });
 
 r.put('/models', async (c) => {

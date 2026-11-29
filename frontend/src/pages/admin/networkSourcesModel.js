@@ -14,7 +14,9 @@ export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const CONTACT_FIELD = /e-?mail|phone|mobile|\btel\b|whats\s?app|telegram|twitter|contact|address|\bcell\b/i;
 const EMAIL_VALUE = /[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i;
-const PERSONAL_PROFILE = /linkedin\.com\/in\//i;
+/** A personal LinkedIn profile link anywhere in a string: refused wherever it appears, so a plain substring test. */
+const PERSONAL_PROFILE = 'linkedin.com/in/';
+const hasPersonalProfile = (s) => s.toLowerCase().includes(PERSONAL_PROFILE);
 const PERSON_ROW_KEYS = ['affiliation_disposition', 'title', 'title_disposition'];
 const SQL_KEYS = ['batches', 'statements', 'sql', 'params'];
 
@@ -50,7 +52,7 @@ export function preflightUpload(text, byteLength = typeof text === 'string' ? te
   if (!records.length) return refused('records_invalid', 'The file holds no organisation records. Nothing was sent.');
   for (const s of strings([records, manifest])) {
     if (EMAIL_VALUE.test(s)) return refused('contact_field_refused', 'The file carries an email address. Contact values are never uploaded (#7739 Q3 B). Nothing was sent.');
-    if (PERSONAL_PROFILE.test(s)) return refused('personal_profile_refused', 'The file carries a personal LinkedIn profile link. Links to people are never uploaded (#7739 Q3 B). Nothing was sent.');
+    if (hasPersonalProfile(s)) return refused('personal_profile_refused', 'The file carries a personal LinkedIn profile link. Links to people are never uploaded (#7739 Q3 B). Nothing was sent.');
   }
   for (const r of records) {
     const fields = isObject(r) && isObject(r.raw_fields) ? Object.keys(r.raw_fields) : [];

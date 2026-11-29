@@ -21,6 +21,12 @@
  * scope that set nothing has one lane per agent, 2 runs at once and a backlog
  * of 5, the numbers these checks always had; more needs HQ's ceilings.
  *
+ * D9454 (#9454): the checks are one read-only function, `admissionCheck`,
+ * which admission runs before its insert and the engine read runs to say why
+ * the next ready task would not start (`next_blocked`), so the two share every
+ * rule. A run that takes the last place HQ's elastic ceiling allows is counted
+ * per team per day (`noteElasticCeiling`), after the run is written.
+ *
  * Bound SQL only. Codes in logs, never a prompt, an output or a name. A cost
  * that cannot be read is `{ available: false }`, never 0.
  */
@@ -168,29 +174,24 @@ export async function engineRefusal(env: Env, by: number | null, scope?: ScopeRe
   return null;
 }
 
-/**
- * Admit one run: every check above, then the row. Called only by the scope's
- * object, which runs one admission at a time, so the counts cannot race
- * within a scope; the single-flight index covers anything else.
- */
 /** D4535: the shape of a workflow plan's per-attempt run uid (`skillWorkflow.ts` `planRun`). */
 export const PLANNED_RUN_UID_RE = /^wf-[0-9a-f]{40}$/;
 
-export async function admitInScope(env: Env, s: ScopeRef, t: Trigger): Promise<Admission> {
-  if (t.runUid !== undefined && !(typeof t.runUid === 'string' && PLANNED_RUN_UID_RE.test(t.runUid))) {
-    return no(400, 'invalid_run', 'A planned run is named by its plan\'s attempt uid.');
-  }
-  // D4535: a planned attempt admitted before answers with that run, and admits
-  // nothing new: the same attempt never becomes two runs. A planned uid already
-  // used by another agent or task is refused rather than reused.
-  if (t.runUid) {
-    const prior = await env.DB.prepare('SELECT agent_id, task_id, attempt FROM agent_task_runs WHERE uid = ?').bind(t.runUid)
-      .first<{ agent_id: number; task_id: number; attempt: number }>();
-    if (prior) {
-      if (prior.agent_id !== t.agentId || prior.task_id !== t.taskId) return no(409, 'run_uid_taken', 'That planned run belongs to another task.');
-      return { ok: true, run: { uid: t.runUid, attempt: prior.attempt }, replayed: true };
-    }
-  }
+/** What admission found when every check passed: what the insert needs, and the scope's live count it was held to. */
+export type AdmissionPlan = {
+  agent: AgentRow; task: TaskRow & { board_column?: string | null }; lane: number;
+  computeRequest: { uid: string; status: string; requested_by_user_id: number } | null;
+  settings: ScopeSettings; ceilings: Ceilings; parallel: number; liveInScope: number;
+};
+
+/**
+ * D9454 (#9454): every admission check, in the order the header lists, and
+ * nothing else. It only reads: no run, no hold, no task move. `admitInScope`
+ * writes the run only after it passes, and the engine read
+ * (`services/agents/engineLive.ts` `nextBlocked`) asks it the same question
+ * without writing, so the two cannot drift.
+ */
+export async function admissionCheck(env: Env, s: ScopeRef, t: Pick<Trigger, 'agentId' | 'taskId' | 'by'>): Promise<Refusal | { ok: true; plan: AdmissionPlan }> {
   const engine = await engineRefusal(env, t.by, s);
   if (engine) return engine;
   const settings = await scopeSettings(env, s);
@@ -227,13 +228,40 @@ export async function admitInScope(env: Env, s: ScopeRef, t: Trigger): Promise<A
     if (!room.ok) return no(409, 'lane_budget', 'This agent\'s monthly cap does not cover another sub-agent right now. It starts when a run finishes or the cap is raised.');
   }
   const parallel = parallelLimit(settings, ceilings);
-  if (await countInScope(env, s, LIVE_STATUSES) >= parallel) {
+  const liveInScope = await countInScope(env, s, LIVE_STATUSES);
+  if (liveInScope >= parallel) {
     return no(409, 'scope_busy', `This team runs at most ${parallel} agents at once. Try again when one finishes.`);
   }
   const backlog = backlogLimit(settings);
   if (await countInScope(env, s, ['waiting_decision']) >= backlog) {
     return no(409, 'queue_full', `${backlog} proposals are waiting for a decision. Decide one first.`);
   }
+  return { ok: true, plan: { agent: a, task, lane, computeRequest: computeRequest ?? null, settings, ceilings, parallel, liveInScope } };
+}
+
+/**
+ * Admit one run: every check above (`admissionCheck`), then the row. Called
+ * only by the scope's object, which runs one admission at a time, so the
+ * counts cannot race within a scope; the single-flight index covers anything else.
+ */
+export async function admitInScope(env: Env, s: ScopeRef, t: Trigger): Promise<Admission> {
+  if (t.runUid !== undefined && !(typeof t.runUid === 'string' && PLANNED_RUN_UID_RE.test(t.runUid))) {
+    return no(400, 'invalid_run', 'A planned run is named by its plan\'s attempt uid.');
+  }
+  // D4535: a planned attempt admitted before answers with that run, and admits
+  // nothing new: the same attempt never becomes two runs. A planned uid already
+  // used by another agent or task is refused rather than reused.
+  if (t.runUid) {
+    const prior = await env.DB.prepare('SELECT agent_id, task_id, attempt FROM agent_task_runs WHERE uid = ?').bind(t.runUid)
+      .first<{ agent_id: number; task_id: number; attempt: number }>();
+    if (prior) {
+      if (prior.agent_id !== t.agentId || prior.task_id !== t.taskId) return no(409, 'run_uid_taken', 'That planned run belongs to another task.');
+      return { ok: true, run: { uid: t.runUid, attempt: prior.attempt }, replayed: true };
+    }
+  }
+  const checked = await admissionCheck(env, s, t);
+  if (!checked.ok) return checked;
+  const { agent: a, task, lane, computeRequest } = checked.plan;
   let admittedCompany: number | null = null;
   if (s.kind === 'project') {
     const p = await env.DB.prepare('SELECT company_id FROM projects WHERE id = ?').bind(s.id).first<{ company_id: number | null }>();
@@ -267,7 +295,31 @@ export async function admitInScope(env: Env, s: ScopeRef, t: Trigger): Promise<A
     throw e;
   }
   if (await moveTask(env, task.id, 'in_progress', ['open'])) await taskEvent(env, task.id, t.by, 'status', { from: 'open', to: 'in_progress', run: 'admitted' });
+  // D9454: a run that took the last place HQ's elastic ceiling allows is counted for HQ (best effort, never a refusal).
+  await noteElasticCeiling(env, s, checked.plan);
   return { ok: true, run: { uid, attempt } };
+}
+
+/**
+ * D9454 (#9454): HQ asks which teams ran at its elastic ceiling and how often.
+ * A run is counted when it took the last place the ceiling allows: the team is
+ * elastic, the limit in force is HQ's `elastic_runs_ceiling` (the team's own
+ * number is unset or not lower), and the runs now live reach it. One row per
+ * team per UTC day (migration 202611291607_9454). Written after the run, never
+ * read by admission, and a failed write is logged and dropped: the count can
+ * miss a run, it never refuses or delays one. A refusal still writes nothing.
+ */
+export async function noteElasticCeiling(env: Env, s: ScopeRef, p: Pick<AdmissionPlan, 'settings' | 'ceilings' | 'parallel' | 'liveInScope'>, now = new Date()) {
+  const ceiling = p.ceilings.elastic_runs;
+  if (p.settings.capacity_mode !== 'elastic' || ceiling == null || p.parallel !== ceiling || p.liveInScope + 1 < ceiling) return;
+  try {
+    await env.DB.prepare(
+      `INSERT INTO agent_elastic_ceiling_days (scope_kind, scope_id, day_key, times_at_ceiling, ceiling) VALUES (?, ?, ?, 1, ?)
+       ON CONFLICT(scope_kind, scope_id, day_key) DO UPDATE SET times_at_ceiling = times_at_ceiling + 1, ceiling = excluded.ceiling, updated_at = CURRENT_TIMESTAMP`,
+    ).bind(s.kind, s.id, now.toISOString().slice(0, 10), ceiling).run();
+  } catch {
+    console.warn('[agents] elastic_ceiling_unrecorded');
+  }
 }
 
 // ── A task's status ─────────────────────────────────────────────────────────
