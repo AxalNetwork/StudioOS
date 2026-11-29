@@ -1,6 +1,6 @@
 ### Team rooms (#9281, D9281)
 
-Part of the Eadwyn plan on #9271. No page yet: the room's screen is on #9271's design brief, and an agent answering in a room is #9283. `routes/team_rooms.ts` mounts at `/api/team-rooms`; the client is `frontend/src/lib/api/teamRooms.js` (`teamRoomsApi`). Who may read or post is the space's membership (D9277, `resolveSpace`), re-read on every request; a former member gets 404 as a stranger does. Every answer carries `audience: { people, agents, line }`.
+Part of the Eadwyn plan on #9271. No page yet: the room's screen is on #9271's design brief, and an agent answering in a room is #9283. `routes/team_rooms.ts` mounts at `/api/team-rooms`; the client is `frontend/src/lib/api/teamRooms.js` (`teamRoomsApi`). Who may read or post is the space's membership (D9277, `resolveSpace`), re-read on every request and narrowed to its audience; a former member, or an admin who is not on the team, gets 404 as a stranger does. Every answer carries `audience: { people, agents, line }`.
 
 | Route | Purpose |
 | --- | --- |

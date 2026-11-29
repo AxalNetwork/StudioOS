@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { aiBudgetFixture } from './_ai_budget_fixture.mjs';
 import { createJWT } from '../src/auth.ts';
 import teamRooms from '../src/routes/team_rooms.ts';
-import { POSTS_PER_MINUTE, audienceLine, parseCites } from '../src/services/teamRooms.ts';
+import { POSTS_PER_MINUTE, audienceLine, eraseRoomAuthorship, parseCites } from '../src/services/teamRooms.ts';
 
 const SQL_9281 = readFileSync(new URL('../sql/migrations/202611291039_9281_team_rooms.sql', import.meta.url), 'utf8');
 
@@ -29,7 +29,8 @@ const JWT_SECRET = 'unit-test-jwt-secret-9281-rooms-abcdef';
 // OWNER founds project OWN in COMPANY. COMPANY_ONLY is linked to the company and is in no project; PROJECT_ONLY is
 // an accepted member of OWN and not linked to the company; BOTH is both; LEAVER is an accepted member of OWN until a
 // test removes them; STRANGER is in nothing.
-const OWNER = 2, COMPANY_ONLY = 4, PROJECT_ONLY = 5, BOTH = 6, LEAVER = 7, STRANGER = 8;
+// ADMIN (user 1, the fixture's admin) is on no team; INVESTOR holds only the investor licence and is on OWN's roster.
+const ADMIN = 1, OWNER = 2, COMPANY_ONLY = 4, PROJECT_ONLY = 5, BOTH = 6, LEAVER = 7, STRANGER = 8, INVESTOR = 3;
 const COMPANY = 41, FOUNDER = 9, OWN = 5, SIBLING = 7;
 // Agents: 1 is OWN's, 2 is the sibling project's, 3 is the company's, 4 was OWN's and is removed.
 const AGENT_OWN = 1, AGENT_SIBLING = 2, AGENT_COMPANY = 3, AGENT_REMOVED = 4;
@@ -56,7 +57,8 @@ function world() {
     INSERT INTO project_members (project_id, user_id, role, status) VALUES
       (${OWN}, ${PROJECT_ONLY}, 'cofounder', 'accepted'),
       (${OWN}, ${BOTH}, 'cofounder', 'accepted'),
-      (${OWN}, ${LEAVER}, 'cofounder', 'accepted');
+      (${OWN}, ${LEAVER}, 'cofounder', 'accepted'),
+      (${OWN}, ${INVESTOR}, 'advisor', 'accepted');
     CREATE TABLE team_agents (id INTEGER PRIMARY KEY, scope_kind TEXT, company_id INTEGER, project_id INTEGER, status TEXT);
     INSERT INTO team_agents VALUES
       (${AGENT_OWN}, 'project', NULL, ${OWN}, 'active'),
@@ -69,7 +71,8 @@ function world() {
 }
 
 async function call(env: any, method: string, path: string, body?: unknown, id = OWNER) {
-  const token = await createJWT(env, id, `u${id}@example.test`, 'founder', undefined, `jti-${id}`);
+  const role = id === ADMIN ? 'admin' : id === INVESTOR ? 'investor' : 'founder';
+  const token = await createJWT(env, id, `u${id}@example.test`, role, undefined, `jti-${id}`);
   const headers: Record<string, string> = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
   const res = await teamRooms.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, env);
   return { status: res.status, json: (await res.json().catch(() => null)) as any };
@@ -138,6 +141,47 @@ test('a stranger gets 404 on every route, as a former member does', async () => 
     assert.equal((await call(env, method, path, body, STRANGER)).status, 404, `${method} ${path}`);
   }
   assert.equal((await call(env, 'GET', '/?scope=team&id=5')).status, 400);
+});
+
+// ── the owner's answers of 2026-11-29 ──────────────────────────────────────
+
+test('an admin who is not on the team is kept out of both rooms, though their role reads the project', async () => {
+  const { env } = world();
+  const company = await open(env, 'company', COMPANY);
+  const project = await open(env, 'project', OWN);
+  for (const [method, path, body] of [
+    ['GET', `/?scope=project&id=${OWN}`], ['GET', `/?scope=company&id=${COMPANY}`],
+    ['POST', '/', { scope: 'project', id: OWN }],
+    ['GET', `/${project}/messages`], ['GET', `/${company}/messages`],
+    ['POST', `/${project}/messages`, { body: 'x' }],
+  ] as const) {
+    assert.equal((await call(env, method, path, body, ADMIN)).status, 404, `${method} ${path}`);
+  }
+});
+
+test('an investor-only account on the roster cannot read the room and is not counted', async () => {
+  const { env } = world();
+  const project = await open(env, 'project', OWN);
+  assert.equal((await call(env, 'GET', `/${project}/messages`, undefined, INVESTOR)).status, 404);
+  const r = await call(env, 'GET', `/${project}/messages`);
+  assert.deepEqual(r.json.audience, { people: 4, agents: 1, line: '4 people, 1 agent' }, 'the investor-only account is counted');
+});
+
+test('an erased account\'s messages keep their place and body, and no longer carry its name', async () => {
+  const { env, db } = world();
+  const project = await open(env, 'project', OWN);
+  await post(env, project, 'Mine to keep', LEAVER);
+  await post(env, project, 'Not erased', OWNER);
+  await eraseRoomAuthorship(env, LEAVER);
+  const rows = db.prepare('SELECT author_user_id, author_name, body FROM team_room_messages ORDER BY id').all() as any[];
+  assert.deepEqual(rows.map((m) => [m.author_user_id, m.author_name, m.body]), [
+    [LEAVER, null, 'Mine to keep'],
+    [OWNER, 'Synthetic Owner', 'Not erased'],
+  ]);
+  const read = await call(env, 'GET', `/${project}/messages`);
+  assert.equal(read.json.messages.find((m: any) => m.body === 'Mine to keep').author.name, 'Former member');
+  // The manual account erasure (D1530) runs it.
+  assert.match(readFileSync(new URL('../src/agents/erasure.ts', import.meta.url), 'utf8'), /eraseRoomAuthorship\(env, userId\)/);
 });
 
 // ── a removed member ───────────────────────────────────────────────────────

@@ -7,8 +7,8 @@
  *   POST   /api/team-rooms/:uid/messages                    { body, cites? } post as yourself, rate-limited
  *   DELETE /api/team-rooms/:uid/messages/:messageUid        delete your own message (its place and author stay)
  *
- * Membership is the space's, re-read on every request (`resolveSpace`, D9277): a room never stores who is in it, so
- * a former member gets 404 as a stranger does. Every answer carries the audience line ("3 people, 1 agent"). No agent
+ * Membership is the space's, re-read on every request (`resolveSpace`, D9277) and narrowed to its audience: a room
+ * never stores who is in it, so a former member, or an admin who is not on the team, gets 404 as a stranger does. Every answer carries the audience line ("3 people, 1 agent"). No agent
  * replies here (#9283), and a personal Eadwyn chat or an interview never moves into a room.
  */
 import { Hono } from 'hono';
@@ -23,6 +23,7 @@ import {
   POSTS_PER_MINUTE,
   ROOM_NAME_MAX,
   ROOM_REFUSALS,
+  isRoomMember,
   parseCites,
   publicAudience,
   publicMessage,
@@ -46,22 +47,30 @@ function publicRoom(room: RoomRow, space: Space) {
   return { uid: room.uid, name: room.name, space: publicSpace(space), created_at: room.created_at, archived: !!room.archived_at };
 }
 
-/** The room named by `:uid`, with its space, if the caller is in that space now. */
-async function requireRoomAccess(c: any, user: any): Promise<{ room: RoomRow; space: Space } | null> {
+/** The space, with its audience, if the caller is on its team now: able to read it AND in its audience. */
+async function requireTeamAccess(c: any, user: any, ref: Parameters<typeof resolveSpace>[2]) {
+  const space = await resolveSpace(c.env, user, ref);
+  if (!space) return null;
+  const audience = await readAudience(c.env, space);
+  return isRoomMember(audience, Number(user.id)) ? { space, audience } : null;
+}
+
+/** The room named by `:uid`, with its space and audience, if the caller is on its team now. */
+async function requireRoomAccess(c: any, user: any) {
   const room = await roomByUid(c.env, c.req.param('uid'));
   if (!room) return null;
-  const space = await resolveSpace(c.env, user, spaceRefOfRow(room));
-  return space ? { room, space } : null;
+  const team = await requireTeamAccess(c, user, spaceRefOfRow(room));
+  return team ? { room, ...team } : null;
 }
 
 teamRooms.get('/', async (c) => {
   const user = await requireAuth(c);
   const ref = parseSpaceRef(c.req.query('scope'), c.req.query('id'));
   if (!ref) return no(c, 400, 'space_invalid');
-  const space = await resolveSpace(c.env, user, ref);
-  if (!space) return no(c, 404, 'not_found');
+  const team = await requireTeamAccess(c, user, ref);
+  if (!team) return no(c, 404, 'not_found');
+  const { space, audience } = team;
   const room = await roomOfSpace(c.env, ref);
-  const audience = await readAudience(c.env, space);
   return c.json({ room: room ? publicRoom(room, space) : null, space: publicSpace(space), audience: publicAudience(audience) });
 });
 
@@ -70,9 +79,9 @@ teamRooms.post('/', async (c) => {
   const body = await c.req.json<{ scope?: unknown; id?: unknown; name?: unknown }>().catch(() => null);
   const ref = parseSpaceRef(body?.scope, body?.id);
   if (!ref) return no(c, 400, 'space_invalid');
-  const space = await resolveSpace(c.env, user, ref);
-  if (!space) return no(c, 404, 'not_found');
-  const audience = await readAudience(c.env, space);
+  const team = await requireTeamAccess(c, user, ref);
+  if (!team) return no(c, 404, 'not_found');
+  const { space, audience } = team;
   const existing = await roomOfSpace(c.env, ref);
   if (existing) return c.json({ room: publicRoom(existing, space), audience: publicAudience(audience), created: false });
   const given = typeof body?.name === 'string' ? body.name.trim() : '';
@@ -107,7 +116,7 @@ teamRooms.get('/:uid/messages', async (c) => {
   ).bind(open.room.id, beforeId, beforeId, MESSAGE_PAGE + 1).all<MessageRow>();
   const list = rows.results ?? [];
   const page = list.slice(0, MESSAGE_PAGE);
-  const audience = await readAudience(c.env, open.space);
+  const audience = open.audience;
   return c.json({
     room: publicRoom(open.room, open.space),
     audience: publicAudience(audience),
@@ -143,7 +152,7 @@ teamRooms.post('/:uid/messages', async (c) => {
     `SELECT id, uid, author_kind, author_user_id, author_agent_id, author_name, body, cites_json, created_at, deleted_at
        FROM team_room_messages WHERE uid = ?`,
   ).bind(uid).first<MessageRow>())!;
-  const audience = await readAudience(c.env, open.space);
+  const audience = open.audience;
   return c.json({ message: publicMessage(row, audience, Number(user.id)), audience: publicAudience(audience) }, 201);
 });
 
@@ -161,7 +170,7 @@ teamRooms.delete('/:uid/messages/:messageUid', async (c) => {
       "UPDATE team_room_messages SET body = '', cites_json = '[]', deleted_at = datetime('now') WHERE id = ? AND deleted_at IS NULL",
     ).bind(m.id).run();
   }
-  const audience = await readAudience(c.env, open.space);
+  const audience = open.audience;
   return c.json({ deleted: true, audience: publicAudience(audience) });
 });
 
