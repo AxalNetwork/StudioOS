@@ -47,7 +47,7 @@ function fixture() {
     INSERT INTO research_market_observations (id,source_id,metric_key,metric_label,geography_type,geography_code,period,value,unit,observation_status,retrieved_at,source_observation_key,vintage)
       VALUES (1,'world-bank','population','Population','country','FRA','2024',68000000,'people','actual','2026-10-01T00:00:00Z','pop-fra-2024','v1');`);
   const base = d1Over(db);
-  const hooks: { failSql?: RegExp; failBatchAt?: number; prepared: string[] } = { prepared: [] };
+  const hooks: { failSql?: RegExp; failBatchAt?: number; beforeBatch?: () => void; prepared: string[] } = { prepared: [] };
   const DB = {
     ...base,
     prepare(sql: string) {
@@ -61,6 +61,7 @@ function fixture() {
     },
     async batch(stmts: any[]) {
       const at = hooks.failBatchAt; delete hooks.failBatchAt;
+      const before = hooks.beforeBatch; delete hooks.beforeBatch; before?.();
       return base.batch(at === undefined ? stmts : stmts.map((s, i) => (i === at ? { ...s, runSync() { throw new Error('forced failure'); } } : s)));
     },
   };
@@ -220,8 +221,12 @@ test('a deleted record reads gone; a failed source read reads unreadable, never 
   const rd = await add(f, 'market_reading', 'reading-one-aaaa', 'pricing');
   const obs = await add(f, 'market_observation', '1', 'size');
   const fig = await add(f, 'market_figure', '1', 'size');
-  f.db.exec("DELETE FROM market_sizing_versions WHERE id = 1; DELETE FROM research_market_readings WHERE id = 1; DELETE FROM market_figures WHERE id = 1;");
+  f.db.exec(`INSERT INTO research_market_observations (id,source_id,metric_key,metric_label,geography_type,geography_code,period,value,unit,observation_status,retrieved_at,source_observation_key,vintage)
+    VALUES (9,'world-bank','population','Population','country','DEU','2024',84000000,'people','actual','2026-10-01T00:00:00Z','pop-deu-2024','v1')`);
+  const obsGone = await add(f, 'market_observation', '9', 'size');
+  f.db.exec("DELETE FROM market_sizing_versions WHERE id = 1; DELETE FROM research_market_readings WHERE id = 1; DELETE FROM market_figures WHERE id = 1; DELETE FROM research_market_observations WHERE id = 9;");
   let items = (await list(f)).refs;
+  assert.equal(byUid(items, obsGone.uid).state, 'gone');
   assert.deepEqual([byUid(items, ver.uid).state, byUid(items, rd.uid).state, byUid(items, fig.uid).state, byUid(items, obs.uid).state], ['gone', 'gone', 'gone', 'ok']);
   // A purged venture: the reference stays (no cascade from projects) and reads gone.
   const v11 = await add(f, 'sizing_version', 'sizing-eleven-1', 'size');
@@ -262,6 +267,13 @@ test('writes on an archived project are 409; support reads only; another owner c
   assert.deepEqual([post.status, post.body.error, del.status, del.body.error], [409, 'project_archived', 409, 'project_archived']);
   assert.equal((await list(f)).refs.length, 1);
   assert.equal((await call(f, 'GET', '/study/refs', undefined, 702)).status, 404);
+  // Archived between the check and the write: the insert's own fence refuses it, and no receipt is written.
+  f.db.exec("UPDATE research_projects SET status = 'in_progress', archived_at = NULL WHERE id = 1");
+  f.hooks.beforeBatch = () => f.db.exec("UPDATE research_projects SET status = 'archived', archived_at = datetime('now') WHERE id = 1");
+  const raced = await call(f, 'POST', '/study/refs', { kind: 'market_observation', source_key: '1', topic: 'size' });
+  assert.deepEqual([raced.status, raced.body.error], [409, 'study_changed']);
+  assert.equal(count(f, 'research_study_refs'), 1);
+  assert.equal(count(f, "activity_logs WHERE action = 'research_study_ref_added'"), 1);
 });
 
 test('add and remove commit with a receipt that holds no note; a failed receipt leaves no reference', async () => {
