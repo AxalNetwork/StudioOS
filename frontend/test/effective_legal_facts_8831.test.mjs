@@ -1,3 +1,6 @@
+// From frontend/test/README.md (moved by #6472): D8831: approved policy
+// corrections, protected regulatory rows, email-only notice and existing
+// receipt versions.
 /** D8831: approved factual disclosures, unchanged regulatory rows, and the existing date-version handoff. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -21,7 +21,8 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 
 import research from '../src/routes/research.ts';
-import { EUR_SOURCE, likeLiteral, parseDirectoryQuery, DirectoryQueryError } from '../src/services/researchFundDirectory.ts';
+import { EUR_SOURCE, parseDirectoryQuery, DirectoryQueryError } from '../src/services/researchFundDirectory.ts';
+import { likeNeedle } from '../src/util/likeSearch.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -45,6 +46,8 @@ function fixture(funds: Fund[] = FUNDS) {
   db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
                                jwt_min_iat INTEGER, name TEXT, email TEXT);`);
   db.exec(ddl('365_research_eurotech_fund_directory.sql'));
+  // D7744: each row's own size currency and record kind (migration 202611270508_7744), stamped for the listed lists.
+  db.exec(readFileSync(new URL('../sql/migrations/202611270508_7744_research_fund_size_currency_and_kind.sql', import.meta.url), 'utf8'));
   // D597: each list's terms review; the route serves fund rows only through it.
   db.exec(readFileSync(resolve(here, '../sql/migrations/406_research_fund_sources.sql'), 'utf8'));
   db.exec(readFileSync(resolve(here, '../sql/migrations/376_research_taxonomy.sql'), 'utf8'));
@@ -125,7 +128,7 @@ test('q matches the name, and quotes, % and _ stay bound and literal', async () 
   assert.deepEqual(uids(quote.body), ['zeta']);
   const inj = await get(db, `/fund-directory?q=${encodeURIComponent("' OR 1=1 --")}`);
   assert.deepEqual([inj.status, inj.body.total], [200, 0]);
-  assert.equal(likeLiteral('a%b_c\\d'), 'a\\%b\\_c\\\\d');
+  assert.equal(likeNeedle('a%b_c\\d'), '%a\\%b\\_c\\\\d%');
 });
 
 test('hq_country goes through the crosswalk: every HQ string naming the country', async () => {
@@ -192,11 +195,14 @@ test('a size is shown only with its currency; otherwise "Not recorded" with the 
   assert.match(all.size_basis, /euros/);
 });
 
-test('stage is refused, not silently ignored', async () => {
+test('stage is never silently ignored: an unknown term is a 400, and a known one over no statement store is a 503 (D7749)', async () => {
+  const bad = await get(fixture(), '/fund-directory?stage=round_z');
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.field, 'stage');
+  assert.match(bad.body.detail, /stage must be one of .*seed.*none/);
   const r = await get(fixture(), '/fund-directory?stage=seed');
-  assert.equal(r.status, 400);
-  assert.equal(r.body.field, 'stage');
-  assert.match(r.body.detail, /not recorded/);
+  assert.equal(r.status, 503, 'this schema has no statement store, so the filter cannot be answered');
+  assert.equal(r.body.items, undefined);
 });
 
 test('parseDirectoryQuery names the bad field', () => {

@@ -125,7 +125,8 @@ export function JobLines({ s }) {
 }
 
 /** SK1: a directory card: its energy image, name, area chips, tools, run cost and "Used by". */
-export function SkillCard({ s, onOpen, onAssign, canAssign }) {
+/** D8768 part 4: `agentsLine` is the card's "Your 3 agents · …" line (`cardAgentsLine`), null for none. */
+export function SkillCard({ s, onOpen, onAssign, canAssign, agentsLine = null }) {
   return (
     <article className="flex min-w-0 flex-col gap-2 rounded-axal-lg border border-axal-hairline bg-white p-4 dark:border-gray-700 dark:bg-gray-900" data-testid={`skill-card-${s.uid}`}>
       <SkillImage s={s} size={96} />
@@ -142,6 +143,7 @@ export function SkillCard({ s, onOpen, onAssign, canAssign }) {
       <ToolChips tools={s.tools} />
       <JobLines s={s} />
       {s.status === 'draft' ? <span className="text-[12px] text-axal-muted dark:text-gray-400" data-testid="skill-draft-why">Not published yet, so it can’t be attached.</span> : null}
+      {agentsLine ? <span className="font-mono text-[11.5px] text-axal-muted dark:text-gray-400" data-testid={`skill-agents-line-${s.uid}`}>{agentsLine}</span> : null}
       <div className="mt-auto flex items-center gap-2 border-t border-axal-hairline pt-2.5 dark:border-gray-800">
         <span className="min-w-0 flex-1"><UsedBy n={s.used_by} /></span>
         {canAssign && s.status === 'published'
@@ -152,8 +154,8 @@ export function SkillCard({ s, onOpen, onAssign, canAssign }) {
   );
 }
 
-/** SK4, SK5: a skill in a list, with its pinned version and whatever the screen puts on the right. */
-export function SkillRow({ s, version, retired, why, toolState, check, state, children }) {
+/** SK4, SK5: a skill in a list, with its pinned version and whatever the screen puts on the right; D8769 part 3: `makes`, what it makes ("Makes a brief"). */
+export function SkillRow({ s, version, retired, why, toolState, check, state, makes = null, children }) {
   return (
     <div className="flex items-start gap-2.5 border-t border-axal-hairline py-2.5 dark:border-gray-800" data-testid={`skill-row-${s.uid}`}>
       {check || null}
@@ -165,6 +167,7 @@ export function SkillRow({ s, version, retired, why, toolState, check, state, ch
           {state?.fit ? <span className={`${CHIP} border-axal-lavender-edge text-axal-violet-deep dark:border-violet-800 dark:text-violet-300`} data-testid="skill-fit">Natural fit</span> : null}
           {retired ? <span className={`${CHIP} border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200`}>Retired · still pinned</span> : null}
         </span>
+        {makes ? <span className="text-[12.5px] text-axal-ink dark:text-gray-200" data-testid="skill-makes">{makes}</span> : null}
         <ToolChips tools={s.tools} stateOf={toolState} />
         {skillTokensLine(s.context_tokens) ? <span className={`${MONO} text-[11.5px] text-axal-muted dark:text-gray-400`} data-testid="skill-tokens">{skillTokensLine(s.context_tokens)}</span> : null}
         {why ? <span className="text-[12px] text-amber-800 dark:text-amber-200" data-testid="skill-why">{why}</span> : null}

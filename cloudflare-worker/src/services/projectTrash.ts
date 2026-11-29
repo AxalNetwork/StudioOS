@@ -165,6 +165,18 @@ async function hardDeleteWithSchema(env: Env, projectId: number, discovered?: Cl
     }
     if (schema.columns.get('activity_logs')) add('UPDATE activity_logs SET project_id = NULL WHERE project_id = ?');
   }
+  // D9285: a Studio interview is the member's own, so it is kept; only the space naming this venture is cleared, and
+  // its next answer asks for a project. (No foreign key: a conversation must not go with a venture it last wrote in.)
+  if (present.has('advisor_conversations')) {
+    if (!schema.columns.has('advisor_conversations')) {
+      const columns = await env.DB.prepare('PRAGMA table_info(advisor_conversations)').all<{ name: string }>();
+      if (!columns.success) throw new Error('Cannot inspect interview columns');
+      schema.columns.set('advisor_conversations', columns.results.some(column => column.name === 'project_id'));
+    }
+    if (schema.columns.get('advisor_conversations')) {
+      add('UPDATE advisor_conversations SET scope_kind = NULL, project_id = NULL WHERE project_id = ?');
+    }
+  }
   add('DELETE FROM projects WHERE id = ?');
   const results = await env.DB.batch(statements);
   if (results.some(result => !result.success)) throw new Error('Project deletion batch failed');

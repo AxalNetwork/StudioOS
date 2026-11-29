@@ -70,7 +70,9 @@ test('a row is one vehicle: the label comes from fund_number, the manager sits u
 test('a size reads in its list’s own currency with the code; no size reads Not recorded', () => {
   assert.deepEqual(read.sizeOf(AFORE), { text: 'US$185M', currency: 'USD', reason: null });
   assert.deepEqual(read.sizeOf(FIVE), { text: '€582M', currency: 'EUR', reason: null });
-  assert.deepEqual(read.sizeOf({ ...AFORE, size_currency: 'GBP' }), { text: null, currency: null, reason: 'Not recorded' });
+  // D7744: any currency the API marks is printed in it (GBP with its mark); a code the money layer does not list is not.
+  assert.deepEqual(read.sizeOf({ ...AFORE, size_currency: 'GBP' }), { text: '£185M', currency: 'GBP', reason: null });
+  assert.deepEqual(read.sizeOf({ ...AFORE, size_currency: 'ZZZ' }), { text: null, currency: null, reason: 'Not recorded' });
   const { text } = view();
   assert.match(text, /US\$185MUSD/);
   assert.match(text, /€75MEUR/);
@@ -144,7 +146,7 @@ test('the drawer: Save to shortlist, the vehicle as title, Investment geography 
     onAdd() {}, backTo: '/research/funds?view=directory&size_min=50' });
   assert.match(html, /<h2 id="[^"]+"[^>]*>Dawn Capital V<\/h2>/);
   assert.match(text, /Save to shortlist/);
-  assert.match(text, /Investment geographyNot recordedNo list records where a fund invests\./);
+  assert.match(text, /Investment geographyNot recordedThis fund’s read did not answer where it invests\./); // D7756
   assert.match(text, /Manager HQUKWhere the manager is based, not where it invests/);
   assert.match(text, /VehicleDawn Capital V · managed by Dawn Capital/);
   // D7167: the Sheet's size is the dated reported size (fundProfileRead.reportedSize).

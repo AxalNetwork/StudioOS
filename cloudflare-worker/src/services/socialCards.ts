@@ -27,7 +27,7 @@
  * traction or amounts. Every value is escaped.
  */
 import type { Env } from '../types';
-import { DIRECTORY_LISTED_WHERE, authorSlugs, publicPersonCard, publicStartupCard } from '../routes/public';
+import { authorSlugs, publicPartnerCard, publicPersonCard, publicStartupCard } from '../routes/public';
 import { eventSocialCard } from '../../../frontend/src/lib/eventSocialCard.js';
 import {
   SITE_NAME, SITE_URL, ogEntryFor, ogImageKeys, ogImageUrl, ogTagsFor,
@@ -117,6 +117,10 @@ export const SHELL_HEADERS: Readonly<Record<string, string>> = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'geolocation=(), camera=(self), microphone=(self), payment=(), usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=(), midi=(), serial=(), hid=(), interest-cohort=()',
+  // #9207: the shell's resource policy, as in _headers.
+  'cross-origin-resource-policy': 'same-site',
+  // D9166 (#9166): the shell's hash-based policy, Report-Only, the same value as the second `/*` rule in _headers (test 11 pins it).
+  'content-security-policy-report-only': "default-src 'self'; script-src 'self' 'sha256-dBGj+e/NaqsfFw4c8qA301HtqGJSSCd8v/S3nhmD2pc=' 'sha256-/PTziFTk6Dt/0Fcgs6yNpF4ys5xIJeohGtBpNJF7d9Y=' 'sha256-+pU4C5szN74PxrhEyWpPn1Apyx2qt+UWn8MBdhJmvNo=' 'sha256-DdjksPuk5lQ2eFx0WeQMDJvIaEXcvO609doQlj1FcOU=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://js.stripe.com https://challenges.cloudflare.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.gstatic.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://axal.vc https://app.axal.vc https://www.axal.vc wss://axal.vc wss://app.axal.vc https://api.stripe.com https://*.cloudflareaccess.com https://accounts.google.com https://www.facebook.com; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com https://*.stripe.network https://challenges.cloudflare.com https://accounts.google.com https://docs.google.com https://www.google.com https://www.facebook.com https://calendly.com https://www.youtube-nocookie.com https://player.vimeo.com https://iframe.videodelivery.net https://*.cloudflarestream.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 
 export const CARD_DEADLINE_MS = 1500;
@@ -281,14 +285,12 @@ export async function resolveCard(env: Env, m: SocialMatch): Promise<CardTags | 
       return recordTags(m, { title: b.name, description: [oneLine(b.stage), line].filter(Boolean).join(' · '), type: 'website' });
     }
     case 'partner': {
-      // The directory's gate, stricter than the page read's `status = 'active'`.
-      const slug = m.key.toLowerCase();
-      const r = await db.prepare(
-        `SELECT name, company, specialization FROM partners
-          WHERE (lower(uid) = ? OR lower(referral_code) = ?) AND ${DIRECTORY_LISTED_WHERE}`,
-      ).bind(slug, slug).first<any>();
-      if (!r?.name) return null;
-      return recordTags(m, { title: r.name, description: [oneLine(r.company), oneLine(r.specialization)].filter(Boolean).join(' · '), type: 'website' });
+      // D8958 (#8958): public.ts publicPartnerCard, anonymous — the directory's gate, and Members only:
+      // a link card is read signed out, so it carries the partner's display name and nothing of the profile.
+      const out = await publicPartnerCard(env, m.key.toLowerCase(), null);
+      const name = out.status === 200 ? oneLine((out.body as any).name) : '';
+      if (!name) return null;
+      return recordTags(m, { title: name, description: "Members only: sign in to Axal VC to see this partner's profile.", type: 'website' });
     }
     case 'handle': {
       // D4289 P2 (#4291): an active influencer's page only; the disclosure rides in the description (FTC 16 CFR 255).

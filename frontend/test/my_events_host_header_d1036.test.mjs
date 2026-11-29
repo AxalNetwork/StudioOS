@@ -173,9 +173,13 @@ async function mountManage(url, source = read(managePath)) {
   await ui.flush();
   return ui;
 }
+// An event that is on today whatever the clock says: half a day either side of now. A start one minute
+// ahead fell on tomorrow when the suite ran in the last minute before UTC midnight (23:59:39Z, PR #9267).
 const todayEvent = () => {
-  const start = new Date(Date.now() + 60_000).toISOString();
-  return { ...BERLIN, timezone: 'UTC', starts_at: start, ends_at: start, approval_required: 1 };
+  const now = Date.now();
+  const starts_at = new Date(now - 12 * 3_600_000).toISOString();
+  const ends_at = new Date(now + 12 * 3_600_000).toISOString();
+  return { ...BERLIN, timezone: 'UTC', starts_at, ends_at, approval_required: 1 };
 };
 
 test('mounted Check-in: on the day it scans, says who was let in and reloads; off the day it opens nothing', async () => {
