@@ -2637,6 +2637,18 @@ const studioos = {
             taskFailed('ai catalogue drift', (e as Error)?.message);
           }
         }
+        // D7930 (#7930) — market-observation refresh plans, every fifth minute at :02. HQ only, and the service also
+        // refuses anything but the production Worker, so a preview (which has no BRANCH_CODE) refreshes nothing.
+        if (hqCadences && now.getUTCMinutes() % 5 === 2) {
+          try {
+            const { runMarketObservationRefresh, refreshSummary } = await import('./services/marketObservations/refresh');
+            const r = await runMarketObservationRefresh(env, now);
+            if (r.ran) cronTasks.done('market observation refresh', refreshSummary(r));
+            else cronTasks.skipped('market observation refresh', r.eligible ? `no plan due held_disabled=${r.held_disabled}` : 'not the HQ production Worker');
+          } catch (e) {
+            taskFailed('market observation refresh', e);
+          }
+        }
         // Task #3 (Y-1) — nightly Trust Center housekeeping at 04:35 UTC:
         // expires past-due `legal_obligations` (TTL elapsed) and pairwise
         // NDAs past their `valid_until`, then runs the KYC/KYB resync stub
