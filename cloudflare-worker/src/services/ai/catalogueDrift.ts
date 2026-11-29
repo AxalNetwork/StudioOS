@@ -27,6 +27,7 @@
  * model is gone". Nothing here changes the catalogue: a person does that, in
  * both files, from the alert.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { CATALOGUE, type CatalogueModel } from './catalogue';
 import { tellHq } from '../agents/alerts';
@@ -55,7 +56,7 @@ const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const cut = (s: unknown, n = 200): string | null => (typeof s === 'string' && s.trim() ? s.trim().slice(0, n) : null);
 
 /** Every live model, or the reason the read cannot be trusted. */
-export async function readLiveModels(env: Pick<Env, 'CF_AI_CATALOGUE_TOKEN' | 'CLOUDFLARE_ACCOUNT_ID'>, doFetch: typeof fetch = fetch): Promise<{ ok: true; models: LiveModel[] } | { ok: false; detail: string }> {
+export async function readLiveModels(env: Pick<Env, 'CF_AI_CATALOGUE_TOKEN' | 'CLOUDFLARE_ACCOUNT_ID'>, doFetch: typeof fetch = providerFetch): Promise<{ ok: true; models: LiveModel[] } | { ok: false; detail: string }> {
   const account = String(env.CLOUDFLARE_ACCOUNT_ID ?? '').trim();
   if (!ACCOUNT_ID.test(account)) return { ok: false, detail: 'account id is not 32 hex characters' };
   const models: LiveModel[] = [];
@@ -118,7 +119,7 @@ export async function runCatalogueDrift(env: Env, deps: DriftDeps = {}): Promise
     console.info('[cron] ai catalogue drift skipped: CLOUDFLARE_ACCOUNT_ID is not set');
     return { ran: false, reason: 'no_account' };
   }
-  const read = await readLiveModels(env, deps.fetch ?? fetch);
+  const read = await readLiveModels(env, deps.fetch ?? providerFetch);
   if (!read.ok) {
     console.warn('[cron] ai catalogue drift: live read failed, nothing written', read.detail);
     return { ran: false, reason: 'read_failed', detail: read.detail };
