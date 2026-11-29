@@ -430,6 +430,21 @@ export function yourAgentsLine(c) {
   return `Your ${total} ${total === 1 ? 'agent' : 'agents'} · ${parts.join(' · ')}`;
 }
 
+/**
+ * D8768 part 4 (TMS01): a directory card's agent line, from `GET /skills/yours` (`block`). While it is read the counts
+ * are "—", never 0 (TMS09); a failed read says so and guesses nothing; a caller who manages no agent, or a card with no
+ * published version, gets no line.
+ */
+export const CARD_AGENTS_LOADING = 'Your agents · —';
+export const CARD_AGENTS_UNREADABLE = 'Which of your agents can take it couldn’t be read';
+export function cardAgentsLine(block, s) {
+  if (!s || s.status === 'draft' || !(Number(s.version) > 0)) return null;
+  if (!block) return CARD_AGENTS_LOADING;
+  if (!block.available) return CARD_AGENTS_UNREADABLE;
+  if (!(Number(block.value?.agents) > 0)) return null;
+  return yourAgentsLine(block.value?.skills?.[s.uid]) ?? null;
+}
+
 /** TMS08 (owner's Q2 open in D8769; built to option A): the wizard's Next on the Skills step says when it goes on without any. */
 export const wizardSkillsNext = (picked) => (picked > 0 ? 'Next: model and cap' : 'Next: model and cap, with no skills');
 

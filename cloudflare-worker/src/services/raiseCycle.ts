@@ -859,6 +859,11 @@ export type VersionRow = {
   start_from: string | null; based_on_version: number | null;
   /** D909: who saved it, by name; null when no name is recorded. */
   by: string | null;
+  /**
+   * D9263: the version's revision (D5069), the number its version read returns and a save sends back as
+   * `expected_revision`. 0 when the version has no meta row yet, as `readNarrative` reads it.
+   */
+  revision: number;
 };
 
 export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
@@ -874,10 +879,10 @@ export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
     'SELECT version, field_key, value FROM spinout_deck_overrides WHERE project_id = ? AND version > 0 AND field_key != ? ORDER BY version, field_key',
   ).bind(ctx.projectId, VERSION_MARKER_KEY).all<{ version: number; field_key: string; value: string }>();
   const meta = await ctx.env.DB.prepare(
-    `SELECT m.version, m.why_now, m.check_against_json, m.start_from, m.based_on_version, u.name AS by_name
+    `SELECT m.version, m.why_now, m.check_against_json, m.start_from, m.based_on_version, m.revision, u.name AS by_name
        FROM narrative_version_meta m LEFT JOIN users u ON u.id = m.created_by
       WHERE m.project_id = ? AND m.version > 0`,
-  ).bind(ctx.projectId).all<{ version: number; why_now: string | null; check_against_json: string | null; start_from: string | null; based_on_version: number | null; by_name: string | null }>();
+  ).bind(ctx.projectId).all<{ version: number; why_now: string | null; check_against_json: string | null; start_from: string | null; based_on_version: number | null; revision: number | null; by_name: string | null }>();
   const metaOf = new Map((meta.results || []).map((m) => [Number(m.version), m]));
 
   const stated = new Map<number, Stated[]>();
@@ -900,6 +905,7 @@ export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
       ...v, compared, mismatches: consistencyCheck(values, metrics).length,
       start_from: m?.start_from ?? null, based_on_version: m?.based_on_version == null ? null : Number(m.based_on_version),
       by: String(m?.by_name ?? '').trim() || null,
+      revision: Number(m?.revision ?? 0),
     };
   });
 }
@@ -999,7 +1005,7 @@ export async function narrativeHome(ctx: Ctx, sectionOf: SectionOf) {
       const cards = readers.deck ? readers.byVersion.get(Number(v.version)) ?? [] : [];
       return {
         version: Number(v.version), audience: INVESTOR_TYPE_LABEL[v.investor_type ?? 'other'] ?? null,
-        based_on: basedOnLabel(v, readers.spinout), saved: day(v.saved_at), by: v.by,
+        based_on: basedOnLabel(v, readers.spinout), saved: day(v.saved_at), by: v.by, revision: v.revision,
         read_by: cards.length ? { deck_version: readers.deck!.version, cards } : null,
       };
     }),

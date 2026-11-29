@@ -91,6 +91,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['account_note_saves', 'user_id saved_by', 'personal'],
   ['account_saved_views', 'owner_user_id', 'personal'],
   ['account_subscriptions', 'user_id', 'records'],
+  ['accreditation_evidence', 'user_id', 'records'],
   ['activity_logs', 'user_id', 'audit'],
   ['activity_stats', 'user_id', 'personal'],
   ['admin_audit_log', 'admin_user_id viewed_user_id', 'audit'],
