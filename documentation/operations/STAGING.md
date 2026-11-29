@@ -471,6 +471,68 @@ token. The Analytics Engine dataset expires on its own retention.
 **Rebuild from nothing:** tear down, then run steps 0 to 11. The new ids
 arrive in a new step-5 PR.
 
+## Qualification probes
+
+D7149 (#7149). **Prepared, not wired.** No workflow runs the probes. They need
+the resources from #7147 and the staging job from #7148. The production
+monitors are unchanged.
+
+After the staging job publishes a commit, one runner says whether that build
+works, and reports one result, `staging qualification`, with a row per probe:
+
+| Probe | What it runs, pointed at staging | Passes when |
+| --- | --- | --- |
+| `api_health` | `GET /api/health` and `GET /api/public/version` | health is `ok` with a D1 binding, and the served sha is the published commit |
+| `shell_routes` | `scripts/check-spa-live.mjs <staging host>`, unchanged, with `SMOKE_EXPECT_SHA` | it exits 0: every shell route, the entry module, the assets and the security headers |
+| `sign_in_round_trip` | `/magic/start` for `syn-<run>-qual<sha8>@synthetic.invalid`, the token row swapped in staging D1, `/magic/verify`, `/api/auth/me` | the link signs in and `/me` answers the probe address |
+| `schema_parity` | `scripts/check-baseline-drift.mjs` with `DRIFT_D1_NAME=studioos-db-preview`, then `migrate-d1.mjs --preview --dry-run` | the fresh build matches staging D1 and 0 migrations are pending |
+
+- **One retry per probe.** Both attempts are recorded. A pass on the retry
+  reads `pass_after_retry`. A probe that cannot run, for example because a
+  credential is missing, reads `cannot_run` and never passes.
+- **No mail, no new route.** Staging has no mail provider, and `/magic/start`
+  stores only a hash of its token. So the probe replaces that one row's hash
+  with the hash of a token of its own, then redeems it through the real route.
+  Only a holder of staging's D1 credential can do that (D7149, point 3).
+- **Never production.** The runner refuses before any request in three cases:
+  - a production host, or any host but `studioos-preview.<subdomain>.workers.dev`;
+  - a production database name, or any name but `studioos-db-preview`;
+  - a resolved D1 id that production declares.
+
+### Running it
+
+The staging job runs this after its publish. By hand, from a checkout of the
+published commit with the `staging` credentials:
+
+```bash
+node scripts/build-generated.mjs && npm ci --prefix cloudflare-worker
+CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… \
+  node scripts/staging-qualification.mjs --release staging-release.json --out staging-qualification.json
+echo "exit $?"   # 0 every probe passed · 1 a probe failed · 2 could not run or refused
+```
+
+`staging-release.json` is the staging job's hand-over, with these fields:
+
+- `sha`
+- `worker_version_id`
+- `base_url`
+- `d1_name`
+- `fixture_run`
+
+D7149 § "The contract with #7148" says what each field holds. The output,
+`staging-qualification.json`, carries the following and goes into the release
+evidence archive:
+
+- the commit;
+- the staging version id;
+- each probe's status;
+- each attempt's duration and detail.
+
+The job summary gets the same rows as a table.
+
+**Not yet a probe: storage reachability** (R2 and KV through the Worker).
+D7149 § "Not decided here" gives the two ways to add it.
+
 ## Open questions for the owner
 
 1. **F.** Approve the estimate, at a ceiling of $20 a month, or decline it.
