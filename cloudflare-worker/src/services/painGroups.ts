@@ -519,7 +519,7 @@ export async function materializeTitleNormAliases(
     .catch(() => null);
   if (existing) return; // already curated explicitly — title-norm wasn't load-bearing
   const res = await env.DB.prepare(
-    'SELECT pains_json FROM discovery_interviews WHERE project_id = ?',
+    "SELECT pains_json FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'",
   )
     .bind(projectId)
     .all<{ pains_json: string | null }>()
@@ -580,8 +580,8 @@ export async function getPainGroupsView(env: Env, projectId: number, opts: { str
   const icpReady = await ensureDiscoveryIcpFitColumn(env);
   const res = await env.DB.prepare(
     icpReady
-      ? `SELECT id, pains_json, icp_fit, interview_date FROM discovery_interviews WHERE project_id = ?`
-      : `SELECT id, pains_json, interview_date FROM discovery_interviews WHERE project_id = ?`,
+      ? `SELECT id, pains_json, icp_fit, interview_date FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'`
+      : `SELECT id, pains_json, interview_date FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'`,
   )
     .bind(projectId)
     .all<InterviewPains>()

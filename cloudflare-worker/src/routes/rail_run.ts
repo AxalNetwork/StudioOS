@@ -389,7 +389,7 @@ export default railRunRoutes();
 /** VA12's interviewees: role, company, ICP fit and logged pains; never a name, note or recording (#3938 part 7). */
 export async function intervieweesOf(env: Env, projectId: number): Promise<Interviewee[]> {
   const res = await env.DB.prepare(
-    'SELECT id, interviewee_role, interviewee_company, icp_fit, pains_json FROM discovery_interviews WHERE project_id = ? ORDER BY id DESC LIMIT 40',
+    "SELECT id, interviewee_role, interviewee_company, icp_fit, pains_json FROM discovery_interviews WHERE project_id = ? AND kind = 'customer' ORDER BY id DESC LIMIT 40",
   ).bind(projectId).all<{ id: number; interviewee_role: string | null; interviewee_company: string | null; icp_fit: string | null; pains_json: string | null }>()
     .catch(() => ({ results: [] as any[] }));
   return (res.results || []).map((r) => {

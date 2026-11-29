@@ -51,7 +51,7 @@ function fixture({ dayMicro = 50_000_000, monthMicro = 500_000_000 } = {}) {
       -- D685: the columns production carries (211, 440) that the session routes now write.
       interviewee_company TEXT, interview_date TEXT, quote_consent INTEGER,
       stage TEXT, invited_at TEXT, booked_at TEXT, done_at TEXT, channel TEXT,
-      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')));
+      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')), kind TEXT NOT NULL DEFAULT 'customer', conversation_purpose TEXT, origin_thread_uid TEXT);
     CREATE TABLE hypotheses (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, code TEXT NOT NULL, claim TEXT NOT NULL,
       sort_order INTEGER NOT NULL DEFAULT 0, retired_at TEXT);
   `);

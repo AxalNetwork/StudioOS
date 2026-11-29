@@ -260,7 +260,7 @@ async function detect(env: Env, userId: number, key: string, primaryPersonaId?: 
            JOIN projects p ON p.id = di.project_id
            JOIN founders f ON f.id = p.founder_id
            JOIN users u ON u.founder_id = f.id
-          WHERE u.id = ?`, userId)) >= 3;
+          WHERE u.id = ? AND di.kind = 'customer'`, userId)) >= 3;
     case 'nf.okrs':
     case 'ef.okrs':
       return (await num(env,

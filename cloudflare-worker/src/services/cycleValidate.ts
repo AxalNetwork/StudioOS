@@ -115,7 +115,7 @@ export async function loadInterviews(ctx: Ctx): Promise<InterviewRow[]> {
     `SELECT id, interviewee_name, interviewee_role, interviewee_company, interview_date,
             icp_fit, quote_consent, pains_json, hypotheses_json, notes,
             stage, segment_id, invited_at, booked_at, done_at, channel, created_at
-       FROM discovery_interviews WHERE project_id = ? ORDER BY id`,
+       FROM discovery_interviews WHERE project_id = ? AND kind = 'customer' ORDER BY id`,
   ).bind(ctx.projectId).all<InterviewRow>();
   return res.results || [];
 }
@@ -446,7 +446,7 @@ async function interviewsFigure(ctx: Ctx): Promise<Figure> {
       `WITH held AS (
          SELECT COALESCE(substr(done_at, 1, 10), NULLIF(trim(interview_date), ''), substr(created_at, 1, 10)) AS d
            FROM discovery_interviews
-          WHERE project_id = ? AND (stage IS NULL OR stage = 'done'))
+          WHERE project_id = ? AND kind = 'customer' AND (stage IS NULL OR stage = 'done'))
        SELECT COUNT(*) AS total,
               SUM(CASE WHEN substr(d, 1, 7) = substr(?, 1, 7) AND d <= ? THEN 1 ELSE 0 END) AS this_month,
               SUM(CASE WHEN d > date(?, '-30 days') AND d <= ? THEN 1 ELSE 0 END) AS last30,
@@ -474,7 +474,7 @@ async function weeklyHeld(ctx: Ctx, n: number): Promise<number[]> {
     `WITH held AS (
        SELECT COALESCE(substr(done_at, 1, 10), NULLIF(trim(interview_date), ''), substr(created_at, 1, 10)) AS d
          FROM discovery_interviews
-        WHERE project_id = ? AND (stage IS NULL OR stage = 'done'))
+        WHERE project_id = ? AND kind = 'customer' AND (stage IS NULL OR stage = 'done'))
      SELECT CAST((julianday(?) - julianday(d)) / 7 AS INTEGER) AS wk, COUNT(*) AS n
        FROM held
       WHERE julianday(d) <= julianday(?) AND julianday(?) - julianday(d) < ? * 7
@@ -1417,7 +1417,7 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
        FROM discovery_interviews i
        LEFT JOIN interview_sessions s
          ON s.id = (SELECT MAX(x.id) FROM interview_sessions x WHERE x.interview_id = i.id AND x.project_id = i.project_id)
-      WHERE i.project_id = ?
+      WHERE i.project_id = ? AND i.kind = 'customer'
         AND (? = '' OR lower(i.interviewee_name) LIKE ? ESCAPE '\\' OR lower(COALESCE(i.interviewee_company, '')) LIKE ? ESCAPE '\\')
         AND (? = '' OR (? = 'not_recorded' AND i.icp_fit IS NULL) OR i.icp_fit = ?)
         AND (? = '' OR (? = 'agreed' AND i.quote_consent = 1) OR (? = 'declined' AND i.quote_consent = 0) OR (? = 'not_asked' AND i.quote_consent IS NULL))
@@ -1437,7 +1437,7 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
        FROM discovery_interviews i
        LEFT JOIN interview_sessions s
          ON s.id = (SELECT MAX(x.id) FROM interview_sessions x WHERE x.interview_id = i.id AND x.project_id = i.project_id)
-      WHERE i.project_id = ?
+      WHERE i.project_id = ? AND i.kind = 'customer'
         AND (? = '' OR lower(i.interviewee_name) LIKE ? ESCAPE '\\' OR lower(COALESCE(i.interviewee_company, '')) LIKE ? ESCAPE '\\')
         AND (? = '' OR (? = 'not_recorded' AND i.icp_fit IS NULL) OR i.icp_fit = ?)
         AND (? = '' OR (? = 'agreed' AND i.quote_consent = 1) OR (? = 'declined' AND i.quote_consent = 0) OR (? = 'not_asked' AND i.quote_consent IS NULL))
@@ -1459,7 +1459,7 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
             SUM(CASE WHEN json_array_length(CASE WHEN json_valid(pains_json) THEN pains_json ELSE '[]' END) > 0 THEN 1 ELSE 0 END) AS with_pain,
             SUM(CASE WHEN quote_consent = 1 THEN 1 ELSE 0 END) AS consent_agreed,
             SUM(CASE WHEN quote_consent IS NULL THEN 1 ELSE 0 END) AS consent_not_asked
-       FROM discovery_interviews WHERE project_id = ?`,
+       FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'`,
   ).bind(ctx.projectId).first<{ logged: number; with_pain: number | null; consent_agreed: number | null; consent_not_asked: number | null }>();
   const writer = ctx.canWrite === true;
   return {

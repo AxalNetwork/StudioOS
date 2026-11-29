@@ -148,7 +148,7 @@ export const EVIDENCE_SOURCES: EvidenceSource[] = [
   },
   {
     key: 'discovery_interview', role: 'founder',
-    sql: `SELECT COALESCE(d.interview_date, d.created_at) AS at FROM discovery_interviews d WHERE d.project_id IN (
+    sql: `SELECT COALESCE(d.interview_date, d.created_at) AS at FROM discovery_interviews d WHERE d.kind = 'customer' AND d.project_id IN (
       SELECT p.id FROM projects p JOIN users u ON u.founder_id = p.founder_id WHERE u.id = ?1 AND p.deleted_at IS NULL)`,
     axes: { fixed: ['gtm_sales', 'product'] },
     one: 'discovery interview logged', many: 'discovery interviews logged',

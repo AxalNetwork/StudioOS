@@ -97,7 +97,7 @@ function freshDb() {
       notes TEXT, hypotheses_json TEXT, pains_json TEXT, featured INTEGER DEFAULT 0,
       validation_rating INTEGER, validation_comment TEXT, icp_fit TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')), kind TEXT NOT NULL DEFAULT 'customer', conversation_purpose TEXT, origin_thread_uid TEXT
     );
   `);
   db.prepare('INSERT INTO users (id, role, founder_id) VALUES (?, ?, ?)').run(FOUNDER.user, 'founder', FOUNDER.founder_id);

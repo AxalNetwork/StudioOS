@@ -228,7 +228,7 @@ account.get('/account/companies', async (c) => {
  */
 export const PROJECT_CYCLES_SQL = `SELECT DISTINCT cycle, project_id FROM (
   SELECT cycle, project_id FROM (
-    SELECT 'validate' AS cycle, project_id FROM discovery_interviews
+    SELECT 'validate' AS cycle, project_id FROM discovery_interviews WHERE kind = 'customer'
     UNION ALL SELECT 'validate', project_id FROM pain_groups
     UNION ALL SELECT 'validate', project_id FROM hypotheses
     UNION ALL SELECT 'validate', project_id FROM demand_signals)

@@ -163,7 +163,7 @@ async function loadEvidenceBase(env: Env, projectId: number) {
   const res = await required('interviews', env.DB.prepare(
     `SELECT id, interviewee_name, interviewee_role, interviewee_company,
             icp_fit, quote_consent, pains_json
-       FROM discovery_interviews WHERE project_id = ? ORDER BY id`,
+       FROM discovery_interviews WHERE project_id = ? AND kind = 'customer' ORDER BY id`,
   ).bind(projectId).all<InterviewRow>());
 
   const interviews = (res.results || []).map((r) => {
@@ -467,7 +467,7 @@ founderValidate.get('/interviews/:projectId/export.csv', async (c) => {
       `SELECT id, interviewee_name, interviewee_role, interviewee_company,
               interview_date, icp_fit, quote_consent, featured,
               validation_rating, validation_comment, notes, pains_json
-         FROM discovery_interviews WHERE project_id = ?
+         FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'
         ORDER BY interview_date DESC, id DESC LIMIT 5000`,
     ).bind(s.project.id).all<ExportInterviewRow>());
   } catch (e) {

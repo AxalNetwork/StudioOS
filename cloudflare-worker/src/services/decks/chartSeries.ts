@@ -91,7 +91,7 @@ const interviewsWeekly: Def['read'] = async (env, projectId) => {
   const rows = ((await env.DB.prepare(
     `SELECT i.id, COALESCE(substr(i.done_at, 1, 10), substr(i.interview_date, 1, 10), substr(i.created_at, 1, 10)) AS held,
             EXISTS (SELECT 1 FROM interview_sessions s WHERE s.interview_id = i.id AND s.status <> 'draft') AS recorded
-       FROM discovery_interviews i WHERE i.project_id = ? AND (i.stage IS NULL OR i.stage = 'done')`,
+       FROM discovery_interviews i WHERE i.project_id = ? AND i.kind = 'customer' AND (i.stage IS NULL OR i.stage = 'done')`,
   ).bind(projectId).all<{ id: number; held: string | null; recorded: number }>()).results || []).filter((r) => day(r.held));
   if (!rows.length) return null;
   const counts = new Map<string, number>();

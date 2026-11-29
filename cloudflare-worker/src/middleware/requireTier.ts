@@ -199,6 +199,8 @@ export async function ensureTierSchema(env: Env): Promise<void> {
 export const FREE_TIER_LIMITS = {
   projects: 1,
   discoveryInterviews: 5,
+  /** D9279: conversation recordings (kind 'conversation') a venture may open per UTC calendar month; never the interview cap. */
+  conversationRecordingsPerMonth: 10,
   roadmapOkrs: 3,
 } as const;
 
@@ -220,7 +222,36 @@ export async function interviewCapRefusal(env: Env, userId: number, projectId: n
   const { heldLicences } = await import('../services/accountLicences');
   const held = await heldLicences(env.DB, user);
   if (!held.includes('founder') || userMeetsTier({ ...user, licences: held } as TierUser, 'growth')) return null;
-  const existing = await env.DB.prepare('SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?')
+  // D9279: a conversation recording is not a customer interview and never counts here.
+  const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'")
     .bind(projectId).first<{ n: number }>();
   return Number(existing?.n ?? 0) >= FREE_TIER_LIMITS.discoveryInterviews ? tierUpsell('growth') : null;
+}
+
+/**
+ * D9279 (#9279) — a conversation recording's own allowance: the 402 body when
+ * `userId` is a founder below Growth (the same member test as the interview
+ * cap) whose venture has already opened
+ * FREE_TIER_LIMITS.conversationRecordingsPerMonth conversation rows this UTC
+ * calendar month, else null. It counts kind 'conversation' only, so it never
+ * spends the interview cap and the interview cap never spends it.
+ */
+export async function conversationAllowanceRefusal(env: Env, userId: number, projectId: number) {
+  await ensureTierSchema(env);
+  const user = await env.DB.prepare(
+    'SELECT id, role, subscription_tier, subscription_status, subscription_renews_at FROM users WHERE id = ?',
+  ).bind(userId).first<TierUser>();
+  if (!user) return null;
+  const { heldLicences } = await import('../services/accountLicences');
+  const held = await heldLicences(env.DB, user);
+  if (!held.includes('founder') || userMeetsTier({ ...user, licences: held } as TierUser, 'growth')) return null;
+  const used = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM discovery_interviews
+      WHERE project_id = ? AND kind = 'conversation' AND datetime(created_at) >= datetime('now', 'start of month')`,
+  ).bind(projectId).first<{ n: number }>();
+  const limit = FREE_TIER_LIMITS.conversationRecordingsPerMonth;
+  return Number(used?.n ?? 0) >= limit
+    ? { ...tierUpsell('growth'), error: 'conversation_allowance_reached', limit,
+        message: `The free plan records ${limit} conversations a month for each venture. Upgrade to record more, or wait for next month.` }
+    : null;
 }

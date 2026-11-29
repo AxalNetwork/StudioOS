@@ -52,7 +52,7 @@ function world() {
     CREATE TABLE discovery_interviews (
       id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, interviewee_name TEXT NOT NULL,
       transcript TEXT, transcribed_at TEXT, transcribed_by_model TEXT, stage TEXT, channel TEXT,
-      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')));
+      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')), kind TEXT NOT NULL DEFAULT 'customer', conversation_purpose TEXT, origin_thread_uid TEXT);
     INSERT INTO projects (id,name,founder_id) VALUES (10, 'Venture', 100);
     INSERT INTO discovery_interviews (id, project_id, interviewee_name) VALUES (1, 10, 'Dana');
   `);

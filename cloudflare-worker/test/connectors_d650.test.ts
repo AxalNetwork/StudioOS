@@ -27,7 +27,7 @@ function fixture() {
     CREATE TABLE user_company_links(user_id INTEGER, company_id INTEGER);
     CREATE TABLE projects(id INTEGER PRIMARY KEY, company_id INTEGER, deleted_at TEXT);
     CREATE TABLE project_metrics(id INTEGER PRIMARY KEY, project_id INTEGER);
-    CREATE TABLE discovery_interviews(id INTEGER PRIMARY KEY, project_id INTEGER);
+    CREATE TABLE discovery_interviews(id INTEGER PRIMARY KEY, project_id INTEGER, kind TEXT NOT NULL DEFAULT 'customer', conversation_purpose TEXT, origin_thread_uid TEXT);
     CREATE TABLE activity_logs(id INTEGER PRIMARY KEY, user_id INTEGER, actor TEXT, action TEXT, details TEXT);
     CREATE TABLE integrations(id INTEGER PRIMARY KEY, uid TEXT UNIQUE, user_id INTEGER, provider_key TEXT, status TEXT DEFAULT 'active', auth_type TEXT,
       display_name TEXT, credentials_enc TEXT, webhook_secret_enc TEXT, config_json TEXT, capabilities_json TEXT, scopes_json TEXT,

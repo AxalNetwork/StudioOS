@@ -123,7 +123,7 @@ function freshDb() {
       -- other direction.
       icp_fit TEXT, quote_consent INTEGER, interview_date TEXT, pains_json TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, kind TEXT NOT NULL DEFAULT 'customer', conversation_purpose TEXT, origin_thread_uid TEXT);
   `);
   // `pain_groups` AND `pain_group_aliases` COME FROM THE SERVICE THAT OWNS
   // THEM, not from a copy here. The first draft of this file hand-wrote both

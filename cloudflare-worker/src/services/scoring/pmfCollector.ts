@@ -110,7 +110,7 @@ export async function collectPmfInputs(env: Env, projectId: number, today: strin
     `SELECT i.id, i.icp_fit, i.segment_id, i.stage, i.done_at, i.interview_date, i.created_at, i.pains_json,
             (SELECT COUNT(*) FROM interview_sessions s
               WHERE s.interview_id = i.id AND s.status IN ('transcribed', 'structured', 'reviewed')) AS transcribed
-       FROM discovery_interviews i WHERE i.project_id = ? ORDER BY i.id`,
+       FROM discovery_interviews i WHERE i.project_id = ? AND i.kind = 'customer' ORDER BY i.id`,
   ).bind(projectId).all<IvRow>());
   const ivDown = ivRes === DOWN;
   const heldAll = ivDown ? [] : (ivRes.results || []).filter(isHeld);

@@ -115,7 +115,7 @@ const attestedOver = (check: Check): Check => async (ctx) => {
   return e ? { kind: 'attested', ref: `attested_over:${e.ref}`, project_id: e.project_id } : null;
 };
 
-const interviews = (n: number) => projectCount('discovery_interviews', '', n);
+const interviews = (n: number) => projectCount('discovery_interviews', "t.kind = 'customer'", n);
 const okrs = (n: number) => projectCount('roadmap_okrs', '', n);
 const marketSizing = projectFields('market_sizing', 'p.tam IS NOT NULL AND p.sam IS NOT NULL');
 const revenueProof = anyOf(

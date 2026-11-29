@@ -879,7 +879,7 @@ export async function interviewEvidenceSince(
       .bind(projectId).all<{ id: number; created_at: string | null }>(),
     env.DB.prepare("SELECT id, created_at FROM hypothesis_evidence_links WHERE project_id = ? AND kind = 'interview'")
       .bind(projectId).all<{ id: number; created_at: string | null }>(),
-    env.DB.prepare('SELECT id, created_at FROM discovery_interviews WHERE project_id = ?')
+    env.DB.prepare("SELECT id, created_at FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'")
       .bind(projectId).all<{ id: number; created_at: string | null }>(),
   ]);
   const at = (rows: Array<{ id: number; created_at: string | null }> | undefined) => new Map((rows ?? []).map((r) => [Number(r.id), instant(r.created_at)]));

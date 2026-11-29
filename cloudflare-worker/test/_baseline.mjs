@@ -151,8 +151,33 @@ export function tableFromBaseline(baseline, name) {
   if (at < 0) throw new Error(`${name} is not declared at the start of a line in schema_baseline.sql`);
   const end = src.indexOf(');', at);
   if (end < 0) throw new Error(`${name}'s DDL is not terminated in the baseline`);
-  return src.slice(at, end + 2);
+  const ddl = src.slice(at, end + 2);
+  const later = LATER_COLUMNS[name];
+  return later ? ddl.slice(0, -2) + later().map((col) => `,\n  ${col}`).join('') + '\n);' : ddl;
 }
+
+/**
+ * D9279 (#9279) — the columns a later migration adds to a table that every
+ * reader of it now filters on. `discovery_interviews.kind` is read by each
+ * Customer research and Validate reader (`kind = 'customer'`), so a fixture
+ * that takes the table from the baseline without it fails every such read on
+ * `no such column`, and the about thirty suites that do so would each need the
+ * migration applied by hand. The columns are read out of the migration itself,
+ * never hand-copied: each `ALTER TABLE <name> ADD COLUMN <definition>;` in the
+ * named files is folded into the baseline DDL. Only the tables named here
+ * change; every other table is still the baseline's bytes
+ * (`baseline_reader.test.mjs`).
+ */
+const LATER_COLUMN_MIGRATIONS = {
+  discovery_interviews: ['202611291204_9279_session_kind.sql'],
+};
+const LATER_COLUMNS = Object.fromEntries(Object.entries(LATER_COLUMN_MIGRATIONS).map(([table, files]) => [table, () => files.flatMap((f) => {
+  const sql = readFileSync(new URL(`../sql/migrations/${f}`, import.meta.url), 'utf8');
+  const head = `ALTER TABLE ${table} ADD COLUMN `;
+  const cols = splitStatements(sql).filter((st) => st.startsWith(head)).map((st) => st.slice(head.length).replace(/\s+/g, ' '));
+  if (!cols.length) throw new Error(`${f} adds no column to ${table}`);
+  return cols;
+})]));
 
 /**
  * A migration split into the statements `db.exec` can take, one at a time.

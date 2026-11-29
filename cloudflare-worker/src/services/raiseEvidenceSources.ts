@@ -105,7 +105,7 @@ const QUERIES = {
     JOIN users u ON u.id=s.user_id AND u.is_active=1 JOIN projects p ON p.id=? WHERE u.founder_id=p.founder_id OR EXISTS
     (SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=u.id AND m.status='accepted' AND m.role IN ('owner','cofounder')) GROUP BY s.axis,s.source`,
   themes: `SELECT id,title,updated_at FROM pain_groups WHERE project_id=?`,
-  interviews: `SELECT id,interview_date,icp_fit,quote_consent,pains_json,notes,updated_at FROM discovery_interviews WHERE project_id=?`,
+  interviews: `SELECT id,interview_date,icp_fit,quote_consent,pains_json,notes,updated_at FROM discovery_interviews WHERE project_id=? AND kind='customer'`,
   signals: `SELECT id,kind,status,signal_date,source_kind,interview_id,session_id,evidence_file_key,amount_cents,currency,updated_at FROM demand_signals WHERE project_id=? AND status IN ('confirmed','counted')`,
   experiments: `SELECT id,status,result,updated_at FROM hypothesis_experiments WHERE project_id=? AND status='done' AND result IS NOT NULL AND trim(result)<>''`,
   verdicts: `SELECT id,decision,decided_at FROM validation_decisions WHERE project_id=? AND state='given' AND superseded_at IS NULL`,

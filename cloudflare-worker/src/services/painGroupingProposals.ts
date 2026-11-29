@@ -190,7 +190,7 @@ async function viewOf(env: Env, projectId: number, rows: Row[]): Promise<Proposa
   if (!rows.length) return [];
   const members = (r: Row, edited: boolean) => parseMembers(edited ? r.edited_members_json : r.members_json);
   const interviews = new Map<number, { name: string | null; consent: boolean }>();
-  const people = await env.DB.prepare('SELECT id, interviewee_name, quote_consent FROM discovery_interviews WHERE project_id = ?')
+  const people = await env.DB.prepare("SELECT id, interviewee_name, quote_consent FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'")
     .bind(projectId).all<{ id: number; interviewee_name: string | null; quote_consent: number | null }>();
   for (const r of people.results ?? []) interviews.set(Number(r.id), { name: r.interviewee_name ?? null, consent: Number(r.quote_consent) === 1 });
   const view = (list: StoredMember[]): MemberView[] => list.map((m) => ({

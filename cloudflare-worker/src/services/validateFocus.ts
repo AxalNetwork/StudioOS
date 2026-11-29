@@ -170,7 +170,7 @@ export async function focusOf(
   viewer: FocusViewer = {},
 ): Promise<Focus | null> {
   const canRead = viewer.canReadDecision ?? canWriteVenture;
-  const interviews = await fact('interviews', async () => Number((await env.DB.prepare('SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?')
+  const interviews = await fact('interviews', async () => Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'")
     .bind(projectId).first<{ n: number }>())?.n ?? 0));
   const writer = canWriteVenture && interviews !== UNREAD && interviews > 0;
   const none = { review: null, decision: null, claims: [] as ClaimFact[], results: [] as ResultFact[] };
@@ -225,7 +225,7 @@ export async function meterOf(env: Env, projectId: number, figures: Figure[]): P
 export async function indexCountsOf(env: Env, projectId: number) {
   const row = await env.DB.prepare(
     `SELECT COUNT(*) AS total, SUM(CASE WHEN stage = 'booked' THEN 1 ELSE 0 END) AS booked
-       FROM discovery_interviews WHERE project_id = ?`,
+       FROM discovery_interviews WHERE project_id = ? AND kind = 'customer'`,
   ).bind(projectId).first<{ total: number; booked: number | null }>();
   return { interviews_total: Number(row?.total ?? 0), booked: Number(row?.booked ?? 0) };
 }

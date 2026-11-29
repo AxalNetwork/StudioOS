@@ -39,7 +39,7 @@ function fresh() {
     CREATE TABLE discovery_interviews (
       id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, interviewee_name TEXT,
       interviewee_company TEXT, icp_fit TEXT, quote_consent INTEGER, interview_date TEXT, pains_json TEXT,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, kind TEXT NOT NULL DEFAULT 'customer', conversation_purpose TEXT, origin_thread_uid TEXT);
   `);
   // D693: decisions are written in one batch with their activity row, which
   // carries `entity_type`, so activity_logs is the baseline's and 464 is on.

@@ -7,7 +7,8 @@ import { BotError, dispatchBot, sessionBot, botControl, botView, stopSessionBot 
  * `founder_validate.ts`, whose paths it does not share.
  *
  *   GET    /sessions/models                 the live and final speech-to-text models, priced
- *   POST   /sessions                        D685: set up in one call (Who, How, Transcript, Consent)
+ *   POST   /sessions                        D685: set up in one call (Who, How, Transcript, Consent);
+ *                                           D9279: `kind: 'conversation'` with a title and a purpose instead of Who
  *   POST   /interviews/:id/sessions         open a session on an interview
  *   PUT    /sessions/:id/points/:pointId    D685: tick or untick a talking point
  *   POST   /sessions/:id/finish             D685: the chunks to expect; queues processing
@@ -80,7 +81,7 @@ import {
 import { consentRefusal, digestConsentRefusal, modelFrom, processingBusy, refusedBody, refusedStatus } from './founder_validate_structure';
 import { digestSession, withdrawDigest } from '../services/validateEngine';
 import { activeSessionsOf } from '../services/sessionSweeper';
-import { interviewCapRefusal } from '../middleware/requireTier';
+import { conversationAllowanceRefusal, interviewCapRefusal } from '../middleware/requireTier';
 import { logCycleWriteStatement } from '../services/cycleActivity';
 import { QUOTE_WITHHELD } from '../services/cycleValidate';
 import { mintDownloadToken } from '../services/signedDownload';
@@ -99,14 +100,29 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 const notFound = (what: string) => json({ detail: `${what} not found` }, 404);
 
-type Owner = { id: number; project_id: number; interviewee_name: string | null };
+type Owner = { id: number; project_id: number; interviewee_name: string | null; kind?: string | null };
+
+/**
+ * D9279 (#9279) — what a session records. `customer` is a customer interview
+ * (every session before D9279); `conversation` is a team meeting, founder
+ * notes or a call opened from Eadwyn, kept on a `discovery_interviews` row of
+ * kind 'conversation' that Customer research, the interview cap and Validate's
+ * figures never read (way A on #9279).
+ */
+export const SESSION_KINDS = ['customer', 'conversation'] as const;
+export const CONVERSATION_PURPOSES = ['team_meeting', 'founder_notes', 'call'] as const;
+/** D9279: the recorder's confirmation, D656's rule, asked before a conversation records anything. */
+const CONVERSATION_CONSENT_SENTENCE = 'Confirm that everyone in this conversation agreed to be recorded before you start.';
+const conversationConsentRefusal = () => json({
+  detail: 'consent_required', message: CONVERSATION_CONSENT_SENTENCE, accepted: CONSENT_METHODS,
+}, 400);
 
 /** The interview, its project and the caller, or the Response that refuses them. */
 async function scopeInterview(c: any, interviewId: number): Promise<{ user: User; interview: Owner } | Response> {
   if (!Number.isSafeInteger(interviewId) || interviewId <= 0) return json({ detail: 'Invalid interview id' }, 400);
   const user = (await requireAuth(c)) as User;
   const interview = await c.env.DB.prepare(
-    'SELECT id, project_id, interviewee_name FROM discovery_interviews WHERE id = ?',
+    'SELECT id, project_id, interviewee_name, kind FROM discovery_interviews WHERE id = ?',
   ).bind(interviewId).first() as Owner | null;
   if (!interview) return notFound('Interview');
   const project = await c.env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ?')
@@ -409,7 +425,26 @@ async function replayed(env: Env, userId: number, clientKey: string | null): Pro
 }
 
 async function sessionBody(env: Env, session: SessionRow) {
-  return { session, ...(await sessionExtras(env, session)) };
+  return { session, ...(await sessionExtras(env, session)), ...(await sessionKindOf(env, session)) };
+}
+
+/**
+ * D9279 — what the session records, its review page, and for a conversation
+ * its title, purpose and the Eadwyn thread it was started from (#9280 posts
+ * its card there).
+ */
+async function sessionKindOf(env: Env, session: SessionRow) {
+  const row = await env.DB.prepare(
+    'SELECT kind, interviewee_name, conversation_purpose, origin_thread_uid FROM discovery_interviews WHERE id = ?',
+  ).bind(session.interview_id).first<{ kind: string | null; interviewee_name: string | null; conversation_purpose: string | null; origin_thread_uid: string | null }>();
+  const kind = row?.kind === 'conversation' ? 'conversation' : 'customer';
+  return {
+    kind,
+    review_path: `/validate/session/${session.id}`,
+    conversation: kind === 'conversation'
+      ? { title: row?.interviewee_name ?? null, purpose: row?.conversation_purpose ?? null, thread_uid: row?.origin_thread_uid ?? null }
+      : null,
+  };
 }
 
 /**
@@ -555,6 +590,8 @@ sessions.post('/interviews/:id/sessions', async (c) => {
   const body = await c.req.json<any>().catch(() => ({}));
   const plan = planSession(body, true);
   if (plan instanceof Response) return plan;
+  // D9279: a conversation records only after the recorder confirms that everyone agreed.
+  if (s.interview.kind === 'conversation' && plan.consent !== 'given') return conversationConsentRefusal();
   const again = await replayed(c.env, s.user.id, plan.clientKey);
   if (again) return resumeOrReplay(c.env, s.user, again, plan, body);
   const busy = await liveRefusal(c.env, s.user.id, plan);
@@ -602,9 +639,45 @@ sessions.post('/sessions', async (c) => {
 
   let interview: { id: number | null; project_id: number };
   let create: D1PreparedStatement | null = null;
+  // D9279 (#9279): `kind: 'conversation'` records a team meeting, founder
+  // notes or a call: a project, a title and a purpose, no interviewee. Every
+  // check runs before anything is written.
+  const kind = body?.kind == null ? 'customer' : String(body.kind);
+  if (!(SESSION_KINDS as readonly string[]).includes(kind)) return json({ detail: 'invalid_kind', accepted: SESSION_KINDS }, 400);
   const pickedId = body?.interview_id == null ? null : Number(body.interview_id);
-  if (pickedId != null) {
-    const picked = await c.env.DB.prepare('SELECT id, project_id, stage FROM discovery_interviews WHERE id = ?')
+  if (kind === 'conversation') {
+    if (body?.interview_id != null || body?.interviewee != null) {
+      return json({ detail: 'conversation_takes_no_interviewee', message: 'A conversation is not an interview: give it a title and a purpose instead.' }, 400);
+    }
+    const title = text(body?.title, 120);
+    if (!title) return json({ detail: 'title_required', message: 'Give the conversation a title.' }, 400);
+    if (typeof body?.title === 'string' && body.title.trim().length > 120) {
+      return json({ detail: 'title_too_long', message: 'A title is at most 120 characters.' }, 400);
+    }
+    const purpose = String(body?.purpose ?? '');
+    if (!(CONVERSATION_PURPOSES as readonly string[]).includes(purpose)) return json({ detail: 'invalid_purpose', accepted: CONVERSATION_PURPOSES }, 400);
+    if (!plan.audio) return json({ detail: 'conversation_needs_audio_channel', accepted: [...AUDIO_CHANNELS] }, 400);
+    if (plan.consent !== 'given') return conversationConsentRefusal();
+    // The Eadwyn thread it was started from: the caller's own, in this project's space (D9277).
+    let threadUid: string | null = null;
+    if (body?.thread_uid != null) {
+      threadUid = text(body.thread_uid, 64);
+      const thread = threadUid ? await c.env.DB.prepare(
+        `SELECT uid FROM eadwyn_conversations WHERE uid = ? AND user_id = ? AND scope_kind = 'project' AND project_id = ?`,
+      ).bind(threadUid, user.id, projectId).first() : null;
+      if (!thread) return notFound('Conversation thread');
+    }
+    const allowance = await conversationAllowanceRefusal(c.env, user.id, projectId);
+    if (allowance) return json(allowance, 402);
+    create = c.env.DB.prepare(
+      `INSERT INTO discovery_interviews
+         (project_id, kind, interviewee_name, conversation_purpose, origin_thread_uid, interview_date, channel, stage, booked_at, created_at, updated_at)
+       VALUES (?, 'conversation', ?, ?, ?, date('now'), ?, 'booked', datetime('now'), datetime('now'), datetime('now'))`,
+    ).bind(projectId, title, purpose, threadUid, plan.channel);
+    interview = { id: null, project_id: projectId };
+  } else if (pickedId != null) {
+    // D9279: a pick is a customer interview; a conversation takes its next session on /interviews/:id/sessions.
+    const picked = await c.env.DB.prepare("SELECT id, project_id, stage FROM discovery_interviews WHERE id = ? AND kind = 'customer'")
       .bind(pickedId).first<{ id: number; project_id: number; stage: string | null }>();
     if (!picked || picked.project_id !== projectId) return notFound('Interview');
     // D872: a recording of a call already held can be uploaded onto its interview.
