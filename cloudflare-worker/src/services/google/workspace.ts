@@ -1,3 +1,4 @@
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { loadRefreshTokenExport, refreshGoogleAccessToken, reencryptRefreshTokenExport } from '../calendar';
 
@@ -30,7 +31,7 @@ export async function workspaceConnection(env: Env, userId: number): Promise<'go
 }
 /** Bounded response, no redirects, error codes only; never include a provider's body in an exception. */
 export async function workspaceRead(env: Env, userId: number, call: WorkspaceRead, id: string,
-  options: { range?: string; mimeType?: string; pageToken?: string; pageSize?: number; maxBytes?: number } = {}, fetcher: typeof fetch = fetch): Promise<any> {
+  options: { range?: string; mimeType?: string; pageToken?: string; pageSize?: number; maxBytes?: number } = {}, fetcher: typeof fetch = providerFetch): Promise<any> {
   if (!validFileId(id) || !Object.hasOwn(GOOGLE_WORKSPACE_READS, call)) throw new WorkspaceError('invalid_workspace_read', 400);
   const state = await workspaceConnection(env, userId);
   if (state !== 'ready') throw new WorkspaceError(state, 409);

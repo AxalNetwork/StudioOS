@@ -7,11 +7,14 @@ import { researchFundsApi } from '../../lib/api/researchFunds.js';
 import { researchMyFundsApi } from '../../lib/api/researchMyFunds.js';
 import WorkspaceShell from '../../workspaces/WorkspaceShell';
 import { NotRecorded, SourceCard, UnreadableBadge } from './FundDirectory';
-import { ProposedFields, SourceChip, SourceDatesCard, StateChip, VehicleHistory } from './FundProvenance.jsx';
+import { FieldList, FieldValue, PastStatements, SourceChip, SourceDatesCard, SourcesButton, StateChip, StatementsSheet, VehicleHistory } from './FundProvenance.jsx';
 import ResearchActions from './ResearchActions.jsx';
 import { createRecordGate, recordKey, sameRecord } from './recordGate.js';
 import { canAddToResearch } from './researchComparisons.js';
-import { ACTIONS, UNAVAILABLE, day, managedLine, reportedSize, rereadBeforeAction, shortlistMatch } from './fundProfileRead.js';
+import {
+  ACTIONS, MONEY_KINDS, OTHER_FIELDS, UNAVAILABLE, day, fieldView, kindOf, pastStatements, proposedRows, recordLine, reportedSize,
+  rereadBeforeAction, shortlistMatch, statementsUnavailable,
+} from './fundProfileRead.js';
 
 /**
  * `/research/funds/catalog/:id` — one fund from the public directory (D535,
@@ -46,6 +49,15 @@ import { ACTIONS, UNAVAILABLE, day, managedLine, reportedSize, rereadBeforeActio
  * the Sheet was opened from (D7166: and names the row, so the directory can
  * focus it); a direct visit links to the Fund directory. A failed read reads
  * "Unavailable".
+ *
+ * D7757 (#7757, FND-P12 to FND-P17) — what each source states. Every field
+ * shows each source's statement in its own words, with its qualifier, its
+ * currency as known and its own chip; several sources sit behind an "N
+ * sources" button that opens them in the shared Sheet, focus returning to the
+ * button. Earlier statements sit apart from the current mandate, Old is the
+ * read's flag, five kinds of money each keep their own label, and the header
+ * and the mandate card name the record's kind: only a vehicle is called one.
+ * Only the keys D7748 serves are read, so no contact detail can be drawn.
  *
  * YOUR ENTRY IS FOUND BY CATALOGUE UID (D7168), never by name. "Atlas A-I"
  * and "Atlas AI" normalise to the same letters, and the name match opened one
@@ -89,6 +101,17 @@ function SaveAction({ list, onAdd, adding }) {
  * results goes.
  */
 export function FundCatalogView({ fund, list = { loading: false, error: null, existing: null }, onAdd = null, adding = false, notice = null, onRetry = () => {}, research = null, backTo = null, back: backHref = null }) {
+  // D7757 (FND-P16, FND-P22): one field's statements in the shared Sheet; focus returns to its "N sources" button.
+  const [openKey, setOpenKey] = useState(null);
+  const buttons = useRef({});
+  const lastKey = useRef(null);
+  useEffect(() => {
+    if (openKey || !lastKey.current) return;
+    buttons.current[lastKey.current]?.focus?.();
+    lastKey.current = null;
+  }, [openKey]);
+  // `from` names the button that opened it when one field has two (the cheque is in the mandate and in the money card).
+  const openStatements = useCallback((key, from = key) => { lastKey.current = from; setOpenKey(key); }, []);
   // The directory is the Funds page's second tab (D593); `/research/funds`
   // alone opens My funds.
   // D7166 (RFD-04C): opened from a directory row, Back to results returns to
@@ -151,14 +174,60 @@ export function FundCatalogView({ fund, list = { loading: false, error: null, ex
   const { item, history, source_boundary: boundary } = fund.data;
   const size = reportedSize(item);
   const website = safeHref(item.website);
+  const kind = kindOf(item);
+  const proposed = item.proposed;
+  // D7748's eight fields are on the read: draw the statement cards (FND-P14, P15, P17).
+  const statementRead = !!proposed && typeof proposed === 'object' && 'lead_preference' in proposed;
+  // A manager record: the lines that describe one vehicle read Not applicable (FND-P15 B, FND-P17).
+  const applies = (row, reason) => (kind.notApplicable && row.state === 'not_recorded' ? { ...row, state: 'na', reason } : row);
+  const investRows = proposedRows(proposed).map((r) => (r.key === 'initial_cheque' && kind.kind === 'manager' ? applies(r, 'Cheques are stated per vehicle.') : r));
+  const field = (key) => fieldView(key, proposed?.[key]);
+  const otherRows = OTHER_FIELDS.map((key) => {
+    const r = field(key);
+    return key === 'date_last_raised' && r.state === 'recorded' ? { ...r, note: 'As the source dates it. Not the vintage.' } : r;
+  });
+  const description = field('description');
+  const manager = field('manager_name');
+  const unavailable = statementRead && statementsUnavailable(proposed);
+  const rowsByKey = Object.fromEntries([...investRows, ...otherRows, description, manager,
+    ...MONEY_KINDS.filter((m) => m.key !== 'reported_size').map((m) => field(m.key))].map((r) => [r.key, r]));
+  const openRow = openKey && rowsByKey[openKey]?.statements?.length ? rowsByKey[openKey] : null;
+  const refs = buttons;
+  const notApplicable = (why) => <><StateChip kind="na" /><span className={`mt-1 block ${FAINT}`}>{why}</span></>;
+  const sizeReason = size.reason === 'Not recorded' ? 'The list records no size for this vehicle.' : size.reason;
+  const sizeLine = size.text
+    ? <><span className="font-mono text-[18px] font-bold">{size.text}</span> <span className="text-[11px] text-axal-muted dark:text-gray-400">{size.currency}</span>
+      {item.provenance ? <span className="mt-1 block"><SourceChip provenance={item.provenance} /></span> : null}</>
+    : kind.notApplicable ? notApplicable(kind.notApplicable)
+      : <NotRecorded reason={kind.vehicle || item.size_reason ? sizeReason : 'The list records no size for this record.'} />;
+  // Another kind of record keeps the five labels without calling the record a vehicle (FND-P15 B, FND-P17).
+  const OTHER_KIND_WORDS = {
+    reported_size: { whose: 'The record', hint: 'The size the list reports for this record. The one figure the directory filters and sorts by.' },
+    stated_fund_capital: { whose: 'The fund' },
+    initial_cheque: { whose: 'Into one company' },
+  };
+  const money = MONEY_KINDS.map((base) => {
+    const m = kind.vehicle ? base : { ...base, ...OTHER_KIND_WORDS[base.key] };
+    if (m.key === 'reported_size') return { ...m, body: sizeLine, currency: size.text ? `${size.currency} · as the list reports it` : null };
+    let r = field(m.key);
+    if (m.key === 'stated_fund_capital') r = applies(r, kind.notApplicable);
+    if (m.key === 'initial_cheque' && kind.kind === 'manager') r = applies(r, 'Cheques are stated per vehicle.');
+    return { ...m, row: r };
+  });
   return (
     <div data-testid="fund-catalog-profile" className="space-y-4">
       {back}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-[.1em] text-axal-faint">Fund vehicle · public directory</div>
+          {/* D7757 (FND-P17): the eyebrow names the record's kind; only a vehicle is titled one. */}
+          <div className="text-[10px] font-extrabold uppercase tracking-[.1em] text-axal-faint dark:text-gray-400" data-testid="fund-record-kind">{kind.eyebrow} · public directory</div>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-axal-ink dark:text-gray-100">{item.name}</h1>
-          <p className="mt-1 text-[12.5px] text-axal-muted dark:text-gray-400">{managedLine(item)}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-axal-muted dark:text-gray-400">
+            <span>{recordLine(item)}</span>
+            {manager.state === 'recorded' && manager.statements.length === 1 ? <SourceChip provenance={manager.statements[0].provenance} /> : null}
+            {manager.state === 'recorded' && manager.statements.length > 1
+              ? <SourcesButton ref={(el) => { refs.current.manager_name = el; }} row={manager} onOpen={openStatements} /> : null}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* D7167: Add to research project and Compare in project, in the founder shell. */}
@@ -171,24 +240,29 @@ export function FundCatalogView({ fund, list = { loading: false, error: null, ex
         <dl className="grid gap-4 sm:grid-cols-4" data-testid="fund-fact-strip">
           <div>
             <dt className={DT}>Reported size</dt>
-            <dd className="m-0 mt-1">{size.text
-              ? <><span className="font-mono text-[18px] font-bold">{size.text}</span> <span className="text-[11px] text-axal-muted">{size.currency}</span>
-                {item.provenance ? <span className="mt-1 block"><SourceChip provenance={item.provenance} /></span> : null}</>
-              : <NotRecorded reason={size.reason === 'Not recorded' ? 'The list records no size for this vehicle.' : size.reason} />}</dd>
+            <dd className="m-0 mt-1">{sizeLine}</dd>
           </div>
-          <div><dt className={DT}>Vintage</dt><dd className="m-0 mt-1">{item.fund_year != null ? <><span className="font-mono text-[15px] font-semibold">{item.fund_year}</span><span className={`block ${FAINT}`}>As the list records it</span></> : <NotRecorded reason="The list records no vintage for this vehicle." />}</dd></div>
+          <div><dt className={DT}>Vintage</dt><dd className="m-0 mt-1">{item.fund_year != null ? <><span className="font-mono text-[15px] font-semibold">{item.fund_year}</span><span className={`block ${FAINT}`}>As the list records it</span></> : kind.notApplicable ? notApplicable(kind.notApplicable) : <NotRecorded reason={kind.vehicle ? 'The list records no vintage for this vehicle.' : 'The list records no vintage for this record.'} />}</dd></div>
           <div><dt className={DT}>Manager HQ</dt><dd className="m-0 mt-1">{item.hq ? <>{item.hq}<span className={`block ${FAINT}`}>Where the manager is based</span></> : <NotRecorded reason="The list records no HQ for this manager." />}</dd></div>
-          <div><dt className={DT}>Stated focus</dt><dd className="m-0 mt-1">{item.sector_focus ? <>{item.sector_focus}<span className={`block ${FAINT}`}>As the list writes it</span></> : <NotRecorded reason="The list states no focus for this vehicle." />}</dd></div>
+          <div><dt className={DT}>Stated focus</dt><dd className="m-0 mt-1">{item.sector_focus ? <>{item.sector_focus}<span className={`block ${FAINT}`}>As the list writes it</span></> : <NotRecorded reason={kind.vehicle ? 'The list states no focus for this vehicle.' : 'The list states no focus for this record.'} />}</dd></div>
         </dl>
       </Card>
+      {unavailable ? (
+        <Card padding="lg" className="border-red-200 dark:border-red-900" data-testid="fund-statements-unavailable" role="alert">
+          <StateChip kind="un" />
+          <p className="mt-2 text-[13px] font-bold">What the sources state could not be read just now.</p>
+          <p className="mt-1 text-[12.5px] text-axal-muted dark:text-gray-400">The rest of the profile still shows. These lines are not marked Not recorded, because that would say no source states them.</p>
+          <button type="button" className={`${GHOST} mt-3 max-sm:min-h-[44px]`} onClick={onRetry}>Try again</button>
+        </Card>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-4">
           <Card padding="lg">
-            <h2 className="text-sm font-extrabold tracking-tight">How this vehicle invests <span className="font-normal text-axal-faint">sourced fields only</span></h2>
-            <div className="mt-3"><ProposedFields proposed={item.proposed} /></div>
+            <h2 className="text-sm font-extrabold tracking-tight" data-testid="fund-mandate-title">{kind.invests} <span className="font-normal text-axal-faint dark:text-gray-400">sourced fields only{statementRead ? ' · in each source’s words' : ''}</span></h2>
+            <div className="mt-3"><FieldList rows={investRows} onOpen={openStatements} buttonRefs={refs} testId="fund-proposed-fields" /></div>
             <dl className="mt-4 grid grid-cols-[minmax(120px,auto)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3 border-t border-axal-hairline pt-3 text-[12.5px] dark:border-gray-800">
               <dt className={DT}>Notable LPs</dt>
-              <dd className="m-0">{item.notable_lps ? item.notable_lps : <NotRecorded reason="The list names no LPs for this vehicle." />}</dd>
+              <dd className="m-0">{item.notable_lps ? item.notable_lps : <NotRecorded reason={kind.vehicle ? 'The list names no LPs for this vehicle.' : 'The list names no LPs for this record.'} />}</dd>
               <dt className={DT}>EIF / EIFO</dt>
               <dd className="m-0">{item.eif === true || item.eifo === true
                 ? [item.eif === true && 'EIF', item.eifo === true && 'EIFO'].filter(Boolean).join(' and ')
@@ -199,17 +273,52 @@ export function FundCatalogView({ fund, list = { loading: false, error: null, ex
               <dd className="m-0">{website ? <a href={website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-axal-violet dark:text-violet-300">{website.replace(/^https?:\/\//i, '')} <ExternalLink size={12} aria-hidden="true" /></a> : <NotRecorded />}</dd>
             </dl>
           </Card>
+          {statementRead && pastStatements(proposed).length ? <Card padding="lg"><PastStatements proposed={proposed} /></Card> : null}
+          {statementRead ? (
+            <Card padding="lg" data-testid="fund-other-statements">
+              <h2 className="text-sm font-extrabold tracking-tight">What else the source states <span className="font-normal text-axal-faint dark:text-gray-400">shown only if the source’s terms allow</span></h2>
+              <div className="mt-3"><FieldList rows={otherRows} onOpen={openStatements} buttonRefs={refs} testId="fund-other-fields" /></div>
+            </Card>
+          ) : null}
+          {statementRead ? (
+            <Card padding="lg" data-testid="fund-money">
+              <h2 className="text-sm font-extrabold tracking-tight">Five kinds of money <span className="font-normal text-axal-faint dark:text-gray-400">never added, converted or used in place of another</span></h2>
+              <dl className="mt-3 divide-y divide-axal-hairline text-[12.5px] dark:divide-gray-800">
+                {money.map((m) => (
+                  <div key={m.key} className="grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(160px,220px)_minmax(0,1fr)]" data-testid={`fund-money-${m.key}`}>
+                    <dt>
+                      <span className="block font-bold text-axal-ink dark:text-gray-100">{m.label}</span>
+                      <span className="block text-[10.5px] font-extrabold uppercase tracking-[.06em] text-violet-800 dark:text-violet-200">{m.whose}</span>
+                      <span className={`block ${FAINT}`}>{m.hint}</span>
+                    </dt>
+                    <dd className="m-0">
+                      {m.row ? <FieldValue row={m.row} onOpen={(key) => openStatements(key, `money-${key}`)} buttonRef={(el) => { refs.current[`money-${m.key}`] = el; }} /> : m.body}
+                      {m.currency ? <span className={`block ${FAINT}`}><span aria-hidden="true">✓ </span>{m.currency}</span> : null}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          ) : null}
+          {statementRead && description.state === 'recorded' ? (
+            // FND-P14 C: shown only when the read returns one (republish allowed). Plain text: no link is made from it.
+            <Card padding="lg" data-testid="fund-description">
+              <h2 className="text-sm font-extrabold tracking-tight">Description <span className="font-normal text-axal-faint dark:text-gray-400">in the source’s words</span></h2>
+              <div className="mt-2 text-[12.5px] leading-relaxed"><FieldValue row={description} onOpen={openStatements} buttonRef={(el) => { refs.current.description = el; }} /></div>
+            </Card>
+          ) : null}
           <Card padding="lg"><VehicleHistory history={history} item={item} profileHref={(uid) => `/research/funds/catalog/${encodeURIComponent(uid)}`} /></Card>
         </div>
         <div className="space-y-4">
           {item.provenance ? <SourceDatesCard provenance={item.provenance} reason={item.source?.reason} /> : <SourceCard item={item} />}
           <Card padding="lg">
             <h2 className="text-sm font-extrabold tracking-tight">What this record is</h2>
-            <p className="mt-2 text-[12px] leading-relaxed text-axal-muted">{boundary}</p>
-            <p className="mt-2 text-[12px] leading-relaxed text-axal-muted">Public fund lists go stale. Check the fund’s own site before relying on a size, a vintage or a backer. EUR and USD stay as each list reported them; nothing is converted.</p>
+            <p className="mt-2 text-[12px] leading-relaxed text-axal-muted dark:text-gray-400">{boundary}</p>
+            <p className="mt-2 text-[12px] leading-relaxed text-axal-muted dark:text-gray-400">Public fund lists go stale. Check the fund’s own site before relying on a size, a vintage or a backer. EUR and USD stay as each list reported them; nothing is converted.</p>
           </Card>
         </div>
       </div>
+      {openRow ? <StatementsSheet row={openRow} name={item.name} onClose={() => setOpenKey(null)} /> : null}
     </div>
   );
 }

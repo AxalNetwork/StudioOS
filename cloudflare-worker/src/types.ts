@@ -409,6 +409,11 @@ export interface Env {
   KEK_PII?: string;
   /** D852 (#2475): `true` turns on remote MCP servers a member adds; anything else leaves them off. */
   CUSTOM_MCP_ENABLED?: string;
+  /**
+   * D6711 (#6711): `true` turns on the partner firms' formation routes (`/api/partner/formation`); anything else
+   * answers 404 `partner_formation_off`. Off until #5511's launch wording for partner access is approved.
+   */
+  FORMATION_PARTNER_ACCESS_ENABLED?: string;
   /** D1496 (#3840): `true` turns on team agents (`/api/teams`); anything else answers 404 `team_agents_off`. */
   TEAM_AGENTS_ENABLED?: string;
   /** D1529 (#3845, #3742 E1): anything but `off` (with TEAM_AGENTS_ENABLED) turns on goals and tasks; `off` answers 404 `agent_engine_off`. */
@@ -573,6 +578,9 @@ export interface Env {
   // GET /api/public/release-sites/:tenant/:company/:site). Unset (the default) or any other value, it refuses 404
   // `release_sites_off` before any D1 or R2 read. The owner sets it.
   WORK_GRAPH_RELEASE_SITES?: string;
+  // D5585 part 20 (#5585): the HMAC-SHA256 key that signs release webhooks (services/workGraphReleaseWebhooks.ts).
+  // A Worker secret the owner sets (at least 32 characters). Unset, the webhook distribution channel is not offered.
+  RELEASE_WEBHOOK_SIGNING_KEY?: string;
   // Feature flag — string "true" enables the native CF Queue path.
   USE_CF_QUEUE?: string;
   // Durable Objects for real-time WebSocket fan-out. Optional so unit-test
@@ -615,6 +623,8 @@ export interface Env {
   WORK_GRAPH_LEASES?: string;
   // D5586 part 3 (#5586): #5570's admission coordinator (`services/agents/workspaceAdmissionClient.ts`). Optional: without it every client call answers `admission_unbound`.
   WORKSPACE_ADMISSION?: DurableObjectNamespace;
+  /** D5586 part 4: `on` opens the venture's swarm capacity read (`routes/swarm_read.ts`); anything else answers 404 `swarm_read_off`. */
+  WORK_GRAPH_SWARM_READ?: string;
   /** D5582 part 3: Super Admin drafting routes, only "preview" on a preview deployment enables them. */
   WORK_GRAPH_DRAFTING?: string;
   // Vectorize index `axal-search` (768-dim, cosine) for semantic search.

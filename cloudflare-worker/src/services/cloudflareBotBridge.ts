@@ -1,4 +1,5 @@
 /** D5674 (#5988): scheduled meeting-bot stage bridge — stored open-episode inventory, durable receipts, opt-in delivery port. */
+import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { branchOf } from '../util/branch';
 import { readBotSourceEvidence, type BotEpisodeInventory, type BotHealthWindow, type BotOpenEpisode, type BotProvider } from './cloudflareBotHealth';
@@ -63,7 +64,7 @@ export function botDeliveryBody(route: ReturnType<typeof cfRoute>) {
  * `cf-webhook-auth`. Durable only on 202 with `accepted: true`; a probe reply, any other status, a
  * redirect, a timeout or a network error answers not durable, so the receipt stays pending.
  */
-export function cfBotDeliveryPort(env: Pick<BotBridgeEnv, 'CF_BOT_DELIVERY_URL' | 'CF_BOT_DELIVERY_SECRET'>, fetcher: typeof fetch = fetch): CfDeliveryPort | null {
+export function cfBotDeliveryPort(env: Pick<BotBridgeEnv, 'CF_BOT_DELIVERY_URL' | 'CF_BOT_DELIVERY_SECRET'>, fetcher: typeof fetch = providerFetch): CfDeliveryPort | null {
   const raw = env.CF_BOT_DELIVERY_URL?.trim(), secret = env.CF_BOT_DELIVERY_SECRET;
   if (!raw || typeof secret !== 'string' || secret.length < 32) return null;
   let url: URL;

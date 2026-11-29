@@ -144,12 +144,17 @@ export async function readCapabilityPolicy(env: Pick<Env, 'DB'>): Promise<Capabi
  * says. Everything else is checked once HQ turns enforcement on: an action with no declared capability (null) is
  * refused, a name must be inside the ceiling, and the agent must hold a live grant.
  */
-export async function requireCapability(env: Pick<Env, 'DB'>, agent: { id: number } | null, name: string | null): Promise<CapabilityCheck> {
+/**
+ * D8768 part 4: `pre` is the policy and the agents' live grants already read once (`skillEligibilityBatch.ts`), so a
+ * directory judging many agents makes no read per check. The decision is this function's either way.
+ */
+export type PreloadedCapabilities = { policy: CapabilityPolicy | null; held: (agentId: number, capability: string) => boolean };
+export async function requireCapability(env: Pick<Env, 'DB'>, agent: { id: number } | null, name: string | null, pre?: PreloadedCapabilities): Promise<CapabilityCheck> {
   const c = name ? capabilityOf(name) : null;
   const unknown = () => refusal(403, 'capability_unknown', name ?? '', 'This action has no capability the platform knows, so no agent may do it.');
   if (name && !c) return unknown();
   if (c && !c.grantable) return refusal(403, 'capability_ungrantable', c.name, `${c.name} is done by a person. No agent can be granted it.`);
-  const policy = await readCapabilityPolicy(env);
+  const policy = pre ? pre.policy : await readCapabilityPolicy(env);
   if (!policy) return refusal(503, 'capability_unreadable', name ?? '', 'The agent capability policy could not be read. Nothing was done.');
   if (!policy.enforced) return { ok: true };
   // An action that declares no capability (a connector with none) is refused once HQ enforces.
@@ -158,6 +163,7 @@ export async function requireCapability(env: Pick<Env, 'DB'>, agent: { id: numbe
     return refusal(403, 'capability_not_offered', c.name, `The platform does not offer ${c.name} to agents this month.`);
   }
   if (!agent || !Number.isSafeInteger(agent.id)) return refusal(403, 'capability_missing', c.name, `This agent has not been granted ${c.name}.`);
+  if (pre) return pre.held(agent.id, c.name) ? { ok: true } : refusal(403, 'capability_missing', c.name, `This agent has not been granted ${c.name}.`);
   try {
     const row = await env.DB.prepare('SELECT 1 AS ok FROM agent_capabilities WHERE agent_id = ? AND capability = ? AND revoked_at IS NULL')
       .bind(agent.id, c.name).first<{ ok: number }>();

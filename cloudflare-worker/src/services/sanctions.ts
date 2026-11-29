@@ -12,6 +12,7 @@
  * test in `cloudflare-worker/test/sanctions_match.test.mjs` can drive
  * positive + negative cases without touching KV / D1 / network.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { bindingKey } from '../util/schemaBootstrap';
 
@@ -256,7 +257,7 @@ async function getCachedList(
 }
 
 async function fetchJson(url: string): Promise<any> {
-  const r = await fetch(url, { headers: { 'accept': 'application/json' } });
+  const r = await fetchWithTimeout(url, { headers: { 'accept': 'application/json' } }, 120_000);
   if (!r.ok) throw new Error(`${url} ${r.status}`);
   return r.json();
 }
