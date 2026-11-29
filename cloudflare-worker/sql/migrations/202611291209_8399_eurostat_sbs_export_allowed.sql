@@ -3,4 +3,5 @@
 -- licence line (license_or_usage_note) and each row's limitations; confidential cells are never stored (D7717). The
 -- reuse basis is the Eurostat copyright notice D7717 records. No other source changes; the generic `eurostat` row stays
 -- unset and disabled.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202611291209_8399_eurostat_sbs_export_allowed.fix.sql
 UPDATE research_market_sources SET export_allowed = 1 WHERE id = 'eurostat-sbs';
