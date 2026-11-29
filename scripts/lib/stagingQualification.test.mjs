@@ -249,6 +249,11 @@ test('the result: a missing row fails, and the summary has one row per probe', (
   assert.match(md, /\| api_health \| pass \| pass, 5 ms: a \\\| b \| — \|/);
   for (const p of PROBES.slice(1)) assert.match(md, new RegExp(`\\| ${p} \\| missing \\|`));
   assert.match(md, /synthetic data only/);
+  // A detail that already holds `\|` stays one cell: its backslash is escaped before the pipe.
+  const tricky = summaryMarkdown(qualificationResult({ release: ok(release()), startedAt: 's', finishedAt: 'f',
+    rows: [{ probe: 'api_health', status: 'fail', duration_ms: 1, attempts: [{ attempt: 1, outcome: 'fail', duration_ms: 1, detail: 'x\\| y' }] }] }));
+  const line = tricky.split('\n').find((l) => l.startsWith('| api_health |'));
+  assert.equal(line, '| api_health | fail | fail, 1 ms: x\\\\\\| y | — |');
 });
 
 test('the CLI refuses before any request: a bad release file, and a production target', () => {

@@ -340,7 +340,8 @@ export function qualificationResult({ release, rows, startedAt, finishedAt }) {
   };
 }
 
-const MD_CELL = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+// Backslashes first, so a detail's own `\|` cannot un-escape the pipe that follows it.
+const MD_CELL = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 /** The job summary: one table row per probe, each attempt's duration and detail. */
 export function summaryMarkdown(result) {
