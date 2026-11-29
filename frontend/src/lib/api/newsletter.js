@@ -11,6 +11,9 @@
 //   GET  /api/newsletter/preferences?token=          → { email (masked), status, topics: { <key>: bool } }
 //   PUT  /api/newsletter/preferences?token= { topics: { <key>: bool } }
 //   POST /api/newsletter/unsubscribe?token=[&topic=] → { ok, topic, status }
+//   POST /api/newsletter/fresh-link { email, turnstileToken, hp } → { ok, message } (D7014): a pending
+//        address gets a new confirmation link, a confirmed one its preferences link; the answer is the
+//        same for every address, known or not, and nothing is created; 403 turnstile_failed
 //   A forged or retired token is 403 token_invalid. Every one is 503
 //   newsletter_unconfigured in production until NEWSLETTER_TOKEN_KEY is set.
 //
@@ -26,6 +29,8 @@ const q = (token, topic) =>
 export const newsletterApi = {
   subscribe: ({ email, topics = [], turnstileToken = '', hp = '' }) =>
     request('/newsletter/subscribe', { method: 'POST', body: JSON.stringify({ email, topics, turnstileToken, hp }) }),
+  freshLink: ({ email, turnstileToken = '', hp = '' }) =>
+    request('/newsletter/fresh-link', { method: 'POST', body: JSON.stringify({ email, turnstileToken, hp }) }),
   checkConfirm: (token) => request(`/newsletter/confirm${q(token)}`),
   confirm: (token) => request(`/newsletter/confirm${q(token)}`, { method: 'POST' }),
   preferences: (token) => request(`/newsletter/preferences${q(token)}`),
