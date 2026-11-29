@@ -48,6 +48,7 @@
  * when it has one, then deletes the row and the connection's registered
  * client: nothing of it is kept.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import type { IntegrationRow } from './registry';
 import { mcpProvider, type McpProvider } from './mcpProviders';
@@ -187,7 +188,7 @@ export function isPublicAddress(ip: string): boolean {
 export type Resolver = (host: string) => Promise<string[]>;
 
 /** DNS over HTTPS, read with a deadline and a size cap. */
-export function dohResolver(fetcher: McpFetch = fetch): Resolver {
+export function dohResolver(fetcher: McpFetch = providerFetch): Resolver {
   return async (host: string) => {
     const out: string[] = [];
     for (const type of ['A', 'AAAA']) {
@@ -229,7 +230,7 @@ export async function guardHost(host: string, resolve: Resolver): Promise<'ok' |
  * `capture` is given, `tools/list` answers are copied to it (read again with
  * the client's own cap), so the member can be shown what the server lists.
  */
-export function guardedFetcher(hosts: readonly string[], resolve: Resolver, base: McpFetch = fetch, capture?: Array<Record<string, unknown>>, ownHost: string | null = null): McpFetch {
+export function guardedFetcher(hosts: readonly string[], resolve: Resolver, base: McpFetch = providerFetch, capture?: Array<Record<string, unknown>>, ownHost: string | null = null): McpFetch {
   const verdicts = new Map<string, Promise<string>>();
   return async (url: string, init: RequestInit) => {
     if (customUrlRefusal(url, ownHost)) throw new TypeError('custom_mcp_url_refused');
@@ -364,7 +365,7 @@ export interface CustomDeps {
   log?: (line: string) => void;
 }
 
-const resolverOf = (deps: CustomDeps) => deps.resolve ?? dohResolver(deps.fetcher ?? fetch);
+const resolverOf = (deps: CustomDeps) => deps.resolve ?? dohResolver(deps.fetcher ?? providerFetch);
 
 function hostOf(url: string): string { return new URL(url).hostname.toLowerCase(); }
 
@@ -389,7 +390,7 @@ export async function prepareCustomSignIn(env: Env, p: { url: string; uid: strin
   const resHost = hostOf(p.url);
   const resVerdict = await guardHost(resHost, resolve);
   if (resVerdict !== 'ok') throw new CustomMcpError(resVerdict);
-  const probe = guardedFetcher([resHost], resolve, deps.fetcher ?? fetch, undefined, deps.ownHost ?? null);
+  const probe = guardedFetcher([resHost], resolve, deps.fetcher ?? providerFetch, undefined, deps.ownHost ?? null);
   let issuer: string | null = null;
   let scopes: string[] = [];
   for (const url of resourceMetadataUrls(p.url)) {
@@ -419,7 +420,7 @@ export async function prepareCustomSignIn(env: Env, p: { url: string; uid: strin
     approved: {},
   };
   const provider = customProvider(p.uid, config);
-  const fetcher = guardedFetcher(config.hosts, resolve, deps.fetcher ?? fetch, undefined, deps.ownHost ?? null);
+  const fetcher = guardedFetcher(config.hosts, resolve, deps.fetcher ?? providerFetch, undefined, deps.ownHost ?? null);
   let server: McpAuthServer;
   let client: McpRegisteredClient;
   try {
@@ -437,7 +438,7 @@ export { authorizeMcpUrl, MCP_AUTH_TYPE };
 export async function completeCustomSignIn(env: Env, p: { uid: string; config: CustomConfig; code: string; verifier: string; clientKey: string; redirectUri: string }, deps: CustomDeps = {}): Promise<McpCredentials> {
   if (customUrlRefusal(p.config.url, deps.ownHost ?? null)) throw new CustomMcpError('url_refused');
   const provider = customProvider(p.uid, p.config);
-  const fetcher = guardedFetcher(p.config.hosts, resolverOf(deps), deps.fetcher ?? fetch, undefined, deps.ownHost ?? null);
+  const fetcher = guardedFetcher(p.config.hosts, resolverOf(deps), deps.fetcher ?? providerFetch, undefined, deps.ownHost ?? null);
   try {
     const server = await discoverMcp(provider, { fetcher });
     const client = await resolveMcpClient(env, provider, server, p.clientKey, { fetcher });
@@ -479,11 +480,11 @@ async function openCustom(env: Env, row: IntegrationRow, deps: CustomDeps, captu
   const resolve = resolverOf(deps);
   const creds = await mcpCredentialsOf(env, provider, row);
   if (!creds) throw new CustomMcpError('unauthorized');
-  const plainFetcher = guardedFetcher(cfg.hosts, resolve, deps.fetcher ?? fetch, undefined, deps.ownHost ?? null);
+  const plainFetcher = guardedFetcher(cfg.hosts, resolve, deps.fetcher ?? providerFetch, undefined, deps.ownHost ?? null);
   const access = await mcpAccessFor(env, provider, row, creds, { fetcher: plainFetcher });
   const attempt = async (token: string) => {
     const listed: Array<Record<string, unknown>> = [];
-    const fetcher = guardedFetcher(cfg.hosts, resolve, deps.fetcher ?? fetch, captureList ? listed : undefined, deps.ownHost ?? null);
+    const fetcher = guardedFetcher(cfg.hosts, resolve, deps.fetcher ?? providerFetch, captureList ? listed : undefined, deps.ownHost ?? null);
     const session = await openMcpSession(provider, { accessToken: token, fetcher: async (url, init) => {
       const headers = new Headers(init.headers);
       if (deps.agentContext) {
@@ -730,7 +731,7 @@ export async function revokeCustomConnection(env: Env, row: IntegrationRow, deps
   let providerRevoked = false;
   if (cfg && isConnectionUid(uid) && row.auth_type === MCP_AUTH_TYPE) {
     const provider = customProvider(uid, cfg);
-    const fetcher = guardedFetcher(cfg.hosts, resolverOf(deps), deps.fetcher ?? fetch, undefined, deps.ownHost ?? null);
+    const fetcher = guardedFetcher(cfg.hosts, resolverOf(deps), deps.fetcher ?? providerFetch, undefined, deps.ownHost ?? null);
     try { providerRevoked = (await revokeMcpConnection(env, provider, row, { fetcher })).provider_revoked; } catch { providerRevoked = false; }
   }
   await env.DB.prepare('DELETE FROM integrations WHERE id = ? AND user_id = ?').bind(row.id, row.user_id).run();
