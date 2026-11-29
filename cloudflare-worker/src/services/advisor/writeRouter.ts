@@ -971,7 +971,7 @@ async function routeAnswerInSpace(
           ).bind(ctx.project_id, slot, nowIso.slice(0, 10), value, painsJson, nowIso, nowIso).run();
         }
         const row = await env.DB.prepare(
-          `SELECT id FROM discovery_interviews WHERE project_id = ? AND interviewee_role = ?`,
+          `SELECT id FROM discovery_interviews /* interview-kind: any (advisor rows found by their advisor role) */ WHERE project_id = ? AND interviewee_role = ?`,
         ).bind(ctx.project_id, slot).first<{ id: number }>();
         // Side-effect: log the canonical Spin-Out Lab Week-1
         // milestone for this interview slot. The lab engine
@@ -1653,7 +1653,7 @@ export async function hydrateAlreadyAnswered(env: Env, user: User): Promise<Set<
         try {
           const rows = await env.DB.prepare(
             `SELECT interviewee_role, interviewee_name, pains_json
-               FROM discovery_interviews
+               FROM discovery_interviews /* interview-kind: any (advisor rows found by their advisor role) */
                WHERE project_id = ? AND interviewee_role LIKE 'advisor:interview%'`,
           ).bind(proj.id).all<{ interviewee_role: string; interviewee_name: string | null; pains_json: string | null }>().catch(() => ({ results: [] as Array<{ interviewee_role: string; interviewee_name: string | null; pains_json: string | null }> }));
           for (const r of rows.results || []) {

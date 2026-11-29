@@ -78,7 +78,7 @@ export async function listChannelChats(
             (SELECT COUNT(*) FROM channel_thread_messages m WHERE m.thread_id = t.id AND m.voice_ref_enc IS NOT NULL) AS notes_waiting
        FROM channel_threads t
        JOIN integrations i ON i.id = t.integration_id AND i.status = 'active' AND i.user_id = t.user_id AND i.provider_key = t.provider
-       LEFT JOIN discovery_interviews di ON di.id = t.interview_id
+       LEFT JOIN discovery_interviews di ON di.id = t.interview_id /* interview-kind: any (the member's own chat threads, each reading the one interview it names) */
       WHERE t.user_id = ?
         AND (? IS NULL OR t.provider = ?)
         AND (? IS NULL OR t.status = ?)

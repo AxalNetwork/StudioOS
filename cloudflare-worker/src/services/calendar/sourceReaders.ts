@@ -38,7 +38,7 @@ export async function interviewCallEvents(env: Env, userId: number, from: string
             strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(r.ends_at, r.starts_at)) AS end_at, r.join_url, r.status,
             i.interviewee_name, p.id AS project_id
        FROM interview_channel_refs r
-       JOIN discovery_interviews i ON i.id = r.interview_id
+       JOIN discovery_interviews i ON i.id = r.interview_id /* interview-kind: any (the member's own scheduled calls: a conversation's call is on their calendar too) */
        JOIN projects p ON p.id = i.project_id AND p.deleted_at IS NULL
        JOIN users u ON u.id = r.user_id AND u.is_active = 1 AND u.deletion_requested_at IS NULL
       WHERE r.user_id = ? AND r.status <> 'cancelled' AND r.starts_at IS NOT NULL
