@@ -182,7 +182,7 @@
       {
         "persona": "founder",
         "id": "founder.team.cofounders",
-        "page_target": "/cofounder-match",
+        "page_target": "/spinout-lab/cofounder-match",
         "doc_anchor": "getting-started/invite-team",
         "section": "NETWORK"
       },
@@ -196,7 +196,7 @@
       {
         "persona": "founder",
         "id": "founder.captable.entity",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "section": "LEGAL"
       },
@@ -937,7 +937,7 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.raise_active",
         "mi_section": "capital_velocity"
@@ -945,7 +945,7 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.raise_target_usd",
         "mi_section": "capital_velocity"
@@ -953,7 +953,7 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.target_close_date",
         "mi_section": "capital_velocity"
@@ -961,7 +961,7 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.lead_status",
         "mi_section": "capital_velocity"
@@ -969,7 +969,7 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.valuation_target_usd",
         "mi_section": "capital_velocity"
@@ -977,35 +977,35 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.previous_round_usd"
       },
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.previous_round_post_usd"
       },
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.investors_on_captable"
       },
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.bridge_likely"
       },
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.preferred_lead_funds",
         "mi_section": "capital_velocity"
@@ -1013,14 +1013,14 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.warm_intro_count"
       },
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.use_of_funds",
         "mi_section": "capital_velocity"
@@ -1028,21 +1028,21 @@
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.dilution_floor_pct"
       },
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.option_pool_pct"
       },
       {
         "persona": "founder",
         "section": "CAPITAL",
-        "page_target": "/capital/fundraise",
+        "page_target": "/raise",
         "doc_anchor": "capital/fundraise",
         "id": "founder.capital.runway_after_raise_months",
         "mi_section": "capital_velocity"
@@ -1050,77 +1050,77 @@
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.captable.entity"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.captable.ownership"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.compliance.status"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.ip_assignment_status"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.trademarks_filed"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.patents_filed"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.dpa_template"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.privacy_policy"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.security_certs"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.litigation_active"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.foreign_subsidiaries",
         "mi_section": "sentiment_geo"
@@ -1128,14 +1128,14 @@
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.terms_of_service_current"
       },
       {
         "persona": "founder",
         "section": "LEGAL",
-        "page_target": "/legal/incorporation",
+        "page_target": "/raise/legal-engine/incorporation",
         "doc_anchor": "legal/incorporation",
         "id": "founder.legal.export_controls",
         "mi_section": "sentiment_geo"
@@ -1516,14 +1516,14 @@
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.investor_type"
       },
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.sectors",
         "mi_section": "sector_heat"
@@ -1531,7 +1531,7 @@
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.stages",
         "mi_section": "capital_velocity"
@@ -1539,7 +1539,7 @@
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.ticket_band",
         "mi_section": "investor_signals"
@@ -1547,7 +1547,7 @@
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.fund_size_usd",
         "mi_section": "capital_velocity"
@@ -1555,14 +1555,14 @@
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.fund_vintage"
       },
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.geo_focus",
         "mi_section": "sentiment_geo"
@@ -1570,21 +1570,21 @@
       {
         "persona": "investor",
         "section": "PROFILE",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.lp_base"
       },
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.profile.thesis"
       },
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.macro_trends",
         "mi_section": "sector_heat"
@@ -1592,7 +1592,7 @@
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.contrarian_view",
         "mi_section": "investor_signals"
@@ -1600,7 +1600,7 @@
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.passes_recent",
         "mi_section": "investor_signals"
@@ -1608,21 +1608,21 @@
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.must_haves"
       },
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.deal_breakers"
       },
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.adoption_curve_focus",
         "mi_section": "talc"
@@ -1630,21 +1630,21 @@
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.market_size_floor_usd"
       },
       {
         "persona": "investor",
         "section": "THESIS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.thesis.founder_archetype"
       },
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.deal_volume",
         "mi_section": "demand_supply"
@@ -1652,7 +1652,7 @@
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.first_meetings_qtr",
         "mi_section": "demand_supply"
@@ -1660,7 +1660,7 @@
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.term_sheets_qtr",
         "mi_section": "capital_velocity"
@@ -1668,7 +1668,7 @@
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.investments_closed_qtr",
         "mi_section": "capital_velocity"
@@ -1676,119 +1676,119 @@
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.avg_dd_days"
       },
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.source_split"
       },
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.scout_program"
       },
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.pipeline.deals_per_partner"
       },
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.coinvest.preferences"
       },
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.coinvest.preferred_partners"
       },
       {
         "persona": "investor",
         "section": "PIPELINE",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.coinvest.minimum_lead_check_usd"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.checklist_link"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.references_required"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.customer_calls_required"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.legal_review_outsourced"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.tech_diligence_partner"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.financial_diligence_depth"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.background_checks"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.competitive_diligence_method"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.valuation_framework"
       },
       {
         "persona": "investor",
         "section": "DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.dd.red_flags_recent",
         "mi_section": "investor_signals"
@@ -1855,21 +1855,21 @@
       {
         "persona": "investor",
         "section": "LP_COMMS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.lp.report_cadence"
       },
       {
         "persona": "investor",
         "section": "LP_COMMS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.lp.report_format"
       },
       {
         "persona": "investor",
         "section": "LP_COMMS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.lp.next_fund_planning",
         "mi_section": "capital_velocity"
@@ -1877,21 +1877,21 @@
       {
         "persona": "investor",
         "section": "LP_COMMS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.lp.dpi_to_date_x"
       },
       {
         "persona": "investor",
         "section": "LP_COMMS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.lp.tvpi_to_date_x"
       },
       {
         "persona": "investor",
         "section": "LP_COMMS",
-        "page_target": "/investor-profile",
+        "page_target": "/account/portfolio/settings#my-thesis",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.lp.communication_pain",
         "mi_section": "sentiment"
@@ -1928,7 +1928,7 @@
       {
         "persona": "investor",
         "section": "SECTOR_DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.sector.ai_inference_econ",
         "mi_section": "sector_heat"
@@ -1936,7 +1936,7 @@
       {
         "persona": "investor",
         "section": "SECTOR_DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.sector.fintech_regulatory",
         "mi_section": "sentiment_geo"
@@ -1944,7 +1944,7 @@
       {
         "persona": "investor",
         "section": "SECTOR_DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.sector.climate_metric_required",
         "mi_section": "sector_heat"
@@ -1952,14 +1952,14 @@
       {
         "persona": "investor",
         "section": "SECTOR_DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.sector.healthcare_reimbursement"
       },
       {
         "persona": "investor",
         "section": "SECTOR_DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.sector.deeptech_capital_intensity",
         "mi_section": "sector_heat"
@@ -1967,7 +1967,7 @@
       {
         "persona": "investor",
         "section": "SECTOR_DD",
-        "page_target": "/deal-flow",
+        "page_target": "/deals",
         "doc_anchor": "portals/portfolio-health",
         "id": "investor.sector.consumer_payback_floor"
       }
