@@ -38,11 +38,15 @@
  * `unavailable`, and a request that asks for a mandate filter is refused
  * (`MandateUnavailableError`, a 503 at the route), never answered unfiltered.
  *
+ * D7750 (#7750): `REPORTED_DATES`, each served row's reported date under the
+ * same statement gate, for the directory's reported sort, `reported_from`
+ * filter and reported-year coverage (researchFundDirectory.ts).
+ *
  * Every SQL fragment here is a literal of this file; request values are bound.
  */
 import type { Env } from '../types';
 import {
-  CENT_DIGITS, REGION_TERMS, STAGE_TERMS, compareStatements,
+  CENT_DIGITS, REGION_TERMS, SERVED_FACTS, STAGE_TERMS, compareStatements,
   type CurrencyBasis, type Qualifier, type RegionTerm, type StageTerm,
 } from './researchFundObservations';
 
@@ -157,6 +161,44 @@ const uidsWith = (fact: string) => `SELECT fund_uid FROM ${FACT_STMT[fact]}`;
 const uidsWithTerm = (fact: string) => `SELECT st.fund_uid FROM ${FACT_STMT[fact]} st
   JOIN research_fund_observation_terms t ON t.observation_id = st.id
  WHERE st.fact = '${fact}' AND t.vocabulary = ? AND t.term = ?`;
+
+// ---------------------------------------------------------------------------
+// D7750 (#7750): each served row's reported date.
+// ---------------------------------------------------------------------------
+
+/** A full ISO date (YYYY-MM-DD that is a real day), in SQL over `col` (a literal of this file). */
+const isoDate = (col: string) => `(${col} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${col}) = ${col})`;
+
+/** Every served current statement of any served fact; a description only from a list that allows republishing (as readFundStatements). */
+const SERVED_STMT = stmtFor(SERVED_FACTS.map((f) => `'${f}'`).join(', '));
+
+/**
+ * D7750: each row's reported date, `rd_uid` and `rd_reported`: the latest of
+ * its `fund_date` and the `reported_on` of its served current statements,
+ * full ISO dates only. Never `as_of`, `imported_on` or `reviewed_on` (D7167).
+ * A statement with a period is history and takes no part, so a past statement
+ * never makes a row look freshly reported. A row with no such date has no
+ * line here: it is undated. Joined on `uid` by the caller; reads the
+ * statement store, so the caller uses it only when that store can be read.
+ */
+export const REPORTED_DATES = `(SELECT uid AS rd_uid, MAX(d) AS rd_reported FROM (
+    SELECT uid, fund_date AS d FROM research_fund_directory WHERE ${isoDate('fund_date')}
+    UNION ALL
+    SELECT st.fund_uid, st.reported_on FROM ${SERVED_STMT} st
+     WHERE ${isoDate('st.reported_on')}
+       AND (st.fact <> 'description' OR st.source_name IN (SELECT source_name FROM research_fund_sources WHERE verdict = 'republish allowed'))
+  ) GROUP BY uid)`;
+
+/** D7750: whether a `reported_from` value is a full ISO date that is a real day. */
+export function isReportedDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+export const REPORTED_UNDATED = 'Not recorded: no full reported date (YYYY-MM-DD) on this row or its served current statements';
+
+export const REPORTED_BASIS = 'The reported date is the latest of the row\'s own fund date and the reported dates of its sources\' current statements about it, full dates (YYYY-MM-DD) only. It is never the list\'s as-of date, the import date or the terms review date, and a statement about a past period never moves it. A row with no such date is undated and sorts last.';
 
 /**
  * The WHERE conditions the mandate filters add, leaving out the one named by
