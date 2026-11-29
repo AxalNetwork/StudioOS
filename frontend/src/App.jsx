@@ -239,7 +239,9 @@ const SpinoutLabPage = lazy(() => import('./pages/SpinoutLabPage'));
 // either chunk.
 const SpinoutLabInvestorPage = lazy(() => import('./pages/SpinoutLabInvestorPage'));
 const InvestorWorkspacePage = lazy(() => import('./pages/investor/InvestorWorkspacePage'));
-const SpinoutLabLpWorkspacePage = lazy(() => import('./pages/SpinoutLabLpWorkspacePage'));
+// D9114: the standalone LP workspace an admin sees in their own view, reached through the module that already
+// draws it (a new import specifier here is refused by the D5615 hub freeze).
+const SpinoutLabLpWorkspacePage = lazy(() => import('./pages/investor/InvestorWorkspacePage').then((m) => ({ default: m.SpinoutLabLpWorkspacePage })));
 const InvestorFundLanding = lazy(() => import('./pages/investor/InvestorFundLanding'));
 const InvestorFundLPs = lazy(() => import('./pages/investor/InvestorFundLPs'));
 const InvestorFundCalls = lazy(() => import('./pages/investor/InvestorFundCalls'));

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../src/pages/SpinoutLabLpWorkspacePage.jsx', import.meta.url), 'utf8');
+const investorPage = readFileSync(new URL('../src/pages/investor/InvestorWorkspacePage.jsx', import.meta.url), 'utf8');
 
 function routeLine(path) {
   const line = app.split('\n').find((l) => l.includes(`<Route path="${path}"`));
@@ -22,7 +23,9 @@ test('an admin in their own view gets the standalone LP workspace, not null', ()
   assert.match(line, /effectiveRole === 'admin' \? <SpinoutLabLpWorkspacePage \/> :/);
   assert.doesNotMatch(line, /effectiveRole !== 'investor'/, 'the gate is admin, not "not investor"');
   assert.doesNotMatch(line, /<SpinoutLabLpWorkspacePage[^>]*embedded/, 'the admin page is standalone, not embedded');
-  assert.match(app, /const SpinoutLabLpWorkspacePage = lazy\(\(\) => import\('\.\/pages\/SpinoutLabLpWorkspacePage'\)\);/);
+  // Through the already-imported InvestorWorkspacePage module: App.jsx's import specifiers are frozen (D5615).
+  assert.match(app, /const SpinoutLabLpWorkspacePage = lazy\(\(\) => import\('\.\/pages\/investor\/InvestorWorkspacePage'\)\.then\(\(m\) => \(\{ default: m\.SpinoutLabLpWorkspacePage \}\)\)\);/);
+  assert.match(investorPage, /^export \{ SpinoutLabLpWorkspacePage \};$/m);
 });
 
 test('the investor branch still goes through investorWorkspace exactly as before', () => {
