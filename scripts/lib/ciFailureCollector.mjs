@@ -90,13 +90,22 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
   const run = await api(`/actions/runs/${runId}`);
   if (!/^[a-f0-9]{40}$/.test(run.head_sha || '') || !Number.isSafeInteger(run.id) || !Number.isSafeInteger(run.workflow_id)) throw new Error('invalid run metadata');
   const jobs = await pages(`/actions/runs/${runId}/jobs?filter=latest`, 'jobs');
-  let current = [], base = [], baseRun = null;
+  let current = [], base = [], baseRun = null, baseSource = null;
   try { current = await evidence(run); } catch { warnings.push('Current artifact inventory unavailable; attribution is unknown.'); }
+  const completed = r => r.head_sha === baseSha && r.workflow_id === run.workflow_id && ['success', 'failure'].includes(r.conclusion);
   if (/^[a-f0-9]{40}$/.test(baseSha || '')) try {
     const data = await api(`/actions/workflows/${run.workflow_id}/runs?branch=main&event=push&head_sha=${baseSha}&status=completed&per_page=20`);
-    baseRun = data.workflow_runs?.find(r => r.head_sha === baseSha && r.event === 'push' && r.head_branch === 'main' && r.workflow_id === run.workflow_id && ['success', 'failure'].includes(r.conclusion));
-    if (baseRun) base = await evidence(baseRun);
-    else warnings.push('No completed main run exists for the tested base SHA.');
+    baseRun = data.workflow_runs?.find(r => completed(r) && r.event === 'push' && r.head_branch === 'main') || null;
+    if (baseRun) { base = await evidence(baseRun); baseSource = 'push'; }
+    // D5610 part 4 (#5610, owner answer Q1 A): main push runs often skip the suite and upload no
+    // evidence, so fall back to the merge-queue run that tested exactly this base commit.
+    if (!base.length) {
+      const queue = await api(`/actions/workflows/${run.workflow_id}/runs?event=merge_group&head_sha=${baseSha}&status=completed&per_page=20`);
+      const queued = queue.workflow_runs?.find(r => completed(r) && r.event === 'merge_group' && /^gh-readonly-queue\/main\//.test(r.head_branch || ''));
+      const rows = queued ? await evidence(queued) : [];
+      if (rows.length) { baseRun = queued; base = rows; baseSource = 'merge_group'; }
+    }
+    if (!baseRun) warnings.push('No completed main run exists for the tested base SHA (push or merge queue).');
   } catch { warnings.push('Exact-base API or artifacts unavailable; attribution is unknown.'); }
   const result = classifyEvidence({ current, base, baseSha });
   // Any failed leaf without a complete matching report remains unknown, even if another shard inherited.
@@ -115,5 +124,5 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
   if (result.unknown.length && !result.own.length) result.verdict = 'main_health_unknown';
   const fingerprint = infraFingerprint(jobs);
   if (fingerprint) { result.verdict = 'infra_failure'; result.infraFingerprint = fingerprint; }
-  return { ...result, failures: result.own, warnings, testedSha: new Set(current.map(r => r.testedSha)).size === 1 ? current[0].testedSha : null, headSha: run.head_sha, runId: run.id, runUrl: run.html_url, baseRunUrl: baseRun?.html_url || null };
+  return { ...result, failures: result.own, warnings, testedSha: new Set(current.map(r => r.testedSha)).size === 1 ? current[0].testedSha : null, headSha: run.head_sha, runId: run.id, runUrl: run.html_url, baseRunUrl: baseRun?.html_url || null, baseSource };
 }
