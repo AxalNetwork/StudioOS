@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorkGraph Release Administration and Review · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ · Platform · Releases · #8608 (for #5585) · continues WorkGraph PR Conflicts and Reservations (WG-21 onward, after #8833’s WG-10 to WG-20)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · WorkGraph releases — what each line publishes, what each release lacks, what went out, and the reviewer’s decisions</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Release administration (/admin/platform/releases, tabs Lines · Outbox · Authorities · Distribution) lets a Super Admin on HQ see one company’s release lines, open a release to see every pinned piece and what it still lacks, publish at the reviewed digest, take down, re-pin, watch the outbox, grant authorities and set site origins and webhooks. Releases to review (/account/portfolio/:uid/releases, linked from the Inbox with a count) lets a member who holds a release authority decide at the digest they reviewed, approve a render ceiling and attest evidence. Every route is off until the owner sets WORK_GRAPH_RELEASE_ADMIN=on; every change needs a TOTP sign-in and a recent step-up; nothing publishes, sends or grants by itself. It keeps the WorkGraph canvas’s Platform v2 HQ frame, the Platform States chips (D5129) and the Eadwyn rail (#5130), which has no chat box and no prompting (owner decision 29 Nov, D652 amendment): Eadwyn starts from page controls and its proposals land where they apply. Violet dashed ◇ tags mark what main does not serve yet; amber ⚑ tags mark the owner’s two questions, drawn as option A.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 14:31 UTC · checked against main 936900aa5b · [Atlas Orchard], [Iris Chen], [Noah Brandt], [Sara Holm], [Maya Ruiz], [Tom Becker], [Dr. Jonas Weber], every id, digest, ref, origin, URL and dollar figure are fictional samples</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="14">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="WorkGraph Release Administration and Review Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['WG-21', 'Releases · Lines · desktop 1440', 'HQ › Platform › Releases with the three switch chips, the tabs, the company switcher as scope picker, a summary counting [Atlas Orchard]’s 4 lines (2 serving, 1 withheld, 1 never published) and the lines table. Check lines with Eadwyn (a page control) puts two notes in the rail’s Proposals waiting. B: Register a line (◇ #9426, open). C: the scope picker from GET …/scopes.', [F('WG21', false, 900), C('WG21B', 'Register a line · sheet and refusals', 1200, 616), C('WG21C', 'Scope picker', 1000, 212)]],
+      ['WG-22', 'One release line · desktop 1440', '[Public site]: Serving now reads Withheld (a takedown on one press kit revision), both public site records read Withdrawn · 410, and the line’s six releases newest first. Suggest a re-pin with Eadwyn proposes [wgm_01JCR2]; it lands in the Re-pin sheet. B: Re-pin sheet, opened on head seq 5. C: Rename sheet with the name seq and its stale refusal.', [F('WG22', false, 1260), C('WG22B', 'Re-pin · sheet', 700, 660), C('WG22C', 'Rename · sheet', 620, 496)]],
+      ['WG-23', 'One release · desktop 1440', '[wgm_01JDH8]: “What this release still lacks” first (Marketing approval, changes requested, claims review, a render gap of $412.80 against $400.00, a superseded press kit), then the four pinned pieces with the evidence each carries and who recorded it, approvals that count and the two that do not, each with its reason. List blockers with Eadwyn lands a who-can-clear note in the panel. Publish stays disabled while anything lacks. B: Publish sheet. C: Take down, Scope → Review → Result.', [F('WG23', false, 1890), C('WG23B', 'Publish · sheet', 1200, 589), C('WG23C', 'Take down · scope', 780, 590)]],
+      ['WG-24', 'Outbox · desktop 1440', 'Seven effects in [Atlas Orchard], Dead first, each applied row folding its delivery result (Confirmed, Reconciled, Withheld, Retracted, Nothing to retract). Delivery runs every 5 minutes while on; Drain now runs one pass of at most 25 across the whole deployment. B: the drain result card, and Drain now with Delivery off.', [F('WG24', false, 1590), C('WG24B', 'Drain result · Delivery off', 1100, 306)]],
+      ['WG-25', 'Authorities · desktop 1440', 'All eight authorities with their holders (8 grants to 5 people), each with granted at, by and why; Counsel and Authorised signatory have no holder, and Check gaps with Eadwyn proposes Grant Counsel (authority only). B: Grant with the company’s linked people and what each holds. C: History and Revoke.', [F('WG25', false, 1000), C('WG25B', 'Grant · sheet', 1100, 620), C('WG25C', 'History · Revoke', 1300, 458)]],
+      ['WG-26', 'Distribution · desktop 1440', 'The owner’s pick A: a fourth tab. Site origins (2 of 20, history) and webhooks (2 active of 10, references with copy, signing set). B: Add origin. C: Register a webhook. D: the banner when the signing key is not set.', [F('WG26', false, 990), C('WG26B', 'Add origin · sheet', 620, 667), C('WG26C', 'Register a webhook · sheet', 660, 746), C('WG26D', 'Signing key not set', 1000, 124)]],
+      ['WG-27', 'Releases to review · reviewer · desktop 1440', '[Noah Brandt] in [Atlas Orchard]’s company frame: two releases waiting for his decision and one render waiting for his approval (the owner’s pick A, two lists), his two authorities. B: one release read-only with Your part first (◇ #8917, part 21). C: the decision sheet at c5e81f30…. D: a render approval with its ceiling in dollars. E: an attestation.', [F('WG27', false, 900), F('WG27B', 'One release · Your part', 1030), C('WG27C', 'Decision · sheet', 700, 650), C('WG27D', 'Render approval · ceiling', 660, 590), C('WG27E', 'Attestation · sheet', 620, 518)]],
+      ['WG-28', 'Empty states', 'Each empty is a measured zero for one company: no lines (Register a line), no releases on a line, outbox empty, no authority holders (Grant), no site origins (Add origin), no webhooks (Register a webhook), nothing waiting for the reviewer.', [C('WG28', false, 1440, 628)]],
+      ['WG-29', 'States', 'The rail has no chat box and no prompting (owner, 29 Nov). Off as its own state; loading; every Not recorded with its reason; each read Unreadable on its own; six refusals; six stale writes, each with Reload; the service’s policy sentences; Delivery off, saving and save failed with the sheet kept.', [C('WG29A', 'Off', 1100, 316), C('WG29B', 'Loading', 1100, 174), C('WG29C', 'Not recorded', 1100, 417), C('WG29D', 'Unreadable', 1100, 461), C('WG29E', 'Refused', 1100, 309), C('WG29F', 'Stale', 1100, 361), C('WG29G', 'Policy refusals', 1100, 617), C('WG29H', 'Delivery off · saving · save failed', 1100, 332)]],
+      ['WG-30', 'Phone 390', 'Admin: switches, scope, a 4-way segmented control, lines as cards, a release with what it lacks first, and every sheet (Register, Rename, Re-pin, Publish, Take down, Grant, Revoke, Add origin, Register webhook). Reviewer: both waiting lists as cards, Your part first, the decision sheet full height. 44px targets, digests truncate with copy.', [P('WG30A', 'Lines'), P('WG30B', 'Release · lacks first'), P('WG30C', 'Register a line'), P('WG30D', 'Rename'), P('WG30E', 'Re-pin'), P('WG30F', 'Publish'), P('WG30G', 'Take down'), P('WG30H', 'Grant'), P('WG30I', 'Revoke'), P('WG30J', 'Add origin'), P('WG30K', 'Register webhook'), P('WG30L', 'Reviewer · waiting'), P('WG30M', 'Reviewer · Your part'), P('WG30N', 'Decision · full height')]],
+      ['WG-31', 'Dark · desktop 1440', 'WG-23 on the dark tokens: status chips, Withheld, Off, render gaps and the not-counted reasons keep their words and shapes.', [F('WG31', false, 1890)]],
+      ['WG-32', 'Spec', 'The value-to-source key: route, table, whether it can be missing, and the #5585 part that backs each value; the two not on main tagged ◇.', [W('WG32')]],
+      ['WG-33', 'Handoff · paths', 'Register → line; line → release → Publish → Outbox → delivery result; Take down → Withheld → retraction; webhook reference → Publish targets; Authorities → reviewer; decision → Inbox count. Rules kept, accessibility and frontend-only work.', [W('WG33')]],
+      ['WRA-H', 'Handoff · engineering', 'Checked on main 936900aa5b, every ◇ by issue, the owner’s two picks, the decision file D5580-p7, acceptance mapped to boards, the renumbering from WG-10 to WG-21, and the owner’s 29 Nov rail decision (no chat box, no prompting).', [W('WRAH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raise v2 Cap Table Share Classes · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Raise · Cap table · share classes and currency · #9085 · addendum to Raise v2, RA-49 onward</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Raise v2 addendum — add and edit share classes, and set the record’s currency, so a venture can record its first issuance</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">An addendum to Raise v2 that continues Raise v2 Cap Table and Use of Funds (RA-27 to RA-36) and opens over the CT Overview frame (CT1, CT12 Record, CT14 Import, CT16 Co-founder, CT19 Empty, CT24 Plan). It redraws none of them. The venture’s owner adds and edits classes and sets the currency; an ordinary Admin does the same as a studio correction with a support reason the founder reads; a co-founder reads both; below the Raise + Grow plan everything reads. Three Worker routes already exist with no screen. A failed read says Unavailable (Platform States, D5129) and an empty size or price says Not recorded, never 0. Eadwyn, the one shared rail, proposes a class but never fills a share count, a price or a currency. Violet dashed ◇ tags mark backend work (#9085); amber ⚑ tags mark the three owner questions, each drawn as option A. Tags are annotations, not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · Atlas Orchard, Maya Ruiz, Noah Brandt, Tom Becker, Lena Sato, North Pier Fund and every figure (the 9,000,000 outstanding, the $1.2500 Series Seed price) are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="9">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Raise v2 Cap Table Share Classes Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['RA-49', 'Cap table · By class with Add class', 'A · Overview with By class on: the eight columns, Add class (the one primary), a row menu, and the currency line “Currency: [USD] (default, not set) · Change” in the tool bar (⚑ Q3 A). Eadwyn proposes [2026 Option Pool]; the proposal lands under By class with Accept, Edit, Discard and the rail only lists it (no chat box, no prompting); it never fills a size or a price. B · after accepting, the pool row “Added just now” with size Not recorded, and the row menu with Edit class and ◇ Remove class, disabled: “A class cannot be removed yet.”', [F('CTB49', 'A · Eadwyn proposes a pool', 900), F('CTB49B', 'B · Pool added · row menu', 900)]],
+      ['RA-50', 'Cap table · Add a class', 'A · the side sheet: kind first as three choices, Name, Authorized shares (blank reads Not recorded), Price per share in USD (six decimals), the Preferred terms (1×, non-participating, 1 : 1) and a plain preview. B · as an Admin: the support reason (10 to 500 characters) and “This change is a studio correction.” C · a co-founder never opens it. D · below the plan, the CT24 line.', [F('CTB50', 'A · Owner', 1000), F('CTB50B', 'B · Admin with a support reason', 1060), C('CTB50C', 'C and D · Co-founder, plan gate', 1440, 807)]],
+      ['RA-51', 'Cap table · Edit a class', 'A · kind locked (“A class’s kind does not change once it exists.”), every other field pre-filled, the note about [1,000,000] recorded shares (⚑ Q2 A), and the changed fields listed beside Save changes. B · the Admin variant, and ◇ Changed since you opened it on the RA-24 pattern.', [F('CTB51', 'A · Owner', 1000), C('CTB51B', 'B · Admin, ◇ conflict', 1440, 450)]],
+      ['RA-52', 'Cap table · No class yet', 'A · Overview with nothing recorded: “No share class is recorded yet.” with one action, Add class. B · Record an issuance with the empty Class select: “Add a class” opens Add a class stacked over the dialog. C · after the first class (Issued 0 and the next step), back in the dialog with the class selected, Record a grant’s Add pool, and the import preview’s “Add this class”.', [F('CTB52', 'A · Empty Overview', 760), F('CTB52B', 'B · Stacked over Record an issuance', 900), C('CTB52C', 'C · After, the dialog, Add pool, the import', 1440, 821)]],
+      ['RA-53', 'Cap table · Set or change the currency', 'A · first time: a searchable ISO list. B · USD to EUR with amounts recorded: [3] amounts stay in USD, class prices read in the new currency, each priced class with Edit (⚑ Q1 A). C · after saving: “[EUR] (set)”, ◇ who and when, amounts keep their code, ◇ History › Changes. D · the FromModel mismatch note with the way back to USD, for the owner; the co-founder’s words.', [F('CTB53', 'A · First time', 900), F('CTB53B', 'B · Changing with amounts recorded', 1000), C('CTB53C', 'C and D · After saving, the mismatch note', 1440, 748)]],
+      ['RA-54', 'States', 'A · loading, Not recorded beside a measured zero, the read Unavailable, and By class that cannot be counted while its classes still list. B · every refusal: co-founder 403, Project not found 404, no access 403, the plan, saving and save failed. C · each Worker refusal on its field.', [C('CTB54', 'A · Read states', 1440, 412), C('CTB54B', 'B · Refusals and saving', 1440, 441), C('CTB54C', 'C · Field refusals', 1440, 694)]],
+      ['RA-55', 'Phone 390', 'A · By class as one card per class, Add class full width, Terms under a disclosure. B · Add a class as a full-height sheet with 44px kind buttons. C · Record an issuance with Add a class. D · changing the currency. E · the full-screen currency search.', [P('CTB55A', 'A · By class'), P('CTB55B', 'B · Add a class'), P('CTB55C', 'C · Record an issuance'), P('CTB55D', 'D · Change the currency'), P('CTB55E', 'E · Currency search')]],
+      ['RA-56', 'Dark · desktop 1440', 'RA-50 A over RA-49, and RA-53 B, on the dark tokens (#0B1220 / #111827, violet #A78BFA). On record, Not recorded, Unavailable, Refused and ◇ keep their words, glyphs and borders.', [F('CTB56', 'RA-50 A · dark', 1000), F('CTB56B', 'RA-53 B · dark', 1000)]],
+      ['RA-57', 'Handoff', 'What was checked on main, each ◇ and the backend it needs, the three owner questions, frontend-only work and two fixes found on main, acceptance mapped to boards, handoffs, accessibility and deviations.', [W('CTB57')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>
