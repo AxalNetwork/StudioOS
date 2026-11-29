@@ -18,6 +18,11 @@
  * project's own, for the gate). Every query then also binds `(? IS NULL OR p.id = ?)`, so a project's run reads that
  * project's rows and no sibling's, even when the member is in both.
  *
+ * D9290 (#9290): NO RECORDS IS NOT UNAVAILABLE. Each reader says how many records matched (`records`), so the
+ * source under the answer can say "no matching records". A reader that throws is never left out silently:
+ * `readForRun` (routes/eadwyn.ts) lists it as `unavailable`, with the connection's last sync, and tells the model
+ * it could not be read, so an answer never reads a failed source as an empty one.
+ *
  * Only the connectors that write project data (`writesProjectData`) have a
  * reader: their rows belong to a company. Calendly, Carta, DocuSign and the
  * rest land personal or unscoped rows; they join this map when their rows
@@ -33,7 +38,7 @@ import { hiddenDealIds, hiddenJson } from './dealPreparation';
 /** At most this many rows feed one connector's lines. */
 const READ_LIMIT = 20;
 
-const NOTHING = (row: IntegrationRow): ConnectorRead => ({ facts: [], as_of: row.last_synced_at ?? null });
+const NOTHING = (row: IntegrationRow): ConnectorRead => ({ facts: [], as_of: row.last_synced_at ?? null, records: 0 });
 
 function money(n: number | null | undefined): string {
   return typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : 'not recorded';
@@ -53,8 +58,8 @@ async function inScope(env: Env, row: IntegrationRow, companyId: number | null):
  * venture's owner: a deal whose preparation is never released or unknown is
  * left out (`hiddenDealIds('transactional')`, bound before the LIMIT), and a
  * withdrawn or archived release stays, the audience D5454 §3 keeps for it. A
- * guard failure throws, so `readForRun` drops this connector's lines rather
- * than feed the model an unfiltered list.
+ * guard failure throws, so `readForRun` lists this connector as unavailable
+ * (D9290) rather than feed the model an unfiltered list.
  */
 const CRM_DEALS_SQL = {
   hubspot:
@@ -91,6 +96,7 @@ async function crmDeals(
       ? deals.map((d) => `${noun} for ${d.project_name || 'an unnamed project'}: stage ${d.status}, amount ${money(d.amount)}, updated ${d.updated_at}`)
       : [`No ${noun.toLowerCase()} from this connection is linked to this company's projects.`],
     as_of: row.last_synced_at ?? null,
+    records: deals.length,
   };
 }
 
@@ -120,6 +126,7 @@ const stripe: ConnectorReader = async (env, _user, row, companyId, projectId = n
       ? snaps.map((m) => `Stripe for ${m.project_name || 'an unnamed project'} on ${m.snapshot_date}: MRR ${money(m.mrr)}, ARR ${money(m.arr)}, monthly churn ${m.monthly_churn_pct ?? 'not recorded'}%, paying customers ${m.active_users ?? 'not recorded'}`)
       : ['No Stripe figures from this connection are linked to this company\'s projects.'],
     as_of: snaps[0]?.snapshot_date ?? row.last_synced_at ?? null,
+    records: snaps.length,
   };
 };
 
@@ -139,6 +146,7 @@ const github: ConnectorReader = async (env, _user, row, companyId, projectId = n
       ? groups.map((g) => `GitHub for ${g.project_name || 'an unnamed project'}: ${g.n} ${g.kind.replace(/_/g, ' ')}${Number(g.n) === 1 ? '' : 's'} into ${MODULE_LABELS[g.module] || g.module}`)
       : ['Nothing from this GitHub connection has landed in this company\'s projects.'],
     as_of: row.last_synced_at ?? null,
+    records: groups.length,
   };
 };
 

@@ -1,5 +1,11 @@
 // D9211 (#9211): React's "not wrapped in act(...)" warnings, held to a baseline.
 //
+// From frontend/test/README.md (moved by #6472): D9211 (#9211): imported by
+// `_deck-loader.mjs`; counts each test file's React "not wrapped in act"
+// warnings in its own process and fails the file above its entry in
+// `act-warnings-baseline.json` (none when unlisted). `--write` rebuilds the
+// baseline from `ACT_WARNINGS_RECORD` runs.
+//
 // A warning means a state update landed after the test's last act-wrapped
 // flush: the test asserted, or unmounted, before the work it started had
 // finished. Under machine load the same race turns into a failed assertion

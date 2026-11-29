@@ -22,6 +22,8 @@ import { registerProvider } from '../src/integrations/registry.ts';
 const EADWYN_SCHEMA_SQL = readFileSync(new URL('../sql/migrations/444_eadwyn_conversations.sql', import.meta.url), 'utf8');
 // D9277: and the space columns, from their own migration.
 const EADWYN_SPACE_SQL = readFileSync(new URL('../sql/migrations/202611281314_9277_eadwyn_space.sql', import.meta.url), 'utf8');
+// D9290: an ask's hold is keyed to its run id, so the fixture carries the hold's key column (525).
+const EADWYN_TURN_SQL = readFileSync(new URL('../sql/migrations/202611290048_9290_eadwyn_turn_run.sql', import.meta.url), 'utf8') + readFileSync(new URL('../sql/migrations/525_ai_reservation_idempotency.sql', import.meta.url), 'utf8');
 import {
   readableConnectors,
   validateSend,
@@ -118,6 +120,7 @@ function world(opts: { reply?: string; verdict?: string } = {}) {
   `);
   db.exec(EADWYN_SCHEMA_SQL);
   db.exec(EADWYN_SPACE_SQL);
+  db.exec(EADWYN_TURN_SQL);
   const modelCalls: any[] = [];
   const guardCalls: string[] = [];
   const env: any = {
@@ -190,7 +193,7 @@ test('a run calls the reader of an enabled connector and never of a disabled or 
 
   const on = await readForRun(env, { id: ME } as any, ['calendly', 'stripe'], rows, COMPANY, readers);
   assert.deepEqual(called, ['stripe'], 'the disconnected connector was read, or the enabled one was not');
-  assert.deepEqual(on.reads.map((r) => r.source), [{ key: 'stripe', name: 'Stripe', as_of: '2026-10-09T11:00:00Z' }]);
+  assert.deepEqual(on.reads.map((r) => r.source), [{ key: 'stripe', name: 'Stripe', as_of: '2026-10-09T11:00:00Z', status: 'read' }]);
 });
 
 test('a new conversation starts with every switch off, and the switches are its own', async () => {
@@ -223,7 +226,7 @@ test('a run that proposes a send creates a pending action and pushes nothing', a
   pushes.length = 0;
 
   const r = await call(env, 'POST', `/conversations/${conv}/ask`, { question: 'Send Mine to HubSpot' });
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual(pushes, [], 'the run itself pushed to the connector');
   assert.equal(r.json.action.status, 'pending');
   assert.deepEqual(r.json.action.payload, { project_id: 5 });
@@ -436,7 +439,7 @@ test('through the route: a switched-on connector is read, named under the answer
     await call(env, 'PUT', `/conversations/${conv}/connectors`, { keys: ['stripe'] });
     const on = await call(env, 'POST', `/conversations/${conv}/ask`, { question: 'And now?' });
     assert.deepEqual(reads, ['stripe']);
-    assert.deepEqual(on.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-10-09T11:48:00Z', space: { scope: 'company', id: COMPANY } }]);
+    assert.deepEqual(on.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-10-09T11:48:00Z', status: 'read', space: { scope: 'company', id: COMPANY } }]);
     assert.deepEqual(on.json.usage.connectors_read, ['stripe'], 'the receipt does not record the connector read');
     assert.match(lastMessage(modelCalls[1]), /\[Stripe\]\nBEGIN_CONNECTOR_ROW_UNTRUSTED_[0-9a-f]{32}\n- MRR 38400 USD\nEND_CONNECTOR_ROW_UNTRUSTED_/);
     assert.doesNotMatch(modelCalls[1].messages[0].content, /MRR 38400/, 'connector text sat in the system message');
@@ -745,7 +748,7 @@ test('through the route: the real Stripe reader feeds the run only with its swit
   await call(env, 'PUT', `/conversations/${conv}/connectors`, { keys: ['stripe'] });
   const on = await call(env, 'POST', `/conversations/${conv}/ask`, { question: 'MRR?' });
   assert.match(lastMessage(modelCalls[1]), /\[Stripe\]\nBEGIN_CONNECTOR_ROW_UNTRUSTED_[0-9a-f]{32}\n- Stripe for Mine on 2026-10-08: MRR 3,200/);
-  assert.deepEqual(on.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-10-08', space: { scope: 'company', id: COMPANY } }]);
+  assert.deepEqual(on.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-10-08', status: 'read', space: { scope: 'company', id: COMPANY } }]);
 });
 
 test('D763: a blocked question answers as before, checked once by the guard inside the run, and the model never runs', async () => {
