@@ -39,6 +39,7 @@
  * Nothing here logs a key, a token or a prompt. The selected slot, alias and
  * model are returned for the run's event and its usage row.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import * as aiBudget from '../aiBudget';
 import { MeteringRefused, meteredCall } from '../metering';
@@ -267,7 +268,7 @@ export type AccountsDeps = { fetch?: typeof fetch; timeoutMs?: number; guard?: t
  * sponsor's budget refuses ends the run with `insufficient_tokens`.
  */
 export async function runAccounts(env: Env, input: AccountsInput, deps: AccountsDeps = {}): Promise<AccountsResult> {
-  const doFetch = deps.fetch ?? fetch;
+  const doFetch = deps.fetch ?? providerFetch;
   const guard = deps.guard ?? guardFinalText;
   const record = deps.record ?? recordUsage;
   const vars = env as unknown as Vars;

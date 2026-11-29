@@ -38,6 +38,7 @@
  * WebP (never SVG). One that cannot be fetched says so on its card. Nothing
  * here logs a URL, a title or a figure.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
@@ -173,12 +174,12 @@ export async function fetchImages(urls: string[]): Promise<Map<string, { kind: I
   const out = new Map<string, { kind: ImageKind; bytes: Uint8Array } | null>();
   const wanted = urls.slice(0, IMAGES_MAX);
   for (const u of urls.slice(IMAGES_MAX)) out.set(u, null);
-  const resolve = dohResolver(fetch);
+  const resolve = dohResolver(providerFetch);
   const got = await Promise.all(wanted.map(async (u) => {
     const safe = sanitizeImageUrl(u);
     if (!safe) return null;
     // D1506: through the DNS-checked fetcher (public addresses only, redirects checked hop by hop).
-    const d = await fetchExternalImage(safe, resolve, fetch, IMAGE_DEADLINE_MS, IMAGE_MAX_BYTES);
+    const d = await fetchExternalImage(safe, resolve, providerFetch, IMAGE_DEADLINE_MS, IMAGE_MAX_BYTES);
     if (!d.ok) return null;
     const kind = sniffImage(d.bytes);
     return kind ? { kind, bytes: d.bytes } : null;
