@@ -239,6 +239,9 @@ const SpinoutLabPage = lazy(() => import('./pages/SpinoutLabPage'));
 // either chunk.
 const SpinoutLabInvestorPage = lazy(() => import('./pages/SpinoutLabInvestorPage'));
 const InvestorWorkspacePage = lazy(() => import('./pages/investor/InvestorWorkspacePage'));
+// D9114: the standalone LP workspace an admin sees in their own view, reached through the module that already
+// draws it (a new import specifier here is refused by the D5615 hub freeze).
+const SpinoutLabLpWorkspacePage = lazy(() => import('./pages/investor/InvestorWorkspacePage').then((m) => ({ default: m.SpinoutLabLpWorkspacePage })));
 const InvestorFundLanding = lazy(() => import('./pages/investor/InvestorFundLanding'));
 const InvestorFundLPs = lazy(() => import('./pages/investor/InvestorFundLPs'));
 const InvestorFundCalls = lazy(() => import('./pages/investor/InvestorFundCalls'));
@@ -449,7 +452,6 @@ const ChooseLicencePage = lazy(() => import('./pages/ChooseLicencePage'));
 // does not belong in the entry chunk.
 const AcceptTermsPage = lazy(() => import('./pages/AcceptTermsPage'));
 // Template landing pages — audience-specific conversion surfaces.
-const SpinoutDemoDayPage = lazy(() => import('./pages/templates/SpinoutDemoDayPage'));
 const OnboardingInvestorPage = lazy(() => import('./pages/OnboardingInvestorPage'));
 const OnboardingPartnerPage = lazy(() => import('./pages/OnboardingPartnerPage'));
 const OnboardingChatPage = lazy(() => import('./pages/OnboardingChatPage'));
@@ -2789,7 +2791,10 @@ function AppInner() {
           second page for the same LP's own position; D372 retired both into
           this one route (redirects below). Role-gated like the Fund Ops
           route: this content is for investors and admins only. */}
-      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], investorWorkspace('axal-vc-fund', null))} />
+      {/* D9114 (#9114): an admin in their own view gets the standalone LP workspace with its Admin preview strip,
+          not the `null` investorWorkspace returns for a non-investor (a blank main area). Gated on 'admin', not on
+          "not investor", so a member admitted by an Investor licence keeps today's branch. */}
+      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : investorWorkspace('axal-vc-fund', null))} />
       {/* Lab tool page — the founder's company record (design: workspace tool
           pages). labRoles admits the active lab member's own role; admins can
           open it for support. */}
@@ -4317,7 +4322,7 @@ function AppInner() {
       <Route path="/lp/customer-discovery" element={<Navigate to="/for-founders" replace />} />
       <Route path="/lp/investor" element={<Navigate to="/for-investors" replace />} />
       <Route path="/lp/partner" element={<Navigate to="/for-service-partners" replace />} />
-      <Route path="/lp/spinout-demo-day" element={<SpinoutDemoDayPage />} />
+      <Route path="/lp/spinout-demo-day" element={<Navigate to="/events" replace />} />
       {/* ── Route modules (D528) ── every frontend/src/routes/<area>.jsx, as
           ROUTE_MODULES (the block of the same name at the top of this file)
           collects them (#4105): each module's routes(routeTools), in its

@@ -15,6 +15,12 @@
  * The reads are answered from `_portfolio.mjs`; the page is the built SPA
  * that `server.ts` serves, signed in as an investor (or an administrator,
  * where a check says so).
+ *
+ * From frontend/tests/visual/README.md (moved by #6472): D4818 (#4818, part 2): Portfolio's
+ * Overview, Positions and Performance at 1440, 1280, 834, 390 and 320, light and dark: zero
+ * serious or critical axe violations, no page wider than its window, one H1, the named local
+ * navigation, the skip link and the Tab path, 44px phone targets, one failed read retried alone,
+ * the mark-history Sheet's focus; no screenshots
  */
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -577,7 +583,8 @@ test.describe('part 4: late answers across a company or account switch', () => {
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(300);
     await expect(page.locator('.pf-frame h1')).toHaveText('Lumen Robotics');
-    await expect(page).toHaveTitle('Lumen Robotics · Portfolio · Axal VC');
+    // D8681 (#8681): the tab title names the screen, never the company; the heading above names Lumen.
+    await expect(page).toHaveTitle('Company · Portfolio · Axal VC');
     await expect(page.getByRole('navigation', { name: 'Lumen Robotics sections' })).toBeVisible();
     expect(await frameText(page), 'a Northwind answer painted into Lumen').not.toContain('Northwind');
     await go(page, '/portfolio/companies/lumen/reports');

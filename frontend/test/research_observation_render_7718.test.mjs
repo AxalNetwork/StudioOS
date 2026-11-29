@@ -1,4 +1,7 @@
 // Geography observation readings and Worker CSV parity (D7718).
+//
+// From frontend/test/README.md (moved by #6472): Country observations, coverage
+// and inspector/CSV parity (D7718).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
