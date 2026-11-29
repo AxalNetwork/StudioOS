@@ -314,8 +314,8 @@ export async function noteElasticCeiling(env: Env, s: ScopeRef, p: Pick<Admissio
   if (p.settings.capacity_mode !== 'elastic' || ceiling == null || p.parallel !== ceiling || p.liveInScope + 1 < ceiling) return;
   try {
     await env.DB.prepare(
-      `INSERT INTO agent_elastic_ceiling_days (scope_kind, scope_id, day_key, reached, ceiling) VALUES (?, ?, ?, 1, ?)
-       ON CONFLICT(scope_kind, scope_id, day_key) DO UPDATE SET reached = reached + 1, ceiling = excluded.ceiling, updated_at = CURRENT_TIMESTAMP`,
+      `INSERT INTO agent_elastic_ceiling_days (scope_kind, scope_id, day_key, times_at_ceiling, ceiling) VALUES (?, ?, ?, 1, ?)
+       ON CONFLICT(scope_kind, scope_id, day_key) DO UPDATE SET times_at_ceiling = times_at_ceiling + 1, ceiling = excluded.ceiling, updated_at = CURRENT_TIMESTAMP`,
     ).bind(s.kind, s.id, now.toISOString().slice(0, 10), ceiling).run();
   } catch {
     console.warn('[agents] elastic_ceiling_unrecorded');

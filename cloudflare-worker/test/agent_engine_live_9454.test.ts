@@ -272,7 +272,7 @@ test('plan_title is the title of the goal the plan was for; null when the propos
 
 // ── HQ: the elastic ceiling ─────────────────────────────────────────────────
 
-const ceilingRows = (w: World) => w.db.prepare('SELECT scope_kind, scope_id, reached, ceiling FROM agent_elastic_ceiling_days ORDER BY day_key').all() as any[];
+const ceilingRows = (w: World) => w.db.prepare('SELECT scope_kind, scope_id, times_at_ceiling, ceiling FROM agent_elastic_ceiling_days ORDER BY day_key').all() as any[];
 
 test('a run that takes the last place HQ\'s elastic ceiling allows is counted; a refusal and a run under it are not', async () => {
   // Mutations checked: the `liveInScope + 1 < ceiling` guard removed → the first run counts; the noteElasticCeiling call
@@ -286,17 +286,17 @@ test('a run that takes the last place HQ\'s elastic ceiling allows is counted; a
     assert.equal((await admit(w, AGENT, 200)).ok, true);
     assert.deepEqual(ceilingRows(w), [], 'one of two: not at the ceiling');
     assert.equal((await admit(w, B, 300)).ok, true);
-    assert.deepEqual(ceilingRows(w).map((r) => ({ ...r })), [{ scope_kind: 'project', scope_id: PROJECT, reached: 1, ceiling: 2 }]);
+    assert.deepEqual(ceilingRows(w).map((r) => ({ ...r })), [{ scope_kind: 'project', scope_id: PROJECT, times_at_ceiling: 1, ceiling: 2 }]);
     const refused = await admit(w, C, 400);
     assert.equal(refused.ok ? 'ok' : refused.code, 'scope_busy');
-    assert.equal(ceilingRows(w)[0].reached, 1, 'a refusal writes nothing');
+    assert.equal(ceilingRows(w)[0].times_at_ceiling, 1, 'a refusal writes nothing');
     assert.equal((await live(w)).next_blocked, 'scope_busy');
 
     // The team's own lower number holds it, not HQ's ceiling: not counted.
     w.db.prepare("UPDATE agent_task_runs SET status = 'cancelled'").run();
     await putScopeSettings(w.env, P, { elastic_max_runs: 1 }, SPONSOR);
     assert.equal((await admit(w, C, 400)).ok, true);
-    assert.equal(ceilingRows(w)[0].reached, 1);
+    assert.equal(ceilingRows(w)[0].times_at_ceiling, 1);
   } finally { w.close(); }
 });
 
@@ -309,7 +309,7 @@ test('the count is per team per UTC day and never fails an admission; a fixed te
     await noteElasticCeiling(w.env, P, plan, at('2026-11-20T23:59:00Z'));
     await noteElasticCeiling(w.env, P, plan, at('2026-11-21T00:01:00Z'));
     await noteElasticCeiling(w.env, P, { ...plan, settings: { ...plan.settings, capacity_mode: 'fixed' } }, at('2026-11-21T00:02:00Z'));
-    assert.deepEqual(w.db.prepare('SELECT day_key, reached FROM agent_elastic_ceiling_days ORDER BY day_key').all().map((r: any) => [r.day_key, r.reached]),
+    assert.deepEqual(w.db.prepare('SELECT day_key, times_at_ceiling FROM agent_elastic_ceiling_days ORDER BY day_key').all().map((r: any) => [r.day_key, r.times_at_ceiling]),
       [['2026-11-20', 2], ['2026-11-21', 1]]);
     w.db.exec('DROP TABLE agent_elastic_ceiling_days');
     await noteElasticCeiling(w.env, P, plan, at('2026-11-22T00:00:00Z')); // a missing table is logged, never thrown
@@ -321,7 +321,7 @@ test('HQ reads which teams ran at the ceiling and how often, Super Admin only, o
   const w = world();
   try {
     w.db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (8, 'p8', 'Wren', 999, NULL)").run();
-    const row = w.db.prepare('INSERT INTO agent_elastic_ceiling_days (scope_kind, scope_id, day_key, reached, ceiling) VALUES (?, ?, ?, ?, ?)');
+    const row = w.db.prepare('INSERT INTO agent_elastic_ceiling_days (scope_kind, scope_id, day_key, times_at_ceiling, ceiling) VALUES (?, ?, ?, ?, ?)');
     row.run('project', PROJECT, '2026-11-28', 3, 40); row.run('project', PROJECT, '2026-11-29', 2, 40);
     row.run('project', 8, '2026-11-15', 1, 30); row.run('project', 8, '2026-10-20', 9, 30);
     row.run('company', 1, '2026-11-29', 0, 40);

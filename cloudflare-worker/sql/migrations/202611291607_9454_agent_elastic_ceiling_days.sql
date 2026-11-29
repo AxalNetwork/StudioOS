@@ -6,7 +6,7 @@
 -- team was held to when a run was admitted (a team's capacity mode and HQ's
 -- ceiling both change without history), nor when a run stopped being live.
 --
--- One row per team per UTC day. `reached` counts the admissions that took the
+-- One row per team per UTC day. `times_at_ceiling` counts the admissions that took the
 -- last place HQ's `elastic_runs_ceiling` allows (the team elastic, the limit
 -- in force equal to that ceiling, the live runs reaching it); `ceiling` is the
 -- ceiling the last of them reached. Written by `agents/engine.ts`
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS agent_elastic_ceiling_days (
   scope_kind TEXT NOT NULL CHECK (scope_kind IN ('company', 'project')),
   scope_id INTEGER NOT NULL CHECK (scope_id > 0),
   day_key TEXT NOT NULL CHECK (length(day_key) = 10),
-  reached INTEGER NOT NULL DEFAULT 0 CHECK (reached >= 0),
+  times_at_ceiling INTEGER NOT NULL DEFAULT 0 CHECK (times_at_ceiling >= 0),
   ceiling INTEGER CHECK (ceiling IS NULL OR ceiling >= 1),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,

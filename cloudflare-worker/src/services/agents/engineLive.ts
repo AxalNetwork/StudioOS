@@ -123,14 +123,14 @@ export type CeilingTeam = {
 export async function elasticCeilingTeams(env: Env, now = new Date()): Promise<{ days: number; teams: CeilingTeam[] } | null> {
   try {
     const r = await env.DB.prepare(
-      `SELECT d.scope_kind, d.scope_id, SUM(d.reached) AS times, COUNT(*) AS days, MAX(d.day_key) AS last_day,
+      `SELECT d.scope_kind, d.scope_id, SUM(d.times_at_ceiling) AS times, COUNT(*) AS days, MAX(d.day_key) AS last_day,
               (SELECT x.ceiling FROM agent_elastic_ceiling_days x WHERE x.scope_kind = d.scope_kind AND x.scope_id = d.scope_id
                 ORDER BY x.day_key DESC LIMIT 1) AS ceiling,
               CASE WHEN d.scope_kind = 'company' THEN cp.company_name ELSE p.name END AS scope_name
          FROM agent_elastic_ceiling_days d
          LEFT JOIN company_profiles cp ON d.scope_kind = 'company' AND cp.id = d.scope_id
          LEFT JOIN projects p ON d.scope_kind = 'project' AND p.id = d.scope_id
-        WHERE d.reached > 0 AND d.day_key >= ?
+        WHERE d.times_at_ceiling > 0 AND d.day_key >= ?
         GROUP BY d.scope_kind, d.scope_id
         ORDER BY times DESC, last_day DESC, d.scope_kind, d.scope_id
         LIMIT 100`,
