@@ -15,6 +15,7 @@
  * `prepareImage` (50 MP), stored once per venture by its SHA-256, and kept as
  * a `deck_images` row (`source: 'upload'`, kept, the saver as its author).
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { dohResolver, type Resolver } from '../../integrations/customMcp';
 import { assertStorageRoom, noteStorageLanded } from '../storageRoom';
@@ -122,10 +123,10 @@ export async function copyExternalImages(
   if (!env.FILES) return mode === 'save' ? { ok: false, image_url: all[0], code: 'storage_unavailable' } : { ok: true, slides, copied: 0, failed: [] };
   const urls = all.slice(0, MAX_COPIES_PER_SAVE);
   const failed: Array<{ image_url: string; code: string }> = all.slice(MAX_COPIES_PER_SAVE).map((image_url) => ({ image_url, code: 'too_many_images' }));
-  const resolve = deps.resolve ?? dohResolver(deps.fetcher ?? fetch);
+  const resolve = deps.resolve ?? dohResolver(deps.fetcher ?? providerFetch);
   const copies = new Map<string, string>();
   for (const url of urls) {
-    const got = await fetchExternalImage(url, resolve, deps.fetcher ?? fetch);
+    const got = await fetchExternalImage(url, resolve, deps.fetcher ?? providerFetch);
     if (!got.ok) { if (mode === 'save') return { ok: false, image_url: url, code: got.code }; failed.push({ image_url: url, code: got.code }); continue; }
     const img = await prepareImage(got.bytes);
     if (!img.ok) { if (mode === 'save') return { ok: false, image_url: url, code: img.code }; failed.push({ image_url: url, code: img.code }); continue; }

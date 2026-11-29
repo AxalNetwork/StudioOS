@@ -14,6 +14,7 @@
  * trust the source's factual accuracy) and `freshness_halflife_days` (how fast
  * its data decays). The ranking engine reads these — see ./ranking.ts.
  */
+import { fetchWithTimeout as fetchProvider } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import type {
   SignalSource,
@@ -225,13 +226,10 @@ const FETCH_TIMEOUT = 4000;
 const UA = 'Mozilla/5.0 (compatible; AxalStudioOS/1.0; +https://axal.vc)';
 
 export async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT);
-  try {
-    return await fetch(url, { ...init, signal: ctrl.signal, headers: { 'User-Agent': UA, ...(init?.headers || {}) } });
-  } finally {
-    clearTimeout(t);
-  }
+  return fetchProvider(url, {
+    ...init,
+    headers: { 'User-Agent': UA, ...(init?.headers || {}) },
+  }, FETCH_TIMEOUT);
 }
 
 export async function readCache<T>(env: Env, key: string): Promise<T | null> {

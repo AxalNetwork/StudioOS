@@ -122,6 +122,10 @@ async function appAt(member, route) {
   // The two cards are lazy in App; loaded now so they resolve in a microtask.
   await import('../src/pages/hq/AdminOnlyNotice.jsx');
   await import('../src/pages/hq/SuperAdminOnlyNotice.jsx');
+  // #9211: so are the shell's listener and the Dashboard a refused founder is sent to; their first
+  // import is a transpile that outlasted the wait on a loaded runner (14 warnings against 12).
+  await import('../src/components/SpinoutLabListener.jsx');
+  await import('../src/pages/Dashboard.jsx');
   localStorage.clear(); sessionStorage.clear();
   localStorage.setItem('user', JSON.stringify(member));
   let at = null;
@@ -130,11 +134,22 @@ async function appAt(member, route) {
   const root = createRoot(host);
   const { error, warn } = console; console.error = () => {}; console.warn = () => {};
   try {
-    await act(async () => { root.render(h(MemoryRouter, { initialEntries: [route] }, h(App), h(Landed))); });
-    for (let i = 0; i < 120; i += 1) {
-      await act(() => new Promise((r) => setImmediate(() => setTimeout(r, 5))));
-      if (select(dom.document, '[data-testid="admin-only-notice"]').length || (at && at.pathname !== route)) break;
-    }
+    // #9211: the render and the whole wait run in one act scope, so a lazy page that resolves while we
+    // wait (App loads several) is inside act, not between two act calls where React warns about it.
+    await act(async () => {
+      root.render(h(MemoryRouter, { initialEntries: [route] }, h(App), h(Landed)));
+      for (let i = 0; i < 120; i += 1) {
+        await new Promise((r) => setImmediate(() => setTimeout(r, 5)));
+        if (select(dom.document, '[data-testid="admin-only-notice"]').length || (at && at.pathname !== route)) break;
+      }
+      // Then stay in act until the page stops changing, so the lazy chunks the landed page pulls in
+      // (its layout and shell) also finish inside act.
+      let last = host.innerHTML; let still = 0;
+      for (let i = 0; i < 200 && still < 10; i += 1) {
+        await new Promise((r) => setImmediate(() => setTimeout(r, 5)));
+        const now = host.innerHTML; still = now === last ? still + 1 : 0; last = now;
+      }
+    });
     return {
       landed: at?.pathname,
       boundary: select(dom.document, '[data-testid="admin-only-notice"]').length,
@@ -142,6 +157,8 @@ async function appAt(member, route) {
     };
   } finally {
     await act(async () => root.unmount());
+    // #9211: a lazy chunk the page asked for can still be arriving; let it land inside act too.
+    await act(async () => { for (let i = 0; i < 40; i += 1) await new Promise((r) => setImmediate(() => setTimeout(r, 5))); });
     host.remove(); dom.timers.clear(); dom.restore?.();
     console.error = error; console.warn = warn;
   }
