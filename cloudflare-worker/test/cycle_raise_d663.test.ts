@@ -58,6 +58,7 @@ function fixture() {
   db.exec(MIG442);
   db.exec(sqlOf('202611091000_readiness_input_hash.sql')); // D5071
   db.exec(MIG463);
+  db.exec(sqlOf('202611082100_narrative_version_revision.sql')); // D9263: the version rows read narrative_version_meta.revision (D5069)
   // D912: the check reads Solution, Business model and Team from migration 544's `narrative_sections`.
   db.exec(sqlOf('544_narrative_sections.sql'));
   raiseEvidenceTables(db);
