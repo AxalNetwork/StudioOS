@@ -14,7 +14,7 @@ import SponsorSheet from './SponsorSheet.jsx';
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD, HonestBlock, MONO, MUTED } from './teamUi.jsx';
 import { day } from '../account/companies/companiesModel.js';
 import { agentName, agentSkillsScope, budgetLine, dayTime, eventWords, pauseWords } from './teamModel.js';
-import { agentReadiness, whatItDoes } from './agentChoiceModel.js';
+import { agentReadiness, lastAcceptedLine, whatItDoes } from './agentChoiceModel.js';
 
 /**
  * D1497 (#3727, TM5a, TM5b) — an agent's profile, a Sheet at 640, from
@@ -57,6 +57,9 @@ import { agentReadiness, whatItDoes } from './agentChoiceModel.js';
  * D8769 part 3 (TMM07 B): the roster's menu opens the profile on its action:
  * `editPause` on the Pause or Resume confirm, `addSkills` on Add skills
  * (`AgentSkillsCard`'s `openAdd`, for a manager once its skills are read).
+ *
+ * D8769 part 4 (owner Q6 A): under Proposals, "Last accepted: a draft, 26 Nov" from the Worker's
+ * `last_accepted`, its kind and day only (`lastAcceptedLine`).
  */
 
 const PROPOSAL_KEYS = [['proposed', 'Proposed'], ['accepted', 'Accepted'], ['edited', 'Edited'], ['discarded', 'Discarded'], ['withdrawn', 'Withdrawn']];
@@ -147,6 +150,7 @@ export function AgentProfile({ data, canManage, onAsk, legend = [], skills = nul
             </div>
           ))}
         </div>
+        {(() => { const last = lastAcceptedLine(data.last_accepted); return <p className={`m-0 mt-1.5 ${MUTED}`} data-testid="agent-last-accepted" data-state={last.state}>{last.text}</p>; })()}
       </section>
       <section>
         <h3 className="m-0 mb-1.5 text-[13px] font-bold text-axal-ink dark:text-gray-100">Activity <span className={MONO}>· last 50</span></h3>

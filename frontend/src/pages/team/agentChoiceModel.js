@@ -319,3 +319,21 @@ export function coverageSentence(rows) {
   if (!withAgent.length) return { kind: 'people_only', text: 'No agent covers a category yet.', sub: null };
   return { kind: 'covered', text: 'Every category with an agent on it also has a person on it.', sub: null };
 }
+
+const ACCEPTED_KIND = { draft: 'a draft', proposal: 'a proposal', note: 'a note' };
+const ACCEPTED_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * D8769-p4 (#8769, owner Q6 A): the profile's "last accepted output" line, from the Worker's
+ * `last_accepted` (`{ available, value: { kind, decided_at } | null }`). Only the kind and the day are
+ * shown, never the text. A failed or missing read is Not recorded, which never reads as nothing accepted.
+ */
+export function lastAcceptedLine(last) {
+  if (!last || last.available !== true) return { state: 'unrecorded', text: `Last accepted: ${NOT_RECORDED}` };
+  if (!last.value) return { state: 'none', text: 'Nothing accepted yet' };
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(last.value.decided_at || ''));
+  const what = ACCEPTED_KIND[last.value.kind] || 'an output';
+  return m
+    ? { state: 'value', text: `Last accepted: ${what}, ${Number(m[3])} ${ACCEPTED_MONTHS[Number(m[2]) - 1]}` }
+    : { state: 'value', text: `Last accepted: ${what}` };
+}
