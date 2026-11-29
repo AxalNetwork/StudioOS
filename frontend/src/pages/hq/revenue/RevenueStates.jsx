@@ -37,7 +37,9 @@ export function StateMark({ state, label, className = '' }) {
 /**
  * A figure in its state. A recorded value is drawn as itself; a zero, a floor
  * or a stale value is drawn with its mark beside it; a figure with no value is
- * drawn as its state's word, never as 0 and never as a dash.
+ * drawn as its state's word, never as 0 and never as a dash. A figure may carry
+ * a more specific `label` for its mark ("Stale · ceiling changed", D5952); the
+ * shape and the state's description stay the state's own.
  */
 export function Figure({ figure, large = false, absentLabel, negative = false }) {
   const f = figure || { state: 'loading', text: null };
@@ -59,7 +61,7 @@ export function Figure({ figure, large = false, absentLabel, negative = false })
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <span className={`${valueClass} ${f.state === 'stale' ? 'opacity-70' : ''}`}>{f.text}</span>
-      <StateMark state={f.state} />
+      <StateMark state={f.state} label={f.label} />
     </span>
   );
 }

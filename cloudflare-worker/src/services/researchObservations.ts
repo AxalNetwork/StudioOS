@@ -278,6 +278,41 @@ export async function readObservation(env: Env, id: number, now = Date.now()) {
   };
 }
 
+/** D7721: how many observations one batch read names, at most. */
+export const OBSERVATION_BATCH_MAX = 200;
+
+/**
+ * D7721 (#7721): many observations at once, in two statements whatever their number — each row's provenance (the
+ * `provenanceOf` projection every surface returns) and the newest row of its revision chain (the row no later row
+ * supersedes, as far as the chain depth `readObservation` reads). The same rows `GET /observations/:id` reads, under the same gate: any signed-in member. An id with no
+ * row is absent from the map. A failed read throws; the caller says unreadable, never gone.
+ */
+export async function readObservationsBatch(env: Env, ids: readonly number[]): Promise<Map<number, {
+  id: number; provenance: Provenance; current_id: number;
+}>> {
+  const want = [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, OBSERVATION_BATCH_MAX);
+  const out = new Map<number, { id: number; provenance: Provenance; current_id: number }>();
+  if (!want.length) return out;
+  const list = JSON.stringify(want);
+  const rows = (await env.DB.prepare(`${SELECT} WHERE o.id IN (SELECT value FROM json_each(?))`)
+    .bind(list).all<Record<string, unknown>>()).results ?? [];
+  const heads = (await env.DB.prepare(
+    `WITH RECURSIVE newer(start, id, depth) AS (
+       SELECT value, value, 0 FROM json_each(?)
+       UNION ALL
+       SELECT newer.start, o.id, newer.depth + 1 FROM research_market_observations o JOIN newer ON o.supersedes_observation_id = newer.id
+        WHERE newer.depth < ?)
+     SELECT start, id FROM newer ORDER BY start, depth DESC, id DESC`,
+  ).bind(list, CHAIN_DEPTH).all<{ start: number; id: number }>()).results ?? [];
+  const head = new Map<number, number>();
+  for (const h of heads) if (!head.has(Number(h.start))) head.set(Number(h.start), Number(h.id));
+  for (const r of rows) {
+    const id = Number(r.id);
+    out.set(id, { id, provenance: provenanceOf(r), current_id: head.get(id) ?? id });
+  }
+  return out;
+}
+
 /** The metric catalogue, with the source each metric comes from and whether that source is enabled. */
 export async function listMetrics(env: Env) {
   const r = await env.DB.prepare(

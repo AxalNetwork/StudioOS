@@ -1,5 +1,6 @@
 /** D7720 (#7720): owner-scoped study questions, persistent finding links and SQL counts.
  * Links retain their snapshots after a finding is removed; status changes never hide evidence.
+ * D7721 (#7721): a question's link may name one of the same project's live study references instead of a finding.
  * Shared validation/SQL helpers also serve the append-only decision router.
  */
 import { Hono, type Context } from 'hono';
@@ -57,6 +58,28 @@ export function parseStudyLink(value: unknown): StudyLinkInput | null {
 export async function validStudyFinding(env: Env, projectId: number, uid: string) {
   return !!(await env.DB.prepare(`SELECT id FROM research_project_findings WHERE project_id = ? AND uid = ? AND (state IS NULL OR state <> 'discarded')`).bind(projectId, uid).first());
 }
+/** D7721: a question link to one of the project's study references (`target_kind: 'reference'`). Decisions keep findings only. */
+export interface StudyRefLinkInput { ref_uid: string; direction: string; note: string | null }
+export function parseStudyRefLink(value: unknown): StudyRefLinkInput | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const b = value as Record<string, unknown>;
+  const note = readText('note', b.note, LINK_NOTE_LIMIT);
+  if (b.target_kind !== 'reference' || typeof b.ref_uid !== 'string' || b.ref_uid.length < 1 || b.ref_uid.length > 64 ||
+      b.finding_uid !== undefined || !['supports', 'contradicts', 'context'].includes(String(b.direction)) || note.error) return null;
+  return { ref_uid: b.ref_uid, direction: b.direction as string, note: note.value! };
+}
+export async function validStudyRef(env: Env, projectId: number, uid: string) {
+  return !!(await env.DB.prepare('SELECT id FROM research_study_refs WHERE project_id = ? AND uid = ? AND removed_at IS NULL').bind(projectId, uid).first());
+}
+/** As insertStudyLink: a reference removed or moved in the meantime makes the target kind NULL and aborts the batch. */
+export function insertStudyRefLink(env: Env, projectId: number, questionUid: string, link: StudyRefLinkInput) {
+  return env.DB.prepare(`INSERT INTO research_study_links (uid, project_id, question_id, direction, note, target_kind, ref_id)
+    SELECT ?, q.project_id, q.id, ?, ?, CASE WHEN r.id IS NOT NULL THEN 'reference' END, r.id
+    FROM research_study_questions q
+    LEFT JOIN research_study_refs r ON r.uid = ? AND r.project_id = q.project_id AND r.removed_at IS NULL
+    WHERE q.uid = ? AND q.project_id = ? AND changes() > 0`)
+    .bind(newStudyUid(), link.direction, link.note, link.ref_uid, questionUid, projectId);
+}
 /** A missing finding makes the required target kind NULL, aborting a raced delete/discard in the whole batch. */
 export function insertStudyLink(env: Env, projectId: number, subject: 'question' | 'decision', uid: string, link: StudyLinkInput, onlyIfChanged = false) {
   return env.DB.prepare(`INSERT INTO research_study_links
@@ -69,13 +92,16 @@ export function insertStudyLink(env: Env, projectId: number, subject: 'question'
     WHERE s.project_id = ? AND (? = 0 OR changes() > 0)`)
     .bind(newStudyUid(), link.direction, link.note, uid, subject, uid, subject, link.finding_uid, projectId, onlyIfChanged ? 1 : 0);
 }
-interface LinkRow extends Record<string, unknown> { question_id: number | null; decision_id: number | null; finding_removed: number }
+interface LinkRow extends Record<string, unknown> { question_id: number | null; decision_id: number | null; finding_removed: number; ref_removed: number }
 export async function readStudyLinks(env: Env, projectId: number) {
+  // D7721: a reference link carries its reference's uid only; what the record says is read through GET study/refs.
   const rows = await env.DB.prepare(`SELECT l.uid, l.question_id, l.decision_id, l.direction, l.note, l.target_kind,
-    l.finding_uid, l.finding_kind, l.finding_updated_at, (l.finding_id IS NULL) AS finding_removed,
-    CASE WHEN l.finding_id IS NULL THEN 'finding removed' ELSE NULL END AS target_label
-    FROM research_study_links l WHERE l.project_id = ? ORDER BY l.id`).bind(projectId).all<LinkRow>();
-  return (rows.results || []).map((l) => ({ ...l, finding_removed: !!l.finding_removed }));
+    l.finding_uid, l.finding_kind, l.finding_updated_at, (l.target_kind = 'finding' AND l.finding_id IS NULL) AS finding_removed,
+    r.uid AS ref_uid, (r.removed_at IS NOT NULL) AS ref_removed,
+    CASE WHEN l.target_kind = 'finding' AND l.finding_id IS NULL THEN 'finding removed'
+         WHEN l.target_kind = 'reference' AND r.removed_at IS NOT NULL THEN 'reference removed' ELSE NULL END AS target_label
+    FROM research_study_links l LEFT JOIN research_study_refs r ON r.id = l.ref_id WHERE l.project_id = ? ORDER BY l.id`).bind(projectId).all<LinkRow>();
+  return (rows.results || []).map((l) => ({ ...l, finding_removed: !!l.finding_removed, ref_removed: !!l.ref_removed }));
 }
 export async function studyQuestionResponse(env: Env, projectId: number) {
   const study = await studyVersion(env, projectId);
@@ -183,14 +209,18 @@ questions.post('/:uid/study/questions/:questionUid/links', async (c) => {
   const refused = studyWriteRefusal(c, user, project); if (refused) return refused;
   const uid = c.req.param('questionUid');
   if (!(await questionRow(c.env, project.id, uid))) return studyError(c, 'question_not_found', 404);
-  const body = await studyBody(c); const link = parseStudyLink(body);
-  if (!link || !validVersion(body?.version)) return studyError(c, 'invalid_link');
-  if (!(await validStudyFinding(c.env, project.id, link.finding_uid))) return studyError(c, 'finding_not_in_project');
+  const body = await studyBody(c);
+  const toRef = body?.target_kind === 'reference';
+  const link = toRef ? null : parseStudyLink(body); const refLink = toRef ? parseStudyRefLink(body) : null;
+  if ((!link && !refLink) || !validVersion(body?.version)) return studyError(c, 'invalid_link');
+  if (link && !(await validStudyFinding(c.env, project.id, link.finding_uid))) return studyError(c, 'finding_not_in_project');
+  if (refLink && !(await validStudyRef(c.env, project.id, refLink.ref_uid))) return studyError(c, 'ref_not_in_project');
   try {
-    const r = await c.env.DB.batch([fenceQuestion(c.env, project.id, uid, body.version, user.id), insertStudyLink(c.env, project.id, 'question', uid, link, true)]);
+    const r = await c.env.DB.batch([fenceQuestion(c.env, project.id, uid, body!.version as number, user.id),
+      link ? insertStudyLink(c.env, project.id, 'question', uid, link, true) : insertStudyRefLink(c.env, project.id, uid, refLink!)]);
     if (!r[0].meta.changes) return studyError(c, 'study_changed', 409);
   } catch (e) { return studyWriteError(c, e); }
-  await logAdminAction(c.env, user.id, user.email, 'research_study_question_link_added', { project_uid: project.uid, question_uid: uid });
+  await logAdminAction(c.env, user.id, user.email, 'research_study_question_link_added', { project_uid: project.uid, question_uid: uid, target_kind: link ? 'finding' : 'reference' });
   return c.json(await studyQuestionResponse(c.env, project.id), 201);
 });
 questions.delete('/:uid/study/questions/:questionUid/links/:linkUid', async (c) => {

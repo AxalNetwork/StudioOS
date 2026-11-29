@@ -125,7 +125,8 @@ export function JobLines({ s }) {
 }
 
 /** SK1: a directory card: its energy image, name, area chips, tools, run cost and "Used by". */
-export function SkillCard({ s, onOpen, onAssign, canAssign }) {
+/** D8768 part 4: `agentsLine` is the card's "Your 3 agents · …" line (`cardAgentsLine`), null for none. */
+export function SkillCard({ s, onOpen, onAssign, canAssign, agentsLine = null }) {
   return (
     <article className="flex min-w-0 flex-col gap-2 rounded-axal-lg border border-axal-hairline bg-white p-4 dark:border-gray-700 dark:bg-gray-900" data-testid={`skill-card-${s.uid}`}>
       <SkillImage s={s} size={96} />
@@ -142,6 +143,7 @@ export function SkillCard({ s, onOpen, onAssign, canAssign }) {
       <ToolChips tools={s.tools} />
       <JobLines s={s} />
       {s.status === 'draft' ? <span className="text-[12px] text-axal-muted dark:text-gray-400" data-testid="skill-draft-why">Not published yet, so it can’t be attached.</span> : null}
+      {agentsLine ? <span className="font-mono text-[11.5px] text-axal-muted dark:text-gray-400" data-testid={`skill-agents-line-${s.uid}`}>{agentsLine}</span> : null}
       <div className="mt-auto flex items-center gap-2 border-t border-axal-hairline pt-2.5 dark:border-gray-800">
         <span className="min-w-0 flex-1"><UsedBy n={s.used_by} /></span>
         {canAssign && s.status === 'published'
