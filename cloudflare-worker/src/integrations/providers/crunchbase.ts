@@ -1,4 +1,5 @@
 // Crunchbase provider — per-user Basic API key, one-way read-only enrichment.
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import type { Env, User } from '../../types';
 import {
@@ -51,7 +52,7 @@ export async function crunchbaseFetch(
     (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
     init.body = JSON.stringify(opts.body);
   }
-  const res = await fetch(url.toString(), init);
+  const res = await fetchWithTimeout(url.toString(), init);
   if (res.status === 401 || res.status === 403) throw new CrunchbaseUnauthorized();
   if (res.status === 429) {
     const reset = res.headers.get('x-ratelimit-reset') || res.headers.get('retry-after') || '';

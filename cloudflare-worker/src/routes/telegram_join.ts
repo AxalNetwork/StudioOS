@@ -12,6 +12,7 @@
  * (`telegram_join_req:{user_id}:{slug}`) so a double-click doesn't spam
  * the admin channel.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
@@ -106,7 +107,7 @@ r.post('/join-request', async (c) => {
   const note = String(body.note || '').slice(0, 500);
   const slackText = `*Telegram join request* — <mailto:${user.email}|${user.name || user.email}> (${role}) wants the invite link to *${channel.label}* (\`${channel.slug}\`).${note ? `\n> ${note}` : ''}`;
   try {
-    const res = await fetch(webhookUrl, {
+    const res = await fetchWithTimeout(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

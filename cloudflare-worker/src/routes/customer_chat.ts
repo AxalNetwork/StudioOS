@@ -17,6 +17,7 @@
  * lose user intent; the route returns 202 with a `slack_delivered: false`
  * flag so the UI can show "queued — team will reply by email".
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import { founderPlanTier, holds, investorPlanTier } from '../services/licencePlans';
 import type { Env } from '../types';
@@ -152,7 +153,7 @@ customerChat.post('/send', async (c) => {
       slackPayload.thread_ts = thread.slack_thread_ts;
     }
     try {
-      const res = await fetch(legacyWebhookUrl, {
+      const res = await fetchWithTimeout(legacyWebhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(slackPayload),
@@ -207,7 +208,7 @@ customerChat.post('/send', async (c) => {
       slackPayload.thread_ts = thread.slack_thread_ts;
     }
     try {
-      const res = await fetch(legacyWebhookUrl, {
+      const res = await fetchWithTimeout(legacyWebhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(slackPayload),

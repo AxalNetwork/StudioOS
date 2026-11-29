@@ -17,6 +17,7 @@
  * Persistence lives in routes/admin_x.ts which wraps cryptoBox around the
  * `access_token_ct` / `refresh_token_ct` columns.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import twitterText from 'twitter-text';
 
@@ -166,7 +167,7 @@ export async function exchangeCodeForToken(app: XAppCredentials, opts: {
     code_verifier: opts.codeVerifier,
     client_id: clientId,
   });
-  const res = await fetch(TOKEN_URL, {
+  const res = await fetchWithTimeout(TOKEN_URL, {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',
@@ -190,7 +191,7 @@ export async function refreshAccessToken(app: XAppCredentials, refreshToken: str
     refresh_token: refreshToken,
     client_id: clientId,
   });
-  const res = await fetch(TOKEN_URL, {
+  const res = await fetchWithTimeout(TOKEN_URL, {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',
@@ -411,7 +412,7 @@ export async function uploadMedia(opts: {
   if (breakerOpen(opts.accountId)) throw new XError('x_breaker_open', 'X API circuit breaker is open.');
   let res: Response;
   try {
-    res = await fetch(MEDIA_UPLOAD_URL, {
+    res = await fetchWithTimeout(MEDIA_UPLOAD_URL, {
       method: 'POST',
       headers: { authorization: `Bearer ${opts.accessToken}`, 'content-type': 'application/json' },
       body: JSON.stringify({ media: base64(opts.bytes), media_category: 'tweet_image' }),
