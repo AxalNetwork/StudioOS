@@ -79,7 +79,8 @@ import { recomputeUserArchetype } from '../services/archetypeScoring';
 import { evaluateUser, reaskOverlay } from '../services/profileEvolution';
 import { normalizeFitAnswer } from '../services/advisor/banks/fitShared';
 import { computeProfilingCompletion, applyAdaptiveProfiling } from '../services/advisor/profilingModules';
-import { routeAnswer, recordFieldSource, type WriteResult } from '../services/advisor/writeRouter';
+import { routeAnswer, recordFieldSource, projectsToChoose, PROJECT_REFUSALS, type WriteResult } from '../services/advisor/writeRouter';
+import { parseSpaceRef, resolveSpace, sameSpace, spaceColumns, spaceRefOfRow, publicSpace, type SpaceRef } from '../services/eadwynSpace';
 import { hashEmail } from '../util/hashEmail';
 // Task #4 (AW) — 7-layer advisor guardrails.
 import {
@@ -189,7 +190,7 @@ async function ensureSchema(env: Env): Promise<void> {
   if (SCHEMA_READY.get(bindingKey(env))) return;
   try {
     await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS advisor_conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL, persona TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'active', current_question_id TEXT, total_questions INTEGER NOT NULL DEFAULT 0, answered_count INTEGER NOT NULL DEFAULT 0, skipped_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
+      "CREATE TABLE IF NOT EXISTS advisor_conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL, persona TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'active', current_question_id TEXT, total_questions INTEGER NOT NULL DEFAULT 0, answered_count INTEGER NOT NULL DEFAULT 0, skipped_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), scope_kind TEXT, company_id INTEGER, project_id INTEGER)"
     );
     await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_advisor_conv_user ON advisor_conversations(user_id, updated_at DESC)");
     await env.DB.exec(
@@ -428,6 +429,8 @@ interface ConversationRow {
   current_question_id: string | null;
   total_questions: number; answered_count: number; skipped_count: number;
   created_at: string; updated_at: string;
+  // D9285: the space the conversation's last answer was written in (company XOR project); null before one.
+  scope_kind?: string | null; company_id?: number | null; project_id?: number | null;
 }
 
 async function getActiveConversation(env: Env, user: User): Promise<ConversationRow | null> {
@@ -853,6 +856,10 @@ interface AnswerBody {
   // UI submissions can omit this — the writeRouter falls back to
   // the user-typed value when no question requires evidence.
   evidence?: unknown;
+  // D9285 (#9285) — the company or project open on screen, `{ scope: 'company' | 'project', id }`, or null when
+  // neither is. A claim only: the Worker re-checks the member's access to it before anything is written. Without
+  // the key, the conversation's recorded space is used.
+  space?: { scope?: unknown; id?: unknown } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -872,6 +879,8 @@ interface AnswerBody {
 //     complete: boolean,
 //     progress: { total, answered, skipped, percent },
 //     status: 'saved' | 'skipped' | 'paywalled' | 'failed' | 'noop',
+//     project: { id, name } | null,   (D9285: the project a project-level answer was written to)
+//     space: { scope, id, name } | null,
 //     upgrade_link?: string,
 //     error?: string
 //   }
@@ -898,6 +907,9 @@ interface AnswerEnvelope {
   // Explorer completion incentive — present only on the turn where the
   // exploring user's needs bank completes: the one-time 30-day-license
   // promo code + a recommendations summary built from their answers.
+  // D9285: the project the answer was written to (the receipt names it), and the conversation's space.
+  project: { id: number; name: string | null } | null;
+  space: { scope: 'company' | 'project'; id: number; name: string | null } | null;
   completion_payload?: {
     promo_code: string;
     license_label: string;
@@ -907,6 +919,14 @@ interface AnswerEnvelope {
     cta: { primary: { label: string; route: string } };
   } | null;
 }
+/** D9285: the sentences for the space codes /answer sends (the codes are D9277's; the words say what was not saved). */
+const ANSWER_SPACE_REFUSALS = Object.freeze({
+  space_invalid: 'Name one company or one project for this answer.',
+  space_not_member: 'You are not a member of that company or project, so nothing was saved.',
+  space_access_lost: 'You no longer have access to the company or project this conversation is in, so nothing was saved.',
+  ...PROJECT_REFUSALS,
+});
+
 advisor.post('/answer', async (c) => {
   const user = await advisorUser(c);
   // Kill switch (Task #5 → Task #7 → D203) runs FIRST, before any schema
@@ -1051,6 +1071,28 @@ advisor.post('/answer', async (c) => {
     }
   }
 
+  // D9285 (#9285) — the conversation's space, re-checked now, before anything is recorded or written. The body
+  // names the space open on screen (`space: null` when none is); a body without the key keeps the conversation's
+  // recorded space. A space the member is no longer in refuses the whole answer: nothing is recorded, written or
+  // advanced.
+  let spaceRef: SpaceRef | null = Object.prototype.hasOwnProperty.call(body, 'space') ? null : spaceRefOfRow(conv);
+  if (body.space != null) {
+    const claimed = parseSpaceRef(body.space?.scope, body.space?.id);
+    if (!claimed) return c.json({ error: 'space_invalid', message: ANSWER_SPACE_REFUSALS.space_invalid, saved_to: null }, 400);
+    spaceRef = claimed;
+  }
+  const space = spaceRef ? await resolveSpace(c.env, user, spaceRef) : null;
+  if (spaceRef && !space) {
+    const code = sameSpace(spaceRef, spaceRefOfRow(conv)) ? 'space_access_lost' : 'space_not_member';
+    return c.json({ error: code, message: ANSWER_SPACE_REFUSALS[code], status: 'refused', saved_to: null }, 403);
+  }
+  if (space && !sameSpace(space, spaceRefOfRow(conv))) {
+    const cols = spaceColumns(space);
+    await c.env.DB.prepare(
+      `UPDATE advisor_conversations SET scope_kind = ?, company_id = ?, project_id = ? WHERE id = ?`,
+    ).bind(cols.scope_kind, cols.company_id, cols.project_id, conv.id).run();
+  }
+
   // Persist the user turn first so the audit log is consistent even
   // if a downstream step throws. Carries the L0 safety_score so the
   // /admin/advisor-audit page can correlate per-message risk back to
@@ -1099,7 +1141,7 @@ advisor.post('/answer', async (c) => {
   // the chat UI can render a follow-up prompt.
   const evidenceStr = body.evidence != null ? String(body.evidence).trim() : null;
   const result: WriteResult = valueStr
-    ? await routeAnswer(c.env, user, q.id, valueStr, evidenceStr)
+    ? await routeAnswer(c.env, user, q.id, valueStr, evidenceStr, { space })
     : { status: 'skipped' };
 
   // Task #19 — Best-Fit. axalFit.loadAnsweredScores() reconstructs rubric +
@@ -1130,6 +1172,25 @@ advisor.post('/answer', async (c) => {
       next_question: publicQuestion(q),
       next: publicQuestion(q),
     }, 422);
+  }
+
+  // D9285 — a project-level answer with no project open writes nothing and is not recorded as answered: the same
+  // question stays pending. In a company space the member is asked to choose one of its projects.
+  if (result.status === 'needs_project') {
+    const code = result.error as keyof typeof ANSWER_SPACE_REFUSALS;
+    return c.json({
+      conversation_id: conv.uid,
+      conversation_uid: conv.uid,
+      status: 'needs_project',
+      error: code,
+      message: result.hint || ANSWER_SPACE_REFUSALS.space_required,
+      field: q.id,
+      space: publicSpace(space),
+      projects: space && code === 'choose_project' ? await projectsToChoose(c.env, user, space) : [],
+      saved_to: null,
+      next_question: publicQuestion(q),
+      next: publicQuestion(q),
+    }, 409);
   }
 
   // Task #3 (AS) — atomic post-write batch. D1 doesn't expose
@@ -1457,6 +1518,8 @@ advisor.post('/answer', async (c) => {
     hint: result.hint || (nextPub?.hint as string | null | undefined) || null,
     upgrade_link: result.upgrade_link || null,
     error: result.error || null,
+    project: result.project || null,
+    space: publicSpace(space),
     complete: !next,
     progress: {
       total: bank.length, answered: ans, skipped: skp,
