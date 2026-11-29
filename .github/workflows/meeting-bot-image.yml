@@ -73,6 +73,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/meeting-bot-image-scan"
           /tmp/trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
             --format json --output "$RUNNER_TEMP/meeting-bot-image-scan/scan.json" "$IMAGE"
+      # The findings in the log, so a reviewer reads them without downloading the artifact.
+      - name: List the scan's findings
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/meeting-bot-image-scan/scan.json"
+          if [ -s "$f" ]; then /tmp/trivy convert --format table "$f"; else echo "No scan result was written."; fi
       - name: Retain the scan
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

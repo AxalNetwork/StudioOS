@@ -118,4 +118,7 @@ test('the meeting-bot scan is checksum-verified Trivy on the built image, failin
   assert.equal(scan.env.IMAGE, '${{ steps.runtime.outputs.image }}');
   assert.ok(at('Build actual runtime image (never publish from a PR)') < at('Install checksum-verified scanner'), 'scans after the build');
   assert.ok(!('publish' in wf.jobs) || !JSON.stringify(wf.jobs.publish).includes('trivy'), 'the scan gates the PR job, before anything is published');
+  // A failed scan lists its findings in the log (`trivy convert --format table`), not only in the artifact.
+  const list = steps.find((s) => s.name === "List the scan's findings");
+  assert.ok(list && list.if === 'failure()' && /trivy convert --format table/.test(list.run));
 });
