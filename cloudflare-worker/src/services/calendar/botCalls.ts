@@ -54,7 +54,7 @@ export async function botCallEvents(env: Env, userId: number, from: string, to: 
             EXISTS (SELECT 1 FROM interview_transcript_segments t WHERE t.session_id = b.session_id AND t.source = 'final') AS transcript_ready
        FROM meeting_bots b
        JOIN interview_sessions s ON s.id = b.session_id
-       JOIN discovery_interviews i ON i.id = s.interview_id
+       JOIN discovery_interviews i ON i.id = s.interview_id /* interview-kind: any (the member's own bot calls: a conversation's call is on their calendar too) */
        JOIN projects p ON p.id = b.project_id AND p.deleted_at IS NULL
        JOIN users u ON u.id = b.user_id AND u.is_active = 1 AND u.deletion_requested_at IS NULL
       WHERE b.user_id = ?1

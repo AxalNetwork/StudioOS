@@ -10,10 +10,13 @@ export const CYCLE_STORES = {
   grow: ['product_feedback', 'growth_channels', 'growth_partners', 'markets', 'compliance_events'],
 } as const;
 
+/** D9279: a recorded conversation is not Validate work, so only a customer interview marks the cycle active. */
+const STORE_FILTER: Partial<Record<string, string>> = { discovery_interviews: " AND s.kind = 'interview'" };
+
 const cycleQuery = `SELECT ${Object.entries(CYCLE_STORES).map(([cycle, stores]) =>
   `EXISTS(SELECT 1 FROM projects p WHERE p.company_id = ? AND p.founder_id = ?
     AND p.deleted_at IS NULL AND (${stores.map(store =>
-      `EXISTS(SELECT 1 FROM ${store} s WHERE s.project_id = p.id)`).join(' OR ')})) AS ${cycle}`
+      `EXISTS(SELECT 1 FROM ${store} s WHERE s.project_id = p.id${STORE_FILTER[store] ?? ''})`).join(' OR ')})) AS ${cycle}`
 ).join(', ')}`;
 
 export async function cyclesActive(env: Env, user: User, companyId: number): Promise<string[] | null> {

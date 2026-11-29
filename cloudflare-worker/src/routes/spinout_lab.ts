@@ -996,7 +996,7 @@ spinoutLab.get('/fund-metrics', async (c) => {
               p.total_funding, p.revenue, p.mrr, p.paying_customers,
               p.paid_pilot_status,
               (SELECT COUNT(*) FROM discovery_interviews di
-                WHERE di.project_id = p.id) AS interview_count,
+                WHERE di.project_id = p.id AND di.kind = 'interview') AS interview_count,
               (SELECT COUNT(*) FROM portfolio_positions pp
                 WHERE pp.project_id = p.id) AS backed
        FROM spinout_lab_graduates m

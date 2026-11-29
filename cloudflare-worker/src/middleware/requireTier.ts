@@ -199,6 +199,8 @@ export async function ensureTierSchema(env: Env): Promise<void> {
 export const FREE_TIER_LIMITS = {
   projects: 1,
   discoveryInterviews: 5,
+  /** D9279: conversations recorded from the chat box, per venture: their own allowance, not the interview cap. */
+  conversationRecordings: 10,
   roadmapOkrs: 3,
 } as const;
 
@@ -220,7 +222,27 @@ export async function interviewCapRefusal(env: Env, userId: number, projectId: n
   const { heldLicences } = await import('../services/accountLicences');
   const held = await heldLicences(env.DB, user);
   if (!held.includes('founder') || userMeetsTier({ ...user, licences: held } as TierUser, 'growth')) return null;
-  const existing = await env.DB.prepare('SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?')
+  // D9279: a conversation recorded from the chat box is not a customer interview and has its own allowance.
+  const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'")
     .bind(projectId).first<{ n: number }>();
   return Number(existing?.n ?? 0) >= FREE_TIER_LIMITS.discoveryInterviews ? tierUpsell('growth') : null;
+}
+
+/**
+ * D9279 (#9279) — the free tier's allowance for conversations recorded from the chat box (the owner's answer 1: its
+ * own, not the interview cap): the 402 body when `userId` is a founder below Growth whose venture already holds
+ * FREE_TIER_LIMITS.conversationRecordings conversations, else null. The same member test as `interviewCapRefusal`.
+ */
+export async function conversationCapRefusal(env: Env, userId: number, projectId: number): Promise<ReturnType<typeof tierUpsell> | null> {
+  await ensureTierSchema(env);
+  const user = await env.DB.prepare(
+    'SELECT id, role, subscription_tier, subscription_status, subscription_renews_at FROM users WHERE id = ?',
+  ).bind(userId).first<TierUser>();
+  if (!user) return null;
+  const { heldLicences } = await import('../services/accountLicences');
+  const held = await heldLicences(env.DB, user);
+  if (!held.includes('founder') || userMeetsTier({ ...user, licences: held } as TierUser, 'growth')) return null;
+  const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'conversation'")
+    .bind(projectId).first<{ n: number }>();
+  return Number(existing?.n ?? 0) >= FREE_TIER_LIMITS.conversationRecordings ? tierUpsell('growth') : null;
 }
