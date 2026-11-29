@@ -869,9 +869,11 @@ test('routes: start, runs, run, cancel and engine, behind the flag and the gates
       engine: 'on', halted: false, scope_paused: false, max_parallel_runs: 2, autonomy: 'manual',
       capacity: {
         mode: 'fixed', elastic_max_runs: null, lanes_per_agent: 1, review_backlog_max: null, daily_runs_per_agent: null,
-        offered: { elastic_max_runs: null, lanes_per_agent: null },
+        offered: { elastic_max_runs: null, lanes_per_agent: null, per_run_microusd: null },
         in_force: { parallel_runs: 2, lanes_per_agent: 1, review_backlog: 5, daily_runs_per_agent: 20 },
       },
+      // D9454: nothing live after the cancel, and the next ready task would start.
+      live: { runs_now: 0, next_blocked: null, agents: [{ uid: hex(AGENT, 'b'), runs_now: 0, reserved_microusd: 0 }] },
     });
     assert.equal((await call(w, SPONSOR, 'PUT', `/project/${PROJECT}/engine`, { max_parallel_runs: 6 })).body.error, 'invalid_engine');
     assert.equal((await call(w, SPONSOR, 'PUT', `/project/${PROJECT}/engine`, { paused: 'yes' })).body.error, 'invalid_engine');

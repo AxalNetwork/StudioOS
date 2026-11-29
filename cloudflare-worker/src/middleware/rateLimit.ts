@@ -93,11 +93,12 @@ export const DECK_JUDGE = /^\/api\/decks\/areas\/[0-9a-f-]{36}\/judge\/?$/;
 export const DECK_NARRATIVE_BUILD = /^\/api\/decks\/narrative\/build\/?$/;
 
 // D810 — three of the four public newsletter routes, and nothing else under
-// the word. Unsubscribe is left out on purpose (S1's review): RFC 8058
+// the word; D7014 adds the fresh-link POST, which mails whatever address it is
+// given. Unsubscribe is left out on purpose (S1's review): RFC 8058
 // one-click POSTs arrive from the mailbox provider's servers, many people's
 // from a few addresses, so a per-IP cap would drop real unsubscribes. Its
 // HMAC-signed token cannot be guessed, so the cap bought nothing there.
-export const NEWSLETTER_PUBLIC = /^\/api\/newsletter\/(subscribe|confirm|preferences)$/;
+export const NEWSLETTER_PUBLIC = /^\/api\/newsletter\/(subscribe|confirm|preferences|fresh-link)$/;
 
 // D1075 — the trust center's public reads, and the subprocessor notices'
 // subscribe and confirm. Unsubscribe is outside, as the newsletter's is.
@@ -463,7 +464,7 @@ const BUCKETS: Bucket[] = [
   // D810 — the newsletter's public routes: a signup mails whatever address it
   // is given, and the confirm and preferences routes take a token a script
   // could try to guess. Unsubscribe is outside it (see NEWSLETTER_PUBLIC).
-  // 10/min/IP across the three: room for a
+  // 10/min/IP across them (D7014's fresh link too): room for a
   // person and a typo, nothing for a script. Each address is also paced to one
   // signup email per ten minutes in the route itself. failClosed: if KV is
   // down a public mail-sending write waits rather than running uncapped.

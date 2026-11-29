@@ -2815,10 +2815,10 @@ Thirty-six board sets from the owner's Claude Design canvas "Axal VC – platfor
 - **`Licences and Contracts v2 Addendum Lifecycle and Exclusivity`** (28 frames): suspending, reinstating, ending and renewing a user licence, and exclusivity reviews (#9097, D4819-p62).
 - **`Licences and Contracts v2 Addendum Next-term Changes`** (15 frames): scheduling or cancelling a package change for the next term (#5026, D4819-p74).
 - **`Ops Deck Run Refund`** (19 frames): refunding a failed deck-generation run from a member's AI usage (#9098, D9098).
-- **`Public Site Network and Articles Filters`** (16 frames): Public Articles filtered no-results, empty and failed states (#8791, D8791).
-- **`Due Diligence Desk Phone Templates`** (19 frames): Diligence Templates on phones (#8792, D8792).
+- **`Public Site Network and Articles Filters`** (16 frames): Public Articles filtered no-results, empty and failed states (#8791, D8791-p2).
+- **`Due Diligence Desk Phone Templates`** (19 frames): Diligence Templates on phones (#8792, D8792-p2).
 - **`Sign In v2 Session Expiry and Return`** (24 frames): session expiry, return to the intended workspace and sign-out (#8793, D8793).
-- **`Trust center Incident History`** (19 frames): the 90-day incident history on phones (#8794, D8794).
+- **`Trust center Incident History`** (19 frames): the 90-day incident history on phones (#8794, D8794-p2).
 
 Every person, venture, agent and figure is bracketed sample content, except names the briefs give. Each file is the canvas export as published; no value was edited. None is built yet.
 

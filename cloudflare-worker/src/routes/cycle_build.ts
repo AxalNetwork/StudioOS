@@ -20,6 +20,7 @@ import { isProjectManager } from '../services/projectAccess';
 import type { Card } from '../services/cycleCards';
 import { buildPhone, part } from '../services/cycleFocus';
 import { buildAttention, buildSignals, readPlanPreview, unreadableAttention, unreadablePlan } from '../services/buildAttention';
+import { featureTrail } from '../services/buildFeatureTrail';
 import { addHolder, updateHolder, removeFounderHolder, HolderError } from '../services/capTableWrites';
 import { logCycleWriteStatement, type BuildModuleSlug as ActivityBuildSlug } from '../services/cycleActivity';
 import { posthogKpiTexts } from '../services/posthog/build';
@@ -1499,10 +1500,13 @@ app.get('/overview', async c => {
   // D6027: the Build Plan preview (the founders' and an admin's, as D1065 reads it), then the
   // signals focus and Needs attention share. Each part fails on its own, as focus, meter and index do.
   const plan = (await part('build plan', () => readPlanPreview(c.env, project.id, ownsVenture(project, viewer) || viewer.role === 'admin'))) ?? unreadablePlan(project.id);
-  const signals = await part('build signals', async () => buildSignals(project, results, plan));
+  // D8775 part 3 (BLV01): the first feature's trail from evidence to pitch; a failed read is its own `unreadable`.
+  const trail = (await part('build trail', () => featureTrail(c.env, project.id))) ?? { state: 'unreadable' as const };
+  const built = await part('build signals', async () => buildSignals(project, results, plan));
+  const signals = built && { ...built, trail };
   const attention = (signals && await part('build attention', async () => buildAttention(project.id, canWrite(project, viewer), signals))) ?? unreadableAttention();
   // D692 (#1701): the phone's focus, meter and index, each failing on its own. Desktop and phone read the same focus.
-  return c.json({ cycle: 'build', question: 'Can this become a real company?', figures, cards, attention, plan,
+  return c.json({ cycle: 'build', question: 'Can this become a real company?', figures, cards, attention, plan, trail,
     ...(await buildPhone(c.env, project, viewer, results, [must, mvp, shipped, connected], signals)) });
 });
 
