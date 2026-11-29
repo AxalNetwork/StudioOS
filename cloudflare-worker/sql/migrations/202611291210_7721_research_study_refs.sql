@@ -27,6 +27,12 @@
 -- REMOVED, NEVER DELETED: `removed_at` marks it; the row stays, so a question
 -- link that named it still names it.
 --
+-- RELEASE WINDOW (D8532): the link CHECK names existing columns, so the rollback
+-- classifier calls this file manual. A Worker from before it writes only
+-- target_kind 'finding' with no ref_id, which the CHECK accepts; the fix below
+-- only puts back what a hand recovery might drop.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202611291210_7721_research_study_refs.fix.sql
+--
 -- No transaction statements: D1 rejects them (scripts/check-sql-migrations.mjs).
 
 CREATE TABLE IF NOT EXISTS research_study_refs (
