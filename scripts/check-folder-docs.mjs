@@ -254,6 +254,7 @@ const DOCUMENTED = new Map([
   ['cloudflare-worker/src/services/market_intel/extractors', 'what is pulled out of a source'],
   ['cloudflare-worker/src/services/market_intel/sources',    'where signals come from'],
   ['cloudflare-worker/src/services/channels', 'D684 interview channels — the shared intake contract and one adapter per provider'],
+  ['cloudflare-worker/src/services/studyRefs', 'D7721 study references: the kind registry and one resolver file per source module, each reading through that module\'s own access rule'],
   ['cloudflare-worker/src/services/records', 'D690 cycle record services — one ModuleSpec per module, the owned-row check and the contract'],
   ['cloudflare-worker/src/services/mail', 'Email (#3547): mailboxes and send, drafts and their context pack, address shares, and each profile\'s People pane'],
   ['cloudflare-worker/src/services/mail/adapters', 'D1340 mailbox adapters, one per provider'],

@@ -16,7 +16,10 @@
  * delivery that calls `retry()`, throws, or dies is delivered again with
  * `attempts + 1` (after the delay it asked for, through `spec.elapse`); after
  * `maxRetries` retries the message goes to the dead-letter queue's consumer,
- * which is itself retried the same way. Nothing reaches a real queue.
+ * which is itself retried the same way. A delivery that acks after sending
+ * its own body back to `h.queue` (a deferral, D9172) is followed: after the
+ * delay it asked for, that body is delivered as a new message, attempts from
+ * one. Nothing reaches a real queue.
  *
  * WHAT "DIES" MEANS. `h.d1(binding)` wraps the world's D1. Interrupting after a
  * write lets that write land (a `batch` counts as one write, as D1 commits it
@@ -81,6 +84,8 @@ export interface Delivery {
   result: 'ack' | 'retry' | 'threw' | 'died';
   delaySeconds?: number;
   error?: string;
+  /** D9172: the delivery acked after sending its own body again, with this delay. */
+  resent?: { delaySeconds?: number };
 }
 
 export interface QueueWorld { env: any; body: unknown; [k: string]: unknown }
@@ -131,19 +136,37 @@ export interface ScenarioResult {
 /** A fixed message timestamp: the harness never reads the wall clock. */
 const MESSAGE_TIME = Date.parse('2026-11-25T09:00:00Z');
 
+/** Deep equality for message bodies (plain JSON values). */
+const sameBody = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A resend chain longer than this is a consumer that never stops deferring. */
+const MAX_RESENDS = 50;
+
 class Platform implements Harness {
   sent: unknown[] = [];
+  /** The options of each `send`, beside `sent`. */
+  sentOpts: Array<{ delaySeconds?: number } | undefined> = [];
   dead = false;
   private interruptAfter: SqlMatch | null = null;
   private failing: SqlMatch | null = null;
   private seq = 0;
 
   readonly queue = {
-    send: async (body: unknown) => { this.guard(); this.sent.push(body); },
-    sendBatch: async (msgs: Array<{ body: unknown }>) => { this.guard(); for (const m of msgs) this.sent.push(m.body); },
+    send: async (body: unknown, opts?: { delaySeconds?: number }) => { this.guard(); this.sent.push(body); this.sentOpts.push(opts); },
+    sendBatch: async (msgs: Array<{ body: unknown; delaySeconds?: number }>) => {
+      this.guard();
+      for (const m of msgs) { this.sent.push(m.body); this.sentOpts.push(m.delaySeconds ? { delaySeconds: m.delaySeconds } : undefined); }
+    },
   };
 
-  take() { return this.sent.splice(0, this.sent.length); }
+  take() { this.sentOpts.splice(0, this.sentOpts.length); return this.sent.splice(0, this.sent.length); }
+  /** Remove the first body sent at or after `from` that equals `body`; its send options, or null. */
+  takeResend(from: number, body: unknown): { delaySeconds?: number } | null {
+    for (let i = from; i < this.sent.length; i += 1) {
+      if (sameBody(this.sent[i], body)) { const [o] = this.sentOpts.splice(i, 1); this.sent.splice(i, 1); return o ?? {}; }
+    }
+    return null;
+  }
   failWrites(match: SqlMatch | null) { this.failing = match; }
   arm(after: SqlMatch) { this.interruptAfter = after; }
   revive() { this.dead = false; }
@@ -216,12 +239,15 @@ async function deliverOnce(p: Platform, queue: string, consumer: QueueConsumerSp
     retryAll(o?: { delaySeconds?: number }) { message.retry(o); },
   };
   let error: unknown = null;
+  const sentBefore = p.sent.length;
   await quietly(async () => {
     try { await consumer(batch, env, { waitUntil() {}, passThroughOnException() {} }); } catch (e) { error = e; }
   });
   if (p.dead) return { queue, attempts, result: 'died' };
   if (error) return { queue, attempts, result: 'threw', error: String((error as Error)?.message ?? error) };
   if (state === 'retry') return { queue, attempts, result: 'retry', delaySeconds };
+  const resent = p.takeResend(sentBefore, body);
+  if (resent) return { queue, attempts, result: 'ack', resent: { delaySeconds: resent.delaySeconds } };
   return { queue, attempts, result: 'ack' }; // an explicit ack, or a clean return (implicit ack)
 }
 
@@ -229,13 +255,19 @@ async function deliverOnce(p: Platform, queue: string, consumer: QueueConsumerSp
  * Deliver one message until the platform is done with it: acked, or dead-lettered
  * after `maxRetries` retries (then delivered to the dead-letter consumer the same way).
  */
-export async function settle<W extends QueueWorld>(spec: QueueConsumerSpec<W>, w: W, p: Platform, body: unknown, log: Delivery[], queue = spec.queue): Promise<'acked' | 'dead-lettered'> {
+export async function settle<W extends QueueWorld>(spec: QueueConsumerSpec<W>, w: W, p: Platform, body: unknown, log: Delivery[], queue = spec.queue, resends = 0): Promise<'acked' | 'dead-lettered'> {
   const consumer = queue === spec.dlqQueue ? spec.dlqConsumer : spec.consumer;
   const id = p.nextId();
   for (let attempts = 1; ; attempts += 1) {
     const d = await deliverOnce(p, queue, consumer, w.env, body, attempts, id);
     log.push(d);
     p.revive(); // the next delivery runs in a new isolate
+    if (d.result === 'ack' && d.resent) {
+      // D9172: a deferral. The original is done; its copy arrives after the delay as a new message.
+      if (resends >= MAX_RESENDS) throw new Error(`${spec.name}: the consumer deferred the message ${MAX_RESENDS} times`);
+      if (d.resent.delaySeconds && spec.elapse) await spec.elapse(w, d.resent.delaySeconds);
+      return settle(spec, w, p, body, log, queue, resends + 1);
+    }
     if (d.result === 'ack') return 'acked';
     if (attempts > spec.maxRetries) {
       if (queue === spec.dlqQueue) throw new Error(`${spec.name}: the dead-letter consumer never acked the message`);

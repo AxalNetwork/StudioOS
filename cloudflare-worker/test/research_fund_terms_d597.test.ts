@@ -167,25 +167,26 @@ test('the route never returns a row from a "not allowed" list: rows, search, fil
   const db = fixture();
   const all = await get(db, '/fund-directory?limit=100');
   assert.equal(all.status, 200);
-  assert.deepEqual(uids(all.body), ['dt1', 'dt2', 'eu1', 'eu2', 'un1']);
-  assert.equal(all.body.total, 5);
-  assert.equal(all.body.coverage.total, 5, 'coverage counts the served directory only');
+  // D7933: a list with no review row (un1) is withheld too (#7740 Q4 A).
+  assert.deepEqual(uids(all.body), ['dt1', 'dt2', 'eu1', 'eu2']);
+  assert.equal(all.body.total, 4);
+  assert.equal(all.body.coverage.total, 4, 'coverage counts the served directory only');
   assert.ok(!all.body.sources.some((s: any) => s.name === SHAI), 'the removed list is not among the lists served');
   // A search that matches the removed fund by name, and filters that would select it.
   assert.deepEqual(uids((await get(db, '/fund-directory?q=Alpha')).body), ['eu1']);
   assert.deepEqual(uids((await get(db, '/fund-directory?hq_country=US')).body), []);
-  assert.deepEqual(uids((await get(db, '/fund-directory?focus=none&limit=100')).body), ['dt2', 'un1']);
+  assert.deepEqual(uids((await get(db, '/fund-directory?focus=none&limit=100')).body), ['dt2']);
   const facets = all.body.facets;
   assert.ok(!facets.hq_country.some((f: any) => f.value === 'US'), 'no facet counts the removed list');
   const sum = (xs: any[]) => xs.reduce((n, x) => n + x.count, 0);
-  assert.equal(sum(facets.hq_country) + all.body.facets_unmapped.hq_country, 5);
-  assert.equal(sum(facets.size_band) + facets.size_not_comparable, 5);
+  assert.equal(sum(facets.hq_country) + all.body.facets_unmapped.hq_country, 4);
+  assert.equal(sum(facets.size_band) + facets.size_not_comparable, 4);
   assert.deepEqual(all.body.removed_sources.map((s: any) => [s.name, s.publisher, s.reason, s.funds_withheld]),
     [[SHAI, 'Shai Goldman (@shaig)', 'Its terms forbid republishing.', 1]]);
   assert.match(all.body.removed_sources[0].published_url, /^https:\/\/docs\.google\.com\//);
   // With nothing taken down, the same list is served.
   const open = await get(fixture([]), '/fund-directory?limit=100');
-  assert.deepEqual(uids(open.body), ['dt1', 'dt2', 'eu1', 'eu2', 'sg1', 'un1']);
+  assert.deepEqual(uids(open.body), ['dt1', 'dt2', 'eu1', 'eu2', 'sg1']);
   assert.deepEqual(open.body.removed_sources, []);
   assert.deepEqual(uids((await get(fixture([]), '/fund-directory?hq_country=US')).body), ['sg1'], 'the US filter does select it while served');
 });
@@ -215,9 +216,12 @@ test('every returned row carries its source name and URL, with its publisher and
   assert.deepEqual([eu.title, eu.publisher, eu.verdict, eu.terms_status], ['Euro Tech VC Funds (from 1/2016)', '@Euro_VC', 'cite only', 'not found']);
   assert.match(eu.url, /^https:\/\/docs\.google\.com\/spreadsheets\/d\/1cRd/, 'cited at the publisher, not the repo copy');
   assert.equal(body.items.find((x: any) => x.uid === 'dt1').source.publisher, 'Hello Tomorrow');
-  const un = body.items.find((x: any) => x.uid === 'un1').source;
-  assert.deepEqual([un.verdict, un.publisher, un.reason, un.url], [null, null, SOURCE_NOT_REVIEWED, 'https://unreviewed.example/list'],
-    'a list with no review is cited by the row\'s own link and says its terms were not reviewed');
+  // D7933 replaced D597's fallback: a list with no review row is no longer served, so no row cites it.
+  assert.equal(body.items.find((x: any) => x.uid === 'un1'), undefined);
+  assert.equal(SOURCE_NOT_REVIEWED.startsWith('Not recorded'), true);
+  const un = await get(db, '/fund-directory/un1');
+  assert.deepEqual([un.status, un.body.removed.verdict, un.body.removed.withheld], [410, null, 'not_reviewed']);
+  assert.doesNotMatch(JSON.stringify(un.body), /Epsilon Unreviewed/);
   const sourceRow = body.sources.find((s: any) => s.name === DEEP);
   assert.deepEqual([sourceRow.publisher, sourceRow.verdict, sourceRow.rows], ['Hello Tomorrow', 'cite only', 2]);
   const profile = await get(db, '/fund-directory/eu1');
