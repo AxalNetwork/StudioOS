@@ -55,6 +55,8 @@ test('preflight: a person row, a person-only key, a contact column, an email, a 
     ['contact_field_refused', { records: [{ ...base.records[0], raw_fields: { Name: 'Example Capital', 'Phone number': '' } }] }],
     ['contact_field_refused', { records: [{ ...base.records[0], raw_fields: { Name: 'reach desk@example.test' } }] }],
     ['personal_profile_refused', { records: [{ ...base.records[0], raw_fields: { Name: 'x', LinkedIn: 'https://www.linkedin.com/in/someone-example' } }] }],
+    // In any case and inside other text: the link is refused wherever it appears.
+    ['personal_profile_refused', { records: [{ ...base.records[0], raw_fields: { Name: 'x', Note: 'see HTTPS://LinkedIn.com/IN/someone-example' } }] }],
     ['derived_organizations_refused', { manifest: { ...base.manifest, organizations: [{ name: 'x' }] } }],
     ['contract_unknown', { contract: 'network-directory-people-apply-v1' }],
     ['submitted_sql_refused', { batches: [] }],
