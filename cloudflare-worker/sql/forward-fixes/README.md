@@ -16,10 +16,12 @@ than once. A fix never deletes rows.
 | `202611260837_5585_release_render_ceiling.fix.sql` | D5585-p15: drops the render ceiling pairing trigger, so a rolled-back Worker can record render approvals again. |
 | `202611260840_5585_swarm_admission_events_render_codes.fix.sql` | D5585-p15: re-creates the rebuilt audit table's index and append-only triggers. |
 | `202611260844_7927_census_cbp_source.fix.sql` | D7927: keeps the `census-cbp` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
+| `202611270510_6706_formation_case_documents.fix.sql` | D6706: drops the consent-to-act filing trigger, so a rolled-back Worker, which cannot record consents, can submit incorporation filings again. |
 | `202611270508_7744_research_fund_size_currency_and_kind.fix.sql` | D7744: puts back the fund list defaults table and the currency and kind triggers if a hand recovery dropped them; a rolled-back Worker needs nothing else. |
 | `202611261004_5585_release_line_names.fix.sql` | D5585-p16: re-creates the line names table's index and its four triggers. |
 | `202611271037_7746_research_source_record_links.fix.sql` | D7746: re-creates the mapping history's two append-only triggers; the old Worker names neither new table, so a rollback needs nothing else. |
 | `202611270444_7928_bls_ce_source.fix.sql` | D7928: keeps the `bls-ce` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
+| `202611272117_9034_cf_dlq_mirror_once.fix.sql` | D9034: skips a duplicate `cf_dlq_mirror` insert without an error, so a rolled-back Worker's plain INSERT of an already mirrored dead letter is acknowledged, not retried. |
 | `202611272324_5585_release_site_origins.fix.sql` | D5585-p18: re-creates the site origins table's index and its three triggers. |
 | `202611271256_7928_bls_ce_verified_terms.fix.sql` | D7928-p2: keeps the `bls-ce` source disabled, so a rolled-back Worker that still expects the guessed table layout imports nothing. |
 | `202611281133_5585_release_webhooks.fix.sql` | D5585-p20: re-creates the webhook tables' indexes and five triggers. |
@@ -28,3 +30,4 @@ than once. A fix never deletes rows.
 | `202611290048_9290_eadwyn_turn_run.fix.sql` | D9290: re-creates the partial unique index that holds one member turn and one reply per run id; a rolled-back Worker needs nothing else. |
 | `202611291048_7827_research_manager_organizations.fix.sql` | D7827: re-creates the organization link, role, name and domain indexes the manager import's idempotence rests on; the import adds rows only, so a rolled-back Worker needs nothing else. |
 | `202611291230_9029_research_company_facts_first.fix.sql` | D9029: re-creates the company facts index and the never-edited trigger the first manifest's inserts rely on; a rolled-back Worker needs nothing else. |
+| `202611291210_7721_research_study_refs.fix.sql` | D7721: re-creates the study references' indexes, live-limit trigger and the link index; a rolled-back Worker needs nothing else, since its links (target `finding`, no `ref_id`) pass the new CHECK. |
