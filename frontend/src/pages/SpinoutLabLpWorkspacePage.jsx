@@ -307,6 +307,7 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
         proofSheet={proofSheet}
         setProofSheet={setProofSheet}
         setProofKey={setProofKey}
+        reads={reads}
       />
     ),
     reports: (
@@ -367,7 +368,7 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
         </div>
       )}
 
-      <FundWorkspaceNavigation hasPosition={derived.holdings > 0 || (!portal && !!err)} showReports={state !== 'visitor'} onboardingFirst={onboardingFirst(kind)} />
+      <FundWorkspaceNavigation hasPosition={derived.holdings > 0 || (!portal && !!err)} hasHistory={derived.holdings > 0 && !!portal} showReports={state !== 'visitor'} onboardingFirst={onboardingFirst(kind)} />
 
       <FundFirstScreen
         kind={kind}
