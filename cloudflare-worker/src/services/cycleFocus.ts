@@ -48,6 +48,8 @@ export type FocusRule =
   | 'first_feature' | 'connect_tools'
   // D6027 (#6027): Build's canvas order (BD1, BD2).
   | 'set_mvp_date' | 'unblock_must_haves' | 'filing_due' | 'review_plan' | 'reconnect_tool'
+  // D8775 part 3 (BLV01): the first feature becomes a must-have.
+  | 'make_must_have'
   | 'first_readiness' | 'call_for_capital'
   | 'first_kpi' | 'tell_customers'
   | 'card';
@@ -244,6 +246,17 @@ function buildFocus(project: BuildProject, writer: boolean, reads: BuildRead[], 
   // A rule above could not be read: no fallback may imply nothing is waiting there.
   const failed = [signals.mustHaves, signals.filing, signals.tool].some((e) => e.state === 'unreadable') || plan.state === 'unreadable';
   if (failed) return { rule: 'unavailable', eyebrow, headline: 'The next step could not be worked out.', why: 'Part of Build could not be read, so this does not mean nothing needs doing. Try again.', cta: null, then: null, state: 'unavailable' };
+  // D8775 part 3 (BLV01): the first feature is linked to evidence and nobody is building it yet. It
+  // waits behind every rule above, which each name something already late, failing or waiting on a decision.
+  const trail = signals.trail;
+  if (trail?.state === 'ready' && trail.current === 'must_have') {
+    const answers = [trail.feature.pain_theme && `It answers ${trail.feature.pain_theme}`, trail.feature.hypothesis && `tests ${trail.feature.hypothesis}`].filter(Boolean).join(' and ');
+    return {
+      rule: 'make_must_have', eyebrow, headline: `Make ${trail.feature.title} a must-have.`,
+      why: `${answers ? `${answers}. ` : ''}It is not on the MVP list yet, so nobody is building it.`,
+      cta: { label: 'Open the feature', href: trail.href }, then: null,
+    };
+  }
   // Without a company a connected tool cannot feed the venture (D688 decision 6), so no connect rule.
   const step = cards.find((c) => c?.next?.text && /^\/(?!\/)/.test(c.next.href));
   if (step?.slug === 'operating-systems' && project.company_id != null && systems?.card.state === 'empty') {

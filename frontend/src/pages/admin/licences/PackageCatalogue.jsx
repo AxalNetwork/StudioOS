@@ -216,7 +216,10 @@ function VersionHistory({ packageKey, name, reload }) {
   const defaults = rules.data?.programs;
   return (
     <section className={`${CARD} flex flex-col gap-2`} data-testid="package-history">
-      <h2 className={H2}>Version history · {name}</h2>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 className={H2}>Version history · {name}</h2>
+        <ExportVersions packageKey={packageKey} />
+      </div>
       <p className={SUB}>HQ services list the work HQ provides. Studio operation requires a compatible existing grant or eligibility for a new grant.</p>
       {rules.state === 'error' ? <Failed text="Current availability for new studio grants could not be read." onRetry={retryRules} testId="package-delivery-unreadable" /> : null}
       {read.state === 'error' ? <Failed text="The versions of this Axal VC package could not be read." onRetry={retry} testId="package-history-unreadable" />
@@ -233,6 +236,34 @@ function VersionHistory({ packageKey, name, reload }) {
             </div>
           )}
     </section>
+  );
+}
+
+/**
+ * D9406 (#9406): Export versions (CSV), one row per version and program, with who published and retired
+ * each (`GET …/versions/export.csv`). A native button with a 44px target; the outcome is announced, and a
+ * refusal or a failed download is Unreadable with Try again, never an empty file.
+ */
+export function ExportVersions({ packageKey, run = licencePackagesApi.exportVersionsCsv }) {
+  const [state, setState] = useState({ phase: 'idle', text: '' });
+  const go = async () => {
+    setState({ phase: 'busy', text: '' });
+    try {
+      await run(packageKey);
+      setState({ phase: 'done', text: 'The versions CSV was downloaded.' });
+    } catch (e) {
+      setState({ phase: 'error', text: `The versions could not be exported. ${e?.message || ''}`.trim() });
+    }
+  };
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <button type="button" onClick={go} disabled={state.phase === 'busy'} data-testid="package-versions-export"
+        className="min-h-[44px] rounded-md border border-gray-300 bg-white px-3 text-[13px] font-semibold text-gray-900 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800">
+        {state.phase === 'busy' ? 'Exporting…' : 'Export versions (CSV)'}
+      </button>
+      <p role="status" aria-live="polite" className={SUB} data-testid="package-versions-export-status">{state.phase === 'done' ? state.text : ''}</p>
+      {state.phase === 'error' ? <Failed text={state.text} onRetry={go} testId="package-versions-export-unreadable" /> : null}
+    </div>
   );
 }
 

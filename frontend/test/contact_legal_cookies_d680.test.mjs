@@ -195,7 +195,9 @@ test('the form posts through the existing request(\'/contact\') to the existing 
   assert.match(ROUTE_SRC, /verifyTurnstile\(c\.env, turnstileToken, clientIp\)/);
   // The page keeps both: the off-screen honeypot and the Turnstile widget.
   assert.match(code, /name="hp"[\s\S]{0,120}tabIndex=\{-1\}/);
-  assert.match(code, /loadTurnstile\(\)/);
+  // D9176 (#9176): the widget's lifecycle moved to `lib/useTurnstile.js`, which also reports a failed load.
+  assert.match(code, /useTurnstile\(formVisible, turnstileOptions\)/);
+  assert.match(read('frontend/src/lib/useTurnstile.js'), /load = loadTurnstile/);
 });
 
 test('the studio enquiry carries only the selected program and leaves the visitor’s message intact', () => {

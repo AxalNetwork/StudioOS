@@ -1,0 +1,189 @@
+name: Staging shadow release
+
+# D7148 (#7148, tracker #7144): the staging release in SHADOW, prepared and
+# DISABLED.
+#
+# What it would do, once active: migrate the staging D1 (`studioos-db-preview`)
+# through `migrate-d1.mjs --preview` and publish the same commit to the
+# `studioos-preview` Worker (`wrangler deploy --env preview`, the D4594
+# inference stub and `WORKER_DEPLOY_VERSION` set as production sets it), then
+# record the outcome, the failed step and the minutes in
+# `staging-release.json` (contract: `scripts/lib/stagingShadow.mjs`, D7148 §4).
+# On a published record the #7149 probes read it and write
+# `staging-qualification.json` (D7149); both are kept as release evidence.
+#
+# Why it cannot run today, three ways:
+#   1. Its only trigger is `workflow_call`. Nothing calls it: it cannot be
+#      dispatched, and no push, schedule or pull request starts it. The
+#      production deploy workflow names it nowhere; adding that call is the
+#      activation PR's job, coordinated with that workflow's owners (D7148 §6).
+#   2. The `gate` job asks `scripts/staging-shadow.mjs gate`, which says
+#      `run=false` until the committed activation record cites #7147's
+#      verified resources AND `[env.preview]` holds real ids (not
+#      REPLACE_WITH_ placeholders) AND `check-preview-isolation --static`
+#      passes. Today every one of those is false.
+#   3. The `staging` environment holds no credential until #7147 step 11.
+#
+# Shadow, not a gate: the production job never `needs` this one, it holds its
+# own lock (`studioos-staging-release`, never `studioos-production-release`),
+# it names only the `staging` environment and reads only that environment's
+# two secrets. `scripts/lib/stagingShadow.test.mjs` fails if it could name
+# wrangler.toml's production environment, a production resource or any other
+# secret, or if production could wait on it.
+#
+# What a green run cannot show (also written into every run's summary):
+# production's data, production-only configuration, secrets or traffic, and
+# that Cloudflare's validator accepts the same upload again (#5532).
+
+on:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        description: 'The exact main commit that admission verified'
+        required: true
+        type: string
+      fixture_run:
+        description: 'The synthetic fixture RUN recorded on #7147 at STAGING.md step 10 (the probes sign in with it)'
+        required: true
+        type: string
+    outputs:
+      outcome:
+        description: 'published or failed; empty while disabled (D7148 §4)'
+        value: ${{ jobs.release.outputs.outcome }}
+
+permissions: {}
+
+jobs:
+  gate:
+    name: staging shadow gate (disabled until #7147)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+      - name: Decide whether staging may run
+        id: gate
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          FIXTURE_RUN: ${{ inputs.fixture_run }}
+        run: node scripts/staging-shadow.mjs gate --sha "$CANDIDATE_SHA" --fixture-run "$FIXTURE_RUN" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: staging shadow release
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: read
+    concurrency:
+      group: studioos-staging-release
+      cancel-in-progress: false
+    outputs:
+      outcome: ${{ steps.record.outputs.outcome }}
+    steps:
+      - name: Note the start
+        id: start
+        run: |
+          mkdir -p "$RUNNER_TEMP/staging-release"
+          echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            frontend/package-lock.json
+            cloudflare-worker/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Install Worker dependencies
+        run: npm ci --prefix cloudflare-worker
+
+      - name: Preview declares no production identity
+        id: isolation
+        run: node scripts/check-preview-isolation.mjs --static
+
+      - name: Build the SPA
+        run: npm run build
+
+      - name: Record the staging migration plan
+        id: plan
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          node scripts/migrate-d1.mjs --preview --dry-run | tee "$RUNNER_TEMP/staging-release/migration-plan.log"
+
+      - name: Apply pending D1 migrations to staging
+        id: migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          node scripts/migrate-d1.mjs --preview | tee "$RUNNER_TEMP/staging-release/migrations.log"
+
+      - name: Publish the same commit to studioos-preview
+        id: publish
+        working-directory: cloudflare-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -o pipefail
+          npx --no-install wrangler deploy --config ../wrangler.toml --env preview --var "AGENT_INFERENCE_STUB:deterministic" --var "WORKER_DEPLOY_VERSION:${CANDIDATE_SHA}" 2>&1 | tee "$RUNNER_TEMP/staging-release/deploy.log"
+
+      # Always: a failed step is the finding, so the record is written either way.
+      - name: Write staging-release.json and the job summary
+        id: record
+        if: always()
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          FIXTURE_RUN: ${{ inputs.fixture_run }}
+          STARTED_AT: ${{ steps.start.outputs.started_at }}
+          ISOLATION: ${{ steps.isolation.outcome }}
+          PLAN: ${{ steps.plan.outcome }}
+          MIGRATIONS: ${{ steps.migrations.outcome }}
+          PUBLISH: ${{ steps.publish.outcome }}
+        run: node scripts/staging-shadow.mjs record --dir "$RUNNER_TEMP/staging-release" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+      # D7149 (#7149): the qualification probes, on a published record only,
+      # in shadow like the job. Their output joins this run's evidence.
+      - name: Qualify the published build (#7149)
+        if: steps.record.outputs.outcome == 'published'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/staging-qualification.mjs --release "$RUNNER_TEMP/staging-release/staging-release.json" --out "$RUNNER_TEMP/staging-release/staging-qualification.json"
+
+      - name: Keep the record and the qualification as release evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-release-${{ inputs.candidate_sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staging-release/**
+          if-no-files-found: warn
+          retention-days: 14

@@ -70,8 +70,10 @@ const BUDGET: Array<[string, number]> = [
   // (no must-have is dated here); the overview's plan preview reads 0 rows (no plan here).
   // Combined merge: the connector read plus D6027 overdue probe measure 1313 rows on local D1; Typeform
   // (D5827) after Search Console (D5839) adds one catalogue row, 1314; the X founders connector (D2403) adds
-  // one more, 1315; QuickBooks (D5834 part 2) one more, 1316.
-  [`/api/cycles/build/overview?project=${PROJECT}`, 1316],
+  // one more, 1315; QuickBooks (D5834 part 2) one more, 1316. D8775 part 3's first-feature trail (#8775) reads
+  // 9: one statement that picks the feature by index (linked ones through the pain and hypothesis indexes,
+  // else the first in order) and reads that row's stops only: it grows with the linked features, not all of them, 1325.
+  [`/api/cycles/build/overview?project=${PROJECT}`, 1325],
   [`/api/cycles/build/modules/prototype-mvp?project=${PROJECT}`, 311],
   [`/api/cycles/build/modules/product-roadmap?project=${PROJECT}`, 482],
   [`/api/cycles/build/modules/prototype-mvp?filter=state%3Adone&project=${PROJECT}`, 311],

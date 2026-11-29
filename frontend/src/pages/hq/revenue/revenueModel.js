@@ -994,6 +994,9 @@ export function licenceAiRows(summary, period, licenceUid) {
   };
 }
 
+/** The mark on an Issued figure reported against a ceiling HQ has since changed (D5952). */
+export const CEILING_CHANGED = 'Stale · ceiling changed';
+
 /** Join only the exact period, licence and currency. A stale report keeps its dated figure. */
 export function promoMetricFacts(summary, row, period) {
   const metric = revenueMetric(summary, 'promo_issued_per_licence', period);
@@ -1005,12 +1008,21 @@ export function promoMetricFacts(summary, row, period) {
   const opts = { stale: line.issued_state === 'stale' };
   // The ceiling must still be the one this report describes, including after an edit.
   const ceiling = finite(line.ceiling_cents);
+  const held = finite(row.ceiling_cents);
+  const matches = ceiling !== null && ceiling === held;
+  // D5952 owner answer A: a report made against a ceiling that has since changed keeps
+  // its dated Issued figure, marked "Stale · ceiling changed"; Remaining stays hidden
+  // until a report for the held ceiling arrives. A ceiling either side does not state
+  // is never read as a change.
+  const ceilingChanged = ceiling !== null && held !== null && ceiling !== held;
+  const issued = metricMoney({ state: 'recorded' }, line.issued_cents, line.currency, { stale: opts.stale || ceilingChanged });
   return {
-    issued: metricMoney({ state: 'recorded' }, line.issued_cents, line.currency, opts),
-    remaining: ceiling !== null && ceiling === finite(row.ceiling_cents)
+    issued: ceilingChanged && issued.text ? { ...issued, label: CEILING_CHANGED } : issued,
+    remaining: matches
       ? metricMoney({ state: 'recorded' }, Math.max(0, ceiling - line.issued_cents), line.currency, opts)
       : { state: 'not_recorded', text: null },
     reportedAt: line.reported_at,
+    ceilingChanged,
   };
 }
 

@@ -62,6 +62,7 @@
 //   GET  /api/teams/agents/:uid/skills/available  → { skills: [SkillCard + { eligibility, assigned, pinned_version, blocked }], counts, areas }
 //   GET  /api/teams/:scope/:id/skills/eligible    ?role=&persona= → the same for an agent not yet added, each with tools_to_grant (D8768)
 //   GET  /api/teams/skills/:uid/agents            → { agents: [{ uid, name, role_key, pinned_version, scope }] }
+//   GET  /api/teams/skills/yours?company=<uid>    → D8768 part 4: { agents, skills: { [uid]: counts } }, the directory cards' agent line
 //   GET  /api/teams/skills/:uid/assignable        → { agents: [{ uid, name, role_key, skill_count, assigned, blocked, scope }] }
 //   POST /api/teams/skills/:uid/assign            { agent_uids } → { added, refused: [{ agent_uid, code }] }, partial
 //   GET  /api/teams/:scope/:id/coverage           → { axes: [{ slug, label, people_level, agent_level }] }
@@ -129,6 +130,7 @@ export const teamAgentsApi = {
   // company, that company's — and one skill's page. Team › Skills reads them
   // through `agentsAdapter.skillLibrary` and `agentsAdapter.skill`.
   skillLibrary: (companyUid) => request(companyUid ? `/teams/skills?company=${enc(companyUid)}` : '/teams/skills'),
+  skillsYours: (companyUid) => request(companyUid ? `/teams/skills/yours?company=${enc(companyUid)}` : '/teams/skills/yours'),
   skill: (uid) => request(`/teams/skills/${enc(uid)}`),
   // #4733: writing a skill. The Worker's routes are `POST /teams/skills` (also takes `skill_md`), `PATCH /teams/skills/:uid` and
   // `POST /teams/skills/:uid/publish`; there is no import route, an import is `POST /teams/skills` with `skill_md`.
