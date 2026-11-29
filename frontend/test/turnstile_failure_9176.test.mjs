@@ -123,7 +123,7 @@ for (const [name, load] of [['rejects', rejects], ['never resolves', never]]) {
       await settle(m);
       const [alert] = alerts(m).filter((n) => m.props(n)['data-testid'] === 'verification-unavailable');
       assert.ok(alert, 'the alert is drawn');
-      assert.match(m.text(), new RegExp(VERIFICATION_UNAVAILABLE.replace(/[.]/g, '\\.')));
+      assert.ok(m.text().includes(VERIFICATION_UNAVAILABLE), 'the alert says why, in its own sentence');
       assert.match(m.text(), /email your enquiry to hello@axal\.vc/);
       const send = m.nodes().find((n) => n.tagName === 'BUTTON' && m.props(n)?.type === 'submit');
       assert.equal(m.props(send).disabled, true, 'Send stays off');
