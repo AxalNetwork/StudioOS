@@ -28,7 +28,7 @@ import { countryName } from '../../marketDirectoryQuery.js';
 import {
   HORIZON_MONTHS_MAX, INDUSTRY_SCHEMES, SEGMENT_LIMITS, SEGMENT_MAX, STATISTICAL_UNITS, STUDY_LIMITS,
   countriesWords, geographyOffer, originOf, scopeBody, scopeDraft, scopeErrors, segmentBody, segmentDraft,
-  segmentEditable, segmentErrors, segmentRows,
+  segmentEditable, segmentErrors, segmentRows, beachheadBody, writeOutcome,
 } from '../studyModel.js';
 import {
   CARD, DD, DT, INPUT, MUTED, OriginLines, PRIMARY, SECONDARY, Shown, TEXT_BTN, FromOverview,
@@ -60,7 +60,7 @@ function Failure({ failure, testid }) {
   if (!failure) return null;
   return (
     <div role="alert" className="flex flex-wrap items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200" data-testid={testid}>
-      <StateChip kind={failure.refused ? 'refused' : 'unavailable'} label={failure.refused ? 'Refused' : 'Save failed'} />
+      <StateChip kind={failure.refused ? 'refused' : 'unavailable'} label={failure.refused ? 'Refused' : failure.saved ? 'Saved, not reread' : 'Save failed'} />
       <span>{failure.message} {failure.kept || 'Your edits are kept. Nothing was saved.'}</span>
     </div>
   );
@@ -242,10 +242,26 @@ function Segments({ projectUid, data, archived, reload, announce }) {
   const [showArchived, setShowArchived] = useState(false);
   const offer = archived || declined ? null : geographyOffer(study, segments);
 
+  // #8977 review B: the write and the reload after it are told apart. A write that failed says whether anything
+  // changed (writeOutcome); a write that succeeded and whose reload failed says it was saved.
   const run = async (fn, said) => {
     setBusy(true);
     setFailure(null);
-    try { await fn(); await reload(); announce(said); } catch (err) { setFailure(failureOf(err, 'Nothing was changed.')); await reload().catch(() => {}); } finally { setBusy(false); }
+    let wrote = false;
+    try {
+      await fn();
+      wrote = true;
+    } catch (err) {
+      setFailure(failureOf(err, writeOutcome(err) === 'unknown'
+        ? 'This may have been saved: read the segments again before changing them.'
+        : 'Nothing was changed.'));
+    }
+    try {
+      await reload();
+      if (wrote) announce(said);
+    } catch {
+      if (wrote) setFailure({ message: 'Saved.', refused: false, kept: 'The segments could not be read again. Reload the page to see them.', saved: true });
+    } finally { setBusy(false); }
   };
   const act = (kind, seg) => {
     const i = segments.findIndex((s) => s.uid === seg.uid);
@@ -258,12 +274,10 @@ function Segments({ projectUid, data, archived, reload, announce }) {
     if (kind === 'archive') return run(() => researchStudiesApi.archiveSegment(projectUid, seg.uid), `Segment archived: ${seg.name}.`);
     if (kind === 'restore') return run(() => researchStudiesApi.restoreSegment(projectUid, seg.uid), `Segment restored: ${seg.name}.`);
     if (kind === 'beachhead') {
-      // One beachhead among live segments: the current one is cleared first, then this one is marked.
-      const current = segments.find((s) => s.beachhead);
-      return run(async () => {
-        if (current) await researchStudiesApi.saveSegment(projectUid, current.uid, segmentBody({ ...segmentDraft(current), beachhead: false }, current.version));
-        await researchStudiesApi.saveSegment(projectUid, seg.uid, segmentBody({ ...segmentDraft(seg), beachhead: true }, seg.version));
-      }, `${seg.name} is the beachhead segment.`);
+      // #8977 review B: one request replaces the beachhead, version-checked on both rows; the Worker changes both or
+      // neither, so a failure or a conflict never loses the beachhead that was there.
+      return run(() => researchStudiesApi.replaceBeachhead(projectUid, seg.uid, beachheadBody(seg, segments)),
+        `${seg.name} is the beachhead segment.`);
     }
     return null;
   };

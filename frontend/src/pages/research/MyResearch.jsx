@@ -31,7 +31,7 @@ import { researchStudiesApi } from '../../lib/api/researchStudies.js';
 import { researchMarketsApi } from '../../lib/api/researchMarkets.js';
 import { shortDate } from './researchHome.js';
 import { LIMITS, draftBody, draftErrors, newFromSearch, originBody, projectList } from './researchProjects.js';
-import { newRequestId } from './study/studyModel.js';
+import { newRequestId, writeOutcome } from './study/studyModel.js';
 import { OriginLines } from './study/StudyParts.jsx';
 
 const PRIMARY = 'inline-flex min-h-[44px] items-center justify-center rounded-lg bg-violet-700 px-4 text-[13px] font-bold text-white hover:bg-violet-800 disabled:opacity-50 sm:min-h-[36px] dark:bg-violet-600 dark:hover:bg-violet-700';
@@ -123,9 +123,20 @@ export function NewResearchForm({ initialQuestion = '', origin = null, onCreated
         onCreated?.(res?.item);
       }
     } catch (err) {
-      setFailure(origin
-        ? { lead: 'Nothing was created.', text: `${err?.message || 'The project and its study could not be saved together.'} What you typed is kept.` }
-        : { lead: null, text: `${err?.message || 'The project could not be created.'} Nothing was created.` });
+      // #8977 review A: "Nothing was created" only when the Worker says so (an undone batch or a refusal). An unknown
+      // outcome (save_outcome_unknown with rolled_back: null, or no answer at all) may have created the project: the
+      // draft and the request id are kept, so Create again with an origin finds the saved project instead of making a
+      // second one (the Worker answers a repeat of the same request id with the first project).
+      const unknown = writeOutcome(err) === 'unknown';
+      if (unknown) {
+        setFailure(origin
+          ? { lead: 'This may have been created.', text: `${err?.message || 'No answer came back.'} Create again checks this same request: it opens the project if it was saved, and creates it once if it was not. What you typed is kept.`, unknown: true }
+          : { lead: 'This may have been created.', text: `${err?.message || 'No answer came back.'} Check My Research before you create it again. What you typed is kept.`, unknown: true });
+      } else {
+        setFailure(origin
+          ? { lead: 'Nothing was created.', text: `${err?.message || 'The project and its study could not be saved together.'} What you typed is kept.` }
+          : { lead: null, text: `${err?.message || 'The project could not be created.'} Nothing was created.` });
+      }
     } finally {
       setBusy(false);
     }
@@ -157,7 +168,7 @@ export function NewResearchForm({ initialQuestion = '', origin = null, onCreated
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {onCancel ? <button type="button" className={SECONDARY} onClick={onCancel} disabled={busy}>Cancel</button> : null}
         <button type="submit" className={PRIMARY} disabled={busy} data-testid="button-create-project">
-          {busy ? 'Creating…' : origin ? (failure ? 'Create again' : 'Create project and study') : 'Create project'}
+          {busy ? 'Creating…' : origin ? (failure?.unknown ? 'Check and create again' : failure ? 'Create again' : 'Create project and study') : 'Create project'}
         </button>
       </div>
     </form>
