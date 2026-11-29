@@ -123,7 +123,9 @@ const outbound: string[] = [];
 const sessions: Record<number, string> = {};
 const jwt = (claims: Record<string, unknown>) =>
   new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('30m').sign(new TextEncoder().encode(SECRET));
-const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+// A fixed clock (D5614): every timestamp here is synthetic, set a few hours before this base.
+const BASE_MS = Date.UTC(2026, 10, 20, 12, 0, 0);
+const iso = (hours: number) => new Date(BASE_MS + hours * 3_600_000).toISOString();
 
 /** A fresh, seeded Worker: every person and record is synthetic. */
 function fixture() {
