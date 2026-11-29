@@ -1,0 +1,586 @@
+{
+  "collected_at": "2026-11-29T13:52:33Z",
+  "source": "GET repos/AxalNetwork/StudioOS/actions/workflows/cloudflare-worker-deploy.yml/runs?branch=main&status=completed, then each run's jobs?filter=latest",
+  "runs_scanned": 339,
+  "runs_by_outcome": {
+    "run failure, deploy job skipped": 27,
+    "run success, deploy job skipped": 110,
+    "run cancelled, deploy job cancelled": 170,
+    "run failure, deploy job failure": 17,
+    "run success, deploy job success": 15
+  },
+  "summary": {
+    "releases": 30,
+    "succeeded": 15,
+    "failed": 15,
+    "first_merged_at": "2026-11-20T04:12:29Z",
+    "last_merged_at": "2026-11-27T12:19:55Z",
+    "merge_to_live_minutes": {
+      "median": 3.15,
+      "p90": 5.84,
+      "min": 2.55,
+      "max": 77.1
+    },
+    "merge_to_admitted_minutes": {
+      "median": 1.44,
+      "p90": 17.27
+    },
+    "admitted_to_runner_minutes": {
+      "median": 0.05,
+      "p90": 2.14
+    },
+    "failed_per_week": {
+      "2026-W47": {
+        "releases": 28,
+        "failed": 13
+      },
+      "2026-W48": {
+        "releases": 2,
+        "failed": 2
+      }
+    },
+    "failed_steps": {
+      "Recheck candidate under the production lock": 4,
+      "Confirm the candidate still owns the production release": 1,
+      "Deploy to Cloudflare Worker": 1,
+      "Apply pending D1 migrations": 3,
+      "Verify the production environment branch policy": 5,
+      "Set up job": 1
+    },
+    "failed_after_d1_write": 4,
+    "recovery_minutes": {
+      "median": 7.48,
+      "max": 17.17,
+      "open": 11
+    },
+    "recoveries": [
+      {
+        "run_id": 44750458446,
+        "failed_step": "Recheck candidate under the production lock",
+        "minutes": 3,
+        "recovered_by": 44750718136,
+        "open": false
+      },
+      {
+        "run_id": 44852898394,
+        "failed_step": "Confirm the candidate still owns the production release",
+        "minutes": 17.17,
+        "recovered_by": 44854943813,
+        "open": false
+      },
+      {
+        "run_id": 44853525883,
+        "failed_step": "Deploy to Cloudflare Worker",
+        "minutes": 11.95,
+        "recovered_by": 44854943813,
+        "open": false
+      },
+      {
+        "run_id": 44861321724,
+        "failed_step": "Recheck candidate under the production lock",
+        "minutes": 2.83,
+        "recovered_by": 44861456167,
+        "open": false
+      },
+      {
+        "run_id": 44864575645,
+        "failed_step": "Apply pending D1 migrations",
+        "minutes": 12101.72,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44864940994,
+        "failed_step": "Recheck candidate under the production lock",
+        "minutes": 12098.4,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44865059709,
+        "failed_step": "Apply pending D1 migrations",
+        "minutes": 12094.9,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44868066334,
+        "failed_step": "Verify the production environment branch policy",
+        "minutes": 12059.75,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44912023903,
+        "failed_step": "Verify the production environment branch policy",
+        "minutes": 11496.78,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44913319407,
+        "failed_step": "Verify the production environment branch policy",
+        "minutes": 11490.33,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44914720600,
+        "failed_step": "Verify the production environment branch policy",
+        "minutes": 11475.33,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44928484144,
+        "failed_step": "Set up job",
+        "minutes": 11197.22,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 44941415824,
+        "failed_step": "Verify the production environment branch policy",
+        "minutes": 11178.48,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 45913216756,
+        "failed_step": "Recheck candidate under the production lock",
+        "minutes": 2973.32,
+        "recovered_by": null,
+        "open": true
+      },
+      {
+        "run_id": 45997731476,
+        "failed_step": "Apply pending D1 migrations",
+        "minutes": 2847.17,
+        "recovered_by": null,
+        "open": true
+      }
+    ]
+  },
+  "releases": [
+    {
+      "run_id": 45997731476,
+      "sha": "1b841e77eea409b3d39cc5b65c28f2742e4db1aa",
+      "event": "push",
+      "merged_at": "2026-11-27T12:19:55Z",
+      "admitted_at": "2026-11-27T13:39:38Z",
+      "deploy_started_at": "2026-11-27T14:23:21Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-27T14:25:23Z",
+      "outcome": "failure",
+      "failed_step": "Apply pending D1 migrations",
+      "d1_written": true,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 45913216756,
+      "sha": "d26a93a252ec572752e390caf5cbddd573212545",
+      "event": "push",
+      "merged_at": "2026-11-26T23:49:55Z",
+      "admitted_at": "2026-11-26T23:51:22Z",
+      "deploy_started_at": "2026-11-27T12:18:47Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-27T12:19:14Z",
+      "outcome": "failure",
+      "failed_step": "Recheck candidate under the production lock",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44941415824,
+      "sha": "b3ef6db742cc8e3f60336ec336a4ce2657bca555",
+      "event": "push",
+      "merged_at": "2026-11-21T19:31:51Z",
+      "admitted_at": "2026-11-21T19:33:14Z",
+      "deploy_started_at": "2026-11-21T19:33:47Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T19:34:04Z",
+      "outcome": "failure",
+      "failed_step": "Verify the production environment branch policy",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44928484144,
+      "sha": "270cdf4a2ad4d7d1fb57cf6315cca7e6e416e3b0",
+      "event": "push",
+      "merged_at": "2026-11-21T17:09:25Z",
+      "admitted_at": "2026-11-21T19:15:12Z",
+      "deploy_started_at": "2026-11-21T19:15:18Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T19:15:20Z",
+      "outcome": "failure",
+      "failed_step": "Set up job",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44914720600,
+      "sha": "c45467de9e7bec33a1b559386a43a44d48d2f0b2",
+      "event": "push",
+      "merged_at": "2026-11-21T14:35:26Z",
+      "admitted_at": "2026-11-21T14:36:52Z",
+      "deploy_started_at": "2026-11-21T14:36:56Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T14:37:13Z",
+      "outcome": "failure",
+      "failed_step": "Verify the production environment branch policy",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44913319407,
+      "sha": "8f7626de78b0524fb1e0572ef851251ed25a8e4e",
+      "event": "push",
+      "merged_at": "2026-11-21T14:19:21Z",
+      "admitted_at": "2026-11-21T14:21:49Z",
+      "deploy_started_at": "2026-11-21T14:21:53Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T14:22:13Z",
+      "outcome": "failure",
+      "failed_step": "Verify the production environment branch policy",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44912023903,
+      "sha": "d878d075b635f5749ee872caddb931aa46b66983",
+      "event": "push",
+      "merged_at": "2026-11-21T14:04:26Z",
+      "admitted_at": "2026-11-21T14:15:15Z",
+      "deploy_started_at": "2026-11-21T14:15:19Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T14:15:46Z",
+      "outcome": "failure",
+      "failed_step": "Verify the production environment branch policy",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44868066334,
+      "sha": "1e9225f9a387b0b97b7a50f03df801188d64d2f7",
+      "event": "push",
+      "merged_at": "2026-11-21T04:50:55Z",
+      "admitted_at": "2026-11-21T04:52:22Z",
+      "deploy_started_at": "2026-11-21T04:52:25Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T04:52:48Z",
+      "outcome": "failure",
+      "failed_step": "Verify the production environment branch policy",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44865059709,
+      "sha": "397a184d325f942cd0162ca1625d77e69ce2e70b",
+      "event": "push",
+      "merged_at": "2026-11-21T04:13:51Z",
+      "admitted_at": "2026-11-21T04:16:14Z",
+      "deploy_started_at": "2026-11-21T04:16:16Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T04:17:39Z",
+      "outcome": "failure",
+      "failed_step": "Apply pending D1 migrations",
+      "d1_written": true,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44864940994,
+      "sha": "4dd7ab4bd936f065c74d636dca506d08a2f41895",
+      "event": "push",
+      "merged_at": "2026-11-21T04:12:26Z",
+      "admitted_at": "2026-11-21T04:13:47Z",
+      "deploy_started_at": "2026-11-21T04:13:50Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T04:14:09Z",
+      "outcome": "failure",
+      "failed_step": "Recheck candidate under the production lock",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44864575645,
+      "sha": "dc38eb9faf23a9cb40bb5cf26467a9681f3569e8",
+      "event": "push",
+      "merged_at": "2026-11-21T04:08:07Z",
+      "admitted_at": "2026-11-21T04:09:30Z",
+      "deploy_started_at": "2026-11-21T04:09:33Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T04:10:50Z",
+      "outcome": "failure",
+      "failed_step": "Apply pending D1 migrations",
+      "d1_written": true,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44861456167,
+      "sha": "086a2461c9feec1237b9609d3e18b541f2ae0242",
+      "event": "push",
+      "merged_at": "2026-11-21T03:30:19Z",
+      "admitted_at": "2026-11-21T03:31:40Z",
+      "deploy_started_at": "2026-11-21T03:31:43Z",
+      "live_at": "2026-11-21T03:33:19Z",
+      "deploy_completed_at": "2026-11-21T03:33:27Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44861321724,
+      "sha": "51fdd5a6ff43f9db009225372c796a0e1722d43e",
+      "event": "push",
+      "merged_at": "2026-11-21T03:28:42Z",
+      "admitted_at": "2026-11-21T03:30:05Z",
+      "deploy_started_at": "2026-11-21T03:30:07Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T03:30:29Z",
+      "outcome": "failure",
+      "failed_step": "Recheck candidate under the production lock",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44855887062,
+      "sha": "39f18d39c2c0b275f196f49a337c4fbfc6427267",
+      "event": "push",
+      "merged_at": "2026-11-21T02:26:18Z",
+      "admitted_at": "2026-11-21T02:27:39Z",
+      "deploy_started_at": "2026-11-21T02:27:42Z",
+      "live_at": "2026-11-21T02:29:11Z",
+      "deploy_completed_at": "2026-11-21T02:29:18Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44854943813,
+      "sha": "50cbc2be10b446ce6227485e8ac335bf5121312c",
+      "event": "push",
+      "merged_at": "2026-11-21T02:16:14Z",
+      "admitted_at": "2026-11-21T02:17:34Z",
+      "deploy_started_at": "2026-11-21T02:17:37Z",
+      "live_at": "2026-11-21T02:18:57Z",
+      "deploy_completed_at": "2026-11-21T02:19:01Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44853525883,
+      "sha": "29df429cef82fe70a2174c9f28543c40a67c1e19",
+      "event": "push",
+      "merged_at": "2026-11-21T02:01:24Z",
+      "admitted_at": "2026-11-21T02:05:31Z",
+      "deploy_started_at": "2026-11-21T02:05:34Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T02:07:00Z",
+      "outcome": "failure",
+      "failed_step": "Deploy to Cloudflare Worker",
+      "d1_written": true,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44852898394,
+      "sha": "6f6dca014e2cab4b2c25f81ba2edfca2815726b2",
+      "event": "push",
+      "merged_at": "2026-11-21T01:54:36Z",
+      "admitted_at": "2026-11-21T02:00:10Z",
+      "deploy_started_at": "2026-11-21T02:00:36Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-21T02:01:47Z",
+      "outcome": "failure",
+      "failed_step": "Confirm the candidate still owns the production release",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44766258820,
+      "sha": "dd87916744bf31259ae1cc21310aedb68ef30bd4",
+      "event": "push",
+      "merged_at": "2026-11-20T15:44:14Z",
+      "admitted_at": "2026-11-20T16:59:32Z",
+      "deploy_started_at": "2026-11-20T16:59:51Z",
+      "live_at": "2026-11-20T17:01:20Z",
+      "deploy_completed_at": "2026-11-20T17:01:25Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44760449641,
+      "sha": "31fdc6ac483841ccc517c9b6a9f12ccd58e6b981",
+      "event": "push",
+      "merged_at": "2026-11-20T15:09:33Z",
+      "admitted_at": "2026-11-20T15:10:59Z",
+      "deploy_started_at": "2026-11-20T15:11:02Z",
+      "live_at": "2026-11-20T15:12:48Z",
+      "deploy_completed_at": "2026-11-20T15:12:57Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44750718136,
+      "sha": "cc02cf4d4bd6f1e66409ac0fc9ad096782ddb719",
+      "event": "push",
+      "merged_at": "2026-11-20T14:09:14Z",
+      "admitted_at": "2026-11-20T14:10:49Z",
+      "deploy_started_at": "2026-11-20T14:10:52Z",
+      "live_at": "2026-11-20T14:12:23Z",
+      "deploy_completed_at": "2026-11-20T14:12:28Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44750458446,
+      "sha": "3e421883fac4b834aeed15b5dcc3aacbd9142988",
+      "event": "push",
+      "merged_at": "2026-11-20T14:07:32Z",
+      "admitted_at": "2026-11-20T14:08:55Z",
+      "deploy_started_at": "2026-11-20T14:08:58Z",
+      "live_at": null,
+      "deploy_completed_at": "2026-11-20T14:09:23Z",
+      "outcome": "failure",
+      "failed_step": "Recheck candidate under the production lock",
+      "d1_written": false,
+      "smoke": "skipped"
+    },
+    {
+      "run_id": 44744822484,
+      "sha": "43d43132b8a8df475b2d994759daa846fe2a0f87",
+      "event": "workflow_dispatch",
+      "merged_at": "2026-11-20T13:29:59Z",
+      "admitted_at": "2026-11-20T13:30:23Z",
+      "deploy_started_at": "2026-11-20T13:32:22Z",
+      "live_at": "2026-11-20T13:33:37Z",
+      "deploy_completed_at": "2026-11-20T13:33:43Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44744768052,
+      "sha": "43d43132b8a8df475b2d994759daa846fe2a0f87",
+      "event": "workflow_dispatch",
+      "merged_at": "2026-11-20T13:29:36Z",
+      "admitted_at": "2026-11-20T13:30:15Z",
+      "deploy_started_at": "2026-11-20T13:30:18Z",
+      "live_at": "2026-11-20T13:32:09Z",
+      "deploy_completed_at": "2026-11-20T13:32:16Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44738755569,
+      "sha": "43d43132b8a8df475b2d994759daa846fe2a0f87",
+      "event": "push",
+      "merged_at": "2026-11-20T12:47:41Z",
+      "admitted_at": "2026-11-20T12:49:09Z",
+      "deploy_started_at": "2026-11-20T12:49:12Z",
+      "live_at": "2026-11-20T12:50:38Z",
+      "deploy_completed_at": "2026-11-20T12:50:44Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44737310015,
+      "sha": "6bbf0120b270e7c8da27bfbaeea5a77bae91655e",
+      "event": "push",
+      "merged_at": "2026-11-20T12:37:20Z",
+      "admitted_at": "2026-11-20T12:38:46Z",
+      "deploy_started_at": "2026-11-20T12:38:49Z",
+      "live_at": "2026-11-20T12:40:31Z",
+      "deploy_completed_at": "2026-11-20T12:40:36Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44712111249,
+      "sha": "a5b5fa9390fe6f45bc47f9b34601f7380ba52e30",
+      "event": "push",
+      "merged_at": "2026-11-20T09:36:08Z",
+      "admitted_at": "2026-11-20T09:37:30Z",
+      "deploy_started_at": "2026-11-20T09:37:33Z",
+      "live_at": "2026-11-20T09:39:06Z",
+      "deploy_completed_at": "2026-11-20T09:39:12Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44701333756,
+      "sha": "6d79f1bde4fa589502c3b48dcef9bf5b3d7a27fb",
+      "event": "push",
+      "merged_at": "2026-11-20T08:17:19Z",
+      "admitted_at": "2026-11-20T08:19:43Z",
+      "deploy_started_at": "2026-11-20T08:23:16Z",
+      "live_at": "2026-11-20T08:24:32Z",
+      "deploy_completed_at": "2026-11-20T08:24:38Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44681835854,
+      "sha": "fa7ebc492346414009a2851b2811038fb42e59e0",
+      "event": "push",
+      "merged_at": "2026-11-20T05:33:40Z",
+      "admitted_at": "2026-11-20T05:35:09Z",
+      "deploy_started_at": "2026-11-20T05:35:58Z",
+      "live_at": "2026-11-20T05:37:27Z",
+      "deploy_completed_at": "2026-11-20T05:37:34Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44681508995,
+      "sha": "af25170b740969a40cdbd7692516725fed1a280b",
+      "event": "push",
+      "merged_at": "2026-11-20T05:30:47Z",
+      "admitted_at": "2026-11-20T05:32:12Z",
+      "deploy_started_at": "2026-11-20T05:32:15Z",
+      "live_at": "2026-11-20T05:33:47Z",
+      "deploy_completed_at": "2026-11-20T05:33:53Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    },
+    {
+      "run_id": 44672852981,
+      "sha": "29538228210fc07db157eb766fb570b841e29423",
+      "event": "push",
+      "merged_at": "2026-11-20T04:12:29Z",
+      "admitted_at": "2026-11-20T04:13:57Z",
+      "deploy_started_at": "2026-11-20T04:14:10Z",
+      "live_at": "2026-11-20T04:15:43Z",
+      "deploy_completed_at": "2026-11-20T04:15:48Z",
+      "outcome": "success",
+      "failed_step": null,
+      "d1_written": true,
+      "smoke": "success"
+    }
+  ]
+}
