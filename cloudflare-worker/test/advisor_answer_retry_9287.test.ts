@@ -34,14 +34,16 @@ function fixture() {
     INSERT INTO founders (id, name, email) VALUES (10, 'Founder A', 'fa@example.test');
     INSERT INTO users (id, email, name, role, founder_id) VALUES (${FOUNDER}, 'founder@example.test', 'Fay Founder', 'founder', 10);
     INSERT INTO projects (id, name, founder_id, company_id, status, created_at, updated_at) VALUES
-      (11, 'Synthetic venture', 10, NULL, 'active', '2026-01-01 09:00:00', '2026-01-01 09:00:00');
+      (11, 'Synthetic venture', 10, NULL, 'active', '2026-01-01 09:00:00', '2026-01-01 09:00:00'),
+      (12, 'Second synthetic venture', 10, NULL, 'active', '2026-01-01 09:00:00', '2026-01-01 09:00:00');
     INSERT INTO ai_topup_accounts (user_id, balance_microusd) VALUES (${FOUNDER}, 5000000);`);
   return db;
 }
 
 // batch: the bookkeeping batch after the write; counts: the read of the answered counts; write: the routed write's
-// UPDATE (twice: the column write and its chat-note fallback).
-type Faults = { batch?: boolean; counts?: boolean; write?: boolean };
+// UPDATE (twice: the column write and its chat-note fallback); settle: recording the write's result under the key
+// (both of its attempts).
+type Faults = { batch?: boolean; counts?: boolean; write?: boolean; settle?: boolean };
 
 /** d1Over(db), counting the routed write and failing what `faults` names (each fault fires for one request). */
 function binding(db: any, faults: Faults = {}) {
@@ -57,8 +59,10 @@ function binding(db: any, faults: Faults = {}) {
         const st = inner.prepare(sql);
         const routed = /UPDATE\s+projects\b/i.test(sql);
         const counts = /SELECT answered_count, skipped_count FROM advisor_conversations/.test(sql);
+        const settle = /UPDATE advisor_answer_keys SET result_status/.test(sql);
         const wrap = (fn: (...a: any[]) => Promise<any>) => async (...a: any[]) => {
           if (routed && f.write && fails < 2) { fails += 1; throw new Error('synthetic routed write failure'); }
+          if (settle && f.settle) throw new Error('synthetic settlement failure');
           if (counts && f.counts) { f.counts = false; throw new Error('synthetic bookkeeping failure'); }
           const out = await fn(...a);
           if (routed) stats.writes += 1;
@@ -180,23 +184,26 @@ test('D9287: a write that failed frees the key, so the Retry writes', async () =
   } finally { db.close(); }
 });
 
-test('D9287: a claim still in flight refuses; one older than five minutes reopens; a malformed key is refused', async () => {
+test('D9287: a claim still in flight refuses; one older than five minutes stays refused as unknown; a malformed key is refused', async () => {
   const db = fixture();
   try {
     const conv = await start(db);
     const convId = Number((db.prepare('SELECT id FROM advisor_conversations WHERE uid = ?').get(conv) as any).id);
-    db.prepare(`INSERT INTO advisor_answer_keys (user_id, client_key, conversation_id, question_id, created_at) VALUES (?, ?, ?, ?, datetime('now', '-1 minutes'))`)
-      .run(FOUNDER, KEY, convId, QID);
+    db.prepare(`INSERT INTO advisor_answer_keys (user_id, client_key, conversation_id, question_id, space_ref, created_at) VALUES (?, ?, ?, ?, ?, datetime('now', '-1 minutes'))`)
+      .run(FOUNDER, KEY, convId, QID, 'project:11');
     const held = await call(db, '/answer', answer(conv));
     assert.equal(held.status, 409, held.text);
     assert.equal(held.json.error, 'answer_in_progress');
     assert.equal(held.writes, 0);
 
+    // #9397 review A: past five minutes the claim's outcome is unknown (its write may have run), so it never reopens.
     db.prepare(`UPDATE advisor_answer_keys SET created_at = datetime('now', '-6 minutes') WHERE client_key = ?`).run(KEY);
-    const reopened = await call(db, '/answer', answer(conv));
-    assert.equal(reopened.status, 200, reopened.text);
-    assert.equal(reopened.json.status, 'saved');
-    assert.equal(reopened.writes, 1);
+    const stale = await call(db, '/answer', answer(conv));
+    assert.equal(stale.status, 409, stale.text);
+    assert.equal(stale.json.error, 'answer_outcome_unknown');
+    assert.match(stale.json.message, /may already be saved/);
+    assert.equal(stale.writes, 0);
+    assert.equal(Number((db.prepare('SELECT COUNT(*) AS n FROM advisor_answer_keys WHERE client_key = ?').get(KEY) as any).n), 1, 'the claim is kept');
 
     const bad = await call(db, '/answer', answer(conv, { client_key: 'short' }));
     assert.equal(bad.status, 400, bad.text);
@@ -207,5 +214,57 @@ test('D9287: a claim still in flight refuses; one older than five minutes reopen
     const keyless = await call(db, '/answer', answer(conv, { client_key: undefined }));
     assert.equal(keyless.status, 200, keyless.text);
     assert.equal(keyless.writes, 1);
+  } finally { db.close(); }
+});
+
+test('#9397 review A: a saved write whose settlement failed, a lost response and a Retry past five minutes write once', async () => {
+  // Mutations checked: the stale claim deleted and reclaimed again (writes 2); the settlement tried once only is
+  // equivalent here (both attempts fail); the stale claim answered in_progress (still no write, but no unknown).
+  const db = fixture();
+  try {
+    const conv = await start(db);
+    // The write runs, then recording its result under the key fails both times. The response is lost: the browser
+    // never reads it.
+    const first = await call(db, '/answer', answer(conv), { settle: true });
+    assert.equal(first.status, 200, first.text);
+    assert.equal(first.json.status, 'saved');
+    assert.equal(first.writes, 1, 'the business write ran');
+    assert.equal(pitchOf(db), PITCH);
+    const row = db.prepare('SELECT result_status FROM advisor_answer_keys WHERE client_key = ?').get(KEY) as any;
+    assert.equal(row.result_status, null, 'the settlement failed: the claim has no result');
+
+    // A Retry within five minutes is told the answer is still being saved.
+    const soon = await call(db, '/answer', answer(conv));
+    assert.equal(soon.status, 409, soon.text);
+    assert.equal(soon.json.error, 'answer_in_progress');
+    assert.equal(soon.writes, 0);
+
+    // A Retry after the stale threshold: the outcome is unknown, and the answer is not written again.
+    db.prepare(`UPDATE advisor_answer_keys SET created_at = datetime('now', '-6 minutes') WHERE client_key = ?`).run(KEY);
+    const late = await call(db, '/answer', answer(conv));
+    assert.equal(late.status, 409, late.text);
+    assert.equal(late.json.error, 'answer_outcome_unknown');
+    assert.equal(late.writes, 0, 'no second write');
+    assert.equal(userLines(db), 1, 'one user line in the transcript');
+    assert.equal(fills(db), 1, 'one field-filled log');
+  } finally { db.close(); }
+});
+
+test('#9397 review C: the same key sent into another space is refused and writes nothing', async () => {
+  // Mutation checked: space_ref left out of the comparison → the second send answers duplicate for project 12.
+  const db = fixture();
+  try {
+    const conv = await start(db);
+    const first = await call(db, '/answer', answer(conv));
+    assert.equal(first.status, 200, first.text);
+    assert.equal(first.writes, 1);
+    const moved = await call(db, '/answer', answer(conv, { space: { scope: 'project', id: 12 } }));
+    assert.equal(moved.status, 409, moved.text);
+    assert.equal(moved.json.error, 'client_key_reused');
+    assert.equal(moved.writes, 0);
+    // The key still answers duplicate in the space it was sent into.
+    const same = await call(db, '/answer', answer(conv));
+    assert.equal(same.json.status, 'duplicate');
+    assert.equal(same.writes, 0);
   } finally { db.close(); }
 });

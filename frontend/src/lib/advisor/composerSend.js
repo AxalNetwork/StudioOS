@@ -13,9 +13,13 @@
  *  - `command` — "Command: not sent yet": #9275's notice; nothing is sent.
  *
  * The key: every answer is sent with a client key (`newClientKey`). A send that failed (a refusal or no answer from
- * the server) keeps its key on the unsent line, and its Retry — or Send of the same text for the same question —
- * sends that key again, so `POST /api/advisor/answer` answers `duplicate` instead of writing twice
- * (routes/advisor.ts, `claimAnswerKey`). `answerOutcome` reads that answer the way a first one is read.
+ * the server) is kept in the unsent ledger under its own key, with what it was sent as: its conversation, question,
+ * value, evidence and space (#9397 review B and C). Its own Retry sends exactly that again (`answerArgs`), wherever
+ * the member has moved since, so `POST /api/advisor/answer` answers `duplicate` instead of writing twice
+ * (routes/advisor.ts, `claimAnswerKey`); Send of the same text for the same question, conversation and space reuses
+ * the key too (`keyFor`). `answerOutcome` reads that answer the way a first one is read. A Retry is refused in
+ * another conversation (`retryPlan`), and a line whose outcome the Worker cannot tell (`answer_outcome_unknown`)
+ * offers no Retry: Send then makes it a new message.
  *
  * Pure: no React, no network.
  */
@@ -65,15 +69,74 @@ export function newClientKey(rand = globalThis.crypto) {
   return `ans-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/** #9397 review C: the space an answer is sent into as one string ('project:11'); '' for none. */
+export function spaceKeyOf(space) {
+  return space && space.scope && space.id != null ? `${space.scope}:${space.id}` : '';
+}
+
 /**
- * The key to send: the unsent line's own when this is the same text for the same question (a Retry, or Send pressed
- * again on the kept text), else a fresh one.
+ * #9397 review B — the unsent ledger: every line that got no answer, by its own key. A record is
+ * `{ kind: 'answer' | 'tool', key, text, conversationId, questionId?, page?, value?, evidence?, space?, reason,
+ * uncertain? }`. Both return a new ledger.
  */
-export function keyFor(unsent, { text, questionId }, fresh = newClientKey) {
-  if (unsent && unsent.kind === 'answer' && unsent.key && unsent.text === text && unsent.questionId === questionId) {
-    return unsent.key;
+export function keepUnsent(ledger, rec) {
+  return { ...(ledger || {}), [rec.key]: rec };
+}
+export function dropUnsent(ledger, key) {
+  if (!ledger || !Object.prototype.hasOwnProperty.call(ledger, key)) return ledger || {};
+  const next = { ...ledger };
+  delete next[key];
+  return next;
+}
+
+/**
+ * The key for Send: a kept line's own when this is its text for the same question, in the same conversation and the
+ * same space (Send pressed again on the kept text), else a fresh one. A line whose outcome is unknown never lends its
+ * key: Send makes it a new message.
+ */
+export function keyFor(ledger, { text, questionId, conversationId = null, space = null }, fresh = newClientKey) {
+  const where = spaceKeyOf(space);
+  const kept = Object.values(ledger || {}).find((rec) => rec && rec.kind === 'answer' && rec.key && !rec.uncertain
+    && rec.text === text && rec.questionId === questionId && rec.conversationId === conversationId
+    && spaceKeyOf(rec.space) === where);
+  return kept ? kept.key : fresh();
+}
+
+/**
+ * What Retry on the line with `key` sends: that line's own record. Refused when the line is no longer kept, when it
+ * was written in another conversation than the open one, and when its outcome is unknown.
+ */
+export function retryPlan(ledger, key, { conversationId }) {
+  const rec = ledger?.[key] || null;
+  if (!rec) return { ok: false, rec: null, reason: 'This message is no longer kept. Type it again to send it.' };
+  if (rec.conversationId !== conversationId) {
+    return { ok: false, rec, reason: 'This message was written in another conversation. Open that conversation to retry it.' };
   }
-  return fresh();
+  if (rec.uncertain) return { ok: false, rec, reason: rec.reason };
+  return { ok: true, rec, reason: null };
+}
+
+/** `api.advisor.answer`'s arguments for a kept answer: its own conversation, question, value, evidence, space and key. */
+export function answerArgs(rec) {
+  return [rec.conversationId, rec.questionId, rec.value, rec.evidence, rec.space ?? null, rec.key];
+}
+
+/** The Worker cannot tell whether a write under this key ran (D9287, #9397 review A). */
+export function isOutcomeUnknown(e) {
+  return e?.status === 409 && e?.data?.error === 'answer_outcome_unknown';
+}
+
+/**
+ * Send one kept answer (`rec`) with `send` (`api.advisor.answer`) and return what came back with the new ledger:
+ * an unsent line is kept under its key with its reason (and `uncertain` when the outcome is unknown); any answer drops it.
+ */
+export async function sendAnswerLine(ledger, rec, send) {
+  const sent = await deliverAnswer(() => send(...answerArgs(rec)));
+  if (sent.kind === 'unsent') {
+    const kept = { ...rec, reason: sent.reason, uncertain: isOutcomeUnknown(sent.error) };
+    return { sent, rec: kept, ledger: keepUnsent(ledger, kept) };
+  }
+  return { sent, rec, ledger: dropUnsent(ledger, rec.key) };
 }
 
 /**

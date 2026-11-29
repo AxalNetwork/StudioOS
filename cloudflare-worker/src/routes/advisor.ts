@@ -934,16 +934,21 @@ const ANSWER_SPACE_REFUSALS = Object.freeze({
 /** D9287: the sentences for the client-key codes /answer sends. */
 const ANSWER_KEY_REFUSALS = Object.freeze({
   client_key_invalid: 'This message could not be sent as written. Send it again.',
-  client_key_reused: 'This message was already sent for another question. Send it again as a new message.',
+  client_key_reused: 'This message was already sent for another question or into another company or project. Send it again as a new message.',
   answer_in_progress: 'This answer is still being saved. Try again in a moment.',
+  answer_outcome_unknown: 'This answer may already be saved. Check its page before you send it again as a new message.',
 });
-/** D9287: a claim with no result reopens after this long (the request that made it is gone). */
+/**
+ * D9287: a claim with no result older than this is past its request, so its outcome is unknown: the write may have
+ * run and only the record of it failed. It never reopens (#9397 review A); the key answers `answer_outcome_unknown`.
+ */
 const ANSWER_KEY_STALE = '-5 minutes';
 const CLIENT_KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 interface AnswerKeyRow {
   conversation_id: number;
   question_id: string;
+  space_ref: string | null;
   result_status: string | null;
   result_json: string | null;
   envelope_json: string | null;
@@ -955,53 +960,61 @@ function parseClientKey(raw: unknown): string | null | false {
   return typeof raw === 'string' && CLIENT_KEY_RE.test(raw) ? raw : false;
 }
 
+/** D9287: the space a key was sent into, as the key row records it ('project:11'); null for none. */
+const answerKeySpace = (space: SpaceRef | null | undefined): string | null =>
+  (space ? `${space.scope}:${space.id}` : null);
+
 /**
  * D9287 — claim the key before the routed write. `claimed`: this request writes. `duplicate`: a write already ran
  * under this key, and `row` holds its result (and the answer it sent, once built). `in_progress`: a request holding
- * the key has not recorded its result yet. `reused`: the key was sent for another conversation or question.
+ * the key has not recorded its result yet. `unknown`: that request is long gone without recording one, so the write
+ * may have run; the key never writes again. `reused`: the key was sent for another conversation, question or space.
  */
 async function claimAnswerKey(
-  env: Env, userId: number, key: string, conversationId: number, questionId: string,
-): Promise<{ kind: 'claimed' | 'in_progress' | 'reused' } | { kind: 'duplicate'; row: AnswerKeyRow }> {
-  // A claim with no result whose request is long gone (a Worker stopped mid-write) reopens.
-  await env.DB.prepare(
-    `DELETE FROM advisor_answer_keys
-      WHERE user_id = ? AND client_key = ? AND result_status IS NULL
-        AND datetime(created_at) <= datetime('now', ?)`,
-  ).bind(userId, key, ANSWER_KEY_STALE).run();
+  env: Env, userId: number, key: string, conversationId: number, questionId: string, spaceRef: string | null,
+): Promise<{ kind: 'claimed' | 'in_progress' | 'unknown' | 'reused' } | { kind: 'duplicate'; row: AnswerKeyRow }> {
+  // #9397 review A: a claim with no result is never deleted here. A Worker that stopped mid-write and a write whose
+  // result failed to record look the same from here, so reopening the key could write the answer a second time.
   const ins = await env.DB.prepare(
-    `INSERT INTO advisor_answer_keys (user_id, client_key, conversation_id, question_id)
-       VALUES (?, ?, ?, ?)
+    `INSERT INTO advisor_answer_keys (user_id, client_key, conversation_id, question_id, space_ref)
+       VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(user_id, client_key) DO NOTHING`,
-  ).bind(userId, key, conversationId, questionId).run();
+  ).bind(userId, key, conversationId, questionId, spaceRef).run();
   if (Number(ins.meta?.changes || 0) > 0) return { kind: 'claimed' };
   const row = await env.DB.prepare(
-    `SELECT conversation_id, question_id, result_status, result_json, envelope_json
+    `SELECT conversation_id, question_id, space_ref, result_status, result_json, envelope_json,
+            CASE WHEN datetime(created_at) <= datetime('now', ?) THEN 1 ELSE 0 END AS stale
        FROM advisor_answer_keys WHERE user_id = ? AND client_key = ?`,
-  ).bind(userId, key).first<AnswerKeyRow>();
+  ).bind(ANSWER_KEY_STALE, userId, key).first<AnswerKeyRow & { stale: number }>();
   if (!row) return { kind: 'in_progress' };
   if (Number(row.conversation_id) !== conversationId || row.question_id !== questionId) return { kind: 'reused' };
-  if (row.result_status == null) return { kind: 'in_progress' };
+  if ((row.space_ref ?? null) !== spaceRef) return { kind: 'reused' };
+  if (row.result_status == null) return { kind: Number(row.stale) === 1 ? 'unknown' : 'in_progress' };
   return { kind: 'duplicate', row };
 }
 
-/** D9287: the write ran; record its result under the key, so a Retry finds it whatever fails after this. */
-async function settleAnswerKey(env: Env, userId: number, key: string, result: WriteResult): Promise<void> {
-  try {
-    await env.DB.prepare(
-      `UPDATE advisor_answer_keys SET result_status = ?, result_json = ?, updated_at = datetime('now')
-        WHERE user_id = ? AND client_key = ?`,
-    ).bind(
-      result.status,
-      JSON.stringify({
-        saved_to: result.saved_to || null, project: result.project || null, error: result.error || null,
-        hint: result.hint || null, upgrade_link: result.upgrade_link || null,
-      }),
-      userId, key,
-    ).run();
-  } catch (e) {
-    console.warn('[advisor] answer key settle failed', (e as Error).message);
+/**
+ * D9287: the write ran; record its result under the key, so a Retry finds it whatever fails after this. Tried twice.
+ * When both fail the claim stays without a result: a Retry answers `answer_in_progress`, then `answer_outcome_unknown`,
+ * and never writes again (#9397 review A).
+ */
+async function settleAnswerKey(env: Env, userId: number, key: string, result: WriteResult): Promise<boolean> {
+  const json = JSON.stringify({
+    saved_to: result.saved_to || null, project: result.project || null, error: result.error || null,
+    hint: result.hint || null, upgrade_link: result.upgrade_link || null,
+  });
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      await env.DB.prepare(
+        `UPDATE advisor_answer_keys SET result_status = ?, result_json = ?, updated_at = datetime('now')
+          WHERE user_id = ? AND client_key = ?`,
+      ).bind(result.status, json, userId, key).run();
+      return true;
+    } catch (e) {
+      console.warn('[advisor] answer key settle failed', attempt, (e as Error).message);
+    }
   }
+  return false;
 }
 
 /** D9287: nothing was written under the key (a refusal, or a write that threw), so the same key may send again. */
@@ -1253,13 +1266,16 @@ advisor.post('/answer', async (c) => {
   // D9287 (#9287) — the composer's key is claimed before anything is recorded or written. A Retry whose write
   // already ran answers `duplicate` with that write's result: no second user line, no second write.
   if (clientKey) {
-    const claim = await claimAnswerKey(c.env, user.id, clientKey, conv.id, q.id);
+    const claim = await claimAnswerKey(c.env, user.id, clientKey, conv.id, q.id, answerKeySpace(spaceRef));
     if (claim.kind === 'duplicate') return c.json(duplicateAnswer(conv, claim.row), 200);
     if (claim.kind === 'reused') {
       return c.json({ error: 'client_key_reused', message: ANSWER_KEY_REFUSALS.client_key_reused, status: 'refused', saved_to: null }, 409);
     }
     if (claim.kind === 'in_progress') {
       return c.json({ error: 'answer_in_progress', message: ANSWER_KEY_REFUSALS.answer_in_progress, status: 'refused', saved_to: null }, 409);
+    }
+    if (claim.kind === 'unknown') {
+      return c.json({ error: 'answer_outcome_unknown', message: ANSWER_KEY_REFUSALS.answer_outcome_unknown, status: 'refused', saved_to: null }, 409);
     }
   }
 

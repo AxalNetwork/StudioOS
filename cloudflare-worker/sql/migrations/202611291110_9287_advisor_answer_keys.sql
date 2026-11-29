@@ -5,11 +5,14 @@
 --
 -- advisor_answer_keys: one row per (user_id, client_key).
 --   conversation_id, question_id  the answer the key was first sent for; the same key on another answer is refused
+--   space_ref                     the space it was first sent into ('project:11', 'company:3'), NULL for none; the same
+--                                 key sent into another space is refused
 --   result_status                 the routed write's status ('saved', 'noop', 'paywalled', 'failed', …); NULL while
 --                                 the write is in flight
 --   result_json                   { saved_to, project, error, hint, upgrade_link } of that write
 --   envelope_json                 the JSON answer the first request sent; NULL until it was built
---   created_at                    when the key was claimed; a claim with no result reopens after five minutes
+--   created_at                    when the key was claimed; a claim with no result never reopens: after five minutes
+--                                 its outcome is unknown (the write may have run), and the key is refused for good
 --
 -- New table, no backfill, no foreign key (a key is bookkeeping, never a venture's data). No BEGIN/COMMIT. The Worker
 -- one version back never reads it.
@@ -19,6 +22,7 @@ CREATE TABLE IF NOT EXISTS advisor_answer_keys (
   client_key TEXT NOT NULL,
   conversation_id INTEGER NOT NULL,
   question_id TEXT NOT NULL,
+  space_ref TEXT,
   result_status TEXT,
   result_json TEXT,
   envelope_json TEXT,

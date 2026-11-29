@@ -57,7 +57,8 @@ import { orientationMessage, shouldOrient } from '../../lib/eadwynOrientation';
 import { historyUnreadableNotice, isHistoryUnreadable, openingState, readToolMessage, toolEnvelopeText } from '../../lib/advisor/transcript.js';
 import { ToolPreview, UnreadableNotice } from './transcriptPieces';
 import { COMMAND_NOT_READY, routeComposerSend } from '../../lib/advisor/composerIntent.js';
-import { answerOutcome, deliverAnswer, keyFor, newClientKey, sendLabel, unsentReason } from '../../lib/advisor/composerSend.js';
+import { answerOutcome, dropUnsent, keepUnsent, keyFor, newClientKey, retryPlan, sendAnswerLine, sendLabel, unsentReason } from '../../lib/advisor/composerSend.js';
+import { SendState } from './sendState.jsx';
 import { getActiveProject } from '../../lib/activeProject.js';
 import { safeReadJSON, safeWriteJSON } from '../../lib/storage';
 import { reportError } from '../../lib/log';
@@ -162,6 +163,9 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     !disablePersistedFullscreen && persisted.viewMode === 'fullscreen' ? 'fullscreen' : 'normal',
   );
   const [conversationId, setConversationId] = useState(persisted.conversation_id || null);
+  // #9397 review C: the open conversation for a kept action line, read without making submitToolAuto depend on it.
+  const conversationIdRef = useRef(conversationId);
+  useEffect(() => { conversationIdRef.current = conversationId; }, [conversationId]);
   const [persona, setPersona] = useState(null);
   const [question, setQuestion] = useState(null);     // public_question shape from server
   const [progress, setProgress] = useState({ total: 0, answered: 0, skipped: 0, percent: 0, complete: false });
@@ -171,13 +175,12 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   const [, setAnsweredIds] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  // D9287 (#9287): the last send that got no answer from the server, kept with its key for Retry
-  // ({ kind: 'answer' | 'tool', key, text, questionId?, value?, evidence?, reason }); and the
-  // interview question held aside while a topic or an action takes the composer.
-  const [unsent, setUnsent] = useState(null);
+  // D9287 (#9287, #9397 review B): every send that got no answer from the server, by its own key, with what it was
+  // sent as (composerSend.js's ledger), so each unsent line's Retry resends that line. A ref: the lines in `messages`
+  // carry what is drawn. And the interview question held aside while a topic or an action takes the composer.
   const [pausedQuestion, setPausedQuestion] = useState(null);
-  const unsentRef = useRef(null);
-  useEffect(() => { unsentRef.current = unsent; }, [unsent]);
+  const unsentRef = useRef({});
+  const keepLedger = useCallback((next) => { unsentRef.current = next; }, []);
   // D771 (#2097): an answer or a free-form message is at the model (Skip is not).
   const [asking, setAsking] = useState(false);
   const [loadError, setLoadError] = useState(null);
@@ -438,7 +441,8 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // ---------- Send answer -------------------------------------------------
   const submit = useCallback(async (rawValue, evidenceArg, retryOf) => {
     const userText = String(rawValue ?? input ?? '').trim();
-    if (!userText || !conversationId || !question || busy) return;
+    // #9397 review C: a Retry carries its own question; a new send answers the active one.
+    if (!userText || !conversationId || (!question && !retryOf) || busy) return;
     // Task #3 (AS) — if the previous turn returned needs_evidence
     // for this same question, treat this reply as the evidence and
     // re-submit the original value.
@@ -448,41 +452,44 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       value = pendingEvidence.value;
       evidence = userText;
     }
-    // D9287: a Retry (or Send of the kept text) resends the unsent line's own value, evidence and key.
-    const qid = question.id;
-    const prior = retryOf || (unsent && unsent.kind === 'answer' && unsent.text === userText && unsent.questionId === qid ? unsent : null);
+    // D9287, #9397 review B and C: a Retry resends its own line exactly as it was first sent: its conversation,
+    // question, value, evidence, space and key, wherever the member has moved since. Send of the kept text for the
+    // same question, conversation and space reuses that line's key (keyFor); anything else is a new answer.
+    // D9285: a new answer carries the company or project open on screen; the Worker writes only into it.
+    const space = retryOf ? (retryOf.space ?? null) : advisorOpenSpace({ companyId: getActiveCompanyId() });
+    const qid = retryOf ? retryOf.questionId : question.id;
+    const clientKey = retryOf ? retryOf.key : keyFor(unsentRef.current, { text: userText, questionId: qid, conversationId, space });
+    const prior = retryOf || unsentRef.current[clientKey] || null;
     if (prior) { value = prior.value; evidence = prior.evidence; }
-    const clientKey = keyFor(prior, { text: userText, questionId: qid });
+    const qPage = prior ? (prior.page ?? null) : (question.page_target || null);
+    const rec = prior || { kind: 'answer', key: clientKey, text: userText, conversationId, questionId: qid, page: qPage, value, evidence, space };
     setBusy(true);
     setAsking(true);
     // Optimistic transcript update + ring update. The line is marked sending, and the box keeps
     // its text until the server answers (D9287).
-    const qPrompt = question.prompt;
-    const qPage = question.page_target || null;
     setMessages((m) => [
       ...(prior ? m.filter((x) => x.client_key !== clientKey) : m),
-      ...(m.find((x) => x.question_id === qid && x.role === 'assistant') ? [] : [{ role: 'assistant', content: qPrompt, question_id: qid }]),
+      ...(prior || !question || m.find((x) => x.question_id === qid && x.role === 'assistant') ? [] : [{ role: 'assistant', content: question.prompt, question_id: qid }]),
       { role: 'user', content: value, question_id: qid, client_key: clientKey, sending: true },
     ]);
     setAnsweredIds((ids) => (ids.includes(qid) ? ids : [...ids, qid]));
-    // D9285: the answer carries the company or project open on screen; the Worker writes only into it.
-    const space = advisorOpenSpace({ companyId: getActiveCompanyId() });
-    const sent = await deliverAnswer(() => api.advisor.answer(conversationId, qid, value, evidence, space, clientKey));
+    const { sent, rec: kept, ledger } = await sendAnswerLine(unsentRef.current, rec, (...args) => api.advisor.answer(...args));
+    keepLedger(ledger);
     if (sent.kind === 'unsent') {
-      // D9287: a refusal or no answer at all. The text stays in the box, the line is marked unsent,
-      // and Retry sends the same key.
+      // D9287: a refusal or no answer at all. The text stays in the box, the line is marked unsent with its own
+      // key, and its Retry resends that line (none when the outcome is unknown: Send then makes a new message).
       setAnsweredIds((ids) => ids.filter((x) => x !== qid));
-      setUnsent({ kind: 'answer', key: clientKey, text: userText, questionId: qid, value, evidence, reason: sent.reason });
-      setMessages((m) => m.map((x) => (x.client_key === clientKey ? { ...x, sending: false, unsent: true, unsent_reason: sent.reason } : x)));
+      setMessages((m) => m.map((x) => (x.client_key === clientKey
+        ? { ...x, sending: false, unsent: true, unsent_reason: kept.reason, unsent_uncertain: Boolean(kept.uncertain) } : x)));
       setInput(userText);
       setBusy(false);
       setAsking(false);
       return;
     }
-    // The server answered: the line is sent and the box is cleared.
-    setUnsent(null);
-    setMessages((m) => m.map((x) => (x.client_key === clientKey ? { ...x, sending: false, unsent: false, unsent_reason: null } : x)));
-    setInput('');
+    // The server answered: the line is sent, and the box is cleared when it holds this line's text (a Retry of an
+    // older line keeps whatever the member has typed since).
+    setMessages((m) => m.map((x) => (x.client_key === clientKey ? { ...x, sending: false, unsent: false, unsent_reason: null, unsent_uncertain: false } : x)));
+    setInput((cur) => (!retryOf || String(cur || '').trim() === userText ? '' : cur));
     let r = sent.r;
     try {
       // Handled 422 / 409 answers (evidence, Choose project) are read by the catch below, as before.
@@ -611,7 +618,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       setBusy(false);
       setAsking(false);
     }
-  }, [busy, conversationId, input, question, progress, refreshProgress, refreshLabState, pendingEvidence, unsent]);
+  }, [busy, conversationId, input, question, progress, refreshProgress, refreshLabState, pendingEvidence, keepLedger]);
 
   const skip = useCallback(async () => {
     if (!question || !conversationId || busy) return;
@@ -732,9 +739,10 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // role='tool' message so <Bubble> renders inline CTA buttons.
   // D9287: the box keeps its text until the server answers. A refusal or no answer marks the line
   // unsent and offers Retry; Retry (or Send of the same text) replaces that line rather than adding one.
-  const submitToolAuto = useCallback(async (raw) => {
-    const held = unsentRef.current;
-    const prior = held && held.kind === 'tool' && held.text === raw ? held : null;
+  const submitToolAuto = useCallback(async (raw, retryOf = null) => {
+    // #9397 review B: a Retry resends its own line; Send of a kept action's text replaces that line.
+    const conversationId = conversationIdRef.current;
+    const prior = retryOf || Object.values(unsentRef.current).find((r) => r.kind === 'tool' && r.text === raw && r.conversationId === conversationId) || null;
     const lineKey = prior ? prior.key : newClientKey();
     setBusy(true);
     setAsking(true);
@@ -745,12 +753,12 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         role: 'tool',
         content: toolEnvelopeText(r),
       }]);
-      setUnsent(null);
-      setInput('');
+      keepLedger(dropUnsent(unsentRef.current, lineKey));
+      setInput((cur) => (!retryOf || String(cur || '').trim() === raw ? '' : cur));
       setMessages((m) => m.map((x) => (x.client_key === lineKey ? { ...x, sending: false, unsent: false, unsent_reason: null } : x)));
     } catch (e) {
       const reason = unsentReason(e);
-      setUnsent({ kind: 'tool', key: lineKey, text: raw, reason });
+      keepLedger(keepUnsent(unsentRef.current, { kind: 'tool', key: lineKey, text: raw, conversationId, reason }));
       setInput(raw);
       setMessages((m) => m.map((x) => (x.client_key === lineKey ? { ...x, sending: false, unsent: true, unsent_reason: reason } : x)));
     } finally {
@@ -778,16 +786,19 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     });
   }, [input, openTutor, submit, submitToolAuto, question, pendingEvidence]);
 
-  // D9287 — Retry on an unsent line: the same text, and for an answer the same value, evidence and key.
-  const retryUnsent = useCallback(() => {
-    if (!unsent || busy) return;
-    if (unsent.kind === 'answer') {
-      if (question?.id !== unsent.questionId) return;
-      submit(unsent.text, unsent.evidence, unsent);
-    } else {
-      submitToolAuto(unsent.text);
+  // D9287, #9397 review B and C — Retry on one unsent line (`key`): that line's own text, and for an answer its own
+  // conversation, question, value, evidence, space and key. A line from another conversation, or one whose outcome is
+  // unknown, is not sent: its reason says why.
+  const retryUnsent = useCallback((key) => {
+    if (busy) return;
+    const plan = retryPlan(unsentRef.current, key, { conversationId });
+    if (!plan.ok) {
+      setMessages((m) => m.map((x) => (x.client_key === key ? { ...x, unsent_reason: plan.reason } : x)));
+      return;
     }
-  }, [unsent, busy, question, submit, submitToolAuto]);
+    if (plan.rec.kind === 'answer') submit(plan.rec.text, plan.rec.evidence, plan.rec);
+    else submitToolAuto(plan.rec.text, plan.rec);
+  }, [busy, conversationId, submit, submitToolAuto]);
 
   // D9287 — the one line above the composer: what Send will do, and where it lands.
   const spaceName = (typeof venture === 'string' && venture.trim()) || getActiveProject()?.name || null;
@@ -1503,33 +1514,17 @@ function Bubble({ m, onCtaClick }) {
         )}
         {/* Task #5 (AV) — inline tool CTA: primary + optional secondary. */}
         {!isUser && cta && <CtaButtons cta={cta} onCtaClick={onCtaClick} />}
-        {isUser && <SendState m={m} />}
+        {isUser && <BubbleSendState m={m} />}
       </div>
     </div>
   );
 }
 
-// D9287 — under the member's own line: Sending…, or Not sent with its reason and Retry (the same key).
-function SendState({ m }) {
+// D9287 — under the member's own line: Sending…, or Not sent with its reason and a Retry for this line's own key
+// (sendState.jsx, #9397 review B).
+function BubbleSendState({ m }) {
   const ctx = React.useContext(ComposerCtx);
-  if (m.sending) return <div className="mt-1 text-[11px] text-violet-100" data-testid="eadwyn-sending">Sending…</div>;
-  if (!m.unsent) return null;
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-violet-50" role="status" data-testid="eadwyn-unsent">
-      <span>{m.unsent_reason || 'Not sent.'}</span>
-      {ctx?.onRetry && (
-        <button
-          type="button"
-          onClick={ctx.onRetry}
-          disabled={ctx.busy}
-          className="rounded-full bg-white/90 px-2 py-0.5 font-medium text-violet-700 hover:bg-white disabled:opacity-50"
-          data-testid="eadwyn-retry"
-        >
-          Retry
-        </button>
-      )}
-    </div>
-  );
+  return <SendState m={m} onRetry={ctx?.onRetry || null} busy={Boolean(ctx?.busy)} />;
 }
 
 function CtaButtons({ cta, onCtaClick }) {
