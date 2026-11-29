@@ -177,6 +177,9 @@ function fixture() {
   INSERT INTO research_company_directory (uid, name, website, country, sector, source_url, as_of) VALUES
     ('co-numbat','Numbat Robotics','https://numbat.example','Numbatland','robotics','https://www.wikidata.org/wiki/Q1','2026-10-04');
   INSERT INTO research_fund_directory (uid, name, source_name, source_url, as_of) VALUES ('fd-numbat','Numbat Ventures Fund','Numbat list','https://example.test/list','2026-10-01');
+  -- D7933: a list is served only with a permitting terms review.
+  INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+    VALUES ('Numbat list','Numbat list','not found','synthetic','cite only','synthetic review','2026-10-01');
   INSERT INTO research_market_directory (slug, name, company_count, source_name, source_boundary, as_of) VALUES
     ('numbat-tech','Numbat tech',3,'Axal','Discovery counts only','2026-10-01');
   INSERT INTO research_countries (code, name, region) VALUES ('NB','Numbatland','Oceania');

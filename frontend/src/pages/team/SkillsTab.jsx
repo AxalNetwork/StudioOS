@@ -12,7 +12,7 @@ import { AssignSkillSheet, NewSkillSheet } from './SkillSheets.jsx';
 import { BasedOnLine, ExtendSkillSheet } from './SkillExtension.jsx';
 import {
   AREAS, SORTS, areaCounts, areaFromParam, areaLine, assignGroups, assignRows, authorLine, companySkillsTitle, directory, eligibilityOf, eligibilityWhy, groups, outputWords,
-  scopeLine, skillAreas, skillFileName, yourAgentsLine,
+  cardAgentsLine, scopeLine, skillAreas, skillFileName, yourAgentsLine,
 } from './skillsModel.js';
 
 /**
@@ -134,20 +134,21 @@ export function Filters({ area, onArea, q, setQ, sort, setSort }) {
   );
 }
 
-function Group({ title, list, onOpen, onAssign, canAssign, testId }) {
+function Group({ title, list, onOpen, onAssign, canAssign, yours, testId }) {
   if (!list.length) return null;
   return (
     <section className="flex flex-col gap-2.5" data-testid={testId}>
       <h2 className="m-0 flex items-baseline gap-2 text-[15px] font-extrabold text-axal-ink dark:text-gray-100">{title}<span className={MONO}>{list.length}</span></h2>
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-        {list.map((s) => <SkillCard key={s.uid} s={s} onOpen={onOpen} onAssign={onAssign} canAssign={canAssign} />)}
+        {list.map((s) => <SkillCard key={s.uid} s={s} onOpen={onOpen} onAssign={onAssign} canAssign={canAssign} agentsLine={cardAgentsLine(yours, s)} />)}
       </div>
     </section>
   );
 }
 
 /** SK1: one area's directory, or every area's (`area` null). */
-export function Directory({ area, value, companyName, canNew, canAssign, onArea, onBack, onOpen, onAssign, onNew }) {
+/** D8768 part 4: `yours` is `GET /skills/yours`'s answer (null while it is read): each card's agent line. */
+export function Directory({ area, value, companyName, canNew, canAssign, yours = null, onArea, onBack, onOpen, onAssign, onNew }) {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('popular');
   const list = directory(value.skills, { area: area?.key || null, q, sort });
@@ -169,8 +170,8 @@ export function Directory({ area, value, companyName, canNew, canAssign, onArea,
           {q.trim() ? 'No skill matches this search.' : area ? `No skills in ${area.name} yet. Axal adds skills to every area${canNew ? '; editors can write one' : ''}.` : `No skills yet.${canNew ? ' Editors can write one.' : ''}`}
         </HonestBlock>
       ) : null}
-      <Group title="From Axal" list={axal} onOpen={onOpen} onAssign={onAssign} canAssign={canAssign} testId="skills-group-axal" />
-      <Group title={companySkillsTitle(companyName)} list={company} onOpen={onOpen} onAssign={onAssign} canAssign={canAssign} testId="skills-group-company" />
+      <Group title="From Axal" list={axal} onOpen={onOpen} onAssign={onAssign} canAssign={canAssign} yours={yours} testId="skills-group-axal" />
+      <Group title={companySkillsTitle(companyName)} list={company} onOpen={onOpen} onAssign={onAssign} canAssign={canAssign} yours={yours} testId="skills-group-company" />
       {!canNew && !canAssign ? <ReadOnlyLine /> : null}
     </div>
   );
@@ -399,7 +400,13 @@ export default function SkillsTab({ scope, agentsBlock }) {
   const [sheet, setSheet] = useState(null);
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(() => { setLib(null); agents.skillLibrary(companyUid).then(setLib); }, [companyUid]);
+  const [yours, setYours] = useState(null);
+  const load = useCallback(() => {
+    setLib(null); setYours(null);
+    agents.skillLibrary(companyUid).then(setLib);
+    // D8768 part 4: the cards' agent line, read beside the library so a failure here never hides a skill.
+    agents.skillsYours(companyUid).then(setYours);
+  }, [companyUid]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!skillUid) { setPage(null); setUsing(null); return undefined; }
@@ -437,7 +444,7 @@ export default function SkillsTab({ scope, agentsBlock }) {
   } else if (lib.unreadable) {
     body = <SkillsUnreadable onRetry={load} />;
   } else if (inDirectory && value) {
-    body = <Directory area={area} value={value} companyName={companyName} canNew={canNew} canAssign={canAssign}
+    body = <Directory area={area} value={value} companyName={companyName} canNew={canNew} canAssign={canAssign} yours={yours}
       onArea={(k) => go({ area: k || 'all' })} onBack={() => go({ area: null })} onOpen={(s) => go({ skill: s.uid })}
       onAssign={(s) => setSheet({ kind: 'assign', skill: s })} onNew={() => setSheet({ kind: 'new' })} />;
   } else {

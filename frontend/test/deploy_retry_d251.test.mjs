@@ -126,9 +126,41 @@ test('the step runs after the migrations, and is the one line that deploys HQ', 
   assert.match(script, /grep -qE '\\\[code: 10013\\\]' deploy\.log/, 'the retry is no longer limited to 10013');
 });
 
+// The job-level header (name … concurrency) of one job, up to its steps.
+const jobHead = (name) => WF.split(`\n  ${name}:\n`)[1].split('\n    steps:')[0];
+const concurrencyOf = (name) => /\n    concurrency:\n((?: {6}\S.*\n?)+)/.exec(jobHead(name) + '\n')?.[1] ?? '';
+
 test('a running deploy is never cancelled by a newer push', () => {
   // 2026-10-12: with cancel-in-progress, #1557's push killed #1558's deploy
   // 29s into `wrangler deploy` and production was left half-published.
-  const deploy = WF.split('\n  deploy:\n')[1].split('\n    steps:')[0];
-  assert.match(deploy, /concurrency:\n      group: studioos-production-release\n      queue: max\n      cancel-in-progress: false\b/);
+  // D9053: and only the newest pending candidate waits (no `queue: max`), so
+  // superseded candidates do not each ask for a production approval.
+  for (const job of ['deploy', 'branches']) {
+    const c = concurrencyOf(job);
+    assert.match(c, /^ {6}cancel-in-progress: false$/m, `${job}: a newer run may cancel the running one`);
+    assert.doesNotMatch(c, /queue:/, `${job}: superseded pending runs are kept again (queue)`);
+  }
+  assert.match(concurrencyOf('deploy'), /^ {6}group: studioos-production-release$/m);
+  assert.match(concurrencyOf('branches'), /^ {6}group: studioos-branch-rollout$/m);
+});
+
+test('the rollback has its own group, which a newer pending deploy cannot replace (D9053)', () => {
+  const c = concurrencyOf('rollback');
+  assert.match(c, /^ {6}group: studioos-production-rollback$/m, 'the rollback shares a group again');
+  assert.match(c, /^ {6}queue: max$/m);
+  assert.match(c, /^ {6}cancel-in-progress: false$/m);
+  // The deploy waits on a rollback that is underway, before it restores the
+  // retention ledger or writes anything; the rollback yields to a running deploy.
+  const steps = WF.split('\n  deploy:\n')[1].split('\n  spa-smoke:\n')[0];
+  const wait = steps.indexOf('- name: Wait for another run\'s automatic rollback\n');
+  assert.ok(wait > -1, 'the deploy no longer waits on a rollback');
+  assert.match(steps.slice(wait).split('\n      - ')[0], /run: node scripts\/release-lock-peers\.mjs wait-for-rollbacks\n/);
+  for (const later of ['Restore the previous deploy\'s assets', 'Apply pending D1 migrations', 'Deploy to Cloudflare Worker']) {
+    assert.ok(wait < steps.indexOf(`- name: ${later}\n`), `the wait comes after "${later}"`);
+  }
+  const rollback = WF.split('\n  rollback:\n')[1].split('\n  schema-drift:\n')[0];
+  const yieldAt = rollback.indexOf('- name: Yield to a release that is running\n');
+  assert.ok(yieldAt > -1 && yieldAt < rollback.indexOf('- name: Decide, and in act mode roll back and verify\n'), 'the rollback decides before it yields');
+  assert.match(rollback, /run: node scripts\/release-lock-peers\.mjs yield-to-deploy\n/);
+  assert.match(rollback, /RELEASE_ROLLBACK_MODE: \$\{\{ steps\.peers\.outputs\.mode \}\}\n {10}FIRST_SMOKE/, 'decide ignores the yield');
 });

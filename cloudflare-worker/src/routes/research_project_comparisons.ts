@@ -55,6 +55,7 @@ import {
   provenanceOf, rowProvenance, statementParts, type FactRow, type FieldStatements, type ProposedField,
 } from '../services/researchFundProfile';
 import { readFundStatements, type FundStatements } from '../services/researchFundObservations';
+import { servedSource } from '../services/researchFundTermsGate';
 import type { RouteMount } from '../util/routeRegistry';
 import { checkProjectOwner, defaultTitle as defaultProjectTitle, readField as readProjectField } from './research_projects';
 
@@ -265,13 +266,13 @@ export async function directoryRows(env: Env, kind: Kind, uids: string[]): Promi
   const list = JSON.stringify([...new Set(uids)]);
   const rows = kind === 'company'
     ? await env.DB.prepare('SELECT * FROM research_company_directory WHERE uid IN (SELECT value FROM json_each(?))').bind(list).all<Row>()
-    // The served funds, as `SERVED_FUNDS` defines them: none from a list taken down for its terms.
+    // The served funds, as `SERVED_FUNDS` defines them: none from a list taken down for its terms or (D7933) never reviewed.
     : await env.DB.prepare(
       // D7744: the directory's column list, with each row's own size currency.
       `SELECT ${directoryColumns('d')}
          FROM research_fund_directory d
         WHERE d.uid IN (SELECT value FROM json_each(?))
-          AND NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed')`
+          AND ${servedSource('d.source_name')}`
     ).bind(list).all<Row>();
   return new Map((rows.results || []).map((r) => [String(r.uid), r]));
 }
