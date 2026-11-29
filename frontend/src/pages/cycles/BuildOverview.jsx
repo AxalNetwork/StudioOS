@@ -15,11 +15,18 @@
  * Needs attention drawn under the next action and the plan row carrying the
  * plan's counts (BD2); the Build tabs and the plan entry are #4602's.
  *
+ * D9103 (#9103, BD29 of the Build v2 Not Drawn canvas): the way out of Build
+ * (`BuildWayOut.jsx`) sits where the Next card is. Once it has something to
+ * say (Build done, one condition open, or no must-haves) it takes the Next
+ * card's place; on a phone it is drawn above the next action.
+ *
  * Each part fails on its own and offers its own retry. The words for a state
  * come from `BuildState` below, one local component so #5129's shared state
  * component can replace it in one place.
  */
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import BuildWayOut from './BuildWayOut';
 import { CycleHeader } from './CycleOverview';
 import PhoneCycleRoot from './PhoneCycleRoot';
 import { isPlainClick } from './cycleModel';
@@ -291,11 +298,18 @@ export default function BuildOverview({ raw, data, status, search = '', message 
   const attention = ready ? attentionView(raw, readOnly) : null;
   const plan = ready ? planPreview(raw, search) : null;
   const trail = ready ? featureTrailView(raw) : null;
+  // D9103: the way out takes the Next card's place once it names an action of its own.
+  const [wayOutState, setWayOutState] = useState(null);
+  const wayOut = ready && projectId
+    ? <BuildWayOut overview={raw} projectId={projectId} search={search} readOnly={readOnly} refused={raw?.plan?.state === 'restricted'} phone={phone} onView={setWayOutState} />
+    : null;
+  const wayOutLeads = ['done', 'open', 'empty'].includes(wayOutState);
 
   if (phone) {
     return (
       <PhoneCycleRoot cycle="build" raw={viewRaw} status={status} search={search} projectId={projectId} message={message}
         openAction={readOnly ? undefined : openAction} onChanged={onChanged} onRetry={onRetry}
+        before={wayOut ? <div className="mb-[26px]" data-testid="build-phone-way-out">{wayOut}</div> : null}
         after={attention ? <PhoneAttention view={attention} onRetry={onRetry} readOnly={readOnly} trail={trail} /> : null}
         planLine={plan?.line || null} />
     );
@@ -321,7 +335,8 @@ export default function BuildOverview({ raw, data, status, search = '', message 
                   <BuildState state="read_only" reason="you can read this venture’s Build, and its write actions are the founders’." />
                 </div>
               )}
-              <NextCard focus={nextAction(viewRaw, search)} openAction={readOnly ? undefined : openAction} />
+              {wayOut}
+              {!wayOutLeads && <NextCard focus={nextAction(viewRaw, search)} openAction={readOnly ? undefined : openAction} />}
               <StatusStrip items={statusStrip(raw, search)} />
               <FeatureTrail view={trail} onRetry={onRetry} />
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">

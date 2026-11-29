@@ -7,7 +7,8 @@
 // `scripts/qualification/role-matrix.mjs` also runs.
 // test territory, Founder, Investor, Advisor, Operating Partner) and the pending-review control, through
 // the real Worker on migrated local SQLite, each with its second synthetic tenant. Every API step of
-// every role passes; no request leaves the process; nothing in the matrix names an address, link or
+// every role passes; the pending-review control saves a draft under review and is activated through the
+// signed binding agreement (part 3); no request leaves the process; nothing in the matrix names an address, link or
 // token; and the fixture refuses a database that is not an isolated one. The matrix CLI
 // (`scripts/qualification/role-matrix.mjs`) runs the same scenarios and writes the table.
 //
@@ -37,10 +38,14 @@ test('every role completes start, draft, reload, next action and the second-tena
   }
   // The session's own role, read back through /api/auth/me, is the intended one.
   assert.deepEqual(ROLES.map((r) => byRole.get(r)!.authenticated_role.split(' ')[0]), ['admin', 'founder', 'investor', 'advisor', 'partner']);
-  // The control: a pending member reads its own state and reaches nothing; it has no draft to save.
+  // The control (D8688 part 3): a pending member reaches no role surface, saves its wizard draft under review, reads
+  // it back, and is activated only after it signs the binding agreement itself.
+  // Mutation checked: assign-role's envelope status gate dropped → next action fails (409 expected before signature);
+  // enforceFlowMatch's suggested-role branch dropped → draft fails (the wizard refuses an Exploring member).
   const pending = run.rows.find((r) => r.id === 'pending')!;
-  assert.deepEqual(STEPS.map((s) => pending.steps[s].result), ['pass', 'missing', 'missing', 'pass', 'pass']);
-  assert.equal(pending.authenticated_role, 'exploring');
+  assert.deepEqual(STEPS.map((s) => pending.steps[s].result), ['pass', 'pass', 'pass', 'pass', 'pass'], failing(pending).join(' | '));
+  assert.match(pending.authenticated_role, /^exploring → investor\b/);
+  assert.deepEqual(pending.missing_steps, []);
   assert.equal(run.outside_requests, 0, 'a scenario attempted a request outside the process');
   assert.deepEqual(unpublishable(run.rows), [], 'the matrix carries an address, a link or a token-like value');
 });

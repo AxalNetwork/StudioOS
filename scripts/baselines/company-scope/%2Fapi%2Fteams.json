@@ -1,5 +1,8 @@
 {
   "GET /api/teams/skills/:uid/assignable": {
     "kind": "target"
+  },
+  "GET /api/teams/skills/yours": {
+    "kind": "filter"
   }
 }

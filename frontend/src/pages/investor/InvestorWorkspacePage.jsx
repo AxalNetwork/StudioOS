@@ -47,6 +47,9 @@ function WorkspaceBody({ page, children }) {
   return null;
 }
 
+// D9114: App.jsx reaches the standalone page through this module (D5615 freezes its import specifiers).
+export { SpinoutLabLpWorkspacePage };
+
 export default function InvestorWorkspacePage({ page = 'deals', children, fundUnlocked = false }) {
   const { pathname } = useLocation();
   const key = useMemo(() => (COPY[page] ? page : 'trust'), [page]);
