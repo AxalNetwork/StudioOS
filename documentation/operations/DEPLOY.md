@@ -50,6 +50,45 @@ The job applies pending D1 migrations, then publishes through Wrangler on the sa
 
 **Provenance report (shadow, D8517).** The first admission step that runs any code of the candidate is "Report commit provenance (shadow)". It finds the head SHA of the last successful run of this workflow on `main`, lists the changes on the candidate's first-parent line since then, and for each merged pull request prints one row in the job summary: slot, task, whether `scripts/ci/agent-provenance.mjs` passes on the pull request's head (`pass`, `fail`, `human` when no commit names any identity trailer, or `unavailable`), and which session trailer each commit used (`Agent-Session` or the pre-2026-12-01 `Claude-Session`). It reads with the token the job already has (contents and actions read) and fetches `refs/pull/<n>/head`. It cannot fail the release: the step is `continue-on-error`, every command in it ends `|| true`, and the script exits 0 on any error, printing what it could not read. A missing previous deploy reports only the candidate commit. It is a report for the owner, who decides after two weeks whether it becomes a gate. Run it by hand with `node scripts/ci/agent-provenance.mjs --shadow --candidate <sha> --previous <sha>`.
 
+### 1.1.1 One running release, and only the newest one waiting (D9053)
+
+The `deploy` job holds the `studioos-production-release` concurrency group
+with `cancel-in-progress: false` and GitHub's default queue
+([D9053](../architecture/decisions/D9053.md)). A running deploy, including
+one waiting for its `production` approval, is never cancelled. At most one
+newer candidate waits behind it. When a third candidate reaches the group, GitHub cancels
+the waiting one and keeps the newest. The cancelled run ends `cancelled`;
+its commit ships with the newer one, so nothing needs re-running. Before
+D9053 the group had `queue: max`: every superseded candidate stayed pending
+and asked for its own approval, and on 2026-11-27 sixty-eight of them were
+cancelled by hand (#8317). The `branches` job's `studioos-branch-rollout`
+group works the same way, since each rollout redeploys every branch at its
+own HQ commit.
+
+The automatic rollback (§3) has its own group, `studioos-production-rollback`,
+so a newer pending deploy can never replace a pending rollback. The two still
+exclude each other (`scripts/release-lock-peers.mjs`):
+
+- **Deploy waits.** Before it restores the retention ledger or writes
+  anything, the step "Wait for another run's automatic rollback" waits while
+  another run's rollback job is queued, pending or running. It ignores a
+  rollback that waits for its reviewer. After 31 minutes, or five failed
+  reads in a row, it fails the deploy with nothing written; re-run it once
+  the rollback has finished.
+- **Rollback yields.** In `act`, the step "Yield to a release that is
+  running" runs just before the decision. If another run's deploy is running,
+  or the runs cannot be read, the decision runs in `report` mode. If it would
+  have rolled back, the job pages ("Page when the rollback yielded"). Check
+  that release, and fix forward if it fails.
+
+Each job is running before it reads the other, so one of them always sees
+the other. The rollback never waits, so they cannot deadlock.
+
+Manual D1 writes (§1.2) still use `queue: max` in the same release group.
+GitHub does not document what happens when jobs with different `queue`
+values share a group. A newer pending deploy may therefore cancel a pending
+manual write. If that happens, dispatch the write again.
+
 ### 1.2 Manual D1 maintenance
 
 Use **D1 migrations** on `main` in Actions. Production `apply`, `baseline`, `adopt-and-baseline` and `verify-marked` take the production release lock and run both preflight checks. Wait for the exact SHA's checks to finish before dispatching a write. `dry-run` can read the plan without the write lock. The production npm migration aliases dispatch this workflow. Branch-only migration and the isolated preview retain their own targets.
@@ -399,7 +438,8 @@ release needs the compatibility check above before any rollback.
 `RELEASE_ROLLBACK_MODE` selects it; unset (or any other value) is off and the
 `rollback` job of `cloudflare-worker-deploy.yml` is skipped. When it is
 `report` or `act`, that job runs after `spa-smoke` under the
-`studioos-production-release` lock and the `production` environment:
+`studioos-production-rollback` group (§1.1.1: never while another run's
+deploy is running) and the `production` environment:
 
 - If `spa-smoke` passed, or did not finish, nothing is decided. If it failed,
   the job runs the same smoke once more. A failure followed by a pass is
