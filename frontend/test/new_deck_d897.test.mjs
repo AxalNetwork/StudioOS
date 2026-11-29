@@ -15,6 +15,10 @@
  *   · Regenerate and Build deck show their cost first in a dialog, and each
  *     run names its rail option;
  *   · the studio's New deck and fast path open it; the route is static.
+ *   · D9105 (#9105, the owner's (a)): Build deck is the narrative build run
+ *     (`POST /api/decks/narrative/build`), priced by the narrative outline's
+ *     quote; its run is followed, and Review opens the run's proposal, saved
+ *     with Save as a version.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/new_deck_d897.test.mjs
  */
@@ -33,6 +37,9 @@ import { newDeckApi } from '../src/lib/api/newDeck.js';
 import { deckSourcesApi } from '../src/lib/api/deckSources.js';
 import { deckEditorApi } from '../src/lib/api/deckEditor.js';
 import { deckImagesApi } from '../src/lib/api/deckImages.js';
+import { deckNarrativeApi } from '../src/lib/api/deckNarrative.js';
+import { deckBatchesApi } from '../src/lib/api/deckBatches.js';
+import { deckAreasApi } from '../src/lib/api/deckAreas.js';
 import NewDeck from '../src/pages/raise/pitch/NewDeck.jsx';
 import {
   NEW_PATH, addRow, aiTokens, buildSentence, chipsFor, editRow, estimateLine, fastBrief, fastPathLine, moveRow,
@@ -176,7 +183,22 @@ test('every write\'s dialog says what it changes and what it costs', () => {
  * The drawn page
  * ------------------------------------------------------------------ */
 
-const ORIGINAL = { api: { ...api }, newDeck: { ...newDeckApi }, sources: { ...deckSourcesApi }, editor: { ...deckEditorApi }, images: { ...deckImagesApi } };
+const ORIGINAL = { api: { ...api }, newDeck: { ...newDeckApi }, sources: { ...deckSourcesApi }, editor: { ...deckEditorApi }, images: { ...deckImagesApi },
+  narrative: { ...deckNarrativeApi }, batches: { ...deckBatchesApi }, areas: { ...deckAreasApi } };
+
+// D9105: the narrative plan, the run it starts and what the run proposed (synthetic).
+const RUN_UID = 'aaaaaaaa-0000-4000-8000-000000000002';
+const plan = (b) => ({ project_id: 1, cards: [{ card: 'title', uid: 'c-title', title: 'Title', areas: [] }, { card: 'team', uid: 'c-team', title: 'Team', areas: [] }],
+  left_out: [{ card: 'traction', title: 'Traction', line: 'Traction not evidenced' }],
+  quote: { class: 'deck_build', quote_uid: `nq_${b.audience}`, hold_microusd: 6000, runs: 2, refused: 0 } });
+const STARTED = { deck_id: 20, version: 4, batch_uid: RUN_UID, class: 'deck_build', hold_microusd: 6000, replayed: false, proposals: [], refused: [] };
+const DONE_RUN = { uid: RUN_UID, deck_id: 20, class: 'deck_build', state: 'done', state_line: 'Done', quote_microusd: 6000, held_microusd: 6000, charged_microusd: 1200,
+  counts: { done: 1, running: 0, waiting: 0, failed: 0, stopped: 0 },
+  steps: [{ seq: 1, card_uid: 'c-title', area_id: 'a1', element: 'title', kind: 'text', model_label: 'Model A', state: 'done', seconds: 1.9, cost_microusd: 1200 }] };
+const BUILT_VERSION = { id: 20, version: 4, title: 'Deck from your narrative', theme: null,
+  slides: [{ uid: 'c-title', title: 'Title', structure: 'title', areas: [{ id: 'a1', c1: 1, c2: 12, r1: 1, r2: 2 }], blocks: [] }, { uid: 'c-team', title: 'Team', areas: [], blocks: [] }] };
+const RUN_PROPOSALS = [{ uid: 'bbbbbbbb-0000-4000-8000-000000000003', card_uid: 'c-title', area_id: 'a1', element: 'title', state: 'ready', accepted_variant: null,
+  variants: [{ n: 1, state: 'ready', model_label: 'Model A', payload: { kind: 'text', before: '', after: 'Close the books in a day.' } }] }];
 
 const BUILT_SLIDES = [
   ...SLIDES,
@@ -191,7 +213,7 @@ async function mount(url, over = {}) {
   stub(api, 'listProjects', async () => [{ id: 1, name: 'Synthetic venture' }]);
   stub(api, 'deckListVersions', over.versions || (async () => ({ versions: [{ id: 9, version: 3, is_current: true, theme: null }], proposal: null })));
   stub(api, 'deckMethods', over.methods || (async () => ({ methods: [{ id: 'yc_seed', label: 'YC seed' }, { id: 'sequoia', label: 'Sequoia', locked: true }] })));
-  stub(api, 'deckGet', async () => ({ slides: [{ title: 'Saved cover', body: 'Actual saved content' }] }));
+  stub(api, 'deckGet', async (id) => (String(id) === '20' ? BUILT_VERSION : { slides: [{ title: 'Saved cover', body: 'Actual saved content' }] }));
   stub(api, 'deckApplyMethod', async () => ({}));
   stub(api, 'deckRecommend', async () => ({}));
   stub(api, 'deckUpdate', async (id, body) => ({ id: 13, version: 5, title: body.title, slides: body.slides, theme: body.theme }));
@@ -208,6 +230,14 @@ async function mount(url, over = {}) {
   stub(deckSourcesApi, 'list', async () => ({ project_id: 1, items: ITEMS, coverage: COVERAGE }));
   stub(deckEditorApi, 'brandKit', over.kit || (async () => ({ project_id: 1, kit: null })));
   stub(deckImagesApi, 'plan', async () => ({ capability: { available: false, reason: 'Image generation is not available on this deployment.' }, cards: [] }));
+  const as = (target, name, fn, label) => { target[name] = (...a) => { calls.push([label, ...a]); return fn(...a); }; };
+  as(deckNarrativeApi, 'outline', async (b) => plan(b), 'plan');
+  as(deckNarrativeApi, 'build', async () => STARTED, 'run');
+  as(deckBatchesApi, 'events', async () => { throw Object.assign(new Error('Live progress is not available here.'), { status: 503, code: 'runtime_unavailable' }); }, 'events');
+  as(deckBatchesApi, 'batch', async () => DONE_RUN, 'batch');
+  as(deckBatchesApi, 'markSeen', async () => ({ ok: true }), 'seen');
+  as(deckAreasApi, 'proposals', async () => ({ batch: { uid: RUN_UID, state: 'done' }, done: true, proposals: RUN_PROPOSALS }), 'proposals');
+  as(deckAreasApi, 'accept', async (_d, _c, _a, uid) => ({ proposal: { uid, state: 'accepted' } }), 'accept');
   const restore = installDocument();
   const make = document.createElement.bind(document);
   document.createElement = (tag) => { const n = make(tag); n.focus = () => { document.activeElement = n; }; return n; };
@@ -230,6 +260,7 @@ async function mount(url, over = {}) {
       await act(async () => rootEl.unmount()); restore();
       Object.assign(api, ORIGINAL.api); Object.assign(newDeckApi, ORIGINAL.newDeck); Object.assign(deckSourcesApi, ORIGINAL.sources);
       Object.assign(deckEditorApi, ORIGINAL.editor); Object.assign(deckImagesApi, ORIGINAL.images);
+      Object.assign(deckNarrativeApi, ORIGINAL.narrative); Object.assign(deckBatchesApi, ORIGINAL.batches); Object.assign(deckAreasApi, ORIGINAL.areas);
     },
   };
 }
@@ -280,7 +311,7 @@ test('#3877: the inferred brief and its reason preset the page; stale connectors
   } finally { await m.unmount(); }
 });
 
-test('Regenerate and Build show their cost first; Build lands on the shared review, and Accept keeps the ticked cards', async () => {
+test('Regenerate and Build show their cost first; Build is a run, followed to its end, and Save as a version saves what it proposed', async () => {
   const m = await mount(`${NEW_PATH}?project_id=1`);
   try {
     await m.press(m.by('pitch-new-audience-series_a_fund'));
@@ -296,25 +327,66 @@ test('Regenerate and Build show their cost first; Build lands on the shared revi
     assert.equal(outlineHeaders['X-Rail-Option'], encodeURIComponent('deck:outline'));
     assert.match(m.text(), /Proposed by Eadwyn/);
     assert.match(m.text(), /MRR · Not recorded on StudioOS/);
+    // #5218: the build's plan (a POST to /narrative/outline) is read only from the outline step on, never on arrival.
+    assert.equal(m.calls.filter(([n]) => n === 'plan').length, 0, 'no plan is read before the outline step');
+    await m.press(m.by('pitch-new-step-3'));
     assert.match(m.text(m.by('pitch-new-estimate')), /Estimated \$0\.0060 · Your average \$0\.0052 over 6 runs/);
     await m.press(m.by('pitch-new-build'));
-    assert.match(m.text(), /builds 3 cards from your records/);
+    // D9105: the plan's cards and its price, read from the narrative outline.
+    assert.match(m.text(), /builds 2 cards from your records/);
+    // D9438: the plan is the founder's outline; a row it leaves out says why, in the Worker's words.
+    assert.match(m.text(m.by('pitch-new-plan')), /^2 cards from your outline\. Left out: Traction not evidenced\.$/);
     assert.match(m.text(m.by('pitch-new-dialog-hold')), /^Holds up to \$0\.0060 · you pay what it uses$/);
     await m.press(m.by('pitch-new-confirm'));
-    const [, buildBody, buildHeaders] = m.calls.find(([n]) => n === 'build');
-    assert.equal(buildBody.proposal_id, 77);
-    assert.deepEqual(buildBody.outline, ROWS);
-    assert.deepEqual(buildBody.exclude, [], 'every recorded source was left ticked');
-    assert.ok(!('prompt' in buildBody));
-    assert.equal(buildHeaders['X-Rail-Option'], encodeURIComponent('deck:build'));
-    // The shared review: the not-recorded-only card is left out, the others ticked.
-    assert.ok(m.by('pitch-new-proposal'));
-    assert.match(m.text(m.by('pitch-review-ready')), /^Ready to present: 3 cards, 1 left out\.$/);
-    assert.match(m.text(m.by('pitch-review-left-3')), /Market/);
-    await m.press(m.by('pitch-review-accept'));
-    assert.deepEqual(m.calls.filter(([n]) => n === 'keepSlides').at(-1).slice(1), [77, { indexes: [0, 1, 2], save: true }]);
-    assert.ok(m.by('pitch-review-saved'));
-    assert.match(m.text(), /Saved as v4\./);
+    const [, buildBody] = m.calls.find(([n]) => n === 'run');
+    // D9438 (#9438): Build sends this page's outline, length and round, so the founder's cards are what is built.
+    // Mutation checked: drop the outline from narrativeBody → the rows are not sent and this fails.
+    assert.deepEqual(buildBody, {
+      project_id: 1, audience: 'series_a_fund', quote_uid: 'nq_series_a_fund', length: buildBody.length, round_ref: 'round-1',
+      outline: ROWS.map((r) => ({ card: r.card, title: r.title, purpose: r.purpose })),
+    });
+    assert.ok(buildBody.length, 'the length chosen on the page');
+    // The quote holds: the plan the price came from was read with the same body, less the quote.
+    // Mutation checked: read the plan without the outline → the bodies differ and this fails.
+    const planBody = m.calls.filter(([n]) => n === 'plan').at(-1)[1];
+    const { quote_uid: _q, ...sent } = buildBody;
+    assert.deepEqual(planBody, sent);
+    assert.ok(!m.calls.some(([n]) => n === 'build'), 'the synchronous /decks/generate is not called');
+    // The run ended ("Done"): its rows, what it charged, and Review.
+    assert.match(m.text(m.by('pitch-build-progress-state')), /^Done$/);
+    assert.match(m.text(m.by('pitch-build-progress-charged')), /^Charged so far \$0\.0012 of \$0\.0060 held$/);
+    assert.match(m.text(m.by('pitch-build-progress-row-0-0')), /Title Done Model A 1\.9 s \$0\.0012/);
+    await m.press(m.by('pitch-build-progress-review'));
+    assert.deepEqual(m.calls.filter(([n]) => n === 'seen').map(([, u]) => u), [RUN_UID]);
+    // The run's review: the version's cards with each finished area placed, then Save as a version.
+    assert.ok(m.by('pitch-run-review'));
+    assert.match(m.text(m.by('pitch-run-review')), /Proposed by Eadwyn\./);
+    assert.equal(m.calls.filter(([n]) => n === 'deckUpdate').length, 0, 'nothing is saved before Save as a version');
+    await m.press(m.by('pitch-run-review-save'));
+    const [, baseId, saved] = m.calls.find(([n]) => n === 'deckUpdate');
+    // Mutation checked: place nothing (proposedCards returns the slides as read) → the block is missing and this fails.
+    assert.equal(baseId, 9, 'saved on top of the current version, the one save path');
+    assert.deepEqual(saved.slides[0].blocks, [{ id: 'b-c-title-a1', grid: { c1: 1, c2: 12, r1: 1, r2: 2 }, kind: 'text', style: 'heading', text: 'Close the books in a day.' }]);
+    assert.deepEqual(m.calls.find(([n]) => n === 'accept').slice(1), ['20', 'c-title', 'a1', RUN_PROPOSALS[0].uid, 1, { all: true }], 'then each placed proposal is recorded as accepted');
+  } finally { await m.unmount(); }
+});
+
+test('D9438: a venture with no saved version saves the build as its first, onto the build\'s own deck', async () => {
+  const m = await mount(`${NEW_PATH}?project_id=1`, { versions: async () => ({ versions: [], proposal: null }) });
+  try {
+    await m.press(m.by('pitch-new-audience-series_a_fund'));
+    await m.press(m.by('pitch-new-step-3'));
+    await m.press(m.by('pitch-new-build'));
+    await m.press(m.by('pitch-new-confirm'));
+    await m.press(m.by('pitch-build-progress-review'));
+    assert.match(m.text(m.by('pitch-run-review-first-version')), /^This venture has no saved version yet: saving makes this its first\.$/);
+    // Mutation checked: keep Save disabled without a current version → the press does nothing and this fails.
+    assert.equal(m.pr(m.by('pitch-run-review-save')).disabled, false);
+    await m.press(m.by('pitch-run-review-save'));
+    const [, target, saved] = m.calls.find(([n]) => n === 'deckUpdate');
+    // Mutation checked: save onto a base that is not there → no deckUpdate, or the wrong deck, and this fails.
+    assert.equal(String(target), '20', 'onto the build\'s own deck: the Worker makes it the first version');
+    assert.ok(saved.slides.length > 0);
   } finally { await m.unmount(); }
 });
 
@@ -386,9 +458,11 @@ test('§9 the outline: each row\'s message is edited, checked and sent; Build se
     await m.change(m.by('pitch-new-message-1'), 'Teams keep coming back');
     await m.press(m.by('pitch-new-build'));
     await m.press(m.by('pitch-new-confirm'));
-    const [, b] = m.calls.find(([n]) => n === 'build');
+    // D9438 (#9438): Build sends the outline the founder edited, each row's message with it.
+    const [, b] = m.calls.find(([n]) => n === 'run');
+    assert.deepEqual(Object.keys(b).sort(), ['audience', 'length', 'outline', 'project_id', 'quote_uid', 'round_ref']);
     assert.equal(b.outline[1].message, 'Teams keep coming back');
-    assert.equal(b.base_hash, 'h-outline');
+    assert.deepEqual(b.outline.map((r) => r.card), ROWS.map((r) => r.card));
   } finally { await m.unmount(); }
 });
 
@@ -477,9 +551,9 @@ test('the route is static, the studio opens it, and the fast path builds a propo
   // D1604 (#3716, §3.2): the brief is the context read's, never a literal of the client's.
   const one = read('frontend/src/pages/raise/pitch/OneClickBuild.jsx');
   assert.match(one, /newDeckApi\.context\(projectId\)/);
-  // D1540 (#3791): the build also sends back the quote it showed.
-  assert.match(one, /newDeckApi\.build\(\{ project_id: projectId, one_click: true, audience: brief\.audience, length: brief\.length, round_ref: roundRef, \.\.\.\(ex\.length \? \{ exclude: ex \} : \{\}\), \.\.\.\(quoteUidOf\(price\) \? \{ quote_uid: quoteUidOf\(price\) \} : \{\}\) \}, railPressHeaders\('deck:build'\)\)/);
-  assert.match(one, /newDeckApi\.quote\(\{ project_id: projectId, one_click: true, step: 'build', audience: brief\.audience, length: brief\.length/);
+  // D1540 (#3791): the build also sends back the quote it showed. D9105: through the narrative build run.
+  assert.match(one, /narrativeOutline\(\{ projectId, audience: brief\.audience, run: true, quoteUid: quoteUidOf\(price\), idempotencyKey: pressKey\.current \}\)/);
+  assert.match(one, /narrativeOutline\(\{ projectId, audience: brief\.audience \}\)/);
   assert.match(one, /disabled=\{!brief \|\| switchedOff\}[^>]*data-testid=\{`\$\{testId\}-build`\}/, 'Build waits for the read, never a guessed brief');
   for (const f of ['StudioHome.jsx', 'PitchStudio.jsx', 'newDeckModel.js', 'NewDeck.jsx', 'OneClickBuild.jsx', 'oneClickModel.js']) {
     assert.doesNotMatch(read(`frontend/src/pages/raise/pitch/${f}`), /seed_fund|'standard'/, `${f}: no hard-coded audience or length`);

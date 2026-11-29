@@ -13,6 +13,8 @@ import { membershipEvent } from '../services/companyMembershipEvents';
 import {
   canAccessProject,
   getProjectMembershipRole,
+  membershipRoleFor,
+  type MembershipFacts,
   getMemberProjectIds,
   ensureProjectMembershipSchema,
   isProjectManager,
@@ -1403,17 +1405,20 @@ projects.put('/:projectId/spinout-deck/overrides', async (c) => {
  * Kept as a local helper rather than folded into `projectAccess`: `canAccessProject`
  * there answers a different and looser question (may they SEE it), and an
  * investor passes that one. Exported for `routes/market_sizing.ts` (D7704), so
- * the sizing versions are gated by this one rule and no copy of it.
+ * the sizing versions are gated by this one rule and no copy of it. D7721:
+ * `membership` is optional request-local facts for a batch of ventures
+ * (`readMembershipFacts`); existing callers pass nothing and read as before.
  */
 export async function canEditProjectData(
-  env: Env, project: { id: number; founder_id: number | null }, user: User,
+  env: Env, project: { id: number; founder_id: number | null }, user: User, membership?: MembershipFacts,
 ): Promise<boolean> {
   // D889 (#2438): only an admin bypasses membership; a partner edits as an accepted owner or co-founder.
   if (user.role === 'admin') return true;
   if (holdsOnlyLicence(user, 'investor')) return false;
   if ((holdsLicence(user, 'founder') || Number(user.spinout_lab_active ?? 0) === 1)
     && user.founder_id && project.founder_id === user.founder_id) return true;
-  const memberRole = await getProjectMembershipRole(env, project.id, user.id);
+  // D7721: a caller checking many ventures passes the facts it read once (readMembershipFacts).
+  const memberRole = await membershipRoleFor(env, project.id, user.id, membership);
   return memberRole === 'cofounder' || memberRole === 'owner';
 }
 

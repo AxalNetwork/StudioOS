@@ -1,0 +1,12 @@
+/* D9176 (#9176): the alert a public form shows when its Turnstile challenge could not load. */
+.ax-verify-unavailable {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f59e0b;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ax-verify-unavailable a { color: inherit; font-weight: 700; text-decoration: underline; }

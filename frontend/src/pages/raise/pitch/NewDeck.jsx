@@ -15,12 +15,14 @@ import { SourcesStep, useDeckSources } from './SourcesBoards';
 import { EDIT_PATH, READ_ONLY, STUDIO_PATH, asList, isReadOnly, ventureQuery } from './pitchStudioModel';
 import {
   MESSAGE_HINT, MESSAGE_LABEL, MESSAGE_MAX, NOT_ON_STUDIOOS, NO_ROUND, PRICE_RETRY, PROPOSED_BY_EADWYN, RELOAD_LATEST, ROUND_LINK, addRow, aiTokens,
-  buildSentence, canConfirm, chipsFor, editRow, estimateLine, fastBrief, moveRow, outlineSentence, priceNote, priceState, quoteUidOf, refusalOf, removeRow, roundLine, rowWarning, startOptions, withBase,
+  buildSentence, canConfirm, chipsFor, editRow, estimateLine, fastBrief, moveRow, outlineSentence, priceNote, priceState, quoteUidOf, refusalOf, removeRow, roundLine, rowWarning, startOptions,
 } from './newDeckModel';
 import { audienceLabel, buildingLine } from './oneClickModel';
 import TemplateChooser from './TemplateChooser';
 import { templateSentence } from './templatesModel';
-import { availability } from './deckV2Adapter';
+import { availability, markSeen, narrativeOutline } from './deckV2Adapter';
+import RunReview from './RunReview';
+import { cardTitles, narrativePrice, planLine } from './buildRunModel';
 import { HOLD, LATER } from './deckV2Model';
 import { markRecommended } from './studioActionsModel';
 import { deckRail } from './deckRailGroups';
@@ -31,7 +33,21 @@ import HeaderAsk from '../../../ui/HeaderAsk.jsx';
  * Audience, sources and outline stay mounted when moving between steps.
  * The standard-outline shortcut enters the same price and generation flow.
  * Template previews and their apply-method confirmation stay with Start from.
- * Builds land on ProposalReview, where nothing is saved before Accept.
+ * A template fill lands on ProposalReview, where nothing is saved before Accept.
+ *
+ * D9105 (#9105, the owner's (a)): Build deck is a run. Its price is
+ * `POST /api/decks/narrative/outline`'s quote and the press is
+ * `POST /api/decks/narrative/build` (`deckV2Adapter.narrativeOutline`), which
+ * answers the run's `batch_uid` at once. BuildProgress follows the run inline
+ * (pd2b: the rows, Stop (Esc) while focus is in the panel, the charge), and its
+ * Review marks the run seen and opens `RunReview` (pd2c) at
+ * `?build=<deck_id>&batch=<uid>`, as the studio's return banner does.
+ *
+ * D9438 (#9438): the plan read and the press send this page's outline rows,
+ * length, round and the records left out (`narrativeOutline`'s `outline`,
+ * `length`, `roundRef`, `exclude`), so the build plans the founder's cards in
+ * their order, and the price is for exactly what is built. The price panel
+ * says how many cards the outline gives and which it leaves out, and why.
  */
 
 const BTN = 'inline-flex min-h-[36px] items-center justify-center gap-2 whitespace-nowrap rounded-[9px] px-3.5 text-[12.5px] font-bold disabled:cursor-not-allowed disabled:opacity-50 dark:disabled:opacity-50';
@@ -200,6 +216,9 @@ function Flow({ projectId, q, navigate, params, setParams }) {
 
   // Reopen a proposal (?proposal=<id>): its cards on the review, or its outline on the page.
   const wanted = params.get('proposal');
+  // D9105: a build's run (?build=<deck_id>&batch=<uid>), from its own panel or the studio's return banner.
+  const builtDeck = params.get('build');
+  const builtRun = params.get('batch');
   useEffect(() => {
     const p = versions.data?.proposal;
     if (!wanted || !p || String(p.id) !== String(wanted) || proposal) return;
@@ -209,6 +228,10 @@ function Flow({ projectId, q, navigate, params, setParams }) {
   // A build or a template fill lands on the review, and the address names it so a reload reopens it.
   const landed = useCallback((r) => {
     if (r?.deck) { navigate(`${EDIT_PATH}${q}`); return; }
+    if (r?.batch_uid && r?.deck_id != null) {
+      setParams((old) => { const next = new URLSearchParams(old); next.set('build', String(r.deck_id)); next.set('batch', String(r.batch_uid)); return next; }, { replace: true });
+      return;
+    }
     if (!r?.proposal) return;
     setProposal(r.proposal); setBuilt(r.progress || r.cost ? r : null);
     setParams((old) => { const next = new URLSearchParams(old); next.set('proposal', String(r.proposal.id)); return next; }, { replace: true });
@@ -217,6 +240,17 @@ function Flow({ projectId, q, navigate, params, setParams }) {
   if (context.status === 'error') return <Failed text="New deck could not be read." onRetry={context.retry} />;
   if (context.status !== 'ok') return <div className="h-60 animate-pulse rounded-[12px] bg-axal-hairline dark:bg-gray-800" aria-hidden="true" />;
   const ctx = context.data;
+
+  if (builtDeck && builtRun) {
+    if (versions.status === 'error') return <Failed text="This proposal could not be read." onRetry={versions.retry} />;
+    if (versions.status !== 'ok') return <div className="h-60 animate-pulse rounded-[12px] bg-axal-hairline dark:bg-gray-800" aria-hidden="true" data-testid="pitch-new-reading-proposal" />;
+    return (
+      <div className="flex flex-col gap-4" data-testid="pitch-new-review">
+        <DeckSteps step={5} />
+        <RunReview key={`${builtDeck}:${builtRun}`} q={q} deckId={builtDeck} batchUid={builtRun} versions={versionList} />
+      </div>
+    );
+  }
 
   if (wanted && !proposal) {
     if (versions.status === 'error') return <Failed text="This proposal could not be read." onRetry={versions.retry} />;
@@ -274,19 +308,26 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
   const [touched, setTouched] = useState(Boolean(o?.rows?.length));
   const [proposedBy, setProposedBy] = useState(o?.proposed_by || null);
   const [reason, setReason] = useState(null);
-  const [outlineId, setOutlineId] = useState(outlineProposal?.id ?? null);
-  // D897 §9 (#3659): the outline proposal as this page read it; Build sends it back.
-  const [outlineHash, setOutlineHash] = useState(outlineProposal?.proposal_hash ?? null);
+  // D897 §9 (#3659): the outline proposal as this page read it. D9105: the narrative build plans its own cards, so
+  // Build no longer sends it back; the page still tracks it as the outline it drafted.
+  const [, setOutlineId] = useState(outlineProposal?.id ?? null);
+  const [, setOutlineHash] = useState(outlineProposal?.proposal_hash ?? null);
   // D4597 (#4597): each price is a state (loading, unavailable, free, metered, stale); a missing quote is never "free".
   const [quote, setQuote] = useState({ outline: { status: 'loading' }, build: { status: 'loading' } });
   const pOutline = priceState(quote.outline);
-  const pBuild = priceState(quote.build);
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState(null);
   const [drag, setDrag] = useState(null);
   const [running, setRunning] = useState(null);
   const [startedAt, setStartedAt] = useState(null);
+  // D9105: the build's run ({ deckId, batchUid }) while it is followed, and its plan (the narrative outline) for the price.
+  const [buildRun, setBuildRun] = useState(null);
+  const [plan, setPlan] = useState({ status: 'loading' });
+  const [buildEnded, setBuildEnded] = useState(null);
+  const buildKey = useRef(null);
+  const pBuild = narrativePrice(plan);
+  const planned = plan.status === 'ok' && Array.isArray(plan.outline?.cards) ? plan.outline.cards : null;
   // D768: the rail names the option while its run is in flight.
   useRailOption(running === 'outline' ? 'deck:outline' : null, 'Regenerate outline');
   useRailOption(running === 'build' ? 'deck:build' : null, 'Build deck');
@@ -321,12 +362,21 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
   }, [projectId, audience, length, roundRef]);
 
   useEffect(() => { refreshQuote('outline'); }, [refreshQuote]);
-  useEffect(() => {
-    // No outline, no build to price: the old quote is dropped, not kept for rows it never priced.
-    if (rows.length) refreshQuote('build', { outline: rows, exclude });
-    else setQuote((old) => ({ ...old, build: { status: 'failed' } }));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshQuote, rows, exclude.join(',')]);
+  // D9105: the build's price is the narrative outline's quote, the only one the narrative build holds.
+  const planReads = useRef(0);
+  const refreshPlan = useCallback(async () => {
+    const read = ++planReads.current;
+    if (!audience) return;
+    setPlan({ status: 'loading' });
+    const a = await narrativeOutline({ projectId, audience, outline: rows, length, roundRef, exclude });
+    if (read !== planReads.current) return;
+    if (a?.available === true) setPlan({ status: 'ok', outline: a.value });
+    else { setPlan({ status: 'failed', message: a?.unreadable ? a.reason : null }); if (a?.unreadable) reportError('pitch-new:plan', a); }
+  }, [projectId, audience, rows, length, roundRef, exclude]);
+  // The plan is read only on the build path: from the outline step on (its estimate and the price step show it) and
+  // never for a template start, so choosing or using a template sends no outline or build request (#5218).
+  const onBuildPath = step >= 2 && start.kind !== 'template';
+  useEffect(() => { if (onBuildPath) refreshPlan(); }, [refreshPlan, onBuildPath]);
 
   const run = async (fn, option = null) => {
     if (runLock.current) return;
@@ -349,13 +399,34 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
     setOutlineId(r.proposal?.id ?? null); setOutlineHash(r.proposal_hash ?? null); setRows(r.outline.rows); setTouched(true); setProposedBy(r.outline.proposed_by); setReason(r.outline.reason || null);
   }, 'outline');
 
-  const buildDeck = () => run(async () => {
+  const buildDeck = async () => {
+    if (runLock.current || buildRun) return;
     if (!canConfirm(pBuild) || !rows.length || rowWarning(rows) || !audience || !length || ctx.grid_generate === false) return;
-    setStep(4);
-    const r = await newDeckApi.build(withBase(body({ proposal_id: outlineId ?? undefined, outline: rows, exclude, ...(quoteUidOf(pBuild) ? { quote_uid: quoteUidOf(pBuild) } : {}) }), outlineId != null ? outlineHash : null), railPressHeaders(RAIL.build));
-    onLanded(r);
-  }, 'build');
-
+    runLock.current = true;
+    setBusy(true); setRefusal(null); setRunning('build'); setStartedAt(Date.now()); setStep(4);
+    // One key per press: a retried press is the same build and is never held twice.
+    if (!buildKey.current) buildKey.current = `newdeck-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      const a = await narrativeOutline({ projectId, audience, outline: rows, length, roundRef, exclude, run: true, quoteUid: quoteUidOf(pBuild), idempotencyKey: buildKey.current });
+      if (a?.available === true && a.value?.batch_uid) {
+        buildKey.current = null;
+        setBuildRun({ deckId: a.value.deck_id, batchUid: a.value.batch_uid });
+        return;
+      }
+      const why = { code: a?.code ?? null, message: a?.reason || 'The build could not start. Nothing was charged.' };
+      if (why.code !== 'build_in_flight') buildKey.current = null;
+      setRefusal(why); setStep(3); reportError('pitch-new:write', a);
+      // A stale quote: the price is read again and the press asks again; nothing is re-sent on its own.
+      if (why.code === 'quote_stale' || why.code === 'quote_required') setPlan({ status: 'stale' });
+    } finally { runLock.current = false; setBusy(false); setRunning(null); setStartedAt(null); }
+  };
+  /** Review: the run is marked seen and its proposal opens. */
+  const reviewBuild = async () => {
+    if (!buildRun) return;
+    const seen = await markSeen(buildRun.batchUid);
+    if (seen?.available !== true) reportError('pitch-new:seen', seen);
+    onLanded({ deck_id: buildRun.deckId, batch_uid: buildRun.batchUid });
+  };
   const applyTemplate = () => run(async () => {
     if (options.find((op) => op.kind === 'template' && op.id === start.id)?.locked) return;
     const r = await api.deckApplyMethod(projectId, start.id, railPressHeaders(RAIL.template));
@@ -364,7 +435,8 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
 
   const options = markRecommended(startOptions(versions, methods.data?.methods || []), recommended.data);
   const standard = standardRows(ctx, length);
-  const estimate = estimateLine(pBuild, ctx.averages?.build);
+  // No outline, no build: the plan's price is not shown for rows that are not there.
+  const estimate = rows.length ? estimateLine(pBuild, ctx.averages?.build) : null;
   const warning = rowWarning(rows);
   const stagePlan = availability('stagePlan');
   const reorder = availability('outlineReorder');
@@ -521,21 +593,23 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
       {step >= 3 ? <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
         <div role="status" aria-live="polite" className={`${LAV} flex min-w-0 flex-col gap-3 p-4`} data-testid="pitch-new-price" data-price-state={pBuild.kind}>
           <h2 className={H2}>{({ loading: 'Reading the price…', unavailable: 'Price unavailable', free: 'Confirmed · no charge', metered: 'Confirmed · metered', stale: 'Quote expired' })[pBuild.kind]}</h2>
-          <p className={`m-0 ${MUTED}`}>{buildSentence(pBuild, rows.length)}</p>
+          <p className={`m-0 ${MUTED}`}>{buildSentence(pBuild, planned ? planned.length : rows.length)}</p>
           <dl className="m-0 grid grid-cols-[80px_minmax(0,1fr)] gap-2 text-xs">
             <dt>Audience</dt><dd className="m-0">{label}</dd>
             <dt>Round</dt><dd className="m-0 break-words">{ctx.round ? roundLine(ctx.round) : NO_ROUND}</dd>
             <dt>Sources</dt><dd className="m-0">{sources.status === 'ok' ? `${recordedKeys.length - exclude.length} recorded sources selected` : sources.status === 'loading' ? 'Reading sources…' : 'Sources unavailable'}</dd>
-            <dt>Outline</dt><dd className="m-0">{rows.length} cards</dd>
-            <dt>Writes</dt><dd className="m-0">A proposal. Nothing is kept until you accept and save.</dd>
+            <dt>Plan</dt><dd className="m-0" data-testid="pitch-new-plan">{planned ? planLine(planned, plan.outline?.left_out) : plan.status === 'loading' ? 'Reading the plan…' : 'Plan unavailable'}</dd>
+            <dt>Writes</dt><dd className="m-0">A version that is not current, and a proposal for each area. Nothing changes until you save it.</dd>
           </dl>
           {ctx.grid_generate === false ? <p role="alert" className={MUTED}>Generation is not switched on for this account.</p> : null}
         </div>
         <Confirm inline title="Confirm the price" action={pBuild.kind === 'metered' ? `Build deck · holds ${aiTokens(pBuild.hold)}` : 'Build deck'}
           sentence={priceNote(pBuild) || 'Review your selections and confirm to generate.'} hold={pBuild.kind === 'metered' ? HOLD(aiTokens(pBuild.hold)) : null}
           ready={canConfirm(pBuild) && rows.length > 0 && !warning && ctx.grid_generate !== false}
-          onReprice={priceNote(pBuild) && pBuild.kind !== 'loading' ? () => refreshQuote('build', { outline: rows, exclude }) : null}
-          busy={busy} onConfirm={buildDeck} progress={<BuildProgress cards={rows.length} titles={rows.map((r) => r.title)} startedAt={startedAt} />} announce={buildingLine(rows.length)} />
+          onReprice={priceNote(pBuild) && pBuild.kind !== 'loading' ? refreshPlan : null}
+          busy={busy || buildRun != null} onConfirm={buildDeck} announce={buildEnded ? buildEnded.state_line : buildingLine(planned ? planned.length : rows.length)}
+          progress={<BuildProgress cards={planned ? planned.length : rows.length} titles={planned ? planned.map((c) => c.title) : rows.map((r) => r.title)} startedAt={startedAt}
+            batchUid={buildRun?.batchUid ?? null} cardTitles={cardTitles(plan.outline)} inline onEnded={setBuildEnded} onReview={reviewBuild} />} />
       </div> : null}
       {dialog ? (() => {
         // The dialog reads the price as it is NOW, so a price that moved under it is never confirmed by an old sentence.

@@ -2371,6 +2371,16 @@ const studioos = {
         if (now.getUTCHours() === 3 && now.getUTCMinutes() === 0) {
           await Jobs.cleanup(env);
         }
+        // D9033 (#9033): system_metrics, error_logs, rate_limit_logs and
+        // cf_dlq_mirror keep 30 days, pruned in bounded batches beside
+        // Jobs.cleanup; each table is its own sub-task. Not gated on
+        // `hqCadences`: every deployment writes its own tables.
+        if (now.getUTCHours() === 3 && now.getUTCMinutes() === 0) {
+          try {
+            const { runLogPrune } = await import('./services/logRetention');
+            await runLogPrune(env, now, { done: (t, n) => cronTasks.done(t, n), failed: taskFailed });
+          } catch (e) { taskFailed('log prune', e); }
+        }
         // D1256 (#3279) — the venture scorecard. Every 15 minutes, ventures
         // whose people's connectors synced since their last row; at 04:20 the
         // nightly recompute; at 04:30 on a quarter's first day the fairness
@@ -2812,6 +2822,22 @@ const studioos = {
         // late. `branch_licence_copy.test.ts` pins this block in its ungated
         // list, so a later edit that tidies it under the HQ gate fails the
         // build.
+        // D9047 (#9047) — the owner's IP and browser-string retention (1A, 2A,
+        // 3A): sign-in links deleted 30 days after expiry or use; an ended
+        // session's ip/user_agent cleared after 90 days, row kept; activity_logs
+        // ip_address/user_agent cleared after 90 days, action kept. Bounded
+        // batches; the cutoffs come from the tick's minute. NOT GATED ON
+        // `hqCadences`, on the D122/D200 precedent: every deployment holds its
+        // own rows. DAILY at 04:05, a minute no other block uses.
+        if (now.getUTCHours() === 4 && now.getUTCMinutes() === 5) {
+          try {
+            const { sweepIpUaRetention, ipUaRetentionLine } = await import('./services/ipUaRetention');
+            const r = ipUaRetentionLine(await sweepIpUaRetention(env, now));
+            if (r.level === 'warn') taskFailed('ip/ua retention', r.line);
+            else if (r.level === 'info') { console.info(r.line); cronTasks.done('ip/ua retention', r.line); }
+            else cronTasks.skipped('ip/ua retention', 'nothing past its window');
+          } catch (e) { taskFailed('ip/ua retention', e); }
+        }
         if (now.getUTCHours() === 4 && now.getUTCMinutes() === 50) {
           try {
             const { pruneSecurityEvents } = await import('./services/securityEvents');
@@ -3518,7 +3544,8 @@ const studioos = {
         // Task #13 — daily analytics snapshot at 02:05 UTC. Captures
         // yesterday's Overview + Financial rollup into `analytics_snapshots`
         // (USD baseline) so admin historical comparisons survive the
-        // nightly system_metrics cleanup. Idempotent on re-run via the
+        // system_metrics prune, which keeps 30 days at 03:00 (D9033,
+        // services/logRetention.ts). Idempotent on re-run via the
         // table's UNIQUE(snapshot_date) constraint.
         if (now.getUTCHours() === 2 && now.getUTCMinutes() === 5) {
           try {
