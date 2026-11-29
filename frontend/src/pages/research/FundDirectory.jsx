@@ -5,8 +5,9 @@ import { Card, Skeleton, Unrecorded } from '../../ui';
 import Sheet from '../../ui/Sheet.jsx';
 import { researchFundsApi } from '../../lib/api/researchFunds.js';
 import {
-  EMPTY_QUERY, GEOGRAPHY_REASON, PAGE_SIZES, SORT_OPTIONS, STAGE_REASON, VERDICT_LABELS,
-  activeFilters, backingOf, citationOf, coverageRows, directoryLine, directoryTotalOf, formatCount, listSizeText, matchLine, pageInfo, pageList,
+  EMPTY_QUERY, PAGE_SIZES, SHEET_GEOGRAPHY_UNANSWERED, SHEET_STAGE_UNANSWERED, SORT_OPTIONS, VERDICT_LABELS,
+  activeFilters, backingOf, chequeAmount, chequeCurrencyOptions, citationOf, coverageRows, directoryLine, directoryTotalOf, formatCount, listSizeText,
+  mandateCoverageRows, mandateExclusions, mandateFilterState, mandateOf, mandateProvenance, matchLine, pageInfo, pageList, swapInForce, swapLine,
   queryFromSearch, recorded, removeFilter, restoredLine, searchFromQuery, showUnsized, showUnsizedLabel, sizeCompareLine, sizeCurrencyOptions,
   sizeExclusion, sizeOf, sortLabel, sortShort, toParams, unknownCurrencyLine, vehicleLabel, zeroHint,
 } from './fundDirectoryRead';
@@ -84,6 +85,17 @@ const AddToResearch = lazy(() => import('./AddToResearch.jsx'));
  * keeps the row of the fund just viewed in its selected style until another
  * row is opened; a row that has left the results hands focus to the results
  * heading instead (`returnTarget`).
+ *
+ * D7756 (#7756, boards RFD-08 and RFD-09 of the mandate canvas, D7031-p3):
+ * Investment stage, Invests in (where a record invests, told apart from
+ * Manager HQ) and Cheque (one named currency, no default) join the filter row
+ * and the phone's filter sheet, as D7749's `stage`, `invests_in`, `cheque` and
+ * `cheque_currency`. Each option prints the facet count the answer gave; each
+ * filter's line under the count says what it leaves out, from the answer's
+ * `none`, unmapped and not-comparable counts, with Show them. A row and a
+ * phone card carry the stage, geography and cheque of their `mandate` block
+ * with one source chip each; coverage reads `coverage.mandate`. The Worker's
+ * cheque filter is one amount, so the canvas's From and To is one field.
  */
 
 const SELECT = 'w-full rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2 text-[12.5px] text-axal-ink dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100';
@@ -165,9 +177,9 @@ export function FundDetails({ item }) {
       {item.proposed
         ? <ProposedFields proposed={item.proposed} />
         : <dl className="grid grid-cols-[minmax(110px,auto)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3 text-[12.5px]">
-          <dt className={DT}>Investment stage</dt><dd className="m-0"><NotRecorded reason={STAGE_REASON} /></dd>
-          {/* D7166: no list records where a fund invests. */}
-          <dt className={DT}>Investment geography</dt><dd className="m-0"><NotRecorded reason={GEOGRAPHY_REASON} /></dd>
+          {/* D7756: a read without `proposed` speaks for this fund alone, never for the directory. */}
+          <dt className={DT}>Investment stage</dt><dd className="m-0"><NotRecorded reason={SHEET_STAGE_UNANSWERED} /></dd>
+          <dt className={DT}>Investment geography</dt><dd className="m-0"><NotRecorded reason={SHEET_GEOGRAPHY_UNANSWERED} /></dd>
         </dl>}
       <dl className="grid grid-cols-[minmax(110px,auto)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3 text-[12.5px]">
         <dt className={DT}>Notable LPs</dt>
@@ -228,12 +240,125 @@ function facetOptions(list, value) {
   ));
 }
 
+const MANDATE_NAMES = { stage: 'Investment stage', invests_in: 'Invests in', cheque: 'Cheque' };
+
+/** "Investment stage, Invests in and Cheque". */
+const nameList = (keys) => {
+  const names = keys.map((k) => MANDATE_NAMES[k]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+};
+
+/**
+ * D7756 (RFD-08, RFD-08B, RFD-13, RFD-14B): Investment stage, Invests in and Cheque, as D7749's `stage`,
+ * `invests_in`, `cheque` and `cheque_currency`. Each option prints the count the answer's facet gave, none of them
+ * added; Invests in lists regions and countries apart, and is never the HQ; the cheque is one amount in one named
+ * currency, with no default, so the amount is off until a currency is chosen. A filter the directory's coverage
+ * counts no record for is not offered; when the answer says the statements could not be read, the three are off
+ * and say Unavailable with Retry.
+ */
+function MandateFields({ idp, query, onQuery, facets, data, stacked, onRetry }) {
+  const box = stacked ? 'min-w-0 basis-full' : 'min-w-0 flex-1 basis-[180px]';
+  const tall = stacked ? ' min-h-[44px]' : '';
+  const keys = ['stage', 'invests_in', 'cheque'];
+  const state = Object.fromEntries(keys.map((k) => [k, mandateFilterState(data, k)]));
+  if (keys.every((k) => state[k] === 'unavailable')) {
+    return (
+      <div className="min-w-0 basis-full" data-testid={`${idp}-mandate-unavailable`}>
+        <div className="flex flex-wrap gap-3">
+          {keys.map((k) => (
+            <div key={k} className={box}>
+              <label htmlFor={`${idp}-${k}`} className={LABEL}>{MANDATE_NAMES[k]}</label>
+              <select id={`${idp}-${k}`} className={`${SELECT}${tall}`} disabled value=""><option value="">Unavailable</option></select>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-axal-muted dark:text-gray-400">
+          <StateChip kind="un" />
+          <span>Stage, geography and cheque could not be read. The list and the other filters still answer; these three are off until they do.</span>
+          <button type="button" className={`${GHOST}${tall}`} onClick={onRetry}>Retry</button>
+        </div>
+      </div>
+    );
+  }
+  const offered = (k) => state[k] !== 'unrecorded' || !!query[k];
+  const unrecorded = keys.filter((k) => !offered(k));
+  const places = facets?.invests_in || [];
+  const regions = places.filter((x) => x.vocabulary === 'region');
+  const countries = places.filter((x) => x.vocabulary === 'country');
+  const lost = query.invests_in && !places.some((x) => x.value === query.invests_in) ? [{ value: query.invests_in, label: query.invests_in === 'none' ? 'Where it invests not recorded' : query.invests_in, count: null }] : [];
+  const ccy = query.cheque_currency || '';
+  const currencies = chequeCurrencyOptions(facets, ccy);
+  const amount = /^\d+$/.test(query.cheque || '') ? query.cheque : '';
+  const pickCurrency = (v) => onQuery(v ? { cheque_currency: v } : { cheque_currency: '', ...(amount ? { cheque: '' } : {}) });
+  return (
+    <>
+      {offered('stage') && (
+        <div className={box}>
+          <label htmlFor={`${idp}-stage`} className={LABEL}>Investment stage</label>
+          <select id={`${idp}-stage`} className={`${SELECT}${tall}`} value={query.stage} onChange={(e) => onQuery({ stage: e.target.value })}>
+            <option value="">Any stage</option>
+            {facetOptions(facets?.stage, query.stage)}
+          </select>
+        </div>
+      )}
+      {offered('invests_in') && (
+        <div className={box}>
+          <label htmlFor={`${idp}-invests`} className={LABEL}>Invests in · where it invests</label>
+          <select id={`${idp}-invests`} aria-describedby={`${idp}-invests-hint`} className={`${SELECT}${tall}`} value={query.invests_in} onChange={(e) => onQuery({ invests_in: e.target.value })}>
+            <option value="">Anywhere</option>
+            {regions.length ? <optgroup label="Regions">{facetOptions(regions, '')}</optgroup> : null}
+            {countries.length ? <optgroup label="Countries">{facetOptions(countries, '')}</optgroup> : null}
+            {facetOptions([...places.filter((x) => x.vocabulary !== 'region' && x.vocabulary !== 'country'), ...lost], '')}
+          </select>
+          <span id={`${idp}-invests-hint`} className={stacked ? 'mt-1 block text-[11px] text-axal-faint' : 'sr-only'}>Not Manager HQ, which is where the manager is based.</span>
+        </div>
+      )}
+      {offered('cheque') && (
+        <fieldset className={`m-0 min-w-0 border-0 p-0 ${stacked ? 'basis-full' : 'flex-1 basis-[240px]'}`}>
+          <legend className={LABEL}>Cheque · one currency at a time</legend>
+          {stacked ? (
+            currencies.length ? (
+              <div className="mb-2 inline-flex flex-wrap rounded-lg border border-axal-hairline p-0.5 dark:border-gray-700" role="radiogroup" aria-label="Cheque currency">
+                {currencies.map((c) => (
+                  <label key={c.value}
+                    className={`inline-flex min-h-[44px] min-w-[64px] cursor-pointer items-center justify-center rounded-md px-3 text-[12.5px] font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet-600 dark:has-[:focus-visible]:ring-violet-400 ${ccy === c.value ? 'bg-violet-700 text-white dark:bg-violet-600 dark:text-white' : 'text-axal-ink dark:text-gray-100'}`}>
+                    <input type="radio" className="sr-only" name={`${idp}-cheque-currency`} value={c.value} checked={ccy === c.value} onChange={() => pickCurrency(c.value)} />
+                    {c.value}{c.count == null ? null : <span className="ml-1 font-normal opacity-80">({formatCount(c.count)})</span>}
+                  </label>
+                ))}
+              </div>
+            ) : null
+          ) : null}
+          <div className="flex gap-2">
+            {stacked ? null : (
+              <select aria-label="Cheque currency" className={`${SELECT.replace('w-full ', '')} w-[112px] shrink-0`} value={ccy} onChange={(e) => pickCurrency(e.target.value)}>
+                <option value="">Currency</option>
+                {currencies.map((c) => <option key={c.value} value={c.value}>{c.count == null ? c.value : `${c.value} (${formatCount(c.count)})`}</option>)}
+              </select>
+            )}
+            <input id={`${idp}-cheque`} type="text" inputMode="numeric" disabled={!ccy}
+              aria-label={ccy ? `Cheque you need, in ${ccy}` : 'Cheque you need: choose a currency first'}
+              placeholder={ccy ? `Amount in ${ccy}` : 'Choose a currency first'}
+              className={`${SELECT} min-w-0 disabled:opacity-60${tall}`} value={amount} onChange={(e) => onQuery({ cheque: chequeAmount(e.target.value) })} />
+          </div>
+          {currencies.length === 0 && facets?.cheque ? <p className="mt-1 text-[11px] text-axal-faint">No matching record states a cheque as a range or a bound in a named currency.</p> : null}
+        </fieldset>
+      )}
+      {unrecorded.length > 0 && (
+        <p className="basis-full text-[11.5px] text-axal-muted dark:text-gray-400" data-testid={`${idp}-mandate-unrecorded`}>
+          {nameList(unrecorded)}: no list records {unrecorded.length === 1 ? 'it' : 'them'}, so {unrecorded.length === 1 ? 'it is' : 'they are'} not offered as {unrecorded.length === 1 ? 'a filter' : 'filters'}.
+        </p>
+      )}
+    </>
+  );
+}
+
 /**
  * The five filters, from the facets the API answered. `idp` prefixes every id, so the desktop row and the phone's
  * sheet can both be in the page. `stacked` is the sheet's layout (RFD-03B): one filter a row, the size currency as
  * two radio buttons, EIF and EIFO as checkboxes with 44px targets.
  */
-function FilterFields({ idp, query, onQuery, facets, data, stacked = false }) {
+function FilterFields({ idp, query, onQuery, facets, data, stacked = false, onRetry = () => {} }) {
   const ccy = query.size_currency || 'EUR';
   // D7744: the currencies the answer lists (`size_currencies`), not a fixed pair.
   const currencies = sizeCurrencyOptions(data, ccy);
@@ -250,7 +375,9 @@ function FilterFields({ idp, query, onQuery, facets, data, stacked = false }) {
   );
   return (
     <>
-      {select('hq', 'Manager HQ', query.hq_country, 'hq_country', 'All HQs', facets?.hq_country)}
+      <MandateFields idp={idp} query={query} onQuery={onQuery} facets={facets} data={data} stacked={stacked} onRetry={onRetry} />
+      {/* D7756 (RFD-08): Manager HQ says it is where the manager is based, beside Invests in. */}
+      {select('hq', <>Manager HQ<span className="font-normal"> · where based</span></>, query.hq_country, 'hq_country', 'All HQs', facets?.hq_country)}
       {select('focus', 'Stated focus', query.focus, 'focus', 'Any focus', facets?.focus)}
       {/* D7166: the size filter works in one currency (the existing size_min and size_max, in millions). */}
       <fieldset className={`m-0 min-w-0 border-0 p-0 ${stacked ? 'basis-full' : 'flex-1 basis-[260px]'}`}>
@@ -306,7 +433,7 @@ function FilterFields({ idp, query, onQuery, facets, data, stacked = false }) {
  * Search, sort and the filters. On a phone only the search is here: Sort and Filters move to the thumb bar
  * (`PhoneBar`) and the filters to their sheet (`FilterSheet`), RFD-03.
  */
-function Filters({ search, onSearch, query, onQuery, facets, data }) {
+function Filters({ search, onSearch, query, onQuery, facets, data, onRetry }) {
   return (
     <Card padding="md">
       <div className="flex flex-wrap items-end gap-3">
@@ -326,7 +453,7 @@ function Filters({ search, onSearch, query, onQuery, facets, data }) {
         </div>
       </div>
       <div id="fd-filters" className="mt-3 hidden flex-wrap items-end gap-3 sm:flex">
-        <FilterFields idp="fd" query={query} onQuery={onQuery} facets={facets} data={data} />
+        <FilterFields idp="fd" query={query} onQuery={onQuery} facets={facets} data={data} onRetry={onRetry} />
       </div>
     </Card>
   );
@@ -366,7 +493,7 @@ export function showLabel(result) {
  * apply as they change, so N is the API's answer; the count is also said politely inside the sheet, since the page
  * behind it is inert. Escape, × or Show close it, and focus returns to the Filters button.
  */
-function FilterSheet({ query, onQuery, facets, result, active, onClear, onClose }) {
+function FilterSheet({ query, onQuery, facets, result, active, onClear, onClose, onRetry }) {
   const total = result?.data?.total;
   const answered = !result?.loading && !result?.error && typeof total === 'number';
   return (
@@ -377,7 +504,7 @@ function FilterSheet({ query, onQuery, facets, result, active, onClear, onClose 
         className="inline-flex min-h-[48px] w-full items-center justify-center rounded-lg bg-violet-700 px-3 py-2 text-[13px] font-semibold text-white hover:bg-violet-800 dark:bg-violet-600 dark:text-white dark:hover:bg-violet-500">{showLabel(result)}</button>}>
       <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
         <p role="status" className="sr-only">{answered ? `${matchLine(result.data).match}, ${matchLine(result.data).of}.` : ''}</p>
-        <FilterFields idp="fds" query={query} onQuery={onQuery} facets={facets} data={result?.data} stacked />
+        <FilterFields idp="fds" query={query} onQuery={onQuery} facets={facets} data={result?.data} stacked onRetry={onRetry} />
       </div>
     </Sheet>
   );
@@ -414,6 +541,105 @@ export function focusAfterChip(index) {
   }, 0);
 }
 
+/**
+ * D7756 (RFD-09, RFD-09P, RFD-13): a row's stage, invests in and cheque from its `mandate` block, each with the shared
+ * source chip of its first statement and the answer's source count. A term the store could not place, and a cheque
+ * that is not a range or a bound, read as the source worded them, with the qualifier, never as bounds. A row that
+ * states none reads Not recorded once; a block that could not be read reads Unavailable.
+ */
+export function MandateFacts({ item, data }) {
+  const m = mandateOf(item, data);
+  if (m.state === 'unavailable') {
+    return <span data-testid="fund-mandate-unavailable"><StateChip kind="un" /><span className="sr-only"> {m.reason}</span></span>;
+  }
+  if (m.state === 'none') {
+    return (
+      <span className="block" data-testid="fund-mandate-none">
+        <StateChip kind="nr" />
+        <span className="mt-1 block text-[11px] text-axal-faint dark:text-gray-400">{m.text}</span>
+      </span>
+    );
+  }
+  return (
+    <dl className="m-0 space-y-1.5" data-testid="fund-mandate">
+      {m.facts.map((f) => (
+        <div key={f.key} className="min-w-0">
+          <dt className="text-[10px] font-extrabold uppercase tracking-[.08em] text-axal-faint">{f.label}</dt>
+          <dd className="m-0 break-words text-[12px] text-axal-ink dark:text-gray-100">
+            {f.state === 'not_recorded' ? <StateChip kind="nr" /> : (
+              <>
+                <span className={f.worded ? 'italic' : 'font-semibold'}>{f.worded ? `“${f.text}”` : f.text}</span>
+                {f.note ? <span className="text-[11px] text-axal-faint dark:text-gray-400"> · {f.note}</span> : null}
+                <span className="mt-0.5 flex flex-wrap items-center gap-1">
+                  <SourceChip provenance={mandateProvenance(f.provenance, data?.sources)} />
+                  {f.sources > 1 ? <span className="text-[10.5px] text-axal-faint dark:text-gray-400">{formatCount(f.sources)} sources</span> : null}
+                </span>
+              </>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * D7756 (RFD-08): what each mandate filter leaves out, every count the answer's own, each with Show them, which
+ * swaps that filter for its other side and keeps every other filter.
+ */
+function MandateLines({ query, data, onShow }) {
+  const lines = mandateExclusions(query, data);
+  if (!lines.length) return null;
+  const show = (l) => (
+    <button type="button" data-testid={`fund-directory-show-${l.key}`} aria-label={l.show.label} onClick={() => onShow(l.key, l.show.patch)}
+      className="inline-flex min-h-[44px] items-center font-semibold text-axal-violet underline sm:min-h-0 dark:text-violet-300">Show them</button>
+  );
+  return (
+    <div data-testid="fund-directory-mandate-excluded" className="space-y-1">
+      {lines.map((l) => (
+        <p key={l.key} data-key={l.key} className="text-[12px] text-axal-muted dark:text-gray-400">
+          {l.text}
+          {l.key === 'cheque_not_comparable'
+            ? <>{l.note ? <> <span>{l.note}</span></> : null}{l.show ? <> {show(l)}</> : null}</>
+            : <>{l.show ? <> {show(l)}</> : null}{l.note ? <span className="text-axal-faint"> · {l.note}</span> : null}</>}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** D7756 (RFD-09B): mandate coverage, from `coverage.mandate`; the fixed sentence only at a count of zero. */
+function MandateCoverage({ coverage }) {
+  const c = mandateCoverageRows(coverage);
+  if (c.state !== 'ok') {
+    return (
+      <div className="sm:col-span-2" data-testid="fund-directory-mandate-coverage">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px]">
+          <span className="text-axal-muted">Stage, investment geography and cheque</span>
+          <StateChip kind="un" />
+        </div>
+        <p className="mt-1 text-[11px] text-axal-faint">The fund statements could not be read, so these counts are not shown. They are not zero.</p>
+      </div>
+    );
+  }
+  return c.rows.map((r) => (
+    <div key={r.key} data-testid={r.key === 'geography' ? 'fund-directory-geography' : `fund-directory-coverage-${r.key}`}>
+      <div className="flex justify-between gap-3 text-[12.5px]">
+        <span className="text-axal-muted">{r.label}</span>
+        {r.n > 0
+          ? <span className="font-mono text-axal-ink dark:text-gray-100">{formatCount(r.n)}<span className="text-axal-faint"> / {formatCount(c.total)}</span></span>
+          : <Unrecorded reason={r.zero}>Not recorded</Unrecorded>}
+      </div>
+      {r.n > 0 ? (
+        <div className="mt-1 h-2 overflow-hidden rounded bg-axal-ground dark:bg-gray-800">
+          <div className="h-full min-w-[2px] rounded bg-violet-600" style={{ width: `${c.total ? (r.n / c.total) * 100 : 0}%` }} />
+        </div>
+      ) : <p className="mt-1 text-[11px] text-axal-faint">{r.zero}</p>}
+      {r.n > 0 && r.sub ? <p className="mt-1 text-[11px] text-axal-faint">{r.sub}</p> : null}
+    </div>
+  ));
+}
+
 function CoverageCard({ coverage }) {
   const rows = coverageRows(coverage);
   const total = coverage?.total || 0;
@@ -438,21 +664,8 @@ function CoverageCard({ coverage }) {
             </div>
           </div>
         ))}
-        <div>
-          <div className="flex justify-between gap-3 text-[12.5px]">
-            <span className="text-axal-muted">Stage</span>
-            <Unrecorded reason={STAGE_REASON}>Not recorded</Unrecorded>
-          </div>
-          <p className="mt-1 text-[11px] text-axal-faint">{STAGE_REASON}</p>
-        </div>
-        {/* D7166 part 2 (RFD-02D): no list records where a fund invests, so it is no bar and no filter. */}
-        <div data-testid="fund-directory-geography">
-          <div className="flex justify-between gap-3 text-[12.5px]">
-            <span className="text-axal-muted">Investment geography</span>
-            <Unrecorded reason={GEOGRAPHY_REASON}>Not recorded</Unrecorded>
-          </div>
-          <p className="mt-1 text-[11px] text-axal-faint">No list records it, so it is not offered as a filter.</p>
-        </div>
+        {/* D7756 (RFD-09B): stage, geography, cheque and manager from `coverage.mandate`. */}
+        <MandateCoverage coverage={coverage} />
       </div>
       {unknownLine && <p className="mt-3 text-[11.5px] text-axal-muted">{unknownLine}</p>}
     </Card>
@@ -624,6 +837,7 @@ export function FundDirectoryView({
   query, onQuery, search, onSearch, result, facets, selected, onSelect, onClose, drawer = { loading: false, error: null, data: null },
   onAdd = null, busy = null, isAdded = () => false, dossierOf = () => null, listState = 'ok', notice = null, band = null,
   filtersOpen = false, onToggleFilters = () => {}, sortOpen = false, onToggleSort = () => {}, onShowUnsized = null,
+  onShowMandate = null, swapped = null,
   onRetry = () => {}, onClear = () => {}, onResearch = null,
   onRetryDrawer = () => {}, sheetResearch = null, backHref = null,
   opened = null, backTo = backHref || '/research/funds?view=directory', returnedUid = null,
@@ -633,6 +847,9 @@ export function FundDirectoryView({
   const reasons = data ? [...new Set(data.items.map((x) => sizeOf(x)).filter((s) => !s.text).map((s) => s.reason))] : [];
   const excluded = sizeExclusion(query, facets);
   const hint = data && data.total === 0 ? zeroHint(query, facets) : null;
+  // D7756 (RFD-08): Show them swaps one mandate filter for its other side and keeps every other filter.
+  const showMandate = (key, patch) => (onShowMandate ? onShowMandate(key, patch) : onQuery(patch));
+  const swap = swapped && swapInForce(swapped, query) && !loading && !error ? swapLine(swapped, data) : null;
   return (
     <section data-testid="fund-directory" className="space-y-4">
       <div>
@@ -662,7 +879,7 @@ export function FundDirectoryView({
         )}
       </div>
 
-      <Filters search={search} onSearch={onSearch} query={query} onQuery={onQuery} facets={facets} data={data} />
+      <Filters search={search} onSearch={onSearch} query={query} onQuery={onQuery} facets={facets} data={data} onRetry={onRetry} />
 
       {active.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="fund-directory-chips">
@@ -677,6 +894,12 @@ export function FundDirectoryView({
         </div>
       )}
 
+      {/* D7756 (RFD-08C): after Show them, the swap, said once with the answer's total. */}
+      <div role="status" data-testid="fund-directory-swapped"
+        className={swap ? 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200' : 'sr-only'}>
+        {swap ? <><b>{swap.title}</b><span className="block text-[12px] text-emerald-800 dark:text-emerald-300">{swap.body}</span></> : null}
+      </div>
+
       {loading && (
         <Card padding="md" aria-busy="true" data-testid="fund-directory-loading">
           <p className="text-[13px] font-semibold">Loading funds…</p>
@@ -690,6 +913,8 @@ export function FundDirectoryView({
           <div className="flex items-center gap-2"><UnreadableBadge /><span className="text-[10px] font-extrabold uppercase tracking-[.08em] text-axal-faint">Read failed</span></div>
           <p className="mt-2 text-[13px] font-semibold">The fund directory did not answer.</p>
           <p className="mt-1 text-[12.5px] text-axal-muted">{error} No rows and no count are shown, because a failed read is not zero funds.</p>
+          {/* D7756 (RFD-13): a filtered read that failed is never answered with an unfiltered list; the filters stay. */}
+          {active.length > 0 && <p className="mt-1 text-[12.5px] text-axal-muted" data-testid="fund-directory-unreadable-filters">Your filters are kept: {active.map((f) => f.label).join(' · ')}.</p>}
           <button type="button" className={`${GHOST} mt-3`} onClick={onRetry}>Try again</button>
         </Card>
       )}
@@ -705,6 +930,8 @@ export function FundDirectoryView({
             ? <p className="mt-2 text-[12px] text-axal-muted" data-testid="fund-directory-hint">{hint.text}{' '}
               <button type="button" className="font-semibold text-axal-violet underline dark:text-violet-300" onClick={() => onQuery(removeFilter(hint.key))}>Remove it</button></p>
             : <p className="mt-2 text-[12px] text-axal-muted">About half the funds have no vintage or focus recorded, so those filters narrow fast.</p>}
+          {/* D7756 (RFD-13): no hint adds stage or geography counts (one record can state two); their own lines still say what they leave out. */}
+          <div className="mt-2"><MandateLines query={query} data={data} onShow={showMandate} /></div>
           {(query.q || active.length > 0) && <button type="button" className={`${GHOST} mt-3`} onClick={onClear}>Clear all</button>}
         </Card>
       )}
@@ -723,6 +950,7 @@ export function FundDirectoryView({
               </select>
             </div>
           </div>
+          <MandateLines query={query} data={data} onShow={showMandate} />
           {/* D7166 part 2 (RFD-02): "Show them" swaps the size filter for its other side, the funds it left out. */}
           {excluded && (
             <p data-testid="fund-directory-excluded" className="text-[12px] text-axal-muted">
@@ -752,6 +980,8 @@ export function FundDirectoryView({
                           {` · ${x.fund_year != null ? x.fund_year : 'vintage not recorded'} · ${recorded(x.hq) ? x.hq : 'HQ not recorded'}`}
                         </span>
                       </button>
+                      {/* D7756 (RFD-09P): the stage, invests in and cheque line, each with its source chip. */}
+                      <div className="mt-1.5"><MandateFacts item={x} data={data} /></div>
                       {isAdded(x) && <div className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">Saved to shortlist</div>}
                       <SourceLine item={x} />
                     </li>
@@ -762,10 +992,11 @@ export function FundDirectoryView({
                 <table className="w-full table-fixed text-left text-[12.5px]" aria-labelledby="fd-results">
                   <thead className="bg-axal-ground dark:bg-gray-950">
                     <tr>
-                      <th scope="col" className={`${TH} w-[30%]`}>Fund vehicle · manager</th>
+                      <th scope="col" className={`${TH} w-[22%]`}>Fund vehicle · manager</th>
                       <th scope="col" className={`${TH} text-right`}>Reported size</th>
                       <th scope="col" className={`${TH} text-right`}>Vintage</th>
                       <th scope="col" className={TH}>Manager HQ</th>
+                      <th scope="col" className={`${TH} w-[24%]`}>Stage · invests in · cheque</th>
                       <th scope="col" className={TH}>Stated focus</th>
                       <th scope="col" className={TH}>EIF / EIFO</th>
                       {onResearch ? <th scope="col" className={TH}><span className="sr-only">Research</span></th> : null}
@@ -791,6 +1022,7 @@ export function FundDirectoryView({
                             : <Unrecorded reason={s.reason}>Not recorded</Unrecorded>}</td>
                           <td className="px-3 py-2.5 text-right align-top">{x.fund_year != null ? <span className="font-mono">{x.fund_year}</span> : <Unrecorded>Not recorded</Unrecorded>}</td>
                           <td className="break-words px-3 py-2.5 align-top text-axal-muted">{recorded(x.hq) ? x.hq : <Unrecorded>Not recorded</Unrecorded>}</td>
+                          <td className="px-3 py-2.5 align-top"><MandateFacts item={x} data={data} /></td>
                           <td className="break-words px-3 py-2.5 align-top text-axal-muted">{recorded(x.sector_focus) ? x.sector_focus : <Unrecorded>Not recorded</Unrecorded>}</td>
                           <td className="px-3 py-2.5 align-top"><Backing item={x} /></td>
                           {/* D5157 part 3 (RS-05 A): the row's Add to my research, in the founder shell. */}
@@ -820,7 +1052,7 @@ export function FundDirectoryView({
       <PhoneBar query={query} active={active.length} onSort={onToggleSort} onFilters={onToggleFilters} />
       {filtersOpen && (
         <FilterSheet query={query} onQuery={onQuery} facets={facets} result={result} active={active.length}
-          onClear={onClear} onClose={onToggleFilters} />
+          onClear={onClear} onClose={onToggleFilters} onRetry={onRetry} />
       )}
       {sortOpen && <SortSheet query={query} onQuery={onQuery} onClose={onToggleSort} />}
 
@@ -955,6 +1187,8 @@ export default function FundDirectory({
   // Any change but a page turn goes back to the first page.
   const change = (patch) => setQuery((q) => ({ ...q, ...patch, offset: 'offset' in patch ? patch.offset : 0 }));
   const clear = () => { setSearch(''); setQuery({ ...EMPTY_QUERY, sort: query.sort, limit: query.limit }); };
+  // D7756 (RFD-08C): the Show them last pressed on a mandate line; its note holds while that side is the filter.
+  const [swapped, setSwapped] = useState(null);
 
   const pick = async (item) => {
     const mine = ++pickSeq.current;
@@ -1003,6 +1237,7 @@ export default function FundDirectory({
         filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen((o) => !o)}
         sortOpen={sortOpen} onToggleSort={() => setSortOpen((o) => !o)}
         onShowUnsized={() => { focusResults.current = true; change(showUnsized()); }}
+        onShowMandate={(key, patch) => { focusResults.current = true; setSwapped(key); change(patch); }} swapped={swapped}
         onRetry={load} onClear={clear}
         onResearch={canAddToResearch(role) ? (x, el) => { researchOpener.current = el; setResearching({ uid: x.uid, name: x.name }); } : null}
         opened={opened} backTo={`${location.pathname}${location.search}`} returnedUid={returned}

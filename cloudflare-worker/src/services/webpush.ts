@@ -14,6 +14,7 @@
  * requires. A push service that can't decrypt what this produces is a bug
  * in this file, not in the subscriber's browser.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 
 /**
@@ -252,7 +253,7 @@ export async function sendWebPush(
     );
     const body = concatBytes(header, ciphertext);
 
-    const res = await fetch(sub.endpoint, {
+    const res = await fetchWithTimeout(sub.endpoint, {
       method: 'POST',
       headers: {
         TTL: '86400',

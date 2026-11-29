@@ -146,7 +146,7 @@ test('the drawer: Save to shortlist, the vehicle as title, Investment geography 
     onAdd() {}, backTo: '/research/funds?view=directory&size_min=50' });
   assert.match(html, /<h2 id="[^"]+"[^>]*>Dawn Capital V<\/h2>/);
   assert.match(text, /Save to shortlist/);
-  assert.match(text, /Investment geographyNot recordedNo list records where a fund invests\./);
+  assert.match(text, /Investment geographyNot recordedThis fund’s read did not answer where it invests\./); // D7756
   assert.match(text, /Manager HQUKWhere the manager is based, not where it invests/);
   assert.match(text, /VehicleDawn Capital V · managed by Dawn Capital/);
   // D7167: the Sheet's size is the dated reported size (fundProfileRead.reportedSize).

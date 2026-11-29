@@ -1,5 +1,16 @@
 // #4570 slice 10 (S1 of #4554) — the `/api/research` ledger routes, on the real Worker.
 //
+// From cloudflare-worker/test/README.md (moved by #6472): (#4570, D4570 part
+// 10) asks the 29 `/api/research` ledger routes through the research routers,
+// mounted in the Worker's order on the full schema. A member's own record
+// (Library, Ask, benchmarks, collections, drafts, fund dossiers and reports,
+// market readings, brief notes, attachments) answers every other account, an
+// admin, the Super Admin and a share recipient included, with the 404 a missing
+// record gets, naming nothing and changing nothing. The catalogue reads need a
+// session, and Companies follows D7178's rule. The Sheets OAuth callback stores
+// a token only for a Super Admin's own unspent, signed state. Its first test
+// fails if a `/api/research` route is left `unreviewed`.
+//
 // Every `unreviewed` route under `/api/research`, asked through the research routers on the fully migrated schema,
 // mounted in the Worker's order (market data, markets, sectors, client prep, then research.ts with its collections),
 // with the Worker's own table of refusal statuses. Three groups:
@@ -166,6 +177,9 @@ function fixture() {
   INSERT INTO research_company_directory (uid, name, website, country, sector, source_url, as_of) VALUES
     ('co-numbat','Numbat Robotics','https://numbat.example','Numbatland','robotics','https://www.wikidata.org/wiki/Q1','2026-10-04');
   INSERT INTO research_fund_directory (uid, name, source_name, source_url, as_of) VALUES ('fd-numbat','Numbat Ventures Fund','Numbat list','https://example.test/list','2026-10-01');
+  -- D7933: a list is served only with a permitting terms review.
+  INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+    VALUES ('Numbat list','Numbat list','not found','synthetic','cite only','synthetic review','2026-10-01');
   INSERT INTO research_market_directory (slug, name, company_count, source_name, source_boundary, as_of) VALUES
     ('numbat-tech','Numbat tech',3,'Axal','Discovery counts only','2026-10-01');
   INSERT INTO research_countries (code, name, region) VALUES ('NB','Numbatland','Oceania');

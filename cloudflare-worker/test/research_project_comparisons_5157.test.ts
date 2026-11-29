@@ -59,7 +59,9 @@ function fixture() {
       NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)`);
   db.exec(`INSERT INTO research_fund_sources (source_name,title,terms_status,evidence,verdict,verdict_reason,reviewed_on) VALUES
     ('${EUR}','Euro Tech VC Funds','not found','e','cite only','r','2026-10-07'),
-    ('Taken down list','Taken down','not found','e','not allowed','r','2026-10-07')`);
+    ('Taken down list','Taken down','not found','e','not allowed','r','2026-10-07'),
+    -- D7933: a list is served only with a permitting terms review.
+    ('Another list','Another','not found','e','cite only','r','2026-10-07')`);
   db.exec(`INSERT INTO research_fund_directory (uid,name,hq,fund_number,fund_size_cents,fund_date,fund_year,sector_focus,notable_lps,eif_flag,eifo_flag,source_name,source_url,as_of) VALUES
     ('northwind','Northwind Seed','Copenhagen','Fund I',5000000000,'2024-03-01',2024,'Climate','EIF, family offices',1,0,'${EUR}','https://sheet.example/1','2026-10-01'),
     ('granite','Granite Ventures','London',NULL,7000000000,NULL,NULL,NULL,NULL,0,0,'Another list','https://sheet.example/2','2026-10-01'),

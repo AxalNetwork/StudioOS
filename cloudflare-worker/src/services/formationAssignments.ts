@@ -334,11 +334,14 @@ export async function reassignCase(env: Env, admin: User, uid: string, b: WriteB
 
 /**
  * A firm's member accepts or declines an offer. #6711 mounts the partner
- * route; the rule is here so the access check and the offer share one table.
+ * route (routes/partner_formation.ts); the rule is here so the access check and
+ * the offer share one table. A decline's reason (`opts.reason`) goes on the event.
  * Accepting the formation service names the firm on the case, and a case not
  * yet paid moves to the v2 track.
  */
-export async function answerOffer(env: Env, user: User, assignmentUid: string, answer: 'accept' | 'decline', now = new Date()) {
+export async function answerOffer(
+  env: Env, user: User, assignmentUid: string, answer: 'accept' | 'decline', now = new Date(), opts: { reason?: string } = {},
+) {
   if (!holdsLicence(user as any, 'partner')) return fail(403, 'partner_required');
   const a = await env.DB.prepare(
     `SELECT a.id, a.case_id, a.formation_partner_id, a.partner_id, a.service, a.expires_at, f.uid AS partner_uid, c.uid AS case_uid, c.revision
@@ -352,7 +355,11 @@ export async function answerOffer(env: Env, user: User, assignmentUid: string, a
   const at = sqlTime(now);
   const actor = Number(user.id);
   const state = answer === 'accept' ? 'accepted' : 'declined';
-  const detail = { case_uid: a.case_uid, service: a.service, formation_partner_uid: a.partner_uid, partner_id: Number(a.partner_id), by_user_id: actor };
+  // D6711: a decline carries the firm's reason, recorded on the case event and the activity row.
+  const detail = {
+    case_uid: a.case_uid, service: a.service, formation_partner_uid: a.partner_uid, partner_id: Number(a.partner_id), by_user_id: actor,
+    ...(answer === 'decline' && opts.reason ? { reason: opts.reason } : {}),
+  };
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE formation_case_assignments SET state = ?, decided_by = ?, decided_at = ?, updated_at = ?

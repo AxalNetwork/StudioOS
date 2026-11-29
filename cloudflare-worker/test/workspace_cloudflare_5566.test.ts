@@ -1,3 +1,8 @@
+// From cloudflare-worker/test/README.md (moved by #6472): D5566: the disabled
+// coding host's controller and Cloudflare adapter with fake provider I/O:
+// default-off, image/policy refusals, grant audiences, cancel/timeout/unknown
+// cleanup, artifact scope and hashes, preview config, and guard mutations;
+// Docker image evidence lives in `workspace-engine/test/`.
 /** D5566: real controller/adapter journeys with fake provider I/O; Docker and hosted evidence are separate. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,5 @@
 /** D5673: bounded metadata-only API reconciliation of exact script deployments/version uploads; no publish or application-health inference. */
+import { providerFetch } from '../util/fetchWithTimeout';
 import { CF_SCRIPTS, cfAudience, cfHash, parseCfReceipt, type CfReceipt, type CfScript, type CfSourceStore } from './cloudflareSourceReceipt';
 type Deployment = { id:string; created_on:string; source?:string; versions:{version_id:string;percentage:number}[] };
 type Version = { id:string; metadata:{created_on:string;source?:string} };
@@ -7,7 +8,7 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const time=(v:unknown)=>typeof v==='string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : NaN;
 const source=(s:unknown): CfReceipt['source']=>['wrangler','api','dashboard','rollback'].includes(String(s)) ? s as CfReceipt['source'] : 'unknown';
 export const CF_REPLAY_MS=60*60_000, CF_FIRST_WINDOW_MS=24*60*60_000, CF_MAX_PAGES=20;
-export function cfReadApi(account: string, token: string, transport: typeof fetch=fetch): ReadCfApi {
+export function cfReadApi(account: string, token: string, transport: typeof fetch=providerFetch): ReadCfApi {
   if (!/^[a-f0-9]{32}$/.test(account) || !token.trim()) throw Error('cf_read_prerequisite_missing');
   const end=Date.now()+45000;
   return async(path,query)=>{

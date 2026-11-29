@@ -51,6 +51,7 @@
  *   - `x-zm-request-timestamp` is read as epoch seconds (milliseconds also
  *     accepted).
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import type { Env, User } from '../../types';
 import { oauthCallbackUrl } from '../../util/url';
@@ -184,7 +185,7 @@ async function connect(c: Context<{ Bindings: Env }>, _user: User, input: Connec
   // using attach-by-link; never guess an account from the webhook payload.
   let identity: { id?: string; account_id?: string } | null = null;
   if (grantedScopes(tok).includes('user:read:user')) {
-    const res = await fetch(`${ZOOM_API}/users/me`, { headers: { Authorization: `Bearer ${tok.access_token}` } });
+    const res = await fetchWithTimeout(`${ZOOM_API}/users/me`, { headers: { Authorization: `Bearer ${tok.access_token}` } });
     if (!res.ok) throw new Error('zoom_identity_unreadable');
     identity = await res.json().catch(() => null) as { id?: string; account_id?: string } | null;
     if (!identity?.id || !identity.account_id) throw new Error('zoom_identity_unreadable');
@@ -203,7 +204,7 @@ async function connect(c: Context<{ Bindings: Env }>, _user: User, input: Connec
 async function revokeToken(env: Env, token: string, kind: 'refresh' | 'access'): Promise<boolean> {
   if (!token) return false;
   try {
-    const res = await fetch(`${ZOOM_AUTH}/oauth/revoke`, {
+    const res = await fetchWithTimeout(`${ZOOM_AUTH}/oauth/revoke`, {
       method: 'POST',
       headers: { Authorization: basicAuth(env), 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ token }),
@@ -409,7 +410,7 @@ async function zoomApi(env: Env, conn: ZoomConnection, path: string, init: Reque
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   try {
-    return await fetch(`${ZOOM_API}${path}`, { ...init, headers });
+    return await fetchWithTimeout(`${ZOOM_API}${path}`, { ...init, headers });
   } catch {
     throw new MeetingProviderError('zoom_unreachable', true);
   }
@@ -808,11 +809,11 @@ async function downloadRecording(env: Env, conn: ZoomConnection, url: URL, maxBy
   const token = await accessToken(env, conn);
   let res: Response;
   try {
-    res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual' });
+    res = await fetchWithTimeout(url.toString(), { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual' });
     if (res.status >= 300 && res.status < 400) {
       const next = new URL(res.headers.get('location') || '', url);
       if (next.protocol !== 'https:') throw new MeetingProviderError('zoom_fetch_failed', false);
-      res = await fetch(next.toString(), { redirect: 'follow' });
+      res = await fetchWithTimeout(next.toString(), { redirect: 'follow' });
     }
   } catch (e) {
     if (e instanceof MeetingProviderError) throw e;
@@ -858,11 +859,11 @@ async function downloadTranscript(env: Env, conn: ZoomConnection, url: URL): Pro
   const token = await accessToken(env, conn);
   let res: Response;
   try {
-    res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual' });
+    res = await fetchWithTimeout(url.toString(), { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual' });
     if (res.status >= 300 && res.status < 400) {
       const next = new URL(res.headers.get('location') || '', url);
       if (next.protocol !== 'https:') throw new MeetingProviderError('zoom_fetch_failed', false);
-      res = await fetch(next.toString(), { redirect: 'follow' });
+      res = await fetchWithTimeout(next.toString(), { redirect: 'follow' });
     }
   } catch (e) {
     if (e instanceof MeetingProviderError) throw e;
@@ -1032,9 +1033,9 @@ export function instanceOf(ref: Pick<MeetingRef, 'provider' | 'external_ref'>): 
 async function ownInstance(env: Env, call: MeetingRef): Promise<MeetingRef | null> {
   return (await env.DB.prepare(
     `SELECT * FROM interview_channel_refs
-      WHERE provider = 'zoom' AND session_id = ? AND id <> ? AND external_ref LIKE ?
+      WHERE provider = 'zoom' AND session_id = ?1 AND id <> ?2 AND substr(external_ref, 1, length(?3)) = ?3
       ORDER BY id LIMIT 1`,
-  ).bind(call.session_id, call.id, `${call.external_ref}:%`).first<MeetingRef>()) ?? null;
+  ).bind(call.session_id, call.id, `${call.external_ref}:`).first<MeetingRef>()) ?? null;
 }
 
 /**

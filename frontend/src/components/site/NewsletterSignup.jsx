@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { newsletterApi } from '../../lib/api/newsletter';
-import { loadTurnstile } from '../../lib/turnstile';
+import { useTurnstile } from '../../lib/useTurnstile';
+import VerificationUnavailable from '../VerificationUnavailable';
 import {
   BLOCK_LINE, BLOCK_TITLE, FINE_PRINT, PUBLIC_TOPICS, SENT_NOTE, SENT_TITLE, TOPIC_NOTES,
   looksLikeEmail, signupBody, signupError,
@@ -26,51 +27,9 @@ import './newsletter.css';
  * `/newsletter` page mounts it at once.
  */
 
-const TURNSTILE_SITE_KEY =
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_TURNSTILE_SITE_KEY) || '';
-
-/** The Turnstile widget's lifecycle, as ContactPage runs it, started only while `active`. */
-export function useTurnstile(active) {
-  const ref = useRef(null);
-  const widget = useRef(null);
-  const [token, setToken] = useState('');
-  useEffect(() => {
-    if (!TURNSTILE_SITE_KEY || !active) return undefined;
-    let cancelled = false;
-    let interval;
-    const render = () => {
-      if (cancelled || !ref.current) return;
-      if (widget.current !== null) { try { window.turnstile.remove(widget.current); } catch {} }
-      widget.current = window.turnstile.render(ref.current, {
-        sitekey: TURNSTILE_SITE_KEY,
-        callback: (t) => setToken(t),
-        'expired-callback': () => setToken(''),
-        theme: 'light',
-      });
-    };
-    loadTurnstile().catch(() => {});
-    if (typeof window.turnstile === 'undefined') {
-      let attempts = 0;
-      interval = setInterval(() => {
-        attempts += 1;
-        if (typeof window.turnstile !== 'undefined' && ref.current) { clearInterval(interval); render(); }
-        else if (attempts >= 50) clearInterval(interval);
-      }, 200);
-    } else {
-      render();
-    }
-    return () => {
-      cancelled = true;
-      if (interval) clearInterval(interval);
-      if (widget.current !== null) { try { window.turnstile.remove(widget.current); } catch {} widget.current = null; }
-    };
-  }, [active]);
-  const reset = () => {
-    if (widget.current !== null) { try { window.turnstile.reset(widget.current); } catch {} }
-    setToken('');
-  };
-  return { ref, token, reset, required: Boolean(TURNSTILE_SITE_KEY) };
-}
+// D9176 (#9176): the widget's lifecycle is shared (`lib/useTurnstile.js`) and now reports a load that
+// failed. TrustCenter imports it from here, so it stays exported under this name.
+export { useTurnstile } from '../../lib/useTurnstile';
 
 /** The site's switch: a real switch, its state in words for a screen reader. */
 export function SiteSwitch({ checked, onChange, label, disabled = false }) {
@@ -118,14 +77,14 @@ export function SentNote({ onAgain }) {
   );
 }
 
-export default function NewsletterSignup({ variant = 'block' }) {
+export default function NewsletterSignup({ variant = 'block', turnstileOptions }) {
   const page = variant === 'page';
   const [email, setEmail] = useState('');
   const [hp, setHp] = useState('');
   const [picked, setPicked] = useState({ brief: true });
   const [status, setStatus] = useState({ state: 'idle', error: '' });
   const [intent, setIntent] = useState(page);
-  const turnstile = useTurnstile(intent && status.state !== 'sent');
+  const turnstile = useTurnstile(intent && status.state !== 'sent', turnstileOptions);
 
   const fail = (error) => setStatus({ state: 'error', error });
 
@@ -134,7 +93,8 @@ export default function NewsletterSignup({ variant = 'block' }) {
     if (!looksLikeEmail(email)) { fail('Enter a valid email address.'); return; }
     const body = signupBody({ email, picked: page ? picked : { brief: true }, turnstileToken: turnstile.token, hp });
     if (!body.topics.length) { fail('Pick at least one newsletter.'); return; }
-    if (turnstile.required && !turnstile.token) { fail('Complete the verification challenge.'); return; }
+    // D9176: never ask for a challenge the page could not show.
+    if (turnstile.required && !turnstile.token) { if (!turnstile.failed) fail('Complete the verification challenge.'); return; }
     setStatus({ state: 'sending', error: '' });
     try {
       await newsletterApi.subscribe(body);
@@ -168,7 +128,8 @@ export default function NewsletterSignup({ variant = 'block' }) {
             onChange={(e) => setEmail(e.target.value)}
             disabled={sending}
           />
-          <button type="submit" className="ax-btn ax-btn-md ax-btn-primary ax-nl-send" disabled={sending}>
+          <button type="submit" className="ax-btn ax-btn-md ax-btn-primary ax-nl-send" disabled={sending || turnstile.failed}
+            aria-describedby={turnstile.failed ? `${id}-verify` : undefined}>
             {sending ? 'Sending…' : 'Subscribe'}
           </button>
         </div>
@@ -177,6 +138,7 @@ export default function NewsletterSignup({ variant = 'block' }) {
           tabIndex={-1} autoComplete="off" aria-hidden="true" className="ax-nl-hp" />
         {status.state === 'error' && <p className="ax-nl-error" role="alert">{status.error}</p>}
         {turnstile.required && intent && <div ref={turnstile.ref} className="ax-nl-turnstile" />}
+        {turnstile.failed && <VerificationUnavailable id={`${id}-verify`} what="the address you want subscribed" subject="Newsletter" />}
         <p className="ax-nl-fine">
           {FINE_PRINT} <Link to="/privacy" className="ax-nl-fine-link">Privacy policy</Link>
         </p>
