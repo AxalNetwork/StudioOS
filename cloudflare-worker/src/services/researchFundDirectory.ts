@@ -56,9 +56,13 @@
  *                 table: it leaves out each row of a list whose terms forbid
  *                 republishing (`research_fund_sources.verdict = 'not allowed'`).
  *   source        on every row and in the profile: the list's name, publisher,
- *                 link and terms verdict. A list with no review row is still
- *                 served, and says its terms were not reviewed.
+ *                 link and terms verdict. D7933: a list with no review row is
+ *                 no longer served (it was, saying its terms were not reviewed).
  *   removed_sources  the lists taken down, with why and how many funds are withheld.
+ *   unreviewed_withheld  D7933: how many lists with no review row there are and
+ *                 how many fund rows they hold, counts only, never a name or a row.
+ *                 A fund of such a list answers `removed` like a taken-down one,
+ *                 with `verdict: null` and `withheld: 'not_reviewed'`.
  *
  * D7166 (#7166) — sizes in each list's own currency, and one row per vehicle:
  *   currency      each list's own currency: EuroTech in euros, the Shai
@@ -101,6 +105,7 @@ import type { Env } from '../types';
 import { loadOverrides, mapFundFocus, mapFundHq } from './researchTaxonomy';
 import { fundProfile } from './researchFundProfile';
 import { likeNeedle } from '../util/likeSearch';
+import { SOURCE_WITHHELD_NOT_REVIEWED, servedSource } from './researchFundTermsGate';
 import {
   MANDATE_BASIS, MANDATE_UNAVAILABLE_BLOCK, MandateUnavailableError, chequeFacet, managerNameCondition, mandateAsked,
   mandateConditions, mandateCoverage, parseMandateQuery, readMandates, termFacet, type MandateQuery,
@@ -141,15 +146,17 @@ export const FUND_SOURCE_VERDICTS = ['republish allowed', 'cite only', 'not allo
 export type FundSourceVerdict = typeof FUND_SOURCE_VERDICTS[number];
 
 /**
- * D597 (#1232): the fund rows the API may serve — every row of
- * `research_fund_directory` except those of a list whose verdict is
- * 'not allowed' in `research_fund_sources` (migration 406). Read fund rows
- * as `FROM ${SERVED_FUNDS} AS f`, never from the table. A literal of this
- * file: no request value reaches it. If the sources table cannot be read,
- * the query fails and the page says "Unreadable"; it never serves every list.
+ * D597 (#1232), D7933 (#7933): the fund rows the API may serve — the rows of
+ * `research_fund_directory` whose list has a review row in
+ * `research_fund_sources` (migration 406) with a verdict that permits it
+ * (`republish allowed` or `cite only`, researchFundTermsGate.ts). A list with
+ * no review row, or a `not allowed` one, is withheld: D7933 replaced D597's
+ * fallback that served an unreviewed list (#7740 Q4 A). Read fund rows as
+ * `FROM ${SERVED_FUNDS} AS f`, never from the table. A literal of this file:
+ * no request value reaches it. If the sources table cannot be read, the query
+ * fails and the page says "Unreadable"; it never serves every list.
  */
-export const SERVED_FUNDS = `(SELECT * FROM research_fund_directory d WHERE NOT EXISTS (
-  SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name AND s.verdict = 'not allowed'))`;
+export const SERVED_FUNDS = `(SELECT * FROM research_fund_directory d WHERE ${servedSource('d.source_name')})`;
 
 /** One list's review, as migration 406 records it. */
 export interface FundSourceRow {
@@ -603,13 +610,17 @@ async function backingFacet(env: Env, q: DirectoryQuery, r: Resolved, field: 'ei
   return { backed: Number(row?.backed ?? 0), not_backed: Number(row?.not_backed ?? 0), unknown: Number(row?.unknown ?? 0) };
 }
 
+/** D7933: the lists held with no review row at all, and their fund rows; a literal of this file. */
+const UNREVIEWED_WITHHELD_SQL = `SELECT COUNT(DISTINCT d.source_name) AS lists, COUNT(*) AS funds FROM research_fund_directory d
+  WHERE NOT EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = d.source_name)`;
+
 /**
  * How many rows of the whole served directory carry each field, the lists it
  * holds with each one's review, and the lists taken down (D597) with how many
  * funds each withholds — a count, never a row.
  */
 async function coverageAndSources(env: Env, reviews: Map<string, FundSourceRow>) {
-  const [cov, src, gone, sized, kinds] = await Promise.all([
+  const [cov, src, gone, unreviewed, sized, kinds] = await Promise.all([
     env.DB.prepare(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN fund_size_currency IS NULL AND fund_size_cents IS NOT NULL THEN 1 ELSE 0 END) AS size_unknown_currency,
@@ -632,6 +643,8 @@ async function coverageAndSources(env: Env, reviews: Map<string, FundSourceRow>)
         WHERE source_name IN (SELECT source_name FROM research_fund_sources WHERE verdict = 'not allowed')
         GROUP BY source_name`,
     ).all<{ name: string; n: number }>(),
+    // D7933: the lists with no review row, withheld by SERVED_FUNDS: counts only, never a name or a row.
+    env.DB.prepare(UNREVIEWED_WITHHELD_SQL).first<{ lists: number | null; funds: number | null }>(),
     // D7744: the sized rows per list and per the row's own currency (NULL: none recorded).
     env.DB.prepare(
       `SELECT source_name AS name, fund_size_currency AS c, COUNT(*) AS n FROM ${SERVED_FUNDS} AS f
@@ -681,6 +694,9 @@ async function coverageAndSources(env: Env, reviews: Map<string, FundSourceRow>)
         reviewed_on: cite.reviewed_on, reason: cite.reason,
       };
     }),
+    unreviewed_withheld: {
+      lists: Number(unreviewed?.lists ?? 0), funds: Number(unreviewed?.funds ?? 0), reason: SOURCE_WITHHELD_NOT_REVIEWED,
+    },
     removed_sources: [...reviews.values()].filter((s) => s.verdict === 'not allowed')
       .sort((a, b) => a.source_name.localeCompare(b.source_name))
       .map((s) => ({
@@ -780,6 +796,7 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
     },
     sources: whole.sources,
     removed_sources: whole.removed_sources,
+    unreviewed_withheld: whole.unreviewed_withheld,
     facets: {
       hq_country: hq.values,
       focus: focus.values,
@@ -803,9 +820,9 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
   };
 }
 
-/** `getFund`'s answer: `removed` alone for a list taken down, else the fund. */
+/** `getFund`'s answer: `removed` alone for a list taken down or (D7933) never reviewed, else the fund. */
 interface FundAnswer {
-  removed?: ReturnType<typeof citeSource>;
+  removed?: ReturnType<typeof citeSource> & { withheld?: 'not_allowed' | 'not_reviewed' };
   /** D7167: the item carries its dated provenance and the four proposed fields. */
   item?: ReturnType<typeof presentCited> & Pick<Awaited<ReturnType<typeof fundProfile>>, 'provenance' | 'proposed'>;
   /** D7167: the vehicle-labelled history (services/researchFundProfile.ts). */
@@ -823,7 +840,8 @@ interface FundAnswer {
  * `reports` stays an array so the existing page keeps reading it.
  *
  * A fund of a list taken down (D597) answers `{ removed }`: the list, its
- * publisher and why — never the fund's own fields.
+ * publisher and why — never the fund's own fields. D7933: so does a fund of a
+ * list with no review row, with `verdict: null` and `withheld: 'not_reviewed'`.
  *
  * D7167: the item also carries its dated `provenance` and the four `proposed`
  * fields, and the answer a vehicle-labelled `history` (services/researchFundProfile.ts).
@@ -842,9 +860,11 @@ export async function getFund(env: Env, uid: string, movedFrom: string | null = 
         .bind(uid).first<{ new_uid: string }>().catch(() => null);
       return move?.new_uid ? getFund(env, move.new_uid, uid) : null;
     }
-    const review = held ? reviews.get(held.source_name) : undefined;
-    if (review?.verdict !== 'not allowed') return null;
-    return { removed: citeSource(review.source_name, review.published_url, review) };
+    if (!held) return null;
+    const review = reviews.get(held.source_name);
+    if (review?.verdict === 'not allowed') return { removed: citeSource(review.source_name, review.published_url, review) };
+    // D7933: held but not served, so its list has no permitting review: withheld, fields never shown, never a 404.
+    return { removed: { ...citeSource(held.source_name, null, undefined), reason: SOURCE_WITHHELD_NOT_REVIEWED, withheld: 'not_reviewed' } };
   }
   try {
     const r = await env.DB.prepare(
