@@ -241,7 +241,8 @@ export const FOUNDER_OPTIONS = [
   },
   {
     page: 'Founder · Raise · Pitch deck', key: 'deck:build', route: '/raise/pitch/new', label: 'Build deck', kind: 'write', handler: 'draft',
-    at: [[NEW_DECK, 'newDeckApi.build('], [ONE_CLICK, 'newDeckApi.build(']],
+    // D9105 (#9105): both presses build through the narrative build run (`narrativeOutline({ … run: true })`).
+    at: [[NEW_DECK, 'narrativeOutline('], [ONE_CLICK, 'narrativeOutline(']],
   },
   // D899 (#2678): Eadwyn's card tools in the editor (PD7, PD9d). Ask and the connector card's headline are rewrites.
   // D1604 (#3716): run from "Generate into N areas" (AreaLightbox) and the instruction box, which retire CardAssistBar.

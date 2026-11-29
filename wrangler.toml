@@ -27,7 +27,7 @@
 
 name = "studioos"
 main = "cloudflare-worker/src/index.ts"
-compatibility_date = "2026-04-01"
+compatibility_date = "2026-11-12"
 compatibility_flags = ["nodejs_compat"]
 # Task #36 — workers.dev subdomain disabled. The worker is reachable
 # only through its Workers Custom Domains `axal.vc` and `app.axal.vc`
@@ -414,6 +414,9 @@ max_batch_timeout  = 10
 # out transient D1/upstream blips while still surfacing real failures.
 max_retries        = 3
 dead_letter_queue  = "studioos-job-queue-dlq"
+# D9172: a retried job backs off. The consumer passes its own per-attempt
+# delay (queue-consumer.ts retryDelaySeconds); this covers anything that escapes.
+retry_delay        = 30
 
 # Task #7 (IE) — DLQ consumer mirrors exhausted CF Queue messages to D1
 # so the admin panel can inspect and retry them.
@@ -422,6 +425,9 @@ queue              = "studioos-job-queue-dlq"
 max_batch_size     = 10
 max_batch_timeout  = 5
 max_retries        = 3
+# D9034: a delayed retry rides out a short D1 outage; the final attempt
+# records the lost message in error_logs (queue-consumer.ts JOB_DLQ_*).
+retry_delay        = 60
 
 # D1528: the agent queue's consumer and its DLQ (spec #3742 §4.6). queue()
 # routes "agent-queue" batches before its own `dlq` test.
@@ -678,6 +684,7 @@ crons = [
   "0 4 * * *",     # market-intel composite + daily snapshot window
   "0 9 * * *",     # daily digest emails
   "0 9 * * 2",     # weekly digest emails (Monday — Cloudflare's 2)
+  "17 3 * * *",    # swarm admission retention (D5586-p5; owner answer C1)
 ]
 
 # ---------- Market-Intelligence free connectors ----------
@@ -901,6 +908,9 @@ max_batch_timeout  = 10
 # Mirror of the top-level consumer block (Wrangler env tables don't inherit).
 max_retries        = 3
 dead_letter_queue  = "studioos-job-queue-dlq"
+# D9172: a retried job backs off. The consumer passes its own per-attempt
+# delay (queue-consumer.ts retryDelaySeconds); this covers anything that escapes.
+retry_delay        = 30
 
 # Task #7 (IE) — production DLQ consumer
 [[env.production.queues.consumers]]
@@ -908,6 +918,9 @@ queue              = "studioos-job-queue-dlq"
 max_batch_size     = 10
 max_batch_timeout  = 5
 max_retries        = 3
+# D9034: a delayed retry rides out a short D1 outage; the final attempt
+# records the lost message in error_logs (queue-consumer.ts JOB_DLQ_*).
+retry_delay        = 60
 
 # D1528: the agent queue's consumer and its DLQ (spec #3742 §4.6). queue()
 # routes "agent-queue" batches before its own `dlq` test.
@@ -1098,6 +1111,7 @@ crons = [
   "0 4 * * *",
   "0 9 * * *",
   "0 9 * * 2",
+  "17 3 * * *",
 ]
 
 # ===========================================================================
@@ -1227,6 +1241,9 @@ max_batch_size     = 25
 max_batch_timeout  = 10
 max_retries        = 3
 dead_letter_queue  = "studioos-job-queue-preview-dlq"
+# D9172: a retried job backs off. The consumer passes its own per-attempt
+# delay (queue-consumer.ts retryDelaySeconds); this covers anything that escapes.
+retry_delay        = 30
 
 # Task #7 (IE) — preview DLQ consumer
 [[env.preview.queues.consumers]]
@@ -1234,6 +1251,9 @@ queue              = "studioos-job-queue-preview-dlq"
 max_batch_size     = 10
 max_batch_timeout  = 5
 max_retries        = 3
+# D9034: a delayed retry rides out a short D1 outage; the final attempt
+# records the lost message in error_logs (queue-consumer.ts JOB_DLQ_*).
+retry_delay        = 60
 
 # D1528: the agent queue's consumer and its DLQ (spec #3742 §4.6). queue()
 # routes "agent-queue" batches before its own `dlq` test.
@@ -1367,5 +1387,7 @@ binding = "BROWSER"
 [env.preview.triggers]
 # Preview env keeps only the every-minute drain + market-intel cadences
 # so PR review deploys exercise the cron path. Daily 09:00 digests are
-# omitted to avoid sending real emails from preview workers.
-crons = ["* * * * *", "0 */6 * * *", "0 4 * * *"]
+# omitted to avoid sending real emails from preview workers. The swarm
+# admission retention (D5586-p5) runs here too: preview has its own
+# WorkspaceAdmission namespace, and the owner put the cron in all three tables.
+crons = ["* * * * *", "0 */6 * * *", "0 4 * * *", "17 3 * * *"]

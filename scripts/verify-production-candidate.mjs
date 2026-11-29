@@ -3,7 +3,8 @@
  *
  * D5501: admit a main commit with all six trusted Actions checks. D8932: that
  * commit is the tip, or an ancestor of it within a bound and not older than the
- * Worker production serves.
+ * Worker production serves. D9253: a Worker built before the version route is
+ * measured against the commit that added it.
  */
 import { resolve } from 'node:path';
 import { appendFileSync } from 'node:fs';
@@ -24,6 +25,20 @@ export const MAX_BEHIND_COMMITS = 30;
 export const MAX_BEHIND_MS = 6 * 60 * 60_000;
 // D8932: the Worker production serves, as GET /api/public/version names it (D8073).
 const DEPLOYED_VERSION_URL = `https://axal.vc${VERSION_PATH}`;
+// D9253: GET /api/public/version arrived with this main commit (#8094, D8073). A Worker that answers
+// that path with the generic API 404 was built before it, so it is older than this commit, and a
+// candidate that descends from it is not older than production. Any other unreadable answer
+// (timeout, 5xx, a malformed or null `sha`) still refuses a non-tip candidate.
+export const VERSION_ROUTE_COMMIT = '4b837124b93c1c84c9dfd39ce2539b1b63ef22ef';
+export const PRE_VERSION_ROUTE = 'pre-version-route';
+
+// D9253: true only for the generic API 404 a pre-#8094 Worker returns for an unknown /api path.
+export function servesNoVersionRoute(status, body) {
+  if (status !== 404) return false;
+  let v = null;
+  try { v = typeof body === 'string' ? JSON.parse(body) : body; } catch { return false; }
+  return !!v && typeof v === 'object' && Object.keys(v).length === 1 && v.detail === 'Not found';
+}
 
 function commitTime(commit) {
   const time = Date.parse(commit?.commit?.committer?.date ?? '');
@@ -77,6 +92,7 @@ async function checkWorkflow(get, candidate, file, contexts) {
 async function readSha(readDeployed) {
   try {
     const sha = await readDeployed();
+    if (sha === PRE_VERSION_ROUTE) return sha;
     return fullSha.test(sha ?? '') ? sha : null;
   } catch {
     return null;
@@ -108,8 +124,10 @@ export async function verifyCandidate(candidate, get, readDeployed = async () =>
     }
     deployed = await readSha(readDeployed);
     if (!deployed) return { candidate, status: 'unreadable', main, behind_by, deployed: null, reason: 'deployed version unreadable' };
-    if (deployed !== candidate) {
-      const progress = await compare(get, deployed, candidate);
+    // D9253: a Worker without the version route is older than VERSION_ROUTE_COMMIT, so that commit is the floor.
+    const floor = deployed === PRE_VERSION_ROUTE ? VERSION_ROUTE_COMMIT : deployed;
+    if (floor !== candidate) {
+      const progress = await compare(get, floor, candidate);
       if (!['ahead', 'identical'].includes(progress.status)) return { candidate, status: 'stale', main, behind_by, deployed };
     }
   }
@@ -144,7 +162,9 @@ async function main(candidate, mode) {
   async function readDeployed() {
     const response = await fetch(DEPLOYED_VERSION_URL, { redirect: 'error', signal: AbortSignal.timeout(10_000),
       headers: { Accept: 'application/json' } });
-    return versionVerdict(response.status, await response.text()).sha;
+    const body = await response.text();
+    if (servesNoVersionRoute(response.status, body)) return PRE_VERSION_ROUTE;
+    return versionVerdict(response.status, body).sha;
   }
   const deadline = Date.now() + (mode === '--once' ? 0 : 95 * 60_000);
   let report;

@@ -20,7 +20,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 import research from '../src/routes/research.ts';
 import projects from '../src/routes/research_projects.ts';
 import comparisons, { ATTRIBUTES, fundCells } from '../src/routes/research_project_comparisons.ts';
-import { PROPOSED_FIELDS, PROPOSED_REASONS, provenanceOf } from '../src/services/researchFundProfile.ts';
+import { PROPOSED_FIELDS, PROPOSED_REASONS, STATEMENT_FIELDS, provenanceOf } from '../src/services/researchFundProfile.ts';
 
 const sql = (name: string) => readFileSync(new URL(`../sql/${name}`, import.meta.url), 'utf8');
 const M7167 = 'migrations/202611180053_7167_research_fund_vehicle_facts.sql';
@@ -53,6 +53,9 @@ function fixture() {
   // D7177: a comparison save records its request id.
   db.exec(sql('migrations/202611180051_7177_research_comparison_request_id.sql'));
   db.exec(sql(M7167));
+  // D7748: the fields come from the statement store (D7743) and its uid moves (D7166).
+  db.exec(sql('migrations/202611180052_7166_research_fund_directory_vehicles.sql').match(/CREATE TABLE IF NOT EXISTS research_fund_directory_uid_moves \(.*?\);/)![0]);
+  db.exec(sql('migrations/202611191932_7743_research_fund_observations.sql'));
   db.exec(`INSERT INTO users (id,email,name,role) VALUES (${OWNER},'owner@example.test','Owner','founder')`);
   db.exec(`INSERT INTO research_fund_sources (source_name,title,publisher,published_url,terms_status,evidence,verdict,verdict_reason,reviewed_on) VALUES
     ('${EUR}','Euro Tech VC Funds','@Example_VC','https://list.example/eu','not found','e','cite only','r','2026-10-07'),
@@ -61,7 +64,8 @@ function fixture() {
     ('north-opp','North Capital Opp','UK','Opp',7500000000,'2023-09-25','2023-Q3',2023,'B2B-Software',0,0,'${EUR}','https://repo.example/eu.csv','2026-10-04'),
     ('north-v','North Capital Fund V','UK','V',58200000000,'2023-09-25','2023-Q3',2023,'B2B-Software',0,0,'${EUR}','https://repo.example/eu.csv','2026-10-04'),
     ('north-old','North Capital Old','UK','III',19000000000,'2018-04-17','2018-Q2',2018,NULL,0,0,'${DOWN}','https://repo.example/down.csv','2026-10-04'),
-    ('lone','Lone Fund','Dublin',NULL,NULL,NULL,NULL,NULL,NULL,0,0,'Unreviewed list','https://repo.example/u.csv','2026-10-04')`);
+    ('lone','Lone Fund','Dublin',NULL,NULL,NULL,NULL,NULL,NULL,0,0,'Unreviewed list','https://repo.example/u.csv','2026-10-04'),
+    ('solo','Solo Fund','Cork',NULL,NULL,NULL,NULL,NULL,NULL,0,0,'${EUR}','https://repo.example/eu.csv','2026-10-04')`);
   // Report rows of north-opp: one labelled as this vehicle, one labelled as another, two unlabelled.
   db.exec(`INSERT INTO research_fund_directory_reports (fund_uid,period,report_date,fund_size_cents,source_url,vehicle_label) VALUES
     ('north-opp','2021-Q3','2021-07-22',10000000000,'https://repo.example/eu.csv','Opp'),
@@ -124,17 +128,17 @@ test('the fund read: one provenance object with three dates kept apart', async (
     list_name: EUR, list_title: 'Euro Tech VC Funds', publisher: '@Example_VC', published_url: 'https://list.example/eu',
     reported_on: '2023-09-25', imported_on: '2026-10-04', reviewed_on: '2026-10-07', verdict: 'cite only',
   });
-  // A list with no review keeps the row's own link and no review date.
+  // D7933: a list with no review row is withheld (it was served, citing the row's own link and no review date).
   const lone = await call(f, 'GET', '/fund-directory/lone');
-  assert.deepEqual([lone.body.item.provenance.publisher, lone.body.item.provenance.published_url, lone.body.item.provenance.reviewed_on, lone.body.item.provenance.reported_on],
-    [null, 'https://repo.example/u.csv', null, null]);
+  assert.deepEqual([lone.status, lone.body.removed.withheld, lone.body.item], [410, 'not_reviewed', undefined]);
   assert.deepEqual(provenanceOf('L', ' ', '', null, undefined).published_url, null, 'a blank link is no link');
 });
 
 test('the proposed fields: recorded with their own source and date, else Not recorded with the reason', async () => {
   const f = fixture();
   const opp = (await call(f, 'GET', '/fund-directory/north-opp')).body.item.proposed;
-  assert.deepEqual(Object.keys(opp), [...PROPOSED_FIELDS]);
+  // D7748: the eight statement fields follow main's four.
+  assert.deepEqual(Object.keys(opp), [...PROPOSED_FIELDS, ...STATEMENT_FIELDS]);
   assert.deepEqual([opp.manager_name.status, opp.manager_name.value, opp.manager_name.provenance.reported_on], ['recorded', 'North Capital', '2023-09-25']);
   assert.deepEqual(opp.initial_cheque.value, { min_cents: 100000000, max_cents: 500000000, currency: 'EUR' });
   assert.deepEqual(opp.investment_geography, { status: 'not_recorded', reason: PROPOSED_REASONS.investment_geography });
@@ -164,7 +168,7 @@ test('the history lists the manager\'s vehicles by label, and charts this vehicl
     [['2021-07-22', 10000000000, 'EUR'], ['2023-09-25', 7500000000, 'EUR']]);
   assert.equal(h.unlabelled_reports, 2);
   // No manager recorded: the vehicles are Not recorded, and the own observation stays.
-  const lone = (await call(f, 'GET', '/fund-directory/lone')).body.history;
+  const lone = (await call(f, 'GET', '/fund-directory/solo')).body.history;
   assert.deepEqual([lone.manager, lone.vehicles_status, lone.vehicles, lone.observations], [null, 'not_recorded', [], []]);
   assert.match(lone.vehicles_reason, /names the manager/);
 });
@@ -197,7 +201,7 @@ test('a withdrawn source is refused by name: the read, Save to shortlist, Add an
 test('each comparison cell carries the same provenance as the fund read', async () => {
   const f = fixture();
   const uid = (await call(f, 'POST', '/projects', { question: 'Which seed funds could lead our round?' })).body.item.uid;
-  await call(f, 'POST', `/projects/${uid}/comparisons`, { kind: 'fund', uids: ['north-opp', 'north-v', 'lone'] });
+  await call(f, 'POST', `/projects/${uid}/comparisons`, { kind: 'fund', uids: ['north-opp', 'north-v', 'solo'] });
   const read = await call(f, 'GET', `/projects/${uid}/comparisons`);
   assert.deepEqual(read.body.attributes.fund.map((a: any) => a.key),
     ['manager', 'size', 'vintage', 'hq', 'focus', 'fund_number', 'stage', 'source_use', 'notable_lps', 'backing']);
@@ -210,7 +214,8 @@ test('each comparison cell carries the same provenance as the fund read', async 
   assert.deepEqual([opp.manager.value, opp.manager.provenance.reported_on], ['North Capital', '2023-09-25']);
   assert.deepEqual([opp.source_use.value, opp.source_use.reviewed_on, opp.source_use.imported_on], ['cite only', '2026-10-07', '2026-10-04']);
   assert.equal(v.stage.status, 'not_recorded', 'a stage from a withdrawn list is not shown');
-  assert.deepEqual([lone.source_use.status, lone.manager.status, lone.size.status], ['not_recorded', 'not_recorded', 'not_recorded']);
+  // D7933: the row with nothing recorded is now one of a reviewed list ('lone' of an unreviewed list is withheld).
+  assert.deepEqual([lone.source_use.value, lone.manager.status, lone.size.status], ['cite only', 'not_recorded', 'not_recorded']);
   assert.equal(JSON.stringify(read.body.comparisons).includes('"value":0'), false, 'no missing value reads as zero');
   // The facts table failing leaves Manager and Stage out (Unavailable), not the column.
   f.db.exec('ALTER TABLE research_fund_vehicle_facts RENAME TO research_fund_vehicle_facts_gone');

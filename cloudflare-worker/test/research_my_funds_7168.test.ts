@@ -38,6 +38,9 @@ function fixture() {
   dir.run('withdrawn-1', 'Withdrawn Fund', 'Paris', GONE);
   db.prepare(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
               VALUES (?, 't', 'not found', 'e', 'not allowed', 'Its terms forbid republishing.', '2026-10-06')`).run(GONE);
+  // D7933: a list is served only with a permitting terms review.
+  db.prepare(`INSERT INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+              VALUES (?, 't', 'not found', 'e', 'cite only', 'synthetic review', '2026-10-06')`).run(LIST);
   return { db, env: { DB: d1Over(db), JWT_SECRET: SECRET, ENVIRONMENT: 'development' } as any };
 }
 type F = ReturnType<typeof fixture>;

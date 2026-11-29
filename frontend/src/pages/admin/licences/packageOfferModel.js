@@ -44,3 +44,20 @@ export function stateDecisionStatus(op, offer, events, actorId) {
   if (offer.revision > revision) return 'changed';
   return offer.revision === revision ? 'unchanged' : 'unknown';
 }
+
+/**
+ * #5026 (owner answer 3B, 2026-11-29): a next-term offer that keeps today's
+ * programs is refused with `grant_dates_conflict` while a kept grant does not
+ * cover the whole package term (services/packageOfferGrants.ts). Nothing here
+ * extends a grant; HQ does that in Program Grants. Returns the programs named.
+ */
+export function grantDatesPrograms(conflicts) {
+  if (!Array.isArray(conflicts)) return [];
+  return [...new Set(conflicts.filter(c => c?.code === 'grant_dates_conflict').map(c => c.program_key).filter(k => typeof k === 'string' && k))];
+}
+/** The conflicts a 409 `package_delivery_conflict` / `acceptance_conflict` refusal carries. */
+export function refusalConflicts(error) {
+  const list = error?.data?.conflicts;
+  return Array.isArray(list) ? list : [];
+}
+export const GRANT_DATES_NOTE = 'An offer for the next term that keeps today’s programs is refused until each kept grant covers the whole package term. Extend each grant’s end date in Program Grants first, then read the consequences again. This screen never changes grant dates.';

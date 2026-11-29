@@ -448,7 +448,7 @@ test('a team\'s capacity: refused while HQ offers none, saved under HQ\'s ceilin
     const read = await call(w, SPONSOR, 'GET', ENGINE);
     assert.deepEqual(read.body.capacity, {
       mode: 'elastic', elastic_max_runs: 20, lanes_per_agent: 4, review_backlog_max: 12, daily_runs_per_agent: 40,
-      offered: { elastic_max_runs: 25, lanes_per_agent: 4 },
+      offered: { elastic_max_runs: 25, lanes_per_agent: 4, per_run_microusd: 500_000 },
       in_force: { parallel_runs: 20, lanes_per_agent: 4, review_backlog: 12, daily_runs_per_agent: 40 },
     });
     assert.equal(read.body.max_parallel_runs, 2, 'the fixed number is kept for the day the team goes back');
