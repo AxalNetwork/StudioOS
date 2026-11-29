@@ -44,7 +44,7 @@
  */
 import { teamAgentsApi } from '../../lib/api/teamAgents.js';
 import { FLOOR, RULEBOOK_SECTIONS, refusalWords } from './teamModel.js';
-import { fromWorkerLibrary, fromWorkerSkillPage, skillRefusalWords } from './skillsModel.js';
+import { fromWorkerEligible, fromWorkerLibrary, fromWorkerSkillPage, skillRefusalWords } from './skillsModel.js';
 
 export const AGENTS_OFF_REASON = 'AI agents aren’t switched on yet.';
 
@@ -69,10 +69,12 @@ export async function through(call, sent = null) {
   } catch (e) {
     const status = e?.status ?? e?.response?.status ?? null;
     const code = e?.code || e?.data?.code || e?.data?.error || null;
+    // D8768 part 3: a refused skill list names the skill it stopped at (`skill_uid`), so the picker can untick it.
+    const which = typeof e?.data?.skill_uid === 'string' ? { skill_uid: e.data.skill_uid } : {};
     if (status === 404 && (code === 'team_agents_off' || code === 'custom_mcp_off')) return unavailable(code === 'custom_mcp_off' ? 'Connected read-only tools aren’t switched on yet.' : AGENTS_OFF_REASON);
     if (['model_not_allowed', 'tool_not_allowed', 'invalid_allowlists', 'allowlists_unreadable'].includes(code) && e?.message) return { available: false, refused: true, code, reason: e.message };
     if (status === 403 && code === 'plan_required') return { available: false, locked: 'plan', reason: refusalWords('plan_required') };
-    if (status === 403) return { available: false, refused: true, code, reason: refusalWords(code) === refusalWords('') ? (e?.message || refusalWords(code)) : refusalWords(code) };
+    if (status === 403) return { available: false, refused: true, code, ...which, reason: refusalWords(code) === refusalWords('') ? (e?.message || refusalWords(code)) : refusalWords(code) };
     if (status === 422 && code === 'rule_floor') {
       // #3840 names the section; the floor item outlined is the first one the rules sent dropped (TM4c).
       if (e?.data?.section === 'may_do_automatically') return { available: false, refused: true, code, highlight: null, reason: refusalWords('auto_floor') };
@@ -90,7 +92,7 @@ export async function through(call, sent = null) {
       const decided = d.decided_by || d.status ? { by: d.decided_by, at: d.decided_at || d.decided_by?.at || null, decision: d.decision || d.status || d.decided_by?.decision || null } : null;
       return { available: false, refused: true, code, decided, reason: refusalWords(code, d.decided_by?.name) };
     }
-    if ((status === 400 || status === 402 || status === 409 || status === 422 || status === 503) && code) return { available: false, refused: true, code, reason: refusalWords(code) === refusalWords('') ? (e?.message || refusalWords(code)) : refusalWords(code, e?.data?.decided_by?.name) };
+    if ((status === 400 || status === 402 || status === 409 || status === 422 || status === 503) && code) return { available: false, refused: true, code, ...which, reason: refusalWords(code) === refusalWords('') ? (e?.message || refusalWords(code)) : refusalWords(code, e?.data?.decided_by?.name) };
     return { available: false, unreadable: true, reason: 'could not be read' };
   }
 }
@@ -218,8 +220,13 @@ export const importSkill = (kind, id, markdown) => (kind === 'company'
 export const agentSkills = (uid) => throughSkill(() => teamAgentsApi.agentSkills(uid));
 /** `PUT /api/teams/agents/:uid/skills { skills: [{ uid, version }] }` → the same shape. */
 export const setAgentSkills = (uid, skills) => throughSkill(() => teamAgentsApi.setAgentSkills(uid, skills));
-/** `GET /api/teams/agents/:uid/skills/available` → `{ skills }`, each with `blocked`. */
-export const availableSkills = (uid) => throughSkill(() => teamAgentsApi.availableSkills(uid));
+/**
+ * `GET /api/teams/agents/:uid/skills/available` → D8768: `{ skills, counts, areas }`, every published skill as a card
+ * with the Worker's `eligibility` (one rule at every picker; natural fit only sorts).
+ */
+export const availableSkills = async (uid) => shaped(await throughSkill(() => teamAgentsApi.availableSkills(uid)), fromWorkerEligible);
+/** D8768: `GET /api/teams/:scope/:id/skills/eligible?role=&persona=` → the same shape, for an agent not yet added, with `tools_to_grant`. */
+export const eligibleSkills = async (scope, id, draft) => shaped(await throughSkill(() => teamAgentsApi.eligibleSkills(scope, id, draft)), fromWorkerEligible);
 /** `GET /api/teams/skills/:uid/agents` → `{ agents }` the member can see. */
 export const skillAgents = (uid) => throughSkill(() => teamAgentsApi.skillAgents(uid));
 /** `GET /api/teams/skills/:uid/assignable` → `{ agents }`, each with `assigned` and `blocked`. */
@@ -272,6 +279,23 @@ export async function rebaseSkill(uid, body) {
     if (status === 404 && code === 'team_agents_off') return unavailable();
     const part = typeof e?.data?.part === 'string' ? e.data.part : null;
     if (code && [400, 403, 404, 409, 422].includes(status)) return { available: false, refused: true, code, part, reason: e?.message || null };
+    return { available: false, unreadable: true, reason: 'could not be read' };
+  }
+}
+/**
+ * D8827 (#8827): `POST /api/teams/skills/:uid/proposals` → Eadwyn's summary and proposals, or `{ estimate }` for
+ * `{ estimate: true }`. A refusal keeps the Worker's code, its sentence and, on `quote_changed`, the fresh estimate;
+ * an answer with no code is unreadable. Nothing here writes a draft.
+ */
+export async function skillProposals(uid, body) {
+  try {
+    return { available: true, value: await teamAgentsApi.skillProposals(uid, body) };
+  } catch (e) {
+    const status = e?.status ?? e?.response?.status ?? null;
+    const code = e?.code || e?.data?.code || e?.data?.error || null;
+    if (status === 404 && code === 'team_agents_off') return unavailable();
+    const estimate = e?.data?.estimate && Number.isFinite(e.data.estimate.hold_microusd) ? e.data.estimate : null;
+    if (code && [400, 402, 403, 404, 409, 422, 503].includes(status)) return { available: false, refused: true, status, code, estimate, reason: e?.message || null };
     return { available: false, unreadable: true, reason: 'could not be read' };
   }
 }

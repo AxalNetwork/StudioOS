@@ -243,16 +243,20 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
     links: { ...NO_LINKS, developer_docs: 'https://developers.tiktok.com/docs/en/login-kit-web' },
     verified_on: null,
   },
-  // D2403 part 2 (#2403): the sign-in only. The Grow feeds are part 3 and Post to X is part 4; until then the page
-  // names no tool, and the registry claims no feed (`xFeeds.ts`, `x_connector_2403.test.ts`).
+  // D2403 part 2 (#2403): the sign-in. D8815 (#8815, part 3a): the two Grow facts, whose tools follow `xFeeds.ts`
+  // (`x_grow_8815.test.ts`); their calls are `services/x/reads.ts`'s. Post to X is part 4.
   x: {
     tagline: 'Connect your own X account: read first, publishing off until you turn it on.',
     long_description: [
       'Sign in with X to let Axal read your follower count and your own posts’ figures. Connecting asks X for read permissions only.',
+      'You press each sync from Grow: your follower count lands in Revenue and traction, beside revenue and never as revenue, and your newest 200 posts’ impressions and engagement land in Distribution, by post and by month. Reposts are left out. Only your venture’s team sees them. A figure you delete stays deleted. Each sync counts against your monthly X reads.',
       'Publishing is off. Turning it on is a second sign-in that adds posting permissions; nothing is ever posted until you press Post, and you can retract it. Available on paid founder plans.',
-      'Disconnecting revokes Axal’s access at X.',
+      'Disconnecting revokes Axal’s access at X and removes every figure your X fed.',
     ],
-    tools: [],
+    tools: [
+      tool('audience', 'followers and monthly reach', 'read', 'Reads your follower count as a dated snapshot each sync, and totals your posts’ impressions and engagement by month.', 'revenue_and_traction', ['/users/me', '/users/:id/tweets']),
+      tool('posts', 'your posts and their figures', 'read', 'Reads your newest 200 posts, reposts left out, each with its date, impressions, likes, reposts, replies, quotes and bookmarks. Never the text.', 'distribution', ['/users/me', '/users/:id/tweets']),
+    ],
     never_does: ['StudioOS never posts, replies, likes or follows on X by itself.', 'StudioOS never reads your followers’ identities or other people’s posts.'],
     prompts: [],
     prompts_reason: notRead('X'),
@@ -395,7 +399,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
     tools: [
       tool('read_profile', 'your profile', 'read', 'Reads your Calendly user and organization, when you connect.', null, ["clBearerFetch(token, '/users/me')"]),
       tool('create_webhook_subscription', 'a booking webhook', 'account', 'Subscribes Axal VC to your booking events.', null, ['`${CL_API}/webhook_subscriptions`']),
-      tool('delete_webhook_subscription', 'the booking webhook', 'account', 'Removes that subscription.', null, ["await fetch(uri, { method: 'DELETE'"]),
+      tool('delete_webhook_subscription', 'the booking webhook', 'account', 'Removes that subscription.', null, ["await fetchWithTimeout(uri, { method: 'DELETE'"]),
       tool('list_scheduled_events', 'scheduled events', 'read', 'Lists your scheduled events.', 'customer_research', ['`/scheduled_events?user=${encodeURIComponent(userUri)}`']),
       tool('read_invitee', 'invitees', 'read', 'Reads who booked each event.', null, ['`${path}/invitees?count=1`']),
       tool('receive_bookings', 'bookings', 'inbound', 'Calendly tells Axal VC when an event is booked or canceled.', null, ['async function webhook(']),
@@ -419,7 +423,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
       'New connections are paused while Salesforce is coming soon. A connection made before the pause keeps working: Axal VC reads opportunity stages into Capital relationships, updates an opportunity when its deal stage changes, and creates or updates an account and its contact when you ask.',
     ],
     tools: [
-      tool('read_identity', 'your identity', 'read', 'Reads your Salesforce identity, when you connect.', null, ['await fetch(idUrl,']),
+      tool('read_identity', 'your identity', 'read', 'Reads your Salesforce identity, when you connect.', null, ['await fetchWithTimeout(idUrl,']),
       tool('query_opportunities', 'opportunity stages', 'read', 'Reads your opportunities and their stages.', 'capital_relationships', ['`/query?q=${encodeURIComponent(soql)}`']),
       tool('describe_opportunity', 'opportunity fields', 'read', 'Reads the opportunity’s fields and stages, to map stages both ways.', null, ["'/sobjects/Opportunity/describe'"]),
       tool('update_opportunity', 'opportunity stages', 'write', 'Updates an opportunity, automatically, when its deal stage changes on Axal VC.', null,
@@ -498,7 +502,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
     ],
     tools: [
       tool('post_message', 'alerts', 'write', 'Posts an alert to the channel you chose, when Axal VC has one for you.', null,
-        ['async function postSlackBlocks(webhook: string', 'await fetch(webhook, {']),
+        ['async function postSlackBlocks(webhook: string', 'await fetchWithTimeout(webhook, {']),
     ],
     prompts: [],
     prompts_reason: notRead('Slack'),
@@ -743,7 +747,7 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
         ['return await fetch(`${MEET_API}/spaces`, {']),
       tool('list_events', 'calendar events', 'read', 'Reads events on your primary calendar.', 'customer_research',
         ['calendarFetch(token, `/calendars/primary/events?${q}`)', 'calendarFetch(token, `/calendars/primary/events/${eventId}`)']),
-      tool('read_meet_transcripts', 'Meet transcripts', 'read', 'Reads a Meet call’s transcript, when you have allowed it.', 'customer_research', ['fetch(`${MEET_API}${path}`']),
+      tool('read_meet_transcripts', 'Meet transcripts', 'read', 'Reads a Meet call’s transcript, when you have allowed it.', 'customer_research', ['fetchWithTimeout(`${MEET_API}${path}`']),
     ],
     prompts: [],
     prompts_reason: notRead('Google Calendar'),
@@ -887,7 +891,7 @@ export const FIRST_PARTY_PAGES: { linkedin: ConnectorPage; teams: ConnectorPage 
       'Axal VC cannot read your LinkedIn messages, post for you, or see your connections without your file.',
     ],
     tools: [
-      tool('read_identity', 'your identity', 'read', 'Confirms who you are: your name and email address, once, at sign-in.', null, ['fetch(LINKEDIN_USERINFO_URL']),
+      tool('read_identity', 'your identity', 'read', 'Confirms who you are: your name and email address, once, at sign-in.', null, ['fetchWithTimeout(LINKEDIN_USERINFO_URL']),
       tool('import_connections', 'your connections file', 'read', 'Imports the Connections.csv you download from LinkedIn and upload. Nothing is read from LinkedIn without your file. They land in your Network.', null, ['parseConnectionsCsv(']),
     ],
     prompts: [],

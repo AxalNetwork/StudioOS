@@ -1,6 +1,7 @@
 /** D1263 (#3286): deterministic, local source adapters. Never calls a connector. */
 import type { Env } from '../types';
 import { loadPainGroupModel, normPhrase, resolvePhrase, safeParseStrings } from './painGroups';
+import { exponentOf } from '../../../frontend/src/lib/money.js';
 
 export const EVIDENCE_AREAS = [
   'Fundraising readiness', 'Investor narrative and Pitch deck', 'Use of funds', 'Data room',
@@ -35,6 +36,8 @@ export const EVIDENCE_RULES: readonly EvidenceRule[] = [
   { kind:'bank-revenue', dataset:'bank', source_table:'mercury_raise_facts', areas:[NARRATIVE], backs:['revenue','revenue_growth'], source:'connector', days:90, summary:'A bank-derived revenue fact is recorded.', private_reason:'bank' },
   { kind:'roadmap-release', dataset:'releases', source_table:'roadmap_releases', areas:[NARRATIVE], backs:['releases'], source:'connector', days:90, summary:'A published release is recorded.' },
   { kind:'must-have-done', dataset:'features', source_table:'mvp_features', areas:[NARRATIVE], backs:['product_delivery'], source:'record', days:90, summary:'A must-have is recorded as done.' },
+  // D8775 (#8775, Q3 option A): a must-have's dated, done test session that kept a finding and links what it tested. A linked address alone never qualifies.
+  { kind:'prototype-test-result', dataset:'prototypeTests', source_table:'mvp_test_sessions', areas:[NARRATIVE], backs:['product_delivery'], source:'recorded', days:90, summary:'A must-have was tested on a dated session that kept a finding, against a linked deliverable.' },
   { kind:'mapped-bank-spend', dataset:'bankSpend', source_table:'mercury_raise_facts', areas:[FUNDS], backs:['use_of_funds_actuals'], source:'connector', days:90, summary:'Bank spend has a founder-accepted section mapping.', private_reason:'bank' },
   { kind:'hiring-plan', dataset:'hires', source_table:'use_of_funds_hires', areas:[FUNDS], backs:['hiring_plan'], source:'typed', days:90, summary:'A planned hire is recorded; it is not an actual cost.' },
   { kind:'roadmap-milestone', dataset:'milestones', source_table:'roadmap_okrs', areas:[FUNDS], backs:['milestones'], source:'record', days:90, summary:'A roadmap milestone target is recorded.' },
@@ -52,7 +55,29 @@ export const EVIDENCE_RULES: readonly EvidenceRule[] = [
   { kind:'round-call-response', dataset:'responses', source_table:'round_call_recipients', areas:[CAPITAL], backs:['indicative_commitment'], source:'recorded', days:90, summary:'A round-call response is recorded; it is indicative, not received money.' },
   { kind:'typed-commitment', dataset:'prospects', source_table:'raise_prospects', areas:[CAPITAL], backs:['typed_commitment'], source:'typed', days:90, summary:'A founder-recorded commitment is stated, not bank-verified.' },
   { kind:'model-assumption', dataset:'models', source_table:'financial_models', areas:[MODEL], backs:['growth','churn','cac','margin'], source:'typed', days:90, summary:'A saved model assumption is recorded; it is modelled, not an actual.' },
+  // D5837 (#5837): never collected from every line. A row exists only once the founder chose one line of one exact revision for
+  // one claim (`raise_ledger_selections`); its one area follows that claim's surface, so it is never proposed (`buildCandidates`).
+  { kind:'ledger-fact', dataset:'ledger', source_table:'raise_ledger_selections', areas:[READINESS,NARRATIVE,FUNDS,MODEL], backs:['cash_balance','revenue','profit'], source:'connector', days:365, summary:'A figure the founder chose from one revision of a ledger statement is recorded.' },
+  // D5842 part 2 (#5842): one week of the venture's selected Search Console property, one metric, chosen by the founder for one
+  // claim (`raise_search_console_selections`). Organic search activity: it backs only organic-search claims, never paying
+  // customers, revenue or conversions (`searchConsoleMayBack`, `claimMayBack` in raiseClaims.ts).
+  { kind:'search-console-aggregate', dataset:'searchConsole', source_table:'raise_search_console_selections', areas:[NARRATIVE], backs:['organic_search','organic_search_clicks','organic_search_impressions','organic_search_ctr','distribution'], source:'connector', days:90, summary:'Organic Google web search activity for one week of the venture’s selected property is recorded; it is not paying customers, revenue or attributed conversions.' },
 ];
+/** D5837: the evidence kind of a founder-chosen ledger fact, and the table it stands on. */
+export const LEDGER_EVIDENCE_KIND='ledger-fact';
+export const LEDGER_EVIDENCE_TABLE='raise_ledger_selections';
+export const isLedgerEvidence=(r:{kind:string}):boolean=>r.kind===LEDGER_EVIDENCE_KIND;
+/** D5842 part 2: the evidence kind of a founder-chosen Search Console aggregate, and the table it stands on. */
+export const SEARCH_CONSOLE_EVIDENCE_KIND='search-console-aggregate';
+export const SEARCH_CONSOLE_SELECTION_TABLE='raise_search_console_selections';
+export const isSearchConsoleEvidence=(r:{kind:string}):boolean=>r.kind===SEARCH_CONSOLE_EVIDENCE_KIND;
+/**
+ * D5842 part 2: the kinds that exist only as a founder's own choice of one exact source value (D5837 §6). Never proposed
+ * by the hourly builder, never confirmed in place after a correction, never in an admin's read, the scoring pack or a
+ * model's input; each travels to a shared view only with its own context.
+ */
+export const FOUNDER_CHOSEN_KINDS:readonly string[]=[LEDGER_EVIDENCE_KIND,SEARCH_CONSOLE_EVIDENCE_KIND];
+export const isFounderChosen=(r:{kind:string}):boolean=>FOUNDER_CHOSEN_KINDS.includes(r.kind);
 
 /** Static, venture-bound selectors. Sync timestamps are never observation dates. */
 const QUERIES = {
@@ -93,6 +118,9 @@ const QUERIES = {
     (SELECT 1 FROM connector_fed_items l JOIN integrations i ON i.id=l.integration_id AND i.provider_key='github' AND i.status='active' WHERE l.project_id=r.project_id AND l.local_table='roadmap_releases' AND l.local_id=r.id AND l.kind='release')`,
   features: `SELECT f.id,f.done_at,f.updated_at,EXISTS(SELECT 1 FROM connector_fed_items l JOIN integrations i ON i.id=l.integration_id AND i.status='active' AND i.provider_key='github'
     WHERE l.project_id=f.project_id AND l.local_table='mvp_features' AND l.local_id=f.id) AS from_github FROM mvp_features f WHERE f.project_id=? AND f.is_must_have=1 AND f.delivery_status='done'`,
+  prototypeTests: `SELECT s.id,s.id AS session_id,s.held_on FROM mvp_test_sessions s JOIN mvp_features f ON f.id=s.feature_id AND f.project_id=s.project_id
+    WHERE s.project_id=? AND f.is_must_have=1 AND s.status='done' AND s.held_on IS NOT NULL AND s.deliverable_url LIKE 'https://%'
+      AND EXISTS(SELECT 1 FROM mvp_test_findings t WHERE t.session_id=s.id AND t.kept=1)`,
   bankSpend: `SELECT f.id,f.fact_key,f.amount_cents,f.months,f.as_of,m.target FROM mercury_raise_facts f JOIN integrations i ON i.id=f.integration_id AND i.provider_key='mercury' AND i.status='active'
     JOIN users u ON u.id=i.user_id AND u.is_active=1 JOIN projects p ON p.id=f.project_id AND p.founder_id=u.founder_id
     JOIN mercury_raise_proposals m ON m.integration_id=f.integration_id AND m.project_id=f.project_id AND m.kind='fund_mapping' AND m.status='accepted' AND m.source_key=f.label
@@ -120,6 +148,32 @@ const QUERIES = {
   responses: `SELECT r.id,r.commitment_cents,r.responded_at,r.last_response_at,r.committed_at FROM round_call_recipients r JOIN round_calls c ON c.id=r.call_id WHERE c.project_id=? AND r.responded_at IS NOT NULL`,
   prospects: `SELECT id,amount_cents,currency,commit_status,created_at,updated_at FROM raise_prospects WHERE project_id=? AND stage='committed' AND commit_status IS NOT NULL`,
   models: `SELECT id,assumptions_json,updated_at FROM financial_models WHERE project_id=? AND updated_by IS NOT NULL`,
+  // D5837: a current selection still standing on its exact revision and line, through the selecting founder's own active
+  // connection (member authority). A generic `project_metrics.source` string never reaches this query. A correction keeps the
+  // row (superseded_by changes the fingerprint: "changed"); a withdrawn, replaced, revoked or deleted source drops it.
+  ledger: `SELECT s.uid,s.area,s.figure,s.provider,s.report,s.snapshot_uid,s.revision,s.source_key,s.line_label,s.amount,s.amount_minor,s.currency,s.basis,s.precision,s.observed_on,
+    (SELECT n.uid FROM financial_statement_snapshots n WHERE n.supersedes_id=f.id) AS superseded_by FROM raise_ledger_selections s
+    JOIN financial_statement_snapshots f ON f.id=s.snapshot_id AND f.project_id=s.project_id AND f.uid=s.snapshot_uid
+    JOIN financial_statement_lines l ON l.snapshot_id=f.id AND l.source_key=s.source_key AND l.state IN ('value','zero') AND l.amount_minor=s.amount_minor
+    JOIN integrations i ON i.id=f.integration_id AND i.provider_key=f.provider AND i.status='active' AND i.user_id=s.selected_by
+    JOIN users u ON u.id=i.user_id AND u.is_active=1 JOIN projects p ON p.id=s.project_id AND p.deleted_at IS NULL AND p.founder_id=u.founder_id
+    WHERE s.project_id=? AND s.selected_by=? AND s.status='current'`,
+  // D5842 part 2: a current selection whose property is still the venture's selected one with access granted, served by an
+  // active connection switched on for the venture's company, chosen by a founder who is still active and owns the venture.
+  // The week's current revisions and fingerprints ride along, so a correction changes the fingerprint ("changed"); a
+  // withdrawn, replaced, revoked or unselected source drops the row. Never a top page, a query or another property.
+  searchConsole: `SELECT s.uid,s.area,s.metric,s.week_start,s.week_end,s.unit,s.value,s.revision_key,s.fingerprints,
+    (SELECT group_concat(x.source_revision,'.') FROM (SELECT d.source_revision FROM search_console_daily_totals d WHERE d.project_id=s.project_id AND d.site_url=s.site_url
+      AND d.search_type='web' AND d.data_date BETWEEN s.week_start AND s.week_end ORDER BY d.data_date) x) AS current_revision_key,
+    (SELECT group_concat(x.fingerprint,',') FROM (SELECT d.fingerprint FROM search_console_daily_totals d WHERE d.project_id=s.project_id AND d.site_url=s.site_url
+      AND d.search_type='web' AND d.data_date BETWEEN s.week_start AND s.week_end ORDER BY d.data_date) x) AS current_fingerprints
+    FROM raise_search_console_selections s
+    JOIN search_console_selections v ON v.project_id=s.project_id AND v.site_url=s.site_url AND v.access_state='ok'
+    JOIN projects p ON p.id=s.project_id AND p.deleted_at IS NULL
+    JOIN users u ON u.id=s.selected_by AND u.is_active=1 AND u.founder_id=p.founder_id
+    WHERE s.project_id=? AND s.status='current' AND EXISTS(SELECT 1 FROM integrations i JOIN integration_companies ic ON ic.integration_id=i.id AND ic.company_id=p.company_id AND ic.enabled=1
+      JOIN user_company_links l ON l.company_id=ic.company_id AND l.user_id=i.user_id
+      WHERE i.user_id=v.user_id AND i.provider_key='google_search_console' AND i.status='active' AND i.auth_type='oauth2')`,
 } as const;
 /** Exact source IDs for a displayed page/decision; the hourly builder deliberately has no ID filter. */
 const SOURCE_IDS:Record<Dataset,string>={
@@ -128,15 +182,18 @@ const SOURCE_IDS:Record<Dataset,string>={
  contributors:' AND g.id IN (SELECT value FROM json_each(?))',skills:" HAVING (s.axis || ':' || s.source) IN (SELECT value FROM json_each(?))",
  themes:' AND id IN (SELECT value FROM json_each(?))',interviews:' AND id IN (SELECT value FROM json_each(?))',
  signals:' AND id IN (SELECT value FROM json_each(?))',experiments:' AND id IN (SELECT value FROM json_each(?))',verdicts:' AND id IN (SELECT value FROM json_each(?))',
- metrics:' AND m.id IN (SELECT value FROM json_each(?))',releases:' AND r.id IN (SELECT value FROM json_each(?))',features:' AND f.id IN (SELECT value FROM json_each(?))',
+ metrics:' AND m.id IN (SELECT value FROM json_each(?))',releases:' AND r.id IN (SELECT value FROM json_each(?))',features:' AND f.id IN (SELECT value FROM json_each(?))',prototypeTests:' AND s.id IN (SELECT value FROM json_each(?))',
  bankSpend:' AND f.id IN (SELECT value FROM json_each(?))',hires:' AND id IN (SELECT value FROM json_each(?))',milestones:' AND r.id IN (SELECT value FROM json_each(?))',
  formation:' AND id IN (SELECT value FROM json_each(?))',obligations:' AND o.id IN (SELECT value FROM json_each(?))',documents:' AND id IN (SELECT value FROM json_each(?))',
  ipSteps:' AND f.id IN (SELECT value FROM json_each(?))',bankDocuments:' AND d.id IN (SELECT value FROM json_each(?))',safes:' AND m.id IN (SELECT value FROM json_each(?))',
  filings83b:' AND id IN (SELECT value FROM json_each(?))',receipts:' AND m.id IN (SELECT value FROM json_each(?))',responses:' AND r.id IN (SELECT value FROM json_each(?))',
  prospects:' AND id IN (SELECT value FROM json_each(?))',models:' AND id IN (SELECT value FROM json_each(?))',
+ ledger:' AND s.uid IN (SELECT value FROM json_each(?))',
+ searchConsole:' AND s.uid IN (SELECT value FROM json_each(?))',
 };
 export type EvidenceSourceRef=Pick<EvidenceCandidate,'kind'|'source_ref'>;
-const BANK_DATASETS = new Set<Dataset>(['bank','bankSpend','bankDocuments','safes','receipts']);
+/** Datasets bound to one member's own connection: the founder reading, or the founder who accepted a shared item. */
+const BANK_DATASETS = new Set<Dataset>(['bank','bankSpend','bankDocuments','safes','receipts','ledger']);
 export type EvidenceCandidate = {
   area: EvidenceArea; kind: string; source_table: string; source_ref: string; provider: string | null;
   source_label: EvidenceSourceLabel; strength: EvidenceStrength; observed_on: string | null; summary: string;
@@ -190,7 +247,33 @@ function provenance(row: DataRow): {label:EvidenceSourceLabel;provider:string|nu
 const METRICS: Record<string,string> = {mrr:'money',arr:'money',cac:'money',ltv:'money',monthly_churn_pct:'percent',active_users:'people',new_users:'people',net_burn:'money',headcount:'people',nrr_pct:'percent',paying_accounts:'accounts'};
 const DRIVERS: Record<string,string> = {monthly_growth_pct:'percent',monthly_churn_pct:'percent',cac:'money',gross_margin_pct:'percent'};
 
-type Material = {row:DataRow;ref:string;date:unknown;value?:unknown;unit?:string;source?:EvidenceSourceLabel;provider?:string;privateReason?:'bank'|'quote';strength?:EvidenceStrength};
+type Material = {row:DataRow;ref:string;date:unknown;value?:unknown;unit?:string;source?:EvidenceSourceLabel;provider?:string;privateReason?:'bank'|'quote';strength?:EvidenceStrength;areas?:readonly EvidenceArea[]};
+/**
+ * D5837: one ledger selection as its fingerprint reads it, fixed keys in a fixed order with fixed types, so the item written
+ * when the founder pins (`raiseLedgerEvidence.ts`) and the row read back here give the same snapshot hash.
+ */
+export function ledgerMaterial(r:DataRow):DataRow{
+  const s=(v:unknown)=>v==null?null:String(v);
+  return {uid:s(r.uid),area:s(r.area),figure:s(r.figure),provider:s(r.provider),report:s(r.report),snapshot_uid:s(r.snapshot_uid),revision:Number(r.revision),
+    source_key:s(r.source_key),line_label:s(r.line_label),amount:s(r.amount),amount_minor:s(r.amount_minor),currency:s(r.currency),basis:s(r.basis),
+    precision:Number(r.precision),observed_on:s(r.observed_on),superseded_by:s(r.superseded_by)};
+}
+/**
+ * D5842 part 2: one Search Console selection as its fingerprint reads it, fixed keys in a fixed order with fixed types, so
+ * the item written when the founder pins (`raiseSearchConsoleSelections.ts`) and the row read back here hash alike. The
+ * current revisions and fingerprints are in it: a correction Google made since the pin changes the hash.
+ */
+export function searchConsoleMaterial(r:DataRow):DataRow{
+  const s=(v:unknown)=>v==null?null:String(v);
+  return {uid:s(r.uid),area:s(r.area),metric:s(r.metric),week_start:s(r.week_start),week_end:s(r.week_end),unit:s(r.unit),value:r.value==null?null:Number(r.value),
+    revision_key:s(r.revision_key),fingerprints:s(r.fingerprints),current_revision_key:s(r.current_revision_key),current_fingerprints:s(r.current_fingerprints)};
+}
+/** D5837: a ledger amount in the currency's minor units, exactly, or null when it cannot be (finer than the currency, or past 2^53). */
+export function ledgerMinorUnits(amountMinor:string,precision:number,exponent:number|null):number|null{
+  if(exponent==null||!/^-?\d+$/.test(amountMinor)||precision>exponent)return null;
+  const v=BigInt(amountMinor)*10n**BigInt(exponent-precision);
+  const n=Number(v);return Number.isSafeInteger(n)&&BigInt(n)===v?n:null;
+}
 function materials(rule: EvidenceRule, rows: DataRow[]): Material[] {
   const out:Material[]=[];
   for(const row of rows){
@@ -213,6 +296,7 @@ function materials(rule: EvidenceRule, rows: DataRow[]): Material[] {
       case 'bank-revenue': if(row.kind==='revenue')add(row.as_of,row.fact_key==='revenue:growth'?row.value:row.amount_cents,row.fact_key==='revenue:growth'?'percent':'cents');break;
       case 'roadmap-release': add(row.published_at,null,undefined,id,{provider:'github'});break;
       case 'must-have-done': add(row.done_at);break;
+      case 'prototype-test-result': add(row.held_on);break;
       case 'mapped-bank-spend': add(row.as_of,row.amount_cents,'cents');break;
       case 'hiring-plan': add(row.created_at,row.annual_cents,'cents');break;
       case 'roadmap-milestone': add(row.from_github===1?null:row.created_at,null);break;
@@ -230,9 +314,54 @@ function materials(rule: EvidenceRule, rows: DataRow[]): Material[] {
       case 'round-call-response': add(row.last_response_at??row.responded_at,row.commitment_cents,'cents');break;
       case 'typed-commitment': add(null,row.amount_cents,'cents');break;
       case 'model-assumption': {const a=parse(row.assumptions_json);for(const [key,unit] of Object.entries(DRIVERS))if(num(a[key])!=null)add(row.updated_at??row.created_at,a[key],unit,id+':'+key);break;}
+      case 'ledger-fact': {const r=ledgerMaterial(row),area=EVIDENCE_AREAS.find(a=>a===r.area);if(!area||!r.uid)throw new Error('source_unreadable');
+        const minor=ledgerMinorUnits(String(r.amount_minor),Number(r.precision),exponentOf(String(r.currency)));
+        out.push({row:r,ref:String(r.uid),date:r.observed_on,value:minor,unit:minor==null?undefined:'cents',provider:String(r.provider),areas:[area]});break;}
+      case 'search-console-aggregate': {const r=searchConsoleMaterial(row),area=EVIDENCE_AREAS.find(a=>a===r.area);
+        if(!area||!r.uid||!['clicks','impressions','ctr'].includes(String(r.metric))||(r.unit!=='count'&&r.unit!=='ratio')||num(r.value)==null)throw new Error('source_unreadable');
+        // The reference carries the metric, so a claim check knows which organic figure the item measures (`<uid>:<metric>`).
+        out.push({row:r,ref:`${r.uid}:${r.metric}`,date:r.week_end,value:r.value,unit:String(r.unit),provider:'google_search_console',areas:[area]});break;}
     }
   }
   return out;
+}
+
+async function ruleCandidates(rule:EvidenceRule,rows:DataRow[],projectId:number,key:CryptoKey|null,now:string):Promise<EvidenceCandidate[]>{
+  const candidates:EvidenceCandidate[]=[];
+  for(const m of materials(rule,rows)){
+    if(!key)throw new Error('source_unreadable');
+    if(!/^[A-Za-z0-9_:./-]{1,200}$/.test(m.ref))throw new Error('source_unreadable');
+    const origin=provenance(m.row), label=m.source??(rule.source==='record'?origin.label:rule.source);
+    const provider=m.provider??(label==='connector'?(origin.provider??(rule.private_reason==='bank'?'mercury':null)):null);
+    const observed=evidenceDate(m.date), strength=m.strength??(label==='typed'?'anecdote':num(m.value)!=null||label==='signed'?'measured':label==='document'?'pattern':'anecdote');
+    const privateReason=m.privateReason??rule.private_reason??(sourceProvider(m.row)==='mercury'?'bank':null);
+    for(const area of m.areas??rule.areas){const snapshot_hash=await evidenceHash({project_id:projectId,kind:rule.kind,area,source_table:rule.source_table,source_ref:m.ref,source_label:label,provider,observed_on:observed,strength,private_reason:privateReason,summary:rule.summary,value_num:num(m.value),value_unit:m.unit??null,currency:string(m.row.currency),material:m.row},key);
+      candidates.push({kind:rule.kind,area,source_table:rule.source_table,source_ref:m.ref,provider,source_label:label,strength,observed_on:observed,summary:rule.summary,
+        value_num:num(m.value),value_unit:m.unit??null,currency:string(m.row.currency),snapshot_hash,private_reason:privateReason,backs:rule.backs,
+        stale:evidenceStale(observed,rule.days,now),date_reason:observed?null:'The source has no recorded observation date; a sync timestamp is not used.'});}
+  }
+  return candidates;
+}
+/**
+ * D5837: the candidate one ledger selection makes, built by the same code `collectEvidenceSources` runs on the row the
+ * `ledger` query returns. The pin writes its item from this before the selection exists, so the two fingerprints agree.
+ */
+export async function ledgerCandidate(env:Env,projectId:number,row:DataRow,now=new Date().toISOString()):Promise<EvidenceCandidate>{
+  const rule=EVIDENCE_RULES.find(r=>r.kind===LEDGER_EVIDENCE_KIND)!;
+  const [candidate]=await ruleCandidates(rule,[row],projectId,await snapshotKey(env).catch(()=>null),now);
+  if(!candidate)throw new Error('source_unreadable');
+  return candidate;
+}
+
+/**
+ * D5842 part 2: the candidate one Search Console selection makes, built by the same code `collectEvidenceSources` runs on
+ * the row the `searchConsole` query returns. The pin writes its item from this before the selection exists.
+ */
+export async function searchConsoleCandidate(env:Env,projectId:number,row:DataRow,now=new Date().toISOString()):Promise<EvidenceCandidate>{
+  const rule=EVIDENCE_RULES.find(r=>r.kind===SEARCH_CONSOLE_EVIDENCE_KIND)!;
+  const [candidate]=await ruleCandidates(rule,[row],projectId,await snapshotKey(env).catch(()=>null),now);
+  if(!candidate)throw new Error('source_unreadable');
+  return candidate;
 }
 
 /** bankUserId is an authenticated founder's own connection owner, never an investor ID supplied in a request. */
@@ -271,18 +400,8 @@ export async function collectEvidenceSources(env:Env, projectId:number, bankUser
   const key=await snapshotKey(env).catch(()=>null);
   const candidates:EvidenceCandidate[]=[];
   for(const rule of EVIDENCE_RULES){if(onlyKinds&&!onlyKinds.includes(rule.kind))continue;const rows=data.get(rule.dataset);if(!rows)continue;
-    try{for(const m of materials(rule,rows)){
-      if(!key)throw new Error('source_unreadable');
-      if(!/^[A-Za-z0-9_:./-]{1,200}$/.test(m.ref))throw new Error('source_unreadable');
-      const origin=provenance(m.row), label=m.source??(rule.source==='record'?origin.label:rule.source);
-      const provider=m.provider??(label==='connector'?(origin.provider??(rule.private_reason==='bank'?'mercury':null)):null);
-      const observed=evidenceDate(m.date), strength=m.strength??(label==='typed'?'anecdote':num(m.value)!=null||label==='signed'?'measured':label==='document'?'pattern':'anecdote');
-      const privateReason=m.privateReason??rule.private_reason??(sourceProvider(m.row)==='mercury'?'bank':null);
-      for(const area of rule.areas){const snapshot_hash=await evidenceHash({project_id:projectId,kind:rule.kind,area,source_table:rule.source_table,source_ref:m.ref,source_label:label,provider,observed_on:observed,strength,private_reason:privateReason,summary:rule.summary,value_num:num(m.value),value_unit:m.unit??null,currency:string(m.row.currency),material:m.row},key);
-        candidates.push({kind:rule.kind,area,source_table:rule.source_table,source_ref:m.ref,provider,source_label:label,strength,observed_on:observed,summary:rule.summary,
-          value_num:num(m.value),value_unit:m.unit??null,currency:string(m.row.currency),snapshot_hash,private_reason:privateReason,backs:rule.backs,
-          stale:evidenceStale(observed,rule.days,now),date_reason:observed?null:'The source has no recorded observation date; a sync timestamp is not used.'});}
-    }}catch{const b=blocks.find(b=>b.dataset===rule.dataset)!;b.state='unreadable';b.count=null;b.reason='This source could not be read. Try again.';}
+    try{candidates.push(...await ruleCandidates(rule,rows,projectId,key,now));}
+    catch{const b=blocks.find(b=>b.dataset===rule.dataset)!;b.state='unreadable';b.count=null;b.reason='This source could not be read. Try again.';}
   }
   const failed=new Set(blocks.filter(b=>b.state==='unreadable').map(b=>b.dataset));
   const validKinds=new Set(EVIDENCE_RULES.filter(r=>!failed.has(r.dataset)).map(r=>r.kind));

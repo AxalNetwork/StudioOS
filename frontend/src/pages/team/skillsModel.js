@@ -96,7 +96,8 @@ export function assignRows(agents, skill, personaOf = () => null) {
   return (Array.isArray(agents) ? agents : []).map((a) => {
     const withPersona = a?.persona ? a : { ...a, persona: personaOf(a?.uid) || null };
     const blocked = a?.blocked && a.blocked.code !== 'role_mismatch' ? a.blocked : null;
-    return { ...a, persona: withPersona.persona, blocked, fit: naturalFit(withPersona, skill) };
+    // D8768: the Worker's fit (the role it was written for, or the persona's areas) or the persona's, whichever says so.
+    return { ...a, persona: withPersona.persona, blocked, fit: !!a?.eligibility?.fit || naturalFit(withPersona, skill) };
   }).sort((x, y) => Number(y.fit) - Number(x.fit));
 }
 
@@ -146,7 +147,7 @@ export function directory(skills, { area = null, fit = null, q = '', sort = 'pop
   if (fit) list = list.filter((s) => (s.fit || []).includes(fit));
   const a = area ? areaOf(area) : null;
   if (area) list = list.filter((s) => !!a && (s.taxonomy || []).some((t) => t.category_slug === a.axis));
-  if (needle) list = list.filter((s) => `${s.name || ''} ${s.description || ''}`.toLowerCase().includes(needle));
+  if (needle) list = list.filter((s) => matchesSkill(s, needle));
   const by = {
     popular: (a, b) => (Number.isFinite(b.used_by) ? b.used_by : -1) - (Number.isFinite(a.used_by) ? a.used_by : -1) || String(a.name).localeCompare(String(b.name)),
     new: (a, b) => String(b.published_at || b.updated_at || '').localeCompare(String(a.published_at || a.updated_at || '')) || String(a.name).localeCompare(String(b.name)),
@@ -236,6 +237,221 @@ export function blockedWords(blocked) {
   if (blocked.code === 'role_mismatch') return null;
   if (blocked.code === 'skill_retired') return 'Axal retired this skill.';
   return skillRefusalWords(blocked.code);
+}
+
+// ---------------------------------------------------------------- D8768: one eligibility rule at every picker
+
+/**
+ * D8768 (#8768): the six states the Worker's one rule answers (`services/agents/skillEligibility.ts`), each with its
+ * own word and glyph (TMS00). The screens never decide a state themselves: they draw what the read says.
+ */
+export const ELIGIBILITY = Object.freeze({
+  listed: { word: 'Listed', glyph: '○', tone: 'draft' },
+  published: { word: 'Published', glyph: '●', tone: 'plain' },
+  eligible: { word: 'Can attach', glyph: '+', tone: 'go' },
+  attached: { word: 'Attached', glyph: '✓', tone: 'done' },
+  blocked: { word: 'Blocked by policy', glyph: '⊘', tone: 'warn' },
+  unreadable: { word: 'Couldn’t be read', glyph: '?', tone: 'error' },
+});
+export const ELIGIBILITY_STATES = Object.keys(ELIGIBILITY);
+
+/**
+ * A row's eligibility as the Worker said it, or, from a read that predates D8768, derived from its `assigned` and
+ * `blocked` fields. A `role_mismatch` from an older Worker is not a block (D4116): fit only sorts.
+ */
+export function eligibilityOf(row) {
+  const e = row?.eligibility;
+  if (e && ELIGIBILITY[e.state]) return { state: e.state, code: e.code || null, tool: e.tool || null, fit: !!e.fit };
+  if (row?.assigned) return { state: 'attached', code: null, tool: null, fit: !!row?.fit };
+  const b = row?.blocked && row.blocked.code !== 'role_mismatch' ? row.blocked : null;
+  if (b) return { state: b.code === 'version_not_published' ? 'listed' : 'blocked', code: b.code, tool: b.tool || null, fit: !!row?.fit };
+  if (row && row.status && row.status !== 'published') return { state: 'listed', code: 'version_not_published', tool: null, fit: false };
+  return { state: 'eligible', code: null, tool: null, fit: !!row?.fit };
+}
+
+/** Only `eligible` can be ticked; every other state says why, with its recovery. */
+export const canPick = (row) => eligibilityOf(row).state === 'eligible';
+
+/** Why a skill (or an agent) is not eligible, and what to do about it; null when it is. */
+export function eligibilityWhy(e, { who = 'its sponsor' } = {}) {
+  const x = e?.state ? e : eligibilityOf(e);
+  switch (x.state) {
+    case 'eligible': case 'published': return null;
+    case 'attached': return 'Already attached.';
+    case 'listed': return 'Not published yet, so it can’t be attached. Axal publishes a skill only once it passes the golden-case bar.';
+    case 'unreadable': return x.code === 'tools_unreadable'
+      ? 'Your connected tools couldn’t be read, so whether it can be attached is not known. Try again.'
+      : 'This skill couldn’t be read. Try again; it is not offered until it can be.';
+    default:
+      if (x.code === 'tool_not_approved') return `Needs the ${x.tool?.label || x.tool?.key || 'a'} read tool, which ${who} hasn’t approved. Approve it in Settings › Connected tools, or ask ${who}.`;
+      if (x.code === 'capability_missing') return 'Uses a tool this agent has no capability for. HQ grants capabilities in AI agents › Policies.';
+      return blockedWords({ code: x.code, tool: x.tool });
+  }
+}
+
+/** "31 listed · 25 published · 19 can attach · 0 attached · 6 blocked by policy · 0 couldn’t be read"; null without counts. */
+export function countsLine(c, { agent = true } = {}) {
+  if (!c || !Number.isFinite(c.listed)) return null;
+  const parts = [`${c.listed} listed`, `${c.published} published`];
+  if (agent) parts.push(`${c.eligible} can attach`, `${c.attached} attached`, `${c.blocked} blocked by policy`);
+  else if (Number.isFinite(c.drafts) && c.drafts) parts.push(`${c.drafts} ${c.drafts === 1 ? 'draft' : 'drafts'} (count only)`);
+  parts.push(`${c.unreadable} couldn’t be read`);
+  return parts.join(' · ');
+}
+
+/** TMS01: one area's line from `GET /skills`'s `areas`: "7 listed · 6 published · 1 draft of yours · 14 Axal drafts · 0 unreadable". */
+export function areaLine(a) {
+  if (!a || !Number.isFinite(a.listed)) return null;
+  const parts = [`${a.listed} listed`, `${a.published} published`];
+  if (a.drafts_company) parts.push(`${a.drafts_company} ${a.drafts_company === 1 ? 'draft' : 'drafts'} of yours`);
+  if (a.drafts_axal) parts.push(`${a.drafts_axal} Axal ${a.drafts_axal === 1 ? 'draft' : 'drafts'} in qualification`);
+  parts.push(`${a.unreadable} couldn’t be read`);
+  return parts.join(' · ');
+}
+
+/**
+ * TMS05, TMS08: an empty list said plainly, with the way on. `areas` are the read's per-area counts; `area` the
+ * area the picker is filtered to (a taxonomy slug), if any. Never "No other skill of this role yet".
+ */
+export function emptyEligible({ counts, areas, area = null, q = '' } = {}) {
+  if (String(q || '').trim()) return { text: 'No skill matches this search. Your picks are kept.', way: null };
+  const name = (slug) => areaOf(slug)?.name || slug;
+  const here = area ? (areas || []).find((a) => a.area === area) : null;
+  const best = (areas || []).filter((a) => a.eligible > 0 && a.area !== area).sort((x, y) => y.eligible - x.eligible)[0] || null;
+  const way = best ? { area: best.area, text: `${name(best.area)} has ${best.eligible} you can attach.` } : null;
+  if (here && here.listed && !here.published) return { text: `${name(area)} is a draft-only area: ${here.listed} listed, none published yet. A draft can’t be attached.`, way };
+  if (here && !here.listed) return { text: `No skills in ${name(area)} yet.`, way };
+  if (counts && counts.published === 0 && counts.listed > 0) return { text: `None of the ${counts.listed} listed skills is published yet. A draft can’t be attached.`, way };
+  if (counts && counts.published > 0 && counts.eligible === 0) {
+    return { text: `Nothing here can be attached now: ${counts.attached} attached, ${counts.blocked} blocked by policy, ${counts.unreadable} couldn’t be read.`, way };
+  }
+  return { text: 'No published skill yet.', way };
+}
+
+// ---------------------------------------------------------------- D8768 part 3: keyboard, live line and the TMS09 states
+
+/**
+ * TMS15's listbox: the row ↑ / ↓ / Home / End move to, from `at` in a list of `n` rows; null for any other key (the
+ * caller lets it through). It stops at the ends rather than wrapping, so a screen reader hears the last row twice
+ * instead of jumping to the top unannounced.
+ */
+export function listboxMove(at, key, n) {
+  if (!(n > 0)) return null;
+  const i = Number.isInteger(at) && at >= 0 && at < n ? at : 0;
+  switch (key) {
+    case 'ArrowDown': return Math.min(n - 1, i + 1);
+    case 'ArrowUp': return Math.max(0, i - 1);
+    case 'Home': return 0;
+    case 'End': return n - 1;
+    default: return null;
+  }
+}
+
+/**
+ * TMS15: Space on a row. Only an `eligible` row is ticked or unticked; any other row stays as it is and says why
+ * (its state's word, then the reason and recovery), so a keyboard user hears what a sighted one reads on the row.
+ */
+export function spaceOnRow(s, picked) {
+  const e = eligibilityOf(s);
+  const name = s?.name || 'This skill';
+  if (e.state === 'eligible') return { tick: true, say: picked?.has?.(s.uid) ? `${name} removed from your picks.` : `${name} picked.` };
+  const why = eligibilityWhy(e);
+  return { tick: false, say: `${name}: ${ELIGIBILITY[e.state]?.word || 'not available'}.${why ? ` ${why}` : ''}` };
+}
+
+/**
+ * TMS15's live line, said politely after each search or area change: "3 can attach, 3 blocked in Finance". It counts
+ * the rows shown, so it always matches the list a person is looking at.
+ */
+export function pickerLiveLine(rows, { area = null, q = '' } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const n = (st) => list.filter((s) => eligibilityOf(s).state === st).length;
+  const where = area ? `in ${areaOf(area)?.name || area}` : 'in all areas';
+  const needle = String(q || '').trim();
+  const head = `${n('eligible')} can attach, ${n('blocked')} blocked ${where}`;
+  const tail = [n('attached') ? `${n('attached')} attached` : null, n('unreadable') ? `${n('unreadable')} couldn’t be read` : null].filter(Boolean);
+  return `${head}${needle ? ` for “${needle}”` : ''}${tail.length ? `; ${tail.join(', ')}` : ''}.`;
+}
+
+/** TMS09 Loading: the counts line before the read lands. Every figure is "—", never 0. */
+export const COUNTS_LOADING = '— listed · — published · — can attach · — attached · — blocked by policy · — couldn’t be read';
+
+/** "10:42", the local time a list was read at; null without a valid time. */
+export function readAtWords(at) {
+  const d = at instanceof Date ? at : at == null ? null : new Date(at);
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** TMS09 Offline: what is kept and what waits. `n` picks; `at` when the list was read. */
+export function offlineWords(n, at = null) {
+  const when = readAtWords(at);
+  const picks = n > 0 ? `Your ${n} ${n === 1 ? 'pick is' : 'picks are'} kept; ` : '';
+  return `${when ? `The list is from ${when}. ` : ''}${picks}${n > 0 ? 'adding' : 'Adding'} waits until you’re back.`;
+}
+
+/** TMS09 Failure: the list could not be read. Never "No skills", and never a guess. */
+export const pickerFailureWords = (n = 0) => `Nothing below is a guess, and this isn’t “No skills”.${n > 0 ? ` Your ${n} ${n === 1 ? 'pick is' : 'picks are'} kept.` : ''}`;
+
+/** The refusals a skill can meet between the read and the save: a gate that changed in the meantime (TMS09 race). */
+const RACE_CODES = new Set(['skill_suspended', 'skill_retired', 'tool_not_approved', 'capability_missing', 'version_not_published', 'not_found']);
+
+/**
+ * TMS09 "Refused at save · race": the Worker refused one picked skill (`skill_uid`) because a gate changed after the
+ * list was read. The save is one list, so nothing changed; the refused skill is unticked and the other picks stay
+ * for one more Add. Null when the refusal is not about one of `chosen`.
+ */
+export function raceRefusal(out, chosen) {
+  if (!out || out.available || !RACE_CODES.has(out.code) || !out.skill_uid) return null;
+  const hit = (Array.isArray(chosen) ? chosen : []).find((s) => s.uid === out.skill_uid);
+  if (!hit) return null;
+  const why = out.code === 'skill_suspended' ? 'HQ suspended it a moment ago'
+    : out.code === 'skill_retired' ? 'Axal retired it a moment ago'
+      : out.code === 'tool_not_approved' ? 'a tool it needs is no longer approved'
+        : out.code === 'capability_missing' ? 'this agent no longer holds a capability it needs'
+          : 'it is no longer published here';
+  const rest = chosen.length - 1;
+  return {
+    uid: hit.uid,
+    text: `${hit.name} was not added: ${why} (${out.code}). Nothing changed. ${rest > 0 ? `It is taken out of your picks; Add again for the other ${rest}.` : 'It is taken out of your picks.'}`,
+  };
+}
+
+/**
+ * TMS02's "Your agents" line on a skill's page, from `/skills/:uid/assignable`'s counts (the agents the caller
+ * manages): "1 attached · 1 can attach · 1 blocked". Null without counts; "couldn’t be read" only when some could not.
+ */
+export function yourAgentsLine(c) {
+  if (!c || !Number.isFinite(c.eligible) || !Number.isFinite(c.listed)) return null;
+  // `countEligibility` over agents: `listed` is every agent judged, one state each.
+  const total = c.listed;
+  const parts = [`${c.attached} attached`, `${c.eligible} can attach`, `${c.blocked} blocked`];
+  if (c.unreadable) parts.push(`${c.unreadable} couldn’t be read`);
+  return `Your ${total} ${total === 1 ? 'agent' : 'agents'} · ${parts.join(' · ')}`;
+}
+
+/** TMS08 (owner's Q2 open in D8769; built to option A): the wizard's Next on the Skills step says when it goes on without any. */
+export const wizardSkillsNext = (picked) => (picked > 0 ? 'Next: model and cap' : 'Next: model and cap, with no skills');
+
+/** D8768: what a picker's search reads: the name, the job, what it needs and what it proposes. */
+export function matchesSkill(s, q) {
+  const needle = String(q || '').trim().toLowerCase();
+  if (!needle) return true;
+  const inputs = Array.isArray(s?.inputs) ? s.inputs.map((i) => i?.field) : [];
+  return [s?.name, s?.description, outputWords(s), ...inputs].filter(Boolean).join(' ').toLowerCase().includes(needle);
+}
+
+/** A picker's rows: matched by `q`, natural fit first, then the Worker's own order. The picks are never touched. */
+export function pickerRows(list, q = '') {
+  return (Array.isArray(list) ? list : []).filter((s) => matchesSkill(s, q))
+    .map((s, i) => ({ s, i, fit: eligibilityOf(s).fit })).sort((a, b) => Number(b.fit) - Number(a.fit) || a.i - b.i).map((x) => x.s);
+}
+
+/** TMS02: "Needs: …" from D4667's inputs; null is "Not recorded", never "nothing". */
+export function inputsLine(inputs) {
+  if (!Array.isArray(inputs)) return null;
+  if (!inputs.length) return 'Nothing recorded';
+  return inputs.map((i) => (i.required ? i.field : `${i.field} (optional)`)).join(' · ');
 }
 
 /** The Worker's skill refusals in words (A1, A2). */
@@ -450,7 +666,15 @@ export function fromWorkerSkill(c) {
     uid: c.uid, slug: c.slug || null, scope: c.scope, status: c.status,
     version: Number.isFinite(c.version) ? c.version : null,
     author: hq ? { kind: 'axal' } : { kind: 'company', name: typeof c.author === 'string' && c.author ? c.author : null },
-    name: c.name, description: c.purpose ?? c.description ?? null,
+    // D8768: the customer's job line (no routing clause, no planning text) where the Worker serves it.
+    name: c.name, description: c.job ?? c.purpose ?? c.description ?? null,
+    // D8768: what it needs (D4667), null when not recorded; why it cannot be attached at all, and what to take instead.
+    inputs: Array.isArray(c.inputs) ? c.inputs.filter((i) => i && typeof i.field === 'string').map((i) => ({ field: i.field, required: i.required !== false })) : null,
+    attach_refusal: typeof c.attach_refusal === 'string' ? c.attach_refusal : null,
+    alternative: c.alternative && typeof c.alternative.uid === 'string' ? { uid: c.alternative.uid, name: String(c.alternative.name || '') } : null,
+    ...(c.eligibility ? { eligibility: eligibilityOf(c) } : {}),
+    ...(Array.isArray(c.tools_to_grant) ? { tools_to_grant: c.tools_to_grant.filter((t) => typeof t === 'string') } : {}),
+    ...(c.assigned !== undefined ? { assigned: !!c.assigned, pinned_version: Number.isFinite(c.pinned_version) ? c.pinned_version : null, blocked: c.blocked || null } : {}),
     steps: Array.isArray(c.steps) ? c.steps : [],
     tools: (Array.isArray(c.tools) ? c.tools : []).map((t) => (typeof t === 'string' ? { key: t, label: toolName(t) } : t)).filter(Boolean),
     output_kind: c.output_kind || null, output_label: c.output_label || null,
@@ -495,7 +719,22 @@ export function fromWorkerLibrary(r) {
     // #5964: the company's name, for the compare page's "Why … extended it" and the Extend dialog.
     company_name: typeof r?.company?.name === 'string' ? r.company.name : null,
     figures: { skills: { axal: hq.length, company: r?.company ? co.length : 0 }, agents_with_skills: null, updates_available: null },
+    // D8768 (TMS01): per area, listed · published · drafts (counted, never named) · unreadable; null from an older Worker.
+    areas: Array.isArray(r?.areas) ? r.areas : null,
     skills: [...hq, ...co],
+  };
+}
+
+/**
+ * D8768: `GET /api/teams/agents/:uid/skills/available` and `GET /api/teams/:scope/:id/skills/eligible` →
+ * `{ skills, counts, areas, tools_unreadable }`. Counts a read did not make are null ("Not recorded"), never zeros.
+ */
+export function fromWorkerEligible(r) {
+  return {
+    skills: (Array.isArray(r?.skills) ? r.skills : []).map(fromWorkerSkill).filter(Boolean),
+    counts: r?.counts && Number.isFinite(r.counts.listed) ? r.counts : null,
+    areas: Array.isArray(r?.areas) ? r.areas : null,
+    tools_unreadable: !!r?.tools_unreadable,
   };
 }
 

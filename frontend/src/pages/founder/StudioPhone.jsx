@@ -15,6 +15,10 @@
  * `StudioInterview`, `FounderStudioHome` or `AdvisorProgressWidget`, which a
  * Node test cannot import.
  *
+ * D8729 (#8729): the bar is no longer a heading. The page's first heading is
+ * the venture's, in the body below it (`FounderStudioBody`), and Eadwyn's
+ * chat sits under the venture's Next card, so `children` is that body.
+ *
  * THE BAR STAYS. It is sticky at the top of the shell's scroll (`<main>`) at
  * z-20, so it stays put while the thread, Tasks, My tickets and the modules
  * scroll under it. The composer is not pinned (D1419): the modules below the
@@ -31,7 +35,7 @@
  * THE CONVERSATIONS LIST (S1m) reads `GET /api/eadwyn/conversations/mine`.
  * The active profiling row is the thread above it, so it scrolls there; every
  * other row opens its transcript, read-only, in D699's `PhoneSheet`: user and
- * assistant messages only, no Send. A refusal (the advisor gate's 423) shows
+ * assistant messages and each action's receipt (D9288), no Send. A refusal (the advisor gate's 423) shows
  * the Worker's own words, never an empty transcript.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,6 +43,7 @@ import { ChevronLeft, RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';
 import { eadwynApi } from '../../lib/api/eadwyn.js';
 import { reportError } from '../../lib/log';
+import { readToolMessage, toolReceiptText } from '../../lib/advisor/transcript.js';
 import { PhoneRows } from '../../ui/phone/PhoneRows.jsx';
 import { PhoneSheet } from '../../ui/phone/PhoneSheet.jsx';
 import { EadwynMenu } from './EadwynMenu';
@@ -90,9 +95,18 @@ export function ConversationsList({ read, now = new Date(), onOpen, onRetry }) {
   );
 }
 
-/** A transcript's lines: the user's and Eadwyn's, nothing the tools or the system said. */
-export const transcriptLines = (messages) => (Array.isArray(messages) ? messages : [])
-  .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content ?? '').trim());
+/**
+ * A transcript's lines: the user's, Eadwyn's and (D9288) each action's
+ * receipt, read through the same tool-message model the chat draws, as one
+ * compact line. Nothing the system said.
+ */
+export const transcriptLines = (messages) => (Array.isArray(messages) ? messages : []).flatMap((m) => {
+  if (m?.role === 'tool') {
+    const receipt = toolReceiptText(readToolMessage(m));
+    return receipt ? [{ role: 'tool', content: receipt }] : [];
+  }
+  return m && (m.role === 'user' || m.role === 'assistant') && String(m.content ?? '').trim() ? [m] : [];
+});
 
 /** The read a row opens: the rail's own read, or the advisor's. */
 const readTranscript = (row) => (row.kind === 'profiling' ? api.advisor.conversation(row.id) : eadwynApi.conversation(row.id));
@@ -118,7 +132,11 @@ export function TranscriptSheet({ row, onClose, read = readTranscript }) {
         {state.status === 'loading' && <p className="text-[13px] text-[#615c6e] dark:text-gray-400">Reading the conversation…</p>}
         {state.status === 'refused' && <p role="alert" className="text-[13px] text-red-700 dark:text-red-300">{state.message}</p>}
         {state.status === 'ready' && !state.lines.length && <p className="text-[13px] text-[#615c6e] dark:text-gray-400">This conversation has no messages.</p>}
-        {state.lines.map((m, i) => (
+        {state.lines.map((m, i) => (m.role === 'tool' ? (
+          <p key={i} className="self-start rounded-lg border border-[#ececf1] px-2.5 py-1.5 text-[12.5px] leading-snug text-[#615c6e] dark:border-gray-700 dark:text-gray-400" data-testid="studio-transcript-receipt">
+            {m.content}
+          </p>
+        ) : (
           <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex'}>
             <div className={`max-w-[84%] whitespace-pre-wrap px-3 py-2.5 text-[14px] leading-snug ${m.role === 'user'
               ? 'rounded-[14px_14px_4px_14px] bg-violet-700 text-white'
@@ -127,7 +145,7 @@ export function TranscriptSheet({ row, onClose, read = readTranscript }) {
               {m.content}
             </div>
           </div>
-        ))}
+        )))}
       </div>
     </PhoneSheet>
   );
@@ -178,7 +196,7 @@ export default function StudioPhone({ tab = 'conversation', ticketOpen = false, 
         <div className="flex items-center gap-2.5">
           <img src="/eadwyn-ai.png" alt="Eadwyn" width="34" height="34" className="block h-[34px] w-[34px] shrink-0 object-contain [image-rendering:pixelated]" />
           <div>
-            <h1 className="text-[19px] font-extrabold leading-tight tracking-[-.024em] text-gray-900 dark:text-gray-100">Eadwyn AI</h1>
+            <p className="text-[19px] font-extrabold leading-tight tracking-[-.024em] text-gray-900 dark:text-gray-100" data-testid="studio-phone-bar-title">Eadwyn AI</p>
             <div className="text-[12px] text-[#615c6e] dark:text-gray-400" data-testid="studio-phone-tab">{TAB_LABEL[tab] || TAB_LABEL.conversation}</div>
           </div>
         </div>

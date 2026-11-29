@@ -7,11 +7,12 @@ import * as agents from './agentsAdapter.js';
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT, EYEBROW, FIELD, HonestBlock, MONO, MUTED } from './teamUi.jsx';
 import { day } from '../account/companies/companiesModel.js';
 import SkillEnergy from '../../ui/SkillEnergy.jsx';
-import { AreaDot, CostLine, SkillCard, SkillImage, TaxChips, ToolChips, UsedBy } from './SkillParts.jsx';
+import { AreaDot, CostLine, EligibilityChip, JobLines, SkillCard, SkillImage, TaxChips, ToolChips, UsedBy } from './SkillParts.jsx';
 import { AssignSkillSheet, NewSkillSheet } from './SkillSheets.jsx';
 import { BasedOnLine, ExtendSkillSheet } from './SkillExtension.jsx';
 import {
-  AREAS, SORTS, areaCounts, areaFromParam, assignGroups, authorLine, companySkillsTitle, directory, groups, outputWords, scopeLine, skillAreas, skillFileName,
+  AREAS, SORTS, areaCounts, areaFromParam, areaLine, assignGroups, assignRows, authorLine, companySkillsTitle, directory, eligibilityOf, eligibilityWhy, groups, outputWords,
+  scopeLine, skillAreas, skillFileName, yourAgentsLine,
 } from './skillsModel.js';
 
 /**
@@ -160,6 +161,8 @@ export function Directory({ area, value, companyName, canNew, canAssign, onArea,
         <span className="rounded-axal-pill border border-axal-hairline px-2 py-0.5 text-[11.5px] font-semibold text-axal-ink dark:border-gray-700 dark:text-gray-200" data-testid="skills-dir-count">{list.length} {list.length === 1 ? 'skill' : 'skills'}</span>
         {canNew ? <button type="button" className={`${BTN_PRIMARY} ml-auto h-9`} onClick={onNew} data-testid="skills-new">New skill</button> : null}
       </div>
+      {area && areaLine((value.areas || []).find((x) => x.area === area.axis))
+        ? <span className={`font-mono text-[11.5px] ${MUTED}`} data-testid="skills-area-counts">{areaLine(value.areas.find((x) => x.area === area.axis))}</span> : null}
       <Filters area={area} onArea={onArea} q={q} setQ={setQ} sort={sort} setSort={setSort} />
       {!list.length ? (
         <HonestBlock testId="skills-empty">
@@ -217,8 +220,89 @@ export function UsingAgents({ block }) {
   );
 }
 
+/**
+ * D8768 part 3 (TMS02): every agent the caller manages, each with the one rule's state for this skill (Attached, Can
+ * attach, Blocked by policy with its reason and recovery), natural fit first; the same read as Assign to agents.
+ * A read that fails says so with Try again and never shows an agent as Can attach (TMS09 "eligibility unavailable").
+ */
+export function YourAgents({ skill, personaOf = () => null }) {
+  const [block, setBlock] = useState(null);
+  const [reads, setReads] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setBlock(null);
+    agents.assignable(skill.uid).then((b) => { if (alive) setBlock(b); });
+    return () => { alive = false; };
+  }, [skill.uid, reads]);
+  let body;
+  if (!block) body = <p className={`m-0 ${MUTED}`} aria-busy="true">Reading…</p>;
+  else if (!block.available) {
+    body = block.unreadable ? (
+      <div role="alert" className="flex flex-col gap-1.5" data-testid="skill-your-agents-failed">
+        <span className="text-[12.5px] text-axal-ink dark:text-gray-200">Your agents’ eligibility couldn’t be read. None is shown as Can attach until it is.</span>
+        <button type="button" className={`w-fit ${BTN_TEXT}`} onClick={() => setReads((n) => n + 1)} data-testid="skill-your-agents-retry">Try again</button>
+      </div>
+    ) : <p className={`m-0 ${MUTED}`}>{block.reason}</p>;
+  } else {
+    const rows = assignRows(block.value?.agents, skill, personaOf);
+    body = !rows.length ? <p className={`m-0 ${MUTED}`}>No agent on a Team you edit yet.</p> : (
+      <>
+        <span className={`font-mono text-[11.5px] ${MUTED}`} data-testid="skill-your-agents-line">{yourAgentsLine(block.value?.counts)}</span>
+        {rows.map((a) => {
+          const e = eligibilityOf(a);
+          const why = eligibilityWhy(e, { who: 'its sponsor' });
+          return (
+            <div key={a.uid} className="flex items-start gap-2 border-t border-axal-hairline py-1.5 dark:border-gray-800" data-testid={`skill-your-agent-${a.uid}`}>
+              <AgentTile size={24} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[13px] font-semibold text-axal-ink dark:text-gray-100">{a.name}</span>
+                  <EligibilityChip e={e} />
+                  {e.fit ? <span className={MUTED}>Natural fit</span> : null}
+                </span>
+                <span className={MUTED}>{scopeLine(a.scope)}</span>
+                {why && e.state !== 'attached' ? <span className="text-[12px] text-amber-800 dark:text-amber-200">{why}</span> : null}
+              </span>
+            </div>
+          );
+        })}
+      </>
+    );
+  }
+  return (
+    <section className={`${SECTION} flex flex-col`} data-testid="skill-your-agents">
+      <span className={EYEBROW}>Your agents</span>
+      {body}
+    </section>
+  );
+}
+
 /** SK2: one skill's page. */
-export function SkillPage({ block, agentsBlock, backTo, onBack, onAssign, onRetry, canAssign, companyUid = null, companyName = null, canExtend = false, onExtend }) {
+/**
+ * D8768 (TMS03): why a skill cannot be attached at all, from the Worker's `attach_refusal`, and its published
+ * alternative as the primary way on. Nothing here publishes or attaches anything.
+ */
+export function AttachRefusal({ s, onOpenSkill }) {
+  if (!s?.attach_refusal) return null;
+  const why = s.attach_refusal === 'skill_retired'
+    ? 'Retired, so it can’t be attached again. Agents that have it keep it at their version.'
+    : s.scope === 'hq'
+      ? 'Not published yet (version_not_published), so it can’t be attached. Axal publishes a skill once it passes the golden-case bar and review.'
+      : 'Not published yet (version_not_published), so it can’t be attached. An editor publishes it when it is ready.';
+  return (
+    <section role="status" className="flex flex-col gap-2 rounded-axal-lg border border-dashed border-axal-hairline bg-white p-4 dark:border-gray-600 dark:bg-gray-900" data-testid="skill-attach-refusal">
+      <span className={EYEBROW}>Can’t be attached</span>
+      <p className="m-0 text-[13px] leading-[1.5] text-axal-ink dark:text-gray-200">{why}</p>
+      {s.alternative ? (
+        <button type="button" className={`w-fit ${BTN_PRIMARY} h-9`} onClick={() => onOpenSkill?.(s.alternative.uid)} data-testid="skill-alternative">
+          {`Open ${s.alternative.name}, published`}
+        </button>
+      ) : <span className={MUTED} data-testid="skill-alternative-none">No published skill in its area yet.</span>}
+    </section>
+  );
+}
+
+export function SkillPage({ block, agentsBlock, backTo, onBack, onAssign, onRetry, canAssign, companyUid = null, companyName = null, canExtend = false, onExtend, onOpenSkill, personaOf }) {
   const [copied, setCopied] = useState('');
   if (!block) return <Loading />;
   if (!block.available) return block.unreadable ? <SkillsUnreadable what="This skill" onRetry={onRetry} /> : <HonestBlock>{block.reason}</HonestBlock>;
@@ -247,11 +331,14 @@ export function SkillPage({ block, agentsBlock, backTo, onBack, onAssign, onRetr
         {can ? <button type="button" className={BTN_PRIMARY} onClick={() => onAssign(s)} data-testid="skill-page-assign">Assign to agents…</button> : null}
       </div>
       {copied ? <p role="status" className={`m-0 ${MUTED}`}>{copied}</p> : null}
+      <AttachRefusal s={s} onOpenSkill={onOpenSkill} />
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section className={`${SECTION} flex flex-col gap-2.5`}>
           {s.markdown ? <pre className="m-0 whitespace-pre-wrap rounded-axal-md border border-axal-hairline bg-axal-ground/60 px-3.5 py-3 font-mono text-[12px] leading-[1.6] text-axal-ink dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200" data-testid="skill-md">{s.markdown}</pre> : null}
           <h3 className="m-0 mt-1 text-[14px] font-extrabold text-axal-ink dark:text-gray-100">Purpose</h3>
           <p className="m-0 text-[13.5px] leading-[1.6] text-axal-ink dark:text-gray-200">{s.description || <Unrecorded />}</p>
+          {/* D8768 (TMS02): what it needs (D4667's inputs), what you get and the run cost, "Not recorded" where unknown. */}
+          <JobLines s={s} />
           <h3 className="m-0 mt-1 text-[14px] font-extrabold text-axal-ink dark:text-gray-100">Steps</h3>
           {steps.length ? (
             <ol className="m-0 flex list-none flex-col gap-1.5 p-0" data-testid="skill-steps">
@@ -285,6 +372,7 @@ export function SkillPage({ block, agentsBlock, backTo, onBack, onAssign, onRetr
               </div>
             )) : <p className={`m-0 mt-1 ${MUTED}`}>Not published yet.</p>}
           </section>
+          {can ? <YourAgents skill={s} personaOf={personaOf} /> : null}
           <section className={`${SECTION} flex flex-col`}>
             <span className={EYEBROW}>Agents using it</span>
             <UsingAgents block={agentsBlock} />
@@ -342,8 +430,8 @@ export default function SkillsTab({ scope, agentsBlock }) {
     body = <SkillPage block={page} agentsBlock={using} canAssign={canAssign} backTo={inDirectory ? (area ? area.name : 'All areas') : 'Areas'}
       companyUid={scope.kind === 'company' ? companyUid : null} companyName={companyName} canExtend={scope.kind === 'company' && !!companyUid && !!value?.can_edit}
       onExtend={(s) => setSheet({ kind: 'extend', skill: s })}
-      onBack={() => go({ skill: null })} onAssign={(s) => setSheet({ kind: 'assign', skill: s })}
-      onRetry={() => { setPage(null); agents.skill(skillUid).then(setPage); }} />;
+      onBack={() => go({ skill: null })} onAssign={(s) => setSheet({ kind: 'assign', skill: s })} onOpenSkill={(uid) => go({ skill: uid })}
+      onRetry={() => { setPage(null); agents.skill(skillUid).then(setPage); }} personaOf={personaOf} />;
   } else if (!lib) {
     body = <Loading />;
   } else if (lib.unreadable) {

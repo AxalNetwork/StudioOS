@@ -55,6 +55,7 @@
  * and the client ID metadata documents. Mercury's sign-in keeps its own
  * routes and `services/mercury/oauth.ts`.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import type { IntegrationRow } from './registry';
 import type { McpProvider, McpRegistration } from './mcpProviders';
@@ -447,7 +448,7 @@ const legacyListed = (answer: JsonRpcResponse | null): boolean => {
  * `tools/list`, compared against the record.
  */
 export async function openMcpSession(provider: McpProvider, opts: McpSessionOptions): Promise<McpSession> {
-  const fetcher = opts.fetcher ?? fetch;
+  const fetcher = opts.fetcher ?? providerFetch;
   const url = opts.resource ?? provider.resources[0];
   if (!provider.resources.includes(url) || !onProviderHosts(url, provider.hosts)) throw new McpClientError('path_not_allowed');
   const budget = Math.min(opts.budget ?? provider.budget, provider.budget);
@@ -724,7 +725,7 @@ export function resourceMetadataFrom(challenge: string | null | undefined): stri
  * which must offer S256, and whose every endpoint must be on the hosts.
  */
 export async function discoverMcp(provider: McpProvider, opts: { fetcher?: McpFetch; resource?: string; challenge?: string | null } = {}): Promise<McpAuthServer> {
-  const fetcher = opts.fetcher ?? fetch;
+  const fetcher = opts.fetcher ?? providerFetch;
   const resource = opts.resource ?? provider.resources[0];
   if (!provider.resources.includes(resource)) throw new McpOauthError('metadata_refused');
   const urls = resourceMetadataUrls(resource);
@@ -847,7 +848,7 @@ export async function mcpClientFor(env: Env, provider: McpProvider, server: McpA
         return { key: `cimd:${provider.cimd_url}`, method, issuer: server.issuer, client_id: provider.cimd_url!, client_secret: null, redirect_uri: redirectUri };
       }
     } else if (server.registration_endpoint) {
-      return dynamicClient(env, provider, server, redirectUri, opts.fetcher ?? fetch);
+      return dynamicClient(env, provider, server, redirectUri, opts.fetcher ?? providerFetch);
     }
   }
   throw new McpOauthError('registration_failed');
@@ -933,7 +934,7 @@ function toCredentials(provider: McpProvider, server: McpAuthServer, body: Recor
 }
 
 /** Revoke a grant's refresh and access tokens (RFC 7009), best effort. True when the server has an endpoint and accepted both. */
-export async function revokeMcpTokens(server: McpAuthServer, client: McpRegisteredClient, creds: Pick<McpCredentials, 'access_token' | 'refresh_token'>, fetcher: McpFetch = fetch): Promise<boolean> {
+export async function revokeMcpTokens(server: McpAuthServer, client: McpRegisteredClient, creds: Pick<McpCredentials, 'access_token' | 'refresh_token'>, fetcher: McpFetch = providerFetch): Promise<boolean> {
   if (!server.revocation_endpoint) return false;
   let all = true;
   const tokens: Array<[string | undefined, 'refresh_token' | 'access_token']> = [[creds.refresh_token, 'refresh_token'], [creds.access_token, 'access_token']];
@@ -949,7 +950,7 @@ export async function revokeMcpTokens(server: McpAuthServer, client: McpRegister
 }
 
 /** The code and verifier for the member's tokens. A grant wider than `accepted_scopes` is revoked and refused. */
-export async function exchangeMcpCode(provider: McpProvider, server: McpAuthServer, client: McpRegisteredClient, p: { code: string; verifier: string }, fetcher: McpFetch = fetch): Promise<McpCredentials> {
+export async function exchangeMcpCode(provider: McpProvider, server: McpAuthServer, client: McpRegisteredClient, p: { code: string; verifier: string }, fetcher: McpFetch = providerFetch): Promise<McpCredentials> {
   const form = new URLSearchParams({
     grant_type: 'authorization_code', code: p.code, redirect_uri: client.redirect_uri,
     client_id: client.client_id, code_verifier: p.verifier, resource: server.resource,
@@ -995,7 +996,7 @@ export const LEASE_POLL_MS = 500;
  */
 export async function refreshMcpCredentials(env: Env, provider: McpProvider, row: IntegrationRow, creds: McpCredentials, opts: McpOauthOptions = {}): Promise<McpCredentials | null> {
   if (!creds.refresh_token) return null;
-  const fetcher = opts.fetcher ?? fetch;
+  const fetcher = opts.fetcher ?? providerFetch;
   const lease = await acquireRefreshLease(env, provider.lease, row.uid);
   const reread = async (): Promise<McpCredentials | null> => {
     const again = await env.DB.prepare('SELECT * FROM integrations WHERE id = ?').bind(row.id).first<IntegrationRow>();
@@ -1072,7 +1073,7 @@ export async function revokeMcpConnection(env: Env, provider: McpProvider, row: 
   try { creds = await mcpCredentialsOf(env, provider, row); } catch { creds = null; }
   if (creds) {
     try {
-      const fetcher = opts.fetcher ?? fetch;
+      const fetcher = opts.fetcher ?? providerFetch;
       const server = await discoverMcp(provider, { fetcher, resource: creds.resource });
       const client = await resolveMcpClient(env, provider, server, creds.client_key, opts);
       if (client) providerRevoked = await revokeMcpTokens(server, client, creds, fetcher);

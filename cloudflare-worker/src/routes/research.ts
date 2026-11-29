@@ -44,7 +44,7 @@ import { LETTER_INSTRUCTION_FULL, LP_SUMMARY_INSTRUCTION, holdToMaterial, letter
 import { COMPANY_INSTRUCTION, FOUNDING_INSTRUCTION, companyMaterial, foundingMaterial } from '../services/buildRecordDrafts';
 import { NARRATIVE_FIX_INSTRUCTION, finishNarrativeFix, narrativeFixMaterial, narrativeMismatch, parseFixScope } from '../services/narrativeFix';
 import type { Env } from '../types';
-import { hydrateSuperAdmin, isSuperAdmin, requireAuth, requireSuperAdmin } from '../auth';
+import { authCookieDomainAttr, hydrateSuperAdmin, isSuperAdmin, requireAuth, requireSuperAdmin } from '../auth';
 import { Jobs } from '../models/jobs';
 import { mintDownloadToken } from '../services/signedDownload';
 import { searchSemanticOutcome, deleteChunkedEntity, researchNamespace, type SearchHit } from '../services/vectorize';
@@ -54,7 +54,7 @@ import { orderByRanking, rank } from '../services/ai/decide';
 import { companyScope, esignEnvelopeScope } from '../services/tenancyScope';
 import { fundAllocationNote, fundOverlapNote } from '../services/researchFundRead';
 import { MyFundsQueryError, catalogueHolder, fundIdentity, listMyFunds, parseMyFundsQuery, publicRecordFor } from '../services/researchMyFunds';
-import { BENCHMARK_NOT_FOUND, PEER_BASE_REQUIRED, benchDto, benchmarkDetail, ownedBenchmark, type BenchRow } from '../services/researchBenchmarks';
+import { BENCHMARK_NOT_FOUND, PEER_BASE_REQUIRED, benchDto, benchmarkChanged, benchmarkDetail, historySnapshot, ownedBenchmark, type BenchRow } from '../services/researchBenchmarks';
 import { markCited, referenceCheck } from '../services/researchCitations';
 import { CompanyQueryError, EVIDENCE_PARTS, getCompany, getCompanyPart, listCompanies, parseCompanyQuery } from '../services/researchCompanyDirectory';
 import { admitsCompanies, refuseCompanies } from '../services/researchCompaniesAccess';
@@ -81,6 +81,7 @@ import { deliverableReadsSince, readStateFor, readTrackingFor } from './_partner
 import {
   googleSheetsOAuthAvailable, preflightSheetsOAuthSecrets, buildSheetsAuthUrl,
   makeSheetsState, consumeSheetsState, exchangeSheetsCode, fetchSheetsUserinfo,
+  SHEETS_BINDING_COOKIE, SHEETS_BINDING_PATH, sheetsBindingValues,
   saveSheetsToken, loadSheetsToken, deleteSheetsToken, loadSheetLink,
   parseSpreadsheetRef, fundsAppBase, SUGGESTED_SHEET_URL,
   SheetSyncError, readSyncFields, readResolutions, readIdempotencyKey,
@@ -4443,31 +4444,45 @@ research.post('/funds/sheet/connect', async (c) => {
     }, 503);
   }
   const loginHint = user?.email ? String(user.email).toLowerCase().trim() : undefined;
-  const state = await makeSheetsState(c.env, user.id);
+  const { state, binding } = await makeSheetsState(c.env, user.id);
   const url = buildSheetsAuthUrl(c.env, state, loginHint);
+  // D9151: the browser binding. Its Domain is the session cookie's (D722):
+  // Connect answers on the SPA's host, Google returns to the callback host.
+  c.header('Set-Cookie',
+    `${SHEETS_BINDING_COOKIE}=${binding}; HttpOnly; Secure; SameSite=Lax; Path=${SHEETS_BINDING_PATH}${authCookieDomainAttr(c)}; Max-Age=600`,
+    { append: true });
+  c.header('Cache-Control', 'no-store');
   return c.json({ redirect_url: url, auth_url: url });
 });
 
 research.get('/funds/sheet/callback', async (c) => {
   const dest = `${fundsAppBase(c.env)}/research/funds`;
-  const fail = (reason: string) => new Response(null, {
-    status: 302,
-    headers: { Location: `${dest}?sheets=error&reason=${encodeURIComponent(reason.slice(0, 80))}` },
-  });
+  // Every answer clears the binding (with the Domain Connect set, and host-only),
+  // so the same browser cannot replay it either.
+  const dom = authCookieDomainAttr(c);
+  const back = (location: string) => {
+    const h = new Headers({ Location: location, 'Cache-Control': 'no-store' });
+    h.append('Set-Cookie', `${SHEETS_BINDING_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=${SHEETS_BINDING_PATH}${dom}; Max-Age=0`);
+    if (dom) h.append('Set-Cookie', `${SHEETS_BINDING_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=${SHEETS_BINDING_PATH}; Max-Age=0`);
+    return new Response(null, { status: 302, headers: h });
+  };
+  const fail = (reason: string) => back(`${dest}?sheets=error&reason=${encodeURIComponent(reason.slice(0, 80))}`);
   try {
     const url = new URL(c.req.url);
     const code = url.searchParams.get('code');
     const stateRaw = url.searchParams.get('state');
     const error = url.searchParams.get('error');
     if (error || !code || !stateRaw) return fail(error || 'invalid_state');
-    const userId = await consumeSheetsState(c.env, stateRaw);
+    // D9151: the state is spent, then must have been minted in THIS browser.
+    const userId = await consumeSheetsState(c.env, stateRaw, sheetsBindingValues(c.req.header('Cookie')));
     if (!userId) return fail('invalid_state');
     // The state names who started Connect. Connect is super-admin only, so a
-    // leftover or forged nonce for anyone else must not land a refresh token.
+    // leftover or forged nonce for anyone else must not land a refresh token,
+    // nor may a Super Admin disabled since Connect (D9151).
     const row = await c.env.DB.prepare(
-      'SELECT id, role FROM users WHERE id = ?',
-    ).bind(userId).first<{ id: number; role: string }>();
-    if (!row) return fail('forbidden');
+      'SELECT id, role, is_active FROM users WHERE id = ?',
+    ).bind(userId).first<{ id: number; role: string; is_active: number | null }>();
+    if (!row || !Number(row.is_active)) return fail('forbidden');
     const actor = await hydrateSuperAdmin(c.env, row as any);
     if (!isSuperAdmin(actor as any)) return fail('forbidden');
     const tokens = await exchangeSheetsCode(c.env, code);
@@ -4480,10 +4495,7 @@ research.get('/funds/sheet/callback', async (c) => {
       googleEmail: info.email || null,
       googleSub: String(info.id || ''),
     });
-    return new Response(null, {
-      status: 302,
-      headers: { Location: `${dest}?sheets=connected` },
-    });
+    return back(`${dest}?sheets=connected`);
   } catch (e: any) {
     const msg = String(e?.message || e);
     console.error('[SHEETS:callback]', msg);
@@ -4977,15 +4989,18 @@ research.post('/benchmarks', async (c) => {
 
 research.delete('/benchmarks/:uid', async (c) => {
   const user = await requireAuth(c);
-  // Its named constituents go with it (migration 303). D1 does not enforce the
-  // foreign key's cascade inside a batch, so the rows are removed by hand,
-  // owner-scoped, before the benchmark itself.
+  // Its named constituents (migration 303) and its history (D6277) go with it.
+  // D1 does not enforce the foreign key's cascade inside a batch, so the rows
+  // are removed by hand, owner-scoped, before the benchmark itself.
   const row = await c.env.DB.prepare(
     `SELECT id FROM research_benchmarks WHERE uid = ? AND owner_user_id = ?`
   ).bind(c.req.param('uid'), user.id).first<{ id: number }>();
   if (!row) return c.json({ detail: 'Not found' }, 404);
   await c.env.DB.prepare(
     `DELETE FROM research_benchmark_constituents WHERE benchmark_id = ? AND owner_user_id = ?`
+  ).bind(row.id, user.id).run();
+  await c.env.DB.prepare(
+    `DELETE FROM research_benchmark_history WHERE benchmark_id = ? AND owner_user_id = ?`
   ).bind(row.id, user.id).run();
   await c.env.DB.prepare(
     `DELETE FROM research_benchmarks WHERE id = ? AND owner_user_id = ?`
@@ -5008,6 +5023,10 @@ research.delete('/benchmarks/:uid', async (c) => {
 //
 // A THIN BASE IS THIS ROW'S OWN n, not the list's minimum: the detail page's
 // banner reads the comparison in front of it.
+//
+// A RESTATEMENT IS KEPT (D6277). PATCH copies the row as it was into
+// `research_benchmark_history` when one of the six fields or the reading
+// changes, and the read returns `history`, newest first (null if unreadable).
 
 research.get('/benchmarks/:uid', async (c) => {
   const user = await requireAuth(c);
@@ -5053,7 +5072,10 @@ research.patch('/benchmarks/:uid', async (c) => {
   // D6278: a figure typed by hand is no longer the fund's recorded one, so an
   // edit that changes "Ours" drops the link to where it was copied from.
   const handEdited = has('our_value') && next.our_value !== row.our_value;
-  await c.env.DB.prepare(
+  // D6277: a save that restates a value first keeps the row as it was, in the
+  // same batch as the update; a save that changes nothing keeps nothing.
+  const at = nowIso();
+  const update = c.env.DB.prepare(
     `UPDATE research_benchmarks
         SET metric = ?, our_value = ?, peer_value = ?, peer_source = ?, peer_sample_size = ?,
             peer_as_of = ?, reading = ?, updated_at = ?,
@@ -5063,9 +5085,12 @@ research.patch('/benchmarks/:uid', async (c) => {
       WHERE id = ? AND owner_user_id = ?`
   ).bind(
     next.metric, next.our_value, next.peer_value, next.peer_source, next.peer_sample_size,
-    next.peer_as_of, next.reading, nowIso(), handEdited ? 1 : 0, handEdited ? 1 : 0, handEdited ? 1 : 0,
+    next.peer_as_of, next.reading, at, handEdited ? 1 : 0, handEdited ? 1 : 0, handEdited ? 1 : 0,
     row.id, user.id,
-  ).run();
+  );
+  await c.env.DB.batch(benchmarkChanged(row, next)
+    ? [historySnapshot(c.env, row.id, user.id, at), update]
+    : [update]);
   const fresh = await ownedBenchmark(c.env, user.id, row.uid);
   return c.json(await benchmarkDetail(c, user, fresh as BenchRow));
 });
@@ -5218,6 +5243,9 @@ research.get('/diligence', async (c) => {
     const { total, open } = counted.get(Number(r.project_id)) ?? { total: 0, open: 0 };
     return {
       grant_uid: r.grant_uid,
+      // D6162: the venture's id beside its uid, so a data-room link that names
+      // it (`?project_id=N`) finds this room on the list.
+      project_id: Number(r.project_id),
       project_uid: r.project_uid,
       project_name: r.project_name,
       nda_signed: nda,

@@ -4,10 +4,11 @@ import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useR
 import { safeReadJSON } from './lib/storage';
 import { reportError } from './lib/log';
 import { usePageMeta } from './lib/seo';
+import { useRouteTitle } from './lib/seo'; // D8681: re-exported by seo.js, as App.jsx's import list is frozen (D5615)
 import { preserveReloadGuards } from './lib/reloadGuard';
 import {
   clearDestinationAfterSetup, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
-  keepThroughSetup, loginRedirectFor, markPendingNextRedirected, markRestoredArrival, pendingNextRedirected,
+  keepThroughSetup, loginRedirectFor, withLinkFailure, markPendingNextRedirected, markRestoredArrival, pendingNextRedirected,
 } from './lib/pendingNext';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import SidebarNav from './ui/SidebarNav';
@@ -448,7 +449,6 @@ const ChooseLicencePage = lazy(() => import('./pages/ChooseLicencePage'));
 // does not belong in the entry chunk.
 const AcceptTermsPage = lazy(() => import('./pages/AcceptTermsPage'));
 // Template landing pages — audience-specific conversion surfaces.
-const SpinoutDemoDayPage = lazy(() => import('./pages/templates/SpinoutDemoDayPage'));
 const OnboardingInvestorPage = lazy(() => import('./pages/OnboardingInvestorPage'));
 const OnboardingPartnerPage = lazy(() => import('./pages/OnboardingPartnerPage'));
 const OnboardingChatPage = lazy(() => import('./pages/OnboardingChatPage'));
@@ -1011,6 +1011,11 @@ function pageOwnsPreviewBanner(pathname, selectedKey) {
 
 function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmin = false, hqView = true }) {
   const [open, setOpen] = useState(false);
+  // D8730 (#8730, SPV06): Back to HQ returns focus to the Preview shell trigger and says, politely, that the
+  // preview ended. Picking any other shell clears the line.
+  const [ended, setEnded] = useState(false);
+  const triggerRef = useRef(null);
+  useEffect(() => { if (ended) triggerRef.current?.focus(); }, [ended]);
   // D288 / H38 — "View as" is Preview shell. "HQ" is a VIEW of the admin
   // role, not a role: choosing it browses as admin with the HQ shell,
   // choosing "HQ's own accounts" browses as admin with the plain shell —
@@ -1028,6 +1033,7 @@ function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmi
   const { pathname } = useLocation();
   const pageBanner = pageOwnsPreviewBanner(pathname, selectedKey);
   const choose = (key) => {
+    setEnded(Boolean(previewing) && key === home?.key);
     if (key === 'hq') onViewModeChange('admin', { hq: true });
     else if (key === 'admin') onViewModeChange('admin', { hq: false });
     else onViewModeChange(key);
@@ -1049,6 +1055,7 @@ function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmi
       ) : (
         <div className="ml-2 relative">
           <button
+            ref={triggerRef}
             onClick={() => setOpen(!open)}
             data-testid="preview-shell-trigger"
             className="flex items-center gap-2 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition-colors"
@@ -1107,12 +1114,16 @@ function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmi
           <button
             type="button"
             onClick={() => choose(home.key)}
-            className="rounded-md bg-white/20 px-2 py-0.5 font-medium hover:bg-white/30"
+            className="min-h-11 rounded-md bg-white/20 px-3 py-0.5 font-medium hover:bg-white/30 sm:min-h-0 sm:px-2"
           >
             Back to {home.label}
           </button>
         </div>
       )}
+
+      <span role="status" aria-live="polite" className="ml-2 text-xs opacity-90" data-testid="preview-shell-ended">
+        {ended && !previewing && home ? `Preview ended. You are back in ${home.label}.` : ''}
+      </span>
 
     </div>
   );
@@ -1686,7 +1697,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
 
 function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isImpersonating, onExitImpersonation, realUser, onImpersonate, hqView = true, supportLeftMs = null, onExtendImpersonation, supportReason = null }) {
   const location = useLocation();
-  const { oauthBootstrapping } = useAuth();
+  const { oauthBootstrapping, linkBootstrapFailure } = useAuth();
   const [kycStatus, setKycStatus] = useState(user?.kyc_status || null);
   const [accessLevel, setAccessLevel] = useState(user?.access_level || null);
   // Task #24 — authoritative role from /api/me. The login token / stored
@@ -1898,7 +1909,8 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
 
   if (!user) {
     // #4646: a Learning deep link comes back to the exact course, lesson or webinar after sign-in, through every method.
-    return <Navigate to={loginRedirectFor(location)} state={{ from: location }} replace />;
+    // D8680 (#8680): an email link that was opened but left no session says why on /login, with the new-link step open.
+    return <Navigate to={withLinkFailure(loginRedirectFor(location), linkBootstrapFailure)} state={{ from: location }} replace />;
   }
 
   // Task #1 — route to the stored invite/deep-link target (at most once per
@@ -2706,6 +2718,10 @@ function AppInner() {
   const routeTools = { guard, hqOnly, authOnly, labRoles, effectiveRole, user, location };
 
   return (
+    <>
+    {/* D8681 (#8681): the tab title of every screen, reset on each navigation. Mounted BEFORE the routes, so
+        its effect runs first and a page that sets a narrower title of its own (a Deals tab, a Help guide) wins. */}
+    <RouteTitle />
     <Suspense fallback={<div className="flex items-center justify-center h-screen text-gray-500 dark:text-gray-400">Loading…</div>}>
 <RouteErrorBoundary>
 <Routes location={lensLocation || location}>
@@ -3551,11 +3567,13 @@ function AppInner() {
       {/* D696 decision 12, D1109 (#2989): /raise/data-room is the Data room tool's Home. An investor's
           rooms are read by grant under Research · Diligence (D311): the investor branch is a redirect
           there, so a bookmark still lands, and the guard keeps admitting investor so the redirect can run.
+          D6162 (#6162): that redirect keeps the query and hash, so `?project_id=N` reaches the list,
+          which opens that venture's room or says no room is open to you for it.
           The retired files tool (?mode=workspace) and access view (?mode=access) forward to the tool's
           Files and Access tabs with a moved notice, the query and hash kept, each forward counted (#2319). */}
       <Route path="/raise/data-room" element={guard(['admin', 'founder', 'investor'],
         effectiveRole === 'investor' && !holds('founder')
-          ? <Navigate to="/research/diligence" replace />
+          ? <Navigate to={{ pathname: '/research/diligence', search: location.search, hash: location.hash }} replace />
           : movedKind(location.search)
             ? <DataRoomMovedRedirect kind={movedKind(location.search)} />
             : <CycleRoute cycle="raise" slug="data-room" />)} />
@@ -4291,7 +4309,7 @@ function AppInner() {
       <Route path="/lp/customer-discovery" element={<Navigate to="/for-founders" replace />} />
       <Route path="/lp/investor" element={<Navigate to="/for-investors" replace />} />
       <Route path="/lp/partner" element={<Navigate to="/for-service-partners" replace />} />
-      <Route path="/lp/spinout-demo-day" element={<SpinoutDemoDayPage />} />
+      <Route path="/lp/spinout-demo-day" element={<Navigate to="/events" replace />} />
       {/* ── Route modules (D528) ── every frontend/src/routes/<area>.jsx, as
           ROUTE_MODULES (the block of the same name at the top of this file)
           collects them (#4105): each module's routes(routeTools), in its
@@ -4305,7 +4323,18 @@ function AppInner() {
     </Routes>
 </RouteErrorBoundary>
 </Suspense>
+    </>
   );
+}
+
+// D8681 (#8681): the browser tab title, from the address alone (`lib/pageTitles.js`). The real location, not a
+// lens's background one: the tab names the screen the address names. While a session with no cached user loads,
+// a workspace path says only "Axal VC" (a page or a sign-in redirect is not decided yet); the background re-sync
+// of a cached user decides nothing, so it leaves the title alone.
+function RouteTitle() {
+  const { user, loading } = useAuth() || {};
+  useRouteTitle(useLocation().pathname, { loading: !!loading && !user });
+  return null;
 }
 
 // Task #6 — Mount the tier paywall once at the app shell so any 402

@@ -24,6 +24,7 @@
  * content (D558) is read with `enrolledSql`, selected `AS enrolled`, so the
  * check sees whether this caller is enrolled.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { resumeLessons } from '../services/learningResume';
 import { COURSE_META_SELECT, courseMetaView } from '../services/learningCourseMeta';
 import { Hono } from 'hono';
@@ -389,7 +390,7 @@ r.get('/items/:uid/captions/:lang', async (c) => {
     `SELECT 1 AS ok FROM learning_stream_captions WHERE stream_video_id = ? AND language = ? AND state = 'ready'`,
   ).bind(s.ready.id, lang).first<{ ok: number }>();
   if (!ready) return refuse(c, 404, { code: 'not_found', message: 'No ready caption in that language.' });
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/stream/${encodeURIComponent(s.ready.stream_uid)}/captions/${encodeURIComponent(lang)}/vtt`,
     { headers: { Authorization: `Bearer ${token}` } },
   ).catch(() => null);

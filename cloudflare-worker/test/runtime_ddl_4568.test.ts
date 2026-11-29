@@ -15,6 +15,13 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/runtime_ddl_4568.test.ts
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): #4568 R2-04: `runtime_ddl_4568.test.ts`
+ * holds the cohort applications bootstrap, through the real cron tick, to no ALTER against an
+ * up-to-date database across fresh isolates, to one bootstrap on a database missing the columns,
+ * to a thrown `cohort_schema_not_ready` that is retried on a genuine failure, and to a safe
+ * concurrent start; and holds `check-runtime-ddl`'s ratchet to refusing growth, a new blind file
+ * and a stale entry.
  */
 import test, { after as afterAll } from 'node:test';
 import assert from 'node:assert/strict';
@@ -154,7 +161,8 @@ test('#4568 R2-04: the ratchet refuses growth, a new blind file and a stale entr
     const { [someFile]: _drop, ...without } = baseline;
     assert.deepEqual(ratchet(inv, without).grown.map((g: any) => g.file), [someFile], 'a blind file not on record is refused');
     assert.deepEqual(ratchet(inv, { ...baseline, 'cloudflare-worker/src/gone.ts': 3 }).shrunk.map((s: any) => s.file), ['cloudflare-worker/src/gone.ts'], 'a stale entry must be lowered');
-    assert.ok(inv.totals.blind_declared >= 300, 'most blind ALTERs are for columns a migration already declares');
+    // #5343 shrinks the blind count batch by batch, so this pins the share, not a floor that each batch would break.
+    assert.equal(inv.totals.blind_declared, inv.totals.blind_alters, 'every blind ALTER left is for a column a migration already declares');
   } finally { db.close(); }
 });
 
