@@ -62,7 +62,11 @@ stay per currency. Subsidiary stream receipts stay separate from the statement's
 HQ claim. AI per licence follows Scope and counts unattributed/pre-migration runs;
 platform AI totals remain separate. Automatic promo reports supply dated Issued
 and Remaining only for the matching licence, period, currency and ceiling.
+A report made against a ceiling HQ has since changed keeps its dated Issued,
+marked "Stale · ceiling changed", and hides Remaining until a matching report
+(owner answer A, D5952); an unstated ceiling is never read as a change.
 The Data coverage drawer holds metric source, window, currencies, reconciliation,
 coverage and gap details. Existing canvas, tokens, controls and write flows remain
 the maintained visual and behavioral contract. Synthetic model/render tests:
-`frontend/test/revenue_metrics_5952.test.mjs`.
+`frontend/test/revenue_metrics_5952.test.mjs` and
+`frontend/test/revenue_promo_ceiling_stale_5952.test.mjs`.

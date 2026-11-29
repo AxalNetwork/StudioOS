@@ -1,4 +1,7 @@
 {
+  "GET /api/work-graph/releases/manifests/:manifest": {
+    "kind": "target"
+  },
   "GET /api/work-graph/releases/pending": {
     "kind": "filter"
   },

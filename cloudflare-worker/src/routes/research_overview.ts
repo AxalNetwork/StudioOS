@@ -99,7 +99,7 @@ const FUND_SOURCE = 'Public fund lists (spreadsheets), research_fund_directory';
  * D5318 H7 (#5318): each directory is read ONCE per request, and the totals
  * and the section that draw on it share that read. Before, the fund directory
  * was read seven times (two totals, five money aggregates), each repeating
- * `SERVED_FUNDS`' `NOT EXISTS` over `research_fund_sources`; the company
+ * `SERVED_FUNDS`' terms-review gate over `research_fund_sources`; the company
  * directory four times. Now one statement each: the fund one dedupes once,
  * into a materialised CTE, and every aggregate reads that. Rows are tagged by
  * `k` and ranked by `rk`, so the order is the SQL's, not a re-sort here. A
