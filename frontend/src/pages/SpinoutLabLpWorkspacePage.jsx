@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '../hooks/useAuthSync';
 import { showsProof } from './investor/proofOfFundsModel';
 import { useProofTargets, ProofDoor } from './investor/ProofOfFunds';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { api, spinoutLab } from '../lib/api';
 import { lpAccessState, lpHasReports, SPINOUT_FUND_SLUG, fundTerms, LP_STATES } from '../lib/spinoutFundModel';
 import { PROFILE_CHIP, standingWords, EXTERNAL_DOCS, LBL, Chip } from './investor/fund/FundWorkspaceSupport';
@@ -365,6 +365,12 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
           <span className="text-[11px] text-gray-500 dark:text-gray-400">
             Preview only — changes nothing and is never applied for non-admins.
           </span>
+          <Link
+            to="/admin/fund-admin/lps"
+            className="inline-flex min-h-[44px] items-center rounded-lg px-2 text-[12px] font-semibold text-violet-700 dark:text-violet-300 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600"
+          >
+            Open fund admin
+          </Link>
         </div>
       )}
 

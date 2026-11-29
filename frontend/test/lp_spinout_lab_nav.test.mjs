@@ -107,8 +107,8 @@ test('/spinout-lab serves the investor sales page to investors and the founder p
 test('the LP workspace is a first-class, role-gated route under /spinout-lab', () => {
   assert.match(
     app,
-    /path="\/spinout-lab\/investor-workspace" element=\{guard\(\['admin', 'investor'\], investorWorkspace\('axal-vc-fund', null\)\)\}/,
-    'the deeper second step must be routed and gated to investors/admins',
+    /path="\/spinout-lab\/investor-workspace" element=\{guard\(\['admin', 'investor'\], effectiveRole === 'admin' \? <SpinoutLabLpWorkspacePage \/> : effectiveRole !== 'investor' && holds\('investor'\) \? <InvestorWorkspacePage page="axal-vc-fund" \/> : investorWorkspace\('axal-vc-fund', null\)\)\}/,
+    'the deeper second step must be routed and gated to investors/admins; an admin in their own view gets the standalone page (D9114), an Investor licence holder the investor shell (D9442)',
   );
 });
 
