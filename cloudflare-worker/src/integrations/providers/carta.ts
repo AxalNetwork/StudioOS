@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import { holdsLicence } from '../../services/accountLicences';
 /**
  * Task #5 — Carta provider.
@@ -93,7 +94,7 @@ async function exchangeCode(env: Env, code: string, codeVerifier: string | null,
     client_id: id,
   });
   if (codeVerifier) body.set('code_verifier', codeVerifier);
-  const res = await fetch(`${authHost(isDemo)}/o/access_token/`, {
+  const res = await fetchWithTimeout(`${authHost(isDemo)}/o/access_token/`, {
     method: 'POST',
     headers: tokenHeaders(id, secret),
     body,
@@ -112,7 +113,7 @@ async function refreshAccessToken(env: Env, refreshToken: string, isDemo: boolea
     redirect_uri: redirectUri(env),
     client_id: id,
   });
-  const res = await fetch(`${authHost(isDemo)}/o/access_token/`, {
+  const res = await fetchWithTimeout(`${authHost(isDemo)}/o/access_token/`, {
     method: 'POST',
     headers: tokenHeaders(id, secret),
     body,
@@ -245,7 +246,7 @@ async function connect(c: Context<{ Bindings: Env }>, user: User, input: Connect
   let issuerId: string | null = null;
   let issuerName: string | null = null;
   try {
-    const res = await fetch(`${apiBase(cfg.is_demo !== false)}/issuers`, {
+    const res = await fetchWithTimeout(`${apiBase(cfg.is_demo !== false)}/issuers`, {
       headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: 'application/json' },
     });
     if (res.ok) {
@@ -661,7 +662,7 @@ async function disconnect(c: Context<{ Bindings: Env }>, _user: User, row: Integ
         token_type_hint: 'refresh_token',
         client_id: id,
       });
-      await fetch(`${authHost(storedDemo(row))}/o/revoke_token/`, {
+      await fetchWithTimeout(`${authHost(storedDemo(row))}/o/revoke_token/`, {
         method: 'POST',
         headers: tokenHeaders(id, secret),
         body,
@@ -676,7 +677,7 @@ async function revokeGranted(env: Env, result: ConnectResult): Promise<void> {
   const refresh = typeof result.credentials.refresh_token === 'string' ? result.credentials.refresh_token : '';
   if (!refresh) return;
   const { id, secret } = await ensureCreds(env);
-  await fetch(`${authHost(result.config?.is_demo === true)}/o/revoke_token/`, {
+  await fetchWithTimeout(`${authHost(result.config?.is_demo === true)}/o/revoke_token/`, {
     method: 'POST',
     headers: tokenHeaders(id, secret),
     body: new URLSearchParams({ token: refresh, token_type_hint: 'refresh_token' }),
