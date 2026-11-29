@@ -91,6 +91,11 @@ export function readableConnectors<R extends Pick<IntegrationRow, 'provider_key'
 export interface ConnectorRead {
   facts: string[];
   as_of: string | null;
+  /**
+   * D9290: how many records matched in the run's space. 0 is "no matching records", which the source under the
+   * answer says (`no_records`); a reader that throws is `unavailable` instead. Left out, the facts decide.
+   */
+  records?: number;
 }
 
 export type ConnectorReader = (
@@ -111,7 +116,15 @@ export interface ConnectorSource {
   as_of: string | null;
   /** D9277: the one company or project the read was narrowed to. */
   space?: { scope: 'company' | 'project'; id: number };
+  /**
+   * D9290: `read` (records matched), `no_records` (read, and nothing in the space matched) or `unavailable` (the
+   * reader failed, so nothing is known; `as_of` is then the connection's last sync, where known). A source stored
+   * before D9290 has none and was read.
+   */
+  status?: SourceStatus;
 }
+
+export type SourceStatus = 'read' | 'no_records' | 'unavailable';
 
 export function sourceFor(key: string, asOf: string | null): ConnectorSource {
   return { key, name: getDescriptor(key)?.display_name || key, as_of: asOf };
