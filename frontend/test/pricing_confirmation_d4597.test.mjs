@@ -268,6 +268,7 @@ test('4. D9105: a plan that holds nothing still names its quote, and is never ca
 test('5. changing a price-relevant input drops the old quote and reads a new one; the build sends the new quote_uid', async () => {
   const m = await mount(`${NEW_PATH}?project_id=1`);
   try {
+    await m.press(m.by('pitch-new-step-3'));
     await m.press(m.by('pitch-new-audience-angel'));
     const plans = m.calls.filter(([n]) => n === 'plan').map(([, b]) => b);
     assert.ok(plans.some((b) => b.audience === 'angel'), 'the build is priced for the new audience');
@@ -397,6 +398,8 @@ test('#6056: a superseded quote cannot replace the current audience price', asyn
   const m = await mount(`${NEW_PATH}?project_id=1`, { plan: async (b) => b.audience === 'seed_fund'
     ? new Promise((resolve) => { resolveOld = resolve; }) : plan(b) });
   try {
+    // The seed fund plan is asked for at the outline step (#5218: never on arrival), then the audience changes under it.
+    await m.press(m.by('pitch-new-step-3'));
     await m.press(m.by('pitch-new-audience-angel'));
     await act(async () => { resolveOld(plan({ audience: 'seed_fund' }, { hold_microusd: 9000000 })); });
     await m.press(m.by('pitch-new-step-4'));

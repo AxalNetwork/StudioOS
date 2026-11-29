@@ -370,7 +370,10 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
     if (a?.available === true) setPlan({ status: 'ok', outline: a.value });
     else { setPlan({ status: 'failed', message: a?.unreadable ? a.reason : null }); if (a?.unreadable) reportError('pitch-new:plan', a); }
   }, [projectId, audience]);
-  useEffect(() => { refreshPlan(); }, [refreshPlan]);
+  // The plan is read only on the build path: from the outline step on (its estimate and the price step show it) and
+  // never for a template start, so choosing or using a template sends no outline or build request (#5218).
+  const onBuildPath = step >= 2 && start.kind !== 'template';
+  useEffect(() => { if (onBuildPath) refreshPlan(); }, [refreshPlan, onBuildPath]);
 
   const run = async (fn, option = null) => {
     if (runLock.current) return;

@@ -326,6 +326,9 @@ test('Regenerate and Build show their cost first; Build is a run, followed to it
     assert.equal(outlineHeaders['X-Rail-Option'], encodeURIComponent('deck:outline'));
     assert.match(m.text(), /Proposed by Eadwyn/);
     assert.match(m.text(), /MRR · Not recorded on StudioOS/);
+    // #5218: the build's plan (a POST to /narrative/outline) is read only from the outline step on, never on arrival.
+    assert.equal(m.calls.filter(([n]) => n === 'plan').length, 0, 'no plan is read before the outline step');
+    await m.press(m.by('pitch-new-step-3'));
     assert.match(m.text(m.by('pitch-new-estimate')), /Estimated \$0\.0060 · Your average \$0\.0052 over 6 runs/);
     await m.press(m.by('pitch-new-build'));
     // D9105: the plan's cards and its price, read from the narrative outline.
