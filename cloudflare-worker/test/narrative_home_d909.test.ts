@@ -130,6 +130,8 @@ test('parts.narrative: every version with where it started, when, by whom and wh
     [1, 'Seed fund', 'The Spin-Out deck wording', 'Fay Founder', null],
   ]);
   assert.ok(part.versions.every((v: any) => /^\d{4}-\d{2}-\d{2}$/.test(v.saved)), 'a day each');
+  // D9263 (#9263): each row carries its stored revision; v2's one section save moved it from 0 to 1.
+  assert.deepEqual(part.versions.map((v: any) => [v.version, v.revision]), [[3, 0], [2, 1], [1, 0]]);
   assert.deepEqual(part.deck, { version: 6, reads_narrative: true });
   assert.equal(part.spinout, true);
   // The newest is v3, blank: nothing compared, no mismatch. Never the v2 mismatch.
@@ -164,6 +166,9 @@ test('the versions table: Audience, Based on, Read by deck and By; a version sav
   assert.deepEqual([by[1].based_on, by[1].deck], ['The Spin-Out deck wording', 'No deck reads this version.']);
   assert.equal(by[3].based_on, 'Blank');
   assert.deepEqual([by[4].based_on, by[4].by], [null, null], 'Not recorded, never a guess');
+  // D9263: with no meta row the revision is null, never 0.
+  const v4 = (await home(db)).parts.narrative.versions.find((v: any) => v.version === 4);
+  assert.equal(v4.revision, null);
   assert.equal(recs.filters[0].label, 'Audience');
 });
 
@@ -211,7 +216,7 @@ test('the part fails on its own: an unreadable store answers state unreadable an
   assert.ok(body.card, 'the card is still drawn');
 });
 
-test('D9263: each version row carries its revision, the number its version read returns; no meta row reads 0', async () => {
+test('D9263: another save advances the stored revision; a version without meta stays unrecorded', async () => {
   const db = fixture();
   await threeVersions(db);
   // A second save of v2, from the revision its read returned.
@@ -222,10 +227,13 @@ test('D9263: each version row carries its revision, the number its version read 
   db.prepare("INSERT INTO spinout_deck_overrides (project_id, field_key, value, version, investor_type) VALUES (?, '_version', 'grant', 4, 'grant')").run(P);
   const part = (await home(db)).parts.narrative;
   const rows = part.versions.map((v: any) => [v.version, v.revision]);
+  // Only stored revisions can agree with the single-version read: that read uses 0 as the first-write token
+  // when meta is absent, whereas this list must preserve the issue's null / "Not recorded" contract.
+  const recordedRows = rows.filter(([v]: number[]) => v !== 4);
   const reads = [];
-  for (const [v] of rows) reads.push([v, (await call(db, FOUNDER, 'GET', `/raise/narrative/${v}`)).body.meta.revision]);
-  assert.deepEqual(rows, reads, 'the row and the version read agree');
+  for (const [v] of recordedRows) reads.push([v, (await call(db, FOUNDER, 'GET', `/raise/narrative/${v}`)).body.meta.revision]);
+  assert.deepEqual(recordedRows, reads, 'each stored revision agrees with its version read');
   assert.ok(Number.isInteger(before) && before >= 1, 'the first save moved v2 past 0');
   assert.equal(rows.find(([v]: number[]) => v === 2)[1], before + 1, 'the second save shows on the row');
-  assert.deepEqual(rows.filter(([v]: number[]) => v !== 2), [[4, 0], [3, 0], [1, 0]]);
+  assert.deepEqual(rows.filter(([v]: number[]) => v !== 2), [[4, null], [3, 0], [1, 0]]);
 });

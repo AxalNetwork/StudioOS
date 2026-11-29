@@ -859,11 +859,8 @@ export type VersionRow = {
   start_from: string | null; based_on_version: number | null;
   /** D909: who saved it, by name; null when no name is recorded. */
   by: string | null;
-  /**
-   * D9263: the version's revision (D5069), the number its version read returns and a save sends back as
-   * `expected_revision`. 0 when the version has no meta row yet, as `readNarrative` reads it.
-   */
-  revision: number;
+  /** D9263: the version's stored revision (`narrative_version_meta.revision`, D5069); null with no meta row. */
+  revision: number | null;
 };
 
 export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
@@ -905,7 +902,7 @@ export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
       ...v, compared, mismatches: consistencyCheck(values, metrics).length,
       start_from: m?.start_from ?? null, based_on_version: m?.based_on_version == null ? null : Number(m.based_on_version),
       by: String(m?.by_name ?? '').trim() || null,
-      revision: Number(m?.revision ?? 0),
+      revision: m?.revision == null ? null : Number(m.revision),
     };
   });
 }
