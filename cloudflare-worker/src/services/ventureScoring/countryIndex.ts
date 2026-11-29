@@ -18,6 +18,7 @@
  * `geography_ref` holds. A code outside that directory is not stored.
  * Nothing here is logged but counts and outcomes; a refusal names its code.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 
 export type IndexSourceKey = 'wgi' | 'fatf' | 'eu_high_risk';
@@ -152,7 +153,7 @@ async function store(env: Env, source: IndexSource, edition: string, publishedOn
  * data year the API files the figures under. Any indicator that cannot be
  * read refuses the whole edition: nothing is written.
  */
-export async function importWgi(env: Env, body: { edition?: unknown; published_on?: unknown }, actorId: number, fetcher: typeof fetch = fetch) {
+export async function importWgi(env: Env, body: { edition?: unknown; published_on?: unknown }, actorId: number, fetcher: typeof fetch = providerFetch) {
   const source = INDEX_SOURCES.wgi;
   const { edition, publishedOn } = checkEdition(source, body);
   if (!/^\d{4}$/.test(edition)) throw new IndexRefused(400, 'invalid_edition', 'A WGI edition is the data year, for example 2024.');
