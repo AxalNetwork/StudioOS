@@ -20,6 +20,7 @@
  * IMPORTANT: this module is imported once from index.ts so the
  * registerProvider() call below runs at boot.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import { oauthCallbackUrl } from '../../util/url';
 import type { Env, User } from '../../types';
@@ -101,7 +102,7 @@ async function exchangeCode(env: Env, code: string): Promise<HubSpotTokenRespons
     redirect_uri: redirectUri(env),
     code,
   });
-  const res = await fetch(`${HS_API}/oauth/v1/token`, {
+  const res = await fetchWithTimeout(`${HS_API}/oauth/v1/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -125,7 +126,7 @@ async function refreshAccessToken(env: Env, refreshToken: string): Promise<HubSp
     client_secret: secret,
     refresh_token: refreshToken,
   });
-  const res = await fetch(`${HS_API}/oauth/v1/token`, {
+  const res = await fetchWithTimeout(`${HS_API}/oauth/v1/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -144,7 +145,7 @@ async function refreshAccessToken(env: Env, refreshToken: string): Promise<HubSp
 }
 
 async function fetchTokenInfo(accessToken: string): Promise<HubSpotTokenInfo> {
-  const res = await fetch(`${HS_API}/oauth/v1/access-tokens/${encodeURIComponent(accessToken)}`);
+  const res = await fetchWithTimeout(`${HS_API}/oauth/v1/access-tokens/${encodeURIComponent(accessToken)}`);
   if (!res.ok) {
     return {};
   }
@@ -251,7 +252,7 @@ async function hsFetch(env: Env, row: IntegrationRow, path: string, init: Reques
   const headers = new Headers(init.headers || {});
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  return fetch(`${HS_API}${path}`, { ...init, headers });
+  return fetchWithTimeout(`${HS_API}${path}`, { ...init, headers });
 }
 
 // ───────────────────────────────────────────────────────────── connect
@@ -689,7 +690,7 @@ async function disconnect(c: Context<{ Bindings: Env }>, _user: User, row: Integ
   // HubSpot's refresh-token revoke endpoint returns 204 on success and 404
   // if the token is already gone — both are fine to swallow.
   try {
-    await fetch(`${HS_API}/oauth/v1/refresh-tokens/${encodeURIComponent(refresh)}`, { method: 'DELETE' });
+    await fetchWithTimeout(`${HS_API}/oauth/v1/refresh-tokens/${encodeURIComponent(refresh)}`, { method: 'DELETE' });
   } catch (e) {
     console.warn('[hubspot] revoke failed (non-fatal):', (e as Error).message);
   }
@@ -697,7 +698,7 @@ async function disconnect(c: Context<{ Bindings: Env }>, _user: User, row: Integ
 
 async function revokeGranted(_env: Env, result: ConnectResult): Promise<void> {
   const refresh = typeof result.credentials.refresh_token === 'string' ? result.credentials.refresh_token : '';
-  if (refresh) await fetch(`${HS_API}/oauth/v1/refresh-tokens/${encodeURIComponent(refresh)}`, { method: 'DELETE' });
+  if (refresh) await fetchWithTimeout(`${HS_API}/oauth/v1/refresh-tokens/${encodeURIComponent(refresh)}`, { method: 'DELETE' });
 }
 
 // ───────────────────────────────────────────────────────────── action (pipeline picker)

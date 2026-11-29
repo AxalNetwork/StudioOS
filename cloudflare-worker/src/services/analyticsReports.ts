@@ -9,6 +9,7 @@
  *   - system_metrics + error_logs (D1) for technical metrics
  *   - admin_audit_log (D1) for the Recent Exports panel
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { getSQL } from '../db';
 import { dlqDepth } from './deadLetters';
@@ -23,6 +24,7 @@ import {
   loadFxRates, convertFromUsd,
   type PlanPricing,
 } from './subscriptionPlans';
+import { likeNeedleLower } from '../util/likeSearch';
 
 // ---------- common row helpers (no `any`) ----------
 type SqlRow = Record<string, unknown>;
@@ -391,8 +393,8 @@ export async function loadUsers(env: Env, opts: {
   if (opts.role) { filters.push('u.role = ?'); params.push(opts.role); }
   if (opts.tier) { filters.push('mi.plan = ?'); params.push(opts.tier); }
   if (opts.search) {
-    filters.push('(LOWER(u.email) LIKE ? OR LOWER(u.name) LIKE ?)');
-    const s = `%${opts.search.toLowerCase()}%`;
+    filters.push("(LOWER(u.email) LIKE ? ESCAPE '\\' OR LOWER(u.name) LIKE ? ESCAPE '\\')");
+    const s = likeNeedleLower(opts.search, 0)!;
     params.push(s, s);
   }
   const where = filters.join(' AND ');
@@ -846,7 +848,7 @@ async function aeSql(
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const token = env.CLOUDFLARE_AE_API_TOKEN;
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`,
       {
         method: 'POST',
