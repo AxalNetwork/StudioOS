@@ -21,6 +21,7 @@
  * IMPORTANT: this module is imported once from index.ts so the
  * registerProvider() call below runs at boot.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import { oauthCallbackUrl } from '../../util/url';
 import type { Env, User } from '../../types';
@@ -106,7 +107,7 @@ async function exchangeCode(env: Env, code: string, isSandbox: boolean, codeVeri
     code,
   });
   if (codeVerifier) body.set('code_verifier', codeVerifier);
-  const res = await fetch(`${loginHost(isSandbox)}/services/oauth2/token`, {
+  const res = await fetchWithTimeout(`${loginHost(isSandbox)}/services/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -126,7 +127,7 @@ async function refreshAccessToken(env: Env, refreshToken: string, isSandbox: boo
     client_secret: secret,
     refresh_token: refreshToken,
   });
-  const res = await fetch(`${loginHost(isSandbox)}/services/oauth2/token`, {
+  const res = await fetchWithTimeout(`${loginHost(isSandbox)}/services/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -142,7 +143,7 @@ async function refreshAccessToken(env: Env, refreshToken: string, isSandbox: boo
 
 async function fetchIdentity(idUrl: string, accessToken: string): Promise<SfIdentity> {
   try {
-    const res = await fetch(idUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const res = await fetchWithTimeout(idUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
     if (!res.ok) return {};
     return await res.json() as SfIdentity;
   } catch { return {}; }
@@ -219,7 +220,7 @@ async function sfFetch(env: Env, row: IntegrationRow, path: string, init: Reques
   const headers = new Headers(init.headers || {});
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  let res = await fetch(url, { ...init, headers });
+  let res = await fetchWithTimeout(url, { ...init, headers });
   if (res.status === 401) {
     // Single retry after a refresh — covers the standard expired-session
     // path (INVALID_SESSION_ID). Any other 401 (e.g. revoked refresh) is
@@ -230,7 +231,7 @@ async function sfFetch(env: Env, row: IntegrationRow, path: string, init: Reques
     const headers2 = new Headers(init.headers || {});
     headers2.set('Authorization', `Bearer ${token}`);
     if (init.body && !headers2.has('Content-Type')) headers2.set('Content-Type', 'application/json');
-    res = await fetch(url2, { ...init, headers: headers2 });
+    res = await fetchWithTimeout(url2, { ...init, headers: headers2 });
   }
   return res;
 }
@@ -683,7 +684,7 @@ async function disconnect(c: Context<{ Bindings: Env }>, _user: User, row: Integ
   const target = refresh || access;
   if (!target) return;
   try {
-    await fetch(`${loginHost(isSandbox)}/services/oauth2/revoke?token=${encodeURIComponent(target)}`, { method: 'POST' });
+    await fetchWithTimeout(`${loginHost(isSandbox)}/services/oauth2/revoke?token=${encodeURIComponent(target)}`, { method: 'POST' });
   } catch (e) {
     console.warn('[salesforce] revoke failed (non-fatal):', (e as Error).message);
   }
@@ -693,7 +694,7 @@ async function revokeGranted(_env: Env, result: ConnectResult): Promise<void> {
   const token = typeof result.credentials.refresh_token === 'string' ? result.credentials.refresh_token
     : typeof result.credentials.access_token === 'string' ? result.credentials.access_token : '';
   const isSandbox = result.config?.is_sandbox === true;
-  if (token) await fetch(`${loginHost(isSandbox)}/services/oauth2/revoke?token=${encodeURIComponent(token)}`, { method: 'POST' });
+  if (token) await fetchWithTimeout(`${loginHost(isSandbox)}/services/oauth2/revoke?token=${encodeURIComponent(token)}`, { method: 'POST' });
 }
 
 // ───────────────────────────────────────────────────────────── action

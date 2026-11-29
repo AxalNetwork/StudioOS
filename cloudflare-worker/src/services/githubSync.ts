@@ -26,6 +26,7 @@
  * callers surface an explicit `github_sync_status` instead of failing the
  * underlying DB write silently.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 
 /* ------------------------------------------------------------------ */
@@ -366,7 +367,7 @@ async function ghFetch(env: Env, path: string, init: RequestInit = {}, opts: { r
   const tries = opts.retry === false ? 1 : 2;
   for (let attempt = 0; attempt < tries; attempt++) {
     try {
-      const resp = await fetch(url, { ...init, headers });
+      const resp = await fetchWithTimeout(url, { ...init, headers });
       const retryable = resp.status >= 500
         || (resp.status === 403 && (resp.headers.get('retry-after') || resp.headers.get('x-ratelimit-remaining') === '0'))
         || resp.status === 429;

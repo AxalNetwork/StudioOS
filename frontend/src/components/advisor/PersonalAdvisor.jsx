@@ -54,6 +54,7 @@ import {
 import { api, getActiveCompanyId, spinoutLab as spinoutLabApi } from '../../lib/api';
 import { railPressHeaders } from '../../lib/railPage.js';
 import { orientationMessage, shouldOrient } from '../../lib/eadwynOrientation';
+import { COMMAND_NOT_READY, routeComposerSend } from '../../lib/advisor/composerIntent.js';
 import { safeReadJSON, safeWriteJSON } from '../../lib/storage';
 import { reportError } from '../../lib/log';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -68,6 +69,7 @@ import { PanelTabs, TasksPanel, TicketsPanel } from './EadwynPanels';
 import { PhoneFocus, PhoneTicketCard, threadLabel, useFootFill, useIsDesktop } from './eadwynPhone';
 import { startPrompt } from '../../lib/eadwynTickets';
 import { TICKET_TYPES } from '../../lib/ticketScreens';
+import { EadwynMarkdown, explainRequestBody } from '../../lib/eadwynMarkdown';
 
 // D778 part 12: the file the inventories name the Studio presses at, as `railOptionFor` reads it.
 const STUDIO_FILE = 'components/advisor/PersonalAdvisor.jsx';
@@ -596,7 +598,8 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         signal: controller.signal,
         // D778 part 12: the press names its option on the run, keeping the mounted rail's page.
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...authHeaders(), ...railPressHeaders(explainKey) },
-        body: JSON.stringify({ topic, conversation_id: conversationId }),
+        // D9286: a press on the active question names its id, type and options.
+        body: JSON.stringify(explainRequestBody(topic, question, conversationId)),
       });
       if (!res.ok || !res.body) {
         const errBody = await res.text().catch(() => '');
@@ -679,27 +682,24 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     }
   }, [sendKey]);
 
-  // Detect "explain X" as user input — open tutor instead of answering.
+  // D9275 (#9275) — `routeComposerSend` decides what the line is: "explain X"
+  // opens the tutor; a tool prefix or verb, or any line with no question
+  // active, goes to the tool-binding endpoint; any other leading `/` is a
+  // command, which sends nothing, keeps its text in the box and leaves the
+  // question, the ring and `pendingEvidence` as they were; the rest answers.
   const handleSend = useCallback(() => {
-    const raw = input.trim();
-    if (!raw) return;
-    const m = raw.match(/^\s*(?:explain|what is|what's|tell me about|help me with|huh\??)\s+(.{2,})$/i);
-    if (m) {
-      openTutor(m[1]);
-      setInput('');
-      return;
-    }
-    // Route to the LLM tool-binding endpoint when the profile is
-    // complete (no active question) or when the user opens with a
-    // verb that strongly implies "do something" rather than "answer
-    // the current profile question".
-    const isToolish = /^\s*(?:\/(?:tool|find|open|book|schedule|draft|start)\b|find\b|show\b|search\b|book\b|schedule\b|draft\b|open\b|start\b|deep[- ]link\b)/i.test(raw);
-    if (!question || isToolish) {
-      submitToolAuto(raw);
-      return;
-    }
-    submit(raw);
-  }, [input, openTutor, submit, submitToolAuto, question]);
+    routeComposerSend(input, { question, pendingEvidence }, {
+      explain: (topic) => {
+        openTutor(topic);
+        setInput('');
+      },
+      tool: submitToolAuto,
+      command: () => setMessages((m) => (m[m.length - 1]?.content === COMMAND_NOT_READY
+        ? m
+        : [...m, { role: 'assistant', content: COMMAND_NOT_READY, composer_notice: true }])),
+      answer: submit,
+    });
+  }, [input, openTutor, submit, submitToolAuto, question, pendingEvidence]);
 
   const closeTutor = useCallback(() => {
     if (tutorAbortRef.current) tutorAbortRef.current.abort();
@@ -1340,6 +1340,9 @@ function Bubble({ m, onCtaClick }) {
         {/* Tool messages: prefer rendering the human-readable CTA over the raw envelope. */}
         {m.role === 'tool' && cta ? (
           <ToolPreview preview={toolPreview} />
+        ) : m.role === 'assistant' ? (
+          // D9286: Eadwyn's own text is escaped Markdown, never raw HTML.
+          <EadwynMarkdown text={m.content} />
         ) : (
           m.content
         )}
@@ -1875,7 +1878,7 @@ function TutorPanel({ tutor, onClose }) {
         </button>
       </div>
       <div className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap min-h-[40px]">
-        {tutor.text || (tutor.streaming ? <span className="text-gray-400 italic">Thinking…</span> : <span className="text-gray-400 italic">No reply.</span>)}
+        {tutor.text ? <EadwynMarkdown text={tutor.text} /> : (tutor.streaming ? <span className="text-gray-400 italic">Thinking…</span> : <span className="text-gray-400 italic">No reply.</span>)}
         {tutor.streaming && tutor.text && <span className="inline-block w-1.5 h-3 bg-violet-500 ml-0.5 animate-pulse align-middle" />}
       </div>
       {(tutor.doc_anchor || tutor.page_target) && (
