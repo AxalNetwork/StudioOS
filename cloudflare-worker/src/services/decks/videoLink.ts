@@ -18,6 +18,7 @@
  *   not_found   the provider says there is no such public video
  *   unreadable  the provider could not be asked (timeout, network, its error)
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import { videoOf } from './slideModel';
 
 export type VideoCheck =
@@ -29,7 +30,7 @@ const TIMEOUT_MS = 5000;
 export async function checkVideoLink(
   raw: unknown,
   imageGuard: (u: string | null | undefined) => string | null,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = providerFetch,
 ): Promise<VideoCheck> {
   const vid = videoOf(raw);
   if (!vid) return { state: 'refused' };
