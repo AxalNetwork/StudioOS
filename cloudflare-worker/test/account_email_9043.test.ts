@@ -290,9 +290,11 @@ function normalised(src: string, at: number, expr: string): boolean {
   const e = expr.trim();
   if (/^normalizeEmail\(/.test(e)) return true;
   if (!/^[A-Za-z_$][\w$]*$/.test(e)) return false;
-  const decl = new RegExp(`\\b(?:const|let|var)\\s+${e.replace(/[\\$]/g, '\\$&')}\\s*(?::[^=]+)?=\\s*([^;\\n]+)`, 'g');
+  // One literal pattern for every declaration, and the name compared afterwards: no RegExp is built from text
+  // (Semgrep detect-non-literal-regexp). The same declarations match as the per-name pattern it replaces.
+  const decl = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*([^;\n]+)/g;
   let last: string | null = null; let m: RegExpExecArray | null;
-  while ((m = decl.exec(src)) && m.index < at) last = m[1];
+  while ((m = decl.exec(src)) && m.index < at) if (m[1] === e) last = m[2];
   return last != null && /^normalizeEmail\(/.test(last.trim());
 }
 
