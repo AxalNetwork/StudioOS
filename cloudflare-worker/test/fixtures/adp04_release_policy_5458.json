@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "note": "D5458 part 2 (#5458): synthetic ADP-04 policy fixtures. Every person, deal and digest is invented.",
+  "policy": { "version": "d5458.2" },
+  "actors": {
+    "author": { "id": 101, "role": "admin", "is_super_admin": 0 },
+    "reviewer": { "id": 102, "role": "admin", "is_super_admin": 0 },
+    "super_admin": { "id": 103, "role": "admin", "is_super_admin": 1 },
+    "super_admin_in_support": { "id": 104, "role": "admin", "is_super_admin": 1, "support_session": 1 },
+    "admin_in_support": { "id": 105, "role": "admin", "is_super_admin": 0, "support_session": 1 },
+    "partner": { "id": 106, "role": "partner", "is_super_admin": 1 },
+    "investor": { "id": 107, "role": "investor" }
+  },
+  "revisions": {
+    "r1": {
+      "deal_preparation_id": 9001,
+      "revision_id": 1,
+      "content_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "manifest_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "audience": "invited"
+    },
+    "r2_audience_only": {
+      "deal_preparation_id": 9001,
+      "revision_id": 2,
+      "content_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "manifest_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "audience": "invited_nda"
+    }
+  },
+  "content": {
+    "title": "Synthetic Venture Seed",
+    "sector": "Synthetic sector",
+    "stage": "seed",
+    "geography": "XX",
+    "round_instrument": "safe",
+    "synthetic_summary": "An invented teaser line.",
+    "terms": { "target": "invented" },
+    "data_room": ["Synthetic model.xlsx"],
+    "restricted_filenames": ["Synthetic cap table — restricted.xlsx"],
+    "internal_notes": "Synthetic internal note.",
+    "reviewer_notes": "Synthetic reviewer note."
+  },
+  "review_cases": [
+    { "name": "a different admin approves", "reviewer": "reviewer", "policy": true, "expect": "ok" },
+    { "name": "a Super Admin who is not the author may also approve", "reviewer": "super_admin", "policy": true, "expect": "ok" },
+    { "name": "the author cannot approve their own revision", "reviewer": "author", "policy": true, "expect": "self_approval" },
+    { "name": "no configured policy blocks approval", "reviewer": "reviewer", "policy": false, "expect": "policy_missing" },
+    { "name": "a partner holding a Super Admin flag is not an admin", "reviewer": "partner", "policy": true, "expect": "not_admin" },
+    { "name": "an investor cannot review", "reviewer": "investor", "policy": true, "expect": "not_admin" },
+    { "name": "an admin in a support session cannot review", "reviewer": "admin_in_support", "policy": true, "expect": "support_session" }
+  ],
+  "publish_cases": [
+    { "name": "a Super Admin publishes the approved revision", "publisher": "super_admin", "policy": true, "approved": "r1", "current": "r1", "expect": "ok" },
+    { "name": "an admin without the elevation cannot publish", "publisher": "reviewer", "policy": true, "approved": "r1", "current": "r1", "expect": "not_super_admin" },
+    { "name": "a Super Admin in a support session cannot publish", "publisher": "super_admin_in_support", "policy": true, "approved": "r1", "current": "r1", "expect": "support_session" },
+    { "name": "no configured policy blocks publication", "publisher": "super_admin", "policy": false, "approved": "r1", "current": "r1", "expect": "policy_missing" },
+    { "name": "nothing approved", "publisher": "super_admin", "policy": true, "approved": null, "current": "r1", "expect": "not_approved" },
+    { "name": "r2 changes only the audience: r1's approval does not cover it", "publisher": "super_admin", "policy": true, "approved": "r1", "current": "r2_audience_only", "expect": "revision_changed" }
+  ],
+  "level_cases": [
+    { "name": "invited without NDA gets the teaser", "audience": "invited", "relationship": "invited", "nda": "none", "expect": "teaser" },
+    { "name": "invited with NDA in force gets the full package", "audience": "invited", "relationship": "invited", "nda": "in_force", "expect": "full" },
+    { "name": "NDA revoked: the next retrieval is the teaser", "audience": "invited_nda", "relationship": "invited", "nda": "revoked", "expect": "teaser" },
+    { "name": "NDA expired reads as no NDA", "audience": "invited_nda", "relationship": "committed", "nda": "expired", "expect": "teaser" },
+    { "name": "an unreadable NDA never reads as in force", "audience": "invited_nda", "relationship": "invited", "nda": "unreadable", "expect": "teaser" },
+    { "name": "committed with NDA in force gets the full package", "audience": "invited_nda", "relationship": "committed", "nda": "in_force", "expect": "full" },
+    { "name": "no relationship gets nothing, NDA or not", "audience": "invited", "relationship": "none", "nda": "in_force", "expect": "none" },
+    { "name": "the marketplace teaser has no distribution policy yet", "audience": "marketplace_teaser", "relationship": "invited", "nda": "in_force", "expect": "none" }
+  ]
+}
