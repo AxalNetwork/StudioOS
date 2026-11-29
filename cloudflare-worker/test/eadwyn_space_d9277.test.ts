@@ -34,6 +34,8 @@ import {
 
 const SQL_444 = readFileSync(new URL('../sql/migrations/444_eadwyn_conversations.sql', import.meta.url), 'utf8');
 const SQL_9277 = readFileSync(new URL('../sql/migrations/202611281314_9277_eadwyn_space.sql', import.meta.url), 'utf8');
+// D9290: an ask's hold is keyed to its run id, so the fixture carries the hold's key column (525).
+const SQL_9290 = readFileSync(new URL('../sql/migrations/202611290048_9290_eadwyn_turn_run.sql', import.meta.url), 'utf8') + readFileSync(new URL('../sql/migrations/525_ai_reservation_idempotency.sql', import.meta.url), 'utf8');
 
 const JWT_SECRET = 'unit-test-jwt-secret-9277-space-abcdef';
 const ME = 2, OTHER = 3, COMPANY = 41, OTHER_COMPANY = 42, FOUNDER = 9;
@@ -108,6 +110,7 @@ function world(opts: { reply?: string } = {}) {
   `);
   db.exec(SQL_444);
   db.exec(SQL_9277);
+  db.exec(SQL_9290);
   const modelCalls: any[] = [];
   const env: any = {
     JWT_SECRET,
@@ -291,8 +294,8 @@ test('the same question in two projects with different synthetic evidence reads 
   assert.doesNotMatch(sent(modelCalls[0]), /7,777/, 'project 5 read project 7\'s evidence');
   assert.match(sent(modelCalls[1]), /MRR 7,777/);
   assert.doesNotMatch(sent(modelCalls[1]), /1,111/, 'project 7 read project 5\'s evidence');
-  assert.deepEqual(a.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-11-01', space: { scope: 'project', id: OWN } }]);
-  assert.deepEqual(b.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-11-01', space: { scope: 'project', id: SIBLING } }]);
+  assert.deepEqual(a.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-11-01', status: 'read', space: { scope: 'project', id: OWN } }]);
+  assert.deepEqual(b.json.sources, [{ key: 'stripe', name: 'Stripe', as_of: '2026-11-01', status: 'read', space: { scope: 'project', id: SIBLING } }]);
   // Each thread keeps its own turns: the sibling's history is not replayed into the other.
   const second = await call(env, 'POST', `/conversations/${own}/ask`, { question: 'And churn?' });
   assert.equal(second.status, 200);

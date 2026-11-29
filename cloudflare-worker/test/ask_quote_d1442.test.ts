@@ -27,6 +27,8 @@ import { listRail, proposeRail } from '../src/services/railProposals.ts';
 const EADWYN_SQL = readFileSync(new URL('../sql/migrations/444_eadwyn_conversations.sql', import.meta.url), 'utf8');
 // D9277: and the space columns, from their own migration.
 const EADWYN_SPACE_SQL = readFileSync(new URL('../sql/migrations/202611281314_9277_eadwyn_space.sql', import.meta.url), 'utf8');
+// D9290: an ask's hold is keyed to its run id, so the fixture carries the hold's key column (525).
+const EADWYN_TURN_SQL = readFileSync(new URL('../sql/migrations/202611290048_9290_eadwyn_turn_run.sql', import.meta.url), 'utf8') + readFileSync(new URL('../sql/migrations/525_ai_reservation_idempotency.sql', import.meta.url), 'utf8');
 const PROPOSALS_SQL = readFileSync(new URL('../sql/migrations/506_ai_rail_proposals.sql', import.meta.url), 'utf8');
 const M694 = readFileSync(new URL('../sql/migrations/694_ai_rail_proposals_page_index.sql', import.meta.url), 'utf8');
 const SRC = readFileSync(new URL('../src/routes/eadwyn.ts', import.meta.url), 'utf8');
@@ -62,6 +64,7 @@ function world() {
   `);
   db.exec(EADWYN_SQL);
   db.exec(EADWYN_SPACE_SQL);
+  db.exec(EADWYN_TURN_SQL);
   db.exec(PROPOSALS_SQL);
   const calls: string[] = [];
   const env: any = {
