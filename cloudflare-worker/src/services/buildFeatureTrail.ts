@@ -43,8 +43,12 @@ const day = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 export async function featureTrail(env: Env, projectId: number): Promise<FeatureTrail> {
-  // One statement (the overview's D4603 budget): each feature with what its later stops' records show.
-  const features = ((await env.DB.prepare(
+  // One statement, as the overview's D4603 budgets (rows read and statements) were measured. The feature
+  // is picked inside it: the first linked one is reached through the pain-theme and hypothesis indexes, so
+  // only linked rows are read, and the first open one by walking idx_mvp_features_project_order to its
+  // first match; then only that row's stops are read. (The first cut read every feature with its stops.)
+  // A feature whose proof the founder accepted for Pitch has finished its trail, so neither pick takes it.
+  const f = (await env.DB.prepare(
     `SELECT f.id, f.title, f.is_must_have, f.owner_user_id, f.builder_agent_id, f.reviewer_user_id,
             pg.title AS pain_theme, h.code AS hypothesis_code, h.claim AS hypothesis,
             u.name AS owner, r.name AS reviewer,
@@ -69,14 +73,29 @@ export async function featureTrail(env: Env, projectId: number): Promise<Feature
        LEFT JOIN users u ON u.id = f.owner_user_id
        LEFT JOIN users r ON r.id = f.reviewer_user_id
        LEFT JOIN team_agents a ON a.id = f.builder_agent_id AND a.scope_kind = 'project' AND a.project_id = f.project_id
-      WHERE f.project_id = ? AND (f.scope IS NULL OR f.scope != 'out')
-      ORDER BY f.sort_order, f.id`,
-  ).bind(projectId).all<Any>()).results) || [];
-  // A feature whose proof the founder accepted for Pitch has finished its trail.
-  const open = features.filter((f) => f.accepted_at == null);
-  if (!open.length) return { state: 'none' };
-  const linked = (f: Any) => Boolean(text(f.pain_theme) || text(f.hypothesis));
-  const f = open.find(linked) ?? open[0];
+      WHERE f.project_id = ? AND f.id = COALESCE(
+        (SELECT c.id FROM mvp_features c
+           LEFT JOIN pain_groups cp ON cp.id = c.pain_group_id AND cp.project_id = c.project_id
+           LEFT JOIN hypotheses ch ON ch.id = c.hypothesis_id AND ch.project_id = c.project_id
+          WHERE c.id IN (SELECT id FROM mvp_features WHERE project_id = ? AND pain_group_id IS NOT NULL
+                         UNION SELECT id FROM mvp_features WHERE project_id = ? AND hypothesis_id IS NOT NULL)
+            AND (c.scope IS NULL OR c.scope != 'out')
+            AND (trim(COALESCE(cp.title, '')) != '' OR trim(COALESCE(ch.claim, '')) != '')
+            AND NOT EXISTS (SELECT 1 FROM raise_evidence_items e
+                 JOIN mvp_test_sessions s ON CAST(s.id AS TEXT) = e.source_ref AND s.project_id = e.project_id
+                WHERE e.project_id = c.project_id AND e.source_table = 'mvp_test_sessions' AND e.state = 'pinned'
+                  AND e.accepted_at IS NOT NULL AND s.feature_id = c.id)
+          ORDER BY c.sort_order, c.id LIMIT 1),
+        (SELECT c.id FROM mvp_features c
+          WHERE c.project_id = ? AND (c.scope IS NULL OR c.scope != 'out')
+            AND NOT EXISTS (SELECT 1 FROM raise_evidence_items e
+                 JOIN mvp_test_sessions s ON CAST(s.id AS TEXT) = e.source_ref AND s.project_id = e.project_id
+                WHERE e.project_id = c.project_id AND e.source_table = 'mvp_test_sessions' AND e.state = 'pinned'
+                  AND e.accepted_at IS NOT NULL AND s.feature_id = c.id)
+          ORDER BY c.sort_order, c.id LIMIT 1))`,
+  ).bind(projectId, projectId, projectId, projectId).first<Any>());
+  if (!f) return { state: 'none' };
+  const linked = (r: Any) => Boolean(text(r.pain_theme) || text(r.hypothesis));
   const id = Number(f.id);
   const mustHave = Number(f.is_must_have) === 1;
   const testedOn = day(f.tested_on);

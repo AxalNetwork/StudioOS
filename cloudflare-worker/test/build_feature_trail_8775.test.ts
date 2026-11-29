@@ -9,6 +9,8 @@
  *      reads done, whatever is recorded later in the chain.
  *   3. Out-of-scope and accepted features are skipped; a feature with no evidence starts at Evidence.
  *   4. A reader sees the trail and no write focus; a failed read is `unreadable` on its own.
+ *   6. The first linked feature in Solution design's order wins over an earlier unlinked one; with no
+ *      evidence named (a blank pain title or claim counts as none), the first open feature does.
  *
  * Real SQLite with the production schema and every migration. Names and addresses are made up.
  *
@@ -172,4 +174,20 @@ test('5: no feature, or every feature accepted, is no trail', async () => {
   const db = world();
   db.exec('DELETE FROM mvp_features');
   assert.deepEqual((await overview(db)).trail, { state: 'none' });
+});
+
+test('6: the first linked feature in Solution design\'s order wins over an earlier unlinked one; with no evidence named, the first open one', async () => {
+  // Mutation checked: the linked pick dropped → the earlier unlinked feature; its order reversed → the later
+  // linked one; a blank pain title or claim counted as evidence → no fallback to the first open feature.
+  const db = world();
+  db.exec(`UPDATE mvp_features SET sort_order = 5 WHERE id = ${FEATURE}`);
+  db.exec(`UPDATE mvp_features SET sort_order = 1 WHERE id = ${LATER}`);
+  db.exec(`INSERT INTO mvp_features (id, project_id, title, pain_group_id, hypothesis_id, is_must_have, delivery_status, scope, sort_order) VALUES
+    (6, ${P}, 'Clinic reminder text', NULL, ${HYP}, 0, 'Backlog', 'core', 3)`);
+  assert.equal((await overview(db)).trail.feature.id, 6, 'the first linked one in order, linked by its hypothesis only');
+  db.exec(`UPDATE pain_groups SET title = '   ' WHERE id = ${PAIN}`);
+  db.exec(`UPDATE hypotheses SET claim = '' WHERE id = ${HYP}`);
+  const t = (await overview(db)).trail;
+  assert.equal(t.feature.id, LATER, 'no evidence named anywhere: the first open feature in order');
+  assert.equal(t.current, 'evidence');
 });
