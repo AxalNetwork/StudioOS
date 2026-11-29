@@ -215,7 +215,9 @@ export const SIDEBAR_GROUPS = {
     { key: 'branch', label: 'Branch', items: [
       { to: '/studio', icon: DoorOpen, label: 'Studio' },
       { to: '/branch/accounts', icon: Users, label: 'Accounts' },
-      { to: '/branch/approvals', icon: Inbox, label: 'Approvals' },
+      // D8728 part 3 (⚑2 A, owner question open): Studio's overdue count opens
+      // `/admin/approvals?age=past` on a branch too, so the row lights there.
+      { to: '/branch/approvals', icon: Inbox, label: 'Approvals', match: ['/branch/approvals', '/admin/approvals'] },
       { to: '/branch/programs', icon: Calendar, label: 'Programs' },
       // D1117 (#2997): the Partner invitations desk is the branch's too; its row lights on the desk.
       { to: '/branch/community', icon: Network, label: 'Community', match: ['/branch/community', '/admin/partner-invitations'] },
@@ -552,8 +554,10 @@ export const SIDEBAR_GROUPS = {
       // is precisely how the founder overviews were lost the first time.
       // D1226: a round call sent to an investor (/round-calls/:uid) sits under Deals.
       // #6155: so do the IC decision pages (/ic, /ic/:uid), which lit no row.
+      // D6162: /raise/data-room is not here. An investor never stays on it: the
+      // route sends them to /research/diligence, which lights Research.
       { to: '/deals', icon: Handshake, label: 'Deals',
-        match: ['/deals', '/pipeline', '/raise/data-room', '/round-calls', '/ic'] },
+        match: ['/deals', '/pipeline', '/round-calls', '/ic'] },
       // Positions is the canvas's word for the holdings view. /portfolio is the
       // overview; /portfolio/positions is the book; /portfolio/health is the
       // legacy alias that still renders the overview, and the generic tab bar
