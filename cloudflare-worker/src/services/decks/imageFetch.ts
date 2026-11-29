@@ -10,6 +10,7 @@
  * further. The caller sniffs the bytes: the server's content type is not
  * trusted.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Resolver } from '../../integrations/customMcp';
 import { publicHostRefusal, publicResolver } from '../webFetch';
 
@@ -19,7 +20,7 @@ export const IMAGE_FETCH_HOPS = 3;
 export type ImageFetch = { ok: true; bytes: Uint8Array; url: string } | { ok: false; code: 'unsafe_url' | 'fetch_failed' | 'too_large' | 'too_many_redirects' };
 
 export async function fetchExternalImage(
-  raw: string, maxBytes: number, fetcher: typeof fetch = fetch, timeoutMs = IMAGE_FETCH_TIMEOUT_MS, resolve: Resolver = publicResolver(),
+  raw: string, maxBytes: number, fetcher: typeof fetch = providerFetch, timeoutMs = IMAGE_FETCH_TIMEOUT_MS, resolve: Resolver = publicResolver(),
 ): Promise<ImageFetch> {
   let url = String(raw ?? '').trim();
   const ctl = new AbortController();

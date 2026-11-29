@@ -263,6 +263,8 @@ D1123 extends the Lab desks, overview and operations tests for Formation scope, 
 | --- | --- |
 | `_waitUntil.mjs` | Waits for an observable predicate using a monotonic deadline and caller-supplied React/event flush; reports the bounded observed state on timeout. |
 | `deterministic_wait_5504.test.mjs` | A delayed result is awaited, and missing/wrong results still fail while the business Date clock is frozen. |
+| `_actWarnings.mjs` | D9211 (#9211): imported by `_deck-loader.mjs`; counts each test file's React "not wrapped in act" warnings in its own process and fails the file above its entry in `act-warnings-baseline.json` (none when unlisted). `--write` rebuilds the baseline from `ACT_WARNINGS_RECORD` runs. |
+| `act_warnings_baseline_9211.test.mjs` | D9211: the baseline is sorted, real and under its ceiling (it only goes down); a real React warning is counted and one over the baseline fails the file. `_waitUntil.mjs`'s `waitForAct` is the act-wrapped wait that removes them. |
 | `verdict_v10_6018.test.mjs` | Unselected form, evidence gaps, Stop policy and recorded-decision separation. |
 | `pitch_editor_layout_6057.test.mjs` | PS04 inspector mounting, section headings, document toolbar and preserved actions. |
 | `founding_team_6037.test.mjs` | The founding summary, honest missing states and venture-scoped handoffs. |
@@ -302,4 +304,6 @@ run remains the integration signal for JavaScript, SQLite and child processes.
 `hosted_readers_8345.test.mjs` exercises trusted hosted-reader acquisition and bridge composition with real signatures, HTTP clients, SQLite budgets and S09 inspection ports; provider/native/eligibility observations are synthetic, and the default hosted execution boundary remains absent.
 | `company_analysis_saved_work_7814.test.mjs` | D7814: late re-reads, loaded-record saves and mounted dirty/clean navigation guards. |
 | `effective_legal_facts_8831.test.mjs` | D8831: approved policy corrections, protected regulatory rows, email-only notice and existing receipt versions. |
+| `licence_statements_initial_invoice_9112.test.mjs` | D9112 L46 and L46B invoice rendering, status, PDF and partial failure. |
 `capital_overview_6079.test.mjs` (D6079) checks independently rendered source states, real evidence and source-specific retry.
+| `research_observation_render_7718.test.mjs` | Country observations, coverage and inspector/CSV parity (D7718). |

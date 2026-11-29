@@ -16,6 +16,7 @@
  *
  * IMPORTANT: imported once from index.ts so registerProvider() runs at boot.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import { oauthCallbackUrl } from '../../util/url';
 import type { Env, User } from '../../types';
@@ -76,7 +77,7 @@ async function exchangeCode(env: Env, code: string): Promise<SlackOauthV2AccessR
     client_secret: secret,
     redirect_uri: redirectUri(env),
   });
-  const res = await fetch(`${AUTH_HOST}/api/oauth.v2.access`, {
+  const res = await fetchWithTimeout(`${AUTH_HOST}/api/oauth.v2.access`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,

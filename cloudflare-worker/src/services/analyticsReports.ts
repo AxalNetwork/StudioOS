@@ -9,6 +9,7 @@
  *   - system_metrics + error_logs (D1) for technical metrics
  *   - admin_audit_log (D1) for the Recent Exports panel
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { getSQL } from '../db';
 import { dlqDepth } from './deadLetters';
@@ -879,7 +880,7 @@ async function aeSql(
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const token = env.CLOUDFLARE_AE_API_TOKEN;
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`,
       {
         method: 'POST',
