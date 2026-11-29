@@ -20,11 +20,19 @@
  * brand asset, part 12's kinds) while that revision is still its asset's head, under a profile the person can decide
  * and holds no live `render` decision for. Deciding one is part 15's render approval, with its ceiling, on the same
  * decision route. Published manifests count too: a render's approval is about spend, not publication.
+ *
+ * THE RELEASE READ (part 21, D5585-p21). A reviewer opens one manifest read-only before deciding: the same evaluation
+ * the Super Admin read returns, under the scope's full authority context (so another reviewer's approval counts or
+ * not exactly as it does there), plus `mine` (`reviewerView`): the reader's authorities, the profiles of this manifest
+ * they can decide, and their own live decisions with whether each counts. Names are of linked people only.
  */
 import type { Env } from '../types';
 import type { Scope } from './workGraphContracts';
 import type { Cost } from './workGraphRevisions';
-import { Meter, POLICY_PROFILES, RENDER_KINDS, readComponents, takedownsCovering, type Audience, type ManifestBody, type ProfileName, type ReleaseContext } from './workGraphReleases';
+import {
+  Meter, POLICY_PROFILES, RENDER_KINDS, readComponents, takedownsCovering, type Audience, type DecisionNotCountedReason, type ManifestBody,
+  type ProfileName, type ReleaseContext, type ReleaseState,
+} from './workGraphReleases';
 import { resolveReleaseAuthorities } from './workGraphReleaseAuthorities';
 import { RELEASE_ADMIN_DEPS, type ReleaseAdminEnv } from './workGraphReleaseAdmin';
 import { releasePeople } from './workGraphReleaseDirectory';
@@ -180,4 +188,47 @@ export async function pendingRenderApprovals(
 export async function pendingPeople(env: Pick<Env, 'DB'>, scope: Scope, items: readonly { authorUserId: number }[]) {
   const m = new Meter(env);
   return { people: await releasePeople(env, m, items.map((i) => i.authorUserId), { linkedTo: scope.companyId }), cost: m.cost };
+}
+
+/**
+ * Part 11, moved here by part 21: every person a release evaluation names — its author, the reviewers who count and
+ * those who do not (whoever asked for changes is among the latter) — and, part 14 (D5585-p14), every attester of a
+ * pinned piece, or the person an attesting agent run acted for.
+ */
+export const releasePeopleIds = (rel: ReleaseState | null): number[] => (rel ? [
+  rel.authorUserId, ...rel.approvals.map((a) => a.reviewerUserId), ...rel.notCounted.map((d) => d.reviewerUserId),
+  ...rel.components.flatMap((c) => c.attestations.map((a) => a.userId)),
+] : []);
+
+/** Part 21: one of the reader's own live decisions on the manifest, and whether it counts (with the one reason if not). */
+export interface MyDecision {
+  profile: ProfileName; decision: string; authority: string; decidedAt: string;
+  counts: boolean; reason: DecisionNotCountedReason | null;
+}
+export interface ReviewerView {
+  /** The release authorities the reader holds now in this tenant and company. */
+  authorities: string[];
+  /** The policy profiles of this manifest an authority they hold approves. */
+  decidable: ProfileName[];
+  /** Whether they cut it: an author cannot approve their own manifest. */
+  author: boolean;
+  /** Their live decisions on it, by profile. */
+  decisions: MyDecision[];
+}
+
+/** Part 21: the reader's own place in a release evaluation, derived from it alone (no further read). */
+export function reviewerView(rel: ReleaseState, userId: number, held: readonly string[]): ReviewerView {
+  const inManifest = new Set(rel.components.flatMap((c) => c.profiles));
+  const decisions: MyDecision[] = [
+    ...rel.approvals.filter((a) => a.reviewerUserId === userId)
+      .map((a) => ({ profile: a.profile, decision: 'approve', authority: a.authority, decidedAt: a.decidedAt, counts: true, reason: null })),
+    ...rel.notCounted.filter((d) => d.reviewerUserId === userId)
+      .map((d) => ({ profile: d.profile, decision: d.decision, authority: d.authority, decidedAt: d.decidedAt, counts: false, reason: d.reason })),
+  ].sort((a, b) => (a.profile < b.profile ? -1 : a.profile > b.profile ? 1 : 0));
+  return {
+    authorities: [...held],
+    decidable: decidableProfiles(held).filter((p) => inManifest.has(p)),
+    author: rel.authorUserId === userId,
+    decisions,
+  };
 }

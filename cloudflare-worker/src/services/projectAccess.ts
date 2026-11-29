@@ -124,6 +124,39 @@ export async function getProjectMembershipRole(
   }
 }
 
+/**
+ * D7721 (#7721): the caller's accepted membership roles on many projects, read
+ * in ONE statement. The result is a request-local fact table for the gates
+ * below (`canAccessProject`, and `canEditProjectData` in routes/projects.ts):
+ * a project id it holds answers from it, one it lacks falls back to
+ * `getProjectMembershipRole`. It only removes the per-venture statement; the
+ * predicates that read a role are the same ones every other caller runs.
+ * Never stored, never taken from a request.
+ */
+export type MembershipFacts = { readonly userId: number; readonly roles: ReadonlyMap<number, MemberRole | null> };
+export const MEMBERSHIP_FACTS_MAX = 500;
+
+export async function readMembershipFacts(env: Env, userId: number, projectIds: readonly number[]): Promise<MembershipFacts> {
+  const ids = [...new Set(projectIds.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, MEMBERSHIP_FACTS_MAX);
+  const roles = new Map<number, MemberRole | null>(ids.map((id) => [id, null]));
+  if (!ids.length) return { userId, roles };
+  await ensureProjectMembershipSchema(env);
+  const rows = await env.DB.prepare(
+    `SELECT project_id, role FROM project_members
+      WHERE user_id = ? AND status = 'accepted' AND project_id IN (SELECT value FROM json_each(?))`,
+  ).bind(userId, JSON.stringify(ids)).all<{ project_id: number; role: MemberRole }>();
+  for (const r of rows.results || []) roles.set(Number(r.project_id), r.role);
+  return { userId, roles };
+}
+
+/** The caller's role on one project: from the facts when they were read for this user and cover it, else one read. */
+export async function membershipRoleFor(
+  env: Env, projectId: number, userId: number, facts?: MembershipFacts,
+): Promise<MemberRole | null> {
+  if (facts && facts.userId === userId && facts.roles.has(projectId)) return facts.roles.get(projectId) ?? null;
+  return getProjectMembershipRole(env, projectId, userId);
+}
+
 /** Project ids where the user is an accepted member (any role). */
 export async function getMemberProjectIds(env: Env, userId: number): Promise<number[]> {
   await ensureProjectMembershipSchema(env);
@@ -143,17 +176,20 @@ export async function getMemberProjectIds(env: Env, userId: number): Promise<num
  * Investor-only accounts are denied here — their project view is the masked,
  * NDA-gated fallback in GET /api/projects/:id. D4472 lets independently held
  * licences use their existing owner/member rights, never a bare profile ID.
+ * D7721: `opts.membership` lets a caller checking many projects pass the facts
+ * `readMembershipFacts` read once; the predicate is unchanged.
  */
 export async function canAccessProject(
   env: Env,
   user: Pick<User, 'id' | 'role' | 'founder_id'>,
   project: { id: number; founder_id: number | null },
-  opts: { write?: boolean } = {},
+  opts: { write?: boolean; membership?: MembershipFacts } = {},
 ): Promise<boolean> {
   if (user.role === 'admin') return true;
   if (holdsOnlyLicence(user, 'investor')) return false;
   if (holdsLicence(user, 'founder') && !!user.founder_id && project.founder_id === user.founder_id) return true;
-  const role = await getProjectMembershipRole(env, project.id, user.id);
+  // D7721: `membership` is the request's batch of facts (readMembershipFacts); absent, the one read as before.
+  const role = await membershipRoleFor(env, project.id, user.id, opts.membership);
   if (!role) return false;
   if (opts.write && role === 'advisor') return false;
   return true;

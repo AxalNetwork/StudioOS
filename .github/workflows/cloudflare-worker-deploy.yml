@@ -93,13 +93,18 @@ jobs:
     needs: admission
     if: needs.admission.outputs.decision == 'verified'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 20 for the release itself, plus up to 32 waiting on another run's rollback (D9053).
+    timeout-minutes: 52
     permissions:
       contents: read
       actions: read
+    # D9053 (#9053): one running deploy, never cancelled (cancel-in-progress:
+    # false), and only the newest pending one. No `queue: max`: GitHub's
+    # default queue keeps a single pending job in the group and cancels the
+    # older pending one when a newer candidate arrives, so superseded
+    # candidates no longer stack up one production approval each.
     concurrency:
       group: studioos-production-release
-      queue: max
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -119,6 +124,16 @@ jobs:
           cache-dependency-path: |
             frontend/package-lock.json
             cloudflare-worker/package-lock.json
+
+      # D9053: the rollback holds its own group, so wait here, before the
+      # retention ledger is restored or anything is written, while another
+      # run's rollback is underway. A rollback that starts after this sees this
+      # job running and yields (scripts/lib/releaseLockPeers.mjs).
+      - name: Wait for another run's automatic rollback
+        timeout-minutes: 32
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-lock-peers.mjs wait-for-rollbacks
 
       - name: Recheck candidate under the production lock
         env:
@@ -444,8 +459,8 @@ jobs:
   # When spa-smoke failed it retries the smoke once; a second failure on a
   # release the D7151 classifier called `auto` or `auto-additive` is the
   # trigger. `report` logs "would roll back to <version>" and changes nothing;
-  # `act` runs `wrangler rollback` to the recorded previous version under the
-  # release lock, re-runs the smoke on it, pages if either fails, and makes the
+  # `act` runs `wrangler rollback` to the recorded previous version, with no
+  # other run's deploy running (D9053), re-runs the smoke on it, pages if either fails, and makes the
   # restored build the last good deploy in the retention ledger (DEPLOY.md
   # §2.1). `manual` is never rolled back: it alerts with the reasons and the
   # §3 fix-forward. Rules in scripts/lib/releaseRollback.mjs.
@@ -459,8 +474,12 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # D9053 (#9053): its own group, so a newer pending deploy in the release
+    # group can never replace a pending rollback. A deploy waits while a
+    # rollback is underway, and this job yields to a running deploy (step
+    # "Yield to a release that is running").
     concurrency:
-      group: studioos-production-release
+      group: studioos-production-rollback
       queue: max
       cancel-in-progress: false
     steps:
@@ -497,11 +516,20 @@ jobs:
           name: spa-smoke-inputs
           path: ${{ runner.temp }}/spa-smoke
 
+      # D9053: in `act`, a deploy of another run that is running now means
+      # this job decides in `report` instead (never rolls back under it).
+      - name: Yield to a release that is running
+        id: peers
+        env:
+          RELEASE_ROLLBACK_MODE: ${{ vars.RELEASE_ROLLBACK_MODE }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-lock-peers.mjs yield-to-deploy
+
       - name: Decide, and in act mode roll back and verify
         id: decide
         continue-on-error: ${{ vars.RELEASE_ROLLBACK_MODE != 'act' }}
         env:
-          RELEASE_ROLLBACK_MODE: ${{ vars.RELEASE_ROLLBACK_MODE }}
+          RELEASE_ROLLBACK_MODE: ${{ steps.peers.outputs.mode }}
           FIRST_SMOKE: ${{ needs.spa-smoke.result }}
           SMOKE_HOSTS: 'https://axal.vc https://app.axal.vc'
           SMOKE_CURRENT_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-current.json
@@ -510,6 +538,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release-rollback.mjs decide "$RUNNER_TEMP/release-evidence"
+
+      # D9053: a rollback that yielded to a running release, and would have
+      # rolled back, pages: that release may fail before it publishes.
+      - name: Page when the rollback yielded
+        if: vars.RELEASE_ROLLBACK_MODE == 'act' && steps.peers.outputs.yielded == 'true' && steps.decide.outputs.action == 'would-roll-back'
+        run: |
+          echo "::error title=Automatic rollback yielded::A rollback was due, but another run's release was running, so nothing was rolled back. Check that release; fix forward if it fails (DEPLOY.md §3)."
+          exit 1
 
       # Act only: the rolled-back build is not the last good deploy.
       - name: Restore the assets this release saved
@@ -636,9 +672,11 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # D9053: like `deploy`, the running rollout is never cancelled and only
+    # the newest pending one waits; each rollout redeploys every branch at its
+    # own HQ commit, so the newest pending one covers the ones it replaces.
     concurrency:
       group: studioos-branch-rollout
-      queue: max
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
