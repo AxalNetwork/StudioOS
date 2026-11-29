@@ -66,19 +66,22 @@ jobs:
           test "${#expected}" = 64
           printf '%s  trivy.tar.gz\n' "$expected" | sha256sum --check
           tar -xzf trivy.tar.gz trivy
-      - name: Scan the runtime image (fails on HIGH or CRITICAL)
+      # Owner's answer on #9420 (2026-11-29): the gate fails on HIGH or CRITICAL findings that have a
+      # fixed version. Debian's affected / fix-deferred / will-not-fix findings cannot be cleared by a
+      # bump, so they are recorded in full (scan.json, every finding) and listed, but do not fail the job.
+      - name: Scan the runtime image (every HIGH or CRITICAL finding, recorded)
         env:
           IMAGE: ${{ steps.runtime.outputs.image }}
         run: |
           mkdir -p "$RUNNER_TEMP/meeting-bot-image-scan"
-          /tmp/trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+          /tmp/trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --severity HIGH,CRITICAL --exit-code 0 \
             --format json --output "$RUNNER_TEMP/meeting-bot-image-scan/scan.json" "$IMAGE"
-      # The findings in the log, so a reviewer reads them without downloading the artifact.
-      - name: List the scan's findings
-        if: failure()
+      - name: Fail on fixable HIGH or CRITICAL findings
+        env:
+          IMAGE: ${{ steps.runtime.outputs.image }}
         run: |
-          f="$RUNNER_TEMP/meeting-bot-image-scan/scan.json"
-          if [ -s "$f" ]; then /tmp/trivy convert --format table "$f"; else echo "No scan result was written."; fi
+          /tmp/trivy image --skip-db-update --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --format table "$IMAGE"
       - name: Retain the scan
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

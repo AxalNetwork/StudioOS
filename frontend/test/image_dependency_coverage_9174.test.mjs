@@ -104,21 +104,43 @@ test('every image workflow scans the image it builds', () => {
   }
 });
 
-test('the meeting-bot scan is checksum-verified Trivy on the built image, failing on HIGH or CRITICAL', () => {
-  // Mutation checked: `--exit-code 1` dropped, and `sha256sum --check` dropped → each fails.
+test('the meeting-bot scan is checksum-verified Trivy on the built image: every finding recorded, a fixable HIGH or CRITICAL fails', () => {
+  // Owner's answer on #9420 (2026-11-29): fail on findings that have a fixed version; record every finding.
+  // Mutation checked: `--exit-code 1` dropped from the gate, `--ignore-unfixed` dropped (the gate would fail on
+  // Debian findings no bump can clear), `sha256sum --check` dropped, and the record step given `--ignore-unfixed`.
   const wf = parse(read('.github/workflows/meeting-bot-image.yml'));
   const steps = wf.jobs.validate.steps;
   const at = (name) => steps.findIndex((s) => s.name === name);
-  const install = steps[at('Install checksum-verified scanner')], scan = steps[at('Scan the runtime image (fails on HIGH or CRITICAL)')];
-  assert.ok(install && scan, 'both steps exist');
+  const install = steps[at('Install checksum-verified scanner')];
+  const record = steps[at('Scan the runtime image (every HIGH or CRITICAL finding, recorded)')];
+  const gate = steps[at('Fail on fixable HIGH or CRITICAL findings')];
+  assert.ok(install && record && gate, 'the three steps exist');
   assert.match(install.run, /sha256sum --check/);
-  assert.equal(install.env.TRIVY_VERSION, parse(read('.github/workflows/agent-compute-image.yml')).jobs[Object.keys(parse(read('.github/workflows/agent-compute-image.yml')).jobs)[0]].steps.find((s) => s.name === 'Install checksum-verified scanner').env.TRIVY_VERSION, 'the same Trivy as agent-compute');
-  assert.match(scan.run, /--severity HIGH,CRITICAL/);
-  assert.match(scan.run, /--exit-code 1/);
-  assert.equal(scan.env.IMAGE, '${{ steps.runtime.outputs.image }}');
-  assert.ok(at('Build actual runtime image (never publish from a PR)') < at('Install checksum-verified scanner'), 'scans after the build');
+  const compute = parse(read('.github/workflows/agent-compute-image.yml'));
+  const computeInstall = Object.values(compute.jobs).flatMap((j) => j.steps).find((s) => s.name === 'Install checksum-verified scanner');
+  assert.equal(install.env.TRIVY_VERSION, computeInstall.env.TRIVY_VERSION, 'the same Trivy as agent-compute');
+  for (const s of [record, gate]) {
+    assert.match(s.run, /--severity HIGH,CRITICAL/);
+    assert.equal(s.env.IMAGE, '${{ steps.runtime.outputs.image }}');
+  }
+  assert.match(record.run, /--exit-code 0/);
+  assert.match(record.run, /--format json --output "\$RUNNER_TEMP\/meeting-bot-image-scan\/scan\.json"/);
+  assert.doesNotMatch(record.run, /--ignore-unfixed/, 'the record keeps the findings no bump can clear');
+  assert.match(gate.run, /--ignore-unfixed/);
+  assert.match(gate.run, /--exit-code 1/);
+  assert.match(gate.run, /--format table/, 'the gate prints what failed in the log');
+  const build = at('Build actual runtime image (never publish from a PR)');
+  assert.ok(build < at('Install checksum-verified scanner') && at('Install checksum-verified scanner') < at('Scan the runtime image (every HIGH or CRITICAL finding, recorded)')
+    && at('Scan the runtime image (every HIGH or CRITICAL finding, recorded)') < at('Fail on fixable HIGH or CRITICAL findings'), 'build, install, record, then gate');
   assert.ok(!('publish' in wf.jobs) || !JSON.stringify(wf.jobs.publish).includes('trivy'), 'the scan gates the PR job, before anything is published');
-  // A failed scan lists its findings in the log (`trivy convert --format table`), not only in the artifact.
-  const list = steps.find((s) => s.name === "List the scan's findings");
-  assert.ok(list && list.if === 'failure()' && /trivy convert --format table/.test(list.run));
+});
+
+test('the meeting-bot image ships none of the build-only packages the scan found fixable', () => {
+  // Mutation checked: the runtime stage's npm removal dropped, and the venv's setuptools uninstall dropped.
+  const docker = read('meeting-bot/Dockerfile');
+  const runtime = docker.slice(docker.indexOf('FROM base AS runtime'));
+  assert.match(runtime, /RUN rm -rf \/usr\/local\/lib\/node_modules\/npm /, 'npm (and its bundled brace-expansion) is not in the runtime image');
+  assert.match(docker, /\/opt\/zoom\/bin\/pip uninstall -y setuptools/);
+  assert.match(docker, /apt-get update \\\n\s+&& apt-get upgrade -y --no-install-recommends/, 'the base image packages upgrade from the snapshot');
+  assert.doesNotMatch(read('meeting-bot/container-entry.sh'), /\bnpm\b|\bnpx\b/, 'the runtime never calls npm');
 });
