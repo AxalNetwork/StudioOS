@@ -1,5 +1,10 @@
 // D9211 (#9211): React's "not wrapped in act(...)" warnings may not rise.
 //
+// From frontend/test/README.md (moved by #6472): D9211: the baseline is sorted,
+// real and under its ceiling (it only goes down); a real React warning is
+// counted and one over the baseline fails the file. `_waitUntil.mjs`'s
+// `waitForAct` is the act-wrapped wait that removes them.
+//
 // `_actWarnings.mjs` (imported by `_deck-loader.mjs`, so in every frontend test
 // file's process) counts them per file and fails a file that prints more than
 // `act-warnings-baseline.json` allows it. This holds the baseline itself: its

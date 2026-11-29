@@ -1,5 +1,13 @@
 // In-suite mutation checks rewrite source through `_atomic_write.mjs`, so a parallel reader never imports a truncated module.
 //
+// From cloudflare-worker/test/README.md (moved by #6472): pins
+// `_atomic_write.mjs`, the one way an in-suite mutation check rewrites a source
+// file: a temporary file beside it renamed over it, so a test file running in
+// parallel never imports a truncated copy. The guard fails if any suite under
+// `cloudflare-worker/test`, `frontend/test` or `scripts` writes a mutated or
+// restored source with `writeFileSync(<file>, original…)`. Mutations run on a
+// private copy (`_isolated_mutation_source.mjs`, D6811), not on the checkout.
+//
 // Merge-queue run 43657801960 (suite worker-3-of-6) failed in a file that
 // changes nothing: `captable_scenarios_d1018.test.ts` read `systemsState.ts`
 // while D5065's mutation runner was rewriting it with `writeFileSync`, which
