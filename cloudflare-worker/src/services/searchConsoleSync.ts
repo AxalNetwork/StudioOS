@@ -8,6 +8,7 @@
  * `search_console_selections`. Every write is guarded on this run's claim and on the selection still naming
  * the same property, so data lands only for the selected property.
  */
+import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env, User } from '../types';
 import { canAccessProject } from './projectAccess';
 import {
@@ -230,7 +231,7 @@ export async function syncSearchConsole(env: Env, user: Pick<User, 'id' | 'role'
   const limits: Limits = { ...LIMITS, ...(deps.limits || {}) };
   const ctx: Ctx = {
     env, limits, token: null, userId: sel.user_id, requests: 0, retries: 0,
-    deps: { accessToken: deps.accessToken, fetcher: deps.fetcher ?? fetch, now: deps.now ?? (() => new Date()), sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))) },
+    deps: { accessToken: deps.accessToken, fetcher: deps.fetcher ?? providerFetch, now: deps.now ?? (() => new Date()), sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))) },
   };
   const site = sel.site_url;
   const nowIso = ctx.deps.now().toISOString();

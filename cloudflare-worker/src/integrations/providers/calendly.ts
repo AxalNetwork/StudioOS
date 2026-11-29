@@ -28,6 +28,7 @@
  * (migration 018). The unified `/api/calendar` aggregator (services/
  * calendar.ts) reads from this table for `kind='calendly_event'`.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import { callbackBase, oauthCallbackUrl } from '../../util/url';
 import type { Env, User } from '../../types';
@@ -89,7 +90,7 @@ async function exchangeCode(env: Env, code: string): Promise<TokenResponse> {
     redirect_uri: redirectUri(env),
     code,
   });
-  const res = await fetch(`${CL_AUTH}/oauth/token`, {
+  const res = await fetchWithTimeout(`${CL_AUTH}/oauth/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -109,7 +110,7 @@ async function refreshAccessToken(env: Env, refreshToken: string): Promise<Token
     client_secret: secret,
     refresh_token: refreshToken,
   });
-  const res = await fetch(`${CL_AUTH}/oauth/token`, {
+  const res = await fetchWithTimeout(`${CL_AUTH}/oauth/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -208,7 +209,7 @@ async function clFetch(env: Env, row: IntegrationRow, path: string, init: Reques
   const headers = new Headers(init.headers || {});
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  return fetch(`${CL_API}${path}`, { ...init, headers });
+  return fetchWithTimeout(`${CL_API}${path}`, { ...init, headers });
 }
 
 // Bare bearer call used during connect (no row exists yet).
@@ -216,7 +217,7 @@ async function clBearerFetch(token: string, path: string, init: RequestInit = {}
   const headers = new Headers(init.headers || {});
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  return fetch(`${CL_API}${path}`, { ...init, headers });
+  return fetchWithTimeout(`${CL_API}${path}`, { ...init, headers });
 }
 
 interface CalendlyMeUser {
@@ -250,7 +251,7 @@ async function createWebhookSubscription(
     scope: 'user',
     user: scope_user,
   });
-  const r = await fetch(`${CL_API}/webhook_subscriptions`, {
+  const r = await fetchWithTimeout(`${CL_API}/webhook_subscriptions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -273,7 +274,7 @@ async function deleteWebhookSubscription(token: string, subscriptionUri: string)
   // subscriptionUri is the full URL; extract the trailing id.
   try {
     const uri = subscriptionUri.startsWith('http') ? subscriptionUri : `${CL_API}${subscriptionUri}`;
-    await fetch(uri, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    await fetchWithTimeout(uri, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
   } catch (e) {
     console.warn('[calendly] webhook delete failed (non-fatal):', (e as Error).message);
   }
