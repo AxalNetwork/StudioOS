@@ -384,5 +384,5 @@ row('pending', 'Pending review (control) at 390 px', async (page) => {
   }
   await check('next_action', 'the Exploring state is not shown after a role surface', () => expect(page.getByText(/reviewing your profile/).filter({ visible: true }).first()).toBeVisible());
   await fits(page, 'next_action', 'Exploring');
-  return 'the member lands on Exploring (team reviewing the profile); Deal flow, Pipeline and Build each return it to Exploring; nothing to draft before activation; no sideways scroll';
+  return 'the member lands on Exploring (team reviewing the profile); Deal flow, Pipeline and Build each return it to Exploring before it chooses a licence (the API run covers its draft under review and its activation); no sideways scroll';
 });
