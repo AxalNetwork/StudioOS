@@ -232,6 +232,15 @@ export function hqWorld(): World {
   return { db, secret: HQ_SECRET, env: { DB: d1Over(db), JWT_SECRET: HQ_SECRET, ENVIRONMENT: 'development', TOKENS: memKV() } };
 }
 
+/**
+ * The binding agreement the pending member signs: a synthetic specimen in the local library (D758 refuses a send
+ * with no body). Never the counsel-approved agreement, and never on a hosted target.
+ */
+function seedBindingSpecimen(hq: World) {
+  hq.db.prepare(`INSERT INTO legal_templates (slug, title, category, body_md, is_stub)
+    VALUES ('binding_agreement', 'Binding Agreement (synthetic specimen)', 'gp', 'SYNTHETIC SPECIMEN for {{recipient_name}}. Not an agreement.', 0)`).run();
+}
+
 // ───────────────────────────────────────────────────────────── branch worlds
 
 /** The URL vars a branch must name its own host in (`assertBranchAppUrl`). Never contacted: nothing leaves the process. */
@@ -614,35 +623,113 @@ async function partner(hq: World): Promise<Row> {
   };
 }
 
-/** The pending-review control: an Exploring account reads its own state and reaches no role surface. */
+/** A FILES bucket in memory, for the signed copy the native signing route stores. Never R2. */
+function memFiles() {
+  const objects = new Map<string, unknown>();
+  return {
+    objects,
+    async put(key: string, body: unknown, opts?: { onlyIf?: unknown }) {
+      if (opts?.onlyIf && objects.has(key)) return null;
+      objects.set(key, body);
+      return { key };
+    },
+    async get(key: string) { return objects.has(key) ? { body: objects.get(key) } : null; },
+    async head(key: string) { return objects.has(key) ? { key } : null; },
+  };
+}
+
+/** A one-pixel PNG: the canvas drawing the signing route requires. Synthetic. */
+const SIGNATURE_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+/** The pending member's wizard answers: synthetic. */
+const PENDING_DRAFT = { stages: ['pre-seed'], sectors: ['fintech'], note: 'Synthetic draft saved while under review' };
+
+/**
+ * The pending-review control, then normal activation (D8688 part 3). An Exploring account reads its own state and
+ * reaches no role surface. It chooses the Investor licence and saves its wizard draft while the membership is under
+ * review, and reads the review back. HQ's queue lists it, and role assignment is refused until the member signs the
+ * binding agreement. HQ sends the agreement through the native e-sign route (no mail binding, so nothing is
+ * delivered); the member signs it as itself through the signing route; HQ then assigns the role. The agreement is a
+ * synthetic specimen in a local library, and the signature is the synthetic member's own act through the product's
+ * route: nothing writes an envelope's status directly.
+ */
 async function pendingReview(hq: World): Promise<Row> {
   const r = recorder();
+  const evidence: string[] = [];
+  const files = memFiles();
+  const w: World = { ...hq, env: { ...hq.env, FILES: files } };
+  let before = 'unreadable';
   await r.step('start', async () => {
-    const m = await call(hq, HQ.pending, 'GET', '/api/auth/me');
+    const m = await call(w, HQ.pending, 'GET', '/api/auth/me');
     check(m.status === 200 && m.json?.role === 'exploring', `the member's own read answered ${m.status} (${m.json?.role})`);
-    return 'signed in; the account reads its own state as Exploring';
-  });
-  r.missing('draft', 'An Exploring member saves no role record; nothing to draft before activation.');
-  r.missing('reload', 'Not applicable before activation.');
-  await r.step('next_action', async () => {
-    const flow = await call(hq, HQ.pending, 'GET', '/api/deals/flow');
+    check(!m.json?.suggested_role, `the member starts with a licence under review (${m.json?.suggested_role})`);
+    before = String(m.json.role);
+    const flow = await call(w, HQ.pending, 'GET', '/api/deals/flow');
     check(flow.status === 403, `deal flow answered ${flow.status} to a pending member`);
-    const build = await call(hq, HQ.pending, 'GET', `/api/cycles/build/overview?project=${HQ.project.A}`);
-    check(build.status === 403, `another venture's Build answered ${build.status} to a pending member`);
-    return 'role surfaces refuse a pending member (403); activation is HQ\'s decision behind a signed binding agreement';
+    return 'signed in; the account reads its own state as Exploring and deal flow refuses it (403)';
   });
   await r.step('scope', async () => {
-    const funds = await call(hq, HQ.pending, 'GET', '/api/funds');
+    const build = await call(w, HQ.pending, 'GET', `/api/cycles/build/overview?project=${HQ.project.A}`);
+    check(build.status === 403, `another venture's Build answered ${build.status} to a pending member`);
+    const funds = await call(w, HQ.pending, 'GET', '/api/funds');
     check(!(funds.json?.items ?? []).length, 'a pending member lists funds');
-    return 'no fund, deal or venture is visible to the pending member';
+    return 'before activation no fund, deal or venture is visible to the pending member (Build 403)';
+  });
+  await r.step('draft', async () => {
+    const pick = await call(w, HQ.pending, 'POST', '/api/onboarding/licence', { licence: 'investor', accepted_terms: true });
+    check(pick.status === 200 && pick.json?.suggested_role === 'investor', `the licence choice answered ${pick.status}`);
+    const save = await call(w, HQ.pending, 'PUT', '/api/onboarding/progress', { flow: 'investor', step: 2, total_steps: 5, data: PENDING_DRAFT });
+    check(save.status === 200, `the wizard draft answered ${save.status}`);
+    const other = await call(w, HQ.pending, 'PUT', '/api/onboarding/progress', { flow: 'founder', step: 1, total_steps: 5, data: {} });
+    check(other.status === 403, `a wizard for a licence not under review answered ${other.status}`);
+    const m = await call(w, HQ.pending, 'GET', '/api/auth/me');
+    check(m.json?.role === 'exploring' && m.json?.suggested_role === 'investor', `the member's review reads ${m.json?.role} / ${m.json?.suggested_role}`);
+    return 'Investor licence chosen and wizard step 2 of 5 saved while under review; the account reads Exploring with Investor under review; another wizard refuses it (403)';
+  });
+  await r.step('reload', async () => {
+    const p = await call(w, HQ.pending, 'GET', '/api/onboarding/progress');
+    check(p.status === 200 && p.json?.flow === 'investor' && p.json?.step === 2, `the saved progress reads ${p.status} ${p.json?.flow} step ${p.json?.step}`);
+    check(JSON.stringify(p.json?.data?.sectors) === JSON.stringify(PENDING_DRAFT.sectors), 'the saved answers did not read back');
+    const q = await call(w, HQ.superAdmin, 'GET', '/api/admin/exploring/users');
+    const listed = (q.json?.users ?? q.json?.items ?? []).find((u: any) => Number(u.id) === HQ.pending);
+    check(q.status === 200 && listed, `HQ's review queue answered ${q.status} without the member`);
+    check(String(listed.suggested_role) === 'investor', `HQ's queue shows the suggestion as ${listed.suggested_role}`);
+    return 'after reload the wizard resumes at step 2 with its answers; HQ\'s review queue lists the member with Investor suggested';
+  });
+  await r.step('next_action', async () => {
+    const early = await call(w, HQ.superAdmin, 'POST', `/api/admin/exploring/users/${HQ.pending}/assign-role`, { role: 'investor' });
+    check(early.status === 409, `role assignment before any agreement answered ${early.status}`);
+    const sent = await call(w, HQ.superAdmin, 'POST', `/api/admin/exploring/users/${HQ.pending}/binding`, { provider: 'native' });
+    check(sent.status === 200 && sent.json?.sent === true, `the binding agreement send answered ${sent.status}`);
+    check(sent.json?.email_sent !== true, 'the binding agreement send reported an email delivery');
+    const unsigned = await call(w, HQ.superAdmin, 'POST', `/api/admin/exploring/users/${HQ.pending}/assign-role`, { role: 'investor' });
+    check(unsigned.status === 409, `role assignment before signature answered ${unsigned.status}`);
+    const token = String(sent.json?.signing_url ?? '').split('/').pop() ?? '';
+    check(token.length >= 32, 'the send returned no signing link');
+    const stranger = await call(w, HQ.investor.B, 'POST', `/api/legal/esign/sign/${token}`, { accepted: true, signature_data_url: SIGNATURE_PNG, typed_name: 'Someone else' });
+    check(stranger.status === 403, `another account signing the member's agreement answered ${stranger.status}`);
+    const signed = await call(w, HQ.pending, 'POST', `/api/legal/esign/sign/${token}`, { accepted: true, signature_data_url: SIGNATURE_PNG, typed_name: 'Pending member (synthetic)' });
+    check(signed.status === 200, `the member's own signature answered ${signed.status} (${signed.json?.error ?? ''})`);
+    const done = await call(w, HQ.superAdmin, 'POST', `/api/admin/exploring/users/${HQ.pending}/assign-role`, { role: 'investor' });
+    check(done.status === 200, `role assignment after signature answered ${done.status} (${done.json?.error ?? ''})`);
+    const m = await call(w, HQ.pending, 'GET', '/api/auth/me');
+    check(m.json?.role === 'investor', `after activation the account reads ${m.json?.role}`);
+    const p = await call(w, HQ.pending, 'GET', '/api/onboarding/progress');
+    check(p.json?.flow === 'investor' && !p.json?.completed_at, `after activation the wizard reads ${p.json?.flow}`);
+    check(JSON.stringify(p.json?.data?.sectors) === JSON.stringify(PENDING_DRAFT.sectors), 'activation discarded the answers saved under review');
+    const funds = await call(w, HQ.pending, 'GET', '/api/funds');
+    check(funds.status === 200 && !(funds.json?.items ?? []).length, `after activation the funds list answered ${funds.status} with another tenant's fund`);
+    evidence.push('activation: HQ refused the role before an agreement and again before signature (409); another account could not sign (403)');
+    evidence.push(`the signed copy was stored once in the in-memory bucket (${files.objects.size} object); no mail, chat or payment binding exists`);
+    return 'HQ sent the binding agreement, the member signed it as itself and HQ assigned Investor; the account reads investor and its wizard is open with the answers saved under review';
   });
   return {
-    id: 'pending', intended_role: 'Exploring (pending review, control)', authenticated_role: await me(hq, HQ.pending),
+    id: 'pending', intended_role: 'Exploring (pending review, control), then Investor by normal activation',
+    authenticated_role: `${before} → ${await me(w, HQ.pending)}`,
     workspace: 'No workspace until activation', scope: 'Own account only',
     source: 'actual role, local isolated Worker', preview_only: false,
     steps: r.steps, phone_390: notRun(PHONE_PENDING),
-    missing_steps: ['Normal activation is not exercised: it needs a signed membership agreement, which the qualification must not forge.'],
-    evidence: [],
+    missing_steps: [],
+    evidence,
   };
 }
 
@@ -655,6 +742,7 @@ export async function runQualification(): Promise<{ rows: Row[]; outside_request
   let outside = 0;
   globalThis.fetch = (async () => { outside += 1; throw new Error('outside request refused by the role qualification'); }) as typeof fetch;
   const hq = hqWorld();
+  seedBindingSpecimen(hq);
   try {
     const rows = [await admin(hq), await founder(hq), await investor(hq), await advisor(hq), await partner(hq), await pendingReview(hq)];
     for (const row of rows) for (const s of STEPS) if (!row.steps[s]) row.steps[s] = { result: 'missing', evidence: 'not recorded' };
