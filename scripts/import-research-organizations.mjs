@@ -99,6 +99,7 @@ held AS (SELECT t.* FROM t JOIN research_fund_directory d ON d.uid = t.fund_uid
 -- The reviewer is the single Super Admin (migration 207), resolved here when this applies; a database without
 -- exactly one Super Admin gets no reviewed hosts. Nothing is inserted into research_fund_directory.
 -- Entries: ${entries.length}; aliases: ${aliases.length}; hosts: ${hosts.length}.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202611291048_7827_research_manager_organizations.fix.sql
 
 ${held(managers, 'uid,name,source_url,checked_on')}
 INSERT OR IGNORE INTO research_organizations (uid, name)

@@ -25,3 +25,4 @@ than once. A fix never deletes rows.
 | `202611281123_7929_sec_edgar_facts_source.fix.sql` | D7929: keeps the `sec-edgar-facts` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
 | `202611281314_9277_eadwyn_space.fix.sql` | D9277: re-runs the company-scope backfill and re-creates the space index and the four company-XOR-project triggers; a rolled-back Worker needs nothing else. |
 | `202611290048_9290_eadwyn_turn_run.fix.sql` | D9290: re-creates the partial unique index that holds one member turn and one reply per run id; a rolled-back Worker needs nothing else. |
+| `202611291048_7827_research_manager_organizations.fix.sql` | D7827: re-creates the organization link, role, name and domain indexes the manager import's idempotence rests on; the import adds rows only, so a rolled-back Worker needs nothing else. |

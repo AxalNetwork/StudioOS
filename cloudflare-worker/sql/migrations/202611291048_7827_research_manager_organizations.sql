@@ -11,6 +11,7 @@
 -- The reviewer is the single Super Admin (migration 207), resolved here when this applies; a database without
 -- exactly one Super Admin gets no reviewed hosts. Nothing is inserted into research_fund_directory.
 -- Entries: 47; aliases: 66; hosts: 50.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202611291048_7827_research_manager_organizations.fix.sql
 
 WITH m(uid,name,source_url,checked_on) AS (VALUES
   ('axal-4dxventures','4DX Ventures','https://www.4dxventures.com/','2026-11-18'),
