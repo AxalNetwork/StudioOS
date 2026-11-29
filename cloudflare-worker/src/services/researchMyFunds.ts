@@ -13,6 +13,7 @@
  */
 import type { Env } from '../types';
 import { citeSource, getFund, loadFundSources, SERVED_FUNDS } from './researchFundDirectory';
+import { SOURCE_WITHHELD_NOT_REVIEWED } from './researchFundTermsGate';
 import { SOURCE_WITHDRAWN_MESSAGE } from './researchFundProfile';
 import { likeNeedle } from '../util/likeSearch';
 
@@ -211,7 +212,9 @@ export async function publicRecordFor(env: Env, catalogueUid: string | null | un
   if ('removed' in found && found.removed) {
     return {
       state: 'withdrawn', catalogue_uid: catalogueUid, record: null, status: 410, removed: found.removed,
-      reason: 'This fund’s list was taken down for its terms. Its facts are no longer shown. Your private dossier is unchanged.',
+      reason: found.removed.withheld === 'not_reviewed'
+        ? 'This fund’s list has no terms review, so its facts are withheld. Your private dossier is unchanged.'
+        : 'This fund’s list was taken down for its terms. Its facts are no longer shown. Your private dossier is unchanged.',
     };
   }
   return { state: 'ok', catalogue_uid: catalogueUid, record: (found as { item: Record<string, unknown> }).item };
@@ -277,12 +280,11 @@ export async function readFundShortlistSave(env: Env, owner: number, rawRequestI
 // Only immutable, server-owned SQL relations are composed here. Every request value is bound.
 const SHORTLIST_ROWS = `SELECT asked.value AS asked_uid,
   COALESCE(original.uid, move.new_uid, asked.value) AS canonical_uid,
-  withdrawn.source_name AS withdrawn_source, served.*
+  CASE WHEN hidden.uid IS NOT NULL AND served.uid IS NULL THEN hidden.source_name END AS withdrawn_source, served.*
  FROM json_each(?) asked
  LEFT JOIN research_fund_directory original ON original.uid = asked.value
  LEFT JOIN research_fund_directory_uid_moves move ON move.old_uid = asked.value AND original.uid IS NULL
  LEFT JOIN research_fund_directory hidden ON hidden.uid = COALESCE(original.uid, move.new_uid, asked.value)
- LEFT JOIN research_fund_sources withdrawn ON withdrawn.source_name = hidden.source_name AND withdrawn.verdict = 'not allowed'
  LEFT JOIN ${SERVED_FUNDS} served ON served.uid = hidden.uid`;
 async function shortlistRows(env: Env, ids: string[], allowedKinds: readonly string[] | null) {
   const [found, sources] = await Promise.all([
@@ -293,7 +295,10 @@ async function shortlistRows(env: Env, ids: string[], allowedKinds: readonly str
   if (withdrawn.length) throw new FundShortlistError(410, 'source_withdrawn', SOURCE_WITHDRAWN_MESSAGE, {
     withdrawals: [...new Set(withdrawn.map(row => row.withdrawn_source!))].map(source => ({
       ids: withdrawn.filter(row => row.withdrawn_source === source).map(row => row.asked_uid),
-      removed: citeSource(source, sources.get(source)?.published_url ?? null, sources.get(source)),
+      // D7933: a held row SERVED_FUNDS does not serve is withheld: taken down, or its list has no review row.
+      removed: sources.get(source)?.verdict === 'not allowed'
+        ? citeSource(source, sources.get(source)?.published_url ?? null, sources.get(source))
+        : { ...citeSource(source, null, undefined), reason: SOURCE_WITHHELD_NOT_REVIEWED, withheld: 'not_reviewed' as const },
     })),
   });
   const missing = rows.filter(row => row.uid === null).map(row => row.asked_uid);

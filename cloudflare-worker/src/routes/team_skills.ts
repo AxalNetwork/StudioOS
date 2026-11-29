@@ -40,6 +40,8 @@
  *                                        its tools judged against the sponsor's approvable read tools, each skill's
  *                                        `tools_to_grant` (what step 3 will ask for)
  *   GET  /skills/:uid/agents             the agents using a skill that the caller can see, with their scope
+ *   GET  /skills/yours?company=<uid>     D8768 part 4: per published skill, the counts of the agents the caller manages
+ *                                        (`/assignable`'s agents and rule, batched: `skillEligibilityBatch.ts`)
  *   GET  /skills/:uid/assignable         every agent the caller can manage (D8768: any role; fit only sorts): assigned,
  *                                        blocked, `eligibility`, skill_count; and `counts`
  *   POST /skills/:uid/assign             { agent_uids }: pins the current version; partial, { added, refused }
@@ -139,6 +141,7 @@ import {
   areaEligibility, axesOfTags, byEligibility, countEligibility, customerJob, eligibilityOf, isUnpublished, pickAlternative, skillInputsOf,
   sponsorToolPool, toolsToGrant, type AltCandidate, type EligibilityState,
 } from '../services/agents/skillEligibility';
+import { yoursBySkill } from '../services/agents/skillEligibilityBatch';
 
 type C = Context<{ Bindings: Env }>;
 type SkillRow = {
@@ -404,6 +407,36 @@ router.get('/skills', async (c) => {
     can_write_hq: canWriteHq,
     areas,
   });
+});
+
+/**
+ * D8768 part 4 (TMS01): "Your 3 agents · 1 attached · 1 can attach · 1 blocked" on every directory card. The agents
+ * are the ones `GET /skills/:uid/assignable` lists (`candidateAgents` in the active company, then `canManage`); the
+ * skills, every one with a published version that the library read shows (HQ's, and `company`'s when the caller is a
+ * member). One rule (`eligibilityOf`) on every pair, from rows read once (`skillEligibilityBatch.ts`).
+ * → { agents: <how many judged>, skills: { [uid]: counts } }. 503 `eligibility_unreadable` when those rows cannot be
+ * read: the cards then say so, and no agent is guessed eligible. Registered before `/skills/:uid`.
+ */
+router.get('/skills/yours', async (c) => {
+  const user = await requireAuth(c);
+  const companyUid = c.req.query('company');
+  const company = companyUid ? await companyByUid(c.env, companyUid) : null;
+  if (companyUid && (!company || company.archived_at || !(await isMember(c.env, company.id, user)))) return say(c, 404, 'not_found', 'There is no such company.');
+  try {
+    const managed: AgentRow[] = [];
+    for (const a of await candidateAgents(c.env, user, await activeCompanyFor(c, user))) {
+      const scope = await scopeOfAgent(c.env, a);
+      if (scope && await canManage(c.env, scope, user)) managed.push(a);
+    }
+    const skills = managed.length ? await all<SkillRow>(c.env,
+      `SELECT * FROM agent_skills WHERE current_version > 0 AND status <> 'draft'
+          AND (scope = 'hq' OR (scope = 'company' AND company_id = ?)) ORDER BY id`, company?.id ?? -1) : [];
+    const tax = managed.length ? await taxonomy(c.env) : null;
+    const counts = tax ? await yoursBySkill(c.env, managed, skills, tax.category) : {};
+    return c.json({ agents: managed.length, skills: counts });
+  } catch {
+    return say(c, 503, 'eligibility_unreadable', 'Which of your agents can take each skill could not be read. Nothing is shown as attachable.');
+  }
 });
 
 /**
