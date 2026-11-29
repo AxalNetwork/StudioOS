@@ -72,6 +72,7 @@ import { PhoneFocus, PhoneTicketCard, threadLabel, useFootFill, useIsDesktop } f
 import { startPrompt } from '../../lib/eadwynTickets';
 import { TICKET_TYPES } from '../../lib/ticketScreens';
 import { EadwynMarkdown, explainRequestBody } from '../../lib/eadwynMarkdown';
+import { advisorOpenSpace } from '../../lib/api/advisor.js';
 
 // D778 part 12: the file the inventories name the Studio presses at, as `railOptionFor` reads it.
 const STUDIO_FILE = 'components/advisor/PersonalAdvisor.jsx';
@@ -436,7 +437,9 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     setAnsweredIds((ids) => (ids.includes(qid) ? ids : [...ids, qid]));
     setInput('');
     try {
-      const r = await api.advisor.answer(conversationId, qid, value, evidence);
+      // D9285: the answer carries the company or project open on screen; the Worker writes only into it.
+      const space = advisorOpenSpace({ companyId: getActiveCompanyId() });
+      const r = await api.advisor.answer(conversationId, qid, value, evidence, space);
       // Server is the source of truth — reconcile. Roll back the
       // optimistic ring add for any non-saved status.
       if (r.status !== 'saved') {
@@ -487,6 +490,10 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         setMessages((m) => [...m, { role: 'assistant', content: `I couldn't save that — ${r.error}` }]);
       }
       setPendingEvidence(null);
+      // D9285: the receipt names the project a project-level answer was written to.
+      if (r.status === 'saved' && r.project?.id) {
+        setMessages((m) => [...m, { role: 'assistant', content: `Saved to **${r.project.name || 'your project'}**.`, question_id: qid }]);
+      }
       // Explorer completion incentive — the turn that finished the needs
       // bank carries the one-time promo code + recommendations summary.
       // Rendered before any next question so the reward lands first; on
@@ -533,6 +540,16 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
           open_url: data.open_url || null,
         }]);
         setPendingEvidence({ qid, value, open_url: data.open_url || null });
+      } else if (e?.status === 409 && data?.status === 'needs_project') {
+        // D9285: nothing was written. In a company space the member chooses one of its projects in the switcher,
+        // then sends the same answer again; it is put back in the box.
+        const names = (data.projects || []).map((p) => `- ${p.name || `Project ${p.id}`}`);
+        setMessages((m) => [...m, {
+          role: 'assistant',
+          content: [data.message || 'Open a project first: nothing was saved.', ...(names.length ? ['', ...names] : [])].join('\n'),
+          question_id: qid,
+        }]);
+        setInput(value);
       } else {
         setMessages((m) => [...m, { role: 'assistant', content: `Error: ${e?.message || 'send failed'}` }]);
       }
