@@ -2,41 +2,57 @@
   "DELETE /api/journal/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   },
   "DELETE /api/journal/entries/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "Needs a session, then forwards to '/api/journal/<uid>', which the journal router does not match: every caller gets a 404 and nothing is deleted (D4570-p13). A known id answers the router's plain 404 and an unknown one the JSON 'Not found', so the two can be told apart; neither names the entry."
   },
   "GET /api/journal/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   },
   "GET /api/journal/entries": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "Shadowed by GET /:uid, which reads 'entries' as an entry uid: a founder or an advisor gets the role gate's 403, every journal user the unknown entry's 404; nothing is listed and nothing changes."
   },
   "PATCH /api/journal/entries/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "Needs a session, then forwards to '/api/journal/<uid>', which the journal router does not match: every caller gets a 404 and nothing changes (D4570-p13). A known id answers the router's plain 404 and an unknown one the JSON 'Not found', so the two can be told apart; neither names the entry."
   },
   "POST /api/journal/:uid/outcome": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   },
   "POST /api/journal/entries": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "Forwards to '/api/journal/' on the journal router, which routes on '/': every caller, one without a session included, gets the router's plain 404 and nothing is written (D4570-p13)."
   },
   "PUT /api/journal/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseJournal); a founder and an advisor get the same 403 for a real entry and an unknown one. Then the entry's owner or an admin; another journal user gets 403, an unknown entry 404; nothing changes; no session 401."
   }
 }
