@@ -26,7 +26,23 @@ This queues a release of the dispatched `main` SHA. Follow the Actions run for t
 
 ### 1.1 Admission before production writes
 
-For a push or dispatch, the admission job verifies the six required jobs from their expected Actions workflows on the exact landed `main` SHA. A missing or pending result can wait up to 95 minutes, outside the shared production release lock. Failure, an untrusted result, or a newer `main` prevents production writes. A completed CI push can use the merge-queue result through CI's exact-SHA reuse logic. A different merge-group SHA provides no proof for this candidate.
+For a push or dispatch, the admission job verifies the six required jobs from their expected Actions workflows on the landed `main` SHA. A missing or pending result can wait up to 95 minutes, outside the shared production release lock. Failure or an untrusted result prevents production writes.
+
+The candidate need not be the exact `main` tip ([D8932](../architecture/decisions/D8932.md), changing D5501). Both admission checks also accept an ancestor of the tip, provided it:
+
+- is at most 30 commits and 6 hours behind the tip;
+- is not older than the version production serves, the `sha` from `GET https://axal.vc/api/public/version`.
+
+The candidate is refused in these cases:
+
+| Case | Status |
+| --- | --- |
+| Further behind the tip than the bound | `superseded` |
+| Diverged from `main`, or ahead of it | `untrusted` |
+| Older than the deployed version | `stale` |
+| Deployed version unreadable (non-tip candidate) | `unreadable` |
+
+The initial job skips a `superseded` or `stale` candidate; under the lock, every refusal stops the release. The evidence records `main`, `behind_by` and `deployed`. A completed CI push can use the merge-queue result through CI's exact-SHA reuse logic. A different merge-group SHA provides no proof for this candidate.
 
 Under the lock, the release job revalidates eligibility, builds the SPA from the pinned checkout, verifies the production queue inventory, and measures the production-shaped dry-run bundle. It records the migration plan and previous Worker deployment and rechecks `main` immediately before migrations. A missing DLQ must be provisioned by the Cloudflare account owner. An inconclusive queue lookup or startup profile blocks the release. See [D5535](../architecture/decisions/D5535.md) and [D5532](../architecture/decisions/D5532.md).
 
@@ -310,6 +326,35 @@ until the release token holds **AI Gateway Read** and **Workers Scripts Read**,
 which the owner grants in the Cloudflare dashboard. The step writes a table of
 states to the job summary. It never prints the token, the account id or what
 Cloudflare answered.
+
+### 2.4 The main Worker's compatibility date is refreshed each quarter (#9208)
+
+`compatibility_date` in `wrangler.toml` decides which runtime behaviour changes
+the production Worker gets; `wrangler.pr-preview.toml` carries the same date so
+the preview runs what production runs. It stood at `2026-04-01` for eight months
+until #9208 moved both to `2026-11-12`.
+
+The rule:
+
+- **Once a quarter**, in the first week of January, April, July and October,
+  move both files to one new date: no later than the date of the `workerd`
+  pinned in `package-lock.json` (its version is `1.YYYYMMDD.n`), so the local
+  suite runs on the date that ships.
+- In that PR, read the flags in workerd's `compatibility-date.capnp` whose
+  `compatEnableDate` falls after the old date and on or before the new one,
+  and list each with whether the Worker's code is affected and why.
+- Run the Worker suite and a PR preview (`scripts/check-spa-live.mjs` and the
+  preview e2e) on the new date before the PR is marked ready.
+- A move outside the quarter is fine when a sibling Worker needs it (below);
+  it follows the same three steps.
+
+`frontend/test/compat_date_9208.test.mjs` reads every root `wrangler*.toml` and
+fails when `wrangler.toml` and `wrangler.pr-preview.toml` differ, or when the
+main Worker's date is older than the oldest sibling Worker's
+(`wrangler.meeting-bot.toml`, `wrangler.merge-control.toml`,
+`wrangler.agent-compute.toml`). It compares the files only, never today's date,
+so it cannot turn red on its own. It turns red in the PR that moves the oldest
+sibling past the main Worker, and the fix is this refresh in the same PR.
 
 ---
 

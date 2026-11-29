@@ -7,7 +7,13 @@
  *
  *   GET  /pending?tenant_id&company_id[&limit]   the manifests awaiting this person's decision there (ids and digests),
  *                                                and (part 11) `people`: the authors' names, only for people linked to the
- *                                                company, never an email
+ *                                                company, never an email; and (part 17) `renderPending`: the manifests
+ *                                                asking this person for a render approval (decided below, purpose render)
+ *   GET  /manifests/:manifest?tenant_id&company_id   part 21 (D5585-p21): one manifest read-only, before deciding: the
+ *                                                evaluation the Super Admin read returns (`release`), `mine` (the
+ *                                                reader's authorities, the profiles here they can decide, whether they
+ *                                                cut it, their own live decisions and whether each counts) and
+ *                                                `people`, linked people only. Needs a release authority in the company
  *   POST /manifests/:manifest/decisions   { tenant_id, company_id, digest, audience, profile, authority, decision,
  *                                           approval_ref?, citations?, disclosure_ref?, rights_ref?, idempotency_key,
  *                                           purpose?, render_ceiling_microusd? }
@@ -46,10 +52,14 @@ import { refuse } from '../util/refusal';
 import { logAdminAction } from '../services/adminAudit';
 import { resolveActiveCompany } from '../middleware/activeCompany';
 import type { Scope } from '../services/workGraphContracts';
-import { Meter, REQUIREMENTS, REQUIREMENT_AUTHORITY, attestComponent, decideRelease, type Requirement } from '../services/workGraphReleases';
+import { Meter, REQUIREMENTS, REQUIREMENT_AUTHORITY, attestComponent, decideRelease, releaseStatus, type Requirement } from '../services/workGraphReleases';
 import { companyUnderOtherTenant } from '../services/workGraphReleaseAuthorities';
-import { RELEASE_REFUSAL_SENTENCES, RELEASE_REFUSAL_STATUS, releaseAdminEnabled, scopeFrom } from '../services/workGraphReleaseAdmin';
-import { REVIEW_LIMITS, pendingPeople, pendingReleaseDecisions, reviewerContext, type ReviewerContext } from '../services/workGraphReleaseReviews';
+import { RELEASE_REFUSAL_SENTENCES, RELEASE_REFUSAL_STATUS, releaseAdminContext, releaseAdminEnabled, scopeFrom } from '../services/workGraphReleaseAdmin';
+import {
+  REVIEW_LIMITS, pendingPeople, pendingReleaseDecisions, pendingRenderApprovals, releasePeopleIds, reviewerContext, reviewerView,
+  type ReviewerContext,
+} from '../services/workGraphReleaseReviews';
+import { releasePeople } from '../services/workGraphReleaseDirectory';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -69,8 +79,8 @@ const OWN: Record<string, string> = {
 };
 const STATUS: Record<string, number> = { ...RELEASE_REFUSAL_STATUS, not_member: 403, revoked_author: 403 };
 
-function refused(c: Context, x: { code: string; ids?: string[]; cost?: unknown }) {
-  return refuse(c, STATUS[x.code] ?? 409, {
+function refused(c: Context, x: { code: string; ids?: string[]; cost?: unknown }, status?: number) {
+  return refuse(c, status ?? STATUS[x.code] ?? 409, {
     code: x.code,
     message: OWN[x.code] ?? RELEASE_REFUSAL_SENTENCES[x.code] ?? 'The release service refused this request.',
     extra: { ids: x.ids ?? [], ...(x.cost ? { cost: x.cost } : {}) },
@@ -112,10 +122,38 @@ r.get('/pending', async (c) => {
   const g = await gate(c.env, scope, Number(user.id));
   if (!g.ok) return refused(c, { code: g.code, ids: [String(scope.companyId)] });
   const out = await pendingReleaseDecisions(c.env, scope, Number(user.id), g.rc.held, listLimit(c.req.query('limit')));
-  const names = await pendingPeople(c.env, scope, out.pending);
+  // Part 17 (D5585-p17): the render approvals this person is asked for, decided on the same route with purpose render.
+  const asks = await pendingRenderApprovals(c.env, scope, Number(user.id), g.rc.held, listLimit(c.req.query('limit')));
+  const names = await pendingPeople(c.env, scope, [...out.pending, ...asks.renderPending]);
   return c.json({
-    ok: true, scope, authorities: g.rc.held, pending: out.pending, people: names.people,
-    cost: { d1Statements: out.cost.d1Statements + names.cost.d1Statements, d1Batches: out.cost.d1Batches + names.cost.d1Batches },
+    ok: true, scope, authorities: g.rc.held, pending: out.pending, renderPending: asks.renderPending, people: names.people,
+    cost: {
+      d1Statements: out.cost.d1Statements + asks.cost.d1Statements + names.cost.d1Statements,
+      d1Batches: out.cost.d1Batches + asks.cost.d1Batches + names.cost.d1Batches,
+    },
+  });
+});
+
+// Part 21 (D5585-p21): one manifest, read-only, for a reviewer before they decide. A person with no release authority in
+// the company has nothing to decide there and reads nothing (403 `no_authority`). The evaluation runs under the scope's
+// full authority context, not the reader's alone, so every other reviewer's decision counts or not exactly as on the
+// Super Admin read; the reader's own place in it is `mine`.
+r.get('/manifests/:manifest', async (c) => {
+  const user = await requireAuth(c);
+  const scope = scopeFrom(c.req.query('tenant_id'), c.req.query('company_id'));
+  if (!scope) return badScope(c);
+  const uid = c.req.param('manifest');
+  if (!UID.test(uid)) return refuse(c, 400, { code: 'malformed', message: 'The manifest id is malformed.' });
+  const g = await gate(c.env, scope, Number(user.id));
+  if (!g.ok) return refused(c, { code: g.code, ids: [String(scope.companyId)] });
+  if (!g.rc.held.length) return refused(c, { code: 'no_authority', ids: [String(scope.companyId)] }, 403);
+  const s = await releaseStatus(c.env, await releaseAdminContext(c.env, scope), uid);
+  if (!s.ok) return refused(c, s);
+  const m = new Meter(c.env);
+  const people = await releasePeople(c.env, m, releasePeopleIds(s.release), { linkedTo: scope.companyId });
+  return c.json({
+    ok: true, scope, release: s.release, mine: reviewerView(s.release, Number(user.id), g.rc.held), people,
+    cost: { d1Statements: s.cost.d1Statements + m.cost.d1Statements, d1Batches: s.cost.d1Batches + m.cost.d1Batches },
   });
 });
 
