@@ -4,6 +4,7 @@
 -- Reviewed 2026-11-29. A fact is written only where its company is served when this file is applied;
 -- facts skipped then are this header's 104 facts less the rows with manifest_name 'company-facts-first'.
 -- manifest sha256 f494a67cf2d57dac2b9e4c27e810391a890b27250d57cfb88665ee52f62b3f21
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202611291230_9029_research_company_facts_first.fix.sql
 -- fact q757307 atl-capability-collaboration capability a9072bf86a24dc5d86f6b8395f5ea55f2afb75579a8d3350ae7dad975d44168e
 -- fact q757307 atl-segment-startups-fortune500 customer_segment c2330a8e51d7cca524504c3e26fcade707b7b88b3174162cbdad4d2c5ca94677
 -- fact q757307 atl-markets-worldwide markets_served f24713185cc21fe73c94e562faf0e6a1e4820143b5c8f4a638ddd62e30e4b512
