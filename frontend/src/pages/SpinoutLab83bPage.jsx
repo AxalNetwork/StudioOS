@@ -164,6 +164,24 @@ export const FILING_METHODS = [
 /** A real YYYY-MM-DD, the only date shape the filing record accepts. */
 export const isoDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
+// D4570-p11 (#4570, the owner's answer of 2026-11-29): Operating Partners read
+// every 83(b) tracker (D6038) but change none. The Worker admits a write from
+// the tracker's own founder or an admin (`canWriteAny` in legal_83b.ts), and a
+// create from an admin or the founder who owns the venture. These mirror it so
+// the page offers no control the Worker would refuse; the Worker still decides.
+export function canWriteTracker(user, tracker) {
+  if (!user || !tracker) return false;
+  if (user.role === 'admin') return true;
+  return tracker.user_id != null && Number(tracker.user_id) === Number(user.id);
+}
+
+export function canCreateTracker(user, project) {
+  if (!user || !project) return false;
+  if (user.role === 'admin') return true;
+  return project.founder_id != null && user.founder_id != null
+    && Number(project.founder_id) === Number(user.founder_id);
+}
+
 const STEP_WORD = { done: 'Complete', active: 'In progress', todo: 'Pending', miss: 'Missed' };
 const STEP_TONE = {
   done: 'text-emerald-700 dark:text-emerald-400',
@@ -269,6 +287,7 @@ export default function SpinoutLab83bPage({ embedded = false }) {
     () => trackers.find((t) => t.id === activeId) || trackers[0] || null,
     [trackers, activeId],
   );
+  const mayWrite = canWriteTracker(user, tracker);
   // A failed read derives no state: "Not required" is only ever reached by a
   // tracker list that was READ and is empty, never by one that failed.
   const readFailed = unread.projects || unread.trackers;
@@ -402,7 +421,8 @@ export default function SpinoutLab83bPage({ embedded = false }) {
   // Both fields are the founder's own: the name is prefilled from the account
   // when "Start a tracker" opens, but it is shown and editable, and neither
   // has a fallback. canCreate gates the button; createTracker re-checks.
-  const canCreate = Boolean(project && taxpayerName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(grantDate));
+  const mayCreate = canCreateTracker(user, project);
+  const canCreate = Boolean(project && taxpayerName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(grantDate) && mayCreate);
   const createTracker = () => act(async () => {
     if (!project) throw new Error('Create your company record first.');
     if (!taxpayerName.trim()) throw new Error('Enter the taxpayer name exactly as it will appear on the election.');
@@ -472,7 +492,23 @@ export default function SpinoutLab83bPage({ embedded = false }) {
             );
           })}
         </div>
-        {tracker && (
+        {tracker && !mayWrite && (
+          <div className="ml-auto flex gap-2 flex-wrap items-center">
+            <span data-testid="text-83b-read-only" className="text-[11.5px] text-gray-500 dark:text-gray-400">
+              Read only: only the founder or an admin changes this filing record.
+            </span>
+            <button
+              type="button" onClick={downloadElection}
+              disabled={busy || tracker.election_doc_id == null}
+              title={tracker.election_doc_id == null ? 'The election is generated when the tracker is created' : undefined}
+              data-testid="button-download-election"
+              className="h-9 px-3.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Download size={13} /> Download election
+            </button>
+          </div>
+        )}
+        {tracker && mayWrite && (
           <div className="ml-auto flex gap-2 flex-wrap">
             <label className="h-9 px-3.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
               <Upload size={13} /> Upload proof
@@ -531,7 +567,11 @@ export default function SpinoutLab83bPage({ embedded = false }) {
             Start a tracker on the day stock is transferred to you. We compute the 30-day
             deadline from that date and keep the filing checklist and proof in one place.
           </p>
-          {creating ? (
+          {project && !mayCreate ? (
+            <p data-testid="text-83b-create-read-only" className="text-[12px] text-gray-500 dark:text-gray-400 mt-4">
+              Only the venture's founder or an admin starts a tracker.
+            </p>
+          ) : creating ? (
             <div className="mt-5 inline-flex items-end gap-2 flex-wrap justify-center">
               <div className="text-left">
                 <label htmlFor="taxpayer-name" className={`${LBL} block mb-1`}>Taxpayer name</label>
@@ -707,13 +747,13 @@ export default function SpinoutLab83bPage({ embedded = false }) {
                       { k: 'IRS delivery', v: String(tracker.status) === 'confirmed' ? 'Confirmed' : 'Not confirmed' },
                       {
                         k: 'Company acknowledged',
-                        v: tracker.company_ack_at ? fmtDate(tracker.company_ack_at) : (
+                        v: tracker.company_ack_at ? fmtDate(tracker.company_ack_at) : !mayWrite ? 'Not recorded' : (
                           <button type="button" onClick={() => openRecord('ack')} disabled={busy} data-testid="button-record-ack" className="text-violet-700 dark:text-violet-300 underline disabled:opacity-50">Record date</button>
                         ),
                       },
                       {
                         k: 'Tax-return copy',
-                        v: tracker.tax_return_copy_at ? fmtDate(tracker.tax_return_copy_at) : (
+                        v: tracker.tax_return_copy_at ? fmtDate(tracker.tax_return_copy_at) : !mayWrite ? 'Not recorded' : (
                           <button type="button" onClick={() => openRecord('taxcopy')} disabled={busy} data-testid="button-record-taxcopy" className="text-violet-700 dark:text-violet-300 underline disabled:opacity-50">Record date</button>
                         ),
                       },
