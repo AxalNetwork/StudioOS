@@ -1,4 +1,10 @@
 // D8688 (#8688) — the role qualification, run as a test: the five role scenarios (Admin on a branch's
+//
+// From cloudflare-worker/test/README.md (moved by #6472): D8688: the five role
+// scenarios and a pending-review control, run through the real Worker on local
+// synthetic data with a second tenant each. Their scenarios and fail-closed
+// fixture are in `_role_qualification_8688.ts`, which
+// `scripts/qualification/role-matrix.mjs` also runs.
 // test territory, Founder, Investor, Advisor, Operating Partner) and the pending-review control, through
 // the real Worker on migrated local SQLite, each with its second synthetic tenant. Every API step of
 // every role passes; no request leaves the process; nothing in the matrix names an address, link or
