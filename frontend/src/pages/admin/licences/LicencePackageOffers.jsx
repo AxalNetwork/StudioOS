@@ -17,6 +17,29 @@ const INPUT = 'min-h-[44px] w-full rounded-md border border-gray-300 bg-white px
 function Terms({ terms = {} }) { return <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">{TERM_ORDER.filter(k => k !== 'currency' && Object.hasOwn(terms, k)).map(k => <React.Fragment key={k}><dt>{TERMS[k].label}</dt><dd>{termWord(k, terms[k], terms)}</dd></React.Fragment>)}</dl>; }
 function browserStorage() { try { return window.sessionStorage; } catch { return null; } }
 const DEFAULT_API = { ...packageOffersApi, pricing: licencePackagesApi.pricing };
+/**
+ * D9406 (#9406): Export decisions (CSV), every recorded decision on this licence's offers, oldest first
+ * (`GET /api/admin/licences/:uid/package-offers/export.csv`). A native 44px button; the outcome is announced,
+ * and a refusal or a failed download is Unreadable with Try again, never a silent or empty result.
+ */
+export function ExportDecisions({ licenceUid, run = packageOffersApi.exportCsv }) {
+  const [state, setState] = useState({ phase: 'idle', text: '' });
+  const go = async () => {
+    setState({ phase: 'busy', text: '' });
+    try {
+      await run(licenceUid);
+      setState({ phase: 'done', text: 'The decisions CSV was downloaded.' });
+    } catch (e) {
+      setState({ phase: 'error', text: `The decisions could not be exported. ${e?.message || ''}`.trim() });
+    }
+  };
+  return <div className="flex flex-col items-start gap-1.5">
+    <button type="button" className={BTN} onClick={go} disabled={state.phase === 'busy'} data-testid="package-decisions-export">{state.phase === 'busy' ? 'Exporting…' : 'Export decisions (CSV)'}</button>
+    <p role="status" aria-live="polite" data-testid="package-decisions-export-status">{state.phase === 'done' ? state.text : ''}</p>
+    {state.phase === 'error' && <div role="alert" data-testid="package-decisions-export-unreadable"><p><b>Unreadable.</b> {state.text}</p><button type="button" className={BTN} onClick={go}>Try again</button></div>}
+  </div>;
+}
+
 export function LicencePackageOffers(props) { return <Offers key={`${props.actorId}:${props.licenceUid}`} {...props} />; }
 function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStorage() }) {
   const storageKey = `studioos:package-offer:${actorId}:${licenceUid}`;
@@ -87,6 +110,7 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
   return <div className="min-w-0 space-y-4" data-testid="licence-package-offers">
     <section className={CARD}><h2 className="text-base font-bold">Axal VC package offers</h2><p>Immutable versions and prices for this licence. Accepting is an HQ decision; nothing is sent or signed here.</p>
       <button type="button" className={BTN} disabled={busy} onClick={() => { setError(''); setRound(n => n + 1); }}>Read offers again</button>
+      <ExportDecisions licenceUid={licenceUid} />
       {notice && <div role="status"><p>{notice}</p><Link className={BTN} to={`/admin/licences?licence=${encodeURIComponent(licenceUid)}&tab=deploy`}>Check branch delivery</Link></div>}{error && <p role="alert">{error}</p>}
       {pending && <div role="alert"><p>An operation is awaiting confirmation. Its exact inputs and any applicable key are retained for this account and licence. Read before retrying; do not start another operation.</p>{['create', 'accept'].includes(pending.action) ? <button type="button" className={BTN} disabled={busy} onClick={() => send(pending)}>Retry the same operation</button> : <><button type="button" className={BTN} disabled={busy} onClick={reconcileState}>Read recorded decision</button>{stateRetryReady && <button type="button" className={BTN} disabled={busy} onClick={() => send(pending)}>Retry original revision</button>}</>}</div>}
       {items === null ? <p role="status">Reading recorded offers…</p> : <>
