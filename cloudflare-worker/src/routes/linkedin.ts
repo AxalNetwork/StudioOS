@@ -33,6 +33,7 @@
  *     Missing any one of them returns 503 from /oauth/start; the UI hides
  *     the OAuth tab in that case.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import { callbackBase } from '../util/url';
 import { parseReturn, returnFromNonce, returnTag } from '../util/oauthReturn';
@@ -286,7 +287,7 @@ linkedin.get('/oauth/callback', async (c) => {
   let accessToken = '';
   let scopes = '';
   try {
-    const tokenRes = await fetch(LINKEDIN_TOKEN_URL, {
+    const tokenRes = await fetchWithTimeout(LINKEDIN_TOKEN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -316,7 +317,7 @@ linkedin.get('/oauth/callback', async (c) => {
   // Fetch verified identity. /v2/userinfo (OIDC) returns { sub, email, name, picture, ... }
   let sub = '', email = '', name = '', picture = '';
   try {
-    const uiRes = await fetch(LINKEDIN_USERINFO_URL, {
+    const uiRes = await fetchWithTimeout(LINKEDIN_USERINFO_URL, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!uiRes.ok) {

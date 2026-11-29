@@ -40,6 +40,8 @@
  *                                        its tools judged against the sponsor's approvable read tools, each skill's
  *                                        `tools_to_grant` (what step 3 will ask for)
  *   GET  /skills/:uid/agents             the agents using a skill that the caller can see, with their scope
+ *   GET  /skills/yours?company=<uid>     D8768 part 4: per published skill, the counts of the agents the caller manages
+ *                                        (`/assignable`'s agents and rule, batched: `skillEligibilityBatch.ts`)
  *   GET  /skills/:uid/assignable         every agent the caller can manage (D8768: any role; fit only sorts): assigned,
  *                                        blocked, `eligibility`, skill_count; and `counts`
  *   POST /skills/:uid/assign             { agent_uids }: pins the current version; partial, { added, refused }
@@ -58,6 +60,7 @@
  *                                        version's parts, the HQ skill's current version, `base_update_available`
  *                                        (a newer published HQ version, never applied), and a per-field three-way
  *                                        comparison (old base, new base, the company's latest) naming conflicts.
+ *                                        `versions[]` is `{ version, based_on_version, published_at, by_name }` (D8826).
  *   PATCH /skills/:uid on an extension   its tools stay within its base version's (422 `tool_not_in_base`).
  *   Every card carries `based_on: { skill_uid, version } | null`.
  *
@@ -138,6 +141,7 @@ import {
   areaEligibility, axesOfTags, byEligibility, countEligibility, customerJob, eligibilityOf, isUnpublished, pickAlternative, skillInputsOf,
   sponsorToolPool, toolsToGrant, type AltCandidate, type EligibilityState,
 } from '../services/agents/skillEligibility';
+import { yoursBySkill } from '../services/agents/skillEligibilityBatch';
 
 type C = Context<{ Bindings: Env }>;
 type SkillRow = {
@@ -403,6 +407,36 @@ router.get('/skills', async (c) => {
     can_write_hq: canWriteHq,
     areas,
   });
+});
+
+/**
+ * D8768 part 4 (TMS01): "Your 3 agents · 1 attached · 1 can attach · 1 blocked" on every directory card. The agents
+ * are the ones `GET /skills/:uid/assignable` lists (`candidateAgents` in the active company, then `canManage`); the
+ * skills, every one with a published version that the library read shows (HQ's, and `company`'s when the caller is a
+ * member). One rule (`eligibilityOf`) on every pair, from rows read once (`skillEligibilityBatch.ts`).
+ * → { agents: <how many judged>, skills: { [uid]: counts } }. 503 `eligibility_unreadable` when those rows cannot be
+ * read: the cards then say so, and no agent is guessed eligible. Registered before `/skills/:uid`.
+ */
+router.get('/skills/yours', async (c) => {
+  const user = await requireAuth(c);
+  const companyUid = c.req.query('company');
+  const company = companyUid ? await companyByUid(c.env, companyUid) : null;
+  if (companyUid && (!company || company.archived_at || !(await isMember(c.env, company.id, user)))) return say(c, 404, 'not_found', 'There is no such company.');
+  try {
+    const managed: AgentRow[] = [];
+    for (const a of await candidateAgents(c.env, user, await activeCompanyFor(c, user))) {
+      const scope = await scopeOfAgent(c.env, a);
+      if (scope && await canManage(c.env, scope, user)) managed.push(a);
+    }
+    const skills = managed.length ? await all<SkillRow>(c.env,
+      `SELECT * FROM agent_skills WHERE current_version > 0 AND status <> 'draft'
+          AND (scope = 'hq' OR (scope = 'company' AND company_id = ?)) ORDER BY id`, company?.id ?? -1) : [];
+    const tax = managed.length ? await taxonomy(c.env) : null;
+    const counts = tax ? await yoursBySkill(c.env, managed, skills, tax.category) : {};
+    return c.json({ agents: managed.length, skills: counts });
+  } catch {
+    return say(c, 503, 'eligibility_unreadable', 'Which of your agents can take each skill could not be read. Nothing is shown as attachable.');
+  }
 });
 
 /**
@@ -835,6 +869,12 @@ router.post('/skills/:uid/rebase', async (c) => {
   return c.json({ skill: await cardOf(c.env, (await skillByUid(c.env, s.uid))!, user, tax, ''), base: { uid: base.row.uid, version: b.version } });
 });
 
+/** D8826: a publisher's display name, or null when there is none to show; a value holding "@" is never sent. */
+function publisherName(name: string | null): string | null {
+  const n = typeof name === 'string' ? name.trim() : '';
+  return n && !n.includes('@') ? n : null;
+}
+
 router.get('/skills/:uid/base', async (c) => {
   const user = await requireAuth(c);
   const s = await skillByUid(c.env, c.req.param('uid'));
@@ -843,9 +883,13 @@ router.get('/skills/:uid/base', async (c) => {
   if (s.scope !== 'company' || !s.based_on_skill_uid || s.based_on_version == null) return c.json({ lineage: null });
   const tax = await taxonomy(c.env);
   const base = await baseOf(c.env, s);
-  const history = await all<{ version: number; based_on_version: number | null }>(c.env,
-    'SELECT version, based_on_version FROM agent_skill_versions WHERE skill_id = ? ORDER BY version DESC', s.id);
-  const lineage = { based_on: { skill_uid: s.based_on_skill_uid, version: s.based_on_version }, reason: s.fork_reason ?? null, versions: history };
+  // D8826 (#8826): who published each company version, and when, for History. The publisher's display name only — no
+  // uid, no email — and a name that is blank or holds an address is null (the screen's "Not recorded").
+  const history = await all<{ version: number; based_on_version: number | null; published_at: string | null; by_name: string | null }>(c.env,
+    `SELECT v.version, v.based_on_version, v.published_at, u.name AS by_name FROM agent_skill_versions v LEFT JOIN users u ON u.id = v.published_by
+      WHERE v.skill_id = ? ORDER BY v.version DESC`, s.id);
+  const versions = history.map((v) => ({ version: v.version, based_on_version: v.based_on_version, published_at: v.published_at ?? null, by_name: publisherName(v.by_name) }));
+  const lineage = { based_on: { skill_uid: s.based_on_skill_uid, version: s.based_on_version }, reason: s.fork_reason ?? null, versions };
   // The HQ row or its version could not be read: say so, never guess an answer (the screen's "Unreadable").
   if (!base?.version) return c.json({ lineage: { ...lineage, base: null, base_update_available: null, fields: null } });
   const retired = base.row.status === 'retired';
@@ -915,6 +959,8 @@ async function agentSkillsDto(env: Env, a: AgentRow) {
     tags.push(...p.tags);
     skills.push({
       uid: s.uid, scope: s.scope, name: p.name, purpose: p.purpose, steps: p.steps, status: s.status,
+      // D8769 part 3 (Q4 = A): what the pinned version makes, so the profile can say "Makes a brief".
+      output_kind: p.output_kind, output_label: OUTPUT_LABELS[p.output_kind] ?? null,
       pinned_version: s.pinned, current_version: s.current_version,
       update_available: s.status !== 'retired' && s.pinned < s.current_version,
       // D4161: HQ suspended the pinned version; the run gate refuses it.

@@ -29,6 +29,7 @@
  * Every write is recorded through `record`. No token, upload URL or secret is
  * logged. Bound SQL only.
  */
+import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
@@ -110,7 +111,7 @@ admin.post('/items/:uid/stream/uploads/tus', async (c) => {
   const name = (c.req.header('Upload-Metadata') ?? '').split(',').map((p) => p.trim().split(' '))
     .find(([k]) => k === 'name')?.[1];
   const metadata = [`requiresignedurls`, `maxdurationseconds ${b64(String(MAX_DURATION_SECONDS))}`, `item_uid ${b64(item.uid)}`, ...(name ? [`name ${name}`] : [])].join(',');
-  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/stream?direct_user=true`, {
+  const res = await fetchWithTimeout(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/stream?direct_user=true`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Tus-Resumable': '1.0.0', 'Upload-Length': String(length), 'Upload-Metadata': metadata },
   });

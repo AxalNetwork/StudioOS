@@ -688,6 +688,9 @@ export const FIGURES = [
   'interviews', 'lois', 'waitlist', 'pilots', 'headcount', 'raise',
   // D1607 (#3731): active users, which the narrative check reads from the founder's PostHog.
   'active_users',
+  // D5842 part 2 (#5842): a week's organic Google web search clicks, impressions and click-through rate, which only a
+  // founder-chosen Search Console aggregate backs. They are never paying customers, revenue or conversions.
+  'organic_search_clicks', 'organic_search_impressions', 'organic_search_ctr',
 ] as const;
 export type FigureKey = (typeof FIGURES)[number];
 /** The figures readiness' narrative score compares. D1607: `active_users` is checked and shown, never scored (#2409 decision E, a). */
@@ -696,12 +699,14 @@ export const FIGURE_LABEL: Record<FigureKey, string> = {
   mrr: 'MRR', arr: 'ARR', paying_customers: 'Paying customers', revenue: 'Monthly revenue', revenue_growth: 'Revenue growth',
   net_burn: 'Net burn', runway: 'Runway', churn: 'Churn', cac: 'CAC', interviews: 'Customer interviews', lois: 'Letters of intent',
   waitlist: 'Waitlist sign-ups', pilots: 'Pilots', headcount: 'Headcount', raise: 'The raise', active_users: 'Active users',
+  organic_search_clicks: 'Organic search clicks', organic_search_impressions: 'Organic search impressions', organic_search_ctr: 'Organic search CTR',
 };
 /** What a figure counts: dollars, a percentage, months, or a whole number. */
 export const FIGURE_UNIT: Record<FigureKey, 'money' | 'percent' | 'months' | 'count'> = {
   mrr: 'money', arr: 'money', paying_customers: 'count', revenue: 'money', revenue_growth: 'percent', net_burn: 'money',
   runway: 'months', churn: 'percent', cac: 'money', interviews: 'count', lois: 'count', waitlist: 'count', pilots: 'count',
   headcount: 'count', raise: 'money', active_users: 'count',
+  organic_search_clicks: 'count', organic_search_impressions: 'count', organic_search_ctr: 'percent',
 };
 
 export type Stated = { figure: FigureKey; value: number; source: string };
@@ -750,6 +755,10 @@ export function parseStatedFigures(fieldKey: string, text: string): Stated[] {
     ['pilots', [new RegExp(`${COUNT}\\s+(?:paid\\s+|active\\s+|signed\\s+)?pilots?\\b`, 'i')], false],
     // D1607: "1,240 weekly active users", "MAU of 3,000"; the words beside the number, never a bare number.
     ['active_users', [new RegExp(`${COUNT}\\s+(?:weekly\\s+|monthly\\s+|daily\\s+)?active users`, 'i'), new RegExp(`(?:WAU|MAU|DAU)\\s*(?:of|is|at|:|=)\\s*${COUNT}`, 'i')], false],
+    // D5842 part 2: "4,200 organic search clicks", "organic search impressions of 61,000", "3.1% organic search CTR".
+    ['organic_search_clicks', [new RegExp(`${COUNT}\\s+(?:weekly\\s+)?organic\\s+(?:Google\\s+)?(?:web\\s+)?search\\s+clicks`, 'i'), new RegExp(`organic\\s+(?:Google\\s+)?(?:web\\s+)?search\\s+clicks\\s*(?:of|is|at|:|=)\\s*${COUNT}`, 'i')], false],
+    ['organic_search_impressions', [new RegExp(`${COUNT}\\s+(?:weekly\\s+)?organic\\s+(?:Google\\s+)?(?:web\\s+)?search\\s+impressions`, 'i'), new RegExp(`organic\\s+(?:Google\\s+)?(?:web\\s+)?search\\s+impressions\\s*(?:of|is|at|:|=)\\s*${COUNT}`, 'i')], false],
+    ['organic_search_ctr', [new RegExp(`${PCT}\\s+organic\\s+(?:Google\\s+)?(?:web\\s+)?search\\s+(?:CTR|click-through rate)`, 'i'), new RegExp(`organic\\s+(?:Google\\s+)?(?:web\\s+)?search\\s+(?:CTR|click-through rate)\\s*(?:of|is|at|:|=)\\s*${PCT}`, 'i')], false],
     ['headcount', [new RegExp(`team of\\s+${COUNT}`, 'i'), new RegExp(`headcount\\s*(?:of|is|:|=)?\\s*${COUNT}`, 'i'), new RegExp(`${COUNT}\\s+(?:full-time\\s+)?(?:employees|team members)`, 'i')], false],
   ];
   for (const [figure, patterns, money] of more) {
@@ -850,6 +859,11 @@ export type VersionRow = {
   start_from: string | null; based_on_version: number | null;
   /** D909: who saved it, by name; null when no name is recorded. */
   by: string | null;
+  /**
+   * D9263: the version's revision (D5069), the number its version read returns and a save sends back as
+   * `expected_revision`. 0 when the version has no meta row yet, as `readNarrative` reads it.
+   */
+  revision: number;
 };
 
 export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
@@ -865,10 +879,10 @@ export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
     'SELECT version, field_key, value FROM spinout_deck_overrides WHERE project_id = ? AND version > 0 AND field_key != ? ORDER BY version, field_key',
   ).bind(ctx.projectId, VERSION_MARKER_KEY).all<{ version: number; field_key: string; value: string }>();
   const meta = await ctx.env.DB.prepare(
-    `SELECT m.version, m.why_now, m.check_against_json, m.start_from, m.based_on_version, u.name AS by_name
+    `SELECT m.version, m.why_now, m.check_against_json, m.start_from, m.based_on_version, m.revision, u.name AS by_name
        FROM narrative_version_meta m LEFT JOIN users u ON u.id = m.created_by
       WHERE m.project_id = ? AND m.version > 0`,
-  ).bind(ctx.projectId).all<{ version: number; why_now: string | null; check_against_json: string | null; start_from: string | null; based_on_version: number | null; by_name: string | null }>();
+  ).bind(ctx.projectId).all<{ version: number; why_now: string | null; check_against_json: string | null; start_from: string | null; based_on_version: number | null; revision: number | null; by_name: string | null }>();
   const metaOf = new Map((meta.results || []).map((m) => [Number(m.version), m]));
 
   const stated = new Map<number, Stated[]>();
@@ -891,6 +905,7 @@ export async function loadVersions(ctx: Ctx): Promise<VersionRow[]> {
       ...v, compared, mismatches: consistencyCheck(values, metrics).length,
       start_from: m?.start_from ?? null, based_on_version: m?.based_on_version == null ? null : Number(m.based_on_version),
       by: String(m?.by_name ?? '').trim() || null,
+      revision: Number(m?.revision ?? 0),
     };
   });
 }
@@ -990,7 +1005,7 @@ export async function narrativeHome(ctx: Ctx, sectionOf: SectionOf) {
       const cards = readers.deck ? readers.byVersion.get(Number(v.version)) ?? [] : [];
       return {
         version: Number(v.version), audience: INVESTOR_TYPE_LABEL[v.investor_type ?? 'other'] ?? null,
-        based_on: basedOnLabel(v, readers.spinout), saved: day(v.saved_at), by: v.by,
+        based_on: basedOnLabel(v, readers.spinout), saved: day(v.saved_at), by: v.by, revision: v.revision,
         read_by: cards.length ? { deck_version: readers.deck!.version, cards } : null,
       };
     }),

@@ -200,6 +200,8 @@ function fixture() {
   db.exec(ddl('229_research_market_directory.sql'));
   db.exec(ddl(byPrefix('202611180052_7166_')));
   db.exec(read(byPrefix('202611180053_7167_')));
+  // D7748: the fund read's fields come from the statement store (D7743), which it reads once.
+  db.exec(read(byPrefix('202611191932_7743_')));
   db.exec(M7744);
   db.prepare(`INSERT INTO users (id, role, name, email) VALUES (?, 'founder', 'Fin', 'fin@axal.example')`).run(USER);
   const ins = db.prepare(`INSERT INTO research_fund_directory (uid, name, fund_number, fund_size_cents, fund_size_currency, fund_year, source_name, source_url, as_of)
@@ -213,6 +215,9 @@ function fixture() {
   ins.run('eu2-mid', 'Second Euro Mid', 'II', 75 * M, 'EUR', 2024, EUR_LIST_2);
   ins.run('nocur', 'No Currency', null, 777 * M, null, 2024, UNLISTED);
   ins.run('mgr', 'A Manager', null, null, null, null, PR7337);
+  // D7933: a list is served only with a permitting terms review; these synthetic lists are given one.
+  db.exec(`INSERT OR IGNORE INTO research_fund_sources (source_name, title, terms_status, evidence, verdict, verdict_reason, reviewed_on)
+    SELECT DISTINCT source_name, source_name, 'not found', 'synthetic', 'cite only', 'synthetic review', '2026-11-18' FROM research_fund_directory`);
   db.prepare(`INSERT INTO research_fund_directory_reports (fund_uid, period, report_date, fund_size_cents, source_url, vehicle_label)
     VALUES ('eu-big', '2023-Q4', '2023-12-01', ${580 * M}, 'https://example.org/r', 'V'), ('gb-one', '2024-Q2', '2024-05-01', ${110 * M}, 'https://example.org/r', 'I'),
       ('gb-one', '2024-Q3', '2024-08-01', ${105 * M}, 'https://example.org/r', 'I')`).run();
