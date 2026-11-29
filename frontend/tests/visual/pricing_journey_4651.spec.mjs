@@ -13,6 +13,10 @@
  *   · the email link (verify, then Continue, a full load of /dashboard) lands on the checkout sheet of that plan;
  *   · the Google return (`/pricing?…&google=ok`) opens the same sheet once the session is read, never "no longer offered";
  *   · a failed catalogue read on registration says so, and Try again reads it.
+ *
+ * From frontend/tests/visual/README.md (moved by #6472): #4651/D4655: pricing-to-signup return
+ * flows plus comparison semantics, tab keyboard/focus behavior, billing/FAQ state, shared signup
+ * labels, 320px reflow and axe; desktop/phone evidence screenshots, no pixel baselines.
  */
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -208,6 +212,9 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
 
       await page.goto('/pricing?for=founder');
       await page.getByRole('button', { name: 'Yearly' }).click();
+      // #8717: the interval lives in the address now, and the address changes a render before the plan links do.
+      // Wait for the drawn toggle, which renders with the links, before reading or following one.
+      await expect(page.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
       await page.locator('a[href*="plan=founder%3Agrowth"], a[href*="plan=founder:growth"]').first().waitFor();
       await page.locator('a[href*="plan=founder%3Astudio"], a[href*="plan=founder:studio"]').first().click();
       await expect(page).toHaveURL(/\/register\?/);
@@ -248,6 +255,9 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
 
       await page.goto('/pricing?for=founder');
       await page.getByRole('button', { name: 'Yearly' }).click();
+      // #8717: the interval lives in the address now, and the address changes a render before the plan links do.
+      // Wait for the drawn toggle, which renders with the links, before reading or following one.
+      await expect(page.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
       await page.locator('a[href*="plan=founder%3Agrowth"], a[href*="plan=founder:growth"]').first().click();
       await expect(page).toHaveURL(/\/register\?/);
       const back = returnOf(page.url());
@@ -272,6 +282,9 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
 
       await page.goto('/pricing?for=founder');
       await page.getByRole('button', { name: 'Yearly' }).click();
+      // #8717: the interval lives in the address now, and the address changes a render before the plan links do.
+      // Wait for the drawn toggle, which renders with the links, before reading or following one.
+      await expect(page.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
       const href = await page.locator('a[href*="plan=founder%3Astudio"], a[href*="plan=founder:studio"]').first().getAttribute('href');
       state.catalogueDown = 1;
       await page.goto(href);

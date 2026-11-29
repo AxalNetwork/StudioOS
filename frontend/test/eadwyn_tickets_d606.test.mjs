@@ -36,6 +36,7 @@ import { QueueList, DecisionPanel } from '../src/pages/hq/ReviewQueuePage.jsx';
 import { TasksPanelView, TicketsPanelView, PANEL_TABS } from '../src/components/advisor/EadwynPanels.jsx';
 import { TicketView } from '../src/pages/TicketsPage.jsx';
 import { ticketReviewsApi } from '../src/lib/api/ticketReviews.js';
+import { intentOf } from '../src/lib/advisor/composerIntent.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
@@ -234,7 +235,8 @@ test('a suggestion\'s state names what its grant paid, never the rule', () => {
   assert.equal(taskLine('  Share it\n\nwith the cohort  '), 'Share it with the cohort');
   assert.equal(taskLine(''), null);
   assert.equal(startPrompt({ title: 'Post your first update' }), 'Help me with Post your first update');
-  assert.match(read('frontend/src/components/advisor/PersonalAdvisor.jsx'), /const m = raw\.match\(\/\^\\s\*\(\?:explain\|what is\|what's\|tell me about\|help me with\|/,
+  // D9275: the composer's routing moved to lib/advisor/composerIntent.js.
+  assert.equal(intentOf(startPrompt({ title: 'Post your first update' }), { question: { id: 'q' } }), 'explain',
     '"Start" relies on the chat reading "help me with" as an explanation, not an answer');
 });
 
@@ -249,11 +251,11 @@ test('the Tasks panel: community tasks with Start, my suggestions with their sta
     my_suggestions_next: 2,
   };
   const t = text(html(h(TasksPanelView, { list: ready(data), rewards: RULES(), onSuggest() {}, onStart() {}, onRetry() {}, onOlder() {} })));
-  assert.match(t, /Community tasks Suggest a task Share a cap-table template Upload the one you use\. Start →/);
+  // D9284 (#9284): the action and its line come first, then the list.
+  assert.match(t, /Suggest a community task Opens a Help Center ticket with Type set to Task\. Axal reviews it; an approved one joins Community tasks\. An approved suggestion earns 10 credits\. Community tasks Share a cap-table template Upload the one you use\. Start →/);
   assert.match(t, /My suggestions Post a weekly update Approved · \+10 credits Record a demo Declined Decks are private by default here Join a cohort call Pending review/);
   assert.match(t, /Show older suggestions/);
-  assert.match(t, /“Suggest a task” opens the ticket form with Type set to Task\. An approved suggestion earns 10 credits\./);
-  assert.equal(suggestNote({ status: 'unreadable' }), '“Suggest a task” opens the ticket form with Type set to Task.');
+  assert.equal(suggestNote({ status: 'unreadable' }), 'Opens a Help Center ticket with Type set to Task. Axal reviews it; an approved one joins Community tasks.');
 });
 
 test('the Tasks panel says "No tasks yet" only for an empty list, and unreadable for a failed one', () => {
@@ -348,7 +350,7 @@ test('the chat carries the panel\'s three tabs, and "Suggest a task" opens the f
   assert.match(pa, /const suggestTask = useCallback\(\(\) => \{ setTicketPreset\('task'\); setTicketOpen\(true\); \}, \[\]\);/);
   assert.match(pa, /setInput\(startPrompt\(task\)\);/);
   assert.match(pa, /<AdvisorTicketPanel key=\{ticketPreset \|\| 'any'\} initialType=\{ticketPreset\}/);
-  assert.match(pa, /\{!isDesktop && <PanelTabs tab=\{panelTab\} onTab=\{setPanelTab\} \/>\}/, 'the phone has no tabs');
+  assert.match(pa, /\{!isDesktop && <PanelTabs tab=\{panelTab\} onTab=\{setPanelTab\} idBase=\{panelIds\} \/>\}/, 'the phone has no tabs');
   // D701: the founder's phone Studio draws its own frame, with the tabs in its drawer, not above the card.
   const phoneFrame = pa.slice(pa.indexOf('if (phone) {'), pa.indexOf('const containerClass ='));
   assert.ok(phoneFrame.length > 0 && pa.indexOf('if (phone) {') < pa.indexOf('{!isDesktop && <PanelTabs'), 'the founder\'s phone frame comes first');

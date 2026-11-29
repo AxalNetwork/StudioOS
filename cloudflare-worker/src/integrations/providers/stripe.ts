@@ -38,6 +38,7 @@
  * reconcile over every active connection, but index.ts's cron runs the other
  * providers' reconciles and not this one. Filed by D232, not changed there.
  */
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Context } from 'hono';
 import { fromStripeUnits, toMajorString } from '../../../../frontend/src/lib/money.js';
 import { oauthCallbackUrl } from '../../util/url';
@@ -108,7 +109,7 @@ async function exchangeCode(env: Env, code: string): Promise<StripeOAuthToken> {
     grant_type: 'authorization_code',
     code,
   });
-  const res = await fetch(`${STRIPE_CONNECT}/oauth/token`, {
+  const res = await fetchWithTimeout(`${STRIPE_CONNECT}/oauth/token`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -126,7 +127,7 @@ async function exchangeCode(env: Env, code: string): Promise<StripeOAuthToken> {
 async function deauthorize(env: Env, stripeUserId: string): Promise<void> {
   const { clientId, secret } = await ensureCreds(env);
   try {
-    await fetch(`${STRIPE_CONNECT}/oauth/deauthorize`, {
+    await fetchWithTimeout(`${STRIPE_CONNECT}/oauth/deauthorize`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -158,7 +159,7 @@ interface StripeSubscription {
 interface StripeAccount { id: string; business_profile?: { name?: string|null } | null; email?: string|null; display_name?: string|null; }
 
 async function stripeGet<T>(token: string, path: string): Promise<T> {
-  const r = await fetch(`${STRIPE_API}${path}`, {
+  const r = await fetchWithTimeout(`${STRIPE_API}${path}`, {
     headers: { Authorization: `Bearer ${token}`, 'Stripe-Version': '2024-06-20' },
   });
   if (!r.ok) {

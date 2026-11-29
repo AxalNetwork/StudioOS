@@ -14,6 +14,19 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/agent_engine_bindings_d1528.test.ts
+ *
+ * From cloudflare-worker/test/README.md (moved by #6472): D1528 (#3847):
+ * `_agent_engine_fixture.ts` is the agent engine's world: the real migrated schema, the scope
+ * objects as `ScopeCore`s over in-memory storage, a fake Workflow binding and queue, a step
+ * harness that memoises by step name and can crash before a result is saved, and a fake `agentRun`
+ * that keeps E2's one-hold promise. `agent_engine_d1528.test.ts` (the loop, the queue, the routes,
+ * erasure), `agent_runtime_contract.test.ts` (the runtime contract, every case on `do` and on
+ * `sdk`, whose Agent the fixture fakes as `FakeSdkHost`, and the `do` → `sdk` → `do` switch) and
+ * `agent_engine_bindings_d1528.test.ts` (wrangler.toml's three tables and a branch's config) run
+ * on it; each case removes its copy of the template as it closes. #3852:
+ * `agents_sdk_rules_3852.test.ts` holds the Agents SDK runtime to its three rules (no model call
+ * but through `run()`, no SDK tool, no approval but the approvals queue), the exact pin and the
+ * wiring.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -72,11 +85,12 @@ test('the cron lists are unchanged: the sweep runs inside the every-minute dispa
     const v = inTable(prefix, 'triggers')[0]?.kv.get('crons');
     return v ? JSON.parse(v.replace(/,\s*\]/, ']')) : null;
   };
-  // Pinned literally: the lists as they were before D1528.
-  const HQ = ['* * * * *', '0 3 * * *', '0 */6 * * *', '0 4 * * *', '0 9 * * *', '0 9 * * 2'];
+  // Pinned literally: the lists as they were before D1528, plus D5586-p5's swarm retention (owner answer C1,
+  // 2026-11-28), the one line added since. The agent sweep still adds none.
+  const HQ = ['* * * * *', '0 3 * * *', '0 */6 * * *', '0 4 * * *', '0 9 * * *', '0 9 * * 2', '17 3 * * *'];
   assert.deepEqual(crons(''), HQ);
   assert.deepEqual(crons('env.production.'), HQ);
-  assert.deepEqual(crons('env.preview.'), ['* * * * *', '0 */6 * * *', '0 4 * * *']);
+  assert.deepEqual(crons('env.preview.'), ['* * * * *', '0 */6 * * *', '0 4 * * *', '17 3 * * *']);
 });
 
 test('a branch gets its own agent queue, DLQ and Workflow; the check fails one that keeps HQ\'s', () => {

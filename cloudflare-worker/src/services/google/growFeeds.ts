@@ -27,6 +27,7 @@
  * event only its id, its title without the tag and its date are kept: never
  * its description, place or attendees.
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { loadRefreshTokenExport, reencryptRefreshTokenExport, refreshGoogleAccessToken } from '../calendar';
 import { WorkspaceError, workspaceRead } from './workspace';
@@ -329,7 +330,7 @@ export function calendarProposals(events: CalendarEvent[]): CalendarProposal[] {
  * redirect, ten seconds, error codes only; only id, status, title and start
  * are asked for.
  */
-export async function readCalendar(env: Env, userId: number, today: string, fetcher: typeof fetch = fetch): Promise<{ events: CalendarEvent[]; partial: boolean }> {
+export async function readCalendar(env: Env, userId: number, today: string, fetcher: typeof fetch = providerFetch): Promise<{ events: CalendarEvent[]; partial: boolean }> {
   const grant = await env.DB.prepare('SELECT scope FROM google_oauth_tokens WHERE user_id = ?').bind(userId).first<{ scope: string | null }>()
     .catch(() => { throw new WorkspaceError('calendar_unreadable'); });
   if (!grant) throw new WorkspaceError('google_not_connected', 409);

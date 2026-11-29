@@ -1,37 +1,42 @@
 # `frontend/tests/visual/`
 
+<!-- index: none -->
+
 This folder holds two D1511 suites: the harness suite just below, and the Worker-backed suite after it.
+
+## Adding a spec
+
+This README lists no files (D6472, #6472). A spec, seed or helper explains
+itself in its own header comment: the decision or issue, the widths and themes
+it runs at, what it seeds and whether it takes screenshots. Adding one adds its
+file and nothing else; a table row or a paragraph here naming one file fails
+`scripts/check-folder-docs.mjs`. A file whose name starts with `_` is a seed or
+a helper that `server.ts` or a spec imports; seeds use made-up names.
 
 ## The harness suite
 
-D1511 (#3762, deck v2 A18). Visual regression and axe on the Pitch deck
+Built for D1511 (#3762, deck v2 A18). Visual regression and axe on the Pitch deck
 editor, run by `frontend/playwright.visual.config.js` in the pinned container
-of `.github/workflows/deck-visual.yml`.
-
-| File | What it is |
-|---|---|
-| `harness.html`, `harness.jsx` | The real `PitchEditor` (GridStage, CardsStrip, AreaLightbox, InstructionBox, DeckToolbar, DeckMoreMenu, DeckAsk), mounted with its reads stubbed and the fonts from the pinned `@fontsource` packages. No network. |
-| `fixture.json` | What the harness reads: the model, every theme the Worker serves, the 17 structures, each aspect's Grid reply and the accepted one-click deck. Built from the Worker's modules by `cloudflare-worker/test/deck_visual_fixture_d1511.test.ts`, which fails when they change. |
-| `harnessData.js` | The harness's data for one run, read from `fixture.json`. |
-| `deck_editor.visual.spec.js` | The screenshots (17 structures × themes × 2 aspects, and the one-click deck) and the axe checks (light, dark, the keyboard path, the Ask dialog, phone and tablet). |
-| `__screenshots__/` | The baselines. CI writes them in the pinned container and commits them; never add one made on a laptop. |
-| `grow_overview_4862.spec.mjs` | #4862: sparse/active overview, Share lightbox, failed-read retry and read-only states at desktop and phone widths. |
-| `build_overview_6028.spec.mjs` | D6028 (#6028): Build Overview V2 at 1440, 768 and 390 in light and dark: one primary, no header Connect a tool, no horizontal scroll, and a failed part retrying alone. |
-
-| `template_previews_5218.spec.mjs` | #5218: New Deck and Gallery previews, saved versions, plan locks, template structure and visible-only loading at desktop and phone widths. |
-| `revenue_completion_5039.spec.mjs` | #5039: Stream filtering, native invoice figures, governed dispute/due-date receipts, lazy history and checkout read-back at desktop, 834, 390 and dark; unknown replay and stale-period responses. |
+of `.github/workflows/deck-visual.yml`. The harness mounts the real
+`PitchEditor` with its reads stubbed. What it reads is `fixture.json`: the
+model, every theme the Worker serves, the 17 structures, each aspect's Grid
+reply and the accepted one-click deck. It is built from the Worker's modules by
+`cloudflare-worker/test/deck_visual_fixture_d1511.test.ts`, which fails when
+they change. The baselines are in `__screenshots__/`.
 
 ### Rules
 
 - **A baseline comes from CI.** To redraw one on purpose, delete its PNG and
-  push; the next run writes it and commits it for review.
+  push; the next run writes it and commits it for review. Never add one made
+  on a laptop.
 - **The fixture follows the Worker.** When a structure, a theme or the build
   changes, regenerate it with `UPDATE_VISUAL_FIXTURE=1` (see the test's header).
 - **Nothing reaches a network.** Every read the editor makes is stubbed in
   `harness.jsx`, and the spec refuses any other `/api/` call.
+
 ## The Worker-backed suite (#4048) — the Pitch deck editor, drawn and scanned
 
-D1511 (#3762, deck v2 A18): visual regression and axe-core on the integrated
+Built for D1511 (#3762, deck v2 A18): visual regression and axe-core on the integrated
 editor at HEAD (`/raise/pitch/edit`, `PitchEditor.jsx` with GridStage,
 CardsStrip, AreaLightbox, InstructionBox, DeckToolbar/DeckMoreMenu, DeckAsk,
 and StudioHome at `/raise/pitch`).
@@ -72,6 +77,11 @@ and StudioHome at `/raise/pitch`).
 
 | `grow_proposal_undo_6315.spec.mjs` | #6315: built SPA Mercury confirmation, destination and undo at desktop/phone widths with synthetic source responses; no bank account is accessed. |
 | `login_journeys_6959.spec.mjs` | #6959: /login's Sign In v2 journeys (#6958, D6957) on the desktop card at 1440 and the phone sheet under the iPhone 13, iPhone SE and Pixel 7 descriptors at 390 and 320 (Chromium, not Safari): three actions, the Email methods, Apple and Google returns through mocked callbacks, the sheet's focus, axe, keyboard-open and 200% text, destination continuity; screenshots only to `LOGIN_EVIDENCE_DIR`, no baselines. |
+and StudioHome at `/raise/pitch`). `playwright.config.mjs` starts `server.ts`:
+the built `docs/` plus the real Worker on the migrated schema in SQLite and the
+fake AI binding. The baselines are committed in `__screenshots__/`, one PNG per
+screenshot name. `fonts/` holds Inter, Roboto Mono and Space Grotesk (variable,
+latin; OFL, licences beside them), so no page reaches Google Fonts.
 
 ### Run it
 
@@ -98,4 +108,3 @@ browser is a different build.
 - **Nothing leaves 127.0.0.1.** A screen that needs the network shows what it
   shows when the read fails, and that is what is drawn.
 - `test-results/` and `playwright-report/` are output and are not committed.
-- `report_print_6094.spec.mjs`: #6094 native print document, audience boundary, light paper in both themes, cleanup/focus and print failure recovery.

@@ -25,6 +25,7 @@
  * A page's next cursor is `page.nextPage` (as the server's `listTransactions`
  * describes it).
  */
+import { providerFetch } from '../../util/fetchWithTimeout';
 import { getOrganization as apiOrganization, getTransaction as apiTransaction, listAccounts as apiAccounts, listTransactions as apiTransactions, MercuryClientError, type MercuryFetch } from './client';
 import { openMercuryMcp, type MercuryMcpSession } from './mcp';
 import { DeadlineExceeded, withDeadline } from '../../util/deadline';
@@ -323,7 +324,7 @@ export async function openMercuryReads(access: McpAccess): Promise<MercuryReads>
         if (!after) break;
       }
       if (link == null) return null;
-      return fetchStatementPdf(link, token, access.fetcher ?? fetch);
+      return fetchStatementPdf(link, token, access.fetcher ?? providerFetch);
     },
   };
 }
