@@ -57,6 +57,8 @@ import { orientationMessage, shouldOrient } from '../../lib/eadwynOrientation';
 import { historyUnreadableNotice, isHistoryUnreadable, openingState, readToolMessage, toolEnvelopeText } from '../../lib/advisor/transcript.js';
 import { ToolPreview, UnreadableNotice } from './transcriptPieces';
 import { COMMAND_NOT_READY, routeComposerSend } from '../../lib/advisor/composerIntent.js';
+import { answerOutcome, deliverAnswer, keyFor, newClientKey, sendLabel, unsentReason } from '../../lib/advisor/composerSend.js';
+import { getActiveProject } from '../../lib/activeProject.js';
 import { safeReadJSON, safeWriteJSON } from '../../lib/storage';
 import { reportError } from '../../lib/log';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -78,6 +80,9 @@ import { advisorOpenSpace } from '../../lib/api/advisor.js';
 
 // D778 part 12: the file the inventories name the Studio presses at, as `railOptionFor` reads it.
 const STUDIO_FILE = 'components/advisor/PersonalAdvisor.jsx';
+// D9287: the composer's label, the unsent line's Retry and the question's pause, read by
+// <Composer>, <Bubble> and <CurrentQuestion> in every frame (card, fullscreen, phone).
+const ComposerCtx = React.createContext(null);
 const STORAGE_KEY = 'advisor:state';
 
 /** Resolve auth + CSRF headers for raw fetch calls (SSE bypasses api.js). */
@@ -166,6 +171,13 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   const [, setAnsweredIds] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  // D9287 (#9287): the last send that got no answer from the server, kept with its key for Retry
+  // ({ kind: 'answer' | 'tool', key, text, questionId?, value?, evidence?, reason }); and the
+  // interview question held aside while a topic or an action takes the composer.
+  const [unsent, setUnsent] = useState(null);
+  const [pausedQuestion, setPausedQuestion] = useState(null);
+  const unsentRef = useRef(null);
+  useEffect(() => { unsentRef.current = unsent; }, [unsent]);
   // D771 (#2097): an answer or a free-form message is at the model (Skip is not).
   const [asking, setAsking] = useState(false);
   const [loadError, setLoadError] = useState(null);
@@ -424,7 +436,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // interrupted. A fresh Transcript (the card ⇄ fullscreen swap) starts there.
 
   // ---------- Send answer -------------------------------------------------
-  const submit = useCallback(async (rawValue, evidenceArg) => {
+  const submit = useCallback(async (rawValue, evidenceArg, retryOf) => {
     const userText = String(rawValue ?? input ?? '').trim();
     if (!userText || !conversationId || !question || busy) return;
     // Task #3 (AS) — if the previous turn returned needs_evidence
@@ -436,23 +448,52 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       value = pendingEvidence.value;
       evidence = userText;
     }
+    // D9287: a Retry (or Send of the kept text) resends the unsent line's own value, evidence and key.
+    const qid = question.id;
+    const prior = retryOf || (unsent && unsent.kind === 'answer' && unsent.text === userText && unsent.questionId === qid ? unsent : null);
+    if (prior) { value = prior.value; evidence = prior.evidence; }
+    const clientKey = keyFor(prior, { text: userText, questionId: qid });
     setBusy(true);
     setAsking(true);
-    // Optimistic transcript update + ring update.
-    const qid = question.id;
+    // Optimistic transcript update + ring update. The line is marked sending, and the box keeps
+    // its text until the server answers (D9287).
     const qPrompt = question.prompt;
     const qPage = question.page_target || null;
     setMessages((m) => [
-      ...m,
+      ...(prior ? m.filter((x) => x.client_key !== clientKey) : m),
       ...(m.find((x) => x.question_id === qid && x.role === 'assistant') ? [] : [{ role: 'assistant', content: qPrompt, question_id: qid }]),
-      { role: 'user', content: value, question_id: qid },
+      { role: 'user', content: value, question_id: qid, client_key: clientKey, sending: true },
     ]);
     setAnsweredIds((ids) => (ids.includes(qid) ? ids : [...ids, qid]));
+    // D9285: the answer carries the company or project open on screen; the Worker writes only into it.
+    const space = advisorOpenSpace({ companyId: getActiveCompanyId() });
+    const sent = await deliverAnswer(() => api.advisor.answer(conversationId, qid, value, evidence, space, clientKey));
+    if (sent.kind === 'unsent') {
+      // D9287: a refusal or no answer at all. The text stays in the box, the line is marked unsent,
+      // and Retry sends the same key.
+      setAnsweredIds((ids) => ids.filter((x) => x !== qid));
+      setUnsent({ kind: 'answer', key: clientKey, text: userText, questionId: qid, value, evidence, reason: sent.reason });
+      setMessages((m) => m.map((x) => (x.client_key === clientKey ? { ...x, sending: false, unsent: true, unsent_reason: sent.reason } : x)));
+      setInput(userText);
+      setBusy(false);
+      setAsking(false);
+      return;
+    }
+    // The server answered: the line is sent and the box is cleared.
+    setUnsent(null);
+    setMessages((m) => m.map((x) => (x.client_key === clientKey ? { ...x, sending: false, unsent: false, unsent_reason: null } : x)));
     setInput('');
+    let r = sent.r;
     try {
-      // D9285: the answer carries the company or project open on screen; the Worker writes only into it.
-      const space = advisorOpenSpace({ companyId: getActiveCompanyId() });
-      const r = await api.advisor.answer(conversationId, qid, value, evidence, space);
+      // Handled 422 / 409 answers (evidence, Choose project) are read by the catch below, as before.
+      if (sent.kind === 'handled') throw sent.error;
+      // D9287: a Retry whose write already ran answers `duplicate`; it reads as the first write's answer.
+      const outcome = answerOutcome(r);
+      r = { ...r, status: outcome.status };
+      if (outcome.nextUnknown) {
+        const n = await api.advisor.pendingQuestion().catch(() => null);
+        r.next_question = n?.next_question || n?.next || null;
+      }
       // Server is the source of truth — reconcile. Roll back the
       // optimistic ring add for any non-saved status.
       if (r.status !== 'saved') {
@@ -570,7 +611,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       setBusy(false);
       setAsking(false);
     }
-  }, [busy, conversationId, input, question, progress, refreshProgress, refreshLabState, pendingEvidence]);
+  }, [busy, conversationId, input, question, progress, refreshProgress, refreshLabState, pendingEvidence, unsent]);
 
   const skip = useCallback(async () => {
     if (!question || !conversationId || busy) return;
@@ -689,23 +730,29 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // Task #5 (AV) — route a free-form message through the LLM tool-binding
   // endpoint and append the returned {result, cta} envelope as a
   // role='tool' message so <Bubble> renders inline CTA buttons.
+  // D9287: the box keeps its text until the server answers. A refusal or no answer marks the line
+  // unsent and offers Retry; Retry (or Send of the same text) replaces that line rather than adding one.
   const submitToolAuto = useCallback(async (raw) => {
+    const held = unsentRef.current;
+    const prior = held && held.kind === 'tool' && held.text === raw ? held : null;
+    const lineKey = prior ? prior.key : newClientKey();
     setBusy(true);
     setAsking(true);
-    setMessages((m) => [...m, { role: 'user', content: raw }]);
-    setInput('');
+    setMessages((m) => [...(prior ? m.filter((x) => x.client_key !== lineKey) : m), { role: 'user', content: raw, client_key: lineKey, sending: true }]);
     try {
       const r = await api.advisor.toolAuto(raw, railPressHeaders(sendKey));
       setMessages((m) => [...m, {
         role: 'tool',
         content: toolEnvelopeText(r),
       }]);
+      setUnsent(null);
+      setInput('');
+      setMessages((m) => m.map((x) => (x.client_key === lineKey ? { ...x, sending: false, unsent: false, unsent_reason: null } : x)));
     } catch (e) {
-      const data = e?.data || null;
-      setMessages((m) => [...m, {
-        role: 'assistant',
-        content: data?.error || `Couldn't route that — ${e?.message || 'request failed'}`,
-      }]);
+      const reason = unsentReason(e);
+      setUnsent({ kind: 'tool', key: lineKey, text: raw, reason });
+      setInput(raw);
+      setMessages((m) => m.map((x) => (x.client_key === lineKey ? { ...x, sending: false, unsent: true, unsent_reason: reason } : x)));
     } finally {
       setBusy(false);
       setAsking(false);
@@ -730,6 +777,43 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       answer: submit,
     });
   }, [input, openTutor, submit, submitToolAuto, question, pendingEvidence]);
+
+  // D9287 — Retry on an unsent line: the same text, and for an answer the same value, evidence and key.
+  const retryUnsent = useCallback(() => {
+    if (!unsent || busy) return;
+    if (unsent.kind === 'answer') {
+      if (question?.id !== unsent.questionId) return;
+      submit(unsent.text, unsent.evidence, unsent);
+    } else {
+      submitToolAuto(unsent.text);
+    }
+  }, [unsent, busy, question, submit, submitToolAuto]);
+
+  // D9287 — the one line above the composer: what Send will do, and where it lands.
+  const spaceName = (typeof venture === 'string' && venture.trim()) || getActiveProject()?.name || null;
+  const composerLabel = useMemo(() => sendLabel(input, { question, spaceName }), [input, question, spaceName]);
+  // D9287 — Pause holds the question aside: while it is paused there is no active question, so every
+  // line is a message or an action (#9275's `intentOf`), never its answer; Resume puts it back. A new
+  // question arriving (a picked task, a focus) drops the paused one.
+  const pauseQuestion = useCallback(() => {
+    if (!question || busy) return;
+    setPausedQuestion(question);
+    setQuestion(null);
+  }, [question, busy]);
+  const resumeQuestion = useCallback(() => {
+    if (!pausedQuestion) return;
+    setQuestion(pausedQuestion);
+    setPausedQuestion(null);
+  }, [pausedQuestion]);
+  useEffect(() => { if (question) setPausedQuestion(null); }, [question]);
+  const composerCtx = useMemo(() => ({
+    label: composerLabel,
+    onRetry: retryUnsent,
+    busy,
+    pausedQuestion,
+    onPause: pauseQuestion,
+    onResume: resumeQuestion,
+  }), [composerLabel, retryUnsent, busy, pausedQuestion, pauseQuestion, resumeQuestion]);
 
   const closeTutor = useCallback(() => {
     if (tutorAbortRef.current) tutorAbortRef.current.abort();
@@ -902,6 +986,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // `viewMode: 'fullscreen'` therefore opens the overlay straight on load.
   if (viewMode === 'fullscreen') {
     return (
+      <ComposerCtx.Provider value={composerCtx}>
       <FullscreenView
         persona={persona}
         progress={progress}
@@ -939,6 +1024,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         onSuggestTask={suggest}
         onStartTask={startTask}
       />
+      </ComposerCtx.Provider>
     );
   }
 
@@ -947,6 +1033,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   if (phone) {
     const last = messages[messages.length - 1];
     return (
+      <ComposerCtx.Provider value={composerCtx}>
       <div ref={phoneFrame} data-card data-testid="eadwyn-phone" className="flex flex-col" style={phoneFill ? { minHeight: phoneFill } : undefined}>
         {weekBanner && <WeekBanner week={weekBanner.week} />}
         {ticketPanel}
@@ -1011,6 +1098,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
           </div>
         )}
       </div>
+      </ComposerCtx.Provider>
     );
   }
 
@@ -1022,6 +1110,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     'bg-white dark:bg-gray-900 border border-violet-200 dark:border-violet-900/50 rounded-xl shadow-sm overflow-hidden flex flex-col';
 
   return (
+    <ComposerCtx.Provider value={composerCtx}>
     <div data-card className={containerClass}>
       <Header
         persona={persona}
@@ -1113,6 +1202,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         )}
       </div>
     </div>
+    </ComposerCtx.Provider>
   );
 }
 
@@ -1413,7 +1503,31 @@ function Bubble({ m, onCtaClick }) {
         )}
         {/* Task #5 (AV) — inline tool CTA: primary + optional secondary. */}
         {!isUser && cta && <CtaButtons cta={cta} onCtaClick={onCtaClick} />}
+        {isUser && <SendState m={m} />}
       </div>
+    </div>
+  );
+}
+
+// D9287 — under the member's own line: Sending…, or Not sent with its reason and Retry (the same key).
+function SendState({ m }) {
+  const ctx = React.useContext(ComposerCtx);
+  if (m.sending) return <div className="mt-1 text-[11px] text-violet-100" data-testid="eadwyn-sending">Sending…</div>;
+  if (!m.unsent) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-violet-50" role="status" data-testid="eadwyn-unsent">
+      <span>{m.unsent_reason || 'Not sent.'}</span>
+      {ctx?.onRetry && (
+        <button
+          type="button"
+          onClick={ctx.onRetry}
+          disabled={ctx.busy}
+          className="rounded-full bg-white/90 px-2 py-0.5 font-medium text-violet-700 hover:bg-white disabled:opacity-50"
+          data-testid="eadwyn-retry"
+        >
+          Retry
+        </button>
+      )}
     </div>
   );
 }
@@ -1611,12 +1725,26 @@ function AdvisorTicketPanel({ onFiled, onClose, initialType = null }) {
 
 
 function CurrentQuestion({ q, onExplain }) {
+  // D9287: the question can be held aside while a topic or an action takes the composer (Resume is in <Composer>).
+  const ctx = React.useContext(ComposerCtx);
   return (
     <div className="px-4 py-2 border-t border-gray-100 dark:border-gray-800 bg-violet-50/30 dark:bg-violet-950/10 flex items-start gap-2">
       {/* D9289: two lines, then an ellipsis (never one cut line); the full prompt is the transcript's last line. */}
       <div className="text-xs text-violet-700 dark:text-violet-300 font-medium flex-1 min-w-0 line-clamp-2 break-words" title={q.prompt} data-testid="eadwyn-current-question">
         Currently: <span className="text-gray-700 dark:text-gray-200 font-normal">{q.prompt}</span>
       </div>
+      {ctx?.onPause && (
+        <button
+          type="button"
+          onClick={ctx.onPause}
+          disabled={ctx.busy}
+          className="text-[11px] text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-100 disabled:opacity-50"
+          title="Pause this question while you ask about something else"
+          data-testid="eadwyn-question-pause"
+        >
+          Pause
+        </button>
+      )}
       <button
         onClick={onExplain}
         className="flex items-center gap-1 text-[11px] text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-100"
@@ -1821,10 +1949,34 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
   useAutoGrow(field, input);
   // D771 (#2097): recording or transcribing a voice answer is the rail's option.
   useRailOption(mic.state === MIC.RECORDING || mic.state === MIC.TRANSCRIBING ? 'transcribe:voice-answer' : null, 'Record a voice answer');
+  // D9287: what Send will do, one line; a paused question offers no chips and no Skip.
+  const ctx = React.useContext(ComposerCtx);
+  const label = ctx?.label || null;
+  const paused = ctx?.pausedQuestion || null;
   // Render the option chips for select/multiselect kinds.
-  const showOptions = Array.isArray(options) && options.length > 0 && (inputKind === 'select' || inputKind === 'choice');
+  const showOptions = !paused && Array.isArray(options) && options.length > 0 && (inputKind === 'select' || inputKind === 'choice');
   return (
     <div className="border-t border-gray-100 dark:border-gray-800 px-3 py-2 bg-white dark:bg-gray-900">
+      {paused && (
+        <div className="mb-1.5 flex items-center gap-2 text-[11px] text-gray-600 dark:text-gray-400" data-testid="eadwyn-question-paused">
+          <span className="min-w-0 flex-1 truncate" title={paused.prompt}>
+            <span className="font-semibold text-violet-700 dark:text-violet-300">Paused:</span> {paused.prompt}
+          </span>
+          <button
+            type="button"
+            onClick={ctx.onResume}
+            className="flex-shrink-0 font-medium text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-100"
+            data-testid="eadwyn-question-resume"
+          >
+            Resume
+          </button>
+        </div>
+      )}
+      {label && !disabled && (
+        <div className="mb-1.5 truncate text-[11px] text-gray-600 dark:text-gray-400" data-testid="eadwyn-send-label" data-mode={label.mode} title={`${label.label}: ${label.text}`}>
+          <span className="font-semibold text-violet-700 dark:text-violet-300">{label.label}:</span> {label.text}
+        </div>
+      )}
       {showOptions && (
         <div className="flex flex-wrap gap-1.5 mb-2">
           {options.map((opt) => (
@@ -1855,7 +2007,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
           className="min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-[var(--app-input-bg,#fff)] dark:bg-gray-800 text-sm leading-5 px-3 py-2 max-h-40 max-sm:min-h-[58px] text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500"
         />
         <MicButton state={mic.state} onToggle={mic.toggle} busy={busy} disabled={disabled} />
-        {skipAllowed && !disabled && (
+        {skipAllowed && !disabled && !paused && (
           <button
             onClick={onSkip}
             disabled={busy}
