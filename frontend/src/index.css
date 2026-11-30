@@ -171,6 +171,13 @@ body {
   padding-right: env(safe-area-inset-right, 0px);
 }
 
+/* D9175 — while the cookie banner is drawn, the page can scroll its last
+   action clear of it (`--cookie-banner-space`, set by CookieConsent; 0 otherwise).
+   Its own rule: the block above stays the horizontal safe-area insets only (D425). */
+body {
+  padding-bottom: var(--cookie-banner-space, 0px);
+}
+
 /* Mobile tap stability (#2656). Safari may magnify small editable controls
    when they gain focus, then leave menus in that magnified viewport. Keep
    these controls readable at rest, rather than changing scale on focus.

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  CUTOVER, LEGACY_SESSION, MAX_COMMITS, TRAILERS, bindCandidate, bindMain, branchIssue, checkCommit, checkRange, classifyPr, gitResolvePr, main, mergedInCommits, parseTrailers, readPrMerges, renderShadow, shadowMain, shadowRows, shown,
+  CUTOVER, LEGACY_SESSION, MAX_COMMITS, TRAILERS, bindCandidate, bindMain, branchIssue, checkCommit, checkRange, classifyPr, gitResolvePr, main, mergedInCommits, parseTrailers, readLinkedTasks, readPrMerges, renderShadow, shadowMain, shadowRows, shown,
 } from './agent-provenance.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -202,6 +202,41 @@ test('a range names one slot and one task, the branch\'s issue, and skips branch
   assert.equal(branchIssue('agent/codex/x-6476'), null);
 });
 
+test('#9513: a carrier branch may name the tasks that are sub-issues of its issue; nothing else changes', () => {
+  const branch = 'agent/claude/8068-identity-chain';
+  const own = commit(`fix: own\n\n${CHAIN}`, { sha: '1'.repeat(40) });
+  const OTHER = CHAIN.replace('S08', 'S27').replace('#8068', '#9170');
+  const theirs = commit(`fix: carried\n\n${OTHER}`, { sha: '2'.repeat(40) });
+  const linked = new Set(['#9170']);
+  const doc = checkRange({ commits: [own, theirs], branch, linkedTasks: linked });
+  assert.equal(doc.verdict, 'pass', doc.problems.join('; '));
+  assert.deepEqual([doc.slot, doc.task, doc.slots, doc.tasks], ['S08', '#8068', ['S08', 'S27'], ['#8068', '#9170']]);
+  // Unlinked, the range fails as before and says which task is not linked.
+  assert.deepEqual(checkRange({ commits: [own, theirs], branch }).problems,
+    ['the range names 2 slots: S08, S27', 'the range names 2 tasks: #8068, #9170', 'not sub-issues of #8068: #9170']);
+  // One linked and one not: still a fail, naming only the unlinked one.
+  const third = commit(`fix: stray\n\n${CHAIN.replace('#8068', '#7000')}`, { sha: '3'.repeat(40) });
+  assert.deepEqual(checkRange({ commits: [own, theirs, third], branch, linkedTasks: linked }).problems.at(-1), 'not sub-issues of #8068: #7000');
+  // The branch's own task must be among them: linked tasks alone are not the branch's work.
+  const onlyTheirs = commit(`fix: carried 2\n\n${CHAIN.replace('#8068', '#9171')}`, { sha: '4'.repeat(40) });
+  const noOwn = checkRange({ commits: [theirs, onlyTheirs], branch, linkedTasks: new Set(['#9170', '#9171']) });
+  assert.equal(noOwn.verdict, 'fail');
+  assert.ok(noOwn.problems.includes('no commit names the branch\'s own task #8068'), noOwn.problems.join('; '));
+  // A linked task does not excuse a missing or malformed trailer on its commit.
+  const broken = commit(`fix: carried, bad run\n\n${OTHER.replace('Agent-Run: manual', 'Agent-Run: ')}`, { sha: '5'.repeat(40) });
+  const bad = checkRange({ commits: [own, broken], branch, linkedTasks: linked });
+  assert.equal(bad.verdict, 'fail');
+  assert.ok(bad.commits[1].problems.length > 0);
+  const bare = commit('fix: carried, no trailers', { sha: '6'.repeat(40) });
+  assert.equal(checkRange({ commits: [own, theirs, bare], branch, linkedTasks: linked }).verdict, 'fail');
+  // Without a branch issue there is nothing to link from: the old rule holds.
+  assert.equal(checkRange({ commits: [own, theirs], linkedTasks: linked }).verdict, 'fail');
+  assert.equal(checkRange({ commits: [own, theirs], branch: 'agent/claude/identity-chain', linkedTasks: linked }).verdict, 'fail');
+  // The file: one issue number per line, read as the trailer's #n form; anything else is refused.
+  assert.deepEqual([...readLinkedTasks('9170\n\n 8920 \r\n')], ['#9170', '#8920']);
+  for (const v of ['#9170', '0', '12a', '-1', '1'.repeat(9)]) assert.throws(() => readLinkedTasks(v), /--linked-tasks lists/);
+});
+
 test('a value from a commit message is printed as inert text', () => {
   assert.equal(shown('::error::x\n'), '"::error::x?"');
   assert.equal(shown('x'.repeat(100)).length, 82);
@@ -327,6 +362,26 @@ test('end to end (#8606): a commit the --pr-merges file lists is exempt and repo
   assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', '--pr-merges', join(dir, 'absent.txt')]).status, 2);
 });
 
+test('end to end (#9513): a --linked-tasks file lets a carrier branch name its sub-issues\' tasks', (t) => {
+  const { dir, put } = fixture(t);
+  put(`feat: own\n\n${CHAIN}`);
+  put(`fix: carried\n\n${CHAIN.replace('S08', 'S27').replace('#8068', '#9170')}`);
+  const list = join(dir, 'linked-tasks.txt');
+  const branch = ['--branch', 'agent/claude/8068-identity-chain'];
+  const out = join(dir, 'provenance.json');
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch]).status, 1, 'without the list two tasks fail');
+  writeFileSync(list, '9170\n');
+  const r = run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', list, '--out', out]);
+  assert.equal(r.status, 0, r.lines.join('\n'));
+  const doc = JSON.parse(readFileSync(out, 'utf8'));
+  assert.deepEqual([doc.slot, doc.task, doc.tasks], ['S08', '#8068', ['#8068', '#9170']]);
+  writeFileSync(list, '');
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', list]).status, 1, 'an empty list links nothing');
+  writeFileSync(list, '#9170\n');
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', list]).status, 2);
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', join(dir, 'absent.txt')]).status, 2);
+});
+
 test('end to end (#9257): a pull request merged into the branch with a merge commit brings its commits exempt', (t) => {
   const { dir, git, put } = fixture(t);
   put(`feat: one\n\n${CHAIN}`);
@@ -371,13 +426,16 @@ test('the workflow is advisory, runs on pull_request and merge_group, judges age
   assert.match(wf, /^on:\n {2}pull_request:\n[\s\S]*^ {2}merge_group:\n/m);
   assert.match(wf, /^ {4}name: provenance$/m);
   assert.match(wf, /^ {4}continue-on-error: true$/m, 'advisory until the owner makes it required (D8068)');
-  assert.match(wf, /^permissions:\n {2}contents: read\n {2}pull-requests: read\n/m);
+  assert.match(wf, /^permissions:\n {2}contents: read\n {2}pull-requests: read\n {2}issues: read\n/m);
   assert.match(wf, /git show "\$BASE_SHA:scripts\/ci\/agent-provenance\.mjs"/, 'the check that judges a branch comes from its base');
   assert.match(wf, /node "\$RUNNER_TEMP\/agent-provenance\.mjs" --base "\$RANGE_BASE" --head "\$RANGE_HEAD" --branch "\$BRANCH" --out "\$RUNNER_TEMP\/provenance\.json" --source "\$SOURCE" "\$\{extra\[@\]\}"/);
   // #8606: the API names a pull request's merge by its merge_commit_sha, and only a base copy that takes the list gets it.
   assert.match(wf, /gh api "repos\/\$REPO\/commits\/\$sha\/pulls" --jq "\[\.\[\] \| select\(\.merged_at != null and \.merge_commit_sha == \\"\$sha\\"\)/);
   assert.match(wf, /if grep -q -- "'--pr-merges'" "\$RUNNER_TEMP\/agent-provenance\.mjs"; then extra=\(--pr-merges "\$RUNNER_TEMP\/pr-merges\.txt"\); fi/);
   assert.match(wf, /name: provenance\n {10}path: \$\{\{ runner\.temp \}\}\/provenance\.json/);
+  // #9513: the sub-issues of the branch's issue, read from the API; only a base copy that takes the list gets it.
+  assert.match(wf, /gh api --paginate "repos\/\$REPO\/issues\/\$issue\/sub_issues" --jq '\.\[\]\.number'/);
+  assert.match(wf, /if grep -q -- "'--linked-tasks'" "\$RUNNER_TEMP\/agent-provenance\.mjs"; then extra\+=\(--linked-tasks "\$RUNNER_TEMP\/linked-tasks\.txt"\); fi/);
   // The branch name is outsider text: it reaches the script through env only, never inside run:.
   assert.match(wf, /^ {10}PR_HEAD_REF: \$\{\{ github\.event\.pull_request\.head\.ref \}\}$/m);
   assert.equal((wf.match(/github\.(?:head_ref|event\.pull_request\.head\.ref)/g) || []).length, 1);

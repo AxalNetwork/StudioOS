@@ -49,6 +49,7 @@ import { refuse } from '../util/refusal';
 import { dueSoonWindowHours } from '../services/slaWindow';
 import { pushLicenceToBranch, queuePushStatement } from '../services/licencePush';
 import { withDeadline, DeadlineExceeded } from '../util/deadline';
+import { ESCALATIONS_UNREADABLE_LONG } from '../services/hqReadReasons';
 
 /**
  * The two SLA tables, named side by side (D459). Tickets band against the
@@ -151,8 +152,8 @@ export function slaPropagation(
 
 const r = new Hono<{ Bindings: Env }>();
 
-export const ESCALATIONS_UNREADABLE =
-  'The hq_escalations table could not be read on this database (migration 259), so what the branches have pushed up is unknown — not nothing.';
+// D8727 part 3 — the sentence is the reader's; which table failed is in the log.
+export const ESCALATIONS_UNREADABLE = ESCALATIONS_UNREADABLE_LONG;
 
 type EscalationsRead =
   | { available: true; complete: boolean; items: OpenEscalation[] }

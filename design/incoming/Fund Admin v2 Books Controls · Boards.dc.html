@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fund Admin v2 Books Controls · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ · Fund administration · Banking & Books › Books · #9092 · continues Fund Admin v2 (FA-11 to FA-22)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Books that write: chart of accounts, periods, journal entries, expenses, fee terms, the fee accrual, close and reopen, and line reconcile</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">On /admin/fund-admin/banking/books an HQ admin keeps one fund’s operational books for a period, on the nine /api/fund-ledger routes that exist on main with no screen. Books keeps FA-07 C’s layout as built (its own fund selector, Summary / Journal / Fees views, Periods and Line reconcile) and gains New entry ▾, Close period…, New period, Tie to statement…, a Chart of accounts view and Books fee terms. Every write follows FA-08’s flow without Authenticate (an Admin act that moves no money): Prepare, Review with its exact effect, a button that names the act, then the receipt the Worker returns. Refusals are the Worker’s own sentences, on their field. Platform States (D5129): Balanced ✓, Out of balance !, Not recorded, Unreadable and Refused never look alike, and $0.00 is a value. Eadwyn proposes; the admin accepts, edits or discards; it never posts, closes or reconciles. Violet dashed ◇ tags mark values that need backend work; amber ⚑ tags mark owner questions drawn as option A. Frames FA15 to FA26 are keyed FAB15 to FAB25 and FABH.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: drawn Sun 29 Nov 2026 · sample clock Mon 4 Jan 2027, 10:00 UTC, so [2026Q4] has ended · checked against main 936900aa5b · [Fund I], [Fund II], [Admin A], [LP Gamma], [Company C], [Company D], [Firm L], the accounts and every amount are fictional; the six [2026Q4] entries total $474,000.00 on each side</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="12">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="12">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Fund Admin v2 Books Controls Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['FA-11', 'Books with its controls · desktop 1440', 'FA-07 C for [Fund I], [2026Q4] · Open. New entry ▾ (Journal entry, Expense, Management fee accrual) is the primary action; Close period… keeps its place. Periods gains New period and Reopen…; Line reconcile gains Tie to statement…; Chart of accounts and Books fee terms panels follow. The totals line and the period line. Eadwyn proposes the fee accrual, then the close, from the recorded period and journal; the proposal lands on Books under the totals with Accept, Edit and Discard, and the rail (no chat box, no prompting) only lists it. B: the two menus, Edit and Discard.', [F('FAB15', false, 1510), C('FAB15B', 'Menus · Eadwyn edit and discard', 1440, 364)]],
+      ['FA-12', 'Chart of accounts', 'A: a Books view beside Summary, Journal and Fees, grouped by category with a count each, Used this period from the trial balance, Rename and Retire disabled (◇ no route). B: Add account, Category first. C: Eadwyn’s starter chart lands under the empty chart, each row kept, edited or removed; the rail only lists it. D: Accept adds rows one by one, each Added or refused.', [F('FAB16A', false, 1300), F('FAB16B', 'Add account', 900), F('FAB16C', 'Empty chart · Eadwyn starter chart', 900), C('FAB16D', 'After Accept · edit a row', 1140, 595)]],
+      ['FA-13', 'Periods: new, close, reopen', 'A: New period with the fund’s periods on a timeline; A2: an overlap refused on the dates, worded from the periods the page holds. B: the Close period review behind FA-07 C’s button, checklist from the read; B2: the receipt (◇ who closed and when) and the two 409s. C: Reopen with a required reason (◇ not shown back yet).', [F('FAB17A', 'New period', 900), F('FAB17A2', 'Overlap refused', 900), F('FAB17B', 'Close period review', 900), C('FAB17B2', 'Closed · refusals', 1300, 385), F('FAB17C', 'Reopen [2026Q3]', 900)]],
+      ['FA-14', 'Post a journal entry', 'A: the wide sheet: period, date, description and the lines editor with pinned totals. A2: out of balance (Review disabled), Review in plain words with the before and after totals, and the receipt. B: Worker refusals on their field, and the closed-period 409 with Reopen…, every line kept. C: a reversing entry filled from the recorded entry, debits and credits swapped.', [F('FAB18A', false, 1000), C('FAB18A2', 'Out of balance · Review · Receipt', 1940, 516), F('FAB18B', 'Refusals on their field', 1000), F('FAB18C', 'Reversing entry', 1000)]],
+      ['FA-15', 'Record an expense', 'Expense account, paid from or owed on, amount, date and description, and the two lines it will post. B: no Expense account in the chart, then the receipt.', [F('FAB19', false, 960), C('FAB19B', 'No expense account · receipt', 1240, 420)]],
+      ['FA-16', 'Books fee terms and the fee accrual', 'A: Record books fee terms beside the Fees tab’s confirmed terms, read only (⚑ Q1 A; ◇ recorded terms cannot be listed). B: the accrual Review shows the rule, the period and its 92 days, not a figure (⚑ Q2 A; ◇ preview). B2: the receipt names the Worker’s amount, $115,945.21, and a $0.00 accrual. C: the three refusals with their next steps.', [F('FAB20A', 'Record books fee terms', 1000), F('FAB20B', 'Run the fee accrual · Review', 960), C('FAB20B2', 'Receipts', 1300, 409), C('FAB20C', 'Three refusals', 1440, 302)]],
+      ['FA-17', 'Tie a ledger line to a statement line', 'The line read only, the statement reference, line reference and date, and the amount locked to the line’s signed amount. The generic 409 with Reload, which does not say which rule refused. One sentence separates it from Mercury bank matches on Reconciliation.', [F('FAB21', false, 1000)]],
+      ['FA-18', 'Empty states', 'A: a fund with no period, one action New period; A2: the first period with no entries. B: no accounts, New entry disabled with "Add accounts first.", and Propose a starter chart with Eadwyn. C: no fund whose books this admin may keep.', [F('FAB22A', false, 760), C('FAB22A2', 'First period, no entries', 940, 195), C('FAB22B', 'No accounts', 940, 204), C('FAB22C', 'No accessible fund ledger', 940, 193)]],
+      ['FA-19', 'States', 'Loading with writes disabled until the ledger and the act table read; Zero, Not recorded and Unreadable side by side; the books, the chart or the Fees tab terms unreadable. B: the act gate’s refusals in the Worker’s words, saving and save failed, and the generic 409 with Reload.', [C('FAB23', 'Loading · Not recorded · Unreadable', 1440, 366), C('FAB23B', 'Refused · save failed · conflict', 1440, 602)]],
+      ['FA-20', 'Phone 390', 'A: Books as cards with New entry full width. B: post a journal entry as a full-height sheet, each line a card with a Debit / Credit toggle and the totals pinned. C: the fee accrual and D: the close review as bottom sheets. E1 to E6: Add account, New period, Reopen, Record expense, Books fee terms and Tie line to statement, every target 44 px.', [P('FAB24A', false), P('FAB24B', false), P('FAB24C', false), P('FAB24D', false), P('FAB24E1', 'Add account'), P('FAB24E2', 'New period'), P('FAB24E3', 'Reopen'), P('FAB24E4', 'Record an expense'), P('FAB24E5', 'Books fee terms'), P('FAB24E6', 'Tie line to statement')]],
+      ['FA-21', 'Dark', 'FA-11 with FA-14 A open on the dark surfaces. Balanced, Out of balance, Not recorded, Unreadable, Refused and ◇ keep their words, glyphs and borders.', [F('FAB25', false, 1000)]],
+      ['FA-22', 'Handoff (frame FA26)', 'What was checked on main 936900aa5b, each ◇ and the backend it needs, the owner questions drawn as A, acceptance mapped to boards, the handoffs and accessibility.', [W('FABH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

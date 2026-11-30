@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform v2 Capacity and Incidents · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ · Platform › Infrastructure › Capacity and Incidents · #9096 · continues Platform v2 (D4860)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Capacity and Incidents — see how much room the platform has, quiet a known alert, and tell the public when something is wrong</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the Platform v2 canvas: same shell, header, health band, severity labels, freshness lines and Detailed consoles, the same emerald and neutral palette with ink primary buttons. New boards PL-13 to PL-23. Two consoles (owner answer Q2 A): /admin/platform/capacity reads D1 size, the two queues, the agent sweep, the restore drill, a 90-day trend, the D1 projection and capacity alerts, with a Mute behind the two-step check; /admin/platform/incidents keeps Detected and Published apart and lets an HQ Super Admin publish, update and resolve a status-page incident (Q1 A, Q3 A). Every figure says what it counts and for which period. A measured 0, Not recorded, Not running, Not verified and Unreadable never look alike (Platform States, D5129). Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment); Eadwyn starts from page controls and the rail only lists its proposals. Violet dashed ◇ tags mark Worker work; amber ⚑ tags record the owner’s answers. Neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 14:22 UTC · checked against main 936900aa5b · Super Admin [Iris Chen], Admin [Tom Becker]; every incident, figure, time and text is fictional sample data</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="12">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Platform v2 Capacity and Incidents Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const boards = [
+      ['PL-13', 'Capacity console', 'Breadcrumb Platform › Infrastructure › Capacity; the capacity level (Warning, worst figure first, never OK while one figure is unreadable); open alerts with Mute; Database (D1 5.19 GB of 10 GB with the 5 GB review and 7.5 GB migration lines), Queues (Job 1,830 waiting, oldest 42 min; Agent: No message waiting), Agent work, Recovery and money; Bindings and Not read here (11). No primary action on the reading. Correlate with Eadwyn (a page control) puts a proposal, labelled a correlation, under Open alerts with Accept, Edit and Discard; the rail has no box, prompt or chips and only lists it under Proposals waiting (owner decision 29 Nov, D652 amendment). E · the flow, Edit, and the collapsed EADWYN spine with its badge.', [F('PL13', false, 2010), C('PL13E', 'E · Eadwyn: Accept, Edit, Discard', 1240, 701)]],
+      ['PL-14', 'Trend and projection', 'Window 7 / 30 / 90 / 365 days kept in the URL. D1 size as a line with the 5, 7.5 and 10 GB lines and gaps (hollow markers) on three unreadable days; small multiples for Job queue oldest age, sweep oldest eligible task and restore age. Projection: 2027-04 at 38 MB a day over 87 measured days, R² 0.97, confidence Medium, “a trend, not a forecast”. B · the four no-month variants.', [F('PL14', false, 1000), C('PL14B', 'B · No month', 1240, 187)]],
+      ['PL-15', 'Alerts and mute', 'A · Alerts table: open first, cleared in the last 30 days folded (drawn open). B · Mute sheet for D1 database size: 1 h to 7 days or hours 1–168, a required reason with counter, the Notices-stop line, and Draft with Eadwyn beside Reason, its drafted reason with Accept, Edit, Discard. S · the two-step check (Confirm it’s you). C · After: Muted until Wed 2 Dec 14:22 UTC with the reason, a toast, and ◇ who muted as a dashed placeholder. D · Failures with the sheet kept open: hours, reason, 404 already cleared, 503, check cancelled, saving.', [F('PL15A', 'A · Alerts', 900), F('PL15B', 'B · Mute sheet, Draft with Eadwyn', 900), F('PL15S', 'S · Two-step check', 900), F('PL15C', 'C · After muting', 900), C('PL15D', 'D · Mute failures', 1440, 401)]],
+      ['PL-16', 'Capacity: empty and states', 'A · Not recorded history before the first 04:11 snapshot; no alert ever opened. B · D1 Unreadable: the value says Unreadable, the level reads Unknown, “Don’t treat this as OK”. C · Agent sweep Not running here; restore Not verified (Critical). D · History and alerts 503, never a flat line or an empty list. E · Loading. F · Refused: an Admin who is not a Super Admin; a branch (HQ only).', [C('PL16A', 'A · Not recorded, no alerts', 1240, 241), C('PL16B', 'B · Unreadable figure', 1240, 411), C('PL16C', 'C · Not running, Not verified', 1240, 366), C('PL16D', 'D · 503s', 1240, 195), F('PL16E', 'E · Loading', 900), C('PL16F', 'F · Refused', 1240, 170)]],
+      ['PL-17', 'Incidents console', 'Detected by the platform (read only, with Draft a public incident on each) above Published on the status page: 2 published in the last 7 days, entered by hand; Publish an incident is the one primary; open incidents as cards; Resolved, last 90 days folded; View the public status page opens /status in a new tab. Draft with Eadwyn on the Critical detected row fills PL-18 with a public-words draft; the rail lists it under Proposals waiting with Review. E · the flow.', [F('PL17', false, 1300), C('PL17E', 'E · Eadwyn: Accept, Edit, Discard', 1240, 169)]],
+      ['PL-18', 'Publish an incident', 'A · Side sheet: title, severity as cards saying what the public sees (Critical marks services Down, shown as Outage), status, affected services with each one’s current public state, first update with counter, and a live preview exactly as /status shows it. B · Confirm: public for 90 days, cannot be edited or withdrawn (Q3 A). C · The two-step check (Q1 A). D · After: toast, the card at the top of Open, 3 in 7 days. E · The overview row after.', [F('PL18A', 'A · Sheet with preview', 1180), F('PL18B', 'B · Confirm', 1180), F('PL18C', 'C · Two-step check', 1180), F('PL18D', 'D · Published', 1180), C('PL18E', 'E · Overview row', 560, 447)]],
+      ['PL-19', 'Post an update and resolve', 'A · Post an update: Draft with Eadwyn beside Text drafts from what changed (the detected incident cleared at 15:02); it proposes Monitoring, not Resolved. B · Resolved chosen: Resolve incident, services return to their probed state; Eadwyn proposes Resolved and says why. C · On a resolved incident: the reopen warning. D · Failures with the text kept, for update and resolve. E · After resolving: the card moves to Resolved with its timeline.', [F('PL19A', 'A · Update, Eadwyn drafts', 1180), C('PL19B', 'B · Resolve', 680, 906), C('PL19C', 'C · Reopen warning', 680, 541), C('PL19D', 'D · Failures', 1440, 350), F('PL19E', 'E · Resolved', 1560)]],
+      ['PL-20', 'Incidents: empty and states', 'A · None in 90 days, in PL-09C’s words. B · Unreadable: the count could not be read, the list may be incomplete, ◇ a loud admin read. C · Publish failures: not published, title missing, refused (Q1 A), check cancelled, over 4,000, publishing. D · Loading. E · No update posted yet, and ◇ who published as a dashed placeholder.', [C('PL20A', 'A · Empty', 1140, 187), C('PL20B', 'B · Unreadable', 1140, 361), C('PL20C', 'C · Publish failures', 1440, 363), C('PL20D', 'D · Loading', 1140, 268), C('PL20E', 'E · Not recorded', 1140, 209)]],
+      ['PL-21', 'Overview rows and handoffs', 'A · PL-01’s Infrastructure block with Capacity and Published incidents rows linking to the two consoles. B · PL-07’s Detailed consoles listing Capacity and Incidents with live state. C · ◇ The capacity notice opening /admin/platform/capacity?alert=[id] with that row highlighted; today it links /admin/platform.', [C('PL21A', 'A · Overview', 560, 465), C('PL21B', 'B · Detailed consoles', 500, 389), C('PL21C', 'C · Notice → alert', 1440, 399)]],
+      ['PL-22', 'Phone 390', 'A · Capacity: level first, open alerts as cards with a full-width Mute, groups as disclosures. B · Trend: one chart with a figure picker, projection below. C · Mute as a bottom sheet. D · Incidents: Detected first, Publish full width, cards. E · Publish full screen, preview behind a disclosure. F · Post an update full screen with Eadwyn’s draft. Targets 44 px; no table wider than the screen.', [P('PL22A', 'A · Capacity'), P('PL22B', 'B · Trend'), P('PL22C', 'C · Mute sheet'), P('PL22D', 'D · Incidents'), P('PL22E', 'E · Publish'), P('PL22F', 'F · Update')]],
+      ['PL-23', 'Dark', 'PL-13 and PL-18 A on PL-11’s #0b1220 / #111827 with emerald #34d399. Levels and severities keep their words and glyphs.', [F('PL23A', 'A · Capacity', 1860), F('PL23B', 'B · Publish', 1180)]],
+      ['PL-H', 'Handoff', 'Checked on main 936900aa5b, Worker work (◇), frontend only, the owner’s answers (Q1 A, Q2 A, Q3 A), acceptance mapped to boards, sibling canvases. Frame HPCH; the landing writes D4860-p6.', [C('HPCH', false, 1440, 1575)]]
+    ].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

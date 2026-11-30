@@ -247,7 +247,9 @@ test('an unreadable escalation log is unreadable, beside referral lines it did r
   const { body } = await h15(hqDb({ escalations: false, decided: [[5, 4]] }), {});
   assert.equal(body.approval_age.escalations.available, false);
   assert.equal(body.approval_age.escalations.unreadable, true);
-  assert.match(body.approval_age.escalations.reason, /migration 259/);
+  // D8727 part 3: the reason is a sentence a person reads, not a table and a migration.
+  assert.match(body.approval_age.escalations.reason, /escalation history could not be read/);
+  assert.doesNotMatch(body.approval_age.escalations.reason, /migration|table|hq_/);
   assert.equal(row(body, 'hq').available, true);
 });
 
