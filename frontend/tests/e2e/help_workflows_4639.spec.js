@@ -164,7 +164,7 @@ test('a founder can find the Build guide on a phone and reach its prerequisite',
   await expect(search).toBeVisible();
   await dismissCookies(page);
   await search.fill('weekly operating cycle');
-  await page.locator('a[href="/help/workflows/build-week"]').click();
+  await page.locator('a[href^="/help/workflows/build-week?"]').click();
   await expect(page.getByRole('article').getByRole('heading', { name: 'Steps', exact: true })).toBeVisible();
   await page.getByTestId('help-guide-go').click();
   await expect(page.getByRole('heading', { name: 'No startup is available' })).toBeVisible();
