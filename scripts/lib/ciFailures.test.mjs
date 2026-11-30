@@ -249,3 +249,55 @@ test('two conflicting tested merges in one attempt remain unknown even with vali
   };
   const r = await collectEvidence(f); assert.equal(r.verdict, 'main_health_unknown'); assert.equal(r.testedSha, null);
 });
+
+// D5610 part 4 (#5610): the merge-queue run for the exact base SHA answers when the main push run has no evidence.
+function queueFixture({ pushRuns = null, pushHasArtifacts = false, queue = {}, queueReport = report([failure()]) } = {}) {
+  const run = { id: 10, head_sha: other, workflow_id: 5, run_attempt: 1, event: 'pull_request' };
+  const push = { id: 20, head_sha: sha, workflow_id: 5, run_attempt: 1, head_branch: 'main', event: 'push', conclusion: 'success', html_url: 'push-url' };
+  const group = { id: 30, head_sha: sha, workflow_id: 5, run_attempt: 1, head_branch: `gh-readonly-queue/main/pr-1-${'e'.repeat(40)}`, event: 'merge_group', conclusion: 'failure', html_url: 'queue-url', ...queue };
+  const runs = { 10: run, 20: push, 30: group };
+  const artifact = r => ({ id: r.id, name: `ci-failures-worker-1-of-6-attempt-${r.run_attempt}`, workflow_run: { id: r.id, head_sha: r.head_sha }, size_in_bytes: 50 });
+  const queries = [];
+  return { queries, runId: 10, baseSha: sha,
+    api: async path => {
+      if (path === '/actions/runs/10') return run;
+      if (path.includes('/jobs?')) return { jobs: [{ name: 'suite (worker-1-of-6)', conclusion: 'failure' }] };
+      const m = /^\/actions\/runs\/(\d+)\/artifacts\?/.exec(path);
+      if (m) return { artifacts: m[1] === '20' && !pushHasArtifacts ? [] : [artifact(runs[m[1]])] };
+      if (path.startsWith('/actions/workflows/5/runs?')) {
+        assert.ok(path.includes(`head_sha=${sha}`)); queries.push(path);
+        return { workflow_runs: path.includes('event=merge_group') ? [group] : (pushRuns ?? [push]) };
+      }
+      throw new Error('unexpected API request');
+    },
+    download: async path => {
+      const id = /\/artifacts\/(\d+)\//.exec(path)[1];
+      const row = id === '10' ? report([failure()]) : id === '30' ? queueReport : report([]);
+      return archive([{ ...row, testedSha: runs[id].head_sha, runId: id, attempt: '1', part: 'worker-1-of-6' }]);
+    },
+  };
+}
+test('a push run without evidence falls back to the merge-queue run for the exact base SHA', async () => {
+  const f = queueFixture(); const r = await collectEvidence(f);
+  assert.equal(r.verdict, 'inherited_main_failure'); assert.equal(r.baseSource, 'merge_group'); assert.equal(r.baseRunUrl, 'queue-url');
+  assert.ok(f.queries.some(q => q.includes('event=merge_group')));
+  const clean = await collectEvidence(queueFixture({ queueReport: report([]) }));
+  assert.equal(clean.verdict, 'pr_failure'); assert.equal(clean.baseSource, 'merge_group');
+});
+test('no push run at all still reads the merge-queue run', async () => {
+  const r = await collectEvidence(queueFixture({ pushRuns: [] }));
+  assert.equal(r.verdict, 'inherited_main_failure'); assert.equal(r.baseSource, 'merge_group');
+  assert.ok(!r.warnings.some(w => w.includes('No completed main run')));
+});
+test('a push run with evidence is preferred and the merge queue is not asked', async () => {
+  const f = queueFixture({ pushHasArtifacts: true }); const r = await collectEvidence(f);
+  assert.equal(r.baseSource, 'push'); assert.equal(r.baseRunUrl, 'push-url'); assert.equal(r.verdict, 'pr_failure');
+  assert.ok(!f.queries.some(q => q.includes('event=merge_group')));
+});
+test('a merge-queue run for another SHA, branch, workflow or an unfinished one is not used', async () => {
+  for (const queue of [{ head_sha: 'd'.repeat(40) }, { head_branch: 'gh-readonly-queue/release/pr-1' }, { head_branch: 'main' }, { workflow_id: 6 }, { conclusion: 'cancelled' }, { conclusion: null }, { event: 'push' }]) {
+    const r = await collectEvidence(queueFixture({ pushRuns: [], queue }));
+    assert.equal(r.verdict, 'main_health_unknown', JSON.stringify(queue)); assert.equal(r.baseSource, null);
+    assert.ok(r.warnings.some(w => w.includes('No completed main run')));
+  }
+});

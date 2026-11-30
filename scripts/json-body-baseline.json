@@ -355,7 +355,7 @@
     "cloudflare-worker/src/routes/progress.ts": 16,
     "cloudflare-worker/src/routes/project_lifecycle.ts": 3,
     "cloudflare-worker/src/routes/projects.ts": 6,
-    "cloudflare-worker/src/routes/public.ts": 5,
+    "cloudflare-worker/src/routes/public.ts": 3,
     "cloudflare-worker/src/routes/publish.ts": 1,
     "cloudflare-worker/src/routes/quickbooks.ts": 1,
     "cloudflare-worker/src/routes/radar.ts": 1,

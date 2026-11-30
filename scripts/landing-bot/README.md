@@ -50,16 +50,26 @@ runs that folder, and adding a glob here would mean editing `package.json`, whic
 - **A new bot workflow goes in `dispatchable`** and its test calls `assertWorkflow()`.
 - **This folder is T2:** the owner lands every change to it.
 
+## Schedules (D9051)
+
+No landing-bot workflow has a schedule (D9051, #9051). Every one ran `skipped` on each recent scheduled run because
+its switch is off, and GitHub was delivering the repository's schedules hours late. Each keeps `workflow_dispatch`;
+the keeper and the conflict indicator also keep their push to `main`. The scripts still treat a `schedule` event as a
+sweep, so turning a switch to `true` starts no sweep on its own. To turn a bot on, restore its cron line from
+`documentation/architecture/decisions/D9051.md` in the same owner-landed PR. Option A (a Cloudflare Cron Trigger on
+`merge-control`) is to give the bots one shared tick instead; a dispatch is not a sweep today (most bots require a
+`pr` input and act on that PR only), so that task also has to give the dispatch a sweep mode.
+
 ## Automatic queue entry
 
-The first-entry feeder (#6481) runs from `main` every ten minutes or by dispatch with one PR number. It uses #6469's ordered landing list and the shared `landPr.decide()` checks. A successful full-suite job must come from the PR's CI workflow on the same commit. The feeder holds PRs with prior queue history, model repairs or uncertain bot attribution for the owner. Issues and PR labels alone do not establish eligibility.
+The first-entry feeder (#6481) runs from `main` by dispatch with one PR number. Its 10-minute schedule was removed while it is off (D9051, see [Schedules](#schedules-d9051)). It uses #6469's ordered landing list and the shared `landPr.decide()` checks. A successful full-suite job must come from the PR's CI workflow on the same commit. The feeder holds PRs with prior queue history, model repairs or uncertain bot attribution for the owner. Issues and PR labels alone do not establish eligibility.
 
 Configure the GitHub Actions environment `landing-bot` to accept deployments from `main` only. Store the dedicated App's ID and key there as `LANDING_BOT_APP_ID` and `LANDING_BOT_APP_PRIVATE_KEY`. The workflow requests an installation token scoped to this repository with contents and pull requests write access. Its runtime credential for API reads has read-only permissions.
 
 | Actions repository variable | Meaning |
 | --- | --- |
 | `LANDING_AUTO` | The existing landing-policy switch. Queue admission also requires the live PR settings and #5500 closed as completed. |
-| `LANDING_BOT_FEEDER_ENABLED` | The feeder's own switch (D6481-p2). Unset disables it. Use `dispatch` for the first named T0 rehearsal. `true` adds scheduled sweeps, which still wait until #6480 is closed as completed. `LANDING_BOT_ENABLED` does not turn the feeder on, and this variable does not turn on the keeper, refresh, repair or recovery. |
+| `LANDING_BOT_FEEDER_ENABLED` | The feeder's own switch (D6481-p2). Unset disables it. Use `dispatch` for the first named T0 rehearsal. `true` adds scheduled sweeps once a schedule is restored ([Schedules](#schedules-d9051)), and they still wait until #6480 is closed as completed. `LANDING_BOT_ENABLED` does not turn the feeder on, and this variable does not turn on the keeper, refresh, repair or recovery. |
 | `LANDING_BOT_FEED_PER_SWEEP` | Maximum queue requests per run, also bounded by available queue build slots. |
 | `LANDING_BOT_DAILY_FEEDS` | Maximum reserved first-entry requests per UTC day. Skipped or ambiguous writes after reservation still consume their reserved slots. |
 | `LANDING_BOT_QUEUE_FAIL_BREAKER` | Maximum unsuccessful share of the last 20 completed CI merge-group runs. A value of `0.20` stops admission at four unsuccessful runs. |
@@ -88,7 +98,7 @@ The workflow uploads the exact selected PR numbers and SHAs before requesting th
 
 ## The branch keeper
 
-`.github/workflows/landing-bot-keeper.yml` (#6474) runs on every push to `main`, every 15 minutes, or by dispatch
+`.github/workflows/landing-bot-keeper.yml` (#6474) runs on every push to `main` or by dispatch (its 15-minute schedule was removed while it is off, D9051)
 with one PR. A PR is merged only when it is all of:
 - `CONFLICTING`;
 - not in the merge queue: the queue reports its own conflicts, and #6476 handles them;
@@ -182,7 +192,8 @@ Tests: `frontend/test/landing_bot_conflict_6475.test.mjs`, `frontend/test/landin
 
 ## The ejection handler
 
-`.github/workflows/landing-bot-ejection.yml` (#6476) sweeps every 10 minutes. The #4571 guard forbids
+`.github/workflows/landing-bot-ejection.yml` (#6476) sweeps by dispatch (its 10-minute schedule was removed while it is
+off, [D9051](#schedules-d9051)). The #4571 guard forbids
 `workflow_run`, and a `pull_request` trigger would run a PR's own copy of the workflow. It classifies each new
 ejection, then:
 - **conflict:** asks the branch keeper; once the keeper's merge has cleared the conflict, the entry may be
@@ -208,8 +219,8 @@ ejection, then:
 Otherwise it labels `ejected` with the reasons. One sticky comment says which.
 ## The conflict indicator
 
-`.github/workflows/landing-conflict-indicator.yml` (#6476 owner addition, D6476-p5) runs on each push to main and every
-15 minutes, with the workflow's `GITHUB_TOKEN` and no App. For every open PR into main:
+`.github/workflows/landing-conflict-indicator.yml` (#6476 owner addition, D6476-p5) runs on each push to main (its
+15-minute schedule was removed while it is off, D9051), with the workflow's `GITHUB_TOKEN` and no App. For every open PR into main:
 - **GitHub says `CONFLICTING`:** it adds `conflict` if missing, whether checks are green or pending, and keeps every
   other label.
 - **The list says `MERGEABLE` and `conflict` is on:** it re-reads the PR. It removes the label only if that read says
@@ -235,7 +246,7 @@ Otherwise it either waits or hands back (#6476 S1, D6476-p4):
 - **Mergeability:** a re-queue needs GitHub's `mergeable: true` on the fresh read, for every class. An explicit
   `false` (even after a cascade or infrastructure ejection) is a conflict; `null` waits.
 - **A conflict** asks the keeper only in the first 20 minutes after the ejection; after that the keeper's own
-  15-minute schedule runs. If the keeper's merge landed and GitHub still reports a conflict, it hands back.
+  sweep runs (on a push to main while its schedule is removed, D9051). If the keeper's merge landed and GitHub still reports a conflict, it hands back.
   Once the keeper has used its three attempts (D6476-p6), the conflict is handed back at once.
 
 One sticky comment says which, and a sweep whose outcome has not changed writes nothing. `ejected` labels the App
@@ -262,7 +273,8 @@ Each run reserves its refreshes in an artifact before it makes any, and counts t
 
 ## Main repair
 
-`.github/workflows/landing-bot-main-repair.yml` (#6477, D6477) sweeps every 10 minutes, or runs by dispatch. The #4571
+`.github/workflows/landing-bot-main-repair.yml` (#6477, D6477) runs by dispatch (its 10-minute schedule was removed while it
+is off, D9051). The #4571
 guard admits `workflow_run` only for pull-request runs, so the trigger gate is applied to the run data instead: main's
 newest completed push run of CI, from this repository, failed. D5398 is one repair for a red main, so the bot never
 works beside a session. Four jobs:
