@@ -1,4 +1,8 @@
-/** D6703 (#6703): HQ intake cases and immutable answer sets; new-company intake creates the venture through the existing project route first. */
+/**
+ * D6703 (#6703): HQ intake cases and immutable answer sets; new-company intake creates the venture through the existing project route first.
+ * D6704 (#6704), read by D6708's founder flow: `options` (GET /:uid/options[?open=form_key]) answers the rule output and a
+ * suggestion_uid + notice_hash, or 403 `options_off` while the launch flag is off; `choose` (POST /:uid/choice) records the founder's choice.
+ */
 import { request } from '../api.js';
 
 export const formationCasesApi = {
@@ -18,4 +22,6 @@ export const formationCasesApi = {
   saveAnswers: (uid, answers, revision) => request(`/formation/cases/${encodeURIComponent(uid)}/answers`, {
     method: 'POST', body: JSON.stringify({ answers, revision }),
   }),
+  options: (uid, open = null) => request(`/formation/cases/${encodeURIComponent(uid)}/options${open ? `?open=${encodeURIComponent(open)}` : ''}`),
+  choose: (uid, body) => request(`/formation/cases/${encodeURIComponent(uid)}/choice`, { method: 'POST', body: JSON.stringify(body) }),
 };
