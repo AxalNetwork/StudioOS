@@ -23,10 +23,12 @@ export function advisorOpenSpace({ project = getActiveProject(), companyId = nul
 /**
  * The /advisor/answer body. `space` is always sent when the caller passes the argument (null means nothing is open),
  * so the Worker never falls back to a space the conversation recorded earlier; leaving it undefined omits the key.
+ * D9287: `client_key` is sent when the composer passes one (`newClientKey` in lib/advisor/composerSend.js).
  */
-export function advisorAnswerBody(conversation_id, question_id, value, evidence, space) {
+export function advisorAnswerBody(conversation_id, question_id, value, evidence, space, clientKey) {
   const out = { conversation_id, question_id, value };
   if (evidence != null && String(evidence).trim()) out.evidence = String(evidence).trim();
   if (space !== undefined) out.space = space && space.scope && space.id ? { scope: space.scope, id: space.id } : null;
+  if (typeof clientKey === 'string' && clientKey) out.client_key = clientKey;
   return out;
 }

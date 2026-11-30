@@ -74,9 +74,9 @@ export async function readEvidenceSeen(env: Env, projectId: number, scope = 'ven
   const hypotheses = hyps.map(h => ({ ...h, supporting: evidence.filter(e => e.hypothesis_id === h.id && e.direction === 'supports').length,
     contradicting: evidence.filter(e => e.hypothesis_id === h.id && e.direction === 'contradicts').length }));
   const model = await loadPainGroupModel(env, projectId, { strict: true });
-  const interviews = (await env.DB.prepare('SELECT id, pains_json FROM discovery_interviews WHERE project_id = ? ORDER BY id').bind(projectId).all<{ id: number; pains_json: string | null }>()).results || [];
+  const interviews = (await env.DB.prepare("SELECT id, pains_json FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' ORDER BY id").bind(projectId).all<{ id: number; pains_json: string | null }>()).results || [];
   const severities = (await env.DB.prepare(`SELECT s.interview_id, s.phrase_norm, s.severity FROM interview_pain_severities s
-    JOIN discovery_interviews i ON i.id = s.interview_id WHERE i.project_id = ?`).bind(projectId).all<{ interview_id: number; phrase_norm: string; severity: string }>()).results || [];
+    JOIN discovery_interviews i ON i.id = s.interview_id WHERE i.project_id = ? AND i.kind = 'interview'`).bind(projectId).all<{ interview_id: number; phrase_norm: string; severity: string }>()).results || [];
   const links = (await env.DB.prepare(`SELECT l.pain_group_id, l.hypothesis_id FROM hypothesis_pain_links l
     JOIN hypotheses h ON h.id = l.hypothesis_id JOIN pain_groups g ON g.id = l.pain_group_id
     WHERE h.project_id = ? AND g.project_id = ? AND h.retired_at IS NULL AND l.direction = 'supports'`).bind(projectId, projectId).all<{ pain_group_id: number; hypothesis_id: number }>()).results || [];
