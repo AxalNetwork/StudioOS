@@ -948,7 +948,7 @@ export async function listThreads(
             (SELECT COUNT(*) FROM validate_proposals vp WHERE vp.session_id = s.id AND vp.status = 'pending') AS pending_suggestions
        FROM channel_threads t
        JOIN integrations i ON i.id = t.integration_id AND i.status = 'active'
-       LEFT JOIN discovery_interviews di ON di.id = t.interview_id
+       LEFT JOIN discovery_interviews di ON di.id = t.interview_id /* interview-kind: any (the member's own chat threads, each reading the one interview it names) */
        LEFT JOIN interview_sessions s ON s.id = t.session_id AND s.created_by_user_id = t.user_id AND s.interview_id = t.interview_id
       WHERE t.user_id = ? AND (? IS NULL OR t.status = ?)
       ORDER BY COALESCE(t.last_message_at, t.created_at) DESC, t.id DESC LIMIT ?`,

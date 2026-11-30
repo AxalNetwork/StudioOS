@@ -127,7 +127,7 @@ export const EXISTING_FOUNDER_BANK: Question[] = [
   ]),
 
   // ---- CAPITAL --------------------------------------------------------
-  ...block('CAPITAL', '/capital/fundraise', 'capital/fundraise', [
+  ...block('CAPITAL', '/raise', 'capital/fundraise', [
     { id: 'founder.capital.raise_active', prompt: 'Are you actively raising right now?', kind: 'select', opts: ['Yes','No','Soon'], imp: 'high', mi: 'capital_velocity', followups: ['founder.capital.raise_target_usd'] },
     { id: 'founder.capital.raise_target_usd', prompt: 'How much are you raising (USD)?', kind: 'number', imp: 'high', skip: true, ev: true, mi: 'capital_velocity' },
     { id: 'founder.capital.target_close_date', prompt: 'Target close date for this round?', kind: 'short', skip: true, mi: 'capital_velocity', followups: ['founder.capital.lead_status'] },
@@ -146,7 +146,7 @@ export const EXISTING_FOUNDER_BANK: Question[] = [
   ]),
 
   // ---- LEGAL ----------------------------------------------------------
-  ...block('LEGAL', '/legal/incorporation', 'legal/incorporation', [
+  ...block('LEGAL', '/raise/legal-engine/incorporation', 'legal/incorporation', [
     { id: 'founder.captable.entity', prompt: 'Are you incorporated? If yes, what entity (e.g. Delaware C-Corp)?', kind: 'short', imp: 'critical' },
     { id: 'founder.captable.ownership', prompt: 'Roughly, who owns the company today? (e.g. "Founders 80%, ESOP 10%, Angels 10%")', imp: 'high' },
     { id: 'founder.compliance.status', prompt: 'Compliance — anything overdue (83(b), annual filings, taxes)?', imp: 'high' },

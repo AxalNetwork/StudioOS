@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Co-founder NDA · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Team · /build/team › Co-founders · #9089 · child of #4846</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Reading and signing the mutual NDA on a co-founder connection, then sharing emails</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">When two founders both send interest, the Worker opens a connection in pending_nda and writes one NDA per person; until both sign, emails stay hidden (D610). No screen lets anyone read or sign it today. These boards add the NDA as a drawer on the Co-founders tab of /build/team (a full-screen sheet on phone): read your own copy, tick and type your name, sign, wait for the other founder, then see their email and invite them. Look continued from the Team canvas (TM1a–TM9f) and the Team add-ons. States follow Platform States (D5129): every state has a word and a glyph; Not signed, Not recorded and Unavailable never look alike. Grey dashed boxes are annotations; violet dashed ◇ tags mark backend work; amber ⚑ tags mark owner picks, option A drawn.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Avery Stone], [Jordan Reyes], [Sam Okafor], [Riley Chen], [Morgan Ellis], [Atlas Pilot], every email and date are bracketed and fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="10">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Team Co-founder NDA Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['TMN00', 'Co-founders tab · Connections with one waiting · desktop 1440', 'The Team page on Co-founders: Listing and Interest collapsed, three connections side by side (Waiting, Active, Closed). Read and sign the NDA is the one primary. Below: the new Continue to Connections link on Co-founder Match.', [F('TMN00', false, 1290), C('TMN00B', 'Co-founder Match · today and the new link', 1200, 330)]],
+      ['TMN01', 'NDA reader · drawer 640 · desktop 1440', 'Your own copy, who has signed, a plain note, the full text scrolling inside the drawer, and the fixed sign form: tick box, your full name, Sign the NDA off until both are filled.', [F('TMN01', false, 960)]],
+      ['TMN02', 'Signing, signed and waiting, the second founder', '(a) Signing… with the form locked; (b) the receipt, the card still Waiting, ◇ notice; (c) Jordan opens his own copy after Avery has signed.', [F('TMN02A', '(a) Signing…', 960), F('TMN02B', '(b) Signed · waiting for Jordan', 960), F('TMN02C', '(c) Jordan’s copy · Avery has signed', 960)]],
+      ['TMN03', 'Both signed · Active, email shown · desktop 1440', 'Active pill, both dates, the email with Copy, the profile, Invite to [Atlas Pilot] as a co-founder, the Agreement link for Lab members, View signed NDA, ◇ PDF. Eadwyn’s ◇ draft first message lands on the card with Accept, Edit, Discard, started from Draft a first message with Eadwyn (B); the rail only lists it under Proposals waiting. Never sent by Eadwyn.', [F('TMN03', 'Spin-Out Lab member', 1580), C('TMN03B', 'Founder outside Spin-Out Lab · no Agreement link · the draft control', 1000, 470)]],
+      ['TMN04', 'Empty · desktop 1440', 'A confirmed empty list, Browse co-founders, and what happens next in three steps.', [F('TMN04', false, 900)]],
+      ['TMN05', 'Closing a connection (⚑ Q-A A) and closed cards', '(a) Review dialog with an optional reason; (b) result: Closed before both signed, emails hidden, NDA read-only, ◇ closed date and reason; (c) closed after both signed: the email stays.', [F('TMN05A', '(a) Close · review', 960), F('TMN05B', '(b) Closed before both signed', 1060), C('TMN05C', '(c) Closed after both signed', 1000, 360)]],
+      ['TMN06', 'States', 'Loading, Not recorded, Unavailable for both reads and the NDA still being prepared, the three sign failures with the form kept, the closed and not-a-party refusals, no Studio tier, no founder licence, the admin read-only view, already signed.', [F('TMN06A', 'Loading', 900), C('TMN06B', 'Not recorded', 1200, 450), C('TMN06C', 'Connections unavailable', 1000, 440), C('TMN06D', 'NDA unavailable · still being prepared', 1200, 380), C('TMN06E', 'Sign failed · form kept', 1200, 400), C('TMN06F', 'Refused · connection closed', 760, 520), C('TMN06G', 'Refused · not your connection', 760, 250), F('TMN06H', 'Refused · no Studio tier (as today)', 760), F('TMN06I', 'Refused · no founder licence', 700), F('TMN06J', 'Admin · read only (⚑ Q-C A)', 960), C('TMN06K', 'Already signed · reopened', 700, 380)]],
+      ['TMN07', 'Phone 390', 'Connections, the NDA as a full-screen sheet with the form fixed at the bottom, signed and waiting, Active with Copy and Invite, and Eadwyn’s draft on the card. 44 px targets, no sideways scroll.', [P('TMN07A', 'Connections'), P('TMN07B', 'NDA sheet · sign'), P('TMN07C', 'Signed · waiting'), P('TMN07D', 'Active · email'), P('TMN07E', 'Eadwyn draft on the card')]],
+      ['TMN08', 'Dark · desktop 1440', 'TMN01 and TMN03 on the dark tokens: pills, ticks, the hidden-email line and ◇ keep their words and shapes.', [F('TMN08A', 'TMN01 dark', 960), F('TMN08B', 'TMN03 dark', 1580)]],
+      ['TMN09', 'Accessibility and handoff', 'Headings, focus order and live regions; then the handoff: routes per value, what main does today, ◇, ⚑ picks, frontend-only work and acceptance mapped to boards.', [W('TMN09A'), W('TMN09')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

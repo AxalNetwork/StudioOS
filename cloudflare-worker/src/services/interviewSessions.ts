@@ -38,6 +38,30 @@ export const CHANNELS = ['in_person', 'video', 'phone', 'text', 'manual'] as con
 export type Channel = typeof CHANNELS[number];
 /** Channels that record audio. Text chat and manual entry record none. */
 export const AUDIO_CHANNELS: ReadonlySet<string> = new Set(['in_person', 'video', 'phone']);
+
+/**
+ * D9279 (#9279) — a session's kind. `interview` is a customer interview (every session before D9279); `conversation`
+ * is a team meeting, founder notes or a call recorded from the chat box. A conversation keeps the
+ * `discovery_interviews` row a session needs, marked `kind = 'conversation'`, and Customer research leaves it out.
+ */
+export const SESSION_KINDS = ['interview', 'conversation'] as const;
+export type SessionKind = (typeof SESSION_KINDS)[number];
+export const CONVERSATION_PURPOSES = ['team_meeting', 'founder_notes', 'call'] as const;
+
+/** A session row's kind: a row written before D9279 (or by a Worker one version back) is an interview. */
+export function sessionKindOf(row: { kind?: string | null } | null | undefined): SessionKind {
+  return row?.kind === 'conversation' ? 'conversation' : 'interview';
+}
+
+/** The member's sentences for the conversation refusals `POST /sessions` sends. */
+export const CONVERSATION_SENTENCES = Object.freeze({
+  conversation_takes_no_interviewee: 'A conversation records your team, not a customer: leave out the interviewee.',
+  title_required: 'Give the conversation a title.',
+  title_too_long: 'A title is at most 120 characters.',
+  invalid_purpose: 'Choose what the conversation is: a team meeting, founder notes or a call.',
+  conversation_needs_audio: 'A conversation is recorded: choose in person, video or phone.',
+  consent_required: 'Confirm that everyone recorded agreed before you start. Nothing is recorded or kept without it.',
+});
 export const CONSENT = ['given', 'declined', 'not_recorded'] as const;
 export const CONSENT_METHODS = ['verbal', 'written', 'in_app', 'pre_agreed'] as const;
 export const AUDIO_PREFIX = 'validate-audio/';

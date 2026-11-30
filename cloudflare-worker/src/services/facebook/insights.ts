@@ -10,21 +10,22 @@
  * An answer is read field by field into typed rows. A count Facebook did not give is absent, never 0; a 0 it gave
  * is 0. Nothing here logs.
  *
- * UNVERIFIED (D5859 §5): the follower field, the three metric names, the `period=day` shape, the 93-day window and
- * the reading of `end_time` are #2399's reading of Meta's pages. This session could not reach developers.facebook.com
- * (2026-11-15). Every name is in the constants below, and nowhere else.
+ * CHECKED (D5859 §5, 2026-11-29): the follower field, the three metric names, the `period=day` shape, the 90-day
+ * range and the reading of `end_time` match Meta's official pages as quoted by a search of developers.facebook.com
+ * (the host itself is refused by this environment's proxy). The first live sync after App Review is still the
+ * proof. Every name is in the constants below, and nowhere else.
  */
 import { facebookGraph, type FacebookGrant } from '../../integrations/providers/facebook';
 
 export const FOLLOWER_FIELD = 'followers_count';
-/** Each stored kind and the insights metric it is read from (UNVERIFIED names). */
+/** Each stored kind and the insights metric it is read from (D5859 §5). */
 export const INSIGHT_METRICS = Object.freeze({
   views: 'page_media_view',
   viewers: 'page_total_media_view_unique',
   engagements: 'page_post_engagements',
 } as const);
 export type InsightKind = keyof typeof INSIGHT_METRICS;
-/** Days per insights request; Meta caps a `period=day` range at 93 days (UNVERIFIED). */
+/** Days per insights request; Meta shows at most 90 days per `since`/`until` request (D5859 §5). */
 export const WINDOW_DAYS = 90;
 
 export interface InsightRow { kind: InsightKind; day: string; value: number }
@@ -44,7 +45,7 @@ const KIND_OF: Record<string, InsightKind> = Object.fromEntries(Object.entries(I
 
 /**
  * Meta's insights answer: `data: [{ name, period, values: [{ value, end_time }] }]`. A daily value's `end_time` is
- * the end of its day, the next midnight in the Page's time zone (UNVERIFIED), so the day it counts is the day before
+ * the end of its day, the next midnight (Meta's examples stamp it 07:00 or 08:00 UTC, Pacific midnight; D5859 §5), so the day it counts is the day before
  * that date. A metric not asked for, a non-daily series, an unreadable time or a value that is not a count is dropped.
  */
 export function parseInsights(data: Record<string, unknown>): InsightRow[] {

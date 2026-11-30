@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Due Diligence Desk Phone Templates · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Due diligence · Templates · #8792 · continues Due Diligence Desk (DDL13, DDL18)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Diligence Templates on a phone — rows that fit, a table that scrolls by itself, controls you can reach</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the Due Diligence Desk canvas (DDL1 to DDL19; DDL20 to DDL29 are Eadwyn on a Diligence Case), so these boards are DDL30 to DDL39. The Templates tab at /due-diligence/templates, as main draws it: the depth picker (Lite, Standard, Deep), the chosen depth’s twelve sections with weight, share, blocking and items per depth, Save as new version for a Super Admin, and the same table read-only for everyone else. At 320, 390 and 768 the page never scrolls sideways: the table is one labelled region that scrolls by itself with the Section column fixed, the blocking switch is a 44 px target with a visible word, and the tab strip leads back to My reviews. States follow Platform States (D5129). Behaviour stays as PR #8850 left it (the switch named by aria-label, the 720 px table). Amber dashed ⚑ marks the owner’s four D8792 questions, drawn as option A; nothing needs the Worker, so there is no ◇. Tags are annotations, not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · Super Admin [Iris Chen], investor [Lena Sato] at [Harbor Seed Fund], [Company Alpha], [Company Gamma] and every version and draft are fictional; the twelve sections and their weights are main’s catalog</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="10">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Due Diligence Desk Phone Templates Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['DDL30', 'Super Admin · phone 390', 'Iris Chen edits Standard v2 with a draft (Reputation & Press Signals now blocks). A · The top: h1, the tab strip, the HQ line and the three depth rows, Standard selected with a filled mark and the word Selected. B · The table region has keyboard focus: Section stays in a 136 px column, Weight (64 × 44 inputs) and Share in view, the track and “2 of 6 columns” under it. C · Tab reached the draft’s switch: the region scrolled itself by 160 px, the 104 × 44 label carries the ring and the word Blocks. D · The end: Total, the catalog line, Save as new version full width below the table (⚑ Q3 A), the versions line.', [P('DTP30A', 'A · Top'), P('DTP30B', 'B · Table region focused'), P('DTP30C', 'C · Switch focused'), P('DTP30D', 'D · Save')]],
+      ['DDL31', 'Restricted reader · phone 390', 'Investor Lena Sato (can_edit false). A · The note “HQ edits templates. You choose one when you open a case.” and the depth rows, keyboard focus on Standard (Enter or Space presses it). B · The same table with numbers and no control; Blocking is a chip with a lock and its word. C · Back to My reviews through the tab strip (⚑ Q4 A): main’s My reviews cards, which already fit 390.', [P('DTP31A', 'A · Top, keyboard on a depth'), P('DTP31B', 'B · Read-only table'), P('DTP31C', 'C · My reviews')]],
+      ['DDL32', 'Phone 320', 'The narrowest width. The region is 254 of 720 px; the 73-character section name (a test fixture) wraps inside the Section column and never widens the page. A · Super Admin, focus on that row’s weight. B · Restricted reader.', [C('DTP32A', 'A · Super Admin · long name', 320, 844), C('DTP32B', 'B · Restricted reader · long name', 320, 844)]],
+      ['DDL33', 'Tablet 768', 'Depth rows in three columns (md). The region is 686 of 720 px, so only Deep items is cut and the Section column still stays put; focus on the draft’s switch.', [C('DTP33', false, 768, 1024)]],
+      ['DDL34', 'Desktop 1440', 'The table fits, so the region takes no Tab stop. A · Super Admin in the HQ shell, the Eadwyn rail collapsed to its spine (mark and EADWYN label only; no chat box or prompting, owner decision 29 Nov), focus ring on the draft’s switch. B · Restricted reader in the investor shell, long name wrapping in the Section column.', [F('DTP34A', 'A · Super Admin', 1240), F('DTP34B', 'B · Restricted reader', 1240)]],
+      ['DDL35', 'States at 390', 'Loading (role=status, aria-busy), the read failed (Unavailable, Try again, not an empty store), the plan gate (402: See plans, no Try again), a depth with no current version (Unreadable), a version with no recorded author (Not recorded: no “by”), nothing changed, a weight out of range, saved (role=status) and the restricted reader.', [C('DTP35', false, 1300, 1080)]],
+      ['DDL36', 'Save on a phone', 'A · The save dialog as a bottom sheet: the change list, what a new version does, Save as new version and Cancel at 48 px. B · The Worker’s 409 in the sheet: “Someone saved this template at the same moment. Read it again and save once more.”', [P('DTP36A', 'A · Save Standard as v3'), P('DTP36B', 'B · Saved at the same moment')]],
+      ['DDL37', 'Dark', 'DTP30C and DTP31B on the dark tokens: ring #A78BFA, switch tracks, Blocking chips and the track keep their words and shapes.', [P('DTP37A', 'A · Super Admin · switch focused'), P('DTP37B', 'B · Restricted reader · scrolled to Blocking')]],
+      ['DDL38', 'Layout, focus and announcements', 'Widths at 320, 390, 768 and 1440 (gutters, card padding, region, Section column, columns in view); what scrolls, wraps and stays; targets; focus order; headings and live regions.', [W('DTP38')]],
+      ['DDL39', 'Handoff', 'Checked on main, PRs #8850 and #9158, frontend-only work, no ◇, the four ⚑ questions drawn as A, the decision file D8792 and acceptance mapped to boards. The handoff frame key is DTPH.', [W('DTPH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

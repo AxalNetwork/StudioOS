@@ -375,7 +375,7 @@ async function interviewPeople(env: Env, projectId: number, rows: EvidenceRow[])
   const people = new Map<string, { name: string | null; company: string | null }>();
   if (!ids.length) return people;
   const res = await env.DB.prepare(
-    'SELECT id, interviewee_name, interviewee_company FROM discovery_interviews WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))',
+    "SELECT id, interviewee_name, interviewee_company FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' AND id IN (SELECT value FROM json_each(?))",
   ).bind(projectId, JSON.stringify(ids)).all<{ id: number; interviewee_name: string | null; interviewee_company: string | null }>();
   for (const r of res.results || []) people.set(String(r.id), { name: r.interviewee_name, company: r.interviewee_company });
   return people;
@@ -879,7 +879,7 @@ export async function interviewEvidenceSince(
       .bind(projectId).all<{ id: number; created_at: string | null }>(),
     env.DB.prepare("SELECT id, created_at FROM hypothesis_evidence_links WHERE project_id = ? AND kind = 'interview'")
       .bind(projectId).all<{ id: number; created_at: string | null }>(),
-    env.DB.prepare('SELECT id, created_at FROM discovery_interviews WHERE project_id = ?')
+    env.DB.prepare("SELECT id, created_at FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'")
       .bind(projectId).all<{ id: number; created_at: string | null }>(),
   ]);
   const at = (rows: Array<{ id: number; created_at: string | null }> | undefined) => new Map((rows ?? []).map((r) => [Number(r.id), instant(r.created_at)]));

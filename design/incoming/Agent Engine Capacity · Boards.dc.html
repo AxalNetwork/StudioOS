@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Engine Capacity · boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Team · Settings and People and agents · #7078 · continues Agent Engine (D1531, TM10–TM19) · part of #7072 · proposal, not owner-approved</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Agent capacity — how much work a team’s agents may do at once, what it can cost, and the agents a plan asked for</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Boards TM20 to TM30 grow the team engine card (TM19a, Team › Settings, /projects/:id/settings/team?tab=settings and /account/companies/:uid/settings/team?tab=settings) and add a Requests for an agent block to Team › People and agents (?tab=people). The team’s readers see everything; only its editors get controls. Data comes from GET and PUT /api/teams/:scope/:id/engine (#7074), the agents list, the tasks and queue reads, and /api/team-recruits (#7075). Shell, header, cards, steppers, sentences and type are copied from the landed Agent Engine canvas; states follow Platform States (ST-00 to ST-14, D5129); Eadwyn proposes in the one shared rail (#5130) as accept, edit or discard and never saves. Zero, Not recorded, Not offered and Unreadable each have their own word. Violet dashed ◇ tags mark values the platform does not record yet; they are not product copy, and the build hides those values until the Worker reads them.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main d47ab3e59 · [Northwind Labs], [Sam Rivera], [Ana Petrov], [Avery Stone], the agents [Aurel], [Ryssa], [Seren], [Kade], [Elara], [Vesta] and every figure are fictional · owner answers A1, B1, C1, D1 (#7072) and the prompt’s two questions drawn as option A</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="11">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div id="{{ f.fid }}" style="{{ f.box }}"><dc-import name="Agent Engine Capacity Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": "1600px", "height": "1200px"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => { const d = /^TM29/.test(b); return { b, fid: 'f-' + b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid ' + (d ? '#374151' : 'rgba(24,24,27,.12)') + ';background:' + (d ? '#0b1220' : '#f4f3f7') + ';box-shadow:0 1px 3px rgba(0,0,0,.06)' }; };
+    const F = (b, lab, h) => D(b, lab, 1440, h, 12, 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['TM20', 'Engine card, capacity', "Team › Settings, the TM19a card grown. Top to bottom: the live line (TM21), pause, how many agents work at once (Fixed 1 to 5, default 2, or Elastic up to the team’s own limit, never above HQ’s), sub-agents per agent with “Sub-agents share the agent’s monthly cap and sponsor” (A1), the review backlog stop (default 5, 1 to 200, C1) beside the daily run limit (default 20 per agent per UTC day), each with “Platform default” while unset, and “Who starts a task · Set by Axal VC”. “In force now” appears, muted, only when admission applies less than was saved. Save is the one primary. Eadwyn proposes in the rail when the live line shows queue_full or scope_busy; Accept fills the field, still unsaved; Eadwyn never saves.", [F('TM20', "Editor · Fixed, platform defaults", 1000), F('TM20B', "Editor · Elastic [12], 2 sub-agents · in force lower after HQ lowered its ceiling", 1000), F('TM20C', "Eadwyn proposes “Raise the review backlog stop to [8]?” (queue_full) ◇", 1000), F('TM20D', "Accepted: the field filled, not saved yet", 1000)]],
+      ['TM21', 'Live line', "◇ “[3] working now · [7] tasks ready · [2] proposals awaiting a decision”. Runs now and the reason the next task is not starting are not read today (◇, hidden in the build until the engine read carries them, prompt question 2, option A). Tasks ready and proposals awaiting are recorded, each with its own Loading and Not recorded. One sentence per admission code, each with its one action; an agent paused at its daily limit or cap is recorded on the agent and reads as its own sentence.", [F('TM21', "Running freely · queue_full · scope_busy", 0), F('TM21B', "Loading · tasks unreadable · queue cannot count", 0), F('TM21C', "Every reason, its code and its action", 0)]],
+      ['TM22', 'What it can cost', "One row per agent: portrait and name, monthly cap, spent this month (UTC), ◇ reserved by its live runs, ◇ left (cap − spent − reserved). A spend that cannot be read is “Not recorded”, never $0.00; an own-assistant agent is “Billed to its own assistant”. The footer about the per-run ceiling is ◇ and hidden in the build until a team can read that figure.", [F('TM22', "Loaded", 760), F('TM22B', "Loading · Unreadable · Empty", 0)]],
+      ['TM23', 'Engine card states', "Loading; Unreadable (the rest of Settings works, Try again); Off (agent_engine_off, no controls and no Try again); Refused (not_member, who can grant it); Not offered (Elastic and Sub-agents read “Not offered by the platform”, never 0); At the ceiling (+ disabled, “The platform’s most is [40]”, the live line at the limit); Paused by the team, by the platform halt, and an agent at its cap; Saving and every save refusal as the Worker’s sentence with the edits kept; Read-only for a member who is not an editor.", [F('TM23', "Loading · Unreadable · Off · Refused", 0), F('TM23B', "Not offered · At the ceiling", 0), F('TM23C', "Paused · team, platform halt, an agent at its cap", 0), F('TM23D', "Saving · elastic_not_offered · lanes_not_offered · invalid_engine", 0), F('TM23E', "Read-only · the card and the cost table without controls", 1000)]],
+      ['TM24', 'Requests for an agent', "People and agents, under the agents card, an Open / All toggle. Each request: the role, who asked (the planning agent’s persona; “an agent” when it has none; Eadwyn only when no agent asked), ◇ the plan’s title (hidden in the build until recorded), who accepted the plan (“Not recorded” when unknown), the waiting tasks as chips with their module, when it was filed. Approve and Decline for managers. In the rail the request is the planning agent’s proposal: Approve accepts, the form edits, Decline discards.", [F('TM24', "Open requests · the planning agent’s proposal in the rail", 1000)]],
+      ['TM25', 'Approve · sheet 640', "The add-an-agent form filled with the role, read-only: model (the team’s list), monthly cap in USD with “At most [$50.00]” from the chosen persona’s maximum (nothing when it has none), optional persona and name; no tools or skills (“Add tools and skills on the agent’s page after”). The manager becomes the sponsor (D1). After: the tasks assigned and the tasks left unassigned, each linking to Work, then “Started [task]” or the admission refusal.", [F('TM25', "The form", 1000), F('TM25B', "Result · the first task started", 1000), F('TM25C', "Result · the first task refused", 1000)]],
+      ['TM26', 'Decline and decided', "Decline sheet 520: an optional reason, a counter to 500 characters, “The tasks stay unassigned and say why on their timeline.” All: “Approved by [Sam Rivera] · [26 Nov]” with the agent added, “Declined by [Ana Petrov] · [25 Nov] · [reason]”, and “Approved by: Not recorded” when the decider is unknown.", [F('TM26', "Decline sheet 520", 1000), F('TM26B', "All · decided rows", 900)]],
+      ['TM27', 'Requests empty and states', "Empty (“No requests.” and Open Goals); Loading; Unreadable (the agents card still works); Refused (not_member); Off (team_agents_off: the block is not drawn); Read-only (rows without buttons); every Approve refusal as the Worker’s sentence first, with the form kept.", [F('TM27', "Empty · Loading · Unreadable · Refused · Read-only · Off", 0), F('TM27B', "Refused on Approve, eight codes", 0)]],
+      ['TM28', 'Phone 390', "The engine card first with fields stacked and 44 px steppers, the live line as a sentence, cost as one card per agent, requests as cards; Approve and Decline open bottom sheets. No table wider than the screen.", [P('TM28', "Engine card"), P('TM28B', "What it can cost"), P('TM28C', "Requests"), P('TM28D', "Approve · bottom sheet"), P('TM28E', "Decline · bottom sheet")]],
+      ['TM29', 'Dark', "TM20 with TM21’s live line, TM24, the phone card and the paused states on the dark tokens; every state keeps its words and glyphs.", [F('TM29', "TM20 · queue_full · dark", 1000), F('TM29B', "TM24 · dark", 1000), P('TM29C', "TM28 · dark"), F('TM29D', "TM23C paused · dark", 0)]],
+      ['TM30', 'Handoff', "Where each control saves (PUT engine, approve, decline), where each sentence leads, what the backend must add (◇) and the owner answers applied.", [W('TM30')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

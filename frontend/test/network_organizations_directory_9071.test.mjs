@@ -171,7 +171,12 @@ test('an organization opens on its people, grouped by status, and opens a person
     await act(async () => t.props(t.button('○ Former · 1')).onClick({}));
     assert.doesNotMatch(t.text(t.box), /Ada Example/);
     assert.match(t.text(t.box), /Bo Example/);
-    assert.equal(t.button('Request introduction').disabled ?? t.props(t.button('Request introduction')).disabled, true, 'nothing that contacts anyone yet');
+    assert.equal(t.button('Request introduction'), undefined, 'Request introduction is a link now, not a disabled button');
+    const ask = t.walk(t.box).find((n) => t.props(n)['data-org-request-intro'] !== undefined);
+    assert.equal(ask?.tagName, 'A');
+    assert.equal(t.text(ask).trim(), 'Request introduction');
+    assert.equal(t.props(ask).href, '/network/introductions/requests/new?org=org-1', 'the sheet opens with this organization as context (#9142 ?org=)');
+    assert.match(t.text(t.box), /Axal identifies the person before anyone is contacted/);
     await mountOrg(t, api, '/network/organizations/org-1/people/p-1?q=alpha');
     await settle();
     assert.ok(t.attr('data-context-bar').length, 'the sheet carries the organization as context');
@@ -193,6 +198,8 @@ test('an organization with no people recorded says so and offers nothing that co
     assert.ok(t.attr('data-org-no-people').length);
     assert.match(t.text(t.box), /No people are recorded at Beta Example Capital/);
     assert.match(t.text(t.box), /An introduction needs a named person/);
+    const ask = t.walk(t.box).find((n) => t.props(n)['data-org-request-intro'] !== undefined);
+    assert.equal(t.props(ask).href, '/network/introductions/requests/new?org=org-2', 'with nobody recorded, the request still names the organization only as context');
   } finally { await t.done(); }
 });
 
