@@ -101,7 +101,9 @@ test('the preview reads the live D5454 projection, so restricted files and notes
   }
   assert.equal(JSON.stringify(full).includes('restricted note'), false, 'internal notes never reach an investor');
   assert.equal(JSON.stringify(full).includes('audience_manifest'), false);
-  assert.deepEqual(full.content.evidence_refs, ['cap-table-private.xlsx'], 'the NDA reader sees the package');
+  assert.equal(full.content.target_raise, 100_000_00, 'the NDA reader sees the full package terms');
+  assert.equal(JSON.stringify(full).includes('cap-table-private.xlsx'), false,
+    'not even the NDA reader gets a raw evidence filename: evidence reaches an investor only as their own manifest view (D5454-p5)');
   assert.equal(project('investor', prep, { ...revision, id: 3 }), null, 'a working r3 is never what an audience reads');
 });
 

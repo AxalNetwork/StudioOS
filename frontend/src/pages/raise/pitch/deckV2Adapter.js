@@ -219,8 +219,13 @@ export const judge = (proposalUid, { run = false } = {}) => through(() => (run ?
  * was left out and why ("Problem not evidenced"), the theme and template picked, and the quote. With `run` (and the
  * outline's `quoteUid`), the one build: a version that is not current, under one deck_build run and one hold.
  */
-const narrativeBody = ({ projectId, audience, stage, sector, run, quoteUid } = {}) => ({
+/** D9438 (#9438): New deck's outline rows, as the Worker reads them (card, title, purpose, message). */
+const outlineRows = (rows) => rows.map((r) => ({ card: r.card, title: r.title, purpose: r.purpose, ...(r.message ? { message: r.message } : {}) }));
+const narrativeBody = ({ projectId, audience, stage, sector, run, quoteUid, outline, length, roundRef, exclude } = {}) => ({
   project_id: projectId, ...(audience ? { audience } : {}), ...(stage ? { stage } : {}), ...(sector ? { sector } : {}), ...(run && quoteUid ? { quote_uid: quoteUid } : {}),
+  // D9438: New deck's outline, length, round and the records left out; the outline read and the build send the same.
+  ...(Array.isArray(outline) && outline.length ? { outline: outlineRows(outline) } : {}), ...(length ? { length } : {}),
+  ...(roundRef ? { round_ref: roundRef } : {}), ...(Array.isArray(exclude) && exclude.length ? { exclude: [...exclude] } : {}),
 });
 export const narrativeOutline = (o = {}) => through(() => (o.run ? deckNarrativeApi.build(narrativeBody(o), o.idempotencyKey) : deckNarrativeApi.outline(narrativeBody(o))), SURFACES.narrativeOutline.issue);
 /**

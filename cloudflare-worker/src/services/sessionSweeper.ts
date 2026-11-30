@@ -46,7 +46,7 @@ const BATCH = 50;
 export async function activeSessionsOf(env: Env, userId: number) {
   const rows = await env.DB.prepare(
     `SELECT s.*, i.interviewee_name, i.interviewee_company
-       FROM interview_sessions s JOIN discovery_interviews i ON i.id = s.interview_id
+       FROM interview_sessions s JOIN discovery_interviews i ON i.id = s.interview_id /* interview-kind: any (the member's live recordings of every kind, so none is left running) */
       WHERE s.created_by_user_id = ? AND s.submitted_via IS NULL
         AND (s.status IN ('recording', 'paused', 'transcribing')
              OR (s.processing_stage IS NOT NULL AND s.processing_stage <> 'done'))

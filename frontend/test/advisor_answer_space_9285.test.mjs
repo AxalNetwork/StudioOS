@@ -26,9 +26,12 @@ test('D9285: the answer body names the space, null when nothing is open, and kee
 
 test('D9285: the Studio composer sends the open space with every answer and handles Choose project', () => {
   const src = read('frontend/src/components/advisor/PersonalAdvisor.jsx');
-  assert.match(src, /const space = advisorOpenSpace\(\{ companyId: getActiveCompanyId\(\) \}\);\s*const r = await api\.advisor\.answer\(conversationId, qid, value, evidence, space\);/);
+  // D9287 (#9397 review C): a new answer carries the open space; a Retry carries the space its line was written in.
+  assert.match(src, /const space = retryOf \? \(retryOf\.space \?\? null\) : advisorOpenSpace\(\{ companyId: getActiveCompanyId\(\) \}\);/);
+  assert.match(src, /const rec = prior \|\| \{ kind: 'answer', key: clientKey, text: userText, conversationId, questionId: qid, page: qPage, value, evidence, space \};/);
+  assert.match(src, /await sendAnswerLine\(unsentRef\.current, rec, \(\.\.\.args\) => api\.advisor\.answer\(\.\.\.args\)\)/);
   assert.match(src, /data\?\.status === 'needs_project'/);
   assert.match(src, /r\.status === 'saved' && r\.project\?\.id/);
   const api = read('frontend/src/lib/api.js');
-  assert.match(api, /JSON\.stringify\(advisorAnswerBody\(conversation_id, question_id, value, evidence, space\)\)/);
+  assert.match(api, /JSON\.stringify\(advisorAnswerBody\(conversation_id, question_id, value, evidence, space, clientKey\)\)/);
 });

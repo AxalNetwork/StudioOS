@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licences and Contracts v2 Addendum Next-term Changes · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ · Licences · Axal VC package · #5026 · addendum L74–L80</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Schedule an offered package for the next term, see what it ends and costs, and cancel it before it applies</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues Licences and Contracts v2 Addendum (L00–L40) in its shell, the L31 offer cards and the L32 review sheet; board ids L74–L80 follow L41–L61 (New Licence Steps, Initial Invoice) and L62–L73 (#9097). The HQ package offers page (/admin/licences/:uid/packages/offers, Super Admins only) gains a Next-term changes section, a schedule sheet and a cancel sheet over the mounted #5025 routes. A schedule records HQ’s decision and accepts nothing: on or after its day it reads Due and HQ accepts the offer in the L32 review. Next term only, no proration. Ending programs list their open items as a count, Not recorded or Unreadable, read only. Kept grants that do not cover the new term are extended in Program Grants, never here. States follow Platform States (D5129); Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment); the rail stays a collapsed spine and Eadwyn drafts a reason only from the sheet’s Draft with Eadwyn button. Amber ⚑ tags mark the owner’s two questions, drawn as option A; nothing needs backend work.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Axal VC France], every bracketed package, program, account, date and amount is fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="8">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="8">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Licences and Contracts v2 Addendum Next-term Changes Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['L74', 'Offers page with Next-term changes', 'The existing HQ package offers page: current term from package-terms, the offer cards (the scheduled offer shows its status, another offered card’s Schedule for next term… is held back by the one-live-per-term rule, a draft cannot be scheduled), then Next-term changes newest first: Scheduled, Cancelled with who, when and why, Applied. The second frame is the same row on [2028-01-01], Due, with the one primary Review and accept that opens the L32 review.', [F('PKG74', 'Today · Scheduled', 1260), F('PKG74B', 'On [2028-01-01] · Due', 1260)]],
+      ['L75', 'Schedule sheet', 'Right sheet as L32: kind and takes-effect day, current term vs offer, programs held / added / ending / bundled, the fee difference (same currency only), the no-proration rule, the open items of six ending programs (Partial: 4 read, 2 Not recorded), kept grants to extend in Program Grants, a Draft with Eadwyn button and its proposed reason, and the reason field. Scheduling does not accept the offer. The second frame shows the blocks that differ for an upgrade, a renewal and a cross-currency change.', [F('PKG75', 'Downgrade', 1950), C('PKG75B', 'Upgrade · renewal · change', 1440, 645)]],
+      ['L76', 'Cancel schedule sheet', 'Scope → Review → Result: the schedule’s facts, what cancelling does (the offer stays offered, the row stays as Cancelled, the term frees its place) and a required reason.', [F('PKG76', false, 1260)]],
+      ['L77', 'Empty and outcomes', 'No next-term change scheduled with its one action; a schedule saved; a replayed save (“Already recorded; nothing new was written”); a cancel saved.', [C('PKG77', false, 1440, 802)]],
+      ['L78', 'States and refusals', 'Loading; schedules unreadable with the offers still readable; change review unreadable with Schedule change held; Not recorded and Unreadable values next to a measured 0; refused as an HQ Admin; saving and failed with the reason kept; outcome unknown retrying the same key; a Lapsed row that still holds the term’s place. Then every refusal in plain words.', [C('PKG78', 'States', 1440, 950), C('PKG78B', 'Refusals', 1440, 524)]],
+      ['L79', 'Phone 390', 'The section as cards; the schedule sheet full screen with the comparison stacked; its lower half with ending programs as stacked rows; the cancel sheet. 44px targets, no table wider than the screen.', [P('PKG79A', 'Next-term changes'), P('PKG79B', 'Schedule · top'), P('PKG79C', 'Schedule · lower'), P('PKG79D', 'Cancel')]],
+      ['L80', 'Dark', 'L74 and L75 on the dark tokens; status and kind words keep their words and shapes.', [F('PKG80D', 'L74 · dark', 1260), F('PKG80DB', 'L75 · dark', 1950)]],
+      ['PKG-H', 'Handoff', 'Checked on main, acceptance mapped to boards, no backend required, the owner’s two questions as option A, the rail decision (no chat box, no prompting), frontend notes (sort, account ids, idempotency, the lapsed row) and accessibility.', [W('PKGH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

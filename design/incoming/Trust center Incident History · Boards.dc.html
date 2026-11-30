@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trust center Incident History · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Trust center · /trust · incident history · TRU21 to TRU29 · #8794</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Trust center — the 90-day incident history fits the status card on phones, and one day reads by touch and keyboard</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the landed Trust center canvas (TRU1 to TRU20) from TRU21. On main the strip draws 90 fixed 3 px marks with 2 px gaps, 448 px at every width, so at 390 and 320 px the page grows to 483 px once the history arrives (D8794, PR #8850). Here, below 640 px the strip becomes one equal column per day inside the card, so the document stays the viewport width while reading and after; from 640 px up the marks stay as they are. A day not recorded keeps a dashed mark, never a good day; every state is said in words; one day can be read by tap, drag, arrow keys or a screen reader. Public boards use the site type, light only (SitePage forces light); the signed-in board uses StudioOS dark, as TRU20. Frontend only except one Worker field (◇); D8794’s four questions are unanswered and drawn as option A (⚑).</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · the 90 days run 1 Sep to 29 Nov 2026; incidents, titles and dates are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="9">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Trust center Incident History Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['TRU21', 'Today on main · the strip widens the phone page · 390 and 320', 'Reproduced from D8794: 90 marks of 3 px with 2 px gaps need 448 px; the card’s content box is 320 px at 390 and 250 px at 320, so the last mark ends at 483 px and the page scrolls sideways once the history arrives. Drawn scrolled to the status card. Not the design: the defect.', [P('TIH21A', 'Complete history · 390'), C('TIH21B', 'Partial history · 320', 320, 844)]],
+      ['TRU22', 'Complete 90-day history · phone 390 and 320 · frontend only', 'All 90 days inside the card (⚑ Q1 A): one equal column per day, 1 px gaps, about 2.6 px at 390 and 1.8 px at 320. Under the strip the first and last day, the day line (nothing chosen yet), the count, the legend in words, “Days with an incident” in text, and Status page ›. Page gutter 16 px, card padding 18 px.', [P('TIH22A', '390'), C('TIH22B', '320', 320, 844)]],
+      ['TRU23', 'Partial history · records began 31 Oct · 390 and 320 · frontend only', 'The first 60 days before records began stay marks (⚑ Q3 A): a 1 px dashed line in each column, never a good day; the title says “records began on 31 Oct 2026” and the summary names the 60 days. At 320 an unrecorded day is chosen and the line says so.', [P('TIH23A', '390'), C('TIH23B', '320 · 3 Oct chosen', 320, 844)]],
+      ['TRU24', 'Reading, unreadable and none · same page width · frontend only', 'Reading draws a strip-shaped bar of the strip’s own height and two text bars, so the width is the viewport before and after the history arrives (390 → 390, 320 → 320). Unreadable says so with Try again (44 px), never an empty strip or zero. None says no monitored service keeps a history yet.', [P('TIH24A', 'Reading · 390'), C('TIH24B', 'Reading · 320', 320, 844), P('TIH24C', 'Unreadable · 390'), P('TIH24D', 'None · 390')]],
+      ['TRU25', 'One day, by touch and keyboard · frontend only', 'The strip becomes one slider over the days (⚑ Q2 A). A tap or drag picks the nearest day; Previous day and Next day are 44 px; the arrow keys, Page Up/Down and Home/End move the choice; the line under the strip reads the day aloud. The third frame is the anatomy, keys and words.', [P('TIH25A', 'Touch · 12 Nov chosen'), P('TIH25B', 'Keyboard focus · 8 Oct chosen'), C('TIH25C', 'Anatomy, keys and words', 1440, 728)]],
+      ['TRU26', 'Tablet 768 and desktop 1440 · history detail kept · frontend only', 'From 640 px up the strip keeps today’s 90 marks of 3 px (⚑ Q4 A), 448 px in a 670 px or 1002 px box. The same day reader works by pointer, click and keyboard, and by touch on a tablet (44 px targets with a coarse pointer); on desktop 15 Sep is chosen: the second day of an incident shows its status, and its title waits on resolved_at (◇ #8794).', [C('TIH26A', '768', 768, 436), F('TIH26B', '1440 · keyboard, 15 Sep chosen', 1009)]],
+      ['TRU27', 'Signed in · dark · phone and desktop · frontend only', 'The same card inside the member shell in TRU20’s dark colours: partial history at 390 with 12 Nov chosen, and the desktop card with 8 Oct chosen by keyboard.', [P('TIH27A', '390 · dark'), C('TIH27B', 'Desktop card · dark', 1100, 422)]],
+      ['TRU28', 'Fit, gutters and widths', 'Card gutters and strip widths at 320, 390, 768 and 1440, the retest’s numbers for today, how each kind of day keeps its meaning, and the width check the build runs.', [C('TIH28', false, 1440, 1012)]],
+      ['TRU29', 'Handoff', 'Checked on main, PR #8850, frontend-only work, the one Worker field (◇), D8794’s four questions drawn as option A (⚑), acceptance mapped to boards.', [C('TIHH', false, 1440, 1074)]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

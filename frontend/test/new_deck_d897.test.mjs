@@ -189,6 +189,7 @@ const ORIGINAL = { api: { ...api }, newDeck: { ...newDeckApi }, sources: { ...de
 // D9105: the narrative plan, the run it starts and what the run proposed (synthetic).
 const RUN_UID = 'aaaaaaaa-0000-4000-8000-000000000002';
 const plan = (b) => ({ project_id: 1, cards: [{ card: 'title', uid: 'c-title', title: 'Title', areas: [] }, { card: 'team', uid: 'c-team', title: 'Team', areas: [] }],
+  left_out: [{ card: 'traction', title: 'Traction', line: 'Traction not evidenced' }],
   quote: { class: 'deck_build', quote_uid: `nq_${b.audience}`, hold_microusd: 6000, runs: 2, refused: 0 } });
 const STARTED = { deck_id: 20, version: 4, batch_uid: RUN_UID, class: 'deck_build', hold_microusd: 6000, replayed: false, proposals: [], refused: [] };
 const DONE_RUN = { uid: RUN_UID, deck_id: 20, class: 'deck_build', state: 'done', state_line: 'Done', quote_microusd: 6000, held_microusd: 6000, charged_microusd: 1200,
@@ -333,11 +334,23 @@ test('Regenerate and Build show their cost first; Build is a run, followed to it
     await m.press(m.by('pitch-new-build'));
     // D9105: the plan's cards and its price, read from the narrative outline.
     assert.match(m.text(), /builds 2 cards from your records/);
-    assert.match(m.text(m.by('pitch-new-plan')), /^2 cards, planned from your stage and audience$/);
+    // D9438: the plan is the founder's outline; a row it leaves out says why, in the Worker's words.
+    assert.match(m.text(m.by('pitch-new-plan')), /^2 cards from your outline\. Left out: Traction not evidenced\.$/);
     assert.match(m.text(m.by('pitch-new-dialog-hold')), /^Holds up to \$0\.0060 · you pay what it uses$/);
     await m.press(m.by('pitch-new-confirm'));
     const [, buildBody] = m.calls.find(([n]) => n === 'run');
-    assert.deepEqual(buildBody, { project_id: 1, audience: 'series_a_fund', quote_uid: 'nq_series_a_fund' });
+    // D9438 (#9438): Build sends this page's outline, length and round, so the founder's cards are what is built.
+    // Mutation checked: drop the outline from narrativeBody → the rows are not sent and this fails.
+    assert.deepEqual(buildBody, {
+      project_id: 1, audience: 'series_a_fund', quote_uid: 'nq_series_a_fund', length: buildBody.length, round_ref: 'round-1',
+      outline: ROWS.map((r) => ({ card: r.card, title: r.title, purpose: r.purpose })),
+    });
+    assert.ok(buildBody.length, 'the length chosen on the page');
+    // The quote holds: the plan the price came from was read with the same body, less the quote.
+    // Mutation checked: read the plan without the outline → the bodies differ and this fails.
+    const planBody = m.calls.filter(([n]) => n === 'plan').at(-1)[1];
+    const { quote_uid: _q, ...sent } = buildBody;
+    assert.deepEqual(planBody, sent);
     assert.ok(!m.calls.some(([n]) => n === 'build'), 'the synchronous /decks/generate is not called');
     // The run ended ("Done"): its rows, what it charged, and Review.
     assert.match(m.text(m.by('pitch-build-progress-state')), /^Done$/);
@@ -355,6 +368,25 @@ test('Regenerate and Build show their cost first; Build is a run, followed to it
     assert.equal(baseId, 9, 'saved on top of the current version, the one save path');
     assert.deepEqual(saved.slides[0].blocks, [{ id: 'b-c-title-a1', grid: { c1: 1, c2: 12, r1: 1, r2: 2 }, kind: 'text', style: 'heading', text: 'Close the books in a day.' }]);
     assert.deepEqual(m.calls.find(([n]) => n === 'accept').slice(1), ['20', 'c-title', 'a1', RUN_PROPOSALS[0].uid, 1, { all: true }], 'then each placed proposal is recorded as accepted');
+  } finally { await m.unmount(); }
+});
+
+test('D9438: a venture with no saved version saves the build as its first, onto the build\'s own deck', async () => {
+  const m = await mount(`${NEW_PATH}?project_id=1`, { versions: async () => ({ versions: [], proposal: null }) });
+  try {
+    await m.press(m.by('pitch-new-audience-series_a_fund'));
+    await m.press(m.by('pitch-new-step-3'));
+    await m.press(m.by('pitch-new-build'));
+    await m.press(m.by('pitch-new-confirm'));
+    await m.press(m.by('pitch-build-progress-review'));
+    assert.match(m.text(m.by('pitch-run-review-first-version')), /^This venture has no saved version yet: saving makes this its first\.$/);
+    // Mutation checked: keep Save disabled without a current version → the press does nothing and this fails.
+    assert.equal(m.pr(m.by('pitch-run-review-save')).disabled, false);
+    await m.press(m.by('pitch-run-review-save'));
+    const [, target, saved] = m.calls.find(([n]) => n === 'deckUpdate');
+    // Mutation checked: save onto a base that is not there → no deckUpdate, or the wrong deck, and this fails.
+    assert.equal(String(target), '20', 'onto the build\'s own deck: the Worker makes it the first version');
+    assert.ok(saved.slides.length > 0);
   } finally { await m.unmount(); }
 });
 
@@ -426,9 +458,11 @@ test('§9 the outline: each row\'s message is edited, checked and sent; Build se
     await m.change(m.by('pitch-new-message-1'), 'Teams keep coming back');
     await m.press(m.by('pitch-new-build'));
     await m.press(m.by('pitch-new-confirm'));
-    // D9105 (the owner's (a)): the narrative build plans its own cards; the outline rows are not sent.
+    // D9438 (#9438): Build sends the outline the founder edited, each row's message with it.
     const [, b] = m.calls.find(([n]) => n === 'run');
-    assert.deepEqual(Object.keys(b).sort(), ['audience', 'project_id', 'quote_uid']);
+    assert.deepEqual(Object.keys(b).sort(), ['audience', 'length', 'outline', 'project_id', 'quote_uid', 'round_ref']);
+    assert.equal(b.outline[1].message, 'Teams keep coming back');
+    assert.deepEqual(b.outline.map((r) => r.card), ROWS.map((r) => r.card));
   } finally { await m.unmount(); }
 });
 

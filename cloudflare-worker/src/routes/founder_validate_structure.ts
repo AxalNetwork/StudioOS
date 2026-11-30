@@ -70,10 +70,12 @@ import { consentBlocks, loadSession, sessionHasAudio, sessionDigestConsentBlocks
 import { railFor } from '../util/railContext';
 import { DIGEST_OPTIONS, DIGEST_PAGE } from '../services/interviewProcessing';
 import {
+  CUSTOMER_INTERVIEW_ONLY_KINDS,
   PLACEMENT_KINDS,
   alignRuns,
   askTranscript,
   isPlacementKind,
+  placementAllowedFor,
   placementSlug,
   toSegments,
   type Placement,
@@ -161,6 +163,12 @@ export async function storePlacements(
   },
 ): Promise<{ stored: number; deduped: number }> {
   let placements = opts.placements;
+  // D9279: a conversation's run never stores a kind that writes onto a customer interview's row.
+  if (placements.some((p) => CUSTOMER_INTERVIEW_ONLY_KINDS.includes(p.kind))) {
+    const parent = await env.DB.prepare('SELECT kind FROM discovery_interviews WHERE id = ?')
+      .bind(opts.interviewId).first<{ kind: string | null }>();
+    placements = placements.filter((p) => placementAllowedFor(parent?.kind, p.kind));
+  }
   if (opts.dedupe && placements.length) {
     const prior = (await env.DB.prepare(
       'SELECT kind, payload_json, edited_payload_json FROM validate_proposals WHERE target_ref = ? AND run_id IS NOT NULL',
@@ -427,6 +435,19 @@ async function acceptPlacement(
     };
   }
   if (row.status !== 'pending') return { status: 409, body: { error: 'not_pending', detail: 'This placement was already decided.' } };
+  // D9279: pain severity, ICP fit and segment describe a customer interview; a conversation takes none of them.
+  if (CUSTOMER_INTERVIEW_ONLY_KINDS.includes(kind)) {
+    const parentId = interviewOf(row.target_ref);
+    const parent = parentId != null
+      ? await env.DB.prepare('SELECT kind FROM discovery_interviews WHERE id = ?').bind(parentId).first<{ kind: string | null }>()
+      : null;
+    if (!placementAllowedFor(parent?.kind, kind)) {
+      return {
+        status: 409,
+        body: { error: 'customer_interview_only', detail: 'This finding describes a customer interview, so it cannot be placed from a conversation.' },
+      };
+    }
+  }
 
   // EDIT THEN ACCEPT. The edit is validated as strictly as the model's own
   // payload was, against this project's rows; the model's payload is kept.

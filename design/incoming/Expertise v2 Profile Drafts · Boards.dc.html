@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expertise v2 Profile Drafts · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Advisor · Expertise · Profile drafts · #9094 · continues Expertise v2 (EX-01 to EX-16)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Expertise — rework the profile privately, see exactly what will change, then publish it in one step</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">The Profile zone (/expertise/profile), seen only by the advisor who owns the profile. Every edit saves to one private draft per advisor; founders keep reading the published profile at /advisors/:uid until Publish changes copies the draft onto it and removes the draft in one write. Discard removes the draft and leaves the public profile untouched. A draft goes out of date when the published profile changes after it was saved, and can then only be discarded. Draft and published never look alike: the draft always says “only you can see the draft”, and each changed field carries a Changed tag with a dot glyph. States follow the Platform States vocabulary (D5129); colour never carries meaning alone. Violet dashed ◇ tags mark what needs backend work; amber ⚑ tags mark the owner’s A picks. Continues EX-05’s editor and EX-13’s public relationship; boards EX-17 to EX-22.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · advisor [Dr. Jonas Weber], his headline, bio, sectors and every date are fictional sample data</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="7">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Expertise v2 Profile Drafts Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['EX-17', 'Profile with a draft · desktop 1440', 'A · The Profile zone with a saved draft: the status line “Published [12 Nov 2026] · Draft saved [27 Nov 2026, 10:42] · only you can see the draft”, Changed tags on Headline, Bio and Sectors, Show published open under Headline, “3 changes to publish” above the actions, Publish changes as the one primary action and Preview as founder labelled “What founders see now”. “Draft with Eadwyn” on the Headline field (◇) puts a shorter headline proposal in that field with Accept, Edit and Discard; the rail only lists it under Proposals waiting (owner decision 29 Nov: no chat box and no prompting in the rail). B · After Accept: the headline is written into the draft field, not saved; Save draft becomes the primary action and Publish waits.', [F('EX17a', 'A · Draft saved · Eadwyn proposal in the Headline field', 1290), F('EX17b', 'B · Eadwyn accepted into the draft · unsaved', 1180)]],
+      ['EX-18', 'Publish and discard', 'A · “Publish 3 changes?” lists each changed field as Published → Draft, long text as two lines; Cancel takes focus. B · After publishing: “Profile published. Founders now see these changes.”, status “Published [27 Nov 2026, 10:51] · no draft”, no Changed tags. C · “Discard your draft?” D · After discarding: the published profile is back in the editor, toast “Draft discarded.”', [F('EX18a', 'A · Publish confirm', 1000), F('EX18b', 'B · Published', 1060), C('EX18c', 'C · Discard confirm', 600, 250), C('EX18d', 'D · Discarded', 760, 330)]],
+      ['EX-19', 'No draft, and no profile yet', 'A · No draft: the editor shows the published profile; Publish changes and Discard draft are not shown; editing a field and pressing Save draft starts the draft (EX-17). B · No profile yet (EX-02’s case): one action, Create your profile, which publishes directly; “Drafts become available once your profile is published.”', [F('EX19a', 'A · No draft', 1060), C('EX19b', 'B · No profile yet', 900, 460)]],
+      ['EX-20', 'States', 'A · Draft out of date: the published profile changed after the draft was saved ([12 Nov 2026] → [28 Nov 2026]); Discard draft is the one action, Show published still works, Save draft and Publish are disabled with the reason beside them; which surface changed it is not recorded (◇). B · Loading, saving, changed in another tab (409 conflict), save failed, over the limit (400), publish failed, Unreadable draft (editing paused), Not recorded vs None, Refused (no Advisor licence), the leave guard, Eadwyn unavailable and out of tokens.', [F('EX20a', 'A · Draft out of date', 1000), C('EX20b', 'B · States', 1400, 830)]],
+      ['EX-21', 'Phone 390', 'A · The status line wraps under the title, fields stack, Changed tags stay beside labels, Show published opens inline; a sticky bar holds Save draft and Publish changes at 44px. B · Publish confirm as a bottom Sheet with stacked cards, no table. C · The overflow Sheet holds Preview as founder and Discard draft. D · Out of date on a phone: Discard draft is the bar’s one action.', [P('EX21a', 'A · Draft'), P('EX21b', 'B · Publish Sheet'), P('EX21c', 'C · Overflow Sheet'), P('EX21d', 'D · Out of date')]],
+      ['EX-22', 'Dark · desktop 1440', 'EX-17 and EX-20’s out-of-date notice on the dark tokens; Changed keeps its dot and word, Out of date its ▲ and word.', [F('EX22a', 'A · Draft · dark', 1290), C('EX22b', 'B · Out of date · dark', 1100, 190)]],
+      ['EX-H', 'Handoff', 'What was checked on main 936900aa5b (routes, refusals, the publish trigger, the client with no importer, main’s field limits), the ◇ backend items and ⚑ owner picks drawn, acceptance mapped to boards, accessibility (headings, focus order, live regions, dialogs), frontend-only work and the sibling canvases. Lands as D4823-p2.md.', [W('ADVH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

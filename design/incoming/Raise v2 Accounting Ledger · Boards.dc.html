@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raise v2 Accounting Ledger · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Account and Raise · QuickBooks connector and Use of funds ledger · #5836 · addendum to Raise v2, RA-38 to RA-48</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Raise v2 addendum — connect one QuickBooks company to one venture, read its profit and loss and balance sheet, and check any line in Use of funds against exactly what QuickBooks said</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">An addendum to Raise v2 (D4863). It opens a new “From your ledger” part under From Mercury on Use of funds Home, over RA-21 with D6088’s approved “Paid for by” row (RA-32/RA-33), and redraws neither; the Account boards use AC-7 A’s connector list and D753’s one page per connector at /account/connectors/quickbooks. The provider is QuickBooks Online (D5832 option A), shown in Sandbox and Beta until Intuit approves Axal VC’s app. Amounts are shown exactly as read: never summed, rounded, converted, or turned into burn or runway. Zero, Not recorded, Unreadable and Unavailable each carry their own word and glyph (Platform States, D5129); a negative keeps its minus sign and a word. Only the venture’s founder, team members and admins read the ledger; an advisor or investor is refused with no number. Use as evidence is the founder’s alone and hands off to D5837, Private first. Nothing syncs, pins or disconnects by itself. Violet dashed ◇ tags name backend work still owed by #5836; amber ⚑ tags mark the four owner questions, each drawn as option A. Tags are annotations, not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · Maya Ruiz, Noah Brandt, Atlas Orchard, Birchline Labs, Atlas Orchard Inc. and every figure (the October P&amp;L, the 31 Oct balance sheet, Mercury and Stripe) are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="12">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Raise v2 Accounting Ledger Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['RA-38', 'Account › QuickBooks Online · connected', 'The D753 page for the viewer’s own connection: back to Connectors (◇ back to Use of funds when opened from Raise), the band with Beta and Sandbox, the sandbox notice, Your connection (Active, a company is bound with the ◇ name, the venture, Sandbox, connected 12 Nov 2026, last complete sync 26 Nov 2026 09:14, no failure), Statements read, Manage with Sync now as the one primary, What it reads and Details. Eadwyn ◇ proposes the sync window. B · the Sync sheet: three statements of up to six, Basis Cash or Accrual, the ◇ saved default.', [F('RA38', 'A · Connected, opened from Raise', 1340), F('RA38B', 'B · Sync sheet', 1000)]],
+      ['RA-39', 'Account › QuickBooks · connect a fresh company', 'Choose a venture you can edit, Intuit’s own sign-in (not drawn), then back on the page “Connected to [Atlas Orchard]” with the first Sync sheet open. B · each member has one QuickBooks connection: connecting it for another venture moves it, so the page warns first; Connected on does not change.', [C('RA39', 'A · Three steps', 1400, 548), C('RA39B', 'B · Moves from [Birchline Labs]', 680, 441)]],
+      ['RA-40', 'Account › QuickBooks · states', 'Not offered yet with Notify me; the not-found page an advisor or investor gets; Not recorded for sync, environment and venture; loading; Unreadable; revoked at Intuit; an incomplete sync in an outage; rate limited; bound to another venture; the last failure as a code (◇ its sentence). B · Disconnect as Scope → Review → Result, and Intuit not confirming.', [C('RA40', 'A · Connection states', 1440, 794), C('RA40B', 'B · Disconnect', 1440, 377)]],
+      ['RA-41', 'Use of funds › From your ledger · loaded', 'Under From Mercury: the part header with Sandbox, last complete sync and Sync now (secondary: the page keeps Set raise & allocation as its one primary); Profit and loss 1–31 Oct 2026, Revision 2 of 2, Corrected 24 Nov; Balance sheet as of 31 Oct 2026. Supported figures first, then lines by section with a zero and negatives. Eadwyn tells the founder a pinned claim uses the corrected revision. B · a team member without a connection of their own: statements, ◇ figure labels, no sync controls, no note, no Mercury figures.', [F('RA41', 'A · Founder', 1790), F('RA41B', 'B · Team member [Noah Brandt]', 1730)]],
+      ['RA-42', 'Reconcile a line', 'A lightbox over RA-41 for Total Income: the exact amount and state, the revision switcher (Revision 1 Corrected and still readable), period asked and returned, basis, currency, source, read on and the source key; ◇ beside Stripe and Mercury; ◇ Open in QuickBooks; Use as evidence… to D5837. B · the three refusals word for word, and the team member’s sheet without the button.', [F('RA42', 'A · Founder, latest revision', 1790), C('RA42B', 'B · Refused and team member', 1400, 1822)]],
+      ['RA-43', 'From your ledger · empty', 'QuickBooks not connected (Connect QuickBooks carries the venture); connected but nothing read yet (Sync now); not offered yet (one line, no button).', [C('RA43', false, 1300, 308)]],
+      ['RA-44', 'From your ledger · states', 'A · loading, a line Not recorded, a figure with no line, one line Unreadable, the whole read Unavailable (Mercury and the plan stay), basis not stated, a different period, an unsupported figure, zero and negative side by side. B · syncing, incomplete in an outage, connected to another venture, no connection of your own, Refused for an advisor or investor, saving and save failed.', [C('RA44', 'A · Statement states', 1400, 661), C('RA44B', 'B · Sync and access', 1400, 488)]],
+      ['RA-45', 'Phone 390', 'A · the connector page with Sync now full width. B · the Sync sheet as a bottom sheet. C · From your ledger as stacked cards, each line a 44px row. D · Reconcile as a full-height sheet. Nothing is wider than the screen.', [P('RA45A', 'A · Connector page'), P('RA45B', 'B · Sync sheet'), P('RA45C', 'C · From your ledger'), P('RA45D', 'D · Reconcile')]],
+      ['RA-46', 'Dark · desktop 1440', 'RA-41 and RA-38 on the dark tokens; Zero, Not recorded, negative and Corrected keep their words and shapes.', [F('RA46A', 'RA-41 · dark', 1790), F('RA46B', 'RA-38 · dark', 1240)]],
+      ['RA-47', 'Handoff · routes and what travels', 'Use of funds ↔ /account/connectors/quickbooks with the venture carried; a line → D5837’s pin with the revision uid and source key; Account › Connectors → the Raise part; what never travels.', [W('RA47')]],
+      ['RA-48', 'Account › Connectors · QuickBooks card', 'AC-7 A’s list with Yours, Discover and search: QuickBooks Online in Yours when connected (Active, venture, Beta, Sandbox), Xero not offered. B · a search for “quick”, the Discover card, Not offered yet, and an investor’s list with no QuickBooks card.', [F('RA48', 'A · Yours', 900), C('RA48B', 'B · Search and variants', 1400, 713)]],
+      ['ACU-H', 'Handoff · checked on main, ◇, ⚑ and acceptance', 'What main 936900aa5b showed, the backend each ◇ needs (#5836), the four owner questions drawn as A, acceptance criteria mapped to boards, frontend-only work, accessibility and sample data. RA-38 to RA-48 kept as reserved; #9085 starts at RA-49.', [W('ACUH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

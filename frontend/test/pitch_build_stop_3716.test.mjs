@@ -219,7 +219,8 @@ test('the end is handed to the parent once, even when the run is read again afte
 test('the presses start a run through narrativeOutline({ run: true }); the synchronous /decks/generate is not their press', () => {
   for (const f of ['NewDeck.jsx', 'OneClickBuild.jsx']) {
     const src = codeOnly(readFileSync(`frontend/src/pages/raise/pitch/${f}`, 'utf8'));
-    assert.match(src, /narrativeOutline\(\{ projectId, audience(: brief\.audience)?, run: true, quoteUid: quoteUidOf\(/, `${f}: the build is the narrative run`);
+    // D9438: New deck's press also sends its outline, length, round and exclusions.
+    assert.match(src, /narrativeOutline\(\{ projectId, audience(: brief\.audience)?(, outline: rows, length, roundRef, exclude)?, run: true, quoteUid: quoteUidOf\(/, `${f}: the build is the narrative run`);
     assert.doesNotMatch(src, /newDeckApi\.build\(/, `${f}: not /decks/generate`);
     assert.match(src, /batchUid=\{(run|buildRun)\?\.batchUid \?\? null\}/, `${f}: BuildProgress follows the run`);
   }

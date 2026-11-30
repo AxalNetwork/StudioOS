@@ -8,7 +8,7 @@ import { cardColours } from './editorModel';
 import { refusalOf } from './newDeckModel';
 import { EDIT_PATH, STUDIO_PATH } from './pitchStudioModel';
 import {
-  DISCARD_PROPOSAL, NO_CURRENT_TO_SAVE, PROPOSED_BY, SAVE_AS_VERSION, chosenVariant, proposedCards, waitingCount,
+  DISCARD_PROPOSAL, FIRST_VERSION_SAVE, PROPOSED_BY, SAVE_AS_VERSION, chosenVariant, proposedCards, waitingCount,
 } from './buildRunModel';
 
 /**
@@ -25,8 +25,9 @@ import {
  *   Save as a version      saves those cards as the deck's new current version
  *                          (`api.deckUpdate` on the current version, the one
  *                          save path), then records each area's proposal as
- *                          accepted. A venture with no saved version cannot
- *                          take a build on top of one: the press says so.
+ *                          accepted. D9438 (#9438): a venture with no saved
+ *                          version saves onto the build's own deck instead,
+ *                          which the Worker makes its first version.
  *   Discard this proposal  discards every open proposal of the run. No deck
  *                          version changes.
  *
@@ -65,11 +66,12 @@ export default function RunReview({ q = '', deckId, batchUid, versions = [], tes
   const waiting = waitingCount(read.proposals);
 
   const save = async () => {
-    if (!base || busy) return;
+    if (busy) return;
     setBusy('save'); setRefusal(null);
     try {
       const d = read.deck || {};
-      await api.deckUpdate(base.id, { slides: cards, title: d.title || undefined, ...(d.theme ? { theme: d.theme } : {}), ...(d.audience ? { audience: d.audience } : {}) });
+      // D9438: onto the current version; with none, onto the build's own deck, which saves the venture's first.
+      await api.deckUpdate(base ? base.id : deckId, { slides: cards, title: d.title || undefined, ...(d.theme ? { theme: d.theme } : {}), ...(d.audience ? { audience: d.audience } : {}) });
       // The save is the version; each placed proposal is then recorded as accepted, so #3761 reads the outcome.
       for (const p of read.proposals.filter((x) => x.state === 'ready')) {
         const v = chosenVariant(p);
@@ -124,7 +126,7 @@ export default function RunReview({ q = '', deckId, batchUid, versions = [], tes
       </ol>
       <p className={`m-0 ${MUTED}`}>{PROPOSED_BY}{waiting ? ` ${waiting} ${waiting === 1 ? 'area is' : 'areas are'} placed for you to save.` : ''}</p>
       {refusal ? <span role="alert" className="text-[12px] font-semibold text-axal-violet dark:text-violet-300" data-testid={`${testId}-refusal`}>{refusal.message}</span> : null}
-      {!base ? <span className={MUTED} data-testid={`${testId}-no-base`}>{NO_CURRENT_TO_SAVE}</span> : null}
+      {!base ? <span className={MUTED} data-testid={`${testId}-first-version`}>{FIRST_VERSION_SAVE}</span> : null}
       {confirming ? (
         <div role="group" aria-label="Discard this proposal" className="flex flex-col gap-2 rounded-[10px] border border-axal-hairline p-3 sm:flex-row sm:items-center sm:justify-between dark:border-gray-700" data-testid={`${testId}-confirm`}>
           <span className={MUTED}>Every proposed area of this build is discarded. No deck version changes.</span>
@@ -135,7 +137,7 @@ export default function RunReview({ q = '', deckId, batchUid, versions = [], tes
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" className={PRIMARY} onClick={save} disabled={!base || Boolean(busy) || !cards.length} data-testid={`${testId}-save`}>{busy === 'save' ? 'Saving…' : SAVE_AS_VERSION}</button>
+          <button type="button" className={PRIMARY} onClick={save} disabled={Boolean(busy) || !cards.length} data-testid={`${testId}-save`}>{busy === 'save' ? 'Saving…' : SAVE_AS_VERSION}</button>
           <button type="button" className={GHOST} onClick={() => setConfirming(true)} disabled={Boolean(busy)} data-testid={`${testId}-discard`}>{DISCARD_PROPOSAL}</button>
         </div>
       )}

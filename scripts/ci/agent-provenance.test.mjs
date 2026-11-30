@@ -279,6 +279,36 @@ test('end to end: a clean merge from main is exempt, a merge with its own conten
   assert.equal(r.status, 1, 'a merge that adds a file must carry the chain');
 });
 
+test('end to end (#9503): an automatic merge of main that both sides touched is exempt; the same merge with an edit is not', (t) => {
+  const { dir, git, put } = fixture(t);
+  put(`feat: one\n\n${CHAIN}`);
+  git('checkout', '--quiet', 'main');
+  writeFileSync(join(dir, 'shared.txt'), 'a\nb\nc\nd\ne\nf\ng\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '-m', 'main: the shared file');
+  git('checkout', '--quiet', 'agent/claude/8068-identity-chain');
+  git('merge', '--quiet', '--no-edit', 'main');
+  git('checkout', '--quiet', 'main');
+  writeFileSync(join(dir, 'shared.txt'), 'a main\nb\nc\nd\ne\nf\ng\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '-m', 'main: edit the top');
+  git('checkout', '--quiet', 'agent/claude/8068-identity-chain');
+  writeFileSync(join(dir, 'shared.txt'), 'a\nb\nc\nd\ne\nf\ng branch\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '-m', `feat: edit the bottom\n\n${CHAIN}`);
+  git('merge', '--quiet', '--no-edit', 'main');
+  // The premise: the combined diff names the file, so the empty-diff rule alone would not exempt it.
+  assert.equal(git('diff-tree', '--cc', '--no-commit-id', '--name-only', '-r', 'HEAD'), 'shared.txt');
+  let r = run(dir, ['--base', 'main', '--head', 'HEAD']);
+  assert.equal(r.status, 0, r.lines.join('\n'));
+  assert.match(r.lines.join('\n'), /clean merge, exempt/);
+  writeFileSync(join(dir, 'shared.txt'), 'a main\nb\nc edited in the merge\nd\ne\nf\ng branch\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '--amend', '--no-edit');
+  r = run(dir, ['--base', 'main', '--head', 'HEAD']);
+  assert.equal(r.status, 1, 'a merge that edits beyond what git built must carry the chain');
+});
+
 test('end to end (#8606): a commit the --pr-merges file lists is exempt and reported as a pull request merge', (t) => {
   const { dir, put } = fixture(t);
   put(`feat: one\n\n${CHAIN}`);
