@@ -9,7 +9,9 @@
   "GET /api/captable/scenarios/by-project/:projectId/today": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The venture's founder and its accepted co-founders and advisors (readableProject: computeProjectPermissions + canReadProject). An investor (even one recorded as a member), an Operating Partner and another founder get 403; an admin and the Super Admin get 403 scoped_cap_table_required (D1130); an unknown venture is 404; nothing is saved; no session 401."
   },
   "GET /api/captable/share/:token": {
     "review": "record_without_ownership_check",
@@ -21,6 +23,8 @@
   "POST /api/captable/scenarios/by-project/:projectId/simulate": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The venture's founder and its accepted co-founders and advisors (readableVenture). An investor (even one recorded as a member), an Operating Partner and another founder get 403; an admin and the Super Admin get 403 scoped_cap_table_required (D1130); an unknown venture is 404; it computes and saves nothing; no session 401."
   }
 }

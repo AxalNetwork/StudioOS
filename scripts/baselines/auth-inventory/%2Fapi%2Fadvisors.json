@@ -2,12 +2,16 @@
   "GET /api/advisors/:uid": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "Public by design: anyone, signed in or not, reads an active advisor's public profile. It never carries the advisor's email, account or row id, an inactive session type, or a private or cohort booking link; an inactive advisor and an unknown one are the same 404."
   },
   "GET /api/advisors/:uid/slots": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "Any signed-in account reads the bookable hours (no session gets 401). The meeting link and notes reach only the advisor, an admin, and a founder on a slot they hold a confirmed booking on (#4715); a blocked hour is listed to nobody. An inactive advisor's hours are still listed in the public shape (D4570-p12 hardening note)."
   },
   "GET /api/advisors/me/guidance/:uid/history": {
     "review": "record_without_ownership_check",
@@ -19,27 +23,37 @@
   "GET /api/advisors/proof-consents/:token/claim": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "The token is the gate (D4670): anyone holding it reads the claim, with the attester's address masked and the token not repeated. A cancelled request's token is nulled by the cancellation trigger, so it is the unknown token's 404."
   },
   "GET /api/advisors/received/deliverables/:uid/file": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "Only the version's recorded recipient, and only once it was sent. The sender, an admin, a draft and every other account get the same 404 an unknown version gets; no session gets 401."
   },
   "PATCH /api/advisors/me/guidance/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "Only the advisor who wrote the row (advisor_user_id = caller). A non-advisor, an admin included, gets 403; another advisor, on the same cohort or none, gets the unknown guidance's 404; nothing changes. Published guidance also needs the author's current assignment (403 otherwise, nothing changes); a draft needs authorship only (D4570-p12, the owner's answer)."
   },
   "POST /api/advisors/:uid/book": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "A forwarder to /slots/:id/book that cannot reach it: every caller, the founder included, gets 404 and nothing is booked. The client books through /slots/:id/book; D4570-p12 proposes retiring this route."
   },
   "POST /api/advisors/booking-links/open": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "The slug is the key: a public or private link opens for anyone holding it and counts one open. A cohort link opens only for a member of its cohort; anyone else, like an unknown slug or an inactive advisor's link, gets one 404 and no count."
   },
   "POST /api/advisors/bookings/:id/pay": {
     "review": "record_without_ownership_check",
@@ -51,7 +65,9 @@
   "POST /api/advisors/me/cohort/:cycleId/guidance": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "An advisor-licensed account assigned to that cohort today (requireOwnCohort). A non-advisor, an admin included, and an advisor not assigned to the cohort get 403 and nothing is written; no session gets 401."
   },
   "POST /api/advisors/me/guidance/:uid/publish": {
     "review": "record_without_ownership_check",
@@ -63,21 +79,29 @@
   "POST /api/advisors/proof-consents/:token/code": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "The token is the gate (D4670): a code goes only to the address the advisor named. An unknown or cancelled token sends nothing and writes nothing (404)."
   },
   "POST /api/advisors/proof-consents/:token/respond": {
     "review": "optional_auth",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "The token and the emailed code are the gate (D4670): the advisor is refused (403 requester_cannot_attest) even with the right code and nothing is spent; a wrong code spends one attempt and records nothing; a code answers once; an unknown or cancelled token is 404 and writes nothing."
   },
   "POST /api/advisors/received/deliverables/:uid/accept": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "Only the version's recorded recipient, and only once it was sent, signs it off (stamped as theirs). The sender, an admin, a draft and every other account get the unknown version's 404 and nothing changes."
   },
   "POST /api/advisors/received/deliverables/:uid/open": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_advisors_d4570.test.ts",
+    "note": "Only the version's recorded recipient, and only once it was sent, stamps the receipt (as theirs). The sender, an admin, a draft and every other account get the unknown version's 404 and nothing changes."
   }
 }

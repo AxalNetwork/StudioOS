@@ -56,6 +56,7 @@ import {
   referralAges, type ReferralAges,
 } from '../services/approvalAge';
 import { subsidiaryUsageCoverage } from '../services/subsidiaryUsageCoverage';
+import { ESCALATIONS_UNREADABLE_SHORT, ESCALATION_LOG_UNREADABLE, TICKETS_UNREADABLE } from '../services/hqReadReasons';
 import {
   ACTIVATION_WEEKS, TOS_KEY, activationFunnel, combineFunnels, type ActivationRead, type FunnelLine,
 } from '../services/activationFunnel';
@@ -294,8 +295,10 @@ r.get('/overview', async (c) => {
   try {
     const b = await ticketBacklog(env);
     queue = { available: true, by_status: b.by_status, open: b.open };
-  } catch {
-    queue = { available: false, reason: 'The tickets table could not be read on this database.' };
+  } catch (e) {
+    // D8727 part 3 — a person reads the reason; the table name stays in the log.
+    console.error('[admin_hq] ticket backlog unreadable', String((e as Error)?.message || e));
+    queue = { available: false, reason: TICKETS_UNREADABLE };
   }
 
   // D108 — every branch, in parallel, under one deadline, with a per-branch
@@ -312,10 +315,11 @@ r.get('/overview', async (c) => {
   let escalations: { available: true; rows: unknown[] } | { available: false; reason: string };
   try {
     escalations = { available: true, rows: await openEscalations(env, ESCALATION_LIMIT) };
-  } catch {
+  } catch (e) {
+    console.error('[admin_hq] open escalations unreadable', String((e as Error)?.message || e));
     escalations = {
       available: false,
-      reason: 'The hq_escalations table could not be read on this database (migration 259).',
+      reason: ESCALATIONS_UNREADABLE_SHORT,
     };
   }
 
@@ -753,9 +757,10 @@ export async function approvalAgeAcrossBranches(
       ...(spans.length ? {} : { reason: `HQ answered no escalation in the last ${DECISION_WINDOW_DAYS} days.` }),
     };
   } catch (e) {
+    console.error('[admin_hq] escalation log unreadable', String((e as Error)?.message || e));
     escalations = {
       available: false, unreadable: true, median_hours: null, n: 0, by_branch: [],
-      reason: `The escalation log could not be read (migration 259): ${(e as Error)?.message || 'unknown'}.`,
+      reason: ESCALATION_LOG_UNREADABLE,
     };
   }
 
