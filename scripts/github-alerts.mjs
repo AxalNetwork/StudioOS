@@ -9,7 +9,7 @@
  *   node scripts/github-alerts.mjs future-clock    FUTURE_CLOCK_DAYS, FUTURE_CLOCK_DIR (attempt-bound artifacts), RUN_URL;
  *                                                  failing test names to the job log and GITHUB_STEP_SUMMARY only (D7124)
  *   node scripts/github-alerts.mjs queue-stalled   (reads merge_group runs, their jobs and `ci-failure-id` annotations: checks: read, D7125)
- *   node scripts/github-alerts.mjs ops-schedules   (reads the D1 backup, magic-link probe and admin drift runs, and the
+ *   node scripts/github-alerts.mjs ops-schedules   (reads the D1 backup, both magic-link probes, admin drift and PR overlap runs, and the
  *                                                  Worker deploy's runs, jobs and the main tip: actions: read, D8754, D9050)
  *
  * Always: GITHUB_TOKEN (issues: write for the three alert kinds; actions: read
@@ -163,6 +163,7 @@ async function main() {
       release: { active: release.active, ageHours: release.ageHours, lastPublishedSha: release.lastPublishedSha, waitingApproval: release.waitingApproval } }));
     if (state.active === null) process.exitCode = 1;
     return apply('ops-schedules', state.active, { opsReasons: state.reasons, opsWorkflows: state.workflows, ageHours: state.ageHours ?? undefined,
+      opsBlockingRuns: state.blockingRunIds?.length ? state.blockingRunIds : undefined,
       releaseSha: release.lastPublishedSha ?? undefined, releaseAgeHours: release.ageHours ?? undefined },
       runSource(env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT));
   }
