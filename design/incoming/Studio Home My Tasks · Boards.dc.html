@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio Home My Tasks · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Studio Home · My tasks · #9266 · continues SHQ00 (#8727) and the Studio homes</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · My tasks: one compact card that says whether work exists, whether it can be read, and what to do next</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">My tasks (MyTasks.jsx, GET /api/teams/me/tasks) is one shared card on HQ home, the founder’s Studio, the investor’s Studio (and a Super Admin’s investor preview), the advisor’s Engagements and the partner’s Board. These boards replace the engineering rollout sentence and the filters drawn over a list nobody can read with four distinct states: loading, no open tasks, tasks unavailable in this workspace, and a temporary read failure with Try again; plus one task with Show and Due. Filters appear only when there is a list to filter. Issue numbers, switch names and the route code move into an Operator details disclosure that only platform staff see. The Studio content above the card is unchanged and drawn faded. States follow Platform States (D5129): Unavailable (a failed read) and Not switched on never share a word, glyph or border, and neither is drawn as 0. Black numbered dots are keyboard order; grey dashed boxes are annotations; violet dashed ◇ tags mark Worker work; amber ⚑ tags mark owner picks, option A drawn. The brief had no board list, so the boards were written from the issue’s acceptance criteria and prompt.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 09:14 UTC · checked against main 936900aa5b · every person ([Maya Ruiz], [Lena Sato], [Iris Chen]), company, task and date is bracketed and fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="10">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Studio Home My Tasks Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['MTU-01', 'One card, five states · founder', 'Loading, one task (with Show and Due), no open tasks, tasks unavailable in this workspace, and a temporary read failure, side by side, each with its first action and exact label, and how filtering works.', [F('MTU01', false, 930)]],
+      ['MTU-02', 'HQ home · desktop 1440', 'The end of HQ home (My tasks stays last, SHQ00). Tasks aren’t available: one sentence, no filters, no count. Operator details, shown to platform staff only, holds the route answer, the switches, their reach and the rollout issues.', [F('MTU02', 'Operator details closed · ① one stop', 900), F('MTU02B', 'Operator details open', 900)]],
+      ['MTU-03', 'Founder Studio · desktop 1440', 'The founder’s own home with one task and the two filters (① Show ② Due ③ the task), the Show list open, and the unavailable state with no stops and no filters.', [F('MTU03', 'One task · ① ② ③', 900), F('MTU03B', 'Show list open', 900), F('MTU03C', 'Tasks unavailable', 900)]],
+      ['MTU-04', 'Investor Studio · desktop 1440', 'The investor’s own home (no action, no rollout copy) and the same shell previewed by a Super Admin, who also sees Operator details.', [F('MTU04', 'Investor · unavailable', 900), F('MTU04B', 'Super Admin preview · Operator details open', 900)]],
+      ['MTU-05', 'No open tasks', 'An available, empty list keeps its filters and offers one way on: Show done tasks with the default filters, Clear date filter when a filter narrowed it to nothing.', [C('MTU05', false, 1440, 420)]],
+      ['MTU-06', 'Read failure and retry', 'First read fails (announced once) → Try again reads only this card → still failing (alert after the action) → recovered. Then a failure after a filter change: the filters are kept.', [C('MTU06', 'Failed → retrying → still failing → recovered', 1440, 760), C('MTU06B', 'Filter change → read fails · filters kept', 1440, 340)]],
+      ['MTU-07', 'Phone 390', 'HQ (unavailable, Operator details closed and open), founder (one task, loading, no open tasks, read failed) and investor (unavailable). 44 px targets; the two filters share one row.', [P('MTU07', 'HQ · unavailable'), P('MTU07G', 'HQ · Operator details open'), P('MTU07B', 'Founder · one task ① ② ③'), P('MTU07C', 'Founder · loading'), P('MTU07D', 'Founder · no open tasks'), P('MTU07E', 'Founder · read failed'), P('MTU07F', 'Investor · unavailable')]],
+      ['MTU-08', 'Dark · desktop 1440', 'MTU-01 on the dark tokens: every state keeps its word, glyph and border.', [F('MTU08', false, 930)]],
+      ['MTU-09', 'Headings, keyboard order, live regions and copy', 'The heading outline, Tab stops and focus after each action per state, the literal announcements, the exact copy and action labels per state, and the copy rules.', [W('MTU09')]],
+      ['MTU-H', 'Handoff', 'What main does today (files and routes), ◇ Worker work, ⚑ owner picks with option A drawn, frontend-only work, acceptance mapped to boards, and the sibling canvases.', [W('MTUH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

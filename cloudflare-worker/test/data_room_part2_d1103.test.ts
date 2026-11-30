@@ -314,7 +314,11 @@ test('a new grant takes an end date and its folders; the founder read returns th
   assert.ok(!('id' in g) && !('folders_scoped' in g));
 });
 
-test('the grant write refuses a bad date, a past date, an empty list and another venture\'s folder, before any account is looked up', async () => {
+test('the grant write refuses a bad date, a past date, an empty list and another venture\'s folder, before any account is looked up', async (t) => {
+  // #9515: the clock is pinned to noon UTC, so "today" is the same day for the test and the
+  // route; on the wall clock, a run that crossed midnight read today's date as yesterday's.
+  const noon = Date.parse(`${iso(new Date())}T12:00:00Z`);
+  t.mock.method(Date, 'now', () => noon);
   const db = freshDb();
   const bad = [
     [{ expires_at: '25/12/2030' }, 400], [{ expires_at: '2030-02-31' }, 400], [{ expires_at: inDays(-2) }, 400],

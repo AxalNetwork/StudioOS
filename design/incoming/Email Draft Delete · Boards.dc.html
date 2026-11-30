@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Draft Delete · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Email · /email · #9099 prompt 2 · continues Email (EM1–EM10) from EM11</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Email — delete a saved draft, knowing what goes and what stays</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">The member’s own mailbox at /email. Drafts save, version and reopen, but nothing on main deletes one: the draft intent’s “Discard” only closes it. These boards add Delete draft to each draft row and to the composer, one confirm that lists what goes (every version) and what stays (mail already sent, the tokens charged, the quoted records), the result and every failure. The Worker deletes one version per call, so the screen deletes each in turn and draws the part-deleted state. Eadwyn only proposes; nothing is sent or deleted without the member’s press. Same frame, three panes, composer sheet and phone sheet as EM1–EM10.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Maya Ruiz], [Atlas Orchard] and every bracketed name, date and amount are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="6">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Email Draft Delete Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['EM11', 'Delete a draft · desktop 1440 · founder', 'The conversation with [Sample Investor A]: each draft row has a ⋯ menu with Open and, last, Delete draft; a sent draft shows “Sent [12 Oct]”. The composer’s header ⋯ has Delete draft. Eadwyn proposes deleting the draft whose version 2 was sent; then Accept, Edit and Discard, and the draft intent’s “Discard” renamed “Close”.', [F('EM11', 'Row menu', 960), F('EM11B', 'Composer menu (EM3b)', 960), C('EM11C', 'Eadwyn · rail row, landed proposal · Discard → Close', 1440, 480)]],
+      ['EM12', 'The confirm and the result', 'What goes (all [3] versions with your edits) and what stays (the sent email, the [0.42] US$ charge, the quoted records), each line only when recorded; “This cannot be undone.”; Cancel has focus. After: the row leaves and “Draft deleted.”; when it was the person’s last draft they leave “Your drafts”; from the composer the sheet closes first.', [F('EM12', 'Confirm', 960), F('EM12B', 'Result', 960), C('EM12C', 'Last draft · from the composer', 1440, 585)]],
+      ['EM13', 'States', 'Loading for the drafts read and the separate sent read; Not recorded (recipient, cost, never sent, never edited); then Deleting, part deleted (Q3 A), failed, already gone, the unsaved-edit guard and sent status Unreadable; and the empty pane after the last draft.', [C('EM13A', 'Loading', 1440, 580), C('EM13B', 'Not recorded', 1440, 480), C('EM13C', 'Deleting and answers', 1440, 1000), C('EM13D', 'Empty', 1440, 475)]],
+      ['EM14', 'Phone · 390', 'A draft row opens a bottom sheet with Open and Delete draft; the confirm is a bottom sheet with Delete draft full width above Cancel; the composer’s ⋯ sits in its top bar.', [P('EM14A', 'Row sheet'), P('EM14B', 'Confirm sheet'), P('EM14C', 'Composer ⋯')]],
+      ['EM15', 'Dark · desktop 1440', 'EM12’s confirm and EM13’s part-deleted state on the dark tokens.', [F('EM15', false, 960), C('EM15B', 'Part deleted', 900, 300)]],
+      ['AEM-H', 'Handoff', 'Checked on main, the owner picks Q3 and Q4 (drawn as A), frontend-only work, acceptance mapped to boards, accessibility, and the decision file D1347-p2.', [W('AEMH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

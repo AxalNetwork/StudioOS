@@ -43,7 +43,7 @@ export async function validateContext(env: Env, projectId: number) {
     allRows(env, projectId, 'experiments'),
     env.DB.prepare(
       `SELECT COUNT(*) AS recorded, SUM(CASE WHEN stage IS NULL OR stage = 'done' THEN 1 ELSE 0 END) AS held
-         FROM discovery_interviews WHERE project_id = ?`,
+         FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'`,
     ).bind(projectId).first<{ recorded: number; held: number | null }>(),
   ]);
   const hypotheses = claims.map((c) => ({

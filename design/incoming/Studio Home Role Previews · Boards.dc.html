@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio Home Role Previews · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Studio Home · #9265 · Investor, Advisor and Operating Partner previews · related #8731–#8734</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · an HQ preview of a role starts with one sample item to open, not with Customise</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">An HQ operator previews the Investor, Advisor and Operating Partner Studios. Today each draws its dashboard with the same withheld line eight, five and three times, and Customise as the one primary, so the operator learns how to rearrange the page before learning what the role does. These boards continue the Studio home canvases (Previews SPV, Investor SIV, Advisor SAV, Operating Partner SOP): one compact preview notice that explains preview and authority once, the role, one clearly labelled Sample that needs attention with a one-line reason and an everyday verb, a read-only sheet for that sample with focus returned to the same card, the withheld parts named once, and layout settings behind Studio options. Back to HQ stays in the bar at every width. Platform States words and glyphs (D5129), Eadwyn as the one rail (#5130). Violet dashed ◇ tags mark backend work; amber ⚑ tags mark the owner picks drawn as option A.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Iris Chen], [Atlas Orchard], [Maya Ruiz], [Lena Sato], [Dr. Jonas Weber], [Sara Holm], [Birchline Labs], [Noah Brandt], [Fernhill Energy] and every figure ([$1,500,000], Tue 1 Dec 10:00–10:45, due Thu 3 Dec) are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="14">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Studio Home Role Previews Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['0', 'Overview', 'The route, the rules, the three samples with their reasons and verbs, and what each part shows in a preview and to a member.', [W('SRP00')]],
+      ['1', 'Main today · Investor preview', 'As shipped: Customise is the primary, withheld said in a header line, a status note, Eadwyn, three assessment cells and eight tiles. Advisor five, Partner three; on a phone the first module sits below the fold.', [C('SRP01', false, 1440, 1140)]],
+      ['2', 'Step 1 · Investor first screen', 'The notice in one line, Studio with the role and Preview, the sample deal awaiting review with its reason and Review deal, and the withheld parts named once.', [F('SRP02', false, 900)]],
+      ['3', 'Step 2 · The sample deal', 'Review deal opens a read-only sheet: stage, ask, thesis fit, and what an investor does next, drawn off with the reason.', [F('SRP03', false, 900)]],
+      ['4', 'Step 3 · Back to the same card', 'Back to Studio or Esc: focus on Review deal, a polite status, no scroll.', [C('SRP04', false, 1440, 640)]],
+      ['A', 'Advisor · booked session', 'The sample session and Open session, then its sheet: when, where, the founder’s notes, and an advisor’s next steps, off.', [F('SRP05', false, 900), F('SRP06', false, 900)]],
+      ['P', 'Operating Partner · delivery risk', 'The sample engagement and Open engagement, then its sheet: milestones, the client-side blocker, and a partner’s next steps, off.', [F('SRP07', false, 900), F('SRP08', false, 900)]],
+      ['V', 'Sample beside real work', 'Each sample next to the same kind of item in a signed-in member’s own module on main, and how to tell them apart.', [C('SRP09', false, 1400, 1080)]],
+      ['S', 'States', 'Preview sample, member with their item, confirmed empty, could not be read (never empty, never 0) and loading, per role.', [C('SRP10', false, 1400, 1010)]],
+      ['O', 'Authority explained · Studio options', 'The notice opened (what you see, what you can do, your own authority, a real member’s Studio) and the options menu with Arrange modules.', [C('SRP11', false, 1440, 720)]],
+      ['M', 'Phone · 390', 'Investor steps 1 to 3, Advisor and Operating Partner first screens with the role, sample and verb above the fold, the authority explanation, the options sheet, and a signed-in investor for comparison.', [P('SRP20', '1 · Investor'), P('SRP21', '2 · Sample deal'), P('SRP22', '3 · Back, focus kept'), P('SRP23', 'Advisor'), P('SRP24', 'Operating Partner'), C('SRP25', 'What can I do here?', 390, 1000), P('SRP26', 'Studio options'), P('SRP27', 'Member · [Lena Sato] · main')]],
+      ['D', 'Dark', 'The Investor first screen and the sample sheet on phone, on the dark tokens.', [F('SRP30', false, 900), P('SRP31', 'Sample deal · dark')]],
+      ['A11y', 'Headings, focus, keyboard and touch', 'Heading outline, focus order, opening and returning, 44px targets, what is announced, and the usability test.', [W('SRP40')]],
+      ['Handoff', 'Handoff', 'Checked on main with files, frontend only, backend (◇), owner picks drawn (⚑), acceptance mapped to boards, siblings.', [W('SRPH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

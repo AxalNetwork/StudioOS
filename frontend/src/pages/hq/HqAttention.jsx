@@ -25,6 +25,7 @@ import {
   ANNOUNCE, ESCALATIONS_DEADLINE_MS, ESCALATIONS_SLOW_MS, READING, clockUtc, dueDistance, escalationCount,
   escalationOutcome, kindLabel, retrySucceeded, stampLabel,
 } from './hqHomeModel.js';
+import { escalationHref } from './support/supportWorkspaceModel.js';
 
 const CHIP = 'inline-flex items-center gap-[5px] whitespace-nowrap rounded-full border py-px pl-1.5 pr-2 text-[11.5px] font-bold leading-[1.6]';
 const BUTTON = 'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[9px] px-3.5 text-[13px] font-semibold sm:min-h-[38px]';
@@ -129,7 +130,7 @@ function EscalationRow({ e, name, now }) {
   return (
     <li className="border-t border-axal-hairline dark:border-gray-800" data-testid="hq-escalation-row">
       <Link
-        to="/admin/hq-support"
+        to={escalationHref(e.uid)}
         className="flex min-h-[44px] items-start gap-2.5 py-3 text-inherit no-underline hover:bg-axal-ground focus-visible:outline-2 focus-visible:outline-violet-600 sm:py-[11px] dark:hover:bg-gray-800/60"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
