@@ -60,7 +60,9 @@ audience checks and receipts in the authorized private operational system.
 ## Independent detection and rollback
 
 Set GitHub `CF_STATUS_URL` and `CF_HEARTBEAT_ENABLED` after the private status
-read works. Reading status never advances lastScheduledAt. The observer reports
+read works. `cloudflare-heartbeat-5671.yml` has no schedule while the variable is
+off (D9051): restore its `*/5 * * * *` cron, recorded in D9051, in the same
+owner-landed PR, or only the owner's dispatch runs it. Reading status never advances lastScheduledAt. The observer reports
 a schedule older than 15 minutes or pending delivery older than 10 minutes;
 missing or failed telemetry is unknown. Its fixed GitHub check failure is the
 independent fallback surface. Verify a subscribed owner actually receives and

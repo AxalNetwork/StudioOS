@@ -3,7 +3,9 @@ import { adminAiAgentsApi as api } from '../../../lib/api/adminAiAgents';
 import { agentEngineApi } from '../../../lib/api/agentEngine';
 import { teamAgentsApi } from '../../../lib/api/teamAgents';
 import { AREAS } from './aiAgentsModel';
-import { REASON_MAX, REASON_MIN, policyRefusal } from './refusals.js';
+import { REASON_MAX, REASON_MIN, policyRefusal, refusalOf } from './refusals.js';
+// D7078 (#7078, SA38 to SA41): the team capacity ceilings, beside Caps.
+import TeamCapacity from './TeamCapacity.jsx';
 import {
   CAP_KEYS, READ_TOOLS_MAX, SUGGESTED_MAX, areaForm, areasPayload, capsChanged, capsForm, capsPayload, haltLine, haltReasonFits, HALT_REASON_MAX,
   modelOptions, reasonFits, withTool, withoutTool,
@@ -34,14 +36,14 @@ const PRIMARY = 'min-h-11 rounded-lg bg-axal-violet px-3 py-1.5 text-[12.5px] fo
 const ALERT = 'text-[12.5px] text-red-700 dark:text-red-300';
 
 /** A reason field and the write's busy flag and refusal, shared by every control here. */
-function useChange(reload) {
+function useChange(reload, words = policyRefusal) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const submit = async (fn, saved) => {
     setBusy(true); setError(''); setDone('');
-    try { await fn(); setReason(''); setDone(saved); reload?.(); } catch (e) { setError(policyRefusal(e)); } finally { setBusy(false); }
+    try { await fn(); setReason(''); setDone(saved); reload?.(); } catch (e) { setError(words(e)); } finally { setBusy(false); }
   };
   return { reason, setReason, busy, error, setError, done, submit };
 }
@@ -148,9 +150,13 @@ function Locks({ policy, models, reload }) {
 
 // ─── Caps ───────────────────────────────────────────────────────────────────
 
+/** SA39C: clearing the per-run ceiling while sub-agents are offered; the way out is on Team capacity. */
+const CAPS_LANES = 'Sub-agents are offered, and they need the per-run ceiling. Stop offering sub-agents first.';
+const capsRefusal = (e) => (refusalOf(e).code === 'lanes_need_run_ceiling' ? CAPS_LANES : policyRefusal(e));
+
 function Caps({ policy, reload }) {
   const [form, setForm] = useState(() => capsForm(policy));
-  const change = useChange(reload);
+  const change = useChange(reload, capsRefusal);
   useEffect(() => { setForm(capsForm(policy)); }, [policy]);
   const save = () => {
     const p = capsPayload(form, change.reason);
@@ -158,7 +164,7 @@ function Caps({ policy, reload }) {
     return change.submit(() => api.setCaps(p.caps, p.reason), 'Saved. The new caps apply from now on.');
   };
   return (
-    <section className={BOX} aria-label="Caps" data-testid="policy-caps">
+    <section id="policy-caps" className={BOX} aria-label="Caps" data-testid="policy-caps">
       <h3 className={H3}>Caps</h3>
       <p className={MUTED}>Dollar amounts. A blank cap is not set; it is not zero.</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -171,6 +177,7 @@ function Caps({ policy, reload }) {
       <Why change={change} id="policy-caps" />
       <button type="button" className={PRIMARY} disabled={change.busy || !capsChanged(form, policy)} onClick={save} data-testid="policy-caps-save">{change.busy ? 'Saving…' : 'Save caps'}</button>
       <Outcome change={change} id="policy-caps" />
+      {change.error === CAPS_LANES ? <a href="#policy-team-capacity" className="text-[12.5px] font-semibold text-axal-violet-deep underline dark:text-violet-300" data-testid="policy-caps-to-capacity">Open Team capacity →</a> : null}
     </section>
   );
 }
@@ -262,7 +269,7 @@ export function EngineHalt() {
 }
 
 /** SA6: every control. `policy` is `GET …/policy`'s `policy`; `reload` re-reads it after a write. */
-export default function PolicyControls({ policy, reload }) {
+export default function PolicyControls({ policy, elasticCeiling = null, reload }) {
   const [models, setModels] = useState(undefined);
   useEffect(() => {
     let alive = true;
@@ -277,7 +284,10 @@ export default function PolicyControls({ policy, reload }) {
       <h2 className={H2}>Platform AI policy</h2>
       <AreaModels policy={policy} models={catalogue} reload={reload} />
       <Locks policy={policy} models={catalogue} reload={reload} />
-      <Caps policy={policy} reload={reload} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+        <Caps policy={policy} reload={reload} />
+        <TeamCapacity policy={policy} elasticCeiling={elasticCeiling} reload={reload} />
+      </div>
       <ReadTools policy={policy} reload={reload} />
       <EngineHalt />
     </div>
