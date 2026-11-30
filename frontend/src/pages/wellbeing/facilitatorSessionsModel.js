@@ -121,7 +121,6 @@ export function emptyForm(options = {}) {
   };
 }
 
-const pad = (n) => String(n).padStart(2, '0');
 
 /** The wall-clock date and time of an instant in a zone, as the form's fields hold them. */
 export function zonedParts(iso, timeZone) {
