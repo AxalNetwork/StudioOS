@@ -24,12 +24,16 @@ export function quotaView(billing, intros) {
   const tier = known(billing?.tier) ? String(billing.tier) : known(intros?.tier) ? String(intros.tier) : null;
   const introsUsed = known(intros?.used) ? intros.used : q.intros_used;
   const introsCap = known(intros?.cap) ? intros.cap : q.intros_per_quarter;
+  const dealrooms = known(q.dealroom_used) && known(q.dealroom_max) ? { used: q.dealroom_used, cap: q.dealroom_max } : null;
   return {
     tier,
     intros: known(introsUsed) && known(introsCap) ? { used: introsUsed, cap: introsCap, quarter: intros?.quarter || null } : null,
-    dealrooms: known(q.dealroom_used) && known(q.dealroom_max) ? { used: q.dealroom_used, cap: q.dealroom_max } : null,
+    dealrooms,
     unreadable: !billing && !intros,
     planUnreadable: !billing && !!intros,
+    // D8731 part 3: the billing read answered but its deal-room count is
+    // unknown (#9019 sends `dealroom_used: null` when the count fails).
+    dealroomsUnreadable: !!billing && !dealrooms,
   };
 }
 
@@ -155,6 +159,12 @@ export function QuotaBarsView({ view, compact = false, onRetry }) {
           </div>
         </div>
       </div>
+      {view.dealroomsUnreadable && (
+        <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400" data-testid="status-quota-dealrooms-unreadable">
+          Your active deal rooms could not be read ·{' '}
+          <button type="button" className="font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={onRetry}>Try again</button>
+        </p>
+      )}
       {view.planUnreadable && (
         <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400" data-testid="status-quota-plan-unreadable">
           Your plan status could not be read ·{' '}

@@ -313,6 +313,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['deal_flow_events', 'actor_user_id', 'audit'],
   ['deal_invitations', 'investor_user_id invited_by_user_id', 'communications'],
   ['deal_notes', 'author_user_id', 'workspace'],
+  ['deal_preparation_operations', 'actor_user_id', 'workspace'],
   ['deal_preparation_revisions', 'created_by_user_id', 'workspace'],
   ['deal_preparations', 'created_by_user_id updated_by_user_id', 'workspace'],
   ['deal_saved_views', 'owner_user_id firm_owner_user_id', 'workspace'],
