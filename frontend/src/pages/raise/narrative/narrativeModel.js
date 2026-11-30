@@ -414,7 +414,7 @@ export const BOUNDARY = {
   line: 'Ask them to share their deck.',
   action: 'Go to your home',
 };
-export { BOUNDARY_ROLES } from './narrativeAccess.js';
+export { BOUNDARY_ROLES } from '../../../lib/narrativeAccess.js';
 // NAR14b: a founder who opens another venture's narrative.
 export const OTHER_VENTURE = {
   title: 'This narrative belongs to another venture.',

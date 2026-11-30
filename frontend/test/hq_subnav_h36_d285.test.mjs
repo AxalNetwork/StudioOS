@@ -27,7 +27,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 const APP = read('frontend/src/App.jsx');
 const CHROME = APP.slice(0, APP.indexOf('<Routes')) + APP.slice(APP.indexOf('</Routes>'));
-const STRIP = codeOnly(read('frontend/src/components/HqSubNavStrip.jsx'));
+const STRIP = codeOnly(read('frontend/src/components/HqSubNavStripReader.jsx'));
 const STRIP_LINK = codeOnly(read('frontend/src/components/HqStripLinks.jsx'));
 const SIDEBAR_NAV = codeOnly(read('frontend/src/ui/SidebarNav.jsx'));
 

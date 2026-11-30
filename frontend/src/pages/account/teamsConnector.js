@@ -13,9 +13,9 @@
  * A read that failed says "Unreadable", never "Not connected" or "Off".
  */
 
-// D5813: preserve the run view's bot wording from main.
+// D5813: the bot row's words are the run view's too, so the two never disagree.
 import { TEAMS_BOT_GUEST, TEAMS_BOT_OFF } from '../founder/meetingBotSession.js';
-export { markSignInFrom, takeSignInFrom } from './connectorSignIn.js';
+export { markSignInFrom, takeSignInFrom } from '../../lib/connectorSignIn.js';
 
 const row = (id, label, value, tone, note = null) => ({ id, label, value, tone, note });
 

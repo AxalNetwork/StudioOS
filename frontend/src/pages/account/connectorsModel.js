@@ -1,4 +1,4 @@
-import { codeWord, readConnectorReturn } from './connectorsRoute.js';
+import { codeWord, readConnectorReturn } from '../../lib/connectorsRoute.js';
 /**
  * D651 (#1463) — the Connectors page's pure rules: what each connector is
  * called, where it sits, what its status says, which rows a search keeps, and
@@ -106,7 +106,7 @@ export const FIRST_PARTY = [
  * disconnect, so both pages always say the same thing.
  */
 // D5810: the Teams sign-in marker, for `IntegrationsRedirect` (App.jsx's import list is frozen, D5615).
-export { takeSignInFrom } from './connectorSignIn.js';
+export { takeSignInFrom } from '../../lib/connectorSignIn.js';
 
 export const SHARED_CONNECTION = Object.freeze({ teams: 'microsoft' });
 /** The first-party key whose connection a key uses: its own, or the one it shares. */
@@ -464,7 +464,7 @@ export function discoverSections(catalogue, chip = 'All', { q = '', suggestions 
  * returns to `/integrations?…` and the page reads that query to say how the
  * sign-in went.
  */
-export { connectorsRedirect, connectorPagePath } from './connectorsRoute.js';
+export { connectorsRedirect, connectorPagePath } from '../../lib/connectorsRoute.js';
 
 /** The once-only notice about the rename is remembered under this key. */
 export const MOVED_SEEN_KEY = 'axal.connectors.movedSeen';
@@ -494,7 +494,7 @@ const GOOGLE_ERRORS = {
  *   ?google=error&reason=…  | ?microsoft=error&reason=… | ?linkedin=error&linkedin_error=… → cancelled or refused
  *   ?linkedin=error&linkedin_error=not_configured → unconfigured (D751)
  */
-export { codeWord } from './connectorsRoute.js';
+export { codeWord } from '../../lib/connectorsRoute.js';
 
 export function oauthReturn(search) {
   const route = readConnectorReturn(search);
@@ -626,7 +626,7 @@ export function coreSystemOffer(read, p, conn) {
 }
 
 /** The query left once a return has been read, so a reload does not replay it. */
-export { stripReturn } from './connectorsRoute.js';
+export { stripReturn } from '../../lib/connectorsRoute.js';
 
 // ---------- The connect flow -----------------------------------------------
 
