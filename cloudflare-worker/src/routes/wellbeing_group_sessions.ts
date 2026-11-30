@@ -420,9 +420,29 @@ groupReservations.get('/:uid/calendar.ics', async (c) => {
 
 async function myExpert(env: Env, userId: number) {
   return env.DB.prepare(
-    `SELECT e.id, e.uid, e.categories_json, CASE WHEN e.is_active = 1 AND e.verified = 1 AND COALESCE(e.hidden_by_admin, 0) = 0
+    `SELECT e.id, e.uid, e.categories_json, e.languages_json, e.timezones_json, CASE WHEN e.is_active = 1 AND e.verified = 1 AND COALESCE(e.hidden_by_admin, 0) = 0
          AND COALESCE(e.profile_completion_pct, 0) >= 70 AND substr(e.uid, 1, 5) <> 'seed_' THEN 1 ELSE 0 END AS eligible FROM experts e WHERE e.user_id = ?`,
-  ).bind(userId).first<{ id: number; uid: string; categories_json: string; eligible: number }>();
+  ).bind(userId).first<{ id: number; uid: string; categories_json: string; languages_json: string | null; timezones_json: string | null; eligible: number }>();
+}
+
+const jsonList = (raw: string | null | undefined): string[] => {
+  try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+};
+
+/**
+ * D8989 part 1: what the schedule form may offer this facilitator. The kinds of support are the ones the profile's
+ * categories allow (the rule `sessionDraft` enforces), and the languages and zones are the profile's own. An empty
+ * list is what the profile records, never a default.
+ */
+export function scheduleOptions(me: { categories_json: string; languages_json?: string | null; timezones_json?: string | null }) {
+  const cats = jsonList(me.categories_json);
+  return {
+    support_types: SUPPORT_TYPE_KEYS.filter((k) => SUPPORT_TYPES[k].categories.some((c) => cats.includes(c)))
+      .map((k) => ({ key: k, label: SUPPORT_TYPES[k].label })),
+    languages: jsonList(me.languages_json),
+    timezones: jsonList(me.timezones_json),
+    limits: LIMITS,
+  };
 }
 
 /** A checked new session, or the first problem as a code. */
@@ -478,6 +498,7 @@ facilitator.get('/', async (c) => {
   ).bind(JSON.stringify(sessions.map((s) => s.id))).all<any>() : { results: [] };
   return c.json({
     eligible: !!me.eligible,
+    schedule_options: scheduleOptions(me),
     sessions: sessions.map((s) => ({
       ...memberSession(s),
       cancelled_by: s.status === 'cancelled' ? (s.cancelled_by ?? null) : null,

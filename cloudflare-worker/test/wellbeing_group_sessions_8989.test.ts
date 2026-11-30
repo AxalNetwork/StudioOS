@@ -271,3 +271,21 @@ test('when the read cannot be recorded, HQ is shown no name at all', async () =>
   assert.equal(r.body.error, 'attendee_read_not_recorded');
   assert.doesNotMatch(r.text, /Mia|user1@/);
 });
+
+test('the facilitator’s read says what the schedule form may offer: the kinds the profile allows, its languages and zones', async () => {
+  const db = setup(); const e = envOf(db);
+  db.prepare(`UPDATE experts SET languages_json = '["en","pt"]', timezones_json = '["Europe/Lisbon"]' WHERE uid = 'fay'`).run();
+  const r = await call(facilitator, e, 'GET', '/', FAC);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.schedule_options.support_types, [
+    { key: 'nutrition', label: 'General nutrition support' },
+    { key: 'mindfulness', label: 'Mindfulness and grounding' },
+  ]);
+  assert.deepEqual(r.body.schedule_options.languages, ['en', 'pt']);
+  assert.deepEqual(r.body.schedule_options.timezones, ['Europe/Lisbon']);
+  assert.deepEqual(r.body.schedule_options.limits.capacity, [2, 50]);
+  // A profile with no zones on record returns none, never a made-up default.
+  const oz = await call(facilitator, e, 'GET', '/', OTHER_FAC);
+  assert.deepEqual(oz.body.schedule_options.timezones, []);
+  assert.deepEqual(oz.body.schedule_options.support_types.map((t: any) => t.key), ['nutrition']);
+});

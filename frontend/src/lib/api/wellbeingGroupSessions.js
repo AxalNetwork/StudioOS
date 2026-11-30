@@ -12,7 +12,8 @@ import { rawRequestHeaders, refusalError, request } from '../api.js';
  *                            so the page can save it. 404 calendar_entry_not_found for a released seat or 'none'.
  * Facilitator: mySessions() with attendees, schedule(body), cancelSession(uid, reason) (also HQ).
  *   D8989 part 1: cancelSession refuses 409 session_started once the session has begun, and returns
- *   { told, cancelled_by: 'facilitator'|'hq' }; mySessions' sessions carry cancelled_by (null when not recorded).
+ *   { told, cancelled_by: 'facilitator'|'hq' }; mySessions' sessions carry cancelled_by (null when not recorded), and
+ *   mySessions returns schedule_options { support_types: [{ key, label }], languages, timezones, limits } for the form.
  * HQ (D8989 part 1, wellbeing_group_sessions_hq.ts, admins only):
  *   hqList({ state, facilitator, support_type }) -> { state, counts: { upcoming, past, cancelled },
  *     seats: { reserved, capacity }, truncated, facilitators: [{ uid, name }], sessions: [session + reserved,
