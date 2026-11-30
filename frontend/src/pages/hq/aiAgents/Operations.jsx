@@ -387,7 +387,7 @@ export function Policies() {
           </p>
         ) : (
           <div className="space-y-4">
-            <PolicyControls policy={d.policy} reload={state.retry} />
+            <PolicyControls policy={d.policy} elasticCeiling={d.elastic_ceiling ?? null} reload={state.retry} />
             <section className={box}>
               <h2>Guardrails</h2>
               <Table
