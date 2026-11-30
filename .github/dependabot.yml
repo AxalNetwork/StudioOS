@@ -9,6 +9,8 @@ version: 2
 #  - npm (scripts/landing-bot/model) — the same SDKs, pinned for the landing bot's model runner
 #  - bun (brandtemplates/*) — the Lovable templates, security updates only
 #  - pip (root) — FastAPI dev backend
+#  - npm (meeting-bot), pip (meeting-bot/zoom, agent-compute) — what the deployed containers install (D9174)
+#  - docker (meeting-bot, agent-compute, workspace-engine/container) — the digest-pinned base images (D9174)
 #  - github-actions — keep CI actions current
 #
 # Strategy: weekly cadence (low PR noise), grouped by ecosystem so security
@@ -162,3 +164,48 @@ updates:
       # Leave it to follow pydantic; re-export with uv when pydantic moves.
       - dependency-name: pydantic-core
     labels: ['deps', 'dev-backend']
+
+  # D9174 (#9174): what the deployed containers ship. Each image pins its base by digest and nothing
+  # else bumped it, so a later CVE in a base image, or in what an image installs, reached no one.
+  # meeting-bot pins playwright as a production dependency (package-lock.json).
+  - package-ecosystem: npm
+    directory: /meeting-bot
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      meeting-bot:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    labels: ['deps', 'worker', 'production']
+
+  # The meeting bot's Zoom sidecar (installed with --require-hashes) and the agent-compute runtime.
+  - package-ecosystem: pip
+    directories: ['/meeting-bot/zoom', '/agent-compute']
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      container-python:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    labels: ['deps', 'worker', 'production']
+
+  - package-ecosystem: docker
+    directories: ['/meeting-bot', '/agent-compute', '/workspace-engine/container']
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      base-images:
+        patterns: ['*']
+    labels: ['deps', 'worker', 'production']

@@ -1,7 +1,8 @@
 name: Cloudflare notification heartbeat
+# D9051 (#9051): the five-minute schedule ran `skipped` on every run while
+# CF_HEARTBEAT_ENABLED is off, so it was removed; the owner's dispatch still
+# runs the check. Restore the schedule (D9051) in the PR that turns it on.
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
