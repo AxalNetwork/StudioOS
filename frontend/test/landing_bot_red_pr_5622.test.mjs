@@ -421,7 +421,7 @@ test('#5622: the plan reads nothing more while its limits are unset, and refuses
 // ------------------------------------------------------------------------------------------- the workflows
 
 test('#5622: pr-repair.yml is a reviewed WF-4 trusted workflow_run: CI completion only, no token by default, no secret, dispatch only', () => {
-  assert.match(read('frontend/test/workflow_security_4571.test.mjs'), /'pr-repair\.yml': 'D5622-p2'/, 'a reviewed TRUSTED_WORKFLOW_RUN entry');
+  assert.match(read('frontend/test/workflow_security_4571.test.mjs'), /'pr-repair\.yml': Object\.freeze\(\{ decision: 'D5622-p2', event: 'pull_request' \}\)/, 'a reviewed TRUSTED_WORKFLOW_RUN entry');
   assertWorkflow(TRIGGER_PATH);
   const { top, jobs } = parseJobs(TRIGGER);
   assert.match(top, /on:\n\s+workflow_run:\n\s+workflows: \[CI\]\n\s+types: \[completed\]/);
