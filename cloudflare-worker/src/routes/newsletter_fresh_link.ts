@@ -31,6 +31,7 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
 import { refuse } from '../util/refusal';
+import { readJsonObject } from '../util/jsonBody';
 import { mapError } from './_t13t14t15_helpers';
 import { verifyTurnstile } from '../services/turnstile';
 import { sendRawEmail } from '../services/email/gmail';
@@ -81,10 +82,8 @@ freshLink.post('/fresh-link', async (c) => {
   try {
     const key = tokenKey(c.env);
     if (!key) return refuse(c, 503, { code: 'newsletter_unconfigured', message: 'Newsletter signups are not open yet.' });
-    let body: Record<string, unknown> = {};
-    try { body = await c.req.json<Record<string, unknown>>(); } catch {
-      return refuse(c, 400, { code: 'invalid_json', message: 'Send the request as JSON.' });
-    }
+    const body = await readJsonObject<Record<string, unknown>>(c);
+    if (body instanceof Response) return body;
 
     // Honeypot: the same answer, nothing done.
     if (typeof body.hp === 'string' && body.hp.trim()) return c.json(FRESH_LINK_ANSWER);
