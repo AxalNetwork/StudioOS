@@ -37,7 +37,7 @@ function Toggle({ on, count, onPick }) {
     <div role="radiogroup" aria-label="Show" className="inline-flex gap-[3px] rounded-[9px] border border-gray-300 bg-axal-ground p-[3px] dark:border-gray-600 dark:bg-gray-800">
       {[['open', 'Open'], ['all', 'All']].map(([k, t]) => (
         <button key={k} type="button" role="radio" aria-checked={on === k} onClick={() => onPick(k)} data-testid={`recruits-show-${k}`}
-          className={`inline-flex min-h-11 items-center rounded-[7px] px-3 text-[12.5px] md:min-h-7 ${on === k ? 'bg-white font-bold text-axal-ink shadow-sm dark:bg-gray-900 dark:text-gray-100' : 'font-semibold text-axal-body dark:text-gray-300'}`}>
+          className={`inline-flex min-h-11 items-center rounded-[7px] px-3 text-[12.5px] md:min-h-7 ${on === k ? 'bg-white font-bold text-axal-ink shadow-sm dark:bg-gray-900 dark:text-gray-100' : 'font-semibold text-gray-700 dark:text-gray-300'}`}>
           {t}{k === 'open' && count != null ? <span className="ml-1.5 font-mono text-[11px] text-axal-muted dark:text-gray-400">{count}</span> : null}
         </button>
       ))}
@@ -53,7 +53,7 @@ function RequestRow({ r, canManage, onApprove, onDecline }) {
           <b className="text-[14.5px] font-extrabold text-axal-ink dark:text-gray-100">{r.role}</b>
           <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${PILL[r.pill]}`}>{r.pill}</span>
         </div>
-        <p className="m-0 flex flex-col gap-0.5 text-[12.5px] text-axal-body md:flex-row md:flex-wrap md:items-center md:gap-x-2.5 dark:text-gray-300" data-testid={`recruit-line-${r.uid}`}>
+        <p className="m-0 flex flex-col gap-0.5 text-[12.5px] text-gray-700 md:flex-row md:flex-wrap md:items-center md:gap-x-2.5 dark:text-gray-300" data-testid={`recruit-line-${r.uid}`}>
           <span>{r.asked}</span>
           {r.plan ? <><span aria-hidden="true" className="hidden text-axal-faint md:inline dark:text-gray-600">·</span><span data-testid={`recruit-plan-${r.uid}`}>{r.plan}</span></> : null}
           <span aria-hidden="true" className="hidden text-axal-faint md:inline dark:text-gray-600">·</span><span>{r.accepted}</span>
@@ -67,7 +67,7 @@ function RequestRow({ r, canManage, onApprove, onDecline }) {
             </span>
           ))}
         </div>
-        {r.decided ? <p className="m-0 text-[12.5px] text-axal-body dark:text-gray-300" data-testid={`recruit-decided-${r.uid}`}>{r.decided}{r.added ? ` · added ${r.added}` : ''}</p> : null}
+        {r.decided ? <p className="m-0 text-[12.5px] text-gray-700 dark:text-gray-300" data-testid={`recruit-decided-${r.uid}`}>{r.decided}{r.added ? ` · added ${r.added}` : ''}</p> : null}
       </div>
       {r.status === 'open' && canManage ? (
         <div className="flex flex-none gap-2">
@@ -141,7 +141,7 @@ function ApproveSheet({ request, models, onClose, onDone }) {
       ) : (
         <div className="flex flex-col gap-4 px-5 py-5" data-testid="recruit-approve-form">
           <label className={LABEL}>Role
-            <span className={`${FIELD} flex items-center justify-between bg-axal-ground text-axal-body dark:bg-gray-800 dark:text-gray-300`} aria-readonly="true">{roleName}<span aria-hidden="true">🔒</span></span>
+            <span className={`${FIELD} flex items-center justify-between bg-axal-ground text-gray-700 dark:bg-gray-800 dark:text-gray-300`} aria-readonly="true">{roleName}<span aria-hidden="true">🔒</span></span>
             <span className={`${MUTED} font-normal`}>From the request. It cannot be changed here.</span>
           </label>
           <label className={LABEL}>Model
@@ -195,7 +195,7 @@ function DeclineSheet({ request, row, onClose, onDone }) {
         </div>
       )}>
       <div className="flex flex-col gap-3.5 px-5 py-5">
-        <p className="m-0 text-[13.5px] leading-[1.5] text-axal-body dark:text-gray-300">Decline <b className="text-axal-ink dark:text-gray-100">{row.role}</b>, {row.asked.replace(/^Asked/, 'asked')}{row.plan ? ` ${row.plan}` : ''}.</p>
+        <p className="m-0 text-[13.5px] leading-[1.5] text-gray-700 dark:text-gray-300">Decline <b className="text-axal-ink dark:text-gray-100">{row.role}</b>, {row.asked.replace(/^Asked/, 'asked')}{row.plan ? ` ${row.plan}` : ''}.</p>
         <label className={LABEL}><span>Reason <span className="font-medium text-axal-muted dark:text-gray-400">· optional</span></span>
           <textarea rows={4} className={`${FIELD} h-auto min-h-[96px] py-2 ${over ? 'border-red-400 dark:border-red-700' : ''}`} placeholder="Why not? The planning agent and the team read it." value={reason} onChange={(e) => { setReason(e.target.value); setSaid(null); }} data-testid="recruit-decline-reason" />
           <span className={`self-end font-mono text-[11.5px] font-normal ${over ? 'text-axal-destructive dark:text-red-300' : 'text-axal-muted dark:text-gray-400'}`} data-testid="recruit-decline-count">{declineCount(reason)}</span>

@@ -79,7 +79,7 @@ function LiveLine({ engine, tasksRead, queueBlock, canManage, onResume, onApprov
   const paused = pausedAgentLines(agents);
   return (
     <div aria-label="Live" className="flex flex-col gap-2 rounded-[10px] border border-axal-hairline bg-axal-ground/70 px-3.5 py-3 dark:border-gray-800 dark:bg-gray-950/40" data-testid="engine-live">
-      <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-axal-body dark:text-gray-300" data-testid="engine-live-line">
+      <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-gray-700 dark:text-gray-300" data-testid="engine-live-line">
         <span aria-hidden="true" className={`block h-2 w-2 flex-none rounded-full ${why ? 'bg-amber-400' : 'bg-emerald-500'}`} />
         <span>{fig(c.runs, false, 'engine-live-runs')} working now</span>
         <span aria-hidden="true" className="text-axal-faint dark:text-gray-600">·</span>
@@ -192,7 +192,7 @@ export default function EngineControl({ scope, id, canManage = false, teamName =
                       const off = k === 'elastic' && offered.elastic == null;
                       return (
                         <button key={k} type="button" role="radio" aria-checked={sel} disabled={ro || busy || off} onClick={() => set({ mode: k })} data-testid={`engine-mode-${k}`}
-                          className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-[13px] md:min-h-8 ${sel ? 'bg-white font-bold text-axal-ink shadow-sm dark:bg-gray-900 dark:text-gray-100' : off ? 'font-semibold text-axal-faint dark:text-gray-600' : 'font-semibold text-axal-body dark:text-gray-300'} disabled:cursor-not-allowed`}>
+                          className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-[13px] md:min-h-8 ${sel ? 'bg-white font-bold text-axal-ink shadow-sm dark:bg-gray-900 dark:text-gray-100' : off ? 'font-semibold text-axal-faint dark:text-gray-600' : 'font-semibold text-gray-700 dark:text-gray-300'} disabled:cursor-not-allowed`}>
                           {sel ? <span aria-hidden="true">✓</span> : null}{t}
                         </button>
                       );
@@ -225,7 +225,7 @@ export default function EngineControl({ scope, id, canManage = false, teamName =
                 <span className="flex max-w-[640px] flex-col gap-0.5">
                   <b className={LABEL}>Sub-agents per agent</b>
                   <span className={MUTED}>Extra hands an agent may start on parts of one task. 0 means each agent works alone.</span>
-                  <span className="mt-0.5 text-[12.5px] leading-[1.45] text-axal-body dark:text-gray-300">ⓘ Sub-agents share the agent’s monthly cap and sponsor.</span>
+                  <span className="mt-0.5 text-[12.5px] leading-[1.45] text-gray-700 dark:text-gray-300">ⓘ Sub-agents share the agent’s monthly cap and sponsor.</span>
                 </span>
                 {offered.subAgents == null ? <NotOffered testId="engine-sub-off" /> : (
                   <span className="flex items-center gap-3">

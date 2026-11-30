@@ -77,7 +77,7 @@ function EditCeilings({ policy, onClose, onSaved }) {
         {error?.code === 'lanes_need_run_ceiling' ? (
           <div role="alert" className="flex flex-col gap-1.5 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] leading-[1.5] text-axal-destructive dark:border-red-800 dark:bg-red-900/20 dark:text-red-200" data-testid="ceil-need-run">
             <b>Set the per-run ceiling first.</b>
-            <span className="text-axal-body dark:text-gray-300">Sub-agents share their agent’s monthly cap, and without a per-run ceiling one run’s cost has no bound.</span>
+            <span className="text-gray-700 dark:text-gray-300">Sub-agents share their agent’s monthly cap, and without a per-run ceiling one run’s cost has no bound.</span>
             <a href="#policy-caps" onClick={onClose} className="font-semibold text-axal-violet-deep underline dark:text-violet-300">Open Policies › Caps →</a>
           </div>
         ) : error ? <p role="alert" className="m-0 text-[12.5px] text-red-700 dark:text-red-300" data-testid="ceil-error">{error.text}</p> : null}
@@ -115,8 +115,8 @@ export default function TeamCapacity({ policy, elasticCeiling, reload }) {
         <Ceiling label="Sub-agents per agent" testId="ceil-view-sub" off={v.subAgents == null || v.subAgents === 0}
           value={v.subAgents == null || v.subAgents === 0 ? v.subText : <span className="flex items-baseline gap-1.5"><span className="text-[13px] text-axal-muted dark:text-gray-400">up to</span><span className={FIG}>{v.subAgents}</span></span>} note={v.subNote} />
       </div>
-      {v.nothingOffered ? <p className="m-0 rounded-[10px] border border-axal-hairline bg-axal-ground px-3 py-2 text-[12.5px] text-axal-body dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-300" data-testid="ceil-nothing">Nothing is offered. Teams keep a fixed number of agents at once, one task per agent.</p> : null}
-      <p className={`m-0 rounded-[10px] border px-3 py-2 text-[12.5px] ${v.runWarning ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-100' : 'border-axal-hairline bg-axal-ground text-axal-body dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-300'}`} data-testid="ceil-run-note">
+      {v.nothingOffered ? <p className="m-0 rounded-[10px] border border-axal-hairline bg-axal-ground px-3 py-2 text-[12.5px] text-gray-700 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-300" data-testid="ceil-nothing">Nothing is offered. Teams keep a fixed number of agents at once, one task per agent.</p> : null}
+      <p className={`m-0 rounded-[10px] border px-3 py-2 text-[12.5px] ${v.runWarning ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-100' : 'border-axal-hairline bg-axal-ground text-gray-700 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-300'}`} data-testid="ceil-run-note">
         {v.runWarning ? '⚠ ' : 'ⓘ '}Sub-agents cannot be offered until the per-run ceiling is recorded.
       </p>
       <div className="flex flex-col gap-1.5" data-testid="ceil-teams">
