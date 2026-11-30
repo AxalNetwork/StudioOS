@@ -92,10 +92,10 @@ test('a size is printed only in a known currency; EIF/EIFO unknown is not "no"',
   assert.equal(backingOf(ZETA).kind, 'unknown');
 });
 
-test('populated: the API\'s total, "N fund vehicles match", and its source list are printed', () => {
+test('populated: the API\'s total, "N records match", and its source list are printed', () => {
   const { text } = populated();
   // D7166 (RFD-02): the filtered count beside the unfiltered total.
-  assert.match(text, /2,616 fund vehicles matchof 2,616 in the directory, unfiltered/);
+  assert.match(text, /2,616 records matchof 2,616 in the directory, unfiltered/);
   assert.match(text, /2,616 funds from 2 public fund lists/);
   assert.match(text, /Sources \(2\)/);
   assert.match(text, /EuroTech VC Funds \(public spreadsheet\) · 1,076 funds · as of 2026-10-04 · sizes in EUR/);
@@ -108,7 +108,8 @@ test('populated: euro sizes print; other sizes read "Not recorded" with the reas
   const { html, text } = populated();
   assert.match(text, /€50M/);
   assert.match(text, /€300M/);
-  assert.match(html, /title="Not recorded: this list records no size in a known currency"[^>]*>(?:<svg[\s\S]*?<\/svg>)?Not recorded</); // D5129: the shared chip's aria-hidden glyph precedes its word
+  // D7758 (RFD-11): a size withheld for want of a currency reads "Currency not recorded", the Worker's reason on it.
+  assert.match(html, /title="Not recorded: this list records no size in a known currency" data-testid="fund-size-no-currency"><span[^>]*>Currency not recorded</);
   assert.match(text, /Size “Not recorded”: this list records no size in a known currency/);
   assert.match(text, /Size “Not recorded”: the source lists no size for these funds\./);
 });
@@ -166,7 +167,7 @@ test('error: "Unavailable" (D7167), never zero funds', () => {
 test('empty: names the search and the filters, and offers to clear them', () => {
   const data = { ...DATA, items: [], total: 0 };
   const { text } = directory({ query: { ...EMPTY_QUERY, q: 'zzz', eif: true, vintage: 'none' }, result: { loading: false, error: null, data } });
-  assert.match(text, /No fund vehicle matches “zzz” with these 2 filters\./);
+  assert.match(text, /No record matches “zzz” with these 2 filters\./);
   assert.match(text, /Vintage: not recorded×/);
   assert.match(text, /EIF×/);
   assert.match(text, /Clear all/);
@@ -180,7 +181,8 @@ test('drawer: the vehicle\'s facts, stage and size "Not recorded" with reasons; 
     drawer: { loading: false, error: null, data: { item: ZETA, reports: [], reports_status: 'unreadable' } },
   });
   // D7167 (FND-P01): the Sheet names the vehicle; the old per-manager report list is not shown.
-  assert.match(text, /Fund vehicle/);
+  // D7758: the eyebrow is the record's kind; this row's answer carries none, so it reads Kind not recorded.
+  assert.match(text, /Kind not recorded/);
   assert.match(text, /Reported sizeNot recordedNot recorded: this list records no size in a known currency/);
   // D7756: a Sheet read without `proposed` speaks for this fund, not for the whole directory.
   assert.ok(text.includes(`Investment stageNot recorded${SHEET_STAGE_UNANSWERED}`), 'Stage reads Not recorded with its reason');
@@ -190,7 +192,7 @@ test('drawer: the vehicle\'s facts, stage and size "Not recorded" with reasons; 
   assert.match(text, /Open full profile →/);
   // Loading: no facts and no action. Failed: Unavailable with Retry, no facts kept from the list row.
   // D7166: the table's own header says "Reported size", so these read the Sheet alone (it renders last).
-  const sheetOf = (t) => t.slice(t.lastIndexOf('Fund vehicle'));
+  const sheetOf = (t) => t.slice(t.lastIndexOf('Kind not recorded'));
   const loading = sheetOf(directory({ result: { loading: false, error: null, data: DATA }, selected: ZETA, drawer: { loading: true, error: null, data: null } }).text);
   assert.match(loading, /Loading this fund…/);
   assert.doesNotMatch(loading, /Save to shortlist|Reported size/);
