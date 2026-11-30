@@ -1,0 +1,39 @@
+// D5585 part 23 (#5585, #8608): the WorkGraph release administration client — HQ › Platform › Releases. Super Admin
+// reads and writes under /api/admin/work-graph/releases (Worker: routes/admin_work_graph_releases.ts). Every route answers
+// 404 `release_admin_off` unless WORK_GRAPH_RELEASE_ADMIN=on; writes need a TOTP session and a recent step-up, which
+// `request()` asks for. Every call names its scope: { tenantId, companyId }. Ids, digests and names only.
+import { request } from '../api.js';
+
+const BASE = '/admin/work-graph/releases';
+const q = ({ tenantId, companyId }, extra = {}) => {
+  const p = new URLSearchParams({ tenant_id: String(tenantId), company_id: String(companyId) });
+  for (const [k, v] of Object.entries(extra)) if (v != null && v !== '') p.set(k, String(v));
+  return p.toString();
+};
+const body = ({ tenantId, companyId }, rest) => JSON.stringify({ tenant_id: tenantId, company_id: companyId, ...rest });
+const enc = encodeURIComponent;
+
+export const releaseAdminApi = {
+  /** { switches: { admin, delivery, sites } } — booleans only (part 11). */
+  status: () => request(`${BASE}/status`),
+  /** Every tenant and company with release lines: { scopes: [{ tenantId, companyId, companyName, archived, lines }] }. */
+  scopes: () => request(`${BASE}/scopes`),
+  /** The scope's lines, newest first, each with what its pointer names, its name and its project's name. */
+  lines: (scope, limit) => request(`${BASE}/lines?${q(scope, { limit })}`),
+  /** One line: its name, the published release (evaluated), served or withheld, and its releases newest first. */
+  line: (scope, lineUid) => request(`${BASE}/lines/${enc(lineUid)}?${q(scope)}`),
+  /** Part 23: the company's own projects a new line may name. */
+  projects: (scope) => request(`${BASE}/projects?${q(scope)}`),
+  /** Part 22: register a line. `name` and `projectId` are optional; the audience never changes. */
+  registerLine: (scope, { audience, projectId = null, name = null, idempotencyKey }) => request(`${BASE}/lines`, {
+    method: 'POST', body: body(scope, { audience, project_id: projectId, name, idempotency_key: idempotencyKey }),
+  }),
+  /** Part 16: name or rename a line from the name seq seen (`stale_line_name` otherwise). */
+  renameLine: (scope, lineUid, { name, expectedSeq, idempotencyKey }) => request(`${BASE}/lines/${enc(lineUid)}/name`, {
+    method: 'PUT', body: body(scope, { name, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
+  /** Re-pin an earlier published release as a new release, from the head seen (`stale_revision` otherwise). */
+  repin: (scope, lineUid, { targetManifestUid, expectedManifestUid, idempotencyKey }) => request(`${BASE}/lines/${enc(lineUid)}/repin`, {
+    method: 'POST', body: body(scope, { target_manifest_uid: targetManifestUid, expected_manifest_uid: expectedManifestUid, idempotency_key: idempotencyKey }),
+  }),
+};
