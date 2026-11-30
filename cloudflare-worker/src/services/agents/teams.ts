@@ -14,7 +14,7 @@
  * unrecorded, never 0.
  */
 import type { Env, User } from '../../types';
-import { canAccessProject, canManageProject, isProjectManager } from '../projectAccess';
+import { canAccessProject, canManageProject, isProjectManager, readMembershipFacts } from '../projectAccess';
 import { companyWriteDenial } from '../companyAccess';
 import { isAdmin } from '../../routes/_t13t14t15_helpers';
 import { roleOf, type Rules } from './catalogue';
@@ -169,4 +169,22 @@ export async function agentByUid(env: Env, uid: string): Promise<AgentRow | null
 export async function logEvent(env: Env, agentId: number, actor: number | null, kind: string, detail?: unknown, run?: { usageLogId?: number | null; proposalUid?: string | null }) {
   await env.DB.prepare('INSERT INTO team_agent_events (agent_id, actor_user_id, kind, usage_log_id, proposal_uid, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(agentId, actor, kind, run?.usageLogId ?? null, run?.proposalUid ?? null, detail === undefined ? null : JSON.stringify(detail)).run();
+}
+
+/**
+ * D9602 part 2 (#9602): which of these projects `user` cannot open. What a company task, its runs and its proposals
+ * say about a project is for the people who can open that project (`canAccessProject`: its owner, an accepted
+ * member, an administrator); a seat in the company is not enough. A project that no longer exists closes nothing.
+ */
+export async function closedProjects(
+  env: Env, user: Pick<User, 'id' | 'role' | 'founder_id'>, projectIds: Iterable<number | null | undefined>,
+): Promise<Set<number>> {
+  const ids = [...new Set([...projectIds].filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0))];
+  const closed = new Set<number>();
+  if (!ids.length) return closed;
+  const rows = (await env.DB.prepare('SELECT id, founder_id FROM projects WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))')
+    .bind(JSON.stringify(ids)).all<{ id: number; founder_id: number | null }>()).results ?? [];
+  const membership = await readMembershipFacts(env, user.id, rows.map((r) => r.id));
+  for (const p of rows) if (!(await canAccessProject(env, user, p, { membership }))) closed.add(p.id);
+  return closed;
 }

@@ -981,3 +981,42 @@ test('a decision reaches the waiting run through decideRail; with the engine off
     } finally { close(w); }
   }
 });
+
+test('D9602 part 2: a run of a company task about a project is listed, read and cancelled only by people who can open that project', async () => {
+  // Mutations checked: the list filter dropped → the member who is not on Kestrel lists the run; the single-run gate
+  // dropped → the member reads its steps and summary.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-p2a', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-p2b', MEMBER, COMPANY, 'Member');
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(200, AGENT, { scope: 'company', contextProject: PROJECT, title: 'About Kestrel' });
+    w.task(201, AGENT, { scope: 'company', title: 'Company only' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const start = async (taskId: number) => {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      return a.run.uid as string;
+    };
+    const runsOf = async (who: number) => (await call(w, who, 'GET', `/agents/${hex(AGENT, 'b')}/runs`)).body.runs.map((r: any) => r.uid);
+    const about = await start(200);
+    assert.deepEqual(await runsOf(SPONSOR), [about]);
+    assert.deepEqual(await runsOf(MEMBER), [], 'a run about a project reached a member who cannot open it');
+    assert.equal((await call(w, SPONSOR, 'GET', `/runs/${about}`)).status, 200);
+    for (const [method, path] of [['GET', `/runs/${about}`], ['POST', `/runs/${about}/cancel`], ['POST', `/runs/${about}/retry`]] as const) {
+      const r = await call(w, MEMBER, method, path);
+      assert.deepEqual([r.status, r.body.error], [404, 'not_found'], `${method} ${path}`);
+    }
+    assert.equal(runRow(w, about).status, 'admitted', 'the member\'s cancel reached the run');
+    // A run of a task about no project is the company's, as before.
+    assert.equal((await call(w, SPONSOR, 'POST', `/runs/${about}/cancel`)).status, 200);
+    const plain = await start(201);
+    assert.deepEqual(await runsOf(MEMBER), [plain]);
+    assert.equal((await call(w, MEMBER, 'GET', `/runs/${plain}`)).status, 200);
+    // On Kestrel, the member sees both.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER);
+    assert.deepEqual((await runsOf(MEMBER)).sort(), [about, plain].sort());
+    assert.equal((await call(w, MEMBER, 'GET', `/runs/${about}`)).status, 200);
+  } finally { close(w); }
+});
+

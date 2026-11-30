@@ -124,10 +124,9 @@ export async function taskWrite(env: Env, s: Scope, b: Record<string, any>, curr
     if (b.context_project_id === null) w.context_project_id = null;
     else {
       // D9602: the company's own project, and one the person setting it can open; with no person, none can be set.
-      // A project the task is already about is kept by anyone who may edit the task. Either refusal reads the same,
-      // so the answer does not say which of the company's projects exist.
-      const kept = !!current && current.context_project_id === b.context_project_id;
-      const p = s.kind === 'company' && (kept || by) ? await companyAgentProject(env, s, b.context_project_id, kept ? [] : [by!]) : null;
+      // Either refusal reads the same, so the answer does not say which of the company's projects exist. (Part 2:
+      // a person who cannot open the project a task is about does not reach the task, so there is no project to keep.)
+      const p = s.kind === 'company' && by ? await companyAgentProject(env, s, b.context_project_id, [by]) : null;
       if (!p?.ok) return fail(no(422, 'project_not_in_company', 'A company task can be about one of the company’s own projects that you can open.'));
       w.context_project_id = p.id;
     }
