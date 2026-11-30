@@ -238,12 +238,6 @@ async function ensureMarketingSchema(env: Env): Promise<void> {
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         created_by INTEGER
       )`),
-      env.DB.prepare(`CREATE TABLE IF NOT EXISTS roadmap_votes (
-        user_id INTEGER NOT NULL,
-        item_id TEXT NOT NULL,
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        PRIMARY KEY (user_id, item_id)
-      )`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS demo_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         topic TEXT NOT NULL,
@@ -1085,76 +1079,9 @@ publicRoutes.get('/changelog', async (c) => {
   }
 });
 
-// ---------- /roadmap/votes -----------------------------------------
-// GET — current vote counts (and whether the caller has voted on each).
-// POST — record an upvote (requires auth).
-// DELETE — remove the caller's upvote.
-
-publicRoutes.get('/roadmap/votes', async (c) => {
-  await ensureMarketingSchema(c.env);
-  // Determine caller (optional auth).
-  let userId: number | null = null;
-  try {
-    const u = await requireAuth(c);
-    userId = u.id;
-  } catch { /* anonymous */ }
-
-  type Row = { item_id: string; count: number };
-  let counts: Row[] = [];
-  try {
-    const r = await c.env.DB.prepare(
-      `SELECT item_id, COUNT(*) AS count FROM roadmap_votes GROUP BY item_id`,
-    ).all<Row>();
-    counts = r.results || [];
-  } catch { /* table missing */ }
-
-  let mine = new Set<string>();
-  if (userId != null) {
-    try {
-      const r = await c.env.DB.prepare(
-        `SELECT item_id FROM roadmap_votes WHERE user_id = ?`,
-      ).bind(userId).all<{ item_id: string }>();
-      mine = new Set((r.results || []).map((row) => row.item_id));
-    } catch { /* ignore */ }
-  }
-  return c.json({
-    items: counts.map((c2) => ({ id: c2.item_id, count: c2.count, mine: mine.has(c2.item_id) })),
-  });
-});
-
-publicRoutes.post('/roadmap/votes', async (c) => {
-  await ensureMarketingSchema(c.env);
-  const user = await requireAuth(c);
-  const body = await c.req.json<{ item_id?: string }>().catch(() => ({} as { item_id?: string }));
-  const itemId = String(body.item_id || '').trim();
-  if (!itemId || itemId.length > 80) {
-    return c.json({ detail: 'item_id required' }, 400);
-  }
-  try {
-    await c.env.DB.prepare(
-      `INSERT OR IGNORE INTO roadmap_votes (user_id, item_id) VALUES (?, ?)`,
-    ).bind(user.id, itemId).run();
-  } catch (ex) {
-    return refuse(c, 500, { code: 'vote_failed', message: 'Your vote could not be recorded. Try again in a moment.', raw: ex });
-  }
-  return c.json({ ok: true, item_id: itemId });
-});
-
-publicRoutes.delete('/roadmap/votes', async (c) => {
-  await ensureMarketingSchema(c.env);
-  const user = await requireAuth(c);
-  const body = await c.req.json<{ item_id?: string }>().catch(() => ({} as { item_id?: string }));
-  const itemId = String(body.item_id || '').trim();
-  if (!itemId) return c.json({ detail: 'item_id required' }, 400);
-  try {
-    await c.env.DB.prepare(
-      `DELETE FROM roadmap_votes WHERE user_id = ? AND item_id = ?`,
-    ).bind(user.id, itemId).run();
-  } catch (ex) {
-    return refuse(c, 500, { code: 'unvote_failed', message: 'Your vote could not be removed. Try again in a moment.', raw: ex });
-  }
-  return c.json({ ok: true, item_id: itemId });
-});
+// D9100 (#9100): the public roadmap stays removed (#2297, owner answer on #9100), so its
+// orphaned vote routes (GET, POST, DELETE /roadmap/votes) are retired and answer 404.
+// The `roadmap_votes` table (migration 054) and its rows are left as they are.
 
 // ---------- /demo-request ------------------------------------------
 // Persists the lead, emails them a confirmation and emails the team (D680).
@@ -1243,7 +1170,7 @@ publicRoutes.post('/demo-request', async (c) => {
         `Thanks for reaching out about a ${topicLabel.toLowerCase()} with Axal StudioOS. We've logged your request and someone from the team will be in touch within one business day.`,
         '',
         message ? `For context, you wrote:\n${message}\n` : '',
-        'In the meantime you can read our pricing (https://axal.vc/pricing) or browse the public roadmap (https://axal.vc/roadmap).',
+        'In the meantime you can read our pricing (https://axal.vc/pricing).',
         '',
         '— The Axal team',
       ].filter(Boolean).join('\n');
@@ -1251,7 +1178,7 @@ publicRoutes.post('/demo-request', async (c) => {
         <p>Hi ${name.replace(/[<>&]/g, '')},</p>
         <p>Thanks for reaching out about a <strong>${topicLabel.toLowerCase()}</strong> with Axal StudioOS. We've logged your request and someone from the team will be in touch within one business day.</p>
         ${message ? `<p><em>For context, you wrote:</em><br>${message.replace(/[<>&]/g, (m) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[m]!))}</p>` : ''}
-        <p>In the meantime you can read our <a href="https://axal.vc/pricing">pricing</a> or browse the <a href="https://axal.vc/roadmap">public roadmap</a>.</p>
+        <p>In the meantime you can read our <a href="https://axal.vc/pricing">pricing</a>.</p>
         <p>— The Axal team</p>
       `;
       await sendRawEmail(c.env, {

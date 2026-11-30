@@ -28,7 +28,8 @@ test('the existing agent row and profile show the connected app and its own-mode
   assert.doesNotMatch(profile, /Who this agent is was not recorded|\$0/);
   const settings = renderToStaticMarkup(h(MemoryRouter, null, h(TeamSettingsTab, { scope: { kind: 'company', company: { uid: 'company-a' } }, canManage: true,
     agentsBlock: { available: true, value: { agents: [agent] } } })));
-  assert.match(settings, /Not applicable/); assert.match(settings, /Runs on your own assistant/);
+  // D7078 (#7078, TM22): Settings' cost table names the own-assistant agent's billing as the board words it.
+  assert.match(settings, /Billed to its own assistant/); assert.doesNotMatch(settings, /\$0/);
   assert.doesNotMatch(settings, /team-settings-edit-cap-outside-app/);
 });
 

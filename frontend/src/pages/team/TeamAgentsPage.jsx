@@ -20,6 +20,8 @@ import PeopleCard from './PeopleCard.jsx';
 import InvitationsBlock from './InvitationsBlock.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import AgentsCard from './AgentsCard.jsx';
+// D7078 (#7078, TM24 to TM28): requests for an agent, under the agents card.
+import RecruitRequests from './RecruitRequests.jsx';
 import AddAgentSheet from './AddAgentSheet.jsx';
 import CompanyTasks from './CompanyTasks.jsx';
 import AgentProfileSheet from './AgentProfileSheet.jsx';
@@ -424,6 +426,8 @@ function TeamBody({ state, reload, scope, people, canEdit, invitations, highligh
             canAdd={!!agentsBlock?.value?.can_manage && !planLocked} addOff={rolesOff} planLocked={planLocked} engine={engineState(engineRead)} onAdd={() => setSheet({ kind: 'agent' })}
             onAssign={kind === 'company' && state.detail?.viewer?.can_edit ? row => navigate(`${pathname}?tab=tasks&agent=${encodeURIComponent(row.uid)}`) : null}
             onOpen={(row, action) => setSheet({ kind: 'profile', uid: row.uid, edit: action || null })} onRetry={loadAgents} />
+          {!reading ? <RecruitRequests scope={kind} id={id} teamName={name} models={rolesBlock?.value?.models} onAdded={loadAgents}
+            onOpenGoals={kind === 'project' ? () => navigate(`/projects/${encodeURIComponent(id)}/work?view=goals`) : null} /> : null}
           <TeamCoverageCard kind={kind} id={id} />
           {!reading && agentsBlock?.available ? <AgentEvaluation scope={kind} id={id} team={agentList} /> : null}
           {!reading && kind === 'company' && agentsBlock?.available ? (
@@ -447,7 +451,8 @@ function TeamBody({ state, reload, scope, people, canEdit, invitations, highligh
       {tab === 'approvals' ? <ApprovalsTab scope={scope} roles={rolesBlock?.value?.roles} onChanged={refreshQueue} /> : null}
       {tab === 'activity' && kind === 'project' ? <ActivityTab projectId={id} team={agentList} /> : null}
       {tab === 'settings' ? (
-        <TeamSettingsTab scope={scope} agentsBlock={agentsBlock} canManage={canEdit}
+        <TeamSettingsTab scope={scope} agentsBlock={agentsBlock} canManage={canEdit} queueBlock={queueBlock}
+          onOpenApprovals={() => navigate(`${pathname}?tab=approvals`)} onAddAgent={() => navigate(`${pathname}?tab=people`)}
           onEditCap={(a) => setSheet({ kind: 'profile', uid: a.uid, edit: 'cap' })}
           onOpenRulebook={(a) => navigate(`${pathname}?tab=roles&role=${encodeURIComponent(a.role_key)}`)} />
       ) : null}

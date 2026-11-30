@@ -180,8 +180,10 @@ test('the real Worker: routes an earlier reader misread are read right, and ever
   assert.equal(at('GET', '/api/public/status')?.gate, 'public');
   // A signed share link's token check is its gate.
   assert.equal(at('POST', '/api/decks/share/:token/heartbeat')?.gate, 'service');
-  // requireAuth in `try { … } catch {}`: the votes read is an optional sign-in.
-  assert.equal(at('GET', '/api/public/roadmap/votes')?.gate, 'optional_auth');
+  // requireAuth in `try { … } catch {}`: the follow-status read is an optional sign-in.
+  // (D9100: the roadmap votes read this line used to name was retired.)
+  assert.equal(at('GET', '/api/follows/status')?.gate, 'optional_auth');
+  assert.equal(at('GET', '/api/public/roadmap/votes'), undefined, 'the retired roadmap vote routes are not mounted');
   // App middleware on every /api/* request gates nothing: a published article still reads as public.
   // Mutation checked: '/api/*' middleware counted → this reads optional_auth and fails.
   assert.equal(at('GET', '/api/articles')?.gate, 'public');

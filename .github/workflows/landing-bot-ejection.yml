@@ -3,13 +3,13 @@ name: Landing bot ejection handler
 # #6476: classify each merge-queue ejection, label it, and restore only an entry
 # a person made on a head no model changed (owner, 2026-11-16: after a conflict,
 # cascade, flake or infrastructure ejection, at most 2 per PR per 24 hours).
-# No workflow_run trigger: the #4571 guard (WF-4) forbids it, so this sweeps
-# every 10 minutes instead. No pull_request trigger either: it would run the
-# PR's copy of this file and never fire for a conflicted PR.
+# No workflow_run trigger: the #4571 guard (WF-4) forbids it. No pull_request
+# trigger either: it would run the PR's copy of this file and never fire for a
+# conflicted PR. D9051 (#9051): its 10-minute schedule ran `skipped` on every
+# run while LANDING_BOT_ENABLED is off, so it was removed; dispatch is kept, and
+# the sweep clock returns with option A (D9051 has the restore line).
 
 on:
-  schedule:
-    - cron: '3-59/10 * * * *'
   workflow_dispatch:
     inputs:
       pr:

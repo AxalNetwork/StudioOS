@@ -266,7 +266,8 @@ test('TM19a: pausing confirms first and PUTs paused; the stepper stays within 1 
     [/^PUT .*\/engine$/, (_u, b) => { engine = { ...engine, ...(b.paused != null ? { scope_paused: b.paused } : {}), ...(b.max_parallel_runs ? { max_parallel_runs: b.max_parallel_runs } : {}) }; return json(engine); }],
   ]);
   try {
-    assert.match(m.text(m.by('engine-control')), /Run at most 5 agents at once.*A person starts each task.*Set by Axal VC/);
+    // D7078 (#7078, TM20): the stepper reads "5 · agents at once · 1 to 5"; who starts a task is unchanged.
+    assert.match(m.text(m.by('engine-control')), /5\+agents at once · 1 to 5.*A person starts each task.*Set by Axal VC/);
     assert.equal(m.props(m.by('engine-more')).disabled, true, 'six at once is never offered');
     await m.press(m.by('engine-pause'));
     assert.ok(m.by('engine-pause-confirm'));
@@ -276,7 +277,7 @@ test('TM19a: pausing confirms first and PUTs paused; the stepper stays within 1 
     assert.match(m.text(m.by('engine-team-paused')), /Agents are paused on this team\. An editor can resume them\./);
   } finally { await m.unmount(); }
   const ro = await mount(h(EngineControl, { scope: 'project', id: 7, canManage: false }), [[/engine$/, () => json(engine)]]);
-  try { assert.match(ro.text(ro.by('engine-reader')), /You can read these settings\. An editor changes them\./); } finally { await ro.unmount(); }
+  try { assert.match(ro.text(ro.by('engine-reader')), /Only the team’s editors can change this\./); } finally { await ro.unmount(); }
 });
 
 test('TM19f: Start shows the quote first; a refusal is its own sentence', async () => {
