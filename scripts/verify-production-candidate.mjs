@@ -36,6 +36,9 @@ export const PRE_VERSION_ROUTE = 'pre-version-route';
 export const VERSION_READ_ATTEMPTS = 3;
 export const VERSION_READ_RETRY_MS = 1_000;
 const RETRY_STATUSES = new Set([403, 429, 500, 502, 503, 504]);
+// D9253 part 3: the request the post-deploy smoke sends (scripts/check-spa-live.mjs fetchOnce), which reads
+// this path from a runner; the admission's own request (no User-Agent, redirect: 'error') never did.
+export const VERSION_READ_USER_AGENT = 'axal-spa-smoke/1.0';
 
 // D9253: true only for the generic API 404 a pre-#8094 Worker returns for an unknown /api path.
 export function servesNoVersionRoute(status, body) {
@@ -166,12 +169,25 @@ async function main(candidate, mode) {
   }
   async function readDeployed() {
     for (let attempt = 1; ; attempt += 1) {
-      const response = await fetch(DEPLOYED_VERSION_URL, { redirect: 'error', signal: AbortSignal.timeout(10_000),
-        headers: { Accept: 'application/json' } });
-      const body = await response.text();
-      if (servesNoVersionRoute(response.status, body)) return PRE_VERSION_ROUTE;
-      const { sha } = versionVerdict(response.status, body);
-      if (sha || attempt >= VERSION_READ_ATTEMPTS || !RETRY_STATUSES.has(response.status)) return sha;
+      let status = 0, body = '', type = '';
+      try {
+        const response = await fetch(DEPLOYED_VERSION_URL, { redirect: 'follow', signal: AbortSignal.timeout(10_000),
+          headers: { 'User-Agent': VERSION_READ_USER_AGENT } });
+        status = response.status;
+        type = response.headers.get('content-type') ?? '';
+        body = await response.text();
+      } catch (error) {
+        console.error(`deployed version: attempt ${attempt} failed (${error?.cause?.code ?? error?.name ?? 'error'})`);
+        if (attempt >= VERSION_READ_ATTEMPTS) return null;
+        await delay(VERSION_READ_RETRY_MS);
+        continue;
+      }
+      if (servesNoVersionRoute(status, body)) return PRE_VERSION_ROUTE;
+      const { sha, reason } = versionVerdict(status, body);
+      if (sha) return sha;
+      // D9253 part 3: name what the runner saw, so an unreadable admission says why. Status, type and reason only.
+      console.error(`deployed version: attempt ${attempt} HTTP ${status} ${type.split(';')[0] || 'no content-type'}: ${reason}`);
+      if (attempt >= VERSION_READ_ATTEMPTS || !RETRY_STATUSES.has(status)) return null;
       await delay(VERSION_READ_RETRY_MS);
     }
   }
