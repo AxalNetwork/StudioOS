@@ -20,6 +20,7 @@ import UsersConsole from './consoles/UsersConsole';
 import KycConsole from './consoles/KycConsole';
 import { DirectoryPanel } from './consoles/DirectoryConsole';
 import { WellbeingExpertsPanel } from './consoles/WellbeingConsole';
+import { WellbeingGroupSessionsPanel, WellbeingGroupSessionPanel } from './consoles/WellbeingGroupSessionsConsole';
 import { BankAccountsPanel, BankAccountsRail } from './consoles/BankAccountsConsole';
 import StudioProgramAccess from './programs/StudioProgramAccess';
 import { ViewPresentationLink } from '../programs/AdminPresentationLinks';
@@ -160,10 +161,40 @@ export function DirectoryPage() {
   );
 }
 
+/** D8989 part 3 (#8989, WFS-07): Wellbeing's three tabs; the library keeps its own page. */
+const WELLBEING_LINE = 'The wellbeing experts members can book, and the group sessions they run.';
+const wellbeingTabs = () => (
+  <>
+    <HeaderTab to="/admin/wellbeing" data-testid="wellbeing-tab-experts">Experts</HeaderTab>
+    <HeaderTab to="/admin/wellbeing/group-sessions" end={false} data-testid="wellbeing-tab-group-sessions">Group sessions</HeaderTab>
+    <HeaderTab to="/admin/wellbeing/resources" data-testid="wellbeing-tab-library">Resource library</HeaderTab>
+  </>
+);
+
 export function AdminWellbeingPage() {
   return (
-    <ConsolePage crumb={{ ...COMMUNITY, current: 'Wellbeing' }} title="Wellbeing" line="The wellbeing experts members can book." testId="admin-wellbeing">
+    <ConsolePage crumb={{ ...COMMUNITY, current: 'Wellbeing' }} title="Wellbeing" line={WELLBEING_LINE} tabs={wellbeingTabs()} testId="admin-wellbeing">
       <WellbeingExpertsPanel />
+    </ConsolePage>
+  );
+}
+
+/** D8989 part 3: every facilitator's group sessions, counts only (WFS-07). */
+export function AdminWellbeingGroupSessionsPage() {
+  return (
+    <ConsolePage crumb={{ ...COMMUNITY, current: 'Wellbeing' }} title="Wellbeing" line={WELLBEING_LINE} tabs={wellbeingTabs()} testId="admin-wellbeing-group-sessions-page">
+      <WellbeingGroupSessionsPanel />
+    </ConsolePage>
+  );
+}
+
+/** D8989 part 3: one session; who reserved only on request, each read recorded (WFS-07B, WFS-08). */
+export function AdminWellbeingGroupSessionPage() {
+  const { pathname } = useLocation();
+  const uid = decodeURIComponent(pathname.split('/').filter(Boolean).pop() || '');
+  return (
+    <ConsolePage crumb={{ ...COMMUNITY, current: 'Wellbeing' }} title="Wellbeing" line={WELLBEING_LINE} tabs={wellbeingTabs()} testId="admin-wellbeing-group-session-page">
+      <WellbeingGroupSessionPanel uid={uid} />
     </ConsolePage>
   );
 }
