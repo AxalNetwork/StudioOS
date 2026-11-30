@@ -346,7 +346,7 @@ export async function shareGatesFor(env: Pick<Env, 'DB'>, projectId: number): Pr
   try {
     const rows = await env.DB.prepare(
       `SELECT s.uid FROM interview_sessions s JOIN discovery_interviews i ON i.id = s.interview_id
-        WHERE s.project_id = ? AND i.project_id = s.project_id
+        WHERE s.project_id = ? AND i.kind = 'interview' AND i.project_id = s.project_id
           AND s.consent_status = 'given' AND s.consent_at IS NOT NULL AND i.quote_consent = 1
         LIMIT 1000`,
     ).bind(projectId).all<{ uid: string }>();

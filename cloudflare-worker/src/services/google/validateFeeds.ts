@@ -427,7 +427,7 @@ export async function validateFromGoogle(env: Env, ctx: { userId: number; projec
     `SELECT f.id, f.last_seen_at, s.id AS session_id, i.interviewee_name FROM connector_fed_items f
        JOIN interview_sessions s ON s.id = f.local_id AND s.project_id = f.project_id
        JOIN discovery_interviews i ON i.id = s.interview_id
-      WHERE f.integration_id = ? AND f.project_id = ? AND f.module = 'customer_research' AND f.local_table = 'interview_sessions' ORDER BY f.id DESC LIMIT 200`,
+      WHERE f.integration_id = ? AND i.kind = 'interview' AND f.project_id = ? AND f.module = 'customer_research' AND f.local_table = 'interview_sessions' ORDER BY f.id DESC LIMIT 200`,
   ).bind(ctx.integrationId, ctx.projectId).all<any>()).results || []).map((r: any) => ({
     id: Number(r.id), source: 'Google Docs', as_of: r.last_seen_at, record: `session-${r.session_id}`, label: `Notes on ${r.interviewee_name}`,
   })) : [];

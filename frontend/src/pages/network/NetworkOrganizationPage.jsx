@@ -21,7 +21,10 @@ import {
 } from './directory/orgModel.js';
 import { usePeopleCounts } from './directory/usePeopleCounts.js';
 
-const REQUEST_NOTE = 'Introduction requests that name a person, with this organization as context, are not open yet.';
+const REQUEST_NOTE = 'Opens a request with this organization as context. Axal identifies the person before anyone is contacted.';
+
+/** The request sheet's address with this organization preset (#9142's `?org=`, read by `IntroRequestSheet`). */
+const requestIntroPath = (orgUid) => `/network/introductions/requests/new?org=${encodeURIComponent(orgUid)}`;
 
 function Fact({ label, children }) {
   return <><dt className={`text-[12px] ${MUTED}`}>{label}</dt><dd className={`m-0 min-w-0 text-[12.5px] [overflow-wrap:anywhere] ${INK}`}>{children}</dd></>;
@@ -143,7 +146,7 @@ export default function NetworkOrganizationPage({ api = networkDirectoryApi }) {
           <p className={`m-0 mt-0.5 text-[12.5px] ${MUTED}`} data-org-counted={line.state}>{counted}{org.source?.observed_at ? ` · observed ${day(org.source.observed_at)}` : ''}</p>
         </div>
         <div className="flex flex-col items-end gap-1 max-md:w-full max-md:items-stretch">
-          <button type="button" className={PRIMARY} disabled aria-describedby="org-request-note">Request introduction</button>
+          <Link to={requestIntroPath(org.uid)} className={PRIMARY} aria-describedby="org-request-note" data-org-request-intro="">Request introduction</Link>
           <span id="org-request-note" className={`max-w-[320px] text-[11.5px] ${MUTED}`}>{REQUEST_NOTE}</span>
         </div>
       </header>

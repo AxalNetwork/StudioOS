@@ -125,6 +125,19 @@ function finding(kind: FindingKind, slug: ModuleSlug): KindSpec {
   return { module: f.mcpModule, writer: true, slug, slugOf: (p) => f.slug(p), parse: (p) => f.parse(p), key: (p) => f.key(p) };
 }
 
+/**
+ * D9279 (#9279, the owner's answer A of 2026-11-29): the kinds that write onto
+ * the customer interview's own row (its pain severity, ICP fit and segment).
+ * A conversation session's parent row is `kind = 'conversation'`, which no
+ * customer reader reads, so these are never proposed from a conversation and
+ * never accepted onto one. Every other kind lands in its own module as before.
+ */
+export const CUSTOMER_INTERVIEW_ONLY_KINDS: readonly PlacementKind[] = ['pain_severity', 'icp_fit', 'segment'];
+
+export function placementAllowedFor(interviewKind: string | null | undefined, kind: PlacementKind): boolean {
+  return interviewKind !== 'conversation' || !CUSTOMER_INTERVIEW_ONLY_KINDS.includes(kind);
+}
+
 export const PLACEMENT_KINDS: Record<PlacementKind, KindSpec> = {
   interview_summary: {
     module: 'customer_research', slug: 'customer-research', writer: true,

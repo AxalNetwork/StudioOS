@@ -32,6 +32,8 @@ function fixture() {
   db.exec('ALTER TABLE incorporations ADD COLUMN subject_company_id INTEGER');
   // Both cycle reads need only a store's project_id.
   for (const s of STORES) db.exec(`CREATE TABLE ${s} (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER)`);
+  // D9279: both cycle reads count a customer interview, never a recorded conversation.
+  db.exec("ALTER TABLE discovery_interviews ADD COLUMN kind TEXT NOT NULL DEFAULT 'interview'");
   // A required column the row does not name gets a neutral value, so each row says only what the test is about.
   const insert = (table: string, given: Record<string, any>) => {
     const v = { ...given };

@@ -31,6 +31,11 @@ const DEPLOYED_VERSION_URL = `https://axal.vc${VERSION_PATH}`;
 // (timeout, 5xx, a malformed or null `sha`) still refuses a non-tip candidate.
 export const VERSION_ROUTE_COMMIT = '4b837124b93c1c84c9dfd39ce2539b1b63ef22ef';
 export const PRE_VERSION_ROUTE = 'pre-version-route';
+// D9253: a runner's first request to axal.vc can draw Cloudflare's 403 HTML page (the post-deploy smoke
+// retries for the same reason), and the lock recheck reads the version once. Retry only these statuses.
+export const VERSION_READ_ATTEMPTS = 3;
+export const VERSION_READ_RETRY_MS = 1_000;
+const RETRY_STATUSES = new Set([403, 429, 500, 502, 503, 504]);
 
 // D9253: true only for the generic API 404 a pre-#8094 Worker returns for an unknown /api path.
 export function servesNoVersionRoute(status, body) {
@@ -160,11 +165,15 @@ async function main(candidate, mode) {
     return response.json();
   }
   async function readDeployed() {
-    const response = await fetch(DEPLOYED_VERSION_URL, { redirect: 'error', signal: AbortSignal.timeout(10_000),
-      headers: { Accept: 'application/json' } });
-    const body = await response.text();
-    if (servesNoVersionRoute(response.status, body)) return PRE_VERSION_ROUTE;
-    return versionVerdict(response.status, body).sha;
+    for (let attempt = 1; ; attempt += 1) {
+      const response = await fetch(DEPLOYED_VERSION_URL, { redirect: 'error', signal: AbortSignal.timeout(10_000),
+        headers: { Accept: 'application/json' } });
+      const body = await response.text();
+      if (servesNoVersionRoute(response.status, body)) return PRE_VERSION_ROUTE;
+      const { sha } = versionVerdict(response.status, body);
+      if (sha || attempt >= VERSION_READ_ATTEMPTS || !RETRY_STATUSES.has(response.status)) return sha;
+      await delay(VERSION_READ_RETRY_MS);
+    }
   }
   const deadline = Date.now() + (mode === '--once' ? 0 : 95 * 60_000);
   let report;
