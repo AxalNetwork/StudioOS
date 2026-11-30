@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help Center v2 Security Reports · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Help Center › Your tickets · #9095 · continues Help Center v2 HC1 to HC16 (D4957)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Your security reports — see that a report arrived and where it stands, without filing it again</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the Help Center v2 canvas: same frame, components, type and colours. New boards HC17 to HC21. A member files a security report from HC7’s security form or the trust center, and today never sees it again. A private section on /help/tickets, below the tickets and kept apart from them, lists the member’s own reports (newest first, up to 100) with the status in the member’s words and a timeline built only from recorded dates. Platform States (D5129): Not yet, Not given and a text that could not be opened never look alike. Eadwyn is the shared rail (#5130), with no chat box and no prompting; its follow-up proposal lands on the page and sends nothing. Violet dashed ◇ tags mark Worker work; amber ⚑ tags mark the owner’s questions, drawn as option A. Neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 14:05 UTC · checked against main 936900aa5b · founder [Maya Ruiz] on [Atlas Orchard], her tickets and reports, every reference, page and date are fictional sample data; security@axal.vc is main’s own refusal copy</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="6">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Help Center v2 Security Reports Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['HC17', 'Your security reports · desktop 1440', 'A · /help/tickets: the tickets as on main, then a private section with a lock glyph, “Your security reports · private, read only by HQ’s security team and you”. Rows: affected, status in the member’s words with its sentence, filed, last changed. Eadwyn’s follow-up proposal for a report Received for more than a day lands in the section; the rail only lists it (owner decision 29 Nov: no chat box and no prompting in the rail, D652 amendment). B · HC7’s “Sent and filed” result and the trust center’s sent message each gain one line: “Follow it in Your security reports”. C · Where that line lands: the new report highlighted. D · Edit the drafted follow-up, on the page. E · Accept opens the mail app with the draft (reference, affected, filed date; not the report’s text). F · Discard, and the rail with nothing waiting.', [F('HC17', 'A · The section, with Eadwyn’s follow-up proposal', 1180), C('HC17B', 'B · The Follow it line', 1080, 293), F('HC17C', 'C · Landed from Follow it', 1000), C('HC17D', 'D · Edit the draft', 800, 280), C('HC17E', 'E · Accept · opened in the mail app', 800, 218), C('HC17F', 'F · Discard', 1040, 560)]],
+      ['HC18', 'One report', 'A · A drawer for one report on the same address: reference, affected, what happened and how to reproduce as written (“Not given” when blank), and a timeline built only from recorded dates (Filed · Looked at · Fixed or closed · Last changed); a step with no date reads Not yet. No reply area (◇). “Something to add? Report it again, or email security@axal.vc quoting sec_j1k2l3.” B · The timeline for each status, and the four words a member sees beside HQ’s (Q4 A).', [F('HC18', 'A · The drawer', 1000), C('HC18B', 'B · Timelines and the four words', 1240, 497)]],
+      ['HC19', 'Empty and states', 'Empty with Report a security concern, loading (the section only), Not given, Not yet, Unreadable for one report and for the read (“Your tickets still work.”), refused signed out and on a branch workspace, the 5-in-24-hours cap in HC7’s words, and the ◇ values that are not recorded yet.', [C('HC19', false, 1440, 616)]],
+      ['HC20', 'Phone 390', 'A · Tickets, then the security section as cards (affected, status word and glyph, filed); Report another issue full width at 44px. B · One report full height with the timeline as a vertical list. No table.', [P('HC20A', 'A · Tickets and reports'), P('HC20B', 'B · One report')]],
+      ['HC21', 'Dark', 'HC17 with HC18 open on the dark tokens and the Eadwyn rail open. The lock glyph and the status words are unchanged.', [F('HC21', false, 1000)]],
+      ['HC-H', 'Handoff', 'What was checked on main (the /mine route and its query, the refusals, the client method with no caller, TicketsPage), frontend only, ◇ backend items, Q4 and Q5 drawn as A, accessibility (headings, focus order, live regions), acceptance mapped to boards, departures and the hand-off to Security v2 SE-13. Frame key HTIH.', [W('HTIH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>
