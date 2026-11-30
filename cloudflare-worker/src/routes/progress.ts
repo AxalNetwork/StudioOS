@@ -322,7 +322,7 @@ const INTERVIEW_SELECT =
           recording_uploaded_at, recording_duration_sec,
           transcript, transcribed_at, transcribed_by_model,
           created_at, updated_at
-     FROM discovery_interviews`;
+     FROM discovery_interviews /* interview-kind: any (a column list: the list below adds kind, the rest read one row by id) */`;
 
 /**
  * The founder's ICP-fit judgement for an interviewee (migration 161).
@@ -365,7 +365,7 @@ progress.get('/discovery/:projectId', async (c) => {
   await ensureDiscoveryRecordingColumns(c.env);
   const { results } = await c.env.DB.prepare(
     `${INTERVIEW_SELECT}
-      WHERE project_id = ?
+      WHERE project_id = ? AND kind = 'interview'
       ORDER BY (interview_date IS NULL), interview_date DESC, id DESC`,
   ).bind(projectId).all<InterviewRow>();
 
@@ -388,7 +388,7 @@ progress.post('/discovery/:projectId', async (c) => {
   if (holdsLicence(user, 'founder') && !userMeetsTier(user, 'growth')) {
     await ensureTierSchema(c.env);
     const existing = await c.env.DB.prepare(
-      'SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?',
+      "SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'",
     ).bind(projectId).first<{ n: number }>();
     if (Number(existing?.n ?? 0) >= FREE_TIER_LIMITS.discoveryInterviews) {
       ensureTier(user, 'growth');
@@ -782,7 +782,7 @@ progress.post('/discovery/:projectId/waitlist/:signupId/promote', async (c) => {
   if (holdsLicence(user, 'founder') && !userMeetsTier(user, 'growth')) {
     await ensureTierSchema(c.env);
     const existing = await c.env.DB.prepare(
-      'SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?',
+      "SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'",
     ).bind(projectId).first<{ n: number }>();
     if (Number(existing?.n ?? 0) >= FREE_TIER_LIMITS.discoveryInterviews) {
       ensureTier(user, 'growth');
@@ -1872,7 +1872,7 @@ progress.get('/signals/:projectId', async (c) => {
   ensureCanView(project, user);
 
   const interviews = await c.env.DB.prepare(
-    'SELECT hypotheses_json FROM discovery_interviews WHERE project_id = ?',
+    "SELECT hypotheses_json FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'",
   ).bind(projectId).all<{ hypotheses_json: string | null }>();
 
   const okrs = await c.env.DB.prepare(
@@ -3034,7 +3034,7 @@ async function computeLifecycleSignals(env: Env, projectId: number): Promise<Lif
     out.landing_published = Number(lp?.published ?? 0) === 1;
   } catch (_e) { /* table may not exist yet */ }
   try {
-    const di = await env.DB.prepare('SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?')
+    const di = await env.DB.prepare("SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'")
       .bind(projectId).first<{ n: number }>();
     out.interview_count = Number(di?.n ?? 0);
   } catch (_e) { /* noop */ }

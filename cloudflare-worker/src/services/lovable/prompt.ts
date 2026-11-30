@@ -149,7 +149,7 @@ export async function privacyFindings(env: Env, projectId: number, text: string)
   };
   const res = await lintForSend(env, text, 'public');
   if (!res.ok) for (const f of res.findings) add(f.kind, typeof f.offset === 'number' ? [lineOf(text, f.offset)] : []);
-  const names = (await env.DB.prepare('SELECT DISTINCT interviewee_name AS name FROM discovery_interviews WHERE project_id = ? AND interviewee_name IS NOT NULL')
+  const names = (await env.DB.prepare("SELECT DISTINCT interviewee_name AS name FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' AND interviewee_name IS NOT NULL")
     .bind(projectId).all<{ name: string }>()).results || [];
   for (const { name } of names) {
     const n = line(name);

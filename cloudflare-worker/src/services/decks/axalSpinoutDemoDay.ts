@@ -797,10 +797,10 @@ export async function fillAxalSpinoutDemoDay(
              COALESCE(validation_rating, NULL) AS validation_rating,
              COALESCE(validation_comment, NULL) AS validation_comment,
              interview_date
-      FROM discovery_interviews WHERE project_id = ?
+      FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'
       ORDER BY COALESCE(featured, 0) DESC, id DESC LIMIT 50
     `).bind(projectId).all<InterviewRow>().catch(() => ({ results: [] as InterviewRow[] })),
-    DB.prepare(`SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?`)
+    DB.prepare(`SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'`)
       .bind(projectId).first<{ n: number }>().catch(() => ({ n: 0 })),
     DB.prepare(`
       SELECT objective, kanban_status, quarter, key_results_json

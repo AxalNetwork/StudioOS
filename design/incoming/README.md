@@ -2749,6 +2749,79 @@ One more board set from the owner's Claude Design canvas "Axal VC – platform d
 Not built yet. Addresses and codes are fictional; Apple sign-in waits on #6957.
 
 
+## Landed 2026-11-27 — Seven addenda: Beehiiv in Grow, Grow Feedback themes, Research overview for advisors and partners, workflow run timeline, compute capacity, skill restore and WorkGraph confirm (#8819, #8822, #8823, #8825, #8832, #8833, #8835)
+
+Seven board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-27 from S1's design prompts on these issues. Each set is a page plus its boards and continues a landed canvas with the board ids its brief gives. The owner chose option A on #8823 (only Super Admins open a workflow run, in HQ) and on #8833 (a Super Admin presses Confirm publication). Every other question is drawn as option A, landed at the owner's request before it was answered.
+
+- **`Grow v2 Beehiiv`** (GR-32 to GR-42 and GRB-H, 27 frames): the From Beehiiv figures, the connected Newsletter tab, the composer ending in Publish to…, and the draft handoff and failure states such as the paid-plan message (#8819, D4861-p2).
+- **`Grow v2 Feedback Themes`** (GR-43 to GR-50 and GTM-H, 19 frames): renaming a theme and merging two, on the selected theme's heading (#8835, D6099-p3). The brief numbered these GR-32 to GR-39; they were renumbered because `Grow v2 Beehiiv` holds GR-32 to GR-42.
+- **`Research v2 Advisor and Partner Overview`** (RS-23 to RS-28 and RSV-H, 14 frames): the Research Overview for the advisor and partner licences, from the stores they already reach (#8822, D8822).
+- **`HQ AI Agents Workflow Run Timeline`** (SA25 to SA31 and SAW-H, 28 frames): the Startup Assessment run timeline under Operations › Runs, its nodes, attempts, brief sections and decision (#8823, D4137-p5).
+- **`HQ AI Agents Compute Capacity`** (SA32 to SA37 and SAQ-H, 17 frames): a Compute view of workspace quota, admission and waiting runs (#8832, D4137-p6).
+- **`Skill Library v2 Restore`** (SK-26 to SK-33 and SKR-H, 13 frames): the Super Admin control that restores a published version as a reviewed draft (#8825, D4956-p1).
+- **`WorkGraph Frozen Export and Confirm`** (WG-10 to WG-20 and WGX-H, 35 frames): the drafting page's frozen export and the Super Admin Confirm publication strip (#8833, D5580-p6).
+
+Every person, venture, agent and figure is bracketed sample content, except names the briefs give. Each file is the canvas export as published; no value was edited. None is built yet.
+
+## Landed 2026-11-27 — Access and orientation: seven canvases from the 25 November role audit (#8676, #8677, #8678, #8682, #8683, #8684, #8687)
+
+Seven board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-27 from the briefs filed after the 25 November role audit. Each set is a page plus its boards. They were landed at the owner's request before the briefs' questions were answered, and each open question is drawn as option A.
+
+- **`Sign In Email Verification Readiness`** (EML00 onward, 18 frames): the email-link form checking readiness, ready to send, needing the visitor, and verification unavailable with retry and another method, sending once (#8687, D8687).
+- **`Registration Role Confirmation`** (RGR00 onward, 32 frames): generic registration confirms the intended role before creating an account, and the LP sign-in to registration journey keeps its LP context (#8676, D8676).
+- **`Account Menu Narrow Screens`** (AMN00 onward, 25 frames): one narrow header for every role, with the account menu fully reachable at 390 px and focus returned on close (#8682, D8682).
+- **`Investor LP and Own Fund Navigation`** (LPV00 onward, 22 frames): the investor's LP relationship with Axal VC Fund and the fund they manage, told apart in the sidebar, collapsed rail, phone menu and page titles (#8683, D8683).
+- **`Operating Partner First Delivery`** (OPO00 onward, 21 frames): a new operating partner's route from offer to pipeline, proposal and first engagement (#8684, D8684).
+- **`HQ Team Inline Instructions`** (HTM00 onward, 34 frames): HQ Team's Move, Retry invitation, Support and Unbind instructions inside the actions they explain, with Unbind reviewed first (#8678, D8678).
+- **`Partial Failure Recovery`** (PFR00 onward, 28 frames): one recovery path for a part that failed to load across Practice, Expertise and Cohorts (#8677, D8677).
+
+Cast: founder [Maya Ruiz], Super Admin [Iris Chen], Admin [Tom Becker], investor [Lena Sato], advisor [Dr. Jonas Weber] and operating partner [Sara Holm]. Every person, venture and figure is bracketed sample content. Each file is the canvas export as published; no value was edited. None is built yet.
+
+## Landed 2026-11-29 — Missing UIs: 36 canvases for 29 briefs from the 29 November design backlog
+
+Thirty-six board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-29 from each issue's latest Claude Design prompt and owner answers, each as a page plus its boards. Where a brief continues a landed canvas, it keeps that canvas's board ids; renumbering is stated on the canvas's handoff board and in its decision. The owner answered #9087 (Q1 A, Q2 A, Q3 A) and #9096 on 29 November; every other question is drawn as option A, landed at the owner's request before it was answered.
+
+**Owner decision, 29 November: the AI rail has no chat box and no prompting** (D652's amendment, repeated). No canvas here draws a question box, a prompt list, task chips or a command picker in the rail. The rail shows the header, proposals waiting with Review, recent runs with Reopen, its states and the trust line, with models and usage in its settings. Eadwyn starts work from page controls such as "Draft with Eadwyn", and its proposals land on the page with Accept, Edit and Discard.
+
+- **`Eadwyn Rail Shell`** (42 frames): the shared Eadwyn rail: no chat box and no prompting, proposals and recent runs, models and usage in settings (#5130, D5130).
+- **`Studio Home Founder Eadwyn Workspace`** (38 frames): Eadwyn commands, recording a session and the Teams tab in the Studio conversation (#9274, D9274).
+- **`Grow v2 Publishing and Corrections`** (23 frames): the connector's Publishing section and correcting a sent update (#9086, D9086).
+- **`Team Co-founder NDA`** (32 frames): reading and signing the co-founder mutual NDA (#9089, D9089).
+- **`Raise v2 Cap Table Share Classes`** (24 frames): adding and editing share classes and the record's currency (#9085, D6088-p3).
+- **`Raise v2 Accounting Ledger`** (23 frames): choosing the accounting entity and reconciling a Use of Funds line (#5836, D4863-p2).
+- **`Fund Admin v2 Books Controls`** (40 frames): periods, accounts, journal entries, expenses, fee terms and accrual (#9092, D4812-p2).
+- **`Portfolio v2 Saved Views`** (41 frames): private saved views in Overview and Positions (#6209, D4817-p14).
+- **`Pitch Studio v2 Proof and Variants`** (32 frames): proof behind a figure, investor variants, pasting cards and button clicks (#9087, D4839-p2).
+- **`WorkGraph Release Administration and Review`** (50 frames): HQ release lines, approvals, publication and the reviewer's decision (#8608, D5580-p7).
+- **`Axal VC Fund v2 and LP Workspace Investor Cohorts`** (16 frames): an investor browsing cohort ventures and asking for introductions (#9093, D6127-p3).
+- **`Account v2 Investor Cohort Privacy`** (12 frames): the founder's cohort visibility and introduction decisions (#9093, D4955-p2).
+- **`Expertise v2 Profile Drafts`** (17 frames): drafting an advisor profile privately before publishing (#9094, D4823-p2).
+- **`Pipeline v2 Negotiation Lane Limits`** (13 frames): work-in-progress limits for each negotiation lane (#9094, D4838-p11).
+- **`Build v2 Cadence Removal`** (24 frames): retiring, restoring and deleting a ritual or a logged run (#9088, D4846-p3).
+- **`Research Funds My Funds and Dossier Removal`** (14 frames): removing a fund from My funds (#9090, D7033-p3).
+- **`Research Markets Comparable Prices Removal`** (16 frames): removing market readings, attachments and brief notes (#9090, D7039-p3).
+- **`Article Authoring Review Replies`** (22 frames): the author reading and replying to review comments (#9091, D9091).
+- **`Research Companies Entry Screen`** (18 frames): one heading and clear Find, Resume and Compare tasks (#7809, D7809-p6).
+- **`Companies and projects Archived Restore`** (16 frames): restoring a trashed venture from Archived (#9099, D9099).
+- **`Email Draft Delete`** (16 frames): deleting a saved email draft (#9099, D9099-p2).
+- **`Notifications Inbox Remove`** (15 frames): removing a notification from the inbox (#9099, D9099-p3).
+- **`Wellness Member Home Facilitator Sessions`** (23 frames): the facilitator's group sessions, attendees, scheduling and cancelling (#8989, D8989).
+- **`Studio Home Role Previews`** (24 frames): one safe example item in the Investor, Advisor and Operating Partner previews (#9265, D9265).
+- **`Studio Home My Tasks`** (21 frames): My tasks loading, empty, unavailable and recovery states (#9266, D9266).
+- **`Security v2 Reports Inbox`** (24 frames): HQ triage of security reports (#9095, D4803-p2).
+- **`Help Center v2 Security Reports`** (13 frames): the member's view of their security reports (#9095, D4957-p3).
+- **`Platform v2 Requested Tools`** (13 frames): the inbox for Request a tool submissions (#9095, D4860-p7).
+- **`Platform v2 Capacity and Incidents`** (44 frames): capacity and health, alerts and muting, and publishing a public incident (#9096, D4860-p6).
+- **`Licences and Contracts v2 Addendum Lifecycle and Exclusivity`** (28 frames): suspending, reinstating, ending and renewing a user licence, and exclusivity reviews (#9097, D4819-p62).
+- **`Licences and Contracts v2 Addendum Next-term Changes`** (15 frames): scheduling or cancelling a package change for the next term (#5026, D4819-p74).
+- **`Ops Deck Run Refund`** (19 frames): refunding a failed deck-generation run from a member's AI usage (#9098, D9098).
+- **`Public Site Network and Articles Filters`** (16 frames): Public Articles filtered no-results, empty and failed states (#8791, D8791-p2).
+- **`Due Diligence Desk Phone Templates`** (19 frames): Diligence Templates on phones (#8792, D8792-p2).
+- **`Sign In v2 Session Expiry and Return`** (24 frames): session expiry, return to the intended workspace and sign-out (#8793, D8793).
+- **`Trust center Incident History`** (19 frames): the 90-day incident history on phones (#8794, D8794-p2).
+
+Every person, venture, agent and figure is bracketed sample content, except names the briefs give. Each file is the canvas export as published; no value was edited. None is built yet.
+
 ## Landed 2026-11-26 — Learning: nine canvases from the 25 November production audit (#8662 to #8670)
 
 Nine board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-26 from the Learning briefs that followed the 25 November browser audit of axal.vc, each as a page plus its boards. Landed at the owner's request before the briefs' questions were answered; each open question is drawn as option A. Release work stays with #8288; the umbrella is #3726.
@@ -2809,7 +2882,7 @@ Each file is the canvas export as published; no value was edited (the Axal mark 
 
 Seventeen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-19 (#7703, #7738) and 2026-11-21 (the rest), each as a page plus its boards. Landed at the owner's request before the briefs' owner questions were answered: every open question is drawn as its option A, and boards a brief says wait for a letter are marked "not for build until answered" on the canvas and in their decision.
 
-- **Research → Markets (#7703):** `Research Markets Observations` (RMO-00 to RMO-06, RMO-H) and `Licences Country Data Sheets` (LCD-00 to LCD-08, LCD-H), D7703; `Research Markets Market Study` (RST-00 to RST-18), D7703-p2; `Research Markets Market Study Models and Report` (RST-20 to RST-35; RST-26 and RST-27 held for Questions 4, 10 and 11), D7703-p3.
+- **Research → Markets (#7703):** `Research Markets Observations` (RMO-00 to RMO-06, RMO-H) and `Licences Country Data Sheets` (LCD-00 to LCD-08, LCD-H), D7703; `Research Markets Market Study` (RST-00 to RST-18), D7703-p2; `Research Markets Market Study Models and Report` (RST-20 to RST-35; RST-26 and RST-27 held for Questions 2, 4 and 10), D7703-p3. All four were approved by the owner on 2026-11-27 with every drawn option A.
 - **Research → Funds (#7738):** `Research Funds Source Import Console` (FND-I00 to FND-I17), D7738; `Research Funds Directory Mandate Filters` (RFD-08 to RFD-17), D7031-p3; `Research Funds Profile Statements` (FND-P12 to FND-P23), D7032-p3.
 - **Research → Companies (#7809):** `Research Companies Trust and Coverage` (RCT), D7809; `Research Companies Search and Shortlist` (RCQ), D7809-p2; `Research Companies Competitor Evidence and Criteria` (RCE), D7809-p3; `Research Companies Investment Firms` (RCF), D7809-p4; `Research Companies Partnership Prospects` (RCN), D7809-p5.
 - **Network:** `Network People Directory` (NPD, #7676, D7676); `Network Requester Profile and Readiness` (NRD, #7677, D7677); `Network External Introduction Requests` (NIE, #7678, D7678); `Network Shared Source Import` (NSI, #7679, D7679); `Network Organizations People First` (NPO, #7680, D7680).
@@ -2868,6 +2941,15 @@ Introductions (#7062):
 - **`Network Introductions Teammate Decision Page.dc.html`**, **`Network Introductions Teammate Decision · Boards.dc.html`**: 29 frames, keys NIT01 to NITH (D7066).
 
 None is built yet. People, companies, credits and dates are sample content. Owner questions on each issue are drawn as option A and marked ⚑; each decision lists what is frontend-only, what needs backend work and what waits on the owner.
+## Landed 2026-11-29 — Agent capacity: the Team engine card, requests for an agent, and HQ's team capacity ceilings (#7078)
+
+**Approved by the owner on 2026-11-29** (recorded on #7078, with the renumbering and option A for the ◇ values, #9454). Drawn on 2026-11-29 by slot S07 from the design prompt on #7078 (comment of 2026-11-27), continuing the landed `Agent Engine` (D1531, TM10 to TM19) and `HQ AI Agents` (D4137, SA0 to SA24) canvases with their shells, tokens and components copied verbatim. Two pairs, each a page plus its boards:
+
+- **`Agent Engine Capacity Page.dc.html`**, **`Agent Engine Capacity · Boards.dc.html`**: TM20 to TM30, Team › Settings (the TM19a engine card grown: capacity, sub-agents, backlog stop, daily limit, the live line, what it can cost) and Team › People and agents (requests for an agent, Approve and Decline), D7078.
+- **`HQ AI Agents Team Capacity Page.dc.html`**, **`HQ AI Agents Team Capacity · Boards.dc.html`**: SA38 to SA43, Operations › Policies › Team capacity, D4137-p7. The prompt numbered these SA25 to SA30; open PR #8928 already uses SA25 to SA37.
+
+Violet dashed ◇ tags mark values the platform does not record yet (runs now, why the next task is not starting, what live runs have reserved, the per-run ceiling as a team sees it, a request's plan title, teams at the HQ ceiling); the build hides them until the Worker reads them. Every person, agent, team and figure is bracketed sample content. None is built yet.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).

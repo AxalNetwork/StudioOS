@@ -1409,10 +1409,11 @@ export const api = {
   advisor: {
     start: () => request('/advisor/start', { method: 'POST', body: JSON.stringify({}) }),
     // D9285: `space` is the company or project open on screen (`advisorOpenSpace`), built by `./api/advisor.js`.
-    answer: (conversation_id, question_id, value, evidence, space) =>
+    // D9287: `clientKey` is the composer's key for this answer; a Retry sends the same one (`duplicate`, not a second write).
+    answer: (conversation_id, question_id, value, evidence, space, clientKey) =>
       request('/advisor/answer', {
         method: 'POST',
-        body: JSON.stringify(advisorAnswerBody(conversation_id, question_id, value, evidence, space)),
+        body: JSON.stringify(advisorAnswerBody(conversation_id, question_id, value, evidence, space, clientKey)),
       }),
     skip: (conversation_id, question_id) =>
       request('/advisor/skip', { method: 'POST', body: JSON.stringify({ conversation_id, question_id }) }),
@@ -1421,6 +1422,8 @@ export const api = {
     // D765: a press ("drill in"), so a POST: only a press may let the model rank.
     nextQuestion: (focus) =>
       request(`/advisor/next-question${focus ? `?focus=${encodeURIComponent(focus)}` : ''}`, { method: 'POST', body: JSON.stringify({}) }),
+    // D9287: the pending question, read only (no model ranks it): asked after an answer whose reply had no next question.
+    pendingQuestion: () => request('/advisor/next-question'),
     // Task #2 (CC) — read-only ranked queue used by the right-rail
     // progress widget. Mirrors /turn output but never registers an
     // "asked" timestamp so the widget can re-poll freely.

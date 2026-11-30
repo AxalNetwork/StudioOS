@@ -2,7 +2,7 @@
  * D8793 (#8793) — an interrupted session says so, keeps the page it was on,
  * and is told apart from a chosen sign-out.
  *
- * The browser retest (documentation/architecture/decisions/D8793.md)
+ * The browser retest (documentation/architecture/decisions/D8793-p2.md)
  * reproduced the audit's reading on a local build with fictional accounts:
  *   - an HQ page and an Investor page whose reads met a 401 landed on a bare
  *     `/login`, with no reason given and no way back. Only Grow, Companies,
