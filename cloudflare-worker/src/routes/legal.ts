@@ -1,4 +1,5 @@
 import { readJsonObject } from '../util/jsonBody';
+import { optionalId, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { holdsLicence } from '../services/accountLicences';
 import { Hono } from 'hono';
 import type { Env } from '../types';
@@ -1031,6 +1032,14 @@ legal.post('/documents', async (c) => {
   const user = await requireAuth(c);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    title: requiredText(200),
+    project_id: optionalId,
+    doc_type: optionalText(200),
+    content: optionalText(64 * 1024),
+    template_name: optionalText(200),
+  });
+  if (invalid) return invalid;
   const sql = getSQL(c.env);
   // IDOR guard: founders can only create documents under their own project.
   if (data.project_id) {

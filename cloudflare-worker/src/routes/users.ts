@@ -1,5 +1,6 @@
 /** `/api/users`: user administration; listing users exposes names and roles, so it is admin only. */
 import { readJsonObject } from '../util/jsonBody';
+import { optionalId, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { getSQL } from '../db';
@@ -23,6 +24,14 @@ users.post('/', async (c) => {
   await requireAdmin(c);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    name: requiredText(200),
+    email: requiredText(254),
+    role: optionalText(200),
+    founder_id: optionalId,
+    partner_id: optionalId,
+  });
+  if (invalid) return invalid;
   const sql = getSQL(c.env);
   const existing = await sql`SELECT id FROM users WHERE email = ${data.email}`;
   if (existing.length > 0) { await sql.end(); return c.json({ error: 'User with this email already exists' }, 409); }
