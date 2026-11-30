@@ -1,3 +1,4 @@
+import { readJsonObject } from '../util/jsonBody';
 import { holdsLicence } from '../services/accountLicences';
 import { Hono } from 'hono';
 import type { Env } from '../types';
@@ -11,6 +12,7 @@ import { getActiveTemplateBody, getTemplate } from '../services/legalTemplateSto
 import { applyMergeFields } from '../services/mergeFields';
 import { checkCompanyName } from '../services/nameCheck';
 import { catalogueHandoffSteps, catalogueJurisdictions } from '../services/formationCatalogueReaders';
+import { orderQuoteRefusal } from '../services/incorporationQuote';
 import { stripeCall } from './billing';
 import { ensurePaymentsCustomer } from './payments';
 import { findCatalogPriceById, getCatalog, priceForPlanMetadata } from '../services/catalog';
@@ -485,6 +487,12 @@ legal.post('/incorporate/checkout', async (c) => {
     }
   }
 
+  // D6707: the charge must equal the quote's lines collected by Axal with the
+  // order, and a partner line may be collected by Axal only where the form
+  // allows it. Checked before any write and before Stripe is called.
+  const quoteRefusal = await orderQuoteRefusal(c.env, j.id, priceId ? await resolveIncorporationPrice(c.env, j.id) : null);
+  if (quoteRefusal) return refuse(c, quoteRefusal.status, { code: quoteRefusal.code, message: quoteRefusal.message });
+
   // No resolvable SKU. In a keyless dev env we simulate via dev-complete so the
   // UI flow stays testable; in production (or whenever a Stripe key is present)
   // we FAIL LOUDLY instead of granting a free incorporation.
@@ -689,6 +697,12 @@ legal.post('/incorporation/order', async (c) => {
 
   const resolved = await resolveIncorporationPrice(c.env, j.id);
   const raOffer = await resolveRegisteredAgentOffer(c.env);
+
+  // D6707: the charge must equal the quote's lines collected by Axal with the
+  // order, and a partner line may be collected by Axal only where the form
+  // allows it. Checked before any write and before Stripe is called.
+  const quoteRefusal = await orderQuoteRefusal(c.env, j.id, resolved);
+  if (quoteRefusal) return refuse(c, quoteRefusal.status, { code: quoteRefusal.code, message: quoteRefusal.message });
 
   const buildOrderArgs = (amount_cents: number, currency: string) => ({
     user_id: user.id,
@@ -1015,7 +1029,8 @@ legal.get('/documents/:id', async (c) => {
 
 legal.post('/documents', async (c) => {
   const user = await requireAuth(c);
-  const data = await c.req.json();
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
   const sql = getSQL(c.env);
   // IDOR guard: founders can only create documents under their own project.
   if (data.project_id) {
@@ -1052,7 +1067,9 @@ legal.put('/documents/:id/sign', async (c) => {
   // are blocked; admins still pass through.
   const user = await requireApprovedKyc(c);
   const id = parseInt(c.req.param('id'));
-  const { signed_by } = await c.req.json();
+  const jsonBody = await readJsonObject(c);
+  if (jsonBody instanceof Response) return jsonBody;
+  const { signed_by } = jsonBody;
   const sql = getSQL(c.env);
   const rows = await sql`SELECT d.*, p.founder_id as project_founder_id FROM documents d LEFT JOIN projects p ON d.project_id = p.id WHERE d.id = ${id}`;
   if (rows.length === 0) { await sql.end(); return c.json({ error: 'Document not found' }, 404); }

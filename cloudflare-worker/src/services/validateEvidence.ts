@@ -104,7 +104,7 @@ export async function evidenceFor(ctx: EvidenceCtx, opts: { hypothesisId?: numbe
   ).bind(projectId, projectId, one ? 1 : 0, hid).all<{ id: number; hypothesis_id: number; pain_group_id: number; direction: string; strength: string | null; title: string }>()).results || [];
   if (links.length) {
     const model = await loadPainGroupModel(env, projectId);
-    const ivs = (await env.DB.prepare('SELECT id, interview_date, pains_json FROM discovery_interviews WHERE project_id = ? ORDER BY id')
+    const ivs = (await env.DB.prepare("SELECT id, interview_date, pains_json FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' ORDER BY id")
       .bind(projectId).all<{ id: number; interview_date: string | null; pains_json: string | null }>()).results || [];
     const byGroup = new Map<number, Array<{ id: number; date: string | null }>>();
     for (const iv of ivs) {

@@ -167,7 +167,9 @@ test('#6474: the per-sweep and daily push caps hold, and an unreadable count all
 
 test('#6474: the workflow: no PR trigger, no PR text in a shell line, App token never dispatches, guard passes', () => {
   assert.doesNotMatch(WORKFLOW, /^\s*(?:pull_request|pull_request_target|workflow_run|issue_comment):/m);
-  assert.match(WORKFLOW, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}schedule:\n[\s\S]*?workflow_dispatch:/m);
+  // D9051: the 15-minute schedule is gone while LANDING_BOT_ENABLED is off; push and dispatch stay.
+  assert.match(WORKFLOW, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:/m);
+  assert.doesNotMatch(WORKFLOW, /^\s*schedule:/m);
   assert.match(WORKFLOW, /concurrency:\n {2}group: studioos-landing-bot-keeper\n {2}cancel-in-progress: false/);
   const { jobs } = parseJobs(WORKFLOW);
   for (const step of jobs.flatMap((j) => j.steps).filter((s) => /\brun:/.test(s))) {

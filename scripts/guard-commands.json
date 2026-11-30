@@ -8,6 +8,13 @@
     "preflight": true
   },
   {
+    "id": "worker-fetch-timeouts",
+    "command": [
+      "node",
+      "scripts/check-worker-fetch-timeouts.mjs"
+    ]
+  },
+  {
     "id": "no-anthropic-in-prod",
     "command": [
       "node",
@@ -46,6 +53,14 @@
     ]
   },
   {
+    "id": "check-json-body",
+    "command": [
+      "node",
+      "scripts/check-json-body.mjs"
+    ],
+    "preflight": true
+  },
+  {
     "id": "check-sql-migrations",
     "command": [
       "node",
@@ -65,6 +80,13 @@
     "command": [
       "node",
       "scripts/check-sqlite-dialect.mjs"
+    ]
+  },
+  {
+    "id": "check-interview-kind",
+    "command": [
+      "node",
+      "scripts/check-interview-kind.mjs"
     ]
   },
   {
@@ -509,6 +531,13 @@
       "node",
       "--no-warnings",
       "scripts/check-test-clock.mjs"
+    ]
+  },
+  {
+    "id": "check-like-patterns",
+    "command": [
+      "node",
+      "scripts/check-like-patterns.mjs"
     ]
   },
   {

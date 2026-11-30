@@ -210,3 +210,22 @@ test('the part fails on its own: an unreadable store answers state unreadable an
   assert.equal(capabilities?.edit, true, 'the founder\'s map');
   assert.ok(body.card, 'the card is still drawn');
 });
+
+test('D9263: each version row carries its revision, the number its version read returns; no meta row reads 0', async () => {
+  const db = fixture();
+  await threeVersions(db);
+  // A second save of v2, from the revision its read returned.
+  const before = (await call(db, FOUNDER, 'GET', '/raise/narrative/2')).body.meta.revision;
+  const put = await call(db, FOUNDER, 'PUT', '/raise/narrative/2/sections/market', { body: 'Mid-market finance teams.', expected_revision: before });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  // A version from before 463: a marker row and no meta.
+  db.prepare("INSERT INTO spinout_deck_overrides (project_id, field_key, value, version, investor_type) VALUES (?, '_version', 'grant', 4, 'grant')").run(P);
+  const part = (await home(db)).parts.narrative;
+  const rows = part.versions.map((v: any) => [v.version, v.revision]);
+  const reads = [];
+  for (const [v] of rows) reads.push([v, (await call(db, FOUNDER, 'GET', `/raise/narrative/${v}`)).body.meta.revision]);
+  assert.deepEqual(rows, reads, 'the row and the version read agree');
+  assert.ok(Number.isInteger(before) && before >= 1, 'the first save moved v2 past 0');
+  assert.equal(rows.find(([v]: number[]) => v === 2)[1], before + 1, 'the second save shows on the row');
+  assert.deepEqual(rows.filter(([v]: number[]) => v !== 2), [[4, 0], [3, 0], [1, 0]]);
+});

@@ -63,7 +63,7 @@ export async function listMeetings(
        ORDER BY s.id LIMIT 1) AS transcript_session_id
        FROM interview_channel_refs r
        JOIN discovery_interviews di ON di.id = r.interview_id
-      WHERE r.user_id = ?
+      WHERE r.user_id = ? AND di.kind = 'interview'
         AND di.project_id IN (SELECT value FROM json_each(?))
         AND (? IS NULL OR r.provider = ?)
         AND (? IS NULL OR r.status = ?)

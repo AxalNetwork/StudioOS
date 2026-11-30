@@ -1,4 +1,7 @@
 // D2319 (#2319), #4415: retired aliases never mount or count; outside and used links survive.
+//
+// From frontend/test/README.md (moved by #6472): D2319 (#2319), #4415: retired aliases, protected
+// outside links and retained beacon groups.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -21,7 +24,8 @@ const lit = (v) => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c
 const read = (p) => readFileSync(p, 'utf8');
 const decision = read('documentation/architecture/decisions/D2319.md');
 const retired = [...decision.split('<!-- retired-paths:begin -->')[1].split('<!-- retired-paths:end -->')[0].matchAll(/^- `([^`]+)`$/gm)].map((m) => m[1]);
-const routes = read('frontend/src/App.jsx') + read('frontend/src/routes/hqDecks.jsx');
+// D8767 (#8767): routes/team.jsx mounts the company Work board's old address as a redirect.
+const routes = read('frontend/src/App.jsx') + read('frontend/src/routes/hqDecks.jsx') + read('frontend/src/routes/team.jsx');
 
 function checkRetired(routeSource, listed) {
   assert.ok(retired.includes('/messages') && retired.includes('/admin/ai/deck-grid'));
@@ -32,13 +36,13 @@ function checkRetired(routeSource, listed) {
 }
 
 function checkProtected(routeSource, listed) {
-  const retained = ["/settings", "/settings/:section", "/dashboard", "/product-testing", "/raise/pitch-deck", "/raise/pitch-deck/new", "/insights", "/notifications", "/notifications/*", "/help/:id", "/tickets/:id", "/support", "/plans-and-pricing", "/raise/capital/cap-table", "/lp-portal", "/integrations", "/lp/founder", "/lp/customer-discovery", "/lp/investor", "/lp/partner", "/admin/spinout-lab", "/admin", "/refer", "/wellbeing/expert-dashboard", "/grow/partner-network", "/grow/team-expansion"];
+  const retained = ["/settings", "/settings/:section", "/dashboard", "/product-testing", "/raise/pitch-deck", "/raise/pitch-deck/new", "/insights", "/notifications", "/notifications/*", "/help/:id", "/tickets/:id", "/support", "/plans-and-pricing", "/raise/capital/cap-table", "/lp-portal", "/integrations", "/lp/founder", "/lp/customer-discovery", "/lp/investor", "/lp/partner", "/lp/spinout-demo-day", "/admin/spinout-lab", "/admin", "/refer", "/wellbeing/expert-dashboard", "/grow/partner-network", "/grow/team-expansion", "/account/companies/:uid/work"];
   for (const path of retained) {
     assert.ok(listed.some((r) => r.path === path), path);
     assert.ok(routeSource.includes(`<Route path="${path}"`), path);
   }
   // D6118/D6117: sent links retain the Partnerships and Team expansion forwards.
-  for (const path of ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner', '/dashboard', '/refer', '/wellbeing/expert-dashboard', '/grow/partner-network', '/grow/team-expansion']) {
+  for (const path of ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner', '/lp/spinout-demo-day', '/dashboard', '/refer', '/wellbeing/expert-dashboard', '/grow/partner-network', '/grow/team-expansion']) {
     assert.equal(listed.find((r) => r.path === path)?.keep, true, path);
   }
   for (const r of [...ADMIN_TAB_REDIRECTS, ...FORWARD_REDIRECTS, ...ROLE_REDIRECTS]) {
@@ -55,7 +59,7 @@ test('D2319: retired aliases are absent and every protected address remains', ()
   check();
   for (const path of retired) assert.equal(isRedirectKey(`redirect:${path}`), false, path);
   for (const r of REDIRECT_ROUTES) assert.equal(isRedirectKey(`redirect:${r.path}`), true, r.path);
-  for (const path of ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner', '/dashboard', '/refer', '/wellbeing/expert-dashboard', '/grow/team-expansion']) {
+  for (const path of ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner', '/lp/spinout-demo-day', '/dashboard', '/refer', '/wellbeing/expert-dashboard', '/grow/team-expansion']) {
     assert.equal(redirectPatternFor(path), path, path);
   }
 });
@@ -75,7 +79,7 @@ test('D2319: each restored alias or missing protected route/key/keep flag fails,
       check();
     }
   }
-  for (const path of ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner', '/dashboard', '/refer', '/wellbeing/expert-dashboard', '/grow/team-expansion']) {
+  for (const path of ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner', '/lp/spinout-demo-day', '/dashboard', '/refer', '/wellbeing/expert-dashboard', '/grow/team-expansion']) {
     assert.throws(() => check(routes, REDIRECT_ROUTES.map((r) => r.path === path ? { path } : r)), assert.AssertionError, path);
     check();
   }

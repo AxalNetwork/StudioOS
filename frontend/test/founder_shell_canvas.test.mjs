@@ -76,6 +76,8 @@ test('founder Grow zones match Pages · Founder Grow (FG1–FG7)', () => {
 test('founder Network zones match Pages · Founder Network (FN1–FN3)', () => {
   const network = founder.rows.find((r) => r.label === 'Network');
   assert.deepEqual(network.zones.map((z) => [z.slug, archetypeLabel(z)]), [
+    // D9025 (#9025): People, the shared directory, first after the Overview (D7676 Q1, answer A).
+    ['people', 'COLLECTION'],
     ['relationships', 'MATCH ENGINE'],
     ['introductions', 'FEED'],
     ['organizations', 'COLLECTION'],
@@ -88,9 +90,8 @@ test('founder Research zones match Pages · Founder Research (FS1–FS5)', () =>
     // D5157 (#5157) — My Research, first after the Overview (Research v2 canvas).
     ['projects', 'COLLECTION'],
     ['ask', 'FEED'],
+    // D8821 (#8821): Geographies opens inside Markets; it is no longer a pill of its own (D546).
     ['markets', 'ANALYTICS'],
-    // D546 (#1080) — the Geographies pill, beside Markets in every licence.
-    ['geographies', 'ANALYTICS'],
     ['companies', 'COLLECTION'],
     ['funds', 'MATCH ENGINE'],
     ['library', 'COLLECTION'],

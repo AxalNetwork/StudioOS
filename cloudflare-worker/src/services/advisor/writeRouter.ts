@@ -27,8 +27,23 @@ import { normalizeFitAnswer } from './banks/fitShared.ts';
 import { upsertUserSettings } from '../userSettings.ts';
 import { recordCapture } from '../partnerProfileReview';
 import { marketFigureStatement } from '../marketFigures';
+import { canAccessProject } from '../projectAccess';
+import type { Space } from '../eadwynSpace';
 
-export type WriteStatus = 'saved' | 'skipped' | 'paywalled' | 'failed' | 'noop' | 'needs_evidence' | 'invalid';
+export type WriteStatus = 'saved' | 'skipped' | 'paywalled' | 'failed' | 'noop' | 'needs_evidence' | 'invalid' | 'needs_project';
+
+/**
+ * D9285 (#9285) — why a project-level answer was not written. `error` carries the code, `hint` the sentence.
+ *   space_required        no company or project is open
+ *   choose_project        a company is open: the member picks one of its projects first
+ *   project_not_writable  the open project is in Trash, gone, or the member may not edit it
+ */
+export type ProjectRefusal = 'space_required' | 'choose_project' | 'project_not_writable';
+export const PROJECT_REFUSALS: Readonly<Record<ProjectRefusal, string>> = Object.freeze({
+  space_required: 'Open a project first: this answer belongs to a project, so nothing was saved.',
+  choose_project: 'Choose project: this answer belongs to one project of this company, so nothing was saved until you pick one.',
+  project_not_writable: 'You cannot edit the open project, so nothing was saved.',
+});
 
 export interface WriteResult {
   status: WriteStatus;
@@ -42,6 +57,13 @@ export interface WriteResult {
   evidence_kind?: 'citation' | 'numeric' | 'date' | 'url' | 'free_text';
   open_url?: string;
   field?: string;
+  /** D9285: the project a project-level answer was written to, for the receipt. */
+  project?: { id: number; name: string | null };
+}
+
+/** D9285: what routeAnswer is told about the conversation's space, already re-checked by the caller this request. */
+export interface RouteOptions {
+  space?: Space | null;
 }
 
 // Subscription columns hang off the users row but are not part of the
@@ -64,49 +86,45 @@ async function loadSubscriptionFields(env: Env, userId: number): Promise<UserSub
 }
 
 /**
- * Resolve the founder's "active" project. The advisor profiles the
- * founder's most-recently-touched project; when none exists we create
- * a stub so the answers have somewhere to land. Mirrors the
- * resolveFounderId() pattern in routes/projects.ts.
+ * D9285 (#9285) — the project a founder-bank answer writes to: the project open in the conversation's space, and
+ * never another. A company space asks the member to choose one of its projects; no space refuses. Nothing guesses
+ * (the most recently updated project was the old rule) and nothing is created (the `(unnamed project)` placeholder
+ * was the old fallback). The member's edit right on the project is read again here, at write time: owner or
+ * co-founder (`canAccessProject` with `write`), so an advisor seat on the project writes nothing.
  */
-async function ensureFounderProject(env: Env, user: User): Promise<{ project_id: number; founder_id: number } | null> {
-  if (!holdsLicence(user, 'founder') && user.role !== 'admin') return null;
-  let founderId = user.founder_id || null;
-  if (!founderId) {
-    try {
-      const ins = await env.DB.prepare(
-        `INSERT INTO founders (name, email) VALUES (?, ?) RETURNING id`,
-      ).bind(user.name || 'Unknown', user.email).first<{ id: number }>();
-      if (!ins) return null;
-      founderId = Number(ins.id);
-      await env.DB.prepare(`UPDATE users SET founder_id = ? WHERE id = ?`).bind(founderId, user.id).run();
-    } catch {
-      return null;
+async function ensureFounderProject(
+  env: Env, user: User, space: Space | null | undefined,
+): Promise<{ ok: true; project_id: number; founder_id: number; name: string | null } | { ok: false; reason: ProjectRefusal }> {
+  if (!space) return { ok: false, reason: 'space_required' };
+  if (space.scope !== 'project') return { ok: false, reason: 'choose_project' };
+  const project = await env.DB.prepare(
+    `SELECT id, name, founder_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
+  ).bind(space.id).first<{ id: number; name: string | null; founder_id: number | null }>().catch(() => null);
+  if (!project) return { ok: false, reason: 'project_not_writable' };
+  const founderId = project.founder_id == null ? null : Number(project.founder_id);
+  if (!(await canAccessProject(env, user, { id: Number(project.id), founder_id: founderId }, { write: true }))) {
+    return { ok: false, reason: 'project_not_writable' };
+  }
+  return { ok: true, project_id: Number(project.id), founder_id: Number(founderId), name: project.name ?? null };
+}
+
+/**
+ * D9285: the projects of a company space a member may write an answer into, for **Choose project**. Each is the
+ * company's own (`company_id`), not in Trash, and one the member may edit. At most 50, by name.
+ */
+export async function projectsToChoose(env: Env, user: User, space: Space): Promise<Array<{ id: number; name: string | null }>> {
+  if (space.scope !== 'company') return [];
+  const rows = await env.DB.prepare(
+    `SELECT id, name, founder_id FROM projects WHERE company_id = ? AND deleted_at IS NULL ORDER BY name, id LIMIT 50`,
+  ).bind(space.id).all<{ id: number; name: string | null; founder_id: number | null }>().catch(() => null);
+  const out: Array<{ id: number; name: string | null }> = [];
+  for (const p of rows?.results || []) {
+    const founderId = p.founder_id == null ? null : Number(p.founder_id);
+    if (await canAccessProject(env, user, { id: Number(p.id), founder_id: founderId }, { write: true })) {
+      out.push({ id: Number(p.id), name: p.name ?? null });
     }
   }
-  // D4659: a Lab founder's answers land on their recorded venture; with
-  // several projects and none recorded, nothing is written to a guessed one.
-  try {
-    const { resolveVenture } = await import('../labVenture');
-    const v = await resolveVenture(env, user.id);
-    if (v.status === 'bound') return { project_id: v.project.id, founder_id: Number(founderId) };
-    if (v.status === 'needs_choice' || v.status === 'deleted') return null;
-  } catch { /* not a Lab founder, or enrollments unmigrated: the rule below */ }
-  const proj = await env.DB.prepare(
-    `SELECT id FROM projects WHERE founder_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1`,
-  ).bind(founderId).first<{ id: number }>().catch(() => null);
-  if (proj?.id) return { project_id: Number(proj.id), founder_id: Number(founderId) };
-  // No project yet — create a placeholder so subsequent answers can update it.
-  try {
-    const ins = await env.DB.prepare(
-      `INSERT INTO projects (founder_id, name, status, created_at, updated_at)
-         VALUES (?, ?, 'active', datetime('now'), datetime('now')) RETURNING id`,
-    ).bind(founderId, '(unnamed project)').first<{ id: number }>();
-    if (!ins) return null;
-    return { project_id: Number(ins.id), founder_id: Number(founderId) };
-  } catch {
-    return null;
-  }
+  return out;
 }
 
 /**
@@ -515,7 +533,8 @@ async function tierForInvestorThesis(env: Env, user: User): Promise<{ ok: boolea
   const active = inGrace(subs.investor_subscription_status, subs.investor_subscription_renews_at)
     || inGrace(subs.subscription_status, subs.subscription_renews_at);
   if (active) return { ok: true };
-  return { ok: false, upgrade_link: '/billing/investor-upgrade' };
+  // D9171 (#9171): /pricing, where Investor Pro is sold; /billing/investor-upgrade was never a page.
+  return { ok: false, upgrade_link: '/pricing' };
 }
 
 // ---------------------------------------------------------------------------
@@ -747,6 +766,23 @@ export async function routeAnswer(
   questionId: string,
   rawValue: string,
   evidence?: string | null,
+  opts: RouteOptions = {},
+): Promise<WriteResult> {
+  // D9285: the project a founder-bank write landed in, named on the receipt.
+  const wrote: { project?: { id: number; name: string | null } } = {};
+  const result = await routeAnswerInSpace(env, user, questionId, rawValue, evidence, opts.space ?? null, wrote);
+  if (result.status === 'saved' && wrote.project) result.project = wrote.project;
+  return result;
+}
+
+async function routeAnswerInSpace(
+  env: Env,
+  user: User,
+  questionId: string,
+  rawValue: string,
+  evidence: string | null | undefined,
+  space: Space | null,
+  wrote: { project?: { id: number; name: string | null } },
 ): Promise<WriteResult> {
   // Task #12 (BLOCK-ADV-07) — dynamic reflection answers persist to the
   // user_advisor_extras sidecar (no typed column). Handled BEFORE
@@ -885,8 +921,11 @@ export async function routeAnswer(
     if (!holdsLicence(user, 'founder') && user.role !== 'admin') {
       return { status: 'failed', error: 'founder questions require founder role' };
     }
-    const ctx = await ensureFounderProject(env, user);
-    if (!ctx) return { status: 'failed', error: 'could not resolve founder project' };
+    const ctx = await ensureFounderProject(env, user, space);
+    if (!ctx.ok) {
+      return { status: 'needs_project', error: ctx.reason, hint: PROJECT_REFUSALS[ctx.reason], field: questionId };
+    }
+    wrote.project = { id: ctx.project_id, name: ctx.name };
 
     // ---- AC-2: discovery interviews (≥3) -----------------------------
     // Each (interviewN.name, interviewN.pains) pair maps to one
@@ -933,7 +972,7 @@ export async function routeAnswer(
           ).bind(ctx.project_id, slot, nowIso.slice(0, 10), value, painsJson, nowIso, nowIso).run();
         }
         const row = await env.DB.prepare(
-          `SELECT id FROM discovery_interviews WHERE project_id = ? AND interviewee_role = ?`,
+          `SELECT id FROM discovery_interviews /* interview-kind: any (advisor rows found by their advisor role) */ WHERE project_id = ? AND interviewee_role = ?`,
         ).bind(ctx.project_id, slot).first<{ id: number }>();
         // Side-effect: log the canonical Spin-Out Lab Week-1
         // milestone for this interview slot. The lab engine
@@ -1285,7 +1324,7 @@ export async function routeAnswer(
       ).bind(dbValue, user.id).run();
       return {
         status: 'saved',
-        saved_to: { table: 'investor_profiles', column: m.col, id: user.id, page_url: '/investor-profile' },
+        saved_to: { table: 'investor_profiles', column: m.col, id: user.id, page_url: '/account/portfolio/settings#my-thesis' },
       };
     } catch (e) {
       // Column may not be migrated yet on legacy dev DBs — fall back
@@ -1294,7 +1333,7 @@ export async function routeAnswer(
       if (ok) {
         return {
           status: 'saved',
-          saved_to: { table: 'user_advisor_extras', column: 'extras_json', id: user.id, page_url: '/investor-profile' },
+          saved_to: { table: 'user_advisor_extras', column: 'extras_json', id: user.id, page_url: '/account/portfolio/settings#my-thesis' },
           hint: 'Saved as a chat note (column not yet migrated).',
         };
       }
@@ -1615,7 +1654,7 @@ export async function hydrateAlreadyAnswered(env: Env, user: User): Promise<Set<
         try {
           const rows = await env.DB.prepare(
             `SELECT interviewee_role, interviewee_name, pains_json
-               FROM discovery_interviews
+               FROM discovery_interviews /* interview-kind: any (advisor rows found by their advisor role) */
                WHERE project_id = ? AND interviewee_role LIKE 'advisor:interview%'`,
           ).bind(proj.id).all<{ interviewee_role: string; interviewee_name: string | null; pains_json: string | null }>().catch(() => ({ results: [] as Array<{ interviewee_role: string; interviewee_name: string | null; pains_json: string | null }> }));
           for (const r of rows.results || []) {

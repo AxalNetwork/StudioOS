@@ -2,8 +2,8 @@ import React from 'react';
 import TeamAllowlists from './TeamAllowlists.jsx';
 import { Unrecorded } from '../../ui';
 import { AgentIdentity } from './AgentMark.jsx';
-import { BTN_TEXT, HeadRow, HonestBlock, MUTED, TeamCard } from './teamUi.jsx';
-import { WHO_PAYS, agentName, money, whoMayAddAgents, agentLine } from './teamModel.js';
+import { BTN_TEXT, HonestBlock, MUTED, TeamCard } from './teamUi.jsx';
+import { WHO_PAYS, agentName, whoMayAddAgents, agentLine } from './teamModel.js';
 // D1531 (#3742 E8, TM19a): the team's engine control.
 import EngineControl from './EngineControl.jsx';
 
@@ -20,13 +20,21 @@ import EngineControl from './EngineControl.jsx';
  * "Edit cap" opens the agent's profile with its cap editor open (#3840's
  * `PATCH /api/teams/agents/:uid`); "Open rule book" opens the Roles tab on
  * that agent's role (TM4b), not the agent.
+ *
+ * D7078 (#7078, TM22): the per-agent caps card grew into "What it can cost"
+ * (`CapacityCost.jsx`, drawn by `EngineControl` under the engine card): cap,
+ * spent this month, reserved by live runs and left. An editor opens an
+ * agent's cap from its name there; the sponsor is on the agent's page.
  */
-export default function TeamSettingsTab({ scope, agentsBlock, canManage, onEditCap, onOpenRulebook }) {
+export default function TeamSettingsTab({ scope, agentsBlock, queueBlock, canManage, onEditCap, onOpenRulebook, onOpenApprovals, onAddAgent }) {
   const company = scope.company?.name;
   const list = agentsBlock?.available ? (agentsBlock.value?.agents || []) : null;
   return (
     <div className="flex flex-col gap-4" data-testid="team-settings">
-      <EngineControl scope={scope.kind === 'company' ? 'company' : 'project'} id={scope.kind === 'company' ? scope.company.uid : scope.project.id} canManage={canManage} />
+      {/* D7078 (#7078, TM20 to TM22): the engine card with its live line, and what it can cost under it, from one engine read. */}
+      <EngineControl scope={scope.kind === 'company' ? 'company' : 'project'} id={scope.kind === 'company' ? scope.company.uid : scope.project.id} canManage={canManage}
+        teamName={scope.company?.name || scope.project?.name || 'this team'} agentsBlock={agentsBlock ?? null} queueBlock={queueBlock}
+        onEditCap={onEditCap} onApprovals={onOpenApprovals} onAddAgent={onAddAgent} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <TeamCard title="Who pays" testId="team-settings-pays">
           <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100">{WHO_PAYS}</p>
@@ -36,25 +44,6 @@ export default function TeamSettingsTab({ scope, agentsBlock, canManage, onEditC
           <p className={`m-0 mt-1 ${MUTED}`}>This follows each person’s role on the team. It is not set here.</p>
         </TeamCard>
       </div>
-      <TeamCard title="Per-agent caps" testId="team-settings-caps">
-        {list === null ? <HonestBlock>{agentsBlock?.reason || 'The agents could not be read.'} Caps arrive with them. That is not the same as having none.</HonestBlock>
-          : !list.length ? <p className={`m-0 ${MUTED}`}>No agent works here yet.</p> : (
-            <div role="table" aria-label="Per-agent caps">
-              <HeadRow grid="md:grid-cols-[minmax(0,1.6fr)_110px_minmax(0,1.4fr)_minmax(0,1fr)_80px]" cols={['Agent', 'Monthly cap', 'This month', 'Sponsor']} />
-              {list.map((a) => (
-                <div key={a.uid} role="row" className="grid grid-cols-1 items-center gap-3 border-b border-axal-hairline py-2.5 last:border-b-0 md:grid-cols-[minmax(0,1.6fr)_110px_minmax(0,1.4fr)_minmax(0,1fr)_80px] dark:border-gray-800">
-                  <span role="cell"><AgentIdentity name={agentName(a)} role={agentLine(a)} size={28} /></span>
-                  <span role="cell" className="font-mono text-[12.5px] text-axal-ink dark:text-gray-200">{a.source === 'mcp_client' ? 'Not applicable' : money(a.monthly_cap_microusd, { whole: true }) || <Unrecorded />}</span>
-                  <span role="cell" className="font-mono text-[12.5px] text-axal-ink dark:text-gray-200">
-                    {a.source === 'mcp_client' ? 'Runs on your own assistant' : a.month_spend?.available ? `${money(a.month_spend.value_microusd)}${a.status === 'paused' && a.paused_reason === 'cap' ? ' · paused at its cap' : ''}` : <Unrecorded />}
-                  </span>
-                  <span role="cell" className="text-[13px] text-axal-ink dark:text-gray-200">{a.sponsor?.name || <Unrecorded />}</span>
-                  <span role="cell">{canManage && a.source !== 'mcp_client' ? <button type="button" className={BTN_TEXT} onClick={() => onEditCap?.(a)} data-testid={`team-settings-edit-cap-${a.uid}`}>Edit cap</button> : null}</span>
-                </div>
-              ))}
-            </div>
-          )}
-      </TeamCard>
       <TeamAllowlists key={`${scope.kind}:${scope.kind === 'company' ? scope.company.uid : scope.project.id}`} scope={scope.kind === 'company' ? 'company' : 'project'} id={scope.kind === 'company' ? scope.company.uid : scope.project.id} />
       <TeamCard title="Data sharing per role" testId="team-settings-sharing">
         {list === null ? <HonestBlock>{agentsBlock?.reason || 'The agents could not be read.'} What each role reads arrives with them.</HonestBlock>

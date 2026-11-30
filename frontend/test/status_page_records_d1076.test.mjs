@@ -37,6 +37,10 @@ async function mount(answer = ANSWER) {
   const meta = { getAttribute: () => '', setAttribute() {}, remove() {} };
   document.head = { querySelector: () => meta, appendChild() {} };
   document.getElementById = () => null;
+  // D9177: the page forces the light theme (`useForcedLightTheme`), which reads <html>'s classes and data.
+  const classes = new Set();
+  document.documentElement.classList = { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) };
+  document.documentElement.dataset = {};
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } });
   const container = document.createElement('div');

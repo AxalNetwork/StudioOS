@@ -157,7 +157,7 @@ const ACCOUNT_CALLS: Record<string, string[]> = {
   github: ['/grant`'],
   mercury: ['server.registration_endpoint', 'server.revocation_endpoint'],
   hubspot: ['/oauth/v1/refresh-tokens/'],
-  calendly: ['/webhook_subscriptions', "fetch(uri, { method: 'DELETE'"],
+  calendly: ['/webhook_subscriptions', "fetchWithTimeout(uri, { method: 'DELETE'"],
   salesforce: ['/services/oauth2/revoke'],
   google_calendar: ['https://oauth2.googleapis.com/revoke'],
   carta: ['/o/revoke_token/'],

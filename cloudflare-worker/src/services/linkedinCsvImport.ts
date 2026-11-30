@@ -26,6 +26,7 @@
  */
 import type { Env, User } from '../types';
 import { finishImportJob, startImportJob } from './linkedinConnections';
+import { likeNeedle } from '../util/likeSearch';
 
 /** The largest file taken, and the most rows read from it. */
 export const MAX_CSV_BYTES = 5 * 1024 * 1024;
@@ -187,7 +188,7 @@ export async function ownRecords(env: Env, user: Pick<User, 'id'> & { founder_id
         JOIN job_postings jp ON jp.id = a.posting_id
         WHERE jp.host_user_id = ? OR (? IS NOT NULL AND jp.project_id IN (SELECT id FROM projects WHERE founder_id = ?))`, me, fid, fid)],
     ['discovery_interviews', fid == null ? [] : await all(`SELECT di.id, di.interviewee_name AS name, NULL AS email, di.interviewee_company AS company, NULL AS linkedin_url
-        FROM discovery_interviews di JOIN projects p ON p.id = di.project_id WHERE p.founder_id = ?`, fid)],
+        FROM discovery_interviews di JOIN projects p ON p.id = di.project_id WHERE p.founder_id = ? AND di.kind = 'interview'`, fid)],
     ['partner_book_contacts', await all('SELECT id, name, email, organization AS company, NULL AS linkedin_url FROM partner_book_contacts WHERE owner_user_id = ?', me)],
   ];
   const idx: Indexed = { byUrl: new Map(), byEmail: new Map(), byNameCompany: new Map() };
@@ -402,7 +403,7 @@ export async function bookOf(env: Env, owner: number, q: string, page: number, f
   }
   const filterArgs = [filters.source ?? null, owner, filters.source ?? null, filters.follow_up ?? null, owner, filters.follow_up ?? null];
   const term = q.trim().toLowerCase().slice(0, 100);
-  const like = `%${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const like = likeNeedle(term, 0)!;
   const offset = Math.max(0, page - 1) * BOOK_PAGE;
   const rows = (await env.DB.prepare(
     `SELECT n.id, n.name, n.email, n.company, n.title, n.linkedin_url, n.connected_on, n.created_at,

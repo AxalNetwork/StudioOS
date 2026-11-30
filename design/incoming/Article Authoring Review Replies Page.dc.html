@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Article Authoring Review Replies · board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+body{margin:0}
+.cv{--mo:'Roboto Mono',ui-monospace,monospace;--sg:'Space Grotesk',system-ui,sans-serif;font-family:var(--sg);background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;position:relative;font-size:13px;line-height:1.45;overflow:hidden}
+.cv *{box-sizing:border-box}
+.cv a{color:var(--vt);text-decoration:none}
+.cv button{font-family:var(--sg);cursor:pointer}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ol,.cv ul,.cv dl,.cv dd,.cv dt{margin:0;padding:0}
+.cv ol,.cv ul{list-style:none}
+.mo{font-family:var(--mo)}
+.mu{color:var(--mu)}
+.eye{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}
+.sd .lg{padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;letter-spacing:-.01em}
+.logo{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}
+.sd .grp{padding:6px 20px 4px}
+.sd nav{display:flex;flex-direction:column;gap:2px}
+.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
+.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.mn{min-width:0;display:flex;flex-direction:column}
+.tb{height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px}
+.srch{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair);border-radius:7px;background:var(--card);color:var(--mu);font-size:12.5px;width:280px}
+.bdg{padding:4px 9px;border-radius:999px;font:700 10px var(--mo);letter-spacing:.06em;color:#fff;background:#334155}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}
+.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px var(--mo)}
+.sp{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}
+.sp .e{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0}
+.sp .vt{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.bd{padding:24px 30px 40px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding-bottom:4px}
+.hd h1{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.hd p{font-size:13px;color:var(--mu);margin-top:4px}
+.hr{display:flex;flex-direction:column;align-items:flex-end;gap:7px;position:relative}
+.meta{display:flex;align-items:center;gap:8px;font:500 12px var(--mo);color:var(--mu);flex-wrap:wrap}
+.lk{background:none;border:0;padding:0 2px;color:var(--vt);font:700 12px var(--sg);min-height:24px}
+.info{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:999px;border:1px solid var(--hair);background:var(--card);color:var(--mu);font:700 10px var(--mo);padding:0}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair)}
+.seg button{min-height:28px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12px var(--sg);white-space:nowrap}
+.seg button[aria-checked=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--hair)}
+.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.k{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px 13px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+.k.att{border-color:var(--amE);box-shadow:inset 3px 0 0 var(--amD)}
+.kv{font:700 26px var(--mo);letter-spacing:-.03em;line-height:1.15}
+.kv.un{font:700 15px var(--sg);color:var(--mu);letter-spacing:0;line-height:1.95}
+.ks{font-size:12px;color:var(--mu);line-height:1.45}
+.dl{font:700 12px var(--mo)}
+.up{color:var(--pos)}
+.dn{color:var(--mu)}
+.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ch h2{font-size:15px;font-weight:800;letter-spacing:-.01em}
+.ch .sm{font:500 12px var(--mo);color:var(--mu)}
+.ins{font-size:14.5px;font-weight:600;line-height:1.45;letter-spacing:-.005em}
+.ins b{font-family:var(--mo);font-weight:700}
+.sub{font-size:12.5px;color:var(--mu);line-height:1.5}
+.cf{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--hair);flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px var(--sg);white-space:nowrap;border:1px solid var(--hair);background:var(--card);color:var(--ink)!important}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.btn.t{border-color:transparent;background:transparent;color:var(--vt)!important;padding:0 4px}
+.btn[aria-disabled=true]{opacity:.6;cursor:default}
+.foot{font-size:11.5px;color:var(--mu);line-height:1.5}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px var(--sg);line-height:1.6;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.pl.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.pl.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.pl.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.pl.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:var(--amD);flex:none}
+.kt{display:inline-flex;justify-content:center;min-width:64px;padding:2px 6px;border-radius:5px;font:700 9.5px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);background:var(--raised);border:1px solid var(--hair)}
+.q li+li{border-top:1px solid var(--hair)}
+.qr{display:grid;grid-template-columns:70px minmax(0,1fr) auto 12px;gap:12px;align-items:center;padding:9px 6px;margin:0 -6px;border-radius:8px;color:var(--ink)!important}
+.qr:hover{background:var(--raised)}
+.qt{display:block;font-size:13px;font-weight:700;line-height:1.35}
+.qs{display:block;font-size:12px;color:var(--mu)}
+.qa{font:600 12px var(--mo);color:var(--mu);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.qa.o{color:var(--amT)}
+.chev{color:var(--mu);font-size:15px;line-height:1}
+.lgd{display:flex;gap:16px;flex-wrap:wrap;font-size:12px}
+.lgd>span{display:inline-flex;align-items:center;gap:7px}
+.lgd b{font:700 12px var(--mo)}
+.sw{width:16px;height:0;border-top:3px solid;flex:none}
+.br{display:grid;grid-template-columns:128px minmax(0,1fr) 84px;gap:10px;align-items:center;font-size:12.5px}
+.trk{display:block;height:10px;border-radius:3px;background:var(--raised);overflow:hidden;border:1px solid var(--hair)}
+.fil{display:block;height:100%;background:var(--vi)}
+.bv{font:600 12px var(--mo);text-align:right;white-space:nowrap}
+.bv span{color:var(--mu);font-weight:500}
+.st{display:grid;gap:14px 18px}
+.st dt{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.st dd{font:700 19px var(--mo);letter-spacing:-.02em;margin-top:3px;line-height:1.2}
+.st dd small{display:block;font:500 11.5px var(--sg);color:var(--mu);letter-spacing:0;margin-top:2px}
+.nu{display:grid;grid-template-columns:44px minmax(0,1fr);gap:11px;align-items:start;padding:9px 0;border-top:1px solid var(--hair)}
+.db{display:flex;flex-direction:column;align-items:center;padding:4px 0;border:1px solid var(--hair);border-radius:8px;background:var(--raised);line-height:1.15}
+.db b{font:700 16px var(--mo)}
+.db span{font:700 9px var(--mo);letter-spacing:.06em;color:var(--mu);text-transform:uppercase}
+.ar{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--hair)}
+.ar .w{font:500 12px var(--mo);color:var(--mu);white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font:600 12px var(--sg);white-space:nowrap}
+.chips button[aria-checked=true]{color:var(--vt);background:var(--lav);border-color:var(--lavE);font-weight:700}
+.chips button span{font-family:var(--mo);color:var(--mu);font-weight:500;margin-left:4px}
+.mg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.mi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:13px 16px;color:var(--ink)!important;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.mi:nth-child(3n){border-right:0}
+.mi:nth-last-child(-n+3){border-bottom:0}
+.mi:hover{background:var(--raised)}
+.mi b{font-size:13.5px;font-weight:800}
+.mi .d{grid-column:1;font-size:12px;color:var(--mu)}
+.mi .o{grid-row:1/3;grid-column:2;align-self:center;display:flex;align-items:center;gap:10px;font:700 12.5px var(--sg);color:var(--vt)}
+.s2{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.s2 h2{font-size:15px;font-weight:800;letter-spacing:-.01em}
+.ai{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px 16px;border:1px dashed var(--hair2);border-radius:12px;background:transparent;color:var(--ink);text-align:left;font:500 13px var(--sg)}
+.ai b{font-weight:700}
+.ai .x{margin-left:auto;color:var(--vt);font-weight:700;white-space:nowrap}
+.aix{border:1px dashed var(--hair2);border-radius:12px;padding:4px 16px 12px}
+.aix .ai{border:0;padding:10px 0;border-radius:0}
+.aix dl{display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 18px}
+.aix dt,.aix dd{padding:9px 0;border-top:1px solid var(--hair);font-size:12.5px;line-height:1.5}
+.aix dt{font-weight:700}
+.aix dd{color:var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5}
+.nt.r{background:var(--negBg);border-color:var(--negE)}
+.nt.a{background:var(--amBg);border-color:var(--amE)}
+.nt.g{background:var(--posBg);border-color:var(--posE)}
+.ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px var(--sg);background:var(--mu);color:var(--card);margin-top:1px}
+.nt.r .ic{background:var(--neg)}
+.nt.a .ic{background:var(--amT)}
+.nt.g .ic{background:var(--pos)}
+.nt .bt{margin-left:auto;flex:none}
+.sk{display:block;border-radius:6px;background:var(--skel)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.tbl .n{text-align:right;font-family:var(--mo)}
+.tbl td.n{font-weight:600}
+.tbl td.na{color:var(--mu);font-weight:500}
+.tbl tr.cur td{background:var(--raised)}
+.tbl td b{font-weight:700}
+.tbl td small{display:block;color:var(--mu);font-size:11.5px}
+.dim{position:absolute;inset:0;background:var(--dim);z-index:3}
+.dlg{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:1060px;z-index:4;background:var(--card);border:1px solid var(--hair);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.28);display:flex;flex-direction:column}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px 14px;border-bottom:1px solid var(--hair)}
+.dh h2{font-size:19px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+.dc{padding:16px 22px;display:flex;flex-direction:column;gap:14px}
+.df{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 22px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 16px 16px}
+.strip{display:grid;border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.strip>div{padding:10px 14px;border-right:1px solid var(--hair);min-width:0}
+.strip>div:last-child{border-right:0}
+.strip b{display:block;font:700 18px var(--mo);letter-spacing:-.02em;margin-top:2px}
+.strip small{display:block;font-size:11px;color:var(--mu)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.inp{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);color:var(--mu);font-size:12.5px;min-width:260px}
+.dd{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);color:var(--ink);font:600 12px var(--sg);white-space:nowrap}
+.dd.on{border-color:var(--lavE);background:var(--lav);color:var(--vt)}
+.pg{display:flex;justify-content:space-between;align-items:center;gap:10px;font:500 12px var(--mo);color:var(--mu);flex-wrap:wrap}
+.pg .pb{display:flex;gap:5px;align-items:center}
+.pg button{min-width:30px;height:30px;border-radius:7px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font:600 12px var(--mo);padding:0 6px}
+.pg button[aria-current=page]{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--hair)}
+.tabs button{border:0;background:none;padding:8px 0 9px;font:600 13px var(--sg);color:var(--mu);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:800;border-color:var(--vi)}
+.tabs button span{font-family:var(--mo);font-weight:500;color:var(--mu);margin-left:4px}
+.tip{position:absolute;right:0;top:calc(100% + 8px);z-index:5;width:320px;padding:12px 14px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.55;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:left}
+.tip b{display:block;margin-bottom:3px}
+.ph{width:390px;display:flex;flex-direction:column}
+.pt{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)}
+.pi{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:700 18px var(--sg);padding:0 8px}
+.pbd{padding:16px 16px 28px;display:flex;flex-direction:column;gap:14px}
+.ph .hd h1{font-size:22px}
+.ph .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+.ph .seg button{min-height:40px}
+.ph .kp{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ph .k{padding:12px 13px}
+.ph .kv{font-size:22px}
+.ph .btn{min-height:44px}
+.ph .lk{min-height:44px}
+.ph .info{width:44px;height:44px;border:0;background:transparent}
+.ph .qr{grid-template-columns:minmax(0,1fr) auto 12px;min-height:56px}
+.ph .chips{flex-wrap:nowrap;overflow:hidden}
+.ph .chips button{min-height:40px}
+.ph .ar{grid-template-columns:minmax(0,1fr) auto;min-height:52px}
+.disc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;min-height:58px;padding:9px 0;border:0;border-top:1px solid var(--hair);background:none;color:var(--ink);text-align:left}
+.disc b{font-size:14px;font-weight:700}
+.disc span{grid-column:1;font-size:12px;color:var(--mu)}
+.disc i{grid-row:1/3;grid-column:2;font-style:normal;color:var(--mu);font-size:16px}
+.pl2{display:flex;flex-direction:column}
+.pl2 a{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;gap:10px;align-items:center;min-height:52px;padding:6px 0;border-top:1px solid var(--hair);color:var(--ink)!important}
+.pl2 a:first-child{border-top:0}
+.pl2 a b{font-size:13.5px}
+.pl2 a small{display:block;font-size:12px;color:var(--mu)}
+.pbar{position:absolute;left:0;right:0;bottom:0;padding:10px 16px 14px;background:var(--card);border-top:1px solid var(--hair);display:flex}
+.pbar .btn{flex:1}
+  
+.scp{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;border:1px solid var(--hair);background:var(--card);font:600 11px var(--mo);color:var(--mu)}
+.ptabs{display:flex;gap:24px;border-bottom:1px solid var(--hair)}
+.ptabs a{display:inline-flex;align-items:center;gap:7px;padding:9px 0 10px;font:600 13.5px var(--sg);color:var(--mu)!important;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ptabs a[aria-current=page]{color:var(--ink)!important;font-weight:800;border-color:var(--vi)}
+.ptabs a span{font:600 11px var(--mo);color:var(--mu);padding:0 7px;border-radius:999px;background:var(--raised);border:1px solid var(--hair)}
+.us{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+.us>div{padding:11px 16px;border-right:1px solid var(--hair);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
+.us>div:last-child{border-right:0}
+.us .v{font:700 22px var(--mo);letter-spacing:-.03em;line-height:1.1}
+.us .s{font-size:12px;color:var(--mu)}
+.us .ov .v{color:var(--neg)}
+.us .ow{background:var(--amBg);box-shadow:inset 0 -2px 0 var(--amD)}
+.us .un .v{font:700 13px var(--sg);color:var(--neg);letter-spacing:0}
+.wvr{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.wv{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair)}
+.wv button{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 13px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12.5px var(--sg);white-space:nowrap}
+.wv button[aria-checked=true]{background:var(--card);color:var(--ink);font-weight:800;box-shadow:0 0 0 1px var(--hair)}
+.wv button span{font:600 11px var(--mo);color:var(--mu)}
+.wv button .r{color:var(--neg)}
+.qc{background:var(--card);border:1px solid var(--hair);border-radius:12px;min-width:0;position:relative}
+.qtb{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+.qtb .inp{min-width:340px}
+.fchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:9px 14px;border-bottom:1px solid var(--hair);background:var(--raised)}
+.fc{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 4px 0 10px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:600 12px var(--sg)}
+.fc button{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;border:0;background:transparent;color:var(--vt);padding:0;font-size:12px}
+.aq{width:100%;border-collapse:collapse;font-size:13px}
+.aq th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap;background:var(--card)}
+.aq td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.aq td:first-child,.aq th:first-child{padding-left:14px;width:34px}
+.aq td:last-child,.aq th:last-child{padding-right:12px;width:44px;text-align:right}
+.aq input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#7c3aed;vertical-align:middle}
+.aq .rq a{display:block;color:var(--ink);font-weight:700;font-size:13.5px;line-height:1.3}
+.aq .rq small{display:block;font-size:12px;color:var(--mu);margin-top:1px}
+.aq .wt{white-space:nowrap}
+.aq .wt b{font:600 12.5px var(--mo);margin-right:7px}
+.aq tr.band th{background:var(--raised);font:700 10px var(--mo);letter-spacing:.07em;color:var(--mu);padding:7px 14px}
+.aq tr.band.o th{color:var(--neg);background:var(--negBg)}
+.aq tr.band.d th{color:var(--amT);background:var(--amBg)}
+.aq tr.sel td{background:var(--lav)}
+.aq tr.open td{background:var(--lav)}
+.aq tr.open td:first-child{box-shadow:inset 3px 0 0 var(--vi)}
+.aq tr:hover td{background:var(--raised)}
+.own{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.ava{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 9px var(--mo);flex:none}
+.ava.me{background:#7c3aed;color:#fff}
+.noown{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.noown em{font-style:normal;color:var(--amT);font-weight:700;font-size:12.5px}
+.bsm{min-height:26px!important;padding:0 9px!important;font-size:12px!important;border-radius:7px!important}
+.mo3{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mu);font-size:16px;padding:0;margin-left:auto}
+.mo3[aria-expanded=true]{border-color:var(--hair);background:var(--raised);color:var(--ink)}
+.pop{position:absolute;z-index:6;background:var(--card);border:1px solid var(--hair);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.18);padding:5px;min-width:180px;display:flex;flex-direction:column}
+.pop button,.pop a{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--ink)!important;font:600 12.5px var(--sg);text-align:left}
+.pop button:hover,.pop .fv{background:var(--raised)}
+.qft{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;font:500 12px var(--mo);color:var(--mu);flex-wrap:wrap}
+.qft .pb{display:flex;gap:5px;align-items:center}
+.qft button{min-width:30px;height:30px;border-radius:7px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font:600 12px var(--mo);padding:0 8px}
+.qft button[aria-current=page]{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.bulk{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:12px;background:#18181b;color:#fff;box-shadow:0 14px 40px rgba(0,0,0,.28);font:600 13px var(--sg)}
+.bulk b{font-family:var(--mo)}
+.bulk .btn{min-height:32px}
+.bulk .gh{background:transparent;border-color:rgba(255,255,255,.25);color:#fff!important}
+.ownc{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--amE);background:var(--amBg);font-size:12.5px}
+.ownc b{font-family:var(--mo)}
+.ownc .ic{background:var(--amT)}
+.drw{position:absolute;top:0;right:0;bottom:0;width:600px;z-index:5;background:var(--card);border-left:1px solid var(--hair);border-radius:16px 0 0 16px;box-shadow:-20px 0 60px rgba(0,0,0,.16);display:flex;flex-direction:column}
+.drh{padding:16px 22px 14px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:8px}
+.drh .tr{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.drh h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.drh .mt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.drb{padding:16px 22px;display:flex;flex-direction:column;gap:18px;overflow:hidden;flex:1}
+.drb h3{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);margin-bottom:8px}
+.fx{display:grid;grid-template-columns:140px minmax(0,1fr);border-top:1px solid var(--hair)}
+.fx dt,.fx dd{padding:8px 0;border-bottom:1px solid var(--hair);font-size:12.5px;line-height:1.45}
+.fx dt{color:var(--mu)}
+.fx dd{font-weight:600}
+.fx dd .mo{font-weight:600}
+.hist li{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px dashed var(--hair)}
+.hist li span:first-child{font:500 11.5px var(--mo);color:var(--mu)}
+.drf{padding:14px 22px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:0 0 0 16px}
+.drf .ln{font-size:12px;color:var(--mu);line-height:1.5}
+.ownbox{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)}
+.mdl{position:absolute;left:50%;top:90px;transform:translateX(-50%);z-index:8;width:540px;background:var(--card);border:1px solid var(--hair);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.mdh{padding:18px 22px 12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.mdh h2{font-size:18px;font-weight:800;letter-spacing:-.02em}
+.mdb{padding:0 22px 16px;display:flex;flex-direction:column;gap:12px}
+.mdf{padding:12px 22px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px;background:var(--raised);border-radius:0 0 16px 16px}
+.dim2{position:absolute;inset:0;background:var(--dim);z-index:7}
+.dim1{position:absolute;inset:0;background:var(--dim);opacity:.45;z-index:4}
+.rv{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.rv label{display:grid;grid-template-columns:20px 26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--hair);font-size:13px;cursor:pointer}
+.rv label:last-child{border-bottom:0}
+.rv label.on{background:var(--lav)}
+.rv input{accent-color:#7c3aed;width:16px;height:16px;margin:0}
+.rv small{font:500 11.5px var(--mo);color:var(--mu)}
+.ex{display:grid;grid-template-columns:130px minmax(0,1fr);border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.ex dt,.ex dd{padding:9px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;line-height:1.5}
+.ex dt{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);background:var(--raised)}
+.ex dt:nth-last-child(2),.ex dd:last-child{border-bottom:0}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld label{font-size:12.5px;font-weight:700}
+.fld label span{font-weight:500;color:var(--mu)}
+.ta{min-height:76px;padding:9px 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);font-size:12.5px;color:var(--ink);line-height:1.5}
+.selb{display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:0 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);font-size:12.5px;font-weight:600}
+.ack{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--lavE);background:var(--lav);border-radius:10px;font-size:12.5px;line-height:1.5}
+.ack input{accent-color:#7c3aed;width:16px;height:16px;margin:2px 0 0;flex:none}
+.btn.dg{background:var(--neg);border-color:var(--neg);color:#fff!important}
+.fpan{position:absolute;z-index:6;width:560px;background:var(--card);border:1px solid var(--hair);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.2);display:flex;flex-direction:column}
+.fpan .fb{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px;padding:16px 18px}
+.fpan fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;min-width:0}
+.fpan legend{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);margin-bottom:6px;padding:0}
+.ck{display:flex;align-items:center;gap:9px;min-height:28px;font-size:12.5px}
+.ck input{accent-color:#7c3aed;width:15px;height:15px;margin:0}
+.ck small{margin-left:auto;font:500 11px var(--mo);color:var(--mu)}
+.fpan .ff{display:flex;justify-content:space-between;align-items:center;padding:11px 18px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 12px 12px}
+.toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;border-radius:12px;background:#18181b;color:#fff;font:600 13px var(--sg);box-shadow:0 14px 40px rgba(0,0,0,.28);white-space:nowrap}
+.toast .ok{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;background:#10b981;color:#fff;font-size:12px}
+.toast a{color:#c4b5fd!important}
+.lane{width:100%;border-collapse:collapse;font-size:13px}
+.lane th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 14px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.lane td{padding:10px 14px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.lane tr:last-child td{border-bottom:0}
+.lane td b{font-weight:700}
+.lane .n{font-family:var(--mo);white-space:nowrap}
+.lane small{display:block;font-size:11.5px;color:var(--mu);font-family:var(--sg)}
+.lane tr.fail td{background:var(--negBg)}
+.lc{display:inline-flex;gap:5px;margin-left:6px;vertical-align:1px}
+.stp{display:flex;align-items:center;gap:0;font-size:12px}
+.stp span{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--hair);background:var(--card);color:var(--mu);font-weight:600}
+.stp span:first-child{border-radius:999px 0 0 999px}
+.stp span:last-child{border-radius:0 999px 999px 0}
+.stp span+span{border-left:0}
+.stp span.on{background:var(--lav);color:var(--vt);border-color:var(--lavE);font-weight:800}
+.stp span.nx{border-style:dashed}
+.cred{border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.cred li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 12px;border-bottom:1px solid var(--hair);align-items:center}
+.cred li:last-child{border-bottom:0}
+.cred b{font-size:13px}
+.cred small{grid-column:1;font-size:12px;color:var(--mu)}
+.cred .act{grid-row:1/3;grid-column:2}
+.eadx{width:340px!important;align-items:stretch!important;padding:0!important;gap:0!important}
+.pcard{padding:13px 0;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px}
+.pcard:first-child{border-top:0}
+.pcard .r1{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.pcard b{font-size:14px}
+.pcard .r3{display:flex;gap:8px;align-items:center}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:8;background:var(--card);border-radius:16px 16px 0 0;box-shadow:0 -20px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:760px}
+.grab{width:40px;height:4px;border-radius:999px;background:var(--hair2);margin:8px auto 0}
+.ph .ck{min-height:44px;font-size:14px}
+.ph .ck input{width:20px;height:20px}
+
+.otag{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font:700 9.5px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);border:1px solid var(--hair2);background:var(--card);white-space:nowrap}
+.otag.tpl{border-style:dashed}
+.otag.gov{color:var(--ink)}
+.otag.rev{color:var(--vt);border-color:var(--lavE)}
+.pl.dash{border-style:dashed}
+.pl.seal{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pl.ovr{background:var(--card);border:1.5px solid var(--ink);color:var(--ink)}
+.pl.inc{border-style:dashed;border-color:var(--amD);color:var(--amT);background:var(--card)}
+.pl.miss{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.pl.void{text-decoration:line-through}
+.sline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--mu)}
+.sline b{color:var(--ink);font-weight:600}
+.rep{display:inline-flex;align-items:center;gap:4px;padding:0 6px;min-height:22px;border-radius:6px;border:1px dashed var(--hair2);background:transparent;color:var(--mu);font:600 11.5px var(--sg)}
+.rep:hover{color:var(--vt);border-color:var(--lavE)}
+.wrn{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:6px;background:var(--amBg);border:1px solid var(--amE);color:var(--amT);font:700 11.5px var(--sg)}
+.ctab{width:100%;border-collapse:collapse;font-size:12.5px}
+.ctab th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 12px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.ctab td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:top}
+.ctab tr:last-child td{border-bottom:0}
+.ctab td.mo{font-size:12px;white-space:nowrap}
+.ctab .tt{display:block;font-weight:700;font-size:13px;color:var(--ink);line-height:1.35}
+.ctab .ts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin-top:2px}
+.ctab tr.sel td{background:var(--lav)}
+.ctab tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--vi)}
+.ctab tr.inc td{background:var(--amBg)}
+.mx{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+.mx a{display:flex;flex-direction:column;gap:3px;padding:11px 14px;border-right:1px solid var(--hair);color:var(--ink)!important;min-width:0}
+.mx a:last-child{border-right:0}
+.mx a:hover{background:var(--raised)}
+.mx .v{font:700 22px var(--mo);letter-spacing:-.03em;line-height:1.15}
+.mx .s{font-size:11.5px;color:var(--mu)}
+.mx .go{font:700 11.5px var(--sg);color:var(--vt);margin-top:2px}
+.lib{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:0 0 9px;font:600 12.5px var(--sg);color:var(--mu)}
+.org{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 0}
+.org .nd{padding:8px 14px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);text-align:center;min-width:200px}
+.org .nd b{display:block;font-size:13px}
+.org .nd small{font:500 11px var(--mo);color:var(--mu)}
+.org .vl{width:1px;height:14px;background:var(--hair2)}
+.org .hz{display:grid;grid-template-columns:1fr 1fr;gap:28px;position:relative;padding-top:14px}
+.org .hz:before{content:'';position:absolute;top:0;left:25%;right:25%;height:1px;background:var(--hair2)}
+.org .br2{display:flex;flex-direction:column;align-items:center;position:relative}
+.org .br2:before{content:'';position:absolute;top:-14px;left:50%;width:1px;height:14px;background:var(--hair2)}
+.org .pc{font:700 11px var(--mo);color:var(--ink);background:var(--raised);border:1px solid var(--hair);border-radius:999px;padding:0 7px;margin-bottom:6px}
+.ef{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.ef>div{padding:11px 14px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:3px;min-width:0}
+.ef>div:last-child{border-right:0}
+.ef b{font-size:13px;line-height:1.35}
+.ef small{font-size:11.5px;color:var(--mu)}
+.ws{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.kv2{display:grid;grid-template-columns:170px minmax(0,1fr);border-top:1px solid var(--hair)}
+.kv2 dt,.kv2 dd{padding:8px 0;border-bottom:1px solid var(--hair);font-size:12.5px;line-height:1.45}
+.kv2 dt{color:var(--mu)}
+.kv2 dd{font-weight:600}
+.ai2{border:1px dashed var(--lavE);border-radius:10px;background:var(--lav);padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+.cs2{border:1.5px solid var(--ink);border-radius:10px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+.vh li{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 0;border-top:1px solid var(--hair)}
+.vh .vn{font:700 13px var(--mo)}
+.tree{display:flex;flex-direction:column}
+.tree li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--hair)}
+.tree .tl{font:500 13px var(--mo);color:var(--mu);text-align:center}
+.optc{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border:1px solid var(--hair);border-radius:10px}
+.optc.on{border:1.5px solid var(--vi);background:var(--lav)}
+.optc input{accent-color:#7c3aed;width:16px;height:16px;margin:2px 0 0;flex:none}
+.srch2{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 14px;border:1.5px solid var(--vi);border-radius:9px;background:var(--card);font-size:15px;font-weight:600}
+.res li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:11px 14px;border-top:1px solid var(--hair)}
+.res li:first-child{border-top:0}
+.res .t{font-size:14px;font-weight:700;color:var(--ink)}
+.res .m{display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mu)}
+.res mark{background:var(--lav);color:var(--vt);padding:0 1px;border-radius:2px}
+.dk{background:#fff;color:#18181b;width:1200px;padding:40px 48px;font-family:var(--sg)}
+.dk h1{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.dk h2{font-size:16px;font-weight:800;margin:26px 0 8px;letter-spacing:-.01em}
+.dk p{font-size:13px;line-height:1.6;color:#3f3a49;margin:0 0 8px;max-width:980px}
+.dt{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.5}
+.dt th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:#6b6577;padding:8px 10px;border-bottom:1.5px solid #18181b;background:#fafafb}
+.dt td{padding:9px 10px;border-bottom:1px solid #ececf1;vertical-align:top}
+.dt td:first-child{font-weight:700;width:200px}
+.dt code{font:500 11.5px var(--mo);background:#f4f3f7;padding:1px 4px;border-radius:4px}
+.dk .cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+
+.btn.p{background:var(--ink);border-color:var(--ink);color:var(--card)!important}
+.pl.unk{border-style:dashed;color:var(--mu);background:var(--card)}
+.pl.nc{border-style:dashed;color:var(--mu);background:transparent}
+.pl.rf{background:var(--neg);border-color:var(--neg);color:#fff}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:center;padding:16px 20px;background:var(--card);border:1px solid var(--hair);border-radius:12px;position:relative}
+.hb:before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--hbc)}
+.hb .st{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.hb h2{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.hb .sv{font:800 20px var(--sg);letter-spacing:-.02em;color:var(--hbt)}
+.hb .ln2{grid-column:1/-1;display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--mu)}
+.hb .ln2 span{display:inline-flex;align-items:center;gap:6px}
+.hb .ln2 b{color:var(--ink);font-family:var(--mo);font-weight:600}
+.ver{display:flex;gap:6px 14px;flex-wrap:wrap;font:500 11.5px var(--mo);color:var(--mu)}
+.ver b{color:var(--ink);font-weight:600}
+.scope{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:600 10.5px var(--mo);color:var(--mu);white-space:nowrap}
+.na li{display:grid;grid-template-columns:78px minmax(0,1fr) 120px auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
+.na li:first-child{border-top:0}
+.na .t{font-size:13px;font-weight:700;line-height:1.35}
+.na .d{font-size:12px;color:var(--mu);line-height:1.45}
+.na .o{font:500 11.5px var(--mo);color:var(--mu);line-height:1.5}
+.sev{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:70px;padding:2px 7px;border-radius:6px;font:700 10px var(--mo);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--hair2);color:var(--mu);background:var(--card)}
+.sev.c{background:var(--neg);border-color:var(--neg);color:#fff}
+.sev.h{color:var(--neg);border-color:var(--negE);background:var(--negBg)}
+.sev.m{color:var(--amT);border-color:var(--amE);background:var(--amBg)}
+.sys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.sb{background:var(--card);border:1px solid var(--hair);border-radius:12px;display:flex;flex-direction:column;min-width:0}
+.sb .h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px 8px}
+.sb .h h3{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.sb .km{padding:0 14px 10px;display:flex;flex-direction:column;gap:2px}
+.sb .km b{font:700 20px var(--mo);letter-spacing:-.02em}
+.sb .km span{font-size:12px;color:var(--mu)}
+.kvs{display:flex;flex-direction:column;border-top:1px solid var(--hair)}
+.kvs>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 14px;border-bottom:1px solid var(--hair);font-size:12.5px}
+.kvs>div:last-child{border-bottom:0}
+.kvs>div>span:first-child{color:var(--mu)}
+.kvs>div>span:last-child{text-align:right;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.kvs .m{font-family:var(--mo)}
+.sb .f{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--hair);font:500 11px var(--mo);color:var(--mu)}
+.fr{display:inline-flex;align-items:center;gap:5px;font:500 11px var(--mo);color:var(--mu);white-space:nowrap}
+.fr i{width:7px;height:7px;border-radius:999px;display:inline-block}
+.fr.ok i{background:var(--pos)}
+.fr.st i{background:var(--amD)}
+.fr.un i{background:transparent;border:1.5px dashed var(--mu)}
+.feed li{display:grid;grid-template-columns:96px 120px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--hair);font-size:12.5px}
+.feed li:first-child{border-top:0}
+.feed .w{font:500 11.5px var(--mo);color:var(--mu)}
+.cov{display:flex;flex-direction:column}
+.cov>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-top:1px solid var(--hair);align-items:center}
+.cov>div:first-child{border-top:0}
+.cov b{font-size:13px}
+.cov small{grid-column:1;font-size:11.5px;color:var(--mu)}
+.cov .v{grid-row:1/3;grid-column:2;font:700 14px var(--mo);text-align:right}
+.cov .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--raised);overflow:hidden;border:1px solid var(--hair)}
+.cov .bar i{display:block;height:100%;background:var(--pos)}
+.cg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.cg section{padding:12px 14px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:2px}
+.cg h3{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);margin-bottom:4px}
+.cg a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;color:var(--ink)!important;font-size:13px;font-weight:600}
+.cg a:hover{color:var(--vt)!important}
+.disc2{font:600 12px var(--sg);color:var(--vt);background:none;border:0;padding:0;display:inline-flex;gap:5px;align-items:center}
+.how{border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.55;color:var(--mu);background:var(--raised)}
+.how b{color:var(--ink)}
+.whk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.whk>div{padding:10px 12px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:3px;min-width:0}
+.whk>div:nth-child(4n){border-right:0}
+.whk>div:nth-last-child(-n+4){border-bottom:0}
+.whk b{font:600 13px var(--mo)}
+.whk small{font-size:11px;color:var(--mu)}
+.days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:70px}
+.days>div{display:flex;flex-direction:column;align-items:center;gap:3px;justify-content:flex-end;height:100%}
+.days i{display:block;width:100%;border-radius:2px 2px 0 0;background:var(--pos)}
+.days i.z{height:2px!important;background:var(--neg)}
+.days span{font:500 9.5px var(--mo);color:var(--mu)}
+.sw3{display:grid;grid-template-columns:minmax(0,1.2fr) 150px minmax(0,1.6fr) 150px auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--hair);font-size:12.5px}
+.sw3.hd{border-top:0;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--hair)}
+.sw3 b{font-size:13px}
+.sw3 .im{color:var(--mu);font-size:12px;line-height:1.45}
+.prev{border:1px dashed var(--hair2);border-radius:12px;padding:12px 14px;background:transparent}
+
+.wst{display:flex;gap:4px;border-bottom:1px solid var(--hair);margin-top:-4px}
+.wst a{display:inline-flex;align-items:center;gap:7px;padding:9px 12px 10px;font:600 13px var(--sg);color:var(--mu)!important;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.wst a[aria-current=page]{color:var(--ink)!important;font-weight:800;border-color:var(--vi)}
+.wst a .n{font:700 10.5px var(--mo);padding:0 6px;border-radius:999px;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.wst a .n.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.wst a .n.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.stt{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px var(--sg);line-height:1.6;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.stt svg{flex:none}
+.stt.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.stt.xar{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.stt.fl{color:#fff;background:var(--neg);border-color:var(--neg)}
+.stt.xst{color:var(--amT);background:transparent;border-color:var(--amE);border-style:dashed}
+.stt.un{color:var(--ink);background:var(--card);border-color:var(--hair2);border-style:dashed}
+.stt.ni{color:var(--mu);background:transparent;border-color:var(--hair2);border-style:dotted}
+.stt.na{color:var(--mu);background:transparent;border-color:transparent}
+.stt.mz{color:var(--ink);background:var(--card);border-color:var(--hair2)}
+.stt.pd{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.arq{display:flex;flex-direction:column}
+.arq li{display:grid;grid-template-columns:118px minmax(0,1fr) 150px auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}
+.arq li:first-child{border-top:0}
+.arq .t{font-weight:800;font-size:13.5px}
+.arq .d{font-size:12.5px;color:var(--mu);margin-top:2px;line-height:1.45}
+.arq .w{font:500 11.5px var(--mo);color:var(--mu)}
+.ops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden}
+.ops>a{display:flex;flex-direction:column;gap:6px;padding:13px 15px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);color:var(--ink)!important;min-width:0}
+.ops>a:nth-child(4n){border-right:0}
+.ops>a:nth-last-child(-n+4){border-bottom:0}
+.ops .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ops .h b{font-size:12.5px;font-weight:800}
+.ops .v{font-size:13px;font-weight:600;line-height:1.4}
+.ops .v .mo{font-weight:700}
+.ops .f{font:500 11px var(--mo);color:var(--mu)}
+.srcl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
+.srcl .dots{display:inline-flex;gap:3px}
+.srcl .dots i{width:8px;height:8px;border-radius:2px;background:var(--pos)}
+.srcl .dots i.x{background:transparent;border:1.5px solid var(--neg)}
+.raw{font:500 11px var(--mo);color:var(--mu)}
+.code{font:500 11.5px var(--mo);background:var(--raised);border:1px solid var(--hair);border-radius:6px;padding:8px 10px;line-height:1.55;white-space:pre-wrap;word-break:break-all;color:var(--ink)}
+.etb{width:100%;border-collapse:collapse;font-size:12.5px}
+.etb th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 12px;border-bottom:1px solid var(--hair);white-space:nowrap;background:var(--raised)}
+.etb td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.etb td.w{font:500 11.5px var(--mo);color:var(--mu);white-space:nowrap}
+.etb td b{font-weight:700}
+.etb td small{display:block;color:var(--mu);font-size:11.5px}
+.etb tr.sel td{background:var(--lav)}
+.etb tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--vi)}
+.etb tr.day th{background:var(--card);color:var(--ink);font:700 11px var(--mo);letter-spacing:.02em;text-transform:none;padding:10px 12px 6px}
+.lo{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;border-top:1px solid var(--hair)}
+.lo small{font:500 11.5px var(--mo);color:var(--mu)}
+.scopebox{border:1.5px solid var(--ink);border-radius:10px;padding:11px 13px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.5}
+.scopebox b{font-size:13px}
+.scopebox ul{display:flex;flex-direction:column;gap:3px}
+.scopebox li{display:flex;gap:8px}
+.scopebox li span:first-child{width:16px;flex:none;text-align:center;font-weight:800}
+.you{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--amE);background:var(--amBg);color:var(--amT);font-size:12.5px;line-height:1.5}
+.steps3{display:flex;gap:6px;font:700 10.5px var(--mo);letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+.steps3 span{display:inline-flex;align-items:center;gap:5px}
+.steps3 span i{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;border:1px solid var(--hair2);font-style:normal;font-size:10px}
+.steps3 span.on{color:var(--ink)}
+.steps3 span.on i{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.steps3 span.dn i{background:var(--pos);color:#fff;border-color:var(--pos)}
+.rz{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+.rz li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:9px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;align-items:center}
+.rz li:last-child{border-bottom:0}
+.rz li small{grid-column:1;color:var(--mu);font-size:11.5px}
+.rz li .stt{grid-row:1/3;grid-column:2}
+.dl3{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--card)}
+.dl3>div{padding:12px 14px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:3px}
+.dl3>div:last-child{border-right:0}
+.dl3 b{font:700 15px var(--mo);letter-spacing:-.01em}
+.dl3 small{font-size:11.5px;color:var(--mu)}
+.life{display:flex;align-items:center;gap:0;font-size:11.5px;font-weight:700}
+.life span{padding:4px 10px;border:1px solid var(--hair);color:var(--mu);background:var(--card)}
+.life span+span{border-left:0}
+.life span:first-child{border-radius:999px 0 0 999px}
+.life span:last-child{border-radius:0 999px 999px 0}
+.life span.dn{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.life span.on{color:#fff;background:var(--ink);border-color:var(--ink)}
+.diff{border:1px solid var(--hair);border-radius:10px;overflow:hidden;font-size:12.5px;line-height:1.55}
+.diff .hd2{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--raised);border-bottom:1px solid var(--hair);font-weight:700}
+.diff .ln{display:grid;grid-template-columns:22px minmax(0,1fr);padding:3px 12px}
+.diff .ln.del{background:var(--negBg);color:var(--neg)}
+.diff .ln.add{background:var(--posBg);color:var(--pos)}
+.diff .ln.del span:last-child{text-decoration:line-through}
+.diff .ln span:first-child{font:700 12px var(--mo)}
+.frac{display:flex;flex-direction:column;gap:4px}
+.frac b{font:700 15px var(--mo);letter-spacing:-.01em}
+.frac b span{color:var(--mu);font-weight:500}
+.frac small{font-size:12px;color:var(--mu);line-height:1.45}
+.sam{display:inline-flex;gap:5px;align-items:center;font:600 11px var(--mo);color:var(--amT)}
+.ev2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.fail{border:1.5px solid var(--neg);border-radius:12px;background:var(--card);overflow:hidden}
+.fail .top{background:var(--negBg);padding:14px 16px;display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid var(--negE)}
+.fail .pipe{display:flex;align-items:center;gap:0;padding:14px 16px}
+.fail .pipe span{flex:1;text-align:center;padding:7px 4px;font-size:11.5px;font-weight:700;border:1px solid var(--hair);background:var(--card);color:var(--pos)}
+.fail .pipe span+span{border-left:0}
+.fail .pipe span.x{background:var(--neg);color:#fff;border-color:var(--neg)}
+.fail .pipe span.sk2{color:var(--mu);border-style:dashed}
+.prm{display:flex;flex-direction:column;gap:6px}
+.prm button{text-align:left;min-height:34px;padding:6px 11px;border-radius:9px;border:1px solid var(--hair);background:var(--card);font:600 12.5px var(--sg);color:var(--ink)}
+.prm button:hover{border-color:var(--lavE);background:var(--lav)}
+.mc{border:1px solid var(--hair);border-radius:12px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.mc .r1{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mc b{font-size:14px}
+.mc small{font-size:12px;color:var(--mu)}
+.ph .wst{overflow:hidden}
+.ph .wst a{padding:12px 10px;min-height:44px}
+.ph .arq li{grid-template-columns:minmax(0,1fr);gap:6px}
+.stx{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:0;border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--card)}
+.stx>div{padding:12px 10px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.stx>div:last-child{border-right:0}
+.stx small{font-size:11px;color:var(--mu);line-height:1.4}
+.lim{border-left:3px solid var(--hair2);padding:4px 0 4px 10px;font-size:12px;color:var(--mu);line-height:1.5}
+.lim b{color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cv .btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.stx{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:8px!important;border:0!important;background:none!important;overflow:visible!important}
+.stx>div{border:1px solid var(--hair)!important;border-radius:10px;background:var(--card)}
+.acts{display:flex;justify-content:flex-end;align-items:center;gap:4px;white-space:nowrap}
+.ops .h{flex-wrap:wrap;align-items:flex-start}
+.ph .wst{flex:none}
+.arr-root a{color:var(--vio);text-decoration:none}
+.arr-root a:hover{text-decoration:underline}
+.arr-root h1,.arr-root h2,.arr-root h3{font-family:inherit}
+</style>
+</helmet>
+<div dangerouslySetInnerHTML="{{ html }}"></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": "1440px", "height": "1180px"}, "board": {"editor": "enum", "default": "AR7", "options": ["AR7", "AR7B", "AR7C", "AR8", "AR8B", "AR9A", "AR9B", "AR9C", "AR9D", "AR9E", "AR9F", "AR9G", "AR9H", "AR9I", "AR9J", "AR9K", "AR10A", "AR10B", "AR10C", "AR10D", "AR11", "ARRH"]}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const B = String(this.props.board || 'AR7'); const dark = /^AR11/.test(B);
+    const SG = "font-family:'Space Grotesk',system-ui,sans-serif";
+    const M = "font-family:'Roboto Mono',ui-monospace,monospace";
+    const AH = "font-family:'Bricolage Grotesque','Space Grotesk',system-ui,sans-serif";
+    const AB = "font-family:'Public Sans',system-ui,sans-serif";
+    const V = dark ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', page: '#111827', ink: '#e5e7eb', body: '#d1d5db', mut: '#9ca3af', line: '#374151', line2: '#4b5563', vio: '#a78bfa', vbtn: '#7c3aed', vdeep: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.42)', sel: 'rgba(167,139,250,.32)', pos: '#34d399', posT: 'rgba(52,211,153,.13)', neg: '#f87171', negT: 'rgba(248,113,113,.13)', negE: 'rgba(248,113,113,.42)', ambF: 'rgba(252,211,77,.13)', ambE: 'rgba(252,211,77,.45)', ambT: '#fcd34d', sk: '#1f2937', code: '#0b1220' } : { bg: '#f4f3f7', card: '#ffffff', raised: '#faf9fc', page: '#ffffff', ink: '#18181b', body: '#3f3a47', mut: '#6b6577', line: '#ececf1', line2: '#e2dfe8', vio: '#7c3aed', vbtn: '#7c3aed', vdeep: '#6d28d9', lav: '#f4f0fe', lavE: '#ddd0fb', sel: 'rgba(124,58,237,.16)', pos: '#047857', posT: '#ecfdf5', neg: '#b91c1c', negT: '#fef2f2', negE: '#fecaca', ambF: '#fef3c7', ambE: '#fcd34d', ambT: '#92400e', sk: '#ececf1', code: '#18181b' };
+    const VARS = Object.keys(V).map(k => '--' + k + ':' + V[k]).join(';');
+    const EYE = (z, grey, c) => { const col = c || (grey ? 'var(--mut)' : 'var(--vio)'); return `<svg width="${z}" height="${z}" viewBox="0 0 24 24" aria-hidden="true" style="display:block;flex:none"><path style="fill:${col}" fill-rule="evenodd" d="M1.6 12C5.6 4.6 18.4 4.6 22.4 12C18.4 19.4 5.6 19.4 1.6 12ZM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0-6.6Z"></path><circle cx="12" cy="12" r="1.7" style="fill:${col}"></circle><path style="fill:${col}" d="M12 .4L13.4 6.9H10.6ZM12 23.6L13.4 17.1H10.6ZM.2 12L4.6 10.7V13.3ZM23.8 12L19.4 10.7V13.3Z"></path></svg>`; };
+    const SV = (d, s) => `<svg width="${s || 16}" height="${s || 16}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block">${d}</svg>`;
+    const ICO = {
+      search: SV('<circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path>'),
+      bell: SV('<path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14a1.5 1.5 0 0 0 3 0"></path>'),
+      check: SV('<path d="M3 8.5l3 3 7-7"></path>', 14),
+      plus: SV('<path d="M8 3v10M3 8h10"></path>'),
+      more: SV('<circle cx="3.5" cy="8" r="1" fill="currentColor"></circle><circle cx="8" cy="8" r="1" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1" fill="currentColor"></circle>'),
+      x: SV('<path d="M4 4l8 8M12 4l-8 8"></path>'),
+      img: SV('<rect x="2" y="3" width="12" height="10" rx="1.5"></rect><circle cx="6" cy="6.5" r="1.2"></circle><path d="M2.5 12l3.5-3.5 3 3 2-2 2.5 2.5"></path>'),
+      link: SV('<path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2L8 3.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2L8 12.2"></path>'),
+      grip: SV('<circle cx="6" cy="4" r="1" fill="currentColor"></circle><circle cx="10" cy="4" r="1" fill="currentColor"></circle><circle cx="6" cy="8" r="1" fill="currentColor"></circle><circle cx="10" cy="8" r="1" fill="currentColor"></circle><circle cx="6" cy="12" r="1" fill="currentColor"></circle><circle cx="10" cy="12" r="1" fill="currentColor"></circle>'),
+      globe: SV('<circle cx="8" cy="8" r="5.5"></circle><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"></path>'),
+      back: SV('<path d="M10 3L5 8l5 5"></path>'),
+      info: SV('<circle cx="8" cy="8" r="5.5"></circle><path d="M8 7.2v3.6M8 5.2v.1"></path>', 14),
+      warn: SV('<path d="M8 2.5l6 10.5H2z"></path><path d="M8 6.5v3M8 11.2v.1"></path>', 14),
+      hist: SV('<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"></path><path d="M2.5 2.5v3.2h3.2M8 5v3l2 1.3"></path>')
+    };
+    const EB = (t, c) => `<span style="${M};font-size:11px;font-weight:500;letter-spacing:.09em;text-transform:uppercase;color:${c || 'var(--mut)'}">${t}</span>`;
+    const BTN = `display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 14px;border-radius:9px;${SG};font-size:13px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap;box-sizing:border-box;`;
+    const bP = (t, x) => `<button type="button" style="${BTN}border:1px solid var(--vbtn);background:var(--vbtn);color:#fff;${x || ''}">${t}</button>`;
+    const bS = (t, x) => `<button type="button" style="${BTN}border:1px solid var(--line2);background:var(--card);color:var(--ink);${x || ''}">${t}</button>`;
+    const bG = (t, x) => `<button type="button" style="${BTN}border:1px solid transparent;background:transparent;color:var(--body);${x || ''}">${t}</button>`;
+    const bX = (t, why, x) => `<button type="button" disabled title="${why || ''}" style="${BTN}border:1px solid var(--line2);background:var(--raised);color:var(--mut);cursor:not-allowed;${x || ''}">${t}</button>`;
+    const SM = 'min-height:32px;padding:0 11px;font-size:12.5px;';
+    const LNK = (t, x) => `<a href="#" style="color:var(--vio);font-weight:600;text-decoration:none;${x || ''}">${t}</a>`;
+    const SPIN = `<span aria-hidden="true" style="width:14px;height:14px;border-radius:999px;border:2px solid var(--lavE);border-top-color:var(--vio);display:block;box-sizing:border-box;flex:none"></span>`;
+    const SK = (w, h, x) => `<span aria-hidden="true" style="display:block;width:${typeof w === 'number' ? w + 'px' : w};height:${h}px;border-radius:5px;background:var(--sk);${x || ''}"></span>`;
+    // Owner decision 29 Nov (RAIL.md, D652 amendment): no chat box and no prompting in the rail. The top-bar entry reads "Eadwyn AI" and only opens the rail.
+    const EMK = (sz, off) => `<span aria-hidden="true" style="display:inline-grid;place-items:center;width:${sz || 20}px;height:${sz || 20}px;border-radius:${Math.round((sz || 20) * 0.27)}px;background:${off ? '#6b6577' : '#7c3aed'};color:#fff;font-family:'Space Grotesk',system-ui,sans-serif;font-weight:800;font-size:${Math.round((sz || 20) * 0.48)}px;line-height:1;flex:none">E</span>`;
+    const ASK = (o) => { o = o || {}; const w = o.wait ? `<span style="${M};font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--ambF);border:1px solid var(--ambE);color:var(--ambT)">${o.wait} waiting</span>` : ''; const al = 'Open Eadwyn AI' + (o.wait ? ', ' + o.wait + ' proposal' + (o.wait > 1 ? 's' : '') + ' waiting' : ''); return `<button type="button" aria-label="${al}" aria-expanded="${o.open ? 'true' : 'false'}" style="${BTN}border:1px solid ${o.open ? 'var(--lavE)' : 'var(--line2)'};background:${o.open ? 'var(--lav)' : 'transparent'};color:var(--ink)">${EMK(18, o.off)}Eadwyn AI${w}</button>`; };
+    const PILL = (t, k) => { const S = { draft: ['var(--raised)', 'var(--line2)', 'var(--body)'], review: ['var(--ambF)', 'var(--ambE)', 'var(--ambT)'], sched: ['var(--lav)', 'var(--lavE)', 'var(--vdeep)'], pub: ['var(--posT)', 'var(--posT)', 'var(--pos)'], neg: ['var(--negT)', 'var(--negE)', 'var(--neg)'], mut: ['transparent', 'var(--line2)', 'var(--mut)'] }[k || 'draft']; return `<span style="display:inline-flex;align-items:center;gap:6px;min-height:22px;padding:1px 9px;border-radius:999px;background:${S[0]};border:1px solid ${S[1]};color:${S[2]};font-size:12px;font-weight:600;white-space:nowrap;box-sizing:border-box;line-height:1.3"><span aria-hidden="true" style="width:6px;height:6px;border-radius:999px;background:currentColor;display:block;flex:none"></span>${t}</span>`; };
+    const CHIP = (t, on, x) => `<span style="display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 11px;border-radius:999px;border:1px solid ${on ? 'var(--lavE)' : 'var(--line2)'};background:${on ? 'var(--lav)' : 'var(--card)'};color:${on ? 'var(--vdeep)' : 'var(--body)'};font-size:12.5px;font-weight:${on ? 700 : 500};white-space:nowrap;box-sizing:border-box;${x || ''}">${t}</span>`;
+    const TAG = (t) => `<span style="display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:999px;border:1px solid var(--line2);font-size:11.5px;color:var(--body);white-space:nowrap;box-sizing:border-box;${SG}">${t}</span>`;
+    const AV = (ini, s) => `<span aria-hidden="true" style="width:${s || 24}px;height:${s || 24}px;flex:none;border-radius:999px;background:var(--lav);border:1px solid var(--lavE);display:grid;place-items:center;font-size:${Math.round((s || 24) * 0.36)}px;font-weight:800;color:var(--vdeep);box-sizing:border-box;${SG}">${ini}</span>`;
+    const COVER = (h, k, x) => { const g = [['#ede9fe', '#ddd6fe', '#c4b5fd'], ['#e0f2fe', '#bae6fd', '#7dd3fc'], ['#fef3c7', '#fde68a', '#fcd34d'], ['#d1fae5', '#a7f3d0', '#6ee7b7'], ['#f4f3f7', '#e2dfe8', '#cfcbd8']][k || 0]; return `<div aria-hidden="true" style="height:${h}px;border-radius:7px;background:repeating-linear-gradient(135deg,${g[0]} 0 10px,${g[1]} 10px 20px);position:relative;overflow:hidden;flex:none;${x || ''}"><div style="position:absolute;inset:0;background:radial-gradient(circle at 70% 35%,${g[2]} 0,transparent 55%)"></div></div>`; };
+    const APPH = () => `<div style="height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--card);border-bottom:1px solid var(--line);box-sizing:border-box"><div style="display:flex;align-items:center;gap:9px;width:208px;flex:none"><img src="uploads/axal-logo-200x200.png" alt="" style="width:26px;height:26px;display:block;border-radius:6px;object-fit:contain"><span style="font-size:15px;font-weight:800;letter-spacing:-0.02em">Axal VC</span></div><div style="flex:1;max-width:440px;height:36px;border-radius:9px;border:1px solid var(--line2);background:var(--bg);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--mut);font-size:13px;box-sizing:border-box">${ICO.search}Search Axal VC</div><div style="margin-left:auto;display:flex;align-items:center;gap:6px"><button type="button" aria-label="Notifications" style="width:36px;height:36px;border-radius:9px;border:none;background:transparent;color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.bell}</button><button type="button" aria-label="Account menu" style="display:flex;align-items:center;gap:6px;height:36px;padding:0 4px;border:none;background:transparent;color:var(--body);cursor:pointer">${AV('AE', 30)}<span aria-hidden="true">▾</span></button></div></div>`;
+    const SB = () => `<nav aria-label="Main" style="width:240px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:12px;box-sizing:border-box"><button type="button" style="display:flex;align-items:center;gap:9px;min-height:44px;padding:0 10px;margin-bottom:8px;border-radius:10px;border:1px solid var(--line2);background:var(--raised);color:var(--ink);${SG};font-size:13px;font-weight:700;cursor:pointer;text-align:left;box-sizing:border-box">${AV('NL', 24)}<span style="flex:1">[Northwind Labs]</span><span aria-hidden="true" style="color:var(--mut)">▾</span></button>${['Studio', 'Spin-Out Lab', 'Validate', 'Build', 'Raise', 'Grow', 'Network', 'Research'].map(r => `<a href="#" style="display:flex;align-items:center;min-height:36px;padding:0 10px;border-radius:9px;font-size:13.5px;font-weight:500;color:var(--body);text-decoration:none">${r}</a>`).join('')}<div style="margin-top:auto;border-top:1px solid var(--line);padding-top:10px"><a href="#" style="display:flex;align-items:center;min-height:36px;padding:0 10px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mut);text-decoration:none">Company settings</a></div></nav>`;
+    const SPINE = (o) => { o = o || {}; return `<aside aria-label="Eadwyn AI" style="width:44px;flex:none;background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px 0;box-sizing:border-box"><button type="button" aria-label="Open Eadwyn${o.wait ? ', ' + o.wait + ' proposal' + (o.wait > 1 ? 's' : '') + ' waiting' : ''}" aria-expanded="false" style="width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:transparent;display:grid;place-items:center;cursor:pointer;padding:0">${EMK(26, o.off)}</button><span aria-hidden="true" style="${M};font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);writing-mode:vertical-rl;transform:rotate(180deg)">Eadwyn</span>${o.wait ? `<span aria-hidden="true" style="min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--ambF);border:1px solid var(--ambE);color:var(--ambT);${M};font-size:11px;font-weight:700;display:grid;place-items:center;box-sizing:border-box">${o.wait}</span>` : ''}</aside>`; };
+    const SHELL = (main, o) => { o = o || {}; return `<div style="display:flex;flex-direction:column;${o.h ? 'height:' + o.h + 'px' : 'min-height:900px'}">${o.banner || ''}${APPH()}<div style="flex:1;display:flex;min-height:0">${SB()}<main style="flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative;background:var(--bg)">${main}</main>${o.panel || ''}${SPINE(o.spine)}</div></div>`; };
+    const PH = (o) => `<header style="flex:none;padding:24px 30px 0;display:flex;flex-direction:column"><div style="display:flex;align-items:flex-start;gap:16px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">${EB(o.eb)}<h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em;line-height:1.2">${o.title}</h1><p style="margin:0;font-size:13px;line-height:1.5;color:var(--mut);max-width:620px">${o.purpose}</p></div><div style="display:flex;align-items:center;gap:8px;flex:none;padding-top:4px">${o.actions}</div></div>${o.tabs || ''}</header>`;
+    const TABS = (list, on, lab) => `<nav aria-label="${lab || 'Articles'}" style="display:flex;gap:22px;margin-top:16px;border-bottom:1px solid var(--line)">${list.map(([t, n]) => `<a href="#"${t === on ? ' aria-current="page"' : ''} style="display:inline-flex;align-items:center;gap:7px;min-height:40px;font-size:13.5px;font-weight:${t === on ? 700 : 600};color:${t === on ? 'var(--ink)' : 'var(--mut)'};border-bottom:2px solid ${t === on ? 'var(--vio)' : 'transparent'};margin-bottom:-1px;text-decoration:none;box-sizing:border-box">${t}${n === 'sk' ? SK(16, 9) : n != null ? `<span style="${M};font-size:11.5px;font-weight:500;color:var(--mut)">${n}</span>` : ''}</a>`).join('')}</nav>`;
+    const LBL = (t, trig) => `<div style="display:flex;align-items:center;gap:8px"><span style="font-size:12.5px;font-weight:700;color:var(--ink)">${t}</span>${trig ? `<button type="button" aria-label="Ask Eadwyn to fill ${t}" title="Ask Eadwyn" style="margin-left:auto;width:20px;height:20px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);display:grid;place-items:center;padding:0;cursor:pointer">${EYE(13)}</button>` : ''}</div>`;
+    const INP = (val, x, mono, ph) => `<div style="min-height:38px;box-sizing:border-box;border:1px solid var(--line2);border-radius:7px;background:var(--card);display:flex;align-items:center;padding:0 11px;font-size:13px;color:${val ? 'var(--ink)' : 'var(--mut)'};${mono ? M + ';font-size:12.5px;' : ''}${x || ''}">${val || ph || ''}</div>`;
+    const TA = (t, h, mut) => `<div style="min-height:${h || 76}px;box-sizing:border-box;border:1px solid var(--line2);border-radius:7px;background:var(--card);padding:9px 11px;font-size:13px;line-height:1.55;color:${mut ? 'var(--mut)' : 'var(--ink)'}">${t}</div>`;
+    const FLD = (lab, ctrl, hint, trig) => `<div style="display:flex;flex-direction:column;gap:7px">${LBL(lab, trig)}${ctrl}${hint ? `<span style="font-size:12px;color:var(--mut);line-height:1.45">${hint}</span>` : ''}</div>`;
+    const SEG = (opts, on, lab) => `<div role="radiogroup" aria-label="${lab}" style="display:flex;gap:6px;flex-wrap:wrap">${opts.map(t => `<span role="radio" aria-checked="${t === on}" style="display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid ${t === on ? 'var(--lavE)' : 'var(--line2)'};background:${t === on ? 'var(--lav)' : 'var(--card)'};color:${t === on ? 'var(--vdeep)' : 'var(--body)'};font-size:12.5px;font-weight:${t === on ? 700 : 500};box-sizing:border-box">${t}</span>`).join('')}</div>`;
+    const RADC = (t, s, on) => `<div role="radio" aria-checked="${!!on}" style="display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border-radius:10px;border:1px solid ${on ? 'var(--lavE)' : 'var(--line)'};background:${on ? 'var(--lav)' : 'var(--card)'}"><span style="width:16px;height:16px;margin-top:1px;border-radius:999px;flex:none;box-sizing:border-box;border:${on ? '5px solid var(--vbtn)' : '1.5px solid var(--line2)'};background:var(--card)"></span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13.5px;font-weight:700;color:var(--ink)">${t}</span><span style="font-size:12px;color:var(--mut)">${s}</span></span></div>`;
+    const SHEET = (title, sub, body, foot, w) => `<aside role="dialog" aria-label="${title}" style="width:${w || 520}px;flex:none;background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;box-shadow:-12px 0 32px rgba(24,24,27,.08)"><div style="flex:none;display:flex;align-items:flex-start;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:800;letter-spacing:-0.02em">${title}</span>${sub ? `<span style="font-size:12.5px;color:var(--mut)">${sub}</span>` : ''}</div><button type="button" aria-label="Close" style="width:32px;height:32px;border-radius:7px;border:none;background:transparent;color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.x}</button></div><div style="flex:1;min-height:0;overflow:hidden;padding:18px 20px;display:flex;flex-direction:column;gap:18px">${body}</div>${foot ? `<div style="flex:none;display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line)">${foot}</div>` : ''}</aside>`;
+    const DLG = (t, ps, btns, w) => `<div role="dialog" aria-label="${t}" style="width:${w || 440}px;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px rgba(24,24,27,.16);padding:22px 24px;display:flex;flex-direction:column;gap:12px"><h2 style="margin:0;font-size:18px;font-weight:800;letter-spacing:-0.02em;line-height:1.3">${t}</h2>${ps.map(p => `<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--body)">${p}</p>`).join('')}<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">${btns}</div></div>`;
+    const HOLD = (c) => `Holds up to $[${c}] · you pay what it uses`;
+
+    const LIB = (o) => { o = o || {}; const pub = o.tab === 'Published', ld = o.loading, em = o.empty; const cnt = (n) => ld ? 'sk' : em ? 0 : n;
+      const head = PH({ eb: 'Writing', title: 'Articles', purpose: 'Write insights, announcements and guides, send them for review, and publish them under your name.', actions: bP(ICO.plus + 'New article') + ASK(), tabs: TABS([['Drafts', cnt(4)], ['In review', cnt(1)], ['Scheduled', cnt(2)], ['Published', cnt(3)]], pub ? 'Published' : 'Drafts') });
+      const tile = (e, val, s, first) => `<div style="flex:1;min-width:0;padding:12px 16px;display:flex;flex-direction:column;gap:4px;${first ? '' : 'border-left:1px solid var(--line);'}">${EB(e)}<span style="${M};font-size:20px;font-weight:600;color:var(--ink)">${val}</span>${s ? `<span style="font-size:12px;color:var(--mut)">${s}</span>` : ''}</div>`;
+      const skt = (i) => `<div style="flex:1;padding:12px 16px;display:flex;flex-direction:column;gap:8px;${i ? 'border-left:1px solid var(--line);' : ''}">${SK(110, 9)}${SK(56, 18)}<span style="font-size:11.5px;color:var(--mut)">Reading…</span></div>`;
+      const strip = o.fail ? `<div role="status" style="margin:18px 30px 0;padding:14px 16px;border-radius:12px;border:1px solid var(--negE);background:var(--card);display:flex;align-items:center;gap:12px"><span style="color:var(--neg)">${ICO.warn}</span><div style="flex:1;font-size:13px;line-height:1.5;color:var(--body)"><b style="color:var(--ink)">Could not be read.</b> Your writing figures did not load. That is not the same as having none.</div>${bS('Try again', SM)}</div>` : `<div style="margin:18px 30px 0;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;overflow:hidden">${ld ? skt(0) + skt(1) + skt(2) : tile('Published, last 30 days', em ? '0' : '2', '', 1) + tile('Views, last 30 days', em ? '0' : '3,414', em ? '' : 'Counted since 1 Oct 2026') + tile('Followers', em ? '0' : '42')}</div>`;
+      const tb = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 30px 0"><div style="width:250px;height:36px;border-radius:7px;border:1px solid var(--line2);background:var(--card);display:flex;align-items:center;gap:8px;padding:0 11px;color:var(--mut);font-size:13px;box-sizing:border-box">${ICO.search}Search title or tag</div>${CHIP('All types', true)}${CHIP('Insight')}${CHIP('Announcement')}${CHIP('Guide')}<span style="width:1px;height:22px;background:var(--line2)"></span>${CHIP('Author: anyone ▾')}${CHIP('Tag ▾')}<span style="margin-left:auto;display:flex;align-items:center;gap:10px">${CHIP(pub ? 'Sort: published, newest ▾' : 'Sort: last edited, newest ▾')}<span style="${M};font-size:12px;color:var(--mut)">${ld ? '' : em ? '0 articles' : pub ? '1–3 of 3' : '1–4 of 4'}</span></span></div>`;
+      const cols = pub ? '72px minmax(0,1fr) 180px 120px 110px 90px 70px 36px' : '72px minmax(0,1fr) 180px 140px 170px 70px 36px';
+      const hds = pub ? ['Cover', 'Title', 'Author', 'Published', 'Status', 'Views', 'Words', ''] : ['Cover', 'Title', 'Author', 'Last edit', 'Status', 'Words', ''];
+      const hd = `<div role="row" style="display:grid;grid-template-columns:${cols};gap:14px;align-items:center;padding:9px 16px;background:var(--raised);border-bottom:1px solid var(--line)">${hds.map((t, i) => `<span role="columnheader" style="${M};font-size:10.5px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);${(t === 'Words' || t === 'Views') ? 'text-align:right' : ''}">${t}</span>`).join('')}</div>`;
+      const DR = [{ cov: 0, t: 'Pricing before product', type: 'Insight', tags: ['Pricing', 'Validation'], ini: 'AE', au: '[Ada Example] · you', when: '2 min ago', st: ['Draft', 'draft'], w: '1,284' }, { cov: 1, t: 'Notes from a spin-out cohort', type: 'Guide', tags: ['SpinOutLab'], ini: 'AE', au: '[Ada Example] · you', when: 'Yesterday, 18:40', st: ['Draft', 'draft'], w: '842' }, { cov: 3, t: 'Hiring your first operator', type: 'Insight', tags: [], ini: 'DT', au: '[Dev Testcase]', when: '21 Oct 2026', st: ['Changes requested', 'mut'], w: '1,840', note: 'Sent back: “Name the source for the hiring figures.”' }, { cov: null, t: 'Untitled draft', un: 1, type: null, tags: [], ini: 'AE', au: '[Ada Example] · you', when: '19 Oct 2026', st: ['Draft', 'draft'], w: '0' }];
+      const PR = [{ cov: 2, t: 'What a first cheque really buys', type: 'Insight', tags: ['Fundraising'], ini: 'AE', au: '[Ada Example] · you', when: '12 Oct 2026', st: ['Published', 'pub'], views: '2,310', w: '1,620' }, { cov: 4, t: 'Reading a term sheet in an hour', type: 'Guide', tags: ['Fundraising', 'Legal'], ini: 'AE', au: '[Ada Example] · you', when: '2 Oct 2026', st: ['Published', 'pub'], views: '1,104', w: '2,240' }, { cov: 1, t: 'Announcing our Lisbon studio', type: 'Announcement', tags: ['Studio'], ini: 'AE', au: '[Ada Example] · you', when: '18 Sep 2026', st: ['Published', 'pub'], views: null, w: '612' }];
+      const thumb = (k) => k == null ? `<div aria-hidden="true" style="height:44px;border-radius:7px;border:1px dashed var(--line2);display:grid;place-items:center;color:var(--mut)">${ICO.img}</div>` : COVER(44, k);
+      const nr = `<span title="Views were not counted before 1 Oct 2026." style="font-size:12px;font-style:italic;color:var(--mut);${SG}">Not recorded</span>`;
+      const row = (r, i) => `<div role="row" tabindex="0" style="display:grid;grid-template-columns:${cols};gap:14px;align-items:center;padding:10px 16px;${i ? 'border-top:1px solid var(--line);' : ''}">${thumb(r.cov)}<div style="min-width:0;display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:700;color:${r.un ? 'var(--mut)' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.t}</span><span style="display:flex;gap:6px;align-items:center;min-width:0;overflow:hidden">${r.type ? TAG(r.type) : ''}${r.tags.map(x => `<span style="font-size:12px;color:var(--mut);white-space:nowrap">#${x}</span>`).join('')}${r.note ? `<span style="font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${r.note}</span>` : ''}${r.un ? `<span style="font-size:12px;color:var(--mut)">No title, cover or tags yet</span>` : ''}</span></div><span style="display:flex;align-items:center;gap:8px;min-width:0">${AV(r.ini, 24)}<span style="font-size:13px;color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.au}</span></span><span style="${M};font-size:12px;color:var(--body)">${r.when}</span><span>${PILL(r.st[0], r.st[1])}</span>${pub ? `<span style="${M};font-size:12.5px;color:var(--ink);text-align:right">${r.views == null ? nr : r.views}</span>` : ''}<span style="${M};font-size:12.5px;color:var(--ink);text-align:right">${r.w}</span><button type="button" aria-label="More for ${r.t}" style="width:32px;height:32px;border-radius:7px;border:none;background:transparent;color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.more}</button></div>`;
+      const skr = (x, i) => `<div role="row" style="display:grid;grid-template-columns:${cols};gap:14px;align-items:center;padding:12px 16px;${i ? 'border-top:1px solid var(--line);' : ''}">${SK('100%', 40)}<div style="display:flex;flex-direction:column;gap:7px">${SK('60%', 12)}${SK('35%', 9)}</div>${SK('70%', 12)}${SK('60%', 10)}${SK(70, 20)}${SK(40, 10, 'margin-left:auto')}<span></span></div>`;
+      const body = em ? `<div style="padding:44px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center"><span style="font-size:15px;font-weight:700;color:var(--ink)">No articles yet</span><span style="font-size:13px;line-height:1.5;color:var(--mut);max-width:440px">Your drafts, articles in review and published articles appear here. Start one with New article.</span></div>` : ld ? [0, 1, 2, 3, 4].map(skr).join('') : (pub ? PR : DR).map(row).join('');
+      const table = `<div role="table" aria-label="${pub ? 'Published articles' : 'Drafts'}" style="margin:12px 30px 0;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden">${em ? '' : hd}${body}</div>`;
+      const pager = em || ld ? '' : `<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:12px 30px 0;font-size:12px;color:var(--mut)"><span style="${M}">${pub ? '1–3 of 3' : '1–4 of 4'}</span>${bX('Previous', 'This is the first page', SM)}${bX('Next', 'This is the last page', SM)}</div>`;
+      return head + strip + tb + table + pager;
+    };
+
+    const FBB = (t, al, x) => `<button type="button" aria-label="${al}" style="min-width:32px;height:32px;padding:0 7px;border:none;border-radius:7px;background:transparent;color:#f4f4f5;display:inline-flex;align-items:center;justify-content:center;gap:6px;${SG};font-size:13px;font-weight:600;cursor:pointer;${x || ''}">${t}</button>`;
+    const FBAR = `<div role="toolbar" aria-label="Format the selection" style="position:absolute;left:182px;top:-10px;display:flex;align-items:center;gap:1px;padding:4px;border-radius:10px;background:#18181b;border:1px solid ${dark ? '#4b5563' : '#18181b'};box-shadow:0 12px 28px rgba(24,24,27,.28);z-index:4">${FBB('B', 'Bold', 'font-weight:800')}${FBB('<span style="font-family:Georgia,serif;font-style:italic">I</span>', 'Italic')}${FBB(ICO.link, 'Link')}${FBB('H2', 'Heading')}${FBB('“', 'Quote', 'font-size:18px')}${FBB('&lt;/&gt;', 'Inline code', M + ';font-size:12px')}<span aria-hidden="true" style="width:1px;height:20px;background:#3f3f46;margin:0 3px"></span>${FBB(EYE(15, false, '#a78bfa') + 'Ask', 'Ask Eadwyn about the selection')}</div>`;
+
+    const DOC = (o) => { const sz = o.narrow ? 16.5 : 17.5; const P = (t, x) => `<p style="margin:0 0 18px;font-size:${sz}px;line-height:1.72;color:var(--ink);${x || ''}">${t}</p>`; const H2 = (t) => `<h2 style="${AH};margin:30px 0 12px;font-size:${o.narrow ? 24 : 26}px;font-weight:700;letter-spacing:-0.02em;line-height:1.25;color:var(--ink)">${t}</h2>`;
+      const selTxt = 'We did not discount it, because a discount would have told us about their politeness, not their pain, and politeness is the one thing every interview already has plenty of.';
+      const p2body = 'We set the price at $[1,200] a month, roughly a tenth of what a late shipment cost them in a typical week. ' + (o.sel ? `<span style="background:var(--sel);border-radius:3px;box-shadow:0 0 0 2px var(--sel)">${selTxt}</span>` : selTxt);
+      const gutter = o.gutter ? `<span style="position:absolute;left:-58px;top:3px;display:flex;gap:2px"><button type="button" aria-label="Add a block" style="width:26px;height:26px;border:none;border-radius:6px;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.plus}</button><button type="button" aria-label="Drag to move this block" style="width:22px;height:26px;border:none;border-radius:6px;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:grab;padding:0">${ICO.grip}</button></span>` : '';
+      const p2 = `<div style="position:relative">${gutter}${o.fmt ? FBAR : ''}${P(p2body)}</div>${o.prop ? `<div style="display:flex;align-items:center;gap:7px;margin:-6px 0 20px;${SG};font-size:12.5px;font-weight:600;color:var(--vdeep)">${EYE(13)}1 proposal waiting in Eadwyn · Rewrite · Shorter</div>` : ''}`;
+      const title = `<h1 style="${AH};margin:0;font-size:${o.narrow ? 36 : 42}px;font-weight:800;letter-spacing:-0.025em;line-height:1.1;color:var(--ink)">Pricing before product</h1><p style="margin:12px 0 0;font-size:${o.narrow ? 18 : 19.5}px;line-height:1.5;color:var(--mut)">Why we charged our first customers before the product existed, and what it taught us.</p>`;
+      const byline = `<div style="display:flex;align-items:center;gap:10px;margin:22px 0;${SG}">${AV('AE', 34)}<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:14px;font-weight:700;color:var(--ink)">[Ada Example]</span><span style="font-size:12.5px;color:var(--mut)">Founder, [Northwind Labs] · Insight · 6 min read</span></div><span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${TAG('#Pricing')}${TAG('#Validation')}</span></div>`;
+      const cover = o.coverSel ? `<div style="position:relative;margin:0 0 26px">${COVER(o.narrow ? 300 : 360, 0, 'outline:2px solid var(--vio);outline-offset:3px')}<div role="toolbar" aria-label="Cover" style="position:absolute;left:12px;top:12px;display:flex;gap:4px;padding:4px;border-radius:9px;background:var(--card);border:1px solid var(--line2);box-shadow:0 8px 20px rgba(24,24,27,.12);${SG}">${bG('Replace', SM)}${bS(EYE(14) + 'Generate', SM + 'border-color:var(--lavE);background:var(--lav);color:var(--vdeep)')}${bG('Crop', SM)}${bG('Alt text', SM)}</div></div>` : `<figure style="margin:0 0 26px">${COVER(o.narrow ? 300 : 360, 0)}<figcaption style="margin-top:8px;${SG};font-size:12px;color:var(--mut)">Alt text: [A paper price tag on an empty workbench]</figcaption></figure>`;
+      const p1 = P('In the first month of [Northwind Labs], we asked twelve operations leads to pay for a product that did not exist yet. Seven said yes. That one question told us more than forty interviews had.');
+      const quote = `<blockquote style="margin:4px 0 22px;padding:2px 0 2px 18px;border-left:3px solid var(--vio)"><p style="margin:0;${AH};font-size:${o.narrow ? 21 : 23}px;font-weight:600;line-height:1.4;letter-spacing:-0.01em;color:var(--ink)">“If they won’t pay for the promise, they won’t pay for the product.”</p><cite style="display:block;margin-top:8px;font-style:normal;${SG};font-size:12.5px;color:var(--mut)">[Customer 4] · interview, [12 Oct 2026]</cite></blockquote>`;
+      const list = `<ul style="margin:0 0 20px;padding-left:22px;font-size:${sz}px;line-height:1.72;color:var(--ink)"><li>Ask for money in the second conversation, not the fifth.</li><li>Price against the cost of the problem, not against competitors.</li><li>Write down every no, with its reason, the same day.</li></ul>`;
+      const p3 = P('By one count, 62% of seed founders never ask for money in a customer interview. We had been among them.');
+      const img = `<figure style="margin:6px 0 24px">${COVER(o.narrow ? 260 : 300, 3)}<figcaption style="margin-top:8px;${SG};font-size:12.5px;color:var(--mut);text-align:center">Our pricing page, the week we launched it.</figcaption></figure>`;
+      const embed = `<div style="display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px;border:1px solid var(--line2);margin:0 0 22px;${SG}"><span style="width:44px;height:44px;flex:none;border-radius:7px;background:var(--raised);display:grid;place-items:center;color:var(--mut)">${ICO.globe}</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px;font-weight:700;color:var(--ink)">[Pricing calculator]</span><span style="${M};font-size:12px;color:var(--mut)">example.com/pricing-calculator</span></div><span style="${M};font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)">Embed</span></div>`;
+      const code = `<pre style="margin:0 0 22px;padding:14px 16px;border-radius:10px;background:var(--code);color:#e5e7eb;${M};font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word"><code>price_per_month = weekly_cost_of_late_shipments * 4 * 0.1</code></pre>`;
+      const callout = `<div role="note" style="display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border-radius:10px;background:var(--lav);border:1px solid var(--lavE);margin:0 0 22px;font-size:15px;line-height:1.6;color:var(--ink)"><span style="color:var(--vdeep);margin-top:4px">${ICO.info}</span><span>Figures in this article come from our own records, as of [21 Oct 2026].</span></div>`;
+      const divider = `<div role="separator" style="text-align:center;letter-spacing:.6em;color:var(--mut);margin:8px 0 26px;font-size:18px">···</div>`;
+      const SL = [['Text', [['¶', 'Paragraph', ''], ['H1', 'Heading', '#'], ['H2', 'Subheading', '##'], ['“', 'Quote', '&gt;'], ['•', 'Bulleted list', '-'], ['1.', 'Numbered list', '1.'], ['!', 'Callout', '!']]], ['Media', [[ICO.img, 'Image', 'Upload or generate'], [ICO.globe, 'Embed', 'A link or a video']]], ['Other', [['&lt;/&gt;', 'Code', '```'], ['—', 'Divider', '---']]]];
+      const slash = `<div style="position:relative;margin:0 0 18px"><p style="margin:0;font-size:${sz}px;line-height:1.72;color:var(--ink)">/<span aria-hidden="true" style="display:inline-block;width:1.5px;height:20px;background:var(--vio);vertical-align:-4px;margin-left:1px"></span><span style="color:var(--mut)"> Type to filter blocks</span></p><div role="listbox" aria-label="Insert a block" style="position:absolute;left:0;top:38px;width:300px;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 16px 40px rgba(24,24,27,.16);padding:6px;z-index:4;${SG};box-sizing:border-box">${SL.map(([g, items], gi) => `<div style="padding:${gi ? 8 : 4}px 8px 4px">${EB(g)}</div>${items.map((it, ii) => `<div role="option"${gi === 0 && ii === 0 ? ' aria-selected="true"' : ''} style="display:flex;align-items:center;gap:10px;min-height:36px;padding:0 8px;border-radius:8px;background:${gi === 0 && ii === 0 ? 'var(--lav)' : 'transparent'}"><span style="width:26px;height:26px;flex:none;border-radius:6px;border:1px solid var(--line2);background:var(--raised);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--body);box-sizing:border-box">${it[0]}</span><span style="flex:1;font-size:13px;font-weight:600;color:var(--ink)">${it[1]}</span><span style="${M};font-size:11px;color:var(--mut)">${it[2]}</span></div>`).join('')}`).join('')}</div></div>`;
+      const blocks = o.full ? [p1, H2('What we charged, and why'), p2, quote, H2('What we learned'), list, p3, img, embed, code, callout, divider, slash].join('') : [p1, H2('What we charged, and why'), p2, quote, H2('What we learned'), list, p3].join('');
+      return `<article style="max-width:${o.col}px;margin:0 auto;padding:44px 0 ${o.full ? 360 : 60}px;${AB}">${title}${byline}${cover}${blocks}</article>`;
+    };
+
+    const EDITOR = (o) => { o = o || {}; const col = o.col || (o.side ? 560 : 680);
+      const top = `<div style="flex:none;display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--card)"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><nav aria-label="Breadcrumb" style="${M};font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)"><a href="#" style="color:var(--mut);text-decoration:none">Articles</a> › Drafts</nav><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:700;color:var(--ink)">Pricing before product</span>${PILL('Draft', 'draft')}<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)">${ICO.check}Saved · 2 min ago</span></div></div><div style="display:flex;align-items:center;gap:6px;flex:none">${o.compact ? '' : bG('Preview')}<button type="button" aria-label="More: version history, export, delete" style="width:38px;height:38px;border-radius:9px;border:1px solid ${o.hist ? 'var(--lavE)' : 'var(--line2)'};background:${o.hist ? 'var(--lav)' : 'var(--card)'};color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${o.hist ? ICO.hist : ICO.more}</button>${bP('Publish…')}${ASK(o.ask)}</div></div>`;
+      const doc = `<div style="${o.full ? 'flex:none' : 'flex:1;min-height:0;overflow:hidden'};background:var(--page)">${DOC({ narrow: !!o.side, col: col, full: o.full, sel: o.sel, fmt: o.fmt, prop: o.prop, gutter: o.gutter, coverSel: o.coverSel })}</div>`;
+      const status = `<div style="flex:none;display:flex;align-items:center;gap:16px;padding:0 24px;height:40px;border-top:1px solid var(--line);background:var(--card);font-size:12px;color:var(--mut)"><span style="${M}">1,284 words</span><span style="${M}">6 min read</span><span style="margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Only you and [Dev Testcase] can see this draft.</span></div>`;
+      return SHELL(top + doc + status, { h: o.h, panel: o.side, spine: o.spine, banner: o.banner });
+    };
+
+    const ACTS = [['Outline from a brief', 'Turns a short brief into headed sections.', '0.01'], ['Draft this section', 'Writes the section under the heading your cursor is in.', '0.04'], ['Rewrite', 'Rewrites the selected text.', '0.006', ['Shorter', 'Plainer', 'More formal']], ['Continue writing', 'Adds the next paragraph after your cursor.', '0.02'], ['Headline ideas', 'Five titles for this article.', '0.004'], ['SEO title and description', 'For search results and link previews.', '0.003'], ['Summarise for a newsletter', 'Three sentences for an email.', '0.006'], ['Check facts and sources', 'Matches each claim and figure to a source.', '0.03']];
+    const ACTROW = (a, st) => { const dis = st === 'tokens' || st === 'paused'; return `<div title="${a[1]}" style="display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line)"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-size:13.5px;font-weight:700;color:${dis ? 'var(--mut)' : 'var(--ink)'}">${a[0]}</span><span style="${M};font-size:11px;color:${st === 'tokens' ? 'var(--ambT)' : 'var(--mut)'}">${st === 'tokens' ? 'Needs up to $[' + a[2] + '] · balance $0.00' : HOLD(a[2])}</span></div>${dis ? bX('Run', st === 'paused' ? 'AI is paused for your account' : 'Not enough AI tokens', SM) : bS('Run', SM)}</div>${a[3] ? `<div role="radiogroup" aria-label="Rewrite style" style="display:flex;gap:6px;flex-wrap:wrap">${a[3].map((c, i) => CHIP(c, i === 0 && !dis, 'min-height:26px')).join('')}</div>` : ''}</div>`; };
+    const PROP = `<div style="border-radius:12px;border:1px solid var(--lavE);background:var(--lav);padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:8px">${EYE(14)}<span style="font-size:13px;font-weight:700;color:var(--ink)">Rewrite · Shorter</span><span style="margin-left:auto;${M};font-size:11px;color:var(--mut)">[Model A]</span></div><span style="font-size:12px;color:var(--mut)">Selected text · 30 words → 22 words</span><div style="padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--line);font-size:12.5px;line-height:1.5;color:var(--mut);text-decoration:line-through;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">We did not discount it, because a discount would have told us about their politeness, not their pain, and politeness is the one thing every interview already has plenty of.</div><div style="padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--lavE);font-size:13px;line-height:1.55;color:var(--ink)">We did not discount it. A discount measures politeness, and interviews already give you plenty of that. We wanted to measure pain.</div><div style="display:flex;gap:6px;flex-wrap:wrap">${bP('Replace', SM)}${bS('Insert below', SM)}${bG('Discard', SM)}</div><span style="${M};font-size:11px;color:var(--mut)">Charged $[0.004] of $[0.006] held · the rest is released</span></div>`;
+    const PANEL = (st) => { st = st || 'main'; const off = st === 'paused';
+      const note = st === 'tokens' ? `<div role="status" style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:10px;background:var(--ambF);border:1px solid var(--ambE)"><span style="font-size:13px;font-weight:700;color:var(--ambT)">Check facts and sources needs up to $[0.03]. Your balance is $0.00.</span><span style="font-size:12.5px;line-height:1.5;color:var(--body)">The included AI allowance and your token balance are used up. Writing, formatting and publishing still work.</span><div>${bP('Add tokens', SM)}</div></div>` : off ? `<div role="status" style="display:flex;gap:9px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--raised);border:1px solid var(--line2);font-size:13px;line-height:1.5;color:var(--body)"><span style="color:var(--mut);margin-top:2px">${ICO.info}</span><span><b style="color:var(--ink)">AI is paused for your account.</b> Writing, formatting, versions and publishing still work. Contact support to resume it.</span></div>` : '';
+      return `<aside aria-label="Eadwyn · Writing" style="width:420px;flex:none;background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;box-shadow:-10px 0 28px rgba(24,24,27,.06)"><div style="flex:none;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)">${EYE(22, off)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-size:14.5px;font-weight:800">Eadwyn</span>${EB('Articles · Writing')}</div><button type="button" aria-label="Close" style="width:32px;height:32px;border-radius:7px;border:none;background:transparent;color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.x}</button></div><div style="flex:1;min-height:0;overflow:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:14px">${note}<div style="display:flex;flex-direction:column;gap:7px">${EB('Working on')}<div style="display:flex;gap:6px;flex-wrap:wrap">${CHIP('Selected text · 30 words', true)}${CHIP('Section: What we charged, and why')}</div></div>${st === 'main' ? `<div style="display:flex;flex-direction:column;gap:8px">${EB('Proposals · 1')}${PROP}</div>` : ''}<div style="display:flex;flex-direction:column">${EB('Actions')}<div style="height:6px"></div>${ACTS.map(a => ACTROW(a, st)).join('')}</div></div><div style="flex:none;padding:10px 16px 12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mut);line-height:1.45"><span>Nothing goes into your article until you press Insert or Replace.</span><span>Text <b style="${M};font-weight:600;color:var(--body)">[Model A]</b> · Images <b style="${M};font-weight:600;color:var(--body)">[Model B]</b> · ${LNK('Change in the AIRail ›', 'font-size:12px')}</span></div></aside>`; };
+
+    const VHL = [['Now', 'Saved 2 min ago', 'You', 'Current'], ['Today, 14:02', 'Before you shortened the opening paragraph', 'You', ''], ['Yesterday, 18:40', '[Dev Testcase] edited “What we learned”', '[Dev Testcase]', ''], ['21 Oct 2026, 09:12', 'Cover added', 'You', ''], ['19 Oct 2026, 16:30', 'Created from an outline', 'You', '']];
+    const VHBODY = `<div role="listbox" aria-label="Versions" style="display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden">${VHL.map((r, i) => `<div role="option"${i === 1 ? ' aria-selected="true"' : ''} style="display:flex;gap:12px;align-items:flex-start;padding:11px 14px;${i ? 'border-top:1px solid var(--line);' : ''}background:${i === 1 ? 'var(--lav)' : 'var(--card)'}"><span style="width:8px;height:8px;margin-top:6px;border-radius:999px;flex:none;background:${i === 0 ? 'var(--pos)' : i === 1 ? 'var(--vio)' : 'var(--line2)'}"></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="${M};font-size:12px;color:var(--body)">${r[0]}</span><span style="font-size:13.5px;font-weight:600;color:var(--ink)">${r[1]}</span><span style="font-size:12px;color:var(--mut)">${r[2]}</span></div>${r[3] ? PILL(r[3], 'pub') : ''}</div>`).join('')}</div><div style="display:flex;flex-direction:column;gap:8px">${EB('Today, 14:02 compared with now')}<div style="padding:14px 16px;border-radius:10px;border:1px solid var(--line);${AB};font-size:15px;line-height:1.7;color:var(--ink)">In the first month of [Northwind Labs], we asked twelve operations leads to pay for a product that did not exist yet. Seven said yes<span style="background:var(--negT);color:var(--neg);text-decoration:line-through">, and three of them paid a full quarter in advance</span>. That <span style="background:var(--negT);color:var(--neg);text-decoration:line-through">single</span> <span style="background:var(--posT);color:var(--pos)">one</span> question told us more than forty interviews had.</div><span style="font-size:12px;color:var(--mut)">Struck text was removed after this version. Highlighted text was added.</span></div><div style="display:flex;gap:9px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--raised);font-size:12.5px;line-height:1.5;color:var(--body)"><span style="color:var(--mut);margin-top:2px">${ICO.info}</span><span>Restoring keeps the current text as a version, so nothing is lost.</span></div>`;
+
+    const RULE = `<div role="note" style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--lav);border:1px solid var(--lavE);font-size:12.5px;line-height:1.55;color:var(--ink)">${EYE(16)}<span><b>Eadwyn does not draw real people.</b> A prompt that names a person, or asks for someone’s likeness, is refused before any charge. If the image check finds a face in a variant, that variant is not used and not charged.</span></div>`;
+    const IMGBODY = FLD('Describe the image', TA('[A paper price tag on an empty workbench, soft morning light, warm wood]', 84) + `<span style="align-self:flex-end;${M};font-size:11px;color:var(--mut)">72 / 400</span>`) + FLD('Style', SEG(['Photo', 'Illustration', 'Diagram', 'Abstract'], 'Photo', 'Style')) + FLD('Aspect ratio', SEG(['16:9 · cover', '4:3', '1:1', '3:4'], '16:9 · cover', 'Aspect ratio')) + `<div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:10px;border:1px solid var(--line)"><span style="font-size:13px;font-weight:700;color:var(--ink)">4 variants · you pick one</span><span style="${M};font-size:12px;color:var(--body)">$[0.006] per image · 4 images</span><span style="${M};font-size:12px;font-weight:600;color:var(--ink)">${HOLD('0.024')}</span><span style="font-size:12px;color:var(--mut)">Images model <b style="${M};font-weight:600;color:var(--body)">[Model B]</b> · ${LNK('Change in the AIRail ›', 'font-size:12px')}</span></div>` + RULE;
+    const VAR = (k, i, st) => `<div role="radio" aria-checked="${st === 'sel'}" aria-label="Variant ${i}" style="display:flex;flex-direction:column;gap:6px">${st === 'ref' ? `<div style="height:124px;border-radius:9px;border:1px dashed var(--line2);background:var(--raised);display:flex;flex-direction:column;justify-content:center;gap:6px;padding:10px 12px;box-sizing:border-box"><span style="font-size:12px;line-height:1.45;color:var(--body)">Not used: the image check found a face. You were not charged for it.</span>${LNK('Draw one more', 'font-size:12px')}</div>` : `<div style="position:relative">${COVER(124, k, st === 'sel' ? 'outline:2px solid var(--vio);outline-offset:2px' : '')}<span style="position:absolute;right:8px;top:8px;width:20px;height:20px;border-radius:999px;border:2px solid #fff;background:${st === 'sel' ? 'var(--vbtn)' : 'rgba(24,24,27,.25)'};display:grid;place-items:center;color:#fff;box-sizing:border-box">${st === 'sel' ? ICO.check : ''}</span></div>`}<span style="${M};font-size:11px;color:var(--mut)">Variant ${i}${st === 'ref' ? '' : ' · $[0.006]'}</span></div>`;
+    const IMGRES = `<div style="display:flex;flex-direction:column;gap:6px">${EB('Photo · 16:9 · [Model B]')}<span style="font-size:13px;color:var(--body)">[A paper price tag on an empty workbench, soft morning light, warm wood]</span></div><div role="radiogroup" aria-label="Variants" style="display:grid;grid-template-columns:1fr 1fr;gap:14px">${VAR(0, 1, 'sel')}${VAR(2, 2)}${VAR(4, 3, 'ref')}${VAR(3, 4)}</div><span style="${M};font-size:12px;color:var(--body)">Charged $[0.018] of $[0.024] held · the rest is released</span>` + RULE;
+    const INS = `<div style="width:440px;box-sizing:border-box;border-radius:12px;border:1px solid var(--line);background:var(--page);padding:20px;display:flex;flex-direction:column;gap:12px">${EB('Inserted as the cover')}${COVER(220, 0)}${FLD('Alt text', INP('[A paper price tag on an empty workbench in morning light]'), 'Proposed by Eadwyn from your prompt. Edit it so it says what a reader needs to know.')}<div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--body)"><span role="checkbox" aria-checked="false" style="width:16px;height:16px;border-radius:4px;border:1.5px solid var(--line2);box-sizing:border-box;flex:none"></span>Show a caption under the image</div><div style="display:flex;gap:8px">${bS('Undo insert', SM)}${bG('Pick another variant', SM)}</div><span style="font-size:12px;color:var(--mut)">Undo puts the variants back. The $[0.018] already charged stays charged.</span></div>`;
+    const REF = `<div style="width:380px;box-sizing:border-box;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:20px;display:flex;flex-direction:column;gap:12px">${EB('Refused before any charge')}${FLD('Describe the image', TA('A portrait of [Name] at our office', 70))}<div role="alert" style="display:flex;gap:9px;align-items:flex-start;font-size:12.5px;line-height:1.5;color:var(--body)"><span style="color:var(--mut);margin-top:2px">${ICO.info}</span><span>This prompt names a person. Eadwyn does not draw real people. Describe the scene instead, or upload a photo you have permission to use.</span></div><span style="${M};font-size:12px;color:var(--mut)">Nothing was charged.</span><div>${bX('Generate 4 images', 'This prompt names a person')}</div></div>`;
+
+    const PUBBODY = FLD('Audience', `<div role="radiogroup" aria-label="Audience" style="display:flex;flex-direction:column;gap:6px">${RADC('Public', 'On the Articles page and in search', 1)}${RADC('Members only', 'Signed-in members of Axal VC')}${RADC('Unlisted', 'Anyone with the link')}</div>`)
+      + FLD('Address', `<div style="display:flex;align-items:stretch;min-height:38px;border:1px solid var(--line2);border-radius:7px;overflow:hidden;font-size:13px;box-sizing:border-box"><span style="${M};padding:0 10px;display:flex;align-items:center;background:var(--raised);color:var(--mut);border-right:1px solid var(--line2);font-size:12px">axal.vc/articles/</span><span style="${M};padding:0 10px;display:flex;align-items:center;color:var(--ink);flex:1;font-size:12.5px">pricing-before-product</span><span style="display:inline-flex;align-items:center;gap:4px;padding:0 10px;color:var(--pos);font-size:12px;font-weight:600">${ICO.check}Available</span></div>`)
+      + `<div style="display:flex;flex-direction:column;gap:10px">${FLD('Search title', INP('Pricing before product: charge before you build') + `<span style="align-self:flex-end;${M};font-size:11px;color:var(--mut)">47 / 60</span>`)}${FLD('Search description', INP('', '', false, 'Not set: search shows the article’s first lines.'), '', true)}<div style="padding:12px 14px;border-radius:10px;border:1px solid var(--line);display:flex;flex-direction:column;gap:3px">${EB('Search preview')}<span style="${M};font-size:11.5px;color:var(--mut)">axal.vc › articles › pricing-before-product</span><span style="font-size:15px;font-weight:600;color:var(--vio)">Pricing before product: charge before you build</span><span style="font-size:12.5px;line-height:1.5;color:var(--body)">In the first month of [Northwind Labs], we asked twelve operations leads to pay for a product that did not exist yet. Seven said yes…</span></div></div>`
+      + FLD('When', SEG(['As soon as it is approved', 'On a date'], 'On a date', 'When') + `<div style="display:flex;gap:8px">${INP('Tue 4 Nov 2026', 'flex:1')}${INP('09:00', 'width:84px', true)}${INP('Europe/Lisbon', 'width:132px')}</div><span style="${M};font-size:12px;color:var(--body)">08:00 UTC · Tue 4 Nov 2026</span>`, 'An admin reviews public articles before they go out. Your date is a request, and you are told if it moves.')
+      + FLD('Tags', `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:38px;padding:4px 8px;border:1px solid var(--line2);border-radius:7px;box-sizing:border-box">${['Pricing', 'Validation', 'Founders'].map(t => CHIP(t + ' ×', false, 'min-height:26px')).join('')}<span style="font-size:13px;color:var(--mut);padding:0 4px">Add a tag</span></div>`)
+      + FLD('Cover and social card', `<div style="display:flex;gap:12px;align-items:flex-start"><div style="position:relative;flex:1;border-radius:7px;overflow:hidden">${COVER(150, 0)}<div aria-hidden="true" style="position:absolute;left:8%;right:8%;top:12%;bottom:12%;border:2px solid #fff;box-shadow:0 0 0 999px rgba(24,24,27,.35);border-radius:3px"></div></div><div style="width:150px;display:flex;flex-direction:column;gap:6px">${COVER(78, 0)}<span style="font-size:12px;color:var(--mut)">Social card · 1.91:1</span>${bS('Adjust crop', SM)}</div></div>`);
+
+    const DLGM = DLG('Send “Pricing before product” for review?', ['An admin reads it before it goes on the public Articles page.', 'You can keep editing until a reviewer takes it.', 'Requested date: Tue 4 Nov 2026, 09:00 your time (08:00 UTC).'], bS('Cancel') + bP('Send for review'));
+    const DLGA = DLG('Schedule “Pricing before product”?', ['It goes out within a minute of Tue 4 Nov 2026, 09:00 your time (08:00 UTC).', '[42] followers are told when it goes out.', 'Admins see this; a member sends for review instead.'], bS('Back') + bP('Schedule'));
+    const RES = (pill, t, s, act) => `<div role="status" style="width:420px;box-sizing:border-box;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;gap:7px"><div>${pill}</div><span style="font-size:14px;font-weight:700;color:var(--ink)">${t}</span><span style="font-size:12.5px;line-height:1.5;color:var(--mut)">${s}</span>${act ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${act}</div>` : ''}</div>`;
+
+    const MINI = 'min-height:28px;padding:0 9px;font-size:12px;';
+    const PC = (title, cost, body, btns, meta) => `<div style="box-sizing:border-box;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:8px">${EYE(15)}<span style="font-size:14px;font-weight:800;letter-spacing:-0.01em;color:var(--ink)">${title}</span><span style="margin-left:auto;${M};font-size:11px;color:var(--mut)">[Model A]</span></div><span style="${M};font-size:11px;color:var(--mut)">${cost}</span>${body}${btns ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${btns}</div>` : ''}<span style="${M};font-size:11px;line-height:1.5;color:var(--mut)">${meta}</span></div>`;
+    const BX = (t) => `<div style="padding:10px 12px;border-radius:9px;background:var(--lav);border:1px solid var(--lavE);font-size:13px;line-height:1.6;color:var(--ink)">${t}</div>`;
+    const SUB = (t) => `<span style="font-size:12.5px;color:var(--mut)">${t}</span>`;
+    const FIND = (q, ok, s, btns) => `<div style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:9px;border:1px solid var(--line)"><span style="font-size:13px;line-height:1.5;color:var(--ink)">${q}</span><span style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:${ok ? 'var(--pos)' : 'var(--ambT)'}">${ok ? ICO.check : ICO.warn}${s}</span>${btns ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${btns}</div>` : ''}</div>`;
+    const HL = ['Charge before you build', 'Seven yeses, five noes, one price', 'What a price teaches that an interview cannot', 'Ask for money in the second call', 'The cheapest test is a price'];
+    const GAL = [
+      PC('Outline from a brief', HOLD('0.01'), FLD('Brief', TA('Why we charged our first customers before the product existed. For first-time founders. About 1,200 words.', 58)) + BX('<ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px"><li>Why charge before you build</li><li>What we charged, and why</li><li>How we asked</li><li>What the noes taught us</li><li>What we would do again</li></ol>'), bP('Insert outline', SM) + bG('Discard', SM), 'Charged $[0.007] of $[0.01] held · the rest is released'),
+      PC('Draft this section', HOLD('0.04'), SUB('Under “How we asked” · 2 paragraphs, about 70 words') + BX('We asked in the second call, never the first. By then the buyer had told us what a late shipment cost, so the price was a fraction of a number they had said out loud.<br><br>We wrote the price into the call notes before each call, so we could not soften it in the moment.'), bP('Insert under the heading', SM) + bG('Discard', SM), 'Charged $[0.021] of $[0.04] held'),
+      PC('Continue writing', HOLD('0.02'), SUB('After paragraph 6') + BX('The yeses mattered less than the reasons behind the noes. Every no came with a sentence we could act on, and four of the five were about timing, not price.'), bP('Insert below', SM) + bG('Discard', SM), 'Charged $[0.009] of $[0.02] held'),
+      PC('Headline ideas', HOLD('0.004'), SUB('Now: Pricing before product') + `<div style="display:flex;flex-direction:column;gap:6px">${HL.map(h => `<div style="display:flex;align-items:center;gap:8px;padding:7px 8px 7px 11px;border-radius:9px;border:1px solid var(--line)"><span style="flex:1;font-size:13px;color:var(--ink)">${h}</span>${bS('Use as title', MINI)}</div>`).join('')}</div>`, bG('Discard all', SM), 'Charged $[0.002] of $[0.004] held · “Use as title” replaces the title'),
+      PC('SEO title and description', HOLD('0.003'), `<div style="padding:12px;border-radius:9px;border:1px solid var(--lavE);background:var(--lav);display:flex;flex-direction:column;gap:3px"><span style="${M};font-size:11px;color:var(--mut)">axal.vc › articles › pricing-before-product</span><span style="font-size:14.5px;font-weight:600;color:var(--vio)">Pricing before product: charge before you build</span><span style="font-size:12.5px;line-height:1.5;color:var(--body)">Seven of twelve operations leads agreed to pay for a product that did not exist yet. What we charged, how we asked, and what the noes taught us.</span></div><span style="${M};font-size:11px;color:var(--mut)">Title 47 / 60 · Description 144 / 160</span>`, bP('Replace SEO fields', SM) + bG('Discard', SM), 'Charged $[0.002] of $[0.003] held · placed in the publish sheet, unsaved until you press Save there'),
+      PC('Summarise for a newsletter', HOLD('0.006'), BX('We asked twelve operations leads to pay before the product existed, and seven agreed. Pricing against the cost of the problem told us more than forty interviews. The noes, written down the same day, shaped the roadmap.'), bP('Insert at the end', SM) + bS('Copy', SM) + bG('Discard', SM), 'Charged $[0.003] of $[0.006] held'),
+      PC('Check facts and sources', HOLD('0.03'), FIND('“$[1,200] a month”', 1, 'Matches your record · Revenue · as of [21 Oct 2026] · Measured', bS('Insert citation', MINI)) + FIND('“62% of seed founders never ask for money in a customer interview”', 0, 'No source found', bS('Soften the wording', MINI) + bG('Add a source', MINI)) + FIND('Quote from [Customer 4]', 1, 'From interview [12 Oct 2026] · consent recorded', ''), '', 'Charged $[0.021] of $[0.03] held · 1 claim needs a source')
+    ].join('');
+
+    const PTOP = (dot) => `<div style="height:56px;flex:none;display:flex;align-items:center;gap:2px;padding:0 6px;border-bottom:1px solid var(--line);background:var(--card);box-sizing:border-box"><a href="#" style="display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;color:var(--vio);font-weight:600;font-size:14px;text-decoration:none">${ICO.back}Articles</a><span style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--mut)">${ICO.check}Saved</span><button type="button" aria-label="Ask Eadwyn${dot ? ', 1 waiting' : ''}" style="position:relative;width:44px;height:44px;border:none;background:transparent;display:grid;place-items:center;cursor:pointer;padding:0">${EYE(22)}${dot ? '<span aria-hidden="true" style="position:absolute;right:7px;top:8px;width:9px;height:9px;border-radius:999px;background:#f59e0b;border:2px solid var(--card)"></span>' : ''}</button>${bP('Publish', 'min-height:44px;padding:0 14px')}</div>`;
+    const PDOC = `<div style="flex:1;min-height:0;overflow:hidden;padding:22px 16px 0;background:var(--page);${AB};color:var(--ink)"><h1 style="${AH};margin:0;font-size:28px;font-weight:800;letter-spacing:-0.02em;line-height:1.15">Pricing before product</h1><p style="margin:8px 0 0;font-size:16px;line-height:1.5;color:var(--mut)">Why we charged our first customers before the product existed, and what it taught us.</p><div style="margin:16px 0 18px">${COVER(196, 0)}</div><p style="margin:0 0 14px;font-size:16px;line-height:1.7">In the first month of [Northwind Labs], we asked twelve operations leads to pay for a product that did not exist yet. Seven said yes.</p><h2 style="${AH};margin:20px 0 10px;font-size:22px;font-weight:700;letter-spacing:-0.02em">What we charged, and why</h2><p style="margin:0;font-size:16px;line-height:1.7">We set the price at $[1,200] a month, roughly a tenth of what a late shipment cost them in a typical week. <span style="background:var(--sel);border-radius:3px">We did not discount it, because a discount would have told us about their politeness, not their pain.</span></p></div>`;
+    const PFMT = `<div role="toolbar" aria-label="Format" style="flex:none;display:flex;align-items:center;padding:0 4px;border-top:1px solid var(--line);background:var(--card)">${[[ICO.plus, 'Add a block'], ['B', 'Bold'], ['<span style="font-family:Georgia,serif;font-style:italic">I</span>', 'Italic'], [ICO.link, 'Link'], ['H2', 'Heading'], ['“', 'Quote'], ['•', 'Bulleted list'], [ICO.img, 'Image']].map(([t, a]) => `<button type="button" aria-label="${a}" style="width:44px;height:44px;flex:none;border:none;background:transparent;color:var(--body);display:grid;place-items:center;${SG};font-size:15px;font-weight:700;cursor:pointer;padding:0">${t}</button>`).join('')}</div>`;
+    const PSHEET = `<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div><div role="dialog" aria-label="Eadwyn · Writing" style="position:absolute;left:0;right:0;bottom:0;height:776px;box-sizing:border-box;background:var(--card);border-radius:16px 16px 0 0;display:flex;flex-direction:column;box-shadow:0 -12px 40px rgba(24,24,27,.2)"><span aria-hidden="true" style="align-self:center;width:40px;height:4px;border-radius:999px;background:var(--line2);margin:8px 0 2px;flex:none"></span><div style="flex:none;display:flex;align-items:center;gap:10px;padding:4px 6px 8px 16px;border-bottom:1px solid var(--line)">${EYE(22)}<div style="flex:1;display:flex;flex-direction:column"><span style="font-size:15px;font-weight:800">Eadwyn</span>${EB('Articles · Writing')}</div><button type="button" aria-label="Close" style="width:44px;height:44px;border:none;background:transparent;color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.x}</button></div><div style="flex:1;min-height:0;overflow:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><div>${CHIP('Selected text · 30 words', true)}</div><div style="border-radius:12px;border:1px solid var(--lavE);background:var(--lav);padding:14px;display:flex;flex-direction:column;gap:10px"><span style="font-size:13.5px;font-weight:700">Rewrite · Shorter</span><div style="font-size:13px;line-height:1.55;color:var(--mut);text-decoration:line-through">We did not discount it, because a discount would have told us about their politeness…</div><div style="padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--lavE);font-size:13.5px;line-height:1.55">We did not discount it. A discount measures politeness, and interviews already give you plenty of that. We wanted to measure pain.</div>${bP('Replace', 'min-height:44px;width:100%')}<div style="display:flex;gap:8px">${bS('Insert below', 'min-height:44px;flex:1')}${bG('Discard', 'min-height:44px;flex:1')}</div><span style="${M};font-size:11px;color:var(--mut)">Charged $[0.004] of $[0.006] held</span></div>${EB('Actions')}<div style="display:flex;flex-direction:column">${ACTS.slice(0, 5).map(a => `<div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--line)"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-size:14px;font-weight:700">${a[0]}</span><span style="${M};font-size:11px;color:var(--mut)">Holds up to $[${a[2]}]</span></div>${bS('Run', 'min-height:44px')}</div>`).join('')}</div></div><div style="flex:none;padding:10px 16px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)">Nothing goes into your article until you press Insert or Replace.</div></div>`;
+
+
+    // ===== #9091 · AR7–AR11 · the author replies to a review comment (addendum to Article Authoring, D1408) =====
+    ICO.bub = SV('<path d="M2.5 3.5h11v7.5h-6.2L4 13.5V11H2.5z"></path>');
+    const FONTS = '<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">';
+    const DIA = (t, x) => `<span class="arr-dia" style="display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:1px 8px;border-radius:6px;border:1.5px dashed ${dark ? '#a78bfa' : '#7c3aed'};background:${dark ? 'rgba(167,139,250,.10)' : '#faf7ff'};color:${dark ? '#c4b5fd' : '#6d28d9'};${M};font-size:10.5px;font-weight:600;line-height:1.35;box-sizing:border-box;${x || ''}">◇ ${t}</span>`;
+    const FLAG = (t, x) => `<span class="arr-flag" style="display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:1px 8px;border-radius:6px;border:1.5px solid var(--ambE);background:var(--ambF);color:var(--ambT);${M};font-size:10.5px;font-weight:600;line-height:1.35;box-sizing:border-box;${x || ''}">⚑ ${t}</span>`;
+    const FB = (n) => `<span aria-hidden="true" title="Focus order ${n}" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:999px;border:1.5px dashed ${dark ? '#a78bfa' : '#7c3aed'};color:${dark ? '#c4b5fd' : '#6d28d9'};${M};font-size:10px;font-weight:700;flex:none;box-sizing:border-box;background:var(--card)">${n}</span>`;
+    // thread and reply states: a word and a glyph each, never colour alone
+    const SOPEN = `<span style="display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 9px;border-radius:999px;border:1px solid var(--ambE);background:var(--ambF);color:var(--ambT);font-size:11.5px;font-weight:700;white-space:nowrap;box-sizing:border-box"><span aria-hidden="true" style="width:8px;height:8px;border-radius:999px;border:1.5px solid currentColor;box-sizing:border-box;display:block"></span>Open</span>`;
+    const SRES = (d) => `<span style="display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 9px;border-radius:999px;border:1px solid var(--posT);background:var(--posT);color:var(--pos);font-size:11.5px;font-weight:700;white-space:nowrap;box-sizing:border-box">${ICO.check}Resolved · <span style="${M};font-weight:600">${d}</span></span>`;
+    const SSENT = (t) => `<span style="display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 9px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vdeep);font-size:11.5px;font-weight:700;white-space:nowrap;box-sizing:border-box"><span aria-hidden="true" style="font-size:12px;line-height:1">↗</span>Sent · ${t || 'just now'}</span>`;
+    const SNR = (t) => `<span style="display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 9px;border-radius:999px;border:1.5px dotted var(--line2);color:var(--mut);font-size:11.5px;font-weight:700;white-space:nowrap;box-sizing:border-box">— ${t || 'Not recorded'}</span>`;
+    const SUN = (t) => `<span style="display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 9px;border-radius:999px;border:1.5px dashed var(--line2);background:var(--card);color:var(--ink);font-size:11.5px;font-weight:700;white-space:nowrap;box-sizing:border-box"><b style="color:var(--neg)">!</b>${t || 'Unavailable'}</span>`;
+    const SRF = (t) => `<span style="display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 9px;border-radius:999px;border:1px solid var(--ink);background:var(--raised);color:var(--ink);font-size:11.5px;font-weight:700;white-space:nowrap;box-sizing:border-box"><span aria-hidden="true">⊘</span>${t || 'Refused'}</span>`;
+    const ADM = `<span style="display:inline-flex;align-items:center;min-height:18px;padding:0 6px;border-radius:5px;border:1px solid var(--line2);font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--body)">Admin</span>`;
+    const YOU = `<span style="display:inline-flex;align-items:center;min-height:18px;padding:0 6px;border-radius:5px;border:1px solid var(--lavE);background:var(--lav);font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--vdeep)">you</span>`;
+    const TM = (t) => `<span style="${M};font-size:11.5px;color:var(--mut);white-space:nowrap">${t}</span>`;
+    const ERRL = (t, act) => `<div role="alert" style="display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:9px;border:1px solid var(--negE);background:var(--negT);font-size:12.5px;line-height:1.5;color:var(--ink)"><span style="color:var(--neg);margin-top:1px">${ICO.warn}</span><span style="flex:1">${t}</span>${act || ''}</div>`;
+    const INFL = (t, act) => `<div role="status" style="display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:9px;border:1px solid var(--line2);background:var(--raised);font-size:12.5px;line-height:1.5;color:var(--body)"><span style="color:var(--mut);margin-top:1px">${ICO.info}</span><span style="flex:1">${t}</span>${act || ''}</div>`;
+
+    // ----- sample: one article, three threads (fictional) -----
+    const ART = 'Hiring your first operator';
+    const RAE = '[Rae Reviewer]', TOM = '[Tom Becker]', ADA = '[Ada Example]';
+    const NOTE = '[Name the source for the hiring figures.]';
+    const PASS1 = '…42% of first hires leave within a year…';
+    const PROPOSAL = '[Added the source (Sample Labour Survey 2025) in paragraph 3 and cut the figure to 41%.]';
+    const T1 = { n: 1, id: 'c-1', open: true, passage: PASS1, who: RAE, ini: 'RR', admin: true, posted: '21 Oct 2026, 14:05', text: '[Which study is this from?]', replies: [] };
+    const T2 = { n: 2, id: 'c-2', open: true, general: true, who: RAE, ini: 'RR', admin: true, posted: '21 Oct 2026, 14:09', edited: '21 Oct 2026, 14:20', text: '[The closing section stops short. Add one paragraph on what you would do differently.]', replies: [{ who: TOM, ini: 'TB', admin: true, posted: '22 Oct 2026, 09:30', text: '[Agree. One short paragraph is enough.]' }] };
+    const T3 = { n: 3, id: 'c-3', open: false, resolved: '22 Oct 2026', passage: '…our ops lead owned payroll from week one…', who: RAE, ini: 'RR', admin: true, posted: '21 Oct 2026, 14:11', text: '[Spell out “ops” the first time it appears.]', replies: [] };
+    const SENTR = { who: ADA, ini: 'AE', you: true, sent: true, text: PROPOSAL };
+
+    // ----- the article in the editor -----
+    const HDOC = (o) => { o = o || {}; const sz = o.phone ? 16 : 17; const P = (t, x) => `<p style="margin:0 0 ${o.phone ? 14 : 18}px;font-size:${sz}px;line-height:1.72;color:var(--ink);${x || ''}">${t}</p>`; const H2 = (t) => `<h2 style="${AH};margin:${o.phone ? 20 : 28}px 0 ${o.phone ? 10 : 12}px;font-size:${o.phone ? 22 : 24}px;font-weight:700;letter-spacing:-0.02em;line-height:1.25;color:var(--ink)">${t}</h2>`;
+      const mark = (t, n, on) => `<span style="position:relative;background:${on ? 'var(--sel)' : 'var(--ambF)'};border-bottom:2px solid ${on ? 'var(--vio)' : 'var(--ambE)'};border-radius:2px;${on ? 'box-shadow:0 0 0 2px var(--sel);' : ''}">${t}</span>`;
+      const pin = (n, top, st) => o.phone ? '' : `<button type="button" aria-label="Review comment ${n} on this passage${st ? ', ' + st : ''}" style="position:absolute;right:-46px;top:${top}px;width:30px;height:30px;border-radius:8px;border:1px solid ${st === 'resolved' ? 'var(--line2)' : 'var(--ambE)'};background:${st === 'resolved' ? 'var(--card)' : 'var(--ambF)'};color:${st === 'resolved' ? 'var(--mut)' : 'var(--ambT)'};display:grid;place-items:center;${M};font-size:11px;font-weight:700;cursor:pointer;padding:0">${st === 'resolved' ? '✓' : ''}${n}</button>`;
+      const p3 = o.fixed ? 'By one count, 41% of first hires leave within a year ([Sample Labour Survey 2025]), and most of them name the same reason: the job they were hired for was not the job they found.' : `By one count, ${mark('42% of first hires leave within a year', 1, o.jump)}, and most of them name the same reason: the job they were hired for was not the job they found.`;
+      const title = `<h1 style="${AH};margin:0;font-size:${o.phone ? 28 : 36}px;font-weight:800;letter-spacing:-0.025em;line-height:1.12;color:var(--ink)">${ART}</h1><p style="margin:10px 0 0;font-size:${o.phone ? 16 : 18}px;line-height:1.5;color:var(--mut)">When to hire the person who runs everything else, and how to keep them past the first year.</p>`;
+      const byline = `<div style="display:flex;align-items:center;gap:10px;margin:${o.phone ? 16 : 20}px 0;${SG}">${AV('AE', 32)}<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:14px;font-weight:700;color:var(--ink)">${ADA}</span><span style="font-size:12.5px;color:var(--mut)">Founder, [Northwind Labs] · Insight · 8 min read</span></div></div>`;
+      const body = [
+        P('Our first operator joined [Northwind Labs] in month nine. By then the two founders spent two days a week on invoices, contracts and payroll, and none on customers.'),
+        H2('Why first hires leave'),
+        P('The first operator inherits every process nobody wrote down. Nobody tells them which of the forty half-finished jobs matter.'),
+        `<div style="position:relative">${pin(1, 4, o.fixed ? 'passage changed' : 'open')}${P(p3)}</div>`,
+        `<div style="position:relative">${pin(3, 4, 'resolved')}${P('Write the job down before you hire. Ours fitted on one page: what the operator owns, what they never touch, and who they ask. In practice our ops lead owned payroll from week one.')}</div>`,
+        H2('What we would do again')
+      ].join('');
+      return `<article style="max-width:${o.col || 540}px;margin:0 auto;padding:${o.phone ? '18px 16px 0' : '34px 0 40px'};${AB}">${title}${byline}${body}</article>`;
+    };
+
+    // ----- shell pieces with a chosen viewer -----
+    const SHELLV = (main, o) => { o = o || {}; let h = SHELL(main, o); if (o.ini) h = h.split('">AE</span><span aria-hidden="true">▾').join('">' + o.ini + '</span><span aria-hidden="true">▾'); return h; };
+    const RCBTN = (n, on) => `<button type="button" aria-expanded="${on ? 'true' : 'false'}" aria-controls="review-sheet" style="${BTN}border:1px solid ${on ? 'var(--lavE)' : 'var(--line2)'};background:${on ? 'var(--lav)' : 'var(--card)'};color:${on ? 'var(--vdeep)' : 'var(--ink)'}">${ICO.bub}Review comments · <span style="${M};font-size:12px">${n}</span></button>`;
+    const ETOP = (o) => { o = o || {}; const st = o.status || ['Changes requested', 'mut'];
+      return `<div style="flex:none;display:flex;align-items:center;gap:12px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--card)"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><nav aria-label="Breadcrumb" style="${M};font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)"><a href="#" style="color:var(--mut);text-decoration:none">Articles</a> › ${o.crumb || 'Drafts'}</nav><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${o.title || ART}</span>${PILL(st[0], st[1])}${o.ro ? '' : `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)">${ICO.check}<span style="white-space:nowrap">Saved · 1 min ago</span></span>`}</div></div><div style="display:flex;align-items:center;gap:6px;flex:none">${o.fb ? FB(o.fb) : ''}${o.noRc ? '' : RCBTN(o.rc || '2 open', o.sheet !== false)}${o.ro ? '' : `<button type="button" aria-label="More: version history, export, delete" style="width:38px;height:38px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.more}</button>${o.pubP ? bP('Publish…') : bS('Publish…')}`}${o.ro || o.sheet !== false ? '' : ASK(o.ask)}</div></div>`; };
+    const EBAN = (o) => { o = o || {}; return `<div role="note" style="flex:none;margin:14px 22px 0;padding:10px 14px;border-radius:10px;border:1px solid var(--ambE);background:var(--ambF);display:flex;align-items:center;gap:10px;font-size:12.5px;line-height:1.45;color:var(--ink)"><span style="color:var(--ambT)">${ICO.info}</span><span style="flex:1;min-width:0"><b>Reviewer asked for changes.</b> Reply on the review comments; the note itself takes no reply.</span>${o.link === false ? '' : LNK('Review comments ›', 'font-size:12.5px;white-space:nowrap')}</div>`; };
+    const ESTAT = (w, rd) => `<div style="flex:none;display:flex;align-items:center;gap:16px;padding:0 22px;height:38px;border-top:1px solid var(--line);background:var(--card);font-size:12px;color:var(--mut)"><span style="${M}">${w || '1,840 words'}</span><span style="${M}">${rd || '8 min read'}</span><span style="margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Only you and the reviewers can see this draft.</span></div>`;
+    const EMAIN = (o) => { o = o || {}; return ETOP(o) + (o.banner === false ? '' : EBAN()) + `<div style="flex:1;min-height:0;overflow:hidden;background:var(--page);position:relative">${o.doc || HDOC({ jump: o.jump, fixed: o.fixed })}${o.toast || ''}</div>` + ESTAT(o.words); };
+
+    // ----- the review Sheet -----
+    const SHEETTABS = (on) => `<div role="tablist" aria-label="Sheet" style="display:flex;gap:20px;padding:0 20px;border-bottom:1px solid var(--line)">${[['Review comments', on === 'rc'], ['Version history', on === 'vh']].map(([t, a]) => `<span role="tab" aria-selected="${a}" style="display:inline-flex;align-items:center;min-height:40px;font-size:13px;font-weight:${a ? 700 : 600};color:${a ? 'var(--ink)' : 'var(--mut)'};border-bottom:2px solid ${a ? 'var(--vio)' : 'transparent'};margin-bottom:-1px;box-sizing:border-box">${t}</span>`).join('')}</div>`;
+    const FILT = (o, r) => `<div role="group" aria-label="Show threads" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${[['Open', o], ['Resolved', r]].map(([t, n]) => `<span role="checkbox" aria-checked="true" style="display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vdeep);font-size:12.5px;font-weight:700;box-sizing:border-box">${ICO.check}${t} <span style="${M};font-weight:600">(${n})</span></span>`).join('')}<span style="margin-left:auto;font-size:12px;color:var(--mut)">Oldest first</span></div>`;
+    const NOTEBAN = (o) => { o = o || {}; return `<section aria-label="Sent-back note" style="padding:12px 14px;border-radius:10px;border:1px solid var(--ambE);background:var(--ambF);display:flex;flex-direction:column;gap:5px"><span style="display:flex;align-items:center;gap:8px">${EB('Sent back with this note', 'var(--ambT)')}${o.fb ? FB(o.fb) : ''}</span><span style="font-size:14px;font-weight:600;line-height:1.45;color:var(--ink)">“${NOTE}”</span><span style="font-size:12.5px;color:var(--body)">Reply on the comments below. The note is not a comment, so it has no reply box.</span>${o.flag ? `<span>${FLAG('Q1 · pick A: the note takes no reply')}</span>` : ''}</section>`; };
+    const QUOTE = (t, o) => { o = o || {}; return `<div style="display:flex;flex-direction:column;gap:6px"><blockquote style="margin:0;padding:6px 0 6px 12px;border-left:3px solid var(--ambE);${AB};font-size:13.5px;line-height:1.5;color:var(--body);overflow-wrap:anywhere">“${t}”</blockquote>${o.nojump ? '' : o.changed ? `<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;color:var(--mut)">Passage changed since the comment · quoted as it was</span>${LNK('Show paragraph 3', 'font-size:12.5px')}</span>` : `<span style="display:flex;align-items:center;gap:8px">${o.fb ? FB(o.fb) : ''}${LNK('Jump to passage', 'font-size:12.5px;' + (o.phone ? 'min-height:44px;display:inline-flex;align-items:center' : ''))}</span>`}</div>`; };
+    const CMT = (c, o) => { o = o || {}; const nm = c.gone ? `<span style="font-size:13px;font-weight:700;color:var(--ink)">A reviewer</span>` : `<span style="font-size:13px;font-weight:700;color:var(--ink)">${c.who}</span>`;
+      const meta = [c.posted ? TM('Posted ' + c.posted) : '', c.edited ? TM('Edited ' + c.edited) : ''].filter(Boolean).join(`<span aria-hidden="true" style="color:var(--line2)">·</span>`);
+      return `<div style="display:flex;gap:10px;align-items:flex-start${o.reply ? ';padding-left:14px;border-left:2px solid ' + (c.you ? 'var(--lavE)' : 'var(--line2)') : ''}">${c.gone ? `<span aria-hidden="true" style="width:26px;height:26px;flex:none;border-radius:999px;border:1.5px dotted var(--line2);display:grid;place-items:center;color:var(--mut);font-size:12px">?</span>` : AV(c.ini, 26)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${nm}${c.admin && !c.gone ? ADM : ''}${c.you ? YOU : ''}${c.sent ? SSENT(c.when) : ''}${meta}</div><div style="font-size:13.5px;line-height:1.55;color:var(--ink);overflow-wrap:anywhere">${c.text}</div>${c.extra || ''}</div></div>`; };
+    const COUNTER = (n, over) => over ? `<span style="display:inline-flex;align-items:center;gap:5px;${M};font-size:11.5px;font-weight:700;color:var(--neg)">${ICO.warn}${n} / 5,000 · too long</span>` : `<span style="${M};font-size:11.5px;color:var(--mut)">${n} / 5,000</span>`;
+    const BOX = (o) => { o = o || {}; const txt = o.text || ''; const ph = o.phone;
+      const area = `<div role="textbox" aria-multiline="true" aria-label="Reply to ${RAE}" aria-describedby="reply-rules" style="min-height:${o.h || 88}px;box-sizing:border-box;border:${o.focus ? '2px solid var(--vio)' : '1px solid ' + (o.over || o.err ? 'var(--negE)' : 'var(--line2)')};border-radius:9px;background:var(--card);padding:${o.focus ? '8px 10px' : '9px 11px'};font-size:13.5px;line-height:1.55;color:${txt ? 'var(--ink)' : 'var(--mut)'};overflow-wrap:anywhere">${txt || 'Reply to ' + RAE}${o.focus && txt ? '<span aria-hidden="true" style="display:inline-block;width:1.5px;height:17px;background:var(--vio);vertical-align:-3px;margin-left:1px"></span>' : ''}</div>`;
+      const sendLbl = o.sending ? SPIN.replace('var(--lavE)', 'rgba(255,255,255,.45)').replace('var(--vio)', '#fff') + 'Sending…' : 'Send';
+      const sz = ph ? 'min-height:44px;' : '';
+      const send = o.sendOff ? bX('Send', o.sendWhy || 'Write a reply first', sz) : o.sending ? `<button type="button" aria-disabled="true" style="${BTN}border:1px solid var(--vbtn);background:var(--vbtn);color:#fff;opacity:.85;${sz}">${sendLbl}</button>` : bP('Send', sz);
+      const ead = o.noEad ? '' : `${o.fbe ? FB(o.fbe) : ''}<span style="display:inline-flex;flex-direction:column;gap:3px;align-items:flex-start">${bS(EYE(15) + 'Draft a reply with Eadwyn', sz + (o.eadOff ? 'color:var(--mut);' : ''))}${o.dia === false ? '' : DIA('#9091 · draft:article-reply option')}</span>`;
+      return `<div style="display:flex;flex-direction:column;gap:8px">${o.fb ? `<span style="display:flex;gap:6px;align-items:center">${FB(o.fb)}${EB('Your reply')}</span>` : ''}${area}<div id="reply-rules" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;color:var(--mut)">You can’t edit or delete a reply after you send it.</span>${o.dia === false ? '' : DIA('edit or delete own reply: not built')}<span style="margin-left:auto">${COUNTER(o.count || '0', o.over)}</span></div>${o.msg || ''}<div style="display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap">${ead}<span style="margin-left:auto;display:flex;gap:6px;align-items:center">${o.fbs ? FB(o.fbs) : ''}${o.cancel === false ? '' : bG('Cancel', sz)}${send}</span></div></div>`; };
+    const THREAD = (t, o) => { o = o || {}; const res = !t.open;
+      const head = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;font-size:12.5px;font-weight:700;color:var(--mut);${M};letter-spacing:.04em;text-transform:uppercase">Comment ${t.n}</h3>${res ? SRES(t.resolved) : SOPEN}${t.general ? `<span style="font-size:12px;color:var(--mut)">General comment</span>` : ''}${o.collapsed ? `<span style="margin-left:auto">${LNK((o.showN || 'Show') + ' ›', 'font-size:12.5px')}</span>` : ''}</div>`;
+      if (o.collapsed) {
+        const sum = `<div style="font-size:13px;line-height:1.5;color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b style="color:var(--ink)">${t.who}</b> · ${t.text}</div>`;
+        return `<article aria-label="Comment ${t.n}" style="border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:8px">${head}${sum}${o.foot || ''}</article>`;
+      }
+      const rep = (t.replies || []).concat(o.add || []).map(r => CMT(r, { reply: true })).join('');
+      const tail = o.box ? `<div style="border-top:1px solid var(--line);padding-top:12px">${o.box}</div>` : o.replyLink === false ? '' : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${LNK('Reply', 'font-size:13px;' + (o.phone ? 'min-height:44px;display:inline-flex;align-items:center;' : ''))}${o.replyNote || ''}</div>`;
+      return `<article aria-label="Comment ${t.n}, ${res ? 'resolved' : 'open'}" style="border:1px solid ${o.hot ? 'var(--lavE)' : 'var(--line)'};border-radius:12px;background:var(--card);padding:14px;display:flex;flex-direction:column;gap:12px;${o.hot ? 'box-shadow:0 0 0 3px var(--lav);' : ''}">${head}${t.general ? '' : QUOTE(t.passage, { fb: o.fbj, changed: o.changed, phone: o.phone, nojump: o.nojump })}${CMT(t.gone ? Object.assign({}, t, { gone: true }) : t)}${rep ? `<div style="display:flex;flex-direction:column;gap:12px">${rep}</div>` : `<span style="font-size:12px;color:var(--mut)">No replies yet</span>`}${o.mid || ''}${tail}</article>`; };
+    const RESNOTE = `<span style="font-size:12px;color:var(--mut)">This thread is resolved. The reviewer can reopen it.</span>${FLAG('Q2 · pick A')}`;
+    const HANDOFF = (n, prim) => `<div style="flex:none;display:flex;align-items:center;gap:10px;padding:12px 20px;border-top:1px solid var(--line);background:var(--raised)"><span style="flex:1;min-width:0;font-size:12.5px;line-height:1.45;color:var(--body)"><b style="color:var(--ink);${M};font-weight:600">${n} of 2</b> open comments answered</span>${prim ? bP('Send for review again') : bS('Send for review again')}</div>`;
+    const RSHEET = (body, o) => { o = o || {}; return `<aside id="review-sheet" role="dialog" aria-modal="false" aria-labelledby="rs-h" style="width:${o.w || 520}px;flex:none;background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;box-shadow:-12px 0 32px rgba(24,24,27,.08)"><div style="flex:none;display:flex;align-items:flex-start;gap:10px;padding:14px 20px 10px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><h2 id="rs-h" style="margin:0;font-size:17px;font-weight:800;letter-spacing:-0.02em">Review comments</h2><span style="font-size:12.5px;color:var(--mut)">${o.sub || ART + ' · 3 threads'}</span></div><button type="button" aria-label="Close review comments" style="width:32px;height:32px;border-radius:7px;border:none;background:transparent;color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.x}</button></div>${SHEETTABS('rc')}<div style="flex:1;min-height:0;overflow:hidden;padding:14px 20px;display:flex;flex-direction:column;gap:12px;background:var(--bg)">${body}</div>${o.foot || ''}</aside>`; };
+    const ANNO = (items) => `<div style="padding:16px 22px;border-top:1px dashed var(--line2);background:var(--bg);display:grid;grid-template-columns:repeat(${items.length},minmax(0,1fr));gap:18px">${items.map(([h, t]) => `<div style="display:flex;flex-direction:column;gap:5px">${EB(h)}<span style="font-size:12px;line-height:1.55;color:var(--body)">${t}</span></div>`).join('')}</div>`;
+    const A11Y7 = ANNO([['Focus order', '1 Review comments button · 2 sent-back note · 3 comment 1 “Jump to passage” · 4 the reply box · 5 Draft a reply with Eadwyn · 6 Send · then comment 2, comment 3, the footer. Esc closes the Sheet and returns focus to the button.'], ['Headings', 'h1 is the article title in the editor. The Sheet is a labelled region: h2 “Review comments”, h3 per thread (“Comment 1”). Replies are list items under their h3.'], ['Live regions', 'The counter speaks at 4,800 and at 5,000 (polite). Sending… and Sent are announced in a polite region on the thread; a refusal uses role=alert. The toast is role=status.'], ['Targets and colour', 'Open, Resolved and Sent each carry a word and a glyph. Your reply is marked “you” and indented under the comment. Desktop controls 38 px, phone 44 px.']]);
+
+    // ----- AR7 · threads with the reply box -----
+    const AR7SHEET = () => RSHEET(NOTEBAN({ fb: 2, flag: true }) + FILT(2, 1)
+      + THREAD(T1, { hot: true, fbj: 3, box: BOX({ fb: 4, fbe: 5, sendOff: true, sendWhy: 'Write a reply first', fbs: 6 }) })
+      + THREAD(T2, { replyNote: `<span style="font-size:12px;color:var(--mut)">1 reply · from an admin</span>` })
+      + THREAD(T3, { collapsed: true, foot: `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${LNK('Reply', 'font-size:13px')}${RESNOTE}</div>` }),
+      { foot: HANDOFF(0) });
+    const AR7 = () => SHELLV(EMAIN({ fb: 1 }), { h: 1300, panel: AR7SHEET() }) + A11Y7;
+
+    // ----- AR7C · Eadwyn drafts the reply (◇) -----
+    // Owner decision 29 Nov (RAIL.md, D652 amendment): the rail has no chat box and no prompting. Eadwyn starts from the reply box's own control; the proposal lands in that form, and the rail only lists it.
+    const GEARI = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+    const EPROP = `<section role="group" aria-label="Proposal from Eadwyn: a reply to comment 1" style="border-radius:12px;border:1px solid var(--lavE);background:var(--lav);padding:12px 14px;display:flex;flex-direction:column;gap:9px"><div style="display:flex;align-items:center;gap:8px">${EMK(18)}<span style="${M};font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--vdeep)">From Eadwyn · proposal</span><span style="margin-left:auto;${M};font-size:11px;color:var(--mut)">[Model A]</span></div><span style="font-size:12px;color:var(--mut)">To “[Which study is this from?]” · reads comment 1 and paragraph 3</span><div style="padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--lavE);font-size:13.5px;line-height:1.55;color:var(--ink)">${PROPOSAL}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${bP('Accept into the reply box', SM)}${bS('Edit in the box', SM)}${bG('Discard', SM)}</div><span style="${M};font-size:11px;color:var(--mut)">Charged $[0.002] of $[0.004] held · the rest is released</span></section>`;
+    const RAILMINI = `<div role="img" aria-label="The open rail lists the proposal" style="margin-top:4px;width:340px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden"><div style="display:flex;align-items:center;gap:9px;padding:0 10px 0 14px;height:56px;border-bottom:1px solid var(--line)">${EMK(26)}<div style="flex:1;min-width:0;display:flex;flex-direction:column"><b style="font-size:13.5px;font-weight:800;color:var(--ink);line-height:1.2">Eadwyn AI</b><span style="font-size:11px;color:var(--mut);line-height:1.25">Reads this article and its review comments on this page</span></div><span aria-label="Eadwyn settings" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--ink);flex:none">${GEARI}</span><span aria-label="Collapse Eadwyn" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--ink);font-weight:700;flex:none">›</span></div><div style="padding:12px 14px;display:flex;flex-direction:column;gap:6px">${EB('Proposals waiting · 1')}<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><b style="font-size:12.5px;color:var(--ink)">Reply to comment 1</b><span style="font-size:11px;color:var(--mut)">${RAE} · in the reply box</span></div>${bS('Review', MINI)}</div></div><div style="padding:10px 14px 12px;border-top:1px solid var(--line);font-size:11px;line-height:1.45;color:var(--mut)">◎ Eadwyn proposes; only Send posts a reply. Accept, Edit and Discard happen in the reply box.</div></div>`;
+    const AR7CSHEET = () => RSHEET(NOTEBAN() + FILT(2, 1)
+      + THREAD(T1, { hot: true, box: EPROP + `<div style="height:10px"></div>` + BOX({ sendOff: true, sendWhy: 'Write a reply first' }) + `<div style="height:10px"></div>` + INFL('Accept puts the text in the reply box. Nothing is posted until you press Send there. Eadwyn never sends a reply.') + `<div style="height:8px"></div>${FLAG('Q3 · pick A: draw it now, file the Worker option')}` })
+      + THREAD(T2, { collapsed: true, showN: '1 reply' })
+      + THREAD(T3, { collapsed: true }),
+      { foot: HANDOFF(0) });
+    const AR7C = () => SHELLV(EMAIN({}), { h: 1360, panel: AR7CSHEET(), spine: { wait: 1 } }) + ANNO([['Where it starts', 'Draft a reply with Eadwyn, the control in the reply box (◇ draft:article-reply through POST /api/articles/:id/assist). The rail has no box, no prompts and no actions: owner decision 29 Nov, the AI rail has no chat box and no prompting (D652 amendment).'], ['Where it lands', 'In the reply box’s form, as a proposal: Accept puts the text in the box, Edit opens it in the box, Discard drops it. Only Send posts, and Eadwyn never sends a reply.'], ['On the rail', 'The collapsed spine shows 1 waiting. Opened, the rail lists the proposal with Review, which scrolls to the reply box.' + RAILMINI]]);
+
+    // ----- AR7B · sent -----
+    const TOAST = (t, x) => `<div role="status" style="position:absolute;left:22px;bottom:18px;max-width:520px;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;background:${dark ? '#1f2937' : '#18181b'};border:1px solid ${dark ? '#4b5563' : '#18181b'};color:#f4f4f5;font-size:13px;line-height:1.45;box-shadow:0 12px 28px rgba(24,24,27,.24);${x || ''}"><span style="color:#34d399">${ICO.check}</span><span>${t}</span></div>`;
+    const BELL = `<div style="margin-top:8px;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">${EB('Bell · the line the author would get')}<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:9px;border:1.5px dashed ${dark ? '#a78bfa' : '#7c3aed'}">${AV('RR', 24)}<div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:13px;line-height:1.45;color:var(--ink)">${RAE} replied on ‘${ART}’</span>${DIA('#9091 · not sent today: an admin reply sends the author no notice')}</div></div></div>`;
+    const SENTEXTRA = `<span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${DIA('#9091 · Seen by ' + RAE + ': not recorded for the author')}</span>`;
+    const AR7BSHEET = (o) => { o = o || {}; return RSHEET(NOTEBAN() + FILT(2, 1)
+      + THREAD(T1, { hot: true, changed: true, add: [Object.assign({}, SENTR, { extra: SENTEXTRA })], replyLink: false, mid: o.refreshFail ? ERRL('Couldn’t refresh the thread.', bS('Try again', SM)) : '' })
+      + THREAD(T2, { replyNote: `<span style="font-size:12px;color:var(--mut)">No reply from you yet</span>` })
+      + THREAD(T3, { collapsed: true, foot: `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${LNK('Reply', 'font-size:13px')}${RESNOTE}</div>` }),
+      { foot: HANDOFF(1, true) }); };
+    const AR7B = () => SHELLV(EMAIN({ fixed: true, toast: TOAST('Reply sent. ' + RAE + ' gets a notice; your text stays here.') }), { h: 1100, panel: AR7BSHEET() }) + ANNO([['What Send did', 'POST /api/articles/:id/comments/:cid/replies → 201 { id, parent_id, ok }. The thread is read again; the reply shows “Sent · just now”. The reviewer gets an in-app notice, articles_admin_comment_reply, without your text.'], ['Counting', '“1 of 2 open comments answered” counts open threads that have a reply from you. Comment 2 has only an admin’s reply, so it is not counted. Resolved threads are not counted.'], ['Handoff', 'Send for review again opens AR5’s Publish… sheet for this article id. The replies stay on the threads for the reviewer.'], ['◇ shown once', 'Seen by the reviewer (no route tells the author) and the bell line for an admin’s answer (an admin reply sends no notice) are drawn here only, dashed.' + BELL]]);
+
+    // ----- AR8 · empty -----
+    const EMPTYSHEET = (inrev) => RSHEET(`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:40px 24px;border:1px solid var(--line);border-radius:12px;background:var(--card)"><span aria-hidden="true" style="width:44px;height:44px;border-radius:12px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--mut)">${ICO.bub}</span><span style="font-size:15px;font-weight:700;color:var(--ink)">No review comments on this article</span><span style="font-size:13px;line-height:1.55;color:var(--mut);max-width:340px">When a reviewer comments on a passage, it shows here and you can reply.</span>${inrev ? `<span style="margin-top:6px;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--body)">${PILL('In review', 'review')}<span>In review since <span style="${M}">[3 Nov 2026]</span></span></span>` : `<div style="margin-top:6px">${bP('Send for review')}</div><span style="font-size:12px;color:var(--mut)">Opens the Publish… sheet (AR5).</span>`}</div>`, { sub: 'Pricing before product · 0 threads' });
+    const AR8 = () => SHELLV(ETOP({ title: 'Pricing before product', status: ['Draft', 'draft'], rc: '0 comments' }) + `<div style="flex:1;min-height:0;overflow:hidden;background:var(--page)">${DOC({ narrow: true, col: 540 })}</div>` + ESTAT('1,284 words', '6 min read'), { h: 900, panel: EMPTYSHEET(false) });
+    const AR8B = () => `<div style="display:flex;gap:28px;padding:24px;background:var(--bg);align-items:flex-start"><div style="width:300px;display:flex;flex-direction:column;gap:8px">${EB('AR8 · variant')}<span style="font-size:16px;font-weight:800;color:var(--ink)">Already in review</span><span style="font-size:13px;line-height:1.55;color:var(--body)">The action is replaced by a line. The date is <code style="${M};font-size:12px">article.submitted_at</code> from the same draft read. No banner: there is no sent-back note.</span></div><div style="height:520px;display:flex">${EMPTYSHEET(true)}</div></div>`;
+
+    // ----- AR9 · states -----
+    const CROP = (id, name, chip, trig, words, a11y, right, tags) => `<div style="display:flex;gap:28px;padding:24px;background:var(--bg);align-items:flex-start;box-sizing:border-box"><div style="width:340px;flex:none;display:flex;flex-direction:column;gap:9px">${EB(id)}<span style="font-size:17px;font-weight:800;letter-spacing:-0.01em;color:var(--ink)">${name}</span><div>${chip}</div><span style="${M};font-size:11.5px;line-height:1.5;color:var(--body);overflow-wrap:anywhere">${trig}</span>${words ? `<div style="display:flex;flex-direction:column;gap:4px">${EB('Exact words')}<span style="font-size:13px;line-height:1.5;color:var(--ink)">${words}</span></div>` : ''}<div style="display:flex;flex-direction:column;gap:4px">${EB('Accessibility')}<span style="font-size:12px;line-height:1.5;color:var(--body)">${a11y}</span></div>${tags || ''}</div><div style="width:520px;flex:none;display:flex;flex-direction:column;gap:12px">${right}</div></div>`;
+    const TYPED = '[It is the Sample Labour Survey 2025, table 4. I have added the link in paragraph 3.]';
+    const SKT = (i) => `<div aria-hidden="true" style="border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px;display:flex;flex-direction:column;gap:10px">${SK(90, 10)}${i === 0 ? SK('80%', 12, 'margin-left:12px') : ''}<div style="display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:var(--sk);display:block;flex:none"></span>${SK(140, 10)}</div>${SK('92%', 11)}${SK('64%', 11)}</div>`;
+    const AR9A = () => SHELLV(EMAIN({ rc: '<span aria-hidden="true">…</span>' }), { h: 900, panel: RSHEET(`<div role="status" aria-live="polite" style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mut)">${SPIN}Reading review comments…</div>${SKT(0)}${SKT(1)}${SKT(2)}`, { sub: ART }) }) + ANNO([['Loading', 'The thread list is read again after a send, or on Refresh. The editor stays usable while it reads: typing, saving and the writing panel all work.'], ['First open', 'On the first open the article and its comments arrive together from GET /api/articles/draft/:id, so the editor’s own loading (AR6d) covers both.'], ['Never drawn', 'No counts while reading: the button reads “Review comments · …”, not “0 open”.']]);
+    const AR9B = () => CROP('AR9 · Not recorded', 'Gaps that are not errors', SNR(), 'author_name null (account gone) · anchor null · edited_at null (never edited, or edited before migration 636)', '“A reviewer” with no Admin tag · “General comment” · no “Edited”', 'The dotted avatar is aria-hidden; the name “A reviewer” is read as text. Nothing here is role=alert.',
+      THREAD({ n: 4, open: true, general: true, gone: true, who: 'A reviewer', posted: '14 Oct 2026, 10:02', text: '[Is this the final title?]', replies: [] }, { replyNote: '' }) + INFL('Who wrote it is not recorded any more: the account was removed. The comment stays and can be answered.'));
+    const AR9C = () => SHELLV(ETOP({ title: '<span style="color:var(--mut)">Article</span>', status: ['Unavailable', 'mut'], ro: true, noRc: true, sheet: false }).replace(PILL('Unavailable', 'mut'), SUN()) + `<div style="flex:1;background:var(--bg);padding:28px 30px"><div role="alert" style="max-width:820px;padding:16px 18px;border-radius:12px;border:1.5px dashed var(--negE);background:var(--card);display:flex;align-items:center;gap:12px"><span style="color:var(--neg)">${ICO.warn}</span><div style="flex:1;font-size:13.5px;line-height:1.5;color:var(--body)"><b style="color:var(--ink)">Couldn’t read this article or its review comments.</b> Nothing you wrote was lost.</div>${bP('Try again', SM)}</div><p style="margin:14px 0 0;max-width:820px;font-size:12.5px;line-height:1.55;color:var(--mut)">GET /api/articles/draft/:id failed. The article and its comments come from this one read, so nothing else in the editor or the Sheet is drawn: no text, no counts, no empty list.</p></div>`, { h: 560 });
+    const AR9D = () => CROP('AR9 · Sent, refresh failed', 'Posted, but the thread did not reload', SSENT() + ' ' + SUN('Refresh unavailable'), 'POST … /replies → 201, then GET /api/articles/draft/:id failed', '“Couldn’t refresh the thread · Try again”', 'The reply stays in the thread as Sent. The refresh failure is role=alert on the thread; Try again re-reads only.',
+      THREAD(T1, { changed: false, add: [SENTR], replyLink: false, mid: ERRL('Couldn’t refresh the thread.', bS('Try again', SM)) }));
+    const AR9E = () => SHELLV(ETOP({ ro: true, rc: '2 open', crumb: 'Review' }) + `<div style="flex:1;min-height:0;overflow:hidden;background:var(--page)">${HDOC({})}</div>` + ESTAT(), { h: 1000, ini: 'RR', panel: RSHEET(`<div role="note" style="padding:12px 14px;border-radius:10px;border:1px solid var(--ink);background:var(--raised);display:flex;flex-direction:column;gap:8px"><span style="display:flex;align-items:center;gap:8px">${SRF('Read-only here')}<span style="${M};font-size:11px;color:var(--mut)">403 not_your_article</span></span><span style="font-size:13.5px;font-weight:700;color:var(--ink)">Admins reply in the review panel</span><span style="font-size:12.5px;line-height:1.5;color:var(--body)">This is ${ADA}’s editor. Only the article’s author replies here.</span><div>${bP('Open review panel')}</div><span style="${M};font-size:11px;color:var(--mut)">/admin/articles/:id</span></div>` + NOTEBAN() + THREAD(T1, { replyLink: false }) + THREAD(T2, { replyLink: false }) + THREAD(T3, { collapsed: true })) });
+    const KEPT = (msg) => BOX({ text: TYPED, count: '85', sendOff: true, sendWhy: 'Nothing can be posted here', noEad: true, dia: false, cancel: false, msg: ERRL(msg, bS('Copy your text', SM)) });
+    const AR9F = () => CROP('AR9 · Refused 404 not_found', 'The article was removed', SRF(), 'POST … /replies → 404 not_found', '“This article was removed. Nothing was posted. Copy your text”', 'role=alert on the line; focus moves to Copy your text. The typed text stays in the box.', THREAD(T1, { box: KEPT('This article was removed. Nothing was posted.') }));
+    const AR9G = () => CROP('AR9 · Refused 404 comment_not_found', 'The thread was removed', SRF(), 'POST … /replies → 404 comment_not_found (a Super Admin deleted the comment, and its replies with it)', '“That comment was removed. Nothing was posted. Copy your text”', 'role=alert; focus moves to Copy your text. On close, the thread leaves the list and the counts change to 1 open.', THREAD(T1, { box: KEPT('That comment was removed. Nothing was posted.') }));
+    const AR9H = () => CROP('AR9 · Refused 400 empty', 'Nothing written', SRF(), 'POST … /replies → 400 empty (only if Send is forced while empty or blank)', '“Write a reply first. Nothing was posted.”', 'Send is disabled while the box is empty or only spaces; its accessible name says why. If pressed anyway, role=alert under the box.', THREAD(T1, { box: BOX({ sendOff: true, msg: ERRL('Write a reply first. Nothing was posted.'), dia: false, noEad: true }) }));
+    const AR9I = () => CROP('AR9 · Signed out 401', 'The session ended', SRF('Signed out'), 'POST … /replies → 401', '“Your session ended. Sign in again; your reply is kept.”', 'role=alert; Sign in opens in place and returns here with the text in the box.', THREAD(T1, { box: BOX({ text: TYPED, count: '85', noEad: true, dia: false, sendOff: true, sendWhy: 'Sign in again first', msg: ERRL('Your session ended. Sign in again; your reply is kept.', bS('Sign in', SM)) }) }));
+    const AR9J = () => CROP('AR9 · Sending and send failed', 'In flight, then a network failure', SSENT('pending').replace('Sent · pending', 'Sending…') + ' ' + SUN('Send failed'), 'POST … /replies in flight · then no response (network)', '“Sending…” · “Couldn’t send. Nothing was posted. Try again”', 'Sending… is announced once (polite). The box is read-only while sending. The failure is role=alert; Try again sends the same text once.',
+      THREAD(T1, { box: BOX({ text: TYPED, count: '85', sending: true, noEad: true, dia: false, cancel: false }) }) + THREAD(T1, { box: BOX({ text: TYPED, count: '85', noEad: true, dia: false, sendOff: true, sendWhy: 'Use Try again', msg: ERRL('Couldn’t send. Nothing was posted.', bS('Try again', SM)) }) }));
+    const LONG = '[It is the Sample Labour Survey 2025, table 4. I have added the link in paragraph 3 and rewritten the paragraph around it, with the sample size, the years it covers, how “first hire” is defined, why we kept the figure, and …]';
+    const AR9K = () => CROP('AR9 · Over 5,000 characters', 'Too long to send', SUN('Too long').replace('Too long', 'Too long · 5,212 / 5,000'), 'Client check before POST · the Worker keeps the first 5,000 characters and drops the rest without saying so', '“5,212 / 5,000 · too long”', 'The counter has a word and a glyph, not only red. It is announced at 4,800 and at 5,000. Send is disabled and says why. Nothing is cut silently.', THREAD(T1, { box: BOX({ text: LONG, count: '5,212', over: true, sendOff: true, sendWhy: 'Shorten the reply to 5,000 characters', noEad: true, dia: false, h: 120 }) }));
+
+    // ----- AR10 · phone 390 -----
+    const PHTOP = (o) => { o = o || {}; return `<div style="flex:none;background:var(--card);border-bottom:1px solid var(--line)"><div style="height:56px;display:flex;align-items:center;gap:2px;padding:0 6px;box-sizing:border-box"><a href="#" style="display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;color:var(--vio);font-weight:600;font-size:14px;text-decoration:none">${ICO.back}Articles</a><span style="flex:1;display:inline-flex;align-items:center;justify-content:center">${PILL('Changes requested', 'mut')}</span><button type="button" aria-label="Open Eadwyn AI" style="width:44px;height:44px;border:none;background:transparent;display:grid;place-items:center;cursor:pointer;padding:0">${EMK(24)}</button>${bS('Publish…', 'min-height:44px;padding:0 12px')}</div><button type="button" aria-expanded="${o.open ? 'true' : 'false'}" style="width:100%;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border:none;border-top:1px solid var(--line);background:var(--ambF);color:var(--ink);${SG};font-size:13.5px;font-weight:700;cursor:pointer;text-align:left;box-sizing:border-box">${ICO.bub}Review comments · <span style="${M};font-size:12.5px">${o.n || '2 open'}</span><span style="margin-left:auto;color:var(--mut)" aria-hidden="true">›</span></button></div>`; };
+    const PSH = (body, o) => { o = o || {}; return `<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div><div role="dialog" aria-labelledby="ps-h" style="position:absolute;left:0;right:0;bottom:0;top:${o.top || 64}px;box-sizing:border-box;background:var(--card);border-radius:16px 16px 0 0;display:flex;flex-direction:column;box-shadow:0 -12px 40px rgba(24,24,27,.2);overflow:hidden"><span aria-hidden="true" style="align-self:center;width:40px;height:4px;border-radius:999px;background:var(--line2);margin:8px 0 2px;flex:none"></span><div style="flex:none;display:flex;align-items:center;gap:8px;padding:2px 4px 6px 16px;border-bottom:1px solid var(--line)"><div style="flex:1;display:flex;flex-direction:column"><h2 id="ps-h" style="margin:0;font-size:16px;font-weight:800">Review comments</h2><span style="${M};font-size:11px;color:var(--mut)">2 open · 1 resolved</span></div><button type="button" aria-label="Close review comments" style="width:44px;height:44px;border:none;background:transparent;color:var(--body);display:grid;place-items:center;cursor:pointer;padding:0">${ICO.x}</button></div><div style="flex:1;min-height:0;overflow:hidden;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--bg)">${body}</div>${o.foot || ''}</div>`; };
+    const KBD = `<div aria-hidden="true" style="flex:none;height:250px;background:${dark ? '#1f2937' : '#d1d3d9'};display:flex;flex-direction:column;gap:9px;padding:10px 4px;box-sizing:border-box">${[10, 9, 7].map(n => `<div style="display:flex;gap:6px;justify-content:center">${Array.from({ length: n }).map(() => `<span style="width:31px;height:40px;border-radius:6px;background:${dark ? '#374151' : '#fff'};display:block"></span>`).join('')}</div>`).join('')}<div style="display:flex;gap:6px;justify-content:center"><span style="width:80px;height:40px;border-radius:6px;background:${dark ? '#4b5563' : '#b9bcc4'};display:block"></span><span style="width:180px;height:40px;border-radius:6px;background:${dark ? '#374151' : '#fff'};display:block"></span><span style="width:80px;height:40px;border-radius:6px;background:${dark ? '#4b5563' : '#b9bcc4'};display:block"></span></div></div>`;
+    const PBOX = (o) => { o = o || {}; return `<div style="flex:none;border-top:1px solid var(--line);background:var(--card);padding:10px 12px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px">${EB('Reply to comment 1')}<span style="margin-left:auto">${COUNTER(o.count || '0', o.over)}</span></div><div role="textbox" aria-multiline="true" aria-label="Reply to ${RAE}" style="min-height:64px;box-sizing:border-box;border:2px solid var(--vio);border-radius:9px;padding:8px 10px;font-size:15px;line-height:1.5;color:${o.text ? 'var(--ink)' : 'var(--mut)'};overflow-wrap:anywhere">${o.text || 'Reply to ' + RAE}</div>${o.msg || ''}<span style="font-size:12px;color:var(--mut)">You can’t edit or delete a reply after you send it.</span><div style="display:flex;gap:8px;align-items:center"><button type="button" aria-label="Draft a reply with Eadwyn" style="width:44px;height:44px;flex:none;border-radius:9px;border:1.5px dashed ${dark ? '#a78bfa' : '#7c3aed'};background:var(--card);display:grid;place-items:center;cursor:pointer;padding:0">${EYE(20)}</button>${DIA('#9091', 'font-size:10px')}<span style="margin-left:auto;display:flex;gap:6px">${o.sendOff ? bX('Send', o.why || 'Write a reply first', 'min-height:44px;min-width:88px') : bP('Send', 'min-height:44px;min-width:88px')}</span></div></div>`; };
+    const AR10A = () => `<div style="position:relative;display:flex;flex-direction:column;height:844px;background:var(--page)">${PHTOP()}<div style="flex:none;margin:10px 12px 0;padding:9px 12px;border-radius:10px;border:1px solid var(--ambE);background:var(--ambF);font-size:12.5px;line-height:1.45;color:var(--ink)"><b>Reviewer asked for changes.</b> Reply on the review comments.</div><div style="flex:1;min-height:0;overflow:hidden">${HDOC({ phone: true })}</div><div style="flex:none;height:32px;display:flex;align-items:center;justify-content:center;background:var(--card);border-top:1px solid var(--line);${M};font-size:11.5px;color:var(--mut)">1,840 words · 8 min read</div></div>`;
+    const AR10B = () => `<div style="position:relative;display:flex;flex-direction:column;height:844px;background:var(--page)">${PHTOP({ open: true })}<div style="flex:1"></div>${PSH(THREAD(T1, { hot: true, phone: true, replyLink: false }), { top: 40, foot: PBOX({ text: '[It is the Sample Labour Survey 2025, table 4.]', count: '47' }) + KBD })}</div>`;
+    const AR10C = () => `<div style="position:relative;display:flex;flex-direction:column;height:844px;background:var(--page)">${PHTOP({ open: true })}<div style="flex:1"></div>${PSH(NOTEBAN() + THREAD(T1, { phone: true, changed: true, add: [Object.assign({}, SENTR, { extra: SENTEXTRA })], replyLink: false }) + THREAD(T2, { collapsed: true, showN: '1 reply' }) + THREAD(T3, { collapsed: true }), { top: 40, foot: `<div style="flex:none;padding:10px 12px 14px;border-top:1px solid var(--line);background:var(--raised);display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;color:var(--body)"><b style="${M};font-weight:600;color:var(--ink)">1 of 2</b> open comments answered</span>${bP('Send for review again', 'min-height:44px;width:100%')}</div>` })}${TOAST('Reply sent. ' + RAE + ' gets a notice; your text stays here.', 'left:12px;right:12px;bottom:118px;max-width:none')}</div>`;
+    const AR10D = () => `<div style="position:relative;display:flex;flex-direction:column;height:844px;background:var(--page)">${PHTOP({ open: true })}<div style="flex:1"></div>${PSH(THREAD(T1, { phone: true, replyLink: false }), { top: 40, foot: PBOX({ text: TYPED, count: '85', sendOff: true, why: 'Nothing can be posted here', msg: ERRL('That comment was removed. Nothing was posted.') + bS('Copy your text', 'min-height:44px;width:100%') }) + KBD })}</div>`;
+
+    // ----- AR11 · dark -----
+    const AR11 = () => SHELLV(EMAIN({ fixed: true }), { h: 1180, panel: RSHEET(NOTEBAN() + FILT(2, 1)
+      + THREAD(T1, { changed: true, add: [SENTR], replyLink: false })
+      + THREAD(T2, { replyNote: `<span style="font-size:12px;color:var(--mut)">No reply from you yet</span>` })
+      + THREAD(T3, { replyNote: RESNOTE }), { foot: HANDOFF(1, true) }) });
+
+    // ----- ARRH · handoff -----
+    const HSEC = (t, rows) => `<section style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px 18px"><h2 style="margin:0;font-size:15px;font-weight:800;letter-spacing:-0.01em">${t}</h2><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.55;color:var(--body)">${rows.map(r => `<li>${r}</li>`).join('')}</ul></section>`;
+    const CODE = (t) => `<code style="${M};font-size:11.5px;color:var(--ink)">${t}</code>`;
+    const ARRH = () => `<div style="padding:30px;background:var(--bg);display:flex;flex-direction:column;gap:16px;width:1200px;box-sizing:border-box"><div style="display:flex;flex-direction:column;gap:6px">${EB('ARR-H · handoff · #9091 · addendum to Article Authoring (D1408) · decision file D1408-p1.md')}<h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em">The author replies to a review comment · AR7 to AR11</h1><p style="margin:0;font-size:13px;line-height:1.55;color:var(--body);max-width:1060px">Continues the landed canvas (AR1 to AR6) in its own frame, type and colours. Board ids AR7 to AR11 as the prompt gives them: no clash with the landed boards or with the other open canvases. Frame keys drop the hyphen (AR7, AR7B…); AR7C, AR8B and AR9A to AR9K, AR10A to AR10D are variants. On landing they append after AR6 in ${CODE('Article Authoring · Boards.dc.html')}.</p></div>
+      <div role="note" style="padding:12px 16px;border-radius:12px;border:1px solid var(--lavE);background:var(--lav);font-size:13px;line-height:1.55;color:var(--ink)"><b>Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment).</b> The top-bar entry reads “Eadwyn AI” and only opens the rail; the collapsed spine reads EADWYN with a count when a proposal waits. Eadwyn drafts a reply only from the reply box’s own control, and the proposal lands in that form with Accept, Edit and Discard (AR7C). The AR3 panel’s “Before it runs” hold and Run again are gone.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      ${HSEC('Checked on main 936900aa5b', [
+        CODE('routes/articles.ts:466') + ' POST /api/articles/:id/comments/:cid/replies: author only (403 not_your_article), 400 invalid, 404 not_found, 404 comment_not_found (also a reply to a reply, or to the author’s own comment), 400 empty; keeps the first 5,000 characters; 201 { id, parent_id, ok }. The brief cited line 454: it moved.',
+        CODE('routes/articles.ts:440') + ' GET /api/articles/draft/:id returns comments with id, author_id, body, anchor, resolved_at, created_at, parent_id, edited_at, author_name, author_role (LEFT JOIN users), oldest first. No resolved_by. The article carries author_user_id, status, rejection_reason and submitted_at.',
+        CODE('services/articleNotify.ts') + ' notifyCommentReply: in-app only, type articles_admin_comment_reply, title “The author replied to your comment”, no reply text; a failure is logged and the reply still posts.',
+        CODE('routes/admin_articles.ts') + ' POST /:id/comments with parent_id sends no notice; PUT /comments/:cid edits (own, or any as Super Admin) and stamps edited_at, resolving records resolved_by; DELETE /comments/:cid removes the thread and its replies.',
+        CODE('lib/api.js:5838') + ' articles.replyToComment(id, cid, body): no caller in frontend/src.',
+        CODE('pages/ArticleAuthorPage.jsx:1289-1305') + ' a flat, read-only list, “Reviewer” fallback, “(admin)”, toLocaleString time, Resolved. Today’s banner (:860) shows the newest open admin comment and falls back to rejection_reason; AR7 shows the sent-back note instead.',
+        CODE('services/articleAssist.ts') + ' ARTICLE_OPTION_KEYS: eight options, no reply draft. ' + CODE('migrations/636') + ' adds parent_id (ON DELETE CASCADE), resolved_by, edited_at; older rows read null.'
+      ])}
+      ${HSEC('◇ Backend required (Worker tasks to file, one per ◇ kept)', [
+        DIA('who resolved') + ' resolved_by on the author’s draft read. Drawn: “Resolved · date” only.',
+        DIA('seen by the reviewer') + ' a route telling the author the notice was read. Drawn once, AR7B.',
+        DIA('author told of an admin reply') + ' a notice from POST /api/admin/articles/:id/comments with parent_id. Drawn once, AR7B bell.',
+        DIA('edit or delete own reply') + ' not possible for the author; the box says so before Send.',
+        DIA('draft:article-reply') + ' a ninth writing option through POST /api/articles/:id/assist (and its /assist/quote hold). Drawn: the AR7 control, the AR7C proposal in the reply box, AR10B.'
+      ])}
+      ${HSEC('⚑ Owner questions · option A drawn', [
+        FLAG('Q1 · A') + ' the sent-back note takes no reply; the banner points to the threads (AR7, AR7B, AR10B).',
+        FLAG('Q2 · A') + ' Reply on resolved threads, with “This thread is resolved. The reviewer can reopen it.” (AR7, AR11).',
+        FLAG('Q3 · A') + ' Eadwyn drafts a reply now, as a proposal: Accept, Edit, Discard; only Send posts (AR7C).',
+        'Sample note: AR1 credits “Hiring your first operator” to [Dev Testcase]; the prompt makes [Ada Example] its author. These boards follow the prompt. On landing, AR1’s row should read [Ada Example] · you.'
+      ])}
+      ${HSEC('Frontend only (no Worker change)', [
+        'Threads from parent_id; Open / Resolved filter; counts that name what they count; “A reviewer”, “General comment” and no “Edited” for nulls.',
+        'Reply box with a 5,000 counter, the no-edit line, Send disabled when empty or too long, and each refusal’s words with the text kept.',
+        'Jump to passage finds the anchor text; when the paragraph has changed it reads “Passage changed since the comment”.',
+        'While the Sheet holds a reply box, Publish… in the header is secondary so Send is the one primary action.',
+        'Admin viewer (not the author): read-only threads, Open review panel. The 403 is never reached from the UI.'
+      ])}
+      ${HSEC('Acceptance mapped to boards', [
+        'Every board: AR7 (+AR7C Eadwyn, +AR7B sent), AR8 (+AR8B in review), AR9A–AR9K (loading, not recorded, unreadable, refresh failed, 403, 404 not_found, 404 comment_not_found, 400 empty, 401, sending/failed, over 5,000), AR10A–AR10D (phone: entry bar, AR7, AR7B, comment_not_found), AR11 (dark).',
+        'Every value is in the brief’s table; ◇ values are dashed and named above.',
+        'Eadwyn’s draft is a proposal with Accept, Edit and Discard; only Send posts (AR7C).',
+        'Landing: land-canvas as an addendum, D1408-p1.md, boards appended after AR6.',
+        'Build task: the reply box in pages/ArticleAuthorPage.jsx calling articles.replyToComment.'
+      ])}
+      ${HSEC('Siblings and accessibility', [
+        'The admin side (/admin/articles/:id, D1290/D1295) is not redrawn. The shared rail is #5130’s: header, Proposals waiting, Recent, trust line. The AR3 writing panel’s Ask, Working on chips and Actions list are not drawn here.',
+        'Focus order and live regions are annotated on AR7, AR7B, AR9A and each AR9 strip. Esc closes the Sheet and returns focus to “Review comments”.',
+        'Phone: 44 px targets for Reply, Send, Jump to passage, Copy your text and the Eadwyn control; the reply box is pinned above the keyboard; quotes wrap.',
+        'Dark (AR11) keeps every word and glyph: Open ○, Resolved ✓, Sent ↗, Not recorded —.'
+      ])}
+      </div></div>`;
+
+    const BOARDS = { AR7: [AR7, 1440], AR7C: [AR7C, 1440], AR7B: [AR7B, 1440], AR8: [AR8, 1440], AR8B: [AR8B, 0], AR9A: [AR9A, 1440], AR9B: [AR9B, 0], AR9C: [AR9C, 1440], AR9D: [AR9D, 0], AR9E: [AR9E, 1440], AR9F: [AR9F, 0], AR9G: [AR9G, 0], AR9H: [AR9H, 0], AR9I: [AR9I, 0], AR9J: [AR9J, 0], AR9K: [AR9K, 0], AR10A: [AR10A, 390], AR10B: [AR10B, 390], AR10C: [AR10C, 390], AR10D: [AR10D, 390], AR11: [AR11, 1440], ARRH: [ARRH, 0] };
+    let html;
+    if (B === 'AR7') html = AR7();
+    else if (B === 'AR7B') html = AR7B();
+    else if (B === 'AR7C') html = AR7C();
+    else if (B === 'AR8') html = AR8();
+    else if (B === 'AR8B') html = AR8B();
+    else if (B === 'AR9A') html = AR9A();
+    else if (B === 'AR9B') html = AR9B();
+    else if (B === 'AR9C') html = AR9C();
+    else if (B === 'AR9D') html = AR9D();
+    else if (B === 'AR9E') html = AR9E();
+    else if (B === 'AR9F') html = AR9F();
+    else if (B === 'AR9G') html = AR9G();
+    else if (B === 'AR9H') html = AR9H();
+    else if (B === 'AR9I') html = AR9I();
+    else if (B === 'AR9J') html = AR9J();
+    else if (B === 'AR9K') html = AR9K();
+    else if (B === 'AR10A') html = AR10A();
+    else if (B === 'AR10B') html = AR10B();
+    else if (B === 'AR10C') html = AR10C();
+    else if (B === 'AR10D') html = AR10D();
+    else if (B === 'AR11') html = AR11();
+    else if (B === 'ARRH') html = ARRH();
+    else html = AR7();
+    const w = (BOARDS[B] || BOARDS.AR7)[1];
+    return { html: { __html: `<div class="arr-root" style="${VARS};${w ? 'width:' + w + 'px;' : 'width:max-content;'}box-sizing:border-box;overflow:hidden;position:relative;background:var(--bg);color:var(--ink);${SG};font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased">${FONTS}${html}</div>` } };
+  }
+}
+
+</script>
+</body>
+</html>

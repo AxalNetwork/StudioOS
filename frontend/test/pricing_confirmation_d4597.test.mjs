@@ -8,6 +8,11 @@
 //      outline generation and deck build separately; the quotes carry the round the runs carry.
 //   3. Changing a price-relevant input drops the old quote and reads a new one; a stale quote asks again.
 //
+// D9105 (#9105, the owner's (a)): New deck's Build deck is the narrative build run
+// (`POST /api/decks/narrative/build`), priced by the narrative outline's quote
+// (`POST /api/decks/narrative/outline`). The build's price below is that plan's; the
+// outline generation keeps New deck's own quote.
+//
 // Every venture, card and figure is synthetic.
 //
 //   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/pricing_confirmation_d4597.test.mjs
@@ -26,6 +31,9 @@ import { newDeckApi } from '../src/lib/api/newDeck.js';
 import { deckSourcesApi } from '../src/lib/api/deckSources.js';
 import { deckEditorApi } from '../src/lib/api/deckEditor.js';
 import { deckImagesApi } from '../src/lib/api/deckImages.js';
+import { deckNarrativeApi } from '../src/lib/api/deckNarrative.js';
+import { deckBatchesApi } from '../src/lib/api/deckBatches.js';
+import { deckAreasApi } from '../src/lib/api/deckAreas.js';
 import NewDeck from '../src/pages/raise/pitch/NewDeck.jsx';
 import {
   PRICE_LOADING, PRICE_STALE, canConfirm, priceState, quoteUidOf, NEW_PATH, buildSentence, estimateLine, fastPathLine, outlineSentence, regenerateSentence,
@@ -92,7 +100,20 @@ const SLIDES = [
  * The drawn page
  * ------------------------------------------------------------------ */
 
-const ORIGINAL = { api: { ...api }, newDeck: { ...newDeckApi }, sources: { ...deckSourcesApi }, editor: { ...deckEditorApi }, images: { ...deckImagesApi } };
+const ORIGINAL = { api: { ...api }, newDeck: { ...newDeckApi }, sources: { ...deckSourcesApi }, editor: { ...deckEditorApi }, images: { ...deckImagesApi },
+  narrative: { ...deckNarrativeApi }, batches: { ...deckBatchesApi }, areas: { ...deckAreasApi } };
+
+/** D9105: the narrative outline as the Worker answers it: the planned cards and the plan's quote (synthetic). */
+const plan = (b, over = {}) => ({
+  project_id: 1, cards: [{ card: 'title', uid: 'c-title', title: 'Title', areas: [] }, { card: 'team', uid: 'c-team', title: 'Team', areas: [] }],
+  quote: { class: 'deck_build', quote_uid: `nq_${b.audience}`, hold_microusd: 6000, runs: 3, refused: 0, ...over },
+});
+const RUN_UID = 'aaaaaaaa-0000-4000-8000-000000000001';
+const STARTED = { deck_id: 20, version: 4, batch_uid: RUN_UID, class: 'deck_build', hold_microusd: 6000, replayed: false, proposals: [], refused: [] };
+const DONE_RUN = { uid: RUN_UID, deck_id: 20, class: 'deck_build', state: 'done', state_line: 'Done', quote_microusd: 6000, held_microusd: 6000, charged_microusd: 1200,
+  counts: { done: 1, running: 0, waiting: 0, failed: 0, stopped: 0 },
+  steps: [{ seq: 1, card_uid: 'c-title', area_id: 'a1', element: 'title', kind: 'text', model_label: 'Model A', state: 'done', seconds: 1.9, cost_microusd: 1200 }] };
+const refused = (code, message, status = 409) => { const e = new Error(message); e.status = status; e.code = code; e.data = { error: code, code, message }; return e; };
 
 const BUILT_SLIDES = [
   ...SLIDES,
@@ -103,7 +124,7 @@ const BUILT_SLIDES = [
 
 async function mount(url, over = {}) {
   const calls = [];
-  const stub = (target, name, fn) => { target[name] = (...a) => { calls.push([name, ...a]); return fn(...a); }; };
+  const stub = (target, name, fn, label = name) => { target[name] = (...a) => { calls.push([label, ...a]); return fn(...a); }; };
   stub(api, 'listProjects', async () => [{ id: 1, name: 'Synthetic venture' }]);
   stub(api, 'deckListVersions', over.versions || (async () => ({ versions: [{ id: 9, version: 3, is_current: true, theme: null }], proposal: null })));
   stub(api, 'deckMethods', async () => ({ methods: [{ id: 'yc_seed', label: 'YC seed' }, { id: 'sequoia', label: 'Sequoia', locked: true }] }));
@@ -122,6 +143,13 @@ async function mount(url, over = {}) {
   stub(deckSourcesApi, 'list', over.sources || (async () => ({ project_id: 1, items: ITEMS, coverage: COVERAGE })));
   stub(deckEditorApi, 'brandKit', over.kit || (async () => ({ project_id: 1, kit: null })));
   stub(deckImagesApi, 'plan', async () => ({ capability: { available: false, reason: 'Image generation is not available on this deployment.' }, cards: [] }));
+  stub(deckNarrativeApi, 'outline', over.plan || (async (b) => plan(b)), 'plan');
+  stub(deckNarrativeApi, 'build', over.run || (async () => STARTED), 'run');
+  stub(deckBatchesApi, 'events', async () => { throw refused('runtime_unavailable', 'Live progress is not available here.', 503); }, 'events');
+  stub(deckBatchesApi, 'batch', over.batch || (async () => DONE_RUN), 'batch');
+  stub(deckBatchesApi, 'markSeen', async () => ({ ok: true }), 'seen');
+  stub(deckAreasApi, 'proposals', async () => ({ batch: { uid: RUN_UID, state: 'done' }, done: true, proposals: [] }), 'proposals');
+  stub(api, 'deckGet', async (id) => ({ id, version: 4, title: 'Deck from your narrative', slides: [{ uid: 'c-title', title: 'Title', areas: [], blocks: [] }], theme: null }));
   const restore = installDocument();
   const make = document.createElement.bind(document);
   document.createElement = (tag) => { const n = make(tag); n.focus = () => { document.activeElement = n; }; return n; };
@@ -144,6 +172,7 @@ async function mount(url, over = {}) {
       await act(async () => rootEl.unmount()); restore();
       Object.assign(api, ORIGINAL.api); Object.assign(newDeckApi, ORIGINAL.newDeck); Object.assign(deckSourcesApi, ORIGINAL.sources);
       Object.assign(deckEditorApi, ORIGINAL.editor); Object.assign(deckImagesApi, ORIGINAL.images);
+      Object.assign(deckNarrativeApi, ORIGINAL.narrative); Object.assign(deckBatchesApi, ORIGINAL.batches); Object.assign(deckAreasApi, ORIGINAL.areas);
     },
   };
 }
@@ -190,73 +219,81 @@ test('2. guided path: outline generation and the build each send their own exact
     assert.equal(outlineBody.quote_uid, 'dq_outline_seed_fund_standard', 'the outline run names the outline quote');
     await m.press(m.by('pitch-new-build'));
     await m.press(m.by('pitch-new-confirm'));
-    const [, buildBody] = m.calls.filter(([n]) => n === 'build').at(-1);
-    assert.equal(buildBody.quote_uid, 'dq_build_seed_fund_standard', 'the build names the build quote, not the outline\'s');
-    assert.equal(buildBody.round_ref, outlineBody.round_ref);
+    const [, buildBody, key] = m.calls.filter(([n]) => n === 'run').at(-1);
+    // D9105: the build names the plan's quote, not the outline's. Mutation checked: send quoteUidOf(pOutline) → this fails.
+    assert.equal(buildBody.quote_uid, 'nq_seed_fund', 'the build names the build quote, not the outline\'s');
+    // D9438: and the page's outline, length and round, so what is priced is what is built.
+    assert.deepEqual([buildBody.project_id, buildBody.audience, buildBody.length, buildBody.round_ref], [1, 'seed_fund', 'standard', buildBody.round_ref]);
+    assert.ok(Array.isArray(buildBody.outline) && buildBody.outline.length > 0, 'the outline rows are sent');
+    assert.match(key, /^newdeck-/, 'one Idempotency-Key per press');
+    assert.equal(m.calls.filter(([n]) => n === 'build').length, 0, 'the synchronous /decks/generate is not called');
   } finally { await m.unmount(); }
 });
 
 test('3. a failed quote read, pricing_unavailable and a loading price cannot be confirmed, never read as free, and retry works', async () => {
   for (const [name, quote] of [
     ['read failed', async () => { throw new Error('network'); }],
-    ['pricing_unavailable', async (b) => ({ step: b.step, ai: false, reason: 'pricing_unavailable', message: 'The price could not be worked out.' })],
+    ['nothing to run', async (b) => plan(b, { runs: 0, hold_microusd: 0 })],
     ['never answers', () => new Promise(() => {})],
   ]) {
-    const m = await mount(`${NEW_PATH}?project_id=1`, { quote });
+    const m = await mount(`${NEW_PATH}?project_id=1`, { plan: quote });
     try {
       await m.press(m.by('pitch-new-build'));
       assert.equal(m.pr(m.by('pitch-new-confirm')).disabled, true, `${name}: Confirm is off`);
       assert.doesNotMatch(m.text(m.by('pitch-new-dialog')), /no cost|free\b/i, `${name}: nothing says free`);
-      const before = m.calls.filter(([n]) => n === 'build').length;
-      await m.pr(m.by('pitch-new-confirm')).onClick?.({ preventDefault() {} });
-      assert.equal(m.calls.filter(([n]) => n === 'build').length, before, `${name}: no build is sent`);
+      const before = m.calls.filter(([n]) => n === 'run').length;
+      // D9211: the press goes through act like every other, so what it sets lands before the count below.
+      await act(async () => { await m.pr(m.by('pitch-new-confirm')).onClick?.({ preventDefault() {} }); });
+      assert.equal(m.calls.filter(([n]) => n === 'run').length, before, `${name}: no build is sent`);
       if (name !== 'never answers') {
         assert.ok(m.by('pitch-new-reprice'), `${name}: the retry is offered`);
-        const reads = m.calls.filter(([n]) => n === 'quote').length;
+        const reads = m.calls.filter(([n]) => n === 'plan').length;
         await m.press(m.by('pitch-new-reprice'));
-        assert.ok(m.calls.filter(([n]) => n === 'quote').length > reads, `${name}: the price is read again`);
+        assert.ok(m.calls.filter(([n]) => n === 'plan').length > reads, `${name}: the price is read again`);
       }
     } finally { await m.unmount(); }
   }
 });
 
-test('4. a confirmed no-cost answer is the only "at no cost", and it may run without a quote', async () => {
-  const m = await mount(`${NEW_PATH}?project_id=1`, { quote: async (b) => ({ step: b.step, ai: false, reason: 'assist_off', message: 'AI is off on this page.' }) });
+test('4. D9105: a plan that holds nothing still names its quote, and is never called free', async () => {
+  const m = await mount(`${NEW_PATH}?project_id=1`, { plan: async (b) => plan(b, { hold_microusd: 0 }) });
   try {
     await m.press(m.by('pitch-new-build'));
-    assert.match(m.text(m.by('pitch-new-price')), /AI is off on this page, so the cards carry their titles, at no cost/);
+    assert.equal(m.pr(m.by('pitch-new-price'))['data-price-state'], 'metered');
+    assert.doesNotMatch(m.text(m.by('pitch-new-price')), /no cost|free\b/i);
     assert.ok(!m.pr(m.by('pitch-new-confirm')).disabled);
     await m.press(m.by('pitch-new-confirm'));
-    const [, body] = m.calls.filter(([n]) => n === 'build').at(-1);
-    assert.equal(body.quote_uid, undefined, 'a no-cost run names no quote');
+    const [, body] = m.calls.filter(([n]) => n === 'run').at(-1);
+    assert.equal(body.quote_uid, 'nq_seed_fund', 'the run names the plan it was shown');
   } finally { await m.unmount(); }
 });
 
 test('5. changing a price-relevant input drops the old quote and reads a new one; the build sends the new quote_uid', async () => {
-  const m = await mount(`${NEW_PATH}?project_id=1`, { quote: async (b) => live(b) });
+  const m = await mount(`${NEW_PATH}?project_id=1`);
   try {
+    await m.press(m.by('pitch-new-step-3'));
     await m.press(m.by('pitch-new-audience-angel'));
-    const quotes = m.calls.filter(([n]) => n === 'quote').map(([, b]) => b);
-    assert.ok(quotes.some((b) => b.step === 'build' && b.audience === 'angel' && Array.isArray(b.outline)), 'the build is priced for the new audience');
+    const plans = m.calls.filter(([n]) => n === 'plan').map(([, b]) => b);
+    assert.ok(plans.some((b) => b.audience === 'angel'), 'the build is priced for the new audience');
     await m.press(m.by('pitch-new-build'));
     await m.press(m.by('pitch-new-confirm'));
-    const [, body] = m.calls.filter(([n]) => n === 'build').at(-1);
+    const [, body] = m.calls.filter(([n]) => n === 'run').at(-1);
     assert.equal(body.audience, 'angel');
-    assert.equal(body.quote_uid, 'dq_build_angel_standard', 'the quote for the other audience is not sent for this one');
-    // The quote and the run carry the same price-relevant inputs.
-    const q = quotes.filter((b) => b.step === 'build' && Array.isArray(b.outline)).at(-1);
-    for (const k of ['audience', 'length', 'round_ref', 'outline', 'exclude']) assert.deepEqual(q[k], body[k], k);
+    assert.equal(body.quote_uid, 'nq_angel', 'the quote for the other audience is not sent for this one');
+    // The plan and the run carry the same price-relevant inputs.
+    const q = plans.filter((b) => b.audience === 'angel').at(-1);
+    for (const k of ['project_id', 'audience']) assert.deepEqual(q[k], body[k], k);
   } finally { await m.unmount(); }
   // While the new price is still being read, the old one cannot be confirmed.
-  const slow = await mount(`${NEW_PATH}?project_id=1`, { quote: async (b) => (b.audience === 'angel' ? new Promise(() => {}) : live(b)) });
+  const slow = await mount(`${NEW_PATH}?project_id=1`, { plan: async (b) => (b.audience === 'angel' ? new Promise(() => {}) : plan(b)) });
   try {
     await slow.press(slow.by('pitch-new-audience-angel'));
     await slow.press(slow.by('pitch-new-build'));
     assert.equal(slow.pr(slow.by('pitch-new-confirm')).disabled, true, 'the seed fund quote is not offered for the angel deck');
     assert.match(slow.text(slow.by('pitch-new-dialog')), new RegExp(PRICE_LOADING));
   } finally { await slow.unmount(); }
-  // With no outline there is nothing to price: a quote for the old rows is not kept.
-  const none = await mount(`${NEW_PATH}?project_id=1`, { quote: async (b) => live(b) });
+  // With no outline there is nothing to build: the plan's price is not shown for rows that are not there.
+  const none = await mount(`${NEW_PATH}?project_id=1`);
   try {
     await none.press(none.by('pitch-new-length-short'));
     assert.equal(none.pr(none.by('pitch-new-build')).disabled, true, 'no rows, no build');
@@ -268,42 +305,42 @@ test('5. changing a price-relevant input drops the old quote and reads a new one
 
 test('6. a stale quote is refused by the Worker, the price is read again, and the build is not re-sent on its own', async () => {
   let n = 0;
-  const build = async () => { const e = new Error('The price shown is no longer held.'); e.status = 409; e.code = 'quote_stale'; e.data = { error: 'quote_stale' }; throw e; };
-  const m = await mount(`${NEW_PATH}?project_id=1`, { quote: async (b) => ({ ...live(b), quote_uid: `dq_${b.step}_${(n += 1)}` }), build });
+  const run = async () => { throw refused('quote_stale', 'The price, the cards or your records changed since this quote, or it expired.'); };
+  const m = await mount(`${NEW_PATH}?project_id=1`, { plan: async (b) => plan(b, { quote_uid: `nq_${(n += 1)}` }), run });
   try {
     await m.press(m.by('pitch-new-build'));
     await m.press(m.by('pitch-new-confirm'));
-    assert.equal(m.calls.filter(([c]) => c === 'build').length, 1, 'one attempt');
+    assert.equal(m.calls.filter(([c]) => c === 'run').length, 1, 'one attempt');
     assert.equal(m.pr(m.by('pitch-new-price'))['data-price-state'], 'stale');
     assert.equal(m.pr(m.by('pitch-new-confirm')).disabled, true);
     assert.match(m.text(m.by('pitch-new-price')), /Quote expired/);
-    assert.equal(m.calls.filter(([n]) => n === 'build').length, 1, 'no automatic retry');
+    assert.equal(m.calls.filter(([c]) => c === 'run').length, 1, 'no automatic retry');
     await m.press(m.by('pitch-new-reprice'));
     await m.press(m.by('pitch-new-build'));
-    assert.equal(m.calls.filter(([c]) => c === 'build').length, 1, 'nothing was re-sent by itself');
+    assert.equal(m.calls.filter(([c]) => c === 'run').length, 1, 'nothing was re-sent by itself');
     await m.press(m.by('pitch-new-confirm'));
-    const builds = m.calls.filter(([c]) => c === 'build');
+    const builds = m.calls.filter(([c]) => c === 'run');
     assert.equal(builds.length, 2);
     assert.notEqual(builds[0][1].quote_uid, builds[1][1].quote_uid, 'the second attempt names the refreshed quote');
+    assert.notEqual(builds[0][2], builds[1][2], 'a refused press is a new press, with its own key');
   } finally { await m.unmount(); }
 });
 
 test('7. one-click Build sends the exact quote_uid, will not run on an unread or unpinned price, and re-prices on a stale one', async () => {
   const src = readFileSync(resolve(root, 'frontend/src/pages/raise/pitch/OneClickBuild.jsx'), 'utf8');
-  assert.match(src, /if \(!brief \|\| !canConfirm\(price\)\) return;/, 'the press is guarded');
-  assert.match(src, /quote_uid: quoteUidOf\(price\)/, 'and names the accepted quote');
-  assert.match(src, /why\?\.code === 'quote_stale' \|\| why\?\.code === 'quote_required'/, 'and asks again on a stale or missing quote');
-  assert.match(src, /setSlot\(\{ status: 'loading' \}\);\n\s+newDeckApi\.quote/, 'an input change drops the old quote before the new read');
-  const m = await mount(`${NEW_PATH}?project_id=1`, { quote: async (b) => live(b) });
+  assert.match(src, /if \(!brief \|\| !canConfirm\(price\) \|\| busy\) return;/, 'the press is guarded');
+  assert.match(src, /run: true, quoteUid: quoteUidOf\(price\)/, 'and names the accepted quote');
+  assert.match(src, /why\.code === 'quote_stale' \|\| why\.code === 'quote_required'/, 'and asks again on a stale or missing quote');
+  assert.match(src, /setSlot\(\{ status: 'loading' \}\);\n(\s+\/\/.*\n)*\s+narrativeOutline\(/, 'an input change drops the old quote before the new read');
+  const m = await mount(`${NEW_PATH}?project_id=1`);
   try {
     await m.press(m.by('pitch-new-fast-build'));
     assert.ok(!m.pr(m.by('pitch-new-confirm')).disabled);
     await m.press(m.by('pitch-new-confirm'));
-    const [, body] = m.calls.filter(([n]) => n === 'build').at(-1);
-    assert.ok(Array.isArray(body.outline), 'the shortcut uses the same standard outline and confirmation as the guided flow');
-    assert.match(body.quote_uid, /^dq_build_/, 'the one-click names the build quote it was shown');
+    const [, body] = m.calls.filter(([n]) => n === 'run').at(-1);
+    assert.equal(body.quote_uid, 'nq_seed_fund', 'the shortcut uses the same plan and confirmation as the guided flow');
   } finally { await m.unmount(); }
-  const off = await mount(`${NEW_PATH}?project_id=1`, { quote: async () => { throw new Error('network'); } });
+  const off = await mount(`${NEW_PATH}?project_id=1`, { plan: async () => { throw new Error('network'); } });
   try {
     await off.press(off.by('pitch-new-fast-build'));
     assert.equal(off.pr(off.by('pitch-new-confirm')).disabled, true, 'a failed read cannot be confirmed');
@@ -336,9 +373,10 @@ test('#6056: back and forward retain audience, length, sources and outline edits
     await m.press(m.by('pitch-new-step-4'));
     assert.equal(m.pr(m.by('pitch-new-step-4'))['aria-current'], 'step');
     await m.press(m.by('pitch-new-confirm'));
-    const body = m.calls.filter(([n]) => n === 'build').at(-1)[1];
-    assert.equal(body.audience, 'angel');
-    assert.equal(body.length, 'standard');
+    // D9438 (#9438): the build takes the edits kept across the steps: the edited title and the record left out.
+    // Mutation checked: drop `exclude` from narrativeBody → the unticked record is not sent and this fails.
+    const body = m.calls.filter(([n]) => n === 'run').at(-1)[1];
+    assert.deepEqual([body.project_id, body.audience, body.quote_uid], [1, 'angel', 'nq_angel']);
     assert.equal(body.outline[0].title, 'Our venture');
     assert.deepEqual(body.exclude, ['grow.paying_customers']);
   } finally { await m.unmount(); }
@@ -347,49 +385,57 @@ test('#6056: back and forward retain audience, length, sources and outline edits
 test('#6056: price step draws all five price states from the existing model', async () => {
   for (const [kind, quote, line] of [
     ['loading', () => new Promise(() => {}), /Reading the price/],
-    ['unavailable', async () => ({ ai: null }), /Price unavailable/],
-    ['free', async () => ({ ai: false, reason: 'assist_off' }), /Confirmed · no charge/],
-    ['metered', async (b) => live(b), /Confirmed · metered/],
+    ['unavailable', async () => ({ cards: [], quote: null }), /Price unavailable/],
+    ['metered', async (b) => plan(b), /Confirmed · metered/],
   ]) {
-    const m = await mount(`${NEW_PATH}?project_id=1`, { quote });
+    const m = await mount(`${NEW_PATH}?project_id=1`, { plan: quote });
     try {
       await m.press(m.by('pitch-new-step-4'));
       assert.equal(m.pr(m.by('pitch-new-price'))['data-price-state'], kind);
       assert.match(m.text(m.by('pitch-new-price')), line);
       assert.equal(m.pr(m.by('pitch-new-confirm')).disabled, !['free', 'metered'].includes(kind));
-      assert.equal(m.calls.filter(([n]) => n === 'build').length, 0, 'navigation never generates');
+      assert.equal(m.calls.filter(([n]) => n === 'run').length, 0, 'navigation never generates');
     } finally { await m.unmount(); }
   }
 });
 
 test('#6056: a superseded quote cannot replace the current audience price', async () => {
   let resolveOld;
-  const m = await mount(`${NEW_PATH}?project_id=1`, { quote: async (b) => b.step === 'build' && b.audience === 'seed_fund'
-    ? new Promise((resolve) => { resolveOld = resolve; }) : live(b) });
+  const m = await mount(`${NEW_PATH}?project_id=1`, { plan: async (b) => b.audience === 'seed_fund'
+    ? new Promise((resolve) => { resolveOld = resolve; }) : plan(b) });
   try {
+    // The seed fund plan is asked for at the outline step (#5218: never on arrival), then the audience changes under it.
+    await m.press(m.by('pitch-new-step-3'));
     await m.press(m.by('pitch-new-audience-angel'));
-    await act(async () => { resolveOld({ ...live({ step: 'build', audience: 'seed_fund', length: 'standard' }), hold_microusd: 9000000 }); });
+    await act(async () => { resolveOld(plan({ audience: 'seed_fund' }, { hold_microusd: 9000000 })); });
     await m.press(m.by('pitch-new-step-4'));
     assert.match(m.text(m.by('pitch-new-dialog-hold')), /\$0\.0060/);
     await m.press(m.by('pitch-new-confirm'));
-    assert.equal(m.calls.filter(([n]) => n === 'build').at(-1)[1].quote_uid, 'dq_build_angel_standard');
+    assert.equal(m.calls.filter(([n]) => n === 'run').at(-1)[1].quote_uid, 'nq_angel');
   } finally { await m.unmount(); }
 });
 
 test('#6056: generating blocks navigation and duplicate confirmations', async () => {
   let finish;
-  const m = await mount(`${NEW_PATH}?project_id=1`, { build: () => new Promise((resolve) => { finish = resolve; }) });
+  const m = await mount(`${NEW_PATH}?project_id=1`, { run: () => new Promise((resolve) => { finish = resolve; }) });
   try {
     await m.press(m.by('pitch-new-step-4'));
     const confirm = m.pr(m.by('pitch-new-confirm')).onClick;
     let first;
     await act(async () => { first = confirm(); confirm(); });
-    assert.equal(m.calls.filter(([n]) => n === 'build').length, 1);
+    assert.equal(m.calls.filter(([n]) => n === 'run').length, 1);
     assert.equal(m.pr(m.by('pitch-new-step-5'))['aria-current'], 'step');
     assert.equal(m.pr(m.by('pitch-new-step-1')).disabled, true);
     assert.ok(!m.by('pitch-new-confirm'));
-    await act(async () => { finish({ proposal: { id: 77, slides: BUILT_SLIDES } }); await first; });
+    await act(async () => { finish(STARTED); await first; });
+    await act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+    // D9105: the run is followed (the stream is off here, so the run is read) until it ends; Review opens it.
+    assert.ok(!m.by('pitch-new-confirm'), 'a second build cannot start while the first is followed');
+    assert.match(m.text(m.by('pitch-build-progress-state')), /^Done$/);
+    await m.press(m.by('pitch-build-progress-review'));
+    assert.deepEqual(m.calls.filter(([n]) => n === 'seen').map(([, uid]) => uid), [RUN_UID], 'Review marks the run seen');
     assert.equal(m.pr(m.by('pitch-new-step-6'))['aria-current'], 'step');
+    assert.ok(m.by('pitch-run-review'), 'the run\'s proposal is reviewed');
   } finally { await m.unmount(); }
 });
 

@@ -147,9 +147,9 @@ test('a saved block keeps its element and its gate references when they are well
 
 test('the consents the Worker reads: a session with consent recorded whose interview agreed to be quoted, this venture only', async () => {
   const db = new DatabaseSync(':memory:');
-  db.exec(`CREATE TABLE discovery_interviews (id INTEGER PRIMARY KEY, project_id INTEGER, quote_consent INTEGER);
+  db.exec(`CREATE TABLE discovery_interviews (id INTEGER PRIMARY KEY, project_id INTEGER, quote_consent INTEGER, kind TEXT NOT NULL DEFAULT 'interview');
     CREATE TABLE interview_sessions (id INTEGER PRIMARY KEY, uid TEXT, project_id INTEGER, interview_id INTEGER, consent_status TEXT, consent_at TEXT);
-    INSERT INTO discovery_interviews VALUES (1, 1, 1), (2, 1, 0), (3, 2, 1), (4, 1, 1);
+    INSERT INTO discovery_interviews VALUES (1, 1, 1, 'interview'), (2, 1, 0, 'interview'), (3, 2, 1, 'interview'), (4, 1, 1, 'interview');
     INSERT INTO interview_sessions VALUES
       (1, 'ok', 1, 1, 'given', '2026-10-01'),
       (2, 'no-quote', 1, 2, 'given', '2026-10-01'),

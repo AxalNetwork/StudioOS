@@ -10,6 +10,7 @@ zones: one record each, reached from a zone's list.
 | `researchHome.js` | The readings `ResearchHome.jsx` draws: loading, unreadable, not recorded or ok per card, the three examples, and dates that read Not recorded rather than today. |
 | `MyResearch.jsx` | D5157: `/research/projects`, My Research. The caller's Research Projects as cards (Active / Archived), the New research form (`?new=1&question=` opens it, prefilled) and the "No research yet" empty state. An unreadable list says so with Retry, never as empty; Restore runs on press. |
 | `ResearchProject.jsx` | D5157: the project workspace and its Overview, Evidence, Findings, Comparisons and Brief tabs. Archive through Scope → Review → Result. |
+| `study/` | D7729: the project's sixth tab, Study — the market study's frame, its section loader and its sections (`study/README.md` gives the rule for adding one). |
 | `ProjectBrief.jsx` | D5157-p4: the member-written RS-09 brief, eight sections with independent review flags, a versioned save and archived read-only state. |
 | `researchProjects.js` | The readings those two pages and RS-01's Recent research projects share: status words, counts where zero is a recorded zero and a missing count is Not recorded, evidence rows and origin, the form's checks and body, and the archive scope. |
 | `researchStates.js` | D3701 (Research v2): the words, tones and glyphs for a document's index state, whether Ask may cite it (read only from the Worker's `in_ask`), a Failed or Unsupported row's reason and next step, and Ask's seven response states. Unknown is Not recorded. |
@@ -61,6 +62,7 @@ zones: one record each, reached from a zone's list.
 | `MarketReading.jsx` | `/research/markets/:uid`. One comparable range. A save writes a new reading; a reading past ninety days cannot be attached. Its readings, age windows (`STALE_AT`, `AGE_AT`), `daysSince` and `ageBand` are in `marketReadingRead.js` (D6285). |
 | `CompanySelection.jsx` | D7177 (RS-15 A, D): the company directory's selection bar (both limits, Compare disabled with a visible reason, fixed to the bottom on a phone) and Review selection (each pick with its page and Remove). |
 | `comparisonSave.js` | D7177: the selection rules, the generated title, the save outcomes and their words, Check save status, "Saved part-way" and the comparison pager and stepper, pure so the pages and tests share them. |
+| `observations/` | Country figures and the shared observation inspector (D7718). |
 
 The workspace chrome — crumb, zone pills, company chip — lives in
 `frontend/src/workspaces/WorkspaceShell.jsx`, not in these files. A fit score

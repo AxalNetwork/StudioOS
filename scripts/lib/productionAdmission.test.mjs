@@ -12,7 +12,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_BEHIND_COMMITS, MAX_BEHIND_MS, verifyCandidate } from '../verify-production-candidate.mjs';
+import { MAX_BEHIND_COMMITS, MAX_BEHIND_MS, PRE_VERSION_ROUTE, VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT,
+  VERSION_ROUTE_COMMIT,
+  servesNoVersionRoute, verifyCandidate }
+  from '../verify-production-candidate.mjs';
 import { checkProductionQueues } from '../check-production-queues.mjs';
 import { classifyStartup } from '../check-worker-startup.mjs';
 
@@ -107,7 +110,7 @@ test('a publish failure leaves migrations recorded and skips smoke without an au
 const workflow = name => readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
 const steps = source => source.split(/^      - name: /m).slice(1).map(step => step.trim());
 
-async function admissionCLI(t, { mode = '--wait-for-decision', stage = 'initial', fixture, deployed } = {}) {
+async function admissionCLI(t, { mode = '--wait-for-decision', stage = 'initial', fixture, deployed, versionReply, versionReplies, throwFirst } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'release-admission-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const output = join(dir, 'output'), summary = join(dir, 'summary'), mock = join(dir, 'github.mjs');
@@ -115,31 +118,51 @@ async function admissionCLI(t, { mode = '--wait-for-decision', stage = 'initial'
   writeFileSync(summary, '');
   const replies = {};
   if (deployed) replies['https://axal.vc/api/public/version'] = { sha: deployed, version_id: null, built_at: null, missing: [] };
+  // D9253: `versionReply` is { status, body } for a version read that is not a 200.
+  if (versionReply) replies['https://axal.vc/api/public/version'] = { __status: versionReply.status, __body: versionReply.body };
+  // D9253: `versionReplies` answers successive version reads in order (the last one repeats).
+  if (versionReplies) replies['https://axal.vc/api/public/version'] = { __sequence: versionReplies };
   if (fixture) {
     const get = actions(fixture);
     await verifyCandidate(a, async path => {
       replies['https://api.github.com' + path] = await get(path);
       return replies['https://api.github.com' + path];
-    }, async () => deployed);
+    }, async () => {
+      const last = versionReplies?.at(-1) ?? versionReply;
+      return last && servesNoVersionRoute(last.status, last.body) ? PRE_VERSION_ROUTE : deployed;
+    });
   }
   // Exhaust the wait budget on the first API read. Missing fixture entries
   // simulate an unavailable API, without contacting GitHub or sleeping in CI.
   writeFileSync(mock, `const replies = JSON.parse(process.env.REPLIES);
     let now = 0;
     Date.now = () => now;
-    globalThis.fetch = async url => {
+    const reads = {};
+    globalThis.fetch = async (url, init = {}) => {
       now = 96 * 60_000;
-      return url in replies ? Response.json(replies[url]) : new Response(null, { status: 503 });
+      if (String(url).startsWith('https://axal.vc/')) {
+        console.error('version ua=' + (init.headers?.['User-Agent'] ?? '') + ' redirect=' + (init.redirect ?? ''));
+        if (process.env.THROW_FIRST === '1' && !globalThis.__threw) { globalThis.__threw = true; throw new TypeError('fetch failed'); }
+      }
+      if (!(url in replies)) return new Response(null, { status: 503 });
+      let reply = replies[url];
+      if (reply && '__sequence' in reply) {
+        const n = reads[url] = (reads[url] ?? 0) + 1;
+        console.error('version read ' + n);
+        reply = reply.__sequence[Math.min(n, reply.__sequence.length) - 1];
+        return new Response(reply.body, { status: reply.status });
+      }
+      return reply && '__status' in reply ? new Response(reply.__body, { status: reply.__status }) : Response.json(reply);
     };`);
   const script = fileURLToPath(new URL('../verify-production-candidate.mjs', import.meta.url));
   const result = spawnSync(process.execPath, ['--import', mock, script, a, mode], {
     encoding: 'utf8', timeout: 5000,
     env: { REPLIES: JSON.stringify(replies), GITHUB_SHA: a, GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'push',
       GITHUB_REPOSITORY: repo, GH_TOKEN: 'fixture', STUDIOOS_RELEASE_CHECK: stage, GITHUB_RUN_ID: '31',
-      GITHUB_RUN_ATTEMPT: '2', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+      GITHUB_RUN_ATTEMPT: '2', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, THROW_FIRST: throwFirst ? '1' : '' },
   });
   if (result.error) throw result.error;
-  return { code: result.status, stdout: result.stdout, output: readFileSync(output, 'utf8'), summary: readFileSync(summary, 'utf8') };
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr, reads: (result.stderr.match(/version read \d+/g) ?? []).length, output: readFileSync(output, 'utf8'), summary: readFileSync(summary, 'utf8') };
 }
 
 test('initial admission permits a superseded no-op and only a verified candidate can start the deploy job', async t => {
@@ -317,4 +340,90 @@ test('real workflow gates the two mutation steps, retains diagnostics, and share
     'Confirm the manual D1 candidate is still admitted', 'Baseline the production ledger', 'Adopt the legacy ledger and baseline',
     'Verify marked rows against the live schema', 'Apply pending migrations'];
   assert.deepEqual(steps(manual).map(step => step.split('\n')[0]).filter(name => manualStages.includes(name)), manualStages);
+});
+
+// D9253 (#9253): production served a Worker built before GET /api/public/version, so every non-tip
+// candidate was `unreadable` and no deploy could ship the route. That Worker answers the path with the
+// generic API 404, which places it before VERSION_ROUTE_COMMIT; the candidate is measured against that.
+test('D9253: only the generic API 404 reads as a Worker without the version route', () => {
+  assert.equal(VERSION_ROUTE_COMMIT, '4b837124b93c1c84c9dfd39ce2539b1b63ef22ef');
+  assert.equal(servesNoVersionRoute(404, '{"detail":"Not found"}'), true);
+  assert.equal(servesNoVersionRoute(404, { detail: 'Not found' }), true);
+  for (const [status, body] of [
+    [200, '{"detail":"Not found"}'], [500, '{"detail":"Not found"}'], [503, ''], [404, ''], [404, 'Not found'],
+    [404, '{"detail":"not found"}'], [404, '{"detail":"Not found","sha":null}'], [404, '{"error":"Not found"}'],
+    [404, '[]'], [404, 'null'], [404, '{"detail":"Not found"'],
+  ]) assert.equal(servesNoVersionRoute(status, body), false, `${status} ${body}`);
+});
+
+test('D9253: a Worker without the version route admits a candidate that descends from the route commit', async () => {
+  const floor = `${VERSION_ROUTE_COMMIT}...${a}`;
+  const ok = await verifyCandidate(a, actions({ main: b, compares: {
+    [`${b}...${a}`]: comparison(b, a, { by: 3, hours: 1 }), [floor]: comparison(VERSION_ROUTE_COMMIT, a, { status: 'ahead', by: 400 }),
+  } }), async () => PRE_VERSION_ROUTE);
+  assert.deepEqual([ok.status, ok.main, ok.behind_by, ok.deployed], ['verified', b, 3, PRE_VERSION_ROUTE]);
+  for (const status of ['behind', 'diverged']) {
+    const old = await verifyCandidate(a, actions({ main: b, compares: {
+      [`${b}...${a}`]: comparison(b, a, { by: 3, hours: 1 }), [floor]: comparison(VERSION_ROUTE_COMMIT, a, { status }),
+    } }), async () => PRE_VERSION_ROUTE);
+    assert.deepEqual(old, { candidate: a, status: 'stale', main: b, behind_by: 3, deployed: PRE_VERSION_ROUTE }, status);
+  }
+  // The floor is read like any deployed SHA: a failed compare never admits.
+  await assert.rejects(verifyCandidate(a, actions({ main: b, compares: { [`${b}...${a}`]: comparison(b, a, { by: 3, hours: 1 }) } }),
+    async () => PRE_VERSION_ROUTE), /failed|unreadable/);
+  // The tip records it as evidence, as it records a SHA.
+  assert.deepEqual([(await verifyCandidate(a, actions(), async () => PRE_VERSION_ROUTE)).status,
+    (await verifyCandidate(a, actions(), async () => PRE_VERSION_ROUTE)).deployed], ['verified', PRE_VERSION_ROUTE]);
+});
+
+test('D9253: the CLI reads a route-less 404 as the floor and still fails closed on any other answer', async t => {
+  const compares = near({ [`${VERSION_ROUTE_COMMIT}...${a}`]: comparison(VERSION_ROUTE_COMMIT, a, { status: 'ahead', by: 400 }) });
+  const live = { status: 404, body: '{"detail":"Not found"}' };
+  for (const [mode, stage, output] of [['--wait-for-decision', 'initial', 'decision=verified\n'], ['--once', 'production-lock', '']]) {
+    const result = await admissionCLI(t, { mode, stage, fixture: { main: b, compares }, versionReply: live });
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual([report.status, report.deployed, result.code, result.output], ['verified', PRE_VERSION_ROUTE, 0, output], stage);
+  }
+  for (const versionReply of [{ status: 404, body: '' }, { status: 500, body: '{"detail":"Not found"}' }, { status: 404, body: '{"error":"x"}' }]) {
+    const result = await admissionCLI(t, { mode: '--once', stage: 'production-lock', fixture: { main: b, compares }, versionReply });
+    assert.deepEqual([JSON.parse(result.stdout).status, result.code], ['unreadable', 1], JSON.stringify(versionReply));
+  }
+});
+
+test('D9253: the CLI retries a Cloudflare 403 page on the version read, and only a few statuses', async t => {
+  const compares = near({ [`${VERSION_ROUTE_COMMIT}...${a}`]: comparison(VERSION_ROUTE_COMMIT, a, { status: 'ahead', by: 400 }) });
+  const live = { status: 404, body: '{"detail":"Not found"}' };
+  const page = { status: 403, body: '<!DOCTYPE html><title>Just a moment...</title>' };
+  assert.deepEqual([VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS], [3, 1_000]);
+  const lock = { mode: '--once', stage: 'production-lock', fixture: { main: b, compares } };
+  // The lock recheck reads once per attempt: a 403 page, then the route-less 404, admits.
+  const healed = await admissionCLI(t, { ...lock, versionReplies: [page, live] });
+  assert.deepEqual([JSON.parse(healed.stdout).status, JSON.parse(healed.stdout).deployed, healed.code, healed.reads],
+    ['verified', PRE_VERSION_ROUTE, 0, 2]);
+  // Three 403 pages in a row stay unreadable, after exactly three reads.
+  const blocked = await admissionCLI(t, { ...lock, versionReplies: [page, page, page, live] });
+  assert.deepEqual([JSON.parse(blocked.stdout).status, blocked.code, blocked.reads], ['unreadable', 1, 3]);
+  // A status outside the list is not retried: one read, still unreadable.
+  const gone = await admissionCLI(t, { ...lock, versionReplies: [{ status: 410, body: 'gone' }, live] });
+  assert.deepEqual([JSON.parse(gone.stdout).status, gone.reads], ['unreadable', 1]);
+});
+
+test('D9253 part 3: the version read sends the smoke request, names a failed read and retries a thrown one', async t => {
+  const compares = near({ [`${VERSION_ROUTE_COMMIT}...${a}`]: comparison(VERSION_ROUTE_COMMIT, a, { status: 'ahead', by: 400 }) });
+  const live = { status: 404, body: '{"detail":"Not found"}' };
+  const page = { status: 403, body: '<!DOCTYPE html><title>Just a moment...</title>' };
+  const lock = { mode: '--once', stage: 'production-lock', fixture: { main: b, compares } };
+  assert.equal(VERSION_READ_USER_AGENT, 'axal-spa-smoke/1.0');
+  const ok = await admissionCLI(t, { ...lock, versionReplies: [live] });
+  assert.match(ok.stderr, /version ua=axal-spa-smoke\/1\.0 redirect=follow/);
+  assert.equal(JSON.parse(ok.stdout).status, 'verified');
+  // Each refused read says what came back, by status and reason, never the body.
+  const blocked = await admissionCLI(t, { ...lock, versionReplies: [page] });
+  assert.match(blocked.stderr, /deployed version: attempt 1 HTTP 403 text\/plain: HTTP 403 \(expected 200\)/);
+  assert.match(blocked.stderr, /deployed version: attempt 3 HTTP 403/);
+  assert.doesNotMatch(blocked.stderr, /Just a moment/);
+  // A request that throws (a reset, a timeout) is retried like a 403 page, and named.
+  const thrown = await admissionCLI(t, { ...lock, versionReplies: [live], throwFirst: true });
+  assert.match(thrown.stderr, /deployed version: attempt 1 failed \(TypeError\)/);
+  assert.deepEqual([JSON.parse(thrown.stdout).status, JSON.parse(thrown.stdout).deployed], ['verified', PRE_VERSION_ROUTE]);
 });

@@ -1,3 +1,4 @@
+import { readJsonObject } from '../util/jsonBody';
 import { dealActivitySources } from '../services/dealActivitySources';
 import { notifyInvitationAnswer } from '../services/dealInvitationAnswer';
 import { investorPreviewRefusal } from '../util/investorPreview';
@@ -21,6 +22,8 @@ import { newUid, nowIso } from './_t13t14t15_helpers';
 import { logAdminAction } from '../services/adminAudit';
 import { logDealRoomAction } from '../services/dealRoomAudit';
 import { INTAKE_LINE, LEAD_ADMIN_ONLY, NOT_YOUR_ROUND, canMoveRound, readStudioLens } from '../services/dealStudioLens';
+import { closingWorkspaceRefusal } from '../services/dealClosingAccess';
+import { refuse } from '../util/refusal';
 import { investorEvidence, RaiseEvidenceError, staffEvidence } from '../services/raiseEvidence';
 import {
   DEAL_MOVED, DEAL_STATUSES, DB_NOW, MOVE_COLUMNS, PASS_THROUGH_ROUTE, PASSED_STATUS, PIPELINE as DEAL_PIPELINE,
@@ -437,7 +440,8 @@ deals.get('/screening', async (c) => {
 
 deals.post('/', async (c) => {
   const user = await requireAuth(c);
-  const data = await c.req.json();
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
   const currency = data.currency === undefined ? 'USD' : String(data.currency).trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) return c.json({ code: 'invalid_currency', detail: 'Use a three-letter currency code.' }, 400);
   // Bank proof and receipt matching still operate in USD; no FX is implied.
@@ -478,7 +482,8 @@ deals.post('/', async (c) => {
 // ---------------------------------------------------------------------------
 deals.post('/draft', async (c) => {
   const user = await requireAdmin(c);
-  const data = await c.req.json();
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
   const currency = data.currency === undefined ? 'USD' : String(data.currency).trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) return c.json({ code: 'invalid_currency', detail: 'Use a three-letter currency code.' }, 400);
   // Bank proof and receipt matching still operate in USD; no FX is implied.
@@ -688,7 +693,8 @@ deals.put('/:id', async (c) => {
   // are limited to commitments + invitation responses.
   const user = await requireRole(c, 'partner');
   const id = parseInt(c.req.param('id'));
-  const data = await c.req.json();
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
   await ensureDealPassSchema(c.env);
   const sql = getSQL(c.env);
   const rows = await sql`SELECT id, status, stage_changed_at, amount, lead_partner_id FROM deals WHERE id = ${id}`;
@@ -1198,7 +1204,8 @@ deals.post('/:id/commitments', async (c) => {
   if (previewRefusal) return previewRefusal;
   await requireApprovedKyc(c);
   const id = Number(c.req.param('id'));
-  const data = await c.req.json();
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
   const amount = Number(data.amount);
   if (!Number.isFinite(amount) || amount <= 0) return c.json({ detail: 'Commitment amount must be positive' }, 400);
   const db = c.env.DB;
@@ -1857,12 +1864,17 @@ deals.patch('/:id/closing-checklist/items/:itemUid', async (c) => {
 });
 
 // D6156 — the Audit tab: every write to this deal's checklist items, oldest
-// first, under the checklist's own read rule.
+// first, under the checklist's own read rule. D9072 (#9072, D6158 Q1 = A): this
+// read is the closing workspace's own, so a partner reads it only for a round
+// they lead (`closingWorkspaceRefusal`); the founder and a related investor
+// keep the deal's read rule.
 deals.get('/:id/closing-checklist/events', async (c) => {
   const id = parseInt(c.req.param('id'));
   const ctx = await loadDealForRead(c, id);
   if (ctx.error) return ctx.error;
   const { sql } = ctx;
+  const closingRefusal = await closingWorkspaceRefusal(c.env, ctx.user, ctx.deal, ctx.audience);
+  if (closingRefusal) { await sql.end(); return refuse(c, 403, closingRefusal); }
   const rows = await c.env.DB.prepare(
     `SELECT e.uid, i.uid AS item_uid, i.label AS item_label, e.actor_user_id, u.name AS actor_name,
             e.from_state, e.to_state, e.note, e.at,
@@ -1896,7 +1908,8 @@ deals.get('/:id/invitations', async (c) => {
 deals.post('/:id/invitations', async (c) => {
   const admin = await requireAdmin(c);
   const id = parseInt(c.req.param('id'));
-  const data = await c.req.json();
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
   const sql = getSQL(c.env);
   const rows = await sql`SELECT d.status, p.name AS project_name FROM deals d LEFT JOIN projects p ON p.id = d.project_id WHERE d.id = ${id}`;
   if (rows.length === 0) { await sql.end(); return c.json({ error: 'Deal not found' }, 404); }
@@ -1943,7 +1956,8 @@ deals.post('/:id/invitations/respond', async (c) => {
   const previewRefusal = investorPreviewRefusal(c, user);
   if (previewRefusal) return previewRefusal;
   const id = parseInt(c.req.param('id'));
-  const data = await c.req.json();
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
   const resp = data.response;
   if (resp !== 'interested' && resp !== 'passed') return c.json({ detail: "response must be 'interested' or 'passed'" }, 400);
   const sql = getSQL(c.env);

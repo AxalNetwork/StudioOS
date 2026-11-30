@@ -11,8 +11,10 @@
  * 'published' AND admin_published=1. Unlisted events are reachable by direct
  * slug/invite token only (never listed). Private events are invite-only.
  */
+import { readJsonObject } from '../util/jsonBody';
 import { validEventTopics } from '../services/eventTopics';
 import { Hono } from 'hono';
+import { likeNeedle } from '../util/likeSearch';
 import type { Env } from '../types';
 import { verifyTurnstile } from '../services/turnstile';
 import { ensureEventsSchema } from '../services/eventsSchema';
@@ -73,7 +75,9 @@ eventsPublic.get('/events', async (c) => {
       ? `datetime(COALESCE(ends_at, starts_at)) < datetime('now')`
       : `datetime(COALESCE(ends_at, starts_at)) >= datetime('now')`);
   }
-  if (q) { where.push('(title LIKE ? OR summary LIKE ?)'); binds.push(`%${q}%`, `%${q}%`); }
+  // D9167: escaped and capped to D1's 50-byte LIKE limit, so a long term still answers.
+  const like = likeNeedle(q, 1);
+  if (like) { where.push("(title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\')"); binds.push(like, like); }
   // D1032 (#2873): Discover's filters. A value outside the list is refused,
   // never ignored, so a typo cannot read as "every event".
   const format = c.req.query('format');
@@ -169,7 +173,8 @@ eventsPublic.get('/events/:slug/ics', async (c) => {
 // ── POST /events/:slug/register — public register (Turnstile) ──────────────
 eventsPublic.post('/events/:slug/register', async (c) => {
   const slug = c.req.param('slug');
-  const body = await c.req.json().catch(() => ({} as any));
+  const body = await readJsonObject(c, { allowEmpty: true });
+  if (body instanceof Response) return body;
   const clientIp = c.req.header('cf-connecting-ip') || undefined;
   const ok = await verifyTurnstile(c.env, String(body.turnstile_token || body.turnstileToken || ''), clientIp);
   if (!ok) return c.json({ error: 'turnstile_failed', code: 'turnstile_failed' }, 403);
@@ -238,7 +243,8 @@ eventsPublic.get('/invite/:token', async (c) => {
 // ── POST /invite/:token/respond — accept / decline (Turnstile) ─────────────
 eventsPublic.post('/invite/:token/respond', async (c) => {
   const token = c.req.param('token');
-  const body = await c.req.json().catch(() => ({} as any));
+  const body = await readJsonObject(c, { allowEmpty: true });
+  if (body instanceof Response) return body;
   const clientIp = c.req.header('cf-connecting-ip') || undefined;
   const ok = await verifyTurnstile(c.env, String(body.turnstile_token || body.turnstileToken || ''), clientIp);
   if (!ok) return c.json({ error: 'turnstile_failed', code: 'turnstile_failed' }, 403);

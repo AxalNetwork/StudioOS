@@ -1,63 +1,47 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { SectionLabel } from './FundWorkspaceSupport';
 import LpApplicationForm from './LpApplicationForm';
-import { Check, Clock } from 'lucide-react';
-import { ProofDoor, SharedProofOfFunds, ProofOfFundsSheet } from '../ProofOfFunds';
+import { SharedProofOfFunds, ProofOfFundsSheet } from '../ProofOfFunds';
 import { SubscriptionBooklet } from '../../SpinoutLabLpBooklet';
 import { MyCommitment } from '../../SpinoutLabLpCommitment';
 import { FeeStatements } from '../../SpinoutLabLpFeeStatement';
 import { MyNotices } from '../../SpinoutLabLpNotices';
+import FundDocumentsShelf from './FundDocumentsShelf';
+import FundHistorySection from './FundHistorySection';
+import FundCallSheet from './FundCallSheet';
 
 export default function FundParticipationSection({
-  showApply, applicationLoaded, application, setApplication, showPending, derived, proofOn, lpApplicationTarget, openProof, portal, err, load, proofTargets, proofKey, proofSheet, setProofSheet, setProofKey
+  showApply, applicationLoaded, application, prefill, setApplication, derived, proofOn, openProof, portal, err, load, proofTargets, proofKey, proofSheet, setProofSheet, setProofKey,
+  reads = null, today = new Date().toISOString().slice(0, 10),
 }) {
+  // D6130 part 3: the call sheet (VF-07), opened from a call line in My commitment.
+  const [call, setCall] = useState(null);
+  const notices = reads?.notices ?? null;
+  const booklet = reads?.booklet ?? null;
 return (
 <>
       {/* application — a real submission, upserted per (applicant, fund). */}
-      {showApply && (
-        <div>
+      {showApply && application?.status !== 'declined' && (
+        <div id="lp-application-entry" className="scroll-mt-6">
           <SectionLabel>Apply to participate</SectionLabel>
           <LpApplicationForm
             loaded={applicationLoaded}
             existing={application}
+            prefill={prefill}
             onSubmitted={(saved) => setApplication(saved)}
           />
         </div>
       )}
-
-      {/* An APPROVED application with no fund holding yet is mid-onboarding, not
-          under review. The access ladder caps both at 'pending' on purpose
-          (an applicant must never unlock the archive by their own row), so the
-          distinction is made here, in what the page SAYS. */}
-      {showPending && (
-        <div className={`flex flex-wrap items-center gap-4 rounded-2xl border px-6 py-5 ${
-          derived.applicationStatus === 'approved'
-            ? 'border-violet-200 dark:border-violet-900 bg-violet-50 dark:bg-violet-950/30'
-            : 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30'
-        }`} data-testid="lp-application-status">
-          {derived.applicationStatus === 'approved'
-            ? <Check size={20} className="flex-none text-violet-600 dark:text-violet-400" />
-            : <Clock size={20} className="flex-none text-amber-600 dark:text-amber-400" />}
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-bold text-gray-900 dark:text-gray-100">
-              {derived.applicationStatus === 'approved'
-                ? 'Application approved — onboarding in progress'
-                : 'Application under review'}
-            </div>
-            <div className="mt-0.5 text-[12.5px] leading-relaxed text-gray-600 dark:text-gray-400">
-              {derived.applicationStatus === 'approved'
-                ? 'Your Subscription Booklet is below: read each part, tick what applies, then submit it. Reporting and participation activate once the general partner records your commitment on the fund’s register.'
-                : 'Fund team review typically completes within five business days. On acceptance you proceed to KYC/AML and subscription documents.'}
-            </div>
-            {application?.review_note && (
-              <div className="mt-2 rounded-lg bg-white/70 dark:bg-gray-900/50 px-3 py-2 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
-                <span className="font-semibold">Note from the fund team:</span> {application.review_note}
-              </div>
-            )}
-            {proofOn && <ProofDoor target={lpApplicationTarget} onShare={openProof} />}
-          </div>
+      {showApply && application?.status === 'declined' && (
+        <div className="rounded-xl border border-gray-200 p-4 text-sm dark:border-gray-700" data-testid="lp-application-status">
+          <p className="font-semibold">Application declined</p>
+          {application.review_note && <p>{application.review_note}</p>}
         </div>
       )}
+
+      {/* D6130 part 2: an application in review, or approved with no position yet,
+          is said on the first screen (FundFirstScreen), with the note from the
+          fund team and the proof-of-funds door. */}
 
       {/* D716 (#1866): the Subscription Booklet, for the viewer's own approved application. */}
       {derived.applicationStatus === 'approved' && <SubscriptionBooklet />}
@@ -67,16 +51,21 @@ return (
           failed, so a failure is never mistaken for "no commitment". */}
       {(derived.holdings > 0 || (!portal && !!err)) && (
         <>
-          <MyCommitment portal={portal} failed={!portal && !!err} onReload={load}
+          <MyCommitment portal={portal} failed={!portal && !!err} onReload={load} onOpenCall={(line, fundName) => setCall({ line, fundName })}
             proof={proofOn && proofTargets.status === 'ready' ? { targets: proofTargets.read, onShare: openProof } : null} />
           <FeeStatements portal={portal} failed={!portal && !!err} onReload={load} />
         </>
       )}
       {(derived.holdings > 0 || (!portal && !!err)) && (
-        <section id="documents" aria-label="Documents" tabIndex={-1} className="scroll-mt-6">
+        <section id="documents" aria-label="Documents" tabIndex={-1} className="scroll-mt-6 space-y-6">
+          {/* D6130 part 3 (VF-08): one shelf over every issued document; My notices below keeps each notice's own view. */}
+          {portal && <FundDocumentsShelf portal={portal} notices={notices} booklet={booklet} onRetryNotices={reads?.reloadNotices} onRetryBooklet={reads?.reloadBooklet} />}
           <MyNotices portal={portal} />
         </section>
       )}
+      {/* D6130 part 3 (VF-12): the dated history of the reader's position. */}
+      {derived.holdings > 0 && portal && <FundHistorySection portal={portal} notices={notices} booklet={booklet} application={application} />}
+      {call && <FundCallSheet line={call.line} fundName={call.fundName} notices={notices} today={today} onClose={() => setCall(null)} />}
 
       {/* D752 (#1891) · the proof of funds this investor shared, with views and Revoke. */}
       {proofOn && <SharedProofOfFunds key={proofKey} targetsState={proofTargets} onChanged={proofTargets.reload} />}

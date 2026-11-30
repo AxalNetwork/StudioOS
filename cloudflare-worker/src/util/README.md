@@ -16,6 +16,8 @@ belongs in `../services/`.
 | `zip.ts` | Zip assembly for exports. |
 | `hashEmail.ts` | Email hashing for privacy-preserving lookups. |
 | `refusal.ts` | D278 — `refuse` / `refusalBody` build a refusal body when something we did not write failed: a code in `error`, our sentence in `message` and `detail`, the raw text logged beside the code and, for an owner or an admin console, clipped on `upstream`. `rowFailureSentence` does the same for an import row. `scripts/check-refusal-bodies.mjs` holds the routes to it. |
+| `edgeError.ts` | D9186 — `edgeFallback`, the last branch of `index.ts`'s `app.onError`: an `HTTPException`'s own answer (a `bodyLimit` 413), 409 with a fixed refusal body for a D1 UNIQUE or FOREIGN KEY failure, else the generic 500. It logs `edge_unhandled` with the method, the route pattern and a fixed D1 class (`d1ErrorClass`), never the message or the request path. |
+| `jsonBody.ts` | #9184 — `readJsonObject(c)` reads a route's JSON body as a plain object, or returns the 400 to send: `invalid_json` when it does not parse, `body_not_object` for `null`, an array or a scalar (`allowEmpty` reads no body as `{}`). `isMalformedJsonBody` is `app.onError`'s test for answering a bare read's SyntaxError with 400. `scripts/check-json-body.mjs` keeps raw c.req.json reads in `routes/` from growing. |
 | `stripeError.ts` | Parses Stripe errors into a status/code/type shape. |
 | `stripeTax.ts` | Tax handling. |
 | `paymentMode.ts` | Live vs test mode resolution. |
@@ -27,6 +29,7 @@ belongs in `../services/`.
 | `supportSessionSweep.ts` | `closeExpiredSupportSessions` — stamps `ended_at` on the audit row an HQ support session leaves on a branch. Written because nothing could: the branch writes that row with `admin_user_id = 0` and the repo's only `SET ended_at` is an HQ route whose predicate binds an id AUTOINCREMENT guarantees is never 0, so every branch session read as an open impersonation for ever. The end time is `started_at + SUPPORT_SESSION_MINUTES`, the instant the token died, not whenever the sweep ran. Ordinary impersonations are excluded on purpose — they can be extended, so their expiry is not derivable from this table. |
 | `usersRoleRebuild.ts` | Role recomputation. |
 | `webauthn.ts` | Passkey primitives. |
+| `serverTiming.ts` | D9169 — `timePhase`, `recordPhase` and `withServerTiming`: the `Server-Timing` header on `/api/*` responses, with the `bootstrap`, `ratelimit` and `auth` phases in ms (`desc="skipped"` for one that did not run). Phase names and numbers only. |
 | `deadline.ts` | `withDeadline` — an await that cannot hang for ever, for the remote calls that take no `AbortSignal` (KV, D1). Throws `DeadlineExceeded` so a `catch` that already implements the failure policy covers a stall too. A `fetch` should use `AbortSignal.timeout` directly instead. |
 | `thrownResponse.ts` | `withThrownResponses` — lets a gate that refuses by **throwing** a `Response` produce that Response. Hono re-throws non-`Error` values past `app.onError`, so without this the nine throwing gates (tier upsells, the fund 404) escaped to the runtime as worker exceptions. |
 | `clientIp.ts` | `clientIp` — the address Cloudflare observed: `cf-connecting-ip` first, else the first hop of `x-forwarded-for`, else `unknown`, clipped to 64 characters. Written because `cofounder.ts` read `x-forwarded-for` first and stored it on `nda_signed_ip_a` / `nda_signed_ip_b`, so a signer could put any address they liked into an NDA-evidence field (D219). |
@@ -39,3 +42,4 @@ splits stay unrecorded; reads never correct or rewrite them. The legacy writer
 remains available until the old capital model is retired.
 
 | `errorPrivacy.ts` | D7256: classify unexpected failures and private error context, with bounded diagnostics and safe provider-error forwarding. |
+| `fetchWithTimeout.ts` | D9173 bounds external provider requests and preserves adapter deadlines. |

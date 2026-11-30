@@ -44,6 +44,13 @@ function payInstructionsOf(p) {
   return { available: false, code: p.code ?? null, message: p.message ?? null };
 }
 
+/** The Worker's `bank_reversed` on a line, as dates, or null for none. */
+function bankReversedOf(b) {
+  if (!b || typeof b !== 'object') return null;
+  const day = (v) => (v ? String(v).slice(0, 10) : null);
+  return { detected_on: day(b.detected_at), resolved_on: day(b.resolved_at), open: !b.resolved_at };
+}
+
 /**
  * One capital-call line as the card shows it. A line marked paid before
  * receipts existed has no receipt behind it; for the LP it is still settled.
@@ -68,6 +75,10 @@ function callLine(c, today) {
     // D708: on an unpaid Fund I line, where to wire (masked, with the
     // reference) or why it cannot be said; null on every other line.
     pay_instructions: payInstructionsOf(c.pay_instructions),
+    // D9017: the bank took back the wire a receipt on this line recorded:
+    // `{ detected_on, resolved_on, open }`, null when it never did, and no
+    // key at all when the portal could not read it.
+    ...(c.bank_reversed === undefined ? {} : { bank_reversed: bankReversedOf(c.bank_reversed) }),
   };
   return { ...line, state: callState(line, today) };
 }
@@ -171,9 +182,37 @@ export function commitmentBar(row) {
  * @param {{ kyc: {loaded: boolean, status?: string|null}, application: object|null,
  *   applicationLoaded: boolean, holdings: Array<{lpa_signed?: boolean}> }} ctx
  */
+const utcDay = (iso) => {
+  const at = iso ? new Date(iso) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : 'a date not recorded';
+};
+
+/**
+ * D6139: the LP onboarding row for a recorded accreditation letter, or null when
+ * there is none (no letter, not asked, or the read failed), so the row falls
+ * back to the application's self-certification. `accreditation` is
+ * `{ loaded, state }` with `state` from `accreditationState`.
+ */
+export function accreditationRowStatus(accreditation) {
+  if (!accreditation?.loaded) return null;
+  switch (accreditation.state?.key) {
+    case 'accepted': return ['green', `Verified until ${utcDay(accreditation.state.expiresAt)}`];
+    case 'in_review': return ['amber', 'Letter in review'];
+    case 'sent_back': return ['amber', 'Letter sent back · upload in Trust'];
+    case 'expired': return ['amber', 'Expired · upload in Trust'];
+    default: return null;
+  }
+}
+
 export function onboardingStatus(requirement, ctx) {
   switch (requirement) {
     case 'Accredited status': {
+      // D6139: once a verification letter is on record, its review is the
+      // status (the same state /trust/me draws, `accreditationState`). With no
+      // letter, the application's self-certification, which is never a
+      // verification.
+      const letter = accreditationRowStatus(ctx.accreditation);
+      if (letter) return letter;
       if (!ctx.applicationLoaded) return ['gray', 'Not read'];
       const accredited = ctx.application && (ctx.application.accredited === true || Number(ctx.application.accredited) === 1);
       return accredited ? ['amber', 'Self-certified, not verified'] : ['gray', 'Not certified'];

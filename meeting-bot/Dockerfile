@@ -2,15 +2,41 @@
 FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS base
 ENV NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/ms-playwright DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/runtime-node
 WORKDIR /app
+# #9209: apt reads one fixed Debian snapshot, the one the base digest above was built from
+# (its debuerreotype epoch), so two builds of one commit install the same packages. Every
+# apt install, Playwright's system dependencies included, comes from this source. The
+# installed list is written to /usr/share/meeting-bot/apt-packages.txt so rebuilds can be
+# compared. Moving the date: README § Rebuilds and the apt snapshot.
+# D9174 (#9174): moved past the base's epoch for security fixes (README step 2), and the base
+# image's own packages are upgraded from that same snapshot, so the image scan's fixable
+# HIGH/CRITICAL findings in libpam-modules, libzstd1 and librsvg2-2 clear. Moved again the same day for
+# zlib1g's CVE-2026-85091 fix (1:1.2.13.dfsg-1+deb12u1, bookworm-security), which the 22:17Z scan found
+# fixable; snapshot.debian.org serves the latest snapshot at or before this timestamp.
+ARG DEBIAN_SNAPSHOT=20261129T230000Z
+RUN printf '%s\n' \
+      'Types: deb' "URIs: http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}" \
+      'Suites: bookworm bookworm-updates' 'Components: main' \
+      'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' '' \
+      'Types: deb' "URIs: http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}" \
+      'Suites: bookworm-security' 'Components: main' \
+      'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+      > /etc/apt/sources.list.d/debian.sources \
+    && rm -f /etc/apt/sources.list \
+    && printf '%s\n' 'Acquire::Check-Valid-Until "false";' 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/99snapshot
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts \
-    && npx --no-install playwright install --with-deps chromium \
-    && apt-get update && apt-get install -y --no-install-recommends python3 python3-venv python3-gi pulseaudio xvfb libglib2.0-0 \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && npx --no-install playwright install-deps chromium \
+    && npx --no-install playwright install chromium \
+    && apt-get install -y --no-install-recommends python3 python3-venv python3-gi pulseaudio xvfb libglib2.0-0 \
+    && mkdir -p /usr/share/meeting-bot && dpkg-query -W > /usr/share/meeting-bot/apt-packages.txt \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     && chmod -R a+rX /ms-playwright
 COPY zoom/requirements.txt ./zoom/requirements.txt
 RUN python3 -m venv --system-site-packages /opt/zoom \
     && /opt/zoom/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes -r zoom/requirements.txt \
+    && /opt/zoom/bin/pip uninstall -y setuptools \
     && /opt/zoom/bin/python -c "from gi.repository import GLib; import zoom_meeting_sdk as z; assert all(hasattr(z, name) for name in ('InitSDK','InitParam','AuthContext','CreateAuthService','CreateMeetingService'))" \
     && mkdir -p /tmp/runtime-node && chown node:node /tmp/runtime-node && chmod 700 /tmp/runtime-node
 ENV PATH=/opt/zoom/bin:$PATH
@@ -25,6 +51,11 @@ COPY test/container_smoke.test.ts ./test/container_smoke.test.ts
 RUN node --experimental-strip-types --no-warnings --test test/container_smoke.test.ts
 
 FROM base AS runtime
+# D9174: npm, npx and corepack are build tools (npm ci, playwright install above); the runtime runs
+# `node` only (container-entry.sh). Removing them drops npm's bundled packages (brace-expansion) from
+# the shipped image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=verified --chown=node:node /app/src ./src
 COPY --from=verified --chown=node:node /app/notice.mjs ./notice.mjs
 COPY --from=verified --chown=node:node /app/zoom ./zoom

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline v2 Negotiation Lane Limits · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Operating Partner · Pipeline · Negotiations · #9094 · continues Pipeline v2 (PP-0A to PP-9)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Pipeline — the firm’s own limit per negotiation lane, and which lane is over at a glance</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Negotiations (/pipeline/negotiations), for any account with a partner role on the firm, or an admin with a partner profile on the firm. Each of the four lanes (Scoping, Terms, Legal, Ready to sign) can carry one optional, whole-number limit that belongs to the whole firm, whichever company is selected. A lane header compares the open negotiations in the lane, counted over every page the board read and whatever chip is selected, with that limit. No limit, a limit of 0, a count of 0 and Unreadable never look alike; Over carries ▲ and the word, Full a square and the word. Limits are advisory: a move into a full lane is never refused (D5944). Violet dashed ◇ tags mark backend work; amber ⚑ tags mark the owner’s A picks. Keeps PP-3’s board, PP05m’s stage selector and PP-8’s states; boards PP-10 to PP-15, frames from PP11.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · the firm [Holm Partners], [Sample Agency A], every client, value and limit are fictional; 16 open negotiations: Scoping 7 (limit 5), Terms 5 (limit 5), Legal 3 (no limit), Ready to sign 1 (limit 0)</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="7">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Pipeline v2 Negotiation Lane Limits Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['PP-10', 'Lane limits on the board · desktop 1440', 'PP-3’s board with each lane header comparing its open negotiations with the firm’s limit: Scoping “7 of 5 · 2 over” with ▲ Over and the warning token on the header only (cards unchanged) and a “Show stalled in Scoping” link; Terms “5 of 5 · full”; Legal “3 · no limit” with no meter; Ready to sign “1 of 0 · 1 over”. The toolbar op Lane limits replaces the unbuilt “WIP limit: 5 per stage”. B · With Stalled 7d+ selected, the header still counts all 7 and the tooltip says so; Eadwyn’s proposal (◇) to raise Scoping to 7 sits on the board with Accept, Edit and Discard; the rail only lists it under Proposals waiting (owner decision 29 Nov: no chat box and no prompting in the rail). C · Every header variant side by side.', [F('PP11', 'A · Board · All', 1700), F('PP11r', 'B · Stalled chip, count tooltip, Eadwyn proposal', 1000), C('PP11v', 'C · Header variants', 1400, 320)]],
+      ['PP-11', 'Set or clear limits · desktop 1440', 'The Sheet “Lane limits · for the whole firm”: one row per lane with “Now: n open”, a whole-number field (empty = no limit), Save and Clear. Each lane saves on its own because each is its own write; the row shows Not saved yet, Saving…, Saved or its error. Scoping holds 7 from Eadwyn’s proposal, not yet saved. “0 means this lane should be empty.” Who set a limit and when is not recorded (◇).', [F('PP11b', false, 900)]],
+      ['PP-12', 'Empty and first use', 'A · No limits set: every header reads “· no limit”, and the toolbar hint “Set lane limits to see when a lane is over.” has Lane limits as its one action. B · No negotiations yet (PP-0A’s case): “0 of 5”, “0 · no limit”, “0 of 0 · no capacity”. C · A company selected: “2 for [Sample Agency A] · firm limit 5”, with no Over marker, because the count is one company’s and the limit is the firm’s (Q2 A).', [F('PP11c', 'A · No limits set', 900), C('PP11c2', 'B · No negotiations yet', 1100, 240), C('PP11c3', 'C · A company selected', 1200, 230)]],
+      ['PP-13', 'States', 'A · Loading, Unreadable (first page, and failed partway), save failed with the previous limit kept, 400 “Use a whole number, 0 or more, or Clear for no limit.”, 403, who set it Not recorded (◇), an admin with and without a partner profile, a move into a full lane that is never blocked (Q1 A), Eadwyn unavailable and out of tokens. B · 403: limits stay readable, the sheet’s fields are disabled with “Only partner accounts on this firm can change lane limits. Ask your firm’s admin.”', [C('PP11d', 'A · States', 1400, 740), F('PP11d2', 'B · Refused 403 · read-only sheet', 900)]],
+      ['PP-14', 'Phone 390', 'A · PP05m’s stage selector with “Scoping 7/5 ▲”, “Terms 5/5 ■”, “Legal 3”, “Ready 1/0 ▲”; the selected lane repeats the full header (“7 of 5 · 2 over”). B · Lane limits as a full-height Sheet: stacked rows, steppers, 44px targets, Clear as a text button.', [P('PP11m', 'A · Board'), P('PP11m2', 'B · Lane limits Sheet')]],
+      ['PP-15', 'Dark · desktop 1440', 'PP-10 on the dark tokens: one lane over, one full, one with no limit and one at 0; Over keeps its ▲ and word, Full its square and word.', [F('PP11e', false, 1000)]],
+      ['PP-H', 'Handoff', 'What was checked on main 936900aa5b (routes and their moved line numbers, D4693 and D5944, the zone’s notes and unbuilt op, the chip words), ◇ and ⚑, acceptance mapped to boards, accessibility, frontend-only work and the sibling canvases. Lands as D4838-p11.md.', [W('PLNH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

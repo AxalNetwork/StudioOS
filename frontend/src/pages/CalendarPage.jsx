@@ -237,6 +237,7 @@ function humanizeOAuthReason(reason) {
   if (reason === 'email_mismatch') return "that Google account doesn't match your StudioOS email";
   if (reason === 'email_unverified') return 'Google reports that account as unverified';
   if (reason === 'invalid_state') return 'the sign-in link expired, please try again';
+  if (reason === 'calendar_scope_missing') return 'Microsoft did not grant calendar access, so nothing was saved (try again and accept the calendar permission)';
   if (reason === 'no_refresh_token') return 'the provider did not return a refresh token (revoke access and reconnect)';
   if (reason === 'oauth_unavailable') return 'the server is missing OAuth credentials';
   if (reason === 'db_write') return 'the server could not save the connection';
@@ -886,8 +887,11 @@ function PersonalCalendar({ scopes = [] }) {
           item={(items || []).find((ev) => ev.kind === external.kind && ev.source_uid === external.id) || null} />
       )}
       {opened && opened.kind !== AGENT_KIND && (
+        // D8732 (#8732): a drawer opened from Studio's Today goes back with the row to focus and the scroll it left,
+        // and shows what Today read when the item itself cannot be read.
         <CalendarItemDrawer kind={opened.kind} id={opened.id} canCopy={anyConnected} onChanged={load}
-                            onClose={() => navigate(behind)} />
+                            fallback={location.state?.today || null}
+                            onClose={() => navigate(behind, location.state?.focus ? { state: { focus: location.state.focus, scroll: location.state.scroll } } : undefined)} />
       )}
     </div>
   );

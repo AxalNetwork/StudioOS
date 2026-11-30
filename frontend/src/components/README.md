@@ -18,7 +18,6 @@ building blocks.
 | `brand/` | Brand builder; `brand/templates/` holds the landing-page previews. |
 | `checkout/` | D1048 (#2451): the checkout sheet that opens in place to buy a plan, and its pure model; see its README. |
 | `cofounder/` | Co-founder agreement and matching. |
-| `command-center/` | Founder command-centre widgets. |
 | `discovery/` | Customer-discovery tooling. |
 | `hqReview/` | HQ review pieces from the Ops canvas (D634): a review comment with Delete beside Resolve, and an identity field masked until Show, whose showing the Worker logs. Their words live in `hqReviewCopy.js`. |
 | `deals/` | The deal room's screens from the Ops canvas (D630): joining and leaving with the quota, the Invitations, Transfers and References tabs, and a syndicate's close drawer. `/deals` and `/deals/:dealId` both mount them, and their words live in `dealRoomCopy.js`. |
@@ -71,3 +70,6 @@ D6135 (#6135): `OnboardingWizard.jsx` optionally requires a confirmed final prog
 | `HqStripLinks.jsx` | Strip links and state presentation without the platform model. |
 | `hqStripContext.js` | One context shared by the eager links and deferred reader. |
 | `HqSubNavStripShell.jsx` | Suspense boundary that loads the HQ strip reader only when rendered. |
+D6131 part 3: `OnboardingWizard.jsx` lets the investor review flow finish with
+its atomic profile write and pass the saved result to the ending. Founder and
+partner wizards use the standard progress-only completion.

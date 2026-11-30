@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account v2 Investor Cohort Privacy · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Account · v2 · Privacy · #9093 · continues Account v2, boards AC-12 onward · D4955-p2</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Investors and your cohort — know which investors can see your venture, hide from one, and answer introduction requests once</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">A new group under Account › Privacy (/account/security-privacy), beside the mentor cohort-access card, where the investor-cohort notices already link. Any signed-in founder in a Lab cohort sees every investor who has or had access to their cohort (open access first), can hide from one investor or show again (they are never told), and accepts or declines each introduction request once. After accepting, the founder sees the investor’s email address and writes first; the founder’s address never goes to the investor. Eadwyn (the one shared rail, #5130) proposes a first email on an accepted request, with Accept, Edit and Discard. Each list loads and fails on its own; Can see now, Hidden by you, Ended and Unreadable never look alike (D5129). Violet dashed ◇ tags mark backend work; amber ⚑ tags mark owner decisions. Tags are annotations, not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b (brief written on ee23155ff6) · founder [Founder A] of [Venture A]; [Investor A–E], [Firm A–E], the [October 2026] cohort and every date in brackets are fictional, shared with the investor side (Axal VC Fund v2 VF-19 → VF-26)</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="8">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Account v2 Investor Cohort Privacy Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['AC-12', 'Privacy · Investors who can see your venture', 'The group’s one line, then every investor with access to your cohort, open first: name and firm, cohort, granted to last day, a status word with a glyph (Can see now, Cannot see now with the ◇ reason, Hidden by you since, Ended) and Hide from this investor or Show again with its own save state. [Investor B]’s row shows the inline confirm.', [F('AC12', false, 1120)]],
+      ['AC-13', 'Privacy · Introduction requests', 'Waiting first, then newest: investor and firm, cohort, asked on, their message in full or “No message”, Accept and Decline. Accepted rows show the email with Copy and Write to them; declined rows their date. Eadwyn’s ◇ first-email proposal lands under the accepted request with Accept, Edit and Discard; the rail lists it under Proposals waiting (no chat box or prompting, owner decision 29 Nov).', [F('AC13', false, 1120)]],
+      ['AC-14', 'Decide sheet', 'Accept and Decline as confirm dialogs that say the answer is final and what the investor is told. Then saving, 409 already answered, 404 no longer exists, save failed with the row unchanged, and the result after Accept.', [F('AC14', 'Accept', 860), C('AC14b', 'Decline · saving · errors · result', 1280, 491)]],
+      ['AC-15', 'Empty states', 'No investor has access to your cohort; no introduction requests yet; and ◇ not in a cohort yet, which needs a cohort-membership flag (until then the first is shown).', [C('AC15', false, 1280, 266)]],
+      ['AC-16', 'States', 'Loading per list, Not recorded (no name, no firm, blank message), each list Unreadable while the other works, Refused when signed out, and saving and save failed for Hide, Show again and Accept: the row keeps its last state and a failed hide never reads as hidden.', [C('AC16', false, 1280, 853)]],
+      ['AC-17', 'Phone 390', 'Both lists as cards; Hide and Show again as a 44px switch row with its words; Accept and Decline full width; the email with a 44px Copy; the decide sheet as a bottom sheet.', [P('AC17a', 'Investors'), P('AC17b', 'Introduction requests'), P('AC17c', 'Decide · bottom sheet')]],
+      ['AC-18', 'Dark', 'AC-12 and AC-13 on #0b1220 / #111827 with violet #a78bfa. States keep their words and shapes.', [F('AC18', 'AC-12 · dark', 1060), F('AC18b', 'AC-13 · dark', 1120)]],
+      ['AC-19', 'Handoff', 'Routes and fields checked on main, backend required (◇), owner picks (⚑, drawn as A), preserved rules, acceptance mapped to boards and accessibility. AC-11 stays the canvas handoff.', [W('AC19')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

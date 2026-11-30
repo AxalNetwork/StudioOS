@@ -50,6 +50,12 @@
  *                   The marker lives in the README, not in a list here, so
  *                   marking another README edits only that README. An unmarked
  *                   README is checked as before.
+ *                   #6472: an `index: none` README also fails a list item or a
+ *                   paragraph that opens with one of its folder's files (that
+ *                   belongs in the file's header comment) and a per-decision
+ *                   paragraph (`D4817 part 9 …`, `D717: …`; that belongs in
+ *                   the decision's `D<n>-p<k>.md`, D5615), so neither adding a
+ *                   test nor landing a part edits the README.
  *
  *   4. ONE VERSION — every README.md merges with `union` (`.gitattributes`), so
  *                   two branches appending at the same spot do not conflict in
@@ -64,7 +70,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unionArtifacts } from './lib/readmeUnion.mjs';
-import { blockHoldsList, findBlock, folderListing, indexMode, perFileRows, renderList, withBlock } from './lib/folderFiles.mjs';
+import { blockHoldsList, findBlock, folderListing, indexMode, partNotes, perFileNotes, renderList, withBlock } from './lib/folderFiles.mjs';
 import { regularTextFile } from './local-files.mjs';
 
 const ROOT = resolve(process.cwd());
@@ -155,6 +161,7 @@ const DOCUMENTED = new Map([
   ['documentation/skill-drafts/D4526/cases', 'synthetic evaluation cases for the staged HQ package'],
   // Nested folders heavy enough to be opaque from their parent alone.
   ['frontend/src/components/brand/templates', 'the landing-page template previews'],
+  ['frontend/src/components/advisor',         "Eadwyn's chat, its question widget and their importable pieces (D9288)"],
   ['frontend/src/components/checkout',        'the checkout sheet, its entry and the renewal banner (D1048, D1054)'],
   ['frontend/src/components/cofounder',       'the co-founder agreement builder'],
   ['frontend/src/components/hqReview',        'the HQ review pieces (D634)'],
@@ -203,6 +210,7 @@ const DOCUMENTED = new Map([
   ['frontend/src/pages/cycles',               'the four cycle overviews and module pages, from the shared cycle read (D661)'],
   ['frontend/src/pages/cycles/distribution',  'Grow Distribution tabs (D4484): the shell, Channels (D4486), campaign plans (D4487), Ask drafts (D4488), Ads (D4490) and Inbox (D4494)'],
   ['frontend/src/pages/cycles/evidence',      'Raise evidence (D1261, D1266, D1267): the founder\'s view, its drawers, the module parts and the deck chips'],
+  ['frontend/src/pages/cycles/reporting',     'Grow\'s Reporting desk, Duties and one report (D1060), its readiness card (D4866) and report questions (D6225)'],
   ['frontend/src/pages/closing',              'the closing room and the admin Closings desk, one closing, its paper, routes and activity (D1213, D1219)'],
   ['frontend/src/pages/email',                'the Email page and its composer (D1344), and a record\'s Email in the right Sheet (#4017)'],
   ['frontend/src/pages/events',                 'event host tools and public/member detail'],
@@ -210,6 +218,7 @@ const DOCUMENTED = new Map([
   ['frontend/src/pages/site',                 'the public site\'s pages from the owner\'s website canvas (D673–D680), and their stylesheets'],
   ['frontend/src/pages/relationships',         'relationship intelligence, introduction records and consent-based offers'],
   ['frontend/src/pages/research',             'the Research zone bodies, including one fund’s dossier'],
+  ['frontend/src/pages/research/study',       'the market study: the Study tab’s frame, its section loader and its sections (D7729)'],
   ['frontend/src/pages/raise/pitch',          'the Pitch deck studio (D894): its shell, its tabs and the model they read'],
   ['frontend/src/pages/raise/narrative',      'the Investor narrative tool (D906): its tabs inside the module page, and the model they read'],
   ['frontend/src/pages/raise/captable',       'the Cap table tool (D1015): its tabs inside the module page, and the model they read'],
@@ -246,6 +255,7 @@ const DOCUMENTED = new Map([
   ['cloudflare-worker/src/services/market_intel/extractors', 'what is pulled out of a source'],
   ['cloudflare-worker/src/services/market_intel/sources',    'where signals come from'],
   ['cloudflare-worker/src/services/channels', 'D684 interview channels — the shared intake contract and one adapter per provider'],
+  ['cloudflare-worker/src/services/studyRefs', 'D7721 study references: the kind registry and one resolver file per source module, each reading through that module\'s own access rule'],
   ['cloudflare-worker/src/services/records', 'D690 cycle record services — one ModuleSpec per module, the owned-row check and the contract'],
   ['cloudflare-worker/src/services/mail', 'Email (#3547): mailboxes and send, drafts and their context pack, address shares, and each profile\'s People pane'],
   ['cloudflare-worker/src/services/mail/adapters', 'D1340 mailbox adapters, one per provider'],
@@ -429,8 +439,21 @@ for (const file of readmes) {
   MARKED.set(dir, mode);
   if (mode === 'generated' && !gen) errors.push(`${file} says \`<!-- index: generated -->\` but holds no \`<!-- files:begin -->\` … \`<!-- files:end -->\` block to generate into (#6465)`);
   const names = readdirSync(join(ROOT, dir), { withFileTypes: true }).filter((e) => e.isFile() && e.name !== 'README.md').map((e) => e.name);
-  for (const r of perFileRows(text, names)) {
-    errors.push(`${file}:${r.line} has a hand-written row for \`${r.name}\`, but the README says \`<!-- index: ${mode} -->\`: ${mode === 'generated' ? 'the list is generated from each file\'s header' : 'it takes no per-file rows'} — delete the row (#6465)`);
+  // A row fails under either marker (#6465). An `index: none` README also takes no
+  // list item or paragraph opening with one file's name and no per-decision note
+  // (#6472); `index: generated` READMEs (scripts/, #6470) still carry such prose.
+  for (const r of perFileNotes(text, names)) {
+    if (r.kind === 'row') {
+      errors.push(`${file}:${r.line} has a hand-written row for \`${r.name}\`, but the README says \`<!-- index: ${mode} -->\`: ${mode === 'generated' ? 'the list is generated from each file\'s header' : 'it takes no per-file rows'} — delete the row (#6465)`);
+    } else if (mode === 'none') {
+      errors.push(`${file}:${r.line} opens a ${r.kind === 'item' ? 'list item' : 'paragraph'} with \`${r.name}\`, but the README says \`<!-- index: none -->\`: what one file is goes in that file's own header comment — move it there (#6472)`);
+    }
+  }
+  if (mode === 'none') {
+    for (const p of partNotes(text)) {
+      const where = p.part ? `D${p.id}-p${p.part}.md` : `D${p.id}.md (or the D${p.id}-p<k>.md of the part you are building)`;
+      errors.push(`${file}:${p.line} is a per-decision note (D${p.id}${p.part ? ` part ${p.part}` : ''}), but the README says \`<!-- index: none -->\`: it goes in documentation/architecture/decisions/${where} (D5615), and the README keeps one sentence that points to the decisions — move it there (#6472)`);
+    }
   }
 }
 

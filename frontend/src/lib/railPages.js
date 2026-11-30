@@ -155,7 +155,7 @@ const FOUNDER = [
   own('/research', key(F, 'Research')),
   own('/research/ask', key(F, 'Research', 'Ask')),
   own('/research/markets', key(F, 'Research', 'Markets')),
-  own('/research/geographies', key(F, 'Research', 'Geographies')),
+  alias('/research/geographies', key(F, 'Research', 'Markets'), 'Geographies is part of Markets.'),
   own('/research/companies', key(F, 'Research', 'Companies')),
   own('/research/funds', key(F, 'Research', 'Funds')),
   own('/research/library', key(F, 'Research', 'Library')),
@@ -305,6 +305,7 @@ const ADMIN = [
   alias('/admin/programs/investor-cohorts', key(AD, 'Programs'), 'Investor cohort access, one program page under Programs (D953).'),
   alias('/admin/programs/ai-native-venture', key(AD, 'Programs'), 'AI-native Venture, one program page under Programs (D953).'),
   alias('/admin/programs/influencer', key(AD, 'Programs'), 'Influencers, one program page under Programs (D4298).'),
+  alias('/admin/programs/product-testing', key(AD, 'Programs'), 'Product testing, one program page under Programs; its HQ page keeps its own key (D5894).'),
   alias('/admin/programs/:key', key(AD, 'Programs'), 'Any program the registry holds, one generic page under Programs (D4808).'),
   alias('/admin/programs/propose', key(AD, 'Programs'), 'Programs › Propose a program, a studio’s proposal (D964).'),
   alias('/admin/programs/proposals', key(AD, 'Programs'), 'Programs › Proposals, HQ’s queue of studio proposals (D964).'),
@@ -426,6 +427,7 @@ export const RAIL_PAGES = {
  */
 export const RAIL_BOARD_ALIASES = [
   { board: key(I, 'Fund', 'Overview'), to: key(I, 'Fund'), why: 'I13 maps to I12: the fund page is its overview (D720 §11).' },
+  { board: key(F, 'Research', 'Geographies'), to: key(F, 'Research', 'Markets'), why: 'Geographies is reached inside Markets for all four licences (#8821).' },
   { board: key(I, 'Deals', 'Pipeline'), to: key(I, 'Deals'), why: 'D1243 (#3256): the Pipeline zone retired into Deal flow’s table at /deals; /deals/pipeline and an investor’s /pipeline forward there.' },
   { board: key(SA, 'Revenue', 'Overview'), to: key(SA, 'Revenue'), why: 'H13 maps to H12: the Revenue page is its overview (D720 §11).' },
   { board: key(AD, 'Approvals', 'Exploring members'), to: key(AD, 'Accounts', 'Exploring members'), why: 'One console, /admin/exploring; Accounts is listed first.' },

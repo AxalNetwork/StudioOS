@@ -60,14 +60,15 @@ const cell = (rows: any[], key: string) => rows.filter(r => r.source_observation
 test('the importer builds exactly the recorded request and registers under its own source', () => {
   for (const [url, params] of [[Object.keys(RECORDED)[0], MICRO], [Object.keys(RECORDED)[1], C12], [Object.keys(RECORDED)[2], TOTAL]] as const)
     assert.equal(sbsUrl(sbsParams(params)), url);
-  assert.deepEqual(Object.keys(IMPORTERS), ['world-bank', 'eurostat-sbs', 'census-cbp', 'bls-ce']);
+  assert.deepEqual(Object.keys(IMPORTERS), ['world-bank', 'eurostat-sbs', 'census-cbp', 'bls-ce', 'sec-edgar-facts']);
   assert.equal(IMPORTERS['eurostat-sbs'].source_id, 'eurostat-sbs');
 });
 
 test('the migration adds one enabled eurostat-sbs row with its metrics and leaves the generic eurostat row and every store empty', t => {
   const w = world(t);
   const sbs = w.db.prepare("SELECT * FROM research_market_sources WHERE id='eurostat-sbs'").get() as any;
-  assert.equal(sbs.enabled, 1); assert.equal(sbs.export_allowed, null); assert.equal(sbs.refresh_policy, 'annual');
+  // D8399: a later migration sets export_allowed for this source.
+  assert.equal(sbs.enabled, 1); assert.equal(sbs.export_allowed, 1); assert.equal(sbs.refresh_policy, 'annual');
   assert.match(sbs.dataset_or_edition, /^sbs_sc_ovw: .*10\.2908\/SBS_SC_OVW$/);
   assert.match(sbs.license_or_usage_note, /copyright-notice, read 2026-11-23/);
   assert.match(sbs.license_or_usage_note, /counts are enterprises, not establishments or every possible buyer/);
@@ -238,6 +239,6 @@ test('worked query on fixture data: enterprises and turnover for J62, Germany, m
   const dataset = 'sbs_sc_ovw: Enterprise statistics by size class and NACE Rev. 2 activity (from 2021 onwards), DOI 10.2908/SBS_SC_OVW';
   assert.deepEqual(pick(ent), { value: 84564, unit: 'enterprises', scale: 'units', currency: null, source: 'Eurostat structural business statistics',
     dataset, period: '2022', published: UPDATED, statistical_unit: 'enterprise', classification: 'nace_rev2 J62', size_band: 'micro',
-    status: 'unspecified', limitations: SBS_LIMITATIONS, exportable: false });
+    status: 'unspecified', limitations: SBS_LIMITATIONS, exportable: true });
   assert.deepEqual(pick(tur), { ...pick(ent), value: 24903.86, unit: 'EUR', scale: 'millions', currency: 'EUR' });
 });

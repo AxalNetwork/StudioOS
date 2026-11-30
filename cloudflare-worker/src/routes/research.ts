@@ -44,7 +44,7 @@ import { LETTER_INSTRUCTION_FULL, LP_SUMMARY_INSTRUCTION, holdToMaterial, letter
 import { COMPANY_INSTRUCTION, FOUNDING_INSTRUCTION, companyMaterial, foundingMaterial } from '../services/buildRecordDrafts';
 import { NARRATIVE_FIX_INSTRUCTION, finishNarrativeFix, narrativeFixMaterial, narrativeMismatch, parseFixScope } from '../services/narrativeFix';
 import type { Env } from '../types';
-import { hydrateSuperAdmin, isSuperAdmin, requireAuth, requireSuperAdmin } from '../auth';
+import { authCookieDomainAttr, hydrateSuperAdmin, isSuperAdmin, requireAuth, requireSuperAdmin } from '../auth';
 import { Jobs } from '../models/jobs';
 import { mintDownloadToken } from '../services/signedDownload';
 import { searchSemanticOutcome, deleteChunkedEntity, researchNamespace, type SearchHit } from '../services/vectorize';
@@ -59,7 +59,8 @@ import { markCited, referenceCheck } from '../services/researchCitations';
 import { CompanyQueryError, EVIDENCE_PARTS, getCompany, getCompanyPart, listCompanies, parseCompanyQuery } from '../services/researchCompanyDirectory';
 import { admitsCompanies, refuseCompanies } from '../services/researchCompaniesAccess';
 import { DirectoryQueryError, citeSource, getFund, listDirectory, parseDirectoryQuery } from '../services/researchFundDirectory';
-import { SOURCE_WITHDRAWN_MESSAGE, withdrawnSourceOf } from '../services/researchFundProfile';
+import { SOURCE_WITHHELD_NOT_REVIEWED } from '../services/researchFundTermsGate';
+import { SOURCE_WITHDRAWN_MESSAGE, withheldSourceOf } from '../services/researchFundProfile';
 import { scopedDecisions } from './ic';
 import { investorProjectIds } from './_investorProjectScope';
 import { PORTFOLIO_NOTE_INSTRUCTION, portfolioNoteMaterial } from '../services/portfolioNotes';
@@ -81,6 +82,7 @@ import { deliverableReadsSince, readStateFor, readTrackingFor } from './_partner
 import {
   googleSheetsOAuthAvailable, preflightSheetsOAuthSecrets, buildSheetsAuthUrl,
   makeSheetsState, consumeSheetsState, exchangeSheetsCode, fetchSheetsUserinfo,
+  SHEETS_BINDING_COOKIE, SHEETS_BINDING_PATH, sheetsBindingValues,
   saveSheetsToken, loadSheetsToken, deleteSheetsToken, loadSheetLink,
   parseSpreadsheetRef, fundsAppBase, SUGGESTED_SHEET_URL,
   SheetSyncError, readSyncFields, readResolutions, readIdempotencyKey,
@@ -88,6 +90,7 @@ import {
   previewExport, previewImport, exportFundsToSheet, importFundsFromSheet, reconcileImportRun,
 } from '../services/fundSheets';
 import { refuse, refusalBody } from '../util/refusal';
+import { likeNeedle } from '../util/likeSearch';
 import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldError } from '../services/researchFundReports';
 // The data room's own gate, imported rather than retyped: the grant check, the
 // NDA check and the access log live in ONE place, and the D124 expiry tests
@@ -4291,7 +4294,9 @@ research.get('/fund-directory/:uid', async (c) => {
   // D597: a fund of a list taken down for its terms says so, and why — never its fields.
   if (fund.removed) {
     // D7167: `error` names the refusal, so a page that re-reads before Save, Add or Compare can tell it from a 404.
-    return c.json({ error: 'source_withdrawn', detail: 'Removed', reason: `This fund's list was taken down. ${fund.removed.reason}`, removed: fund.removed }, 410);
+    // D7933: a list with no review row is withheld the same way, and says so rather than "taken down".
+    const reason = fund.removed.withheld === 'not_reviewed' ? fund.removed.reason : `This fund's list was taken down. ${fund.removed.reason}`;
+    return c.json({ error: 'source_withdrawn', detail: 'Removed', reason, removed: fund.removed }, 410);
   }
   return c.json({ ...fund, source_boundary: FUND_DIRECTORY_BOUNDARY });
 });
@@ -4302,9 +4307,9 @@ research.get('/market-directory', async (c) => {
   const rows = await c.env.DB.prepare(
     `SELECT slug, name, company_count, source_name, source_boundary, as_of
        FROM research_market_directory
-      WHERE (? = '' OR name LIKE '%' || ? || '%')
+      WHERE (? = '' OR name LIKE ? ESCAPE '\\')
       ORDER BY name COLLATE NOCASE LIMIT 200`
-  ).bind(q, q).all();
+  ).bind(q, likeNeedle(q, 1) ?? '').all();
   return c.json({ items: rows.results || [], source_boundary: 'Counts are discovery-universe counts supplied by Axal, not TAM or valuation.' });
 });
 
@@ -4334,9 +4339,13 @@ research.post('/funds', async (c) => {
   // D7167: a directory fund whose list was withdrawn is refused by name. A
   // failed check does not block the save: the fund's facts are gated on read.
   if (catalogueUid !== null) {
-    const gone = await withdrawnSourceOf(c.env, catalogueUid).catch(() => null);
+    // D7933: a list with no review row is refused the same way (`withheld: 'not_reviewed'`).
+    const gone = await withheldSourceOf(c.env, catalogueUid).catch(() => null);
     if (gone) {
-      return c.json({ error: 'source_withdrawn', detail: 'source_withdrawn', message: SOURCE_WITHDRAWN_MESSAGE, removed: citeSource(gone.source_name, gone.published_url, gone) }, 410);
+      const removed = gone.review
+        ? citeSource(gone.source_name, gone.review.published_url, gone.review)
+        : { ...citeSource(gone.source_name, null, undefined), reason: SOURCE_WITHHELD_NOT_REVIEWED, withheld: 'not_reviewed' as const };
+      return c.json({ error: 'source_withdrawn', detail: 'source_withdrawn', message: SOURCE_WITHDRAWN_MESSAGE, removed }, 410);
     }
   }
   const uid = newUid();
@@ -4443,31 +4452,45 @@ research.post('/funds/sheet/connect', async (c) => {
     }, 503);
   }
   const loginHint = user?.email ? String(user.email).toLowerCase().trim() : undefined;
-  const state = await makeSheetsState(c.env, user.id);
+  const { state, binding } = await makeSheetsState(c.env, user.id);
   const url = buildSheetsAuthUrl(c.env, state, loginHint);
+  // D9151: the browser binding. Its Domain is the session cookie's (D722):
+  // Connect answers on the SPA's host, Google returns to the callback host.
+  c.header('Set-Cookie',
+    `${SHEETS_BINDING_COOKIE}=${binding}; HttpOnly; Secure; SameSite=Lax; Path=${SHEETS_BINDING_PATH}${authCookieDomainAttr(c)}; Max-Age=600`,
+    { append: true });
+  c.header('Cache-Control', 'no-store');
   return c.json({ redirect_url: url, auth_url: url });
 });
 
 research.get('/funds/sheet/callback', async (c) => {
   const dest = `${fundsAppBase(c.env)}/research/funds`;
-  const fail = (reason: string) => new Response(null, {
-    status: 302,
-    headers: { Location: `${dest}?sheets=error&reason=${encodeURIComponent(reason.slice(0, 80))}` },
-  });
+  // Every answer clears the binding (with the Domain Connect set, and host-only),
+  // so the same browser cannot replay it either.
+  const dom = authCookieDomainAttr(c);
+  const back = (location: string) => {
+    const h = new Headers({ Location: location, 'Cache-Control': 'no-store' });
+    h.append('Set-Cookie', `${SHEETS_BINDING_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=${SHEETS_BINDING_PATH}${dom}; Max-Age=0`);
+    if (dom) h.append('Set-Cookie', `${SHEETS_BINDING_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=${SHEETS_BINDING_PATH}; Max-Age=0`);
+    return new Response(null, { status: 302, headers: h });
+  };
+  const fail = (reason: string) => back(`${dest}?sheets=error&reason=${encodeURIComponent(reason.slice(0, 80))}`);
   try {
     const url = new URL(c.req.url);
     const code = url.searchParams.get('code');
     const stateRaw = url.searchParams.get('state');
     const error = url.searchParams.get('error');
     if (error || !code || !stateRaw) return fail(error || 'invalid_state');
-    const userId = await consumeSheetsState(c.env, stateRaw);
+    // D9151: the state is spent, then must have been minted in THIS browser.
+    const userId = await consumeSheetsState(c.env, stateRaw, sheetsBindingValues(c.req.header('Cookie')));
     if (!userId) return fail('invalid_state');
     // The state names who started Connect. Connect is super-admin only, so a
-    // leftover or forged nonce for anyone else must not land a refresh token.
+    // leftover or forged nonce for anyone else must not land a refresh token,
+    // nor may a Super Admin disabled since Connect (D9151).
     const row = await c.env.DB.prepare(
-      'SELECT id, role FROM users WHERE id = ?',
-    ).bind(userId).first<{ id: number; role: string }>();
-    if (!row) return fail('forbidden');
+      'SELECT id, role, is_active FROM users WHERE id = ?',
+    ).bind(userId).first<{ id: number; role: string; is_active: number | null }>();
+    if (!row || !Number(row.is_active)) return fail('forbidden');
     const actor = await hydrateSuperAdmin(c.env, row as any);
     if (!isSuperAdmin(actor as any)) return fail('forbidden');
     const tokens = await exchangeSheetsCode(c.env, code);
@@ -4480,10 +4503,7 @@ research.get('/funds/sheet/callback', async (c) => {
       googleEmail: info.email || null,
       googleSub: String(info.id || ''),
     });
-    return new Response(null, {
-      status: 302,
-      headers: { Location: `${dest}?sheets=connected` },
-    });
+    return back(`${dest}?sheets=connected`);
   } catch (e: any) {
     const msg = String(e?.message || e);
     console.error('[SHEETS:callback]', msg);
@@ -4671,7 +4691,9 @@ research.patch('/funds/:uid', async (c) => {
     }
     if (!vehicle) return refuse(c, 404, { code: 'catalogue_vehicle_not_found', message: 'The catalogue does not hold that vehicle. Nothing was linked.' });
     if ('removed' in vehicle && vehicle.removed) {
-      return refuse(c, 410, { code: 'catalogue_vehicle_withdrawn', message: 'That vehicle’s list was taken down for its terms, so it cannot be linked.' });
+      return refuse(c, 410, { code: 'catalogue_vehicle_withdrawn', message: vehicle.removed.withheld === 'not_reviewed'
+        ? 'That vehicle’s list has no terms review, so it is withheld and cannot be linked.'
+        : 'That vehicle’s list was taken down for its terms, so it cannot be linked.' });
     }
     catalogueUid = wanted;
   }
@@ -5231,6 +5253,9 @@ research.get('/diligence', async (c) => {
     const { total, open } = counted.get(Number(r.project_id)) ?? { total: 0, open: 0 };
     return {
       grant_uid: r.grant_uid,
+      // D6162: the venture's id beside its uid, so a data-room link that names
+      // it (`?project_id=N`) finds this room on the list.
+      project_id: Number(r.project_id),
       project_uid: r.project_uid,
       project_name: r.project_name,
       nda_signed: nda,

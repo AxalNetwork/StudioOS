@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  CUTOVER, LEGACY_SESSION, MAX_COMMITS, TRAILERS, bindCandidate, bindMain, branchIssue, checkCommit, checkRange, classifyPr, gitResolvePr, main, parseTrailers, readPrMerges, renderShadow, shadowMain, shadowRows, shown,
+  CUTOVER, LEGACY_SESSION, MAX_COMMITS, TRAILERS, bindCandidate, bindMain, branchIssue, checkCommit, checkRange, classifyPr, gitResolvePr, main, mergedInCommits, parseTrailers, readLinkedTasks, readPrMerges, renderShadow, shadowMain, shadowRows, shown,
 } from './agent-provenance.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -146,6 +146,40 @@ test('#8606: a pull request GitHub merged into the branch is exempt only when th
   assert.throws(() => readPrMerges('A'.repeat(40)), /not a commit sha/, 'one spelling only');
 });
 
+test('#9257: the commits a pull request merged into the branch brought are exempt; the branch\'s own are still checked', () => {
+  // Mutations checked: the exemption dropped from checkCommit → the other slot and task join the range and it fails;
+  // the first-parent subtraction dropped → the branch's own commit under the merge is exempt and its missing chain passes.
+  const BASE = 'b'.repeat(40);
+  const OTHER = CHAIN.replace('S08', 'S27').replace('#8068', '#9170');
+  const own = commit(`fix: own\n\n${CHAIN}`, { sha: '1'.repeat(40), parents: [BASE] });
+  const theirs = commit(`feat: theirs\n\n${OTHER}`, { sha: '2'.repeat(40), parents: [BASE] });
+  const merge = commit('Merge pull request #9225 from x/y', { sha: '3'.repeat(40), parents: [own.sha, theirs.sha] });
+  const branch = 'agent/claude/8068-identity-chain';
+  const listed = new Set([merge.sha]);
+  assert.deepEqual([...mergedInCommits([own, theirs, merge], listed)], [theirs.sha]);
+  const doc = checkRange({ commits: [own, theirs, merge], branch, prMerges: listed });
+  assert.equal(doc.verdict, 'pass', doc.problems.join('; '));
+  assert.deepEqual([doc.slot, doc.task], ['S08', '#8068']);
+  assert.deepEqual(doc.commits.map((c) => [c.sha[0], !!c.prMergedIn, !!c.prMerge]), [['1', false, false], ['2', true, false], ['3', false, true]]);
+  // Unlisted, nothing new is exempt: the range names two slots and two tasks, as before.
+  assert.deepEqual(checkRange({ commits: [own, theirs, merge], branch }).problems.slice(0, 2),
+    ['the range names 2 slots: S08, S27', 'the range names 2 tasks: #8068, #9170']);
+  // A commit reachable from both sides (the other branch was cut from it) is the branch's own: still checked.
+  const bareOwn = commit('fix: own, no trailers', { sha: '4'.repeat(40), parents: [BASE] });
+  const cutFrom = commit(`feat: theirs\n\n${OTHER}`, { sha: '5'.repeat(40), parents: [bareOwn.sha] });
+  const ownTip = commit(`fix: own tip\n\n${CHAIN}`, { sha: '6'.repeat(40), parents: [bareOwn.sha] });
+  const merge2 = commit('Merge pull request #9248 from x/z', { sha: '7'.repeat(40), parents: [ownTip.sha, cutFrom.sha] });
+  const both = checkRange({ commits: [bareOwn, cutFrom, ownTip, merge2], branch, prMerges: new Set([merge2.sha]) });
+  assert.equal(both.verdict, 'fail');
+  assert.deepEqual(both.commits.map((c) => [c.sha[0], c.exempt]), [['4', false], ['5', true], ['6', false], ['7', true]]);
+  assert.equal(both.commits[0].problems.length, 4, 'the branch\'s own commit under the merge keeps its four problems');
+  // A commit after the merge is the branch's own as well.
+  const after = commit('fix: after, no trailers', { sha: '8'.repeat(40), parents: [merge.sha] });
+  assert.equal(checkRange({ commits: [own, theirs, merge, after], branch, prMerges: listed }).verdict, 'fail');
+  // Only the range is walked: a parent outside it (main) adds nothing.
+  assert.deepEqual([...mergedInCommits([merge], listed)], []);
+});
+
 test('a range names one slot and one task, the branch\'s issue, and skips branches outside agent/**', () => {
   const ok = commit(`fix: a\n\n${CHAIN}`);
   assert.equal(checkRange({ commits: [ok], branch: 'agent/claude/8068-identity-chain' }).verdict, 'pass');
@@ -166,6 +200,41 @@ test('a range names one slot and one task, the branch\'s issue, and skips branch
   assert.equal(merges.verdict, 'fail', 'a range of clean merges alone carries no chain');
   assert.equal(branchIssue('agent/codex/6476-x'), '6476');
   assert.equal(branchIssue('agent/codex/x-6476'), null);
+});
+
+test('#9513: a carrier branch may name the tasks that are sub-issues of its issue; nothing else changes', () => {
+  const branch = 'agent/claude/8068-identity-chain';
+  const own = commit(`fix: own\n\n${CHAIN}`, { sha: '1'.repeat(40) });
+  const OTHER = CHAIN.replace('S08', 'S27').replace('#8068', '#9170');
+  const theirs = commit(`fix: carried\n\n${OTHER}`, { sha: '2'.repeat(40) });
+  const linked = new Set(['#9170']);
+  const doc = checkRange({ commits: [own, theirs], branch, linkedTasks: linked });
+  assert.equal(doc.verdict, 'pass', doc.problems.join('; '));
+  assert.deepEqual([doc.slot, doc.task, doc.slots, doc.tasks], ['S08', '#8068', ['S08', 'S27'], ['#8068', '#9170']]);
+  // Unlinked, the range fails as before and says which task is not linked.
+  assert.deepEqual(checkRange({ commits: [own, theirs], branch }).problems,
+    ['the range names 2 slots: S08, S27', 'the range names 2 tasks: #8068, #9170', 'not sub-issues of #8068: #9170']);
+  // One linked and one not: still a fail, naming only the unlinked one.
+  const third = commit(`fix: stray\n\n${CHAIN.replace('#8068', '#7000')}`, { sha: '3'.repeat(40) });
+  assert.deepEqual(checkRange({ commits: [own, theirs, third], branch, linkedTasks: linked }).problems.at(-1), 'not sub-issues of #8068: #7000');
+  // The branch's own task must be among them: linked tasks alone are not the branch's work.
+  const onlyTheirs = commit(`fix: carried 2\n\n${CHAIN.replace('#8068', '#9171')}`, { sha: '4'.repeat(40) });
+  const noOwn = checkRange({ commits: [theirs, onlyTheirs], branch, linkedTasks: new Set(['#9170', '#9171']) });
+  assert.equal(noOwn.verdict, 'fail');
+  assert.ok(noOwn.problems.includes('no commit names the branch\'s own task #8068'), noOwn.problems.join('; '));
+  // A linked task does not excuse a missing or malformed trailer on its commit.
+  const broken = commit(`fix: carried, bad run\n\n${OTHER.replace('Agent-Run: manual', 'Agent-Run: ')}`, { sha: '5'.repeat(40) });
+  const bad = checkRange({ commits: [own, broken], branch, linkedTasks: linked });
+  assert.equal(bad.verdict, 'fail');
+  assert.ok(bad.commits[1].problems.length > 0);
+  const bare = commit('fix: carried, no trailers', { sha: '6'.repeat(40) });
+  assert.equal(checkRange({ commits: [own, theirs, bare], branch, linkedTasks: linked }).verdict, 'fail');
+  // Without a branch issue there is nothing to link from: the old rule holds.
+  assert.equal(checkRange({ commits: [own, theirs], linkedTasks: linked }).verdict, 'fail');
+  assert.equal(checkRange({ commits: [own, theirs], branch: 'agent/claude/identity-chain', linkedTasks: linked }).verdict, 'fail');
+  // The file: one issue number per line, read as the trailer's #n form; anything else is refused.
+  assert.deepEqual([...readLinkedTasks('9170\n\n 8920 \r\n')], ['#9170', '#8920']);
+  for (const v of ['#9170', '0', '12a', '-1', '1'.repeat(9)]) assert.throws(() => readLinkedTasks(v), /--linked-tasks lists/);
 });
 
 test('a value from a commit message is printed as inert text', () => {
@@ -245,6 +314,36 @@ test('end to end: a clean merge from main is exempt, a merge with its own conten
   assert.equal(r.status, 1, 'a merge that adds a file must carry the chain');
 });
 
+test('end to end (#9503): an automatic merge of main that both sides touched is exempt; the same merge with an edit is not', (t) => {
+  const { dir, git, put } = fixture(t);
+  put(`feat: one\n\n${CHAIN}`);
+  git('checkout', '--quiet', 'main');
+  writeFileSync(join(dir, 'shared.txt'), 'a\nb\nc\nd\ne\nf\ng\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '-m', 'main: the shared file');
+  git('checkout', '--quiet', 'agent/claude/8068-identity-chain');
+  git('merge', '--quiet', '--no-edit', 'main');
+  git('checkout', '--quiet', 'main');
+  writeFileSync(join(dir, 'shared.txt'), 'a main\nb\nc\nd\ne\nf\ng\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '-m', 'main: edit the top');
+  git('checkout', '--quiet', 'agent/claude/8068-identity-chain');
+  writeFileSync(join(dir, 'shared.txt'), 'a\nb\nc\nd\ne\nf\ng branch\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '-m', `feat: edit the bottom\n\n${CHAIN}`);
+  git('merge', '--quiet', '--no-edit', 'main');
+  // The premise: the combined diff names the file, so the empty-diff rule alone would not exempt it.
+  assert.equal(git('diff-tree', '--cc', '--no-commit-id', '--name-only', '-r', 'HEAD'), 'shared.txt');
+  let r = run(dir, ['--base', 'main', '--head', 'HEAD']);
+  assert.equal(r.status, 0, r.lines.join('\n'));
+  assert.match(r.lines.join('\n'), /clean merge, exempt/);
+  writeFileSync(join(dir, 'shared.txt'), 'a main\nb\nc edited in the merge\nd\ne\nf\ng branch\n');
+  git('add', 'shared.txt');
+  git('commit', '--quiet', '--amend', '--no-edit');
+  r = run(dir, ['--base', 'main', '--head', 'HEAD']);
+  assert.equal(r.status, 1, 'a merge that edits beyond what git built must carry the chain');
+});
+
 test('end to end (#8606): a commit the --pr-merges file lists is exempt and reported as a pull request merge', (t) => {
   const { dir, put } = fixture(t);
   put(`feat: one\n\n${CHAIN}`);
@@ -261,6 +360,46 @@ test('end to end (#8606): a commit the --pr-merges file lists is exempt and repo
   writeFileSync(list, 'not-a-sha\n');
   assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', '--pr-merges', list]).status, 2);
   assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', '--pr-merges', join(dir, 'absent.txt')]).status, 2);
+});
+
+test('end to end (#9513): a --linked-tasks file lets a carrier branch name its sub-issues\' tasks', (t) => {
+  const { dir, put } = fixture(t);
+  put(`feat: own\n\n${CHAIN}`);
+  put(`fix: carried\n\n${CHAIN.replace('S08', 'S27').replace('#8068', '#9170')}`);
+  const list = join(dir, 'linked-tasks.txt');
+  const branch = ['--branch', 'agent/claude/8068-identity-chain'];
+  const out = join(dir, 'provenance.json');
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch]).status, 1, 'without the list two tasks fail');
+  writeFileSync(list, '9170\n');
+  const r = run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', list, '--out', out]);
+  assert.equal(r.status, 0, r.lines.join('\n'));
+  const doc = JSON.parse(readFileSync(out, 'utf8'));
+  assert.deepEqual([doc.slot, doc.task, doc.tasks], ['S08', '#8068', ['#8068', '#9170']]);
+  writeFileSync(list, '');
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', list]).status, 1, 'an empty list links nothing');
+  writeFileSync(list, '#9170\n');
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', list]).status, 2);
+  assert.equal(run(dir, ['--base', 'main', '--head', 'HEAD', ...branch, '--linked-tasks', join(dir, 'absent.txt')]).status, 2);
+});
+
+test('end to end (#9257): a pull request merged into the branch with a merge commit brings its commits exempt', (t) => {
+  const { dir, git, put } = fixture(t);
+  put(`feat: one\n\n${CHAIN}`);
+  git('checkout', '--quiet', '-b', 'agent/claude/9170-other', 'main');
+  const theirs = put(`feat: other task\n\n${CHAIN.replace('S08', 'S27').replace('#8068', '#9170')}`);
+  git('checkout', '--quiet', 'agent/claude/8068-identity-chain');
+  git('merge', '--quiet', '--no-ff', '-m', 'Merge pull request #9225 from x/agent/claude/9170-other', 'agent/claude/9170-other');
+  const merge = git('rev-parse', 'HEAD');
+  const list = join(dir, 'pr-merges.txt');
+  const args = ['--base', 'main', '--head', 'HEAD', '--branch', 'agent/claude/8068-identity-chain'];
+  let r = run(dir, args);
+  assert.equal(r.status, 1, 'without the list the other task counts');
+  assert.ok(r.lines.some((l) => /^agent-provenance: FAIL the range names 2 slots: (S08, S27|S27, S08)$/.test(l)), r.lines.join('\n'));
+  writeFileSync(list, `${merge}\n`);
+  r = run(dir, [...args, '--pr-merges', list]);
+  assert.equal(r.status, 0, r.lines.join('\n'));
+  assert.ok(r.lines.includes(`agent-provenance: ${theirs.slice(0, 12)} brought by a pull request merged into this branch, exempt`), r.lines.join('\n'));
+  assert.ok(r.lines.includes(`agent-provenance: ${merge.slice(0, 12)} pull request merged into this branch, exempt`), r.lines.join('\n'));
 });
 
 test('end to end: a branch outside agent/** is skipped without reading git, and still writes the artifact', (t) => {
@@ -287,13 +426,16 @@ test('the workflow is advisory, runs on pull_request and merge_group, judges age
   assert.match(wf, /^on:\n {2}pull_request:\n[\s\S]*^ {2}merge_group:\n/m);
   assert.match(wf, /^ {4}name: provenance$/m);
   assert.match(wf, /^ {4}continue-on-error: true$/m, 'advisory until the owner makes it required (D8068)');
-  assert.match(wf, /^permissions:\n {2}contents: read\n {2}pull-requests: read\n/m);
+  assert.match(wf, /^permissions:\n {2}contents: read\n {2}pull-requests: read\n {2}issues: read\n/m);
   assert.match(wf, /git show "\$BASE_SHA:scripts\/ci\/agent-provenance\.mjs"/, 'the check that judges a branch comes from its base');
   assert.match(wf, /node "\$RUNNER_TEMP\/agent-provenance\.mjs" --base "\$RANGE_BASE" --head "\$RANGE_HEAD" --branch "\$BRANCH" --out "\$RUNNER_TEMP\/provenance\.json" --source "\$SOURCE" "\$\{extra\[@\]\}"/);
   // #8606: the API names a pull request's merge by its merge_commit_sha, and only a base copy that takes the list gets it.
   assert.match(wf, /gh api "repos\/\$REPO\/commits\/\$sha\/pulls" --jq "\[\.\[\] \| select\(\.merged_at != null and \.merge_commit_sha == \\"\$sha\\"\)/);
   assert.match(wf, /if grep -q -- "'--pr-merges'" "\$RUNNER_TEMP\/agent-provenance\.mjs"; then extra=\(--pr-merges "\$RUNNER_TEMP\/pr-merges\.txt"\); fi/);
   assert.match(wf, /name: provenance\n {10}path: \$\{\{ runner\.temp \}\}\/provenance\.json/);
+  // #9513: the sub-issues of the branch's issue, read from the API; only a base copy that takes the list gets it.
+  assert.match(wf, /gh api --paginate "repos\/\$REPO\/issues\/\$issue\/sub_issues" --jq '\.\[\]\.number'/);
+  assert.match(wf, /if grep -q -- "'--linked-tasks'" "\$RUNNER_TEMP\/agent-provenance\.mjs"; then extra\+=\(--linked-tasks "\$RUNNER_TEMP\/linked-tasks\.txt"\); fi/);
   // The branch name is outsider text: it reaches the script through env only, never inside run:.
   assert.match(wf, /^ {10}PR_HEAD_REF: \$\{\{ github\.event\.pull_request\.head\.ref \}\}$/m);
   assert.equal((wf.match(/github\.(?:head_ref|event\.pull_request\.head\.ref)/g) || []).length, 1);

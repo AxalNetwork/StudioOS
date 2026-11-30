@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pitch Studio v2 Proof and Variants · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Raise · Pitch · proof, variants, paste, button clicks · #9087 · addendum to Pitch Studio v2, PS-14 onward</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Pitch Studio v2 addendum — proof behind a shared figure, investor variants, pasting cards and button presses</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">An addendum to Pitch Studio v2 (D4839, PS-00 to PS-13) that draws four things the Worker already does and no screen offers: the proof behind a figure on a shared deck, a variant of a saved version for one investor, pasting cards from another of the venture’s decks, and which buttons investors pressed. It keeps the StudioOS sidebar, the six Pitch tabs, the editor’s three columns, the proposal component and the recipient preview; the investor’s deck keeps the Pitch Deck Studio v2 PD-8 viewer look. The owner answered on 29 Nov: Q1 A (a per-link “Proof from the data room” switch, off by default, NDA only; “See the proof” with no grade badge), Q2 A (this venture’s decks only), Q3 A (the page works out the order and chips with a copy of the rule). States follow Platform States (D5129): a failed read says Unavailable, a missing value says Not recorded, a measured 0 is drawn as 0. Eadwyn is the one shared rail (#5130); by the owner’s 29 Nov decision it has no chat box and no prompting (D652 amendment). Violet dashed ◇ tags mark backend work (#9087), amber ⚑ tags the owner’s picks; tags are annotations, not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · Atlas Orchard, Maya Ruiz, Noah Brandt, Lena Sato, North Pier Fund, Kai Moreno, Ravi Shah, Oskar Lind and every figure ($1.2M ARR, 7 presses) are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="10">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Pitch Studio v2 Proof and Variants Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['PS-14', 'Proof behind a figure · investor', 'A · the shared deck (PD-8 viewer, watermark “Prepared for [Lena Sato] · [North Pier Fund]”) with one figure drawn from a data-room file, [ARR · $1.2M · as of 30 Sep 2026], and a small “See the proof” control beside it. No grade badge; [38] paying orchards comes from HubSpot and has no control. B · the proof sheet: [Q3 management accounts.pdf], Page 4, “Opens for 2 minutes”, one primary “Open at page 4”, and the line that the venture sees the opening. C · no page (“Opens the whole file”) and after 2 minutes (“This link to the file has run out.”, Open again). No Eadwyn on the investor’s side.', [F('PPV14', 'A · See the proof on a proof-carrying figure', 900), F('PPV14B', 'B · The proof sheet', 900), C('PPV14C', 'C · No page, and run out after 2 minutes', 1180, 504)]],
+      ['PS-15', 'Share › Proof from the data room · founder', 'A · PS-07 with a seventh row under What is included, “Proof from the data room”, off by default, with its explanation (⚑ Q1 A). B · the NDA is off: the row is disabled and says “Needs the NDA on this link.” C · proof on: the recipient preview marks the figure with the same control; ◇ the count of figures that carry proof, drawn “Not available yet”. D · a typed investor or a prospect with no email: disabled, “Proof opens only for an investor from your prospects with an email on record.”, Pick from your prospects. Primary stays Create link.', [F('PPV15', 'A · Seventh include row, off by default', 1380), C('PPV15B', 'B · NDA off', 1180, 517), C('PPV15C', 'C · Proof on, recipient preview', 1180, 600), C('PPV15D', 'D · Typed investor, prospect with no email', 1180, 292)]],
+      ['PS-16', 'New variant · founder', 'A · the side sheet “New variant of v7” from the Decks tile: Name, Investor (optional, from your prospects), their thesis as typed chips (sectors, sectors they exclude, stages) and the two match chips with glyph and words. The Eadwyn rail stays on the right with no chat box and no prompting (owner, 29 Nov); ◇ “Draft with Eadwyn” sits in the thesis section, drawn Not available yet. B · the suggested order in the proposal component, “Suggested by rule, no charge”, with Accept, Edit and Discard; worked out on the page (⚑ Q3 A), nothing saved until Save variant. D · after Edit or Discard the Lead marks are dropped and the sheet says so; the nine chip phrasings. C · saved on the Decks tile and in Share’s Version or variant; ◇ rename and delete.', [F('PPV16', 'A · The sheet: name, investor, thesis, match', 1000), F('PPV16B', 'B · Suggested order: Accept, Edit, Discard', 1000), C('PPV16D', 'B · after Edit or Discard, and the chip phrasings', 1300, 541), F('PPV16C', 'C · Saved: Decks tile and Version or variant', 1000)]],
+      ['PS-17', 'Paste from another deck · founder', 'A · in the editor’s Cards column, “Paste from another deck” opens a sheet: this venture’s saved versions (⚑ Q2 A), the chosen version’s cards with a checkbox each, “3 of 60 chosen”, and the primary “Paste after card 5”. B · the cards in the draft, marked “Pasted from [Pilot deck] v4” and “Not saved”, with status, assignee and notes cleared and Undo in the toolbar. C · some missing: “2 of the cards you chose are no longer in [Pilot deck] v4. 1 was pasted.” No Eadwyn: the founder chooses every card.', [F('PPV17', 'A · The paste sheet', 900), F('PPV17B', 'B · Pasted into the draft, not saved', 900), C('PPV17C', 'C · Some cards missing', 1180, 288)]],
+      ['PS-18', 'Button clicks · founder', 'A · PS-08 A with a Buttons panel, “Button presses · v7 · all links · since first shared”: the button’s words, its card, presses and visits that pressed it, sorted by presses; a deleted button reads “A button no longer in this version” with its count kept. ◇ per-investor and per-period filters drawn disabled, “Not available yet”. B · measured zero: “[2] buttons in this version, no presses yet”, drawn as zeros.', [F('PPV18', 'A · Buttons panel on analytics', 1130), C('PPV18B', 'B · Measured zero', 1180, 276)]],
+      ['PS-19', 'Empty states', 'No variants yet (New variant), one deck only (New deck), no buttons in this version (Open the editor; never drawn as a measured zero), and the investor’s deck with no proof-carrying figure: no control at all, not a disabled one.', [C('PPV19', false, 1440, 365)]],
+      ['PS-20', 'States', 'A · loading for each read: variants, prospects, decks, cards, button presses, the proof answer and the Share page’s switches and prospects. B · Not recorded (no investor chosen, the venture’s sector or stage, a proof with no page) and Unavailable with what still works and Try again. C · founder refusals: read-only member, analytics refused, paste and variant refusals. D · the investor’s proof refusals, each with its one next step (◇ ask for access from the deck). E · saving and save failed for Save variant, Paste and Create link with proof on.', [C('PPV20', 'A · Loading', 1440, 415), C('PPV20B', 'B · Not recorded and Unavailable', 1440, 593), C('PPV20C', 'C · Refused · founder side', 1440, 479), C('PPV20D', 'D · Refused · investor’s proof', 1440, 608), C('PPV20E', 'E · Saving and save failed', 1440, 299)]],
+      ['PS-21', 'Phone 390', 'A · the investor’s deck with “See the proof” opening a bottom sheet. B · New variant as a full-height sheet with the suggested order, drag handles and Accept / Edit / Discard at the bottom. C · Paste with the deck picker and a two-column card grid. D · button presses as cards. E · the proof switch in the Share sheet (on, NDA off, typed investor). F · the empty boards. G · the states. Every target 44px or more.', [P('PPV21A', 'A · Investor · proof sheet'), P('PPV21B', 'B · New variant'), P('PPV21C', 'C · Paste'), P('PPV21D', 'D · Button presses'), P('PPV21E', 'E · Proof switch'), P('PPV21F', 'F · Empty'), P('PPV21G', 'G · States')]],
+      ['PS-22', 'Dark', 'PS-14 B (the proof sheet on the shared deck) and PS-16 B (the suggested order) on the dark tokens. The deck keeps its own theme; states keep their words and shapes.', [F('PPV22A', 'PS-14 B · dark', 900), F('PPV22B', 'PS-16 B · dark', 1000)]],
+      ['PS-H', 'Handoff', 'What was checked on main 936900aa5b, each ◇ and the backend it needs, the owner’s answers (29 Nov: Q1 A, Q2 A, Q3 A), frontend-only work, acceptance mapped to boards, accessibility, handoffs to PS-06, PS-07, PS-08 and #6063, and the decision file D4839-p2.md.', [W('PPVH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

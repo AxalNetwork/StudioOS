@@ -1,3 +1,9 @@
+/**
+ * From cloudflare-worker/test/README.md (moved by #6472): `_baseline.mjs` pulls one table's
+ * `CREATE TABLE` out of `schema_baseline.sql` so a fixture is the schema production has rather
+ * than a hand-copy that drifts from it — three tests had each grown their own copy of that reader,
+ * and one of the copies had already been caught reading a column name production does not use.
+ */
 import { readFileSync } from 'node:fs';
 
 /**
@@ -145,8 +151,20 @@ export function tableFromBaseline(baseline, name) {
   if (at < 0) throw new Error(`${name} is not declared at the start of a line in schema_baseline.sql`);
   const end = src.indexOf(');', at);
   if (end < 0) throw new Error(`${name}'s DDL is not terminated in the baseline`);
-  return src.slice(at, end + 2);
+  return src.slice(at, end + 2) + (AFTER_BASELINE[name] ?? '');
 }
+
+/**
+ * Columns a later migration adds that every Worker read of the table now names, so a fixture built from the
+ * baseline gets them as production does. Each is read from its migration file, never retyped here.
+ *
+ * D9279 (#9279): every Customer research read of `discovery_interviews` filters `kind = 'interview'`
+ * (`scripts/check-interview-kind.mjs`), so without the column the baseline table answers `no such column: kind`.
+ */
+const AFTER_BASELINE = {
+  discovery_interviews: '\n' + (readFileSync(new URL('../sql/migrations/202611291154_9279_session_kind.sql', import.meta.url), 'utf8')
+    .match(/ALTER TABLE discovery_interviews ADD COLUMN kind[^;]*;/) ?? [''])[0],
+};
 
 /**
  * A migration split into the statements `db.exec` can take, one at a time.

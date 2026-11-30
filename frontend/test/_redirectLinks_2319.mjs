@@ -1,4 +1,7 @@
 // D2319 (#2319), #4415: navigation expressions, excluding comments, API requests and old-path comparisons.
+//
+// From frontend/test/README.md (moved by #6472): D2319 (#4415): syntax-aware navigation-target
+// audit across frontend and Worker source, without treating API paths or comparisons as links.
 import { Parser } from 'acorn';
 import jsx from 'acorn-jsx';
 import { stripTypeScriptTypes } from 'node:module';
@@ -9,7 +12,9 @@ const fields = new Set(['to', 'href', 'page_target', 'path', 'route', 'link', 's
 const workerFields = new Set([...fields].filter((s) => s !== 'path'));
 const name = (n) => n?.name ?? n?.value;
 
-export function retiredNavigationLinks(source, fileName = 'fixture.jsx', { worker = false } = {}) {
+// D9171 (#9171): `keep` chooses which on-site paths are reported; the default is D2319's retired redirects.
+// `keep: () => true` returns every navigation target, for a check against the route table.
+export function retiredNavigationLinks(source, fileName = 'fixture.jsx', { worker = false, keep = isRetiredRedirect } = {}) {
   if (fileName.endsWith('.json')) source = `const data = ${source};`;
   if (fileName.endsWith('.tsx')) source = transformSync(source, { loader: 'tsx', jsx: 'preserve' }).code;
   else if (fileName.endsWith('.ts')) {
@@ -102,7 +107,7 @@ export function retiredNavigationLinks(source, fileName = 'fixture.jsx', { worke
       if (/^https?:\/\//.test(path)) {
         try { const url = new URL(path); if (!['axal.vc', 'app.axal.vc'].includes(url.hostname)) continue; path = url.pathname + url.search + url.hash; } catch { continue; }
       }
-      if (path.startsWith('/') && !path.startsWith('//') && isRetiredRedirect(path)) out.push({ path, line: node.loc.start.line });
+      if (path.startsWith('/') && !path.startsWith('//') && keep(path)) out.push({ path, line: node.loc.start.line });
     }
   }
   function walk(node) {

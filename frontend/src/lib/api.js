@@ -7,6 +7,7 @@ import { railBody } from './railPages.js';
 import { rememberLabVenture } from './labVenture.js';
 import { readAllPages } from './pagedRead.js';
 import { sessionEndedRedirectFor } from './pendingNext.js';
+import { advisorAnswerBody } from './api/advisor.js';
 
 // D527 — API domain modules. A new API domain goes in its own file,
 // lib/api/<domain>.js, so unrelated features stop colliding in this file.
@@ -159,11 +160,8 @@ export function isPublicPath(pathname) {
     || currentPath === '/for-investors'
     || currentPath === '/for-service-partners'
     || currentPath === '/for-advisors'
-    // The Spin-Out demo day page and the four retired /lp/* addresses that
-    // forward to the door pages (#2321). Public surfaces: a background
-    // settings/me 401 for an anonymous visitor must not bounce
-    // them to /login.
-    || currentPath.startsWith('/lp/')
+    // These four legacy addresses forward to public door pages (#2321).
+    || ['/lp/founder', '/lp/customer-discovery', '/lp/investor', '/lp/partner'].includes(currentPath)
     || currentPath === '/directory'
     // Task #9 — Public Network layer: Circles (+ /communities redirect).
     // Public marketing surfaces: a background settings/me 401 for an
@@ -1365,14 +1363,12 @@ export const api = {
   // instead of wrapping it through request() (which buffers JSON).
   advisor: {
     start: () => request('/advisor/start', { method: 'POST', body: JSON.stringify({}) }),
-    answer: (conversation_id, question_id, value, evidence) =>
+    // D9285: `space` is the company or project open on screen (`advisorOpenSpace`), built by `./api/advisor.js`.
+    // D9287: `clientKey` is the composer's key for this answer; a Retry sends the same one (`duplicate`, not a second write).
+    answer: (conversation_id, question_id, value, evidence, space, clientKey) =>
       request('/advisor/answer', {
         method: 'POST',
-        body: JSON.stringify(
-          evidence != null && String(evidence).trim()
-            ? { conversation_id, question_id, value, evidence: String(evidence).trim() }
-            : { conversation_id, question_id, value },
-        ),
+        body: JSON.stringify(advisorAnswerBody(conversation_id, question_id, value, evidence, space, clientKey)),
       }),
     skip: (conversation_id, question_id) =>
       request('/advisor/skip', { method: 'POST', body: JSON.stringify({ conversation_id, question_id }) }),
@@ -1381,6 +1377,8 @@ export const api = {
     // D765: a press ("drill in"), so a POST: only a press may let the model rank.
     nextQuestion: (focus) =>
       request(`/advisor/next-question${focus ? `?focus=${encodeURIComponent(focus)}` : ''}`, { method: 'POST', body: JSON.stringify({}) }),
+    // D9287: the pending question, read only (no model ranks it): asked after an answer whose reply had no next question.
+    pendingQuestion: () => request('/advisor/next-question'),
     // Task #2 (CC) — read-only ranked queue used by the right-rail
     // progress widget. Mirrors /turn output but never registers an
     // "asked" timestamp so the widget can re-poll freely.
@@ -2743,7 +2741,7 @@ export const api = {
   // Phase 0.2 / Task #23 — onboarding wizard progress.
   onboardingGetProgress: () => request('/onboarding/progress'),
   onboardingSaveProgress: (payload) => request('/onboarding/progress', { method: 'PUT', body: JSON.stringify(payload) }),
-  onboardingComplete: (flow) => request('/onboarding/complete', { method: 'POST', body: JSON.stringify({ flow }) }),
+  onboardingComplete: (flow, data) => request('/onboarding/complete', { method: 'POST', body: JSON.stringify({ flow, data }) }),
   // `accepted_terms` is required by the route, not decorative: this gate is where
   // acceptance of the Terms and Privacy Policy is collected and recorded, because
   // it is the one screen every fresh signup passes whatever the auth method.
@@ -2901,7 +2899,9 @@ export const api = {
   // removed end-to-end (PDF + PPTX are both driven by Cloudflare Browser
   // Rendering against the live SPA print template).
   // D1112 (#2992): `{ notes, sources }`, PD17's two options, for PDF and PowerPoint too.
-  deckExport: (id, format, { notes = false, sources = false } = {}) =>
+  // D8772 (#8772) part 3: `confirmed`, the preflight warnings' ids the export dialog
+  // confirmed, rides along on every format when given, for the ledger row.
+  deckExport: (id, format, { notes = false, sources = false, confirmed = null } = {}) =>
     fetch(`${BASE}/decks/${id}/export`, {
       method: 'POST',
       credentials: 'include',
@@ -2910,12 +2910,12 @@ export const api = {
         ...getAuthHeaders(),
         ...getCsrfHeader('POST'),
       },
-      body: JSON.stringify({ format, notes, sources }),
+      body: JSON.stringify({ format, notes, sources, ...(Array.isArray(confirmed) ? { confirmed } : {}) }),
     }),
   // D901 (#2680) — the version as one self-contained HTML file; the Worker
   // records it (`deck_exports` plus an audit row) before answering. Raw
   // Response, like deckExport: the caller reads the file or the refusal.
-  deckExportHtml: (id, { notes = false, sources = false } = {}) =>
+  deckExportHtml: (id, { notes = false, sources = false, confirmed = null } = {}) =>
     fetch(`${BASE}/decks/${id}/export/html`, {
       method: 'POST',
       credentials: 'include',
@@ -2924,12 +2924,12 @@ export const api = {
         ...getAuthHeaders(),
         ...getCsrfHeader('POST'),
       },
-      body: JSON.stringify({ notes: Boolean(notes), sources: Boolean(sources) }),
+      body: JSON.stringify({ notes: Boolean(notes), sources: Boolean(sources), ...(Array.isArray(confirmed) ? { confirmed } : {}) }),
     }),
   // D1603 (#3882) — pd8b's "Slides-suite file (.odp)": the version as an
   // editable OpenDocument Presentation. A raw Response, like deckExportHtml:
   // the caller reads the blob, or the refusal on a non-200.
-  deckExportOdp: (id, { notes = false, sources = false } = {}) =>
+  deckExportOdp: (id, { notes = false, sources = false, confirmed = null } = {}) =>
     fetch(`${BASE}/decks/${id}/export/odp`, {
       method: 'POST',
       credentials: 'include',
@@ -2938,12 +2938,12 @@ export const api = {
         ...getAuthHeaders(),
         ...getCsrfHeader('POST'),
       },
-      body: JSON.stringify({ notes: Boolean(notes), sources: Boolean(sources) }),
+      body: JSON.stringify({ notes: Boolean(notes), sources: Boolean(sources), ...(Array.isArray(confirmed) ? { confirmed } : {}) }),
     }),
   // D904 (#2683) — the version as a new presentation in the member's own
   // Google Drive; the answer is `{created, url, converted, …}` or `{error}`.
   // Raw Response, like deckExport: the caller reads the answer or the refusal.
-  deckExportGoogleSlides: (id, { notes = false, sources = false } = {}) =>
+  deckExportGoogleSlides: (id, { notes = false, sources = false, confirmed = null } = {}) =>
     fetch(`${BASE}/decks/${id}/export/google-slides`, {
       method: 'POST',
       credentials: 'include',
@@ -2952,7 +2952,7 @@ export const api = {
         ...getAuthHeaders(),
         ...getCsrfHeader('POST'),
       },
-      body: JSON.stringify({ notes: Boolean(notes), sources: Boolean(sources) }),
+      body: JSON.stringify({ notes: Boolean(notes), sources: Boolean(sources), ...(Array.isArray(confirmed) ? { confirmed } : {}) }),
     }),
   // D901 — every export of the deck's venture, newest first (50).
   deckExportList: (id) => request(`/decks/${id}/exports`),

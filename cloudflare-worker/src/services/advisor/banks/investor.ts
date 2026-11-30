@@ -42,7 +42,7 @@ const block = (section: string, page: string, anchor: string,
 
 export const INVESTOR_BANK: Question[] = [
   // ---- PROFILE / IDENTITY --------------------------------------------
-  ...block('PROFILE', '/investor-profile', 'portals/portfolio-health', [
+  ...block('PROFILE', '/account/portfolio/settings#my-thesis', 'portals/portfolio-health', [
     { id: 'investor.profile.investor_type', prompt: 'Which best describes your investing capacity?', kind: 'select', opts: TYPES, imp: 'critical', followups: ['investor.profile.sectors'] },
     { id: 'investor.profile.sectors', prompt: 'Which sectors are you actively investing in? (comma-separated)', kind: 'short', imp: 'high', hint: 'e.g. AI, Climate, Fintech', mi: 'sector_heat', followups: ['investor.profile.stages'] },
     { id: 'investor.profile.stages', prompt: 'Which stages do you write checks at? (comma-separated)', kind: 'short', imp: 'high', hint: 'e.g. Pre-seed, Seed, Series A', mi: 'capital_velocity', followups: ['investor.profile.ticket_band'] },
@@ -54,7 +54,7 @@ export const INVESTOR_BANK: Question[] = [
   ]),
 
   // ---- THESIS (tier-gated for premium) -------------------------------
-  ...block('THESIS', '/investor-profile', 'portals/portfolio-health', [
+  ...block('THESIS', '/account/portfolio/settings#my-thesis', 'portals/portfolio-health', [
     { id: 'investor.profile.thesis', prompt: 'Tell me your investment thesis in 2-4 sentences.', imp: 'high', tier: 'investor_pro' },
     { id: 'investor.thesis.macro_trends', prompt: 'Which 2-3 macro trends are MOST shaping your thesis right now?', mi: 'sector_heat', tier: 'investor_pro', followups: ['investor.thesis.contrarian_view'] },
     { id: 'investor.thesis.contrarian_view', prompt: 'What is your most contrarian take that other VCs would push back on?', mi: 'investor_signals', tier: 'investor_pro', followups: ['investor.thesis.must_haves'] },
@@ -67,7 +67,7 @@ export const INVESTOR_BANK: Question[] = [
   ]),
 
   // ---- PIPELINE -------------------------------------------------------
-  ...block('PIPELINE', '/deal-flow', 'portals/portfolio-health', [
+  ...block('PIPELINE', '/deals', 'portals/portfolio-health', [
     { id: 'investor.pipeline.deal_volume', prompt: 'How many deals do you actively look at per quarter?', kind: 'select', opts: VOLUME, mi: 'demand_supply' },
     { id: 'investor.pipeline.first_meetings_qtr', prompt: 'First-meeting count last quarter.', kind: 'number', skip: true, mi: 'demand_supply', ev: true, followups: ['investor.pipeline.term_sheets_qtr'] },
     { id: 'investor.pipeline.term_sheets_qtr', prompt: 'Term sheets issued last quarter.', kind: 'number', skip: true, ev: true, mi: 'capital_velocity', followups: ['investor.pipeline.investments_closed_qtr'] },
@@ -82,7 +82,7 @@ export const INVESTOR_BANK: Question[] = [
   ]),
 
   // ---- DUE DILIGENCE --------------------------------------------------
-  ...block('DD', '/deal-flow', 'portals/portfolio-health', [
+  ...block('DD', '/deals', 'portals/portfolio-health', [
     { id: 'investor.dd.checklist_link', prompt: 'Drop a link to your DD checklist (or describe in one paragraph).', kind: 'short', skip: true },
     { id: 'investor.dd.references_required', prompt: 'How many founder references do you typically take before a yes?', kind: 'select', opts: ['0-1','2-3','4-5','6+'] },
     { id: 'investor.dd.customer_calls_required', prompt: 'How many customer / pipeline reference calls do you typically take?', kind: 'select', opts: ['0','1-2','3-5','6+'] },
@@ -108,7 +108,7 @@ export const INVESTOR_BANK: Question[] = [
   ]),
 
   // ---- LP / COMMS -----------------------------------------------------
-  ...block('LP_COMMS', '/investor-profile', 'portals/portfolio-health', [
+  ...block('LP_COMMS', '/account/portfolio/settings#my-thesis', 'portals/portfolio-health', [
     { id: 'investor.lp.report_cadence', prompt: 'How often do you report to LPs?', kind: 'select', opts: ['Monthly','Quarterly','Semi-annually','Annually'], tier: 'investor_pro' },
     { id: 'investor.lp.report_format', prompt: 'Briefly — what does your LP report include?', tier: 'investor_pro' },
     { id: 'investor.lp.next_fund_planning', prompt: 'When do you plan to start raising the next fund?', kind: 'short', skip: true, mi: 'capital_velocity', tier: 'investor_pro' },
@@ -126,7 +126,7 @@ export const INVESTOR_BANK: Question[] = [
   ]),
 
   // ---- SECTOR DEEP-DIVES ---------------------------------------------
-  ...block('SECTOR_DD', '/deal-flow', 'portals/portfolio-health', [
+  ...block('SECTOR_DD', '/deals', 'portals/portfolio-health', [
     { id: 'investor.sector.ai_inference_econ', prompt: 'AI investments — at what gross margin do you require AI startups to operate to be defensible?', kind: 'short', skip: true, mi: 'sector_heat' },
     { id: 'investor.sector.fintech_regulatory', prompt: 'Fintech investments — what regulatory regime are you most comfortable underwriting? (US, EU, LATAM, etc.)', kind: 'short', skip: true, mi: 'sentiment_geo' },
     { id: 'investor.sector.climate_metric_required', prompt: 'Climate investments — what unit-economic threshold or impact metric do you require?', skip: true, mi: 'sector_heat' },
