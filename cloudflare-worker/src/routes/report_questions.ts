@@ -39,6 +39,7 @@ import { canAccessProject } from '../services/projectAccess';
 import { founderTeam } from '../services/reportingDuties';
 import { storedFigures } from '../services/reportFigures';
 import { notify } from '../services/notify';
+import { readJsonObjectOrNull } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
 
 class Refusal extends Error {
@@ -84,10 +85,8 @@ r.onError((error: any, c: any) => {
 });
 r.use('*', async (c, next) => { await next(); c.header('Cache-Control', 'private, no-store'); });
 
-const json = async (c: any) => {
-  const parsed = await c.req.json().catch(() => null);
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-};
+// D9184 (#9184): read through the shared helper; a missing, malformed or non-object body reads as {} as before.
+const json = async (c: any) => (await readJsonObjectOrNull(c)) ?? {};
 const textOf = (raw: unknown, max: number): string | null => {
   if (typeof raw !== 'string') return null;
   const t = raw.trim();
