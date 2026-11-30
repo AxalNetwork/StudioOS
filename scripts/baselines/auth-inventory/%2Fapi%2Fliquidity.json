@@ -2,21 +2,29 @@
   "GET /api/liquidity/listings/:id/matches": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "Read by role: an admin, a partner or an investor; a founder, the listing's seller included, gets 403; nothing changes; no session 401. Whether matches should be limited to the seller and staff is a D4570-p14 owner question."
   },
   "GET /api/liquidity/listings/:id/rofr": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "The listing's seller or an admin (ownedListingOr404). Every other account gets the same 404 an unknown listing gets, naming nothing; no session 401."
   },
   "POST /api/liquidity/listings/:id/proceeds": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "The listing's seller or an admin (ownedListingOr404). A calculator that stores nothing; every other account gets the unknown listing's 404; no session 401."
   },
   "PUT /api/liquidity/listings/:id/rofr": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "The listing's seller or an admin (ownedListingOr404). Every other account gets the unknown listing's 404 and no notice is written; no session 401."
   }
 }
