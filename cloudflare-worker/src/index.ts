@@ -2292,7 +2292,18 @@ const studioos = {
         // agent paused at its cap resumes when the month turns even with the
         // engine off; `sweepAgents` itself still admits nothing while the
         // engine is off or halted. Duties and alerts stay the engine's.
-        if (now.getUTCMinutes() % 5 === 1 && env.TEAM_AGENTS_ENABLED === 'true') {
+        // D9582 (#9582): retention is not admission. It only forgets, so it runs on the sweep's minute whatever
+        // `TEAM_AGENTS_ENABLED` and `AGENT_ENGINE` say; before this it ran only inside the engine's duties.
+        const agentSweepMinute = now.getUTCMinutes() % 5 === 1;
+        if (agentSweepMinute) {
+          try {
+            const { sweepAgentRetention } = await import('./agents/sweep');
+            await sweepAgentRetention(env, now);
+          } catch {
+            taskFailed('agent retention');
+          }
+        }
+        if (agentSweepMinute && env.TEAM_AGENTS_ENABLED === 'true') {
           try {
             const { sweepAgents } = await import('./agents/sweep');
             const r = await sweepAgents(env, now);
