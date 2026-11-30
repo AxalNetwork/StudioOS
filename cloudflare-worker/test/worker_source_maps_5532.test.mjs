@@ -30,8 +30,9 @@ test('D5532: no section of wrangler.toml turns source-map upload back on', () =>
 });
 
 test('D5532: the installed Wrangler skips source maps only for an explicit false', () => {
-  // The behaviour this config depends on, read from the pinned Wrangler itself.
+  // The behaviour this config depends on, read from the pinned Wrangler itself. Wrangler 4.166 (#9528) moved the
+  // check into the build result (`sourceMaps: …`) and renamed `config2`; the behaviour is the same, so either shape passes.
   const cli = readFileSync(resolve(import.meta.dirname, '../node_modules/wrangler/wrangler-dist/cli.js'), 'utf8');
-  assert.match(cli, /const sourceMaps = uploadSourceMaps === false \? void 0 : loadSourceMaps\(/);
-  assert.match(cli, /uploadSourceMaps: config2\.upload_source_maps,/);
+  assert.match(cli, /(?:const sourceMaps = |sourceMaps: )uploadSourceMaps === false \? void 0 : loadSourceMaps\(/);
+  assert.match(cli, /uploadSourceMaps: config\d*\.upload_source_maps,/);
 });
