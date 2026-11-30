@@ -11,9 +11,10 @@
  * a title. A cover, an embed URL, an open_id or any other field is never copied. A count TikTok did not give is
  * `null`, never 0. A failure is a code (`TikTokReadError`), never TikTok's body; nothing here logs.
  *
- * UNVERIFIED (D5863 §5): the method of the video list, its body and field names, and the user-info field names
- * are #2401's reading of TikTok's pages on 2026-10-21. This session could not reach developers.tiktok.com (the
- * proxy refused it on 2026-11-15). Every name is in the constants below, and nowhere else.
+ * CHECKED (D5863 §5, 2026-11-29): the method of the video list, its body and field names, the user-info field
+ * names and the error codes match TikTok's official pages as quoted by a search of developers.tiktok.com (the host
+ * itself is refused by this environment's proxy). The first live sync is still the proof. Every name is in the
+ * constants below, and nowhere else.
  */
 import type { Env } from '../../types';
 import type { IntegrationRow } from '../../integrations/registry';
