@@ -170,7 +170,7 @@ const interviews: Adapter = {
       `SELECT i.id, i.icp_fit, COALESCE(substr(i.done_at, 1, 10), substr(i.interview_date, 1, 10), substr(i.created_at, 1, 10)) AS held,
               EXISTS (SELECT 1 FROM interview_sessions s WHERE s.interview_id = i.id AND s.status <> 'draft'
                         AND COALESCE(s.submitted_via, '') NOT IN ('notion', 'google_docs')) AS recorded
-         FROM discovery_interviews i WHERE i.project_id = ? AND (i.stage IS NULL OR i.stage = 'done')`, projectId);
+         FROM discovery_interviews i WHERE i.project_id = ? AND i.kind = 'interview' AND (i.stage IS NULL OR i.stage = 'done')`, projectId);
     if (!rows.length) return {};
     // A count is only as strong as its weakest member: one hand-logged interview makes it Sourced.
     const origin = (set: typeof rows): Origin => (set.every((r) => Number(r.recorded) === 1) ? 'recorded_session' : 'logged_by_hand');

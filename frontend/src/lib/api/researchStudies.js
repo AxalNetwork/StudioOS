@@ -16,4 +16,6 @@ export const researchStudiesApi = {
   archiveSegment: (uid, segmentUid) => request(`${segmentPath(uid, segmentUid)}/archive`, { method: 'POST' }),
   restoreSegment: (uid, segmentUid) => request(`${segmentPath(uid, segmentUid)}/restore`, { method: 'POST' }),
   reorderSegments: (uid, uids) => request(`${studyPath(uid)}/segments/reorder`, send('POST', { uids })),
+  // #8977 review B: the beachhead and the one it replaces change in one batch, or neither does.
+  replaceBeachhead: (uid, segmentUid, body) => request(`${segmentPath(uid, segmentUid)}/beachhead`, send('POST', body)),
 };

@@ -1397,7 +1397,7 @@ const demand: ModuleSpec = {
     if (d.prefix !== 'signal') return [];
     const signalId = Number(d.row.id);
     const interviews = await ctx.env.DB.prepare(
-      'SELECT id, interviewee_name, interview_date, done_at, created_at FROM discovery_interviews WHERE project_id = ? ORDER BY id DESC LIMIT 200',
+      "SELECT id, interviewee_name, interview_date, done_at, created_at FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' ORDER BY id DESC LIMIT 200",
     ).bind(ctx.projectId).all<Any>();
     const ivOptions = (interviews.results || []).map((i) => ({ value: String(i.id), label: joined(i.interviewee_name, dMon(heldOf(i))) }));
     const actions: RecordAction[] = [];
@@ -1458,7 +1458,7 @@ const demand: ModuleSpec = {
   /** Attach's interviews. */
   async formOptions(ctx) {
     const res = await ctx.env.DB.prepare(
-      'SELECT id, interviewee_name, interview_date, done_at, created_at FROM discovery_interviews WHERE project_id = ? ORDER BY id DESC LIMIT 200',
+      "SELECT id, interviewee_name, interview_date, done_at, created_at FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' ORDER BY id DESC LIMIT 200",
     ).bind(ctx.projectId).all<Any>();
     return { interviews: (res.results || []).map((i) => ({ value: String(i.id), label: joined(i.interviewee_name, dMon(heldOf(i))) })) };
   },
@@ -1748,7 +1748,7 @@ const experiments: ModuleSpec = {
 /** Add evidence's candidates (decision 4): interviews, demand records, KPI keys, valued PostHog metrics (D4585) and experiments. */
 async function evidenceChoices(ctx: RecordContext): Promise<Array<{ kind: string; value: string; label: string }>> {
   const [ivs, signals, revenue, signups, kpis, exps, posthog] = await Promise.all([
-    ctx.env.DB.prepare('SELECT id, interviewee_name, interview_date, done_at, created_at FROM discovery_interviews WHERE project_id = ? ORDER BY id DESC LIMIT 200')
+    ctx.env.DB.prepare("SELECT id, interviewee_name, interview_date, done_at, created_at FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' ORDER BY id DESC LIMIT 200")
       .bind(ctx.projectId).all<Any>(),
     ctx.env.DB.prepare('SELECT id, kind, who, signal_date FROM demand_signals WHERE project_id = ? ORDER BY signal_date DESC, id DESC LIMIT 200')
       .bind(ctx.projectId).all<Any>(),

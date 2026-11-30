@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Site Network and Articles Filters · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Public site · Articles filters and empty results · WS-11 to WS-17 · #8791</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Public Articles: a filtered zero result, an empty publication and a failed read are three different screens</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues “Public Site Network and Articles” (#6981, WS-01 to WS-10). The /articles list for a visitor looking for writing on fintech: the populated list, an empty sector, a combined sector, author and search filter, one action back to the full list, a genuinely empty publication and a failed read. A zero result under a filter names every filter and offers Show all articles; only an unfiltered, successful, empty read may say nothing is published; a failed read says Unavailable and makes no claim either way. One polite status region speaks each result once. Drawn consistent with PR #8850 (articleListState.js). Public site kit, light only. Every board is frontend only.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b and PR #8850 · 14 bracketed fictional essays (AI 5, SaaS 6, Developer tools 3, none in Fintech or Quantum); every title, author and brief is a fictional sample</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="7">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Public Site Network and Articles Filters Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['WS-11', 'Populated list · All and one sector with matches · desktop 1440', 'All selected with ✓; the 17 live sectors wrap; search and Author as on main. The status region says “14 articles.” With AI / Machine learning chosen, Featured hides (as main), the Filtered by bar names the filter with ×, and Show all articles sits in the bar.', [F('PAF11A', 'All', 3380), C('PAF11B', 'AI / Machine learning · 5 match', 1440, 1420)]],
+      ['WS-12', 'Empty sector · Fintech · desktop 1440', '“No articles match Fintech.” / “Try another sector, or show every article.” with one violet Show all articles. Briefs are not filtered and stay. Never “No articles yet.”', [F('PAF12', false, 1935)]],
+      ['WS-13', 'Combined no-match · Quantum · Investors · “ledger”', 'Every applied filter named in the order sector, author, search, each as a removable chip (Q3 A); “Remove a filter, or show every article.”', [C('PAF13', false, 1440, 977)]],
+      ['WS-14', 'Clear filters, focus and exact copy', 'Focus after Show all (All pill, Q4 A), after × on a chip and after a pill or a search. Then the copy deck: visible words, status-region sentence, action and focus for every state of articleListState.', [C('PAF14A', 'Focus', 1440, 1035), C('PAF14B', 'Copy and status region', 1440, 917)]],
+      ['WS-15', 'Empty publication, Unavailable and the other states · desktop 1440', 'The empty publication (filters hidden, Get new essays by email →, Q1 A); Unavailable with and without a filter (Try again; Show all articles only under a filter); loading, a failed sectors read, and Not recorded fields.', [C('PAF15A', 'Empty publication', 1440, 701), C('PAF15B', 'Unavailable', 1440, 896), C('PAF15C', 'Unavailable · filtered', 1440, 976), C('PAF15D', 'Loading, sectors, Not recorded', 1440, 739)]],
+      ['WS-16', 'Phone 390', 'The five states at 390 with 44px targets. Pills wrap in place (Q2 A); the dashed line marks the 844 fold: the note sits below it, so the status region carries the result.', [C('PAF16A', 'All', 390, 2021), C('PAF16B', 'Fintech', 390, 1388), C('PAF16C', 'Combined', 390, 1389), C('PAF16D', 'Empty publication', 390, 685), C('PAF16E', 'Unavailable · filtered', 390, 1421)]],
+      ['WS-17', 'Handoff', 'Checked on main and in PR #8850, acceptance mapped to boards, the owner questions drawn as A (⚑), frontend-only work; no ◇.', [W('PAFH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

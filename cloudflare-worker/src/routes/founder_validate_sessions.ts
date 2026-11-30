@@ -56,7 +56,7 @@ import { canWrite, type ProjectRef } from './_founder_validate_helpers';
 import { budgetRefusalMessage, estimateCostUsd } from '../services/aiRouter';
 import * as aiBudget from '../services/aiBudget';
 import {
-  AUDIO_CHANNELS, AUDIO_PREFIX, CHANNELS, CHUNK_MIME, CONSENT, CONSENT_METHODS, MAX_CHUNK_BYTES, MAX_CHUNKS, MAX_UPLOAD_MS,
+  AUDIO_CHANNELS, AUDIO_PREFIX, CHANNELS, CHUNK_MIME, CONSENT, CONSENT_METHODS, CONVERSATION_PURPOSES, CONVERSATION_SENTENCES, SESSION_KINDS, MAX_CHUNK_BYTES, MAX_CHUNKS, MAX_UPLOAD_MS,
   TRANSITIONS, UPLOAD_ATTESTATIONS, UPLOAD_BYTES_PER_SECOND, UPLOAD_SOURCE, WAV_HEADER_BYTES, consentBlocks, deleteSession, deleteSessionAudio,
   isUploadWav, listChunks, loadSession, putChunk, recordReceipt, sessionHasAudio, replaceWithFinal, transition,
   type SessionRow, type StoredSegment,
@@ -80,7 +80,7 @@ import {
 import { consentRefusal, digestConsentRefusal, modelFrom, processingBusy, refusedBody, refusedStatus } from './founder_validate_structure';
 import { digestSession, withdrawDigest } from '../services/validateEngine';
 import { activeSessionsOf } from '../services/sessionSweeper';
-import { interviewCapRefusal } from '../middleware/requireTier';
+import { conversationCapRefusal, interviewCapRefusal } from '../middleware/requireTier';
 import { logCycleWriteStatement } from '../services/cycleActivity';
 import { QUOTE_WITHHELD } from '../services/cycleValidate';
 import { mintDownloadToken } from '../services/signedDownload';
@@ -436,7 +436,7 @@ function isClientKeyRace(e: unknown): boolean {
  * now exists, but its setup is not yet the committed result.
  */
 async function openOn(env: Env, user: User, interview: { id: number | null; project_id: number }, plan: OpenPlan, body: any,
-  create: D1PreparedStatement | null = null): Promise<SessionRow> {
+  create: D1PreparedStatement | null = null, extra: ((uid: string) => D1PreparedStatement[]) | null = null): Promise<SessionRow> {
   // D1170 — Record a Session checks storage once, at its start, against the
   // venture owner's plan (D1169 §1). It refuses only a plan already full; a
   // session in progress is never cut, so its chunks are never weighed.
@@ -454,8 +454,12 @@ async function openOn(env: Env, user: User, interview: { id: number | null; proj
   ).bind(uid, interview.id, interview.project_id, user.id, plan.channel, up ? 'stopped' : 'draft', plan.consent, plan.method || null, plan.consent,
     plan.liveModel, plan.finalModel, plan.language, plan.callProvider, plan.meetingUrl, plan.clientKey,
     up ? UPLOAD_SOURCE : null, up ? up.durationMs : 0, up ? 1 : 0, up ? 1 : 0);
-  const selection = body?.outputs === undefined ? [] : [env.DB.prepare('UPDATE interview_sessions SET outputs = ? WHERE uid = ?')
-    .bind(JSON.stringify(parseOutputs(body.outputs)), uid)];
+  const selection = [
+    ...(body?.outputs === undefined ? [] : [env.DB.prepare('UPDATE interview_sessions SET outputs = ? WHERE uid = ?')
+      .bind(JSON.stringify(parseOutputs(body.outputs)), uid)]),
+    // D9279: a conversation session's kind, title, purpose and thread, in the insert's own batch.
+    ...(extra ? extra(uid) : []),
+  ];
   const ins = selection.length ? (await env.DB.batch([...(create ? [create] : []), insert, ...selection]))[create ? 1 : 0]
     : create ? (await env.DB.batch([create, insert]))[1] : await insert.run();
   return (await loadSession(env, Number(ins.meta?.last_row_id)))!;
@@ -578,6 +582,69 @@ sessions.post('/interviews/:id/sessions', async (c) => {
 });
 
 /**
+ * D9279 (#9279) — open a conversation session: a team meeting, founder notes or a call, recorded from the chat box
+ * as Validate › Record a session does, with no interviewee. The owner's answer A: it keeps the `discovery_interviews`
+ * row a session needs, marked `kind = 'conversation'`, so capture, transcription, structuring and placements run
+ * unchanged, and Customer research leaves it out. Its rules, checked before anything is written:
+ *   - a project, a title and a purpose; never a picked interview;
+ *   - an audio channel, and the recorder's confirmation that everyone agreed, given at the start (the owner's
+ *     answer 2, D656): nothing is recorded or written without it;
+ *   - its own allowance on the free tier (answer 1), not the customer-interview cap;
+ *   - a thread, when one is named, is the caller's own Eadwyn conversation.
+ * The answer carries the session's review path and the thread it came from, for #9280's card.
+ */
+async function openConversation(c: any, user: User, projectId: number, plan: OpenPlan, body: any): Promise<Response> {
+  if (body?.interview_id != null || body?.interviewee != null) {
+    return json({ detail: 'conversation_takes_no_interviewee', message: CONVERSATION_SENTENCES.conversation_takes_no_interviewee }, 400);
+  }
+  const rawTitle = typeof body?.title === 'string' ? body.title.trim() : '';
+  if (!rawTitle) return json({ detail: 'title_required', message: CONVERSATION_SENTENCES.title_required }, 400);
+  if (rawTitle.length > 120) return json({ detail: 'title_too_long', message: CONVERSATION_SENTENCES.title_too_long }, 400);
+  const purpose = String(body?.purpose || '');
+  if (!(CONVERSATION_PURPOSES as readonly string[]).includes(purpose)) {
+    return json({ detail: 'invalid_purpose', message: CONVERSATION_SENTENCES.invalid_purpose, accepted: CONVERSATION_PURPOSES }, 400);
+  }
+  if (!plan.audio) return json({ detail: 'conversation_needs_audio', message: CONVERSATION_SENTENCES.conversation_needs_audio, accepted: [...AUDIO_CHANNELS] }, 400);
+  if (plan.consent !== 'given') {
+    return json({ detail: 'consent_required', message: CONVERSATION_SENTENCES.consent_required, accepted: CONSENT_METHODS }, 400);
+  }
+  let thread: string | null = null;
+  if (body?.thread_uid != null) {
+    const named = typeof body.thread_uid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.thread_uid) ? body.thread_uid : null;
+    // D9279: the caller's own Eadwyn conversation, in this venture's project space (D9277), never another venture's.
+    const own = named ? await c.env.DB.prepare(
+      `SELECT uid FROM eadwyn_conversations WHERE uid = ? AND user_id = ? AND scope_kind = 'project' AND project_id = ?`,
+    ).bind(named, user.id, projectId).first() as { uid: string } | null : null;
+    if (!own) return notFound('Thread');
+    thread = own.uid;
+  }
+  const capped = await conversationCapRefusal(c.env, user.id, projectId);
+  if (capped) return json(capped, 402);
+  // Written in the session's own batch (openOn), never on its own: the interview row a session needs, marked a
+  // conversation, then the session's own kind, title, purpose and thread.
+  const create = c.env.DB.prepare(
+    `INSERT INTO discovery_interviews
+       (project_id, interviewee_name, interview_date, channel, stage, booked_at, kind, created_at, updated_at)
+     VALUES (?, ?, date('now'), ?, 'booked', datetime('now'), 'conversation', datetime('now'), datetime('now'))`,
+  ).bind(projectId, rawTitle, plan.channel);
+  const extra = (uid: string) => [c.env.DB.prepare(
+    `UPDATE interview_sessions SET kind = 'conversation', conversation_title = ?, conversation_purpose = ?, origin_thread_uid = ?
+      WHERE uid = ?`,
+  ).bind(rawTitle, purpose, thread, uid)];
+  let session: SessionRow;
+  try {
+    session = await openOn(c.env, user, { id: null, project_id: projectId }, plan, body, create, extra);
+  } catch (e) {
+    if (!isClientKeyRace(e)) throw e;
+    const raced = await replayed(c.env, user.id, plan.clientKey);
+    if (!raced) throw e;
+    return resumeOrReplay(c.env, user, raced, plan, body);
+  }
+  session = await finishSetup(c.env, user, session, plan, body);
+  return json({ ...(await sessionBody(c.env, session)), review_path: `/validate/session/${session.id}`, thread }, 201);
+}
+
+/**
  * D685 §5.1 — one setup call. Creates the interview from Who when none is
  * picked (booked, today), or takes a picked one still in the pipeline, and
  * opens the session on it. A repeated `client_key` answers the same pair.
@@ -599,6 +666,11 @@ sessions.post('/sessions', async (c) => {
   // the caller is recording or paused, as Start does (audio only; see liveRefusal).
   const busy = await liveRefusal(c.env, user.id, plan);
   if (busy) return busy;
+
+  // D9279 (#9279): a conversation session (a team meeting, founder notes, a call) opens without an interviewee.
+  const kind = body?.kind == null ? 'interview' : String(body.kind);
+  if (!(SESSION_KINDS as readonly string[]).includes(kind)) return json({ detail: 'invalid_kind', accepted: SESSION_KINDS }, 400);
+  if (kind === 'conversation') return openConversation(c, user, projectId, plan, body);
 
   let interview: { id: number | null; project_id: number };
   let create: D1PreparedStatement | null = null;

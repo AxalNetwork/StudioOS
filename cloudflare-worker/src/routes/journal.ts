@@ -288,7 +288,8 @@ r.put('/:uid', async (c) => {
     const entry = await c.env.DB.prepare('SELECT * FROM decision_journal_entries WHERE uid = ?')
       .bind(c.req.param('uid')).first<Row>();
     if (!entry) return c.json({ detail: 'Not found' }, 404);
-    if (entry.owner_user_id !== user.id && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
+    // D4570-p13 (the owner's answer, 2026-11-29): an admin reads any entry (GET /:uid) but only its owner writes.
+    if (entry.owner_user_id !== user.id) return c.json({ detail: 'Forbidden' }, 403);
     const body = await c.req.json().catch(() => ({} as any));
 
     let decision = entry.decision;
@@ -368,7 +369,8 @@ r.post('/:uid/outcome', async (c) => {
     const entry = await c.env.DB.prepare('SELECT * FROM decision_journal_entries WHERE uid = ?')
       .bind(c.req.param('uid')).first<Row>();
     if (!entry) return c.json({ detail: 'Not found' }, 404);
-    if (entry.owner_user_id !== user.id && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
+    // D4570-p13 (the owner's answer, 2026-11-29): an admin reads any entry (GET /:uid) but only its owner writes.
+    if (entry.owner_user_id !== user.id) return c.json({ detail: 'Forbidden' }, 403);
     const body = await c.req.json().catch(() => ({} as any));
     const status = String(body.outcome_status || '').toLowerCase();
     if (!OUTCOME_VALUES.has(status) || status === 'pending') {
@@ -398,7 +400,8 @@ r.delete('/:uid', async (c) => {
     const entry = await c.env.DB.prepare('SELECT * FROM decision_journal_entries WHERE uid = ?')
       .bind(c.req.param('uid')).first<Row>();
     if (!entry) return c.json({ detail: 'Not found' }, 404);
-    if (entry.owner_user_id !== user.id && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
+    // D4570-p13 (the owner's answer, 2026-11-29): an admin reads any entry (GET /:uid) but only its owner writes.
+    if (entry.owner_user_id !== user.id) return c.json({ detail: 'Forbidden' }, 403);
     await c.env.DB.prepare('DELETE FROM decision_journal_entries WHERE id = ?').bind(entry.id).run();
     return c.json({ ok: true });
   } catch (e) { return mapError(c, e); }

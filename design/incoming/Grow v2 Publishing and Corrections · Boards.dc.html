@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grow v2 Publishing and Corrections · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Founder · Account › Connectors and Grow › Updates · #9086 · continues Publish · Boards (PUB13 to PUB19) and Grow v2 · Boards (GR-51 to GR-57)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">The connector page’s Publishing section, and correcting a sent update as its next version</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Two things the Worker already does with no screen. Part A: a provider-neutral “Publishing” section on /account/connectors/<key>, under Companies, shown only for a service that can publish (Beehiiv on main; X next, #8818). The founder picks a venture, refreshes the places the sign-in sees (new places arrive Off), switches each on or off for that company and sets a daily cap of 1 to 10. Nothing is posted from here; every post still waits for its confirm in Publish to…, and the off row in that sheet links here and back. Part B: on the sent update page /updates/<uid>, the author corrects title, text, period and KPI values as version N+1 with a reason (D4636), then presses Send the correction to reach the same audience; readers see “↻ Corrected” and the version history (Reporting’s RPT6 pattern). States follow Platform States (D5129): Not recorded, Unavailable and Refused never look like 0 or an empty list; On, Off and Corrected carry a word and a glyph. Eadwyn proposes in the shared rail (#5130) and never switches a place on or sends. Violet dashed ◇ tags mark backend work (#9086, #8818); amber ⚑ tags mark the owner’s questions, drawn as pick A. Decision file: D9086.md.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Northwind Data], [Atlas Orchard], [Northwind Weekly], [Northwind Labs notes], [Maya Ruiz], [Lena Sato] and every person and figure are fictional sample data</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="15">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Grow v2 Publishing and Corrections Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['PUB13', 'Publishing section · Beehiiv · loaded · desktop 1440', 'The Beehiiv connector page (D753: band, Your connection, Companies) scrolled to the new Publishing section. For [Northwind Data] ▾ and Refresh places. [Northwind Weekly] On, up to 3 a day; [Northwind Labs notes] Off. Each row: name, “Draft only: not sent to subscribers · Cannot be deleted from Axal VC”, the switch with its word, the cap with Edit. ◇ Turned on by you, ◇ 1 of 3 today, ◇ Places last refreshed. Eadwyn’s rail holds one ◇ card: a post draft for [Northwind Weekly] with Use this draft, Edit, Discard.', [F('PUB13', false, 1180)]],
+      ['PUB14', 'Turn a place on · dialogs and the X row', 'Turn on with the daily cap stepper (default 10, ⚑ Q3 A), Turn off (drafts kept, sent posts stay), Edit the cap, and the X variant: “Publishing to X: Off” with Turn on publishing… at the top of the section, X1-X5’s words in a new place (◇ #8818). After each, a status line.', [C('PUB14', false, 1480, 825)]],
+      ['PUB15', 'Empty states', 'No places yet (Refresh places), after Refresh with every place Off, the service listed none, the connection not switched on for [Northwind Data] (no switches), and a viewer with no venture. A connector that cannot publish shows no section.', [C('PUB15', false, 1480, 787)]],
+      ['PUB16', 'States', 'Loading skeletons with no switch; the ◇ lines as Not recorded, never 0; the places read Unavailable while Companies still works; refresh failed with places as they were; refused for a co-founder and a support session (main’s sentences); saving; save failed with the switch back; a cap outside 1 to 10; headings, focus and live regions.', [C('PUB16', 'Loading, Not recorded, Unavailable', 1480, 947), C('PUB16B', 'Refused, saving, save failed', 1480, 916)]],
+      ['PUB17', 'Phone 390', 'The section stacked: full-width venture picker and Refresh places, each place as a card with the switch on the right and the cap below; the turn-on dialog as a bottom sheet; a support session read only. 44px targets.', [P('PUB17A', 'Publishing section'), P('PUB17B', 'Turn on · bottom sheet'), P('PUB17C', 'Support session · read only')]],
+      ['PUB18', 'Dark · desktop 1440', 'PUB13 on the dark tokens. On and Off keep their words and shapes; ◇ tags stay dashed.', [F('PUB18', false, 1180)]],
+      ['PUB19', 'From Publish to… and back', 'The sheet’s “Off for this company” row links here with the venture chosen and the place highlighted; after Turn on, Back to Publish to… returns to the sheet with the place tickable, not ticked, and the draft kept.', [C('PUB19', false, 1480, 494)]],
+      ['GR-51', 'Sent update · founder · desktop 1440', 'SentUpdatePage as built (Metrics, Highlights and Lowlights, Replies to asks with Ask again, Opened), with “Sent 12 Aug 2026 · version 1” and one new secondary action, Correct this update.', [F('GR51', false, 780)]],
+      ['GR-52', 'Correct this update · sheet', 'Title, text, period and KPI values prefilled from the current version; the reason, 43/280; “These stay as sent” for Share an update’s figures, highlights, lowlights, asks and audience (◇); “Version 1 stays on record” and “Nothing is sent until you press Send the correction.” Save as version 2. Eadwyn’s ◇ correction proposal with Accept, Edit, Discard.', [F('GR52', false, 1000)]],
+      ['GR-53', 'Corrected · founder', '“↻ Corrected”, “Sent 12 Aug 2026 · version 2, corrected 18 Aug 2026”, the version note with the reason, and “Send version 2 to the 6 people version 1 was sent to?” with Send the correction (⚑ Q2 A). The corrected KPI values from GET /:uid above the cards (⚑ Q4 A). Then sending, the result (5 delivered · 1 not delivered: no Axal account) and the empty-audience refusal.', [F('GR53', false, 1000), C('GR53B', 'Send the correction · sending, sent, refused', 1480, 472)]],
+      ['GR-54', 'Version history · founder and reader', 'The founder’s list (Version 2 current, Version 1 first sent) and an investor reading the same update with “Corrected 18 Aug 2026: …” and no Correct. ◇ See version 1, ◇ What changed and ◇ the version you were sent, disabled with “Not available yet”.', [C('GR54', false, 1480, 701)]],
+      ['GR-55', 'States', 'Confirmed empty, loading, Not recorded (no reason given; a former member), Unavailable history with the update still readable; refused for a seat that lost sharing and for non-authors; a report row sent to Reporting; conflict with the edit kept; saving; save failed; a reason over 280; headings, focus and live regions.', [C('GR55', 'Empty, loading, Not recorded, Unavailable', 1480, 570), C('GR55B', 'Refused, conflict, report, saving, failed', 1480, 590)]],
+      ['GR-56', 'Phone 390', 'Correct in the header overflow; the correction as a full-screen sheet with Save as version 2 at the bottom; versions as cards with Send the correction as a full-width bottom button. 44px targets.', [P('GR56A', 'Sent update · overflow menu'), P('GR56B', 'Correct · full-screen sheet'), P('GR56C', 'Corrected · versions and Send')]],
+      ['GR-57', 'Dark', 'GR-53 on the dark tokens, and the phone versions board in dark.', [F('GR57', false, 1000), P('GR57P', 'Phone · dark')]],
+      ['GPB-H', 'Handoff', 'What was checked on main 936900aa5b and what it showed (the destinations read lists only the viewer’s own connections; the sent page does not read body, period or KPI values), ◇ and ⚑ with picks drawn (Q4 added), the decision file D9086.md, acceptance mapped to boards, frontend only, handoffs to #8818, #8816, #2407 and Grow v2 Beehiiv, and accessibility.', [W('GPBH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

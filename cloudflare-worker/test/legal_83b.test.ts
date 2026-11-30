@@ -10,7 +10,7 @@
  *   - create is idempotent on (project_id, user_id, grant_date);
  *   - a founder only sees their OWN trackers; another founder sees none of
  *     them; an admin sees all (no cross-user leakage);
- *   - only the owner (or admin/partner) can PATCH a tracker; status is
+ *   - only the owner (or an admin; never a partner, D4570-p11) can PATCH a tracker; status is
  *     validated; create is blocked for a founder who doesn't own the project;
  *   - receipt upload sniffs magic bytes (PDF/JPEG/PNG), stores to R2, links
  *     receipt_doc_id, and flips pending -> mailed; missing R2 fails loudly.

@@ -655,7 +655,8 @@ export interface DeferredQuestionLike {
 }
 export function paywallCtas(
   deferred: DeferredQuestionLike[],
-  upgradePath = '/billing/upgrade',
+  // D9171 (#9171): the upgrade CTA lands on /pricing; /billing/upgrade was never a page.
+  upgradePath = '/pricing',
 ): Array<Record<string, unknown>> {
   const out: Array<Record<string, unknown>> = [];
   for (const d of deferred) {

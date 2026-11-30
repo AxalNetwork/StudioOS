@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notifications Inbox Remove · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Notifications · /inbox · #9099 prompt 3 · continues Notifications (N1 bell panel, N2 full page) from N3</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Notifications — take off the list what no longer matters, one at a time or in a reviewed batch</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">The /inbox page every signed-in member reaches from the bell and from every notification email. It lists, opens, marks read and marks all read; nothing takes a notice off the list. These boards add Remove to each row on Inbox only, with an inline confirm, the result on the unread count and the bell, a reviewed batch from Eadwyn’s proposal, and every failure. Removing is permanent and touches only the member’s own row: the record it was about and any email copy stay. The bell keeps the same row component and gets no Remove. Platform States for Unreadable and Not recorded; colour never carries meaning alone.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Maya Ruiz], [Atlas Orchard] and every bracketed name, date and amount are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="7">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Notifications Inbox Remove Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['N3', 'Inbox · desktop 1440', 'The /inbox page N2 drew at /notifications: “Notifications”, “Everything the platform has sent you · [4] unread”, Mark all read and Settings; rows newest first with the unread dot and word, two lines of body and the kind · age line. Each row ends in Remove (✕, labelled), which asks inline (Q6 A): one row shows its confirm with Keep focused. Then the row anatomy beside another row action (D1337), and Eadwyn’s proposal with Accept, Edit (kind or age) and Discard.', [F('N3', false, 1120), C('N3B', 'Row anatomy', 1100, 380), C('N3C', 'Eadwyn · rail row, landed proposal, Edit, Discard', 1440, 480)]],
+      ['N4', 'Review a batch', 'From Eadwyn’s Accept: a sheet with the [8] read notices older than 30 days, each ticked, one unticked to keep; “Remove [7] notifications. They cannot be brought back.” Each is removed in turn with “Removed [5] of [7]”; part removed offers Try again for the rest.', [F('N4', 'Review sheet', 1040), C('N4B', 'Progress · part removed', 1100, 720)]],
+      ['N5', 'Result, empty and states', 'After one remove the row leaves, “[4] unread” becomes “[3] unread”, the bell’s badge drops and “Notification removed.” is announced; empty (“You’re all caught up.” with Choose what reaches you), loading, Unreadable; Removing, Remove failed, already removed (◇ the Worker fix), no body and no link (“Nothing to open”), and why Refused needs no board.', [C('N5A', 'After one remove', 1100, 465), C('N5B', 'Empty · Loading · Unreadable', 1100, 405), C('N5C', 'Row states', 1100, 490)]],
+      ['N6', 'The bell', 'Unchanged, as shipped, with its footer “See all notifications”: Remove lives on the page it opens (Q5 A).', [C('N6', false, 640, 810)]],
+      ['N7', 'Phone · 390', 'Full-width rows; Remove sits in a row ⋯ that opens a bottom sheet (Open, Mark read, Remove); the inline confirm becomes the sheet’s second step; N4 is a full-screen sheet. 44px targets.', [P('N7A', 'List'), P('N7B', 'Row sheet'), P('N7C', 'Confirm step'), P('N7D', 'Review · full screen')]],
+      ['N8', 'Dark · desktop 1440', 'N3 with one row in its inline confirm on the dark tokens; the unread dot keeps its word.', [F('N8', false, 1120)]],
+      ['ANT-H', 'Handoff', 'Checked on main, the Worker fix (◇), the owner picks Q4–Q7 (drawn as A), the inbox duplicate-guard risk, frontend-only work, acceptance mapped to boards, accessibility, and the decision file D9099.', [W('ANTH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build v2 Cadence Removal · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Founder · Build › Operating systems › Cadence · #9088 · continues Build v2 BD20 C (#4846)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Cadence — retire, restore or delete a ritual, and delete a filed review</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the Build v2 canvas: same frame, Operating systems header and Cadence tab of BD20 C, with the sections the page on main draws (the figures, Review archive, The cadence). New boards start at BD38; BD25 to BD37 are the three landed addenda. A founder or an Admin can retire a ritual and keep its reviews, restore it, delete a ritual with every review filed against it, or delete one review, and sees exactly what goes and which figures move before pressing the button. The three Worker routes exist on main; the page offers none of them today. States follow Platform States (D5129): Not recorded, a real 0 and Unavailable never look alike. Eadwyn is the shared rail (#5130, BD21) and only proposes. Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment). Violet dashed ◇ tags mark Worker work; amber ⚑ tags mark the owner’s two questions, drawn as option A. Neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · venture [Atlas Orchard], founder [Maya Ruiz], partner [Sara Holm], every ritual, review, date and figure are fictional sample data</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="7">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Build v2 Cadence Removal Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['BD38', 'Ritual · retire or delete', 'A · A ritual row’s ⋯ menu: Edit, Retire (14 reviews stay), Delete — Retire above Delete (Q1 A). B · Retire confirm: the 14 reviews stay and keep counting, no new review here, restore any time; Retire is the one primary. B · After: the row reads “· retired”, greyed and hatched, File disabled, and its menu offers Restore and Delete. C · Delete confirm with reviews: name, kind, schedule, 14 filed (11 done, 3 missed), what leaves, Reviews archived 20 → 6 and Adherence 80% → 83% (all time), Retire instead, and the checkbox that enables Delete ritual. Eadwyn’s Retire instead lands in the delete confirm with Accept, Edit and Discard; the rail lists it under Proposals waiting with Review. C · Delete with nothing filed: weekday Not recorded, no checkbox. Eadwyn · what Accept, Edit and Discard each do.', [F('BCR38A', 'A · Menu', 900), F('BCR38B', 'B · Retire confirm', 900), F('BCR38C', 'B · After retire', 960), F('BCR38D', 'C · Delete, 14 reviews, Eadwyn proposes', 1220), F('BCR38E', 'C · Delete, nothing filed', 900), C('BCR38F', 'Eadwyn · Accept, Edit, Discard', 1200, 420)]],
+      ['BD39', 'Review · delete one filed review', 'A · An archive row’s ⋯ menu: Edit, Delete. B · Delete confirm for a Done review: date, ritual, state, and outcome, length and notes each Not recorded (never “0 min”); Reviews archived 20 → 19, Adherence 80% → 79% (all time). C · A Missed review: 80% → 84%, and Eadwyn notes in the confirm that deleting a missed review raises adherence — Accept opens the edit sheet with Done chosen, Edit opens it unchanged, Discard carries on. Beside a Done review Eadwyn says nothing; it never guesses a duplicate.', [F('BCR39A', 'A · Menu', 900), F('BCR39B', 'B · Delete a Done review', 900), F('BCR39C', 'C · Delete a Missed review, Eadwyn notes', 1220)]],
+      ['BD40', 'Empty after delete', 'A · The last ritual deleted: The cadence reads “No ritual is on record.” with New ritual its one action; the figures read Not yet. B · The last review deleted, the only ritual retired: “Nothing has been filed yet.” with File a review disabled and why. C · A chip left empty: Plans after [Monday plan] went, “No review matches this filter.”, 14 under the other chips, and a way back to All rituals. The founder stays on Cadence with the same chip.', [F('BCR40A', 'A · Last ritual deleted', 760), F('BCR40B', 'B · Last review deleted', 780), F('BCR40C', 'C · A chip left empty', 780)]],
+      ['BD41', 'States', 'A · After pressing a button: Deleting…, delete failed with choices kept, Refused 403 (no Try again), already gone 404, signed out, the done status (no Undo), Unavailable after a delete, ◇ partial delete, and the read-only reader. B · Reading the zone: store unavailable, the whole read failed, Not recorded beside a real 0 and Unavailable, ◇ per-part Unavailable, ◇ more than 500 reviews, and a review whose ritual is gone. C · The page as a partner-licence reader sees it: no ⋯, no File, no New ritual.', [C('BCR41A', 'A · Write results', 1400, 760), C('BCR41B', 'B · Read states', 1400, 620), F('BCR41C', 'C · Read-only reader', 900)]],
+      ['BD42', 'Phone 390', 'Rituals and reviews as cards with a 44px ⋯. A · The page. B · The ritual’s bottom sheet: Edit, Retire, Delete at 48px. C · Delete a ritual: counts, the warning, the Eadwyn card with Accept, Edit, Discard, the checkbox, Delete ritual and Cancel stacked. D · Delete a Missed review with Eadwyn’s note. E · Retire. F · Read-only reader. No table wider than the screen.', [P('BCR42A', 'A · Cadence'), P('BCR42B', 'B · ⋯ sheet'), P('BCR42C', 'C · Delete ritual'), P('BCR42D', 'D · Delete review'), P('BCR42E', 'E · Retire'), P('BCR42F', 'F · Read-only')]],
+      ['BD43', 'Dark', 'BD38 C (checkbox ticked, Delete ritual enabled) and BD39 B on the dark tokens. Danger, retired, Missed and Not recorded keep their words and glyphs.', [F('BCR43A', 'A · Delete a ritual', 900), F('BCR43B', 'B · Delete a review', 900)]],
+      ['BD44', 'Handoff', 'What was checked on main (the three Worker handlers, the two client methods with no caller, migration 250, the readers of ritual_runs), what the build adds (frontend only), the ◇ Worker items, Q1 and Q2 drawn as A, acceptance mapped to boards, accessibility and numbering. The handoff frame key is BCRH.', [W('BCRH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

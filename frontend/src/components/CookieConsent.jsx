@@ -47,6 +47,10 @@ function prefsFromConsent() {
   };
 }
 
+/** D9175: the CSS variable the banner publishes, and the attribute a focus scope finds it by. */
+export const BANNER_SPACE_VAR = '--cookie-banner-space';
+export const BANNER_ATTR = 'data-cookie-banner';
+
 export default function CookieConsent() {
   // Initial visibility: only auto-show when the visitor hasn't decided yet.
   const [open, setOpen] = useState(() => !isDecided());
@@ -69,6 +73,31 @@ export default function CookieConsent() {
 
   // #9201: say whether the chooser is drawn, so the product tour waits for it (isChoiceSettled).
   useEffect(() => { setChooserShown(open); }, [open]);
+
+  // D9175 (#9175): while the banner is drawn, say how much of the bottom of the window it covers
+  // (`--cookie-banner-space` on <html>: from the banner's top edge to the bottom, plus an 8px gap).
+  // Fixed bottom surfaces (the phone sign-in sheet and its Sign in button) and the page's own bottom
+  // padding add it, so the banner never covers a primary action. Removed when the banner closes.
+  const bannerShown = open && view === 'basic';
+  useEffect(() => {
+    if (!bannerShown) return undefined;
+    const root = document.documentElement;
+    const measure = () => {
+      const el = dialogRef.current;
+      if (!el || typeof el.getBoundingClientRect !== 'function') return;
+      const space = Math.max(0, Math.ceil(window.innerHeight - el.getBoundingClientRect().top + 8));
+      root.style.setProperty(BANNER_SPACE_VAR, `${space}px`);
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    if (ro && dialogRef.current) ro.observe(dialogRef.current);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+      root.style.removeProperty(BANNER_SPACE_VAR);
+    };
+  }, [bannerShown]);
   useEffect(() => () => setChooserShown(false), []);
 
   // Reopen (from the footer link) at any time, pre-filled with the saved choice.
@@ -148,6 +177,7 @@ export default function CookieConsent() {
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
+      {...{ [BANNER_ATTR]: '' }}
       // D504 — above the phone's tab bar. `--mobile-tabbar-h` is the bar's full
       // height, set on <html> only while a bar is drawn and only below 1024px
       // (mobileTabBar.css, D425), so this is 16px off the bottom everywhere a
