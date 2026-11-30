@@ -11,6 +11,7 @@ import { importerFor } from '../services/marketObservations/importers';
 import { ImportRequestError, storedFailure } from '../services/marketObservations/write';
 import { listRefreshPlans, registerRefreshPlan, stopRefreshPlan } from '../services/marketObservations/refresh';
 import { refuse } from '../util/refusal';
+import { readJsonObjectOrNull } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -34,7 +35,7 @@ const readReason = (body: unknown) => {
 };
 app.post('/imports', async c => {
   const admin = await requireSuperAdminWriteBar(c);
-  const body = await c.req.json().catch(() => null);
+  const body = await readJsonObjectOrNull(c);
   if (!body || typeof body !== 'object' || Array.isArray(body))
     return refuse(c, 400, { code: 'invalid_request', message: 'Supply an importer, its parameters and a reason.' });
   const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
@@ -92,7 +93,7 @@ app.get('/runs', async c => {
 // the plans of a source disabled later.
 app.post('/refresh-plans', async c => {
   const admin = await requireSuperAdminWriteBar(c);
-  const body = await c.req.json().catch(() => null);
+  const body = await readJsonObjectOrNull(c);
   if (!body || typeof body !== 'object' || Array.isArray(body))
     return refuse(c, 400, { code: 'invalid_request', message: 'Supply an importer, its parameters and a reason.' });
   const reason = readReason(body);
@@ -113,7 +114,7 @@ app.post('/refresh-plans/:id/stop', async c => {
   const admin = await requireSuperAdminWriteBar(c);
   const id = c.req.param('id');
   if (!/^[1-9][0-9]{0,9}$/.test(id)) return refuse(c, 400, { code: 'invalid_plan', message: 'Choose a refresh plan by its number.' });
-  const reason = readReason(await c.req.json().catch(() => null));
+  const reason = readReason(await readJsonObjectOrNull(c));
   if (!reason) return refuse(c, 400, { code: 'reason_required', message: 'Give a reason of 3 to 500 characters. It is recorded with the stop.' });
   try {
     await stopRefreshPlan(c.env, Number(id), Number(admin.id));
