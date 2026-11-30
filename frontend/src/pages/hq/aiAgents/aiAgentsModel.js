@@ -47,6 +47,7 @@ export const SUBTABS = {
  *   /hq/ai-agents/skills[/companies]      → skills · axal | companies
  *   /hq/ai-agents/skills/:uid/edit        → skills · editor
  *   /hq/ai-agents/operations[/spend|/policies|/audit] → operations · …
+ *   /hq/ai-agents/operations/workflow-runs[/:runUid] → operations · workflow-runs (D4535 part 3: one run when a uid is given)
  */
 export function viewFor(pathname = '') {
   const rest = String(pathname).replace(/\/+$/, '').slice(BASE.length).split('/').filter(Boolean);
@@ -60,6 +61,7 @@ export function viewFor(pathname = '') {
   }
   // D8070 part 2: Policies › Capabilities, the second view of the Policies tab (SA10, D4137-p2).
   if (tab === 'operations' && a === 'policies' && b === 'capabilities') return { tab: 'operations', sub: 'capabilities' };
+  if (tab === 'operations' && a === 'workflow-runs') return { tab: 'operations', sub: 'workflow-runs', run: b ? decodeURIComponent(b) : null };
   if (tab === 'operations') return { tab: 'operations', sub: ['spend', 'policies', 'audit'].includes(a) ? a : 'runs' };
   return { tab: 'overview', sub: null };
 }
