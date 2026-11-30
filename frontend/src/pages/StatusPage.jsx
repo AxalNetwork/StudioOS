@@ -19,6 +19,7 @@ import { overallStatus } from '../lib/statusOverall';
 import { DAY_WORDS, recordLine } from '../lib/statusHistory';
 import { OVERALL_WORDS, statusSummary, summaryLines } from '../lib/statusSummary';
 import { usePageMeta } from '../lib/seo';
+import useForcedLightTheme from '../hooks/useForcedLightTheme';
 
 const STATUS_PILL = {
   operational: { label: 'Operational', icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-100' },
@@ -51,6 +52,8 @@ function HistoryStrip({ cells }) {
 }
 
 export default function StatusPage() {
+  // D9177 (#9177): a public page; a member's stored dark theme must not turn its light surfaces dark.
+  useForcedLightTheme();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
