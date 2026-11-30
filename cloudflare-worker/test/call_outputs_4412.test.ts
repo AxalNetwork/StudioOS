@@ -28,7 +28,8 @@ function world(reply: (model: string, input: any) => any = () => ({ response: '{
     CREATE TABLE discovery_interviews (
       id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, interviewee_name TEXT NOT NULL, interviewee_role TEXT,
       interview_date TEXT, notes TEXT, hypotheses_json TEXT, pains_json TEXT, icp_fit TEXT,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      kind TEXT NOT NULL DEFAULT 'interview'
     );
     INSERT INTO discovery_interviews (id, project_id, interviewee_name) VALUES
       (101, ${PROJECT}, 'A'), (102, ${PROJECT}, 'B'), (201, ${LAB_PROJECT}, 'Lab interviewee');

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licences and Contracts v2 Addendum Lifecycle and Exclusivity · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ · Licences · v2 addendum · user licence lifecycle and exclusivity · #9097</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Suspend, resume, expire, end and renew a user licence; open an exclusivity review by hand; add a named region</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">This addendum continues Licences and Contracts v2 Addendum (L23–L40) and numbers on from L62; it does not fork it. Same shell, cards, key-value lists, status pills, sheets and the write-bar strip from L25B. Route A is the user licence detail (/admin/licences/registry/user/:uid, L37 as built) with a More menu that lists only the actions its status allows, a Renew sheet and a Terms card. Route B is Terms › Territory on a territory licence, where the Exclusivity block gains Open review… and its Regions field becomes a picker of named regions. Every write says what changes and what does not: one licence only, never the person’s role, never another licence’s price or term. Each change needs a reason and names the revision it changes; nothing saves itself. Exclusivity reviews and regions also pass the write bar. Owner decision 29 Nov (D652 amendment): the Eadwyn rail (#5130) has no chat box and no prompting. Eadwyn starts only from a button on the page (Draft the next term, Draft the reason, Check commitments, Propose a code); each proposal lands in its form to accept, edit or discard, the rail lists it under Proposals waiting, and Eadwyn never saves. None, Not recorded and Unavailable are never drawn as 0. Violet dashed ◇ tags mark backend work (#9097); amber ⚑ tags mark the owner questions, drawn as option A.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 14:05 UTC · checked against main 936900aa5b · [Sample holder A], [Sample holder B], [Sample holder C], [Axal VC Pacific], every reference, region, date and figure are fictional samples</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="12">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Licences and Contracts v2 Addendum Lifecycle and Exclusivity Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['L62', 'User licence detail · More menu open', 'L37 as built (Overview, Programs, Agreement, History; no Billing, because no commercial terms are recorded on a user licence) with More ▾ open on an Active licence: Suspend…, Mark renewal pending…, Expire…, Renew… and End licence… (final), each with what it does to access. A new Terms card sits under Overview. Renew… is the one primary action. “Draft the next term with Eadwyn” on the Terms card puts a proposal there; Accept opens the Renew sheet pre-filled. The rail only lists it under Proposals waiting.', [F('HLL62', false, 1180), C('HLL62B', 'The menu for each status', 1400, 440)]],
+      ['L63', 'Change status sheet', 'One sheet for all six actions: the title, from → to, what happens to access (this licence only; other licences and the role unchanged), a required reason kept in History, and the revision being changed. End is red and says final. “Draft the reason with Eadwyn” beside Reason drafts it from what is recorded.', [F('HLL63', 'Suspend · with focus order', 1000), C('HLL63B', 'Activate, Resume, Mark renewal pending, Expire, End', 1400, 440)]],
+      ['L64', 'Renew sheet', 'Next term start (after the current term began), end, agreement version, renewal terms as label and value pairs, and a reason. Earlier terms stay as signed. No price: a user licence carries no fee. Recording term 2 makes the licence Active with access held, and sets ends on and renews on to the new term’s end.', [F('HLL64', 'Pre-filled from Eadwyn’s proposal', 1240), C('HLL64B', 'Field errors and the overlap refusal', 1400, 330)]],
+      ['L65', 'Lifecycle outcomes', 'One strip per outcome, as L18 draws them: saved (status change and renewal), changed since you opened it (409, with the current status and revision, Review the latest, reason kept), not allowed from this status, reason missing, and refused (403).', [C('HLL65', false, 1400, 470)]],
+      ['L66', 'No term recorded yet · Terminated', 'A licence carried over from an older record has a status but no term: “No term is recorded for this licence yet.” with Record a term…. A terminated licence has no More menu and no Renew…, with the reason why.', [F('HLL66', 'No term yet', 860), F('HLL66B', 'Terminated', 1000)]],
+      ['L67', 'User licence states', 'Loading, Not recorded (never “—” or 0), Terms unreadable (More disabled), History unreadable (actions still work), Refused (403), Saving and save failed with the reason kept.', [C('HLL67', 'Read states', 1400, 350), C('HLL67B', 'Refused, saving, failed', 1400, 320)]],
+      ['L68', 'Territory › Exclusivity · Open review…', 'The Exclusivity block as built with a reviews list and a new Open review…. Its sheet passes the write bar, says nothing changes until an action is taken on the review, and asks how it started and why. “Check commitments with Eadwyn” on the block proposes a review from the year 1 progress. The result and both refusals.', [F('HLL68', false, 1150), F('HLL68B', 'Open review sheet', 980), C('HLL68C', 'Opened · nothing to review · one open already', 1400, 380)]],
+      ['L69', 'Named regions', 'The Regions field opens a searchable picker of recorded regions instead of a typed code. Add region… opens a write-bar sheet (code, kind, name, countries, optional parent, reason); “Propose a code with Eadwyn” suggests the code. A region is added once and cannot be edited here.', [F('HLL69', 'Picker over the exclusivity editor', 1150), F('HLL69B', 'Add region sheet', 1150), C('HLL69C', 'Empty picker and errors', 1400, 480)]],
+      ['L70', 'Exclusivity and region states', 'Loading, no exclusivity (non-exclusive; the fee grants none), no reviews yet, Not recorded values, exclusivity or regions unreadable while the rest of the tab shows, refused by the write bar, and save failed with the form kept.', [C('HLL70', false, 1400, 490)]],
+      ['L71', 'Phone 390', 'More becomes a bottom action sheet with 44 px rows; the status and renew sheets are full height; terms are cards. The Territory tab is not on a phone, so the read-only Terms view says where reviews and regions are changed.', [P('HLL71A', 'More as an action sheet'), P('HLL71B', 'Status sheet'), P('HLL71C', 'Renew sheet'), P('HLL71D', 'Terms as cards'), P('HLL71E', 'Territory · read-only')]],
+      ['L72', 'Dark', 'L62, L64 and L68 on the dark tokens, and the phone action sheet. States keep their words and glyphs.', [F('HLL72A', 'L62 · dark', 1180), F('HLL72B', 'L64 · dark', 1240), F('HLL72C', 'L68 · dark', 1150), P('HLL72D', 'L71A · dark')]],
+      ['L73', 'Backend fit and handoff', 'Each board’s route and write, what was checked on main, the ◇ backend items, the owner picks drawn as option A, frontend-only work, acceptance mapped to boards, accessibility and the sibling handoffs.', [W('HLLH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

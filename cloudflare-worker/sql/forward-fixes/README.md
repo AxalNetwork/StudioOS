@@ -30,4 +30,5 @@ than once. A fix never deletes rows.
 | `202611290048_9290_eadwyn_turn_run.fix.sql` | D9290: re-creates the partial unique index that holds one member turn and one reply per run id; a rolled-back Worker needs nothing else. |
 | `202611291048_7827_research_manager_organizations.fix.sql` | D7827: re-creates the organization link, role, name and domain indexes the manager import's idempotence rests on; the import adds rows only, so a rolled-back Worker needs nothing else. |
 | `202611291230_9029_research_company_facts_first.fix.sql` | D9029: re-creates the company facts index and the never-edited trigger the first manifest's inserts rely on; a rolled-back Worker needs nothing else. |
+| `202611291209_8399_eurostat_sbs_export_allowed.fix.sql` | D8399: sets the `eurostat-sbs` export flag back to unset, so a rolled-back Worker exports what it did before. |
 | `202611291210_7721_research_study_refs.fix.sql` | D7721: re-creates the study references' indexes, live-limit trigger and the link index; a rolled-back Worker needs nothing else, since its links (target `finding`, no `ref_id`) pass the new CHECK. |

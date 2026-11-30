@@ -154,9 +154,9 @@ test('Usage & quota opens Pricing › Investor as "Compare investor plans"; not 
 test('quotaView: each figure from the read that has it, or null; never a default cap with 0 used', () => {
   const billing = { tier: 'professional', quotas: { intros_used: 4, intros_per_quarter: 25, dealroom_used: 3, dealroom_max: 5 } };
   const intros = { tier: 'professional', used: 4, cap: 10, quarter: '2026-Q4' };
-  assert.deepEqual(quotaView(billing, intros), { tier: 'professional', intros: { used: 4, cap: 10, quarter: '2026-Q4' }, dealrooms: { used: 3, cap: 5 }, unreadable: false, planUnreadable: false });
+  assert.deepEqual(quotaView(billing, intros), { tier: 'professional', intros: { used: 4, cap: 10, quarter: '2026-Q4' }, dealrooms: { used: 3, cap: 5 }, unreadable: false, planUnreadable: false, dealroomsUnreadable: false });
   // B · plan status unreadable, intros read: the tier and intros still show; deal rooms are Unreadable.
-  assert.deepEqual(quotaView(null, intros), { tier: 'professional', intros: { used: 4, cap: 10, quarter: '2026-Q4' }, dealrooms: null, unreadable: false, planUnreadable: true });
+  assert.deepEqual(quotaView(null, intros), { tier: 'professional', intros: { used: 4, cap: 10, quarter: '2026-Q4' }, dealrooms: null, unreadable: false, planUnreadable: true, dealroomsUnreadable: false });
   // The intro read failed: the billing read carries the intro count.
   assert.deepEqual(quotaView(billing, null).intros, { used: 4, cap: 25, quarter: null });
   // C · both reads failed.
@@ -164,6 +164,29 @@ test('quotaView: each figure from the read that has it, or null; never a default
   // A read that answered without a figure does not become 0.
   assert.equal(quotaView({ tier: 'free', quotas: { dealroom_max: 1 } }, null).dealrooms, null);
   assert.equal(quotaView({ quotas: {} }, null).tier, null);
+  // Part 3 · the billing read answered with the deal-room count unknown (#9019 null): Unreadable, with its own Try again.
+  const unknownCount = quotaView({ tier: 'free', quotas: { intros_used: 1, intros_per_quarter: 3, dealroom_used: null, dealroom_max: 1 } }, null);
+  assert.equal(unknownCount.dealrooms, null);
+  assert.equal(unknownCount.dealroomsUnreadable, true);
+  assert.equal(unknownCount.planUnreadable, false);
+  // A real zero stays a measured figure.
+  assert.equal(quotaView({ tier: 'free', quotas: { dealroom_used: 0, dealroom_max: 1 } }, null).dealroomsUnreadable, false);
+});
+
+test('part 3: an unknown deal-room count draws Unreadable and one Try again that refetches, never 0 used', () => {
+  let retries = 0;
+  const view = quotaView({ tier: 'free', quotas: { intros_used: 1, intros_per_quarter: 3, dealroom_used: null, dealroom_max: 1 } }, { tier: 'free', used: 1, cap: 3 });
+  const el = QuotaBarsView({ view, compact: true, onRetry: () => { retries += 1; } });
+  const text = renderedText(html(el));
+  assert.match(text, /Warm intros \/ quarter1 \/ 3.*Active deal roomsUnreadable.*Your active deal rooms could not be read · Try again/s);
+  assert.doesNotMatch(text, /0 \/ 1|Your plan status could not be read/);
+  assert.equal((text.match(/Try again/g) || []).length, 1);
+  const find = (n) => (!n || typeof n !== 'object') ? null : (n.props?.['data-testid'] === 'status-quota-dealrooms-unreadable' ? n : [].concat(n.props?.children || []).map(find).find(Boolean) || null);
+  const line = find(el);
+  assert.ok(line, 'the deal-room line is drawn');
+  const button = [].concat(line.props.children).find((c) => c && c.type === 'button');
+  button.props.onClick();
+  assert.equal(retries, 1);
 });
 
 test('the compact bars: no inner "Compare plans", Unreadable per failed source, one Try again when both fail', () => {

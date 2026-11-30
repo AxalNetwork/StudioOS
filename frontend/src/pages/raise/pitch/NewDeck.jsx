@@ -22,7 +22,7 @@ import TemplateChooser from './TemplateChooser';
 import { templateSentence } from './templatesModel';
 import { availability, markSeen, narrativeOutline } from './deckV2Adapter';
 import RunReview from './RunReview';
-import { cardTitles, narrativePrice } from './buildRunModel';
+import { cardTitles, narrativePrice, planLine } from './buildRunModel';
 import { HOLD, LATER } from './deckV2Model';
 import { markRecommended } from './studioActionsModel';
 import { deckRail } from './deckRailGroups';
@@ -41,10 +41,13 @@ import HeaderAsk from '../../../ui/HeaderAsk.jsx';
  * answers the run's `batch_uid` at once. BuildProgress follows the run inline
  * (pd2b: the rows, Stop (Esc) while focus is in the panel, the charge), and its
  * Review marks the run seen and opens `RunReview` (pd2c) at
- * `?build=<deck_id>&batch=<uid>`, as the studio's return banner does. The
- * narrative build plans its own cards from the venture's stage and the
- * audience: the outline rows, length, round and exclusions on this page are not
- * sent (the route takes none of them), and the price panel says what it plans.
+ * `?build=<deck_id>&batch=<uid>`, as the studio's return banner does.
+ *
+ * D9438 (#9438): the plan read and the press send this page's outline rows,
+ * length, round and the records left out (`narrativeOutline`'s `outline`,
+ * `length`, `roundRef`, `exclude`), so the build plans the founder's cards in
+ * their order, and the price is for exactly what is built. The price panel
+ * says how many cards the outline gives and which it leaves out, and why.
  */
 
 const BTN = 'inline-flex min-h-[36px] items-center justify-center gap-2 whitespace-nowrap rounded-[9px] px-3.5 text-[12.5px] font-bold disabled:cursor-not-allowed disabled:opacity-50 dark:disabled:opacity-50';
@@ -365,11 +368,11 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
     const read = ++planReads.current;
     if (!audience) return;
     setPlan({ status: 'loading' });
-    const a = await narrativeOutline({ projectId, audience });
+    const a = await narrativeOutline({ projectId, audience, outline: rows, length, roundRef, exclude });
     if (read !== planReads.current) return;
     if (a?.available === true) setPlan({ status: 'ok', outline: a.value });
     else { setPlan({ status: 'failed', message: a?.unreadable ? a.reason : null }); if (a?.unreadable) reportError('pitch-new:plan', a); }
-  }, [projectId, audience]);
+  }, [projectId, audience, rows, length, roundRef, exclude]);
   // The plan is read only on the build path: from the outline step on (its estimate and the price step show it) and
   // never for a template start, so choosing or using a template sends no outline or build request (#5218).
   const onBuildPath = step >= 2 && start.kind !== 'template';
@@ -404,7 +407,7 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
     // One key per press: a retried press is the same build and is never held twice.
     if (!buildKey.current) buildKey.current = `newdeck-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     try {
-      const a = await narrativeOutline({ projectId, audience, run: true, quoteUid: quoteUidOf(pBuild), idempotencyKey: buildKey.current });
+      const a = await narrativeOutline({ projectId, audience, outline: rows, length, roundRef, exclude, run: true, quoteUid: quoteUidOf(pBuild), idempotencyKey: buildKey.current });
       if (a?.available === true && a.value?.batch_uid) {
         buildKey.current = null;
         setBuildRun({ deckId: a.value.deck_id, batchUid: a.value.batch_uid });
@@ -595,7 +598,7 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
             <dt>Audience</dt><dd className="m-0">{label}</dd>
             <dt>Round</dt><dd className="m-0 break-words">{ctx.round ? roundLine(ctx.round) : NO_ROUND}</dd>
             <dt>Sources</dt><dd className="m-0">{sources.status === 'ok' ? `${recordedKeys.length - exclude.length} recorded sources selected` : sources.status === 'loading' ? 'Reading sources…' : 'Sources unavailable'}</dd>
-            <dt>Plan</dt><dd className="m-0" data-testid="pitch-new-plan">{planned ? `${planned.length} cards, planned from your stage and audience` : plan.status === 'loading' ? 'Reading the plan…' : 'Plan unavailable'}</dd>
+            <dt>Plan</dt><dd className="m-0" data-testid="pitch-new-plan">{planned ? planLine(planned, plan.outline?.left_out) : plan.status === 'loading' ? 'Reading the plan…' : 'Plan unavailable'}</dd>
             <dt>Writes</dt><dd className="m-0">A version that is not current, and a proposal for each area. Nothing changes until you save it.</dd>
           </dl>
           {ctx.grid_generate === false ? <p role="alert" className={MUTED}>Generation is not switched on for this account.</p> : null}

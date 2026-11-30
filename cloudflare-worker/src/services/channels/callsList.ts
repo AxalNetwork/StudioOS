@@ -71,7 +71,7 @@ export async function callsOf(env: Env, user: User) {
     env.DB.prepare(
       `SELECT s.id, s.interview_id, di.project_id, di.interviewee_name, s.created_at, s.status, s.processing_stage
          FROM interview_sessions s JOIN discovery_interviews di ON di.id = s.interview_id
-        WHERE s.created_by_user_id = ? AND s.submitted_via = 'upload'
+        WHERE s.created_by_user_id = ? AND s.submitted_via = 'upload' AND di.kind = 'interview'
           AND di.project_id IN (SELECT value FROM json_each(?))
         ORDER BY s.id DESC LIMIT ?`,
     ).bind(user.id, ids, UPLOAD_LIMIT).all<UploadRow>().then((r) => r.results ?? []),
