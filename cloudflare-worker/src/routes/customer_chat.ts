@@ -22,6 +22,7 @@ import { Hono } from 'hono';
 import { founderPlanTier, holds, investorPlanTier } from '../services/licencePlans';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
+import { constantTimeEqual } from '../services/apiKeys';
 
 const customerChat = new Hono<{ Bindings: Env }>();
 
@@ -255,38 +256,53 @@ customerChat.post('/send', async (c) => {
 /**
  * POST /api/customer-chat/slack-reply — webhook handler for Slack Events API
  * `message.channels` events. Matches thread_ts back to a thread row and
- * appends the reply as a direction='out' message. Signature verification
- * is via the SLACK_SIGNING_SECRET (skipped when the env is unset — dev).
+ * appends the reply as a direction='out' message.
+ *
+ * D9563 (#9563) — WHO MAY CALL THIS. Only Slack, proved by its signature
+ * (`SLACK_SIGNING_SECRET`), checked on every request before the body is
+ * parsed, the registration handshake included. With no secret configured
+ * nothing is accepted: the endpoint answers 503 and writes no row, in every
+ * environment. A reply is the team's words shown to a customer, so a request
+ * that cannot be proved to come from the team's workspace is never one.
  *
  * Body shape (Slack Events API outer envelope):
  *   { type: 'event_callback', event: { type: 'message', thread_ts, text, channel, user, bot_id } }
  */
+const SLACK_TS = /^[0-9]{1,12}$/;
+const SLACK_MAX_AGE_SECONDS = 60 * 5;
+
+/** True when `raw` carries Slack's own v0 signature for this secret, made within the last five minutes. */
+export async function slackSigned(secret: string, ts: string, sig: string, raw: string, nowMs: number = Date.now()): Promise<'ok' | 'stale_request' | 'bad_signature'> {
+  if (!SLACK_TS.test(ts) || Math.abs(nowMs / 1000 - Number(ts)) > SLACK_MAX_AGE_SECONDS) return 'stale_request';
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  );
+  const buf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`v0:${ts}:${raw}`));
+  const hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return constantTimeEqual(`v0=${hex}`, sig) ? 'ok' : 'bad_signature';
+}
+
 customerChat.post('/slack-reply', async (c) => {
   const env = c.env;
   const raw = await c.req.text();
+
+  // D9563: the signature first. No secret, no reply.
+  const signingSecret = String(env.SLACK_SIGNING_SECRET || '');
+  if (!signingSecret) {
+    return c.json({ error: 'slack_reply_unconfigured', message: 'Replies from Slack are not set up here.' }, 503);
+  }
+  const signed = await slackSigned(
+    signingSecret, c.req.header('x-slack-request-timestamp') || '', c.req.header('x-slack-signature') || '', raw,
+  );
+  if (signed !== 'ok') return c.json({ error: signed }, 401);
+
   let payload: any = {};
   try { payload = JSON.parse(raw); } catch { return c.json({ error: 'invalid_json' }, 400); }
 
-  // URL verification handshake (Slack sends this once when the endpoint is registered).
+  // URL verification handshake (Slack sends this once when the endpoint is registered, signed like any event).
   if (payload.type === 'url_verification' && typeof payload.challenge === 'string') {
     return c.json({ challenge: payload.challenge });
-  }
-
-  // Optional signature check — recommended in prod.
-  const signingSecret = (env as any).SLACK_SIGNING_SECRET || '';
-  if (signingSecret) {
-    const ts = c.req.header('x-slack-request-timestamp') || '';
-    const sig = c.req.header('x-slack-signature') || '';
-    const age = Math.abs(Date.now() / 1000 - Number(ts));
-    if (!ts || age > 60 * 5) return c.json({ error: 'stale_request' }, 401);
-    const base = `v0:${ts}:${raw}`;
-    const key = await crypto.subtle.importKey(
-      'raw', new TextEncoder().encode(signingSecret),
-      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
-    );
-    const buf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(base));
-    const hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-    if (`v0=${hex}` !== sig) return c.json({ error: 'bad_signature' }, 401);
   }
 
   if (payload.type !== 'event_callback' || payload.event?.type !== 'message') {
@@ -300,32 +316,36 @@ customerChat.post('/slack-reply', async (c) => {
   const text = String(event.text || '').trim();
   if (!threadTs || !channel || !text) return c.json({ ok: true, ignored: true });
 
-  // Resolve thread row. First try an exact match on the canonical Slack
-  // thread_ts. If none, fall back to the most-recent `pending:*`
-  // placeholder thread on this channel (incoming-webhooks don't return
-  // ts, so we synthesize a placeholder on the outbound write and
-  // reconcile it here on the first reply). The fallback window is
-  // 30 minutes to avoid mis-mapping replies on unrelated old threads.
+  // Resolve thread row. First an exact match on the canonical Slack thread_ts.
   let row = await env.DB.prepare(
     `SELECT id FROM customer_chat_threads
       WHERE slack_channel = ? AND slack_thread_ts = ?
       LIMIT 1`,
   ).bind(channel, threadTs).first<any>();
 
-  if (!row) {
-    const pending = await env.DB.prepare(
+  // Then a `pending:*` placeholder: incoming webhooks return no ts, so the outbound write stores a placeholder that
+  // the first reply reconciles. D9563: a placeholder says nothing about which customer a reply is for, so it is
+  // matched only when no other customer could be meant: the event is a reply inside a thread (a top-level message in
+  // the channel is not a reply to anyone), and exactly one placeholder is waiting in this channel from the last 30
+  // minutes. Two waiting, or none, and the reply is left unmatched. What this cannot tell apart is a reply in some
+  // other thread of the same channel while one placeholder waits; the bot-token path, which stores Slack's own ts,
+  // has no placeholder and no such case.
+  const inThread = typeof event.thread_ts === 'string' && event.thread_ts !== '' && event.thread_ts !== event.ts;
+  if (!row && inThread) {
+    const waiting = await env.DB.prepare(
       `SELECT id FROM customer_chat_threads
         WHERE slack_channel = ?
           AND slack_thread_ts LIKE 'pending:%'
           AND created_at > datetime('now', '-30 minutes')
         ORDER BY created_at DESC
-        LIMIT 1`,
-    ).bind(channel).first<any>();
+        LIMIT 2`,
+    ).bind(channel).all<{ id: number }>();
+    const pending = (waiting.results ?? []).length === 1 ? waiting.results![0] : null;
     if (pending) {
       // Rewrite the placeholder to the canonical Slack ts so future
       // replies match the fast path above.
       await env.DB.prepare(
-        `UPDATE customer_chat_threads SET slack_thread_ts = ? WHERE id = ?`,
+        `UPDATE customer_chat_threads SET slack_thread_ts = ? WHERE id = ? AND slack_thread_ts LIKE 'pending:%'`,
       ).bind(threadTs, pending.id).run();
       row = pending;
     }
