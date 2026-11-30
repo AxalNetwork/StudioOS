@@ -7,8 +7,9 @@ import { usePageMeta } from './lib/seo';
 import { useRouteTitle } from './lib/seo'; // D8681: re-exported by seo.js, as App.jsx's import list is frozen (D5615)
 import { preserveReloadGuards } from './lib/reloadGuard';
 import {
-  clearDestinationAfterSetup, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
-  keepThroughSetup, loginRedirectFor, withLinkFailure, markPendingNextRedirected, markRestoredArrival, pendingNextRedirected,
+  clearDestinationAfterSetup, clearSessionEnded, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
+  keepThroughSetup, withLinkFailure, markPendingNextRedirected, markRestoredArrival, markSessionEnded, pendingNextRedirected,
+  SESSION_ENDED_IDLE, sessionEndedRedirectFor, signedOutRedirectFor,
 } from './lib/pendingNext';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import SidebarNav from './ui/SidebarNav';
@@ -1700,7 +1701,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
 
 function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isImpersonating, onExitImpersonation, realUser, onImpersonate, hqView = true, supportLeftMs = null, onExtendImpersonation, supportReason = null }) {
   const location = useLocation();
-  const { oauthBootstrapping, linkBootstrapFailure } = useAuth();
+  const { oauthBootstrapping, linkBootstrapFailure, readCurrentUser } = useAuth();
   const [kycStatus, setKycStatus] = useState(user?.kyc_status || null);
   const [accessLevel, setAccessLevel] = useState(user?.access_level || null);
   // Task #24 — authoritative role from /api/me. The login token / stored
@@ -1781,8 +1782,10 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
     }
     let cancelled = false;
     (async () => {
+      let shell;
       try {
-        const me = await api.getMe();
+        const me = await readCurrentUser();
+        shell = me.shell;
         if (cancelled) return;
         setKycStatus(me.kyc_status || 'not_started');
         setAccessLevel(me.access_level || null);
@@ -1820,16 +1823,21 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
         }
       } catch {}
       try {
-        const r = await api.getMyPersonas();
-        if (cancelled) return;
-        const primary = r?.personas?.find((p) => p.is_primary) || r?.personas?.[0];
-        setPrimaryPersonaId(primary?.persona_id || null);
+        const bundled = shell?.persona;
+        if (bundled) {
+          setPrimaryPersonaId(bundled.primary);
+        } else {
+          const r = await api.getMyPersonas();
+          if (cancelled) return;
+          const primary = r?.personas?.find((p) => p.is_primary) || r?.personas?.[0];
+          setPrimaryPersonaId(primary?.persona_id || null);
+        }
       } catch {}
       // Phase 0.2 / Task #23 — onboarding resume.
       // Fetch the per-user wizard progress so RequireAuth can redirect
       // unfinished users back to the right /onboarding/<role> step.
       try {
-        const p = await api.onboardingGetProgress();
+        const p = shell?.progress ?? await api.onboardingGetProgress();
         if (cancelled || licenceChosen.current) return;
         setOnboardingFlow(p?.flow || null);
         setOnboardingComplete(!!p?.completed_at);
@@ -1843,7 +1851,7 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
       }
     })();
     return () => { cancelled = true; };
-  }, [user?.id]);
+  }, [user?.id, readCurrentUser]);
 
   // The effect above is keyed on `[user?.id]`, so it reads onboarding
   // progress once per session and never re-reads. That is fine until a
@@ -1912,8 +1920,9 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
 
   if (!user) {
     // #4646: a Learning deep link comes back to the exact course, lesson or webinar after sign-in, through every method.
+    // D8793 (#8793): a tab signed out because the session ended in another tab keeps its page and is told why.
     // D8680 (#8680): an email link that was opened but left no session says why on /login, with the new-link step open.
-    return <Navigate to={withLinkFailure(loginRedirectFor(location), linkBootstrapFailure)} state={{ from: location }} replace />;
+    return <Navigate to={withLinkFailure(signedOutRedirectFor(location), linkBootstrapFailure)} state={{ from: location }} replace />;
   }
 
   // Task #1 — route to the stored invite/deep-link target (at most once per
@@ -2504,7 +2513,12 @@ function AppInner() {
     } catch (e) { /* logout must never block the UI sign-out */ }
   }, [setUser]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (opts) => {
+    // D8793 (#8793): the 20-minute inactivity sign-out (`useInactivityTimeout`) is not a chosen one. It keeps this
+    // page and says why, and leaves the marker other tabs read; a chosen sign-out clears it, so they get the plain page.
+    const idle = opts?.reason === 'inactivity';
+    const to = idle ? sessionEndedRedirectFor(window.location, SESSION_ENDED_IDLE) : '/login';
+    if (idle) markSessionEnded(SESSION_ENDED_IDLE); else clearSessionEnded();
     await clearSession();
     // Full-document navigation to the sign-in screen (NOT client-side routing):
     // a fresh load fetches the current index.html + chunks rather than relying
@@ -2515,7 +2529,7 @@ function AppInner() {
     // chunk during the awaited teardown; the stale-chunk error from that is
     // absorbed calmly by RouteErrorBoundary + the vite:preloadError reload
     // (see main.jsx) — not by this navigation.
-    window.location.replace('/login');
+    window.location.replace(to);
   }, [clearSession]);
 
   // D5509 — capture a referral on entry or when the visitor opts in on that page.
@@ -2787,8 +2801,10 @@ function AppInner() {
           route: this content is for investors and admins only. */}
       {/* D9114 (#9114): an admin in their own view gets the standalone LP workspace with its Admin preview strip,
           not the `null` investorWorkspace returns for a non-investor (a blank main area). Gated on 'admin', not on
-          "not investor", so a member admitted by an Investor licence keeps today's branch. */}
-      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : investorWorkspace('axal-vc-fund', null))} />
+          "not investor", so a member admitted by an Investor licence is decided on its own (D9442, below). */}
+      {/* D9442 (#9442): a member admitted by an Investor licence (a founder who also holds Investor) gets the
+          investor shell a real investor gets; investorWorkspace() would hand them its `null`. */}
+      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : effectiveRole !== 'investor' && holds('investor') ? <InvestorWorkspacePage page="axal-vc-fund" /> : investorWorkspace('axal-vc-fund', null))} />
       {/* Lab tool page — the founder's company record (design: workspace tool
           pages). labRoles admits the active lab member's own role; admins can
           open it for support. */}

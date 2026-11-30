@@ -21,7 +21,7 @@ test('an admin in their own view gets the standalone LP workspace, not null', ()
   // The admin branch: gated on 'admin' exactly (a licence-admitted non-investor keeps today's branch),
   // drawing the page standalone (no `embedded`), so it carries its own header and standing chip.
   assert.match(line, /effectiveRole === 'admin' \? <SpinoutLabLpWorkspacePage \/> :/);
-  assert.doesNotMatch(line, /effectiveRole !== 'investor'/, 'the gate is admin, not "not investor"');
+  assert.doesNotMatch(line, /effectiveRole !== 'investor' \?/, 'the admin gate is admin, not "not investor"');
   assert.doesNotMatch(line, /<SpinoutLabLpWorkspacePage[^>]*embedded/, 'the admin page is standalone, not embedded');
   // Through the already-imported InvestorWorkspacePage module: App.jsx's import specifiers are frozen (D5615).
   assert.match(app, /const SpinoutLabLpWorkspacePage = lazy\(\(\) => import\('\.\/pages\/investor\/InvestorWorkspacePage'\)\.then\(\(m\) => \(\{ default: m\.SpinoutLabLpWorkspacePage \}\)\)\);/);

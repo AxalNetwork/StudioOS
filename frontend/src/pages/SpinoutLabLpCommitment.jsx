@@ -187,7 +187,8 @@ export function WireDetails({ fundId, line }) {
 /** The whole section: an anchor `/lp-portal` redirects to, and one card per fund. */
 // D752 (#1891): `proof` ({ targets, onShare }), an HQ investor's proof-of-funds
 // doors, one per Fund I card whose lp_id is a target. Without it, nothing changes.
-export function MyCommitment({ portal, failed, onReload, proof = null }) {
+// D6130 part 3: `onOpenCall(line, fundName)` adds a Details button to each call line, which opens the call sheet (VF-07).
+export function MyCommitment({ portal, failed, onReload, proof = null, onOpenCall = null }) {
   const rows = useMemo(() => commitmentsByFund(portal), [portal]);
   const [lpaFor, setLpaFor] = useState(null);
   const [signing, setSigning] = useState(null);
@@ -228,6 +229,7 @@ export function MyCommitment({ portal, failed, onReload, proof = null }) {
               signing={signing === row.lp_id}
               onRetry={onReload}
               proof={proof}
+              onOpenCall={onOpenCall}
             />
           ))}
           {signErr && <p className="text-[11.5px] text-red-600 dark:text-red-400" role="alert">{signErr}</p>}
@@ -261,7 +263,7 @@ function Totals({ rows }) {
   );
 }
 
-function FundCommitment({ row, onViewLpa, onSign, signing, onRetry, proof = null }) {
+function FundCommitment({ row, onViewLpa, onSign, signing, onRetry, proof = null, onOpenCall = null }) {
   const bar = commitmentBar(row);
   return (
     <div className={`${CARD} p-5`} data-testid={`commitment-fund-${row.fund_id}`}>
@@ -310,7 +312,7 @@ function FundCommitment({ row, onViewLpa, onSign, signing, onRetry, proof = null
               const [label, tone] = STATE[c.state] || STATE.pending;
               return (
                 <div key={c.id} className="border-b border-gray-100 dark:border-gray-800 last:border-b-0">
-                <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-3 py-2 text-[11.5px]" data-testid={`commitment-call-${c.id}`}>
+                <div className={`grid ${onOpenCall ? 'grid-cols-[1fr_auto_auto_auto]' : 'grid-cols-[1fr_auto_auto]'} items-center gap-3 px-3 py-2 text-[11.5px]`} data-testid={`commitment-call-${c.id}`}>
                   <span className="text-gray-700 dark:text-gray-300">
                     {c.call_number != null ? `Call ${c.call_number}` : 'Capital call'}
                     <span className="text-gray-400 dark:text-gray-500"> · {c.state === 'paid'
@@ -319,6 +321,12 @@ function FundCommitment({ row, onViewLpa, onSign, signing, onRetry, proof = null
                   </span>
                   <span className={`${MONO} text-gray-900 dark:text-gray-100`}>{money(c.owed_cents) ?? 'Not recorded'}</span>
                   <span className={`font-semibold ${tone}`}>{label}</span>
+                  {onOpenCall && (
+                    <button type="button" onClick={() => onOpenCall(c, row.fund_name)} aria-haspopup="dialog"
+                      className="min-h-[44px] px-2 font-semibold text-violet-700 underline dark:text-violet-300" data-testid={`commitment-call-open-${c.id}`}>
+                      Details<span className="sr-only"> of {c.call_number != null ? `call ${c.call_number}` : 'this call'}</span>
+                    </button>
+                  )}
                 </div>
                 {c.bank_reversed && (c.bank_reversed.open ? (
                   <p className="mx-3 mb-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11.5px] leading-[1.45] text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200" data-testid={`commitment-call-bank-reversed-${c.id}`}>

@@ -33,6 +33,10 @@ updates:
     groups:
       actions:
         patterns: ['*']
+    # #9543 (D8335): the capacity planner is this repository's own reusable workflow, pinned to its reviewed
+    # commit and moved only by a reviewed PR. Dependabot read it as an action and moved the pin in #9535.
+    ignore:
+      - dependency-name: 'AxalNetwork/StudioOS/*'
     labels: ['deps', 'ci']
 
   - package-ecosystem: npm
