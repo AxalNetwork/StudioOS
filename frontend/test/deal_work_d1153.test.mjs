@@ -74,15 +74,31 @@ test('Diligence: your case on this company only, its card and requests', () => {
   ] }, now).map((r) => [r.state, r.tone]), [['Waiting 4 days · due 30 Oct 2026', 'wait'], ['Answered 19 Oct 2026', 'done'], ['Withdrawn 22 Oct 2026', 'off']], 'D1248: a withdrawn request never waits');
 });
 
-test('Terms: each from the deal, and a term no field holds is Not recorded with its reason, never 0', () => {
+test('Terms: distinguish deal fields from terms on an empty or missing release', () => {
   // Mutation checked: a missing figure drawn as $0; the four unheld terms dropped.
   const rows = proposedTerms(DEAL);
   const by = Object.fromEntries(rows.map((r) => [r.label, r]));
   assert.deepEqual([by.Instrument.value, by['Round size'].value, by['Valuation cap'].value, by.Minimum.value, by['Closing date'].value], ['Post-money SAFE', '$1,000,000', '$12,000,000', '$25,000', '1 Dec 2026']);
   assert.equal(by.Instrument.source, 'From the deal');
   assert.deepEqual([by.Carry.value, by.Carry.source], ['Not recorded', 'The deal does not record it.']);
-  for (const t of ['Discount', 'Pro rata', 'Information rights', 'Board seat']) assert.deepEqual([by[t].value, by[t].source], ['Not recorded', 'No field on the deal holds it yet.'], t);
+  for (const t of ['Discount', 'Pro rata', 'Information rights', 'Board seat']) assert.deepEqual([by[t].value, by[t].source], ['Not recorded', 'No released terms are recorded for this deal.'], t);
+  for (const row of proposedTerms({ released_terms: { status: 'ready' } }).slice(-4)) {
+    assert.deepEqual([row.value, row.source], ['Not recorded', 'The released terms do not record it.']);
+  }
   assert.ok(proposedTerms({}).every((r) => !/\$0\b|^0$/.test(r.value)));
+});
+
+test('Terms: show typed release values and preserve the NDA and plan refusal', () => {
+  const released_terms = { status: 'ready', discount_pct: 0, pro_rata: 'super_pro_rata', information_rights: 'none', board_seat: 'observer' };
+  const rows = proposedTerms({ released_terms }).slice(-4);
+  assert.deepEqual(rows.map((r) => r.value), ['0%', 'Super pro rata', 'None', 'Observer']);
+  assert.ok(rows.every((r) => r.source === 'From the released terms' && !r.missing));
+  for (const row of proposedTerms({ released_terms: { ...released_terms, status: 'nda_required' } }).slice(-4)) {
+    assert.deepEqual([row.value, row.source], ['Not shared', 'An active NDA is required to view released terms.']);
+  }
+  for (const row of proposedTerms({ plan_limited: true, released_terms }).slice(-4)) {
+    assert.deepEqual([row.value, row.source], ['Not shared', 'Your plan does not include released terms.']);
+  }
 });
 
 test('Commitment: yours with its note and who reads it; the round is a count and a total; withdraw needs a reason', () => {
@@ -377,7 +393,7 @@ test('Terms: proposed terms with their source, the slots, and How you invest say
   const v = await mounted('/deals/4/terms', INVESTOR);
   try {
     assert.match(v.textOf('deal-term-valuation-cap'), /Valuation cap[\s\S]*From the deal[\s\S]*\$12,000,000/);
-    assert.match(v.textOf('deal-term-board-seat'), /No field on the deal holds it yet\.[\s\S]*Not recorded/);
+    assert.match(v.textOf('deal-term-board-seat'), /No released terms are recorded for this deal\.[\s\S]*Not recorded/);
     assert.ok(v.has('deal-terms-captable'));
     assert.match(v.textOf('deal-terms-routes'), /No preference recorded\. You can record one when you commit\.[\s\S]*This is your preference\. The studio sets the route in the closing room\./);
   } finally { await v.close(); }
