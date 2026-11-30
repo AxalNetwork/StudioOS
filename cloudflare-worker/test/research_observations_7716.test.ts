@@ -62,8 +62,9 @@ test('the migration adds nullable fields, the export flag, the indexes and the s
   const cols = new Map((db.prepare('PRAGMA table_info(research_market_observations)').all() as any[]).map(c => [c.name, c]));
   for (const f of OBSERVATION_FIELDS) assert.equal(cols.get(f)?.notnull, 0, f + ' is a nullable column');
   const sources = Object.fromEntries((db.prepare('SELECT id, export_allowed FROM research_market_sources').all() as any[]).map(r => [r.id, r.export_allowed]));
-  assert.equal(sources['world-bank'], 1);
-  for (const id of Object.keys(sources).filter(id => id !== 'world-bank')) assert.equal(sources[id], null, id + ' stays unset');
+  // D8399: eurostat-sbs is the one later source an owner decision made exportable.
+  assert.equal(sources['world-bank'], 1); assert.equal(sources['eurostat-sbs'], 1);
+  for (const id of Object.keys(sources).filter(id => id !== 'world-bank' && id !== 'eurostat-sbs')) assert.equal(sources[id], null, id + ' stays unset');
   const indexes = (db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='research_market_observations'").all() as any[]).map(r => r.name);
   for (const name of ['idx_market_obs_metric_period', 'idx_market_obs_industry', 'idx_market_obs_supersedes']) assert.ok(indexes.includes(name), name);
   const metrics = db.prepare("SELECT metric_key, definition FROM research_market_metrics WHERE source_id='world-bank'").all() as any[];

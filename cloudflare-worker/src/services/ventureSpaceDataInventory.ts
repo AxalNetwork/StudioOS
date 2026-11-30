@@ -410,6 +410,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['task_labels', 'p', 'refuses'],
   ['task_milestones', 'p', 'refuses'],
   ['team_agents', 'pc', 'refuses'],
+  ['team_rooms', 'pc', 'cascade'], // D9281: a project room's project_id is ON DELETE CASCADE, its messages with it
   ['team_rulebooks', 'pc', 'refuses'],
   ['telegram_captures', 'p', 'left'],
   ['tickets', 'p', 'cleanup'],
@@ -509,6 +510,8 @@ const MOVE: Record<string, Answer> = {
   eadwyn_pending_actions: FOLLOWS,
   // D9285: the same company XOR project shape, so a project-space interview follows the venture.
   advisor_conversations: FOLLOWS,
+  // D9281: a room names one project or one company, never both, so a project's room follows the venture.
+  team_rooms: FOLLOWS,
 };
 
 function d1Store([name, keyed, hard]: readonly [string, Keyed, HardDelete]): Store {

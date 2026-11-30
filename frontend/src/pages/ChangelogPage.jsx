@@ -10,6 +10,7 @@ import { ArrowLeft, Loader2, ExternalLink } from 'lucide-react';
 import { request } from '../lib/api';
 import { pageReadFailure } from '../lib/pageReadFailure';
 import { usePageMeta } from '../lib/seo';
+import useForcedLightTheme from '../hooks/useForcedLightTheme';
 
 const AUDIENCE_COLOR = {
   founder:  'bg-blue-100 text-blue-700',
@@ -26,6 +27,8 @@ function AudienceBadge({ tag }) {
 }
 
 export default function ChangelogPage() {
+  // D9177 (#9177): a public page; a member's stored dark theme must not turn its light surfaces dark.
+  useForcedLightTheme();
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ops Deck Run Refund · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ · Platform › AI allowances · Usage U8–U13 · #9098 · continues the Ops canvas after U7</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Refund a failed deck build — find the run in the member’s month, give back what it charged, see each charge’s outcome</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the Ops canvas, area Usage, after U7 (Allowances by plan + held runs, /admin/platform/allowances): same HQ chrome, cards, type and colours, new boards U8 to U13. Inside One member’s AI account, the member’s month groups usage rows into deck runs by their record (deckstep:<batch>:<step>) and offers Refund this run, which calls the Worker route D4373 already built (POST /api/ai-budget/deck-batches/:uid/refund). An HQ Admin sees the month and the refund while the account section reads Refused; a Super Admin also sees balance, ledger and earlier refunds. The press is idempotent and reports, per charge, Refunded ✓, Already refunded ↺ or Not refunded ∅. States follow Platform States (D5129): a measured zero, Not recorded, Unreadable and Refused never look alike. Eadwyn is the shared rail (#5130) and only proposes; it never presses Refund. Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment), so Eadwyn starts from page controls (Find retried runs with Eadwyn, Draft with Eadwyn) and the rail lists proposals and recent work only. Violet dashed ◇ tags mark Worker work; amber ⚑ tags mark the owner’s three questions, drawn as option A. Neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · member [#1042], [founder@example.test], [Iris Chen], [Tom Becker], deck runs, IDs and amounts are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="7">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Ops Deck Run Refund Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['U8', 'Member’s month with deck runs', 'HQ › AI allowances › One member’s AI account, lookup filled. This month · 2026-11 with the month switch, the by-page summary as built, then Each run with deck rows grouped by batch: short ID with copy, steps seen (distinct step numbers; guard checks are not extra steps), charged this month, and Refund this run (44 px). A Super Admin sees the account and the earlier-refunds line; an HQ Admin sees the account as Refused and still gets the month and the refund. Find retried runs with Eadwyn puts a possible-retry proposal in Each run, with Accept, Edit and Discard; the rail lists it under Proposals waiting.', [F('HRFU8', 'Super Admin · rail open, retry proposal in Each run', 2010), F('HRFU8B', 'HQ Admin · account Refused, month and refund shown', 1800)]],
+      ['U9', 'Refund sheet', 'A right sheet over U8. Full batch ID, member, the usage rows this screen can see, the run and its hold as ◇ dashed panels, the reason (10 to 400, never shown to the founder), what the press does, and the goodwill note. Draft with Eadwyn, beside the reason field, drafts a reason that lands under the field; the person presses Refund up to the visible amount, because the Worker decides.', [F('HRFU9', 'Reason accepted from Eadwyn and edited', 1120), C('HRFU9B', 'Refund by batch ID and the reason field', 1200, 750), C('HRFU9C', 'Headings, focus order, live regions', 1200, 512)]],
+      ['U10', 'Result per charge', 'A: some refunded, with totals now and before, the step the hold never covered, and the founder’s notice at the edge. B: a second press. C: the five nothing-settled sentences, word for word, with the hand-off to Runs held for a check. D: the group back on U8.', [F('HRFU10', 'A · Refunded 3 charges', 1120), C('HRFU10B', 'B · Second press', 1200, 537), C('HRFU10C', 'C · Nothing settled', 1200, 442), C('HRFU10D', 'D · Back on U8', 1200, 340)]],
+      ['U11', 'Empty and states', 'Confirmed empty month, loading and Refunding… with the reason kept; Not recorded charges and the 100-row limit; the month Unreadable and the refund not recorded (503, Press again); Refused, cool-off, 404 and 400 on the field.', [C('HRFU11', 'Empty and loading', 1200, 441), C('HRFU11B', 'Not recorded and the 100 newest', 1200, 346), C('HRFU11C', 'Unreadable and 503', 1200, 513), C('HRFU11D', 'Refused and paused', 1200, 484)]],
+      ['U12', 'Phone 390', 'Lookup first, then the month switch, Eadwyn’s proposal as a 44 px bar, deck-run cards and one-line runs; the refund as a full-height bottom sheet with Refund pinned; one card per charge; the HQ Admin’s states.', [P('HRFU12A', 'Month with deck runs'), P('HRFU12B', 'Refund sheet'), P('HRFU12C', 'Result per charge'), P('HRFU12D', 'HQ Admin · states')]],
+      ['U13', 'Dark', 'U8 with the U9 sheet open on the dark tokens, Eadwyn’s reason draft waiting under the field. Outcomes keep their words and glyphs; the ◇ panels stay dashed.', [F('HRFU13', false, 1260)]],
+      ['U-H', 'Handoff', 'Checked on main, ◇ backend work, ⚑ option A for Q1 to Q3, acceptance mapped to boards, the decision file D776-p1.md and the sibling canvases.', [W('HRFH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

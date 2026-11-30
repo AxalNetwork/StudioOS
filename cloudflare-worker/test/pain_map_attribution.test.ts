@@ -100,7 +100,8 @@ function freshDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL,
       interviewee_name TEXT, icp_fit TEXT, interview_date TEXT, pains_json TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      kind TEXT NOT NULL DEFAULT 'interview');
   `);
   db.exec(tableFromMigration('211_founder_validate_evidence', 'interview_pain_severities'));
   return db;
@@ -349,7 +350,8 @@ function dbWithoutIcpFit(blockAlter: boolean) {
     CREATE TABLE discovery_interviews (
       id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL,
       interview_date TEXT, pains_json TEXT,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      kind TEXT NOT NULL DEFAULT 'interview');
   `);
   db.exec(tableFromMigration('211_founder_validate_evidence', 'interview_pain_severities'));
   const real = makeD1(db);

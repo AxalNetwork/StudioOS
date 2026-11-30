@@ -2,17 +2,23 @@
   "DELETE /api/competitors/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401."
   },
   "DELETE /api/competitors/:id/candidates/:cid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401. The delete is scoped to this analysis's own rows."
   },
   "GET /api/competitors/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401."
   },
   "GET /api/competitors/:id/export": {
     "review": "record_without_ownership_check",
@@ -24,31 +30,43 @@
   "PATCH /api/competitors/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401."
   },
   "PATCH /api/competitors/:id/candidates/:cid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401. A company of another analysis is that analysis's own 404 even for this analysis's owner."
   },
   "POST /api/competitors/:id/candidates": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401."
   },
   "POST /api/competitors/:id/candidates/:cid/crawl": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401. A company of another analysis is that analysis's own 404 even for this analysis's owner."
   },
   "POST /api/competitors/:id/candidates/:cid/sources": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401. A company of another analysis is that analysis's own 404 even for this analysis's owner."
   },
   "POST /api/competitors/:id/rerun": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401. The body's inputs cannot name another venture (coerceInputs keeps no project id)."
   }
 }

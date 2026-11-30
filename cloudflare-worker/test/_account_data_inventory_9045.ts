@@ -100,6 +100,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['admin_notices', 'user_id issued_by_user_id reviewed_by_user_id', 'communications'],
   ['admin_profile_audit', 'admin_user_id viewed_user_id', 'audit'],
   ['admin_publications', 'created_by', 'personal'],
+  ['advisor_answer_keys', 'user_id', 'personal'],
   ['advisor_answer_revisions', 'user_id', 'personal'],
   ['advisor_answers', 'user_id', 'personal'],
   ['advisor_booking_price_events', 'actor_user_id', 'communications'],
@@ -312,6 +313,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['deal_flow_events', 'actor_user_id', 'audit'],
   ['deal_invitations', 'investor_user_id invited_by_user_id', 'communications'],
   ['deal_notes', 'author_user_id', 'workspace'],
+  ['deal_preparation_operations', 'actor_user_id', 'workspace'],
   ['deal_preparation_revisions', 'created_by_user_id', 'workspace'],
   ['deal_preparations', 'created_by_user_id updated_by_user_id', 'workspace'],
   ['deal_saved_views', 'owner_user_id firm_owner_user_id', 'workspace'],
@@ -876,6 +878,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['team_allowlists', 'updated_by', 'personal'],
   ['team_members', 'social_email', 'personal'],
   ['team_rulebooks', 'created_by', 'workspace'],
+  ['team_room_messages', 'author_user_id', 'workspace'],
+  ['team_rooms', 'created_by', 'workspace'],
   ['telegram_business_connections', 'telegram_user_id user_id', 'communications'],
   ['telegram_captures', 'user_id', 'communications'],
   ['telegram_join_requests', 'user_id', 'communications'],
@@ -1001,6 +1005,8 @@ const ERASURE: Record<string, ErasureAnswer> = {
   // still name the person, so whether that is enough is the owner's question.
   scope_tasks: { is: 'unspecified', question: 'Q5', today: 'changed' },
   agent_duties: { is: 'unspecified', question: 'Q5', today: 'changed' },
+  // D9281: the person's room messages are kept for the room, with the name they posted under cleared ("Former member").
+  team_room_messages: { is: 'changed', by: 'eraseAccountAgents (eraseRoomAuthorship: the author name on the person\'s room messages is cleared)' },
 };
 
 /** What `GET /api/settings/data-export` carries (its handler, `exportAgentData` and the rule book it reads). */

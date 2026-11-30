@@ -28,6 +28,7 @@ import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { branchOf } from '../util/branch';
 import { refuse } from '../util/refusal';
+import { readJsonObject } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
 import {
   answerPartnerOffer, listOffers, myCases, partnerFormationOn, readPartnerCase,
@@ -50,7 +51,7 @@ const said = (c: Ctx, status: 400 | 403 | 404 | 409, code: string) => refuse(c, 
 const unreadable = (c: Ctx, raw: unknown) =>
   refuse(c, 503, { code: 'partner_formation_unreadable', message: 'The formation cases could not be read. Try again in a moment.', raw });
 
-partnerFormation.use('*', bodyLimit({ maxSize: 8192 }));
+partnerFormation.use('*', bodyLimit({ maxSize: 8192, onError: c => refuse(c, 413, { code: 'payload_too_large', message: 'That formation request is too large.' }) }));
 partnerFormation.use('*', async (c, next) => {
   if (!partnerFormationOn(c.env) || branchOf(c.env)) return said(c, 404, 'partner_formation_off');
   c.header('Cache-Control', 'private, no-store');
@@ -70,8 +71,9 @@ for (const answer of ['accept', 'decline'] as const) {
     const user = await requireAuth(c);
     const uid = c.req.param('uid');
     if (!UID.test(uid)) return said(c, 404, 'offer_not_found');
-    const body = await c.req.json().catch(() => (answer === 'accept' ? {} : null));
-    if (!body || Array.isArray(body) || typeof body !== 'object') return said(c, 400, 'invalid_body');
+    // An accept may come with no body; a decline must send one.
+    const body = await readJsonObject<any>(c, { allowEmpty: answer === 'accept' });
+    if (body instanceof Response) return said(c, 400, 'invalid_body');
     try {
       // The service resolves the offer to its case and calls canAccessFormationCase before answering it.
       const r = await answerPartnerOffer(c.env, user, uid, answer, body);

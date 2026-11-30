@@ -40,6 +40,12 @@ function isPrivileged(user: User): boolean {
   return user.role === 'admin' || holdsLicence(user, 'partner');
 }
 
+// D4570-p11 (#4570, the owner's answer of 2026-11-29): Operating Partners read every tracker (D6038) but change
+// none. Creating a tracker, editing one and attaching its receipt are for the founder it belongs to or an admin.
+function canWriteAny(user: User): boolean {
+  return user.role === 'admin';
+}
+
 app.get('/83b/trackers', async (c) => {
   const user = await requireAuth(c);
   await ensureSection83bSchema(c.env);
@@ -107,10 +113,10 @@ app.post('/83b/trackers', async (c) => {
   if (projRows.length === 0) { await sql.end(); return c.json({ error: 'Project not found' }, 404); }
   const project = projRows[0] as any;
 
-  // Same write guard as the wizard / FastAPI `_check_project_write_access`:
-  // admin/partner OR the founder who owns the project. Investors are NOT
-  // privileged here.
-  if (!isPrivileged(user)) {
+  // Write guard: an admin OR the founder who owns the project. Operating
+  // Partners read trackers but never write them (D4570-p11); investors are
+  // NOT privileged here.
+  if (!canWriteAny(user)) {
     const ownsProject = project.founder_id != null && (user as any).founder_id === project.founder_id;
     if (!ownsProject) { await sql.end(); return c.json({ error: 'Forbidden: you do not own this project' }, 403); }
   }
@@ -200,7 +206,7 @@ app.patch('/83b/trackers/:id', async (c) => {
   const rows = await sql`SELECT * FROM section_83b_trackers WHERE id = ${id}`;
   if (rows.length === 0) { await sql.end(); return c.json({ error: 'Tracker not found' }, 404); }
   const t = rows[0] as Section83bRow;
-  if (!isPrivileged(user) && t.user_id !== user.id) {
+  if (!canWriteAny(user) && t.user_id !== user.id) {
     await sql.end();
     return c.json({ error: 'Forbidden: not your tracker' }, 403);
   }
@@ -257,7 +263,7 @@ app.post('/83b/trackers/:id/receipt', async (c) => {
   const rows = await sql`SELECT * FROM section_83b_trackers WHERE id = ${id}`;
   if (rows.length === 0) { await sql.end(); return c.json({ error: 'Tracker not found' }, 404); }
   const t = rows[0] as Section83bRow;
-  if (!isPrivileged(user) && t.user_id !== user.id) {
+  if (!canWriteAny(user) && t.user_id !== user.id) {
     await sql.end();
     return c.json({ error: 'Forbidden: not your tracker' }, 403);
   }
