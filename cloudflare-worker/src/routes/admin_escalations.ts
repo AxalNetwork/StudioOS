@@ -22,6 +22,7 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireSuperAdmin } from '../auth';
 import { mapError } from './_t13t14t15_helpers';
+import { ESCALATIONS_UNREADABLE_SHORT, LICENCE_KINDS_UNREADABLE } from '../services/hqReadReasons';
 import {
   answerEscalation, listEscalations, licenceKindsByCode, escalationKindsFor, type EscalationAnswer,
   ESCALATION_KINDS, ESCALATION_STATUSES, HQ_TIER_CODE,
@@ -124,7 +125,10 @@ r.get('/escalations', async (c) => {
       // D799 — a request's fields read out of `detail`, beside it.
       items = listed.items.map(withRequestView);
       complete = listed.complete;
-    } catch { available = false; }
+    } catch (e) {
+      console.error('[admin_escalations] escalation list unreadable', String((e as Error)?.message || e));
+      available = false;
+    }
 
     // D267 — WAS THIS ROW ONE THE KIND GATE SHOULD HAVE REFUSED? D206 refuses a
     // white-label's `content` escalation at both ends, so such a row here can
@@ -147,7 +151,10 @@ r.get('/escalations', async (c) => {
       try {
         kinds = await licenceKindsByCode(c.env);
         kindsAvailable = true;
-      } catch { kinds = null; }
+      } catch (e) {
+        console.error('[admin_escalations] licence ledger unreadable', String((e as Error)?.message || e));
+        kinds = null;
+      }
       items = items.map((it) => {
         if (!kinds) return { ...it, licence_kind: null, kind_gate_failed: null };
         const licenceKind = kinds.get(String(it.branch_code ?? '')) ?? null;
@@ -163,16 +170,14 @@ r.get('/escalations', async (c) => {
     return c.json({
       available,
       ...(available ? {} : {
-        reason: 'The hq_escalations table could not be read on this database (migration 259).',
+        reason: ESCALATIONS_UNREADABLE_SHORT,
       }),
       items,
       ...(available ? { complete } : {}),
       ...(available ? {
         licence_kinds_available: kindsAvailable,
         ...(kindsAvailable ? {} : {
-          licence_kinds_reason:
-            'The licence ledger could not be read on this database (migrations 258 and 279), so no '
-            + 'row here was checked against the kind of licence its branch runs under.',
+          licence_kinds_reason: LICENCE_KINDS_UNREADABLE,
         }),
       } : {}),
       kinds: ESCALATION_KINDS,

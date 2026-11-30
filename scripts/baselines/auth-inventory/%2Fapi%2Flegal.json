@@ -2,66 +2,92 @@
   "GET /api/legal/cofounder-agreement/:docId{[0-9]+}/positions": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "A named party, the venture's owner or staff (agreementAccess, D354); every other account gets the agreement_not_found 404 a missing draft gets, naming nothing; no credentials or a disabled account get 401."
   },
   "GET /api/legal/entities/:id/obligations": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "Staff only (isStaff: an admin or an Operating Partner). Every other account, the venture's own founder included, gets one 403 before the entity is read, the same for a real and a missing id; no credentials or a disabled account get 401."
   },
   "GET /api/legal/entities/:id/officers": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "Staff only (isStaff: an admin or an Operating Partner). Every other account, the venture's own founder included, gets one 403 before the entity is read, the same for a real and a missing id; no credentials or a disabled account get 401."
   },
   "GET /api/legal/esign/sign/:token": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The signing token is the gate (no session): it opens only its own recipient's row. An unknown token 404s, an expired one 410s, a voided envelope answers 410 envelope_voided, and a session of any account changes none of those answers."
   },
   "GET /api/legal/esign/sign/:token/document": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The signing token is the gate (no session): it opens only its own recipient's row. An unknown token 404s, an expired one 410s, a voided envelope answers 410 envelope_voided, and a session of any account changes none of those answers. It gives only that recipient's own signed copy: before they sign, 409."
   },
   "GET /api/legal/esign/sign/:token/paper": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The signing token is the gate (no session): it opens only its own recipient's row. An unknown token 404s, an expired one 410s, a voided envelope answers 410 envelope_voided, and a session of any account changes none of those answers."
   },
   "GET /api/legal/esign/templates/:doc_type": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "A template the caller's role may send (templatesFor, D411). Any other doc type, real or not, gets the same 404 template_not_offered; no credentials or a disabled account get 401."
   },
   "GET /api/legal/templates/:key": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The legal library, a catalogue no member owns: founders and admins read it (LEGAL_LIBRARY_ROLES); every other role gets one 403 legal_library_forbidden before the key is read, for a real and an unknown key alike; no credentials or a disabled account get 401."
   },
   "PATCH /api/legal/83b/trackers/:id": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The tracker's own founder or an admin; an Operating Partner reads trackers (D6038) but writes none (D4570-p11); every other account gets 403 and nothing changes; a receipt document from another venture is refused (400) even for the owner; no credentials or a disabled owner get 401."
   },
   "POST /api/legal/83b/trackers/:id/receipt": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The tracker's own founder or an admin; an Operating Partner reads trackers (D6038) but writes none (D4570-p11); every other account gets 403 before the upload is read, and nothing is stored or changed; no credentials or a disabled owner get 401."
   },
   "POST /api/legal/esign/sign/:token": {
     "review": "optional_auth",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The signing token is the gate (no session): it opens only its own recipient's row. An unknown token 404s, an expired one 410s, a voided envelope answers 410 envelope_voided, and a session of any account changes none of those answers. A recipient bound to an account signs only in that account's session (Y-1): no session or any other account's gets 403 signer_identity_mismatch and nothing is recorded; a signed or declined link signs nothing again (409)."
   },
   "POST /api/legal/esign/sign/:token/reject": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "The signing token is the gate (no session): it opens only its own recipient's row. An unknown token 404s, an expired one 410s, a voided envelope answers 410 envelope_voided, and a session of any account changes none of those answers. Only a pending recipient declines (409 otherwise)."
   },
   "PUT /api/legal/cofounder-agreement/:docId{[0-9]+}/positions/:clauseKey": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_legal_d4570.test.ts",
+    "note": "Only a named party, for themselves (D354): staff and the owner who is not a party get 403 not_a_party, anyone else the missing draft's 404, a body naming another party 400 party_mismatch; nothing changes on a refusal; no credentials or a disabled account get 401."
   }
 }

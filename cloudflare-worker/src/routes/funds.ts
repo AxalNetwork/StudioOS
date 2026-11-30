@@ -1,3 +1,4 @@
+import { readJsonObject } from '../util/jsonBody';
 import { holdsLicence } from '../services/accountLicences';
 /**
  * VC Funds + Limited Partners + LPAs + Distributions.
@@ -826,7 +827,8 @@ const FUND_CONTROL_FIELDS = ['gp_user_id', 'carried_interest', 'management_fee']
 funds.patch('/:id', async (c) => {
   const id = parseInt(c.req.param('id'), 10);
   const gp = await requireFundGp(c, id);
-  const body = await c.req.json();
+  const body = await readJsonObject(c);
+  if (body instanceof Response) return body;
   // D1161 (#3068): the console sends why a fund's economics change. Optional,
   // so a GP's own edit and every earlier caller keep working; when sent it is
   // checked before the gate, so a bad reason never costs a step-up, and it is
@@ -1047,7 +1049,8 @@ funds.post('/:id/lps', async (c) => {
   const fundId = parseInt(c.req.param('id'), 10);
   const gp = await requireFundGp(c, fundId);
   const { user } = gp;
-  const body = await c.req.json();
+  const body = await readJsonObject(c);
+  if (body instanceof Response) return body;
   // D714: an LP with a first call issues a call — a Super Admin act — so a
   // plain Admin's request is refused whole, and nothing is written.
   const firstCall = !!(body?.first_call_cents && body.first_call_cents > 0);
@@ -1391,8 +1394,9 @@ funds.post('/:id/capital-calls/bank-reversals/:uid/resolve', async (c) => {
   await assertFundAct(c, gp, 'capital_call.bank_reversal');
   const uid = c.req.param('uid');
   if (!/^[0-9a-f-]{8,64}$/i.test(uid)) return refuse(c, 404, REVERSAL_NOT_FOUND);
-  const body = await c.req.json<{ note?: string }>().catch(() => ({} as any));
-  const note = typeof body?.note === 'string' ? body.note.trim() : '';
+  const body = await readJsonObject(c, { allowEmpty: true });
+  if (body instanceof Response) return body;
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
   if (note.length < 10 || note.length > 1000) {
     return refuse(c, 400, {
       code: 'note_required',

@@ -15,6 +15,7 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
+import { readJsonObjectOrNull } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
 import { parseSpaceRef, publicSpace, resolveSpace, spaceColumns, spaceRefOfRow, type Space } from '../services/eadwynSpace';
 import {
@@ -76,7 +77,7 @@ teamRooms.get('/', async (c) => {
 
 teamRooms.post('/', async (c) => {
   const user = await requireAuth(c);
-  const body = await c.req.json<{ scope?: unknown; id?: unknown; name?: unknown }>().catch(() => null);
+  const body = await readJsonObjectOrNull<{ scope?: unknown; id?: unknown; name?: unknown }>(c);
   const ref = parseSpaceRef(body?.scope, body?.id);
   if (!ref) return no(c, 400, 'space_invalid');
   const team = await requireTeamAccess(c, user, ref);
@@ -130,7 +131,7 @@ teamRooms.post('/:uid/messages', async (c) => {
   const open = await requireRoomAccess(c, user);
   if (!open) return no(c, 404, 'not_found');
   if (open.room.archived_at) return no(c, 409, 'room_archived');
-  const body = await c.req.json<{ body?: unknown; cites?: unknown }>().catch(() => null);
+  const body = await readJsonObjectOrNull<{ body?: unknown; cites?: unknown }>(c);
   const text = typeof body?.body === 'string' ? body.body.trim() : '';
   if (!text) return no(c, 400, 'body_required');
   if (text.length > MESSAGE_BODY_MAX) return no(c, 400, 'body_too_long');
