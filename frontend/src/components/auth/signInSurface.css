@@ -50,7 +50,8 @@
   background: #fff;
   border-radius: 20px 20px 0 0;
   box-shadow: 0 -10px 40px rgba(20, 16, 36, .25);
-  padding: 8px 20px calc(max(16px, env(safe-area-inset-bottom)) + 16px);
+  /* D9175: plus the space a drawn cookie banner covers (0 when none), so it never sits over a control. */
+  padding: 8px 20px calc(max(16px, env(safe-area-inset-bottom)) + 16px + var(--cookie-banner-space, 0px));
   max-height: calc(var(--signin-vvh, 100dvh) - 72px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -88,7 +89,8 @@
   position: fixed;
   left: 20px;
   right: 20px;
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 24px);
+  /* D9175: above a drawn cookie banner. */
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 24px + var(--cookie-banner-space, 0px));
   z-index: 31;
 }
 .signin-pill {

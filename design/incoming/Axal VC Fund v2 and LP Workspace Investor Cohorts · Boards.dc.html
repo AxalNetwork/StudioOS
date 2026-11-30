@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Axal VC Fund v2 and LP Workspace Investor Cohorts · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Investor · Axal VC Fund · #9093 · continues Axal VC Fund v2 and LP Workspace, boards VF-19 onward · D6127-p3</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Investor cohort access — read the ventures of a cohort HQ shared with you, and ask a founder for an introduction</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">A new Cohorts section on /spinout-lab/investor-workspace (#cohorts; one cohort is #cohorts/&lt;id&gt;), reached from the “Cohorts shared with you” card on VF-05 and VF-10, which #6130 builds and these boards relink rather than copy. A verified investor sees each open grant with its access and NDA state, reads the ventures the grant shares (summary, weekly progress or both), and asks a founder for an introduction once per grant. The founder’s email address never reaches the investor, and a founder who hid is simply absent. Every Worker refusal is drawn with who can fix it, including the program entitlement (403 program_entitlement_required, 503 program_entitlement_unavailable) and the cohort NDA (403 nda_required). No Eadwyn rail on this route (D6127); Eadwyn appears only as an inline draft in the request sheet. States follow Platform States (D5129). Violet dashed ◇ tags mark backend work; amber ⚑ tags mark owner decisions. Tags are annotations, not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 09:12 UTC · checked against main 936900aa5b (brief written on ee23155ff6) · [Investor B], [Firm B], [Founder A–F], [Venture A–F], [October 2026] and [January 2027] cohorts and every figure in brackets are fictional sample content, shared with the founder side (Account v2 AC-12 → AC-19)</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="8">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Axal VC Fund v2 and LP Workspace Investor Cohorts Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['VF-19', 'Section · Cohorts shared with you', 'One row per open grant: cohort, Active or Waiting for your NDA signature, NDA state, what it shares, access granted, last day with days left (◇ NDA signed on, cohort dates, venture count). Primary on an Active row: Open ventures. Below: the VF-05 card and the VF-10 row relinked to VF-19 and VF-20, not copied.', [F('VF19', false, 820), C('VF19B', 'Entry · VF-05 card and VF-10 row, relinked (#6130)', 1280, 305)]],
+      ['VF-20', 'Cohort · ventures', 'Back to Cohorts, the shares line and last day, “[6] founders in this cohort you can read”, then one card per founder: venture, tagline, sector and stage, a Week 1 → 7 strip (word and glyph per cell; deliverables on hover and focus), and the introduction state with its action. Scope is per grant, so the Summary-only and Weekly-only cases are drawn as variants.', [F('VF20', false, 1180), C('VF20B', 'Scope variants · Summary only · Weekly progress only', 1280, 347)]],
+      ['VF-21', 'Introduction request sheet', 'A side sheet over VF-20: the one-way contact note, an optional message with a 0 / 1,000 counter, Eadwyn’s inline ◇ draft with Accept, Edit and Discard, Send request. Then the outcomes: sent, 409 already asked, 404 no longer in your cohort, over 1,000 characters, send failed with the text kept, sending.', [F('VF21', false, 1180), C('VF21B', 'Sent and errors', 1280, 574)]],
+      ['VF-22', 'Empty states', 'No cohort shared yet (Contact HQ), a cohort with no ventures to read yet, and no week recorded yet. None says that anyone hid.', [C('VF22', false, 1280, 253)]],
+      ['VF-23', 'States', 'Every refusal with who can fix it (not_verified, program_entitlement_required, not_assigned, nda_required), 503 program_entitlement_unavailable, bad_cycle_id, Unavailable reads, Not recorded and Not in this grant, save failed. Then the Cohorts tab as it reads on main today (the program is notready), and loading.', [C('VF23', false, 1340, 868), F('VF23B', 'Today on main · the entitlement refusal on the Cohorts tab', 640), F('VF23C', 'Loading · count and actions held back', 760)]],
+      ['VF-24', 'Phone 390', 'Cohorts as stacked cards; one venture per card with the weekly strip scrolling inside it and a Weeks summary line; the request as a bottom sheet with Send above the keyboard. 44px targets.', [P('VF24A', 'Cohorts'), P('VF24B', 'A cohort’s ventures'), P('VF24C', 'Request · bottom sheet')]],
+      ['VF-25', 'Dark', 'VF-20 and VF-21 on the dark tokens. States keep their words and shapes.', [F('VF25A', 'VF-20 · dark', 1180), F('VF25B', 'VF-21 · dark', 1180)]],
+      ['VF-26', 'Addendum handoff', 'Checked on main, backend required (◇), owner picks (⚑, drawn as A), preserved rules, acceptance mapped to boards, accessibility and handoffs. VF-H stays the canvas handoff.', [W('VF26')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

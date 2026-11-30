@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform v2 Requested Tools · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ › Integration keys › Requested tools · #9095 · continues Platform v2 PL-01 to PL-12 (D4860)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Requested tools — read which tools members asked to connect, and why</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Continues the Platform v2 canvas: same frame, components, type and colours. New boards PL-24 to PL-28: the prompt’s PL-13 to PL-17, renumbered because #9096 (capacity and incidents) holds PL-13 to PL-23 on this canvas. Members send “Request a connector” from Connectors and are told the studio reads every request, but no HQ screen reads them. A section on Integration keys (no new route, Super Admin only) lists them 50 a page, newest first, with the tool as typed, what it is for, when it was sent and the requester and company as ids. There is no total and no names yet. Platform States (D5129): an empty list, the end of the list, Not recorded and could-not-be-read never look alike. Eadwyn is the shared rail (#5130), with no chat box and no prompting; its grouping proposal lands on the page as a view of the loaded page. Violet dashed ◇ tags mark Worker work; amber ⚑ tags mark the owner’s questions, drawn as option A. Neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026, 14:05 UTC · checked against main 936900aa5b · Super Admin [Iris Chen]; every tool name, use, id and date is fictional sample data</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="6">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Platform v2 Requested Tools Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const boards = [
+      ['PL-24', 'Requested tools · desktop 1440', 'A · /admin/integration-keys: Provider keys and GitHub sync as on main, then “Requested tools · newest 50”: Tool, What for (two lines, Read all), Sent (date and age), Requester as #[1042] · company #[88] with the ◇ names as a dashed placeholder, Copy. A tool already in the catalogue links to its connector page. Older requests loads the next 50 and is the one primary. B · Read all open and Copy done. C · PL-04’s Integrations summary gains a “Requested tools” link with no count.', [F('PL24', 'A · The section', 1560), F('PL24B', 'B · Read all and Copy', 760), C('PL24C', 'C · The link from PL-04', 1140, 160)]],
+      ['PL-25', 'Empty and states', 'Empty (“No member has requested a tool yet.”, no action button), end of list (“That is every request.”), loading with the keys already shown, could not be read (“The keys above still work.”), refused for anyone but a Super Admin, and the names Not recorded here beside the ids (◇, Q7 A).', [C('PL25', false, 1440, 481)]],
+      ['PL-26', 'Mobile 390', 'A · Each request a card: tool, two lines of what for, sent age, ids; Older requests full width at 44px. B · One request read in full. No table.', [P('PL26A', 'A · Cards'), P('PL26B', 'B · One request')]],
+      ['PL-27', 'Dark', 'PL-24 A on the dark tokens.', [F('PL27', false, 1560)]],
+      ['PL-28', 'Eadwyn groups the requests', 'Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment). A · The proposal lands at the top of Requested tools: “On this page, [9] of [50] requests name [Sample CRM] under three spellings. Group them?”, with Accept, Edit and Discard on the page; the rail lists it with Review. B · Accept: the table grouped by tool with a count per group, “Grouped on this page only, newest 50”, groups adding up to 50. C · Edit: move spellings between groups. D · The edited grouping ([Sample CRM Pro] on its own). E · Discard keeps the plain list; the rail has nothing waiting. The grouping is a view and is not saved (◇).', [F('PL28A', 'A · The proposal on the page', 1320), F('PL28B', 'B · Accept · grouped', 760), C('PL28C', 'C · Edit', 800, 308), F('PL28D', 'D · After Edit', 760), C('PL28E', 'E · Discard', 1040, 560)]],
+      ['PL-H', 'Handoff', 'What was checked on main (the GET and POST routes, the client module with no read method, the request sheet, the Integration keys page and the HQ strips), frontend only, ◇ backend items, Q6 and Q7 drawn as A, the renumbering from PL-13–17 to PL-24–28, accessibility (headings, focus order, live regions), acceptance mapped to boards and departures. Frame key HPLH.', [W('HPLH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

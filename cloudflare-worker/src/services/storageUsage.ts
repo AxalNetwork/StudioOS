@@ -108,16 +108,16 @@ const AREAS: ReadonlyArray<Def> = [
   { key: 'interview_recordings', kind: 'recordings', scope: 'company',
     groups: `SELECT i.project_id AS project_id, COUNT(*) AS files, SUM(i.recording_size_bytes) AS bytes,
       SUM(CASE WHEN i.recording_size_bytes IS NULL THEN 1 ELSE 0 END) AS unknown_size_files
-      FROM json_each(?) own JOIN discovery_interviews i ON i.project_id = own.value
+      FROM json_each(?) own JOIN discovery_interviews i ON i.project_id = own.value /* interview-kind: any (storage counts every recording the venture keeps) */
       WHERE i.recording_r2_key IS NOT NULL AND TRIM(i.recording_r2_key) <> '' GROUP BY i.project_id`,
     largest: `SELECT i.interviewee_name AS name, NULL AS version, i.recording_size_bytes AS bytes,
       COALESCE(i.recording_uploaded_at, i.created_at) AS added_at, i.project_id AS project_id, CAST(i.id AS TEXT) AS ref
-      FROM json_each(?) own JOIN discovery_interviews i ON i.project_id = own.value
+      FROM json_each(?) own JOIN discovery_interviews i ON i.project_id = own.value /* interview-kind: any (storage counts every recording the venture keeps) */
       WHERE i.recording_r2_key IS NOT NULL AND TRIM(i.recording_r2_key) <> '' AND i.recording_size_bytes IS NOT NULL
       ORDER BY i.recording_size_bytes DESC, i.id DESC LIMIT 10`,
     owners: `SELECT vo.user_id AS user_id, COUNT(*) AS files, SUM(i.recording_size_bytes) AS bytes,
       SUM(CASE WHEN i.recording_size_bytes IS NULL THEN 1 ELSE 0 END) AS unknown_size_files
-      FROM ` + VENTURE_OWNERS + ` JOIN discovery_interviews i ON i.project_id = vo.project_id
+      FROM ` + VENTURE_OWNERS + ` JOIN discovery_interviews i ON i.project_id = vo.project_id /* interview-kind: any (storage counts every recording the venture keeps) */
       WHERE i.recording_r2_key IS NOT NULL AND TRIM(i.recording_r2_key) <> '' GROUP BY vo.user_id` },
   // An earlier version is the object Replace kept (data_room.ts); the current
   // one is the file's own row, so nothing is counted twice.
@@ -142,7 +142,7 @@ const AREAS: ReadonlyArray<Def> = [
     largest: `SELECT i.interviewee_name AS name, NULL AS version, SUM(c.size_bytes) AS bytes, MIN(c.created_at) AS added_at,
       s.project_id AS project_id, s.uid AS ref
       FROM json_each(?) own JOIN interview_sessions s ON s.project_id = own.value
-      JOIN interview_session_chunks c ON c.session_id = s.id LEFT JOIN discovery_interviews i ON i.id = s.interview_id
+      JOIN interview_session_chunks c ON c.session_id = s.id LEFT JOIN discovery_interviews i ON i.id = s.interview_id /* interview-kind: any (storage counts every recording the venture keeps) */
       GROUP BY s.id HAVING COUNT(c.size_bytes) = COUNT(*) ORDER BY bytes DESC, s.id DESC LIMIT 10`,
     owners: `SELECT vo.user_id AS user_id, COUNT(DISTINCT s.id) AS files, SUM(c.size_bytes) AS bytes,
       COUNT(DISTINCT CASE WHEN c.size_bytes IS NULL THEN s.id END) AS unknown_size_files

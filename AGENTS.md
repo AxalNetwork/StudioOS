@@ -252,7 +252,10 @@ Co-Authored-By: Example Agent <agent@example.invalid>
 Other trailers, such as `Co-Authored-By`, may share the block. A commit
 dated before `2026-12-01T00:00:00Z` may give `Claude-Session` in place of
 `Agent-Session`. All commits of one pull request name one slot and one task,
-and on `agent/<agent>/<issue>-<slug>` the task is that issue. A merge commit
+and on `agent/<agent>/<issue>-<slug>` the task is that issue. A branch that
+carries another task's commits may name that task's slot and task too, when
+the task is a sub-issue of the branch's issue and each such commit carries its
+own full chain (#9513). A merge commit
 needs no trailers only when it adds nothing of its own. A commit GitHub
 wrote by merging another pull request into the branch needs none either
 (#8606): the workflow asks GitHub which commits those are, and that pull

@@ -5,7 +5,7 @@
 // and agent-provenance.test.mjs holds this parser to it.
 //
 //   node scripts/ci/agent-provenance.mjs --base origin/main --head HEAD [--branch <name>]
-//        [--out provenance.json] [--source base|pr] [--pr-merges <file>]
+//        [--out provenance.json] [--source base|pr] [--pr-merges <file>] [--linked-tasks <file>]
 //   node scripts/ci/agent-provenance.mjs --shadow --candidate <sha> [--previous <sha>] [--summary <file>]
 //   node scripts/ci/agent-provenance.mjs --bind --base <sha> --head <sha> --candidate <sha>
 //
@@ -21,6 +21,8 @@
 // it, the range is always checked, which is how an agent checks its own commits locally.
 // --pr-merges names a file of commit shas, one per line, that GitHub wrote when it merged
 // another pull request into this branch (#8606); the workflow reads them from the API.
+// --linked-tasks names a file of issue numbers, one per line: the sub-issues of the branch's
+// issue (#9513), which a carrier branch's commits may name besides its own task.
 // Exit 0 on pass or skip, 1 on fail, 2 on a usage or git error.
 //
 // The file is self-contained (node: built-ins only) because the workflow runs the copy on
@@ -69,8 +71,10 @@ export function parseTrailers(message) {
 
 /**
  * One commit's chain. `merge` is true for a commit with two or more parents; `cleanMerge` is
- * true when its combined diff is empty, i.e. it adds nothing neither parent had. A clean merge
- * is exempt: a merge that resolves or adds content is an authored change like any other.
+ * true when it adds nothing neither parent had: its combined diff is empty, or (#9503) its tree is
+ * the one git builds automatically from its two parents, as a GitHub "Update branch" merge is when
+ * both sides changed the same file in different places. A clean merge is exempt: a merge that
+ * resolves a conflict or adds content is an authored change like any other.
  * `prMerge` is true when GitHub wrote the commit by merging another pull request into this
  * branch (#8606). That pull request's own commits were checked on its own branch, so its
  * merge is exempt too, whatever trailers GitHub's squash message carries. `prMergedIn` is true
@@ -144,9 +148,9 @@ export const branchIssue = (branch) => /^agent\/[^/]+\/([1-9][0-9]*)-/.exec(bran
  * breaks its chain or the range names more than one slot or task (or a task other than the
  * branch's issue), `pass` otherwise. Shaped as provenance.json.
  */
-export function checkRange({ commits, branch = null, base = null, head = null, source = null, prMerges = new Set() }) {
+export function checkRange({ commits, branch = null, base = null, head = null, source = null, prMerges = new Set(), linkedTasks = new Set() }) {
   const doc = { version: 1, verdict: 'pass', branch, base, head, source, slot: null, task: null,
-    runs: [], sessions: [], commits: [], problems: [] };
+    slots: [], tasks: [], runs: [], sessions: [], commits: [], problems: [] };
   if (branch !== null && !AGENT_BRANCH.test(branch)) {
     return { ...doc, verdict: 'skipped', problems: [`branch ${shown(branch)} is not agent/**; nothing to check`] };
   }
@@ -162,11 +166,29 @@ export function checkRange({ commits, branch = null, base = null, head = null, s
   const tasks = distinct('task');
   doc.runs = distinct('run');
   doc.sessions = distinct('session');
-  if (slots.length > 1) doc.problems.push(`the range names ${slots.length} slots: ${slots.join(', ')}`);
-  if (tasks.length > 1) doc.problems.push(`the range names ${tasks.length} tasks: ${tasks.join(', ')}`);
-  if (slots.length === 1) doc.slot = slots[0];
-  if (tasks.length === 1) doc.task = tasks[0];
+  doc.slots = slots;
+  doc.tasks = tasks;
   const issue = branchIssue(branch);
+  // #9513: a carrier branch lands another task's commits with its own. It may name more than one
+  // slot or task when its own task is among them and every other task is a sub-issue of the
+  // branch's issue (the workflow lists them); each commit's own chain is still checked above.
+  const carrier = issue !== null && tasks.length > 1 && tasks.includes(`#${issue}`)
+    && tasks.every((t) => t === `#${issue}` || linkedTasks.has(t));
+  if (carrier) {
+    doc.task = `#${issue}`;
+    const own = [...new Set(chained.filter((c) => c.task === doc.task).map((c) => c.slot).filter(Boolean))];
+    if (own.length === 1) doc.slot = own[0];
+  } else {
+    if (slots.length > 1) doc.problems.push(`the range names ${slots.length} slots: ${slots.join(', ')}`);
+    if (tasks.length > 1) doc.problems.push(`the range names ${tasks.length} tasks: ${tasks.join(', ')}`);
+    if (issue !== null && tasks.length > 1) {
+      const unlinked = tasks.filter((t) => t !== `#${issue}` && !linkedTasks.has(t));
+      if (!tasks.includes(`#${issue}`)) doc.problems.push(`no commit names the branch's own task #${issue}`);
+      if (unlinked.length) doc.problems.push(`not sub-issues of #${issue}: ${unlinked.join(', ')}`);
+    }
+    if (tasks.length === 1) doc.task = tasks[0];
+    if (slots.length === 1) doc.slot = slots[0];
+  }
   if (issue && tasks.length === 1 && tasks[0] !== `#${issue}`) {
     doc.problems.push(`the branch names #${issue} but the commits name ${tasks[0]}`);
   }
@@ -177,12 +199,37 @@ export function checkRange({ commits, branch = null, base = null, head = null, s
 
 const REV = /^(?!-)[A-Za-z0-9._/~^@{}-]{1,200}$/;
 
+/**
+ * #9513: the tasks a --linked-tasks file lists: one issue number per line (the sub-issues of the
+ * branch's issue, from the API), blank lines ignored. Returned as `#n`, the form a trailer takes.
+ */
+export function readLinkedTasks(text) {
+  const nums = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const bad = nums.find((v) => !/^[1-9][0-9]{0,7}$/.test(v));
+  if (bad !== undefined) throw new Error(`--linked-tasks lists ${shown(bad)}, not an issue number`);
+  return new Set(nums.map((n) => `#${n}`));
+}
+
 /** The shas a --pr-merges file lists: one full lowercase sha per line, blank lines ignored. */
 export function readPrMerges(text) {
   const shas = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const bad = shas.find((v) => !/^[0-9a-f]{40}$/.test(v));
   if (bad !== undefined) throw new Error(`--pr-merges lists ${shown(bad)}, not a commit sha`);
   return new Set(shas);
+}
+
+/**
+ * #9503: whether a two-parent merge's tree is exactly the tree git builds from its parents without
+ * help (`git merge-tree --write-tree`, which exits non-zero on a conflict). Such a merge adds
+ * nothing of its own even when its combined diff names a file both sides changed.
+ */
+function automaticMerge(git, sha, parents) {
+  if (parents.length !== 2) return false;
+  try {
+    return git('merge-tree', '--write-tree', parents[0], parents[1]).split('\n')[0].trim() === git('rev-parse', `${sha}^{tree}`).trim();
+  } catch {
+    return false;
+  }
 }
 
 /** The commits `head` adds over `base`, oldest first, read from git. */
@@ -193,7 +240,8 @@ export function readCommits(base, head, { cwd = process.cwd() } = {}) {
   return shas.map((sha) => {
     const [, parents, committedAt, ...body] = git('log', '-1', '--format=%H%n%P%n%cI%n%B', sha).split('\n');
     const list = parents.split(' ').filter(Boolean);
-    const cleanMerge = list.length > 1 && git('diff-tree', '--cc', '--no-commit-id', '--name-only', '-r', sha).trim() === '';
+    const cleanMerge = list.length > 1
+      && (git('diff-tree', '--cc', '--no-commit-id', '--name-only', '-r', sha).trim() === '' || automaticMerge(git, sha, list));
     return { sha, parents: list, committedAt, message: body.join('\n'), cleanMerge };
   });
 }
@@ -382,7 +430,7 @@ function args(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i];
-    if (!['--base', '--head', '--branch', '--out', '--source', '--pr-merges'].includes(key) || argv[i + 1] === undefined) {
+    if (!['--base', '--head', '--branch', '--out', '--source', '--pr-merges', '--linked-tasks'].includes(key) || argv[i + 1] === undefined) {
       throw new Error(`unknown or incomplete argument ${shown(key)}`);
     }
     out[key.slice(2)] = argv[i + 1];
@@ -410,6 +458,15 @@ export function main(argv, { cwd = process.cwd(), log = console.log } = {}) {
       return 2;
     }
   }
+  let linkedTasks = new Set();
+  if (opts['linked-tasks']) {
+    try {
+      linkedTasks = readLinkedTasks(readFileSync(opts['linked-tasks'], 'utf8'));
+    } catch (e) {
+      log(`agent-provenance: ${e.code === 'ENOENT' ? '--linked-tasks file not found' : e.message}`);
+      return 2;
+    }
+  }
   let doc;
   if (branch !== null && !AGENT_BRANCH.test(branch)) {
     doc = checkRange({ commits: [], branch, base: opts.base, head: opts.head, source: opts.source ?? null });
@@ -423,7 +480,7 @@ export function main(argv, { cwd = process.cwd(), log = console.log } = {}) {
       log(`agent-provenance: git could not read the range (${shown(e.message.split('\n')[0])})`);
       return 2;
     }
-    doc = checkRange({ commits, branch, base: opts.base, head: headSha, source: opts.source ?? null, prMerges });
+    doc = checkRange({ commits, branch, base: opts.base, head: headSha, source: opts.source ?? null, prMerges, linkedTasks });
   }
   for (const line of report(doc)) log(line);
   if (opts.out) writeFileSync(opts.out, `${JSON.stringify(doc, null, 2)}\n`);

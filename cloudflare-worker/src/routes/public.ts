@@ -10,6 +10,7 @@
  *   GET /p/:partner_slug     — partner card: the profile to a signed-in caller,
  *                              the display name only to a signed-out one (D8958)
  */
+import { readJsonObject } from '../util/jsonBody';
 import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
@@ -1168,10 +1169,11 @@ export const DEMO_MAILBOX: Record<string, string> = {
 
 publicRoutes.post('/demo-request', async (c) => {
   await ensureMarketingSchema(c.env);
-  const body = await c.req.json<{
+  const body = await readJsonObject<{
     topic?: string; name?: string; email?: string;
     company?: string; message?: string;
-  }>().catch(() => ({} as any));
+  }>(c, { allowEmpty: true });
+  if (body instanceof Response) return body;
   const topic = String(body.topic || '').trim();
   const name = String(body.name || '').trim();
   const email = String(body.email || '').trim();

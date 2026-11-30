@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wellness Member Home Facilitator Sessions · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Wellness · facilitator group sessions · #8989 (split from #7120)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Wellness — a facilitator and HQ see group sessions, who reserved, schedule one and cancel one with a reason</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Group sessions from the facilitator’s side, continuing the Wellness Member Home canvas (WLM, D7117), whose seat panel and release flow the member already has. A facilitator manages them on a new Group sessions tab of My practice (/wellbeing/practice): seats reserved out of capacity, who reserved (name, email, reserved at), Schedule (Prepare → Review → Scheduled) and Cancel with a reason members read (Scope → Review → Result). HQ gets a Group sessions tab in the Wellbeing console. Attendance stays confidential: only the facilitator and HQ ever see who reserved; members see a count and Eadwyn reads counts only. Free groups only, no wait-list, the existing cancellation rules. #8989 has no Claude Design prompt; these boards were written from its scope and backend contract. Violet dashed ◇ tags mark backend work by issue; amber ⚑ tags mark owner decisions, drawn as option A.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Ana Sousa], [Still Water Practice], the [Grounding circle] and [Breath before the week] sessions, every member, email, date and seat count are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="13">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="13">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Wellness Member Home Facilitator Sessions Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['WFS-00', 'Journey, routes and recorded values', 'Where the facilitator and HQ screens live, the entry from the notification, which value from the Worker becomes which word on the page, and the annotation key.', [W('WFS00')]],
+      ['WFS-01', 'Facilitator · Group sessions · desktop 1440', 'My practice gains a Group sessions tab: Upcoming · Past · Cancelled, seats reserved of capacity, the members’ cut-off, state in glyph and word, the confidentiality line and the rules the Worker enforces. One primary action: Schedule a session.', [F('WFS01', false, 900), C('WFS01B', 'Every row state', 1340, 520)]],
+      ['WFS-02', 'Facilitator · a session and who reserved', 'Who reserved (name, email, reserved at; a missing name reads Not recorded), the details members read, Cancel session… and Schedule a similar session. Open with seats left, a measured 0, a past session and a cancelled one.', [F('WFS02', false, 900), C('WFS02B', 'Open, empty, past, cancelled', 1340, 780)]],
+      ['WFS-03', 'Schedule a session', 'Prepare (kind within the profile, title, description, language, zone, date, start, length, seats 2–50, cut-off 0–168 h, price fixed at Free) with a preview of what members see; Review; Scheduled.', [C('WFS03', 'Prepare', 1340, 760), C('WFS03B', 'Review → Scheduled', 1340, 480)]],
+      ['WFS-04', 'Schedule refusals', 'Field errors in the Worker’s own words with the entries kept, not approved (403), kind outside the profile, and a failed send.', [C('WFS04', false, 1340, 900)]],
+      ['WFS-05', 'Cancel with a reason', 'Scope (who is told, the reason members read), Review (the notice word for word), Result (8 members told, each alone). Refusals: no reason, already cancelled, not found, failed.', [C('WFS05', 'Scope → Review → Result', 1340, 720), C('WFS05B', 'Refusals', 1340, 600)]],
+      ['WFS-06', 'Page states', 'Loading, unavailable with Retry, confirmed empty, no expert profile, profile not listed (schedule disabled with its reason), and HQ read-only.', [C('WFS06', false, 1340, 660)]],
+      ['WFS-07', 'HQ · Wellbeing console', 'Admin console › Community › Wellbeing gains Group sessions: every facilitator’s sessions with counts only; one session with names behind Show who reserved, each read recorded.', [F('WFS07', false, 900), C('WFS07B', 'One session · names hidden, then shown', 1340, 1020)]],
+      ['WFS-08', 'HQ cancels a facilitator’s session', 'The same Scope → Review → Result; the facilitator is not told on main today.', [C('WFS08', false, 1340, 760)]],
+      ['WFS-09', 'Phone 390', 'Group sessions, a session’s list of who reserved, Schedule with sticky Review, the cancellation notice review, and the notification that opens the session.', [P('WFS09A', false), P('WFS09B', false), P('WFS09C', false), P('WFS09D', false), P('WFS09E', false)]],
+      ['WFS-10', 'Dark mode', 'The facilitator’s list and the phone session on the dark wellness tokens.', [F('WFS10', false, 900), P('WFS10P', false)]],
+      ['WFS-11', 'Notification entry', 'The “A seat was reserved” notice as main sends it, and where it lands: today the practice page with no sessions, built to these boards the session itself.', [C('WFS11', false, 1340, 420)]],
+      ['WFS-H', 'Handoff', 'Checked on main, acceptance mapped to boards, backend by issue, owner questions drawn as option A, frontend-only work, accessibility and sibling handoffs.', [W('WFSH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

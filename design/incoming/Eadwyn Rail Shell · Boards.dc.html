@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eadwyn Rail Shell · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Shell · Eadwyn AI rail · AIRail addendum ERL-01 to ERL-41 · #5130 (D5130)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · one Eadwyn rail across the shell — proposals and recent runs, no chat and no prompting, model, price and tokens behind the gear</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">An addendum to the AIRail canvas, not a new product: the rail keeps its frame (docked right, 280px track, hairline seam, a 44px spine when collapsed, a bottom sheet below 1024px), its type and its colours. The working rail now reads top to bottom: what Eadwyn reads on this page, proposals waiting, recent runs and one trust line. Owner decision 29 Nov: the AI rail has no chat box and no prompting (D652 amendment), so Eadwyn starts from ✦ “with Eadwyn” controls on the page’s own cards, and each proposal lands where it belongs. Model names, prices, the guard model, the allowance, held spend and top-up move into a settings sheet over the rail, reached only by the gear. The owner’s three decisions of 16 Nov are drawn as given: the sheet covers the rail, every HQ operating page starts collapsed with “Pin open on this page”, and a run’s price appears only after its control is pressed. One rail, no second AI panel. States follow Platform States (D5129). Violet dashed ◇ tags mark backend work; amber ⚑ tags mark owner questions drawn as option A. Neither is product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Iris Chen], [Tom Becker], [Maya Ruiz], [Noah Brandt], [Lena Sato], [Dr. Jonas Weber], [Sara Holm], [Atlas Orchard], [Axal VC Fund I] and every price and figure are fictional samples</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="37">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Eadwyn Rail Shell Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['ERL-01', 'HQ Security · the working rail', 'Opened for this visit on an operations page. Header with what Eadwyn reads, the gear and collapse; Pin open on this page; one proposal waiting with Review; two recent runs with Reopen; the trust line. No text box and no prompts in the rail (owner, 29 Nov). Eadwyn starts from the ✦ controls on the page’s cards.', [F('ERL01', false, 980)]],
+      ['ERL-02', 'Before and after · HQ Security', 'Today’s AIRail rail (models with per-token prices, All models, guard price, usage meter, top-up, Add tokens) beside the #5130 rail. Lists what moved behind the gear and where work now starts.', [C('ERL02', false, 1440, 1080)]],
+      ['ERL-03', 'Settings sheet over the rail', 'Owner decision 1: “Eadwyn settings” covers the rail and the page stays put. Eadwyn on this page (the switch), models on this page with price per run, the guard note, this month (allowance used [$6.20 of $20.00], held [$0.05], top-up [$10.00], Top up) and Account › Usage › AI tokens. ‹ Back.', [F('ERL03', false, 980)]],
+      ['ERL-04', 'Starting work from the page · price after the press', 'A ✦ “Summarise with Eadwyn” button on the Reconciliation card: pressed, its confirmation with the model and “up to [$0.004]” opens in the card; running; the proposal lands in the card with Keep, Edit and Discard, and the rail lists it. ◇ a quote for each control.', [C('ERL04', false, 1440, 900)]],
+      ['ERL-05', 'Component sheet', 'Header, proposal and recent rows, Empty and trust line, the rail states, a page control with its confirmation (not part of the rail), the settings sheet, the top-bar entry and the spine with its badge, and what the rail never holds. #9274 builds on these.', [C('ERL05', false, 1440, 1240)]],
+      ['ERL-06', 'Collapsed on arrival · HQ Revenue', 'Owner decision 2: the spine (EADWYN, count badge 1) and the top-bar “Eadwyn AI” entry, which only opens the rail. The page has the full width.', [F('ERL06', false, 900)]],
+      ['ERL-07', 'Open for the visit · pin open', 'Arrive collapsed; open for this visit; pinned opens expanded on every visit. Each page keeps its own pin; the founder desks’ shared collapse is untouched. ◇ pins stored with the member’s rail preferences.', [C('ERL07', false, 1440, 900)]],
+      ['ERL-08', 'Empty page · HQ Licences', 'An empty ledger (None, read 14:01). The rail stays collapsed with no badge, and the page has no “with Eadwyn” control.', [F('ERL08', false, 820)]],
+      ['ERL-09', 'Running · HQ Fund Admin', 'The summary runs in the Reconciliation card it was started from: progress, three steps, Stop and the hold. The rail is unchanged.', [F('ERL09', false, 900)]],
+      ['ERL-10', 'Proposal landed · HQ Fund Admin', 'The summary lands in its card, names its sources and what it charged, with Keep as note, Edit and Discard. The rail lists it under Proposals waiting (2).', [F('ERL10', false, 900)]],
+      ['ERL-11', 'Refused', 'At the control that was pressed: out of tokens (Top up), no licence, not allowed for this role. One short line each. The rail shows no refusal.', [C('ERL11', false, 1440, 780)]],
+      ['ERL-12', 'Unavailable · AI down', 'The Revenue page stays fully usable. The rail says so with Retry and keeps the stored proposal reviewable; the page’s ✦ controls read “unavailable”.', [F('ERL12', false, 900)]],
+      ['ERL-13', 'Empty · Eadwyn off · checking', '“Nothing from Eadwyn on this page yet.”; Eadwyn switched off for this page; “Checking Eadwyn…” while the availability read answers.', [F('ERL13', false, 980)]],
+      ['ERL-14', 'HQ Revenue', 'Proposals and recent runs on the rail; ✦ “Explain with Eadwyn” on Sources and “Review with Eadwyn” on Disputes.', [F('ERL14', false, 900)]],
+      ['ERL-15', 'HQ Licences', '✦ “Compare terms with agreements” on the ledger; the amendment summary waiting on the rail.', [F('ERL15', false, 900)]],
+      ['ERL-16', 'HQ Fund Admin', '✦ controls on Reconciliation and Capital call #3; the call #4 notice draft waiting on the rail.', [F('ERL16', false, 900)]],
+      ['ERL-17', 'HQ Community · CM-14', 'The board the Community canvas never drew: collapsed by default, the top-bar entry reads “Eadwyn AI” and only opens the rail.', [F('ERL17', false, 860)]],
+      ['ERL-18', 'HQ Contracts', '✦ “Compare with the template” on Agreements, labelled “AI research, not counsel approval”, and the comparison waiting on the rail.', [F('ERL18', false, 900)]],
+      ['ERL-19', 'Founder Grow Overview · GR-14', 'The recommendation from [Atlas Orchard]’s own records waits on the rail as a proposal, beside the pricing test plan; ✦ controls on Channels and Feedback themes.', [F('ERL19', false, 900)]],
+      ['ERL-20', 'Grow · insufficient evidence', '“Summarise channel results” answers in the Channels card: “Two of five sources are connected”, with the link to Distribution. Nothing ran.', [F('ERL20', false, 900)]],
+      ['ERL-21', 'Grow · Eadwyn off', 'Off for the venture, and off for a role. One line on the rail; the page’s own controls stay.', [C('ERL21', false, 1440, 700)]],
+      ['ERL-22', 'Founder Build · Solution design', '✦ “Map features to pains” on Features; the feature map waiting on the rail. Connectors are not on the rail.', [F('ERL22', false, 900)]],
+      ['ERL-23', 'Deals room', 'The Deals v2 DX-R tasks become ✦ controls on the deal room’s cards (Summarise what changed, Explain this score). Eadwyn drafts and explains; it never makes the investment decision.', [F('ERL23', false, 900)]],
+      ['ERL-24', 'Due diligence case members', 'Reviewer (verdict note draft, started in their own section after the NDA), observer (summary only), empty case (risk Not recorded, never Green). ◇ #6885.', [C('ERL24', false, 1440, 860)]],
+      ['ERL-25', 'Help Center', 'A search with no good match: ✦ “Draft a support ticket with Eadwyn”; the draft lands in the page with Send ticket, Edit, Discard and waits on the rail. ◇ #7514.', [F('ERL25', false, 900)]],
+      ['ERL-26', 'Calls follow-through', 'A Raise round call: ✦ “Draft reminders with Eadwyn” on Who has not acted; each reminder’s wording is reviewed in the page, and the rail lists the three. Nothing is sent without the member. ◇ #7512.', [F('ERL26', false, 900)]],
+      ['ERL-27', 'Advisor Practice', 'No page control yet, so the rail is empty, with the trust line “Eadwyn is not an advisor and gives no fiduciary advice.” The same applies on Expertise and Research.', [F('ERL27', false, 860)]],
+      ['ERL-28', 'Conversation · service down', 'The 25 Nov addendum on the Studio home conversation panel, which is not the rail. History readable; Skip and copy work now; Explain and Send say they need Eadwyn; the typed answer is kept. ⚑ Q1 the rail stays a spine here.', [F('ERL28', false, 1020)]],
+      ['ERL-29', 'Conversation · checking', 'Capability unknown: “Checking Eadwyn…”; service actions are not pressable.', [C('ERL29', false, 900, 880)]],
+      ['ERL-30', 'Conversation · recovery', 'Eadwyn is back; the draft is still there; Send answer re-enabled.', [C('ERL30', false, 900, 860)]],
+      ['ERL-31', 'Named links and formatting', 'Before: literal ** and - markers, “Learn” and “Open Admin” beside every question. After: rendered text and one named link per target.', [C('ERL31', false, 1440, 600)]],
+      ['ERL-32', 'Keyboard focus', 'History → current question → composer, numbered, with live regions and headings.', [C('ERL32', false, 1100, 960)]],
+      ['ERL-33', 'Conversation · phone 390', 'Service down with the kept draft; then recovered.', [P('ERL33', 'Down · draft kept'), P('ERL34', 'Recovered')]],
+      ['ERL-35', 'Phone 390 · light and dark', 'The “Eadwyn AI” button with its badge, the sheet with proposals and recent runs, settings as a second sheet; then the sheet and settings on the dark tokens.', [P('ERL35', 'Launcher'), P('ERL36', 'Sheet · tasks first'), P('ERL37', 'Settings · second sheet'), P('ERL38', 'Dark · sheet'), P('ERL39', 'Dark · settings')]],
+      ['ERL-40', 'Dark · desktop', 'ERL-01 on the dark tokens; violet becomes #a78bfa and every state keeps its word and glyph.', [F('ERL40', false, 980)]],
+      ['ERL-41', 'Accessibility', 'Landmarks, headings, focus order, live regions, targets, contrast and reduced motion for the rail.', [C('ERL41', false, 1440, 520)]],
+      ['ERL-H', 'Handoff', 'Checked on main, the owner’s decisions drawn, ◇ backend work, ⚑ open questions, frontend-only work, acceptance and the reconciliation of every surface issue against the boards.', [W('ERLH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>
