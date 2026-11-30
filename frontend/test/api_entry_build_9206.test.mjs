@@ -25,8 +25,8 @@ test('static imports omit unused domains; lazy compatibility imports share synch
   put('lib/apiModules.generated.js', `export * from './api/alpha.js'; export * from './api/beta.js';`);
   put('entry.js', `// UTF-16 positions: 🧭 sûreté
     import { api, request, setActiveCompanyId } from './lib/api';
-    import { alphaApi as first } from './lib/api.js';
-    export { first, api, request, setActiveCompanyId }; export { alphaApi as alias } from './lib/api';
+    import { alphaApi as first, alphaApi as café } from './lib/api.js';
+    export { first, api, request, setActiveCompanyId, café as unicodeAlias }; export { alphaApi as alias } from './lib/api';
     export const open = () => import('./lazy.js');
     export const openAlpha = () => import('./lib/api').then(({ alphaApi }) => alphaApi);
     export const openRest = () => import('./lib/api').then(({ alphaApi, ...rest }) => ({ alphaApi, rest }));
@@ -40,6 +40,7 @@ test('static imports omit unused domains; lazy compatibility imports share synch
   assert.deepEqual(globalThis.__s30ApiEntryLoads, ['core', 'alpha']);
   assert.equal(entry.first.url(), '/alpha', 'URL helpers remain synchronous');
   assert.equal(entry.alias, entry.first, 're-export aliases retain the actual API object');
+  assert.equal(entry.unicodeAlias, entry.first, 'valid Unicode local import aliases preserve the API binding');
   entry.setActiveCompanyId(23);
   assert.equal(await entry.first.get(), 23);
   assert.equal(await entry.openAlpha(), entry.first);

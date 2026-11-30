@@ -110,7 +110,8 @@ export function apiEntryPlugin(root) {
           const target = coreNames.has(name) ? core : (names.get(name)?.file ?? api);
           const local = nameOf(importing ? spec.local : spec.exported);
           const identifier = /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
-          const alias = /^[A-Za-z_$][\w$]*$/.test(local) ? local : JSON.stringify(local);
+          // A parsed local import binding is an identifier, including Unicode.
+          const alias = importing ? local : (/^[A-Za-z_$][\w$]*$/.test(local) ? local : JSON.stringify(local));
           const binding = `${identifier} as ${alias}`;
           groups.set(target, [...(groups.get(target) ?? []), binding]);
         }

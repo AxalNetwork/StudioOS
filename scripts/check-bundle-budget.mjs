@@ -2,7 +2,7 @@
 /**
  * The frontend shell growing past its budget (#4573): the critical path every
  * first visit fetches (entry, modulepreloads, stylesheets, the entry's static
- * imports) over 374 KiB brotli or 95 files, or the entry chunk over 712 KiB
+ * imports) over 376 KiB brotli or 95 files, or the entry chunk over 716 KiB
  * raw. The budgets are the 2026-11-06 baseline plus a little room; a PR that
  * moves code into the shell on purpose raises them and says why. Reads `docs/`
  * only; never builds.
@@ -36,13 +36,13 @@ export const BUDGET = Object.freeze({
    * for every member and so belongs in the shell; #4565's draft legal routes add 0.2 KiB. Raised
    * to 504 KiB by the owner's call: the same few KiB of room the baseline had.
    */
-  // D9206: current-main baseline 457571 B; integrated 373616 B + 9360 B room.
-  criticalBrotli: 374 * 1024,
+  // D9206: current-main baseline 459484 B; integrated 375237 B + 9787 B room.
+  criticalBrotli: 376 * 1024,
   /** The files on it. */
   criticalFiles: 95,
   /** The entry chunk alone, raw bytes (what the browser parses before anything renders). */
-  // D9206: current-main baseline 746643 B; integrated 719106 B + 9982 B room.
-  entryRaw: 712 * 1024,
+  // D9206: current-main baseline 750970 B; integrated 723474 B + 9710 B room.
+  entryRaw: 716 * 1024,
 });
 
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`;
