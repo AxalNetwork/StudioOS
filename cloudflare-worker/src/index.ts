@@ -507,7 +507,7 @@ import { CronTaskLog, leaseHolderValue, recordLeaseHeldFire, writeCronRunHistory
 import { branchOf, assertBranchAppUrl } from './util/branch';
 // D110 — one table of which thrown sentence is which status, shared with
 // `routes/_t13t14t15_helpers.ts`'s `mapError`. The two used to disagree.
-import { ADMIN_FROZEN, ADMIN_MFA_REQUIRED, AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, adminFrozenBody, adminMfaRequiredBody, branchSuspendedBody, edgeFallback, invalidJson, isMalformedJsonBody, stepUpRefusalBody } from './util/authErrors';
+import { ADMIN_FROZEN, ADMIN_MFA_REQUIRED, AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, adminFrozenBody, adminMfaRequiredBody, branchSuspendedBody, edgeFallback, invalidJson, isMalformedJsonBody, isUnauthenticated, stepUpRefusalBody, unauthenticatedBody } from './util/authErrors';
 import { BRANCH_SUSPENDED, authCookieName } from './util/branch';
 import { enqueueReembedChunks } from './util/reembedSweep';
 import { ensureInvestorSchema, rebuildUsersRoleCheckForAdvisor } from './util/usersRoleRebuild';
@@ -1861,6 +1861,8 @@ app.onError(async (err: any, c) => {
     // with the same object.
     return c.json(stepUpRefusalBody(err), 403);
   }
+  // D9192: no session answers the one shared 401 body, as authRefusal and mapError do.
+  if (isUnauthenticated(err)) return c.json(unauthenticatedBody(), 401);
   const mapped = AUTH_ERROR_STATUSES[msg];
   if (mapped) return c.json({ detail: msg }, mapped);
   // #9184 — a bare `c.req.json()` on a malformed body is the caller's mistake: 400, not 500.
