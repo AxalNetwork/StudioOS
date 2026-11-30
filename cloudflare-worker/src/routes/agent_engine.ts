@@ -408,7 +408,7 @@ router.post('/:scope/:id/tasks', async (c) => {
     if (!(await canManage(c.env, s, user))) return notManager(c);
     const b = await readBody(c);
     if (!b) return say(c, { status: 400, code: 'invalid_task', message: 'Send the task’s title.' });
-    const w = await taskWrite(c.env, s, b, null);
+    const w = await taskWrite(c.env, s, b, null, user);
     if (!w.ok) return say(c, w.refusal);
     const t = await insertTask(c.env, s, w.write, user.id);
     return c.json({ task: await oneTask(c.env, t) }, 201);
@@ -440,7 +440,7 @@ router.patch('/tasks/:uid', async (c) => {
       if (!w.ok) return say(c, w.refusal);
       return c.json({ task: await oneTask(c.env, await updateTask(c.env, got.t, w.write, user.id)) });
     }
-    const w = await taskWrite(c.env, got.s, b, got.t);
+    const w = await taskWrite(c.env, got.s, b, got.t, user);
     if (!w.ok) return say(c, w.refusal);
     return c.json({ task: await oneTask(c.env, await updateTask(c.env, got.t, w.write, user.id)) });
   } catch (e) { return mapError(c, e); }
