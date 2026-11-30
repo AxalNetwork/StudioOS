@@ -953,7 +953,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['wellbeing_checkins', 'user_id', 'personal'],
   ['wellbeing_daily_pulses', 'user_id', 'personal'],
   ['wellbeing_group_reservations', 'user_id', 'personal'],
-  ['wellbeing_group_sessions', 'created_by_user_id', 'personal'],
+  ['wellbeing_group_sessions', 'created_by_user_id cancelled_by_user_id', 'personal'],
   ['wellbeing_preferences', 'user_id', 'personal'],
   ['wellbeing_recommendation_dismissals', 'user_id', 'personal'],
   ['wellbeing_reflections', 'user_id', 'personal'],
