@@ -10,6 +10,7 @@ const SECRET = '9459-local-fixture-secret-not-production';
 const CANONICAL_ID = 42;
 const PUBLIC_NAME = 'Axal VC Spin-Out Fund I';
 const MIGRATION = readFileSync(new URL('../sql/migrations/202611301643_9459_public_fund_name.sql', import.meta.url), 'utf8');
+const RECOVERY = readFileSync(new URL('../sql/forward-fixes/202611301643_9459_public_fund_name.fix.sql', import.meta.url), 'utf8');
 const SCHEMA = `
 CREATE TABLE users (
   id INTEGER PRIMARY KEY, email TEXT, name TEXT, role TEXT,
@@ -199,3 +200,45 @@ test('D9459: member Capital reads show the public name after migration without c
   assert.equal(detail.status, 200);
   assert.equal((await detail.json() as any).fund_name, PUBLIC_NAME);
 });
+
+test('D9459: recovery makes the legacy default lookup find the same fund, retaining LP links and replay state', async t => {
+  const { db, env } = fixture(t);
+  db.exec("INSERT INTO vc_funds (id, name, slug) VALUES (43, 'Other Fund', 'other')");
+  db.exec(MIGRATION);
+  db.exec(RECOVERY);
+  // This is the old writer's exact lookup, not a new alias fund.
+  assert.deepEqual(db.prepare('SELECT id FROM vc_funds WHERE name = ?').all('Axal Fund I')
+    .map((row: any) => row.id), [CANONICAL_ID]);
+  assert.deepEqual(funds(db), [[CANONICAL_ID, 'Axal Fund I', 'spinout-fund-i'], [43, 'Other Fund', 'other']]);
+  assert.equal((db.prepare('SELECT fund_id FROM limited_partners WHERE id = 500').get() as any).fund_id, CANONICAL_ID);
+  db.exec("UPDATE vc_funds SET updated_at = 'recovery-marker' WHERE id = 42");
+  const before = db.prepare('SELECT * FROM vc_funds ORDER BY id').all();
+  db.exec(RECOVERY);
+  assert.deepEqual(db.prepare('SELECT * FROM vc_funds ORDER BY id').all(), before);
+  // The new identity-based writer remains safe on a recovered database too.
+  const response = await post(env);
+  assert.equal(response.status, 201);
+  assert.equal((await response.json() as any).fund_id, CANONICAL_ID);
+  assert.equal(funds(db).length, 2);
+});
+
+test('D9459: recovery leaves an empty database empty', t => {
+  const { db } = fixture(t, '');
+  db.exec(RECOVERY);
+  assert.deepEqual(funds(db), []);
+});
+
+for (const scenario of ['changed-name', 'name-conflict', 'legacy-reference', 'duplicate-slug']) {
+  test(`D9459: recovery refuses ${scenario} without moving data`, t => {
+    const { db } = makeD1(SCHEMA.replace('slug TEXT UNIQUE', 'slug TEXT'), SEED);
+    t.after(() => db.close());
+    db.exec(MIGRATION);
+    if (scenario === 'changed-name') db.exec("UPDATE vc_funds SET name = 'Unexpected operator name' WHERE id = 42");
+    if (scenario === 'name-conflict') db.exec("INSERT INTO vc_funds (id, name) VALUES (43, 'Axal Fund I')");
+    if (scenario === 'legacy-reference') db.exec("INSERT INTO lp_investors (id, email, fund_name) VALUES (1, 'fixture@example.test', NULL)");
+    if (scenario === 'duplicate-slug') db.exec("INSERT INTO vc_funds (id, name, slug) VALUES (43, 'Axal Fund I', 'spinout-fund-i')");
+    const before = funds(db);
+    assert.throws(() => db.exec(RECOVERY), /NOT NULL constraint failed: vc_funds.name/);
+    assert.deepEqual(funds(db), before);
+  });
+}

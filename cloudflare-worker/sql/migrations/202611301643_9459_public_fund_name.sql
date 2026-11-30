@@ -8,6 +8,7 @@
 -- UPDATE through vc_funds.name's existing NOT NULL constraint. The release
 -- must stop and be re-audited instead of guessing or merging fund identities.
 -- Already-renamed rows retain their timestamp; replay is a logical no-op.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202611301643_9459_public_fund_name.fix.sql
 
 UPDATE vc_funds
 SET name = CASE
