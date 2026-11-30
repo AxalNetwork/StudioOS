@@ -14,6 +14,9 @@
  * the link there and opens it, as the person would from their inbox. Its accounts and every other answer are invented
  * fixtures; off-origin requests are aborted. Nothing here runs against production.
  *
+ * #9175 (D9175) adds one block at the end: a first visit to /login at 390 with no consent stored, where the cookie
+ * banner and the sign-in sheet must both stay usable (hit targets, Tab order, reserved space).
+ *
  * What is NOT in the app is a skipped test that names the gap (D8537 lists them): focus is not moved on arrival at the
  * public pages, and the Account recovery email link does not return to the page the person started from.
  *
@@ -466,4 +469,96 @@ test.describe('member sign-up links (#8680)', () => {
       await expect(page.getByText('Partner · under review', { exact: true })).toBeVisible({ timeout: 15_000 });
     });
   }
+});
+
+// #9175 (D9175): a first visit to /login at 390×844, no consent stored. The cookie banner sits above the sign-in
+// sheet: every sheet control is still its own hit target (the sheet reserves `--cookie-banner-space`), Tab reaches
+// the banner's buttons and wraps back into the sheet, and a choice releases the reserved space.
+test.describe('first visit to /login at 390 with the cookie banner (#9175)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true });
+  test.setTimeout(60_000);
+  let worker;
+  test.beforeEach(async ({ context }) => {
+    worker = await startLocalWorker();
+    await context.addInitScript(() => {
+      try { localStorage.removeItem('axal_cookie_consent_v1'); } catch { /* storage off: the banner shows anyway */ }
+    });
+    await context.route((url) => url.origin !== worker.origin, (route) => route.abort('blockedbyclient'));
+  });
+  test.afterEach(async ({ page }) => {
+    if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await worker?.close();
+  });
+
+  /** Every visible control in the sheet whose centre is not the hit target there, named. */
+  const coveredControls = (page) => page.evaluate(() => {
+    const sheet = document.querySelector('[data-testid="signin-sheet"]');
+    const controls = [...sheet.querySelectorAll('a[href], button, input, select, textarea')]
+      .filter((n) => n.offsetParent !== null && n.getBoundingClientRect().height > 0);
+    return {
+      count: controls.length,
+      covered: controls.flatMap((n) => {
+        const r = n.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit && (hit === n || n.contains(hit)) ? [] : [`${(n.innerText || n.getAttribute('aria-label') || n.tagName).trim()} → ${hit?.closest('[data-cookie-banner]') ? 'the cookie banner' : hit?.tagName}`];
+      }),
+    };
+  });
+
+  test('first visit at 390: every sheet control is its own hit target, and Tab reaches the banner and wraps', async ({ page }) => {
+    // Mutation checked: the sheet's `var(--cookie-banner-space, 0px)` padding removed → Continue with Google and
+    // Create an account read as covered by the banner; the banner left out of focusScope → Tab never reaches Accept all.
+    await page.goto(`${worker.origin}/login`);
+    const sheet = page.getByTestId('signin-sheet');
+    const banner = page.locator('[data-cookie-banner]');
+    await expect(sheet).toBeVisible();
+    await expect(banner).toBeVisible();
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cookie-banner-space').trim())).toMatch(/^\d+px$/);
+    // The page itself reserves the same space at its foot, so a scrolled page's last action clears the banner too.
+    // Mutation checked: index.css's body `padding-bottom` removed → this reads 0px.
+    expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom))
+      .toBe(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cookie-banner-space').trim()));
+
+    // The sheet's controls stay where they can be scrolled to, above the banner; at 844 high they fit without scrolling.
+    const { count, covered } = await coveredControls(page);
+    expect(count).toBeGreaterThanOrEqual(4);
+    expect(covered).toEqual([]);
+
+    // Tab from the sheet's last control goes to the banner, through its buttons, and back to the sheet's first control.
+    const seen = [];
+    await page.getByRole('button', { name: 'Close sign-in' }).focus();
+    for (let i = 0; i < 30; i += 1) {
+      await page.keyboard.press('Tab');
+      seen.push(await page.evaluate(() => {
+        const a = document.activeElement;
+        const where = a.closest('[data-cookie-banner]') ? 'banner' : a.closest('[data-testid="signin-sheet"]') ? 'sheet' : 'outside';
+        return `${where}:${(a.innerText || a.getAttribute('aria-label') || a.tagName).trim()}`;
+      }));
+      if (seen.at(-1) === 'sheet:Close' && seen.length > 1) break;
+    }
+    expect(seen.filter((s) => s.startsWith('outside'))).toEqual([]);
+    expect(seen).toContain('banner:Accept all');
+    expect(seen).toContain('banner:Reject all');
+    expect(seen.at(-1)).toBe('sheet:Close');
+
+    // A choice made: the banner and its reserved space are gone.
+    await page.locator('[data-cookie-banner]').getByRole('button', { name: 'Reject all' }).click();
+    await expect(banner).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cookie-banner-space').trim())).toBe('');
+    expect((await coveredControls(page)).covered).toEqual([]);
+  });
+
+  test('closing the sheet with the banner up: the Sign in button sits above the banner', async ({ page }) => {
+    await page.goto(`${worker.origin}/login`);
+    await expect(page.locator('[data-cookie-banner]')).toBeVisible();
+    await page.getByRole('button', { name: 'Close sign-in' }).click();
+    const pill = page.getByTestId('signin-reopen');
+    await expect(pill).toBeVisible();
+    const ok = await pill.evaluate((n) => {
+      const r = n.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit === n || n.contains(hit);
+    });
+    expect(ok).toBe(true);
+  });
 });

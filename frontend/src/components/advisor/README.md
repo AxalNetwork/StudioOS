@@ -13,10 +13,11 @@ old "advisor" name, the copy does not (see `PersonalAdvisor.jsx`'s header).
 | `EadwynPanels.jsx` | The chat's Tasks and My tickets tabs. |
 | `eadwynPhone.jsx` | The phone pieces (D701), importable by a Node test. |
 | `transcriptPieces.jsx` | D9288: the unreadable notice with Retry and the tool-turn preview, importable by a Node test. |
+| `sendState.jsx` | D9287: Sending… or Not sent under the member's own line, with a Retry that names that line's key (#9397 review B), importable by a Node test. |
 
 The rule for adding here: `PersonalAdvisor.jsx`, `StudioInterview.jsx` and
 `AdvisorProgressWidget.jsx` reach `../../lib/advisor/router.js`, which a Node
 test cannot import, so a piece a test must render goes in a module that does
-not (`eadwynPhone.jsx`, `transcriptPieces.jsx`), and pure rules go in
+not (`eadwynPhone.jsx`, `transcriptPieces.jsx`, `sendState.jsx`), and pure rules go in
 `../../lib/advisor/`. A failed read says it failed and offers Retry; it never
 draws the empty state of the thing it could not read (D9288).

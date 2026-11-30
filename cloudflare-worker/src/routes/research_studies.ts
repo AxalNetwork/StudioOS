@@ -240,6 +240,7 @@ export function readOrigin(value: unknown): { origin?: Origin | null; error?: st
 const REFUSALS: Record<string, string> = {
   invalid_body: 'Send the fields as a JSON object.',
   invalid_version: 'Send the version you read; 0 creates the study.',
+  invalid_replaces: 'Name the beachhead segment you read, by uid and version, or send null when there was none.',
   invalid_horizon_months: `The horizon is a whole number of months from 1 to ${HORIZON_MONTHS_MAX}.`,
   invalid_venture_id: 'The venture is named by its id.',
   invalid_validate_segment_id: 'The Validate segment is named by its id.',
@@ -680,6 +681,111 @@ for (const action of ['archive', 'restore'] as const) {
     return c.json({ segment: saved ? segmentDto(saved, await ventureState(c.env, user, study?.venture_project_id ?? null)) : null });
   });
 }
+
+/**
+ * #8977 review B — make one segment the beachhead, in one batch. The client used to clear the current beachhead
+ * with one PUT and set the new one with another, so a failure or a conflict on the second lost the original while
+ * the page said nothing changed. Body `{ version, replaces: { uid, version } | null }`: the target's version, and the
+ * live beachhead it replaces as the client read it (null when it saw none). Both statements are conditioned on the
+ * target's version and the replaced row's version, so either both rows change or neither does: the clear runs only
+ * when the target is still at the version read, and the set runs only when no live beachhead remains. Owner-scoped
+ * like every study write. A batch error is checked against the database before answering, as /with-study does.
+ */
+studies.post('/:uid/study/segments/:segmentUid/beachhead', async (c) => {
+  const user = await requireAuth(c);
+  const project = await checkProjectOwner(c.env, c.req.param('uid'), user.id);
+  if (!project) return notFound(c);
+  const refused = writeRefusal(c, user, project);
+  if (refused) return refused;
+  const row = await readSegment(c.env, project.id, c.req.param('segmentUid'));
+  const study = await readStudy(c.env, project.id);
+  if (!row || !study) return segmentNotFound(c);
+  if (row.archived_at) return refuse(c, 409, { code: 'segment_archived', message: 'Restore this segment before making it the beachhead.' });
+  const body = await jsonBody(c);
+  if (!body) return badField(c, 'invalid_body');
+  const version = body.version;
+  if (!Number.isSafeInteger(version) || (version as number) < 1) return badField(c, 'invalid_version');
+  const asked = body.replaces;
+  let replaces: { uid: string; version: number } | null = null;
+  if (asked !== null && asked !== undefined) {
+    const r = asked as Record<string, unknown>;
+    if (typeof asked !== 'object' || Array.isArray(asked) || typeof r.uid !== 'string' || !Number.isSafeInteger(r.version) || (r.version as number) < 1) {
+      return badField(c, 'invalid_replaces');
+    }
+    replaces = { uid: r.uid, version: r.version as number };
+  }
+  const changed = () => refuse(c, 409, {
+    code: 'beachhead_changed',
+    message: 'The segments changed since you read them. Nothing was changed: read them again before choosing the beachhead.',
+  });
+  const current = await c.env.DB.prepare(
+    `SELECT id, uid, version FROM research_study_segments WHERE project_id = ? AND beachhead = 1 AND archived_at IS NULL`,
+  ).bind(project.id).first<{ id: number; uid: string; version: number }>();
+  if (current && current.id === row.id) {
+    // Already the beachhead: nothing to do, whatever was read.
+    return c.json({ segment: segmentDto(row, await ventureState(c.env, user, study.venture_project_id)), replaced: null, rolled_back: false });
+  }
+  // The client must have read the beachhead that is there now, at its version, and the target at its version.
+  if ((current?.uid ?? null) !== (replaces?.uid ?? null) || (current && current.version !== replaces?.version) || row.version !== version) {
+    return changed();
+  }
+  const statements = [];
+  if (current) {
+    statements.push(c.env.DB.prepare(
+      `UPDATE research_study_segments SET beachhead = 0, version = version + 1, updated_at = datetime('now')
+        WHERE id = ? AND project_id = ? AND version = ? AND beachhead = 1 AND archived_at IS NULL
+          AND EXISTS (SELECT 1 FROM research_study_segments t
+                       WHERE t.id = ? AND t.project_id = ? AND t.version = ? AND t.archived_at IS NULL)
+          AND EXISTS (SELECT 1 FROM research_projects WHERE id = ? AND owner_user_id = ? AND status <> 'archived')`,
+    ).bind(current.id, project.id, current.version, row.id, project.id, version, project.id, user.id));
+  }
+  statements.push(c.env.DB.prepare(
+    `UPDATE research_study_segments SET beachhead = 1, version = version + 1, updated_at = datetime('now')
+      WHERE id = ? AND project_id = ? AND version = ? AND archived_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM research_study_segments o WHERE o.project_id = ? AND o.beachhead = 1 AND o.archived_at IS NULL)
+        AND EXISTS (SELECT 1 FROM research_projects WHERE id = ? AND owner_user_id = ? AND status <> 'archived')`,
+  ).bind(row.id, project.id, version, project.id, project.id, user.id));
+  let failed = false;
+  try {
+    await c.env.DB.batch(statements);
+  } catch (e) {
+    if (!isUnique(e)) console.warn('[research] beachhead batch failed', (e as Error)?.message);
+    failed = true;
+  }
+  // Say what the database holds, never what we hope it holds.
+  const unknown = () => refuse(c, 503, {
+    code: 'save_outcome_unknown',
+    message: 'The change may not have finished. Read the segments again before choosing the beachhead.',
+    extra: { rolled_back: null },
+  });
+  let after: SegmentRow | null;
+  let before: SegmentRow | null = null;
+  try {
+    after = await readSegment(c.env, project.id, row.uid);
+    if (current) before = await readSegment(c.env, project.id, current.uid);
+  } catch {
+    return unknown();
+  }
+  // This request changed neither row: the target is not the beachhead (only this request's set turns it on) and the
+  // original beachhead, if any, still is (only this request's clear turns it off). Someone else's save may have moved
+  // either version meanwhile; that is a conflict, not a partial change.
+  const untouched = !!after && !after.beachhead && (!current || (!!before && !!before.beachhead));
+  if (after && after.beachhead && after.version === version + 1) {
+    await logAdminAction(c.env, user.id, user.email, 'research_study_beachhead_replaced', {
+      project_uid: project.uid, segment_uid: row.uid, replaced_uid: current?.uid ?? null,
+    });
+    return c.json({
+      segment: segmentDto(after, await ventureState(c.env, user, study.venture_project_id)),
+      replaced: before ? segmentDto(before, await ventureState(c.env, user, study.venture_project_id)) : null,
+      rolled_back: false,
+    });
+  }
+  if (!untouched) return unknown();
+  if (failed) {
+    return refuse(c, 500, { code: 'save_rolled_back', message: 'Nothing was changed: the beachhead could not be replaced, and the one you had is kept.', extra: { rolled_back: true } });
+  }
+  return changed();
+});
 
 // ---------------------------------------------------------------------------
 // A new project and its study, together (from Markets)

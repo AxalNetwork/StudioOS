@@ -67,7 +67,7 @@ function failing(env: any, re: RegExp) {
 const REQUIRED: Array<[string, RegExp]> = [
   ['claims', /FROM hypotheses WHERE project_id = \? ORDER BY sort_order, id/],
   ['pain links', /FROM hypothesis_pain_links l\s+JOIN hypotheses h ON h\.id = l\.hypothesis_id\s+WHERE h\.project_id = \?$/],
-  ['interviews', /FROM discovery_interviews WHERE project_id = \? ORDER BY id/],
+  ['interviews', /FROM discovery_interviews WHERE project_id = \? AND kind = 'interview' ORDER BY id/],
 ];
 
 /** One claim, one theme, the claim linked to it, and interviews naming that theme: H2 has pain-derived support. */

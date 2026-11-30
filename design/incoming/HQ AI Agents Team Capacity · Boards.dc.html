@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HQ AI Agents Team Capacity · boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">HQ · AI agents · Operations › Policies · #7078 · continues HQ AI Agents (D4137, SA0–SA9, addenda to SA24) · part of #7072 · proposal, not owner-approved</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · HQ AI agents team capacity — the two ceilings teams may reach, beside the per-run ceiling</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">Boards SA38 to SA43 add a Team capacity card to HQ › AI agents › Operations › Policies, for the Super Admin: the platform ceiling for elastic runs per team and for sub-agents per agent, shown beside the per-run ceiling, and the panel that edits them with a reason. Data comes from GET /api/admin/ai-agents/policy and PUT /api/admin/ai-agents/policy/capacity (#7074). The prompt numbered these SA25 to SA30; open PR #8928 already uses SA25 to SA37, so they are SA38 to SA43 here. Shell, header, tabs, cards and type are copied from the landed HQ AI Agents canvas; states follow Platform States (D5129); Eadwyn proposes in the one shared rail (#5130) as accept, edit or discard and never saves. Not offered, Not recorded and Unreadable each have their own word. Violet dashed ◇ tags mark values the platform does not record yet; they are not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main d47ab3e59 · [Northwind Labs], [Atlas Orchard] and every figure ($[2.00], [40], [3], [60]) are fictional · owner answers A1 and B1 (#7072)</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="6">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div id="{{ f.fid }}" style="{{ f.box }}"><dc-import name="HQ AI Agents Team Capacity Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": "1600px", "height": "1200px"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => { const d = /^SA42/.test(b); return { b, fid: 'f-' + b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid ' + (d ? '#374151' : 'rgba(24,24,27,.12)') + ';background:' + (d ? '#0b1220' : '#f4f3f7') + ';box-shadow:0 1px 3px rgba(0,0,0,.06)' }; };
+    const F = (b, lab, h) => D(b, lab, 1440, h, 12, 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['SA38', 'Policies › Team capacity', "HQ › AI agents › Operations › Policies (/hq/ai-agents/operations/policies, SA6), Super Admin only. A Team capacity card beside the caps card: the per-run ceiling (read here, edited in Caps), elastic runs per team ([40] or Not offered) and sub-agents per agent (up to [3] or Not offered; the stored lane ceiling minus one, a stored 1 reads “Not offered: 0 sub-agents”). The note: sub-agents cannot be offered until the per-run ceiling is recorded. Edit is the one primary. Eadwyn proposes a new ceiling with its reason filled in (◇: nothing counts teams at the ceiling yet); Accept opens SA39 filled; Eadwyn never saves.", [F('SA38', "Team capacity beside Caps · Eadwyn proposes [60]", 1000)]],
+      ['SA39', 'Edit ceilings · panel', "Two number fields, each with Stop offering (elastic runs 1 to 500; sub-agents 0 to 49, saved as lanes = sub-agents + 1), a required reason logged in Audit, Save ceilings. Refused lanes_need_run_ceiling: “Set the per-run ceiling first.” with a link to Caps. The Caps panel refuses clearing the per-run ceiling while sub-agents are offered.", [F('SA39', "Edit ceilings · filled from Eadwyn", 1000), F('SA39B', "Refused · lanes_need_run_ceiling", 1000), F('SA39C', "Caps panel · refused clearing the per-run ceiling", 1000)]],
+      ['SA40', 'States', "Unset (nothing offered: “Teams keep a fixed number of agents at once, one task per agent.”); a stored sub-agent ceiling of 1 and no per-run ceiling; Loading; Unreadable (policy_unreadable: “The AI policy could not be read. Nothing was changed.” Try again); Saving and Save failed with the edits kept. Refused (403 from requireSuperAdmin) reuses SA9c by reference and is not redrawn.", [F('SA40', "Unset · stored 1 · Loading · Unreadable · Refused by reference", 0), F('SA40B', "Saving · Save failed", 760)]],
+      ['SA41', 'Phone 390', "The card stacked, Edit opens a bottom sheet, 44 px targets.", [P('SA41', "Team capacity"), P('SA41B', "Edit ceilings · bottom sheet")]],
+      ['SA42', 'Dark', "SA38 and the phone card on the dark tokens; every state keeps its words and glyphs.", [F('SA42', "SA38 · dark", 1000), P('SA42B', "SA41 · dark")]],
+      ['SA43', 'Handoff', "Where each control saves (PUT /api/admin/ai-agents/policy/capacity with its reason; the per-run ceiling in PUT …/policy/caps), how the sub-agent field maps to lanes_ceiling, and where each sentence leads.", [W('SA43')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>
