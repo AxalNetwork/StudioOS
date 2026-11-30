@@ -75,7 +75,6 @@ const cases = [
   { path: '/deals', input: { project_id: PROJECT }, field: 'project_id', bad: { notes: 'x'.repeat(4001) }, badField: 'notes', table: 'deals', status: 201 },
   { path: '/deals/draft', input: { project_id: PROJECT, lead_partner_id: null }, field: 'project_id', bad: { lead_partner_id: 1.5 }, badField: 'lead_partner_id', table: 'deals', status: 201 },
   { path: '/capital/investors', input: { name: 'New LP', email: 'lp@example.test' }, field: 'name', bad: { email: [] }, badField: 'email', table: 'limited_partners', status: 201 },
-  { path: '/users', input: { name: 'New account', email: 'new@example.test' }, field: 'name', bad: { founder_id: 0 }, badField: 'founder_id', table: 'users', status: 201 },
   { path: '/legal/documents', input: { title: 'New memo', content: 'Memo body' }, field: 'title', bad: { title: 'x'.repeat(201) }, badField: 'title', table: 'documents', status: 201 },
   { path: '/advisory/ask', input: { question: 'How do we plan?', category: '__proto__' }, field: 'question', bad: { category: [] }, badField: 'category', table: 'activity_logs', action: 'ai_advisory_query', status: 200 },
   { path: '/advisory/financial-plan', input: { project_id: PROJECT, monthly_burn: 4000 }, field: 'monthly_burn', bad: { planned_hires: 'a lot' }, badField: 'planned_hires', table: 'activity_logs', action: 'financial_plan_generated', status: 200 },
@@ -98,6 +97,13 @@ for (const { path, input, field, bad, badField, table, action, status } of cases
     assert.equal(count(table, action), before + 1, path);
   });
 }
+
+test('the retired admin create route stays removed and inserts no accounts', async () => {
+  const before = count('users');
+  const response = await request('/users', { name: 'New account', email: 'new@example.test' });
+  assert.equal(response.status, 404);
+  assert.equal(count('users'), before);
+});
 
 test('pipeline rejects a 1 MiB name without inserting a project', async () => {
   const before = count('projects');
