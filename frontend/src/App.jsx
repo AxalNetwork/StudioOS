@@ -23,7 +23,7 @@ import ViewAsBranchContext from './contexts/ViewAsBranchContext';
 // Single source of truth for "which role is this session browsing as". The
 // shell picks the sidebar from it and the router picks route elements from it;
 // when those two disagree the nav offers one thing and the route serves another.
-import { researchRoleFor, resolveActiveRole, resolveHeldLicences } from './lib/activeRole';
+import { guardAdmits, researchRoleFor, resolveActiveRole, resolveHeldLicences } from './lib/activeRole';
 import { multiLicenceSet } from './lib/multiLicencePages.js';
 import { buildLicenceSidebar, isLicence } from './lib/licenceSidebar';
 const SpinoutLabListener = lazy(() => import('./components/SpinoutLabListener'));
@@ -2131,8 +2131,9 @@ function RoleGuard({ user, allowedRoles, children, viewMode, realUser, isImperso
   const effectiveRole = isImpersonating ? user?.role : ((realUser || user)?.role === 'admin' ? viewMode : user?.role);
   // D4473 (#4473): a route is allowed when the role browsed as OR any licence held is in its list, so a founder
   // who also holds Investor reaches /deals. `effectiveRole` keeps its meaning for the redirect and the boundary.
+  // #9024: the rule is `guardAdmits`, which the Worker also reads to decide which Calendar items link here.
   const held = resolveHeldLicences({ user, realUser, viewMode, isImpersonating });
-  if (!allowedRoles.includes(effectiveRole) && !held.some((l) => allowedRoles.includes(l))) {
+  if (!guardAdmits(allowedRoles, effectiveRole, held)) {
     // Task #102 — impersonation handoff. When an admin starts impersonating
     // from an admin-only route (e.g. /admin/spinout-lab → "Open workspace"),
     // this guard re-renders with the impersonated role BEFORE the caller's
@@ -2786,8 +2787,10 @@ function AppInner() {
           route: this content is for investors and admins only. */}
       {/* D9114 (#9114): an admin in their own view gets the standalone LP workspace with its Admin preview strip,
           not the `null` investorWorkspace returns for a non-investor (a blank main area). Gated on 'admin', not on
-          "not investor", so a member admitted by an Investor licence keeps today's branch. */}
-      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : investorWorkspace('axal-vc-fund', null))} />
+          "not investor", so a member admitted by an Investor licence is decided on its own (D9442, below). */}
+      {/* D9442 (#9442): a member admitted by an Investor licence (a founder who also holds Investor) gets the
+          investor shell a real investor gets; investorWorkspace() would hand them its `null`. */}
+      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : effectiveRole !== 'investor' && holds('investor') ? <InvestorWorkspacePage page="axal-vc-fund" /> : investorWorkspace('axal-vc-fund', null))} />
       {/* Lab tool page — the founder's company record (design: workspace tool
           pages). labRoles admits the active lab member's own role; admins can
           open it for support. */}
@@ -3735,7 +3738,9 @@ function AppInner() {
       {/* D1243 (#3256): the Pipeline zone is retired; its job is Deal flow's table. The query and hash travel. */}
       <Route path="/deals/screening" element={guard(['admin', 'investor'], <InvestorDealsRoutes />)} />
       <Route path="/deals/commit" element={guard(['admin', 'partner', 'investor'], <InvestorDealsRoutes />)} />
-      <Route path="/deals/closing" element={guard(['admin', 'investor'], <InvestorDealsRoutes />)} />
+      {/* D9072 (#9072, D6158 Q1 = A): an Operating Partner reaches Closing for the rounds they lead;
+          ClosingZone narrows the list and refuses any other round, as the Worker does (closingSeatModel). */}
+      <Route path="/deals/closing" element={guard(['admin', 'partner', 'investor'], <InvestorDealsRoutes />)} />
       <Route path="/deals/:dealId" element={guard(['admin', 'partner', 'investor', 'founder', 'advisor', 'exploring'], investorWorkspace('deals', <DealRoomPage />))} />
       {/* D1148 (#2421): each deal tab at its own address; a word the role does not draw opens Overview.
           D1152 (#3057): an Advisor and an Explorer reach the page to read DL22's words; it reads nothing for them. */}

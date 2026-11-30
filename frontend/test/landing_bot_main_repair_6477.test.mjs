@@ -353,9 +353,9 @@ test('#6477: the workflow: trigger gate, a model job with no write, an apply job
   const { top, jobs } = parseJobs(WORKFLOW);
   const job = (id) => jobs.find((j) => j.id === id);
   const text = (id) => job(id).lines.join('\n');
-  // The trigger: no workflow_run (WF-4) and no pull_request; a sweep and a dispatch, one at a time.
-  assert.doesNotMatch(top, /^\s*(?:workflow_run|pull_request|pull_request_target|issue_comment|push):/m);
-  assert.match(top, /schedule:/);
+  // The trigger: no workflow_run (WF-4) and no pull_request; a dispatch, one at a time. D9051: the 10-minute
+  // schedule is gone while LANDING_BOT_ENABLED is off; the sweep clock returns with option A.
+  assert.doesNotMatch(top, /^\s*(?:workflow_run|pull_request|pull_request_target|issue_comment|push|schedule):/m);
   assert.match(top, /workflow_dispatch:/);
   assert.match(top, /concurrency:\n\s+group: main-repair\n\s+cancel-in-progress: false/);
   assert.match(top, /^permissions: \{\}$/m);

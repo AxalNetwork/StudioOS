@@ -15,6 +15,8 @@
 //   POST   /admin/ai-agents/policy/locks   { model, reason }
 //   DELETE /admin/ai-agents/policy/locks/:model  { reason }
 //   PUT    /admin/ai-agents/policy/caps    { platform_budget_microusd?, default_team_cap_microusd?, max_team_cap_microusd?, per_run_ceiling_microusd?, reason }
+//   PUT    /admin/ai-agents/policy/capacity { elastic_runs_ceiling?, lanes_ceiling?, reason }   D7074; null stops offering it;
+//                                          400 invalid_ceiling, 409 lanes_need_run_ceiling (D7078 adds the client method)
 //   PUT    /admin/ai-agents/policy/tools   { tools, reason }
 //   POST   /admin/ai-agents/policy/pause   { reason, confirm: 'PAUSE' }
 //   POST   /admin/ai-agents/policy/resume  { reason }
@@ -46,6 +48,7 @@ export const adminAiAgentsApi = {
   lockModel: (model, reason) => request('/admin/ai-agents/policy/locks', { method: 'POST', body: JSON.stringify({ model, reason }) }),
   unlockModel: (model, reason) => request(`/admin/ai-agents/policy/locks/${enc(model)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
   setCaps: (caps, reason) => request('/admin/ai-agents/policy/caps', { method: 'PUT', body: JSON.stringify({ ...caps, reason }) }),
+  setCapacity: (ceilings, reason) => request('/admin/ai-agents/policy/capacity', { method: 'PUT', body: JSON.stringify({ ...ceilings, reason }) }),
   setReadTools: (tools, reason) => request('/admin/ai-agents/policy/tools', { method: 'PUT', body: JSON.stringify({ tools, reason }) }),
   pauseAll: (reason, confirm) => request('/admin/ai-agents/policy/pause', { method: 'POST', body: JSON.stringify({ reason, confirm }) }),
   resumeAll: (reason) => request('/admin/ai-agents/policy/resume', { method: 'POST', body: JSON.stringify({ reason }) }),

@@ -5,12 +5,12 @@ name: Landing bot branch keeper
 # a session, and real conflicts are labelled. No model; no PR code runs; never
 # main, never a force push, never a merge, approval or queue entry.
 # scripts/landing-bot/README.md has the rules and the variables.
+# D9051 (#9051): the 15-minute schedule ran `skipped` on every run while
+# LANDING_BOT_ENABLED is off, so it was removed; push and dispatch are kept.
 
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '7-59/15 * * * *'
   workflow_dispatch:
     inputs:
       pr:

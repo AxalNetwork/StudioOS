@@ -188,6 +188,16 @@ export const ARRIVED_SHOWN = 3;
  * never mistaken for everything there is.
  */
 export function arrivedItems({ portal, notices } = {}) {
+  const all = issuedItems({ portal, notices });
+  return { ...all, items: all.items.slice(0, ARRIVED_SHOWN), total: all.items.length };
+}
+
+/**
+ * Every issued document behind What arrived, newest first (D6130 part 3 reads
+ * the whole list for the documents shelf). Each item keeps its notice `uid`
+ * so the shelf can fetch that notice's kept PDF.
+ */
+export function issuedItems({ portal, notices } = {}) {
   const items = [];
   const unreadable = [];
   const n = notices || { status: 'loading' };
@@ -195,7 +205,7 @@ export function arrivedItems({ portal, notices } = {}) {
   for (const x of n.status === 'ready' && Array.isArray(n.list) ? n.list : []) {
     if (x?.superseded) continue;
     const title = x?.type === 'capital_call_notice' && x.call_number ? `Capital call notice #${x.call_number}` : (x?.title || 'Notice');
-    items.push({ key: `notice-${x.uid}`, kind: 'Notice', title, on: isoDay(x.notice_date), amount_cents: Number.isSafeInteger(x?.amount_cents) ? x.amount_cents : null, href: '#my-notices', action: 'Open' });
+    items.push({ key: `notice-${x.uid}`, kind: 'Notice', uid: x.uid, title, on: isoDay(x.notice_date), amount_cents: Number.isSafeInteger(x?.amount_cents) ? x.amount_cents : null, reference: x?.reference || null, href: '#my-notices', action: 'Open' });
   }
   if (portal?.capital_statements_recorded === false) unreadable.push('Capital statements');
   for (const s of Array.isArray(portal?.capital_statements) ? portal.capital_statements : []) {
@@ -214,7 +224,7 @@ export function arrivedItems({ portal, notices } = {}) {
     if (!!a.it.on !== !!b.it.on) return a.it.on ? -1 : 1;
     return a.i - b.i;
   }).map(({ it }) => ({ ...it, date: it.on ? `issued ${dayLabel(it.on)}` : 'issue date not recorded' }));
-  return { items: ordered.slice(0, ARRIVED_SHOWN), total: ordered.length, unreadable, loading: n.status === 'loading' };
+  return { items: ordered, unreadable, loading: n.status === 'loading' };
 }
 
 /**

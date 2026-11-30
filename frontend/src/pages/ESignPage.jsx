@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { pageReadFailure } from '../lib/pageReadFailure';
 import { useAuth } from '../hooks/useAuthSync';
+import useForcedLightTheme from '../hooks/useForcedLightTheme';
 import { Check, AlertCircle, FileText, Shield, Clock, Eraser, X } from 'lucide-react';
 import DocumentBody from '../components/DocumentBody';
 import AxalLogo from '../components/AxalLogo';
@@ -242,6 +243,8 @@ export function DoneScreen({ envelope, done, copy }) {
  * Token is in the URL path; no auth header required. Server gates by token.
  */
 export default function ESignPage() {
+  // D9177 (#9177): a public page; a member's stored dark theme must not turn its light surfaces dark.
+  useForcedLightTheme();
   const { token } = useParams();
   const [loading, setLoading] = useState(true);
   const [envelope, setEnvelope] = useState(null);
