@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import worker from '../src/index.ts';
-import { readJsonObject, isMalformedJsonBody, BODY_NOT_OBJECT_MESSAGE, INVALID_JSON_MESSAGE } from '../src/util/jsonBody.ts';
+import { readJsonObject, readJsonObjectOrNull, isMalformedJsonBody, BODY_NOT_OBJECT_MESSAGE, INVALID_JSON_MESSAGE } from '../src/util/jsonBody.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { memKV } from './_mem_kv.mjs';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
@@ -32,6 +32,7 @@ unit.post('/optional', async (c) => {
   if (body instanceof Response) return body;
   return c.json({ got: body });
 });
+unit.post('/or-null', async (c) => c.json({ got: await readJsonObjectOrNull(c) }));
 unit.all('/malformed', async (c) => c.json({ malformed: await isMalformedJsonBody(c) }));
 
 const send = async (path: string, body: string | undefined, method = 'POST') => {
@@ -66,6 +67,15 @@ test('allowEmpty reads no body as {} and still refuses a bad one', async () => {
   assert.deepEqual(await send('/optional', ''), { status: 200, json: { got: {} } });
   assert.equal((await send('/optional', '{bad')).json.error, 'invalid_json');
   assert.equal((await send('/optional', 'null')).json.error, 'body_not_object');
+});
+
+test('readJsonObjectOrNull returns a plain object, and null for anything else', async () => {
+  assert.deepEqual((await send('/or-null', '{"a":1}')).json, { got: { a: 1 } });
+  for (const body of [undefined, '', '{bad', 'null', '[]', '[1]', '"x"', '3', 'true']) {
+    const r = await send('/or-null', body);
+    assert.equal(r.status, 200, String(body));
+    assert.deepEqual(r.json, { got: null }, String(body));
+  }
 });
 
 test('isMalformedJsonBody is true only for a write whose own body does not parse', async () => {

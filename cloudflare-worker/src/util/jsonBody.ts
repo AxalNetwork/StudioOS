@@ -55,6 +55,19 @@ export async function readJsonObject<T extends object = JsonObject>(
   return parsed as T;
 }
 
+/**
+ * The parsed body when it is a plain object, otherwise null, for a route that
+ * answers a missing or malformed body with its own refusal code.
+ */
+export async function readJsonObjectOrNull<T extends object = JsonObject>(c: Context<any>): Promise<T | null> {
+  let text: string;
+  try { text = await c.req.text(); } catch { return null; }
+  if (!text.trim()) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return null; }
+  return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as T) : null;
+}
+
 /** True when the request's body is not valid JSON: it does not parse, or a write carries none at all. */
 export async function isMalformedJsonBody(c: Context<any>): Promise<boolean> {
   if (c.req.method === 'GET' || c.req.method === 'HEAD') return false;

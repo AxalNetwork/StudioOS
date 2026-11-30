@@ -70,7 +70,6 @@
     "cloudflare-worker/src/routes/admin_licences_notices.ts": 2,
     "cloudflare-worker/src/routes/admin_licences_terms.ts": 5,
     "cloudflare-worker/src/routes/admin_lp_applications.ts": 1,
-    "cloudflare-worker/src/routes/admin_market_observation_imports.ts": 1,
     "cloudflare-worker/src/routes/admin_mercury.ts": 6,
     "cloudflare-worker/src/routes/admin_mercury_safe_basis.ts": 1,
     "cloudflare-worker/src/routes/admin_mfa_policy.ts": 1,
