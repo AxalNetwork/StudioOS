@@ -10,7 +10,7 @@
 //     404 an unknown review gets; nothing is read, rewritten, purged or deleted.
 //   * Secondary listings (`/api/liquidity/listings/:id/{rofr,proceeds,matches}`): the ROFR notice and the proceeds
 //     calculator are the listing's seller's or an admin's (`ownedListingOr404`); everyone else gets the unknown
-//     listing's 404. Buyer matches are read by role: an admin, a partner or an investor (D4570-p14 owner question).
+//     listing's 404. Buyer matches: the seller, an admin or a partner reads them all; an investor only a match naming them (D4570-p14).
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -253,20 +253,34 @@ test('#4570 slice 14: the seller and an admin pass every listing gate; the ROFR 
   assert.deepEqual(outbound.splice(0), []);
 });
 
-test('#4570 slice 14: buyer matches are read by role (an admin, a partner, an investor); a founder, the seller included, is refused and nothing changes', async () => {
+test('#4570 slice 14 (the owner\'s answer A): the seller, an admin and a partner read a listing\'s buyer matches; an investor reads only a match naming them', async () => {
   const f = fixture();
   const before = f.snapshot();
   assert.equal((await f.call(ANON, 'GET', MATCHES.path)).status, 401);
-  for (const who of [SELLER, OTHER_FOUNDER]) {
-    const res = await f.call(who, 'GET', MATCHES.path);
-    assert.equal(res.status, 403, `${MATCHES.route}: ${WHO[who]} got ${res.status}`);
-    assert.deepEqual(named(res), []);
-  }
-  for (const who of [ADMIN, SUPER, PARTNER, INVESTOR]) {
+  // Another founder is refused, and the refusal names nothing.
+  const other = await f.call(OTHER_FOUNDER, 'GET', MATCHES.path);
+  assert.equal(other.status, 403, `${MATCHES.route}: ${WHO[OTHER_FOUNDER]} got ${other.status}`);
+  assert.deepEqual(named(other), []);
+  // The seller, an admin, the Super Admin and a partner read every match, with the buyer named.
+  for (const who of [SELLER, ADMIN, SUPER, PARTNER]) {
     const res = await f.call(who, 'GET', MATCHES.path);
     assert.equal(res.status, 200, `${MATCHES.route}: ${WHO[who]} got ${res.status} ${res.text.slice(0, 120)}`);
-    assert.equal(res.json.items.length, 1, WHO[who]);
+    assert.deepEqual(res.json.items.map((m: any) => m.id), [800], WHO[who]);
   }
+  // The proposed buyer reads the match that names them.
+  const buyer = await f.call(BUYER, 'GET', MATCHES.path);
+  assert.equal(buyer.status, 200, buyer.text);
+  assert.deepEqual(buyer.json.items.map((m: any) => m.id), [800]);
+  // Any other investor reads nothing of it: no match, no buyer name, no buyer email.
+  const investor = await f.call(INVESTOR, 'GET', MATCHES.path);
+  assert.equal(investor.status, 200, investor.text);
+  assert.deepEqual(investor.json.items, []);
+  assert.doesNotMatch(investor.text, /bo@example\.test|Bo Buyer/, 'an investor read another buyer\'s name or email');
+  // A missing listing answers exactly as a listing with no visible match does.
+  const missing = await f.call(INVESTOR, 'GET', '/api/liquidity/listings/799/matches');
+  assert.deepEqual([missing.status, missing.text], [investor.status, investor.text], 'an investor can tell the listing exists');
+  // The seller of another listing does not become a reader of this one.
+  assert.equal((await f.call(OTHER_FOUNDER, 'GET', '/api/liquidity/listings/701/matches')).status, 200, 'a seller reads their own listing');
   assert.equal(f.snapshot(), before, 'reading matches changed a row');
   assert.deepEqual(outbound.splice(0), []);
 });
