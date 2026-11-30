@@ -119,7 +119,11 @@ test('the migration leaves one disabled source, unexportable, and six company-re
   assert.equal(src.enabled, 0, 'no live activation is authorised (#7929)');
   assert.equal(src.export_allowed, null); assert.equal(src.refresh_policy, 'annual');
   assert.match(src.license_or_usage_note, /not a market size/);
-  assert.match(src.license_or_usage_note, /must be confirmed before it is enabled/);
+  assert.match(src.license_or_usage_note, /Terms read on sec\.gov on 2026-11-29 \(D7929-p2\)/, 'part 2 replaced "not read" with the verified terms');
+  assert.doesNotMatch(src.license_or_usage_note, /were not read/);
+  assert.match(src.license_or_usage_note, /declare a User-Agent naming the requester and a contact address/);
+  assert.match(src.license_or_usage_note, /at most 10 requests per second/);
+  assert.match(src.license_or_usage_note, /Enabling this source remains an owner decision/);
   const metrics = w.db.prepare("SELECT metric_key, definition FROM research_market_metrics WHERE source_id='sec-edgar-facts'").all() as any[];
   assert.deepEqual(metrics.map(m => m.metric_key).sort(), Object.keys(EDGAR_CONCEPTS).map(k => `edgar_${k}`).sort());
   assert.ok(metrics.every(m => /registrant/.test(m.definition) && /(never a market size|Not a market or industry figure)/.test(m.definition)));

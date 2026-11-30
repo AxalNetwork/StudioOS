@@ -36,6 +36,39 @@ export function workspaceFromSearch(value) {
 
 export const workspaceHref = (key) => `?tab=${encodeURIComponent(key)}`;
 
+/**
+ * D8727 part 3 — one escalation's address on Support: its Queue, with the
+ * escalation named. HQ home's rows link here, so following one opens its
+ * decision sheet instead of leaving the operator to find it in the list.
+ */
+export const escalationHref = (uid) => (uid
+  ? `/admin/hq-support?tab=queue&escalation=${encodeURIComponent(uid)}`
+  : '/admin/hq-support');
+
+/**
+ * What a linked `?escalation=<uid>` resolves to against the board as read:
+ * `waiting` until the read answers, `unreadable` when it failed (the queue's
+ * own Unreadable already says so), `found` with the row to open, or `missing`
+ * with the sentence that says why it is not here. A board cut to its oldest
+ * rows cannot tell answered from unlisted, and the sentence says both.
+ */
+export function linkedEscalation(escalations, uid) {
+  if (!uid) return { state: 'none' };
+  if (!escalations) return { state: 'waiting' };
+  if (!escalations.available) return { state: 'unreadable' };
+  const items = Array.isArray(escalations.items) ? escalations.items : [];
+  const item = items.find((x) => x?.uid === uid);
+  if (item) return { state: 'found', item };
+  const count = num(escalations.count);
+  const cut = escalations.complete === false || (count !== null && count > items.length);
+  return {
+    state: 'missing',
+    text: cut
+      ? `The escalation you followed is not among the ${items.length} oldest listed here. It may have been answered since, or be further down the board.`
+      : 'The escalation you followed is no longer open on HQ’s board. It may have been answered since.',
+  };
+}
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const num = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
 

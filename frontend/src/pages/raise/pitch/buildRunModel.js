@@ -36,7 +36,19 @@ export const SAVE_AS_VERSION = 'Save as a version';
 export const DISCARD_PROPOSAL = 'Discard this proposal';
 export const REVIEW = 'Review';
 export const REVIEW_PROPOSAL = 'Review the proposal';
-export const NO_CURRENT_TO_SAVE = 'This venture has no saved version yet, and a build can only be saved on top of one. Save a first version from New deck, then build again.';
+/** D9438: a venture with no saved version saves the build as its first (`PUT /api/decks/:id` on the build's deck). */
+export const FIRST_VERSION_SAVE = 'This venture has no saved version yet: saving makes this its first.';
+
+/**
+ * D9438: the price panel's plan line. The cards the outline gives, then each card it leaves out with the Worker's own
+ * reason ("Team not evidenced"), so the founder sees why a row they kept is not built.
+ */
+export function planLine(cards, leftOut) {
+  const n = Array.isArray(cards) ? cards.length : 0;
+  const head = `${n} ${n === 1 ? 'card' : 'cards'} from your outline`;
+  const out = (Array.isArray(leftOut) ? leftOut : []).map((l) => l?.line).filter(Boolean);
+  return out.length ? `${head}. Left out: ${out.join('; ')}.` : head;
+}
 
 /** The states a run ends in (`deck_batches.ts` STATE_LINES): nothing more arrives once one is read. */
 const ENDED = new Set(['done', 'cancelled', 'failed']);

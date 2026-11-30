@@ -195,7 +195,8 @@ test('the overview endpoint is super-admin only and carries the shared honesty b
   assert.match(ROUTE, /openEscalations\(env, ESCALATION_LIMIT\)/);
   // An unreadable hq_escalations table is reported as unreadable, never as an
   // empty queue — the same rule the ticket queue below follows.
-  assert.match(ROUTE, /available: false,\s*\n\s*reason: 'The hq_escalations table could not be read/);
+  // D8727 part 3: the sentence is shared and plain; the table is named in the log only.
+  assert.match(ROUTE, /available: false,\s*\n\s*reason: ESCALATIONS_UNREADABLE_SHORT/);
   // The queue is platform-wide; an unreadable table is reported, not zeroed.
   assert.match(ROUTE, /queue = \{ available: false, reason:/);
 });

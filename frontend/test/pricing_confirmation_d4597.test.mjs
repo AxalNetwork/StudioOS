@@ -221,7 +221,10 @@ test('2. guided path: outline generation and the build each send their own exact
     await m.press(m.by('pitch-new-confirm'));
     const [, buildBody, key] = m.calls.filter(([n]) => n === 'run').at(-1);
     // D9105: the build names the plan's quote, not the outline's. Mutation checked: send quoteUidOf(pOutline) → this fails.
-    assert.deepEqual(buildBody, { project_id: 1, audience: 'seed_fund', quote_uid: 'nq_seed_fund' }, 'the build names the build quote, not the outline\'s');
+    assert.equal(buildBody.quote_uid, 'nq_seed_fund', 'the build names the build quote, not the outline\'s');
+    // D9438: and the page's outline, length and round, so what is priced is what is built.
+    assert.deepEqual([buildBody.project_id, buildBody.audience, buildBody.length, buildBody.round_ref], [1, 'seed_fund', 'standard', buildBody.round_ref]);
+    assert.ok(Array.isArray(buildBody.outline) && buildBody.outline.length > 0, 'the outline rows are sent');
     assert.match(key, /^newdeck-/, 'one Idempotency-Key per press');
     assert.equal(m.calls.filter(([n]) => n === 'build').length, 0, 'the synchronous /decks/generate is not called');
   } finally { await m.unmount(); }
@@ -370,9 +373,12 @@ test('#6056: back and forward retain audience, length, sources and outline edits
     await m.press(m.by('pitch-new-step-4'));
     assert.equal(m.pr(m.by('pitch-new-step-4'))['aria-current'], 'step');
     await m.press(m.by('pitch-new-confirm'));
-    // D9105: the narrative build takes the venture, the audience and the quote; it plans its own cards.
+    // D9438 (#9438): the build takes the edits kept across the steps: the edited title and the record left out.
+    // Mutation checked: drop `exclude` from narrativeBody → the unticked record is not sent and this fails.
     const body = m.calls.filter(([n]) => n === 'run').at(-1)[1];
-    assert.deepEqual(body, { project_id: 1, audience: 'angel', quote_uid: 'nq_angel' });
+    assert.deepEqual([body.project_id, body.audience, body.quote_uid], [1, 'angel', 'nq_angel']);
+    assert.equal(body.outline[0].title, 'Our venture');
+    assert.deepEqual(body.exclude, ['grow.paying_customers']);
   } finally { await m.unmount(); }
 });
 

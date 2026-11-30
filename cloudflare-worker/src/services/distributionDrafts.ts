@@ -116,7 +116,7 @@ export async function distributionContext(env: Env, input: DistributionRequest, 
   }
   if (input.sources.includes('research')) {
     // Consent is explicit. No name, company, contact or recording/transcript is read.
-    const interviews = await env.DB.prepare('SELECT notes, pains_json, interview_date FROM discovery_interviews WHERE project_id = ? AND quote_consent = 1 ORDER BY id DESC LIMIT 30').bind(input.project).all<{ notes: string | null; pains_json: string | null; interview_date: string | null }>();
+    const interviews = await env.DB.prepare("SELECT notes, pains_json, interview_date FROM discovery_interviews WHERE project_id = ? AND kind = 'interview' AND quote_consent = 1 ORDER BY id DESC LIMIT 30").bind(input.project).all<{ notes: string | null; pains_json: string | null; interview_date: string | null }>();
     material.research = (interviews.results ?? []).map(r => ({ notes: r.notes?.slice(0, 1500) ?? null, pains: r.pains_json?.slice(0, 1500) ?? null, as_of: r.interview_date }));
     sources.push({ key: 'research', label: 'Customer research · quotes with consent', count: interviews.results?.length ?? 0 });
   }

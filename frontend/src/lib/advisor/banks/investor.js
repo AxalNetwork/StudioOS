@@ -22,7 +22,7 @@ export const INVESTOR_BANK = [
     options: TYPES,
     explainer: 'Drives the deal-flow filters and which fund-management tools we surface.',
     doc_anchor: 'portals/portfolio-health',
-    page_target: '/investor-profile',
+    page_target: '/account/portfolio/settings#my-thesis',
     validate: all(required, oneOf(TYPES)),
   },
 
@@ -33,7 +33,7 @@ export const INVESTOR_BANK = [
     type: 'short',
     explainer: 'e.g. AI, Climate, Fintech',
     doc_anchor: 'portals/portfolio-health',
-    page_target: '/investor-profile',
+    page_target: '/account/portfolio/settings#my-thesis',
     validate: all(required, csvNonEmpty(1)),
   },
   {
@@ -42,7 +42,7 @@ export const INVESTOR_BANK = [
     type: 'short',
     explainer: 'e.g. Pre-seed, Seed, Series A',
     doc_anchor: 'portals/portfolio-health',
-    page_target: '/investor-profile',
+    page_target: '/account/portfolio/settings#my-thesis',
     validate: all(required, csvNonEmpty(1)),
   },
   {
@@ -52,7 +52,7 @@ export const INVESTOR_BANK = [
     explainer:
       'Long-form thesis is part of Investor Pro. Free-tier investors can still set sector/stage above.',
     doc_anchor: 'portals/portfolio-health',
-    page_target: '/investor-profile',
+    page_target: '/account/portfolio/settings#my-thesis',
     tier_required: 'investor_pro',
     validate: all(required, minChars(40), maxChars(1000)),
   },
@@ -65,7 +65,7 @@ export const INVESTOR_BANK = [
     options: TICKETS,
     explainer: 'Used to filter deals to your range and to size co-invest invitations.',
     doc_anchor: 'portals/portfolio-health',
-    page_target: '/investor-profile',
+    page_target: '/account/portfolio/settings#my-thesis',
     validate: all(required, oneOf(TICKETS)),
   },
 
@@ -77,7 +77,7 @@ export const INVESTOR_BANK = [
     options: ['<5', '5–20', '20–50', '50+'],
     explainer: 'Calibrates how aggressively the deal-flow surface paginates new opportunities.',
     doc_anchor: 'portals/portfolio-health',
-    page_target: '/deal-flow',
+    page_target: '/deals',
     validate: all(required, oneOf(['<5', '5–20', '20–50', '50+'])),
   },
 
@@ -88,7 +88,7 @@ export const INVESTOR_BANK = [
     type: 'long',
     explainer: 'Shown to studio partners when sizing rounds you might join.',
     doc_anchor: 'portals/portfolio-health',
-    page_target: '/investor-profile',
+    page_target: '/account/portfolio/settings#my-thesis',
     validate: all(required, minChars(2), maxChars(500)),
   },
 

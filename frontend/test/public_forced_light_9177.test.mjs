@@ -2,8 +2,9 @@
  * D9177 (#9177) — public pages read in a member's stored dark theme: each one forces the light theme
  * while it is open (`useForcedLightTheme`, as SitePage and Login do) and gives the theme back on leaving.
  *
- * This part covers /demo. /status, /esign/:token and /changelog follow once open #8850, which edits
- * those three files, has merged; their pages are added to `PAGES` below then.
+ * Part 1 (#9437) covered /demo. Part 2, after #8850 merged, adds /status, /esign/:token and
+ * /changelog. Each page fetches on mount; `fetch` never settles here, so each renders its loading state.
+ * The four routes join the shared real-CI dark axe pass only after #9156 (which owns it) merges.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/public_forced_light_9177.test.mjs
  */
@@ -15,8 +16,16 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
 import DemoPage from '../src/pages/DemoPage.jsx';
+import StatusPage from '../src/pages/StatusPage.jsx';
+import ESignPage from '../src/pages/ESignPage.jsx';
+import ChangelogPage from '../src/pages/ChangelogPage.jsx';
 
-const PAGES = [['/demo', DemoPage, 'frontend/src/pages/DemoPage.jsx']];
+const PAGES = [
+  ['/demo', DemoPage, 'frontend/src/pages/DemoPage.jsx'],
+  ['/status', StatusPage, 'frontend/src/pages/StatusPage.jsx'],
+  ['/esign/tok_synthetic', ESignPage, 'frontend/src/pages/ESignPage.jsx'],
+  ['/changelog', ChangelogPage, 'frontend/src/pages/ChangelogPage.jsx'],
+];
 
 /** `_contracts_dom.mjs`'s document, with <html> classes and data attributes, and a <head> for page meta. */
 async function mountDark(Page, url) {
@@ -33,15 +42,17 @@ async function mountDark(Page, url) {
   document.querySelector = () => null;
   document.querySelectorAll = () => [];
   localStorage.setItem('axal_appearance_v1', JSON.stringify({ theme: 'dark' }));
+  const savedFetch = globalThis.fetch;
+  globalThis.fetch = () => new Promise(() => {}); // a read that never settles: the page stays loading
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => { root.render(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(Page))); });
-  return { classes, html, async unmount() { await act(async () => root.unmount()); restore(); } };
+  return { classes, html, async unmount() { await act(async () => root.unmount()); globalThis.fetch = savedFetch; restore(); } };
 }
 
 for (const [url, Page, file] of PAGES) {
   test(`${url} forces the light theme over a stored dark one, and gives it back on leaving`, async () => {
-    // Mutation checked: the useForcedLightTheme() call removed from DemoPage → `dark` stays on <html>.
+    // Mutation checked: the useForcedLightTheme() call removed from each of the four pages → `dark` stays on <html>.
     const m = await mountDark(Page, url);
     try {
       assert.equal(m.classes.has('dark'), false, 'no .dark while the page is open');

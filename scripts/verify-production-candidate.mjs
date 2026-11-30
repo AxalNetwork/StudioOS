@@ -31,6 +31,14 @@ const DEPLOYED_VERSION_URL = `https://axal.vc${VERSION_PATH}`;
 // (timeout, 5xx, a malformed or null `sha`) still refuses a non-tip candidate.
 export const VERSION_ROUTE_COMMIT = '4b837124b93c1c84c9dfd39ce2539b1b63ef22ef';
 export const PRE_VERSION_ROUTE = 'pre-version-route';
+// D9253: a runner's first request to axal.vc can draw Cloudflare's 403 HTML page (the post-deploy smoke
+// retries for the same reason), and the lock recheck reads the version once. Retry only these statuses.
+export const VERSION_READ_ATTEMPTS = 3;
+export const VERSION_READ_RETRY_MS = 1_000;
+const RETRY_STATUSES = new Set([403, 429, 500, 502, 503, 504]);
+// D9253 part 3: the request the post-deploy smoke sends (scripts/check-spa-live.mjs fetchOnce), which reads
+// this path from a runner; the admission's own request (no User-Agent, redirect: 'error') never did.
+export const VERSION_READ_USER_AGENT = 'axal-spa-smoke/1.0';
 
 // D9253: true only for the generic API 404 a pre-#8094 Worker returns for an unknown /api path.
 export function servesNoVersionRoute(status, body) {
@@ -160,11 +168,28 @@ async function main(candidate, mode) {
     return response.json();
   }
   async function readDeployed() {
-    const response = await fetch(DEPLOYED_VERSION_URL, { redirect: 'error', signal: AbortSignal.timeout(10_000),
-      headers: { Accept: 'application/json' } });
-    const body = await response.text();
-    if (servesNoVersionRoute(response.status, body)) return PRE_VERSION_ROUTE;
-    return versionVerdict(response.status, body).sha;
+    for (let attempt = 1; ; attempt += 1) {
+      let status = 0, body = '', type = '';
+      try {
+        const response = await fetch(DEPLOYED_VERSION_URL, { redirect: 'follow', signal: AbortSignal.timeout(10_000),
+          headers: { 'User-Agent': VERSION_READ_USER_AGENT } });
+        status = response.status;
+        type = response.headers.get('content-type') ?? '';
+        body = await response.text();
+      } catch (error) {
+        console.error(`deployed version: attempt ${attempt} failed (${error?.cause?.code ?? error?.name ?? 'error'})`);
+        if (attempt >= VERSION_READ_ATTEMPTS) return null;
+        await delay(VERSION_READ_RETRY_MS);
+        continue;
+      }
+      if (servesNoVersionRoute(status, body)) return PRE_VERSION_ROUTE;
+      const { sha, reason } = versionVerdict(status, body);
+      if (sha) return sha;
+      // D9253 part 3: name what the runner saw, so an unreadable admission says why. Status, type and reason only.
+      console.error(`deployed version: attempt ${attempt} HTTP ${status} ${type.split(';')[0] || 'no content-type'}: ${reason}`);
+      if (attempt >= VERSION_READ_ATTEMPTS || !RETRY_STATUSES.has(status)) return null;
+      await delay(VERSION_READ_RETRY_MS);
+    }
   }
   const deadline = Date.now() + (mode === '--once' ? 0 : 95 * 60_000);
   let report;

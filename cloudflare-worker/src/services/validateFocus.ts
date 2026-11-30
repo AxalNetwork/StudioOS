@@ -106,7 +106,7 @@ export async function reviewQueue(env: Env, projectId: number, limit: number): P
   const candidates = (await env.DB.prepare(
     `SELECT s.id, s.interview_id, s.status, COALESCE(s.stopped_at, s.updated_at, s.created_at) AS at, i.interviewee_name
        FROM interview_sessions s JOIN discovery_interviews i ON i.id = s.interview_id
-      WHERE s.project_id = ? AND s.status IN ('transcribed', 'structured')
+      WHERE s.project_id = ? AND i.kind = 'interview' AND s.status IN ('transcribed', 'structured')
       ORDER BY COALESCE(s.stopped_at, s.updated_at, s.created_at) DESC, s.id DESC`,
   ).bind(projectId).all<{ id: number; interview_id: number; status: string; at: string | null; interviewee_name: string | null }>()).results ?? [];
   for (const s of candidates) {
@@ -170,7 +170,7 @@ export async function focusOf(
   viewer: FocusViewer = {},
 ): Promise<Focus | null> {
   const canRead = viewer.canReadDecision ?? canWriteVenture;
-  const interviews = await fact('interviews', async () => Number((await env.DB.prepare('SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ?')
+  const interviews = await fact('interviews', async () => Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'")
     .bind(projectId).first<{ n: number }>())?.n ?? 0));
   const writer = canWriteVenture && interviews !== UNREAD && interviews > 0;
   const none = { review: null, decision: null, claims: [] as ClaimFact[], results: [] as ResultFact[] };
@@ -225,7 +225,7 @@ export async function meterOf(env: Env, projectId: number, figures: Figure[]): P
 export async function indexCountsOf(env: Env, projectId: number) {
   const row = await env.DB.prepare(
     `SELECT COUNT(*) AS total, SUM(CASE WHEN stage = 'booked' THEN 1 ELSE 0 END) AS booked
-       FROM discovery_interviews WHERE project_id = ?`,
+       FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'`,
   ).bind(projectId).first<{ total: number; booked: number | null }>();
   return { interviews_total: Number(row?.total ?? 0), booked: Number(row?.booked ?? 0) };
 }

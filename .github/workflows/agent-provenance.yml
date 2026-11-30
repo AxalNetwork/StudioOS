@@ -13,6 +13,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  issues: read
 
 # One run per pull request; a newer push cancels the superseded run. A merge-queue entry
 # gets its own group (the run id), so it is never cancelled.
@@ -108,6 +109,27 @@ jobs:
             if [[ "$merged" =~ ^[1-9][0-9]*$ ]]; then echo "$sha" >> "$out"; fi
           done < <(git log --format='%H %cE' --max-count=251 "$RANGE_BASE..$RANGE_HEAD" --)
           echo "pull request merges in the range: $(wc -l < "$out")"
+      # #9513: a carrier branch may land another task's commits with its own when that task is a
+      # sub-issue of the branch's issue. The link is the API's, set on the issue, not the branch's
+      # say. When it cannot be read the list stays empty and two tasks fail as before.
+      - name: List the sub-issues of the branch's issue
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.range.outputs.branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/linked-tasks.txt"; : > "$out"
+          if [[ "$BRANCH" =~ ^agent/[^/]+/([1-9][0-9]*)- ]]; then
+            issue="${BASH_REMATCH[1]}"
+            if numbers=$(gh api --paginate "repos/$REPO/issues/$issue/sub_issues" --jq '.[].number'); then
+              grep -E '^[1-9][0-9]*$' <<< "$numbers" > "$out" || true
+            else
+              echo "::warning::could not list the sub-issues of #$issue; no other task is linked"
+            fi
+          fi
+          echo "tasks linked from the branch's issue: $(wc -l < "$out")"
       - name: Check the identity chain
         env:
           RANGE_BASE: ${{ steps.range.outputs.base }}
@@ -117,9 +139,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # A base copy from before #8606 does not take --pr-merges; it judges as it always did.
+          # A base copy from before #8606 (#9513) does not take --pr-merges (--linked-tasks); it judges as it always did.
           extra=()
           if grep -q -- "'--pr-merges'" "$RUNNER_TEMP/agent-provenance.mjs"; then extra=(--pr-merges "$RUNNER_TEMP/pr-merges.txt"); fi
+          if grep -q -- "'--linked-tasks'" "$RUNNER_TEMP/agent-provenance.mjs"; then extra+=(--linked-tasks "$RUNNER_TEMP/linked-tasks.txt"); fi
           node "$RUNNER_TEMP/agent-provenance.mjs" --base "$RANGE_BASE" --head "$RANGE_HEAD" --branch "$BRANCH" --out "$RUNNER_TEMP/provenance.json" --source "$SOURCE" "${extra[@]}"
       - name: Keep provenance.json
         if: ${{ !cancelled() }}

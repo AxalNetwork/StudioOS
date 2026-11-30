@@ -507,7 +507,7 @@ import { CronTaskLog, leaseHolderValue, recordLeaseHeldFire, writeCronRunHistory
 import { branchOf, assertBranchAppUrl } from './util/branch';
 // D110 — one table of which thrown sentence is which status, shared with
 // `routes/_t13t14t15_helpers.ts`'s `mapError`. The two used to disagree.
-import { ADMIN_FROZEN, ADMIN_MFA_REQUIRED, AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, adminFrozenBody, adminMfaRequiredBody, branchSuspendedBody, reportPrivateError, stepUpRefusalBody } from './util/authErrors';
+import { ADMIN_FROZEN, ADMIN_MFA_REQUIRED, AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, adminFrozenBody, adminMfaRequiredBody, branchSuspendedBody, edgeFallback, invalidJson, isMalformedJsonBody, stepUpRefusalBody } from './util/authErrors';
 import { BRANCH_SUSPENDED, authCookieName } from './util/branch';
 import { enqueueReembedChunks } from './util/reembedSweep';
 import { ensureInvestorSchema, rebuildUsersRoleCheckForAdvisor } from './util/usersRoleRebuild';
@@ -1841,7 +1841,7 @@ app.notFound((c) => c.json({ detail: 'Not found' }, 404));
 // to the right HTTP status. Without this, RBAC failures surface as 500s and
 // the frontend can't distinguish "log in again" from "the server crashed".
 
-app.onError((err: any, c) => {
+app.onError(async (err: any, c) => {
   const msg = (err?.message ?? '') as string;
   // BLOCK-AUTH-03 — step-up gate. Carries a machine-readable code + the TTL so
   // the SPA can prompt for a fresh TOTP, POST /api/auth/step-up, then retry.
@@ -1863,8 +1863,10 @@ app.onError((err: any, c) => {
   }
   const mapped = AUTH_ERROR_STATUSES[msg];
   if (mapped) return c.json({ detail: msg }, mapped);
-  reportPrivateError('edge_unhandled', err);
-  return c.json({ detail: 'Internal server error' }, 500);
+  // #9184 — a bare `c.req.json()` on a malformed body is the caller's mistake: 400, not 500.
+  if (err instanceof SyntaxError && await isMalformedJsonBody(c)) return invalidJson(c);
+  // D9186: an HTTPException's own answer, 409 for a constraint failure, else 500; logged with method and route.
+  return edgeFallback(c, err);
 });
 
 // JWT_SECRET strength check runs at the very top of every request handler.
@@ -2694,6 +2696,18 @@ const studioos = {
             await runCatalogueDrift(env);
           } catch (e) {
             taskFailed('ai catalogue drift', (e as Error)?.message);
+          }
+        }
+        // D7930 (#7930) — market-observation refresh plans, every fifth minute at :02. HQ only, and the service also
+        // refuses anything but the production Worker, so a preview (which has no BRANCH_CODE) refreshes nothing.
+        if (hqCadences && now.getUTCMinutes() % 5 === 2) {
+          try {
+            const { runMarketObservationRefresh, refreshSummary } = await import('./services/marketObservations/refresh');
+            const r = await runMarketObservationRefresh(env, now);
+            if (r.ran) cronTasks.done('market observation refresh', refreshSummary(r));
+            else cronTasks.skipped('market observation refresh', r.eligible ? `no plan due held_disabled=${r.held_disabled}` : 'not the HQ production Worker');
+          } catch (e) {
+            taskFailed('market observation refresh', e);
           }
         }
         // Task #3 (Y-1) — nightly Trust Center housekeeping at 04:35 UTC:
