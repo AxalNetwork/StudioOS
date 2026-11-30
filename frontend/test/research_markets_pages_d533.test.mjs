@@ -12,18 +12,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createElement as h } from 'react';
+import { act, createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 import {
   PublicPanel, WhereBased, LatestSignals, Readings, sectorSlug,
 } from '../src/pages/research/MarketDirectoryZone.jsx';
 import { CoverageNote, DirectoryBody } from '../src/pages/research/MarketDirectory.jsx';
 import { readMarketQuery } from '../src/pages/research/marketDirectoryQuery.js';
-import { GeographiesList } from '../src/pages/research/GeographiesZone.jsx';
+import GeographiesZone, { GeographiesList } from '../src/pages/research/GeographiesZone.jsx';
 import { GeographyBody, GeographyState, euroMillions, backingLabel } from '../src/pages/research/GeographyProfile.jsx';
 import { researchMarketsApi } from '../src/lib/api/researchMarkets.js';
+import { zoneActionsFor } from '../src/workspaces/zoneActionsByRole.js';
+import { mountContracts } from './_contracts_dom.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
@@ -204,8 +206,88 @@ test('the countries list: each state, and the unmapped counted out loud', () => 
   assert.match(ok, /2 countries hold a directory company or fund\. 3 companies and 5 funds name no country/);
   assert.match(ok, /United Kingdom Europe 2 1/);
   assert.match(html(h(GeographiesList, { geos: data })), /href="\/research\/geographies\/GB"/);
-  assert.match(text(h(GeographiesList, { geos: data, query: 'us' })), /United States/);
-  assert.doesNotMatch(text(h(GeographiesList, { geos: data, query: 'us' })), /United Kingdom/);
+  assert.match(ok, /United States North America 1 0/);
+});
+
+test('#6280 · a direct geography link, Back and CSV use the same narrowed view', async (t) => {
+  const countries = [
+    { code: 'GB', name: 'United Kingdom', region: 'Europe', company_count: 7, fund_count: 3 },
+    { code: 'US', name: 'United States', region: 'North America', company_count: 6, fund_count: 5 },
+    { code: 'AE', name: 'United Arab Emirates', region: 'Asia', company_count: 5, fund_count: 2 },
+    { code: 'CA', name: 'Canada', region: 'North America', company_count: 3, fund_count: 6 },
+  ];
+  const paths = [];
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input, 'https://example.test');
+    assert.equal(url.pathname, '/api/research/geographies');
+    paths.push(Object.fromEntries(url.searchParams));
+    const { q, sort, region } = paths.at(-1);
+    let items = countries.filter((row) => (!q || row.name.toLowerCase().includes(q)) && (!region || row.region === region));
+    if (sort === 'name') items = items.toSorted((a, b) => a.name.localeCompare(b.name));
+    return Response.json({ items, total: items.length, companies_unmapped: 0, funds_unmapped: 0 });
+  });
+  let blob;
+  t.mock.method(URL, 'createObjectURL', (value) => {
+    blob = value;
+    return 'blob:fixture';
+  });
+  const navigation = {};
+  function Scenario() {
+    navigation.location = useLocation();
+    navigation.go = useNavigate();
+    return h(Routes, null,
+      h(Route, { path: '/research/geographies', element: h(GeographiesZone, {
+        role: 'investor',
+        zoneActions: (scoped) => zoneActionsFor('investor', 'research/geographies', { view: { scoped } }),
+      }) }),
+      h(Route, { path: '/research/geographies/:code', element: h('p', null, 'Country detail') }),
+    );
+  }
+  const url = '/research/geographies?q=united&region=North+America&sort=name&ref=shared';
+  const page = await mountContracts(h(Scenario), url);
+  try {
+    await page.flush();
+    assert.ok(paths.some((p) => p.q === 'united' && p.sort === 'name' && p.region === 'North America'));
+    const control = (label) => page.nodes().find((node) => page.props(node)?.['aria-label'] === label);
+    assert.equal(page.props(control('Search countries')).value, 'united');
+    assert.equal(page.props(control('Sort countries by')).value, 'name');
+    assert.equal(page.props(control('Region')).value, 'North America');
+    assert.deepEqual(control('Region').childNodes.map((node) => page.props(node).value), ['', 'Asia', 'Europe', 'North America']);
+    assert.doesNotMatch(page.text(), /United Kingdom|Canada/);
+    const country = page.nodes().find((node) => page.props(node)?.href === '/research/geographies/US');
+    assert.match(page.props(country).className, /text-indigo-700/);
+    await act(async () => page.props(country).onClick({ button: 0, preventDefault() {} }));
+    assert.match(page.text(), /Country detail/);
+    await act(async () => navigation.go(-1));
+    await page.flush();
+    assert.equal(navigation.location.pathname + navigation.location.search, url);
+
+    const createElement = document.createElement.bind(document);
+    t.mock.method(document, 'createElement', (tag) => {
+      const element = createElement(tag);
+      if (tag === 'a') element.click = () => {};
+      return element;
+    });
+    await page.click('Export this view · 1 row');
+    assert.equal(await blob.text(), 'Country,Code,Region,Companies,Funds\r\nUnited States,US,North America,6,5');
+
+    await act(async () => page.props(control('Search countries')).onChange({ target: { value: 'missing' } }));
+    await page.flush();
+    assert.equal(new URLSearchParams(navigation.location.search).get('q'), 'missing');
+    assert.match(page.text(), /No country matches/);
+    const exportButton = page.nodes().find((node) => node.tagName === 'BUTTON' && page.props(node)?.children?.includes?.('Export this view'));
+    assert.ok(page.props(exportButton).disabled);
+    await page.click('Clear search');
+    await page.flush();
+    assert.equal(navigation.location.search, '?sort=name&ref=shared');
+    assert.match(page.text(), /United States/);
+    assert.match(page.text(), /United Kingdom/);
+    for (const role of ['founder', 'investor', 'advisor', 'partner']) {
+      assert.equal(zoneActionsFor(role, 'research/geographies')[0].label, 'Export · nothing yet');
+    }
+  } finally {
+    await page.unmount();
+  }
 });
 
 const COUNTRY = {
