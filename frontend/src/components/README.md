@@ -19,6 +19,7 @@ building blocks.
 | `checkout/` | D1048 (#2451): the checkout sheet that opens in place to buy a plan, and its pure model; see its README. |
 | `cofounder/` | Co-founder agreement and matching. |
 | `discovery/` | Customer-discovery tooling. |
+| `rolePreview/` | D9265 (#9265): the first screen of an HQ operator's Investor, Advisor or Operating Partner Studio preview. `RolePreviewFirstScreen.jsx` draws the notice, Studio options, one read-only **Sample** and the one withheld section; `rolePreviewSamples.js` holds each role's invented sample, bundled with the page so nothing is read for it. The three homes mount it while previewing and not arranging modules. |
 | `hqReview/` | HQ review pieces from the Ops canvas (D634): a review comment with Delete beside Resolve, and an identity field masked until Show, whose showing the Worker logs. Their words live in `hqReviewCopy.js`. |
 | `deals/` | The deal room's screens from the Ops canvas (D630): joining and leaving with the quota, the Invitations, Transfers and References tabs, and a syndicate's close drawer. `/deals` and `/deals/:dealId` both mount them, and their words live in `dealRoomCopy.js`. |
 | `events/` | Event cards and RSVP pieces. |

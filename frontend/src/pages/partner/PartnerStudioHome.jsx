@@ -7,6 +7,7 @@ import ProfileFitSection from '../../components/profile/ProfileFitSection';
 import { FeedJumpLink, partnerTiles, usePartnerHome } from './PartnerHomeP2';
 import { NoFirmAttached } from './PartnerFirmProfileCard';
 import StudioModules from '../studio/StudioModules';
+import RolePreviewFirstScreen from '../../components/rolePreview/RolePreviewFirstScreen';
 import { CustomiseButton, StudioFixedLock } from '../studio/StudioParts';
 import { PURPOSE } from '../studio/studioLayoutModel';
 import { useStudioLayout } from '../studio/useStudioLayout';
@@ -75,6 +76,11 @@ export default function PartnerStudioHome({
   const feedJump = !previewing && !studio.editing && feedPlaced && home.state.status === 'ready' && reads && (reads.board || reads.retainers || reads.capacity);
 
   const Root = embedded ? 'section' : 'main';
+  // D9265 (#9265): a preview opens on the role and one sample, not on withheld modules. Arrange modules (Studio
+  // options) shows the layout editor below, still withheld.
+  if (previewing && !studio.editing) {
+    return <Root className="partner-studio" data-testid="partner-studio-home"><RolePreviewFirstScreen role="partner" studio={studio} viewer={user} embedded={embedded} /></Root>;
+  }
   return (
     <Root className="partner-studio sm-tokens" data-testid="partner-studio-home">
       {previewing && <div className="partner-preview" role="status" data-testid="status-partner-preview"><Eye size={15} /> Partner role preview. Private firm records and actions are withheld.</div>}

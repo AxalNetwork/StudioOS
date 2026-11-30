@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { api } from '../../lib/api';
 import StudioModules from '../studio/StudioModules';
+import RolePreviewFirstScreen from '../../components/rolePreview/RolePreviewFirstScreen';
 import { CustomiseButton, StudioFixedLock } from '../studio/StudioParts';
 import { PURPOSE, TILE } from '../studio/studioLayoutModel';
 import { useStudioLayout } from '../studio/useStudioLayout';
@@ -201,6 +202,12 @@ export default function AdvisorStudioHome({
             : { state: TILE.READY, href: '/wellbeing/expert-dashboard', openLabel: 'Open payout settings', body: <div className="advisor-keyvalues"><div><span>Available balance</span><b>{earnings.balance}</b></div><div><span>Lifetime paid</span><b>{earnings.paid}</b></div><div><span>Payout account</span><b>{profile?.stripe_account_status || profile?.stripe?.account_status || 'Not recorded'}</b></div></div> },
   };
   const dim = studio.editing ? 'sm-dim' : '';
+
+  // D9265 (#9265): a preview opens on the role and one sample, not on withheld modules. Arrange modules (Studio
+  // options) shows the layout editor below, still withheld.
+  if (previewing && !studio.editing) {
+    return <main className="advisor-studio" data-testid="advisor-studio-home"><RolePreviewFirstScreen role="advisor" studio={studio} viewer={user} embedded={embedded} /></main>;
+  }
 
   // Owner request: Advisor Studio keeps its interview and modules without a side rail.
   return (

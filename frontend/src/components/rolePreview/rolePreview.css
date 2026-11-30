@@ -1,0 +1,81 @@
+/* D9265 (#9265, canvas `Studio Home Role Previews`): the first screen of a role preview. Colours come from the
+   Studio tokens (`.sm-tokens`, studioModules.css), whose dark set the app's dark class switches. */
+.rp-root { display: flex; flex-direction: column; gap: 14px; color: var(--sm-ink); }
+.rp-muted { font-size: 12.5px; color: var(--sm-mut); margin: 0; }
+
+.rp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--sm-lav); color: var(--sm-vtx); white-space: nowrap; }
+.rp-chip-quiet { background: var(--sm-chip); color: var(--sm-mut); font-weight: 600; }
+.rp-sample { display: inline-flex; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; border: 1px dashed var(--sm-vtx); color: var(--sm-vtx); }
+
+/* The notice. */
+.rp-note { border: 1px solid var(--sm-lavE); background: var(--sm-lav); border-radius: 12px; padding: 10px 14px; }
+.rp-note-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13.5px; color: var(--sm-body); }
+.rp-note-text { flex: 1 1 260px; }
+.rp-disc { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px; border: 0; background: transparent; color: var(--sm-vtx); font-size: 13px; font-weight: 700; cursor: pointer; }
+.rp-auth { margin: 10px 0 0; display: grid; gap: 8px; }
+.rp-auth > div { display: grid; grid-template-columns: 180px 1fr; gap: 10px; font-size: 13px; }
+.rp-auth dt { font-weight: 700; color: var(--sm-ink); }
+.rp-auth dd { margin: 0; color: var(--sm-body); }
+.rp-auth a { color: var(--sm-vtx); font-weight: 700; }
+
+/* The header. */
+.rp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rp-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rp-title h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.rp-role { font-size: 15px; font-weight: 800; color: var(--sm-vtx); }
+.rp-sub { margin: 4px 0 0; font-size: 13.5px; color: var(--sm-mut); }
+.rp-opt { position: relative; flex: none; }
+.rp-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 320px; padding: 6px; border-radius: 12px; border: 1px solid var(--sm-line2); background: var(--sm-card); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); }
+.rp-opt-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--sm-ink); font-size: 13.5px; font-weight: 700; text-align: left; cursor: pointer; }
+.rp-opt-item:hover, .rp-opt-item:focus-visible { background: var(--sm-chip); }
+.rp-opt-item span { font-size: 12px; font-weight: 500; color: var(--sm-mut); }
+.rp-menu-foot { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--sm-line); font-size: 12px; color: var(--sm-mut); }
+.rp-opt-sheet { display: grid; gap: 4px; padding: 10px 12px 14px; }
+.rp-status:empty { display: none; }
+.rp-status { margin: 0; font-size: 13px; font-weight: 600; color: var(--sm-pos); }
+
+/* The sample card. */
+.rp-card { border: 1px solid var(--sm-line2); border-radius: 14px; background: var(--sm-card); padding: 14px 16px; display: grid; gap: 10px; }
+.rp-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rp-card-top h2 { margin: 0; font-size: 15px; font-weight: 800; }
+.rp-item { border: 1px dashed var(--sm-lavE); border-radius: 12px; background: var(--sm-raised); padding: 12px 14px; display: grid; gap: 4px; justify-items: start; }
+.rp-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--sm-vtx); }
+.rp-item-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--sm-ink); }
+.rp-reason { margin: 0; font-size: 13.5px; color: var(--sm-body); }
+.rp-verb { margin-top: 6px; }
+
+/* The sheet. */
+.rp-sheet { display: grid; gap: 14px; padding: 16px 20px 20px; color: var(--sm-ink); }
+.rp-sheet h3 { margin: 0 0 6px; font-size: 13px; font-weight: 800; }
+.rp-sheet p { margin: 0; font-size: 13.5px; }
+.rp-sample-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--sm-mut); font-size: 12.5px !important; }
+.rp-facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.rp-facts dt { font-size: 11.5px; color: var(--sm-mut); }
+.rp-facts dd { margin: 0; font-size: 13.5px; font-weight: 600; }
+.rp-fit, .rp-ms { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.rp-fit li { display: flex; align-items: center; gap: 6px; }
+.rp-ms li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; }
+.rp-ms li span { color: var(--sm-mut); }
+.rp-quote { border-left: 3px solid var(--sm-lavE); padding-left: 10px; color: var(--sm-body); }
+.rp-off { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.rp-sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* Withheld, named once. */
+.rp-withheld { border: 1px solid var(--sm-line); border-radius: 14px; background: var(--sm-raised); padding: 14px 16px; display: grid; gap: 8px; }
+.rp-withheld h2 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; }
+.rp-wh-cols { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+.rp-wh-cols h3 { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--sm-mut); text-transform: uppercase; letter-spacing: .04em; }
+.rp-wh-cols ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-wh-cols li { padding: 3px 9px; border-radius: 999px; background: var(--sm-chip); color: var(--sm-body); font-size: 12.5px; }
+.rp-wh-toggle { justify-self: start; min-height: 44px; }
+
+@media (max-width: 639px) {
+  .rp-auth > div { grid-template-columns: 1fr; gap: 2px; }
+  .rp-title h1 { font-size: 22px; }
+  .rp-opt-icon { min-width: 44px; min-height: 44px; padding: 0; }
+  .rp-verb { width: 100%; min-height: 44px; }
+  .rp-disc { min-height: 44px; }
+  .rp-facts { grid-template-columns: 1fr; }
+  .rp-wh-cols { grid-template-columns: 1fr; }
+  .rp-off .sm-btn, .rp-sheet-foot .sm-btn { min-height: 44px; }
+}

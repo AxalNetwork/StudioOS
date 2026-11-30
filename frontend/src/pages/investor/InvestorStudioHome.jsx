@@ -20,6 +20,7 @@ import StudioInterview from '../../components/advisor/StudioInterview';
 import ProfileFitSection from '../../components/profile/ProfileFitSection';
 import { quickStats } from './investorStudioParts';
 import StudioModules from '../studio/StudioModules';
+import RolePreviewFirstScreen from '../../components/rolePreview/RolePreviewFirstScreen';
 import { CustomiseButton, StudioFixedLock } from '../studio/StudioParts';
 import { PURPOSE } from '../studio/studioLayoutModel';
 import { INVESTOR_AGENDA_KINDS, calendarCoverage, upcomingActive } from '../studio/studioAgenda';
@@ -72,6 +73,12 @@ export default function InvestorStudioHome({
     // D6129: Arrivals counts the deals offered to you from the dashboard summary.
     user, previewing, dashboard, dashboardUnavailable, lifecycle, records, failures, stages, events, eventsCoverage, quick, refreshContext, retryLifecycle, retrySources, retrySource: read,
   });
+
+  // D9265 (#9265): a preview opens on the role and one sample, not on withheld modules. Arrange modules (Studio
+  // options) shows the layout editor below, still withheld.
+  if (previewing && !studio.editing) {
+    return <section className="is-root" data-testid="investor-studio-home"><RolePreviewFirstScreen role="investor" studio={studio} viewer={user} embedded={embedded} /></section>;
+  }
 
   return (
     <section className="is-root sm-tokens" data-testid="investor-studio-home">
