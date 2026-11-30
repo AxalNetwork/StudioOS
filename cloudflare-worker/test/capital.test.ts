@@ -417,6 +417,8 @@ test('add investor: a non-admin investor is forbidden (403)', async () => {
 test('add investor: an admin is allowed (201)', async () => {
   const token = await mintToken(ADMIN_ID, 'admin');
   const env = makeEnv({ id: ADMIN_ID, role: 'admin', is_active: 1 });
+  // D9459: omitting the name selects the already-configured canonical fund.
+  env.__db.exec("UPDATE vc_funds SET slug = 'spinout-fund-i' WHERE id = 1");
   const res = await addInvestor(env, token, { name: 'New LP', email: 'new@lp.com', committed_capital: 1000 });
   assert.equal(res.status, 201);
   const body = (await res.json()) as any;

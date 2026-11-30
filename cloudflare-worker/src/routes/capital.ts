@@ -20,7 +20,7 @@ import { claimLpRowsByEmail, claimLpRowsForAddress } from '../services/lpClaim';
 import { requireAuth, canViewLpData } from '../auth';
 import { insertCapitalCall } from './_capital_call_writes';
 import { recordReceipt } from '../services/fundCallLedger';
-import { assertFundCallPayable } from '../services/payInstructions';
+import { assertFundCallPayable, FUND_I_SLUG } from '../services/payInstructions';
 import { logActivity } from './partnernet';
 
 const capital = new Hono<{ Bindings: Env }>();
@@ -93,11 +93,26 @@ capital.post('/investors', async (c) => {
   if (__u.role !== 'admin') return c.json({ error: "Forbidden: admin access required" }, 403);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  if (data.fund_name != null && typeof data.fund_name !== 'string') {
+    return c.json({ error: 'fund_name must be a string', code: 'invalid_fund_name' }, 422);
+  }
   const sql = getSQL(c.env);
-  const fundName = data.fund_name || 'Axal Fund I';
+  const fundName = typeof data.fund_name === 'string' ? data.fund_name.trim() : '';
 
-  // Get-or-create the fund.
-  let funds = await sql`SELECT id, name FROM vc_funds WHERE name = ${fundName}`;
+  // D9459: an omitted display name refers to the existing Fund I identity.
+  // Never create a substitute if configuration is missing or ambiguous.
+  let funds = fundName
+    ? await sql`SELECT id, name FROM vc_funds WHERE name = ${fundName}`
+    : await sql`SELECT id, name FROM vc_funds WHERE slug = ${FUND_I_SLUG} LIMIT 2`;
+  if (funds.length > 1 || (!fundName && funds.length !== 1)) {
+    await sql.end();
+    return c.json({
+      error: funds.length > 1 ? 'The fund is ambiguous. Select a uniquely named fund.'
+        : 'The default fund is not configured. Configure Fund I before adding an investor.',
+      code: funds.length > 1 ? 'fund_ambiguous' : 'default_fund_unavailable',
+    }, 409);
+  }
+  // Preserve the admin's explicit get-or-create behavior for a named fund.
   if (funds.length === 0) {
     funds = await sql`
       INSERT INTO vc_funds (name, status, created_at, updated_at)
