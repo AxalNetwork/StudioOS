@@ -251,7 +251,10 @@ test('no figure from a venture or a reading is stored, and a client summary, ver
   assert.deepEqual(rows.map((r) => [r.kind, r.source_key, r.pinned_version, r.label, r.venture_project_id]), [
     ['market_figure', '2', '2', 'SAM figure', 12], ['market_reading', 'reading-one-aaaa', 'reading-one-aaaa', 'Design sprint', null],
     ['sizing_version', 'sizing-eleven-1', '1', 'Sizing version 1', 11]]);
-  const stored = JSON.stringify(rows);
+  // Every column but the generated ones: `uid` is random hex and the times come from the clock, so either can hold
+  // these digits by chance (a uid with '300' in it failed the merge queue) and neither carries a figure.
+  const GENERATED = new Set(['uid', 'added_at', 'removed_at']);
+  const stored = JSON.stringify(rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !GENERATED.has(k)))));
   for (const figure of ['300', '500000', '900000', '2000', 'Report B', '123456']) assert.equal(stored.includes(figure), false, figure);
 });
 

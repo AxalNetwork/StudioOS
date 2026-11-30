@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research Funds My Funds and Dossier Removal · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Research · Funds · FND-S20 to FND-S25 · #9090 · extends Research Funds My Funds and Dossier (D7033)</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC Research · Remove a fund from My funds, knowing before you confirm what goes and what stays</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">An addendum to the My funds and dossier canvas (FND-S00 to FND-S09), in its founder shell, list, chips and type, numbered from FND-S20 because FND-S10 to FND-S19 stay reserved for #7738. The Worker already deletes an entry (DELETE /api/research/funds/:uid, owner-scoped, permanent) and its quarterly reports go with it by cascade; no screen calls it. Remove sits last in the row and dossier overflow, separated, red with a glyph and the word, never a primary. One confirm lists every field that goes (a field with nothing recorded says Not recorded), the reports by count and period, and what stays: the catalogue vehicle in the directory, nothing for an own or legacy entry, and a Super Admin’s sheet row. Cancel has the focus; “This cannot be undone.” Eadwyn proposes Passed entries last edited over 90 days ago and never removes anything itself. States follow Platform States (D5129). Violet dashed ◇ tags mark backend work (#9090); amber ⚑ tags mark owner questions, option A drawn.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Maya Ruiz], [Atlas Orchard], [Iris Chen], [Fund A I], [Fund B II], [Fund C Seed] and every bracketed fund, note, period and figure are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="7">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Research Funds My Funds and Dossier Removal Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['FND-S20', 'Remove from My funds · entry points', 'My funds with [Fund A I]’s row overflow open: Open dossier, Mark as passed, then Remove from My funds, separated and destructive with a glyph. The same item in the dossier header overflow. Eadwyn proposes three Passed entries last edited over 90 days ago, above the list, with Accept, Edit and Discard; the rail only lists it with Review.', [F('FNDS20', false, 1440), C('FNDS20B', 'Dossier header overflow', 1300, 431), C('FNDS20C', 'Eadwyn · accept, edit, discard', 1300, 500)]],
+      ['FND-S21', 'The confirm', 'Remove [Fund A I] from My funds? What goes, field by field, with Not recorded where nothing was written and 2 quarterly reports by period; what stays; This cannot be undone. Cancel has the focus. Variants: an own record with 0 reports, the report count Unreadable or loading, a legacy entry, and a Super Admin with a linked sheet.', [F('FNDS21', false, 1400), C('FNDS21B', 'Other entries and readers', 1300, 657)]],
+      ['FND-S22', 'After removing', 'The list without the row, the toast, every count that included it lowered by one and re-read, focus on the next row. From the dossier: back on My funds with the same toast. A stale tab still sees FND-S02C.', [F('FNDS22', false, 1400), C('FNDS22B', 'From the dossier · stale tab', 1300, 246)]],
+      ['FND-S23', 'Empty and states', 'Empty after the last entry, Removing, Remove failed, Already gone (404), Not recorded fields, the Refused note, the unsaved-edits guard and the report count loading.', [C('FNDS23', false, 1400, 588)]],
+      ['FND-S24', 'Phone 390', 'The row overflow as a bottom Sheet, the confirm as a bottom Sheet with Remove full width above Cancel, and the list after removing.', [P('FNDS24A', 'Row overflow'), P('FNDS24B', 'Confirm'), P('FNDS24C', 'Removed')]],
+      ['FND-S25', 'Dark', 'The confirm and the failure on the dark tokens; the destructive button keeps its word and glyph.', [F('FNDS25', 'Confirm · dark', 1400), C('FNDS25B', 'Remove failed · dark', 700, 716)]],
+      ['RRM-H', 'Handoff', 'Checked on main, ◇ backend, frontend only, owner questions, focus and announcements, acceptance mapped to boards, and the sibling Markets canvas.', [W('RRMH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

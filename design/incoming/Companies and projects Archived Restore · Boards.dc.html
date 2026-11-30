@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companies and projects Archived Restore · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Account · /account/portfolio/archived · #9099 prompt 1 · continues Companies and projects (CMP1–CMP19) from CMP20</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Archived — bring back a venture from the trash or an archived company, knowing what returns and how long is left</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">The Archived tab of Account › Companies and projects, drawn so far only as its empty state (CMP14c) and a tab word. A founder sees the companies they belong to that were archived, and the ventures they own that are in the trash, each with the date it was moved and the day it is deleted for good. Restore asks once, says what comes back, and never runs by itself; Eadwyn only proposes. The venture group needs a founder trash read (◇ #9099); refusals follow the Worker’s codes. Platform States words for Unreadable and Not recorded; colour never carries meaning alone. Same frame, tab row and dialogs as CMP1–CMP19.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · [Maya Ruiz], [Atlas Orchard] and every bracketed name, date and amount are fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="6">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Companies and projects Archived Restore Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['CMP20', 'Archived · Founder · desktop 1440', 'The Archived tab selected with its count. Companies archived · [1] with Restore company for the primary admin; Ventures in trash · [1] (◇ founder trash read) with the days-left line and its ▲ warning under 7 days; the note on who sees ventures in trash. Eadwyn proposes restoring the venture that is deleted soonest. Then Accept, Edit and Discard, and who sees which row (Q1 A, Q2 A).', [F('CMP20', false, 1000), C('CMP20B', 'Eadwyn · rail row, landed proposal, Edit, Discard', 1440, 445), C('CMP20C', 'Primary admin, member, seated co-founder', 1440, 300)]],
+      ['CMP21', 'Restore confirm and result', 'The venture confirm over the tab with its focus order; after Restore the row leaves, Archived drops to [1], Projects rises to [4] and the toast offers Open it. Then the company confirm and result (first drawn here, in the CMP6–CMP8 style), a venture on its own, and the trash dialog and toast that now point to Archived.', [F('CMP21', 'Confirm', 1000), F('CMP21B', 'Result', 1000), C('CMP21C', 'Company · on its own · trash entry points', 1440, 520)]],
+      ['CMP22', 'Empty and states', 'Empty as CMP14c with Back to Projects; loading per group; Not recorded (initials, On its own); one group Unreadable while the other works; then the dialog while restoring and each Worker answer: plan full and past 30 days (◇ split codes; main’s one sentence drawn too), already restored and a network failure.', [C('CMP22A', 'Empty', 1100, 550), C('CMP22B', 'Loading', 1100, 490), C('CMP22C', 'Not recorded · Unreadable', 1440, 620), C('CMP22D', 'Restoring and refusals', 1440, 830)]],
+      ['CMP23', 'Phone · 390', 'The tab row scrolls to Archived; groups stack as cards with the days-left line on its own row and full-width Restore. The confirm is a bottom sheet with Restore above Cancel; the plan-full refusal as a sheet.', [P('CMP23A', 'Archived'), P('CMP23B', 'Confirm sheet'), P('CMP23C', 'Plan full')]],
+      ['CMP24', 'Dark · desktop 1440', 'CMP20 and the plan-full refusal on the dark tokens. The warning keeps its glyph and words.', [F('CMP24', false, 1000), C('CMP24B', 'Plan full · warning', 900, 320)]],
+      ['ACR-H', 'Handoff', 'Checked on main, what needs the Worker (◇), the owner picks (⚑, drawn as A), frontend-only work, acceptance mapped to boards, accessibility, and the decision file D1134-p2.', [W('ACRH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

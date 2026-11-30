@@ -29,12 +29,13 @@ import type { RouteMount } from '../util/routeRegistry';
 import { requireAuth } from '../auth';
 import { branchOf } from '../util/branch';
 import { refuse } from '../util/refusal';
+import { readJsonObject } from '../util/jsonBody';
 import {
   founderDocCase, generateCaseDocuments, listFounderDocuments, openFounderDocument, sendForSignature, type DocCase,
 } from '../services/formationDocuments';
 
 const r = new Hono<{ Bindings: Env }>();
-r.use('/:uid/documents/*', bodyLimit({ maxSize: 8192 }));
+r.use('/:uid/documents/*', bodyLimit({ maxSize: 8192, onError: c => refuse(c, 413, { code: 'payload_too_large', message: 'That formation request is too large.' }) }));
 
 /** One sentence for each code a founder can be sent. */
 export const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
@@ -90,8 +91,8 @@ r.get('/:uid/documents', async (c) => {
 r.post('/:uid/documents/sign', async (c) => {
   const k = await ownCase(c);
   if (!k) return refusal(c, 404, 'case_not_found');
-  const b = await c.req.json().catch(() => null);
-  if (!b || typeof b !== 'object' || Array.isArray(b)) return refusal(c, 400, 'document_required');
+  const b = await readJsonObject<any>(c);
+  if (b instanceof Response) return refusal(c, 400, 'document_required');
   const out = await sendForSignature(c.env, k, {
     documentUid: b.document_uid, templateKey: b.template_key, personUid: b.person_uid, purpose: b.purpose,
   }, { appUrl: c.env.APP_URL || 'https://axal.vc' });

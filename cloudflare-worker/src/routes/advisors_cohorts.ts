@@ -654,11 +654,17 @@ advisors.patch('/me/guidance/:uid', async (c) => {
       return c.json({ detail: 'Only an advisor can open a cohort batch' }, 403);
     }
     const uid = String(c.req.param('uid') || '');
-    // Ownership is the advisor column on the row itself — the assignment may
-    // since have been withdrawn, and guidance already written must still be
-    // editable by the person who wrote it and nobody else.
+    // Ownership is the advisor column on the row itself: only the person who
+    // wrote it edits it. A DRAFT stays editable by its author after the
+    // assignment ends. PUBLISHED guidance is words the batch has already read,
+    // so changing it also needs the assignment as it stands today, as
+    // publishing does (D4570-p12, the owner's answer of 2026-11-29).
     const row = await ownGuidance(c.env, uid, user.id);
     if (!row) return c.json({ detail: 'Guidance not found' }, 404);
+    if (!Number(row.is_draft)) {
+      const refused = await requireOwnCohort(c, user as User, row.cohort_cycle_id);
+      if (refused) return refused;
+    }
 
     const b = await c.req.json().catch(() => ({} as Record<string, unknown>));
     const editsTitle = Object.prototype.hasOwnProperty.call(b, 'title');
@@ -726,7 +732,7 @@ advisors.patch('/me/guidance/:uid', async (c) => {
 /**
  * D4813 — publish a draft. Publishing reaches the batch, so it needs the
  * assignment as it stands today (`requireOwnCohort`), not only authorship:
- * an advisor whose access ended can still edit what they wrote, but cannot
+ * an advisor whose access ended can still edit their own drafts, but cannot
  * send something new to founders they no longer advise.
  */
 advisors.post('/me/guidance/:uid/publish', async (c) => {

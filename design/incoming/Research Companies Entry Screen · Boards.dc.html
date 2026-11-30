@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research Companies Entry Screen · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Research · Companies · #7809 browser-audit addendum (25 Nov 2026) · continues RS-17, RS-14 A1 and RS-15 B</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Research Companies · one title, then three tasks: find a company, resume an analysis, compare candidates</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">The entry screen at /research/companies, redrawn from the 25 Nov browser audit: today it shows “Companies”, then a storage sentence, then “Companies” again, with Directory, Saved analyses and an Add company that was never built. Here there is one h1 and one task group, and each data or saving limit sits beside the action it limits, in plain words about what is kept and when. The results, profiles, analysis pages and the Compare sheet are the landed Research Companies canvases (RS-13 to RS-18) and are not redrawn; only what is new is marked. Research v2 shell: company/project switcher top-left, Research zones in the sidebar, no licence switcher, Eadwyn as the one shared rail (#5130), closed; Eadwyn proposes nothing here. Platform States (D5129): a confirmed empty list is None, a failed read is Unavailable with what still works and Try again, Refused names who can grant access. Nothing implies a relation between companies can be saved: only an analysis keeps direct or adjacent, per competitor. Violet dashed ◇ tags name an issue; amber ⚑ marks owner questions, option A drawn. Tags are annotations, not product copy.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b · directory 3,170 companies, 25 a page, 127 pages · [Maya Ruiz] has 3 saved analyses · comparing [Halden Grid] and Pinecrest Security · every bracketed company, person and figure is fictional</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="9">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="9">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Research Companies Entry Screen Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['RS-29', 'Entry screen · one title, three tasks', 'h1 Companies, then one task group: Find a company (the search field, “Searches names and websites only” beside it), Resume an analysis (the three newest, what is saved and when), Compare companies (2 to 6, what is saved, what is not). Then All companies as RS-17 A. B: the heading outline, main today against this board.', [F('RCH29', 'Entry · founder · 3 saved analyses', 1610), C('RCH29B', 'Heading outline · main today and this board', 1440, 460)]],
+      ['RS-30', 'Resume an analysis · every state', 'Loaded, loading, confirmed empty, Unavailable (“This is not a claim that you have none”), subject names unreadable, and the Advisor’s own analyses. All read from GET /api/competitors on main.', [C('RCH30', 'Resume card states', 1440, 905)]],
+      ['RS-31', 'The empty saved-analysis state, and All saved analyses', 'A first visit with no analyses: the card says None yet, what an analysis is and what will be saved, with Set up your first analysis. B: All saved analyses at ?tab=analyses as its own view (⚑ Q3 A).', [F('RCH31', 'Entry · first visit, none saved', 1570), F('RCH31B', 'All saved analyses · ?tab=analyses', 900)]],
+      ['RS-32', 'The comparison limit in context', 'Two picked: the bar says what Compare saves, and that how they relate is not saved, before the sheet opens. B: the limit as the selection grows (0, 1, 2, 7, Advisor, archived project). C: the Compare sheet of RS-15 B with “What this comparison keeps” first.', [F('RCH32', 'Entry · 2 companies picked', 1605), C('RCH32B', 'Selection limits', 1440, 470), C('RCH32C', 'Compare sheet · keep block', 620, 815)]],
+      ['RS-33', 'States for the entry screen', 'Loading (search ready at once), directory Unavailable with what still works, no match (confirmed empty, the search limit restated), Refused (RS-16B-08), read-only Advisor, and saving left to the sheets.', [C('RCH33', 'Entry states', 1440, 440)]],
+      ['RS-34', 'Phone 390 and tablet 768', 'The task group stacked: search first, two newest analyses, the Compare card with its keep list. Results as cards with the keep line in the selection bar; the empty Resume card; the Compare sheet as a bottom sheet. 44px targets, no table.', [P('RCH34A', 'Entry'), P('RCH34B', 'Results · 2 picked'), P('RCH34C', 'First visit · none saved'), P('RCH34D', 'Compare sheet'), C('RCH34E', 'Tablet · entry', 768, 1024)]],
+      ['RS-35', 'Dark · desktop 1440 and phone 390', 'RS-29 and RS-34 A on the dark tokens (#0B1220 / #111827, violet #A78BFA). States keep their words and glyphs.', [F('RCH35A', 'RS-29 · dark', 1505), P('RCH35B', 'Phone entry · dark')]],
+      ['RS-36', 'Headings, keyboard and announcements', 'The heading order the acceptance asks for, the focus order of the task group, focus return from the sheets and pages, and the live regions.', [W('RCH36')]],
+      ['RS-37', 'Handoff', 'Main today with file names, frontend-only changes, ◇ (#7859, #7833), ⚑ Q1 to Q3 drawn to A, numbering (RS-23 to RS-28 are taken), acceptance mapped to boards, and handoffs to RS-13 to RS-16 and to Page 2.', [W('RCHH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

@@ -49,6 +49,8 @@ export type World = {
 const OVERRIDES: Record<string, () => Record<string, unknown>> = {
   work_graph_release_authority_events: () => ({ seq: 1 }),
   financial_events: () => ({ source: 's9045-source' }),
+  // D9281: a person's message is a human one, posted under their name (the CHECK on the author's shape).
+  team_room_messages: () => ({ author_kind: 'human', author_agent_id: null, author_name: 'Synthetic Person', body: 's9045 message' }),
 };
 const BEFORE: Record<string, (db: DatabaseSync) => void> = {
   financial_events: (db) => { if (!db.prepare("SELECT 1 FROM financial_event_coverage WHERE source = 's9045-source'").get()) seedRow(db, 'financial_event_coverage', { source: 's9045-source' }); },

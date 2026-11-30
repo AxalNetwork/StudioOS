@@ -430,7 +430,7 @@ integrations.get('/suggestions', async (c) => {
       'WHERE p.company_id = ? AND p.deleted_at IS NULL',
     ).bind(companyId).first<{ n: number }>();
     const interviews = await c.env.DB.prepare(
-      'SELECT COUNT(*) AS n FROM discovery_interviews di JOIN projects p ON p.id = di.project_id ' +
+      "SELECT COUNT(*) AS n FROM discovery_interviews di JOIN projects p ON p.id = di.project_id AND di.kind = 'interview' " +
       'WHERE p.company_id = ? AND p.deleted_at IS NULL',
     ).bind(companyId).first<{ n: number }>();
     const items = [];

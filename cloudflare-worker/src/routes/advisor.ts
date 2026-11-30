@@ -120,6 +120,8 @@ import {
 import { enqueueJob } from '../services/queue';
 import { notifyAdvisorPageFill, notifyAdvisorProgress } from '../services/realtime';
 import { bindingKey } from '../util/schemaBootstrap';
+import { reportPrivateError, safeUpstreamDiagnostic } from '../util/errorPrivacy';
+import { clipUpstream, refusalBody } from '../util/refusal';
 import { pageFromPath, railFor, refuseAssistOff } from '../util/railContext';
 import { studioOption } from '../services/advisor/studioRail';
 import { explainQuestionContext } from '../services/advisor/explainPrompt';
@@ -860,6 +862,10 @@ interface AnswerBody {
   // neither is. A claim only: the Worker re-checks the member's access to it before anything is written. Without
   // the key, the conversation's recorded space is used.
   space?: { scope?: unknown; id?: unknown } | null;
+  // D9287 (#9287) — the composer's key for this one answer. A Retry sends the same key, and a key whose write
+  // already ran answers `duplicate` with that write's result instead of writing again. Optional: a body without it
+  // is answered as before.
+  client_key?: unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -927,6 +933,168 @@ const ANSWER_SPACE_REFUSALS = Object.freeze({
   ...PROJECT_REFUSALS,
 });
 
+/** D9287: the sentences for the client-key codes /answer sends. */
+const ANSWER_KEY_REFUSALS = Object.freeze({
+  client_key_invalid: 'This message could not be sent as written. Send it again.',
+  client_key_reused: 'This message was already sent for another question or into another company or project. Send it again as a new message.',
+  answer_in_progress: 'This answer is still being saved. Try again in a moment.',
+  answer_outcome_unknown: 'This answer may already be saved. Check its page before you send it again as a new message.',
+});
+/**
+ * D9287: a claim with no result older than this is past its request, so its outcome is unknown: the write may have
+ * run and only the record of it failed. It never reopens (#9397 review A); the key answers `answer_outcome_unknown`.
+ */
+const ANSWER_KEY_STALE = '-5 minutes';
+const CLIENT_KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+interface AnswerKeyRow {
+  conversation_id: number;
+  question_id: string;
+  space_ref: string | null;
+  result_status: string | null;
+  result_json: string | null;
+  envelope_json: string | null;
+}
+
+/** D9287: the composer's key, or null when the body sent none; `false` when it sent one that is not a key. */
+function parseClientKey(raw: unknown): string | null | false {
+  if (raw == null || raw === '') return null;
+  return typeof raw === 'string' && CLIENT_KEY_RE.test(raw) ? raw : false;
+}
+
+/** D9287: the space a key was sent into, as the key row records it ('project:11'); null for none. */
+const answerKeySpace = (space: SpaceRef | null | undefined): string | null =>
+  (space ? `${space.scope}:${space.id}` : null);
+
+/**
+ * D9287 — claim the key before the routed write. `claimed`: this request writes. `duplicate`: a write already ran
+ * under this key, and `row` holds its result (and the answer it sent, once built). `in_progress`: a request holding
+ * the key has not recorded its result yet. `unknown`: that request is long gone without recording one, so the write
+ * may have run; the key never writes again. `reused`: the key was sent for another conversation, question or space.
+ */
+async function claimAnswerKey(
+  env: Env, userId: number, key: string, conversationId: number, questionId: string, spaceRef: string | null,
+): Promise<{ kind: 'claimed' | 'in_progress' | 'unknown' | 'reused' } | { kind: 'duplicate'; row: AnswerKeyRow }> {
+  // #9397 review A: a claim with no result is never deleted here. A Worker that stopped mid-write and a write whose
+  // result failed to record look the same from here, so reopening the key could write the answer a second time.
+  const ins = await env.DB.prepare(
+    `INSERT INTO advisor_answer_keys (user_id, client_key, conversation_id, question_id, space_ref)
+       VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, client_key) DO NOTHING`,
+  ).bind(userId, key, conversationId, questionId, spaceRef).run();
+  if (Number(ins.meta?.changes || 0) > 0) return { kind: 'claimed' };
+  const row = await env.DB.prepare(
+    `SELECT conversation_id, question_id, space_ref, result_status, result_json, envelope_json,
+            CASE WHEN datetime(created_at) <= datetime('now', ?) THEN 1 ELSE 0 END AS stale
+       FROM advisor_answer_keys WHERE user_id = ? AND client_key = ?`,
+  ).bind(ANSWER_KEY_STALE, userId, key).first<AnswerKeyRow & { stale: number }>();
+  if (!row) return { kind: 'in_progress' };
+  if (Number(row.conversation_id) !== conversationId || row.question_id !== questionId) return { kind: 'reused' };
+  if ((row.space_ref ?? null) !== spaceRef) return { kind: 'reused' };
+  if (row.result_status == null) return { kind: Number(row.stale) === 1 ? 'unknown' : 'in_progress' };
+  return { kind: 'duplicate', row };
+}
+
+/**
+ * D9287: the write ran; record its result under the key, so a Retry finds it whatever fails after this. Tried twice.
+ * When both fail the claim stays without a result: a Retry answers `answer_in_progress`, then `answer_outcome_unknown`,
+ * and never writes again (#9397 review A).
+ */
+async function settleAnswerKey(env: Env, userId: number, key: string, result: WriteResult): Promise<boolean> {
+  const json = JSON.stringify({
+    saved_to: result.saved_to || null, project: result.project || null, error: result.error || null,
+    hint: result.hint || null, upgrade_link: result.upgrade_link || null,
+  });
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      await env.DB.prepare(
+        `UPDATE advisor_answer_keys SET result_status = ?, result_json = ?, updated_at = datetime('now')
+          WHERE user_id = ? AND client_key = ?`,
+      ).bind(result.status, json, userId, key).run();
+      return true;
+    } catch (e) {
+      console.warn('[advisor] answer key settle failed', attempt, (e as Error).message);
+    }
+  }
+  return false;
+}
+
+/** D9287: nothing was written under the key (a refusal, or a write that threw), so the same key may send again. */
+async function releaseAnswerKey(env: Env, userId: number, key: string): Promise<void> {
+  try {
+    await env.DB.prepare(
+      `DELETE FROM advisor_answer_keys WHERE user_id = ? AND client_key = ? AND result_status IS NULL`,
+    ).bind(userId, key).run();
+  } catch (e) {
+    console.warn('[advisor] answer key release failed', (e as Error).message);
+  }
+}
+
+/** D9287: keep the answer the first request sent, so a Retry gets the same next question. */
+async function keepAnswerEnvelope(env: Env, userId: number, key: string, envelope: AnswerEnvelope): Promise<void> {
+  try {
+    await env.DB.prepare(
+      `UPDATE advisor_answer_keys SET envelope_json = ?, updated_at = datetime('now') WHERE user_id = ? AND client_key = ?`,
+    ).bind(JSON.stringify(envelope), userId, key).run();
+  } catch (e) {
+    console.warn('[advisor] answer key envelope failed', (e as Error).message);
+  }
+}
+
+function parseJsonObject(raw: string | null): Record<string, any> | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  } catch { return null; }
+}
+
+/**
+ * D9287 — the answer to a Retry whose write already ran: `status: 'duplicate'` and `saved_status`, the first write's
+ * status. With the first answer kept it carries that answer's next question; without it (the request failed after
+ * the write) `next_unknown` tells the composer to ask /next-question.
+ */
+function duplicateAnswer(conv: ConversationRow, row: AnswerKeyRow) {
+  const kept = parseJsonObject(row.envelope_json);
+  const res = parseJsonObject(row.result_json) || {};
+  const base = kept || {
+    conversation_id: conv.uid,
+    conversation_uid: conv.uid,
+    saved_to: res.saved_to || null,
+    project: res.project || null,
+    hint: res.hint || null,
+    upgrade_link: res.upgrade_link || null,
+    error: res.error || null,
+    next_question: null,
+    next: null,
+    complete: false,
+  };
+  return { ...base, status: 'duplicate', saved_status: row.result_status, duplicate: true, next_unknown: !kept };
+}
+
+/**
+ * D9287 — the answer when the write ran and the bookkeeping after it failed: the write's own status (`saved`), with
+ * `bookkeeping: 'incomplete'` and `next_unknown`, so the composer marks the line sent and asks /next-question.
+ */
+function bookkeepingIncomplete(conv: ConversationRow, result: WriteResult, space: Parameters<typeof publicSpace>[0]) {
+  return {
+    conversation_id: conv.uid,
+    conversation_uid: conv.uid,
+    status: result.status,
+    saved_to: result.saved_to || null,
+    project: result.project || null,
+    space: publicSpace(space),
+    hint: result.hint || null,
+    upgrade_link: result.upgrade_link || null,
+    error: result.error || null,
+    next_question: null,
+    next: null,
+    complete: false,
+    bookkeeping: 'incomplete',
+    next_unknown: true,
+  };
+}
+
 advisor.post('/answer', async (c) => {
   const user = await advisorUser(c);
   // Kill switch (Task #5 → Task #7 → D203) runs FIRST, before any schema
@@ -962,6 +1130,10 @@ advisor.post('/answer', async (c) => {
   const convUid = body?.conversation_id || body?.conversation_uid;
   if (!convUid || !body.question_id) {
     return c.json({ error: 'conversation_id and question_id are required' }, 400);
+  }
+  const clientKey = parseClientKey(body.client_key);
+  if (clientKey === false) {
+    return c.json({ error: 'client_key_invalid', message: ANSWER_KEY_REFUSALS.client_key_invalid, status: 'refused', saved_to: null }, 400);
   }
   const conv = await c.env.DB.prepare(
     `SELECT * FROM advisor_conversations WHERE uid = ? AND user_id = ?`,
@@ -1093,6 +1265,22 @@ advisor.post('/answer', async (c) => {
     ).bind(cols.scope_kind, cols.company_id, cols.project_id, conv.id).run();
   }
 
+  // D9287 (#9287) — the composer's key is claimed before anything is recorded or written. A Retry whose write
+  // already ran answers `duplicate` with that write's result: no second user line, no second write.
+  if (clientKey) {
+    const claim = await claimAnswerKey(c.env, user.id, clientKey, conv.id, q.id, answerKeySpace(spaceRef));
+    if (claim.kind === 'duplicate') return c.json(duplicateAnswer(conv, claim.row), 200);
+    if (claim.kind === 'reused') {
+      return c.json({ error: 'client_key_reused', message: ANSWER_KEY_REFUSALS.client_key_reused, status: 'refused', saved_to: null }, 409);
+    }
+    if (claim.kind === 'in_progress') {
+      return c.json({ error: 'answer_in_progress', message: ANSWER_KEY_REFUSALS.answer_in_progress, status: 'refused', saved_to: null }, 409);
+    }
+    if (claim.kind === 'unknown') {
+      return c.json({ error: 'answer_outcome_unknown', message: ANSWER_KEY_REFUSALS.answer_outcome_unknown, status: 'refused', saved_to: null }, 409);
+    }
+  }
+
   // Persist the user turn first so the audit log is consistent even
   // if a downstream step throws. Carries the L0 safety_score so the
   // /admin/advisor-audit page can correlate per-message risk back to
@@ -1108,16 +1296,24 @@ advisor.post('/answer', async (c) => {
   // NOT wired here — the deterministic /answer flow has no tool output
   // that loops back into a model context; that wrap is exercised by
   // the AV chat client when tool results are fed to Anthropic.
-  const gateCtx = {
-    user,
-    persona: personaFor(user),
-    tiers: (await loadAdvisorGate(c.env, user)).tiers,
-    conversationId: conv.id,
-  };
-  const toolGate = await gateToolCall(c.env, gateCtx, 'writeAnswer', {
-    question_id: q.id, value: valueStr,
-  });
+  let toolGate: Awaited<ReturnType<typeof gateToolCall>>;
+  try {
+    const gateCtx = {
+      user,
+      persona: personaFor(user),
+      tiers: (await loadAdvisorGate(c.env, user)).tiers,
+      conversationId: conv.id,
+    };
+    toolGate = await gateToolCall(c.env, gateCtx, 'writeAnswer', {
+      question_id: q.id, value: valueStr,
+    });
+  } catch (e) {
+    // D9287: nothing was written, so the key is freed for the Retry.
+    if (clientKey) await releaseAnswerKey(c.env, user.id, clientKey);
+    throw e;
+  }
   if (!toolGate.ok) {
+    if (clientKey) await releaseAnswerKey(c.env, user.id, clientKey);
     await writeTurnAudit(c.env, {
       userId: user.id, conversationId: conv.id, model: null,
       promptHash: await promptHash(),
@@ -1140,9 +1336,26 @@ advisor.post('/answer', async (c) => {
   // returns `status:'needs_evidence'` and we surface a 422 below so
   // the chat UI can render a follow-up prompt.
   const evidenceStr = body.evidence != null ? String(body.evidence).trim() : null;
-  const result: WriteResult = valueStr
-    ? await routeAnswer(c.env, user, q.id, valueStr, evidenceStr, { space })
-    : { status: 'skipped' };
+  let result: WriteResult;
+  try {
+    result = valueStr
+      ? await routeAnswer(c.env, user, q.id, valueStr, evidenceStr, { space })
+      : { status: 'skipped' };
+  } catch (e) {
+    // D9287: the write threw, so nothing is recorded under the key and the same key may send again.
+    if (clientKey) await releaseAnswerKey(c.env, user.id, clientKey);
+    throw e;
+  }
+  // D9287: a result that wrote nothing (a refusal, or `failed`: the write's own statement threw) frees the key, so
+  // the Retry writes; any other result is recorded under it before the bookkeeping below, so a Retry after a failure
+  // from here on finds this write instead of repeating it.
+  if (clientKey) {
+    if (['needs_evidence', 'invalid', 'needs_project', 'failed'].includes(result.status)) {
+      await releaseAnswerKey(c.env, user.id, clientKey);
+    } else {
+      await settleAnswerKey(c.env, user.id, clientKey, result);
+    }
+  }
 
   // Task #19 — Best-Fit. axalFit.loadAnsweredScores() reconstructs rubric +
   // red-flag scores from field_sources.evidence_text, so for fit.* questions we
@@ -1350,76 +1563,88 @@ advisor.post('/answer', async (c) => {
   // the next bank reflects the new role. Task #9: for exploring users the
   // detector writes user_role_review.suggested_role (users.role untouched),
   // so re-apply the overlay to pick up the fresh suggestion.
+  // D9287 (#9287) — the write above has happened and its result is recorded under the client key. Everything from
+  // here on is bookkeeping: if it throws, the member is still told the answer was saved (never a bare 500 that
+  // invites a second write), the composer asks /next-question, and a Retry with the same key finds the write.
   let liveUser = user;
-  if (q.id === 'role_detect.primary' && result.status === 'saved') {
-    const fresh = await c.env.DB.prepare(
-      `SELECT id, email, name, role, founder_id FROM users WHERE id = ?`,
-    ).bind(user.id).first<User>();
-    if (fresh) liveUser = await applyExploringOverlay(c.env, { ...user, ...fresh });
+  let bank: ReturnType<typeof selectBank>['visible'] = [];
+  let next: Awaited<ReturnType<typeof smNextTurn>>['next_question'] = null;
+  let ans = 0;
+  let skp = 0;
+  try {
+    if (q.id === 'role_detect.primary' && result.status === 'saved') {
+      const fresh = await c.env.DB.prepare(
+        `SELECT id, email, name, role, founder_id FROM users WHERE id = ?`,
+      ).bind(user.id).first<User>();
+      if (fresh) liveUser = await applyExploringOverlay(c.env, { ...user, ...fresh });
+    }
+
+    await ensureAdvisorWeekColumn(c.env);
+    const gate = await loadAdvisorGate(c.env, liveUser);
+    const answered = await effectiveAnsweredSet(c.env, liveUser, conv.id);
+    bank = selectBank(liveUser, answered, gate).visible;
+    // Task #6 (CB) — deterministic next-question selection via the
+    // state machine. Replaces the legacy AI re-rank (pickNextQuestion)
+    // so /answer obeys the same composite ranking + anti-repeat rules
+    // as /turn. We pass `extraAnswered: answered` so the just-saved
+    // (and any hydrated) ids are honoured even before the cross-conv
+    // read inside nextTurn sees them.
+    // Task #46 — trim confident-module fit questions from the ranker's pool.
+    // D358 — plus re-askable profiling questions, after every unanswered one.
+    const reask = await reaskOverlay(c.env, liveUser.id, bank, answered);
+    const rankBank = applyAdaptiveProfiling(reask.bank, answered);
+    const turn = await smNextTurn(c.env, liveUser.id, rankBank, {
+      week: gate.week,
+      completedMilestones: gate.completedMilestones,
+      extraAnswered: reask.answered,
+      reaskable: reask.reask,
+    });
+    next = turn.next_question;
+    await syncBankTotal(c.env, conv, bank.length, personaFor(liveUser));
+    await refreshCounts(c.env, conv.id, next?.id || null, liveUser);
+
+    if (!next) {
+      await c.env.DB.prepare(
+        `UPDATE advisor_conversations SET state = 'complete', updated_at = datetime('now') WHERE id = ?`,
+      ).bind(conv.id).run();
+    } else {
+      await recordMessage(c.env, conv.id, 'assistant', next.prompt, next.id);
+    }
+
+    // Task #4 (AW) L5 — a successful commit resets the per-day
+    // "explains without commit" counter so heavy legitimate explain
+    // usage doesn't trip the shadow flag.
+    if (result.status === 'saved') {
+      try {
+        const store = (c.env as unknown as { TOKENS?: KVNamespace }).TOKENS;
+        if (store) {
+          const k = `advisor:ewc:${user.id}:${new Date().toISOString().slice(0, 10)}`;
+          await store.delete(k);
+        }
+      } catch { /* best-effort */ }
+    }
+
+    // Task #4 (AW) L6 — every successful turn writes one audit row so
+    // /admin/advisor-audit can show the full conversation timeline (not
+    // just refusals).
+    await writeTurnAudit(c.env, {
+      userId: user.id, conversationId: conv.id, model: null,
+      promptHash: await promptHash(),
+      toolCalls: [{ name: 'writeAnswer', status: result.status }],
+      aiSpendUsd: 0, safetyScore: safety.score, guardrailCategory: safety.category,
+      sanitisationActions: [], refusalReason: null,
+      shadowFlagged: false,
+    });
+
+    const counts = await c.env.DB.prepare(
+      `SELECT answered_count, skipped_count FROM advisor_conversations WHERE id = ?`,
+    ).bind(conv.id).first<{ answered_count: number; skipped_count: number }>();
+    ans = Number(counts?.answered_count || 0);
+    skp = Number(counts?.skipped_count || 0);
+  } catch (e) {
+    console.warn('[advisor] post-answer bookkeeping failed', (e as Error).message);
+    return c.json(bookkeepingIncomplete(conv, result, space), 200);
   }
-
-  await ensureAdvisorWeekColumn(c.env);
-  const gate = await loadAdvisorGate(c.env, liveUser);
-  const answered = await effectiveAnsweredSet(c.env, liveUser, conv.id);
-  const { visible: bank } = selectBank(liveUser, answered, gate);
-  // Task #6 (CB) — deterministic next-question selection via the
-  // state machine. Replaces the legacy AI re-rank (pickNextQuestion)
-  // so /answer obeys the same composite ranking + anti-repeat rules
-  // as /turn. We pass `extraAnswered: answered` so the just-saved
-  // (and any hydrated) ids are honoured even before the cross-conv
-  // read inside nextTurn sees them.
-  // Task #46 — trim confident-module fit questions from the ranker's pool.
-  // D358 — plus re-askable profiling questions, after every unanswered one.
-  const reask = await reaskOverlay(c.env, liveUser.id, bank, answered);
-  const rankBank = applyAdaptiveProfiling(reask.bank, answered);
-  const turn = await smNextTurn(c.env, liveUser.id, rankBank, {
-    week: gate.week,
-    completedMilestones: gate.completedMilestones,
-    extraAnswered: reask.answered,
-    reaskable: reask.reask,
-  });
-  const next = turn.next_question;
-  await syncBankTotal(c.env, conv, bank.length, personaFor(liveUser));
-  await refreshCounts(c.env, conv.id, next?.id || null, liveUser);
-
-  if (!next) {
-    await c.env.DB.prepare(
-      `UPDATE advisor_conversations SET state = 'complete', updated_at = datetime('now') WHERE id = ?`,
-    ).bind(conv.id).run();
-  } else {
-    await recordMessage(c.env, conv.id, 'assistant', next.prompt, next.id);
-  }
-
-  // Task #4 (AW) L5 — a successful commit resets the per-day
-  // "explains without commit" counter so heavy legitimate explain
-  // usage doesn't trip the shadow flag.
-  if (result.status === 'saved') {
-    try {
-      const store = (c.env as unknown as { TOKENS?: KVNamespace }).TOKENS;
-      if (store) {
-        const k = `advisor:ewc:${user.id}:${new Date().toISOString().slice(0, 10)}`;
-        await store.delete(k);
-      }
-    } catch { /* best-effort */ }
-  }
-
-  // Task #4 (AW) L6 — every successful turn writes one audit row so
-  // /admin/advisor-audit can show the full conversation timeline (not
-  // just refusals).
-  await writeTurnAudit(c.env, {
-    userId: user.id, conversationId: conv.id, model: null,
-    promptHash: await promptHash(),
-    toolCalls: [{ name: 'writeAnswer', status: result.status }],
-    aiSpendUsd: 0, safetyScore: safety.score, guardrailCategory: safety.category,
-    sanitisationActions: [], refusalReason: null,
-    shadowFlagged: false,
-  });
-
-  const counts = await c.env.DB.prepare(
-    `SELECT answered_count, skipped_count FROM advisor_conversations WHERE id = ?`,
-  ).bind(conv.id).first<{ answered_count: number; skipped_count: number }>();
-  const ans = Number(counts?.answered_count || 0);
-  const skp = Number(counts?.skipped_count || 0);
   const nextPub = publicQuestion(next);
 
   // Task #1 (CD) — fan out page-fill + advisor-progress events to the
@@ -1527,6 +1752,7 @@ advisor.post('/answer', async (c) => {
     },
     completion_payload: completionPayload,
   };
+  if (clientKey) await keepAnswerEnvelope(c.env, user.id, clientKey, envelope);
 
   // SSE branch — clients that prefer streaming get the same payload
   // as a tool_call → tool_result → next → done sequence so the
@@ -2281,6 +2507,12 @@ function sseEvent(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
+// D9189 (#9189): what /explain says when something we did not write fails. The
+// provider's or exception's text is logged as a classification and reaches an
+// admin only, clipped, on `upstream`; a member reads our sentence.
+export const EXPLAIN_FAILED = 'Eadwyn could not finish this explanation. Try again in a moment.';
+export const EXPLAIN_UPSTREAM_FAILED = 'Eadwyn could not reach its model just now. Try again in a moment.';
+
 advisor.post('/explain', async (c) => {
   const user = await advisorUser(c);
   // Kill switch (Task #5 → Task #7 → D203) runs FIRST, before any schema
@@ -2471,11 +2703,17 @@ advisor.post('/explain', async (c) => {
       : ai.refusal === 'guard_blocked_output' ? 422
       : ai.refusal === 'guard_unavailable' ? 503
       : 502;
+    // D9189: a provider failure carries the provider's text; our own refusals
+    // (budget, plan, guard, model choice) carry sentences we wrote.
+    const providerFailed = !ai.refusal || ai.refusal === 'all_models_failed';
+    if (providerFailed && ai.error) reportPrivateError('refusal', ai.error, 'upstream_error');
     return c.json({
       error: ai.refusal === 'kill_switch'
         ? 'AI budget exhausted — try again later.'
+        : providerFailed ? EXPLAIN_UPSTREAM_FAILED
         : (ai.error || 'upstream LLM error'),
       reason: ai.refusal || 'upstream_error',
+      ...(providerFailed && ai.error && user.role === 'admin' ? { upstream: clipUpstream(safeUpstreamDiagnostic(ai.error)) } : {}),
       ...(ai.guard?.refusal?.link ? { link: ai.guard.refusal.link } : {}),
     }, status);
   }
@@ -2533,7 +2771,10 @@ advisor.post('/explain', async (c) => {
           shadowFlagged: false,
         });
       } catch (e) {
-        controller.enqueue(enc.encode(sseEvent('error', { message: (e as Error).message })));
+        controller.enqueue(enc.encode(sseEvent('error', refusalBody({
+          code: 'explain_failed', message: EXPLAIN_FAILED, raw: e,
+          audience: user.role === 'admin' ? 'admin' : 'member',
+        }))));
       } finally {
         controller.close();
       }
@@ -2653,11 +2894,12 @@ advisor.post('/tool', async (c) => {
     try {
       envelope = await executeTool(toolCtx, name, args);
     } catch (e) {
-      console.error('[advisor.tool] execute failed', name, (e as Error).message);
+      // D9189: the audit row stores a fixed code; the text is classified in the log.
+      reportPrivateError('refusal', e, 'tool_execution_failed');
       await writeTurnAudit(c.env, {
         userId: user.id, conversationId: conv.id, model: null,
         promptHash: await promptHash(),
-        toolCalls: [{ name, error: (e as Error).message }],
+        toolCalls: [{ name, error: 'tool_execution_failed' }],
         aiSpendUsd: 0, safetyScore: null, guardrailCategory: null,
         sanitisationActions: [], refusalReason: 'tool_error',
         shadowFlagged: false,
@@ -2776,7 +3018,9 @@ advisor.post('/tool/auto', async (c) => {
       }
     }
   } catch (e) {
-    llmRefusal = `parse_failed:${(e as Error).message.slice(0, 80)}`;
+    // D9189: the parser's message is engine text; the caller gets the code.
+    reportPrivateError('refusal', e, 'parse_failed');
+    llmRefusal = 'parse_failed';
   }
 
   // Step 2 — dispatch through the same gated pipeline as POST /tool.
@@ -2825,7 +3069,7 @@ advisor.post('/tool/auto', async (c) => {
     try {
       envelope = await executeTool(toolCtx, pickedName, pickedArgs);
     } catch (e) {
-      console.error('[advisor.tool/auto] execute failed', pickedName, (e as Error).message);
+      reportPrivateError('refusal', e, 'tool_execution_failed');
       return c.json({ error: 'tool execution failed', status: 'error', requested_tool: pickedName }, 500);
     }
   }
