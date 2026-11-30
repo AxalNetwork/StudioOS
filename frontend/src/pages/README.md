@@ -49,6 +49,7 @@ Naming follows the surface, not the persona: `PortfolioHealthPage`,
 | `network/` | D9025 (#9025): Network's shared directory, read from `/api/network/directory` (D7674): People (`NetworkPeoplePage.jsx`) and, in `directory/`, the search, pager, Person Sheet and private overlay it shares with Organizations. |
 | `relationships/` | D1357 (#3572): relationship intelligence: the sharing setting, "Who knows them" on a record, the ask, and Network › Introductions (inbox, follow-ups, log). |
 | `introRequests/` | D9068 (#9068): introductions through Axal, the member side: request readiness, the four-step request, the desk by who acts next and one request's receipt and status, on `/api/intro-requests` (D7673). Start at `introRequests/README.md`. |
+| `introOperator/` | D9069 (#9069): introductions through Axal, the operator and reviewer side: the operator queue and case, the recorded contact, and the readiness reviewer's queue and decisions, on `/api/intro-requests/operator` (D9067's grants). Start at `introOperator/README.md`. |
 | `pipeline/` | Pipeline helpers shared by the pipeline screens. |
 | `events/` | Public and host-side event screens. |
 | `jobs/` | Public and host-side job screens. |
