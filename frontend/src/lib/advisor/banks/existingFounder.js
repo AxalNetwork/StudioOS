@@ -69,7 +69,7 @@ export const EXISTING_FOUNDER_BANK = [
     type: 'short',
     explainer: 'If not, we’ll point you at the Legal → Incorporation flow.',
     doc_anchor: 'legal/incorporation',
-    page_target: '/legal/incorporation',
+    page_target: '/raise/legal-engine/incorporation',
     validate: all(required, maxChars(140)),
   },
   {
@@ -129,7 +129,7 @@ export const EXISTING_FOUNDER_BANK = [
     type: 'long',
     explainer: 'We’ll surface action items on the Compliance Calendar.',
     doc_anchor: 'legal/compliance',
-    page_target: '/legal/compliance',
+    page_target: '/raise/legal-engine/compliance',
     validate: all(required, minChars(2)),
   },
 
@@ -141,7 +141,7 @@ export const EXISTING_FOUNDER_BANK = [
     options: ['Yes', 'No', 'Soon'],
     explainer: 'Saying Yes opens the follow-up about target round size.',
     doc_anchor: 'capital/fundraise',
-    page_target: '/capital/fundraise',
+    page_target: '/raise',
     validate: all(required, oneOf(['Yes', 'No', 'Soon'])),
     followups: (a) => (String(a).toLowerCase() === 'yes' ? ['founder.capital.raise_target_usd'] : []),
   },
@@ -151,7 +151,7 @@ export const EXISTING_FOUNDER_BANK = [
     type: 'number',
     explainer: 'Pre-fills the fundraise tracker; you can refine the round structure on the Capital page.',
     doc_anchor: 'capital/fundraise',
-    page_target: '/capital/fundraise',
+    page_target: '/raise',
     validate: nonNegativeNumber,
   },
 
@@ -191,7 +191,7 @@ export const EXISTING_FOUNDER_BANK = [
     type: 'short',
     explainer: 'We’ll use this for advisor matching on the Network page.',
     doc_anchor: 'portals/advisor',
-    page_target: '/network/advisors',
+    page_target: '/advisors',
     validate: all(required, csvNonEmpty(1)),
   },
 ];

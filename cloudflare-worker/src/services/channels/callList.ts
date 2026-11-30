@@ -65,7 +65,7 @@ export async function callList(env: Env, projectId: number) {
             (SELECT COUNT(*) FROM validate_proposals vp WHERE vp.session_id = s.id AND vp.status = 'pending') AS pending_proposals
        FROM interview_sessions s
        JOIN discovery_interviews di ON di.id = s.interview_id
-      WHERE s.project_id = ?
+      WHERE s.project_id = ? AND di.kind = 'interview'
         AND (s.submitted_via IN ('upload', 'meeting_bot') OR EXISTS (SELECT 1 FROM interview_channel_refs r WHERE r.session_id = s.id))
       ORDER BY s.created_at DESC, s.id DESC
       LIMIT ?`,

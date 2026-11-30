@@ -931,7 +931,7 @@ async function themeRow(env: Env, projectId: number, themeId: number): Promise<{
 /** The (interview, phrase) quotes a theme holds today, by the read's own rule (`resolvePhrase`). */
 async function themeQuotes(env: Env, projectId: number, themeId: number): Promise<Array<{ interviewId: number; norm: string; display: string }>> {
   const model = await loadPainGroupModel(env, projectId);
-  const ivs = await env.DB.prepare('SELECT id, pains_json FROM discovery_interviews WHERE project_id = ?')
+  const ivs = await env.DB.prepare("SELECT id, pains_json FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'")
     .bind(projectId).all<{ id: number; pains_json: string | null }>();
   const out: Array<{ interviewId: number; norm: string; display: string }> = [];
   for (const iv of ivs.results || []) {

@@ -188,7 +188,7 @@ export async function ownRecords(env: Env, user: Pick<User, 'id'> & { founder_id
         JOIN job_postings jp ON jp.id = a.posting_id
         WHERE jp.host_user_id = ? OR (? IS NOT NULL AND jp.project_id IN (SELECT id FROM projects WHERE founder_id = ?))`, me, fid, fid)],
     ['discovery_interviews', fid == null ? [] : await all(`SELECT di.id, di.interviewee_name AS name, NULL AS email, di.interviewee_company AS company, NULL AS linkedin_url
-        FROM discovery_interviews di JOIN projects p ON p.id = di.project_id WHERE p.founder_id = ?`, fid)],
+        FROM discovery_interviews di JOIN projects p ON p.id = di.project_id WHERE p.founder_id = ? AND di.kind = 'interview'`, fid)],
     ['partner_book_contacts', await all('SELECT id, name, email, organization AS company, NULL AS linkedin_url FROM partner_book_contacts WHERE owner_user_id = ?', me)],
   ];
   const idx: Indexed = { byUrl: new Map(), byEmail: new Map(), byNameCompany: new Map() };

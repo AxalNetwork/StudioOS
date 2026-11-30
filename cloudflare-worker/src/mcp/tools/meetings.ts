@@ -104,7 +104,7 @@ async function memberMeeting(env: Env, userId: number, companyId: number, uid: s
        AND (s.id = r.session_id OR s.uid = 'meeting:' || r.uid)
        ORDER BY s.id LIMIT 1) AS transcript_session_id
        FROM interview_channel_refs r
-       JOIN discovery_interviews di ON di.id = r.interview_id
+       JOIN discovery_interviews di ON di.id = r.interview_id /* interview-kind: any (one meeting ref by its uid, and the interview it names) */
       WHERE r.uid = ? AND r.user_id = ? AND di.project_id = ?`,
   ).bind(uid, userId, companyId).first<RefRow>();
   if (!row) throw new ToolError(404, 'meeting_not_found', 'That call is not one of yours in this company.');

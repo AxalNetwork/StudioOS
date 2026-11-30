@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign In v2 Session Expiry and Return · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Auth · /login and return to work · #8793 · continues Sign In v2 (SGN) and RCL Restored · SXP-00 onward</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC · Sign in again — an interrupted session says so, keeps the page, and is told apart from a chosen sign-out</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">What a member sees when a signed-in tab is sent back to sign-in: the server ended the session (a 401), the 20-minute inactivity sign-out fired, or another tab signed out. The sign-in page keeps Sign In v2’s card, sheet, methods and artwork and changes two things: an h1 “Sign in again to continue” and one notice with a word and a sentence that never names the page, the project or the account. The kept page travels only in the address (PR #9158). After sign-in the page opens with RCL’s Restored status, or says it isn’t available to this account; a read that fails is Unavailable with Retry, never “not available”. A chosen Log Out is drawn separately and never described as an interruption. Desktop 1440, phone 390, the inactivity warning, other tabs, focus order and announcements, tests and a dark pair for the workspace boards (sign-in forces light). Amber ⚑ tags are owner decisions, drawn as option A; violet ◇ marks backend work.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Sun 29 Nov 2026 · checked against main 936900aa5b and open PR #9158 · [Iris Chen], [Lena Sato], [Maya Ruiz], [Harbor Capital], [Atlas Orchard] and the templates are fictional; the artwork is the production asset</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="15">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Sign In v2 Session Expiry and Return Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['SXP-00', 'Journey, addresses and rules', 'The four ways to arrive at /login (direct, ended by the server, no activity, chosen sign-out) and what follows sign-in (kept page, not available, unavailable, account unreadable); each address mapped to its h1 and notice; the rules.', [W('SXP00')]],
+      ['SXP-01', 'Main today (936900aa5b)', 'For comparison only: a direct visit, an HQ or Investor 401, Grow’s D7178 line and a Log Out all land on nearly the same page.', [C('SXP01', 'Main today · A, B, C, D', 1760, 611)]],
+      ['SXP-02', 'Desktop 1440 · session ended, page kept', 'A 401 on a signed-in page. h1 “Sign in again to continue”, the Session ended notice, the three methods unchanged. The address is the only place the page appears.', [F('SXP02', 'Step 1 · Session ended', 900)]],
+      ['SXP-03', 'Desktop 1440 · signed out after no activity', 'The 20-minute inactivity sign-out, its own word and reason. ⚑ Q2, Q4.', [F('SXP03', 'Step 1 · No activity', 900)]],
+      ['SXP-04', 'Other interrupted arrivals', 'A ended with nothing kept; B no activity with nothing kept; C a named area keeps D7178’s h1 and line; D a reason that is Not recorded claims nothing.', [C('SXP04', 'A, B, C, D', 1760, 623)]],
+      ['SXP-05', 'Other open tabs', 'Tab 1 where the 401 happened, tab 2 mirrored within two minutes (its own page kept), tab 3 after the marker went stale. ⚑ Q4.', [C('SXP05', 'Tabs 1, 2, 3', 1340, 596)]],
+      ['SXP-06', 'Return to the kept page', 'Investor [Lena Sato] back on Due diligence · Templates with the Restored status, focus on the h1; then the handover moments and the account that could not be read.', [F('SXP06', 'Step 3 · Restored', 900), C('SXP06B', 'Opening · named area · account unreadable', 1340, 399)]],
+      ['SXP-07', 'Destination not available', 'Founder [Maya Ruiz] signed in on a browser that kept an Investor page: one set of words whether closed or removed, Go to your home. Then a refused or gone read, a failed read (Unavailable) and the boundaries main already has. ⚑ Q3.', [F('SXP07', 'Step 3b · Not available', 900), C('SXP07B', 'Refused · Unavailable · existing boundary', 1340, 460)]],
+      ['SXP-08', 'Inactivity warning', 'InactivityWarningModal with a live countdown and the sign-out at 20 minutes, counting activity in any tab. ⚑ Q1, Q2.', [F('SXP08', 'Before step 1 · warning', 900)]],
+      ['SXP-09', 'Deliberate sign-out', 'Log Out in the account menu; this tab says “You signed out.”; other tabs say “… in another tab.” No page kept, no interruption claimed. ⚑ Q5.', [C('SXP09', 'Log Out · this tab · another tab', 1340, 629)]],
+      ['SXP-10', 'Phone 390', 'The same states in the sheet and the phone shell, 44 px targets: session ended, no activity, chosen sign-out, restored, not available, warning.', [P('SXP10A', '1 · Session ended'), P('SXP10B', '1 · No activity'), P('SXP10C', '1 · Signed out'), P('SXP10D', '3 · Restored'), P('SXP10E', '3b · Not available'), P('SXP10F', 'Warning')]],
+      ['SXP-11', 'Dark', 'The workspace boards in dark: the restored page at 1440 and Not available at 390. Sign-in itself forces light.', [F('SXP11A', 'Dark · Restored', 900), P('SXP11B', 'Dark · Not available')]],
+      ['SXP-12', 'Focus order, announcements and names', 'Numbered focus order on the interrupted sign-in; every arrival with what is said and where focus goes; names, roles and not-colour-alone.', [F('SXP12', 'Focus order', 900), W('SXP12B')]],
+      ['SXP-13', 'Tests and the sanitized capture', 'An HQ read and a member workflow at 1440, 390 and 320; two tabs; each method’s return; the capture of build, route pattern, tab count, time and outcome (◇).', [W('SXP13')]],
+      ['SXP-H', 'Handoff', 'Checked on main and in PR #9158, ◇, ⚑ Q1–Q5 with option A drawn, acceptance mapped to boards, frontend-only work, ids and the decision file.', [W('SXPH')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

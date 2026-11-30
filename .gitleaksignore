@@ -400,6 +400,11 @@ d3fc77058c8f8af5fc25d452fafbf7c6b6b36cdc:.gitleaksignore:generic-api-key:338
 # builds the value at run time ('z'.repeat(64)), so no later commit carries a
 # literal. Scoped to the one finding, as D334's entry is.
 e4a3d984996669cda5b5f10b953377125c0277d8:cloudflare-worker/test/bulk_cohort_chase_9204.test.ts:generic-api-key:12
+# D5454 (#5454, PR #8945): the synthetic JWT signing string in the remaining-readers test's
+# first commit. It signed test tokens for an in-memory SQLite database only and was never a
+# credential. The next commit generates the key at run time (randomBytes), so no later commit
+# carries the literal. Scoped to the one finding, as D334's entry is.
+c5907a64a99d5c7e1691b69f12138ff02cefd9a5:cloudflare-worker/test/deal_preparation_remaining_readers_5454.test.ts:generic-api-key:67
 # D7674-p3 (#7674): the synthetic JWT signing string in the merge test's first
 # commit. It signed test tokens for an in-memory database only and was never a
 # credential. The next commit generates the key at run time from random UUIDs,

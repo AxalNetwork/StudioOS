@@ -69,8 +69,10 @@ export function parseTrailers(message) {
 
 /**
  * One commit's chain. `merge` is true for a commit with two or more parents; `cleanMerge` is
- * true when its combined diff is empty, i.e. it adds nothing neither parent had. A clean merge
- * is exempt: a merge that resolves or adds content is an authored change like any other.
+ * true when it adds nothing neither parent had: its combined diff is empty, or (#9503) its tree is
+ * the one git builds automatically from its two parents, as a GitHub "Update branch" merge is when
+ * both sides changed the same file in different places. A clean merge is exempt: a merge that
+ * resolves a conflict or adds content is an authored change like any other.
  * `prMerge` is true when GitHub wrote the commit by merging another pull request into this
  * branch (#8606). That pull request's own commits were checked on its own branch, so its
  * merge is exempt too, whatever trailers GitHub's squash message carries. `prMergedIn` is true
@@ -185,6 +187,20 @@ export function readPrMerges(text) {
   return new Set(shas);
 }
 
+/**
+ * #9503: whether a two-parent merge's tree is exactly the tree git builds from its parents without
+ * help (`git merge-tree --write-tree`, which exits non-zero on a conflict). Such a merge adds
+ * nothing of its own even when its combined diff names a file both sides changed.
+ */
+function automaticMerge(git, sha, parents) {
+  if (parents.length !== 2) return false;
+  try {
+    return git('merge-tree', '--write-tree', parents[0], parents[1]).split('\n')[0].trim() === git('rev-parse', `${sha}^{tree}`).trim();
+  } catch {
+    return false;
+  }
+}
+
 /** The commits `head` adds over `base`, oldest first, read from git. */
 export function readCommits(base, head, { cwd = process.cwd() } = {}) {
   if (!REV.test(base) || !REV.test(head)) throw new Error('--base and --head take a revision name or sha');
@@ -193,7 +209,8 @@ export function readCommits(base, head, { cwd = process.cwd() } = {}) {
   return shas.map((sha) => {
     const [, parents, committedAt, ...body] = git('log', '-1', '--format=%H%n%P%n%cI%n%B', sha).split('\n');
     const list = parents.split(' ').filter(Boolean);
-    const cleanMerge = list.length > 1 && git('diff-tree', '--cc', '--no-commit-id', '--name-only', '-r', sha).trim() === '';
+    const cleanMerge = list.length > 1
+      && (git('diff-tree', '--cc', '--no-commit-id', '--name-only', '-r', sha).trim() === '' || automaticMerge(git, sha, list));
     return { sha, parents: list, committedAt, message: body.join('\n'), cleanMerge };
   });
 }

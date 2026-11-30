@@ -213,7 +213,7 @@ export const NEW_FOUNDER_SPINOUT_BANK: Question[] = [
     prompt: 'Are you solo, or do you have co-founders? (comma-separated names; type "solo" if none)',
     input_kind: 'short', importance: 'normal',
     unlock_required: { week: 3 },
-    page_target: '/cofounder-match', doc_anchor: 'getting-started/invite-team',
+    page_target: '/spinout-lab/cofounder-match', doc_anchor: 'getting-started/invite-team',
     validate: 'short', skip_allowed: true },
   { id: 'founder.advisors.needs', persona: 'founder', section: 'NETWORK',
     prompt: 'What expertise do you most need from an advisor right now? (comma-separated)',
@@ -227,7 +227,7 @@ export const NEW_FOUNDER_SPINOUT_BANK: Question[] = [
     prompt: 'Are you ready to incorporate? If so, what entity (e.g. Delaware C-Corp)?',
     input_kind: 'short', importance: 'critical',
     unlock_required: { week: 4 },
-    page_target: '/legal/incorporation', doc_anchor: 'legal/incorporation',
+    page_target: '/raise/legal-engine/incorporation', doc_anchor: 'legal/incorporation',
     validate: 'short' },
   { id: 'founder.captable.ownership', persona: 'founder', section: 'CAPITAL',
     prompt: 'Roughly, who will own the company at incorporation? (e.g. "Founders 90%, ESOP 10%")',
@@ -280,7 +280,7 @@ export const NEW_FOUNDER_SPINOUT_BANK: Question[] = [
     { id: 'founder.lab.advisors.cadence', prompt: 'How often do you want to meet with advisors once matched? (weekly / biweekly / monthly / ad-hoc)', kind: 'select', opts: ['Weekly','Biweekly','Monthly','Ad-hoc'], mi: 'partner_pulse' },
     { id: 'founder.lab.advisors.style', prompt: 'Tactical operator vs strategic counsellor — which advisor style do you need most right now?', kind: 'select', opts: ['Tactical operator','Strategic counsellor','Mix'] },
   ]),
-  ...lab(3, 'NETWORK', '/cofounder-match', 'getting-started/invite-team', [
+  ...lab(3, 'NETWORK', '/spinout-lab/cofounder-match', 'getting-started/invite-team', [
     { id: 'founder.lab.team.cofounder_gap', prompt: 'If you could clone yourself with one different skill set, what would it be? (e.g. "I am product, I need GTM")', imp: 'high', mi: 'fit' },
     { id: 'founder.lab.team.dealbreakers', prompt: 'What are your 2-3 non-negotiables in a co-founder? (values, working hours, comp expectations)' },
     { id: 'founder.lab.team.equity_philosophy', prompt: 'Are you open to splitting equity equally with a future co-founder, or do you want a clear majority? Why?' },
@@ -289,14 +289,14 @@ export const NEW_FOUNDER_SPINOUT_BANK: Question[] = [
   ]),
 
   // ---- Week 4 deep dives — Incorporation, IP, capital structure -----
-  ...lab(4, 'LEGAL', '/legal/incorporation', 'legal/incorporation', [
+  ...lab(4, 'LEGAL', '/raise/legal-engine/incorporation', 'legal/incorporation', [
     { id: 'founder.lab.legal.state', prompt: 'Which state / jurisdiction will you incorporate in? Why?', kind: 'short', mi: 'sentiment_geo' },
     { id: 'founder.lab.legal.83b_planned', prompt: 'Will you (or have you) filed an 83(b) election within 30 days of equity grant? (Yes / No / Not applicable)', kind: 'select', opts: ['Yes','No','Not applicable'], imp: 'high' },
     { id: 'founder.lab.legal.ip_assignment', prompt: 'Have all founders signed IP assignment agreements? (Yes / No / In progress)', kind: 'select', opts: ['Yes','No','In progress'], imp: 'high' },
     { id: 'founder.lab.legal.prior_employer_ip', prompt: 'Any prior-employer IP / non-compete / moonlighting concerns we should flag now?' },
     { id: 'founder.lab.legal.advisor_seats', prompt: 'How many advisor seats do you intend to grant in the first year? (0-5)', kind: 'select', opts: ['0','1','2','3','4','5'] },
   ]),
-  ...lab(4, 'CAPITAL', '/capital/fundraise', 'capital/fundraise', [
+  ...lab(4, 'CAPITAL', '/raise', 'capital/fundraise', [
     { id: 'founder.lab.capital.first_raise_target', prompt: 'What is the size of your first planned raise (USD)? Even a rough order of magnitude is fine.', kind: 'number', imp: 'high', mi: 'capital_velocity', ev: true },
     { id: 'founder.lab.capital.runway_target_months', prompt: 'How many months of runway should that raise buy you, at planned spend?', kind: 'number', mi: 'capital_velocity' },
     { id: 'founder.lab.capital.instrument', prompt: 'SAFE, priced round, or convertible note? Why?', kind: 'select', opts: ['SAFE','Priced round','Convertible note','Undecided'], mi: 'capital_velocity' },

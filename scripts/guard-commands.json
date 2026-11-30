@@ -83,6 +83,13 @@
     ]
   },
   {
+    "id": "check-interview-kind",
+    "command": [
+      "node",
+      "scripts/check-interview-kind.mjs"
+    ]
+  },
+  {
     "id": "check-sqlite-tables",
     "command": [
       "node",
