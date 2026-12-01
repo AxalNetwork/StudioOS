@@ -36,18 +36,21 @@ async function readPlanning<T>(env: Env, path: string): Promise<{ status: 'ready
 }
 
 r.get('/', async (c) => {
-  const [registry, policy, coordinator] = await Promise.all([
+  const [registry, policyRead, coordinator] = await Promise.all([
     Promise.resolve().then(() => c.env.DB.prepare("SELECT COUNT(*) AS n FROM team_agents WHERE status <> 'removed'").first<{ n: number }>()).catch(() => null),
     Promise.resolve().then(() => c.env.DB.prepare(
       `SELECT paused, workspace_agents_cap AS agents_cap, workspace_live_agents_cap AS live_agents_cap,
               workspace_ai_spend_cap_cents AS ai_spend_cap_cents, workspace_compute_spend_cap_cents AS compute_spend_cap_cents
        FROM ai_agent_policy WHERE id = 1`,
-    ).first<{ paused: number; agents_cap: number | null; live_agents_cap: number | null; ai_spend_cap_cents: number | null; compute_spend_cap_cents: number | null }>()).catch(() => null),
+    ).first<{ paused: number; agents_cap: number | null; live_agents_cap: number | null; ai_spend_cap_cents: number | null; compute_spend_cap_cents: number | null }>())
+      .then(value => ({ value }), () => null),
     readPlanning<WorkspacePlanning>(c.env, '/planning'),
   ]);
+  const policy = policyRead?.value;
   return c.json({
     registered_agents: registry?.n ?? null,
-    policy: policy && { ...policy, paused: policy.paused === 1 ? true : policy.paused === 0 ? false : null },
+    policy_readable: policyRead !== null,
+    policy: policy ? { ...policy, paused: policy.paused === 1 ? true : policy.paused === 0 ? false : null } : null,
     coordinator: coordinator.status === 'ready' ? coordinator.value : null,
   });
 });

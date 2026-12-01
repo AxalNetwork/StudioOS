@@ -121,6 +121,17 @@ test('source failures keep independent facts available and do not look like empt
   const independent = await (await f.fetch()).json();
   assert.equal(independent.registered_agents, null);
   assert.equal(independent.coordinator.queue_count, 0);
+
+  f.db.exec('DELETE FROM ai_agent_policy');
+  const emptyPolicy = await (await f.fetch()).json();
+  assert.equal(emptyPolicy.policy_readable, true);
+  assert.equal(emptyPolicy.policy, null);
+
+  f.db.exec('DROP TABLE ai_agent_policy');
+  const unavailablePolicy = await (await f.fetch()).json();
+  assert.equal(unavailablePolicy.policy_readable, false);
+  assert.equal(unavailablePolicy.policy, null);
+  assert.equal(unavailablePolicy.coordinator.queue_count, 0);
 });
 
 test('row limits preserve the total and choose the first queue records by sequence', async (t) => {

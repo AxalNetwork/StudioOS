@@ -48,3 +48,11 @@ test('a reconciling item points to the exact lease without pretending provider t
   assert.match(page, /\/hq\/ai-agents\/operations\/compute\?lease=run%3Afixture/);
   assert.match(page, /Holding capacity pending provider confirmation/);
 });
+
+test('a failed policy or registry read has different wording from a missing policy record', () => {
+  const failed = markup({ registered_agents: null, coordinator: summary, policy: null, policy_readable: false });
+  const empty = markup({ registered_agents: 0, coordinator: summary, policy: null, policy_readable: true });
+  assert.match(failed, /Registered agents<\/h3><p[^>]*>Unavailable<\/p>/);
+  assert.match(failed, /AI agents policy pause: Unavailable/);
+  assert.match(empty, /AI agents policy pause: Not recorded/);
+});

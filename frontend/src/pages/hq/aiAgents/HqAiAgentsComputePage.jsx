@@ -13,7 +13,6 @@ const ACTION = 'inline-flex min-h-11 items-center font-semibold text-violet-700 
 const PROVIDER = { cloudflare: 'Cloudflare', azure: 'Azure', gcp: 'Google Cloud', aws: 'AWS', byoc: 'Bring your own cloud' };
 const STATE = { waiting: 'Waiting', admitted: 'Admitted', reconciling: 'Reconciling', released: 'Released', withdrawn: 'Withdrawn' };
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 6 });
-const recorded = (v) => v ?? 'Not recorded';
 const capText = (v) => v ?? 'No cap set';
 const date = (v) => v == null ? 'Not recorded' : new Date(v).toLocaleString();
 const amount = (v) => v == null ? 'Not recorded' : money.format(v / 1_000_000);
@@ -103,15 +102,16 @@ function LeasePanel({ uid, close }) {
 }
 
 export function CapacityBoard({ data, retry, refreshing }) {
-  const { coordinator, policy, registered_agents } = data;
+  const { coordinator, policy, policy_readable, registered_agents } = data;
+  const policyAbsent = policy_readable ? 'Not recorded' : 'Unavailable';
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-xl font-bold">Compute capacity</h2>
       <button type="button" className={ACTION} onClick={retry} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
     </div>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <Panel title="Registered agents"><p className="text-2xl font-bold">{recorded(registered_agents)}</p><p className={MUTED}>Registered agents hold no capacity.</p></Panel>
-      <Panel title="Compute leases holding capacity"><p className="text-2xl font-bold">{recorded(coordinator?.held)}</p>
+      <Panel title="Registered agents"><p className="text-2xl font-bold">{registered_agents ?? 'Unavailable'}</p><p className={MUTED}>Registered agents hold no capacity.</p></Panel>
+      <Panel title="Compute leases holding capacity"><p className="text-2xl font-bold">{coordinator?.held ?? 'Unavailable'}</p>
         <p className={MUTED}>{coordinator == null ? 'Coordinator unavailable' : `Effective concurrent cap ${coordinator.effective_cap}`}. Actual running containers unavailable.</p>
       </Panel>
     </div>
@@ -119,12 +119,12 @@ export function CapacityBoard({ data, retry, refreshing }) {
       {policy ? <Facts items={[
         ['Registered agents', capText(policy.agents_cap)], ['Live agents', capText(policy.live_agents_cap)],
         ['AI spend per month', cents(policy.ai_spend_cap_cents)], ['Compute spend per month', cents(policy.compute_spend_cap_cents)],
-      ]} /> : <p className={MUTED}>Ceilings unavailable.</p>}
+      ]} /> : <p className={MUTED}>Workspace ceilings: {policyAbsent}.</p>}
       <div className="flex flex-wrap gap-x-4">
         <Link className={ACTION} to="/hq/ai-agents/operations/spend">Spend and agent budgets</Link>
         <Link className={ACTION} to="/hq/ai-agents/operations/policies">AI agents policy</Link>
       </div>
-      <p className={MUTED}>AI agents policy pause: {policy?.paused === true ? 'Paused' : policy?.paused === false ? 'Off' : 'Not recorded'}.</p>
+      <p className={MUTED}>AI agents policy pause: {policy?.paused === true ? 'Paused' : policy?.paused === false ? 'Off' : policyAbsent}.</p>
     </Panel>
     {!coordinator ? <DataState state="unavailable" size="block" what="Admission coordinator" onRetry={retry} /> : <>
       {coordinator.limits.halted && <p role="status">Compute coordinator halted.</p>}
