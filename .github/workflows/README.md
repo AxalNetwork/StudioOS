@@ -317,6 +317,7 @@ Every scheduled workflow polls: the #4571 guard forbids `workflow_run`.
 | `landing-bot-ejection.yml` | Classifies merge-queue ejections; restores an entry, asks the keeper, or labels `ejected` (#6476) | manual dispatch with one `pr` (the schedule was removed while it is off, D9051) | `LANDING_BOT_ENABLED` |
 | `landing-bot-refresh.yml` | Updates inherited-red PRs one at a time after main recovers (#6478) | manual dispatch with one `pr` (the schedule was removed while it is off, D9051) | `LANDING_BOT_ENABLED` |
 | `landing-bot-main-repair.yml` | Claims the repair issue for a red main and opens one `main-repair` PR, or steps aside (#6477) | manual dispatch (the schedule was removed while it is off, D9051) | `LANDING_BOT_ENABLED` |
+| `landing-bot-red-pr.yml` | Repairs one red PR's own failure with a model inside the file and line limits, or says why not (#5622, D5622-p2) | manual dispatch with one `pr`, sent by `pr-repair.yml` or the ejection handler | `LANDING_BOT_ENABLED` `true` or `dispatch` |
 | `landing-bot-model.yml` | The one model runner the resolver and main repair call (#6473) | `workflow_call`, manual dispatch for a smoke test | its caller's |
 | `landing-bot-model-round.yml` | One round of the model runner | `workflow_call` from `landing-bot-model.yml` | its caller's |
 | `landing-conflict-indicator.yml` | Labels a confirmed conflict `conflict` and clears it on a fresh clean read; labels only (D6476-p5) | push to `main`, manual dispatch (the schedule was removed while it is off, D9051) | `LANDING_CONFLICT_LABELS` `true` |
@@ -347,10 +348,11 @@ refresh also stops above `LANDING_BOT_MAX_QUEUED_RUNS` queued CI runs.
 | `LANDING_BOT_QUEUE_FAIL_BREAKER` | the feeder, the ejection handler: the most failed share of the last 20 merge-group runs | no entry and no re-queue |
 | `LANDING_BOT_KEEPER_PER_SWEEP` | the keeper (a dispatch always takes its one PR) | 0 |
 | `LANDING_BOT_QUIET_MIN` | the keeper | 30 minutes |
-| `LANDING_BOT_DAILY_PUSHES` | the keeper, the resolver; main repair counts repair PRs | 0 |
-| `LANDING_BOT_DAILY_MODEL_RUNS` | the resolver, main repair | 0 (main repair: revert only) |
+| `LANDING_BOT_DAILY_PUSHES` | the keeper, the resolver, red-PR repair; main repair counts repair PRs | 0 |
+| `LANDING_BOT_DAILY_MODEL_RUNS` | the resolver, main repair, red-PR repair | 0 (main repair: revert only) |
 | `LANDING_BOT_MAX_CONFLICT_FILES`, `LANDING_BOT_MAX_CONFLICT_LINES` | the resolver | 0: no model call |
 | `LANDING_BOT_MANUAL_CONFLICT` | the resolver, on a manual "Fix conflicts" request (#7109) | the request stops in `plan`, quietly |
+| `LANDING_BOT_RED_PR_MAX_FILES`, `LANDING_BOT_RED_PR_MAX_LINES` | red-PR repair: the most files and changed lines one repair may touch | 0: every repair is refused |
 | `LANDING_BOT_DAILY_REQUEUES` | the ejection handler | 0 |
 | `LANDING_BOT_REFRESH_PER_WINDOW`, `LANDING_BOT_REFRESH_WINDOW_MIN` | the refresh | 0: nothing refreshed |
 | `LANDING_BOT_MAX_QUEUED_RUNS`, `QUEUE_ALERT_IGNORE_BEFORE` | the refresh's queued-runs breaker | 0, and every queued run counts: one queued CI run opens the breaker |
