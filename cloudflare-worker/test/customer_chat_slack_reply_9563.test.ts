@@ -5,7 +5,8 @@
  *   - no signing secret: 503, and nothing is written;
  *   - an unsigned, stale or wrongly signed request: 401, nothing written, the registration handshake included;
  *   - a signed reply lands on the thread Slack names and on no other;
- *   - a placeholder thread is matched only for a reply inside a thread while exactly one placeholder waits.
+ *   - a placeholder thread is matched only for a reply inside a thread while exactly one placeholder waits;
+ *   - two replies arriving together claim one placeholder once, for one Slack thread.
  *
  * Synthetic users and threads only. The secret below is a fixture, not a credential.
  *
@@ -172,6 +173,107 @@ test('a placeholder thread is matched only for a reply in a thread while exactly
       (8, ${BORIS}, 'C0SYNTHETIC2', 'pending:${BORIS}:4', 'Synthetic elsewhere', datetime('now'));`);
     assert.deepEqual((await post(env(db), reply({ text: 'Late reply' }))).json, { ok: true, unmatched: true });
     assert.deepEqual(messages(db), []);
+  }
+});
+
+/** A D1 whose every statement waits a turn, so two requests started together take their steps in turn. */
+function inTurn(DB: any) {
+  const turn = () => new Promise((r) => setImmediate(r));
+  const wrap = (st: any): any => ({
+    bind: (...a: unknown[]) => wrap(st.bind(...a)),
+    first: async (...a: unknown[]) => { await turn(); return st.first(...a); },
+    all: async (...a: unknown[]) => { await turn(); return st.all(...a); },
+    run: async (...a: unknown[]) => { await turn(); return st.run(...a); },
+  });
+  return { ...DB, prepare: (sql: string) => wrap(DB.prepare(sql)) };
+}
+
+test('two replies arriving together: one placeholder is claimed once, by one Slack thread', async (t) => {
+  // Mutations checked: the claim made by a read and then a write → both replies are stored on the one thread; the
+  // "exactly one waiting" test dropped from the claim → a reply is stored while two customers wait; the claim's own
+  // "still a placeholder" test dropped → a thread that already had Slack's ts is rewritten; either 30-minute test
+  // dropped → the old placeholder is rewritten, or stops the waiting one being claimed; the "no thread holds this
+  // ts" test dropped → a second customer's placeholder is given a ts another thread holds; the claim or its count
+  // reading every channel → another channel's placeholder is rewritten, or stops this channel's claim.
+  clock(t);
+  const one = `INSERT INTO customer_chat_threads (id, user_id, slack_channel, slack_thread_ts, subject) VALUES
+    (5, ${ALICE}, '${CHANNEL}', 'pending:${ALICE}:1', 'Synthetic A');`;
+  const together = async (db: DatabaseSync, a: Record<string, unknown>, b: Record<string, unknown>) => {
+    const e = { ...env(db), DB: inTurn(d1Over(db)) };
+    return (await Promise.all([post(e, reply(a)), post(e, reply(b))])).map((r) => r.json);
+  };
+  // Two different Slack threads: a placeholder says nothing about which one is the customer's, so one reply binds
+  // it and the other, which is now a reply in some other thread, reaches nobody.
+  {
+    const db = world(one);
+    const out = await together(db,
+      { thread_ts: '1764500000.000100', ts: '1764500100.000200', text: 'Reply in thread one' },
+      { thread_ts: '1764500010.000900', ts: '1764500110.000300', text: 'Reply in thread two' });
+    assert.deepEqual(out.map((j) => !!j.unmatched).sort(), [false, true], JSON.stringify(out));
+    const stored = messages(db);
+    assert.equal(stored.length, 1, `both replies were stored: ${JSON.stringify(stored)}`);
+    const winner = out[0].unmatched ? ['1764500010.000900', 'Reply in thread two'] : ['1764500000.000100', 'Reply in thread one'];
+    assert.deepEqual([threadTs(db, 5), stored[0].thread_id, stored[0].body], [winner[0], 5, winner[1]]);
+  }
+  // The same Slack thread twice: both are the team's replies to that customer.
+  {
+    const db = world(one);
+    const out = await together(db,
+      { thread_ts: '1764500000.000100', ts: '1764500100.000200', text: 'First of two' },
+      { thread_ts: '1764500000.000100', ts: '1764500101.000300', text: 'Second of two' });
+    assert.deepEqual(out, [{ ok: true }, { ok: true }]);
+    assert.equal(threadTs(db, 5), '1764500000.000100');
+    assert.deepEqual(messages(db).map((m) => [m.thread_id, m.body]).sort(), [[5, 'First of two'], [5, 'Second of two']]);
+  }
+  // Only the waiting placeholder is rewritten: not a thread that already has Slack's ts, not a placeholder too old to wait.
+  {
+    const db = world(`${one}
+      INSERT INTO customer_chat_threads (id, user_id, slack_channel, slack_thread_ts, subject, created_at) VALUES
+        (1, ${BORIS}, '${CHANNEL}', '1764500050.000300', 'Synthetic bound', datetime('now')),
+        (7, ${BORIS}, '${CHANNEL}', 'pending:${BORIS}:3', 'Synthetic old', datetime('now', '-31 minutes'));`);
+    assert.deepEqual((await post(env(db), reply({ text: 'For the one waiting' }))).json, { ok: true });
+    assert.deepEqual([threadTs(db, 1), threadTs(db, 5), threadTs(db, 7)], ['1764500050.000300', '1764500000.000100', `pending:${BORIS}:3`]);
+    assert.deepEqual(messages(db).map((m) => [m.thread_id, m.body]), [[5, 'For the one waiting']]);
+  }
+  // A customer waiting in another channel neither stops this channel's claim nor is touched by it.
+  {
+    const db = world(`${one}
+      INSERT INTO customer_chat_threads (id, user_id, slack_channel, slack_thread_ts, subject) VALUES
+        (8, ${BORIS}, 'C0SYNTHETIC2', 'pending:${BORIS}:4', 'Synthetic elsewhere');`);
+    assert.deepEqual((await post(env(db), reply({ text: 'For this channel' }))).json, { ok: true });
+    assert.deepEqual([threadTs(db, 5), threadTs(db, 8)], ['1764500000.000100', `pending:${BORIS}:4`]);
+    assert.deepEqual(messages(db).map((m) => [m.thread_id, m.body]), [[5, 'For this channel']]);
+  }
+  // A reply that has looked for its thread and not found it, while an earlier reply in the same Slack thread binds
+  // the placeholder and a second customer starts waiting: the second customer's placeholder is not given this ts.
+  {
+    const db = world(one);
+    const DB = d1Over(db);
+    let raced = false;
+    const racing = { ...DB, prepare: (sql: string) => {
+      if (!raced && /^\s*UPDATE customer_chat_threads SET slack_thread_ts/.test(sql)) {
+        raced = true;
+        db.exec(`UPDATE customer_chat_threads SET slack_thread_ts = '1764500000.000100' WHERE id = 5;
+          INSERT INTO customer_chat_threads (id, user_id, slack_channel, slack_thread_ts, subject) VALUES (6, ${BORIS}, '${CHANNEL}', 'pending:${BORIS}:2', 'Synthetic B');`);
+      }
+      return DB.prepare(sql);
+    } };
+    assert.deepEqual((await post({ ...env(db), DB: racing }, reply({ text: 'Late in the same thread' }))).json, { ok: true });
+    assert.equal(raced, true, 'the fixture never reached the claim');
+    assert.deepEqual([threadTs(db, 5), threadTs(db, 6)], ['1764500000.000100', `pending:${BORIS}:2`]);
+    assert.deepEqual(messages(db).map((m) => [m.thread_id, m.body]), [[5, 'Late in the same thread']]);
+  }
+  // Two customers waiting when two replies arrive: neither is claimed, by either.
+  {
+    const db = world(`${one}
+      INSERT INTO customer_chat_threads (id, user_id, slack_channel, slack_thread_ts, subject) VALUES
+        (6, ${BORIS}, '${CHANNEL}', 'pending:${BORIS}:2', 'Synthetic B');`);
+    const out = await together(db,
+      { thread_ts: '1764500000.000100', ts: '1764500100.000200', text: 'Ambiguous one' },
+      { thread_ts: '1764500010.000900', ts: '1764500110.000300', text: 'Ambiguous two' });
+    assert.deepEqual(out, [{ ok: true, unmatched: true }, { ok: true, unmatched: true }]);
+    assert.deepEqual(messages(db), []);
+    assert.deepEqual([threadTs(db, 5), threadTs(db, 6)], [`pending:${ALICE}:1`, `pending:${BORIS}:2`]);
   }
 });
 

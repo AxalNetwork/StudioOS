@@ -317,11 +317,12 @@ customerChat.post('/slack-reply', async (c) => {
   if (!threadTs || !channel || !text) return c.json({ ok: true, ignored: true });
 
   // Resolve thread row. First an exact match on the canonical Slack thread_ts.
-  let row = await env.DB.prepare(
+  const named = () => env.DB.prepare(
     `SELECT id FROM customer_chat_threads
       WHERE slack_channel = ? AND slack_thread_ts = ?
       LIMIT 1`,
   ).bind(channel, threadTs).first<any>();
+  let row = await named();
 
   // Then a `pending:*` placeholder: incoming webhooks return no ts, so the outbound write stores a placeholder that
   // the first reply reconciles. D9563: a placeholder says nothing about which customer a reply is for, so it is
@@ -332,23 +333,23 @@ customerChat.post('/slack-reply', async (c) => {
   // has no placeholder and no such case.
   const inThread = typeof event.thread_ts === 'string' && event.thread_ts !== '' && event.thread_ts !== event.ts;
   if (!row && inThread) {
-    const waiting = await env.DB.prepare(
-      `SELECT id FROM customer_chat_threads
+    // The claim is one statement. Read-then-write let two replies arriving together both find the one placeholder
+    // waiting and both be stored on it, whichever Slack thread each came from; and a second customer's placeholder
+    // written between the read and the write went unseen. Here the placeholder is rewritten to Slack's ts only if
+    // it is still a placeholder, still the only one waiting, and no thread already holds this ts.
+    await env.DB.prepare(
+      `UPDATE customer_chat_threads SET slack_thread_ts = ?
         WHERE slack_channel = ?
           AND slack_thread_ts LIKE 'pending:%'
-          AND created_at > datetime('now', '-30 minutes')
-        ORDER BY created_at DESC
-        LIMIT 2`,
-    ).bind(channel).all<{ id: number }>();
-    const pending = (waiting.results ?? []).length === 1 ? waiting.results![0] : null;
-    if (pending) {
-      // Rewrite the placeholder to the canonical Slack ts so future
-      // replies match the fast path above.
-      await env.DB.prepare(
-        `UPDATE customer_chat_threads SET slack_thread_ts = ? WHERE id = ? AND slack_thread_ts LIKE 'pending:%'`,
-      ).bind(threadTs, pending.id).run();
-      row = pending;
-    }
+          AND datetime(created_at) > datetime('now', '-30 minutes')
+          AND (SELECT COUNT(*) FROM customer_chat_threads w
+                WHERE w.slack_channel = ? AND w.slack_thread_ts LIKE 'pending:%'
+                  AND datetime(w.created_at) > datetime('now', '-30 minutes')) = 1
+          AND NOT EXISTS (SELECT 1 FROM customer_chat_threads o WHERE o.slack_channel = ? AND o.slack_thread_ts = ?)`,
+    ).bind(threadTs, channel, channel, channel, threadTs).run();
+    // Whoever holds this Slack thread now: this request's claim, or a reply in the same thread that got there
+    // first. A reply from another Slack thread finds nothing and is left unmatched.
+    row = await named();
   }
 
   if (!row) {
