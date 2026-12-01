@@ -274,3 +274,27 @@ test('#5460 field refusals, zero percent and manual evidence use the existing sa
     assert.equal(patches[2].expected_revision, 2);
   });
 });
+
+test('#5460 leave warning keeps an edited draft open until local edits are discarded', async t => {
+  const tools = {};
+  t.mock.method(globalThis, 'fetch', async (raw, init) => {
+    assert.notEqual(init.method, 'PATCH');
+    return Response.json(urlOf(raw).pathname.endsWith(A)
+      ? detail(A, 1, { title: 'Saved title' })
+      : emptyPage);
+  });
+  await withPage('/admin/deals/' + A, async (page) => {
+    await change(page, 'Title', 'Unsaved title');
+    await act(async () => tools.navigate('/admin/deals'));
+    assert.match(page.text(), /You have unsaved changes/);
+    assert.equal(input(page, 'Title').value, 'Unsaved title');
+    await page.click('Keep editing');
+    assert.equal(input(page, 'Title').value, 'Unsaved title');
+    await act(async () => tools.navigate('/admin/deals'));
+    await page.click('Discard local changes');
+    assert.equal(input(page, 'Title').value, 'Saved title');
+    await act(async () => tools.navigate('/admin/deals'));
+    assert.doesNotMatch(page.text(), /You have unsaved changes/);
+    assert.match(page.text(), /preparation/i);
+  }, scenario(actor, tools));
+});
