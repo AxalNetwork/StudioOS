@@ -125,18 +125,21 @@ export function repinTarget(res: StudyRefResolution): string | null {
 
 const inputKey = (s: { observation_id: number; newest_observation_id: number | null }) => `${s.observation_id}>${s.newest_observation_id ?? ''}`;
 
-/** The superseded inputs an acknowledgement recorded as seen, per reference: only its latest review counts. */
+/** The superseded inputs acknowledged on the current pin. An actual re-pin starts a new set. */
 async function inputsSeen(env: Env, refIds: number[]): Promise<Map<number, Set<string>>> {
   const out = new Map<number, Set<string>>();
   if (!refIds.length) return out;
   const rows = (await env.DB.prepare(`SELECT r.ref_id, r.new_version, r.inputs_seen_json FROM research_study_ref_reviews r
-    WHERE r.ref_id IN (SELECT value FROM json_each(?))
-      AND r.id = (SELECT MAX(x.id) FROM research_study_ref_reviews x WHERE x.ref_id = r.ref_id)`)
+    WHERE r.ref_id IN (SELECT value FROM json_each(?)) AND r.inputs_seen_json IS NOT NULL
+      AND r.id > COALESCE((SELECT MAX(x.id) FROM research_study_ref_reviews x WHERE x.ref_id = r.ref_id
+        AND (x.earlier_source_key <> x.new_source_key OR x.earlier_version <> x.new_version)), 0)`)
     .bind(JSON.stringify(refIds)).all<{ ref_id: number; new_version: string; inputs_seen_json: string | null }>()).results ?? [];
   for (const r of rows) {
     let seen: string[] = [];
     try { seen = r.inputs_seen_json ? JSON.parse(r.inputs_seen_json) : []; } catch { seen = []; }
-    out.set(Number(r.ref_id), new Set(seen.map((s) => `${r.new_version}|${s}`)));
+    const keys = out.get(Number(r.ref_id)) ?? new Set<string>();
+    for (const key of seen) keys.add(`${r.new_version}|${key}`);
+    out.set(Number(r.ref_id), keys);
   }
   return out;
 }
@@ -178,11 +181,14 @@ export async function liveRefs(env: Env, projectIds: number[]): Promise<RefRow[]
     .bind(JSON.stringify(projectIds)).all<RefRow>()).results ?? [];
 }
 
-export async function liveRef(env: Env, projectId: number, refUid: string): Promise<RefRow | null> {
+type ReviewableRef = RefRow & { latest_review_id: number | null };
+
+export async function liveRef(env: Env, projectId: number, refUid: string): Promise<ReviewableRef | null> {
   return env.DB.prepare(`SELECT r.id, r.uid, r.project_id, r.owner_user_id, r.kind, r.source_key, r.venture_project_id, r.pinned_version,
-    r.pinned_summary, r.topic, r.label
+    r.pinned_summary, r.topic, r.label,
+    (SELECT MAX(v.id) FROM research_study_ref_reviews v WHERE v.ref_id = r.id) AS latest_review_id
     FROM research_study_refs r WHERE r.project_id = ? AND r.uid = ? AND r.removed_at IS NULL`)
-    .bind(projectId, refUid).first<RefRow>();
+    .bind(projectId, refUid).first<ReviewableRef>();
 }
 
 /** Each flagged reference with its reasons; shared by the one-project read and the list counts. */

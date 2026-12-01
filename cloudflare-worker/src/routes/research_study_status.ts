@@ -108,8 +108,10 @@ status.post('/:uid/study/refs/:refUid/acknowledge', async (c) => {
   const r = await c.env.DB.batch([
     c.env.DB.prepare(`UPDATE research_study_refs SET source_key = ?, pinned_version = ?, label = ?, pinned_summary = ?
       WHERE id = ? AND project_id = ? AND source_key = ? AND pinned_version = ? AND removed_at IS NULL
+        AND (SELECT MAX(v.id) FROM research_study_ref_reviews v WHERE v.ref_id = research_study_refs.id) IS ?
         AND EXISTS (SELECT 1 FROM research_projects p WHERE p.id = project_id AND p.owner_user_id = ? AND p.status <> 'archived')`)
-      .bind(next.source_key, next.pinned_version, next.label, next.pinned_summary, row.id, project.id, row.source_key, row.pinned_version, user.id),
+      .bind(next.source_key, next.pinned_version, next.label, next.pinned_summary, row.id, project.id, row.source_key,
+        row.pinned_version, row.latest_review_id, user.id),
     c.env.DB.prepare(`INSERT INTO research_study_ref_reviews (uid, project_id, ref_id, earlier_source_key, earlier_version, new_source_key,
         new_version, inputs_seen_json, note, reviewed_by) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`)
       .bind(reviewUid, project.id, row.id, row.source_key, row.pinned_version, next.source_key, next.pinned_version,

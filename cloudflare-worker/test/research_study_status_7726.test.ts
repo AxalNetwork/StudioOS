@@ -241,6 +241,38 @@ test('a referenced sizing version with a superseded input is listed with that in
   assert.deepEqual([gone.reasons, gone.superseded_inputs], [['refused'], []]);
 });
 
+test('successive acknowledgements on one sizing pin keep earlier inputs seen', async () => {
+  const f = fixture();
+  f.db.exec(`INSERT INTO market_sizing_input_estimates (version_id,scenario,input_key,estimate_no,used,value,original_value,unit,source_kind,observation_id)
+    VALUES (2,'base','population',1,1,41200,41200,'enterprises','observation',3),
+           (2,'base','price',1,1,68000000,68000000,'people','observation',1);
+    ${OBS} (4,'world-bank','enterprises','Enterprises','country','FRA','2027',52.0,'enterprises','estimate','2026-11-20T00:00:00Z','syn:FRA:2027','v2',3);`);
+  const ref = await add(f, 'sizing_version', 'sizing-eleven-1', 'size');
+  const ackPath = `/study/refs/${ref.uid}/acknowledge`;
+  ok(await call(f, 'POST', ackPath, { note: 'Saw the enterprises update' }), 201);
+  f.db.exec(`${OBS} (2,'world-bank','population','Population','country','FRA','2024',68400000,'people','actual','2026-11-20T00:00:00Z','pop-fra-2024','v2',1)`);
+  const [stillOpen] = (await review(f)).references;
+  assert.deepEqual(stillOpen.superseded_inputs.map((input: any) => input.observation_id), [1]);
+  const next = ok(await call(f, 'POST', ackPath, { note: 'Saw the population update' }), 201).review;
+  assert.equal(next.inputs_seen, 1, 'the receipt counts newly acknowledged inputs');
+  assert.deepEqual((await review(f)).references, [], 'the first input stays acknowledged');
+});
+
+test('a same-pin acknowledgement raced by another review writes no duplicate', async () => {
+  const f = fixture();
+  f.db.exec(`INSERT INTO market_sizing_input_estimates (version_id,scenario,input_key,estimate_no,used,value,original_value,unit,source_kind,observation_id)
+    VALUES (2,'base','population',1,1,41200,41200,'enterprises','observation',3);
+    ${OBS} (4,'world-bank','enterprises','Enterprises','country','FRA','2027',52.0,'enterprises','estimate','2026-11-20T00:00:00Z','syn:FRA:2027','v2',3);`);
+  const ref = await add(f, 'sizing_version', 'sizing-eleven-1', 'size');
+  f.hooks.beforeBatch = () => f.db.prepare(`INSERT INTO research_study_ref_reviews (uid,project_id,ref_id,earlier_source_key,
+    earlier_version,new_source_key,new_version,inputs_seen_json,note,reviewed_by)
+    SELECT 'first-review',project_id,id,source_key,pinned_version,source_key,pinned_version,?,'Other tab',701
+    FROM research_study_refs WHERE uid = ?`).run(JSON.stringify(['3>4']), ref.uid);
+  const result = await call(f, 'POST', `/study/refs/${ref.uid}/acknowledge`, { note: 'This tab' });
+  assert.deepEqual([result.status, result.body.error], [409, 'study_changed']);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM research_study_ref_reviews').get().n, 1);
+});
+
 test('a re-pin is accepted only when the source locates exactly the version the read showed', async () => {
   const f = fixture();
   validate.kinds.push({ kind: 'validate_stub', topics: ['demand'], available: true, summary_fields: [],
