@@ -290,6 +290,58 @@ test('#6280 · a direct geography link, Back and CSV use the same narrowed view'
   }
 });
 
+test('#6280 · each licence exports only the loaded Geography view', async (t) => {
+  const countries = [{ code: 'GB', name: 'United Kingdom', region: 'Europe', company_count: 7, fund_count: 3 }];
+  const ready = (items) => Response.json({ items, total: items.length, companies_unmapped: 0, funds_unmapped: 0 });
+  let respond;
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input, 'https://example.test');
+    assert.equal(url.pathname, '/api/research/geographies');
+    if (!url.searchParams.has('q')) return ready(countries);
+    return new Promise((resolve) => { respond = resolve; });
+  });
+  const exports = [];
+  t.mock.method(URL, 'createObjectURL', (blob) => {
+    exports.push(blob);
+    return 'blob:fixture';
+  });
+  for (const role of ['founder', 'investor', 'partner', 'advisor']) {
+    const page = await mountContracts(h(GeographiesZone, {
+      role,
+      zoneActions: (scoped) => zoneActionsFor(role, 'research/geographies', { view: { scoped } }),
+    }), '/research/geographies');
+    try {
+      const action = () => page.props(page.nodes().find(node => page.props(node)?.['data-testid'] === 'action-geographies-export'));
+      const search = page.nodes().find(node => page.props(node)?.['aria-label'] === 'Search countries');
+      const change = (value) => act(async () => page.props(search).onChange({ target: { value } }));
+      assert.ok(page.nodes().some(node => node.tagName === 'H2' && page.props(node)?.children === 'Geographies'), role);
+      const createElement = document.createElement.bind(document);
+      t.mock.method(document, 'createElement', (tag) => {
+        const element = createElement(tag);
+        if (tag === 'a') element.click = () => {};
+        return element;
+      });
+      await page.click('Export this view · 1 row');
+      assert.equal(await exports.at(-1).text(), 'Country,Code,Region,Companies,Funds\r\nUnited Kingdom,GB,Europe,7,3');
+      const exported = exports.length;
+
+      await change('refused');
+      assert.match(page.text(), /Loading the countries/);
+      assert.equal(action().disabled, true, role);
+      await act(async () => respond(Response.json({ error: 'refused' }, { status: 403 })));
+      assert.match(page.text(), /The countries could not be read/);
+      assert.equal(action().disabled, true, role);
+
+      await change('empty');
+      await act(async () => respond(ready([])));
+      assert.match(page.text(), /No country matches/);
+      assert.equal(action().disabled, true, role);
+      assert.equal(exports.length, exported, role);
+    } finally { await page.unmount(); }
+  }
+  assert.equal(exports.length, 4);
+});
+
 const COUNTRY = {
   item: { code: 'GB', name: 'United Kingdom', region: 'Europe' },
   totals: { companies: 300, funds: 2032, signals: 10 },

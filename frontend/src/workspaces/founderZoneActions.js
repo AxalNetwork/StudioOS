@@ -253,7 +253,9 @@ export const FOUNDER_ZONE_ACTIONS = {
     { label: 'Export view', kind: 'export' },
     { label: 'New market research', kind: 'handler', handler: 'newMarketResearch' },
   ],
-  'research/geographies': [{ label: 'Export', kind: 'export' }],
+  'research/geographies': [
+    { label: 'Export', kind: 'export' },
+  ],
   'research/companies': [
     { label: 'Add company', unbuilt: 'the directory is a sourced baseline; nothing here adds a company' },
     { label: 'Export', kind: 'export' },

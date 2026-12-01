@@ -244,7 +244,9 @@ export const ADVISOR_ZONE_ACTIONS = {
     { label: 'Export view', kind: 'export' },
     { label: 'New market research', unbuilt: 'research projects open for the founder licence only; this licence has none to start' },
   ],
-  'research/geographies': [{ label: 'Export', kind: 'export' }],
+  'research/geographies': [
+    { label: 'Export', kind: 'export' },
+  ],
   'research/companies': [
     { label: 'Add company', unbuilt: 'the directory is a sourced baseline; nothing here adds a company' },
     { label: 'Open in Ask', unbuilt: 'Ask answers from the library, and a directory row is not a library document' },
