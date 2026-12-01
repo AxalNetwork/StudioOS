@@ -15,6 +15,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import worker from '../src/index.ts';
 import { readJsonObject, readJsonObjectOrNull, isMalformedJsonBody, BODY_NOT_OBJECT_MESSAGE, INVALID_JSON_MESSAGE } from '../src/util/jsonBody.ts';
+import { unauthenticatedBody } from '../src/util/authErrors.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { memKV } from './_mem_kv.mjs';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
@@ -161,6 +162,14 @@ test('each signed-in write answers a malformed or non-object body with 400, neve
 test('the sign-in gate still comes before the body on a signed-in write', async () => {
   const r = await call('/api/deals', '{bad');
   assert.equal(r.status, 401);
+});
+
+test('app.onError answers a missing session with the shared unauthenticated body (#9192)', async () => {
+  for (const path of SIGNED_IN_ROUTES) {
+    const r = await call(path, '{}');
+    assert.equal(r.status, 401, path);
+    assert.deepEqual(r.json, unauthenticatedBody(), path);
+  }
 });
 
 test('app.onError answers a bare read of a malformed body with 400 invalid_json', async () => {
