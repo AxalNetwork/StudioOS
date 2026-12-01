@@ -702,7 +702,8 @@ function seedSynced(db: any) {
 
 async function readAs(env: any, key: string, integrationId: number, companyId: number | null) {
   const row = await env.DB.prepare('SELECT * FROM integrations WHERE id = ?').bind(integrationId).first();
-  return CONNECTOR_READERS[key](env, { id: ME } as any, row, companyId);
+  // D9557: the caller as the fixture stores them — the founder who owns venture 5 and is on no other.
+  return CONNECTOR_READERS[key](env, { id: ME, role: 'founder', founder_id: FOUNDER } as any, row, companyId);
 }
 
 test('each reader reads only the active company\'s live projects', async () => {
