@@ -118,8 +118,8 @@ export function splitKey(key: string) {
 export function ventureById(env: Env, id: number) {
   return env.DB.prepare('SELECT id, founder_id, deleted_at FROM projects WHERE id = ?').bind(id).first<Venture>();
 }
-function validateKind(spec: Spec): StudyRefKind {
-  return { kind: spec.kind, topics: spec.topics, available: true, summary_fields: [],
+function validateKind(spec: Spec): StudyRefKind & { requiresLinkedVenture: true } {
+  return { kind: spec.kind, topics: spec.topics, available: true, requiresLinkedVenture: true, summary_fields: [],
     async locate(env, viewer, sourceKey) {
       const key = splitKey(sourceKey);
       if (!key || !/^[1-9]\d{0,14}$/.test(key.record)) return null;

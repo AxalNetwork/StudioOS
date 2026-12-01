@@ -34,11 +34,11 @@ async function readings(env: Env, projectId: number, channel: boolean, now: numb
   }
   return out;
 }
-function growKind(channel: boolean): StudyRefKind {
+function growKind(channel: boolean): StudyRefKind & { requiresLinkedVenture: true } {
   const label = channel ? 'Growth channel' : 'Market readiness';
   return {
     kind: channel ? 'grow_channel_month' : 'grow_market_readiness', topics: channel ? ['channels','demand'] : ['risks','demand'],
-    available: true, summary_fields: channel ? summaryFields : [],
+    available: true, requiresLinkedVenture: true, summary_fields: channel ? summaryFields : [],
     async locate(env, viewer, sourceKey) {
       const key = splitKey(sourceKey);
       if (!key) return null;

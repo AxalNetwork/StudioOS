@@ -205,6 +205,24 @@ test('Grow keeps the attachment month, uses current CAC and gates visits and mod
   assert.equal((await f.call('refs')).body.refs.find((r: any) => r.uid === channel.uid).state,'gone');
 });
 
+test('Validate and Grow attachments require the linked venture when the write commits', async t => {
+  const f = fixture(t);
+  const missing = await f.call('refs', {kind:'discovery_interview', topic:'demand', source_key:'81:999'});
+  assert.equal(missing.status, 404);
+  const batch = f.env.DB.batch.bind(f.env.DB);
+  f.env.DB.batch = statements => {
+    f.db.exec('UPDATE research_studies SET venture_project_id=82 WHERE project_id=9');
+    return batch(statements);
+  };
+  for (const [kind, source_key] of [['discovery_interview','81:1'], ['grow_channel_month','81:channel-a']]) {
+    f.db.exec('UPDATE research_studies SET venture_project_id=81 WHERE project_id=9');
+    const attempt = await f.call('refs', {kind, topic:'demand', source_key});
+    assert.deepEqual(attempt, missing);
+  }
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM research_study_refs').get().n, 0);
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM activity_logs WHERE action='research_study_ref_added'").get().n, 0);
+});
+
 test('payback uses recorded per-channel inputs in one currency and permits a recorded zero CAC', () => {
   assert.equal(payback({cac_cents:0,currency:'USD'},120,'USD').months,0);
   assert.match(payback({cac_cents:300,currency:'USD'},120,'EUR').reason!,/same recorded currency/);
