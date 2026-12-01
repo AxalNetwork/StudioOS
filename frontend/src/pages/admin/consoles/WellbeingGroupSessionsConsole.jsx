@@ -66,7 +66,7 @@ export function WellbeingGroupSessionsPanel() {
           <option value="">All</option>
           {(v?.facilitators || []).map((f) => <option key={f.uid} value={f.uid}>{f.name}</option>)}
         </select>
-        <button type="button" onClick={load} className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-md bg-gray-100 px-2.5 text-xs text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300">
+        <button type="button" onClick={load} className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-md bg-gray-100 px-2.5 text-xs text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">
           <RefreshCw size={11} aria-hidden="true" /> Refresh
         </button>
       </div>
