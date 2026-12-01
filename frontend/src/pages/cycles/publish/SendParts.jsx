@@ -100,14 +100,16 @@ const Refusal = ({ error, testId }) => (error ? <p role="alert" className="m-0 t
  * PUB4: "Send to 3 places?" Every account and audience it will reach, and the
  * one line. Send is the only thing that publishes, and it is pressed here.
  */
-export function ConfirmSend({ rows, onCancel, onSend }) {
+export function ConfirmSend({ rows, onCancel, onSend, draftOnly = false }) {
   const cancel = useFirstFocus();
   const { busy, error, go } = usePress(onSend);
   const n = placesWord(rows.length);
+  const action = draftOnly ? "Create draft" : `Send to ${n}`;
+  const busyLabel = draftOnly ? "Creating draft…" : "Sending…";
   return (
-    <Dialog title={`Send to ${n}?`} onCancel={onCancel} testId="publish-confirm" actions={(<>
+    <Dialog title={draftOnly ? "Create this Beehiiv draft?" : `Send to ${n}?`} onCancel={onCancel} testId="publish-confirm" actions={(<>
       <button type="button" ref={cancel} className={BTN_SECONDARY} onClick={onCancel} data-testid="publish-confirm-cancel">Cancel</button>
-      <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={go} data-testid="publish-confirm-send">{busy ? 'Sending…' : `Send to ${n}`}</button>
+      <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={go} data-testid="publish-confirm-send">{busy ? busyLabel : action}</button>
     </>)}>
       <ul className="m-0 list-none overflow-hidden rounded-xl border border-axal-hairline p-0 dark:border-gray-700" data-testid="publish-confirm-rows">
         {rows.map((r) => (
@@ -117,7 +119,7 @@ export function ConfirmSend({ rows, onCancel, onSend }) {
           </li>
         ))}
       </ul>
-      <p className="m-0 text-[13.5px] text-axal-ink dark:text-gray-100">{CONFIRM_LINE}</p>
+      <p className="m-0 text-[13.5px] text-axal-ink dark:text-gray-100">{draftOnly ? "This creates a draft in your linked publication. You publish it from Beehiiv." : CONFIRM_LINE}</p>
       <Refusal error={error} testId="publish-confirm-error" />
     </Dialog>
   );

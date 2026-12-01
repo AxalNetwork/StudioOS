@@ -42,7 +42,7 @@ import {
  * Who opens it is the Grow page's header (#3482's follow-up, on part 2's
  * gate); the sheet itself refuses nothing the Worker does not.
  */
-export default function PublishSheet({ projectId, module, onClose, api = publishApi, delay = 500, start = null, initialText = '', publicationId = null, onDraftSaved, onCompleted }) {
+export default function PublishSheet({ projectId, module, onClose, api = publishApi, delay = 500, start = null, initialText = '', publicationId = null, beehiivOnly = false, returnFocusTo, onDraftSaved, onCompleted }) {
   const [read, setRead] = useState({ status: 'loading', rows: [], canPublish: false, error: '' });
   const [ticked, setTicked] = useState([]);
   const [text, setText] = useState(initialText);
@@ -68,11 +68,22 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
   const keys = useRef({});
 
   const preselected = useRef(false);
+  const destinationRequest = useRef(0);
   const load = useCallback(() => {
+    const request = ++destinationRequest.current;
     setRead((r) => ({ ...r, status: 'loading', error: '' }));
+    if (beehiivOnly) setTicked([]);
     api.destinations(projectId)
       .then((res) => {
+        if (request !== destinationRequest.current) return;
         const rows = destinationRows(res);
+        if (beehiivOnly) {
+          const canPublish = res?.can_publish === true;
+          const uid = canPublish && publicationId ? publicationDestination(rows, publicationId) : null;
+          setRead({ status: 'ready', rows: rows.filter((row) => row.uid === uid), canPublish, publicationId, error: '' });
+          setTicked(uid ? [uid] : []);
+          return;
+        }
         setRead({ status: 'ready', rows, canPublish: res?.can_publish === true, error: '' });
         if (!preselected.current && publicationId && res?.can_publish === true) {
           const uid = publicationDestination(rows, publicationId);
@@ -80,14 +91,18 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
           preselected.current = true;
         }
       })
-      .catch((e) => setRead({ status: 'error', rows: [], canPublish: false, error: e?.message || 'Your places could not be read.' }));
-  }, [api, projectId, publicationId]);
+      .catch((e) => {
+        if (request !== destinationRequest.current) return;
+        setRead({ status: 'error', rows: [], canPublish: false, error: e?.message || 'Your places could not be read.' });
+      });
+  }, [api, projectId, publicationId, beehiivOnly]);
   useEffect(() => { load(); }, [load]);
 
   /** One write at a time, in order: create the draft once, then save onto it. */
   const write = useCallback((body) => {
     const next = chain.current.then(async () => {
       if (!draft.current) {
+        if (start?.kind === 'draft') throw new Error('The existing draft could not be read.');
         const r = await api.createDraft({ project_id: projectId, module, text: body.text ?? '' });
         draft.current = r?.draft || null;
         const rest = { ...body }; delete rest.text;
@@ -99,7 +114,7 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
     });
     chain.current = next.catch(() => {});
     return next;
-  }, [api, projectId, module]);
+  }, [api, projectId, module, start?.kind]);
 
   // D1321 follow-up: opened from a Grow page or a sent update, the draft starts
   // pre-filled from its records (D1333's builders), each line with its source.
@@ -114,13 +129,20 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
       if (start.kind === 'draft') kept.current = true;
       const uid = r?.draft?.uid || r?.draft_uid || null;
       if (!uid) throw new Error('The draft could not be started.');
+      if (start.kind === 'draft' && uid !== start.uid) throw new Error('The existing draft could not be verified.');
       const d = r?.draft?.body ? r.draft : (await api.draft(uid))?.draft;
+      if (start.kind === 'draft' && (d?.uid !== start.uid || typeof d?.body?.text !== 'string')) {
+        throw new Error('The existing draft could not be verified.');
+      }
       draft.current = d || { uid };
       setText(String(d?.body?.text || ''));
       setPrefill({ status: 'ready', chip: r?.prefill?.chip || null, lines: r?.prefill?.lines ?? null, dropped: r?.prefill?.dropped || null });
       return draft.current;
     });
-    chain.current = made.catch((e) => { setPrefill({ status: 'error', error: e?.message || 'The draft could not be started. Write your own below.' }); });
+    chain.current = made.catch((e) => {
+      const fallback = start.kind === 'draft' ? 'The existing draft could not be read.' : 'The draft could not be started. Write your own below.';
+      setPrefill({ status: 'error', error: e?.message || fallback });
+    });
   }, [start, api, projectId, module]);
 
   // The check: after a pause in typing, save the text and preview every ticked place.
@@ -150,6 +172,11 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
 
   const toggle = (uid) => setTicked((t) => (t.includes(uid) ? t.filter((x) => x !== uid) : [...t, uid]));
   const foot = footState({ text, ticked, previews, checking: checking || prefill?.status === 'loading' || prefill?.status === 'error' });
+  const resumeBlocked = start?.kind === 'draft' && prefill?.status !== 'ready';
+  const lockedDestination = beehiivOnly && read.status === 'ready' && read.canPublish &&
+    read.publicationId === publicationId && read.rows.length === 1 ? read.rows[0].uid : null;
+  const canReview = foot.on && read.canPublish && (!beehiivOnly || previews.some((p) =>
+    p.destination_uid === lockedDestination && p.provider_key === 'beehiiv'));
   const askWhy = askOff({ canPublish: read.canPublish, ticked });
   const mine = ticked.map((uid) => previews.find((p) => p.destination_uid === uid)).filter(Boolean);
   const findings = findingRows(mine);
@@ -160,17 +187,30 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
     catch (e) { setSaved(e?.message || 'The draft could not be saved.'); }
   };
   const review = () => {
+    if (!canReview) return;
     keys.current = Object.fromEntries(ticked.map((uid) => [uid, idempotencyKey()]));
     setAsking(true);
   };
   const send = async () => {
+    if (beehiivOnly && (!canReview || !draft.current || !lockedDestination ||
+        mine.length !== 1 || mine[0].destination_uid !== lockedDestination || mine[0].provider_key !== 'beehiiv')) {
+      throw new Error('The linked Beehiiv publication could not be verified. Close this review and try again.');
+    }
     const out = [];
     for (const p of mine) {
       try {
-        const r = await api.confirm(draft.current.uid, { destination_uid: p.destination_uid, envelope_hash: p.envelope_hash, idempotency_key: keys.current[p.destination_uid] });
+        // The Worker scopes this key to the draft and destination. Reopening after
+        // an interrupted response must recover the same receipt for that pair.
+        const key = beehiivOnly ? 'beehiiv-newsletter-draft-v1' : keys.current[p.destination_uid];
+        const r = await api.confirm(draft.current.uid, { destination_uid: p.destination_uid, envelope_hash: p.envelope_hash, idempotency_key: key });
+        if (!r?.send) throw new Error('No confirmation receipt was returned.');
         out.push(r.send);
       } catch (e) {
-        out.push({ uid: `refused-${p.destination_uid}`, local: true, status: 'failed', provider_key: p.provider_key, destination: p.account, audience: p.audience, refusal: e?.message || 'It was not sent.' });
+        const uncertain = beehiivOnly && (!Number.isInteger(e?.status) || e.status >= 500);
+        const refusal = uncertain
+          ? 'We could not confirm whether Beehiiv created the draft. Check your Beehiiv drafts before trying again.'
+          : e?.message || (beehiivOnly ? 'The draft was not created.' : 'It was not sent.');
+        out.push({ uid: `refused-${p.destination_uid}`, local: true, status: uncertain ? 'unknown' : 'failed', provider_key: p.provider_key, destination: p.account, audience: p.audience, refusal });
       }
     }
     kept.current = true;
@@ -183,7 +223,7 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
   const closing = useRef(false);
   const close = async () => {
     if (closing.current) return;
-    if (start?.kind === 'draft' && !result) {
+    if (start?.kind === 'draft' && !result && !resumeBlocked) {
       closing.current = true;
       try { await write({text,named_consent:consent,team_only_included:teamOnly}); onDraftSaved?.(text); }
       catch { setSaved('Not saved. Your edits are kept here. Try again before closing.'); closing.current = false; return; }
@@ -195,7 +235,7 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
     const sum = resultSummary(result.sends);
     const when = dayAndTime(result.at);
     return (
-      <Sheet eyebrow={eyebrow} title={sum.title} sub={`Confirmed by you · ${when.day}, ${when.time}`} width={560} onClose={close} testId="publish-sheet"
+      <Sheet eyebrow={eyebrow} title={sum.title} sub={`Confirmed by you · ${when.day}, ${when.time}`} width={560} onClose={close} returnFocusTo={returnFocusTo} testId="publish-sheet"
         footer={(
           <div className="flex items-center gap-2.5">
             <Link to={historyHref()} className={LINK} onClick={close} data-testid="publish-open-history">Open sent history ›</Link>
@@ -212,32 +252,32 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
         </div>
         {retrying && (
           <ConfirmSend rows={[{ uid: retrying.uid, provider_key: retrying.provider_key, title: accountOn(retrying.destination, retrying.provider_key), line: retrying.audience || 'Audience not stated' }]}
-            onCancel={() => setRetrying(null)} onSend={async () => { const r = await api.retry(retrying.uid); setRetrying(null); replace(r?.send); }} />
+            onCancel={() => setRetrying(null)} draftOnly={beehiivOnly} onSend={async () => { const r = await api.retry(retrying.uid); setRetrying(null); replace(r?.send); }} />
         )}
       </Sheet>
     );
   }
 
   return (
-    <Sheet eyebrow={eyebrow} title="Publish to…" width={560} onClose={close} testId="publish-sheet"
+    <Sheet eyebrow={eyebrow} title={beehiivOnly ? "Create a Beehiiv draft" : "Publish to…"} width={560} onClose={close} returnFocusTo={returnFocusTo} testId="publish-sheet"
       footer={(
         <div className="flex flex-wrap items-center gap-2.5">
-          <button type="button" className={BTN_SECONDARY} disabled={!text.trim()} onClick={saveDraft} data-testid="publish-save">Save draft</button>
+          <button type="button" className={BTN_SECONDARY} disabled={resumeBlocked || !text.trim()} onClick={saveDraft} data-testid="publish-save">Save draft</button>
           <span className={`flex-1 text-right text-[12px] ${MUTED}`} data-testid="publish-why">{foot.why || ''}</span>
-          <button type="button" className={BTN_PRIMARY} disabled={!foot.on || !read.canPublish} onClick={review} data-testid="publish-review">Review and send</button>
+          <button type="button" className={BTN_PRIMARY} disabled={!canReview} onClick={review} data-testid="publish-review">{beehiivOnly ? "Review draft" : "Review and send"}</button>
         </div>
       )}>
       <div className="flex flex-col gap-[18px] px-5 py-[18px]">
-        <Destinations read={read} ticked={ticked} onToggle={toggle} onRetry={load} />
+        <Destinations read={read} ticked={ticked} onToggle={toggle} onRetry={load} draftOnly={beehiivOnly} />
         <section className="flex flex-col gap-2" aria-labelledby="publish-draft-h" data-testid="publish-draft">
           <span className="flex items-center justify-between gap-2">
             <span id="publish-draft-h" className={EYEBROW}>Draft</span>
             <span className="flex items-center gap-2">
               {askWhy && <span className={`text-[12px] ${MUTED}`} data-testid="publish-ask-why">{askWhy}</span>}
-              <button type="button" className={BTN_SECONDARY} disabled={!!askWhy || askingEadwyn} onClick={() => setAskingEadwyn(true)} aria-label="Ask Eadwyn to draft the post" data-testid="publish-ask-open">{ASK_LABEL}</button>
+              <button type="button" className={BTN_SECONDARY} disabled={resumeBlocked || !!askWhy || askingEadwyn} onClick={() => setAskingEadwyn(true)} aria-label="Ask Eadwyn to draft the post" data-testid="publish-ask-open">{ASK_LABEL}</button>
             </span>
           </span>
-          <textarea value={text} onChange={(e) => { setText(e.target.value); setSaved(''); }} rows={6} aria-label="Your post" placeholder="Write your post."
+          <textarea value={text} disabled={resumeBlocked} onChange={(e) => { setText(e.target.value); setSaved(''); }} rows={6} aria-label="Your post" placeholder="Write your post."
             className="w-full resize-none rounded-[7px] border border-[#dcd8e4] bg-white px-3 py-2.5 text-[13.5px] leading-[1.55] text-axal-ink placeholder:text-[#a1a1aa] focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30 dark:border-gray-600 dark:bg-gray-950 dark:text-gray-100"
             data-testid="publish-text" />
           {findings.some((f) => f.offset != null) && (
@@ -256,7 +296,7 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
         <Check text={text} ticked={ticked} checking={checking} error={checkError} findings={findings} consent={consent} teamOnly={teamOnly}
           onRetry={()=>setCheckAttempt(n=>n+1)} onConsent={(id, on) => setConsent((c) => (on ? [...new Set([...c, id])] : c.filter((x) => x !== id)))} onTeamOnly={setTeamOnly} />
       </div>
-      {asking && <ConfirmSend rows={confirmRows(mine, read.rows)} onCancel={() => setAsking(false)} onSend={send} />}
+      {asking && <ConfirmSend rows={confirmRows(mine, read.rows)} onCancel={() => setAsking(false)} onSend={send} draftOnly={beehiivOnly} />}
       {askingEadwyn && (
         <PublishAskIntent projectId={projectId} module={module} ticked={ticked} places={read.rows} hasText={!!text.trim()} api={api}
           onAccept={(t) => { setText(t); setAccepted(t); setSaved(''); setAskingEadwyn(false); }} onClose={() => setAskingEadwyn(false)} />
@@ -284,7 +324,7 @@ function PrefillNote({ prefill }) {
   );
 }
 
-function Destinations({ read, ticked, onToggle, onRetry }) {
+function Destinations({ read, ticked, onToggle, onRetry, draftOnly }) {
   let body;
   if (read.status === 'loading') body = <p className={`m-0 text-[12.5px] ${MUTED}`} aria-busy="true" data-testid="publish-dest-loading">Reading your places…</p>;
   else if (read.status === 'error') body = (
@@ -295,7 +335,7 @@ function Destinations({ read, ticked, onToggle, onRetry }) {
   else if (!read.canPublish) body = <div className={LAV_BOX} data-testid="publish-founder-only">Only the founder publishes for this company. You can read what was published in Published outside.</div>;
   else if (!read.rows.length) body = (
     <div className="flex flex-wrap items-center gap-2 text-[12.5px]" data-testid="publish-dest-none">
-      <span className={MUTED}>No place to publish to yet. Connect one first. Nothing is posted until you confirm it.</span>
+      <span className={MUTED}>{draftOnly ? 'No enabled destination matches the linked Beehiiv publication.' : 'No place to publish to yet. Connect one first. Nothing is posted until you confirm it.'}</span>
       <Link to="/account/connectors" className={LINK}>Open Connectors</Link>
     </div>
   );

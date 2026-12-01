@@ -66,8 +66,8 @@ test('composer handoff resumes one draft and preselects only its enabled publica
  const {default:PublishSheet}=await import('../src/pages/cycles/publish/PublishSheet.jsx');
  let creates=0,archived=0,confirmed=0,previews=[];
  const api={destinations:async()=>({can_publish:true,connections:[{provider_key:'beehiiv',destinations:[{uid:'wrong',external_account_id:'pub_other',account:'Same',enabled:true},{uid:'correct',external_account_id:'pub_test',account:'Same',enabled:true}]}]}),draft:async()=>({draft:{uid:'kept',body:{text:'Saved title\nSaved body'}}}),createDraft:async()=>{creates++;throw Error('Must reuse');},saveDraft:async()=>({}),archiveDraft:async()=>{archived++;},preview:async(uid,dests)=>{previews.push([uid,dests]);return {previews:dests.map(uid=>({destination_uid:uid,provider_key:'beehiiv',account:'Same',audience:'Draft only: not sent to subscribers',sendable:true,preview:{fields:[],counts:[]}}))};},confirm:async()=>{confirmed++;}};
- const m=await mountContracts(h(PublishSheet,{projectId:7,module:'distribution',start:{kind:'draft',uid:'kept'},initialText:'Local text',publicationId:'pub_test',api,delay:0,onClose(){}}));
- try{await waitForAct(()=>previews.length>0);assert.deepEqual(previews.at(-1),['kept',['correct']]);assert.equal(creates,0);assert.equal(confirmed,0);assert.equal(m.props(m.nodes().find(n=>n.tagName==='TEXTAREA')).value,'Saved title\nSaved body');}finally{await m.unmount();}assert.equal(archived,0);
+ const m=await mountContracts(h(PublishSheet,{projectId:7,module:'distribution',start:{kind:'draft',uid:'kept'},initialText:'Local text',publicationId:'pub_test',beehiivOnly:true,api,delay:0,onClose(){}}));
+ try{await waitForAct(()=>previews.length>0);assert.deepEqual(previews.at(-1),['kept',['correct']]);assert.equal(creates,0);assert.equal(confirmed,0);assert.equal(m.nodes().some(n=>m.props(n)?.['data-testid']==='publish-dest-wrong'),false);assert.equal(m.props(m.nodes().find(n=>n.tagName==='TEXTAREA')).value,'Saved title\nSaved body');}finally{await m.unmount();}assert.equal(archived,0);
 });
 
 test('delete requires a pressed confirmation, retains the figure/dialog on refusal, and prevents duplicate writes',async()=>{
@@ -83,4 +83,74 @@ test('autosave reports Saving until acknowledged, serializes one row, and keeps 
  function Probe(){hook=useNewsletterDraft({projectId:7,api,delay:1e6});return h('p',null,hook.status);}
  const m=await mountContracts(h(Probe));
  try{await act(async()=>hook.change('Title\nFirst'));let first,second;await act(async()=>{first=hook.save();});assert.equal(hook.status,'saving');assert.equal(created,1);await act(async()=>hook.change('Title\nSecond'));await act(async()=>{second=hook.save();});await act(async()=>resolveCreate({draft:{uid:'one'}}));await act(async()=>{await first;await second;});assert.equal(created,1);assert.deepEqual(saves,[['one','Title\nSecond']]);assert.equal(hook.text,'Title\nSecond');assert.equal(hook.status,'saved');}finally{await m.unmount();}
+});
+
+
+test('a refused resume cannot create a replacement draft',async()=>{
+ const {default:PublishSheet}=await import('../src/pages/cycles/publish/PublishSheet.jsx');
+ let creates=0,closes=0;
+ const api={destinations:async()=>({can_publish:true,connections:[]}),draft:async()=>{throw Error('Draft read refused');},createDraft:async()=>{creates++;return {draft:{uid:'replacement'}};}};
+ const m=await mountContracts(h(PublishSheet,{projectId:7,module:'distribution',start:{kind:'draft',uid:'kept'},initialText:'Saved text',publicationId:'pub_test',beehiivOnly:true,api,onClose:()=>{closes++;}}));
+ try{
+  await waitForAct(()=>m.text().includes('Draft read refused'));
+  assert.equal(m.props(button(m,'Save draft')).disabled,true);
+  await click(m,button(m,'Save draft'));
+  assert.equal(creates,0);
+  await click(m,m.nodes().find(n=>n.tagName==='BUTTON'&&m.props(n)?.['aria-label']==='Close'));
+  assert.equal(closes,1);
+ }finally{await m.unmount();}
+});
+
+test('newsletter confirmation keeps the same draft key across an uncertain response and reopening',async()=>{
+ const {default:PublishSheet}=await import('../src/pages/cycles/publish/PublishSheet.jsx');
+ const calls=[];
+ const api={
+  destinations:async()=>({can_publish:true,connections:[{provider_key:'beehiiv',destinations:[{uid:'correct',external_account_id:'pub_test',account:'Same',enabled:true}]}]}),
+  draft:async()=>({draft:{uid:'kept',body:{text:'Saved title\nSaved body'}}}),
+  saveDraft:async()=>({}),
+  preview:async()=>({previews:[{destination_uid:'correct',provider_key:'beehiiv',account:'Same',sendable:true,envelope_hash:'checked',preview:{fields:[],counts:[]}}]}),
+  confirm:async(uid,body)=>{calls.push([uid,body]);throw Object.assign(Error('Gateway unavailable'),{status:502});},
+ };
+ for(let visit=0;visit<2;visit++){
+  const m=await mountContracts(h(PublishSheet,{projectId:7,module:'distribution',start:{kind:'draft',uid:'kept'},publicationId:'pub_test',beehiivOnly:true,api,delay:0,onClose(){}}));
+  try{
+   const review=()=>m.nodes().find(n=>m.props(n)?.['data-testid']==='publish-review');
+   await waitForAct(()=>review()&&!m.props(review()).disabled);
+   assert.equal(calls.length,visit);
+   await click(m,review());
+   assert.equal(calls.length,visit);
+   const confirm=m.nodes().find(n=>m.props(n)?.['data-testid']==='publish-confirm-send');
+   assert.equal(tx(confirm),'Create draft');
+   await click(m,confirm);
+   assert.match(m.text(),/could not confirm whether Beehiiv created the draft/i);
+  }finally{await m.unmount();}
+ }
+ assert.equal(calls.length,2);
+ assert.deepEqual(calls[1],calls[0]);
+ assert.equal(calls[0][0],'kept');
+ assert.equal(calls[0][1].destination_uid,'correct');
+});
+
+test('the composer saves the newest revision before opening the existing draft',async()=>{
+ const {default:Newsletter}=await import('../src/pages/cycles/distribution/NewsletterTab.jsx');
+ let releaseCreate, stored;
+ const resumed=[];
+ const api={
+  createDraft:({text})=>new Promise(resolve=>{releaseCreate=()=>{stored=text;resolve({draft:{uid:'kept'}});};}),
+  saveDraft:async(uid,{text})=>{assert.equal(uid,'kept');stored=text;},
+  draft:async uid=>{resumed.push(stored);return {draft:{uid,body:{text:stored}}};},
+  destinations:async()=>({can_publish:true,connections:[]}),
+ };
+ const m=await mountContracts(h(Newsletter,{projectId:7,part,publish:{state:'ok',can_publish:true},api,delay:10000}));
+ try{
+  await click(m,button(m,'Start a newsletter draft'));
+  const composer=m.nodes().find(n=>n.tagName==='TEXTAREA');
+  await act(async()=>m.props(composer).onChange({target:{value:'Initial text'}}));
+  await act(async()=>{m.props(button(m,'Publish to…')).onClick();});
+  await waitForAct(()=>!!releaseCreate);
+  await act(async()=>m.props(composer).onChange({target:{value:'Newest text'}}));
+  await act(async()=>releaseCreate());
+  await waitForAct(()=>resumed.length>0);
+  assert.deepEqual(resumed,['Newest text']);
+ }finally{await m.unmount();}
 });
