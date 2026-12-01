@@ -7,6 +7,7 @@ import { SignJWT } from 'jose';
 import { openSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { studyRefKind } from '../src/services/studyRefs/registry.ts';
+import { kinds as competitorKinds } from '../src/services/studyRefs/competitor.ts';
 import refs from '../src/routes/research_study_refs.ts';
 import venture, { payback } from '../src/routes/research_study_venture.ts';
 import { loadInterviews, isHeld, loadDemand, weeklySignups } from '../src/services/cycleValidate.ts';
@@ -221,6 +222,33 @@ test('Validate and Grow attachments require the linked venture when the write co
   }
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM research_study_refs').get().n, 0);
   assert.equal(f.db.prepare("SELECT count(*) AS n FROM activity_logs WHERE action='research_study_ref_added'").get().n, 0);
+});
+
+test('venture reads retain reference versions, context, real segment IDs and registry availability', async t => {
+  const f = fixture(t);
+  const iv = await f.add('discovery_interview', 1);
+  const pain = await f.add('validate_pain_group', 8);
+  const studyRef = await f.add('sizing_version', 'sizing-version');
+  f.db.exec("UPDATE discovery_interviews SET quote_consent=0 WHERE id=1; UPDATE research_study_segments SET archived_at='2026-06-01' WHERE id=7");
+  const groups = (await f.call('venture/demand')).body.validate.segments;
+  const group = groups.find((g: any) => g.evidence.some((e: any) => e.uid === iv.uid));
+  const changed = group.evidence.find((e: any) => e.uid === iv.uid);
+  assert.deepEqual([group.segment,group.validate_segment_id,changed.pinned_version,changed.is_current],[null,4,iv.pinned_version,false]);
+  assert.notEqual(changed.current_version, changed.pinned_version);
+  const context = groups.flatMap((g: any) => g.evidence).find((e: any) => e.uid === pain.uid);
+  assert.deepEqual([context.title,context.is_current], ['Time',true]);
+  const price = {kind:'price_observation',topics:['pricing'],available:false,summary_fields:[]};
+  competitorKinds.push(price as any);
+  t.after(() => competitorKinds.splice(competitorKinds.indexOf(price as any),1));
+  const read = async () => (await f.call('venture/entry-plan')).body.entry_plan;
+  let plan = await read();
+  assert.deepEqual([plan.state,plan.channels_state,plan.sizing[0].current_version,plan.prices.state],
+    ['ok','ok',studyRef.current_version,'not_recorded']);
+  price.available = true;
+  plan = await read();
+  assert.deepEqual(plan.prices, {state:'ok',readings:[],withheld:[]});
+  f.db.exec("UPDATE users SET role='partner',founder_id=NULL WHERE id=701");
+  assert.equal((await read()).channels_state, 'refused');
 });
 
 test('payback uses recorded per-channel inputs in one currency and permits a recorded zero CAC', () => {

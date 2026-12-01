@@ -24,21 +24,25 @@ const unavailable = (reason: string) => ({ state: 'not_recorded', reason });
 async function records(env: Env, viewer: User, refs: Ref[]) {
   const answers = await resolveStudyRefs(env, viewer, refs);
   const readable: Reading[] = [];
-  const withheld: { uid: string; kind: string; state: string }[] = [];
+  const withheld: { uid: string; kind: string; state: string; reason?: string }[] = [];
   for (const ref of refs) {
     const answer = answers.get(ref.id);
-    if (answer?.state === 'ok') readable.push({ ref, data: answer.pinned });
-    else withheld.push({ uid: ref.uid, kind: ref.kind, state: answer?.state ?? 'unreadable' });
+    if (answer?.state === 'ok') {
+      readable.push({ ref, data: { ...answer.pinned, pinned_version: ref.pinned_version,
+        current_version: answer.current_version, is_current: ref.pinned_version === answer.current_version } });
+    } else {
+      withheld.push({ uid: ref.uid, kind: ref.kind, state: answer?.state ?? 'unreadable',
+        ...(answer?.state === 'unreadable' && { reason: answer.reason ?? 'source_read_failed' }) });
+    }
   }
   return { readable, withheld };
 }
 function demandGroups(rows: Reading[], segments: Segment[]) {
-  type Group = { segment: string | null; name: string; sample_note: string | null; interviews_held: number;
+  type Group = { segment: string | null; validate_segment_id: number | null; name: string; sample_note: string | null; interviews_held: number;
     experiments_with_results: number; stages: Record<string, number | null>; evidence: Data[] };
   const groups = new Map<string, Group>();
   const seen = new Map<string, Set<string>>();
   for (const { ref, data } of rows) {
-    if (typeof data.counted !== 'boolean') continue;
     const filed = segments.find(s => s.id === ref.segment_id);
     const real = data.segment_id == null ? null : Number(data.segment_id);
     // When two study segments cite the same Validate segment, only the filing can disambiguate.
@@ -46,7 +50,7 @@ function demandGroups(rows: Reading[], segments: Segment[]) {
     const study = real == null || filed?.validate_segment_id === real ? filed : matches.length === 1 ? matches[0] : undefined;
     const key = study?.uid ?? (real == null ? 'none' : 'validate:' + real);
     if (!groups.has(key)) {
-      groups.set(key, { segment: key === 'none' ? null : key, name: study?.name ?? String(data.segment_name ?? 'No segment recorded'),
+      groups.set(key, { segment: study?.uid ?? null, validate_segment_id: study?.validate_segment_id ?? real, name: study?.name ?? String(data.segment_name ?? 'No segment recorded'),
         sample_note: study?.sample_note ?? null, interviews_held: 0, experiments_with_results: 0,
         stages: { waitlist: null, need: null, stated_willingness: null, letter_of_intent: null, pre_sale: null, trial: null, repeat: null }, evidence: [] });
       seen.set(key, new Set());
@@ -56,6 +60,7 @@ function demandGroups(rows: Reading[], segments: Segment[]) {
     if (seen.get(key)!.has(identity)) continue;
     seen.get(key)!.add(identity);
     g.evidence.push({ uid: ref.uid, reference_kind: ref.kind, ...data });
+    if (typeof data.counted !== 'boolean') continue;
     if (ref.kind === 'discovery_interview' && data.counted) g.interviews_held++;
     if (ref.kind === 'validate_experiment' && data.counted) g.experiments_with_results++;
     if (typeof data.stage === 'string' && Object.hasOwn(g.stages, data.stage)) {
@@ -80,8 +85,8 @@ export function payback(cac: { cac_cents?: unknown; currency?: unknown; cac_reas
   return { state: 'recorded', label, inputs, months: Number(amount) * 12 / annual };
 }
 
-async function entryPlan(env: Env, viewer: User, project: number, refs: Ref[], grow: Reading[]) {
-  const prices = studyRefCatalogue().filter(k => k.module === 'competitor' && k.topics.includes('pricing') && k.kind.includes('price'));
+async function entryPlan(env: Env, viewer: User, project: number, refs: Ref[], grow: Reading[], channelsState: string) {
+  const prices = studyRefCatalogue().filter(k => k.available && k.module === 'competitor' && k.topics.includes('pricing') && k.kind.includes('price'));
   const price = await records(env, viewer, refs.filter(r => prices.some(k => k.kind === r.kind)));
   const sizing = await records(env, viewer, refs.filter(r => r.kind === 'sizing_version' && r.venture_project_id === project));
   const versions = sizing.readable.map(r => r.ref.source_key);
@@ -92,7 +97,8 @@ async function entryPlan(env: Env, viewer: User, project: number, refs: Ref[], g
   ).bind(project, JSON.stringify(versions)).all<{ uid: string; input_key: string; value: number }>()).results : [];
   const plans = sizing.readable.map(({ ref, data }) => {
     const input = new Map(inputs.filter(i => i.uid === ref.source_key).map(i => [i.input_key, i.value]));
-    return { uid: ref.uid, version: data.version_number, capacity_deals_per_month: input.get('capacity') ?? null,
+    return { uid: ref.uid, version: data.version_number, pinned_version: data.pinned_version,
+      current_version: data.current_version, is_current: data.is_current, capacity_deals_per_month: input.get('capacity') ?? null,
       sales_cycle_months: input.get('salesCycleMonths') ?? null, horizon_months: data.horizon_months,
       retention_pct: input.get('retentionPct') ?? null, annual_revenue_per_account: input.get('acv') ?? null, currency: String(data.currency) };
   });
@@ -100,8 +106,8 @@ async function entryPlan(env: Env, viewer: User, project: number, refs: Ref[], g
     uid: ref.uid, ...data, payback: plans.length ? plans.map(p => ({ sizing_ref: p.uid, month: (data.current as Data).month, ...payback(data.current as Data, p.annual_revenue_per_account, p.currency) }))
       : [payback(data.current as Data, null, null)],
   }));
-  return { channels, sizing: plans, sizing_withheld: sizing.withheld,
-    prices: prices.length ? { readings: price.readable.map(({ ref, data }) => ({ uid: ref.uid, ...data })), withheld: price.withheld }
+  return { state: 'ok', channels, channels_state: channelsState, sizing: plans, sizing_withheld: sizing.withheld,
+    prices: prices.length ? { state: 'ok', readings: price.readable.map(({ ref, data }) => ({ uid: ref.uid, ...data })), withheld: price.withheld }
       : unavailable('Price observation resolver is unavailable') };
 }
 async function moduleRead<T>(read: () => Promise<T>) {
@@ -137,7 +143,7 @@ async function ventureRead(env: Env, user: User, studyProject: number, entry: bo
     readings: channels.map(({ ref, data }) => ({ uid: ref.uid, kind: ref.kind, ...data })), withheld: growResult.withheld } : growResult;
   // Sizing versions and prices have their own registry gates, even if Grow refuses this viewer.
   if (entry) {
-    const plan = await moduleRead(() => entryPlan(env, user, v.id, refs, channels));
+    const plan = await moduleRead(() => entryPlan(env, user, v.id, refs, channels, growResult.state));
     return { state: 'ok', validate, grow, entry_plan: plan };
   }
   return { state: 'ok', validate, grow };
