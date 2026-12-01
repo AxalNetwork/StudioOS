@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import { openSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
+import { studyRefKind } from '../src/services/studyRefs/registry.ts';
 import refs from '../src/routes/research_study_refs.ts';
 import venture, { payback } from '../src/routes/research_study_venture.ts';
 import { loadInterviews, isHeld, loadDemand, weeklySignups } from '../src/services/cycleValidate.ts';
@@ -75,6 +76,7 @@ function fixture(t: any) {
 function checkValidateSql(statements: string[]) {
   const allow = new DatabaseSync(':memory:');
   const columns = {
+    research_study_refs: 'id project_id venture_project_id', research_studies: 'project_id venture_project_id',
     projects: 'id founder_id deleted_at', customer_segments: 'id project_id name archived_at',
     discovery_interviews: 'id project_id kind stage done_at interview_date created_at icp_fit segment_id quote_consent pains_json',
     hypotheses: 'id project_id code claim retired_at', pain_groups: 'id project_id title',
@@ -88,7 +90,6 @@ function checkValidateSql(statements: string[]) {
     for (const [name, fields] of Object.entries(columns)) allow.exec('CREATE TABLE ' + name + '(' + fields.split(' ').join(',') + ')');
     for (const sql of statements) {
       assert.doesNotMatch(sql, /\b(validation_decisions?\w*|interview_sessions?\w*|\w*transcript\w*)\b/i);
-      if (!/\b(discovery_interviews|customer_segments|hypotheses|pain_groups|hypothesis_experiments|demand_signals|revenue_entries|waitlist_signups)\b/i.test(sql)) continue;
       assert.doesNotMatch(sql.replaceAll(/COUNT\(\*\)/gi, 'COUNT(1)'), /\*/);
       allow.prepare('EXPLAIN ' + sql);
     }
@@ -125,6 +126,15 @@ test('Validate evidence matches the source counts, keeps opposing links, and enf
   assert.notEqual(after.current_version,first.current_version);
   f.db.exec("UPDATE discovery_interviews SET notes='another secret' WHERE id=1");
   assert.equal((await f.call('refs')).body.refs.find((r: any) => r.uid === first.uid).current_version, after.current_version);
+  // Capture just the resolvers, so every new statement is checked, even one naming an entirely new table.
+  const stored = f.db.prepare('SELECT id, owner_user_id, kind, source_key, venture_project_id, pinned_version, pinned_summary FROM research_study_refs').all();
+  f.sql.length = 0;
+  for (const row of stored) {
+    const resolver = studyRefKind(row.kind)!;
+    const owner = { id: 701, role: 'founder', founder_id: 3 } as any;
+    await resolver.locate(f.env as any, owner, row.source_key);
+    await resolver.resolve(f.env as any, owner, [row]);
+  }
   checkValidateSql(f.sql);
   const ctx = { env: f.env as any, projectId:81, today:'2026-05-31' };
   assert.equal(g.interviews_held,(await loadInterviews(ctx)).filter(isHeld).length);
@@ -188,6 +198,8 @@ test('Grow keeps the attachment month, uses current CAC and gates visits and mod
   const existing = await f.call('refs',body);
   assert.equal(existing.status,404);
   assert.deepEqual(existing,await f.call('refs',{...body,source_key:'81:999'}));
+  f.db.exec("UPDATE users SET role='founder',founder_id=3 WHERE id=701; DELETE FROM discovery_interviews WHERE id=1");
+  assert.deepEqual((await f.call('refs')).body.refs.find((r: any) => r.uid === iv.uid), iv);
   f.db.exec("UPDATE users SET role='founder',founder_id=3 WHERE id=701; UPDATE projects SET deleted_at='2026-06-01' WHERE id=81");
   assert.equal((await f.call('venture/demand')).body.state,'gone');
   assert.equal((await f.call('refs')).body.refs.find((r: any) => r.uid === channel.uid).state,'gone');
