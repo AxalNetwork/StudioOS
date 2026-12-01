@@ -188,10 +188,11 @@ async function verifyStates(mod) {
     try {
       const rows = t.page.nodes().filter((n) => propsOf(n)['data-testid'] === 'hq-escalation-row');
       assert.equal(rows.length, 2);
-      for (const row of rows) {
+      for (const [i, row] of rows.entries()) {
         const links = subtree(row).filter((n) => n.tagName === 'A');
         assert.equal(links.length, 1, 'a row is one link');
-        assert.equal(links[0].getAttribute?.('href') ?? propsOf(links[0]).href, '/admin/hq-support');
+        // D8727 part 3: the link names its escalation, so Support opens that one.
+        assert.equal(links[0].getAttribute?.('href') ?? propsOf(links[0]).href, `/admin/hq-support?tab=queue&escalation=${ROWS[i].uid}`);
       }
       assert.match(textOf(rows[0]), /Past SLA/);
       assert.match(textOf(rows[0]), /\[Axal France\]fr/);

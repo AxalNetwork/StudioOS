@@ -11,6 +11,7 @@
  * 'published' AND admin_published=1. Unlisted events are reachable by direct
  * slug/invite token only (never listed). Private events are invite-only.
  */
+import { readJsonObject } from '../util/jsonBody';
 import { validEventTopics } from '../services/eventTopics';
 import { Hono } from 'hono';
 import { likeNeedle } from '../util/likeSearch';
@@ -22,6 +23,7 @@ import { isCapacityFull, seatsTaken, type EventSeatRow } from '../services/event
 import { buildEventsIcs, isInPersonEvent, shapeAgendaItem, shapeEvent } from '../services/eventsCommon';
 import { registerPrincipal } from './events';
 import { refuse } from '../util/refusal';
+import { normalizeEmail } from '../util/accountEmail';
 
 const eventsPublic = new Hono<{ Bindings: Env }>();
 
@@ -44,7 +46,7 @@ function clampInt(v: string | null, def: number, max: number): number {
 }
 
 async function resolveUserIdByEmail(env: Env, email: string): Promise<number | null> {
-  const r: any = await env.DB.prepare(`SELECT id FROM users WHERE lower(email) = lower(?)`).bind(email).first();
+  const r: any = await env.DB.prepare(`SELECT id FROM users WHERE lower(email) = ? ORDER BY id LIMIT 1`).bind(normalizeEmail(email)).first();
   return r ? Number(r.id) : null;
 }
 
@@ -172,7 +174,8 @@ eventsPublic.get('/events/:slug/ics', async (c) => {
 // ── POST /events/:slug/register — public register (Turnstile) ──────────────
 eventsPublic.post('/events/:slug/register', async (c) => {
   const slug = c.req.param('slug');
-  const body = await c.req.json().catch(() => ({} as any));
+  const body = await readJsonObject(c, { allowEmpty: true });
+  if (body instanceof Response) return body;
   const clientIp = c.req.header('cf-connecting-ip') || undefined;
   const ok = await verifyTurnstile(c.env, String(body.turnstile_token || body.turnstileToken || ''), clientIp);
   if (!ok) return c.json({ error: 'turnstile_failed', code: 'turnstile_failed' }, 403);
@@ -241,7 +244,8 @@ eventsPublic.get('/invite/:token', async (c) => {
 // ── POST /invite/:token/respond — accept / decline (Turnstile) ─────────────
 eventsPublic.post('/invite/:token/respond', async (c) => {
   const token = c.req.param('token');
-  const body = await c.req.json().catch(() => ({} as any));
+  const body = await readJsonObject(c, { allowEmpty: true });
+  if (body instanceof Response) return body;
   const clientIp = c.req.header('cf-connecting-ip') || undefined;
   const ok = await verifyTurnstile(c.env, String(body.turnstile_token || body.turnstileToken || ''), clientIp);
   if (!ok) return c.json({ error: 'turnstile_failed', code: 'turnstile_failed' }, 403);

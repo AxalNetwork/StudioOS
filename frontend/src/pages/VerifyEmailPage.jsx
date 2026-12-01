@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { track } from '../lib/funnel';
 import { CheckCircle, XCircle, ShieldCheck, ArrowRight } from 'lucide-react';
 import TotpEnrollment from '../components/TotpEnrollment';
+import { verifyFailure } from './verifyEmailModel';
 
 // Task #11 — TOTP is optional now. Verifying the email link signs the user in
 // directly (confirm-verify-email mints an email_only session, mirroring the
@@ -12,7 +13,8 @@ import TotpEnrollment from '../components/TotpEnrollment';
 export default function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const [status, setStatus] = useState('loading'); // loading | verified | error
-  const [error, setError] = useState('');
+  // D9195: the failure as verifyEmailModel words it (server, expired, invalid, missing, refused).
+  const [failure, setFailure] = useState(null);
   // True when confirm-verify-email returned a session (new worker). Old
   // responses without a token fall back to a "Sign in" CTA.
   const [signedIn, setSignedIn] = useState(false);
@@ -23,43 +25,52 @@ export default function VerifyEmailPage() {
   // "invalid token". Run-once guard keeps local testing sane.
   const ranRef = useRef(false);
 
+  const token = searchParams.get('token');
+  const run = useCallback(async () => {
+    if (!token) {
+      setFailure(verifyFailure('missing'));
+      setStatus('error');
+      track('verify_email_result', { outcome: 'error', reason: 'missing_token' });
+      return;
+    }
+    setStatus('loading');
+    setFailure(null);
+    let step = 'check';
+    try {
+      // GET response is just `{ valid: true }` per T22.2 (no PII echo).
+      await api.checkVerifyEmail(token);
+      step = 'confirm';
+      const res = await api.confirmVerifyEmail({ token });
+      // Task #11 — the confirm step now mints a session (same shape as
+      // POST /login). Store it exactly like LoginPage does so the user
+      // lands signed in instead of bouncing to a login screen.
+      if (res?.token) {
+        localStorage.setItem('token', res.token);
+        if (res.user) localStorage.setItem('user', JSON.stringify(res.user));
+        setSignedIn(true);
+      }
+      setStatus('verified');
+      // Task #2 — funnel: signed_in separates new-worker sessions from the
+      // legacy "verified but must sign in manually" path.
+      track('verify_email_result', { outcome: 'success', signed_in: !!res?.token });
+    } catch (e) {
+      // D9195: a 5xx, a timeout (request()'s deadline) or no answer is the server's, and retryable;
+      // only a 400 is the link's.
+      const f = verifyFailure(e, step);
+      setFailure(f);
+      setStatus('error');
+      track('verify_email_result', { outcome: 'error', reason: f.kind });
+    }
+  }, [token]);
+
   useEffect(() => {
     if (ranRef.current) return;
     ranRef.current = true;
     // Task #2 — funnel: verification link opened. The tracker never reads the
     // full query string, so the single-use token cannot leak into analytics.
     track('verify_email_view');
-    const token = searchParams.get('token');
-    if (!token) {
-      setStatus('error');
-      setError('Missing verification token.');
-      track('verify_email_result', { outcome: 'error', reason: 'missing_token' });
-      return;
-    }
-    (async () => {
-      try {
-        // GET response is just `{ valid: true }` per T22.2 (no PII echo).
-        await api.checkVerifyEmail(token);
-        const res = await api.confirmVerifyEmail({ token });
-        // Task #11 — the confirm step now mints a session (same shape as
-        // POST /login). Store it exactly like LoginPage does so the user
-        // lands signed in instead of bouncing to a login screen.
-        if (res?.token) {
-          localStorage.setItem('token', res.token);
-          if (res.user) localStorage.setItem('user', JSON.stringify(res.user));
-          setSignedIn(true);
-        }
-        setStatus('verified');
-        // Task #2 — funnel: signed_in separates new-worker sessions from the
-        // legacy "verified but must sign in manually" path.
-        track('verify_email_result', { outcome: 'success', signed_in: !!res?.token });
-      } catch (e) {
-        setError(e.message || 'Verification failed.');
-        setStatus('error');
-        track('verify_email_result', { outcome: 'error' });
-      }
-    })();
-  }, [searchParams]);
+    run();
+  }, [run]);
 
   // Full page load (not SPA navigate) so AuthContext re-reads the fresh
   // localStorage session. RequireAuth routes brand-new users on to
@@ -73,18 +84,22 @@ export default function VerifyEmailPage() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-gray-50 py-8 dark:bg-gray-950">
       <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-gray-200 p-6 dark:bg-gray-900 dark:border-gray-800">
-        {status === 'error' && (
-          <div className="text-center py-4">
+        {status === 'error' && failure && (
+          <div className="text-center py-4" data-testid="verify-email-failure" data-kind={failure.kind}>
             <div className="flex items-center justify-center w-16 h-16 bg-red-100 dark:bg-red-900/30 rounded-full mx-auto mb-4">
               <XCircle size={32} className="text-red-500" />
             </div>
-            <h2 className="text-xl font-bold text-gray-900 mb-2 dark:text-gray-100">Verification Failed</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">{error}</p>
+            <h2 className="text-xl font-bold text-gray-900 mb-2 dark:text-gray-100">{failure.title}</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-6" role="alert">{failure.message}</p>
             <div className="space-y-3">
-              <Link to="/register" className="block w-full bg-violet-600 hover:bg-violet-700 rounded-lg py-2.5 text-sm font-medium text-white text-center transition-colors">
-                Register Again
-              </Link>
-              <Link to="/login" className="block w-full text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 py-1 text-center transition-colors">
+              {failure.retry && (
+                <button type="button" onClick={run} data-testid="verify-email-retry"
+                  className="block w-full min-h-[44px] bg-violet-600 hover:bg-violet-700 rounded-lg py-2.5 text-sm font-medium text-white text-center transition-colors">
+                  Try again
+                </button>
+              )}
+              {failure.resend && <ResendLink />}
+              <Link to="/login" className="block w-full min-h-[44px] text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 py-3 text-center transition-colors">
                 Back to Sign In
               </Link>
             </div>
@@ -163,5 +178,40 @@ export default function VerifyEmailPage() {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * D9195: request a new verification link, as the static page's resend form did. The answer is the same
+ * for every address (`/auth/resend-verification` never says whether one exists), so this shows it as said.
+ */
+function ResendLink() {
+  const [email, setEmail] = useState('');
+  const [state, setState] = useState({ phase: 'idle', text: '' });
+  const send = async (e) => {
+    e.preventDefault();
+    if (!email.trim()) { setState({ phase: 'error', text: 'Enter the email address you registered with.' }); return; }
+    setState({ phase: 'sending', text: '' });
+    try {
+      const res = await api.resendVerification({ email: email.trim() });
+      setState({ phase: 'sent', text: res?.message || 'If an account exists with that email, a verification link has been sent.' });
+    } catch (err) {
+      setState({ phase: 'error', text: err?.code === 'timeout' || err?.status == null || Number(err?.status) >= 500
+        ? 'We could not reach the server. Try again.' : (err?.message || 'Could not send the email. Try again.') });
+    }
+  };
+  if (state.phase === 'sent') return <p className="text-sm text-emerald-700 dark:text-emerald-400" role="status" data-testid="verify-email-resent">{state.text}</p>;
+  return (
+    <form onSubmit={send} className="text-left space-y-2" data-testid="verify-email-resend">
+      <label htmlFor="verify-resend-email" className="block text-xs font-semibold text-gray-700 dark:text-gray-300">Send a new link to</label>
+      <input id="verify-resend-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
+        placeholder="you@company.com"
+        className="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+      <button type="submit" disabled={state.phase === 'sending'}
+        className="block w-full min-h-[44px] bg-violet-600 hover:bg-violet-700 disabled:opacity-60 rounded-lg py-2.5 text-sm font-medium text-white text-center transition-colors">
+        {state.phase === 'sending' ? 'Sending…' : 'Send a new verification email'}
+      </button>
+      {state.phase === 'error' && <p className="text-xs text-red-700 dark:text-red-300" role="alert">{state.text}</p>}
+    </form>
   );
 }

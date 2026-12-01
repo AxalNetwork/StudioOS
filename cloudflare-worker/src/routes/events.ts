@@ -73,9 +73,11 @@ import {
 } from '../services/eventBadges';
 import { archetypeAccess } from '../services/archetypeEntitlement';
 import { refuse } from '../util/refusal';
+import { authRefusal } from '../util/authErrors';
 import { scheduleCalendarCancellation } from './_eventCalendar';
 import { memberEventLink } from '../services/eventLinks';
 import { onEventCancelled, onEventEdited } from '../services/eventSyndication/hooks';
+import { normalizeEmail } from '../util/accountEmail';
 
 const events = new Hono<{ Bindings: Env }>();
 
@@ -84,8 +86,9 @@ const ACTIVE_REG = ['registered', 'confirmed', 'attended', 'waitlisted'];
 async function auth(c: any): Promise<User | Response> {
   try {
     return await requireAuth(c);
-  } catch {
-    return c.json({ error: 'Unauthorized' }, 401);
+  } catch (err) {
+    // D9192: the shared unauthenticated body; 403/423 keep their status.
+    return authRefusal(c, err);
   }
 }
 
@@ -1068,7 +1071,7 @@ events.post('/:id/invitations', async (c) => {
     if (target) await createInvite(Number(target.id), target.email ?? null, target.name ?? null);
   }
   for (const e of emails) {
-    const target: any = await c.env.DB.prepare(`SELECT id, name FROM users WHERE lower(email) = lower(?)`).bind(e.email).first();
+    const target: any = await c.env.DB.prepare(`SELECT id, name FROM users WHERE lower(email) = ? ORDER BY id LIMIT 1`).bind(normalizeEmail(e.email)).first();
     await createInvite(target ? Number(target.id) : null, e.email, e.name ?? target?.name ?? null);
   }
 

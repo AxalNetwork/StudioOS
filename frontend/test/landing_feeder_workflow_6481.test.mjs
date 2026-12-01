@@ -6,8 +6,8 @@ import { assertWorkflow } from '../../scripts/landing-bot/workflowGuard.mjs';
 const path = '.github/workflows/landing-feeder.yml';
 const yaml = readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
 
-test('only main schedule and named dispatch can enter the protected job', () => {
-  assert.deepEqual([...yaml.split('permissions: {}')[0].matchAll(/^  ([a-z_]+):$/gm)].map(m => m[1]), ['schedule', 'workflow_dispatch']);
+test('only a named dispatch on main can enter the protected job (D9051: no schedule while the feeder is off)', () => {
+  assert.deepEqual([...yaml.split('permissions: {}')[0].matchAll(/^  ([a-z_]+):$/gm)].map(m => m[1]), ['workflow_dispatch']);
   assert.match(yaml, /github\.ref == 'refs\/heads\/main'/);
   assert.match(yaml, /github\.run_attempt == 1/);
   assert.match(yaml, /environment: landing-bot/);

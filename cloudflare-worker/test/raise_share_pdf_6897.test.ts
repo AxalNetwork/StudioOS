@@ -134,7 +134,8 @@ test('the evidence pack as a PDF copy carries exactly what its link would, and n
     assert.equal(pdf.body.item_count, link.item_count);
     const { made_at: a, ...pdfRest } = pdf.body.pack; const { made_at: b, ...linkRest } = linkSnap;
     assert.deepEqual(pdfRest, linkRest, 'the PDF and the link differ in content');
-    assert.doesNotMatch(JSON.stringify(pdf.body), NEVER);
+    // #9541: uids and hashes are random hex and can hold `50000` by chance; strip them, as raise_evidence_share_6864 does.
+    assert.doesNotMatch(JSON.stringify(pdf.body).replace(/[0-9a-f]{16,}/gi, ''), NEVER);
     const row = copies(w)[0];
     assert.equal(row.nda_signed_on, NDA_DAY); assert.equal(row.item_count, link.item_count);
     assert.equal(logged(w, 'evidence_pack_pdf_copied'), 1);

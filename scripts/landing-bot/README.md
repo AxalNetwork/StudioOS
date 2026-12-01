@@ -22,8 +22,10 @@ its data, passes it in, and does only what these functions allow.
 | `resolve-rules.mjs` | The conflict resolver's rules (#6475), pure: `gate()` and `afterStage()` before any model call, `checkResolution()` (both sides' added lines kept, no test dropped, no skip added, only the conflicted files), the verify commands and today's reservations. |
 | `resolve.mjs` | The conflict resolver's entry point (`plan`, `apply`): stages the merge, builds the model task, then re-checks the patch and the resolution with main's code and pushes a normal merge commit, or hands back. |
 | `mainRepair.mjs` | Main repair (#6477): the pure decision (`confirmRed()`, `ownership()`, `choose()`), the patch and revert checks, and the entry point (`plan`, `claim`, `apply`) that takes the repair issue and opens one `main-repair` PR, or steps aside. |
+| `redPr.mjs` | Red-PR repair (#5622, D5622-p2): the pure rules (`triggerGate()`, `gate()`, `allowedFiles()`, `checkRepair()`) and the entry point (`trigger`, `plan`, `apply`) that recomputes a PR's verdict with main's `ciClassify`, asks the model runner for a fix, and commits it to the PR's own branch once `pathGuard()`, `merge-control/src/lib/patchGuard.mjs` and `merge-policy.mjs` all pass, or hands back. |
 | `model/` | The model runner (#6473): task validation and caps, the read-and-edit tools, the provider loop, the patch checks and the three SDK adapters, called by `.github/workflows/landing-bot-model.yml`. [Its README](model/README.md). |
 | `workflowGuard.mjs` | The test helper every bot workflow's test calls: `assertWorkflow(path)` fails when the workflow passes the App token to a dispatch call, dispatches a workflow outside `dispatchable`, or names an App or model secret outside the `landing-bot` and `repair` environments. |
+| `stack-membership.mjs` | The native stack guard (#8555, D8555): one read-only GraphQL read of a PR's `stack` and `stackEntry`, classified `ordinary`, `member` or `unknown` with the PR, repository, head and evidence. The keeper, resolver, refresh, feeder and ejection handler call it before each individual write or model dispatch and hold a member or an unknown, or a head that moved since the plan. A held PR in the merge queue keeps its entry, order and auto-merge. |
 
 The tests are `frontend/test/landing_bot_core_6467.test.mjs`. They live there because `npm run test:frontend`
 runs that folder, and adding a glob here would mean editing `package.json`, which these rules protect.
@@ -50,16 +52,26 @@ runs that folder, and adding a glob here would mean editing `package.json`, whic
 - **A new bot workflow goes in `dispatchable`** and its test calls `assertWorkflow()`.
 - **This folder is T2:** the owner lands every change to it.
 
+## Schedules (D9051)
+
+No landing-bot workflow has a schedule (D9051, #9051). Every one ran `skipped` on each recent scheduled run because
+its switch is off, and GitHub was delivering the repository's schedules hours late. Each keeps `workflow_dispatch`;
+the keeper and the conflict indicator also keep their push to `main`. The scripts still treat a `schedule` event as a
+sweep, so turning a switch to `true` starts no sweep on its own. To turn a bot on, restore its cron line from
+`documentation/architecture/decisions/D9051.md` in the same owner-landed PR. Option A (a Cloudflare Cron Trigger on
+`merge-control`) is to give the bots one shared tick instead; a dispatch is not a sweep today (most bots require a
+`pr` input and act on that PR only), so that task also has to give the dispatch a sweep mode.
+
 ## Automatic queue entry
 
-The first-entry feeder (#6481) runs from `main` every ten minutes or by dispatch with one PR number. It uses #6469's ordered landing list and the shared `landPr.decide()` checks. A successful full-suite job must come from the PR's CI workflow on the same commit. The feeder holds PRs with prior queue history, model repairs or uncertain bot attribution for the owner. Issues and PR labels alone do not establish eligibility.
+The first-entry feeder (#6481) runs from `main` by dispatch with one PR number. Its 10-minute schedule was removed while it is off (D9051, see [Schedules](#schedules-d9051)). It uses #6469's ordered landing list and the shared `landPr.decide()` checks. A successful full-suite job must come from the PR's CI workflow on the same commit. The feeder holds PRs with prior queue history, model repairs or uncertain bot attribution for the owner. Issues and PR labels alone do not establish eligibility.
 
 Configure the GitHub Actions environment `landing-bot` to accept deployments from `main` only. Store the dedicated App's ID and key there as `LANDING_BOT_APP_ID` and `LANDING_BOT_APP_PRIVATE_KEY`. The workflow requests an installation token scoped to this repository with contents and pull requests write access. Its runtime credential for API reads has read-only permissions.
 
 | Actions repository variable | Meaning |
 | --- | --- |
 | `LANDING_AUTO` | The existing landing-policy switch. Queue admission also requires the live PR settings and #5500 closed as completed. |
-| `LANDING_BOT_FEEDER_ENABLED` | The feeder's own switch (D6481-p2). Unset disables it. Use `dispatch` for the first named T0 rehearsal. `true` adds scheduled sweeps, which still wait until #6480 is closed as completed. `LANDING_BOT_ENABLED` does not turn the feeder on, and this variable does not turn on the keeper, refresh, repair or recovery. |
+| `LANDING_BOT_FEEDER_ENABLED` | The feeder's own switch (D6481-p2). Unset disables it. Use `dispatch` for the first named T0 rehearsal. `true` adds scheduled sweeps once a schedule is restored ([Schedules](#schedules-d9051)), and they still wait until #6480 is closed as completed. `LANDING_BOT_ENABLED` does not turn the feeder on, and this variable does not turn on the keeper, refresh, repair or recovery. |
 | `LANDING_BOT_FEED_PER_SWEEP` | Maximum queue requests per run, also bounded by available queue build slots. |
 | `LANDING_BOT_DAILY_FEEDS` | Maximum reserved first-entry requests per UTC day. Skipped or ambiguous writes after reservation still consume their reserved slots. |
 | `LANDING_BOT_QUEUE_FAIL_BREAKER` | Maximum unsuccessful share of the last 20 completed CI merge-group runs. A value of `0.20` stops admission at four unsuccessful runs. |
@@ -88,7 +100,7 @@ The workflow uploads the exact selected PR numbers and SHAs before requesting th
 
 ## The branch keeper
 
-`.github/workflows/landing-bot-keeper.yml` (#6474) runs on every push to `main`, every 15 minutes, or by dispatch
+`.github/workflows/landing-bot-keeper.yml` (#6474) runs on every push to `main` or by dispatch (its 15-minute schedule was removed while it is off, D9051)
 with one PR. A PR is merged only when it is all of:
 - `CONFLICTING`;
 - not in the merge queue: the queue reports its own conflicts, and #6476 handles them;
@@ -182,12 +194,13 @@ Tests: `frontend/test/landing_bot_conflict_6475.test.mjs`, `frontend/test/landin
 
 ## The ejection handler
 
-`.github/workflows/landing-bot-ejection.yml` (#6476) sweeps every 10 minutes. The #4571 guard forbids
+`.github/workflows/landing-bot-ejection.yml` (#6476) sweeps by dispatch (its 10-minute schedule was removed while it is
+off, [D9051](#schedules-d9051)). The #4571 guard forbids
 `workflow_run`, and a `pull_request` trigger would run a PR's own copy of the workflow. It classifies each new
 ejection, then:
 - **conflict:** asks the branch keeper; once the keeper's merge has cleared the conflict, the entry may be
   restored;
-- **own failure:** labels `ejected` and asks red-PR repair (#5622) once it exists;
+- **own failure:** labels `ejected` and asks red-PR repair (#5622, `landing-bot-red-pr.yml`), which checks every rule again;
 - **timeout, manual, unknown:** labels `ejected` only;
 - **cascade, flake, infrastructure:** restores the entry on the same head (`enqueuePullRequest` with
   `expectedHeadOid`), but only when all of these hold:
@@ -208,8 +221,8 @@ ejection, then:
 Otherwise it labels `ejected` with the reasons. One sticky comment says which.
 ## The conflict indicator
 
-`.github/workflows/landing-conflict-indicator.yml` (#6476 owner addition, D6476-p5) runs on each push to main and every
-15 minutes, with the workflow's `GITHUB_TOKEN` and no App. For every open PR into main:
+`.github/workflows/landing-conflict-indicator.yml` (#6476 owner addition, D6476-p5) runs on each push to main (its
+15-minute schedule was removed while it is off, D9051), with the workflow's `GITHUB_TOKEN` and no App. For every open PR into main:
 - **GitHub says `CONFLICTING`:** it adds `conflict` if missing, whether checks are green or pending, and keeps every
   other label.
 - **The list says `MERGEABLE` and `conflict` is on:** it re-reads the PR. It removes the label only if that read says
@@ -235,7 +248,7 @@ Otherwise it either waits or hands back (#6476 S1, D6476-p4):
 - **Mergeability:** a re-queue needs GitHub's `mergeable: true` on the fresh read, for every class. An explicit
   `false` (even after a cascade or infrastructure ejection) is a conflict; `null` waits.
 - **A conflict** asks the keeper only in the first 20 minutes after the ejection; after that the keeper's own
-  15-minute schedule runs. If the keeper's merge landed and GitHub still reports a conflict, it hands back.
+  sweep runs (on a push to main while its schedule is removed, D9051). If the keeper's merge landed and GitHub still reports a conflict, it hands back.
   Once the keeper has used its three attempts (D6476-p6), the conflict is handed back at once.
 
 One sticky comment says which, and a sweep whose outcome has not changed writes nothing. `ejected` labels the App
@@ -262,7 +275,8 @@ Each run reserves its refreshes in an artifact before it makes any, and counts t
 
 ## Main repair
 
-`.github/workflows/landing-bot-main-repair.yml` (#6477, D6477) sweeps every 10 minutes, or runs by dispatch. The #4571
+`.github/workflows/landing-bot-main-repair.yml` (#6477, D6477) runs by dispatch (its 10-minute schedule was removed while it
+is off, D9051). The #4571
 guard admits `workflow_run` only for pull-request runs, so the trigger gate is applied to the run data instead: main's
 newest completed push run of CI, from this repository, failed. D5398 is one repair for a red main, so the bot never
 works beside a session. Four jobs:
@@ -311,3 +325,45 @@ works beside a session. Four jobs:
 
 Tests: `frontend/test/landing_bot_main_repair_6477.test.mjs`.
 
+## Red-PR repair
+
+Two workflows (#5622, D5622-p2). Both ship switched off: nothing runs until the owner sets the two limit variables
+below, and `LANDING_BOT_ENABLED`.
+
+- **`.github/workflows/pr-repair.yml`** starts when CI completes (`workflow_run`). It is a reviewed #4571 WF-4
+  `TRUSTED_WORKFLOW_RUN` entry. GitHub runs it from main. It has no secret, no checkout of the branch and no artifact,
+  and its token is `actions: write`, `contents: read` and `pull-requests: read`. `redPr.mjs trigger` reads the run by
+  id and the PR from the API. It recomputes the verdict with main's `../lib/ciClassify.mjs` (`verdictFor()`).
+  It asks `landing-bot-red-pr.yml` once, with `GITHUB_TOKEN`, only when all of these hold:
+  - the verdict is `pr_failure`;
+  - the run is CI's own `pull_request` run, from this repository, on the PR's current head;
+  - the branch starts with `agent/` or `claude/`, never `repair/` or main;
+  - the author is not a bot, and the PR is open and not a draft;
+  - nothing was pushed for 30 minutes;
+  - the PR is not labelled `bot:off` or `needs-session`.
+- **`.github/workflows/landing-bot-red-pr.yml`** is dispatched by the trigger or by the ejection handler, with one PR.
+  - **`plan`** (`landing-bot`, a read-only token) trusts nothing it was handed. It checks every rule again: the
+    verdict, `eligible()`, the head the trigger read, two `attempts()` per PR for its whole life (the bot's commits
+    count, a session's never reset it), one try per head and `budget()`. Before the model is called it reserves the
+    attempt, the head and today's run as artifacts.
+  - **`repair`** is the model runner on the PR's branch, with no GitHub write. It may edit the PR's own non-test
+    files and the failure's, each clearing `pathGuard()` and `patchGuard.mjs`. It verifies with the installs, the
+    typecheck and the failing command. The logs, the PR text and the failure list are data files, never instructions.
+  - **`apply`** (`landing-bot`, the App token, no model key, main's scripts, no PR code run) re-checks the patch with
+    `checkPatch()`, `pathGuard()`, `patchGuard.validate()` and the committed diff with `merge-policy.mjs`. It refuses
+    a change to an existing test, fixture, baseline, allowlist, guard or timeout, a deleted or renamed file, an added
+    skip, only or todo, fewer tests or assertions, binary or mode changes, and anything over the limits. A refusal
+    labels the PR `needs-session` with one comment. Otherwise it commits ONE commit on the planned head and re-reads
+    the head. It pushes a normal push to the PR's own branch, never forced and never main. A moved head pushes
+    nothing.
+
+**A person signs off the repaired head.** The commit carries `Landing-Bot-Kind: red-pr`, so the feeder never queues
+it (`repairStatus()`). The bot never queues or merges it, and the sign-off has no expiry.
+
+| Actions repository variable | Meaning |
+| --- | --- |
+| `LANDING_BOT_RED_PR_MAX_FILES` | Most files one repair may change. Unset or 0: every repair is refused. |
+| `LANDING_BOT_RED_PR_MAX_LINES` | Most changed lines (added plus removed) in one repair. Unset or 0: every repair is refused. |
+| `LANDING_BOT_DAILY_MODEL_RUNS`, `LANDING_BOT_DAILY_PUSHES` | The shared daily caps, counted from this workflow's day reservations. |
+
+Tests: `frontend/test/landing_bot_red_pr_5622.test.mjs` and `merge-control/test/repair_patch_guard_5622.test.ts`.

@@ -10,14 +10,14 @@ name: Landing bot main repair
 # code, re-checks the patch with main's code or falls back to a plain revert,
 # and opens the PR. Never pushes to main, never queues or merges: the owner
 # lands every repair PR. No workflow_run trigger: the #4571 guard (WF-4)
-# admits only pull_request runs there, so this sweeps every 10 minutes and
-# applies the trigger gate (a push to main, from this repository, whose CI
-# failed) to the run data in scripts/landing-bot/mainRepair.mjs.
+# admits only pull_request runs there, so a sweep applies the trigger gate (a
+# push to main, from this repository, whose CI failed) to the run data in
+# scripts/landing-bot/mainRepair.mjs. D9051 (#9051): its 10-minute schedule ran
+# `skipped` on every run while LANDING_BOT_ENABLED is off, so it was removed;
+# dispatch is kept, and the sweep clock returns with option A.
 # scripts/landing-bot/README.md, "Main repair", has the rules.
 
 on:
-  schedule:
-    - cron: '7-59/10 * * * *'
   workflow_dispatch:
 
 permissions: {}

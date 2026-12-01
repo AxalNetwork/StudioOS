@@ -23,6 +23,7 @@ import type { Env, User } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
 import { adminWritesFrozen, requireAdmin } from '../auth';
 import { refuse } from '../util/refusal';
+import { readJsonObjectOrNull } from '../util/jsonBody';
 import {
   PREPARATION_MUTATIONS_ENABLED, preparationCapabilities, readPreparationQueue, type PreparationCapability,
 } from '../services/dealPreparation';
@@ -120,7 +121,7 @@ r.post('/', async (c) => {
   const caps = await capabilitiesOf(c, user);
   const blocked = writeRefusal(caps, 'create');
   if (blocked) return send(c, blocked);
-  const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+  const body = await readJsonObjectOrNull(c) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return send(c, { ok: false, status: 400, code: 'invalid_body' });
   const out = await createPreparationDraft(c.env, user, {
     company_id: body.company_id, project_id: body.project_id, new_round: body.new_round, content: body.content, operation_key: body.operation_key,
@@ -143,7 +144,7 @@ r.patch('/:uid', async (c) => {
   const caps = await capabilitiesOf(c, user);
   const blocked = writeRefusal(caps, 'edit');
   if (blocked) return send(c, blocked);
-  const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+  const body = await readJsonObjectOrNull(c) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return send(c, { ok: false, status: 400, code: 'invalid_body' });
   const header = ifMatchRevision(c.req.header('If-Match'));
   if (header === 'bad') return send(c, { ok: false, status: 428, code: 'expected_revision_required' });
