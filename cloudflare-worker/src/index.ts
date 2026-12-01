@@ -507,7 +507,7 @@ import { CronTaskLog, leaseHolderValue, recordLeaseHeldFire, writeCronRunHistory
 import { branchOf, assertBranchAppUrl } from './util/branch';
 // D110 — one table of which thrown sentence is which status, shared with
 // `routes/_t13t14t15_helpers.ts`'s `mapError`. The two used to disagree.
-import { ADMIN_FROZEN, ADMIN_MFA_REQUIRED, AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, adminFrozenBody, adminMfaRequiredBody, branchSuspendedBody, edgeFallback, invalidJson, isMalformedJsonBody, stepUpRefusalBody } from './util/authErrors';
+import { ADMIN_FROZEN, ADMIN_MFA_REQUIRED, AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, adminFrozenBody, adminMfaRequiredBody, branchSuspendedBody, edgeFallback, invalidJson, isMalformedJsonBody, isUnauthenticated, stepUpRefusalBody, unauthenticatedBody } from './util/authErrors';
 import { BRANCH_SUSPENDED, authCookieName } from './util/branch';
 import { enqueueReembedChunks } from './util/reembedSweep';
 import { ensureInvestorSchema, rebuildUsersRoleCheckForAdvisor } from './util/usersRoleRebuild';
@@ -1861,6 +1861,8 @@ app.onError(async (err: any, c) => {
     // with the same object.
     return c.json(stepUpRefusalBody(err), 403);
   }
+  // D9192: no session answers the one shared 401 body, as authRefusal and mapError do.
+  if (isUnauthenticated(err)) return c.json(unauthenticatedBody(), 401);
   const mapped = AUTH_ERROR_STATUSES[msg];
   if (mapped) return c.json({ detail: msg }, mapped);
   // #9184 — a bare `c.req.json()` on a malformed body is the caller's mistake: 400, not 500.
@@ -2560,6 +2562,23 @@ const studioos = {
             cronSummary.push(`reporting daily duties=${r.duties} periods=${r.periods} reminders=${r.reminders}`);
           } catch (e) {
             taskFailed('reporting daily', e instanceof Error ? e.message : 'error');
+          }
+        }
+        // D8993 (#8993) — the daily portfolio check, after Reporting's step: a missed report or a
+        // founder-reported runway under six months raises a holder's Needs-attention notice, once per
+        // piece of evidence. Every tier: a branch's holders are its own. A source it could not read
+        // raised nothing and fails the task, so the row reads `partial`.
+        if (now.getUTCHours() === 5 && now.getUTCMinutes() === 45) {
+          try {
+            const { runPortfolioAttentionCheck } = await import('./services/portfolioAttentionCheck');
+            const r = await runPortfolioAttentionCheck(env, now.getTime());
+            const line = `portfolio attention check holders=${r.holders} missed_report=${r.missed_report} short_runway=${r.short_runway} unreadable=${r.unreadable.length}`;
+            cronSummary.push(line);
+            if (r.unreadable.length) taskFailed('portfolio attention check', 'portfolio_attention_unreadable');
+            else if (r.missed_report || r.short_runway) cronTasks.done('portfolio attention check', line);
+            else cronTasks.skipped('portfolio attention check', 'nothing to raise');
+          } catch (e) {
+            taskFailed('portfolio attention check', e instanceof Error ? e.name : 'error');
           }
         }
         if (now.getUTCHours() === 5 && now.getUTCMinutes() === 25) {

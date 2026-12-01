@@ -57,6 +57,8 @@ export const UNGATED_COMMENT_TRIGGERS = Object.freeze({});
  */
 export const TRUSTED_WORKFLOW_RUN = Object.freeze({
   'pr-preview-deploy.yml': Object.freeze({ decision: 'D7146', event: 'pull_request' }),
+  // D5622-p2: red-PR repair's trigger. Reads the CI run and the pull request from the API, holds no secret, dispatches only.
+  'pr-repair.yml': Object.freeze({ decision: 'D5622-p2', event: 'pull_request' }),
   'queue-stalled.yml': Object.freeze({ decision: 'D7125-p2', event: 'merge_group' }),
 });
 
