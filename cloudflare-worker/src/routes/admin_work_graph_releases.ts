@@ -9,7 +9,8 @@
  *
  *   GET  /lines?tenant_id&company_id                   the scope's release lines and what each one's pointer names
  *   GET  /lines/:line?tenant_id&company_id             the published release (evaluated), what the line may serve, its manifests
- *   GET  /manifests/:manifest?tenant_id&company_id     one manifest's evaluation: every pinned piece, what it owes, what it lacks
+ *   GET  /manifests/:manifest?tenant_id&company_id     one manifest's evaluation: every pinned piece, what it owes, what it lacks;
+ *                                                      part 24: the targets it may publish to, and who may take it down
  *   GET  /deliveries?tenant_id&company_id[&state][&manifest]   the release outbox: each effect's state and delivery row
  *   POST /manifests/:manifest/publish   { tenant_id, company_id, digest, expected_manifest_uid, effects: [{ target, ref }], idempotency_key }
  *   POST /manifests/:manifest/takedown  { tenant_id, company_id, digest, component?: { revision_uid, digest }, reason_code, evidence_ref, authority, idempotency_key }
@@ -62,10 +63,10 @@ import { logAdminAction } from '../services/adminAudit';
 import type { Actor, Scope } from '../services/workGraphContracts';
 import type { Cost } from '../services/workGraphRevisions';
 import {
-  AUDIENCES, Meter, outOfScope, publishRelease, publishedRelease, readLine, readManifest, registerReleaseLine, releaseStatus, scopeOf,
+  AUDIENCES, Meter, effectTargetsFor, outOfScope, publishRelease, publishedRelease, readLine, readManifest, registerReleaseLine, releaseStatus, scopeOf,
   type Audience, type PublishEffect, type ReleaseRefusal,
 } from '../services/workGraphReleases';
-import { repinRelease, servedRelease, takedownRelease, type TakedownReason } from '../services/workGraphReleaseTakedowns';
+import { repinRelease, servedRelease, takedownAuthoritiesFor, takedownRelease, type TakedownReason } from '../services/workGraphReleaseTakedowns';
 import { drainReleaseEffects } from '../services/workGraphReleaseAdapters';
 import {
   RELEASE_AUTHORITIES, grantReleaseAuthority, listReleaseAuthorityGrants, revokeReleaseAuthority,
@@ -177,13 +178,23 @@ r.get('/lines/:line', async (c) => {
 });
 
 r.get('/manifests/:manifest', async (c) => {
-  await requireSuperAdmin(c);
+  const user = await requireSuperAdmin(c);
   const scope = queryScope(c);
   if (!scope) return badScope(c);
-  const s = await releaseStatus(c.env, await releaseAdminContext(c.env, scope), c.req.param('manifest'));
+  const ctx = await releaseAdminContext(c.env, scope);
+  const s = await releaseStatus(c.env, ctx, c.req.param('manifest'));
   if (!s.ok) return refused(c, s);
   const names = await named(c.env, releasePeopleIds(s.release));
-  return c.json({ ok: true, scope, release: s.release, people: names.people, cost: addCost(s.cost, names.cost) });
+  // Part 24 (D5585-p24): what the Publish and Take down sheets may offer, from the rules the writes apply. `yours` is
+  // what the reading Super Admin holds here among them; being a Super Admin grants none.
+  const may = takedownAuthoritiesFor(s.release.components);
+  const held = ctx.authorities?.get(Number(user.id)) ?? [];
+  return c.json({
+    ok: true, scope, release: s.release, people: names.people,
+    targets: effectTargetsFor(s.release.components, s.release.audience),
+    takedown: { authorities: may, yours: may.filter((a) => held.includes(a)), revoked: !!ctx.revokedUserIds?.has(Number(user.id)) },
+    cost: addCost(s.cost, names.cost),
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

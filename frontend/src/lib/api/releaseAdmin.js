@@ -32,6 +32,25 @@ export const releaseAdminApi = {
   renameLine: (scope, lineUid, { name, expectedSeq, idempotencyKey }) => request(`${BASE}/lines/${enc(lineUid)}/name`, {
     method: 'PUT', body: body(scope, { name, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
   }),
+  /**
+   * Part 24: one release, evaluated: every pinned piece, what it owes and what it lacks, the decisions, the takedowns,
+   * the targets it may publish to, and the authorities that may take it down (`takedown.yours`: the ones you hold here).
+   */
+  release: (scope, manifestUid) => request(`${BASE}/manifests/${enc(manifestUid)}?${q(scope)}`),
+  /** Part 24: the company's signed-webhook destinations, for the Publish sheet's external distribution targets. */
+  webhooks: (scope) => request(`${BASE}/webhooks?${q(scope)}`),
+  /** Publish a release at the digest reviewed, from the pointer expected (`stale_approval` / `stale_revision` otherwise). */
+  publish: (scope, manifestUid, { digest, expectedManifestUid, effects, idempotencyKey }) => request(`${BASE}/manifests/${enc(manifestUid)}/publish`, {
+    method: 'POST', body: body(scope, { digest, expected_manifest_uid: expectedManifestUid, effects, idempotency_key: idempotencyKey }),
+  }),
+  /** Take down a release, or one pinned piece at its digest, under an authority you hold here. Permanent. */
+  takedown: (scope, manifestUid, { digest, component = null, reasonCode, evidenceRef, authority, idempotencyKey }) => request(`${BASE}/manifests/${enc(manifestUid)}/takedown`, {
+    method: 'POST',
+    body: body(scope, {
+      digest, component: component ? { revision_uid: component.revisionUid, digest: component.digest } : null,
+      reason_code: reasonCode, evidence_ref: evidenceRef, authority, idempotency_key: idempotencyKey,
+    }),
+  }),
   /** Re-pin an earlier published release as a new release, from the head seen (`stale_revision` otherwise). */
   repin: (scope, lineUid, { targetManifestUid, expectedManifestUid, idempotencyKey }) => request(`${BASE}/lines/${enc(lineUid)}/repin`, {
     method: 'POST', body: body(scope, { target_manifest_uid: targetManifestUid, expected_manifest_uid: expectedManifestUid, idempotency_key: idempotencyKey }),
