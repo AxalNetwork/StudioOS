@@ -24,6 +24,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { DataState, StateChip } from '../../../../ui/Honesty';
 import { useActiveProject } from '../../../../lib/activeProject.js';
 import { researchStudiesApi } from '../../../../lib/api/researchStudies.js';
+import StudyQuestions from '../StudyQuestions.jsx';
+import StudyDecision from '../StudyDecision.jsx';
 import { countryName } from '../../marketDirectoryQuery.js';
 import {
   HORIZON_MONTHS_MAX, INDUSTRY_SCHEMES, SEGMENT_LIMITS, SEGMENT_MAX, STATISTICAL_UNITS, STUDY_LIMITS,
@@ -490,11 +492,8 @@ export default function ScopeAndQuestions({ projectUid, project, data, archived,
       {archived ? (study ? <ProductRead study={study} /> : null) : <ProductForm draft={draft} setField={setField} errors={errors} />}
       <Segments projectUid={projectUid} data={data} archived={archived} reload={reload} announce={announce} />
       {study || !archived ? <VentureAndOrigin draft={draft} setVenture={setVenture} archived={archived} study={study} retry={retry} /> : null}
-      <section className={`${CARD} items-start`} aria-labelledby="study-questions-h" data-testid="study-questions-not-built">
-        <h3 id="study-questions-h" className={H3}>Questions</h3>
-        <StateChip kind="not_applicable" label="Not built yet" />
-        <p className={MUTED}>Questions with evidence for and against come in a later release.</p>
-      </section>
+      <StudyQuestions key={projectUid} projectUid={projectUid} hasStudy={!!study} archived={archived} />
+      {study ? <StudyDecision key={projectUid} projectUid={projectUid} studyVersion={study.version} archived={archived} onRecorded={retry} /> : null}
     </section>
   );
 }
