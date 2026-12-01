@@ -131,10 +131,16 @@ test('#5460 serialized saves preserve typing while a PATCH is pending and advanc
     return patches.length === 1 ? first.promise : saved(A, 3);
   });
   await withPage('/admin/deals/' + A, async (page) => {
-    await change(page, 'Title', 'First edit');
-    assert.equal(patches.length, 0);
-    // Let the actual debounce fire on this mounted editor.
-    await act(async () => { await new Promise((done) => setTimeout(done, 790)); });
+    // Mock setTimeout only for the debounce: page.flush() waits on a real
+    // zero-delay timer, so the clock is handed back before anything flushes.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      await change(page, 'Title', 'First edit');
+      assert.equal(patches.length, 0);
+      await act(async () => { t.mock.timers.tick(749); });
+      assert.equal(patches.length, 0, 'no save before the debounce elapses');
+      await act(async () => { t.mock.timers.tick(1); });
+    } finally { t.mock.timers.reset(); }
     assert.equal(patches.length, 1);
     await change(page, 'Title', 'Later edit');
     assert.equal(patches.length, 1);
