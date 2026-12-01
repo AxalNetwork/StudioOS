@@ -47,8 +47,8 @@ const TONE = {
   muted: 'border-axal-hairline bg-transparent text-axal-muted dark:border-gray-700 dark:text-gray-400',
 };
 /** A send's status: a glyph and a word, never colour alone. */
-export function StatusPill({ status, testId }) {
-  const s = typeof status === 'string' ? statusOf(status) : status;
+export function StatusPill({ status, testId, provider }) {
+  const s = typeof status === 'string' ? statusOf(status, provider) : status;
   return (
     <span className={`inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[11.5px] font-semibold ${TONE[s.tone]}`} data-testid={testId}>
       <span aria-hidden="true">{s.glyph}</span>{s.word}
@@ -178,7 +178,7 @@ export function SendActions({ send, canPublish, api, onChanged, onRetry, compact
     <div className="flex flex-col gap-2" data-testid={`publish-actions-${send.uid}`}>
       {send.status === 'failed' && <div className="text-[12px] font-semibold text-red-700 dark:text-red-300" data-testid={`publish-failed-${send.uid}`}>{failedLine(send)}</div>}
       {send.status === 'unknown' && (<>
-        <div className={AMBER_BOX} data-testid={`publish-unknown-${send.uid}`}>{NOT_KNOWN(p)}</div>
+        <div className={AMBER_BOX} data-testid={`publish-unknown-${send.uid}`}>{send.provider_key === 'beehiiv' ? 'Not known whether the draft was created. Check Beehiiv before trying again.' : NOT_KNOWN(p)}</div>
         {!compact && <p className={`m-0 text-[12.5px] ${MUTED}`}>{NOT_KNOWN_WHY(p)}</p>}
       </>)}
       {act.markRemoved && !compact && <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100">{retractNote(send)}</p>}
