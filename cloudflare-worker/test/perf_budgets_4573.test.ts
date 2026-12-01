@@ -27,7 +27,7 @@ import { AUTH_SQL, FLOWS, categoryOf, harness, repeats } from './_perf_harness.t
  */
 export const BUDGETS: Record<string, [number, number, number, number]> = {
   health: [200, 0, 0, 0],
-  'auth.me': [200, 4, 1, 3],
+  'auth.me': [200, 4, 1, 6], // D9197: 3 → 6, settings, onboarding and persona ride on /me; each separate read cost 4 auth + 1 telemetry (D9202)
   'projects.list': [200, 4, 1, 2],
   'projects.read': [200, 4, 1, 3],
   dashboard: [200, 4, 1, 0],
