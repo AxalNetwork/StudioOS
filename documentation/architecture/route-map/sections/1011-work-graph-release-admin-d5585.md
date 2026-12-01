@@ -1,6 +1,6 @@
 ### WorkGraph release administration, parts 7, 8 and 11 (#5585, D5585-p7, D5585-p8, D5585-p11)
 
-No page or canvas is implemented here. Super Admin only, and **off by default**: until `WORK_GRAPH_RELEASE_ADMIN`
+The page is HQ › Platform › Releases (`/admin/platform/releases`, D5585-p23, canvas D5580-p7; slice 1 builds Lines and one line). Super Admin only, and **off by default**: until `WORK_GRAPH_RELEASE_ADMIN`
 is `on`, every route answers 404 `release_admin_off` before any D1 read. Mounted at
 `/api/admin/work-graph/releases` by `cloudflare-worker/src/routes/admin_work_graph_releases.ts`.
 
@@ -20,6 +20,7 @@ is `on`, every route answers 404 `release_admin_off` before any D1 read. Mounted
 | `GET /authorities/candidates?tenant_id&company_id` | Part 11 (D5585-p11): the company's linked people a grant may name, by name, with what each holds and each key's `seq` |
 | `GET /scopes` | Part 11: every tenant and company with release lines, with the company's name, for the scope bar |
 | `GET /status` | Part 11: whether release delivery and public sites are on, as booleans only |
+| `GET /projects?tenant_id&company_id` | Part 23 (D5585-p23): the company's own projects (not deleted), by name, for the Register a line sheet |
 
 Reads use `requireSuperAdmin`; writes and the drain use `requireSuperAdminWriteBar` and an admin audit row. Since part
 11, every read that returns user ids also returns `people` (names, never emails), a line answers `lineName: null`
