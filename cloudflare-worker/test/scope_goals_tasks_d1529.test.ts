@@ -394,7 +394,8 @@ test('migration 727: the scope CHECKs, the one-assignee CHECK, no self-dependenc
 
 test('D9602 part 2: a company task about a project is seen, counted and changed only by people who can open that project', async () => {
   // Mutations checked: the list filter dropped → the member who is not on Rocket lists the task about it; the goal
-  // roll-up reading every task → the member's progress counts it; the single-task gate dropped → the member moves it.
+  // roll-up reading every task → the member's progress counts it; the single-task gate dropped → the member moves it;
+  // a missing project closing nothing → the task about a project that is gone is listed to every member.
   const w = world();
   try {
     // The editor is on Rocket; the member is in the company and not on Rocket.
@@ -429,9 +430,13 @@ test('D9602 part 2: a company task about a project is seen, counted and changed 
     w.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(IN_CO, EDITOR);
     assert.equal((await call(w, EDITOR, 'PATCH', `/goals/${g.uid}`, { title: 'Ship it' })).body.goal.progress.total, 1);
     assert.deepEqual(await titles(EDITOR), ['Company only']);
-    // Once the project itself is gone there is nothing left to close.
+    // A project whose row is gone can be opened by nobody: the task about it stays closed to the company's
+    // members, the editor included, and an administrator still sees it.
+    w.db.prepare("INSERT INTO users (id, uid, email, name, role, founder_id, subscription_tier, subscription_status) VALUES (1, 'u-admin', 'admin@example.test', 'Ada Admin', 'admin', NULL, 'growth', 'active')").run();
     w.db.prepare('DELETE FROM projects WHERE id = ?').run(IN_CO);
-    assert.deepEqual(await titles(MEMBER), ['About the rocket launch', 'Company only']);
+    assert.deepEqual(await titles(MEMBER), ['Company only']);
+    assert.deepEqual(await titles(EDITOR), ['Company only']);
+    assert.deepEqual(await titles(1), ['About the rocket launch', 'Company only']);
   } finally { w.db.close(); }
 });
 

@@ -72,7 +72,7 @@ export async function canRead(env: Env, s: Scope, user: User): Promise<boolean> 
  * company's, and one of `people` cannot open it.
  */
 export async function companyAgentProject(
-  env: Env, s: Extract<Scope, { kind: 'company' }>, projectId: unknown, people: ReadonlyArray<Pick<User, 'id' | 'role' | 'founder_id'>>,
+  env: Env, s: { id: number }, projectId: unknown, people: ReadonlyArray<Pick<User, 'id' | 'role' | 'founder_id'>>,
 ): Promise<{ ok: true; id: number } | { ok: false; why: 'none' | 'closed' }> {
   const p = Number.isSafeInteger(projectId)
     ? await env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ? AND company_id = ?').bind(projectId, s.id)
@@ -174,7 +174,9 @@ export async function logEvent(env: Env, agentId: number, actor: number | null, 
 /**
  * D9602 part 2 (#9602): which of these projects `user` cannot open. What a company task, its runs and its proposals
  * say about a project is for the people who can open that project (`canAccessProject`: its owner, an accepted
- * member, an administrator); a seat in the company is not enough. A project that no longer exists closes nothing.
+ * member, an administrator); a seat in the company is not enough. A project whose row is gone can be opened by
+ * nobody, so it stays closed to everyone but an administrator: what was written about it does not become the
+ * company's because the project went away.
  */
 export async function closedProjects(
   env: Env, user: Pick<User, 'id' | 'role' | 'founder_id'>, projectIds: Iterable<number | null | undefined>,
@@ -186,5 +188,9 @@ export async function closedProjects(
     .bind(JSON.stringify(ids)).all<{ id: number; founder_id: number | null }>()).results ?? [];
   const membership = await readMembershipFacts(env, user.id, rows.map((r) => r.id));
   for (const p of rows) if (!(await canAccessProject(env, user, p, { membership }))) closed.add(p.id);
+  if (user.role !== 'admin') {
+    const found = new Set(rows.map((r) => r.id));
+    for (const id of ids) if (!found.has(id)) closed.add(id);
+  }
   return closed;
 }

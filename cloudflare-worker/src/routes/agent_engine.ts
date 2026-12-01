@@ -543,7 +543,11 @@ router.post('/tasks/:uid/start', async (c) => {
   } catch (e) { return mapError(c, e); }
 });
 
-/** D9602 part 2: the project each of these tasks is about, by task id; a task about none has no entry. */
+/**
+ * D9602 part 2: the project each of these tasks is about now, by task id; a task about none has no entry. A run
+ * is closed by its own project (`context_project_id`, what it was admitted about and read) and by its task's
+ * project as it stands, so pointing a task elsewhere or clearing its project opens no earlier run.
+ */
 async function runProjects(env: Env, taskIds: number[]): Promise<Map<number, number>> {
   const out = new Map<number, number>();
   const ids = [...new Set(taskIds.filter((id) => Number.isSafeInteger(id)))];
@@ -562,7 +566,7 @@ async function visibleRun(c: C, user: User): Promise<{ run: RunRow; agent: Agent
   const s = agent && await scopeOfAgent(c.env, agent);
   if (!run || !agent || !s || !(await canRead(c.env, s, user))) return null;
   // D9602 part 2: a run follows its task.
-  if ((await closedProjects(c.env, user, [...(await runProjects(c.env, [run.task_id])).values()])).size) return null;
+  if ((await closedProjects(c.env, user, [run.context_project_id, ...(await runProjects(c.env, [run.task_id])).values()])).size) return null;
   return { run, agent, s };
 }
 
@@ -576,9 +580,9 @@ router.get('/agents/:uid/runs', async (c) => {
     const rows = (await c.env.DB.prepare('SELECT * FROM agent_task_runs WHERE agent_id = ? ORDER BY id DESC LIMIT 50').bind(a.id).all<RunRow>()).results ?? [];
     // D9602 part 2: a run of a task about a project the caller cannot open is left out.
     const about = await runProjects(c.env, rows.map((r) => r.task_id));
-    const closed = await closedProjects(c.env, user, about.values());
+    const closed = await closedProjects(c.env, user, [...about.values(), ...rows.map((r) => r.context_project_id)]);
     const runs = [];
-    for (const r of rows) if (!closed.has(about.get(r.task_id) ?? -1)) runs.push(await runDto(c.env, r));
+    for (const r of rows) if (!closed.has(about.get(r.task_id) ?? -1) && !closed.has(r.context_project_id ?? -1)) runs.push(await runDto(c.env, r));
     return c.json({ runs });
   } catch (e) { return mapError(c, e); }
 });
