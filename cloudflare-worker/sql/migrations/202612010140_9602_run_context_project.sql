@@ -1,4 +1,5 @@
 -- D9602 part 2a (#9602) — a run keeps the project it was admitted about.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612010140_9602_run_context_project.fix.sql
 --
 --   agent_task_runs.context_project_id   the project a company task was about
 --                                        when this run was admitted. NULL for a
