@@ -60,12 +60,22 @@ class AgreesWithMigration380(unittest.TestCase):
                    'eif_flag INTEGER NOT NULL DEFAULT 0, eifo_flag INTEGER NOT NULL DEFAULT 0, source_name TEXT NOT NULL)')
         db.executemany('INSERT INTO research_fund_directory VALUES (?, ?, ?, ?, ?)', [
             (x['uid'], x['notable_lps'], int(x['eif_flag']), int(x['eifo_flag']), x['source_name']) for x in directory.values()])
-        changed = db.execute(SQL_380).rowcount
+        # Cursor.rowcount may be -1 for comment-prefixed DML (SQLite 3.51 on the local Python runtime).
+        # Measure actual writes; unavailable cursor metadata is not a mismatch.
+        before = db.total_changes
+        db.execute(SQL_380)
+        changed = db.total_changes - before
         self.assertEqual(changed, 0, 'the importer and migration 380 disagree on some row')
         # And both found funds of each kind, so the agreement is not two empty sets.
         eif, eifo = db.execute('SELECT SUM(eif_flag), SUM(eifo_flag) FROM research_fund_directory').fetchone()
         self.assertGreater(eif, 100)
         self.assertGreater(eifo, 5)
+        # Prove the same measurement detects a deliberately incorrect flag.
+        db.execute('UPDATE research_fund_directory SET eif_flag = 1 - eif_flag '
+                   'WHERE uid = (SELECT uid FROM research_fund_directory LIMIT 1)')
+        before = db.total_changes
+        db.execute(SQL_380)
+        self.assertEqual(db.total_changes - before, 1, 'a real importer/migration mismatch must be detected')
 
 
 if __name__ == '__main__':
