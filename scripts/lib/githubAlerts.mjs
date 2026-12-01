@@ -469,10 +469,10 @@ export function message(kind, action, facts = {}) {
     const release = /^[a-f0-9]{40}$/.test(facts.releaseSha || '')
       ? ` Production last published ${facts.releaseSha.slice(0, 12)}${Number.isSafeInteger(facts.releaseAgeHours) ? `, ${facts.releaseAgeHours} h ago` : ''} (bound: 24 h while main moves).`
       : Array.isArray(facts.opsReasons) && facts.opsReasons.includes('release_stale') ? ' No listed deploy run published production.' : '';
-    // #9052: the run that holds the others, by id, so the person approving or cancelling it knows which one.
-    const blocking = Array.isArray(facts.opsBlockingRuns) && facts.opsBlockingRuns.length
-      ? ` Run${facts.opsBlockingRuns.length === 1 ? '' : 's'} ${facts.opsBlockingRuns.join(', ')} ${facts.opsBlockingRuns.length === 1 ? 'is' : 'are'} waiting and holding newer runs in the queue.` : '';
-    return `:rotating_light: *Scheduled production operations are not running* (${reasons}).${age}${release}${blocking}${run}${issue}\nA run waiting on approval holds the backup, the probe or the deploy until someone approves it in the environment. See D8754, D9050 and documentation/operations/D1_RECOVERY.md.`;
+    // D9052: the waiting run that newer runs queue behind; deciding or cancelling it releases them.
+    const ids = Array.isArray(facts.opsBlockingRuns) ? facts.opsBlockingRuns.filter(id => Number.isSafeInteger(id) && id > 0) : [];
+    const blocked = ids.length ? ` Runs are queued behind waiting run${ids.length > 1 ? 's' : ''} ${ids.join(', ')}; approve, reject or cancel ${ids.length > 1 ? 'them' : 'it'} to release the queue.` : '';
+    return `:rotating_light: *Scheduled production operations are not running* (${reasons}).${age}${release}${blocked}${run}${issue}\nA run waiting on approval holds the backup, the probe or the deploy until someone approves it in the environment. See D8754, D9050, D9052 and documentation/operations/D1_RECOVERY.md.`;
   }
   if (kind === 'scan') return `New unsuppressed scan fingerprints on main.${run}`;
   if (kind === 'future-clock') {
