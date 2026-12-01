@@ -16,6 +16,7 @@
  *   POST /lines/:line/repin             { tenant_id, company_id, target_manifest_uid, expected_manifest_uid, idempotency_key }
  *   PUT  /lines/:line/name              part 16: { tenant_id, company_id, name, expected_seq, idempotency_key }   name or rename a line
  *   POST /lines                         part 22: { tenant_id, company_id, audience, project_id?, name?, idempotency_key }   register a line
+ *   GET  /projects?tenant_id&company_id   part 23: the company's own projects (not deleted) a line may name
  *   GET  /site-origins?tenant_id&company_id   part 18: the origins whose browsers may read the company's site records
  *   POST /site-origins                  part 18: { tenant_id, company_id, op: allow|remove, origin, expected_seq, idempotency_key }
  *   GET  /webhooks?tenant_id&company_id   part 20: the company's signed-webhook destinations, and whether signing is set
@@ -297,6 +298,19 @@ r.put('/lines/:line/name', async (c) => {
   }
   await out('named', { name: res.name, seq: res.seq, replayed: res.replayed });
   return c.json({ ok: true, scope, lineAssetUid: lineUid, lineName: res.name, lineNameSeq: res.seq, replayed: res.replayed, cost: res.cost });
+});
+
+// Part 23 (D5585-p23): the projects a new line may name — the company's own, not deleted, by name — for the Register
+// sheet's picker (#8608, WG-21B). Ids and names only.
+r.get('/projects', async (c) => {
+  await requireSuperAdmin(c);
+  const scope = queryScope(c);
+  if (!scope) return badScope(c);
+  const m = new Meter(c.env);
+  const rows = await m.all<{ id: number; name: string | null }>(c.env.DB.prepare(
+    'SELECT id, name FROM projects WHERE company_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE, id LIMIT 200',
+  ).bind(scope.companyId));
+  return c.json({ ok: true, scope, projects: rows.map((p) => ({ id: p.id, name: p.name ?? null })), cost: m.cost });
 });
 
 // Part 22 (D5585-p22): register a release line. Until now a line existed only once a service registered one, and no
