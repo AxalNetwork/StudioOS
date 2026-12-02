@@ -780,6 +780,9 @@ export interface Env {
   // SLACK_BOT_TOKEN/SLACK_CHANNEL_FOUNDERS are not yet provisioned).
   AXAL_TEAM_SLACK_WEBHOOK_URL?: string;
   AXAL_TEAM_SLACK_CHANNEL?: string;
+  // D9563: the Slack app's signing secret. `POST /api/customer-chat/slack-reply` accepts a request only with a
+  // valid signature made with it; unset, that endpoint answers 503 and writes nothing.
+  SLACK_SIGNING_SECRET?: string;
 
   // DocuSign — Integration Key + RSA private key for JWT grant
   DOCUSIGN_INTEGRATION_KEY?: string;
