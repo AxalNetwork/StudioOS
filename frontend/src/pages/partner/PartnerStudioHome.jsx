@@ -4,6 +4,7 @@ import { ArrowUpRight, BriefcaseBusiness, Building2, Eye, RefreshCw, ShieldCheck
 import { api } from '../../lib/api';
 import StudioInterview from '../../components/advisor/StudioInterview';
 import ProfileFitSection from '../../components/profile/ProfileFitSection';
+import RolePreviewStudio from '../../components/RolePreviewSample';
 import { FeedJumpLink, partnerTiles, usePartnerHome } from './PartnerHomeP2';
 import { NoFirmAttached } from './PartnerFirmProfileCard';
 import StudioModules from '../studio/StudioModules';
@@ -75,6 +76,8 @@ export default function PartnerStudioHome({
   const feedJump = !previewing && !studio.editing && feedPlaced && home.state.status === 'ready' && reads && (reads.board || reads.retainers || reads.capacity);
 
   const Root = embedded ? 'section' : 'main';
+  // D9265 (#9265): an HQ preview opens on one read-only sample, the withheld parts named once (Q1–Q3 A).
+  if (previewing) return <RolePreviewStudio role="partner" studio={studio} user={user} embedded={embedded} as={Root} testId="partner-studio-home" className="partner-studio" />;
   return (
     <Root className="partner-studio sm-tokens" data-testid="partner-studio-home">
       {previewing && <div className="partner-preview" role="status" data-testid="status-partner-preview"><Eye size={15} /> Partner role preview. Private firm records and actions are withheld.</div>}
