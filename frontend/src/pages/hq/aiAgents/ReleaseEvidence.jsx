@@ -51,7 +51,7 @@ export function ReleaseEvidence({ freshness, versions }) {
         {evidence ? <Rows rows={evidence} testid="release-evidence-rows" /> : <p className={MUTED}>Not recorded</p>}
       </section>
       <section className="space-y-2">
-        <h4 className={DT}>Published versions</h4>
+        <h4 className={DT}>Each version’s release manifest</h4>
         {!versions?.length ? <p className={MUTED}>No version has been published.</p> : (
           <ol className="space-y-2" data-testid="release-versions">
             {[...versions].sort((a, b) => b.version - a.version).map((v) => {

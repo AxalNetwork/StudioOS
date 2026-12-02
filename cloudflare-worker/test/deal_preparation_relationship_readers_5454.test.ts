@@ -58,8 +58,10 @@ const DISCOVERY = [LEGACY, PUBLISHED, ATTACHED];
 const amountOf = (id: number) => id * 1000 + 7;
 
 /** 1 admin · 2 partner (partner record 50) · 3 investor on WITHDRAWN and PRIVATE_ROW · 4 investor linked to partner
- *  record 50 (not staff) · 5 founder of venture 10 · 6 member of company 70, owner of the CRM connection · 7 founder
- *  of venture 20. */
+ *  record 50 (not staff) · 5 founder of venture 10 · 6 member of company 70, owner of the CRM connection, and an
+ *  accepted member of ventures 10 and 20 (D9557: the CRM readers show a member only the ventures they can open, so
+ *  the preparation rule is what hides a deal here, never a missing membership) · 7 founder of venture 20. */
+const MEMBER = { id: 6, role: 'founder', founder_id: null };
 function baseDb(): DatabaseSync {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   db.exec(BASELINE);
@@ -88,6 +90,7 @@ function baseDb(): DatabaseSync {
       (${PRIVATE_ROW}, 'g7', 20, 50, 'applied', ${amountOf(PRIVATE_ROW)}, 'hs-7', 'sf-7');
     INSERT INTO deal_invitations (deal_id, investor_user_id) VALUES (${WITHDRAWN}, 3), (${PRIVATE_ROW}, 3);
     INSERT INTO user_company_links (uid, company_id, user_id) VALUES ('ucl-6', 70, 6);
+    INSERT INTO project_members (project_id, user_id, role, status) VALUES (10, 6, 'cofounder', 'accepted'), (20, 6, 'advisor', 'accepted');
     INSERT INTO integrations (id, uid, user_id, provider_key, status, auth_type, last_synced_at) VALUES
       (1, 'int-1', 6, 'hubspot', 'active', 'oauth2', '2026-11-20 09:00:00'),
       (2, 'int-2', 6, 'salesforce', 'active', 'oauth2', '2026-11-20 09:00:00');
@@ -237,7 +240,7 @@ test('R4 · private-data: no preparation table hides nothing; an unreadable one 
 
 async function crmLines(db: DatabaseSync, key: 'hubspot' | 'salesforce') {
   const row = db.prepare('SELECT * FROM integrations WHERE provider_key = ?').get(key) as any;
-  return (await CONNECTOR_READERS[key](env(db), { id: 6 } as any, row, 70)).facts;
+  return (await CONNECTOR_READERS[key](env(db), MEMBER as any, row, 70)).facts;
 }
 const amountsIn = (facts: string[]) => ALL.filter((id) => facts.some((f) => f.includes(`amount ${amountOf(id).toLocaleString('en-US')}`)));
 

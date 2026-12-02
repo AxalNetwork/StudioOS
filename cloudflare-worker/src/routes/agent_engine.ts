@@ -169,9 +169,16 @@ router.get('/project/:id/assignable', async (c) => {
     return mapError(c, e);
   }
 });
+// #9198: Studio, HQ and every workspace read this on load, so an engine that is off answers
+// 200 with an empty list and `available: false` (still behind sign-in) instead of the
+// 404 `agent_engine_off` the other engine routes send: a signed-in page load should
+// make no failed request. workAdapter.myTasks turns it into the same off block.
 router.get('/me/tasks', async (c) => {
   try {
-    if (!agentEngineEnabled(c.env)) return c.json({ error: 'agent_engine_off' }, 404);
+    if (!agentEngineEnabled(c.env)) {
+      await requireAuth(c);
+      return c.json({ available: false, projects: [], compliance: [], has_more: false });
+    }
     const user = await requireAuth(c);
     return c.json(await myTasks(c.env, user, { state: c.req.query('state') ?? null, project: c.req.query('project') ?? null, due: c.req.query('due') ?? null }));
   } catch (e) {
@@ -408,7 +415,7 @@ router.post('/:scope/:id/tasks', async (c) => {
     if (!(await canManage(c.env, s, user))) return notManager(c);
     const b = await readBody(c);
     if (!b) return say(c, { status: 400, code: 'invalid_task', message: 'Send the task’s title.' });
-    const w = await taskWrite(c.env, s, b, null);
+    const w = await taskWrite(c.env, s, b, null, user);
     if (!w.ok) return say(c, w.refusal);
     const t = await insertTask(c.env, s, w.write, user.id);
     return c.json({ task: await oneTask(c.env, t) }, 201);
@@ -440,7 +447,7 @@ router.patch('/tasks/:uid', async (c) => {
       if (!w.ok) return say(c, w.refusal);
       return c.json({ task: await oneTask(c.env, await updateTask(c.env, got.t, w.write, user.id)) });
     }
-    const w = await taskWrite(c.env, got.s, b, got.t);
+    const w = await taskWrite(c.env, got.s, b, got.t, user);
     if (!w.ok) return say(c, w.refusal);
     return c.json({ task: await oneTask(c.env, await updateTask(c.env, got.t, w.write, user.id)) });
   } catch (e) { return mapError(c, e); }

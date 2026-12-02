@@ -5,8 +5,8 @@ import { lovableAppLinksApi } from '../../../lib/api/lovableAppLinks';
 import { useEscapeClose } from '../../../components/useEscapeClose';
 import {
   ALIAS_EDITED, ALIAS_NOTE, ANNOUNCE_OK, BRING_BACK, CHECKS, CHECK_HINT, CHECK_OK, DRAFTED_FROM, DRAFTED_LINE, ENTRY_LABEL, LINE_MARK, MAX, MEMBER_CHECK, NOT_COVERED,
-  OPENED_LINE, OPENS_LINE, PREPARE_SUB, REVIEW, STEPS, SUPPORT_NOTE, VENTURE_NOTE,
-  changedLines, checkTime, countText, dialogHead, exactCount, lineDiff, linesLabel, namesVenture, openedDay, reviewLines, showsEntry, testsRows,
+  LATER_STAGES, OPENED_LINE, OPENS_LINE, PREPARE_SUB, REVIEW, STEPS, SUPPORT_NOTE, VENTURE_NOTE, WHERE, WHERE_PHONE,
+  briefStages, changedLines, checkTime, countText, dialogHead, exactCount, lineDiff, linesLabel, namesVenture, openedDay, reviewLines, showsEntry, testsRows, whereNow,
 } from './lovableModel';
 
 /**
@@ -35,6 +35,12 @@ import {
  * a refusal closes it again. Nothing is sent to Lovable by Axal VC: the
  * prompt rides in the link's fragment, and Lovable waits for the founder to
  * press send there.
+ *
+ * D8775 part 4 (#8775, BLV06, BLV07, BLV23): a strip says where the work
+ * is (in Axal VC, leaving on Open, in Lovable), and Prepared and Sent are
+ * two stages, each with what certifies it. Prepared is not recorded; Sent is
+ * the press. Returned and Tested are not this dialog's, and a link alone
+ * never makes either one.
  *
  * One polite live region announces each result; refusals and an unavailable
  * check are `role="alert"`. A support session sees the prompt and its check,
@@ -213,7 +219,7 @@ export function BuildInLovableDialog({ cycle, projectId, record, onClose, onOpen
     try {
       const res = await calls.launch({ project_id: projectId, record, prompt: text });
       if (tab && !tab.closed) { try { tab.opener = null; } catch { /* a cross-origin tab */ } tab.location.href = res.url; }
-      setLaunch({ status: 'opened', error: null, url: tab ? null : res.url });
+      setLaunch({ status: 'opened', error: null, url: tab ? null : res.url, at: res?.handoff?.opened_at ?? null });
       setLive(OPENED_LINE);
       onOpened?.(res?.handoff?.opened_at ?? null);
     } catch (error) {
@@ -249,6 +255,49 @@ export function BuildInLovableDialog({ cycle, projectId, record, onClose, onOpen
   const at = checkTime(check.view?.checked_at);
   const stepNo = step === 'review' ? 2 : 1;
   const where = linesLabel(ventureLines);
+  const opened = launch.status === 'opened';
+  const on = whereNow({ opened });
+  const stages = briefStages({ prepared: canReview, checkedAt: check.view?.checked_at, opened, openedAt: launch.at, lastOpenedAt: draft.data?.last_opened_at });
+
+  // BLV06: where the work is. Three places on a wide screen; one line on the phone (BLV23).
+  const whereStrip = (
+    <section aria-label="Where the work is" data-testid="lovable-where" data-on={WHERE[on].key}>
+      <ol className="m-0 hidden list-none grid-cols-3 overflow-hidden rounded-[10px] border border-axal-hairline p-0 dark:border-gray-700 sm:grid">
+        {WHERE.map((w, i) => (
+          <li key={w.key} aria-current={i === on ? 'step' : undefined} data-testid={`lovable-where-${w.key}`}
+            className={`flex min-w-0 flex-col gap-1 px-2.5 py-2 text-[11.5px] leading-[1.4] text-axal-muted dark:text-gray-400 ${i < WHERE.length - 1 ? 'border-r border-axal-hairline dark:border-gray-700' : ''} ${i === on ? 'bg-violet-50 dark:bg-violet-950/40' : ''}`}>
+            <span className="text-[10.5px] font-bold uppercase tracking-[.05em] text-axal-ink dark:text-gray-100"><span aria-hidden="true">{w.mark} </span>{w.place}</span>
+            <b className="text-[12px] text-axal-ink dark:text-gray-100">{w.title}</b>
+            <span>{w.line}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="m-0 flex flex-col gap-0.5 rounded-[10px] border border-axal-hairline px-2.5 py-2 text-[12px] text-axal-ink dark:border-gray-700 dark:text-gray-100 sm:hidden" data-testid="lovable-where-phone">
+        <b><span aria-hidden="true">{WHERE[on].mark} </span>Now: {WHERE[on].place}</b>
+        <span className="text-axal-muted dark:text-gray-400">{opened ? WHERE[on].line : WHERE_PHONE}</span>
+      </p>
+    </section>
+  );
+
+  // BLV00's Prepared and Sent, never one for the other; Returned and Tested are said, not drawn here.
+  const stageList = draft.status === 'ready' ? (
+    <section className="flex flex-col gap-1.5" aria-label="The brief's stages" data-testid="lovable-stages">
+      <ol className="m-0 flex list-none flex-col gap-1 p-0">
+        {stages.map((st) => (
+          <li key={st.key} className="flex flex-col gap-0.5 text-[12.5px] sm:flex-row sm:items-baseline sm:gap-2" data-testid={`lovable-stage-${st.key}`} data-state={st.state}>
+            <span className="flex items-baseline gap-2">
+              <b className="w-[72px] shrink-0 text-axal-ink dark:text-gray-100">{st.name}</b>
+              <span className={`${TAG} ${st.state === 'done' ? '' : 'font-semibold text-axal-muted dark:text-gray-400'}`} data-testid={`lovable-stage-${st.key}-value`}>
+                <span aria-hidden="true">{st.state === 'done' ? (st.key === 'sent' ? '↗ ' : '≈ ') : st.state === 'unrecorded' ? '? ' : '… '}</span>{st.value}
+              </span>
+            </span>
+            <span className="text-axal-muted dark:text-gray-400" data-testid={`lovable-stage-${st.key}-source`}>{st.source}</span>
+          </li>
+        ))}
+      </ol>
+      <p className={SUB} data-testid="lovable-stages-later">{LATER_STAGES[cycle] || LATER_STAGES.validate}</p>
+    </section>
+  ) : null;
 
   const bringBack = (
     <section className="flex flex-col gap-1.5" data-testid="lovable-bring-back">
@@ -327,6 +376,8 @@ export function BuildInLovableDialog({ cycle, projectId, record, onClose, onOpen
           ))}
         </ol>
         <p className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="lovable-live">{live}</p>
+        {whereStrip}
+        {stageList}
         {draft.status === 'ready' && support && <p className="m-0 rounded-[10px] border border-axal-hairline bg-axal-ground px-3.5 py-2.5 text-[13px] text-axal-ink dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" data-testid="lovable-support">{SUPPORT_NOTE}</p>}
 
         {step === 'prepare' && (
