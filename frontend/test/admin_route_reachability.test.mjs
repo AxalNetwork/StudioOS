@@ -286,6 +286,12 @@ const CONSOLE_PAGES = 'frontend/src/pages/admin/ConsolePages.jsx';
 // D995 retired PartnerProfilesConsole: Partner profiles draws its own record,
 // and D1005 retired PersonasConsole: Persona segments draws its own Move dialog.
 const COMPOSED = new Map([
+  // D5459-p1: the editor's queue and create form hold its record doors.
+  ['frontend/src/pages/admin/deals/DealPreparationsPage.jsx', [
+    'frontend/src/pages/admin/deals/PreparationQueue.jsx',
+    'frontend/src/pages/admin/deals/NewPreparation.jsx',
+    'frontend/src/pages/admin/deals/PreparationEditor.jsx',
+  ]],
   // D1195 (#2382): Product testing's tabs draw the doors to one program (`/programs/:uid`).
   [CONSOLE_PAGES, [...ADMIN_CONSOLE_FILES.filter((f) => f !== CONSOLE_PAGES && !HQ_KEYS_CONSOLE_FILES.includes(f)), 'frontend/src/pages/admin/productTesting/ProductTestingTabs.jsx', 'frontend/src/pages/admin/kyc/KycTabs.jsx', 'frontend/src/pages/admin/kyc/KycBusinesses.jsx']],
   ['frontend/src/pages/hq/AccountsPage.jsx', ['frontend/src/pages/admin/consoles/UsersConsole.jsx']],
