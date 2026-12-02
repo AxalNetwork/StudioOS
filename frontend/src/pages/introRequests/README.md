@@ -7,7 +7,7 @@ they name who is not in it yet, or the right person at an organisation (D9068, #
 `design/incoming/Network Requester Profile and Readiness Page.dc.html` (D7677) and
 `design/incoming/Network External Introduction Requests Page.dc.html` (D7678), on the Worker's
 `/api/intro-requests` (D7673) through `introRequestsApi` (`../../lib/api/introRequests.js`). The routes are
-`frontend/src/routes/networkIntroRequests.jsx`. The operator and reviewer screens are #9069's and live elsewhere.
+`frontend/src/routes/networkIntroRequests.jsx`. The operator and reviewer screens are `../introOperator/` (D9069).
 
 <!-- files:begin -->
 <!-- files:end -->

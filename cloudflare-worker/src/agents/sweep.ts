@@ -330,11 +330,22 @@ export async function sweepAgents(env: Env, now: Date, deps?: Partial<SweepDeps>
   return finish();
 }
 
+/**
+ * D9582 (#9582): THE RETENTION SWEEP IS NOT ADMISSION. Expired agent memory notes and expired compute objects are
+ * forgotten here, and forgetting is all it does. It therefore runs whatever `AGENT_ENGINE` and `TEAM_AGENTS_ENABLED`
+ * say and while the engine is halted: switching admission off must never keep bytes past their expiry. The
+ * scheduled handler calls it on the agent sweep's minute; `sweepAgentDuties` calls it too, as it always did. Each
+ * step has its own failure, so one unreadable table does not stop the other.
+ */
+export async function sweepAgentRetention(env: Env, now: Date): Promise<void> {
+  try { await purgeExpired(env, now); } catch { console.warn('[agents] purge_failed'); }
+  try { await (await import('../services/agents/computeBridge')).sweepComputeObjects(env); } catch { console.warn('[agents] compute_purge_failed'); }
+}
+
 /** Claim the due duties. Off or halted: nothing is claimed. */
 export async function sweepAgentDuties(env: Env, now: Date, deps?: Partial<DutyDeps> & { runtime?: () => Promise<AgentRuntime> }) {
   // The retention (Q6 A) applies even while halted: it only forgets.
-  try { await purgeExpired(env, now); } catch { console.warn('[agents] purge_failed'); }
-  try { await (await import('../services/agents/computeBridge')).sweepComputeObjects(env); } catch { console.warn('[agents] compute_purge_failed'); }
+  await sweepAgentRetention(env, now);
   if (await haltedAll(env)) return null;
   const mode = await engineMode(env);
   if (mode === 'off') return null;

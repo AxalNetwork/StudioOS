@@ -7,6 +7,7 @@ import { PURPOSE, TILE } from '../studio/studioLayoutModel';
 import { useStudioLayout } from '../studio/useStudioLayout';
 import StudioInterview from '../../components/advisor/StudioInterview';
 import ProfileFitSection from '../../components/profile/ProfileFitSection';
+import RolePreviewStudio from '../../components/RolePreviewSample';
 import { useLocation } from 'react-router-dom';
 import { AWAITING_DECISION } from './advisory/kit';
 import { advisorToday, todayState } from './advisorToday';
@@ -201,6 +202,9 @@ export default function AdvisorStudioHome({
             : { state: TILE.READY, href: '/wellbeing/expert-dashboard', openLabel: 'Open payout settings', body: <div className="advisor-keyvalues"><div><span>Available balance</span><b>{earnings.balance}</b></div><div><span>Lifetime paid</span><b>{earnings.paid}</b></div><div><span>Payout account</span><b>{profile?.stripe_account_status || profile?.stripe?.account_status || 'Not recorded'}</b></div></div> },
   };
   const dim = studio.editing ? 'sm-dim' : '';
+
+  // D9265 (#9265): an HQ preview opens on one read-only sample, the withheld parts named once (Q1–Q3 A).
+  if (previewing) return <RolePreviewStudio role="advisor" studio={studio} user={user} embedded={embedded} as="main" testId="advisor-studio-home" className="advisor-studio" />;
 
   // Owner request: Advisor Studio keeps its interview and modules without a side rail.
   return (
