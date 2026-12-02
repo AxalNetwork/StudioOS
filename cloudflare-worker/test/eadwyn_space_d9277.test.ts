@@ -279,6 +279,42 @@ test('company → project: the company conversation reads every project of the c
   assert.match(modelCalls[1].messages[0].content, /belongs to one project \(project 5\)/, 'the run was not told its space');
 });
 
+test('D9557: a company conversation reads the member\'s own and joined projects of the company, never a project the member cannot open', async () => {
+  const { env, db, modelCalls } = world();
+  // ME owns OWN and is a co-founder of SIBLING. NOT_MINE is another founder's project in the same company.
+  db.exec(`INSERT INTO deals (id, project_id, status, amount, hubspot_deal_id, updated_at) VALUES
+    (901, ${NOT_MINE}, 'negotiation', 987654, 'hs-901', '2026-11-02'), (902, ${OWN}, 'won', 121212, 'hs-902', '2026-11-03')`);
+  db.exec(`INSERT INTO deals (id, project_id, status, amount, sf_opportunity_id, updated_at) VALUES
+    (903, ${NOT_MINE}, 'diligence', 654321, 'sf-903', '2026-11-02'), (904, ${SIBLING}, 'scored', 343434, 'sf-904', '2026-11-03')`);
+  db.exec(`INSERT INTO connector_fed_items (integration_id, project_id, module, kind, last_seen_at) VALUES
+    (3, ${NOT_MINE}, 'build', 'pull_request', '2026-11-02'), (3, ${SIBLING}, 'build', 'pull_request', '2026-11-02')`);
+  db.exec(`INSERT INTO integrations (id, uid, user_id, provider_key, status, last_synced_at) VALUES
+    (3, 'i3', ${ME}, 'github', 'active', '2026-11-01 12:00:00'), (4, 'i4', ${ME}, 'salesforce', 'active', '2026-11-01 12:00:00')`);
+  db.exec(`INSERT INTO integration_companies VALUES (3, ${COMPANY}, 1), (4, ${COMPANY}, 1)`);
+  const inCompany = await start(env, 'company', COMPANY);
+  await call(env, 'PUT', `/conversations/${inCompany}/connectors`, { keys: ['stripe', 'hubspot', 'salesforce', 'github'] });
+  const a = await call(env, 'POST', `/conversations/${inCompany}/ask`, { question: 'What is MRR and what deals are open?' });
+  assert.equal(a.status, 200, JSON.stringify(a.json));
+  const text = sent(modelCalls[0]);
+  assert.match(text, /Synthetic Own .*MRR 1,111/, 'the member\'s own project was left out');
+  assert.match(text, /Synthetic Sibling .*MRR 7,777/, 'a project the member joined was left out');
+  assert.match(text, /HubSpot deal for Synthetic Own: stage won, amount 121,212/);
+  assert.match(text, /Salesforce opportunity for Synthetic Sibling: stage scored, amount 343,434/);
+  assert.match(text, /GitHub for Synthetic Sibling/);
+  assert.doesNotMatch(text, /Synthetic Stranger|4,444|53,328|987,654|654,321/, 'the run read a project the member cannot open');
+  // Joining the project is what opens it: the same question then reads it.
+  db.exec(`INSERT INTO project_members (project_id, user_id, role, status) VALUES (${NOT_MINE}, ${ME}, 'advisor', 'accepted')`);
+  const b = await call(env, 'POST', `/conversations/${inCompany}/ask`, { question: 'And now?' });
+  assert.equal(b.status, 200, JSON.stringify(b.json));
+  assert.match(sent(modelCalls[1]), /Synthetic Stranger .*MRR 4,444/);
+  assert.match(sent(modelCalls[1]), /HubSpot deal for Synthetic Stranger: stage negotiation, amount 987,654/);
+  assert.match(sent(modelCalls[1]), /Salesforce opportunity for Synthetic Stranger: stage diligence, amount 654,321/);
+  // A membership that is only invited, not accepted, opens nothing.
+  db.exec(`UPDATE project_members SET status = 'invited' WHERE project_id = ${NOT_MINE} AND user_id = ${ME}`);
+  await call(env, 'POST', `/conversations/${inCompany}/ask`, { question: 'And after that?' });
+  assert.doesNotMatch(sent(modelCalls[2]), /- (?:Stripe|HubSpot deal|Salesforce opportunity|GitHub) for Synthetic Stranger/, 'an invitation that was not accepted opened the project');
+});
+
 test('the same question in two projects with different synthetic evidence reads only its own', async () => {
   const { env, modelCalls } = world();
   const own = await start(env, 'project', OWN);

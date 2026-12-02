@@ -9,6 +9,7 @@ import {
 } from './wellbeing/wellbeingModel';
 import { BTN, FIELD, PageHeader, CardHead, Outcome } from './wellbeing/WellbeingParts';
 import { AvailabilityCard, PracticeBookingsCard, ServicesCard } from './wellbeing/PracticeZones';
+import { PracticeTabs } from './wellbeing/PracticeTabs';
 
 /**
  * /wellbeing/practice — the expert's practice (canvas `wbx-practice`, D570),
@@ -256,6 +257,8 @@ export default function ExpertEditorPage() {
             </button>
           ) : null}
         />
+        {/* D8989 part 2: the tab strip this page shares with Group sessions; hidden until there is an expert profile (WFS-06). */}
+        {ready && <PracticeTabs current="practice" />}
 
         {me.status === 'loading' ? <Skeleton.Card /> : me.status === 'missing' ? (
           <BecomeExpert busy={apply.busy} error={apply.error} onApply={applyNow} />
