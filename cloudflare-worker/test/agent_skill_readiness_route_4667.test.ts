@@ -14,7 +14,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import teamAgents from '../src/routes/team_agents.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
-import { world, hex, AGENT, COMPANY, PROJECT, SPONSOR, STRANGER } from './_agent_engine_fixture.ts';
+import { world, hex, AGENT, COMPANY, MEMBER, PROJECT, SPONSOR, STRANGER } from './_agent_engine_fixture.ts';
 import { removeMigratedDatabases } from './_storage_schema.ts';
 import { roleOf } from '../src/services/agents/catalogue.ts';
 
@@ -75,6 +75,37 @@ test('a company agent reads a venture only when it is the company\'s', async () 
     assert.equal(own.status, 200, own.text);
     assert.equal((await call(w, SPONSOR, `/agents/${uid}/skills/cash-runway-snapshot/readiness?project=99`)).body.error, 'project_not_in_company');
     assert.equal((await call(w, SPONSOR, `/agents/${uid}/skills/cash-runway-snapshot/readiness?project=1%20OR%201`)).body.error, 'invalid_project');
+  } finally { w.close(); }
+});
+
+test('D9602: a company agent\'s readiness for a project is answered to a member who can open it, for a sponsor who can', async () => {
+  // Mutations checked: the asker's project check dropped → the member who is not on Kestrel reads its readiness;
+  // the sponsor's check dropped → readiness is answered for an agent whose sponsor cannot open the project.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('ucl-9602-a', SPONSOR, COMPANY, 'founder'); link.run('ucl-9602-b', MEMBER, COMPANY, 'member');
+    w.agent(AGENT + 1, 'cfo', { scope: 'company' });                    // sponsored by Kestrel's owner
+    w.agent(AGENT + 2, 'ceo', { scope: 'company', sponsor: MEMBER });   // sponsored by a member who is not on Kestrel
+    const owned = hex(AGENT + 1, 'b'), members = hex(AGENT + 2, 'b');
+    const path = (uid: string, project?: number) => `/agents/${uid}/skills/cash-runway-snapshot/readiness${project ? `?project=${project}` : ''}`;
+
+    // The member reads the company agent's readiness, and not for a project they cannot open: as if it were not the company's.
+    assert.equal((await call(w, MEMBER, path(owned))).status, 200);
+    const closed = await call(w, MEMBER, path(owned, PROJECT));
+    assert.deepEqual([closed.status, closed.body.error, closed.body.readiness], [404, 'project_not_in_company', undefined], closed.text);
+    // The owner can open Kestrel; the agent's sponsor cannot, so the agent cannot work on it.
+    const unsponsored = await call(w, SPONSOR, path(members, PROJECT));
+    assert.deepEqual([unsponsored.status, unsponsored.body.error, unsponsored.body.readiness], [409, 'sponsor_not_on_project', undefined], unsponsored.text);
+    assert.equal((await call(w, SPONSOR, path(owned, PROJECT))).status, 200, 'the owner, for an agent they sponsor');
+
+    // On Kestrel, the member reads it, and their agent can work on it.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER);
+    assert.equal((await call(w, MEMBER, path(owned, PROJECT))).status, 200);
+    assert.equal((await call(w, SPONSOR, path(members, PROJECT))).status, 200);
+    // A sponsor who is no longer active reads nothing.
+    w.db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(MEMBER);
+    assert.equal((await call(w, SPONSOR, path(members, PROJECT))).body.error, 'sponsor_not_on_project');
   } finally { w.close(); }
 });
 
