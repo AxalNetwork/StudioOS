@@ -79,12 +79,13 @@ const doorsIn = (code) => [...code.matchAll(/\bto="(\/[^"]*)"/g)].map((m) => m[1
  * S20 — the eight rows, and D714's ninth
  * ------------------------------------------------------------------ */
 
-test('the nine rows are S20\'s eight, in S20\'s order, with D714\'s Fund admin after Contracts, one group, each an /admin console or /studio and never /branch/*', () => {
+test('the ten rows are S20\'s eight, in S20\'s order, with D714\'s Fund admin after Contracts and D5460\'s Deals after Studio, one group, each an /admin console or /studio and never /branch/*', () => {
   assert.equal(SIDEBAR_GROUPS.admin.length, 1, 'S20 draws one group');
   assert.deepEqual(rows.map((r) => r.label),
-    ['Studio', 'Accounts', 'Approvals', 'Programs', 'Community', 'Contracts', 'Fund admin', 'Insights', 'Licences']);
+    ['Studio', 'Deals', 'Accounts', 'Approvals', 'Programs', 'Community', 'Contracts', 'Fund admin', 'Insights', 'Licences']);
   assert.deepEqual(rows.map((r) => r.to), [
     '/studio',
+    '/admin/deals',
     '/admin/accounts',
     '/admin/approvals',
     '/admin/programs',
