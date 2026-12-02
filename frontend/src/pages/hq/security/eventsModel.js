@@ -33,6 +33,12 @@ const ACTIVITY_LABELS = Object.freeze({
   kyc_note_added: 'KYC note added',
   kyc_needs_info_by_admin: 'More KYC information requested',
   kyc_recheck_by_admin: 'KYC re-check requested',
+  // D6139 part 2 (#6139): the accreditation letters (routes/trust_accreditation.ts).
+  accreditation_queue_access: 'Accreditation letters viewed',
+  accreditation_document_access: 'Accreditation letter viewed',
+  accreditation_review_started: 'Accreditation letter review started',
+  accreditation_accepted: 'Accreditation letter accepted',
+  accreditation_sent_back: 'Accreditation letter sent back',
   contract_resent: 'Contract resent',
   contract_voided: 'Contract voided',
   hq_branch_support_session: 'Branch support session opened',

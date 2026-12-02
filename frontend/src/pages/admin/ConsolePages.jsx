@@ -143,6 +143,7 @@ export function KycPage() {
       <HeaderTab to="/admin/kyc/businesses" data-testid="kyc-tab-businesses">Businesses</HeaderTab>
       <HeaderTab to="/admin/kyc/renewals" data-testid="kyc-tab-renewals">Renewals</HeaderTab>
       <HeaderTab to="/admin/kyc/audit" data-testid="kyc-tab-audit">Audit</HeaderTab>
+      <HeaderTab to="/admin/kyc/accreditation" data-testid="kyc-tab-accreditation">Accreditation</HeaderTab>
     </>
   );
   return (
