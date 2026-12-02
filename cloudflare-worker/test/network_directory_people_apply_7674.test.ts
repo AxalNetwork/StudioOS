@@ -343,11 +343,16 @@ test('the server re-plan refuses an organisation record on its own, as a second 
   await assert.rejects(replanPeople({ ...(await upload([dotted], manifestFor([dotted]))), max_batches: 1 } as any), (e: any) => e.code === 'linkedin_url_invalid');
 });
 
-test('production: the people apply is held by the same constant, and nothing is written', async () => {
+test('production: the people apply follows the shared hold, lifted in D7674-p5, and a development review never applies there', async () => {
   const prod = fixture('production');
-  const held = await prod.call(PATH, 'POST', 9, await upload(PEOPLE, manifestFor(PEOPLE), { target_environment: 'production' }));
-  assert.deepEqual([held.status, held.body.error], [409, 'production_apply_held']);
+  const crossed = await prod.call(PATH, 'POST', 9, await upload(PEOPLE, manifestFor(PEOPLE)));
+  assert.deepEqual([crossed.status, crossed.body.error], [409, 'wrong_target_environment']);
   assert.deepEqual(Object.values(prod.counts()), [0, 0, 0, 0, 0, 0, 0]);
+  const r = await prod.call(PATH, 'POST', 9, await upload(PEOPLE, manifestFor(PEOPLE), { target_environment: 'production' }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.status, 'complete');
+  assert.equal(r.body.read_back.reconciled, true);
+  assert.equal(prod.n("SELECT COUNT(*) AS n FROM network_directory_entries WHERE publication_status <> 'staged'"), 0, 'an apply publishes nothing');
   const service = readFileSync(new URL('../src/services/networkDirectoryPeopleApply.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(service, /PRODUCTION_APPLY_HELD\s*=/, 'the people route has no hold of its own to lift');
 });
