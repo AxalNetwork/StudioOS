@@ -216,6 +216,20 @@
       "policy_sources": []
     },
     {
+      "id": "files-closing-confirmations",
+      "bucket": "studioos-files",
+      "prefix": "closing-confirmations/",
+      "class": "record",
+      "purpose": "Receiving banks' confirmations of a closing line's credit, stored by an Admin as bank_confirmation evidence (D9154)",
+      "retention_period": "not recorded",
+      "retention_days": null,
+      "retention_basis": "not recorded",
+      "locked_copy": "no",
+      "policy_sources": [
+        "documentation/architecture/decisions/D9154.md"
+      ]
+    },
+    {
       "id": "files-company-documents",
       "bucket": "studioos-files",
       "prefix": "company-documents/",
