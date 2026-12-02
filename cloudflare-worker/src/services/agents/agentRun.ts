@@ -452,7 +452,7 @@ export async function agentRun(env: Env, input: AgentRunInput): Promise<AgentRun
     if (given) evidence = given;
     else {
       const checked = await skillEvidenceForRun(env, {
-        agent: a, scope: c.scope, rules: c.rules, slug: skill.skill.slug, projectId: await ventureOfRun(env, c.scope, input.taskId),
+        agent: a, scope: c.scope, rules: c.rules, slug: skill.skill.slug, projectId: await ventureOfRun(env, c.scope, input.taskId, a.sponsor_user_id),
         // D4667-p3: a run on one data-room document (`record`, `data_room_file:<uid>`) reads that document's text.
         document: documentOfRecord(input.record),
         // D4667-p4: a run on one fund (`record`, `vc_fund:<id>`) reads that fund's recorded performance.

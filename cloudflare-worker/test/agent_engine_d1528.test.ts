@@ -28,8 +28,9 @@ import { SignJWT } from 'jose';
 import { Hono } from 'hono';
 import { removeMigratedDatabases } from './_storage_schema.ts';
 import {
-  ADMIN, AGENT, COMPANY, MODULE, OPTION, PROJECT, SPONSOR, STRANGER, fakeAgentRun, harness, hex, loopDeps, world, type World,
+  ADMIN, AGENT, COMPANY, MEMBER, MODULE, OPTION, PROJECT, SPONSOR, STRANGER, fakeAgentRun, harness, hex, loopDeps, world, type World,
 } from './_agent_engine_fixture.ts';
+import { ventureOfRun } from '../src/services/agents/skillEvidence.ts';
 import { admitInScope, putScopeSettings } from '../src/agents/engine.ts';
 import { after, context, load, propose, runStep, runTaskLoop, buildContext } from '../src/agents/loop.ts';
 import { agentDlqConsumer, agentQueueConsumer, dispatchQueue } from '../src/agents/agentQueue.ts';
@@ -481,6 +482,62 @@ test('reads reach the prompt only inside the untrusted wrapper; a read with no f
   } finally { close(w2); }
 });
 
+test('D9602: a company agent reads its task\'s project only while its sponsor can open that project', async () => {
+  // Mutations checked: the sponsor's project check dropped in the preflight → the first run is cleared and reads
+  // Kestrel under the company's authority; the same check dropped in ventureOfRun → the skill's venture is Kestrel
+  // for a sponsor who cannot open it.
+  const w = world();
+  try {
+    const link = w.db.prepare("INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, 'Founder')");
+    link.run('l-9602-a', SPONSOR, COMPANY); link.run('l-9602-b', MEMBER, COMPANY);
+    w.agent(AGENT, 'ceo', { scope: 'company', sponsor: MEMBER }); // a company editor who is not on Kestrel
+    const C = { kind: 'company' as const, id: COMPANY };
+    const scope = { kind: 'company' as const, id: COMPANY, uid: 'co-1', name: 'Acme' };
+    let reads = 0;
+    const counted = Object.fromEntries(Object.entries(READERS).map(([k, f]) => [k, (...a: any[]) => { reads += 1; return (f as any)(...a); }])) as typeof READERS;
+    const model = fakeAgentRun(w), d = loopDeps(w, model.fn, counted);
+    const on = (yes: boolean) => yes
+      ? w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER)
+      : w.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(PROJECT, MEMBER);
+    const start = async (taskId: number) => {
+      w.task(taskId, AGENT, { scope: 'company', contextProject: PROJECT });
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: MEMBER, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      assert.ok((await load(d, a.run.uid)).go);
+      return a.run.uid;
+    };
+    const closed = { go: false, status: 'refused', refusal: 'sponsor_not_on_project' };
+
+    // Not on Kestrel: refused before anything is read, and the agent is not paused for it.
+    const first = await start(200);
+    assert.deepEqual(await context(d, first), closed);
+    assert.equal(runRow(w, first).status, 'refused');
+    assert.equal(await ventureOfRun(w.env, scope, 200, MEMBER), null, 'the skill evidence named a venture its sponsor cannot open');
+    assert.deepEqual([reads, model.state.calls, agentRow(w, AGENT).status], [0, 0, 'active']);
+
+    // On Kestrel when the run is cleared, off it before the run step: checked again there, still nothing read.
+    on(true);
+    const second = await start(201);
+    assert.equal((await context(d, second)).go, true);
+    assert.equal(await ventureOfRun(w.env, scope, 201, MEMBER), PROJECT);
+    on(false);
+    assert.deepEqual(await runStep(d, second), closed);
+    assert.deepEqual([reads, model.state.calls], [0, 0]);
+
+    // On Kestrel throughout: the run reads it as its sponsor.
+    on(true);
+    const third = await start(202);
+    assert.equal((await context(d, third)).go, true);
+    const ran = await runStep(d, third);
+    assert.equal(ran.go, true, JSON.stringify(ran));
+    assert.ok(reads > 0 && model.state.calls === 1, 'the run on a project its sponsor can open did not read');
+    // A sponsor who is no longer active opens nothing; another member's access is not the sponsor's.
+    w.db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(MEMBER);
+    assert.equal(await ventureOfRun(w.env, scope, 202, MEMBER), null);
+    assert.equal(await ventureOfRun(w.env, scope, 202, SPONSOR), PROJECT, 'the project owner, as a sponsor, opens it');
+  } finally { close(w); }
+});
+
 // ── The queue ───────────────────────────────────────────────────────────────
 
 function batchOf(queue: string, bodies: any[]) {
@@ -572,7 +629,9 @@ test('the sweep resends admitted runs whose message was lost, admits nothing mor
   } finally { close(w); }
   const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
   // D4387: the sweep runs whenever team agents are on (its cap resume); duties and alerts stay behind the engine.
-  assert.match(index, /if \(now\.getUTCMinutes\(\) % 5 === 1 && env\.TEAM_AGENTS_ENABLED === 'true'\) \{\n\s+try \{\n\s+const \{ sweepAgents \}/);
+  // D9582: the minute is named once (`agentSweepMinute`); the retention sweep shares it, outside both switches.
+  assert.match(index, /const agentSweepMinute = now\.getUTCMinutes\(\) % 5 === 1;/);
+  assert.match(index, /if \(agentSweepMinute && env\.TEAM_AGENTS_ENABLED === 'true'\) \{\n\s+try \{\n\s+const \{ sweepAgents \}/);
   assert.match(index, /if \(env\.AGENT_ENGINE && env\.AGENT_ENGINE !== 'off'\) \{\n\s+\/\/ D1530[^\n]*\n\s+try \{\n\s+const \{ sweepAgentDuties \}/);
   assert.equal(index.match(/getUTCMinutes\(\) % 5 === 1\b/g)?.length, 1, 'the agent sweep has the minute to itself');
 });
