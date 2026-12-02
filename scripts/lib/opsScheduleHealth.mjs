@@ -11,20 +11,47 @@
  *   schedule_missed      no run of a watched workflow was created within its window;
  *   credentials_missing  the newest finished run failed at the workflow's own credential guard step;
  *   release_stale        D9050: production has not published for longer than RELEASE_MAX_AGE_MS while `main` moved on
- *                        (`releaseHealth.mjs`, merged in by the `ops-schedules` reporter).
+ *                        (`releaseHealth.mjs`, merged in by the `ops-schedules` reporter);
+ *   no_recent_success    D9052: the newest successful run of a watched job started longer ago than its `successWindow`
+ *                        (none listed counts as older than every listed run). A job whose runs are created and then
+ *                        cancelled is not healthy just because runs keep being created. For the backup the same check
+ *                        is named `backup_stale`, against the recovery-point objective;
+ *   queued_behind        D9052: a run has sat `pending` longer than QUEUED_GRACE_MS while an older run in the same
+ *                        concurrency group is `waiting`. The waiting run is named (`blockedBy`): it is the one to decide
+ *                        or cancel, not the workflow whose runs queue behind it.
  *
  * Unreadable evidence is `active: null`, never a recovery: an open alert stays open until a read proves it healthy.
  */
 export const APPROVAL_GRACE_MS = 60 * 60_000;
 export const BACKUP_MAX_AGE_MS = 26 * 60 * 60_000;
-export const OPS_REASONS = Object.freeze(['approval_pending', 'backup_stale', 'schedule_missed', 'credentials_missing', 'release_stale']);
+export const QUEUED_GRACE_MS = 60 * 60_000;
+export const OPS_REASONS = Object.freeze(['approval_pending', 'backup_stale', 'schedule_missed', 'credentials_missing', 'release_stale',
+  'no_recent_success', 'queued_behind']);
 
-/** The scheduled jobs this alert watches. `window` is how long a missing run is tolerated; `backup` also needs a success. */
+const HOUR = 60 * 60_000;
+/**
+ * The scheduled jobs this alert watches. `window` is how long a missing run is tolerated; `successWindow` how long a
+ * missing success is (D9052); `group` is the workflow's concurrency group, so a run waiting in one workflow is named
+ * when another's runs queue behind it.
+ *
+ * The success windows are provisional (D9052): set from the cadence GitHub delivered in the 2026-11-24 to 11-27
+ * measurement (D9051's table), not from the cron text, at a day for the hourly and four-hourly jobs. #9051 owns the
+ * re-measured cadence; when it lands, the windows follow it.
+ */
 export const WATCHED = Object.freeze([
   // `credentialStep` names the workflow's own guard that fails when an environment secret is absent.
-  Object.freeze({ workflow: 'backup-d1.yml', label: 'D1 backup', window: BACKUP_MAX_AGE_MS, backup: true, credentialStep: /assert required secrets/i }),
-  Object.freeze({ workflow: 'magic-link-insert-probe.yml', label: 'magic-link probe', window: 9 * 60 * 60_000, backup: false, credentialStep: null }),
-  Object.freeze({ workflow: 'admin-drift.yml', label: 'admin drift', window: 8 * 24 * 60 * 60_000, backup: false, credentialStep: /token cannot read/i }),
+  Object.freeze({ workflow: 'backup-d1.yml', label: 'D1 backup', window: BACKUP_MAX_AGE_MS, successWindow: BACKUP_MAX_AGE_MS,
+    backup: true, credentialStep: /assert required secrets/i, group: null }),
+  Object.freeze({ workflow: 'magic-link-insert-probe.yml', label: 'magic-link probe', window: 9 * HOUR, successWindow: 24 * HOUR,
+    backup: false, credentialStep: null, group: 'production-magic-link-mailbox' }),
+  Object.freeze({ workflow: 'admin-drift.yml', label: 'admin drift', window: 8 * 24 * HOUR, successWindow: 8 * 24 * HOUR,
+    backup: false, credentialStep: /token cannot read/i, group: 'admin-drift' }),
+  // D9052: hourly cron, delivered every 5 to 10 hours; no secret guard step.
+  Object.freeze({ workflow: 'pr-overlap.yml', label: 'PR overlap', window: 12 * HOUR, successWindow: 24 * HOUR,
+    backup: false, credentialStep: null, group: 'pr-overlap' }),
+  // D9052: four-hourly cron, sharing the mailbox concurrency group with the insert probe.
+  Object.freeze({ workflow: 'magic-link-probe.yml', label: 'magic-link round trip', window: 9 * HOUR, successWindow: 24 * HOUR,
+    backup: false, credentialStep: null, group: 'production-magic-link-mailbox' }),
 ]);
 
 const time = (value) => Date.parse(value || '');
@@ -32,31 +59,47 @@ const scheduled = (run) => run?.head_branch === 'main' && ['schedule', 'workflow
 
 /**
  * One watched workflow. `runs` is `GET /actions/workflows/<file>/runs?branch=main` newest first; `failedSteps` names
- * the failed steps of the newest finished run when it failed (null when unread).
+ * the failed steps of the newest finished run when it failed (null when unread); `peerRuns` are the listed runs of the
+ * other watched workflows in the same concurrency group (D9052), read only for a `waiting` run that blocks this one.
  */
-export function workflowHealth(spec, runs, failedSteps, now) {
-  if (!Array.isArray(runs) || !Number.isFinite(now)) return { workflow: spec.workflow, readable: false, reasons: [] };
+export function workflowHealth(spec, runs, failedSteps, now, peerRuns = []) {
+  if (!Array.isArray(runs) || !Number.isFinite(now)) return { workflow: spec.workflow, readable: false, reasons: [], blockedBy: [] };
   const own = runs.filter(scheduled);
   const reasons = [];
   const waiting = own.filter((run) => run.status === 'waiting' && now - time(run.created_at) > APPROVAL_GRACE_MS);
   if (waiting.length) reasons.push('approval_pending');
   const newest = own.map((run) => time(run.created_at)).filter(Number.isFinite).sort((a, b) => b - a)[0];
   if (!Number.isFinite(newest) || now - newest > spec.window) reasons.push('schedule_missed');
+  // D9052: every watched job needs a success within its window, not only a created run. The listing is a page: a
+  // success older than every listed run is still too old.
   let ageHours = null;
-  if (spec.backup) {
-    const success = own.filter((run) => run.conclusion === 'success').map((run) => time(run.run_started_at || run.created_at))
-      .filter(Number.isFinite).sort((a, b) => b - a)[0];
-    if (Number.isFinite(success)) ageHours = Math.max(0, Math.floor((now - success) / 3_600_000));
-    // The listing is a page: a success older than every listed run is still a stale backup.
-    if (!Number.isFinite(success) || now - success > BACKUP_MAX_AGE_MS) reasons.push('backup_stale');
-  }
+  const success = own.filter((run) => run.conclusion === 'success').map((run) => time(run.run_started_at || run.created_at))
+    .filter(Number.isFinite).sort((a, b) => b - a)[0];
+  const successAgeHours = Number.isFinite(success) ? Math.max(0, Math.floor((now - success) / 3_600_000)) : null;
+  if (spec.backup) ageHours = successAgeHours;
+  if (!Number.isFinite(success) || now - success > spec.successWindow) reasons.push(spec.backup ? 'backup_stale' : 'no_recent_success');
+  // D9052: runs pending past the grace behind an older waiting run of the same concurrency group.
+  const stuck = own.filter((run) => run.status === 'pending' && now - time(run.created_at) > QUEUED_GRACE_MS);
+  const holders = [...runs, ...(Array.isArray(peerRuns) ? peerRuns : [])].filter((run) => run?.status === 'waiting');
+  const blockedBy = [...new Set(holders.filter((h) => stuck.some((p) => time(h.created_at) < time(p.created_at)))
+    .sort((a, b) => time(a.created_at) - time(b.created_at)).map((h) => h.id).filter(Number.isSafeInteger))];
+  if (blockedBy.length) reasons.push('queued_behind');
   const finished = own.find((run) => run.status === 'completed');
   let readable = true;
   if (finished && finished.conclusion === 'failure') {
     if (failedSteps === null || failedSteps === undefined) readable = false;
     else if (spec.credentialStep && failedSteps.some((name) => spec.credentialStep.test(name))) reasons.push('credentials_missing');
   }
-  return { workflow: spec.workflow, label: spec.label, readable, reasons, waiting: waiting.length, ageHours };
+  return { workflow: spec.workflow, label: spec.label, readable, reasons, waiting: waiting.length, ageHours, successAgeHours, blockedBy };
+}
+
+/**
+ * D9052: the listed runs of the other watched workflows in `spec`'s concurrency group. `listings` is `[{ spec, runs }]`
+ * as the reporter read them; an unread listing contributes nothing.
+ */
+export function groupPeerRuns(spec, listings) {
+  if (!spec?.group || !Array.isArray(listings)) return [];
+  return listings.filter((l) => l.spec !== spec && l.spec?.group === spec.group).flatMap((l) => (Array.isArray(l.runs) ? l.runs : []));
 }
 
 /** Every watched workflow together. Active when any has a reason; null when any could not be read and none has one. */
@@ -65,7 +108,9 @@ export function opsScheduleHealth(results) {
   const failing = results.filter((r) => r.reasons.length);
   const reasons = OPS_REASONS.filter((reason) => failing.some((r) => r.reasons.includes(reason)));
   const backup = results.find((r) => r.workflow === 'backup-d1.yml');
-  const facts = { reasons, workflows: failing.map((r) => r.workflow), ageHours: backup?.ageHours ?? null };
+  // D9052: the waiting runs that hold others in their concurrency group, oldest first, once each.
+  const blockedBy = [...new Set(failing.flatMap((r) => (Array.isArray(r.blockedBy) ? r.blockedBy : [])))];
+  const facts = { reasons, workflows: failing.map((r) => r.workflow), ageHours: backup?.ageHours ?? null, blockedBy };
   if (failing.length) return { active: true, ...facts };
   if (results.some((r) => !r.readable)) return { active: null, ...facts };
   return { active: false, ...facts };
