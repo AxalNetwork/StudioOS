@@ -40,7 +40,7 @@ function setup() {
            CREATE TABLE super_admins (user_id INTEGER PRIMARY KEY);
            CREATE TABLE notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, type TEXT, title TEXT, body TEXT, link TEXT, payload TEXT, created_at TEXT);`);
   for (const t of ['experts', 'expert_services', 'expert_availability', 'wellbeing_daily_pulses']) db.exec(ddl(t));
-  for (const m of ['202611171643_7118_wellbeing_reflections', '202611171711_7119_wellbeing_preferences', '202611171724_7120_wellbeing_group_sessions']) {
+  for (const m of ['202611171643_7118_wellbeing_reflections', '202611171711_7119_wellbeing_preferences', '202611171724_7120_wellbeing_group_sessions', '202611301641_8989_group_session_cancelled_by']) {
     db.exec(read(`cloudflare-worker/sql/migrations/${m}.sql`));
   }
   const u = db.prepare('INSERT INTO users (id, role, email, name) VALUES (?, ?, ?, ?)');
