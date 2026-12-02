@@ -216,6 +216,8 @@ test('tasks: an agent only within its works_in and may_propose and only while li
     assert.deepEqual(person.assignee, { kind: 'person', person: { uid: 'u-member', name: 'Max Member' } });
     const outsider = await call(w, EDITOR, 'POST', `${CO}/tasks`, { title: 'x', assignee: { kind: 'person', uid: 'u-stranger' } });
     assert.deepEqual([outsider.status, outsider.body.error], [422, 'assignee_not_member']);
+    // D9602: the editor sets a task's project only once they can open that project; the company's authority is not enough.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(IN_CO, EDITOR);
     const about = await task(w, { title: 'Review Rocket', context_project_id: IN_CO });
     assert.deepEqual(about.context_project, { id: IN_CO, name: 'Rocket' });
     for (const pid of [ALONE, OTHER_CO_PROJECT]) {
@@ -224,6 +226,46 @@ test('tasks: an agent only within its works_in and may_propose and only while li
     assert.equal((await call(w, PROJECT_OWNER, 'POST', `/project/${IN_CO}/tasks`, { title: 'x', context_project_id: IN_CO })).body.error,
       'project_not_in_company', 'only a company task is about a project');
     noPrivateKeys(JSON.stringify(person));
+  } finally { w.db.close(); }
+});
+
+test('D9602: a company task is about a project only when the person setting it can open that project', async () => {
+  // Mutations checked: the person's project check dropped in taskWrite → the editor who is not on Rocket sets it;
+  // the route not passing the person → nobody can set a project; the kept-project rule dropped → an editor who has
+  // left the project can no longer retitle the task while sending its project back; the project's company test
+  // dropped → a member of a project elsewhere points the company's task at it.
+  const w = world();
+  try {
+    const SECOND = 17;
+    w.db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (?, 'p17', 'Glider', 200, 1)").run(SECOND);
+    const about = () => (w.db.prepare('SELECT COUNT(*) AS n FROM scope_tasks WHERE context_project_id IS NOT NULL').get() as any).n;
+    // The editor manages the company and is on neither of its projects: the same refusal as for a project elsewhere.
+    for (const pid of [IN_CO, SECOND, OTHER_CO_PROJECT]) {
+      const r = await call(w, EDITOR, 'POST', `${CO}/tasks`, { title: 'x', context_project_id: pid });
+      assert.deepEqual([r.status, r.body.error], [422, 'project_not_in_company'], `project ${pid}`);
+    }
+    assert.equal(about(), 0, 'a task was pointed at a project its writer cannot open');
+    const plain = await task(w, { title: 'No project' });
+    assert.equal((await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { context_project_id: IN_CO })).body.error, 'project_not_in_company');
+    assert.equal(about(), 0);
+
+    // On Rocket, the editor sets Rocket and still not Glider.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(IN_CO, EDITOR);
+    const set = await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { context_project_id: IN_CO });
+    assert.deepEqual([set.status, set.body.task.context_project], [200, { id: IN_CO, name: 'Rocket' }]);
+    assert.equal((await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { context_project_id: SECOND })).body.error, 'project_not_in_company');
+    // Being on a project elsewhere does not make it the company's.
+    for (const pid of [ALONE, OTHER_CO_PROJECT]) {
+      w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(pid, EDITOR);
+      assert.equal((await call(w, EDITOR, 'POST', `${CO}/tasks`, { title: 'x', context_project_id: pid })).body.error, 'project_not_in_company', `project ${pid}`);
+    }
+
+    // Off Rocket again: the task keeps its project through an edit that sends it back, moves to none, and cannot return.
+    w.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(IN_CO, EDITOR);
+    const kept = await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { title: 'Retitled', context_project_id: IN_CO });
+    assert.deepEqual([kept.status, kept.body.task.title, kept.body.task.context_project?.id], [200, 'Retitled', IN_CO]);
+    assert.equal((await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { context_project_id: null })).body.task.context_project, null);
+    assert.equal((await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { context_project_id: IN_CO })).body.error, 'project_not_in_company');
   } finally { w.db.close(); }
 });
 

@@ -11,6 +11,16 @@ import { rawRequestHeaders, refusalError, request } from '../api.js';
  * calendarFile(uid)       -> { text, filename }: that .ics read as text with the member's own credentials (D7120 part 3),
  *                            so the page can save it. 404 calendar_entry_not_found for a released seat or 'none'.
  * Facilitator: mySessions() with attendees, schedule(body), cancelSession(uid, reason) (also HQ).
+ *   D8989 part 1: cancelSession refuses 409 session_started once the session has begun, and returns
+ *   { told, cancelled_by: 'facilitator'|'hq' }; mySessions' sessions carry cancelled_by (null when not recorded), and
+ *   mySessions returns schedule_options { support_types: [{ key, label }], languages, timezones, limits } for the form.
+ * HQ (D8989 part 1, wellbeing_group_sessions_hq.ts, admins only):
+ *   hqList({ state, facilitator, support_type }) -> { state, counts: { upcoming, past, cancelled },
+ *     seats: { reserved, capacity }, truncated, facilitators: [{ uid, name }], sessions: [session + reserved,
+ *     facilitator.listed, facilitator.hidden_by_hq, cancelled_by] }: counts only, never a member's name
+ *   hqGet(uid)       -> one such session
+ *   hqAttendees(uid) -> { attendees: [{ name, email, reserved_at }], recorded: { by: { id, name }, at } }; each call is
+ *     recorded first, and 503 attendee_read_not_recorded returns no name.
  * A session: { uid, title, support_type, facilitator, format: 'group', language, timezone, starts_at, ends_at,
  *   duration_minutes, free, capacity, seats_left, state: open|full|cancelled|started|facilitator_unavailable,
  *   bookable, cancelled, cancellation: { hours, cutoff_at, rule }, what_facilitator_learns, what_other_members_learn }.
@@ -54,4 +64,12 @@ export const wellbeingGroupSessionsApi = {
   schedule: (body) => request('/wellbeing/experts/me/group-sessions', { method: 'POST', body: JSON.stringify(body) }),
   cancelSession: (uid, reason) =>
     request(`/wellbeing/group-sessions/${q(uid)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  hqList: (params = {}) => {
+    const s = new URLSearchParams();
+    for (const k of ['state', 'facilitator', 'support_type']) if (params[k]) s.set(k, params[k]);
+    const qs = s.toString();
+    return request(`/wellbeing/admin/group-sessions${qs ? `?${qs}` : ''}`);
+  },
+  hqGet: (uid) => request(`/wellbeing/admin/group-sessions/${q(uid)}`),
+  hqAttendees: (uid) => request(`/wellbeing/admin/group-sessions/${q(uid)}/attendees`, { method: 'POST' }),
 };

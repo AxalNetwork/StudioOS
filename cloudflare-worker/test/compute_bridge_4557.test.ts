@@ -5,6 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { computeWorld } from './_compute_world_4557.ts';
 import { AGENT, ADMIN, SPONSOR, STRANGER, PROJECT, loopDeps } from './_agent_engine_fixture.ts';
@@ -316,6 +317,87 @@ test('a project company transfer before dispatch refuses the admitted run before
   } finally { w.close(); }
 });
 
+
+/**
+ * D9597: the capability policy enforced, with `cloud.read` granted to the agent or taken away again. The shared
+ * template copies DDL only, so the catalogue's seed rows come from the migration file itself (as in
+ * `agent_capabilities_8070.test.ts`) and the policy row is put back.
+ */
+type ComputeWorld = Awaited<ReturnType<typeof computeWorld>>;
+const CAPABILITY_SEED = /INSERT OR IGNORE INTO capability_catalog[\s\S]*?;\n/.exec(
+  readFileSync(new URL('../sql/migrations/202611211833_8070_agent_capabilities.sql', import.meta.url), 'utf8'))![0];
+function enforceCapabilities(w: ComputeWorld, on = true) {
+  w.db.exec(CAPABILITY_SEED);
+  w.db.exec('INSERT OR IGNORE INTO ai_agent_policy (id) VALUES (1)');
+  w.db.prepare('UPDATE ai_agent_policy SET capabilities_enforced = ? WHERE id = 1').run(on ? 1 : 0);
+}
+const grantCapability = (w: ComputeWorld, name: string) => w.db.prepare(
+  "INSERT INTO agent_capabilities (agent_id, capability, granted_by, grant_reason) VALUES (?, ?, ?, 'synthetic grant')").run(AGENT, name, ADMIN);
+const grantCloudRead = (w: ComputeWorld) => grantCapability(w, 'cloud.read');
+const revokeCloudRead = (w: ComputeWorld) => w.db.prepare(
+  "UPDATE agent_capabilities SET revoked_at = CURRENT_TIMESTAMP, revoked_by = ?, revoke_reason = 'synthetic revoke' WHERE agent_id = ? AND capability = 'cloud.read' AND revoked_at IS NULL").run(ADMIN, AGENT);
+/** Enforced, with what the journey to a dispatch asks of the agent: the task's own capability and `cloud.read`. */
+function enforcedWithCloudRead(w: ComputeWorld) { enforceCapabilities(w); grantCapability(w, 'company.write'); grantCloudRead(w); }
+
+test('D9597: a capability taken away after staging refuses the dispatch before a job exists or the host is called', async () => {
+  // Mutation checked: the dispatch re-check removed → a job is created and the host is started.
+  const w = await computeWorld();
+  try {
+    enforcedWithCloudRead(w);
+    const { runUid } = await prepare(w); await load(loopDeps(w, noModel), runUid);
+    revokeCloudRead(w);
+    const refused = await dispatchCompute(w.env, runUid).then(() => null, e => e);
+    assert.ok(refused instanceof Response, 'the dispatch went through without the capability');
+    assert.deepEqual([refused.status, (await refused.json() as any).code], [403, 'capability_missing']);
+    assert.equal((w.db.prepare('SELECT COUNT(*) AS n FROM agent_compute_jobs').get() as any).n, 0, 'a job was created without the capability');
+    assert.equal(w.hosts.size, 0, 'the host was called without the capability');
+    // Granted again, the same admitted run dispatches.
+    grantCloudRead(w);
+    assert.deepEqual(await dispatchCompute(w.env, runUid), { waiting: true });
+    assert.equal(w.hosts.size, 1);
+  } finally { w.close(); }
+});
+
+test('D9597: on a dispatched job, a redemption is refused once the capability is gone and allowed when it is granted again', async () => {
+  // Mutation checked: the use-time re-check removed → the redemption is still allowed after the capability is taken away.
+  const w = await computeWorld();
+  try {
+    enforcedWithCloudRead(w);
+    const { runUid } = await prepare(w); await load(loopDeps(w, noModel), runUid); await dispatchCompute(w.env, runUid);
+    const meta = w.db.prepare('SELECT e.* FROM agent_compute_executions e JOIN agent_compute_jobs j ON j.uid = e.job_uid WHERE j.run_uid = ?').get(runUid) as any;
+    const admission = { job_uid: meta.job_uid, spec: JSON.parse(meta.spec_json), sponsor: JSON.parse(meta.sponsor_json) };
+    assert.equal((await authorizeCompute(w.env, meta.job_uid, admission)).allowed, true, 'the fixture does not authorize a held capability');
+    revokeCloudRead(w);
+    assert.equal((await authorizeCompute(w.env, meta.job_uid, admission)).allowed, false, 'a redemption was allowed without the capability');
+    grantCloudRead(w);
+    assert.equal((await authorizeCompute(w.env, meta.job_uid, admission)).allowed, true);
+    // Not enforced by HQ: the capability is not asked for, as at staging.
+    revokeCloudRead(w);
+    enforceCapabilities(w, false);
+    assert.equal((await authorizeCompute(w.env, meta.job_uid, admission)).allowed, true);
+  } finally { w.close(); }
+});
+
+test('D9597: HQ switching enforcement on, or taking cloud.read out of the ceiling, reaches a job already dispatched', async () => {
+  // Neither change touches the sponsor's authorization revision, so the host's revision comparison does not see it.
+  // Mutation checked: the use-time re-check removed → every redemption below stays allowed.
+  const w = await computeWorld();
+  try {
+    const { runUid } = await prepare(w); await load(loopDeps(w, noModel), runUid); await dispatchCompute(w.env, runUid);
+    const meta = w.db.prepare('SELECT e.* FROM agent_compute_executions e JOIN agent_compute_jobs j ON j.uid = e.job_uid WHERE j.run_uid = ?').get(runUid) as any;
+    const admission = { job_uid: meta.job_uid, spec: JSON.parse(meta.spec_json), sponsor: JSON.parse(meta.sponsor_json) };
+    const allowed = async () => (await authorizeCompute(w.env, meta.job_uid, admission)).allowed;
+    assert.equal(await allowed(), true, 'not enforced: dispatched and allowed, as before');
+    enforceCapabilities(w);
+    assert.equal(await allowed(), false, 'enforcement switched on and the agent holds no cloud.read');
+    grantCloudRead(w);
+    assert.equal(await allowed(), true);
+    w.db.prepare("UPDATE ai_agent_policy SET capability_ceiling_json = '[\"company.write\"]' WHERE id = 1").run();
+    assert.equal(await allowed(), false, 'cloud.read is no longer offered to agents');
+    w.db.prepare('UPDATE ai_agent_policy SET capability_ceiling_json = NULL WHERE id = 1').run();
+    assert.equal(await allowed(), true);
+  } finally { w.close(); }
+});
 
 test('canonical authorization binds the admission company even if the live project still matches the signed spec', async () => {
   const w = await computeWorld();
