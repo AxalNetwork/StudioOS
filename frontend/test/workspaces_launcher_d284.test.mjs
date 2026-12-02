@@ -28,15 +28,16 @@ import {
   pageItemsFor, sidebarPageItems, groupByKind, KIND_ORDER, ADMIN_SHELLS, EMAIL_ROLES,
 } from '../src/lib/paletteIndex.js';
 import { isRetiredRedirect } from './_retiredRedirects_2319.mjs';
+import { readRoutesSource } from './_routesSource.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 const APP = read('frontend/src/App.jsx');
 const PALETTE = read('frontend/src/components/CommandPalette.jsx');
 
-/** path → hqOnly, read off every <Route> line. */
+/** path → hqOnly, read off every <Route> line of App.jsx and every route module (D528, #4105). */
 const ROUTES = new Map();
-for (const seg of APP.split('<Route').slice(1)) {
+for (const seg of readRoutesSource(root).split('<Route').slice(1)) {
   const p = /^\s*path="([^"]+)"/.exec(seg);
   if (!p) continue;
   ROUTES.set(p[1], /\bhqOnly\(/.test(seg.slice(0, seg.indexOf('\n'))));

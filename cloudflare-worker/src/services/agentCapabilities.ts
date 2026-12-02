@@ -4,7 +4,9 @@
  * the one check, called once at each guarded call site:
  *
  *   run admission        `agents/engine.ts` admitInScope   the task's module → its domain action (`moduleCapability`)
- *   compute dispatch     `agents/computeBridge.ts`          cloud.read
+ *   compute              `agents/computeBridge.ts`          cloud.read, three times (D9597): when the request is
+ *                                                            staged, again at dispatch before a job exists, and at
+ *                                                            every use-time authorization of a dispatched job
  *   publish request      `agents/agentPublisherBroker.ts`   code.pr
  *   skill tool           `agents/skillLinks.ts` attachCheck each tool's declared capability (`toolCapability`)
  *   preview deploy       no trigger exists on main yet; the one that lands calls requireCapability(…, 'deploy.preview')
