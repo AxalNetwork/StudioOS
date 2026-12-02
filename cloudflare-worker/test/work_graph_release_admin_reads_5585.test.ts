@@ -14,6 +14,8 @@
  *   7. Not counted: every live decision is either counted or has exactly one reason, the one the counting rule gives.
  *   8. Attesters (part 14, D5585-p14): each pinned piece lists the attestations at its pinned digest, oldest first, and
  *      the read names each attester; another digest's or another tenant's attestation is neither listed nor named.
+ *   9. Sheets (part 24, D5585-p24): the release read names the targets it may publish to and the authorities that may
+ *      take it down, from the rules the writes apply, and which of those the reading Super Admin holds here.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/work_graph_release_admin_reads_5585.test.ts
@@ -29,8 +31,9 @@ import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { CTX, OTHER, OTHER_CTX, T0, attestAll, clock, newLine, piece, type Piece, type W } from './_work_graph_release_world_5585.ts';
 import reviews from '../src/routes/release_reviews.ts';
 import releases from '../src/routes/admin_work_graph_releases.ts';
+import { TAKEDOWN_AUTHORITIES } from '../src/services/workGraphReleaseTakedowns.ts';
 import {
-  DECISION_NOT_COUNTED, cutManifest, decisionNotCounted, readLine, readManifest, registerReleaseLine, releaseStatus, Meter,
+  DECISION_NOT_COUNTED, EFFECT_TARGETS, cutManifest, decisionNotCounted, readLine, readManifest, registerReleaseLine, releaseStatus, Meter,
   type ReleaseContext,
 } from '../src/services/workGraphReleases.ts';
 import { grantReleaseAuthority, revokeReleaseAuthority } from '../src/services/workGraphReleaseAuthorities.ts';
@@ -456,4 +459,35 @@ test('8. attesters: each piece lists the attestations at its pinned digest and t
   const m2 = await cut(w, line, [[bare, 'code']], 'm-bare');
   const c2 = (await ok(env, `/manifests/${m2.manifestUid}?${Q}`)).release.components[0];
   assert.deepEqual([c2.attestations, c2.missingAttestations], [[], ['pr_validated', 'ci_passed']]);
+});
+
+test('9. sheets: the targets a release may publish to and the authorities that may take it down, and which of those you hold', async () => {
+  const w = fresh();
+  const env = envOf(w);
+  const { website, copy, line } = await publicLine(w);
+  const m = await cut(w, line, [[website, 'code'], [copy, 'marketing']], 'm-sheets');
+  const first = await ok(env, `/manifests/${m.manifestUid}?${Q}`);
+  // A public line with a code piece: every target but a signed document (no contract piece).
+  assert.deepEqual(first.targets, ['github_pr', 'stream', 'website_cdn', 'external_distribution']);
+  assert.deepEqual(first.takedown, {
+    authorities: [...TAKEDOWN_AUTHORITIES, 'maintainer', 'brand_owner', 'marketing_lead'], yours: [], revoked: false,
+  }, 'being a Super Admin grants none');
+
+  // What the Super Admin holds here counts only among the authorities this release allows.
+  link(w, 70, SUPER);
+  await grant(w, SUPER, 'security_officer');
+  await grant(w, SUPER, 'founder');
+  link(w, 80, SUPER);
+  await grant(w, SUPER, 'marketing_lead', { tenantId: 8, companyId: 80 });
+  assert.deepEqual((await ok(env, `/manifests/${m.manifestUid}?${Q}`)).takedown.yours, ['security_officer']);
+
+  // An internal line with only a marketing piece: no PR (no code piece) and no website (not public).
+  const note = await piece(w, 'int-note', 'document', 'internal');
+  await attestAll(w, note, ['marketing']);
+  const internal = await newLine(w, 'line-internal', 'internal');
+  const m2 = await cut(w, internal, [[note, 'marketing']], 'm-int');
+  const second = await ok(env, `/manifests/${m2.manifestUid}?${Q}`);
+  assert.deepEqual(second.targets, ['stream', 'external_distribution']);
+  assert.deepEqual(second.takedown.authorities, [...TAKEDOWN_AUTHORITIES, 'brand_owner', 'marketing_lead']);
+  for (const t of second.targets) assert.ok((EFFECT_TARGETS as readonly string[]).includes(t));
 });
