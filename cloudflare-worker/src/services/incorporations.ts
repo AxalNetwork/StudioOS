@@ -3,6 +3,7 @@ import { enqueueJob } from './queue';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
 import { syncIncorporationMilestoneForOrder } from './labIncorporationMilestone';
 import { ensureCaseForOrder, transition } from './formationCase';
+import { advanceCaseOnPayment } from './formationCasePay';
 
 const MIGRATED = new WeakMap<object, boolean>();
 
@@ -325,7 +326,11 @@ export async function recordPaidIncorporationFromPaymentIntent(
  * webhook that recorded the payment.
  */
 async function openCaseForPaidOrder(env: Env, incorporationId: number): Promise<void> {
-  try { await ensureCaseForOrder(env, incorporationId); }
+  try {
+    // D9663: an order placed for a v2 case (`case_uid`) is linked to it, so this finds that case, not a legacy one.
+    const c = await ensureCaseForOrder(env, incorporationId);
+    if (c?.track === 'v2') await advanceCaseOnPayment(env, incorporationId);
+  }
   catch (e) { console.error('formation case: could not open the case of a paid order', incorporationId, (e as Error)?.message); }
 }
 
