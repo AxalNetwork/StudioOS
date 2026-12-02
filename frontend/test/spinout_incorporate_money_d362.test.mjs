@@ -46,9 +46,10 @@ test('the quote prices from the catalog, the same way the order charges', () => 
   assert.doesNotMatch(code(route), /JURISDICTION_COSTS/, 'a wizard estimate is not a price');
   assert.match(route, /amount_cents: null,[\s\S]*reason: 'catalog_price_missing'/);
   assert.match(route, /error: 'unknown_jurisdiction', message: '[^']+'/);
-  // The order route uses the same resolver, so quote and invoice agree.
+  // The order route uses the same resolver, so quote and invoice agree. A v2 formation case (D9663) is priced from
+  // its own snapshotted quote; every other order still charges what this quote shows.
   const order = between(LEGAL, "legal.post('/incorporation/order'", "legal.get('/incorporation/quote'");
-  assert.match(order, /const resolved = await resolveIncorporationPrice\(c\.env, j\.id\);/);
+  assert.match(order, /const resolved = kase \? await casePrice\(c\.env, kase\) : await resolveIncorporationPrice\(c\.env, j\.id\);/);
   // Its client method landed with it.
   assert.match(API, /legalIncorporationQuote: \(jurisdictionId\) =>\s*request\(`\/legal\/incorporation\/quote\?jurisdiction_id=\$\{encodeURIComponent\(jurisdictionId\)\}`\)/);
 });
