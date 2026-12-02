@@ -51,6 +51,13 @@ export const releaseAdminApi = {
       reason_code: reasonCode, evidence_ref: evidenceRef, authority, idempotency_key: idempotencyKey,
     }),
   }),
+  /**
+   * Part 25: the company's release outbox, newest first (at most 100): each effect's state, attempts and last error, and
+   * its delivery result once applied. `manifest` narrows it to one release.
+   */
+  deliveries: (scope, { manifest = null, limit = null } = {}) => request(`${BASE}/deliveries?${q(scope, { manifest, limit })}`),
+  /** Part 25: one bounded drain (at most 25 effects) across every company's outbox on this deployment. */
+  drain: () => request(`${BASE}/drain`, { method: 'POST', body: JSON.stringify({}) }),
   /** Re-pin an earlier published release as a new release, from the head seen (`stale_revision` otherwise). */
   repin: (scope, lineUid, { targetManifestUid, expectedManifestUid, idempotencyKey }) => request(`${BASE}/lines/${enc(lineUid)}/repin`, {
     method: 'POST', body: body(scope, { target_manifest_uid: targetManifestUid, expected_manifest_uid: expectedManifestUid, idempotency_key: idempotencyKey }),
