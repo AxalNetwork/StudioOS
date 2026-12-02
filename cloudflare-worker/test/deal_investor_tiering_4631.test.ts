@@ -44,13 +44,14 @@ const USERS: Array<[number, string, number | null, string, string, string | null
 
 function fixture() {
   const { DB, db } = makeD1('');
-  for (const name of ['users', 'founders', 'projects', 'partners', 'deals', 'deal_invitations', 'commitments', 'investor_dealroom_members', 'user_company_links', 'company_profiles', 'activity_logs']) {
+  for (const name of ['users', 'founders', 'projects', 'partners', 'deals', 'deal_invitations', 'commitments', 'investor_dealroom_members', 'user_company_links', 'company_profiles', 'activity_logs', 'pairwise_ndas']) {
     db.exec(stripForeignKeys(tableFromBaseline(baseline, name)));
   }
   db.exec(readFileSync(new URL('../sql/migrations/599_deal_currency.sql', import.meta.url), 'utf8'));
   // The active-firm check reads migration 597's archive column.
   db.exec(readFileSync(new URL('../sql/migrations/597_company_archive_and_events.sql', import.meta.url), 'utf8'));
   db.exec(LICENCES);
+  db.exec(readFileSync(new URL('../sql/migrations/202611150148_5454_deal_preparations.sql', import.meta.url), 'utf8'));
   const u = db.prepare(`INSERT INTO users(id,email,name,role,founder_id,is_active,investor_tier,investor_subscription_status,investor_trial_ends_at)
     VALUES(?,?,?,?,?,1,?,?,?)`);
   for (const [id, role, fid, tier, status, trial] of USERS) u.run(id, `synthetic${id}@example.test`, `Synthetic ${id}`, role, fid, tier, status, trial);
@@ -85,6 +86,51 @@ async function call(f: F, who: number, method: string, path: string, company?: n
   } finally { console.warn = saved; }
 }
 const rooms = (f: F, who: number) => (f.db.prepare('SELECT count(*) n FROM investor_dealroom_members WHERE investor_user_id = ?').get(who) as any).n;
+
+test('#6196 · deal detail reads the released four terms under the existing audience, plan and NDA', async () => {
+  const f = fixture();
+  f.db.exec(`INSERT INTO company_profiles(id, uid, company_name) VALUES (700, 'test-issuer', 'Test issuer');
+    INSERT INTO deal_preparations(id, uid, scope_code, company_id, project_id, deal_id, origin, publication_state,
+        working_revision_id, submitted_revision_id, released_revision_id, created_by_user_id)
+      VALUES (71,'test-prep','test',700,10,100,'legacy_attach','published',702,702,701,${ADMIN});
+    INSERT INTO pairwise_ndas(party_a_user_id,party_b_user_id,status)
+      VALUES (${OWNER_INV},${SINGLE_PAID},'active'),(${OWNER_INV},${SINGLE_FREE},'active');`);
+  const revision = f.db.prepare(`INSERT INTO deal_preparation_revisions (id, uid, preparation_id, revision_no,
+    company_id, project_id, content_json, content_sha256, created_by_user_id) VALUES (?,?,71,?,700,10,?,?,?)`);
+  const terms = { discount_pct: 0, pro_rata: 'pro_rata', information_rights: 'major_investor', board_seat: 'none' };
+  revision.run(701, 'test-released', 1, JSON.stringify({ ...terms, information_rights_note: 'PRIVATE', board_seat_count: 9 }), 'a'.repeat(64), ADMIN);
+  revision.run(702, 'test-working', 2, JSON.stringify({ discount_pct: 99, board_seat: 'seat' }), 'b'.repeat(64), ADMIN);
+  revision.run(703, 'test-blank', 3, '{}', 'c'.repeat(64), ADMIN);
+
+  const released = await call(f, SINGLE_PAID, 'GET', '/deals/100');
+  assert.equal(released.status, 200);
+  assert.deepEqual(released.body.released_terms, { status: 'ready', ...terms });
+  const free = await call(f, SINGLE_FREE, 'GET', '/deals/100');
+  assert.equal(free.body.plan_limited, true);
+  assert.equal(Object.hasOwn(free.body, 'released_terms'), false);
+  f.db.exec(`DELETE FROM deal_invitations WHERE deal_id = 100 AND investor_user_id = ${SINGLE_PAID}`);
+  assert.equal((await call(f, SINGLE_PAID, 'GET', '/deals/100')).status, 403, 'an NDA alone does not grant access');
+  f.db.exec(`INSERT INTO deal_invitations(deal_id,investor_user_id,status) VALUES (100,${SINGLE_PAID},'invited')`);
+
+  for (const update of ["status = 'revoked'", "status = 'active', valid_until = '2000-01-01'"]) {
+    f.db.exec(`UPDATE pairwise_ndas SET ${update} WHERE party_b_user_id = ${SINGLE_PAID}`);
+    assert.deepEqual((await call(f, SINGLE_PAID, 'GET', '/deals/100')).body.released_terms, { status: 'nda_required' });
+  }
+  f.db.exec(`UPDATE pairwise_ndas SET valid_until = NULL WHERE party_b_user_id = ${SINGLE_PAID};
+    UPDATE deal_preparations SET released_revision_id = 703 WHERE id = 71;`);
+  assert.deepEqual((await call(f, SINGLE_PAID, 'GET', '/deals/100')).body.released_terms, {
+    status: 'ready', discount_pct: null, pro_rata: null, information_rights: null, board_seat: null,
+  });
+  f.db.exec(`INSERT INTO deal_preparations(id, uid, scope_code, company_id, project_id, deal_id, origin, created_by_user_id)
+      VALUES (72,'other-prep','test',700,10,101,'legacy_attach',${ADMIN});
+    INSERT INTO deal_preparation_revisions (id, uid, preparation_id, revision_no, company_id, project_id,
+        content_json, content_sha256, created_by_user_id)
+      VALUES (704,'other-revision',72,1,700,10,'{"discount_pct":81}', '${'d'.repeat(64)}', ${ADMIN});
+    UPDATE deal_preparations SET released_revision_id = 704 WHERE id = 71;`);
+  assert.deepEqual((await call(f, SINGLE_PAID, 'GET', '/deals/100')).body.released_terms, { status: 'unavailable' });
+  f.db.exec("UPDATE deal_preparations SET publication_state = 'withdrawn' WHERE id = 71");
+  assert.deepEqual((await call(f, SINGLE_PAID, 'GET', '/deals/100')).body.released_terms, { status: 'no_release' });
+});
 
 test('D4631 p4 · a founder holding Investor on Free reads the deal exactly as a Free single-licence investor', async () => {
   const f = fixture();
