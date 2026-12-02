@@ -13,6 +13,7 @@ import { AgentRadar } from '../../team/SkillParts';
 import { radarVector } from '../../team/skillsModel';
 import { DefinitionEditor } from './DefinitionEditor.jsx';
 import SkillPins from './SkillPins.jsx';
+import SkillRestore from './SkillRestore.jsx';
 import WorkflowRuns from './WorkflowRuns.jsx';
 import { ReleaseEvidence } from './ReleaseEvidence.jsx';
 import Registry, { RosterSwitch } from './Registry.jsx';
@@ -537,13 +538,16 @@ export function Editor({ view, viewerUid }) {
   const { user } = useAuth();
   const [result, setResult] = useState({ loading: true });
   const [attempt, setAttempt] = useState(0);
+  // D4537 part 2: the last restore's answer (SK-29), kept across the reload it causes; cleared on another skill.
+  const [restored, setRestored] = useState(null);
+  useEffect(() => { setRestored(null); }, [view.skill]);
   useEffect(() => {
     let live = true;
     setResult({ loading: true });
     adminHqSkillsApi.get(view.skill).then(data => {
       if (!data?.skill || data.skill.uid !== view.skill) throw new Error('Invalid skill response');
       if (live) setResult({ data });
-    }).catch(() => { if (live) setResult({ error: true }); });
+    }).catch((e) => { if (live) setResult({ error: true, refused: e?.status === 403 }); });
     return () => { live = false; };
   }, [view.skill, attempt]);
   const data = result.data;
@@ -552,7 +556,9 @@ export function Editor({ view, viewerUid }) {
   return <div className="space-y-3" data-testid="ai-agents-skill-editor">
     <Link to="/hq/ai-agents/skills" className="text-[12.5px] font-semibold text-axal-violet dark:text-violet-300">‹ {FROM_AXAL_VC}</Link>
     {result.loading && <p role="status">Reading skill details…</p>}
-    {result.error && <p role="alert">The skill details could not be read. <button className={BTN} onClick={() => setAttempt(n => n + 1)}>Try again</button></p>}
+    {result.error && !result.refused && <p role="alert">The skill details could not be read. This is not a claim that it has no versions. <button className={BTN} onClick={() => setAttempt(n => n + 1)}>Try again</button></p>}
+    {/* D4537 part 2 (SK-31 B): a refused read is said as refused, never as an empty skill. */}
+    {result.refused && <p role="alert" data-testid="hq-skill-refused">Only a Super Admin can see a skill’s versions. Nothing of this skill is shown, because the read was refused. On a branch deployment this page is HQ only.</p>}
     {data && <>
       <Card className="space-y-3 px-4 py-4">
         <h2 className={H2}>{row.name}</h2>
@@ -574,6 +580,8 @@ export function Editor({ view, viewerUid }) {
       </Card>)}
       {/* D4537: the release decision and each version's manifest, in words (replaces the raw versions record). */}
       <ReleaseEvidence freshness={data.freshness} versions={data.versions} />
+      {/* D4537 part 2 (SK-26 to SK-30): restore a published version as the draft, and the lifecycle history. */}
+      <SkillRestore key={`restore-${data.skill.uid}`} data={data} restored={restored} onRestored={(answer) => { setRestored(answer); setAttempt(n => n + 1); }} reload={() => setAttempt(n => n + 1)} />
       <SkillPins key={data.skill.uid} uid={data.skill.uid} />
       <SkillLifecycle data={data} viewerUid={viewerUid ?? user?.uid} reload={() => setAttempt(n => n + 1)} />
     </>}

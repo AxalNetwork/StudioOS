@@ -14,6 +14,9 @@ export function safeHealthFacts(facts = {}) {
   if (opsReasons.length) out.opsReasons = [...new Set(opsReasons)];
   const opsWorkflows = Array.isArray(facts.opsWorkflows) ? facts.opsWorkflows.filter(w => /^[a-z0-9-]{1,60}\.yml$/.test(w)) : [];
   if (opsWorkflows.length) out.opsWorkflows = [...new Set(opsWorkflows)].slice(0, 10);
+  // D9052: the ids of waiting runs that hold others in their concurrency group, nothing else from those runs.
+  const opsBlockedBy = Array.isArray(facts.opsBlockedBy) ? facts.opsBlockedBy.filter(id => Number.isSafeInteger(id) && id > 0) : [];
+  if (opsBlockedBy.length) out.opsBlockedBy = [...new Set(opsBlockedBy)].slice(0, 10);
   // D9050: the last published commit and its age in hours, nothing else from the deploy run.
   if (/^[a-f0-9]{40}$/.test(facts.releaseSha || '')) out.releaseSha = facts.releaseSha;
   if (Number.isSafeInteger(facts.releaseAgeHours) && facts.releaseAgeHours >= 0) out.releaseAgeHours = facts.releaseAgeHours;
