@@ -572,7 +572,9 @@ test('the sweep resends admitted runs whose message was lost, admits nothing mor
   } finally { close(w); }
   const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
   // D4387: the sweep runs whenever team agents are on (its cap resume); duties and alerts stay behind the engine.
-  assert.match(index, /if \(now\.getUTCMinutes\(\) % 5 === 1 && env\.TEAM_AGENTS_ENABLED === 'true'\) \{\n\s+try \{\n\s+const \{ sweepAgents \}/);
+  // D9582: the minute is named once (`agentSweepMinute`); the retention sweep shares it, outside both switches.
+  assert.match(index, /const agentSweepMinute = now\.getUTCMinutes\(\) % 5 === 1;/);
+  assert.match(index, /if \(agentSweepMinute && env\.TEAM_AGENTS_ENABLED === 'true'\) \{\n\s+try \{\n\s+const \{ sweepAgents \}/);
   assert.match(index, /if \(env\.AGENT_ENGINE && env\.AGENT_ENGINE !== 'off'\) \{\n\s+\/\/ D1530[^\n]*\n\s+try \{\n\s+const \{ sweepAgentDuties \}/);
   assert.equal(index.match(/getUTCMinutes\(\) % 5 === 1\b/g)?.length, 1, 'the agent sweep has the minute to itself');
 });
