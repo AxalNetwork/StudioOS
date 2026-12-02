@@ -23,9 +23,9 @@
  * is refused before the model call (`tool_not_granted`, `tool_not_in_skill`, `tool_disconnected`). Statuses and
  * reasons go in the refusal, never a record's figures.
  */
-import type { Env } from '../../types';
+import type { Env, User } from '../../types';
 import type { Rules } from './catalogue';
-import type { AgentRow, Scope } from './teams';
+import { companyAgentProject, type AgentRow, type Scope } from './teams';
 import { READERS, type ReadContext, type ReadResult } from './reads';
 import { FIRST_TEN_SLUGS, HARD, preflight, type InputReport, type Readiness } from './skillInputs';
 import { TOOL_RESULT_MAX, type McpEvidence } from './agentTools';
@@ -134,15 +134,17 @@ export function limitsPrompt(e: Pick<RunEvidence, 'limits'> | null): string | nu
 
 /**
  * The venture a run's skill reads: a project agent's own; for a company agent, its task's project while that
- * project is still the company's (the loop's rule), else none.
+ * project is still the company's (the loop's rule) and (D9602) the agent's sponsor can open it, else none.
  */
-export async function ventureOfRun(env: Env, s: Scope, taskId: number | null | undefined): Promise<number | null> {
+export async function ventureOfRun(env: Env, s: Scope, taskId: number | null | undefined, sponsorUserId: number): Promise<number | null> {
   if (s.kind === 'project') return s.id;
   if (taskId == null) return null;
-  const t = await env.DB.prepare(
-    `SELECT p.id FROM scope_tasks t JOIN projects p ON p.id = t.context_project_id WHERE t.id = ? AND p.company_id = ?`,
-  ).bind(taskId, s.id).first<{ id: number }>();
-  return t ? t.id : null;
+  const t = await env.DB.prepare('SELECT context_project_id FROM scope_tasks WHERE id = ?').bind(taskId).first<{ context_project_id: number | null }>();
+  if (!t?.context_project_id) return null;
+  const sponsor = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(sponsorUserId).first<User>();
+  if (!sponsor) return null;
+  const p = await companyAgentProject(env, s, t.context_project_id, [sponsor]);
+  return p.ok ? p.id : null;
 }
 
 /** A skill's slug by its uid, or null. */
