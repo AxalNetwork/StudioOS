@@ -229,12 +229,15 @@ function seed(db: InstanceType<typeof DatabaseSync>, omit: Omit[] = []) {
       // D459: ticket 1 reached GitHub 30 seconds after it was filed. Ticket 2's
       // event is a backfill, which measures the backfill, not the filing, so it
       // is not a lag. Every other ticket filed in the window has no event.
+      // #9567: each event's time is its ticket's own `created_at` plus the lag,
+      // never a second read of the clock: a second ticking over between the two
+      // statements made the stored lag 31 seconds.
       const ev = db.prepare(
         `INSERT INTO ticket_sync_events (ticket_id, direction, event_key, created_at)
-         VALUES (?, 'outbound', ?, datetime('now', ?, ?))`,
+         SELECT id, 'outbound', ?, datetime(created_at, ?) FROM tickets WHERE id = ?`,
       );
-      ev.run(1, 'out:create:ticket-1', '-18 hours', '+30 seconds');
-      ev.run(2, 'out:backfill:ticket-2', '-3 hours', '+5 seconds');
+      ev.run('out:create:ticket-1', '+30 seconds', 1);
+      ev.run('out:backfill:ticket-2', '+5 seconds', 2);
     }
   }
   return db;
