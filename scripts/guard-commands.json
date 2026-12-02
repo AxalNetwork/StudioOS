@@ -534,6 +534,13 @@
     ]
   },
   {
+    "id": "check-test-collection",
+    "command": [
+      "node",
+      "scripts/check-test-collection.mjs"
+    ]
+  },
+  {
     "id": "check-like-patterns",
     "command": [
       "node",
