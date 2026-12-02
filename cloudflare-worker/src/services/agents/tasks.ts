@@ -14,7 +14,8 @@
  *    either (422 `assignee_not_member`). Inviting someone stays on the floor
  *    (`invite_person`): assigning never invites.
  *  - a company task may be about one of its projects (`context_project_id`,
- *    422 `project_not_in_company`).
+ *    422 `project_not_in_company`), and only one the person setting it can
+ *    open (D9602): the same refusal either way.
  *
  * READY IS DERIVED: an open task whose every dependency is done. It is never
  * stored, so it cannot go stale.
@@ -34,7 +35,7 @@
 import type { Env, User } from '../../types';
 import { newUid } from '../../routes/_t13t14t15_helpers';
 import { moduleOf, optionsIn } from './catalogue';
-import { effectiveBook, onTeam, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
+import { companyAgentProject, effectiveBook, onTeam, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
 import { isAdmin } from '../../routes/_t13t14t15_helpers';
 import { text, type Refusal } from './goals';
 
@@ -69,7 +70,7 @@ export type TaskWrite = Partial<Pick<TaskRow, 'goal_id' | 'title' | 'detail' | '
  * update, so a new assignee is checked against the module it will work in,
  * and a new module against the agent already assigned.
  */
-export async function taskWrite(env: Env, s: Scope, b: Record<string, any>, current: TaskRow | null): Promise<{ ok: true; write: TaskWrite } | { ok: false; refusal: Refusal }> {
+export async function taskWrite(env: Env, s: Scope, b: Record<string, any>, current: TaskRow | null, by: User | null = null): Promise<{ ok: true; write: TaskWrite } | { ok: false; refusal: Refusal }> {
   const w: TaskWrite = {};
   const fail = (r: Refusal) => ({ ok: false as const, refusal: r });
   if (!current || 'title' in b) {
@@ -122,10 +123,12 @@ export async function taskWrite(env: Env, s: Scope, b: Record<string, any>, curr
   if ('context_project_id' in b) {
     if (b.context_project_id === null) w.context_project_id = null;
     else {
-      const p = s.kind === 'company' && Number.isSafeInteger(b.context_project_id)
-        ? await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND company_id = ?').bind(b.context_project_id, s.id).first<{ id: number }>()
-        : null;
-      if (!p) return fail(no(422, 'project_not_in_company', 'A company task can be about one of the company’s own projects only.'));
+      // D9602: the company's own project, and one the person setting it can open; with no person, none can be set.
+      // A project the task is already about is kept by anyone who may edit the task. Either refusal reads the same,
+      // so the answer does not say which of the company's projects exist.
+      const kept = !!current && current.context_project_id === b.context_project_id;
+      const p = s.kind === 'company' && (kept || by) ? await companyAgentProject(env, s, b.context_project_id, kept ? [] : [by!]) : null;
+      if (!p?.ok) return fail(no(422, 'project_not_in_company', 'A company task can be about one of the company’s own projects that you can open.'));
       w.context_project_id = p.id;
     }
   }

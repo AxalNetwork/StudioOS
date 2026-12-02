@@ -10,7 +10,7 @@ import {
   autonomyWord, engineBanner, refusalSentence, startLine,
 } from './engineModel.js';
 import {
-  BACKLOG_DEFAULT, DAILY_DEFAULT, NOT_RECORDED, atMost, blockedReason, capacityBody, capacityForm, formChanged, inForceLine, limitsOf,
+  BACKLOG_DEFAULT, DAILY_DEFAULT, NOT_RECORDED, atMost, canUseDefault, useDefaultLabel, blockedReason, capacityBody, capacityForm, formChanged, inForceLine, limitsOf,
   liveCounts, offeredOf, pausedAgentLines, saveRefusal, stepped,
 } from './capacityModel.js';
 
@@ -247,6 +247,10 @@ export default function EngineControl({ scope, id, canManage = false, teamName =
                       <Stepper value={f[k]} shown={f[k] ?? (k === 'backlog' ? BACKLOG_DEFAULT : DAILY_DEFAULT)} field={k} label={t} limits={limits[k]} disabled={ro || busy} onStep={step} wide testId={`engine-${k}`} />
                       <span className="text-[12px] text-axal-muted dark:text-gray-400">{hint}</span>
                     </span>
+                    {canUseDefault(k, f, ro) ? (
+                      <button type="button" className="min-h-11 self-start rounded-md px-1 text-left text-[12.5px] font-semibold text-axal-violet underline-offset-2 hover:underline disabled:opacity-50 md:min-h-0 dark:text-violet-300"
+                        disabled={busy} onClick={() => set({ [k]: null })} data-testid={`engine-${k}-default`}>{useDefaultLabel(k)}</button>
+                    ) : null}
                   </div>
                 ))}
               </div>

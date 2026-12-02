@@ -64,6 +64,25 @@ export async function canRead(env: Env, s: Scope, user: User): Promise<boolean> 
   return canAccessProject(env, user, s);
 }
 
+/**
+ * D9602 (#9602, the owner's decision of 2026-11-30): the project a company agent may work on. It is the company's
+ * own, AND every person in `people` can open it (`canAccessProject`): the sponsor a run reads as, and where a
+ * person sets or asks about the project, that person. A company narrows what its members read and never opens a
+ * project, so the company's own authority is not enough. `none`: not this company's project. `closed`: the
+ * company's, and one of `people` cannot open it.
+ */
+export async function companyAgentProject(
+  env: Env, s: Extract<Scope, { kind: 'company' }>, projectId: unknown, people: ReadonlyArray<Pick<User, 'id' | 'role' | 'founder_id'>>,
+): Promise<{ ok: true; id: number } | { ok: false; why: 'none' | 'closed' }> {
+  const p = Number.isSafeInteger(projectId)
+    ? await env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ? AND company_id = ?').bind(projectId, s.id)
+      .first<{ id: number; founder_id: number | null }>()
+    : null;
+  if (!p) return { ok: false, why: 'none' };
+  for (const person of people) if (!(await canAccessProject(env, person, p))) return { ok: false, why: 'closed' };
+  return { ok: true, id: p.id };
+}
+
 export async function canManage(env: Env, s: Scope, user: User, opts: { agentRoster?: boolean } = {}): Promise<boolean> {
   if (s.kind === 'company') return (await companyWriteDenial(env, { id: s.id }, user, !!user.support_session)) == null;
   if (opts.agentRoster) return canManageProject(env, user, s, !!user.support_session);
