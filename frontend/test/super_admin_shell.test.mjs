@@ -49,7 +49,7 @@ test('every row points at a route that is actually registered', () => {
   );
 });
 
-test('all fifteen rows are present: the canvas\'s eleven in canvas order, with D714\'s Fund admin after Funds, D4137\'s AI agents and then Integration keys after Platform, and D953\'s Programs after Licences', () => {
+test('all sixteen rows are present in canvas order, including the approved private Deals workspace', () => {
   // The canvas order is Home, Licences, Funds, Contracts, Team, Revenue,
   // Content, Platform, Support, Security, Settings. "Security", not
   // "Governance" — decision A4.
@@ -66,7 +66,8 @@ test('all fifteen rows are present: the canvas\'s eleven in canvas order, with D
   // whose strip carried both.
   // D953 (#2371): the Programs row the canvas draws after Licences
   // (`Programs Page.dc.html:509`), lit on every program page by its match.
-  assert.deepEqual(rows.map((r) => r.label), ['Home', 'Licences', 'Programs', 'Funds oversight', 'Fund admin', 'Contracts', 'Team', 'Revenue', 'Content', 'Platform', 'AI agents', 'Integration keys', 'Support', 'Security', 'Settings']);
+  assert.deepEqual(rows.map((r) => r.label), ['Home', 'Deals', 'Licences', 'Programs', 'Funds oversight', 'Fund admin', 'Contracts', 'Team', 'Revenue', 'Content', 'Platform', 'AI agents', 'Integration keys', 'Support', 'Security', 'Settings']);
+  assert.deepEqual(rows.find((r) => r.label === 'Deals')?.match, ['/admin/deals']);
   assert.equal(rows.find((r) => r.label === 'Integration keys')?.to, '/admin/integration-keys');
   assert.equal(rows.find((r) => r.label === 'AI agents')?.to, '/hq/ai-agents', 'D4137: the canvas\'s HQ › AI agents, after Platform');
   assert.deepEqual(rows.find((r) => r.label === 'Programs')?.match, ['/admin/programs'], 'the Programs row stays lit on every program page');

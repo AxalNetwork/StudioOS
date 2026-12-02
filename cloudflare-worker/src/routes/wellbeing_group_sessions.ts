@@ -14,6 +14,14 @@
  *   GET  /api/wellbeing/experts/me/group-sessions         the facilitator's sessions and who reserved
  *   POST /api/wellbeing/experts/me/group-sessions         schedule one
  *   POST /api/wellbeing/group-sessions/:uid/cancel        cancel an occurrence; each member is told on their own
+ * HQ's read across facilitators is `wellbeing_group_sessions_hq.ts` (D8989 part 1).
+ *
+ * D8989 part 1 (#8989): a session that has started can no longer be cancelled
+ * (409 `session_started`, checked again in the UPDATE); the cancel records
+ * which side did it (`cancelled_by`: facilitator or hq, and the account); when
+ * HQ cancels, the facilitator is told on their own; notices write the time in
+ * the session's own zone, named, because no member's zone is recorded; and
+ * the "A seat was reserved" notice opens the session on the facilitator's tab.
  *
  * Seats never oversell. A reservation is one INSERT ... SELECT whose WHERE
  * counts the reserved seats of that session in the same statement; D1 runs a
@@ -69,6 +77,7 @@ type SessionRow = {
   language: string; timezone: string; starts_at: string; duration_minutes: number; capacity: number;
   price_cents: number; cancellation_hours: number; status: 'scheduled' | 'cancelled';
   cancelled_at: string | null; cancel_reason: string | null; created_at: string;
+  cancelled_by?: 'facilitator' | 'hq' | null; cancelled_by_user_id?: number | null;
   expert_uid: string; expert_name: string; expert_headline: string | null; expert_user_id: number | null;
   expert_eligible: number; reserved: number;
 };
@@ -80,6 +89,26 @@ const endsAt = (s: { starts_at: string; duration_minutes: number }) =>
   new Date(Date.parse(s.starts_at) + s.duration_minutes * 60_000).toISOString();
 const cutoffAt = (s: { starts_at: string; cancellation_hours: number }) =>
   new Date(Date.parse(s.starts_at) - s.cancellation_hours * 3_600_000).toISOString();
+
+/**
+ * D8989 part 1: the start as a notice writes it, in the session's own zone and naming that zone, e.g.
+ * "Wed 2 Dec, 18:00 (Europe/Lisbon)". No member's zone is recorded anywhere, so the session's zone is the only
+ * honest one; a zone the runtime cannot read falls back to UTC, named as such.
+ */
+export function sessionTimeLabel(startsAt: string, timezone: string) {
+  const at = new Date(startsAt);
+  const fmt = (timeZone: string) => new Intl.DateTimeFormat('en-GB', {
+    timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(at);
+  let zone = timezone;
+  let parts: Intl.DateTimeFormatPart[];
+  try { parts = fmt(timezone); } catch { zone = 'UTC'; parts = fmt('UTC'); }
+  const v = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${v('weekday')} ${v('day')} ${v('month')}, ${v('hour')}:${v('minute')} (${zone})`;
+}
+
+/** D8989 part 1: the facilitator's own session page, where their notices land. */
+export const facilitatorSessionLink = (uid: string) => `/wellbeing/practice/group-sessions/${encodeURIComponent(uid)}`;
 
 /** A session as a member reads it: seats as a number, never a name. */
 export function memberSession(s: SessionRow, mine: { uid: string; status: string; calendar: string } | null = null) {
@@ -225,44 +254,70 @@ groupSessions.post('/:uid/reserve', async (c) => {
   // Each side is told on its own; neither notice names another member.
   await notify(c.env, {
     userId: user.id, type: 'wellbeing_group_reserved', title: 'Your seat is reserved',
-    body: `${s.title}, ${new Date(s.starts_at).toUTCString()}.`, link: '/wellbeing',
+    body: `${s.title}, ${sessionTimeLabel(s.starts_at, s.timezone)}.`, link: '/wellbeing',
   });
   if (s.expert_user_id) {
     await notify(c.env, {
       userId: s.expert_user_id, type: 'wellbeing_group_reservation', title: 'A seat was reserved',
-      body: `${s.title}: ${Number(fresh!.reserved)} of ${s.capacity} seats reserved.`, link: '/wellbeing/expert-dashboard',
+      body: `${s.title}: ${Number(fresh!.reserved)} of ${s.capacity} seats reserved.`, link: facilitatorSessionLink(s.uid),
     });
   }
   return c.json({ ...memberSession(fresh!, mine!), reserved: true }, 201);
 });
 
-/** A facilitator cancels their own occurrence, or HQ does. Each member is told alone. */
+/**
+ * A facilitator cancels their own occurrence, or HQ does. Each member is told alone.
+ * D8989 part 1: not once it has started (409 `session_started`, also in the UPDATE, so a cancel that races the
+ * start changes nothing); the row records which side cancelled and who; HQ's cancel also tells the facilitator.
+ */
 groupSessions.post('/:uid/cancel', async (c) => {
   const user = await requireAuth(c);
   const s = await sessionByUid(c.env, c.req.param('uid'));
   const notFound = () => refuse(c, 404, { code: 'group_session_not_found', message: 'No such session.' });
   if (!s) return notFound();
-  if (s.expert_user_id !== user.id) {
+  const by: 'facilitator' | 'hq' = s.expert_user_id === user.id ? 'facilitator' : 'hq';
+  if (by === 'hq') {
     try { await requireAdmin(c); } catch { return notFound(); }
+  }
+  if (s.status === 'cancelled') return refuse(c, 409, { code: 'session_cancelled', message: 'This session is already cancelled.' });
+  if (Date.parse(s.starts_at) <= Date.now()) {
+    return refuse(c, 409, { code: 'session_started', message: 'This session has already started, so it can no longer be cancelled.' });
   }
   const body = await c.req.json().catch(() => ({})) as any;
   const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
   if (!reason) return refuse(c, 400, { code: 'reason_required', message: 'Say why, in a sentence members will read.' });
+  const now = nowIso();
   const res = await c.env.DB.prepare(
-    `UPDATE wellbeing_group_sessions SET status = 'cancelled', cancelled_at = ?, cancel_reason = ?, updated_at = datetime('now')
-      WHERE id = ? AND status = 'scheduled'`,
-  ).bind(nowIso(), reason, s.id).run();
-  if (!Number(res?.meta?.changes ?? 0)) return refuse(c, 409, { code: 'session_cancelled', message: 'This session is already cancelled.' });
+    `UPDATE wellbeing_group_sessions
+        SET status = 'cancelled', cancelled_at = ?, cancel_reason = ?, cancelled_by = ?, cancelled_by_user_id = ?, updated_at = datetime('now')
+      WHERE id = ? AND status = 'scheduled' AND datetime(starts_at) > datetime(?)`,
+  ).bind(now, reason, by, user.id, s.id, now).run();
+  if (!Number(res?.meta?.changes ?? 0)) {
+    const again = await sessionByUid(c.env, s.uid);
+    if (again && again.status !== 'cancelled' && Date.parse(again.starts_at) <= Date.now()) {
+      return refuse(c, 409, { code: 'session_started', message: 'This session has already started, so it can no longer be cancelled.' });
+    }
+    return refuse(c, 409, { code: 'session_cancelled', message: 'This session is already cancelled.' });
+  }
+  const when = sessionTimeLabel(s.starts_at, s.timezone);
   const members = await c.env.DB.prepare(
     `SELECT user_id FROM wellbeing_group_reservations WHERE session_id = ? AND status = 'reserved'`,
   ).bind(s.id).all<{ user_id: number }>();
   for (const m of members.results || []) {
     await notify(c.env, {
       userId: m.user_id, type: 'wellbeing_group_cancelled', title: 'A session you reserved was cancelled',
-      body: `${s.title}, ${new Date(s.starts_at).toUTCString()}. ${reason}`, link: '/wellbeing',
+      body: `${s.title}, ${when}. ${reason}`, link: '/wellbeing',
     });
   }
-  return c.json({ ...memberSession((await sessionByUid(c.env, s.uid))!), told: (members.results || []).length });
+  const told = (members.results || []).length;
+  if (by === 'hq' && s.expert_user_id) {
+    await notify(c.env, {
+      userId: s.expert_user_id, type: 'wellbeing_group_cancelled_by_hq', title: 'HQ cancelled one of your sessions',
+      body: `${s.title}, ${when}. ${reason} ${told === 1 ? '1 member was' : `${told} members were`} told, each on their own.`,
+      link: facilitatorSessionLink(s.uid),
+    });
+  }
+  return c.json({ ...memberSession((await sessionByUid(c.env, s.uid))!), told, cancelled_by: by });
 });
 
 groupReservations.get('/mine', async (c) => {
@@ -365,9 +420,29 @@ groupReservations.get('/:uid/calendar.ics', async (c) => {
 
 async function myExpert(env: Env, userId: number) {
   return env.DB.prepare(
-    `SELECT e.id, e.uid, e.categories_json, CASE WHEN e.is_active = 1 AND e.verified = 1 AND COALESCE(e.hidden_by_admin, 0) = 0
+    `SELECT e.id, e.uid, e.categories_json, e.languages_json, e.timezones_json, CASE WHEN e.is_active = 1 AND e.verified = 1 AND COALESCE(e.hidden_by_admin, 0) = 0
          AND COALESCE(e.profile_completion_pct, 0) >= 70 AND substr(e.uid, 1, 5) <> 'seed_' THEN 1 ELSE 0 END AS eligible FROM experts e WHERE e.user_id = ?`,
-  ).bind(userId).first<{ id: number; uid: string; categories_json: string; eligible: number }>();
+  ).bind(userId).first<{ id: number; uid: string; categories_json: string; languages_json: string | null; timezones_json: string | null; eligible: number }>();
+}
+
+const jsonList = (raw: string | null | undefined): string[] => {
+  try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+};
+
+/**
+ * D8989 part 1: what the schedule form may offer this facilitator. The kinds of support are the ones the profile's
+ * categories allow (the rule `sessionDraft` enforces), and the languages and zones are the profile's own. An empty
+ * list is what the profile records, never a default.
+ */
+export function scheduleOptions(me: { categories_json: string; languages_json?: string | null; timezones_json?: string | null }) {
+  const cats = jsonList(me.categories_json);
+  return {
+    support_types: SUPPORT_TYPE_KEYS.filter((k) => SUPPORT_TYPES[k].categories.some((c) => cats.includes(c)))
+      .map((k) => ({ key: k, label: SUPPORT_TYPES[k].label })),
+    languages: jsonList(me.languages_json),
+    timezones: jsonList(me.timezones_json),
+    limits: LIMITS,
+  };
 }
 
 /** A checked new session, or the first problem as a code. */
@@ -423,8 +498,10 @@ facilitator.get('/', async (c) => {
   ).bind(JSON.stringify(sessions.map((s) => s.id))).all<any>() : { results: [] };
   return c.json({
     eligible: !!me.eligible,
+    schedule_options: scheduleOptions(me),
     sessions: sessions.map((s) => ({
       ...memberSession(s),
+      cancelled_by: s.status === 'cancelled' ? (s.cancelled_by ?? null) : null,
       attendees: (att.results || []).filter((a: any) => a.session_id === s.id).map((a: any) => ({ name: a.name ?? null, email: a.email ?? null, reserved_at: a.reserved_at })),
     })),
   });

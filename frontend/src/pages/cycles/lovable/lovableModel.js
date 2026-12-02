@@ -205,3 +205,56 @@ export function prototypeLovable(cycle, slug, module) {
   const lovable = { cycle: 'build', project_id: part.project_id, record: part.record, can_launch: !!part.can_launch, opened_at: part.opened_at ?? null };
   return showsEntry(lovable) ? lovable : null;
 }
+
+// ─────────────────────────────────────────────── D8775 part 4 (#8775): where the work is, Prepared and Sent
+
+/**
+ * BLV06's strip, "Where the work is", in three places. Each line is true of
+ * the code: nothing is written while the founder prepares or reviews; the
+ * launch (`launch.ts`) records who opened it, when, and a copy of the text,
+ * and the prompt rides in the link's fragment; Axal VC never reads Lovable
+ * (an app link, D1083, is the only way back in).
+ */
+export const WHERE = Object.freeze([
+  { key: 'in', mark: '■', place: 'In Axal VC', title: 'Now · in Axal VC', line: 'Prepared here, not sent. Nothing is recorded yet.' },
+  { key: 'lv', mark: '↗', place: 'Leaves Axal VC', title: 'On Open in Lovable ↗', line: 'Leaves Axal VC. The prompt rides in the link; Axal VC records when you opened it and keeps a copy of the text.' },
+  { key: 'out', mark: '◌', place: 'Outside Axal VC', title: 'In Lovable', line: 'You build with your own Lovable account. Axal VC does not see it until you link it.' },
+]);
+/** BLV23: the phone keeps one line, the moment the work leaves. */
+export const WHERE_PHONE = 'The work leaves Axal VC only when you press Open in Lovable ↗. Axal VC records when.';
+
+/** Which of the three places the work is in now: Prepare and Review are in Axal VC; once opened, it is in Lovable. */
+export function whereNow({ opened } = {}) {
+  return opened ? 2 : 0;
+}
+
+/**
+ * BLV00's Prepared and Sent, each with what certifies it, and never one for
+ * the other. Prepared is the check on the text on screen with no choice
+ * waiting (`canReview`), and it is not recorded. Sent is the founder's press:
+ * the launch from this dialog (`opened`, dated by its `opened_at`), or the draft's `last_opened_at`
+ * for an earlier press, which is not this text. A draft read without
+ * `last_opened_at` says Not recorded, never Not yet.
+ */
+export function briefStages({ prepared = false, checkedAt = null, opened = false, openedAt = null, lastOpenedAt } = {}) {
+  const at = checkTime(checkedAt);
+  const prep = prepared
+    ? { key: 'prepared', name: 'Prepared', state: 'done', value: 'Prepared', source: `The check found nothing on this text${at ? ` at ${at}` : ''} and nothing waits for a choice. Not recorded: Axal VC keeps nothing until you press Open.` }
+    : { key: 'prepared', name: 'Prepared', state: 'not_yet', value: 'Not yet', source: 'Prepared means the check found nothing on the text on screen and nothing waits for your choice.' };
+  const now = openedDay(openedAt);
+  const before = openedDay(lastOpenedAt);
+  const sent = opened
+    ? { key: 'sent', name: 'Sent', state: 'done', value: now ? `Sent ${now} · your press` : 'Sent · your press', source: 'Axal VC recorded your press and a copy of this exact text. What Lovable builds is not seen here.' }
+    : before
+      ? { key: 'sent', name: 'Sent', state: 'not_yet', value: 'Not yet for this text', source: `An earlier prompt was opened in Lovable on ${before}. This text leaves only when you press Open in Lovable ↗.` }
+      : lastOpenedAt === undefined
+        ? { key: 'sent', name: 'Sent', state: 'unrecorded', value: 'Not recorded', source: 'The draft did not say whether a prompt was opened before. This text leaves only when you press Open in Lovable ↗.' }
+        : { key: 'sent', name: 'Sent', state: 'not_yet', value: 'Not yet', source: 'Sent is your press on Open in Lovable ↗. Axal VC records the day.' };
+  return [prep, sent];
+}
+
+/** Returned and Tested are not this dialog's to say, and a link never makes either one Tested. */
+export const LATER_STAGES = {
+  build: 'Returned and Tested are recorded elsewhere. Returned is a prototype linked on Prototype / MVP; Tested is a done test session that kept a finding. A link alone never makes it Tested.',
+  validate: 'Returned and Tested are recorded elsewhere. Returned is a page linked on this experiment; its result is what the experiment records. A link alone never certifies a test.',
+};

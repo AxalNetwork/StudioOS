@@ -60,7 +60,7 @@ import { moduleOf } from '../services/agents/catalogue';
 import { logCycleWrite, type CycleWrite } from '../services/cycleActivity';
 import { readAll, READERS, type ReadContext } from '../services/agents/reads';
 import { depsOf, isReady, taskEvent, type TaskRow } from '../services/agents/tasks';
-import { canRead, effectiveBook, logEvent, scopeOfAgent, type AgentRow, type Scope } from '../services/agents/teams';
+import { canRead, companyAgentProject, effectiveBook, logEvent, scopeOfAgent, type AgentRow, type Scope } from '../services/agents/teams';
 import type { Rules } from '../services/agents/catalogue';
 import { handoffBlockFor, handsOffTo, parseHandoff, proposeHandoff } from '../services/agents/handoffs';
 import { sessionBlock, sessionSkill } from '../services/agents/sessions';
@@ -198,9 +198,14 @@ async function preflight(d: LoopDeps, l: Loaded): Promise<Cleared | Refused> {
   }
   let projectId: number | null = s.kind === 'project' ? s.id : null;
   if (s.kind === 'company' && l.task.context_project_id) {
-    // Checked every run: a project that left the company is no longer the company agent's to read.
-    const p = await d.env.DB.prepare('SELECT id FROM projects WHERE id = ? AND company_id = ?').bind(l.task.context_project_id, s.id).first<{ id: number }>();
-    if (!p) return { ok: false, status: 'refused', refusal: 'project_not_in_company', summary: 'The project is no longer this company\'s.' };
+    // Checked every run: a project that left the company is no longer the company agent's to read, and (D9602) one
+    // the sponsor cannot open is not the agent's either: the run reads as the sponsor, never as the company.
+    const p = await companyAgentProject(d.env, s, l.task.context_project_id, [sponsor]);
+    if (!p.ok) {
+      return p.why === 'none'
+        ? { ok: false, status: 'refused', refusal: 'project_not_in_company', summary: 'The project is no longer this company\'s.' }
+        : { ok: false, status: 'refused', refusal: 'sponsor_not_on_project', summary: 'The sponsor cannot open the project this task is about.' };
+    }
     projectId = p.id;
   }
   const { rules } = await effectiveBook(d.env, s, l.agent.role_key);
