@@ -17,6 +17,7 @@
 import { useState } from 'react';
 import { CircleAlert, Sparkles } from 'lucide-react';
 import StudioInterview from '../../components/advisor/StudioInterview';
+import RolePreviewStudio from '../../components/RolePreviewSample';
 import ProfileFitSection from '../../components/profile/ProfileFitSection';
 import { quickStats } from './investorStudioParts';
 import StudioModules from '../studio/StudioModules';
@@ -72,6 +73,9 @@ export default function InvestorStudioHome({
     // D6129: Arrivals counts the deals offered to you from the dashboard summary.
     user, previewing, dashboard, dashboardUnavailable, lifecycle, records, failures, stages, events, eventsCoverage, quick, refreshContext, retryLifecycle, retrySources, retrySource: read,
   });
+
+  // D9265 (#9265): an HQ preview opens on one read-only sample, the withheld parts named once (Q1–Q3 A).
+  if (previewing) return <RolePreviewStudio role="investor" studio={studio} user={user} embedded={embedded} testId="investor-studio-home" className="is-root" />;
 
   return (
     <section className="is-root sm-tokens" data-testid="investor-studio-home">

@@ -96,6 +96,22 @@ created, so nothing has to be re-requested.
 It runs in the `production-backup` environment, which has no reviewer, so it never waits for a person (D8754).
 The hourly `ops-schedules` alert opens when no successful backup started in 26 hours, a run waits on an
 approval, the schedule did not fire, or the run failed at its secret check.
+It watches these jobs (`WATCHED` in `scripts/lib/opsScheduleHealth.mjs`). Each needs a created run within its
+run window and a successful run within its success window, or the alert names `schedule_missed` or
+`no_recent_success` (`backup_stale` for the backup) (D9052):
+
+| Workflow | Job | Run window | Success window |
+|---|---|---|---|
+| `backup-d1.yml` | D1 backup | 26 h | 26 h |
+| `magic-link-insert-probe.yml` | magic-link probe | 9 h | 24 h |
+| `magic-link-probe.yml` | magic-link round trip | 9 h | 24 h |
+| `pr-overlap.yml` | PR overlap | 12 h | 24 h |
+| `admin-drift.yml` | admin drift | 8 days | 8 days |
+
+The success windows are provisional: they follow the cadence GitHub delivered, not the cron text, and #9051's
+re-measure replaces them. When runs sit `pending` for over an hour behind an older `waiting` run in the same
+concurrency group (the two magic-link probes share one), the alert says `queued_behind` and names the waiting run's
+id. Approve, reject or cancel that run; the queued runs then start.
 `scripts/restore-d1.sh` imports one into a database you name. Since D5337 it
 runs **the drill's own code** (`scripts/dr-restore-lib.sh`): the same manifest
 check, chunked import and row-count comparison, so a green drill (§5) is

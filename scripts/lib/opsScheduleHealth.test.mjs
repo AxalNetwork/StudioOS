@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, WATCHED, opsScheduleHealth, workflowHealth } from './opsScheduleHealth.mjs';
+import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, opsScheduleHealth, workflowHealth } from './opsScheduleHealth.mjs';
 import { createHealthMonitor, safeHealthFacts } from '../health-alert-episodes.mjs';
 import { message } from './githubAlerts.mjs';
 
@@ -10,6 +10,8 @@ const H = 3_600_000;
 const backup = WATCHED.find((w) => w.workflow === 'backup-d1.yml');
 const probe = WATCHED.find((w) => w.workflow === 'magic-link-insert-probe.yml');
 const drift = WATCHED.find((w) => w.workflow === 'admin-drift.yml');
+const overlap = WATCHED.find((w) => w.workflow === 'pr-overlap.yml');
+const roundTrip = WATCHED.find((w) => w.workflow === 'magic-link-probe.yml');
 const run = (id, createdAt, status, conclusion = null, patch = {}) =>
   ({ id, head_branch: 'main', event: 'schedule', created_at: new Date(createdAt).toISOString(), status, conclusion, ...patch });
 
@@ -51,10 +53,10 @@ test('a failure at the workflow\'s own secret guard is a missing credential; any
   const failed = [run(6, NOW - 2 * H, 'completed', 'failure'), run(5, NOW - 20 * H, 'completed', 'success')];
   assert.deepEqual(workflowHealth(backup, failed, ['Preflight — assert required secrets are set'], NOW).reasons, ['credentials_missing']);
   assert.deepEqual(workflowHealth(backup, failed, ['Export D1 → SQL'], NOW).reasons, []);
-  const driftFailed = [run(7, NOW - 2 * H, 'completed', 'failure')];
+  const driftFailed = [run(7, NOW - 2 * H, 'completed', 'failure'), run(6, NOW - 7 * 24 * H, 'completed', 'success')];
   assert.deepEqual(workflowHealth(drift, driftFailed, ['Read with GET only; fail closed when the token cannot read an expected setting'], NOW).reasons, ['credentials_missing']);
   // The probe names no guard step: its failures are latency or evidence verdicts (#8755), not credentials.
-  assert.deepEqual(workflowHealth(probe, [run(8, NOW - 2 * H, 'completed', 'failure')], ['Observe the scheduled application check'], NOW).reasons, []);
+  assert.deepEqual(workflowHealth(probe, [run(8, NOW - 2 * H, 'completed', 'failure'), run(7, NOW - 20 * H, 'completed', 'success')], ['Observe the scheduled application check'], NOW).reasons, []);
   // Unread failed steps: no observation.
   assert.equal(workflowHealth(backup, failed, null, NOW).readable, false);
 });
@@ -70,8 +72,9 @@ test('a schedule that stops firing is missed within its window; pull-request and
 test('the whole: active on any reason, null when unreadable and nothing is wrong, false only when every read is healthy', () => {
   const ok = (spec) => workflowHealth(spec, [run(1, NOW - H, 'completed', 'success')], null, NOW);
   assert.equal(opsScheduleHealth([ok(backup), ok(probe), ok(drift)]).active, false);
+  assert.equal(opsScheduleHealth(WATCHED.map(ok)).active, false, 'every watched job healthy is healthy');
   const bad = opsScheduleHealth([workflowHealth(backup, RECORD, null, NOW), ok(probe), ok(drift)]);
-  assert.deepEqual(bad, { active: true, reasons: ['approval_pending', 'backup_stale'], workflows: ['backup-d1.yml'], ageHours: 119 });
+  assert.deepEqual(bad, { active: true, reasons: ['approval_pending', 'backup_stale'], workflows: ['backup-d1.yml'], ageHours: 119, blockedBy: [] });
   const unread = workflowHealth(probe, null, null, NOW);
   assert.equal(opsScheduleHealth([ok(backup), unread, ok(drift)]).active, null);
   assert.equal(opsScheduleHealth([workflowHealth(backup, RECORD, null, NOW), unread]).active, true, 'a known problem is not hidden by an unread one');
@@ -133,4 +136,116 @@ test('the hourly job reads run records only: no environment, no production secre
   assert.match(job, /github-alerts\.mjs ops-schedules/);
   assert.doesNotMatch(job, /environment:/);
   assert.deepEqual([...job.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]), ['SLACK_GITHUB_WEBHOOK_URL']);
+});
+
+// D9052: pr-overlap.yml as its runs stood at 18:00Z on 27 November. Run 44967515105 had waited on the environment since
+// 22 November, holding the `pr-overlap` concurrency group: every newer run was created, sat pending, and was cancelled
+// by the next one. The last success was 21 November 19:42Z. Created runs kept arriving, so `schedule_missed` stayed quiet.
+const OVERLAP_NOW = Date.parse('2026-11-27T18:00:00Z');
+const at = (iso) => Date.parse(iso);
+const OVERLAP_RECORD = [
+  run(46025401866, at('2026-11-27T15:29:45Z'), 'pending'),
+  ...[[45944870091, '2026-11-27T05:16:58Z'], [45905423635, '2026-11-26T22:32:18Z'], [45825478638, '2026-11-26T13:03:43Z'],
+    [45746077976, '2026-11-26T03:00:13Z'], [45686233276, '2026-11-25T19:32:38Z'], [45581547842, '2026-11-25T09:01:57Z'],
+    [45511396804, '2026-11-24T23:36:24Z'], [45411316395, '2026-11-24T14:11:24Z'], [45312982788, '2026-11-24T02:31:15Z'],
+    [45202937912, '2026-11-23T15:14:12Z'], [45108808082, '2026-11-23T03:55:47Z'], [45079342698, '2026-11-22T22:43:56Z'],
+    [45048852050, '2026-11-22T17:20:10Z'], [45004081024, '2026-11-22T08:42:46Z']].map(([id, t]) => run(id, at(t), 'completed', 'cancelled')),
+  run(44967515105, at('2026-11-22T00:37:22Z'), 'waiting'),
+  run(44942345388, at('2026-11-21T19:42:15Z'), 'completed', 'success'),
+  run(44900199494, at('2026-11-21T11:40:13Z'), 'completed', 'success'),
+];
+
+test('D9052: watched jobs carry a success window and a concurrency group; pr-overlap and the round-trip probe are watched', () => {
+  assert.ok(overlap && roundTrip);
+  for (const spec of WATCHED) {
+    assert.ok(Number.isFinite(spec.successWindow) && spec.successWindow > 0, spec.workflow);
+    if (spec.group) {
+      const yml = readFileSync(new URL(`../../.github/workflows/${spec.workflow}`, import.meta.url), 'utf8');
+      assert.match(yml, new RegExp(`\\n  group: ${spec.group}\\n`), `${spec.workflow} is in concurrency group ${spec.group}`);
+    }
+  }
+  assert.equal(overlap.successWindow, 24 * H);
+  assert.equal(roundTrip.successWindow, 24 * H);
+  assert.equal(probe.successWindow, 24 * H);
+  for (const reason of ['no_recent_success', 'queued_behind']) assert.ok(OPS_REASONS.includes(reason), reason);
+});
+
+test('D9052: created-then-cancelled pr-overlap runs behind one older waiting run are no_recent_success and queued_behind, naming 44967515105', () => {
+  const r = workflowHealth(overlap, OVERLAP_RECORD, null, OVERLAP_NOW);
+  assert.deepEqual(r.reasons, ['approval_pending', 'no_recent_success', 'queued_behind']);
+  assert.deepEqual(r.blockedBy, [44967515105]);
+  assert.equal(r.successAgeHours, 142);
+  // Without the waiting run, created-then-cancelled is still no recent success, and nothing is queued behind.
+  const cancelledOnly = OVERLAP_RECORD.filter((x) => x.status !== 'waiting');
+  assert.deepEqual(workflowHealth(overlap, cancelledOnly, null, OVERLAP_NOW).reasons, ['no_recent_success']);
+  const whole = opsScheduleHealth([r]);
+  assert.equal(whole.active, true);
+  assert.deepEqual(whole.blockedBy, [44967515105]);
+  const text = message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, opsWorkflows: whole.workflows, opsBlockedBy: whole.blockedBy }));
+  assert.match(text, /no_recent_success, queued_behind/);
+  assert.match(text, /queued behind waiting run 44967515105;/);
+});
+
+test('D9052: a recent success is healthy; one older than the job\'s window is no_recent_success', () => {
+  const healthy = [run(3, OVERLAP_NOW - 2 * H, 'completed', 'success'), run(2, OVERLAP_NOW - 6 * H, 'completed', 'cancelled')];
+  const r = workflowHealth(overlap, healthy, null, OVERLAP_NOW);
+  assert.deepEqual(r.reasons, []);
+  assert.deepEqual(r.blockedBy, []);
+  const recent = (age) => [run(5, OVERLAP_NOW - 2 * H, 'completed', 'failure'), run(4, OVERLAP_NOW - age, 'completed', 'success')];
+  assert.deepEqual(workflowHealth(probe, recent(24 * H - 60_000), [], OVERLAP_NOW).reasons, []);
+  assert.deepEqual(workflowHealth(probe, recent(24 * H + 60_000), [], OVERLAP_NOW).reasons, ['no_recent_success']);
+  // No success in the listing at all: older than every listed run.
+  assert.deepEqual(workflowHealth(roundTrip, [run(6, OVERLAP_NOW - 2 * H, 'completed', 'failure')], [], OVERLAP_NOW).reasons, ['no_recent_success']);
+  // The backup's own form of the same check stays backup_stale, once.
+  assert.deepEqual(workflowHealth(backup, [run(7, OVERLAP_NOW - 2 * H, 'completed', 'failure')], [], OVERLAP_NOW).reasons, ['backup_stale']);
+});
+
+test('D9052: queued_behind needs a pending run past the grace and an older waiting run', () => {
+  const ok = run(1, OVERLAP_NOW - 3 * H, 'completed', 'success');
+  const waitingOld = run(2, OVERLAP_NOW - 30 * 60_000 - QUEUED_GRACE_MS, 'waiting');
+  const fresh = [run(3, OVERLAP_NOW - QUEUED_GRACE_MS + 60_000, 'pending'), waitingOld, ok];
+  assert.ok(!workflowHealth(overlap, fresh, null, OVERLAP_NOW).reasons.includes('queued_behind'), 'pending inside the grace');
+  const late = [run(3, OVERLAP_NOW - QUEUED_GRACE_MS - 60_000, 'pending'), waitingOld, ok];
+  assert.deepEqual(workflowHealth(overlap, late, null, OVERLAP_NOW).blockedBy, [2]);
+  const newerWaiting = [run(4, OVERLAP_NOW - 5 * 60_000, 'waiting'), run(3, OVERLAP_NOW - 2 * H, 'pending'), ok];
+  assert.deepEqual(workflowHealth(overlap, newerWaiting, null, OVERLAP_NOW).reasons, [], 'a waiting run newer than the pending one does not hold it');
+  const noWaiting = [run(3, OVERLAP_NOW - 2 * H, 'pending'), ok];
+  assert.deepEqual(workflowHealth(overlap, noWaiting, null, OVERLAP_NOW).reasons, []);
+  // Only a pending run is queued: a running one behind a waiting run is not.
+  const running = [run(3, OVERLAP_NOW - 75 * 60_000, 'in_progress'), waitingOld, ok];
+  assert.ok(!workflowHealth(overlap, running, null, OVERLAP_NOW).reasons.includes('queued_behind'));
+  // Two waiting runs ahead of a stuck one are named oldest first.
+  const two = [run(3, OVERLAP_NOW - 2 * H, 'pending'), run(8, OVERLAP_NOW - 3 * H, 'waiting'), run(7, OVERLAP_NOW - 4 * H, 'waiting'), ok];
+  assert.deepEqual(workflowHealth(overlap, two, null, OVERLAP_NOW).blockedBy, [7, 8]);
+});
+
+test('D9052: the round-trip probe queues behind the insert probe\'s waiting run in the shared mailbox group, which is named', () => {
+  // 29 November: magic-link-probe.yml's runs all pending, magic-link-insert-probe.yml's run 44981282841 waiting since the 22nd.
+  const now = Date.parse('2026-11-29T18:00:00Z');
+  const trip = [run(46268625057, at('2026-11-29T13:39:38Z'), 'pending'), run(44953309502, at('2026-11-21T21:46:55Z'), 'completed', 'failure')];
+  const insert = [run(46263669722, at('2026-11-29T12:42:23Z'), 'pending'), run(44981282841, at('2026-11-22T03:34:50Z'), 'waiting'),
+    run(44653773785, at('2026-11-20T01:27:38Z'), 'completed', 'success')];
+  const unrelated = [run(44967515105, at('2026-11-22T00:37:22Z'), 'waiting')];
+  const listings = [{ spec: probe, runs: insert }, { spec: overlap, runs: unrelated }, { spec: roundTrip, runs: trip }];
+  assert.deepEqual(groupPeerRuns(roundTrip, listings).map((x) => x.id), [46263669722, 44981282841, 44653773785]);
+  const ungrouped = [...listings, { spec: { workflow: 'other.yml', group: null }, runs: unrelated }];
+  assert.deepEqual(groupPeerRuns(backup, ungrouped), [], 'no group, no peers');
+  assert.deepEqual(groupPeerRuns(roundTrip, [{ spec: probe, runs: null }]), [], 'an unread peer adds nothing');
+  const r = workflowHealth(roundTrip, trip, [], now, groupPeerRuns(roundTrip, listings));
+  assert.deepEqual(r.reasons, ['no_recent_success', 'queued_behind']);
+  assert.deepEqual(r.blockedBy, [44981282841]);
+  const i = workflowHealth(probe, insert, [], now, groupPeerRuns(probe, listings));
+  assert.deepEqual(i.blockedBy, [44981282841]);
+  assert.deepEqual(opsScheduleHealth([r, i]).blockedBy, [44981282841], 'one blocking run is named once');
+});
+
+test('D9052: unreadable evidence stays active null; only run ids reach the alert as blocking runs', () => {
+  const ok = (spec) => workflowHealth(spec, [run(1, NOW - H, 'completed', 'success')], null, NOW);
+  const unread = workflowHealth(overlap, null, null, NOW);
+  assert.equal(unread.readable, false);
+  assert.equal(opsScheduleHealth([...WATCHED.filter((w) => w !== overlap).map(ok), unread]).active, null);
+  const facts = safeHealthFacts({ opsReasons: ['queued_behind'], opsBlockedBy: [44967515105, 44967515105, -1, 1.5, '44981282841', 44981282841] });
+  assert.deepEqual(facts.opsBlockedBy, [44967515105, 44981282841]);
+  assert.doesNotMatch(message('ops-schedules', 'open', { opsReasons: ['schedule_missed'] }), /queued behind/);
+  assert.match(message('ops-schedules', 'open', { opsReasons: ['queued_behind'], opsBlockedBy: [1, 2] }), /waiting runs 1, 2; approve, reject or cancel them/);
 });
