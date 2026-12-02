@@ -95,7 +95,9 @@ test('a failed read is Unreadable with Try again on both pages', () => {
 
 test('/ic and /ic/:uid light the Deals row', () => {
   const lit = (row, path) => (row.match || [row.to]).some((p) => path === p || path.startsWith(`${p}/`));
-  const deals = Object.values(SIDEBAR_GROUPS).flat().flatMap((g) => g.items || []).filter((r) => r.label === 'Deals');
+  // D5460: the Admin and HQ "Deals" row opens the private preparation workspace (/admin/deals), not IC decisions.
+  const deals = Object.values(SIDEBAR_GROUPS).flat().flatMap((g) => g.items || [])
+    .filter((r) => r.label === 'Deals' && !r.to.startsWith('/admin/'));
   assert.ok(deals.length > 0, 'a Deals row exists');
   for (const row of deals) {
     assert.ok(lit(row, '/ic'), '/ic');
