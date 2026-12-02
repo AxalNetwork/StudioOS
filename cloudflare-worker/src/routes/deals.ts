@@ -14,7 +14,7 @@ import { openConditionsOnDeal } from './ic';
 import { STARTUP_NOT_PUBLIC_STATUSES } from '../services/startupProfileVisibility';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { selectJwt, requireAuth, requireRole, requireApprovedKyc, requireAdmin, canAccessFounderResource } from '../auth';
-import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, withoutHidden, type ReaderMode } from '../services/dealPreparation';
+import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden, type ReaderMode } from '../services/dealPreparation';
 import { assertAdminAct } from '../services/fundAdminAccess';
 import { isPassReason, passReasonLabel, PASS_REASON_KEYS, PASS_REASON_UNRECORDED } from '../services/dealPassTaxonomy';
 import { buildPassBreakdown, buildStageFunnel, DEAL_METRIC_UNAVAILABLE } from '../services/dealAnalytics';
@@ -713,7 +713,15 @@ deals.get('/:id', async (c) => {
     && !STARTUP_NOT_PUBLIC_STATUSES.includes(String(profileStatus ?? '').toLowerCase())
     ? `/startups/${encodeURIComponent(profileUid)}`
     : null;
-  return c.json({ ...deal, company_profile_url: companyProfileUrl });
+  const founderId = row.project_founder_id;
+  let releasedTerms: Awaited<ReturnType<typeof readReleasedTerms>> | { status: 'nda_required' };
+  try {
+    const allowed = ndaExempt(user, founderId) || await hasActiveDealNda(c.env, Number(user.id), founderId);
+    releasedTerms = allowed ? await readReleasedTerms(c.env, id, row.project_id) : { status: 'nda_required' };
+  } catch {
+    releasedTerms = { status: 'unavailable' };
+  }
+  return c.json({ ...deal, company_profile_url: companyProfileUrl, released_terms: releasedTerms });
 });
 
 deals.put('/:id', async (c) => {
