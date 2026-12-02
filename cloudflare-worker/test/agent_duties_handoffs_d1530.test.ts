@@ -14,7 +14,7 @@ import { Hono } from 'hono';
 import { removeMigratedDatabases } from './_storage_schema.ts';
 import { AGENT, COMPANY, MEMBER, PROJECT, SPONSOR, STRANGER, fakeAgentRun, harness, loopDeps, world, type World } from './_agent_engine_fixture.ts';
 import { runTaskLoop, buildContext } from '../src/agents/loop.ts';
-import { sweepAgentDuties } from '../src/agents/sweep.ts';
+import { sweepAgentDuties, sweepAgentRetention } from '../src/agents/sweep.ts';
 import { eraseAccountAgents } from '../src/agents/erasure.ts';
 import { DUTY_TEMPLATES, claimDuty, nextDue, sqlTime, sweepDuties, type DutyDeps, type DutyRow } from '../src/services/agents/duties.ts';
 import { DEPTH_MAX, HANDS_OFF_TO, parseHandoff, proposeHandoff } from '../src/services/agents/handoffs.ts';
@@ -301,6 +301,31 @@ test('memory: a manager adds a fact (at most 1,000 characters), forgets one note
     assert.equal((await call(w, MEMBER, 'POST', `/agents/${cu}/duties`, { template: 'cfo.runway' })).status, 403);
     assert.equal(count(w, 'SELECT COUNT(*) AS n FROM agent_memory_notes WHERE agent_id = ?', CFO), 0);
     void b;
+  } finally { w.close(); }
+});
+
+test('D9582: the retention sweep forgets with the engine off, and the scheduler calls it outside both switches', async () => {
+  // Mutations checked: sweepAgentRetention emptied → the note is still there after day 90; the scheduler's call put
+  // back under TEAM_AGENTS_ENABLED → the source assert fails; the purge step's own catch removed → the unreadable
+  // store rejects.
+  const w = world({ engine: 'off' });
+  try {
+    w.agent(CFO, 'cfo');
+    w.db.prepare("INSERT INTO agent_memory_notes (uid, agent_id, scope_kind, project_id, kind, body) VALUES ('note-off', ?, 'project', ?, 'fact', 'A fact')").run(CFO, PROJECT);
+    const removed = new Date('2026-11-01T00:00:00Z');
+    await onAgentRemoved(w.env, CFO, removed);
+    const day = (n: number) => new Date(removed.getTime() + n * 86_400_000);
+    await sweepAgentRetention(w.env, day(89));
+    assert.equal(count(w, 'SELECT COUNT(*) AS n FROM agent_memory_notes'), 1, 'kept on day 89');
+    // Off: the duties claim nothing and answer null, as before. The forgetting does not depend on them.
+    assert.equal(await sweepAgentDuties(w.env, day(89), { tokensLeft: async () => true, tell: async () => {}, runtime: async () => w.runtime }), null);
+    await sweepAgentRetention(w.env, day(RETENTION.notes_days_after_removal + 1));
+    assert.equal(count(w, 'SELECT COUNT(*) AS n FROM agent_memory_notes'), 0, 'the engine being off kept a note past its expiry');
+    // One step's failure does not stop the other, and nothing is thrown at the scheduler.
+    await sweepAgentRetention({ ...w.env, DB: { prepare: () => { throw new Error('synthetic unreadable store'); } } } as any, day(200));
+    const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+    assert.match(index, /\n {8}const agentSweepMinute = now\.getUTCMinutes\(\) % 5 === 1;\n {8}if \(agentSweepMinute\) \{\n {10}try \{\n {12}const \{ sweepAgentRetention \} = await import\('\.\/agents\/sweep'\);\n {12}await sweepAgentRetention\(env, now\);/,
+      'the scheduler no longer calls the retention sweep outside TEAM_AGENTS_ENABLED and AGENT_ENGINE');
   } finally { w.close(); }
 });
 
