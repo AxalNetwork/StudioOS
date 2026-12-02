@@ -156,6 +156,10 @@ export async function dispatchCompute(env: ComputeEnv, runUid: string): Promise<
   const { agent, scope } = await computeTask(env, run.task_id);
   const companyId = scope.kind === 'company' ? scope.id : scope.company_id;
   if (!companyId || (scope.kind === 'project' && run.admitted_company_id !== companyId) || agent.sponsor_user_id !== request.requested_by_user_id) throw computeFailure('compute_scope_refused');
+  // D9597 (#9597): the capability as it stands now. The request was staged under the agent's `cloud.read`
+  // (`createComputeRequest`); if it has been taken away since, nothing is created and the host is not called.
+  const capable = await requireCapability(env, agent, 'cloud.read');
+  if (!capable.ok) throw computeFailure(capable.code, capable.status);
   const policy = computePolicy(env)!, limits = LIMITS[request.workload];
   if (policy.template.max_cost_microusd < policy.job_cost_ceiling_microusd[request.workload]) throw computeFailure('compute_cost_limit', 422);
   const candidate = trustedWorkspaceSpec({ ...policy.template, version: 1, tenant_id: companyId, company_id: companyId,
@@ -208,7 +212,9 @@ export async function authorizeCompute(env: ComputeEnv, jobUid: string, raw: unk
       && scope.kind === job.scope_kind && scope.id === Number(job.scope_id)
       && (scope.kind !== 'project' || run.admitted_company_id === admission.spec.company_id)
       && (scope.kind === 'company' ? scope.id : scope.company_id) === admission.spec.company_id
-      && await canRead(env, scope, user) && !await haltedAll(env) && !['off', 'paused'].includes(await engineMode(env));
+      && await canRead(env, scope, user) && !await haltedAll(env) && !['off', 'paused'].includes(await engineMode(env))
+      // D9597: and the agent still holds the capability the job was dispatched under. Unreadable policy: refused.
+      && (await requireCapability(env, agent, 'cloud.read')).ok;
   }
   if (!allowed) return { allowed, revision: 1, approved: false };
   // D5567 part 3: the sponsor's authorization revision, raised by D1 triggers whenever any of their access is taken

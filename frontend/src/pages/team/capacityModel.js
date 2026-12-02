@@ -30,6 +30,15 @@ export const DAILY_MAX = 1000;
 export const DAILY_DEFAULT = 20;
 export const DECLINE_MAX = 500;
 
+/**
+ * #9571 (D7078-p2): the two limits a team may hand back to the platform. A saved number can be put back to
+ * "Platform default" (null), which `PUT …/engine` accepts for both. The control shows only for a saved number
+ * and only to someone who may save; choosing it is an edit like any other: Save sends it, Discard undoes it.
+ */
+export const PLATFORM_DEFAULT = Object.freeze({ backlog: BACKLOG_DEFAULT, daily: DAILY_DEFAULT });
+export const canUseDefault = (field, form, readOnly = false) => !readOnly && field in PLATFORM_DEFAULT && form?.[field] != null;
+export const useDefaultLabel = (field) => `Use the platform default (${PLATFORM_DEFAULT[field]})`;
+
 const whole = (v, min, max) => (Number.isSafeInteger(Number(v)) && v !== null && v !== '' && Number(v) >= min && Number(v) <= max ? Number(v) : null);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
