@@ -19,11 +19,15 @@
   "GET /api/market-intel-public/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "Retired with the digest: GET and POST answer one fixed page for any token or none, read no token and write nothing. No session is needed."
   },
   "POST /api/market-intel-public/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "Retired with the digest: GET and POST answer one fixed page for any token or none, read no token and write nothing. No session is needed."
   }
 }
