@@ -57,6 +57,7 @@ import {
 import { readFundStatements, type FundStatements } from '../services/researchFundObservations';
 import { servedSource } from '../services/researchFundTermsGate';
 import type { RouteMount } from '../util/routeRegistry';
+import { REACHABLE_COMPANIES } from '../services/researchCompanyRead';
 import { checkProjectOwner, defaultTitle as defaultProjectTitle, readField as readProjectField } from './research_projects';
 
 const comparisons = new Hono<{ Bindings: Env }>();
@@ -265,7 +266,9 @@ export async function directoryRows(env: Env, kind: Kind, uids: string[]): Promi
   if (!uids.length) return new Map();
   const list = JSON.stringify([...new Set(uids)]);
   const rows = kind === 'company'
-    ? await env.DB.prepare('SELECT * FROM research_company_directory WHERE uid IN (SELECT value FROM json_each(?))').bind(list).all<Row>()
+    // D7823 (#7823): the served company rows (REACHABLE_COMPANIES): an excluded or withdrawn record is not returned, and
+    // a held one carries review_status 'held'.
+    ? await env.DB.prepare(`SELECT * FROM ${REACHABLE_COMPANIES} c WHERE uid IN (SELECT value FROM json_each(?))`).bind(list).all<Row>()
     // The served funds, as `SERVED_FUNDS` defines them: none from a list taken down for its terms or (D7933) never reviewed.
     : await env.DB.prepare(
       // D7744: the directory's column list, with each row's own size currency.
@@ -282,6 +285,15 @@ async function withdrawnFunds(env: Env, uids: string[]): Promise<Set<string>> {
   if (!uids.length) return new Set();
   const rows = await env.DB.prepare('SELECT uid FROM research_fund_directory WHERE uid IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(uids)).all<{ uid: string }>();
+  return new Set((rows.results || []).map((r) => r.uid));
+}
+
+/** D7823: the company uids the review ledger withdrew or excluded, so the served rows leave them out. */
+async function withdrawnCompanies(env: Env, uids: string[]): Promise<Set<string>> {
+  if (!uids.length) return new Set();
+  const rows = await env.DB.prepare(
+    `SELECT uid FROM research_company_reviews WHERE status IN ('withdrawn', 'excluded') AND uid IN (SELECT value FROM json_each(?))`,
+  ).bind(JSON.stringify(uids)).all<{ uid: string }>();
   return new Set((rows.results || []).map((r) => r.uid));
 }
 
@@ -419,6 +431,8 @@ comparisons.get('/:uid/comparisons', async (c) => {
         read[kind].withdrawn = await withdrawnFunds(c.env, uids.filter((u) => !read[kind].rows.has(u)));
         reviews = await loadFundSources(c.env).catch(() => new Map());
         statements = await readFundStatements(c.env, [...read[kind].rows.keys()]).catch(() => null);
+      } else {
+        read[kind].withdrawn = await withdrawnCompanies(c.env, uids.filter((u) => !read[kind].rows.has(u)));
       }
     } catch {
       read[kind].state = 'unreadable';
@@ -427,8 +441,10 @@ comparisons.get('/:uid/comparisons', async (c) => {
   const subjectView = (s: typeof subjects[number]) => {
     const r = read[s.kind];
     const row = r.rows.get(s.directory_uid);
-    const state = r.state === 'unreadable' ? 'unreadable' : row ? 'listed' : r.withdrawn.has(s.directory_uid) ? 'withdrawn' : 'removed';
-    return { kind: s.kind, uid: s.directory_uid, name: row?.name ? String(row.name) : s.name, state, added_at: s.created_at, comparisons: Number(s.comparisons || 0) };
+    // D7823: a held company is served but not listed: it keeps the name the project saved and shows no values.
+    const held = s.kind === 'company' && row?.review_status === 'held';
+    const state = r.state === 'unreadable' ? 'unreadable' : held ? 'held' : row ? 'listed' : r.withdrawn.has(s.directory_uid) ? 'withdrawn' : 'removed';
+    return { kind: s.kind, uid: s.directory_uid, name: row?.name && !held ? String(row.name) : s.name, state, added_at: s.created_at, comparisons: Number(s.comparisons || 0) };
   };
   const byId = new Map(subjects.map((s) => [s.id, s]));
   return c.json({
