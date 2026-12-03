@@ -71,7 +71,7 @@ export function FeedbackRow({ f }) {
   return (
     <li className="flex flex-col gap-2 border-b border-axal-hairline px-4 py-3 last:border-b-0 md:flex-row md:items-start md:justify-between dark:border-gray-800" data-testid="feedback-row">
       <div className="flex min-w-0 flex-col gap-1.5">
-        {f.href ? <Link to={f.href} className="text-[13.5px] font-semibold text-axal-ink hover:underline dark:text-gray-100">“{f.body}”</Link>
+        {f.href ? <Link to={f.href} className="flex min-h-[44px] items-center text-[13.5px] font-semibold sm:block sm:min-h-0 text-axal-ink hover:underline dark:text-gray-100">“{f.body}”</Link>
           : <p className="m-0 text-[13.5px] font-semibold text-axal-ink dark:text-gray-100">“{f.body}”</p>}
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <b className="text-axal-ink dark:text-gray-200">{hidden ? <><span aria-hidden="true">🔒 </span>Name hidden</> : who}</b>
@@ -190,7 +190,7 @@ export function Placements({ projectId, themes, proposals, onApplied }) {
 }
 
 export default function FeedbackTab({
-  data, records, status = 'ready', recordsStatus, rowHref, onRetry, projectId, reload, search = '', api, proposals = null, fillsOn = false, onExport,
+  data, records, status = 'ready', recordsStatus, rowHref, onRetry, projectId, reload, reloadKeep, search = '', api, proposals = null, fillsOn = false, onExport,
 }) {
   const [exporting, setExporting] = useState({ busy: false, error: '' });
   const [params, setParams] = useSearchParams();
@@ -315,7 +315,7 @@ export default function FeedbackTab({
               : <p className={`m-0 px-4 py-3 text-[12.5px] ${MUTED}`}>None of this theme’s items match these filters.</p>}
           </section>
         </div>
-        {writer && theme && theme !== NO_THEME ? <ThemeWeightPanel theme={theme} projectId={projectId} api={api?.grow} reload={reload} /> : null}
+        {writer && theme && theme !== NO_THEME ? <ThemeWeightPanel theme={theme} projectId={projectId} api={api?.grow} reload={reloadKeep ?? reload} /> : null}
         {writer && fillsOn && proposals && projectId && themes.length ? <Placements projectId={projectId} themes={themes} proposals={proposals} onApplied={reload} /> : null}
       </>
     );

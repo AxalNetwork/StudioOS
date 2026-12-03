@@ -126,7 +126,7 @@ export function CloseTheLoop({ rows, onMark, initialPicked = [] }) {
           {toldResult(result).map((l, i) => <p key={i} className="m-0">{l}</p>)}
           <ul className="m-0 mt-1 list-none p-0">
             {(result.told || []).filter((t) => t.mailto).map((t) => (
-              <li key={t.uid}><a className="font-semibold text-axal-violet underline dark:text-violet-300" href={t.mailto}>Write email to {t.name || 'them'}</a></li>
+              <li key={t.uid}><a className="inline-flex min-h-[44px] items-center font-semibold text-axal-violet underline sm:min-h-0 dark:text-violet-300" href={t.mailto}>Write email to {t.name || 'them'}</a></li>
             ))}
           </ul>
         </div>
@@ -152,6 +152,13 @@ export function ThemeWeightPanel({ theme, projectId, api, reload }) {
       .catch(() => { if (alive) setWeight({ state: 'unreadable' }); });
     return () => { alive = false; };
   }, [theme, projectId, api, tick]);
+  // #6865: after Mark told, re-read the weight in place. Close the loop stays mounted, so its result
+  // (Marked N told, who was skipped, the Write email links) stays on screen; a failed re-read keeps the old rows.
+  const marked = (out) => {
+    api.feedbackWeight(projectId, theme).then((w) => setWeight((s) => (s.state === 'ok' ? { state: 'ok', w } : s))).catch(() => {});
+    reload?.();
+    return out;
+  };
   return (
     <div className={CARD} data-testid="feedback-weight-panel">
       {weight.state === 'loading' || weight.state === 'idle' ? <p role="status" className={`m-0 text-[12.5px] ${MUTED}`}>Reading this theme…</p> : null}
@@ -165,7 +172,7 @@ export function ThemeWeightPanel({ theme, projectId, api, reload }) {
         <div className="flex flex-col gap-4">
           <WeightCard w={weight.w} />
           <CloseTheLoop key={`${theme}-${tick}`} rows={weight.w.loop}
-            onMark={api?.feedbackTold ? (uids, via) => api.feedbackTold(projectId, uids, via).then((out) => { setTick((n) => n + 1); reload?.(); return out; }) : undefined} />
+            onMark={api?.feedbackTold ? (uids, via) => api.feedbackTold(projectId, uids, via).then(marked) : undefined} />
         </div>
       ) : null}
     </div>
