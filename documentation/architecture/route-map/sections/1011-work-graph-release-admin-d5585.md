@@ -1,6 +1,6 @@
 ### WorkGraph release administration, parts 7, 8 and 11 (#5585, D5585-p7, D5585-p8, D5585-p11)
 
-The page is HQ › Platform › Releases (`/admin/platform/releases`, D5585-p23, canvas D5580-p7; slice 1 builds Lines and one line, slice 2 (D5585-p24) one release with Publish and Take down, slice 3 (D5585-p25) the Outbox with Drain now, slice 4 (D5585-p26) Authorities with Grant and Revoke). Super Admin only, and **off by default**: until `WORK_GRAPH_RELEASE_ADMIN`
+The page is HQ › Platform › Releases (`/admin/platform/releases`, D5585-p23, canvas D5580-p7; slice 1 builds Lines and one line, slice 2 (D5585-p24) one release with Publish and Take down, slice 3 (D5585-p25) the Outbox with Drain now, slice 4 (D5585-p26) Authorities with Grant and Revoke, slice 5 (D5585-p27) Distribution: webhooks and site origins). Super Admin only, and **off by default**: until `WORK_GRAPH_RELEASE_ADMIN`
 is `on`, every route answers 404 `release_admin_off` before any D1 read. Mounted at
 `/api/admin/work-graph/releases` by `cloudflare-worker/src/routes/admin_work_graph_releases.ts`.
 

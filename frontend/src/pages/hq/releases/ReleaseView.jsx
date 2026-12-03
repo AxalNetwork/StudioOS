@@ -380,7 +380,7 @@ function PublishSheet({ scope, read, line, opener, onClose, onDone, onReload }) 
           {targets.length > 0 && (
             <button type="button" className={`${BTN} self-start`} disabled={rows.length >= MAX_TARGETS} onClick={() => setRows([...rows, { target: targets[0], ref: '' }])} data-testid="release-add-target">+ Add target</button>
           )}
-          <p className={SMALL}>Only the targets this release can carry are offered: a PR needs a code piece, a signed document a contract piece, a website a public line. A webhook is picked from the company’s Distribution tab (active, and carrying this audience).{hooks.error ? ' The webhook list could not be read; type its reference.' : ''}</p>
+          <p className={SMALL}>Only the targets this release can carry are offered: a PR needs a code piece, a signed document a contract piece, a website a public line. A webhook is picked from the company’s <Link to={`/admin/platform/releases/distribution${scopeSearch(scope)}`} className={`font-semibold underline ${FOCUS}`} data-testid="release-distribution-link">Distribution tab</Link> (active, and carrying this audience).{hooks.error ? ' The webhook list could not be read; type its reference.' : ''}</p>
           {rows.length === 0 && targets.length > 0 && <p className={SMALL}>With no target, the pointer moves and nothing is queued.</p>}
           {problem && rows.length > 0 && <p className="text-[12px] text-red-700 dark:text-red-300" role="alert">{problem}</p>}
         </fieldset>

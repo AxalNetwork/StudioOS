@@ -39,6 +39,20 @@ export const releaseAdminApi = {
   release: (scope, manifestUid) => request(`${BASE}/manifests/${enc(manifestUid)}?${q(scope)}`),
   /** Part 24: the company's signed-webhook destinations, for the Publish sheet's external distribution targets. */
   webhooks: (scope) => request(`${BASE}/webhooks?${q(scope)}`),
+  /** Part 27: register (or re-register) a named webhook, from the seq seen for that name (0 for a new one). */
+  registerWebhook: (scope, { name, url, audiences, expectedSeq, idempotencyKey }) => request(`${BASE}/webhooks`, {
+    method: 'POST', body: body(scope, { op: 'register', name, url, audiences, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
+  /** Part 27: disable a webhook, from the seq seen. */
+  disableWebhook: (scope, { name, expectedSeq, idempotencyKey }) => request(`${BASE}/webhooks`, {
+    method: 'POST', body: body(scope, { op: 'disable', name, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
+  /** Part 27: the origins whose browsers may read the company's site records, the list seq, and its history. */
+  siteOrigins: (scope) => request(`${BASE}/site-origins?${q(scope)}`),
+  /** Part 27: allow or remove one origin, from the list seq seen (`stale_site_origins` otherwise). */
+  changeSiteOrigin: (scope, { op, origin, expectedSeq, idempotencyKey }) => request(`${BASE}/site-origins`, {
+    method: 'POST', body: body(scope, { op, origin, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
   /** Publish a release at the digest reviewed, from the pointer expected (`stale_approval` / `stale_revision` otherwise). */
   publish: (scope, manifestUid, { digest, expectedManifestUid, effects, idempotencyKey }) => request(`${BASE}/manifests/${enc(manifestUid)}/publish`, {
     method: 'POST', body: body(scope, { digest, expected_manifest_uid: expectedManifestUid, effects, idempotency_key: idempotencyKey }),
