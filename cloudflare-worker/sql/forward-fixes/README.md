@@ -29,4 +29,5 @@ than once. A fix never deletes rows.
 | `202611290048_9290_eadwyn_turn_run.fix.sql` | D9290: re-creates the partial unique index that holds one member turn and one reply per run id; a rolled-back Worker needs nothing else. |
 | `202611291209_8399_eurostat_sbs_export_allowed.fix.sql` | D8399: sets the `eurostat-sbs` export flag back to unset, so a rolled-back Worker exports what it did before. |
 | `202611291210_7721_research_study_refs.fix.sql` | D7721: re-creates the study references' indexes, live-limit trigger and the link index; a rolled-back Worker needs nothing else, since its links (target `finding`, no `ref_id`) pass the new CHECK. |
+| `202612021828_9044_users_email_normalise.fix.sql` | D9044: re-creates the unique index on `lower(email)`; the backfill stays, since a rolled-back Worker already normalises and matches addresses that way (D9043). |
 | `202612010140_9602_run_context_project.fix.sql` | D9602 part 2 (`D9602-p2.md`): re-creates the trigger that stamps a run's project on insert; a rolled-back Worker needs nothing else, and the backfill is not re-run. |
