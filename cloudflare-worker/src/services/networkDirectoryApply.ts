@@ -65,7 +65,7 @@ export const ROW_KEYS = new Set(['source', 'source_record_id', 'entity_kind', 'd
 export const PERSON_ROW_KEYS = new Set(['affiliation_disposition', 'title', 'title_disposition']);
 export const CONTACT_FIELD = /e-?mail|phone|mobile|\btel\b|whats\s?app|telegram|twitter|contact|address|\bcell\b/i;
 export const EMAIL_VALUE = /[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i;
-const PERSONAL_PROFILE = /linkedin\.com\/in\//i;
+const PERSONAL_PROFILE = 'linkedin.com/in/';
 /** The eight #7672 tables the plan writes, spelled out so the schema probe binds nothing. */
 const SCHEMA_PROBE = `SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN (
   'network_directory_sources', 'network_directory_import_runs', 'network_directory_entries', 'network_directory_source_records',
@@ -97,7 +97,7 @@ export function strings(value: unknown, out: string[] = []): string[] {
 function contactScan(where: unknown) {
   for (const s of strings(where)) {
     if (EMAIL_VALUE.test(s)) throw refuse(422, 'contact_field_refused', 'The upload carries an email address. Contact values are never uploaded (owner decision #7739 Q3 B). Nothing was written.');
-    if (PERSONAL_PROFILE.test(s)) throw refuse(422, 'personal_profile_refused', 'The upload carries a personal LinkedIn profile link. Links to people are never uploaded (#7739 Q3 B). Nothing was written.');
+    if (s.toLowerCase().includes(PERSONAL_PROFILE)) throw refuse(422, 'personal_profile_refused', 'The upload carries a personal LinkedIn profile link. Links to people are never uploaded (#7739 Q3 B). Nothing was written.');
   }
 }
 

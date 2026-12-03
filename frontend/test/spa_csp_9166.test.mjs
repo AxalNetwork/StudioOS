@@ -126,12 +126,12 @@ test('the policy allows only hashes inline, and the third parties the SPA loads'
   assert.deepEqual(dir.get('frame-ancestors'), ["'none'"], 'X-Frame-Options: DENY, said again');
   // Each origin the policy names for a script is one the source actually loads.
   const src = (f) => read(f);
-  assert.match(src('frontend/src/lib/turnstile.js'), /https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/);
+  assert.ok(src('frontend/src/lib/turnstile.js').includes('https://challenges.cloudflare.com/turnstile/v0/api.js'));
   assert.match(src('frontend/src/lib/stripe.js'), /loadStripe/);
-  assert.match(src('frontend/src/lib/googlePopup.js'), /https:\/\/accounts\.google\.com\/gsi\/client/);
-  assert.match(src('frontend/src/lib/googleWorkspacePicker.js'), /https:\/\/apis\.google\.com\/js\/api\.js/);
-  assert.match(src('frontend/src/lib/recaptcha.js'), /https:\/\/www\.google\.com\/recaptcha\/api\.js/);
-  assert.match(src('frontend/src/pages/account/whatsappSignup.js'), /https:\/\/connect\.facebook\.net\//);
+  assert.ok(src('frontend/src/lib/googlePopup.js').includes('https://accounts.google.com/gsi/client'));
+  assert.ok(src('frontend/src/lib/googleWorkspacePicker.js').includes('https://apis.google.com/js/api.js'));
+  assert.ok(src('frontend/src/lib/recaptcha.js').includes('https://www.google.com/recaptcha/api.js'));
+  assert.ok(src('frontend/src/pages/account/whatsappSignup.js').includes('https://connect.facebook.net/'));
 });
 
 test('the scanner: what counts as inline code, and how a stale line is named', () => {
@@ -157,9 +157,10 @@ test('the scanner: what counts as inline code, and how a stale line is named', (
   assert.deepEqual(uncoveredInline(html, policy), []);
   const without = policy.replace(cspHash("this.media='all'"), '');
   assert.match(uncoveredInline(html, without).join(), /inline event handler/);
-  const additionalScript = uncoveredInline('<script>c()</script>', policy);
-  assert.equal(additionalScript.length, 1);
-  assert.ok(additionalScript[0].includes(cspHash('c()')));
+  const missingScriptHash = cspHash('b()');
+  const missingScript = uncoveredInline(html, policy.replace(missingScriptHash, ''));
+  assert.equal(missingScript.length, 1);
+  assert.ok(missingScript[0].includes(missingScriptHash));
   assert.deepEqual(shellCspProblems(new Headers({ [NAME]: policy }), html), []);
   assert.match(shellCspProblems(new Headers(), html).join(), /missing security header/);
   assert.match(shellCspProblems(new Headers({ [NAME]: policy.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") }), html).join(), /unsafe-inline/);
