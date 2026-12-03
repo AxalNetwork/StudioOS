@@ -135,6 +135,14 @@ test('release keys keep their full random suffix even for long labels', () => {
   assert.notEqual(first, newKey(prefix));
 });
 
+test('release keys use secure random bytes when randomUUID is unavailable', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  t.after(() => Object.defineProperty(globalThis, 'crypto', original));
+  const random = { getRandomValues(bytes) { return bytes.fill(10); } };
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: random });
+  assert.equal(newKey('release'), `release:${'0a'.repeat(16)}`);
+});
+
 test('WG-21 renders each state: off, refused, unreadable, loading, empty, and the lines with their counts', () => {
   assert.match(lines({ kind: 'off' }), /Release administration is off on this deployment/);
   assert.match(lines({ kind: 'refused', message: null }), /Refused .*Super Admins on HQ/);
