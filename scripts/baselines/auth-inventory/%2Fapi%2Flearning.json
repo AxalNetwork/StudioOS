@@ -2,7 +2,9 @@
   "GET /api/learning/courses/:uid/cover/:filename": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "A published course's cover to anyone, no session needed (it feeds the public catalogue); a draft course's to the Super Admin only. Every other caller, an admin included, gets the same 404 an unknown course gets, naming nothing."
   },
   "GET /api/learning/exams/:uid": {
     "review": "record_without_ownership_check",
@@ -12,12 +14,16 @@
   "GET /api/learning/items/:uid/captions/:lang": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Signed in, then canSeeLearning with the caller's enrolment, before Stream is asked: a draft or a program item the caller is not enrolled in is the unknown item's 404, an admin included. No session 401."
   },
   "GET /api/learning/items/:uid/video": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Signed in, then canSeeLearning: a published open item to any member; a draft to the Super Admin only; a program item to its program's active enrollees. Everyone else, an admin included, gets the unknown item's 404 and no bytes. No session 401."
   },
   "GET /api/learning/stream/source/:token": {
     "review": "no_gate_found",
