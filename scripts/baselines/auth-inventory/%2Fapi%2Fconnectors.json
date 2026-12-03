@@ -12,6 +12,8 @@
   "POST /api/connectors/webhook/vercel": {
     "review": "no_gate_found",
     "kind": "webhook",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (Vercel's delivery). x-vercel-signature must be the HMAC-SHA1 of the exact body under the integration's client secret, compared in constant time, before the body is parsed or any row is read; unsigned, malformed, another key, a changed body, an unset secret and a configuration Axal does not hold all get one 404, and nothing changes."
   }
 }

@@ -7,6 +7,8 @@
   "GET /api/linkedin/oauth/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (LinkedIn's redirect carries no session); the signed state is the authority. The signature is checked before the stored state is read: a missing state or code, a forged or foreign-key signature, a signed unknown nonce and a replay redirect with state_invalid before LinkedIn is asked, and a forged one spends nothing. A good state binds the connection to the member who started it; a session and a query user_id are ignored."
   }
 }

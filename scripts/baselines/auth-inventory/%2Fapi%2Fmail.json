@@ -7,6 +7,8 @@
   "GET /api/mail/accounts/oauth/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (the provider's redirect carries no session); a one-use state, stored as its hash, is the authority and is spent atomically first. A missing, guessed, too short, too long or replayed state redirects to mail=expired before the provider is asked; nothing changes. A good state binds the mailbox to the member who started it; a session and a query user_id are ignored."
   }
 }
