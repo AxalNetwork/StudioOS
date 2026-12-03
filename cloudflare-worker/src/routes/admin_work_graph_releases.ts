@@ -97,10 +97,10 @@ r.use('*', async (c, next) => {
 const SENTENCES = RELEASE_REFUSAL_SENTENCES;
 const STATUS = RELEASE_REFUSAL_STATUS;
 
-function refused(c: Context, x: { code: string; ids?: string[]; cost?: Cost; currentHead?: unknown; current?: unknown }) {
+function refused(c: Context, x: { code: string; ids?: string[]; cost?: Cost; currentHead?: unknown; current?: unknown }, sentence?: string) {
   return refuse(c, STATUS[x.code] ?? 409, {
     code: x.code,
-    message: SENTENCES[x.code] ?? 'The release service refused this request.',
+    message: sentence ?? SENTENCES[x.code] ?? 'The release service refused this request.',
     extra: {
       ids: x.ids ?? [], ...(x.cost ? { cost: x.cost } : {}), ...(x.currentHead ? { current_head: x.currentHead } : {}),
       ...(x.current ? { current: x.current } : {}),
@@ -513,6 +513,8 @@ r.get('/status', async (c) => {
   return c.json({ ok: true, switches: releaseSwitches(c.env) });
 });
 
+const STALE_AUTHORITY = 'Someone granted or revoked this authority since you loaded it. The current state is shown; reload and choose again.';
+
 /** A grant or a revocation by the Super Admin who passed the write bar. */
 async function changeAuthority(c: Context<{ Bindings: Env }>, user: { id: number; email?: string | null }, op: 'grant' | 'revoke') {
   const b = await body(c);
@@ -528,7 +530,8 @@ async function changeAuthority(c: Context<{ Bindings: Env }>, user: { id: number
     expectedSeq: b.expected_seq, actorUserId: Number(user.id), idempotencyKey: b.idempotency_key,
   };
   const res = op === 'grant' ? await grantReleaseAuthority(c.env, input) : await revokeReleaseAuthority(c.env, input);
-  if (!res.ok) { await out(res.code, res.current ? { current: res.current } : {}); return refused(c, res); }
+  // Part 26 (D5585-p26): a stale authority view says what changed, not the publication pointer's sentence.
+  if (!res.ok) { await out(res.code, res.current ? { current: res.current } : {}); return refused(c, res, res.code === 'stale_revision' ? STALE_AUTHORITY : undefined); }
   await out(op === 'grant' ? 'granted' : 'revoked', { event_id: res.eventId, seq: res.seq, replayed: res.replayed });
   return c.json(res);
 }

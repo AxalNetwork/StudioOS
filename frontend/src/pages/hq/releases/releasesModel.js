@@ -8,7 +8,7 @@ export const BASE_PATH = '/admin/platform/releases';
 export const TABS = Object.freeze([
   { key: 'lines', label: 'Lines', path: BASE_PATH, built: true },
   { key: 'outbox', label: 'Outbox', path: `${BASE_PATH}/outbox`, built: true },
-  { key: 'authorities', label: 'Authorities', path: `${BASE_PATH}/authorities`, built: false },
+  { key: 'authorities', label: 'Authorities', path: `${BASE_PATH}/authorities`, built: true },
   { key: 'distribution', label: 'Distribution', path: `${BASE_PATH}/distribution`, built: false },
 ]);
 
@@ -334,3 +334,40 @@ export function drainSummary(res) {
     byTarget, d1Statements: res.cost?.d1Statements ?? null, d1Batches: res.cost?.d1Batches ?? null,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// D5585 part 26: WG-25, Authorities, with Grant and Revoke
+
+export const AUTHORITIES_PATH = `${BASE_PATH}/authorities`;
+/** Which list the tab shows, from the address: `history`, else the holders. */
+export const authoritiesView = (search) => (new URLSearchParams(search || '').get('view') === 'history' ? 'history' : 'holders');
+
+/**
+ * Every authority in the vocabulary with the people who hold it now, in the vocabulary's order; an authority nobody
+ * holds is listed with none, never left out. A holder of a name outside the vocabulary is listed after it.
+ */
+export function holdersByAuthority(authorities, holders) {
+  const names = Array.isArray(authorities) ? [...authorities] : [];
+  const list = Array.isArray(holders) ? holders : [];
+  for (const h of list) if (!names.includes(h.authority)) names.push(h.authority);
+  return names.map((a) => [a, list.filter((h) => h.authority === a)]);
+}
+/** "8 grants to 5 people": the grants held now, and how many people hold them. */
+export function grantCounts(holders) {
+  const list = Array.isArray(holders) ? holders : [];
+  return { grants: list.length, people: new Set(list.map((h) => h.userId)).size };
+}
+
+/** The reason rule the store applies (1 to 500 characters, not only spaces), so the sheet can say so before sending. */
+export function reasonProblem(raw) {
+  const s = String(raw ?? '');
+  if (!s.trim()) return 'Say why: the reason is kept with the grant and shown in its history.';
+  if (s.length > 500) return 'A reason is at most 500 characters.';
+  return null;
+}
+/** The `seq` a write names for one person's authority, from the candidates read: 0 when that key was never written. */
+export const expectedSeqFor = (candidate, authority) => Number(candidate?.seqs?.[authority] ?? 0);
+/** Whether a candidate already holds an authority (a grant of it would be refused `already_held`). */
+export const holdsAuthority = (candidate, authority) => (candidate?.held || []).includes(authority);
+/** What a stale authority refusal carries back: the key's current `seq` and whether it is held. */
+export const staleAuthority = (refusal) => (refusal?.current && typeof refusal.current === 'object' ? refusal.current : null);

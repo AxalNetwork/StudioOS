@@ -58,6 +58,21 @@ export const releaseAdminApi = {
   deliveries: (scope, { manifest = null, limit = null } = {}) => request(`${BASE}/deliveries?${q(scope, { manifest, limit })}`),
   /** Part 25: one bounded drain (at most 25 effects) across every company's outbox on this deployment. */
   drain: () => request(`${BASE}/drain`, { method: 'POST', body: JSON.stringify({}) }),
+  /**
+   * Part 26: who holds which release authority in the company now (`holders`), the vocabulary (`authorities`), and with
+   * `history` the grant and revoke events newest first (at most 100).
+   */
+  authorities: (scope, { history = false } = {}) => request(`${BASE}/authorities?${q(scope, { history: history ? 1 : null })}`),
+  /** Part 26: the company's linked people a grant may name, with what each holds and each key's seq. */
+  candidates: (scope) => request(`${BASE}/authorities/candidates?${q(scope)}`),
+  /** Part 26: grant one authority to one linked person, from the seq seen (`stale_revision` with `current` otherwise). */
+  grantAuthority: (scope, { userId, authority, reason, expectedSeq, idempotencyKey }) => request(`${BASE}/authorities/grant`, {
+    method: 'POST', body: body(scope, { user_id: userId, authority, reason, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
+  /** Part 26: revoke one authority from one person, from the seq seen. It takes effect at once. */
+  revokeAuthority: (scope, { userId, authority, reason, expectedSeq, idempotencyKey }) => request(`${BASE}/authorities/revoke`, {
+    method: 'POST', body: body(scope, { user_id: userId, authority, reason, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
   /** Re-pin an earlier published release as a new release, from the head seen (`stale_revision` otherwise). */
   repin: (scope, lineUid, { targetManifestUid, expectedManifestUid, idempotencyKey }) => request(`${BASE}/lines/${enc(lineUid)}/repin`, {
     method: 'POST', body: body(scope, { target_manifest_uid: targetManifestUid, expected_manifest_uid: expectedManifestUid, idempotency_key: idempotencyKey }),

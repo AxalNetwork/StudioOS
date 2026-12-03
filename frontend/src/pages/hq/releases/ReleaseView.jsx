@@ -460,7 +460,7 @@ function TakedownSheet({ scope, read, opener, onClose, onDone, onReload }) {
                 ? (
                   <div role="alert" className={`rounded-lg border p-3 text-[12px] ${TONE.warn}`} data-testid="release-takedown-no-authority">
                     <p className="font-semibold">You hold none of the authorities that may take this release down here.</p>
-                    <p className="mt-1">It may be taken down under: {may.map(authorityLabel).join(', ')}. Being a Super Admin grants none; an authority is granted on the Authorities tab.</p>
+                    <p className="mt-1">It may be taken down under: {may.map(authorityLabel).join(', ')}. Being a Super Admin grants none; an authority is granted on the <Link to={`/admin/platform/releases/authorities${scopeSearch(scope)}`} className={`font-semibold underline ${FOCUS}`} data-testid="release-authorities-link">Authorities tab</Link>.</p>
                   </div>
                 )
                 : (
