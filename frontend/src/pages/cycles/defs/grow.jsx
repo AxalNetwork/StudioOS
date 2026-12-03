@@ -10,6 +10,7 @@ import DurableCompanyRecord from '../DurableCompanyRecord';
 import DurabilityChecklist from '../DurabilityChecklist';
 import DurableDueStrip from '../DurableDueStrip';
 import GrowFromMercury from '../GrowFromMercury';
+import GrowFromBeehiiv from '../GrowFromBeehiiv.jsx';
 import GrowFromTiktok from '../GrowFromTiktok';
 import GrowFromFacebook from '../GrowFromFacebook';
 import { DurableFromGoogle, RevenueFromGoogle } from '../GrowFromGoogle';
@@ -117,7 +118,7 @@ const grow = {
     // D686 §5.8: the Updates history (#updates) above the checklist.
     'durable-company-building': (data, ctx) => (<>
       {/* D6122 (GR-21): the last five, and where the next one is written. */}
-      <UpdatesHistory updates={data?.parts?.updates} reason={data?.parts?.updates_reason} onShare={ctx.canWrite ? ctx.openAction : undefined}
+      <UpdatesHistory updates={data?.parts?.updates} reason={data?.parts?.updates_reason} newsletterReason={data?.parts?.newsletter_reason} onShare={ctx.canWrite ? ctx.openAction : undefined}
         limit={5} more={{ text: ctx.canWrite ? 'Write the update in Reporting →' : 'Open Reporting →', href: `/grow/reporting${ctx.projectId ? `?project_id=${ctx.projectId}` : ''}` }} />
       <DurabilityChecklist items={data?.parts?.checklist}
         onToggle={ctx.canWrite && ctx.projectId ? (key, done) => cyclesWrite.grow.checklist(ctx.projectId, key, done).then(ctx.reload) : undefined}
@@ -131,6 +132,7 @@ const grow = {
       {/* D1090 (#2955): planned pieces, typed here or from Notion; a plan, never what was sent. */}
       <CalendarWeek projectId={ctx.projectId} />
       {fromMercury('distribution', data, ctx)}
+      <GrowFromBeehiiv slug="distribution" part={data?.parts?.from_beehiiv} projectId={ctx.projectId} reload={ctx.reload} channels={(data?.records?.rows || []).map(row=>({uid:row.id,name:row.cells?.channel}))}/>
       {fromTiktok('distribution', data, ctx)}
       {fromFacebook('distribution', data, ctx)}
       <FromNotion section="grow" projectId={ctx.projectId} module="distribution" />
@@ -156,6 +158,7 @@ const grow = {
     // D1095 (#2960): then a metrics Sheet's figures, From Google.
     'revenue-and-traction': (data, ctx) => (<>
       {fromMercury('revenue-and-traction', data, ctx)}
+      <GrowFromBeehiiv slug="revenue-and-traction" part={data?.parts?.from_beehiiv} projectId={ctx.projectId} reload={ctx.reload} channels={(data?.records?.rows || []).map(row=>({uid:row.id,name:row.cells?.channel}))}/>
       {/* D5866: Audience on TikTok, beside revenue and never inside MRR, the ledger or a KPI. */}
       {fromTiktok('revenue-and-traction', data, ctx)}
       {/* D5862: Audience, not revenue, from the venture's Facebook Page. */}

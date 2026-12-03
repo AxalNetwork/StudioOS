@@ -1,3 +1,5 @@
+import { readJsonObject } from '../util/jsonBody';
+import { optionalFormId, optionalFormInteger, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
 import { MATCH_DEPS, MatchRefused, matchRows } from '../services/ai/matchRows';
 import type { Env } from '../types';
@@ -286,10 +288,17 @@ networkfx.get('/syndicates/:id', async (c) => {
 
 networkfx.post('/syndicates', async (c) => {
   const user = await requireApprovedKyc(c);
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    name: requiredText(200),
+    description: optionalText(4000),
+    deal_id: optionalFormId,
+    target_cents: optionalFormInteger,
+    min_commitment_cents: optionalFormInteger,
+  });
+  if (invalid) return invalid;
   await ensureSchema(c.env);
-  let data: any;
-  try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
-  if (!data?.name) return c.json({ error: 'Name required' }, 400);
   const targetCents = data.target_cents ? Math.max(0, parseInt(data.target_cents)) : null;
   const minCents = data.min_commitment_cents ? Math.max(1, parseInt(data.min_commitment_cents)) : 100000;
   const dealId = data.deal_id ? parseInt(data.deal_id) : null;

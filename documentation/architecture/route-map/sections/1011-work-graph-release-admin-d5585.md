@@ -1,6 +1,6 @@
 ### WorkGraph release administration, parts 7, 8 and 11 (#5585, D5585-p7, D5585-p8, D5585-p11)
 
-The page is HQ › Platform › Releases (`/admin/platform/releases`, D5585-p23, canvas D5580-p7; slice 1 builds Lines and one line). Super Admin only, and **off by default**: until `WORK_GRAPH_RELEASE_ADMIN`
+The page is HQ › Platform › Releases (`/admin/platform/releases`, D5585-p23, canvas D5580-p7; slice 1 builds Lines and one line, slice 2 (D5585-p24) one release with Publish and Take down, slice 3 (D5585-p25) the Outbox with Drain now). Super Admin only, and **off by default**: until `WORK_GRAPH_RELEASE_ADMIN`
 is `on`, every route answers 404 `release_admin_off` before any D1 read. Mounted at
 `/api/admin/work-graph/releases` by `cloudflare-worker/src/routes/admin_work_graph_releases.ts`.
 
@@ -8,8 +8,8 @@ is `on`, every route answers 404 `release_admin_off` before any D1 read. Mounted
 | --- | --- |
 | `GET /lines?tenant_id&company_id` | The scope's release lines and what each one's publication pointer names |
 | `GET /lines/:line?tenant_id&company_id` | The published release, evaluated; what the line may serve; its manifests |
-| `GET /manifests/:manifest?tenant_id&company_id` | One manifest's evaluation: pinned pieces, what each owes, what the release lacks |
-| `GET /deliveries?tenant_id&company_id` | The release outbox: each effect's state and its delivery row |
+| `GET /manifests/:manifest?tenant_id&company_id` | One manifest's evaluation: pinned pieces, what each owes, what the release lacks; part 24: `targets` (what it may publish to) and `takedown` (`authorities` that may take it down, `yours` among them, `revoked`) |
+| `GET /deliveries?tenant_id&company_id` | The release outbox: each effect's state and its delivery row; part 25: the line each effect's release is on (`lineAssetUid`) |
 | `POST /manifests/:manifest/publish` | Publish at the reviewed digest from the expected pointer (write bar) |
 | `POST /manifests/:manifest/takedown` | Take a release or one pinned piece down (write bar; needs a release authority) |
 | `POST /lines/:line/repin` | Re-pin an earlier published manifest from the head the caller saw (write bar) |

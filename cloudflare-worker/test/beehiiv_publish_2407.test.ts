@@ -123,6 +123,7 @@ test('1. the places are the publications the sign-in sees, each draft only, arri
   const f = await fixture();
   const { dests } = await ready(f);
   assert.deepEqual(dests.map((d: any) => d.account).sort(), ['Northwind Changelog', PUB_A_NAME].sort(), 'the publication whose id is not Beehiiv\'s is dropped');
+  assert.deepEqual(dests.map((d: any) => d.external_account_id).sort(), [PUB_A, PUB_B].sort(), 'D8820: stable identity, not display name, binds the composer to its publication');
   assert.ok(dests.every((d: any) => d.audience === BEEHIIV_AUDIENCE && d.enabled === false && d.retract === 'none'));
   const row = f.db.prepare('SELECT external_account_id, audience_label, enabled FROM publish_destinations WHERE display_name = ?').get('Northwind Changelog') as any;
   assert.deepEqual([row.external_account_id, row.audience_label, row.enabled], [PUB_B, BEEHIIV_AUDIENCE, 0], 'a new place arrives off');

@@ -47,8 +47,8 @@ const TONE = {
   muted: 'border-axal-hairline bg-transparent text-axal-muted dark:border-gray-700 dark:text-gray-400',
 };
 /** A send's status: a glyph and a word, never colour alone. */
-export function StatusPill({ status, testId }) {
-  const s = typeof status === 'string' ? statusOf(status) : status;
+export function StatusPill({ status, testId, provider }) {
+  const s = typeof status === 'string' ? statusOf(status, provider) : status;
   return (
     <span className={`inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[11.5px] font-semibold ${TONE[s.tone]}`} data-testid={testId}>
       <span aria-hidden="true">{s.glyph}</span>{s.word}
@@ -100,14 +100,16 @@ const Refusal = ({ error, testId }) => (error ? <p role="alert" className="m-0 t
  * PUB4: "Send to 3 places?" Every account and audience it will reach, and the
  * one line. Send is the only thing that publishes, and it is pressed here.
  */
-export function ConfirmSend({ rows, onCancel, onSend }) {
+export function ConfirmSend({ rows, onCancel, onSend, draftOnly = false }) {
   const cancel = useFirstFocus();
   const { busy, error, go } = usePress(onSend);
   const n = placesWord(rows.length);
+  const action = draftOnly ? "Create draft" : `Send to ${n}`;
+  const busyLabel = draftOnly ? "Creating draft…" : "Sending…";
   return (
-    <Dialog title={`Send to ${n}?`} onCancel={onCancel} testId="publish-confirm" actions={(<>
+    <Dialog title={draftOnly ? "Create this Beehiiv draft?" : `Send to ${n}?`} onCancel={onCancel} testId="publish-confirm" actions={(<>
       <button type="button" ref={cancel} className={BTN_SECONDARY} onClick={onCancel} data-testid="publish-confirm-cancel">Cancel</button>
-      <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={go} data-testid="publish-confirm-send">{busy ? 'Sending…' : `Send to ${n}`}</button>
+      <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={go} data-testid="publish-confirm-send">{busy ? busyLabel : action}</button>
     </>)}>
       <ul className="m-0 list-none overflow-hidden rounded-xl border border-axal-hairline p-0 dark:border-gray-700" data-testid="publish-confirm-rows">
         {rows.map((r) => (
@@ -117,7 +119,7 @@ export function ConfirmSend({ rows, onCancel, onSend }) {
           </li>
         ))}
       </ul>
-      <p className="m-0 text-[13.5px] text-axal-ink dark:text-gray-100">{CONFIRM_LINE}</p>
+      <p className="m-0 text-[13.5px] text-axal-ink dark:text-gray-100">{draftOnly ? "This creates a draft in your linked publication. You publish it from Beehiiv." : CONFIRM_LINE}</p>
       <Refusal error={error} testId="publish-confirm-error" />
     </Dialog>
   );
@@ -178,7 +180,7 @@ export function SendActions({ send, canPublish, api, onChanged, onRetry, compact
     <div className="flex flex-col gap-2" data-testid={`publish-actions-${send.uid}`}>
       {send.status === 'failed' && <div className="text-[12px] font-semibold text-red-700 dark:text-red-300" data-testid={`publish-failed-${send.uid}`}>{failedLine(send)}</div>}
       {send.status === 'unknown' && (<>
-        <div className={AMBER_BOX} data-testid={`publish-unknown-${send.uid}`}>{NOT_KNOWN(p)}</div>
+        <div className={AMBER_BOX} data-testid={`publish-unknown-${send.uid}`}>{send.provider_key === 'beehiiv' ? 'Not known whether the draft was created. Check Beehiiv before trying again.' : NOT_KNOWN(p)}</div>
         {!compact && <p className={`m-0 text-[12.5px] ${MUTED}`}>{NOT_KNOWN_WHY(p)}</p>}
       </>)}
       {act.markRemoved && !compact && <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100">{retractNote(send)}</p>}

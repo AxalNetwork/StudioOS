@@ -48,3 +48,26 @@ export function startSubjects(companies, projects) {
     unreadable: [...managed, ...mine].some(row => !['not_incorporated', 'in_formation', 'incorporated'].includes(row.formation_state)),
   };
 }
+
+/**
+ * D6708 (#6708): the two seams the founder's formation case waits on. Both
+ * are Worker reads or routes that are not on main, so both answer
+ * unavailable and the case flow (`CaseFlow.jsx`) is never shown: `/incorporate`
+ * keeps today's compare step, and no rule output is rendered.
+ *
+ *   formationOptionsSwitch  whether the global `formation_options` launch flag
+ *                           is on (D6704: global row only, missing is off, no
+ *                           override). A member cannot read `feature_flags`,
+ *                           and the options route answers `options_off` only
+ *                           for a case that already exists, so asking it would
+ *                           open a case (and a `draft_case` state) for every
+ *                           visitor while the flag is off.
+ *   casePayment             ordering and paying a v2 case. The order routes
+ *                           take a legacy jurisdiction and open their own
+ *                           legacy case (`ensureCaseForOrder`), and no founder
+ *                           route moves a case from chosen to details and
+ *                           quoted, so a pay action on the case would pay
+ *                           for a different case.
+ */
+export const formationOptionsSwitch = () => unavailable('The new formation flow opens when its launch switch can be read.', 'D6708 · a member read of formation_options');
+export const casePayment = () => unavailable('Payment opens when a formation case can be ordered and paid.', 'D6708 · a case-linked order route');

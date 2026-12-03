@@ -54,8 +54,9 @@ test('the owner\'s route A: /admin/platform/releases and its line pages, HQ only
   assert.ok(infra.some(([label, to]) => label === 'Releases' && to === BASE_PATH), 'Detailed consoles › Infrastructure');
   assert.match(src('lib/hqStrips.js'), /\['Releases', '\/admin\/platform\/releases', 'Infrastructure'\]/);
   assert.match(src('lib/railPages.js'), /off\('\/admin\/platform\/releases', key\(SA, 'Platform', 'Releases'\)\)/);
-  // Owner answer A of 2026-11-29: Distribution is a fourth tab. Lines is built; the others say they are a later slice.
-  assert.deepEqual(TABS.map((t) => [t.label, t.built]), [['Lines', true], ['Outbox', false], ['Authorities', false], ['Distribution', false]]);
+  // Owner answer A of 2026-11-29: Distribution is a fourth tab. Lines is built, and Outbox since part 25; the others
+  // say they are a later slice.
+  assert.deepEqual(TABS.map((t) => [t.label, t.built]), [['Lines', true], ['Outbox', true], ['Authorities', false], ['Distribution', false]]);
 });
 
 test('the client calls only the mounted release routes, with the scope on every call', () => {
