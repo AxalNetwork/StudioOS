@@ -30,3 +30,4 @@ than once. A fix never deletes rows.
 | `202611291209_8399_eurostat_sbs_export_allowed.fix.sql` | D8399: sets the `eurostat-sbs` export flag back to unset, so a rolled-back Worker exports what it did before. |
 | `202611291210_7721_research_study_refs.fix.sql` | D7721: re-creates the study references' indexes, live-limit trigger and the link index; a rolled-back Worker needs nothing else, since its links (target `finding`, no `ref_id`) pass the new CHECK. |
 | `202612010140_9602_run_context_project.fix.sql` | D9602 part 2 (`D9602-p2.md`): re-creates the trigger that stamps a run's project on insert; a rolled-back Worker needs nothing else, and the backfill is not re-run. |
+| `202612031326_5461_deal_preparation_assist_compare_revisions.fix.sql` | D5461 part 2 (`D5461-p2.md`): re-creates the rebuilt assist ledger's index and its two triggers; a rolled-back Worker needs nothing else, since it writes only the three older tasks, which the wider CHECK accepts. |

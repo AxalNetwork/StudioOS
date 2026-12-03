@@ -30,6 +30,14 @@
  * triggers. Equivalent: `brief_use_of_funds` added to TASK_FIELDS (the never-fill registry still refuses it twice);
  * the list's preparation lookup removed (`listRail` binds the member and the record, so nothing foreign lists).
  *
+ * PART 2 (D5461-p2): C1–C5 cover compare_revisions and S1 the ledger rebuild. Mutation check of part 2's assertions:
+ * 24 mutations, 24 caught, 0 equivalent. Caught: the rebuild's task CHECK narrowed or removed, the row copy, the
+ * settle-once and append-only triggers, the index, the reconcile and state defaults, the unique key; the server's change
+ * list, the identical-revision refusal, the not-earlier bound, the own-preparation read, compare_revision on another
+ * task, its minimum, the note kind, the not-editable refusal, the untrusted frame on changed narrative, other keys'
+ * values and figure values reaching the prompt, the earlier figure side, the R handles, the keep-a-note branch and the
+ * route passing compare_revision.
+ *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/deal_prep_assist_5461.test.ts
  */
@@ -38,7 +46,9 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
-import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
+import { readFileSync } from 'node:fs';
+import { SCHEMA_OPTIONS, freshSchema, loadSchema } from './_schema_once.mjs';
+import { migrationNumber } from '../../scripts/lib/migrationPlan.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import assistRouter from '../src/routes/admin_deal_preparation_assist.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -670,5 +680,48 @@ test('C5 · on the D4594 stub: compare end to end; a key reused for another revi
     const acc = await call(db, ADMIN_A, `/${uid}/assist/${made.body.proposal.uid}/accept`, { method: 'POST', body: {} }, STUB_ON);
     assert.deepEqual([acc.status, acc.body.status, acc.body.saved, acc.etag], [200, 'accepted', null, null], acc.text);
     assert.deepEqual(footprint(db), { revisions: 2, proposals: 1, holds: 1, ledger: 1, deals: 0 });
+  } finally { db.close(); }
+});
+
+// ------------------------------------------------------------------------------------------------ S1 (part 2's rebuild)
+
+const REBUILD = '202612031326_5461_deal_preparation_assist_compare_revisions.sql';
+
+test('S1 · the ledger rebuild widens task to compare_revisions and keeps every row, column, default, index and trigger', () => {
+  const db = freshSchema({ below: migrationNumber(REBUILD) });
+  try {
+    const shape = () => ({
+      columns: db.prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('deal_preparation_assist_requests') ORDER BY cid`).all(),
+      objects: db.prepare(`SELECT type, name, sql FROM sqlite_master WHERE tbl_name = 'deal_preparation_assist_requests' AND type IN ('index', 'trigger') ORDER BY type, name`).all(),
+    });
+    db.exec(`INSERT INTO users (id, role, name, email, is_active) VALUES (1, 'admin', 'Ada Admin', 'ada@example.test', 1)`);
+    const row = [41, 'dp', 1, 'prep-0001-aaaa', 'op-000001', 'a'.repeat(64), 'exec-0001', 2, 'risk_summary', 'test_stub', 'stub/test',
+      'proposed', null, 'prop-1', 'res-1', 600, 1, 0, '2026-12-01 10:00:00', '2026-12-01 10:00:05'];
+    db.prepare(`INSERT INTO deal_preparation_assist_requests (id, scope_code, actor_user_id, preparation_uid, op_key, request_sha256,
+      execution_id, base_revision, task, provider, model, state, outcome_code, proposal_uid, reservation_uid, charged_microusd,
+      usage_reported, reconcile, created_at, updated_at) VALUES (${row.map(() => '?').join(', ')})`).run(...row);
+    const before = shape();
+    const kept = db.prepare('SELECT * FROM deal_preparation_assist_requests').all();
+    const insert = (id: number, task: string) => db.prepare(`INSERT INTO deal_preparation_assist_requests (id, scope_code, actor_user_id,
+      preparation_uid, op_key, request_sha256, execution_id, base_revision, task, provider, model) VALUES (?, 'dp', 1, 'prep-0001-aaaa', ?, ?, 'exec-0002', 2, ?, 'test_stub', 'stub/test')`)
+      .run(id, `op-${id}-xxxx`, 'b'.repeat(64), task);
+    assert.throws(() => insert(42, 'compare_revisions'), /CHECK constraint failed/, 'the first file refuses the fourth task');
+
+    db.exec(readFileSync(new URL(`../sql/migrations/${REBUILD}`, import.meta.url), 'utf8'));
+
+    assert.deepEqual(db.prepare('SELECT * FROM deal_preparation_assist_requests').all(), kept, 'every row is copied as it was, id included');
+    const after = shape();
+    assert.deepEqual(after.columns, before.columns, 'the same columns, types, NOT NULLs, defaults and key');
+    assert.deepEqual(after.objects, before.objects, 'the same index and both triggers, word for word');
+    insert(43, 'compare_revisions');
+    const fresh = db.prepare('SELECT state, reconcile, created_at IS NOT NULL AS stamped FROM deal_preparation_assist_requests WHERE id = 43').get() as any;
+    assert.deepEqual({ ...fresh }, { state: 'running', reconcile: 0, stamped: 1 }, 'the defaults still apply');
+    assert.throws(() => insert(44, 'publish_deal'), /CHECK constraint failed/, 'an unknown task is still refused');
+    assert.throws(() => db.prepare(`UPDATE deal_preparation_assist_requests SET state = 'failed' WHERE id = 41`).run(), /settle once/);
+    assert.throws(() => db.prepare('DELETE FROM deal_preparation_assist_requests WHERE id = 41').run(), /append-only/);
+    assert.throws(() => db.prepare(`INSERT INTO deal_preparation_assist_requests (scope_code, actor_user_id, preparation_uid, op_key,
+      request_sha256, execution_id, base_revision, task, provider, model) VALUES ('dp', 1, 'prep-0001-aaaa', 'op-000001', ?, 'exec-0003', 2,
+      'risk_summary', 'test_stub', 'stub/test')`).run('c'.repeat(64)), /UNIQUE constraint failed/, 'the operation key is still unique');
+    assert.equal(n(db, `SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'deal_preparation_assist_requests_next'`), 0, 'no working copy is left');
   } finally { db.close(); }
 });
