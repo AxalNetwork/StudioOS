@@ -2,21 +2,29 @@
   "DELETE /api/cofounder/interest/:user_uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "A founder account or an admin (gate); the withdrawal is keyed on the caller's own interest (from_user_id = caller), so another founder withdraws nothing; other roles get 403; no session 401."
   },
   "GET /api/cofounder/connections/:uid/nda": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "A founder account or an admin (gate), then the connection's two parties or an admin (loadConnectionOr403); a founder outside it gets 403, an unknown connection 404; nothing changes; no session 401."
   },
   "GET /api/cofounder/matches": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "Forwards to /api/cofounder/browse on the co-founder router itself, which routes on `/`: it reaches no handler, so every caller gets the router's plain 404 and nothing changes (D4570-p17 hardening: retire it)."
   },
   "POST /api/cofounder/me/preferences": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "Forwards to /api/cofounder/me on the co-founder router itself, which routes on `/`: it reaches no handler, so every caller gets the router's plain 404 and nothing changes (D4570-p17 hardening: retire it)."
   }
 }
