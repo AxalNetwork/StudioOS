@@ -10,15 +10,22 @@
  *                 the founder's words. No model is called on this step.
  *   choose        POST /:uid/choice.
  *   migrateDraft  the device draft (`incorporate:draft`), once, into the case.
+ *   toDetails     part 2 (D9663): POST /:uid/details, chosen → details, at the
+ *                 revision read; a case already there is not moved twice.
+ *   payCase       part 2 (D9663): details → quoted with the case's own quote,
+ *                 then the order with `case_uid`, which the existing payment
+ *                 step (INC3) confirms. Nothing about the form or the price
+ *                 is sent: the Worker takes both from the case.
  */
 import { formationCasesApi } from '../../lib/api/formationCases.js';
 import { formationCasePeopleApi } from '../../lib/api/formationCasePeople.js';
 import { formationCatalogueApi } from '../../lib/api/formationCatalogue.js';
 import { incorporationQuoteApi } from '../../lib/api/incorporationQuote.js';
+import { api } from '../../lib/api.js';
 import { clearDraft, loadDraft } from './incorporateModel.js';
 import { answersPayload, choicesFromAnswers, draftDetails, editsFromAnswers, optionsRefusal, resumeStep } from './caseFlowModel.js';
 
-export const defaultClient = () => ({ cases: formationCasesApi, people: formationCasePeopleApi, catalogue: formationCatalogueApi, quote: incorporationQuoteApi });
+export const defaultClient = () => ({ cases: formationCasesApi, people: formationCasePeopleApi, catalogue: formationCatalogueApi, quote: incorporationQuoteApi, order: (body) => api.legalIncorporationOrder(body) });
 
 /** The subject body: one project or one company, never both (D6703). */
 export function caseSubject({ projectId = null, companyUid = null }) {
@@ -84,4 +91,32 @@ export async function migrateDraft(client, state, store = globalThis.localStorag
     clearDraft(store);
     return next;
   } catch { return state; }
+}
+
+/** chosen → details, once the choice is recorded. Answers `{ stage, revision }`. */
+export async function toDetails(client, uid) {
+  const view = await client.cases.get(uid);
+  const { stage, revision } = view?.case || {};
+  if (stage !== 'chosen') return { stage, revision };
+  const moved = await client.cases.advance(uid, 'details', { revision });
+  return { stage: moved.stage, revision: moved.revision };
+}
+
+const payRefusal = (code, message) => Object.assign(new Error(message), { code });
+
+/**
+ * Pay the case: move it to `quoted` with the quote the review step snapshotted
+ * (`quote_uid`), then order it with `case_uid` only. The answer is the order
+ * (`client_secret`, or `status: 'paid'` on a keyless dev Worker) for INC3.
+ */
+export async function payCase(client, state, { quoteUid, details = {} } = {}) {
+  if (!state?.uid) throw payRefusal('formation_case_invalid', 'Open your formation case first.');
+  if (typeof quoteUid !== 'string' || !quoteUid) throw payRefusal('formation_quote_required', 'Read the fee lines before paying.');
+  const companyName = String(details.company_name || '').trim();
+  if (!companyName) throw payRefusal('company_name_required', 'Enter the company name before paying.');
+  let { stage, revision } = await toDetails(client, state.uid);
+  if (stage === 'details') ({ stage, revision } = await client.cases.advance(state.uid, 'quoted', { revision, quote_uid: quoteUid }));
+  if (stage !== 'quoted') throw payRefusal('formation_case_stage', 'This case cannot be paid at this step.');
+  const office = String(details.registered_office || '').trim();
+  return client.order({ case_uid: state.uid, company_name: companyName, registered_agent_address: office || null });
 }

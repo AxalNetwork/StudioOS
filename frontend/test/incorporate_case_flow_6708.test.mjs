@@ -63,7 +63,7 @@ test('the simple path with a pre-filled project asks for at most 12 typed fields
     render(h(AnswerStep, { known: model.knownRows(prefill), founders, choices: answered, setChoice: noop, editing: null, setEditing: noop, edits: {}, setEdit: noop, countries: [], held: false })),
     render(h(ChoiceSheet, { card: model.optionCard(option, catalogueForm('orderable')), notShown: false, record: [], reason: '', setReason: noop, onConfirm: noop, onBack: noop })),
     render(h(PeopleStep, { requirements: met, people: [], toAdd: founders, shares: {}, setShare: noop, onAddFounder: noop, onRemove: noop, details: {}, setDetail: noop })),
-    render(h(ReviewStep, { recap: [], quote, read: 'ready', payable: false, payment: adapter.casePayment(), onPay: noop, onEdit: noop })),
+    render(h(ReviewStep, { recap: [], quote, read: 'ready', payable: true, payment: adapter.casePayment(), onPay: noop, onEdit: noop })),
   ];
   const counts = steps.map(typedFields);
   assert.deepEqual(counts, [0, 1, 4, 0]);
@@ -157,7 +157,7 @@ test('no option, fact, fee or country is defined in the case flow (lint for coun
   }
 });
 
-test('a form that is not orderable has no pay action; nothing pays until a case can be paid', () => {
+test('a form that is not orderable has no pay action; nothing pays while a seam is unavailable', () => {
   const card = (a) => model.optionCard(option, catalogueForm(a));
   const payable = (availability, payment) => model.canPay({ payment, orderable: card(availability).orderable, requirements: met, quote, held: false });
   const open = { available: true, value: { pay: noop } };
@@ -167,11 +167,14 @@ test('a form that is not orderable has no pay action; nothing pays until a case 
   }
   assert.equal(payable('orderable', open), true);
   assert.match(render(h(ReviewStep, { recap: [], quote, read: 'ready', payable: true, payment: open, onPay: noop, onEdit: noop })), /data-testid="case-pay"[^>]*>Pay \$123 USD/);
-  // Blocking requirements close payment before it, and today no case can be paid.
+  // Blocking requirements, an unknown charge or a held case close payment before it.
   assert.equal(model.canPay({ payment: open, orderable: true, requirements: { ...met, complete: false }, quote, held: false }), false);
   assert.equal(model.canPay({ payment: open, orderable: true, requirements: met, quote: { ...quote, charge: { currency: 'usd', amount_cents: null } }, held: false }), false);
-  assert.equal(adapter.casePayment().available, false);
-  assert.equal(payable('orderable', adapter.casePayment()), false);
+  assert.equal(model.canPay({ payment: open, orderable: true, requirements: met, quote, held: true }), false);
+  // Part 2: the seam is answered by #9663's order route, and an unavailable seam still pays nothing.
+  assert.equal(adapter.casePayment().available, true);
+  assert.equal(payable('orderable', adapter.unavailable('off', 'x')), false);
+  for (const a of ['information_only', 'guided']) assert.equal(payable(a, adapter.casePayment()), false);
 });
 
 test('no model is called on the options or choice steps', async () => {
@@ -191,8 +194,9 @@ test('no model is called on the options or choice steps', async () => {
 });
 
 test('with the flag off, unknown, embedded or on a branch, the case flow and its rule output are not shown', () => {
-  assert.equal(adapter.formationOptionsSwitch().available, false);
-  assert.equal(caseFlowOn({ hostname: 'app.axal.vc' }), false, 'production reads no switch, so the flow is off');
+  assert.equal(adapter.SWITCH_NOT_READ.available, false);
+  assert.equal(caseFlowOn({ hostname: 'app.axal.vc' }), false, 'a switch not read is off');
+  assert.equal(caseFlowOn({ hostname: 'app.axal.vc', flag: adapter.SWITCH_NOT_READ }), false);
   assert.equal(caseFlowOn({ hostname: 'app.axal.vc', flag: { available: true, value: false } }), false);
   assert.equal(caseFlowOn({ hostname: 'app.axal.vc', flag: { available: true, value: true } }), true);
   assert.equal(caseFlowOn({ hostname: 'london.axal.vc', flag: { available: true, value: true } }), false, 'hidden on a branch studio');
@@ -202,7 +206,8 @@ test('with the flag off, unknown, embedded or on a branch, the case flow and its
   assert.doesNotMatch(off, /Why this is here|What would change it|case-option-/);
   // The legacy compare step shows the Worker's jurisdictions, never the case's rule output.
   const legacy = readFileSync(new URL('../src/pages/incorporate/IncorporateFlow.jsx', import.meta.url), 'utf8');
-  assert.match(legacy, /caseFlowOn\(\{ embedded \}\)/);
+  assert.match(legacy, /caseFlowOn\(\{ embedded, flag \}\)/);
+  assert.doesNotMatch(legacy, /caseFlowOn\(\{ embedded \}\)/, 'every gate reads the switch');
 });
 
 test('legal lines come from the notice read; none is typed in the case flow', () => {
