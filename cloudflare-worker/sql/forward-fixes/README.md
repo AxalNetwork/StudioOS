@@ -30,3 +30,4 @@ than once. A fix never deletes rows.
 | `202611291209_8399_eurostat_sbs_export_allowed.fix.sql` | D8399: sets the `eurostat-sbs` export flag back to unset, so a rolled-back Worker exports what it did before. |
 | `202611291210_7721_research_study_refs.fix.sql` | D7721: re-creates the study references' indexes, live-limit trigger and the link index; a rolled-back Worker needs nothing else, since its links (target `finding`, no `ref_id`) pass the new CHECK. |
 | `202611301643_9459_public_fund_name.fix.sql` | D9459: restores the legacy writer's exact default name on the same canonical fund ID during owner-approved recovery; never creates, deletes or reassigns a fund. |
+| `202612010140_9602_run_context_project.fix.sql` | D9602 part 2 (`D9602-p2.md`): re-creates the trigger that stamps a run's project on insert; a rolled-back Worker needs nothing else, and the backfill is not re-run. |

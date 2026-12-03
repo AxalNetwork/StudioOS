@@ -9,6 +9,7 @@
  * `fund_name`, `lp_investor_id`) so the existing frontend continues to work.
  */
 import { readJsonObject } from '../util/jsonBody';
+import { optionalNumber, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { getSQL } from '../db';
@@ -96,6 +97,13 @@ capital.post('/investors', async (c) => {
   if (data.fund_name != null && typeof data.fund_name !== 'string') {
     return c.json({ error: 'fund_name must be a string', code: 'invalid_fund_name' }, 422);
   }
+  const invalid = validateCreateFields(c, data, {
+    name: requiredText(200),
+    email: requiredText(254),
+    fund_name: optionalText(200),
+    committed_capital: optionalNumber,
+  });
+  if (invalid) return invalid;
   const sql = getSQL(c.env);
   const fundName = typeof data.fund_name === 'string' ? data.fund_name.trim() : '';
 

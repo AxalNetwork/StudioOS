@@ -148,8 +148,12 @@ export function versionDrift(onScreen, read) {
     : `A version was saved after this page loaded: the outline read v${b}, not v${a}.`;
 }
 
-/** The version line under the title: "v5 · audience Seed fund · saved 2026-11-12 by Fay Founder · revision Not recorded". */
+/**
+ * The version line under the title: "v5 · audience Seed fund · saved 2026-11-12 by Fay Founder · revision 2".
+ * The revision is the one Story read when it has that version open, else the version row's (D9263); 0 is a real
+ * revision. Not recorded only when neither carries one.
+ */
 export function versionLine(version, row = null, revision = null) {
   const r = row || {};
-  return `v${version} · audience ${r.audience || NOT_RECORDED} · saved ${r.saved || NOT_RECORDED} by ${r.by || NOT_RECORDED} · revision ${revision ?? NOT_RECORDED}`;
+  return `v${version} · audience ${r.audience || NOT_RECORDED} · saved ${r.saved || NOT_RECORDED} by ${r.by || NOT_RECORDED} · revision ${revision ?? (Number.isInteger(r.revision) ? r.revision : NOT_RECORDED)}`;
 }

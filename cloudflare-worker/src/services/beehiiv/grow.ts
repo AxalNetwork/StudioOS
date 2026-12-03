@@ -358,22 +358,27 @@ export interface PartViewer { userId: number; support: boolean; writer: boolean 
  */
 export async function beehiivPart(env: Env, projectId: number, slug: BeehiivSlug, viewer: PartViewer) {
   const link = await linkOf(env, projectId);
-  const rows = await factsOf(env, projectId, PART_KINDS[slug]);
-  const posts = slug === 'distribution' ? await postsOf(env, projectId) : [];
+  // D8820: a failed figures read must not erase the separately readable posts (or vice versa).
+  const [rows, posts] = await Promise.all([
+    factsOf(env, projectId, PART_KINDS[slug]).catch(() => null),
+    slug === 'distribution' ? postsOf(env, projectId).catch(() => null) : Promise.resolve([]),
+  ]);
   const holder = !!link && link.owner_id === viewer.userId && link.active && !viewer.support && viewer.writer;
-  const linkOut = link ? { publication_name: link.publication_name, served_by: { name: link.owner_name }, connected: link.active } : null;
+  const linkOut = link ? { publication_id: link.publication_id, publication_name: link.publication_name, served_by: { name: link.owner_name }, connected: link.active } : null;
   const common = {
+    figures_state: rows === null ? 'unreadable' : 'ok', figures_reason: rows === null ? 'The Beehiiv figures could not be read.' : null,
+    posts_state: posts === null ? 'unreadable' : 'ok', posts_reason: posts === null ? 'The Beehiiv sent posts could not be read.' : null,
     link: linkOut, can_sync: holder, can_delete: viewer.writer && !viewer.support,
     note: slug === 'revenue-and-traction' ? SENTENCES.not_revenue : SENTENCES.addresses,
   };
-  if (!rows.length && !posts.length) {
+  if (rows !== null && posts !== null && !rows.length && !posts.length) {
     if (!link) return { state: 'not_linked' as const, reason: SENTENCES.not_linked, connect_href: CONNECT_HREF, ...common };
     return { state: 'not_recorded' as const, reason: SENTENCES.not_synced, ...common };
   }
-  const asOf = [...rows.map((r) => r.as_of), ...posts.map((p) => p.as_of)].sort().at(-1) ?? null;
-  const out: Record<string, unknown> = { state: 'ok' as const, ...common, as_of: asOf, source: fromBeehiiv(asOf), figures: figures(rows, PART_KINDS[slug]) };
+  const asOf = [...(rows || []).map((r) => r.as_of), ...(posts || []).map((p) => p.as_of)].sort().at(-1) ?? null;
+  const out: Record<string, unknown> = { state: 'ok' as const, ...common, as_of: asOf, source: fromBeehiiv(asOf), figures: rows === null ? [] : figures(rows, PART_KINDS[slug]) };
   if (slug === 'distribution') {
-    out.posts = posts;
+    out.posts = posts || [];
     out.proposal = await proposalOf(env, link, holder);
   }
   return out;

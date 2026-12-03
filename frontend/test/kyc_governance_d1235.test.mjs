@@ -55,7 +55,7 @@ const PERIODS = (canChange) => ({
   periods: [
     { key: 'kyc_v1', label: 'Identity (KYC)', months: 24, default_months: 24, set_by_hq: false, updated_at: null, updated_by: null, applied: true },
     { key: 'kyb_v1', label: 'Entity (KYB)', months: 24, default_months: 24, set_by_hq: true, updated_at: '2026-10-02 12:00:00', updated_by: 'Hana HQ', applied: true },
-    { key: 'accreditation_v1', label: 'Accreditation evidence', months: 12, default_months: 12, set_by_hq: false, updated_at: null, updated_by: null, applied: false, reason: 'No route approves accreditation evidence yet, so this period is kept and not yet used.' },
+    { key: 'accreditation_v1', label: 'Accreditation evidence', months: 12, default_months: 12, set_by_hq: false, updated_at: null, updated_by: null, applied: true },
   ],
 });
 const DAYS = (n) => Array.from({ length: n }, (_, i) => ({ day: new Date(NOW - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10), looks: i % 3, decisions: i % 2 }));
@@ -131,7 +131,9 @@ test('periods: only changed values are sent, each a whole number of months from 
   assert.match(periodChanges(ps, { kyc_v1: '2.5' }).error, /whole number/);
   assert.equal(changeLine({ label: 'Accreditation evidence', from: 12, to: 18 }), 'Accreditation evidence: 12 months → 18 months.');
   assert.deepEqual([periodRow(ps[0]).source, periodRow(ps[1]).source], ['The default', 'Set by Hana HQ on 2 Oct 2026']);
-  assert.match(periodRow(ps[2]).unused, /not yet used/);
+  // D6139 part 1: accreditation is applied now (the accept decision); a period the Worker says is unused still says so.
+  assert.equal(periodRow(ps[2]).unused, null);
+  assert.match(periodRow({ ...ps[2], applied: false, reason: 'Kept, and not yet used.' }).unused, /not yet used/);
 });
 
 test('only a Super Admin at HQ is offered Export; an Admin and a branch never are', () => {

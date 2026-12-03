@@ -197,16 +197,25 @@ async function preflight(d: LoopDeps, l: Loaded): Promise<Cleared | Refused> {
     if (moved) return { ok: false, status: 'scope_moved', refusal: 'scope_moved', summary: 'The project moved to another company.' };
   }
   let projectId: number | null = s.kind === 'project' ? s.id : null;
-  if (s.kind === 'company' && l.task.context_project_id) {
-    // Checked every run: a project that left the company is no longer the company agent's to read, and (D9602) one
-    // the sponsor cannot open is not the agent's either: the run reads as the sponsor, never as the company.
-    const p = await companyAgentProject(d.env, s, l.task.context_project_id, [sponsor]);
-    if (!p.ok) {
-      return p.why === 'none'
-        ? { ok: false, status: 'refused', refusal: 'project_not_in_company', summary: 'The project is no longer this company\'s.' }
-        : { ok: false, status: 'refused', refusal: 'sponsor_not_on_project', summary: 'The sponsor cannot open the project this task is about.' };
+  if (s.kind === 'company') {
+    // D9602 part 2a: the run's own project, fixed when it was admitted; never the task's project as it stands now.
+    const about = l.run.context_project_id ?? null;
+    if (about != null) {
+      // Checked every run: a project that left the company is no longer the company agent's to read, and (D9602) one
+      // the sponsor cannot open is not the agent's either: the run reads as the sponsor, never as the company.
+      const p = await companyAgentProject(d.env, s, about, [sponsor]);
+      if (!p.ok) {
+        return p.why === 'none'
+          ? { ok: false, status: 'refused', refusal: 'project_not_in_company', summary: 'The project is no longer this company\'s.' }
+          : { ok: false, status: 'refused', refusal: 'sponsor_not_on_project', summary: 'The sponsor cannot open the project this task is about.' };
+      }
+      projectId = p.id;
     }
-    projectId = p.id;
+    // A task pointed at another project, or at none, since this run was admitted: this run ends, and the next one
+    // is admitted about the task as it then stands.
+    if ((l.task.context_project_id ?? null) !== about) {
+      return { ok: false, status: 'refused', refusal: 'task_project_changed', summary: 'The task\'s project changed after this run was admitted.' };
+    }
   }
   const { rules } = await effectiveBook(d.env, s, l.agent.role_key);
   const missing = rules.reads.find((k) => typeof d.readers[k] !== 'function');
@@ -466,7 +475,14 @@ export async function after(d: LoopDeps, uid: string, decision: Decision | null)
       `INSERT OR IGNORE INTO agent_memory_notes (uid, agent_id, scope_kind, company_id, project_id, kind, body, run_id)
        VALUES (?, ?, ?, ?, ?, 'decision', ?, ?)`,
     ).bind(`decision-${uid}`, l.agent.id, scope.kind, companyId, projectId, body, l.run.id).run();
-    const cycleProject = scope.kind === 'project' ? scope.id : l.task.context_project_id;
+    // D9602: a company run writes to its project's activity only while that project is still the company's and the
+    // run's sponsor can still open it, as it had to be to read it. The task is done either way.
+    let cycleProject: number | null = scope.kind === 'project' ? scope.id : null;
+    if (scope.kind === 'company' && l.run.context_project_id != null) {
+      const sponsor = await sponsorOf(d.env, l.agent);
+      const p = sponsor ? await companyAgentProject(d.env, { id: scope.id }, l.run.context_project_id, [sponsor]) : null;
+      cycleProject = p?.ok ? p.id : null;
+    }
     const m = l.task.module ? moduleOf(l.task.module) : null;
     if (moved && cycleProject && m?.cycle) {
       try {

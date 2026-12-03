@@ -22,6 +22,8 @@ import TemplateChooser from './TemplateChooser';
 import { templateSentence } from './templatesModel';
 import { availability, markSeen, narrativeOutline } from './deckV2Adapter';
 import RunReview from './RunReview';
+import NarrativeStart from './NarrativeStart';
+import { narrativeStart } from './narrativeStartModel';
 import { cardTitles, narrativePrice, planLine } from './buildRunModel';
 import { HOLD, LATER } from './deckV2Model';
 import { markRecommended } from './studioActionsModel';
@@ -48,6 +50,8 @@ import HeaderAsk from '../../../ui/HeaderAsk.jsx';
  * `length`, `roundRef`, `exclude`), so the build plans the founder's cards in
  * their order, and the price is for exactly what is built. The price panel
  * says how many cards the outline gives and which it leaves out, and why.
+ *
+ * D9262 (#9262): `?from=narrative` opens `NarrativeStart`, the studio half of the narrative's hand-off.
  */
 
 const BTN = 'inline-flex min-h-[36px] items-center justify-center gap-2 whitespace-nowrap rounded-[9px] px-3.5 text-[12.5px] font-bold disabled:cursor-not-allowed disabled:opacity-50 dark:disabled:opacity-50';
@@ -268,6 +272,9 @@ function Flow({ projectId, q, navigate, params, setParams }) {
       </div>
     );
   }
+
+  // D9262: the narrative's "Build a deck from v[n]" hands off here (?from=narrative); a build it starts lands on RunReview.
+  if (narrativeStart(params)) return <NarrativeStart projectId={projectId} q={q} onLanded={landed} />;
 
   return (
     <OnePage ctx={ctx} projectId={projectId} q={q} sources={sources} items={items} versions={versionList} methods={methods} recommended={recommended}

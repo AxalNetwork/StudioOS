@@ -65,6 +65,12 @@ export type RunRow = {
   proposal_uid: string | null; refusal: string | null; created_at: string; started_at: string | null; ended_at: string | null; updated_at: string;
   /** D7074: 0 is the agent, 1 and up its sub-agents. Absent on a row read before the migration. */
   lane?: number;
+  /**
+   * D9602 part 2a: the project a company task was about when this run was admitted, stamped by the
+   * `agent_task_runs_context_project` trigger. The run reads this project and no other, and is shown to the
+   * people who can open it, whatever the task is about later.
+   */
+  context_project_id?: number | null;
 };
 export type StepEntry = { name: RunStep; status: 'done' | 'refused' | 'failed' | 'waiting' | 'halted'; at: string; summary: string };
 

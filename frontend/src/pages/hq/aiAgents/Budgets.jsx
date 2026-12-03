@@ -18,6 +18,7 @@
  * `budgetsModel.js`; this file draws them.
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { DataState, Sheet } from '../../../ui';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
 import { aiAgentBudgetsApi as budgetsApi } from '../../../lib/api/aiAgentBudgets.js';
@@ -328,6 +329,9 @@ export default function Budgets({ RunDetail = null }) {
   };
   return (
     <>
+      <Link to="/hq/ai-agents/operations/compute" className="inline-flex min-h-11 items-center text-sm font-semibold text-violet-700 underline dark:text-violet-300">
+        Compute capacity
+      </Link>
       <BudgetsView data={data} workspace={workspace} onWorkspace={setWorkspace} phone={phone}
         onEdit={(agent, el) => { opener.current = el; setEdit({ agent }); }}
         onEditCeilings={(ws, el) => { opener.current = el; setEdit({ workspace: ws }); }}

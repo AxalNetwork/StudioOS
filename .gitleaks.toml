@@ -89,6 +89,13 @@ regexes = [
   # accepts only a 32-hex id. Anchored to the exact literal; pinned rather than
   # rewriting the PR branch's history, as D1135 and D4570-p6 are.
   '''^0123456789abcdef$''',
+  # D9563 (#9563): the synthetic Slack signing string in
+  # cloudflare-worker/test/customer_chat_slack_reply_9563.test.ts. It signs only
+  # the test's own requests to a route mounted over an in-memory database; no
+  # deployment holds it. Anchored to the exact literal, so a prefixed or
+  # suffixed value and every other seed are still caught; pinned rather than
+  # rewriting the PR branch's history, as D1135 and D4570-p6 are.
+  '''^synthetic-9563-signing-fixture$''',
 
   # Tailwind / Vite generated content hashes that look like secrets but aren't.
   '''[a-f0-9]{8}\.(js|css|woff2?)''',
