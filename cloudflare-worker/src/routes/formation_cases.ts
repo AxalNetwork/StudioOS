@@ -6,8 +6,8 @@ import type { RouteMount } from '../util/routeRegistry';
 import { requireSuperAdminWriteBar, requireAuth } from '../auth';
 import { branchOf } from '../util/branch';
 import { refuse } from '../util/refusal';
-import { canEdit } from '../services/companyAccess';
-import { isVentureFounder } from '../services/ventureFounder';
+import { readJsonObject } from '../util/jsonBody';
+import { founderAdvance, formationOptionsOn, ownsFormationCase } from '../services/formationCasePay';
 import { ensureIncorporationsSchema } from '../services/incorporations';
 import { currentVersion, catalogueForm } from '../services/formationCatalogue';
 import { formationRules, type FormationAnswers, type ComparisonRule } from '../services/formationRules';
@@ -20,11 +20,7 @@ const formationCases = new Hono<{ Bindings: Env }>();
 type Case = { id: number; uid: string; project_id: number | null; company_id: number | null; stage: string; revision: number; waiting_on: string; hold_reason: string | null; closed_at: string | null; track: string };
 const columns = 'id, uid, project_id, company_id, stage, revision, waiting_on, hold_reason, closed_at, track';
 
-async function ownsCase(env: Env, user: User, subject: { project_id: number | null; company_id: number | null }): Promise<boolean> {
-  if (subject.project_id != null) return await isVentureFounder(env, user, subject.project_id) &&
-    !!await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND deleted_at IS NULL').bind(subject.project_id).first();
-  return subject.company_id != null && canEdit(env, { id: subject.company_id }, user);
-}
+const ownsCase = (env: Env, user: User, subject: { project_id: number | null; company_id: number | null }) => ownsFormationCase(env, user, subject);
 
 async function view(env: Env, row: Case, prefill?: FormationPrefill) {
   const answers = await env.DB.prepare(
@@ -125,11 +121,8 @@ formationCases.post('/:uid/answers', async (c) => {
   return c.json(await view(c.env, updated!, prefill));
 });
 
-/** D6704: explicit global opt-in only, fail closed; no cached default-on flag. */
-async function optionsOn(env: Env) {
-  const flag = await env.DB.prepare("SELECT enabled FROM feature_flags WHERE key = 'formation_options' AND scope = 'global' AND scope_id = ''").first<{ enabled: number }>();
-  return Number(flag?.enabled) === 1;
-}
+/** D6704: explicit global opt-in only, fail closed; no cached default-on flag (one reader, D9663). */
+const optionsOn = formationOptionsOn;
 async function digest(value: string) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map(b => b.toString(16).padStart(2,'0')).join('');
 }
@@ -250,6 +243,20 @@ formationCases.post('/:uid/choice', async c => {
   }
   return c.json({choice_uid:uid,stage:'chosen',revision:next});
 });
+
+// D9663: the founder's own steps after the choice. Body `{ revision }`, plus `quote_uid` for quoted.
+formationCases.use('/:uid/details', bodyLimit({ maxSize: 1024, onError: c => refuse(c, 413, { code: 'payload_too_large', message: 'That formation request is too large.' }) }));
+formationCases.use('/:uid/quoted', bodyLimit({ maxSize: 1024, onError: c => refuse(c, 413, { code: 'payload_too_large', message: 'That formation request is too large.' }) }));
+for (const to of ['details', 'quoted'] as const) {
+  formationCases.post(`/:uid/${to}`, async c => {
+    const user = await requireAuth(c);
+    const body = await readJsonObject(c);
+    if (body instanceof Response) return body;
+    const result = await founderAdvance(c.env, user, c.req.param('uid'), to, body);
+    if (!result.ok) return refuse(c, result.status, { code: result.code, message: result.message });
+    return c.json({ stage: result.stage, revision: result.revision, moved: result.moved });
+  });
+}
 
 export const mount: RouteMount = { path: '/api/formation/cases', router: formationCases };
 export default formationCases;
