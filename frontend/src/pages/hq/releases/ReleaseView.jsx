@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Sheet, Unrecorded, Unreadable } from '../../../ui';
 import { releaseAdminApi as api } from '../../../lib/api/releaseAdmin.js';
 import {
-  CARD, HEAD, CELL, SMALL, BTN, PRIMARY, INPUT, TONE, useRead, Header, Tabs, Foot, Off, Refused, Skeleton, Uid, Digest,
+  CARD, HEAD, CELL, SMALL, FOCUS, BTN, PRIMARY, INPUT, TONE, useRead, Header, Tabs, Foot, Off, Refused, Skeleton, Uid, Digest,
   Audience, Empty, Refusal,
 } from './releaseParts';
 import {
@@ -61,6 +61,11 @@ export default function ReleaseView({ scope, scopes, lineUid, manifestUid, switc
       <Tabs scope={scope} />
       {outcome && <Outcome outcome={outcome} onDismiss={() => setOutcome(null)} />}
       <ReleaseContent scope={scope} state={st} error={rel.error} onRetry={rel.reload} lineUid={lineUid} />
+      {release && (
+        <p className="text-[13px]">
+          <Link to={`/admin/platform/releases/outbox${scopeSearch(scope)}${scope ? '&' : '?'}release=${encodeURIComponent(release.manifestUid)}`} className={`font-semibold text-emerald-800 hover:underline dark:text-emerald-300 ${FOCUS}`} data-testid="release-outbox-link">Outbox rows for this release ›</Link>
+        </p>
+      )}
       {sheet === 'publish' && release && lineRead && (
         <PublishSheet scope={scope} read={st.read} line={lineRead} opener={publishRef} onClose={close} onDone={done} onReload={() => { close(); reload(); }} />
       )}

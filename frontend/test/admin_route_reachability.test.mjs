@@ -286,6 +286,12 @@ const CONSOLE_PAGES = 'frontend/src/pages/admin/ConsolePages.jsx';
 // D995 retired PartnerProfilesConsole: Partner profiles draws its own record,
 // and D1005 retired PersonasConsole: Persona segments draws its own Move dialog.
 const COMPOSED = new Map([
+  // D5459-p1: the editor's queue and create form hold its record doors.
+  ['frontend/src/pages/admin/deals/DealPreparationsPage.jsx', [
+    'frontend/src/pages/admin/deals/PreparationQueue.jsx',
+    'frontend/src/pages/admin/deals/NewPreparation.jsx',
+    'frontend/src/pages/admin/deals/PreparationEditor.jsx',
+  ]],
   // D1195 (#2382): Product testing's tabs draw the doors to one program (`/programs/:uid`).
   [CONSOLE_PAGES, [...ADMIN_CONSOLE_FILES.filter((f) => f !== CONSOLE_PAGES && !HQ_KEYS_CONSOLE_FILES.includes(f)), 'frontend/src/pages/admin/productTesting/ProductTestingTabs.jsx', 'frontend/src/pages/admin/kyc/KycTabs.jsx', 'frontend/src/pages/admin/kyc/KycBusinesses.jsx']],
   ['frontend/src/pages/hq/AccountsPage.jsx', ['frontend/src/pages/admin/consoles/UsersConsole.jsx']],
@@ -294,6 +300,9 @@ const COMPOSED = new Map([
   ['frontend/src/pages/admin/licences/PricingCountry.jsx', ['frontend/src/pages/admin/licences/PricingShell.jsx']],
   ['frontend/src/pages/admin/licences/PricingModels.jsx', ['frontend/src/pages/admin/licences/PricingShell.jsx']],
   ['frontend/src/pages/admin/licences/PricingReviews.jsx', ['frontend/src/pages/admin/licences/PricingShell.jsx']],
+  // D5585-p25 (#5585): HQ › Platform › Releases draws one release and the Outbox from the files beside it; one release
+  // holds the door to the Outbox, and the Outbox the doors back to each release.
+  ['frontend/src/pages/hq/releases/ReleasesPage.jsx', ['frontend/src/pages/hq/releases/ReleaseView.jsx', 'frontend/src/pages/hq/releases/OutboxView.jsx']],
   // D1295 (#3391): the Content queue draws Pipeline from contentQueue/, which holds the door to one article.
   ['frontend/src/pages/admin/ArticlesQueuePage.jsx', ['frontend/src/pages/admin/contentQueue/Pipeline.jsx']],
   // D1213 (#2424): Contracts draws its desk from the file beside it, which holds the door to Closings.

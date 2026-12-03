@@ -14,6 +14,7 @@ import { radarVector } from '../../team/skillsModel';
 import { DefinitionEditor } from './DefinitionEditor.jsx';
 import SkillPins from './SkillPins.jsx';
 import SkillRestore from './SkillRestore.jsx';
+import WorkflowRuns from './WorkflowRuns.jsx';
 import { ReleaseEvidence } from './ReleaseEvidence.jsx';
 import Registry, { RosterSwitch } from './Registry.jsx';
 import CapabilityMatrix, { PolicySwitch } from './CapabilityMatrix.jsx';
@@ -379,7 +380,8 @@ function SubTabs({ view }) {
   if (view.tab === 'operations') {
     return (
       <nav aria-label="Operations" className="flex gap-5 border-b border-axal-hairline dark:border-gray-800" data-testid="ai-agents-subtabs">
-        <HeaderTab to="/hq/ai-agents/operations" end data-testid="ai-agents-sub-runs">Runs</HeaderTab>
+        {/* D4535 part 3: Workflow runs sit under Runs, so Runs stays current there. */}
+        <HeaderTab to="/hq/ai-agents/operations" end={view.sub !== 'workflow-runs'} data-testid="ai-agents-sub-runs">Runs</HeaderTab>
         <HeaderTab to="/hq/ai-agents/operations/spend" end data-testid="ai-agents-sub-spend">Spend</HeaderTab>
         <HeaderTab to="/hq/ai-agents/operations/policies" end={false} data-testid="ai-agents-sub-policies">Policies</HeaderTab>
         <HeaderTab to="/hq/ai-agents/operations/audit" end data-testid="ai-agents-sub-audit">Audit</HeaderTab>
@@ -710,6 +712,7 @@ export default function HqAiAgentsPage() {
       {view.tab === 'operations' && view.sub === 'policies' ? <div className="space-y-4"><PolicySwitch /><Policies /></div> : null}
       {view.tab === 'operations' && view.sub === 'capabilities' ? <CapabilityMatrix /> : null}
       {view.tab === 'operations' && view.sub === 'audit' ? <Audit /> : null}
+      {view.tab === 'operations' && view.sub === 'workflow-runs' ? <WorkflowRuns view={view} /> : null}
     </div>
   );
 }

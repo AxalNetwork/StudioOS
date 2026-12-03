@@ -30,8 +30,9 @@ import { NarrativeTabPage } from '../src/pages/raise/narrative/NarrativeTool.jsx
 import BuildDeckDialog from '../src/pages/raise/narrative/BuildDeckDialog.jsx';
 import {
   NEWEST_ONLY, NO_CARDS_LINE, NO_VERSION_LINE, PRICE_LOADING, REFUSED_TITLE, SAVE_FIRST, UNREADABLE_LINE, UNREADABLE_TITLE,
-  canContinue, deckEntry, noVersionLine, outlineLine, outlineState, priceLine, readByChange, savesView, shareItems, studioHref, versionDrift,
+  canContinue, deckEntry, noVersionLine, outlineLine, outlineState, priceLine, readByChange, savesView, shareItems, studioHref, versionDrift, versionLine,
 } from '../src/pages/raise/narrative/buildDeckModel.js';
+import { revisionText } from '../src/pages/raise/narrative/NarrativeTool.jsx';
 
 const h = React.createElement;
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) });
@@ -46,7 +47,9 @@ const OUTLINE = {
 };
 const DECKS = { versions: [{ id: 61, version: 6, is_current: 1 }, { id: 50, version: 5, is_current: 0 }] };
 const SAVED = [{ value: '5', label: 'v5 · seed fund' }, { value: '4', label: 'v4 · seed fund' }, { value: '3', label: 'v3 · angel' }];
-const ROWS = SAVED.map((v) => ({ version: Number(v.value), audience: 'Seed fund', based_on: `v${Number(v.value) - 1}`, saved: '2026-11-12', by: 'Fay Founder', read_by: v.value === '4' ? { deck_version: 6, cards: [1, 2] } : null }));
+// D9263: v5 was saved twice more (revision 2), v4 never edited (0, a real revision), v3 from a Worker that sent none.
+const REVISION = { 5: 2, 4: 0 };
+const ROWS = SAVED.map((v) => ({ version: Number(v.value), audience: 'Seed fund', based_on: `v${Number(v.value) - 1}`, saved: '2026-11-12', by: 'Fay Founder', read_by: v.value === '4' ? { deck_version: 6, cards: [1, 2] } : null, ...(v.value in REVISION ? { revision: REVISION[v.value] } : {}) }));
 
 test('1. the model: the Deck cell for the newest, an older and a read-only row; NoVersion\'s line; the Share items', () => {
   assert.deepEqual(deckEntry('5', 5), { kind: 'build', label: 'Build a deck from v5' });
@@ -133,6 +136,7 @@ async function mounted(element, handle, { url = '/raise/investor-narrative/versi
   return {
     requests, flush, props, byId, text: () => text(container), nodeText: text,
     testIds: () => nodes().map((n) => props(n)['data-testid']).filter(Boolean),
+    all: (id) => nodes().filter((n) => props(n)['data-testid'] === id),
     async press(id) {
       const node = byId(id);
       assert.ok(node, `${id} is drawn`);
@@ -161,6 +165,9 @@ test('4. Versions: an editor sees the canvas table with a Deck cell on every row
     assert.ok(page.byId('narrative-versions-table'));
     for (const col of ['Version', 'Audience', 'Saved', 'By', 'Revision', 'Based on', 'Read by', 'Deck']) assert.ok(page.text().includes(col), `column ${col}`);
     assert.equal(page.testIds().filter((id) => id === 'narrative-version-row').length, 3);
+    // D9263: each row's Revision cell is the row's revision; 0 prints 0; a row without one reads Not recorded.
+    assert.deepEqual(page.all('narrative-version-revision').map((n) => page.nodeText(n)), ['2', '0', 'Not recorded']);
+    assert.ok(!/Revision is not on this read/.test(page.text()), 'the footnote no longer says revision is missing');
     assert.equal(page.testIds().filter((id) => id === 'narrative-version-deck-build').length, 1, 'the newest row builds');
     assert.equal(page.testIds().filter((id) => id === 'narrative-version-deck-older').length, 2, 'each older row shows the ◇ tag');
     assert.match(page.nodeText(page.byId('narrative-version-deck-build')), /^Build a deck from v5$/);
@@ -213,7 +220,7 @@ test('6. the confirm calls only the outline, never the build; focus opens on its
     assert.match(text, /\$0\.8400 estimated · held when you confirm in the studio, charged for what runs/);
     assert.match(text, /Changes only once you make v7 current and its cards bind v5\./);
     assert.ok(text.includes(NEWEST_ONLY));
-    assert.match(page.nodeText(page.byId('build-deck-version-line')), /^v5 · audience Seed fund · saved 2026-11-12 by Fay Founder · revision Not recorded$/);
+    assert.match(page.nodeText(page.byId('build-deck-version-line')), /^v5 · audience Seed fund · saved 2026-11-12 by Fay Founder · revision 2$/, 'the row of the version being built carries its revision (D9263)');
     assert.ok(!page.props(page.byId('build-deck-continue')).disabled, 'Continue is offered on a ready outline');
     await page.press('build-deck-cancel');
     assert.ok(!page.byId('build-deck-dialog'));
@@ -296,4 +303,25 @@ test('9. Story: the founder\'s Share ▾ offers Build a deck from the newest; an
     assert.ok(!admin.byId('story-share-open'));
     assert.ok(!admin.testIds().some((id) => String(id).startsWith('build-deck')));
   } finally { await admin.close(); }
+});
+
+test('D9263: the revision text and the version line read the row, keep 0, and fall back to Not recorded', () => {
+  assert.equal(revisionText({ revision: 2 }), '2');
+  assert.equal(revisionText({ revision: 0 }), '0', '0 is a real revision');
+  assert.equal(revisionText({}), null);
+  assert.equal(revisionText(null), null);
+  assert.equal(revisionText({ revision: '3' }), null, 'only a whole number from the Worker');
+  const row = { audience: 'Seed fund', saved: '2026-11-12', by: 'Fay Founder', revision: 0 };
+  assert.equal(versionLine(5, row), 'v5 · audience Seed fund · saved 2026-11-12 by Fay Founder · revision 0');
+  assert.equal(versionLine(5, row, 4), 'v5 · audience Seed fund · saved 2026-11-12 by Fay Founder · revision 4', 'Story\'s own read wins');
+  assert.equal(versionLine(5, { ...row, revision: undefined }), 'v5 · audience Seed fund · saved 2026-11-12 by Fay Founder · revision Not recorded');
+});
+
+test('D9263: on a phone each version card ends with its revision; 0 stays 0', async () => {
+  const page = await mounted(h(NarrativeTabPage, { tab: 'versions', projectId: 1, search: '?project_id=1', cards: [], phone: true }), versionsHandler());
+  try {
+    const subs = page.all('narrative-version-sub').map((n) => page.nodeText(n));
+    assert.equal(subs.length, 3);
+    assert.deepEqual(subs.map((t) => t.replace(/^.* · revision /, '')), ['2', '0', 'Not recorded']);
+  } finally { await page.close(); }
 });

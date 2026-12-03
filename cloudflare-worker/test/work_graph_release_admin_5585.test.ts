@@ -335,6 +335,8 @@ test('5. drain: manual and scheduled drains are bounded, deliver each effect onc
   assert.deepEqual([byTarget.website_cdn.state, byTarget.website_cdn.delivery.outcome, byTarget.website_cdn.delivery.providerCalls], ['applied', 'confirmed', 2]);
   assert.deepEqual([byTarget.external_distribution.state, byTarget.external_distribution.lastErrorCode, byTarget.external_distribution.attempts, byTarget.external_distribution.delivery],
     ['pending', 'target_not_configured', 2, null]);
+  // Part 25: each row names its release line, from the effect's own payload, so the outbox links it to its release.
+  assert.deepEqual(list.body.deliveries.map((d: any) => [d.manifestUid, d.lineAssetUid]), list.body.deliveries.map(() => [m.manifestUid, line]));
   assert.deepEqual((await call(env, 'GET', `/deliveries?${Q}&state=applied`)).body.deliveries.map((d: any) => d.effectId), [ids[0]]);
   assert.equal((await call(env, 'GET', `/deliveries?${Q}&state=bogus`)).status, 400);
   assert.ok(list.body.cost.d1Statements >= 1);

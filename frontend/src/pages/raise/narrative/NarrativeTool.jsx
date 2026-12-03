@@ -164,6 +164,12 @@ function DuplicateDialog({ projectId, version, next, onClose, onDone }) {
   );
 }
 
+/**
+ * D9263: a version's revision as text. 0 is a real revision (a version saved and never edited, D5069), so it
+ * prints "0"; only a row that does not carry the field (an older Worker) reads Not recorded.
+ */
+export const revisionText = (row) => (row && Number.isInteger(row.revision) ? String(row.revision) : null);
+
 /** A cell's value, or the dotted Not recorded chip; a bar while the module read is in flight. */
 function Cell({ value, loading, mono = false }) {
   if (loading) return <span className="block h-3 w-16 animate-pulse rounded bg-axal-ground dark:bg-gray-800" aria-hidden="true" />;
@@ -236,7 +242,7 @@ function VersionsTab({ projectId, versions, search, reload, onChanged, readOnly 
                     <Link to={versionHref(v.value, search)} className={`inline-flex min-h-[44px] items-center gap-2 text-[13.5px] font-bold ${INK}`}>
                       v{v.value}{i === 0 ? <span className={`text-[11px] font-semibold ${MUTED}`}>newest</span> : null}<span className={`text-[12px] font-semibold ${MUTED}`}>· {r?.audience || NOT_RECORDED}</span>
                     </Link>
-                    {r ? <span className={`text-[12px] ${MUTED}`} data-testid="narrative-version-sub">{versionSub(r)} · revision {NOT_RECORDED}</span> : loading ? <Cell loading /> : null}
+                    {r ? <span className={`text-[12px] ${MUTED}`} data-testid="narrative-version-sub">{versionSub(r)} · revision {revisionText(r) ?? NOT_RECORDED}</span> : loading ? <Cell loading /> : null}
                     <span className={`text-[12px] ${MUTED}`}>Read by: <ReadByCell row={r} loading={loading} /></span>
                     {entry ? <div className="pt-1"><span className={`${EYEBROW} mb-1 block`}>Deck</span><DeckCell entry={entry} onBuild={openBuild} /></div> : null}
                   </li>
@@ -265,7 +271,7 @@ function VersionsTab({ projectId, versions, search, reload, onChanged, readOnly 
                         <td className={TD}><Cell value={r?.audience} loading={loading} /></td>
                         <td className={TD}><Cell value={r?.saved} loading={loading} mono /></td>
                         <td className={TD}><Cell value={r?.by} loading={loading} /></td>
-                        <td className={`${TD} text-right`}><Cell loading={loading} /></td>
+                        <td className={`${TD} text-right`} data-testid="narrative-version-revision"><Cell value={revisionText(r)} loading={loading} mono /></td>
                         <td className={TD}><Cell value={r?.based_on} loading={loading} /></td>
                         <td className={TD}><ReadByCell row={r} loading={loading} /></td>
                         {deckCol ? <td className={TD}><DeckCell entry={deckEntry(v.value, newest, { search })} onBuild={openBuild} /></td> : null}
@@ -276,7 +282,7 @@ function VersionsTab({ projectId, versions, search, reload, onChanged, readOnly 
               </table>
             </div>
           )}
-        <p className={`m-0 border-t border-axal-hairline px-4 py-2.5 text-[11.5px] dark:border-gray-800 ${MUTED}`}>Read by counts only the current deck’s cards. Revision is not on this read, so it says Not recorded.</p>
+        <p className={`m-0 border-t border-axal-hairline px-4 py-2.5 text-[11.5px] dark:border-gray-800 ${MUTED}`}>Read by counts only the current deck’s cards.</p>
       </section>
       <section className={CARD} data-testid="narrative-compare">
         <div className="flex flex-wrap items-center gap-2.5 border-b border-axal-hairline px-4 py-3 dark:border-gray-800">

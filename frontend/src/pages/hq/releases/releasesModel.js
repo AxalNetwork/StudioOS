@@ -7,7 +7,7 @@ export const BASE_PATH = '/admin/platform/releases';
 /** The four tabs (owner answer A, 2026-11-29: Distribution is its own tab). `built` is false for a later slice's tab. */
 export const TABS = Object.freeze([
   { key: 'lines', label: 'Lines', path: BASE_PATH, built: true },
-  { key: 'outbox', label: 'Outbox', path: `${BASE_PATH}/outbox`, built: false },
+  { key: 'outbox', label: 'Outbox', path: `${BASE_PATH}/outbox`, built: true },
   { key: 'authorities', label: 'Authorities', path: `${BASE_PATH}/authorities`, built: false },
   { key: 'distribution', label: 'Distribution', path: `${BASE_PATH}/distribution`, built: false },
 ]);
@@ -261,5 +261,76 @@ export function takedownInput(release, { what, reason, evidence, authority }) {
   return {
     digest: release?.digest, component: piece ? { revisionUid: piece.revision, digest: piece.digest } : null,
     reasonCode: reason, evidenceRef: String(evidence ?? '').trim(), authority,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// D5585 part 25: WG-24, the Outbox, with Drain now
+
+export const OUTBOX_PATH = `${BASE_PATH}/outbox`;
+/** The outbox's filters from the address: `state` (one of the effect states, else all) and `release` (a manifest uid). */
+export function outboxFilters(search) {
+  const p = new URLSearchParams(search || '');
+  const state = p.get('state');
+  const release = p.get('release');
+  return {
+    state: EFFECT_STATES.some((s) => s.key === state) ? state : null,
+    release: release && /^[A-Za-z0-9_:.-]{1,80}$/.test(release) ? release : null,
+  };
+}
+
+/** An effect's states (`EFFECT_STATES`), with the canvas's glyph and word. */
+export const EFFECT_STATES = Object.freeze([
+  { key: 'pending', label: 'Pending', glyph: '○', tone: 'muted' },
+  { key: 'claimed', label: 'Claimed', glyph: '◐', tone: 'warn' },
+  { key: 'applied', label: 'Applied', glyph: '●', tone: 'ok' },
+  { key: 'dead', label: 'Dead', glyph: '✕', tone: 'bad' },
+]);
+export const effectStateOf = (k) => EFFECT_STATES.find((s) => s.key === k) || { key: k, label: String(k || 'Not recorded'), glyph: '?', tone: 'muted' };
+/** What an effect delivers: a target's publication, or the retraction of one (`release_retract`). */
+export const isRetraction = (d) => d?.kind === 'release_retract';
+
+/** A delivery's outcome (part 2), in words. */
+export const OUTCOME_LABELS = Object.freeze({
+  confirmed: ['✓', 'Confirmed'], withheld: ['⊘', 'Withheld'], superseded: ['⤳', 'Superseded'], retracted: ['↶', 'Retracted'],
+  nothing_to_retract: ['–', 'Nothing to retract'],
+});
+/** A drain's per-effect statuses (`DeliveryStatus`), in words. */
+export const DRAIN_STATUS_LABELS = Object.freeze({
+  applied: 'applied', already_applied: 'already applied', retry: 'retry', dead: 'dead', busy: 'busy', not_due: 'not due', not_found: 'not found',
+});
+
+/**
+ * The outbox in the canvas's order: dead first (they need someone), then newest first. Never filters: the list read
+ * already is the company's (and, with `release`, that release's).
+ */
+export function sortOutbox(deliveries) {
+  return [...(Array.isArray(deliveries) ? deliveries : [])].sort((a, b) => (Number(b.state === 'dead') - Number(a.state === 'dead')) || (b.effectId - a.effectId));
+}
+/** How many effects are in each state, counted over the rows read (`all` included). */
+export function outboxCounts(deliveries) {
+  const list = Array.isArray(deliveries) ? deliveries : [];
+  const out = { all: list.length };
+  for (const s of EFFECT_STATES) out[s.key] = list.filter((d) => d.state === s.key).length;
+  return out;
+}
+/** The list read answers at most this many rows (`RELEASE_DRAIN_LIMITS.listMax`): a full page is not the whole outbox. */
+export const OUTBOX_LIST_MAX = 100;
+export const outboxTruncated = (deliveries) => Array.isArray(deliveries) && deliveries.length >= OUTBOX_LIST_MAX;
+
+/** When a pending effect is next tried, from `nextAttemptMs`; '' for none, for a past time, or for any other state. */
+export function nextAttemptOf(d, nowMs = Date.now()) {
+  if (!d || d.state !== 'pending' || !Number.isFinite(d.nextAttemptMs) || d.nextAttemptMs <= nowMs) return '';
+  return stamp(new Date(d.nextAttemptMs).toISOString());
+}
+
+/** A drain's answer in words: how many it delivered, by status, and its provider calls by target. Counts only. */
+export function drainSummary(res) {
+  if (!res) return null;
+  const byStatus = Object.entries(res.byStatus || {}).filter(([, n]) => n > 0).map(([k, n]) => `${DRAIN_STATUS_LABELS[k] || k} ${n}`);
+  const byTarget = Object.entries(res.providerRequestsByTarget || {}).filter(([, n]) => n > 0).map(([k, n]) => `${targetLabel(k)} ${n}`);
+  return {
+    deliveries: Number(res.deliveries) || 0, limit: Number(res.limit) || 0, byStatus, providerRequests: Number(res.providerRequests) || 0,
+    byTarget, d1Statements: res.cost?.d1Statements ?? null, d1Batches: res.cost?.d1Batches ?? null,
   };
 }

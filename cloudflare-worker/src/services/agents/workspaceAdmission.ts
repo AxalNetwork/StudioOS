@@ -44,7 +44,7 @@ export type ProviderObservation = { state: 'running' | 'gone' | 'unknown'; measu
 /** Reads what the provider actually runs. It is called outside any store transaction; a throw reads as `unknown`. */
 export type ProviderStateReader = (lease: LeaseRef) => Promise<ProviderObservation>;
 
-const holds = (s: AdmissionSlot) => s.state === 'admitted' || s.state === 'reconciling';
+export const holds = (s: AdmissionSlot) => s.state === 'admitted' || s.state === 'reconciling';
 const pairOf = (s: { provider: string; region: string }) => `${s.provider}:${s.region}`;
 const whole = (n: unknown, min: number) => Number.isSafeInteger(n) && (n as number) >= min;
 const bump = <K>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
