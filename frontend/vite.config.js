@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
+import { apiEntryPlugin } from './apiEntryPlugin.mjs';
 import fs from 'fs';
 import { cspLine, policyForShell, policyInHeaders, withPolicy } from '../scripts/lib/spaCsp.mjs';
 
@@ -56,7 +57,7 @@ const spaCsp = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), disableRocketLoader, spaCsp],
+  plugins: [apiEntryPlugin(path.resolve(__dirname, '..')), react(), tailwindcss(), disableRocketLoader, spaCsp],
   // Oxc's es2020 target applies to transformed dev sources, not plain .js.
   // Production uses Vite 8's baseline-widely-available default (Safari 16.4).
   // A lower target cannot make unsupported RegExp features work at runtime;

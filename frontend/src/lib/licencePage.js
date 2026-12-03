@@ -217,11 +217,7 @@ export function needRow(item) {
  * The count on the Licences row and the Needs you header: D798's own count,
  * or null when nothing was read, which draws no pill rather than a zero.
  */
-export function needsCount(needs) {
-  if (!needs || needs.available === false) return null;
-  if (Number.isInteger(needs.count)) return needs.count;
-  return Array.isArray(needs.items) ? needs.items.length : null;
-}
+export { needsCount } from './licenceNeedsCount.js';
 
 /** The statement statuses, as the pill reads them. */
 export const STATEMENT_LABEL = { issued: 'Issued', paid: 'Paid', void: 'Void', draft: 'Draft', disputed: 'Disputed' };

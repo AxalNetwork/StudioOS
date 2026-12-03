@@ -107,6 +107,11 @@ The API client, formatters and helpers. Nothing here renders.
 | `neverFill.js` | `NEVER_FILL_RULES`, `neverFillReason`, `isNeverFill`, `neverFillMessage`, `foldFieldName` — the fields Eadwyn never fills (D777): signatures and consents, money amounts on a payment, identity numbers, legal attestations, scores and ratings, and money amounts and terms (D1325), named as `table.column` or a bare form-field name. A fill that names one is refused; `../workspaces/FillProposals.jsx` holds such a proposal back instead of drawing Accept. The Worker carries the same rules in `cloudflare-worker/src/services/fills/neverFill.ts`, and `cloudflare-worker/test/never_fill.test.ts` fails when the two disagree. |
 | `dataRoomNdaChoice.js` | `ndaChoiceOf`, `dataRoomSaveBody`, `NDA_CHOICES`, `NDA_CHOICE_LABEL`, `NDA_UNSET_LINE` — Project detail's NDA choice (D1102, migration 608): `data_room_nda_choice` read as Yes, No or not chosen, the sentence an unset choice shows instead of an unticked box, and the save body, which carries the choice only when the founder picked one that differs from what is stored, so a URL save never turns "not chosen" into a No. |
 | `opKey.js` | `newOpKey` — D4675 (#4675): the key one administrative act carries, made once per dialog and resent on each retry, so the Worker records the act once (HQ's DSR close, the trust-center Publish). |
+| `connectorSignIn.js` | D9206: once-only Teams sign-in origin marker, without a page model. |
+| `connectorsRoute.js` | D9206: provider-return routing and query cleanup, shared by the shell and connector model. |
+| `narrativeAccess.js` | D9206: narrative boundary roles, shared by the shell and narrative model. |
+| `licenceNeedsCount.js` | D9206: the shell’s Needs you count, preserving unknown as null without importing the licence editor or Worker terms. |
+| `platformStatus.js` | D9206: shared HQ status symbols and tones, without importing the platform overview model. |
 
 **`investorIntroRequest.js`** — D550 recorded founder/project target selection and a shared in-flight/pending lock for investor intro requests. A quota ask is not consent or a completed introduction.
 

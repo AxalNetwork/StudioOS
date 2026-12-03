@@ -244,7 +244,7 @@ test('the shell\'s section strip moves into a docked frame, so the panel runs fr
   assert.match(CSS_CODE, /\.fwr-frame-strip \{ margin: -4px 0 16px; \}/);
   assert.match(CSS_CODE, /\.fwr-frame-strip > nav \{ padding: 0; background: none; \}/);
   assert.match(CSS_CODE, /@media \(min-width: 768px\) \{\s*\.fwr-frame-strip \{ margin: -12px 0 24px; \}/);
-  assert.match(read('frontend/src/components/HqSubNavStrip.jsx'), /className="px-4 md:px-6 pt-3 bg-gray-50 dark:bg-gray-950"/, 'the outer strip\'s padding moved; re-read the offsets');
+  assert.match(read('frontend/src/components/HqSubNavStripReader.jsx'), /className="px-4 md:px-6 pt-3 bg-gray-50 dark:bg-gray-950"/, 'the outer strip\'s padding moved; re-read the offsets');
 });
 
 test('the frame renders the body, then the rail column; with no rail, the body alone', () => {
