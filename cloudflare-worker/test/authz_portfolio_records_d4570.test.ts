@@ -346,7 +346,15 @@ test('#4570 slice 17: co-founder matching is a founder\'s; a withdrawal touches 
   // The rightful callers: each party reads their own NDA; an admin reads one; the sender withdraws their own interest.
   assert.equal((await f.call(FOUNDER, 'GET', nda)).json.document_id, 700);
   assert.equal((await f.call(OTHER_FOUNDER, 'GET', nda)).json.document_id, 701);
-  for (const who of [ADMIN, SUPER]) assert.equal((await f.call(who, 'GET', nda)).status, 200, WHO[who]);
+  // An admin reads for support and chooses the side (the owner's answer A, D4570-p17): party B's by default, as before.
+  for (const who of [ADMIN, SUPER]) {
+    assert.equal((await f.call(who, 'GET', nda)).json.document_id, 701, `${WHO[who]}: the default side`);
+    assert.equal((await f.call(who, 'GET', `${nda}?party=a`)).json.document_id, 700, `${WHO[who]}: party A's`);
+    assert.equal((await f.call(who, 'GET', `${nda}?party=b`)).json.document_id, 701, `${WHO[who]}: party B's`);
+  }
+  // A party always reads their own, whatever side they name.
+  assert.equal((await f.call(FOUNDER, 'GET', `${nda}?party=b`)).json.document_id, 700, 'party A read party B\'s NDA');
+  assert.equal((await f.call(OTHER_FOUNDER, 'GET', `${nda}?party=a`)).json.document_id, 701, 'party B read party A\'s NDA');
   const mine = await f.call(FOUNDER, 'DELETE', withdraw);
   assert.equal(mine.json.withdrew, true, mine.text);
   assert.equal(f.db.prepare(`SELECT status FROM cofounder_interests WHERE from_user_id = ${FOUNDER}`).get().status, 'withdrawn');
