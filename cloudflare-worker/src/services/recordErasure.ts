@@ -65,6 +65,7 @@ export const RECORD_FILE_CLASSES: ReadonlyArray<readonly [prefix: string, id: st
   ['advisor-deliverables/', 'files-advisor-deliverables'],
   ['agent-compute/', 'files-agent-compute'],
   ['build-proof/', 'files-build-proof'],
+  ['closing-confirmations/', 'files-closing-confirmations'],
   ['company-documents/', 'files-company-documents'],
   ['contracts/evidence/', 'files-contracts-evidence'],
   ['data-room/', 'files-data-room'],
