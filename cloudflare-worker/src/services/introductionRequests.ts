@@ -21,6 +21,7 @@
  */
 import type { Env } from '../types';
 import { adminAuditStatement } from './adminAudit';
+import { effectiveDisplayName } from './profileExpansion';
 
 export const REQUEST_STATES = [
   'draft', 'readiness_needed', 'submitted', 'in_review', 'needs_information', 'outreach_ready', 'contacted',
@@ -257,14 +258,24 @@ export function requesterView(r: any, events: any[] = []) {
   };
 }
 
-/** The operator's view: every event and attempt, the requester's id, never the requester's private notes. */
-export function operatorView(r: any, events: any[] = [], attempts: any[] = []) {
+/** A display name per user id, as `peopleNames` reads them: absent or null means the page keeps `Member #<id>`. */
+export type PeopleNames = ReadonlyMap<number, string | null>;
+const nameOf = (names: PeopleNames, id: unknown): string | null => (typeof id === 'number' ? names.get(id) ?? null : null);
+
+/**
+ * The operator's view: every event and attempt, the requester's id, never the requester's private notes. D9069-p2
+ * (#9664): each person's display name sits beside their id, from `names` (one `peopleNames` read per response);
+ * nothing else about them is added.
+ */
+export function operatorView(r: any, events: any[] = [], attempts: any[] = [], names: PeopleNames = new Map()) {
   return {
     ...baseView(r),
     requester_user_id: r.requester_user_id,
+    requester_name: nameOf(names, r.requester_user_id),
     operator_user_id: r.operator_user_id,
+    operator_name: nameOf(names, r.operator_user_id),
     policy_snapshot: json(r.policy_snapshot_json, null),
-    events: events.map((e) => ({ ...eventView(e), visibility: e.visibility, actor_user_id: e.actor_user_id })),
+    events: events.map((e) => ({ ...eventView(e), visibility: e.visibility, actor_user_id: e.actor_user_id, actor_name: nameOf(names, e.actor_user_id) })),
     contact_attempts: attempts.map((a) => ({
       uid: a.uid,
       channel: a.channel,
@@ -272,6 +283,7 @@ export function operatorView(r: any, events: any[] = [], attempts: any[] = []) {
       attempted_at: a.attempted_at,
       reconciled_at: a.reconciled_at,
       operator_user_id: a.operator_user_id,
+      operator_name: nameOf(names, a.operator_user_id),
     })),
   };
 }
@@ -309,6 +321,25 @@ const REQUEST_SELECT = `SELECT r.*, t.display_name AS target_display_name, o.dis
   LEFT JOIN network_directory_entries t ON t.uid = r.target_entry_uid
   LEFT JOIN network_directory_entries o ON o.uid = r.organization_entry_uid
   LEFT JOIN network_intro_provisional_targets p ON p.uid = r.target_provisional_uid`;
+
+/**
+ * D9069-p2 (#9664): the display names of the people `ids` names, in one read however many there are. The name is the
+ * one other members see (`effectiveDisplayName`, D4616: the profile's display name, else the account name), never an
+ * email. An id with no account, or a blank name, is null; a read that fails names nobody rather than failing the page.
+ * The ids travel as one bound JSON array (`json_each`), so a 100-row queue stays inside D1's bound-parameter limit.
+ */
+export async function peopleNames(db: DB, ids: Iterable<unknown>): Promise<PeopleNames> {
+  const want = [...new Set([...ids].filter((x): x is number => Number.isSafeInteger(x) && (x as number) > 0))].sort((a, b) => a - b);
+  const out = new Map<number, string | null>(want.map((id) => [id, null]));
+  if (!want.length) return out;
+  try {
+    const rows = (await db.prepare(`SELECT id, display_name, name FROM users WHERE id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(want)).all()).results || [];
+    for (const r of rows) out.set(Number(r.id), effectiveDisplayName(r));
+  } catch {
+    /* unreadable: every name stays null and the page keeps the id */
+  }
+  return out;
+}
 
 export async function activePolicy(db: DB) {
   const p = await db.prepare(`SELECT uid, version, requirements_json, validity_days FROM network_intro_policies WHERE active = 1`).first();
@@ -478,7 +509,9 @@ export async function requestForOperator(db: DB, requestUid: string) {
   const r = await loadRequest(db, requestUid);
   // A draft is the requester's own until submitted; an operator cannot read one.
   if (!r || r.state === 'draft') throw refusal(404, 'request_not_found', 'There is no submitted introduction request by that reference.');
-  return operatorView(r, await eventsOf(db, requestUid), await attemptsOf(db, requestUid));
+  const events = await eventsOf(db, requestUid), attempts = await attemptsOf(db, requestUid);
+  const names = await peopleNames(db, [r.requester_user_id, r.operator_user_id, ...events.map((e: any) => e.actor_user_id), ...attempts.map((a: any) => a.operator_user_id)]);
+  return operatorView(r, events, attempts, names);
 }
 
 function expectRevision(body: any, r: any) {
@@ -612,7 +645,8 @@ export async function operatorQueue(db: DB, q: { state?: string | null; next_act
   const binds = [state, state, actor, actor, mine, mine];
   const total = await db.prepare(`SELECT COUNT(*) AS n FROM network_intro_requests r` + WHERE).bind(...binds).first();
   const rows = (await db.prepare(REQUEST_SELECT + WHERE + PAGE_TAIL).bind(...binds, ...cursorBinds(cur, limit)).all()).results || [];
-  return { total: total?.n ?? 0, ...pageOut(rows, limit, (r) => operatorView(r)) };
+  const names = await peopleNames(db, rows.flatMap((r: any) => [r.requester_user_id, r.operator_user_id]));
+  return { total: total?.n ?? 0, ...pageOut(rows, limit, (r) => operatorView(r, [], [], names)) };
 }
 
 async function operatorRequest(db: DB, requestUid: string) {
@@ -752,9 +786,18 @@ export async function provisionalQueue(db: DB, q: { status?: string | null }) {
 }
 
 export async function readinessQueue(db: DB) {
-  const rows = (await db.prepare(`SELECT user_id, requirement_key, value_json, evidence_ref IS NOT NULL AS has_evidence_ref, updated_at FROM network_intro_readiness WHERE status = 'submitted' ORDER BY updated_at, user_id LIMIT ?`).bind(PAGE_MAX).all()).results || [];
+  const rows = (await db.prepare(`SELECT user_id, reviewer_user_id, requirement_key, value_json, evidence_ref IS NOT NULL AS has_evidence_ref, updated_at FROM network_intro_readiness WHERE status = 'submitted' ORDER BY updated_at, user_id LIMIT ?`).bind(PAGE_MAX).all()).results || [];
   const total = await db.prepare(`SELECT COUNT(*) AS n FROM network_intro_readiness WHERE status = 'submitted'`).first();
-  return { total: total?.n ?? 0, items: rows.map((r: any) => ({ ...r, value: json(r.value_json, {}), value_json: undefined, has_evidence_ref: !!r.has_evidence_ref })) };
+  // D9069-p2: the member's and reviewer's names, one read for the page. The reviewer's id is read for the lookup only
+  // and is not served; a submitted row has no reviewer yet, so `reviewer_name` is null until a later read serves one.
+  const names = await peopleNames(db, rows.flatMap((r: any) => [r.user_id, r.reviewer_user_id]));
+  return {
+    total: total?.n ?? 0,
+    items: rows.map(({ reviewer_user_id, ...r }: any) => ({
+      ...r, value: json(r.value_json, {}), value_json: undefined, has_evidence_ref: !!r.has_evidence_ref,
+      member_name: nameOf(names, r.user_id), reviewer_name: nameOf(names, reviewer_user_id),
+    })),
+  };
 }
 
 // ── D9067 (#9067): who works the operator side, by a Super Admin's named grant ────────────────────────────────────
