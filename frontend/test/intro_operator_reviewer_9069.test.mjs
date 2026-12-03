@@ -290,6 +290,89 @@ test('reviewer: a competing decision says someone else decided first and keeps t
   } finally { await m.unmount(); }
 });
 
+/* ---------- D9069-p2 (#9664): the display names the Worker serves, and Member #<id> without one ---------- */
+
+test('personLabel: the served name, else Member #<id>; a blank name is no name', () => {
+  assert.equal(M.personLabel('Ada Example', 7), 'Ada Example');
+  assert.equal(M.personLabel('  Ada Example  ', 7), 'Ada Example');
+  assert.equal(M.personLabel(null, 7), 'Member #7');
+  assert.equal(M.personLabel('   ', 7), 'Member #7');
+  assert.equal(M.personLabel(undefined, null), null);
+});
+
+test('case: the title and each event name the person when the Worker serves a name, and fall back to Member #<id>', async () => {
+  const named = {
+    ...CASE, requester_name: 'Ada Example', operator_name: 'Operator Example',
+    events: [
+      { ...CASE.events[0], actor_name: 'Ada Example' },
+      { type: 'assigned', from_state: 'submitted', to_state: 'in_review', by: 'operator', at: '2026-11-27 09:02:00', detail: {}, visibility: 'operator', actor_user_id: 99, actor_name: null },
+    ],
+  };
+  const m = await caseAt((method, p) => {
+    if (method === 'GET' && p === `/intro-requests/operator/requests/${CASE.uid}`) return { request: named };
+    throw new Error(`unexpected ${method} ${p}`);
+  });
+  try {
+    assert.match(m.text(), /Ada Example → Person Example/);
+    assert.doesNotMatch(m.text(), /Member #7/, 'a served name replaces the id');
+    assert.match(m.text(), /The requester submitted the request Ada Example · The requester sees this/);
+    assert.match(m.text(), /An operator took the case Member #99 · Axal only/, 'a null name keeps the id');
+  } finally { await m.unmount(); }
+  const plain = await caseAt((method, p) => {
+    if (method === 'GET' && p === `/intro-requests/operator/requests/${CASE.uid}`) return { request: { ...CASE, requester_name: null } };
+    throw new Error(`unexpected ${method} ${p}`);
+  });
+  try {
+    assert.match(plain.text(), /Member #7 → Person Example/);
+    assert.match(plain.text(), /The requester submitted the request Member #7 · The requester sees this/);
+  } finally { await plain.unmount(); }
+});
+
+test('queues: a row names the member when served, else Member #<id>', async () => {
+  const rows = [{ ...CASE, uid: 'ir_named', requester_name: 'Ada Example' }, { ...CASE, uid: 'ir_plain', requester_user_id: 8, requester_name: null }];
+  const q = await mount(h(OperatorQueuePage), '/hq/network/introductions', '/hq/network/introductions', (method, p) => {
+    if (method === 'GET' && p === '/intro-requests/operator/queue') return { total: 2, items: rows, next_cursor: null };
+    throw new Error(`unexpected ${method} ${p}`);
+  });
+  try {
+    assert.match(q.text(), /Ada Example/);
+    assert.doesNotMatch(q.text(), /Member # ?7/);
+    assert.match(q.text(), /Member # ?8/);
+  } finally { await q.unmount(); }
+  const items = [
+    { user_id: 7, member_name: 'Ada Example', reviewer_name: null, requirement_key: 'capacity', value: {}, has_evidence_ref: false, updated_at: '2026-11-25 10:00:00' },
+    { user_id: 8, member_name: null, reviewer_name: null, requirement_key: 'capacity', value: {}, has_evidence_ref: false, updated_at: '2026-11-25 10:00:00' },
+  ];
+  const r = await mount(h(ReviewerQueuePage), '/hq/network/requester-reviews', '/hq/network/requester-reviews', (method, p) => {
+    if (method === 'GET' && p === '/intro-requests/operator/readiness') return { total: 2, items };
+    throw new Error(`unexpected ${method} ${p}`);
+  });
+  try {
+    assert.match(r.text(), /Ada Example/);
+    assert.doesNotMatch(r.text(), /Member # ?7/);
+    assert.match(r.text(), /Member # ?8/);
+  } finally { await r.unmount(); }
+});
+
+test('reviewer case: the title and breadcrumb name the member when served, else Member #<id>', async () => {
+  const at = (item) => mount(h(ReviewerCasePage), '/hq/network/requester-reviews/7/capacity', '/hq/network/requester-reviews/:userId/:key', (method, p) => {
+    if (method === 'GET' && p === '/intro-requests/operator/readiness') return { total: 1, items: [item] };
+    throw new Error(`unexpected ${method} ${p}`);
+  });
+  const base = { user_id: 7, requirement_key: 'capacity', value: { capacity: 'Synthetic capacity' }, has_evidence_ref: false, updated_at: '2026-11-25 10:00:00', reviewer_name: null };
+  const m = await at({ ...base, member_name: 'Ada Example' });
+  try {
+    const t = m.text();
+    assert.equal((t.match(/Ada Example · /g) || []).length + (t.match(/ · Ada Example/g) || []).length, 2, 'title and breadcrumb both name the member');
+    assert.doesNotMatch(t, /Member #7/);
+  } finally { await m.unmount(); }
+  const plain = await at({ ...base, member_name: null });
+  try {
+    const t = plain.text();
+    assert.equal((t.match(/Member #7 · /g) || []).length + (t.match(/ · Member #7/g) || []).length, 2, 'title and breadcrumb keep the id');
+  } finally { await plain.unmount(); }
+});
+
 /* ---------- source rules ---------- */
 
 test('the operator pages never read private notes, never send, and call only mounted operator routes', () => {
