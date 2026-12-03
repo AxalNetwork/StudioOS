@@ -111,6 +111,7 @@ refs.post('/:uid/study/refs', async (c) => {
   const summary = kind.summary_fields.length && target.pinned_summary
     ? JSON.stringify(Object.fromEntries(kind.summary_fields.filter((f) => f in target.pinned_summary!).map((f) => [f, target.pinned_summary![f]])))
     : null;
+  const requiresLinkedVenture = 'requiresLinkedVenture' in kind && kind.requiresLinkedVenture === true;
   const uid = newStudyUid();
   try {
     const r = await c.env.DB.batch([
@@ -118,13 +119,22 @@ refs.post('/:uid/study/refs', async (c) => {
           venture_project_id, pinned_version, label, pinned_summary, note, quality_rationale, added_by)
         SELECT ?, p.id, p.owner_user_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM research_projects p
          WHERE p.id = ? AND p.owner_user_id = ? AND p.status <> 'archived'
+           AND (? = 0 OR EXISTS (SELECT 1 FROM research_studies st WHERE st.project_id = p.id AND st.venture_project_id = ?))
            AND (? IS NULL OR EXISTS (SELECT 1 FROM research_study_segments s WHERE s.id = ? AND s.project_id = p.id AND s.archived_at IS NULL))`)
         .bind(uid, segmentId, b.topic, kind.kind, target.source_key, target.venture_project_id, target.pinned_version,
           target.label.trim().slice(0, 200) || kind.kind, summary, note.value ?? null, rationale.value ?? null, user.id,
-          project.id, user.id, segmentId, segmentId),
+          project.id, user.id, Number(requiresLinkedVenture), target.venture_project_id, segmentId, segmentId),
       await receipt(c.env, user, 'research_study_ref_added', { project_uid: project.uid, ref_uid: uid, kind: kind.kind, topic: b.topic }),
     ]);
-    if (!r[0].meta.changes) return studyError(c, 'study_changed', 409);
+    if (!r[0].meta.changes) {
+      if (requiresLinkedVenture) {
+        const linked = await c.env.DB.prepare(
+          'SELECT 1 FROM research_studies WHERE project_id = ? AND venture_project_id = ?',
+        ).bind(project.id, target.venture_project_id).first();
+        if (!linked) return refError(c, 'ref_source_not_found', 404);
+      }
+      return studyError(c, 'study_changed', 409);
+    }
   } catch (e) {
     if (String(e).includes('study_ref_limit')) return refError(c, 'study_ref_limit', 409);
     throw e;

@@ -233,6 +233,8 @@ export interface DeliveryItem {
   effectId: number; kind: string; state: string; attempts: number; maxAttempts: number; lastErrorCode: string | null;
   nextAttemptMs: number; createdAt: string; appliedAt: string | null;
   manifestUid: string | null; target: string | null; ref: string | null;
+  /** Part 25 (D5585-p25): the release line the effect's manifest belongs to, so the outbox can link each row to its release. */
+  lineAssetUid: string | null;
   /** Part 2's delivery row, once the effect was applied: what happened at the provider, and what it cost. */
   delivery: { op: string; outcome: string; reasonCode: string | null; externalRef: string | null; reconciled: boolean; attempt: number;
     d1Statements: number; providerCalls: number; createdAt: string } | null;
@@ -249,7 +251,7 @@ export async function listReleaseDeliveries(
   const rows = await m.all<any>(env.DB.prepare(
     `SELECT f.id, f.effect_kind, f.state, f.attempts, f.max_attempts, f.last_error_code, f.next_attempt_ms, f.created_at, f.applied_at,
             json_extract(f.payload_json, '$.manifest') AS manifest, json_extract(f.payload_json, '$.target') AS target,
-            json_extract(f.payload_json, '$.ref') AS ref,
+            json_extract(f.payload_json, '$.ref') AS ref, json_extract(f.payload_json, '$.line') AS line,
             d.op, d.outcome, d.reason_code, d.external_ref, d.reconciled, d.attempt, d.d1_statements, d.provider_calls, d.created_at AS delivered_at
        FROM work_graph_effects f
        LEFT JOIN work_graph_release_deliveries d ON d.effect_id = f.id
@@ -264,7 +266,7 @@ export async function listReleaseDeliveries(
     deliveries: rows.map((r): DeliveryItem => ({
       effectId: Number(r.id), kind: r.effect_kind, state: r.state, attempts: Number(r.attempts), maxAttempts: Number(r.max_attempts),
       lastErrorCode: r.last_error_code ?? null, nextAttemptMs: Number(r.next_attempt_ms), createdAt: r.created_at, appliedAt: r.applied_at ?? null,
-      manifestUid: r.manifest ?? null, target: r.target ?? null, ref: r.ref ?? null,
+      manifestUid: r.manifest ?? null, target: r.target ?? null, ref: r.ref ?? null, lineAssetUid: r.line ?? null,
       delivery: r.op == null ? null : {
         op: r.op, outcome: r.outcome, reasonCode: r.reason_code ?? null, externalRef: r.external_ref ?? null, reconciled: r.reconciled === 1,
         attempt: Number(r.attempt), d1Statements: Number(r.d1_statements), providerCalls: Number(r.provider_calls), createdAt: r.delivered_at,

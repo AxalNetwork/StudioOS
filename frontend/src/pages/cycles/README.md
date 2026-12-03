@@ -121,6 +121,9 @@ The canvases are `design/canvases/integrated/Cycle Overview.dc.html` and its two
 | `VerdictHome.jsx` | D6018: V10/V11 evidence snapshot, recorded decision and decision history, shared by phone. |
 | `FoundingTeamHome.jsx` | D6037: BD31/BD35 founding record, holder filings, equity, agreements and hiring. |
 | `ValidateExperiments.jsx` | D6017: V9 venture-wide experiment cards on desktop and phone. |
+| `GrowFromBeehiiv.jsx` | D8820: publication figures, posts, serving-member sync, picker, channel proposal and permanent-delete confirmations. |
+| `growFromBeehiiv.js` | D8820: honest aggregates, safe publication identity, single-text sections and Updates newsletter lines. |
+| `GrowBeehiivPreview.jsx` | D8820: Beehiiv paragraphs and title/body counters inside Publish to…, with draft-only copy. |
 
 ## Rules
 

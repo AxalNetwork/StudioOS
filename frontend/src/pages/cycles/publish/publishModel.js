@@ -58,7 +58,7 @@ export function destinationRows(read) {
   for (const c of read?.connections || []) {
     for (const d of c.destinations || []) {
       out.push({
-        uid: d.uid, provider_key: d.provider_key || c.provider_key, account: d.account, audience: d.audience || null,
+        uid: d.uid, external_account_id: d.external_account_id, provider_key: d.provider_key || c.provider_key, account: d.account, audience: d.audience || null,
         retract: d.retract || 'unknown', on: d.enabled === true,
         reason: d.enabled === true ? null : 'Off for this company',
         href: connectorHref(d.provider_key || c.provider_key),
@@ -227,7 +227,7 @@ export const STATUS = Object.freeze({
   retracted: { glyph: '↩', word: 'Retracted', tone: 'muted' },
   removed_outside: { glyph: '↗', word: 'Removed outside', tone: 'muted' },
 });
-export const statusOf = (s) => STATUS[s] || { glyph: '?', word: 'Not known', tone: 'amber' };
+export const statusOf = (s, provider) => provider === 'beehiiv' && s === 'sent' ? { glyph: '✓', word: 'Draft created', tone: 'pos' } : STATUS[s] || { glyph: '?', word: 'Not known', tone: 'amber' };
 /** The status filter's choices, as the Worker takes them. */
 export const STATUS_FILTERS = Object.freeze(['sent', 'sending', 'failed', 'unknown', 'retracted', 'removed_outside']);
 
@@ -254,12 +254,14 @@ export const NOT_KNOWN_WHY = (provider) => `${provider} did not answer before th
 /** Why a failed send failed, in our words; a 429 names when to try again. */
 export function failedLine(send) {
   const p = providerOf(send?.provider_key).name;
+  if (send?.provider_key === 'beehiiv' && send.error_code === 'plan_required') return 'Draft not created. Read works on every Beehiiv plan. Drafts need a paid plan.';
   if (send?.error_code === 'rate_limited' || send?.error_code === 'daily_cap_reached') {
     const { time } = dayAndTime(send.retry_after);
     if (send.error_code === 'daily_cap_reached') return 'This place has reached its posts for today. Try again tomorrow.';
     return time ? `${p} is busy. Try again after ${time}.` : `${p} is busy. Try again later.`;
   }
   if (send?.error_code === 'reconnect_required' || send?.error_code === 'auth_failed') return `Reconnect ${p}, then try again.`;
+  if (send?.provider_key === 'beehiiv') return 'Draft not created. Nothing was sent to subscribers.';
   return `${p} did not take it. Nothing was posted there.`;
 }
 
@@ -290,6 +292,7 @@ export function viewLink(send) {
 export function resultSummary(sends) {
   const all = sends || [];
   const sent = all.filter((s) => s.status === 'sent');
+  if (all.length && all.every(s=>s.provider_key === 'beehiiv')) return {title: sent.length ? 'Beehiiv draft created' : 'Beehiiv draft result', line: sent.length ? 'Draft created. You publish it from Beehiiv. Nothing was sent to subscribers.' : 'No Beehiiv draft is confirmed as created. Check the result below.'};
   const names = (pred) => [...new Set(all.filter(pred).map((s) => providerOf(s.provider_key).name))].join(' and ');
   const failed = names((s) => s.status === 'failed');
   const unknown = names((s) => s.status === 'unknown');
@@ -307,7 +310,7 @@ export function historyRow(send) {
   const aud = /draft/i.test(String(send.audience || '')) ? String(send.audience).split(':')[0] : null;
   return {
     uid: send.uid, day: day || '—', time: time || '', module: moduleLabel(send.module), account: send.destination || 'This account',
-    provider: prov.name, letter: prov.letter, audience: aud, status: statusOf(send.status), first: firstLine(send.text),
+    provider: prov.name, letter: prov.letter, audience: aud, status: statusOf(send.status, send.provider_key), first: firstLine(send.text),
     link: viewLink(send),
   };
 }
