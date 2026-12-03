@@ -197,7 +197,7 @@ export function unpublishable(rows) {
   return bad;
 }
 
-const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+const cell = (v) => String(v ?? '').replaceAll('\\', '\\\\').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
 
 /** The matrix as a Markdown table, one row per scenario, then each row's missing steps. */
 export function matrixMarkdown(run) {

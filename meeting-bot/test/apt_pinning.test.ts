@@ -48,10 +48,11 @@ function snapshotDate(): string | undefined {
 
 /** A command that replaces the apt source with the snapshot for the fixed date. */
 function writesSnapshotSource(command: string, date: string): boolean {
-  const stamp = `(?:\\$\\{DEBIAN_SNAPSHOT\\}|${date})`;
-  return new RegExp(`URIs: http://snapshot\\.debian\\.org/archive/debian/${stamp}["' ]`).test(command)
-    && new RegExp(`URIs: http://snapshot\\.debian\\.org/archive/debian-security/${stamp}["' ]`).test(command)
-    && !/deb\.debian\.org/.test(command)
+  const uris = [...command.matchAll(/\bURIs:\s+(https?:\/\/[^\s'"]+)/g)].map(([, uri]) => uri);
+  const pinned = (archive: string) => [date, '${DEBIAN_SNAPSHOT}'].some((stamp) =>
+    uris.includes(`http://snapshot.debian.org/archive/${archive}/${stamp}`));
+  return pinned('debian') && pinned('debian-security')
+    && !command.includes('deb.debian.org')
     && />\s*\/etc\/apt\/sources\.list\.d\/debian\.sources$/.test(command);
 }
 

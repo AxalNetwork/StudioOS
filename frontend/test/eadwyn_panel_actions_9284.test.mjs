@@ -121,8 +121,8 @@ test('assignWorkHref: null with no path, a path naming no company, or no company
 
 test('the path cannot be set while main does not mount it', () => {
   const routes = read('frontend/src/routes/team.jsx');
-  if (ASSIGN_WORK_PATH != null) assert.ok(routes.includes(`path="${ASSIGN_WORK_PATH}"`), 'Assign project work would link to a 404');
-  if (!routes.includes(`path="${WORK_PATH}"`)) assert.equal(ASSIGN_WORK_PATH, null, 'Assign project work would link to a 404');
+  const mounted = [...routes.matchAll(/path="([^"]+)"/g)].map(([, path]) => path);
+  assert.ok([null, ...mounted].includes(ASSIGN_WORK_PATH), 'Assign project work would link to a 404');
 });
 
 test('the suggestion line is the one function, so the reward semantics stay D606\'s', () => {

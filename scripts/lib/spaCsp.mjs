@@ -19,6 +19,7 @@
  * frames and API), because the shell runs the whole app and the Worker's
  * HTML pages run almost none of it.
  */
+import { parse } from '../vendor/csp-html-parser.mjs';
 import { createHash } from 'node:crypto';
 
 /** Shipped as Report-Only first (D9166); the enforcing name is the follow-up. */
@@ -33,47 +34,27 @@ const EXECUTABLE_TYPES = new Set([
   'text/javascript1.4', 'text/javascript1.5',
 ]);
 
-const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-const COMMENT_RE = /<!--[\s\S]*?-->/g;
-
-function attr(attrs, name) {
-  const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(attrs);
-  if (!m) return null;
-  return m[1] ?? m[2] ?? m[3] ?? '';
-}
-
-function decodeEntities(s) {
-  return s
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
-}
-
-/** The text of every inline `<script>` a browser executes: no `src`, and a JavaScript type (or none). */
-export function executableInlineScripts(html) {
-  const out = [];
-  for (const m of String(html).replace(COMMENT_RE, '').matchAll(SCRIPT_RE)) {
-    const attrs = m[1];
-    if (attr(attrs, 'src') !== null) continue;
-    const type = (attr(attrs, 'type') ?? '').trim().toLowerCase().split(';')[0].trim();
-    if (!EXECUTABLE_TYPES.has(type)) continue;
-    out.push(m[2]);
-  }
-  return out;
-}
-
-/** The value of every inline event-handler attribute (`onload="…"`) outside a script, decoded as the browser hashes it. */
-export function inlineEventHandlers(html) {
-  const out = [];
-  const markup = String(html).replace(COMMENT_RE, '').replace(SCRIPT_RE, '<script></script>');
-  for (const tag of markup.matchAll(/<[a-z][^\s/>]*((?:\s+[^\s=>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/gi)) {
-    for (const a of tag[1].matchAll(/\s(on[a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
-      out.push(decodeEntities(a[2] ?? a[3] ?? a[4] ?? ''));
+/** Parse the document as HTML. Comments, raw text and inert template contents
+ * do not become active elements. Attribute values are already entity-decoded. */
+function inlineCode(html) {
+  const scripts = [], handlers = [];
+  const pending = [parse(String(html))];
+  while (pending.length) {
+    const node = pending.pop();
+    const attrs = node.attrs || [];
+    for (const { name, value } of attrs) if (/^on[a-z]+$/.test(name)) handlers.push(value);
+    if (node.tagName === 'script' && !attrs.some(({ name }) => name === 'src')) {
+      const type = (attrs.find(({ name }) => name === 'type')?.value || '').split(';')[0].trim().toLowerCase();
+      if (EXECUTABLE_TYPES.has(type)) scripts.push(node.childNodes.map(child => child.value || '').join(''));
     }
+    const children = node.childNodes || [];
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
   }
-  return out;
+  return { scripts, handlers };
 }
+
+export const executableInlineScripts = (html) => inlineCode(html).scripts;
+export const inlineEventHandlers = (html) => inlineCode(html).handlers;
 
 /** A CSP hash source for `text`: `'sha256-<base64>'`. */
 export function cspHash(text) {
@@ -82,10 +63,11 @@ export function cspHash(text) {
 
 /** The hash sources a shell needs, in document order, each once. */
 export function shellHashes(html) {
+  const { scripts, handlers } = inlineCode(html);
   const uniq = (xs) => [...new Set(xs)];
   return {
-    scripts: uniq(executableInlineScripts(html).map(cspHash)),
-    handlers: uniq(inlineEventHandlers(html).map(cspHash)),
+    scripts: uniq(scripts.map(cspHash)),
+    handlers: uniq(handlers.map(cspHash)),
   };
 }
 

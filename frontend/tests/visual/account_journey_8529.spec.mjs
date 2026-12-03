@@ -127,7 +127,7 @@ for (const width of [1440, 390]) {
       await B.page.goto(`/projects/${soloId}/settings`);
       await expect(B.page.getByTestId('project-settings-general')).toContainText(`Journey Solo ${width}`, { timeout: 60_000 });
       await B.page.reload();
-      await expect(B.page).toHaveURL(new RegExp(`/projects/${soloId}/settings`));
+      await expect(B.page).toHaveURL((url) => url.pathname === `/projects/${soloId}/settings`);
       await expect(B.page.getByTestId('project-settings-general')).toContainText(`Journey Solo ${width}`, { timeout: 60_000 });
 
       // 4. A changes the project's address and moves it into the company; B's old link resolves to the new address.
@@ -145,7 +145,8 @@ for (const width of [1440, 390]) {
       // venture as the new one, now that it has another slug and sits in the company.
       const after = await asA(A.context, j, 'GET', `/api/projects/${soloId}`);
       expect(Number(after.company_id), 'moved into the company').toBe(companyId);
-      const landing = new RegExp(`/projects/${soloId}(?:$|[/?#])`);
+      const projectPath = `/projects/${soloId}`;
+      const landing = (url) => url.pathname === projectPath || url.pathname.startsWith(`${projectPath}/`);
       await B.page.goto(renamed.path);
       await expect(B.page).toHaveURL(landing, { timeout: 60_000 });
       await B.page.goto(`/p/${oldSlug}`);

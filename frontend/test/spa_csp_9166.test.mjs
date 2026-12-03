@@ -149,6 +149,9 @@ test('the scanner: what counts as inline code, and how a stale line is named', (
   assert.deepEqual(inlineEventHandlers(html), ["this.media='all'"]);
   // sha256("a()") from `printf 'a()' | openssl dgst -sha256 -binary | base64`, not from the module.
   assert.equal(cspHash('a()'), "'sha256-qVpDBgj7bpq5hMAcGp3AOc79J3Y1Z4HvySTwKrWDoy4='");
+  const shell = '<template><script>sample()</script></template><script data-label="a > b">init()</script>';
+  assert.deepEqual(executableInlineScripts(shell), ['init()']);
+  assert.deepEqual(inlineEventHandlers('<link onload="ready(&quot;theme&quot;)">'), ['ready("theme")']);
   const policy = policyForShell(html);
   assert.match(policy, /script-src 'self' 'sha256-[^']+' 'sha256-[^']+' 'unsafe-hashes' 'sha256-[^']+' /);
   assert.deepEqual(uncoveredInline(html, policy), []);
