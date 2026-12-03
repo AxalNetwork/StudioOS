@@ -135,7 +135,7 @@ import { chainsOf } from '../services/agents/handoffs';
 import { addSession, placeOf, scheduleOf, schedulableAgents, sessionByUid, sessionDto, sessionEstimate, updateSession, visibleSession } from '../services/agents/sessions';
 import { daysOf, evaluateScope, runCostReader } from '../services/agents/evaluation';
 import { scopeSkillIds, skillBoard } from '../services/agents/skillEval';
-import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteDto, notesOf, retentionText } from '../services/agents/memory';
+import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteClosedTo, noteDto, notesOf, retentionText } from '../services/agents/memory';
 import { isLatestAttempt, outcomeOf, projectActivity, runDetail } from '../services/agents/runActivity';
 import { WEEKS_DEFAULT, WEEKS_MAX, projectWorkload, setCapacity } from '../services/agents/workWorkload';
 import { liveBlock } from '../services/agents/engineLive';
@@ -1157,7 +1157,7 @@ router.get('/agents/:uid/memory', async (c) => {
     const got = await agentFor(c, user, c.req.param('uid') ?? '', false);
     if (got instanceof Response) return got;
     const notes = [];
-    for (const n of await notesOf(c.env, got.a)) notes.push(await noteDto(c.env, n));
+    for (const n of await notesOf(c.env, got.a, user)) notes.push(await noteDto(c.env, n));
     return c.json({ notes, retention: retentionOut() });
   } catch (e) { return mapError(c, e); }
 });
@@ -1181,7 +1181,7 @@ router.delete('/agents/:uid/memory', async (c) => {
     const user = await requireAuth(c);
     const got = await agentFor(c, user, c.req.param('uid') ?? '', true);
     if (got instanceof Response) return got;
-    return c.json({ ok: true, forgotten: await forgetAll(c.env, got.a) });
+    return c.json({ ok: true, forgotten: await forgetAll(c.env, got.a, user) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1194,6 +1194,8 @@ router.delete('/memory/:uid', async (c) => {
     if (!n || !a) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
     const s = await scopeOfAgent(c.env, a);
     if (!s || !(await canRead(c.env, s, user))) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
+    // D9602 part 4: a note about a project the caller cannot open is not there for them.
+    if (await noteClosedTo(c.env, user, n)) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
     if (!(await canManage(c.env, s, user))) return refuse(c, 403, { code: 'not_manager', message: 'Only the team’s editors can forget an agent’s notes.' });
     await forgetNote(c.env, n);
     return c.json({ ok: true });
