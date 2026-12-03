@@ -114,7 +114,7 @@ function subjectRead(uid: string, x: Record<string, any> | undefined): SubjectRe
 }
 
 /** Reads these uids' subjects in one statement. Errors propagate: each caller says `unreadable`. */
-async function readSubjects(env: Env, uids: readonly string[]): Promise<Map<string, SubjectRead>> {
+export async function readSubjects(env: Env, uids: readonly string[]): Promise<Map<string, SubjectRead>> {
   const res = await env.DB.prepare(SUBJECT_ROWS_SQL).bind(JSON.stringify(uids)).all<Record<string, any>>();
   const byUid = new Map((res.results || []).map((x) => [String(x.requested_uid), x]));
   return new Map(uids.map((uid) => [uid, subjectRead(uid, byUid.get(uid))]));
