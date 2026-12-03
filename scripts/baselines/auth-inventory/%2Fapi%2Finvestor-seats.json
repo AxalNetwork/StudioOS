@@ -2,6 +2,8 @@
   "DELETE /api/investor-seats/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "The account that bought the plan (primary_user_id) or an admin; every other account gets 403 and nothing changes, an unknown seat 404 (D4570-p17 hardening); no session 401."
   }
 }

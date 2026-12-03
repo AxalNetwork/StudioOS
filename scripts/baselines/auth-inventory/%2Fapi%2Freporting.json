@@ -2,11 +2,15 @@
   "POST /api/reporting/periods/:uid/waive": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "Only the duty's holder (ownPeriod: holder_user_id = caller); every other account, an admin included, gets the unknown period's 404 and nothing changes; a support session is refused; no session 401."
   },
   "POST /api/reporting/reports/:uid/documents": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "Only the venture's founder team (ownDraft); an admin gets 403 founders_only, every other account the unknown report's 404, and nothing is written or stored; no session 401."
   }
 }
