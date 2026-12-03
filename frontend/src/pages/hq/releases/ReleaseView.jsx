@@ -137,10 +137,22 @@ export function ReleaseContent({ scope, state: st, error, onRetry, lineUid }) {
   }
   return (
     <>
-      <Lacks release={release} people={read.people} />
-      <Pieces release={release} people={read.people} />
-      <Decisions release={release} people={read.people} />
+      <ReleaseBody release={release} people={read.people} />
       <Foot cost={read.cost} />
+    </>
+  );
+}
+
+/**
+ * One release's evaluation as both its pages draw it (part 28: the reviewer's page reuses it, read-only): what it still
+ * lacks, its pinned pieces with their evidence, and the decisions and takedowns. Ids, digests and names only.
+ */
+export function ReleaseBody({ release, people }) {
+  return (
+    <>
+      <Lacks release={release} people={people} />
+      <Pieces release={release} people={people} />
+      <Decisions release={release} people={people} />
     </>
   );
 }
