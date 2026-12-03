@@ -141,7 +141,10 @@ test('a store D8530 also lists gives the same account-erasure answer there', () 
 const tablesRead = (text: string) => new Set([...text.matchAll(/\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)/g)].map((m) => m[1]));
 const between = (text: string, from: string, to: string) => { const a = text.indexOf(from); assert.ok(a >= 0, from); const b = text.indexOf(to, a + from.length); return text.slice(a, b < 0 ? undefined : b); };
 /** Tables the export reads only to decide which agents the member can see; nothing of them is in the file. */
-const EXPORT_FILTERS: Readonly<Record<string, string>> = { user_company_links: 'the member\'s companies, a filter', projects: 'the ventures the member runs, a filter' };
+const EXPORT_FILTERS: Readonly<Record<string, string>> = {
+  user_company_links: 'the member\'s companies, a filter', projects: 'the ventures the member runs, a filter',
+  scope_tasks: 'a run\'s task\'s project, so a note or run about a project the member cannot open is left out (D9602 part 4), a filter',
+};
 
 test('the data export carries exactly the stores marked as exported', () => {
   const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
