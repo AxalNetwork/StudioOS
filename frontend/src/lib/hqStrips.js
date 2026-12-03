@@ -52,6 +52,8 @@ export const HQ_STRIPS = {
     ['Meeting bots', '/admin/platform/meeting-bots', 'Infrastructure'],
     // D5580 part 5 (#5580): the WorkGraph, at the owner's route A outside /admin/platform.
     ['WorkGraph', '/admin/workgraph/in-flight', 'Infrastructure'],
+    // D5585 part 23 (#5585, #8608): Releases, at the owner's route A (HQ › Platform › Releases).
+    ['Releases', '/admin/platform/releases', 'Infrastructure'],
     // D938 (#2743): Payments, Bank accounts, Product testing and Promo codes left the Admin Console for Platform's own addresses.
     ['Payments', '/admin/platform/payments', 'Payments'],
     ['Bank accounts', '/admin/platform/bank-accounts', 'Payments'],

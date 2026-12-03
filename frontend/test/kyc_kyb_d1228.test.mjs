@@ -25,6 +25,8 @@ const html = (el) => renderToStaticMarkup(h(MemoryRouter, null, el));
 test('the four tabs in the canvas’s order, each at its own address', () => {
   assert.deepEqual(TABS.map((t) => [t.label, t.path]), [
     ['People', '/admin/kyc'], ['Businesses', '/admin/kyc/businesses'], ['Renewals', '/admin/kyc/renewals'], ['Audit', '/admin/kyc/audit'],
+    // D6139 part 2: the accreditation letters, after the canvas's four.
+    ['Accreditation', '/admin/kyc/accreditation'],
   ]);
 });
 

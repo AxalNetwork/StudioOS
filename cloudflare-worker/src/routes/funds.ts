@@ -1,4 +1,5 @@
 import { readJsonObject } from '../util/jsonBody';
+import { optionalInteger, optionalNumber, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { holdsLicence } from '../services/accountLicences';
 /**
  * VC Funds + Limited Partners + LPAs + Distributions.
@@ -713,12 +714,20 @@ funds.post('/', async (c) => {
   // making the operator the fiduciary of record.
   const { user: creator, viaAdmin, companyId } = await requireFundCreator(c);
   await assertAdminAct(c, creator, 'fund.create');
-  const body = await c.req.json<Partial<{
-    name: string; vintage_year: number; total_commitment: number;
-    fund_size_cents: number; carried_interest: number; management_fee: number;
-    status: 'fundraising' | 'active' | 'closed' | 'wound_down';
-  }>>();
-  if (!body?.name) return c.json({ error: 'name required' }, 400);
+  const body = await readJsonObject(c);
+  if (body instanceof Response) return body;
+  const invalid = validateCreateFields(c, body, {
+    name: requiredText(200),
+    vintage_year: optionalInteger,
+    total_commitment: optionalNumber,
+    deployed_capital: optionalNumber,
+    lp_count: optionalInteger,
+    fund_size_cents: optionalInteger,
+    carried_interest: optionalNumber,
+    management_fee: optionalNumber,
+    status: optionalText(200),
+  });
+  if (invalid) return invalid;
   const f = await Funds.create(c.env, body);
   if (!f) return c.json({ error: 'create failed' }, 500);
   // Stamp the GP of record. Without this a non-admin creates a fund and is

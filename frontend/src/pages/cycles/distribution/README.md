@@ -59,6 +59,7 @@ starting ads.
 | `sequences.css` | D4493: sequence layout on the shared Distribution tokens, phone stacking. |
 | `ResultsTab.jsx` | D4491: read-only funnels, Campaigns, Attribution and Spend per channel with source chips, the window, the MRR note, skeleton and read-error card. |
 | `resultsModel.js` | D4491: Not recorded reasons, money and cost-per-lead rounding, funnel widths and the window label. |
+| `useNewsletterDraft.js` | D8820: one serialized publish draft, confirmed autosave states, retained edits after failure and IME-safe saves. |
 
 CycleRoute still owns the module page. Overview retains its charts,
 This week calendar summary (with D4493's STEP items), update-ask replies, Mercury, Notion and tool

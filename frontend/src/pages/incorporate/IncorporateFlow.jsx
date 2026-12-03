@@ -5,7 +5,9 @@ import { Unrecorded, Unreadable } from '../../ui/Honesty.jsx';
 import IncorporateStart from './IncorporateStart';
 import FormationEntry, { useCompanyFormation } from '../account/companies/FormationEntry';
 import { formationEntry } from '../account/companies/companiesModel';
-import { orderSubject } from './incorporateAdapter';
+import { formationOptionsSwitch, orderSubject } from './incorporateAdapter';
+import CaseFlow from './CaseFlow.jsx';
+import { branchCodeFromHost } from '../../lib/branchHost.js';
 import { api } from '../../lib/api';
 import { accountCompaniesApi } from '../../lib/api/accountCompanies.js';
 import { incorporationQuoteApi } from '../../lib/api/incorporationQuote.js';
@@ -329,6 +331,16 @@ export default function IncorporateFlow({ embedded = false }) {
   return <MemberIncorporateFlow key={params.get('project') || 'fresh'} embedded={embedded} user={user} />;
 }
 
+/**
+ * D6708 (#6708): the founder's formation case replaces the compare step only
+ * while the `formation_options` launch flag reads on, never on a branch studio
+ * and never embedded (`/spinout-lab/incorporate` is unchanged). Off, unknown or
+ * unreadable is off: today's flow, and no rule output.
+ */
+export function caseFlowOn({ embedded = false, hostname = globalThis.location?.hostname, flag = formationOptionsSwitch() } = {}) {
+  return !embedded && flag?.available === true && flag.value === true && !branchCodeFromHost(hostname);
+}
+
 function CompanySubjectFlow({ uid, embedded, user }) {
   const [tick, setTick] = useState(0);
   const entry = useCompanyFormation(uid, tick);
@@ -336,6 +348,7 @@ function CompanySubjectFlow({ uid, embedded, user }) {
   if (entry.state !== 'not_incorporated' || !entry.allowed) return <div className={CARD}>
     {entry.state === 'incorporated' ? <p>This company is already incorporated.</p> : <FormationEntry entry={entry} name={entry.row?.company_name || 'this company'} uid={uid} onRetry={() => setTick(n => n + 1)} showRefusal />}
   </div>;
+  if (caseFlowOn({ embedded })) return <CaseFlow companyUid={uid} user={user} />;
   return <MemberIncorporateFlow embedded={embedded} user={user} subjectCompany={entry.row} />;
 }
 
@@ -442,9 +455,9 @@ function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null }
 
   // The answers stay on this device until the order is paid (INC5a).
   useEffect(() => {
-    if (paid || draft || subjectCompany) return;
+    if (paid || draft || subjectCompany || caseFlowOn({ embedded })) return; // D6708: the case is saved on the server
     if (step > 0 || pick != null) saveDraft({ step: Math.min(step, 3), answers, pick, freshName, selectedId, form });
-  }, [step, answers, pick, freshName, selectedId, form, paid, draft, subjectCompany]);
+  }, [step, answers, pick, freshName, selectedId, form, paid, draft, subjectCompany, embedded]);
 
   const resume = () => {
     const d = draft;
@@ -504,6 +517,10 @@ function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null }
     ['Officers and directors', 'Recorded on the company once it exists', null],
   ];
 
+  // D6708: an owned project with no order, or with its open case, continues on the case.
+  if (projects.status === 'ready' && projects.requested && ['not_incorporated', 'draft_case'].includes(projects.requested.formation_state) && caseFlowOn({ embedded })) {
+    return <CaseFlow projectId={projects.requested.id} user={user} />;
+  }
   // Ownership and formation eligibility are different facts. Never call an owned project ‘not yours’.
   if (projects.status === 'ready' && projects.requested && projects.requested.formation_state !== 'not_incorporated') {
     const entry = formationEntry(projects.requested, 'project');

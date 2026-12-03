@@ -395,6 +395,9 @@ const SUPER = [
   off('/admin/workgraph/in-flight', key(SA, 'Platform', 'WorkGraph')),
   alias('/admin/workgraph/pairs', key(SA, 'Platform', 'WorkGraph'), 'The WorkGraph’s PR pairs tab docks its Work in flight rail.'),
   alias('/admin/workgraph/evidence', key(SA, 'Platform', 'WorkGraph'), 'The WorkGraph’s PR evidence tab docks its Work in flight rail.'),
+  // D5585 part 23 (#5585, #8608): HQ › Platform › Releases docks one rail for its tabs and its line pages. The AIRail
+  // canvas draws no board for it, so its key is off the canvas; its own canvas (WG-21) draws the rail.
+  off('/admin/platform/releases', key(SA, 'Platform', 'Releases')),
   own('/admin/credit-rules', key(SA, 'Platform', 'Credit rules')),
   own('/admin/platform/allowances', key(SA, 'Platform', 'AI allowances')),
   alias('/admin/platform/ai-usage', key(SA, 'Platform', 'AI allowances'), 'HQ › AI usage (D791) is AI allowances’ platform-wide read, and docks the same rail.'),

@@ -106,7 +106,7 @@ const draftView = (d: DraftRow) => {
 const destinationView = (d: DestinationRow) => {
   const target = publishTarget(d.provider_key);
   return {
-    uid: d.uid, provider_key: d.provider_key, account: d.display_name, audience: d.audience_label ?? target?.audience ?? null,
+    uid: d.uid, provider_key: d.provider_key, external_account_id: d.external_account_id, account: d.display_name, audience: d.audience_label ?? target?.audience ?? null,
     enabled: Number(d.enabled) === 1, daily_cap: d.daily_cap ?? PUBLISH_DAILY_CAP, cap_ceiling: PUBLISH_DAILY_CAP, retract: target?.retract ?? 'unknown',
   };
 };

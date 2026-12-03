@@ -18,7 +18,9 @@ The page at `/admin/kyc`, from the owner's canvas "KYC & KYB" (KYC1–KYC17).
 | `KycRenewals.jsx` | D1235: Renewals (KYC9) and how long a check lasts (KYC17c), editable only when the Worker says `can_change` |
 | `KycAudit.jsx` | D1235: Audit (KYC10), with HQ's export (KYC17d) for a Super Admin at HQ and one sentence for anyone else (KYC14b) |
 | `KycParts.jsx` | D1235: the tile, the unreadable block, the chips, the pager and the two-series columns that Renewals and Audit share |
+| `accreditationModel.js` | D6139 part 2: Accreditation's rules — the letter states and chips, what a reviewer may do (never their own letter), a row, the retention sentence (#5510's period, still unset), the accept line, the send-back reason's bounds and the refusals |
+| `KycAccreditation.jsx` | D6139 part 2: Accreditation, the investors' verification letters — open one in the viewer, mark it In review, accept it or send it back with a reason |
 
-The header and its tabs are `../ConsolePages.jsx` (`KycPage`). People is `../consoles/KycConsole.jsx`, the queue and its figures; it decides nothing, and each name opens the case, where every decision is.
+The header and its tabs are `../ConsolePages.jsx` (`KycPage`); Accreditation is a fifth tab the canvas does not draw (D6139-p2). People is `../consoles/KycConsole.jsx`, the queue and its figures; it decides nothing, and each name opens the case, where every decision is.
 
 **Adding to it:** a block with no read says "Not read here yet" with its reason from `WAITS`, never a zero. A new address goes in `TABS` and `viewOf` first, with its `<Route>` in `App.jsx` and a door the route-reachability guard can read. A change opens a dialog in the page that says what it changes; never a browser pop-up, and a document never opens in a new tab.

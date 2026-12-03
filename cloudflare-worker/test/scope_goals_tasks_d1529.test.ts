@@ -231,9 +231,9 @@ test('tasks: an agent only within its works_in and may_propose and only while li
 
 test('D9602: a company task is about a project only when the person setting it can open that project', async () => {
   // Mutations checked: the person's project check dropped in taskWrite → the editor who is not on Rocket sets it;
-  // the route not passing the person → nobody can set a project; the kept-project rule dropped → an editor who has
-  // left the project can no longer retitle the task while sending its project back; the project's company test
-  // dropped → a member of a project elsewhere points the company's task at it.
+  // the route not passing the person → nobody can set a project; the project's company test dropped → a member of
+  // a project elsewhere points the company's task at it; the single-task gate dropped (part 2) → an editor who has
+  // left the project still retitles the task about it.
   const w = world();
   try {
     const SECOND = 17;
@@ -260,12 +260,13 @@ test('D9602: a company task is about a project only when the person setting it c
       assert.equal((await call(w, EDITOR, 'POST', `${CO}/tasks`, { title: 'x', context_project_id: pid })).body.error, 'project_not_in_company', `project ${pid}`);
     }
 
-    // Off Rocket again: the task keeps its project through an edit that sends it back, moves to none, and cannot return.
+    // Off Rocket again: the task about it is no longer theirs to see or change (part 2), so nothing is kept or moved.
     w.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(IN_CO, EDITOR);
-    const kept = await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { title: 'Retitled', context_project_id: IN_CO });
-    assert.deepEqual([kept.status, kept.body.task.title, kept.body.task.context_project?.id], [200, 'Retitled', IN_CO]);
-    assert.equal((await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { context_project_id: null })).body.task.context_project, null);
-    assert.equal((await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, { context_project_id: IN_CO })).body.error, 'project_not_in_company');
+    for (const body of [{ title: 'Retitled', context_project_id: IN_CO }, { title: 'Retitled' }, { context_project_id: null }]) {
+      const r = await call(w, EDITOR, 'PATCH', `/tasks/${plain.uid}`, body);
+      assert.deepEqual([r.status, r.body.error], [404, 'not_found'], JSON.stringify(body));
+    }
+    assert.deepEqual({ ...(w.db.prepare('SELECT title, context_project_id FROM scope_tasks WHERE uid = ?').get(plain.uid) as any) }, { title: 'No project', context_project_id: IN_CO });
   } finally { w.db.close(); }
 });
 
@@ -390,3 +391,52 @@ test('migration 727: the scope CHECKs, the one-assignee CHECK, no self-dependenc
     assert.match(MIGRATION, /NON-IDEMPOTENT[\s\S]*ledger/);
   } finally { w.db.close(); }
 });
+
+test('D9602 part 2: a company task about a project is seen, counted and changed only by people who can open that project', async () => {
+  // Mutations checked: the list filter dropped → the member who is not on Rocket lists the task about it; the goal
+  // roll-up reading every task → the member's progress counts it; the single-task gate dropped → the member moves it;
+  // a missing project closing nothing → the task about a project that is gone is listed to every member.
+  const w = world();
+  try {
+    // The editor is on Rocket; the member is in the company and not on Rocket.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(IN_CO, EDITOR);
+    const g = (await call(w, EDITOR, 'POST', `${CO}/goals`, { title: 'Ship' })).body.goal;
+    const about = await task(w, { title: 'About the rocket launch', goal_uid: g.uid, context_project_id: IN_CO, assignee: { kind: 'person', uid: 'u-member' } });
+    await task(w, { title: 'Company only', goal_uid: g.uid });
+    const list = async (who: number, q = '') => (await call(w, who, 'GET', `${CO}/tasks${q}`));
+    const titles = async (who: number, q = '') => (await list(who, q)).body.tasks.map((t: any) => t.title).sort();
+    const total = async (who: number) => (await call(w, who, 'GET', `${CO}/goals`)).body.goals.find((x: any) => x.uid === g.uid).progress.total;
+
+    assert.deepEqual(await titles(EDITOR), ['About the rocket launch', 'Company only']);
+    assert.deepEqual(await titles(MEMBER), ['Company only']);
+    assert.deepEqual(await titles(MEMBER, `?goal=${g.uid}`), ['Company only']);
+    assert.doesNotMatch((await list(MEMBER)).text, /rocket/i, 'the title or the project name reached a member who cannot open the project');
+    assert.deepEqual([await total(EDITOR), await total(MEMBER)], [2, 1]);
+    // Their own assignment does not open it: not found, and nothing moved.
+    for (const [method, path, body] of [['PATCH', `/tasks/${about.uid}`, { status: 'done' }], ['PUT', `/tasks/${about.uid}/deps`, { depends_on: [] }], ['GET', `/tasks/${about.uid}/quote`, undefined]] as const) {
+      const r = await call(w, MEMBER, method, path, body);
+      assert.deepEqual([r.status, r.body.error], [404, 'not_found'], `${method} ${path}`);
+    }
+    assert.equal((w.db.prepare('SELECT status FROM scope_tasks WHERE uid = ?').get(about.uid) as any).status, 'open');
+
+    // On Rocket, the member sees, counts and moves it.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(IN_CO, MEMBER);
+    assert.deepEqual(await titles(MEMBER), ['About the rocket launch', 'Company only']);
+    assert.equal(await total(MEMBER), 2);
+    assert.equal((await call(w, MEMBER, 'PATCH', `/tasks/${about.uid}`, { status: 'in_progress' })).status, 200);
+    // Off it again, hidden again; an editor who leaves the project manages the goal and counts only what they see.
+    w.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(IN_CO, MEMBER);
+    assert.deepEqual(await titles(MEMBER), ['Company only']);
+    w.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(IN_CO, EDITOR);
+    assert.equal((await call(w, EDITOR, 'PATCH', `/goals/${g.uid}`, { title: 'Ship it' })).body.goal.progress.total, 1);
+    assert.deepEqual(await titles(EDITOR), ['Company only']);
+    // A project whose row is gone can be opened by nobody: the task about it stays closed to the company's
+    // members, the editor included, and an administrator still sees it.
+    w.db.prepare("INSERT INTO users (id, uid, email, name, role, founder_id, subscription_tier, subscription_status) VALUES (1, 'u-admin', 'admin@example.test', 'Ada Admin', 'admin', NULL, 'growth', 'active')").run();
+    w.db.prepare('DELETE FROM projects WHERE id = ?').run(IN_CO);
+    assert.deepEqual(await titles(MEMBER), ['Company only']);
+    assert.deepEqual(await titles(EDITOR), ['Company only']);
+    assert.deepEqual(await titles(1), ['About the rocket launch', 'Company only']);
+  } finally { w.db.close(); }
+});
+

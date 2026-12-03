@@ -14,12 +14,14 @@ export const BASE = '/admin/kyc';
 
 export const PAGE_LINE = 'Check who people and businesses are before they sign, invest or get paid. Every look and every decision is recorded.';
 
-/** The canvas's four tabs, in its order, each at its own address. */
+/** The canvas's four tabs, in its order, each at its own address, then Accreditation (D6139 part 2). */
 export const TABS = Object.freeze([
   { key: 'people', label: 'People', path: BASE },
   { key: 'businesses', label: 'Businesses', path: `${BASE}/businesses` },
   { key: 'renewals', label: 'Renewals', path: `${BASE}/renewals` },
   { key: 'audit', label: 'Audit', path: `${BASE}/audit` },
+  // D6139 part 2 (#6139): the accreditation letters the fund team reviews. Not on the canvas; D6139-p2 lists it.
+  { key: 'accreditation', label: 'Accreditation', path: `${BASE}/accreditation` },
 ]);
 
 const ID = /^[1-9][0-9]{0,15}$/;

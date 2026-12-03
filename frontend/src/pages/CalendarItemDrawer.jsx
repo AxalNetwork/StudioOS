@@ -13,8 +13,8 @@ import { Lightbox, Sheet, Unreadable, actionDanger, actionGhost, actionPrimary }
 import CalendarComplianceSheet from './CalendarComplianceSheet';
 import CalendarPrep from './CalendarPrep';
 import {
-  ANSWERS, ANSWER_WORD, KIND_WORDS, LENGTHS, NOT_PARTY, NOT_PARTY_SUB, SAYS,
-  changedSince, copyLines, externalAction, fallbackDayHref, fallbackLine, goingLine, joinOpen, minutesOf, noChangeLine, pageHref, refusalOf,
+  ANSWERS, ANSWER_WORD, LENGTHS, NOT_PARTY, NOT_PARTY_SUB, SAYS,
+  changedSince, copyLines, externalAction, kindWordOf, fallbackDayHref, fallbackLine, goingLine, joinOpen, minutesOf, noChangeLine, pageHref, refusalOf,
   startError, startOf, whenLine, whenShort, zoneLabel,
 } from './calendarItemModel';
 
@@ -210,7 +210,7 @@ function TodayFallback({ fallback, onClose }) {
  */
 export function ExternalItemSheet({ kind, item, onClose }) {
   const zone = viewerZone();
-  const kindWord = KIND_WORDS[kind] || kind;
+  const kindWord = kindWordOf({ kind });
   const open = externalAction(item);
   const footer = open
     ? <a className={actionPrimary} href={open.url} target="_blank" rel="noopener noreferrer" data-testid="cal-external-open">{open.label} ↗</a>
@@ -314,7 +314,7 @@ export default function CalendarItemDrawer({ kind, id, onClose, onChanged, canCo
   }
 
   const cancelled = item.status === 'cancelled';
-  const kindWord = KIND_WORDS[item.kind] || item.kind;
+  const kindWord = kindWordOf(item);
   const people = Array.isArray(item.people) ? item.people : [];
   const can = item.can || {};
   const why = noChangeLine(item);

@@ -91,7 +91,7 @@ export function PublishedFromHere({ part }) {
                   <Tile provider={s.provider_key} size={20} />
                   <span className="min-w-0 flex-1 truncate font-semibold text-axal-ink dark:text-gray-100">{accountOn(s.destination, s.provider_key)}</span>
                   {when.day && <span className={`font-mono text-[11.5px] ${MUTED}`}>{when.day}</span>}
-                  <StatusPill status={s.status} />
+                  <StatusPill status={s.status} provider={s.provider_key} />
                   {link && <a href={link.href} target="_blank" rel="noopener noreferrer" className={LINK}>{link.label}</a>}
                 </li>
               );
