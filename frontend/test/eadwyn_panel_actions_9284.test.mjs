@@ -32,13 +32,13 @@ const html = (el) => renderToStaticMarkup(h(MemoryRouter, null, el));
 const text = (markup) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
   .replace(/\s+/g, ' ').trim();
 const hrefOf = (markup, testId) => {
-  const tag = (markup.match(new RegExp(`<a [^>]*data-testid="${testId}"[^>]*>`)) || [])[0];
+  const tag = (markup.match(/<a\s[^>]*>/g) || []).find((link) => link.includes(` data-testid="${testId}"`));
   const m = tag && tag.match(/href="([^"]*)"/);
   return m ? m[1].replace(/&amp;/g, '&') : null;
 };
 const noteOf = (markup, testId) => {
-  const m = markup.match(new RegExp(`data-testid="${testId}"[^>]*>([^<]*)<`));
-  return m ? text(m[1]) : null;
+  const m = [...markup.matchAll(/\sdata-testid="([^"]+)"[^>]*>([^<]*)</g)].find(([, id]) => id === testId);
+  return m ? text(m[2]) : null;
 };
 
 const NOW = new Date('2026-11-28T12:00:00Z');

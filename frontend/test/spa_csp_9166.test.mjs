@@ -157,7 +157,9 @@ test('the scanner: what counts as inline code, and how a stale line is named', (
   assert.deepEqual(uncoveredInline(html, policy), []);
   const without = policy.replace(cspHash("this.media='all'"), '');
   assert.match(uncoveredInline(html, without).join(), /inline event handler/);
-  assert.match(uncoveredInline(html + '<script>c()</script>', policy).join(), /inline <script> 'sha256-/);
+  const additionalScript = uncoveredInline('<script>c()</script>', policy);
+  assert.equal(additionalScript.length, 1);
+  assert.ok(additionalScript[0].includes(cspHash('c()')));
   assert.deepEqual(shellCspProblems(new Headers({ [NAME]: policy }), html), []);
   assert.match(shellCspProblems(new Headers(), html).join(), /missing security header/);
   assert.match(shellCspProblems(new Headers({ [NAME]: policy.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") }), html).join(), /unsafe-inline/);
