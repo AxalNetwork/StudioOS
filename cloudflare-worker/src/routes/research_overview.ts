@@ -132,7 +132,7 @@ export interface CompanyAggregates {
  */
 export async function readCompanyAggregates(env: Env, top: number): Promise<CompanyAggregates> {
   const rows = (await env.DB.prepare(
-    `WITH served AS MATERIALIZED ${COUNTED_COMPANIES}
+    `WITH served AS MATERIALIZED (SELECT * FROM ${COUNTED_COMPANIES} c)
      SELECT k, rk, v, n, as_of, countries_raw, labels, labelled, located, countries FROM (
        SELECT 'all' AS k, 0 AS rk, NULL AS v, COUNT(*) AS n, MAX(as_of) AS as_of,
               COUNT(DISTINCT CASE WHEN TRIM(COALESCE(country, '')) <> '' THEN country END) AS countries_raw,
