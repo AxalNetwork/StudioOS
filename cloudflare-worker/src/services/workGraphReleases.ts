@@ -147,6 +147,16 @@ export const KIND_PROFILES: Readonly<Record<AssetKind, readonly ProfileName[]>> 
 
 export const EFFECT_TARGETS = ['github_pr', 'stream', 'signed_document', 'website_cdn', 'external_distribution'] as const;
 export type EffectTarget = (typeof EFFECT_TARGETS)[number];
+/**
+ * The effect targets a package can carry: a PR needs a `code` piece, a signed document a `contract` piece, a website a
+ * public line. Publication refuses any other (`effect_target`); part 24's release read returns this list, so the
+ * Publish sheet offers only these.
+ */
+export function effectTargetsFor(components: readonly { profiles: readonly ProfileName[] }[], audience: Audience | string): EffectTarget[] {
+  const profiles = new Set(components.flatMap((c) => c.profiles));
+  return EFFECT_TARGETS.filter((t) => (t !== 'github_pr' || profiles.has('code'))
+    && (t !== 'signed_document' || profiles.has('contract')) && (t !== 'website_cdn' || audience === 'public'));
+}
 
 export const WORK_GRAPH_RELEASE_LIMITS = Object.freeze({ maxComponents: 32, maxEffects: 8, maxCitations: 32,
   /** Part 15: the largest render ceiling an approval may state (USD 100,000), so a typo cannot authorize without bound. */
@@ -966,10 +976,8 @@ export async function publishRelease(
     if (state.changesRequestedBy.length) return audited('changes_requested', state.changesRequestedBy.map(String));
     if (state.missingApprovals.length) return audited('approval_required', [man.manifest_uid, ...state.missingApprovals]);
     // Effects the package can carry: a PR needs code, a signed document a contract, a website a public audience.
-    const profiles = new Set(state.components.flatMap((c) => c.profiles));
-    const badTarget = effects.find((e) => (e.target === 'github_pr' && !profiles.has('code'))
-      || (e.target === 'signed_document' && !profiles.has('contract'))
-      || (e.target === 'website_cdn' && line.audience !== 'public'));
+    const carried = effectTargetsFor(state.components, line.audience);
+    const badTarget = effects.find((e) => !carried.includes(e.target));
     if (badTarget) return audited('effect_target', [badTarget.target, badTarget.ref]);
 
     // D5579's release check: each pinned component's bytes were approved by a person when they became its head.

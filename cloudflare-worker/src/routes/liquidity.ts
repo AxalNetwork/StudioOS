@@ -120,15 +120,24 @@ liquidity.post('/match', async (c) => {
   return c.json({ ok: true, enqueued_job: result.job, transport: result.transport });
 });
 
-// GET /api/liquidity/listings/:id/matches — see proposed buyers (admin/partner)
+// GET /api/liquidity/listings/:id/matches — the proposed buyers.
+// D4570-p14 (the owner's answer, 2026-11-29): the listing's seller, an admin
+// and a partner read every match; an investor reads only a match that names
+// them, never another buyer's name or email. Anyone else gets 403. A missing
+// listing answers the same empty list a listing with no visible match does,
+// so the answer never confirms that a listing exists.
 liquidity.get('/listings/:id/matches', async (c) => {
   const user = await requireAuth(c);
-  if (!(user.role === 'admin' || holdsLicence(user, 'partner') || holdsLicence(user, 'investor'))) {
+  const id = parseInt(c.req.param('id'), 10);
+  const listing = await c.env.DB.prepare('SELECT user_id FROM secondary_listings WHERE id = ?')
+    .bind(id).first<{ user_id: number }>();
+  const readsAll = user.role === 'admin' || holdsLicence(user, 'partner')
+    || (listing != null && Number(listing.user_id) === Number(user.id));
+  if (!readsAll && !holdsLicence(user, 'investor')) {
     return c.json({ error: 'Admins/partners/investors only' }, 403);
   }
-  const id = parseInt(c.req.param('id'), 10);
   const items = await Matches.forListing(c.env, id);
-  return c.json({ ok: true, items });
+  return c.json({ ok: true, items: readsAll ? items : items.filter((m: any) => Number(m.buyer_user_id) === Number(user.id)) });
 });
 
 // POST /api/liquidity/execute-exit — admin only (rate-limited via 'spinout' bucket upstream)

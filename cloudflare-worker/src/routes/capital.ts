@@ -9,6 +9,7 @@
  * `fund_name`, `lp_investor_id`) so the existing frontend continues to work.
  */
 import { readJsonObject } from '../util/jsonBody';
+import { optionalNumber, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { getSQL } from '../db';
@@ -93,6 +94,13 @@ capital.post('/investors', async (c) => {
   if (__u.role !== 'admin') return c.json({ error: "Forbidden: admin access required" }, 403);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    name: requiredText(200),
+    email: requiredText(254),
+    fund_name: optionalText(200),
+    committed_capital: optionalNumber,
+  });
+  if (invalid) return invalid;
   const sql = getSQL(c.env);
   const fundName = data.fund_name || 'Axal Fund I';
 

@@ -236,7 +236,9 @@ test('7. an unreadable part keeps the module, and a module Beehiiv does not feed
   for (const slug of ['distribution', 'revenue-and-traction']) {
     const r = await read(env, fake, slug);
     assert.equal(r.status, 200, slug);
-    assert.deepEqual(r.body.parts.from_beehiiv, { state: 'unreadable', reason: SENTENCES.unreadable }, slug);
+    assert.equal(r.body.parts.from_beehiiv.figures_state, 'unreadable', slug);
+    assert.equal(r.body.parts.from_beehiiv.posts_state, 'ok', slug);
+    assert.match(r.body.parts.from_beehiiv.figures_reason, /could not be read/, slug);
     assert.ok(r.body.records, `${slug} still has its records`);
   }
   const other = await read(env, fake, 'market-expansion');
@@ -258,6 +260,7 @@ test('8. the logs carry counts only', async () => {
 test('9. never 0 for a missing figure: it is null with its reason and is not landed; each state says why', async () => {
   const { db, env, fake } = await world();
   const r0 = (await read(env, fake, 'distribution')).body.parts.from_beehiiv;
+  assert.equal(r0.link.publication_id, PUB_A, 'D8820: expose the exact linked publication for safe destination matching');
   assert.deepEqual([r0.state, r0.reason, r0.can_sync], ['not_recorded', SENTENCES.not_synced, true]);
   delete fake.data.stats[PUB_A].data.stats.active_premium_subscriptions;
   const out = await sync(env, fake);

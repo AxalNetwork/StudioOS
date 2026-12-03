@@ -13,6 +13,7 @@ import { act } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { h, mountForm, sourceModule, textOf } from './_form_d695.mjs';
+import { waitForAct } from './_waitUntil.mjs';
 import { Field, InlineSaveStatus, SaveNote, ZoneBody, buttonClass, ghostButtonClass } from '../src/pages/advisor/expertise/kit.jsx';
 import { NOT_SAVED_KEPT, SAVED, limitLine, limitState, notSavedKept, overLimitKeys, overLimitLine } from '../src/pages/advisor/expertise/feedback.js';
 import { LICENCE_SENTENCES } from '../src/pages/advisor/expertise/licenceRefusal.js';
@@ -258,6 +259,9 @@ test('Overview: a slow source keeps only its section loading, a failed one is Un
     await act(async () => { slow.resolve({ items: [], counts: { attested: 0, self_stated: 0 }, page: { total: 0 } }); });
     await f.flush();
     assert.match(textOf(section('ex-proof')), /No claim is recorded yet\./);
+    // The lead (ExpertiseOverview) is a lazy chunk. Under load it finished loading after this test had unmounted,
+    // outside act, and the act-warnings baseline (D9211) failed the file.
+    await waitForAct(() => !!f.by('expertise-overview'), { label: 'the lazy Expertise overview drawn' });
   } finally { await f.unmount(); }
 });
 

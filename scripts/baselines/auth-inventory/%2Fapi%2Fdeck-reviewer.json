@@ -2,17 +2,23 @@
   "DELETE /api/deck-reviewer/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "A review is its uploader's own (user_id = caller). Every other account, an admin and the Super Admin included, gets the same 404 an unknown review gets; nothing is read, changed, purged or deleted; no session 401."
   },
   "DELETE /api/deck-reviewer/:id/raw": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "A review is its uploader's own (user_id = caller). Every other account, an admin and the Super Admin included, gets the same 404 an unknown review gets; nothing is read, changed, purged or deleted; no session 401. Only the uploader's purge removes the raw file (through the record-erasure path)."
   },
   "GET /api/deck-reviewer/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "A review is its uploader's own (user_id = caller). Every other account, an admin and the Super Admin included, gets the same 404 an unknown review gets; nothing is read, changed, purged or deleted; no session 401."
   },
   "GET /api/deck-reviewer/:id/export": {
     "review": "record_without_ownership_check",
@@ -24,6 +30,8 @@
   "PATCH /api/deck-reviewer/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_decks_liquidity_d4570.test.ts",
+    "note": "A review is its uploader's own (user_id = caller). Every other account, an admin and the Super Admin included, gets the same 404 an unknown review gets; nothing is read, changed, purged or deleted; no session 401."
   }
 }
