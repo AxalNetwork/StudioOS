@@ -7,7 +7,9 @@
   "GET /api/learning/exams/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "A session is required (401 without). canSeeLearning: a draft, or a program exam the member is not enrolled in, is the unknown exam's 404 with the same body; the Super Admin sees all. The intro carries no question or answer."
   },
   "GET /api/learning/items/:uid/captions/:lang": {
     "review": "record_without_ownership_check",
@@ -36,6 +38,8 @@
   "POST /api/learning/exams/:uid/attempts/:attempt/submit": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "A session is required (401 without). The exam must be visible to the member (else the unknown exam's 404), and the attempt must be theirs: another member's, the Super Admin included, is the unknown attempt's 404 with the same body, and it stays unsubmitted and unscored."
   }
 }
