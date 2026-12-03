@@ -2,37 +2,51 @@
   "GET /api/deals/:id/data-room": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_deals_d4570.test.ts",
+    "note": "Retired: 410 to every signed-in account for a real deal and an unknown one alike, reading nothing; no session 401."
   },
   "GET /api/deals/:id/market": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_deals_d4570.test.ts",
+    "note": "A session first (401 without one); then the deal read (userMayReadDeal): an admin or an Operating Partner, the venture's own founder, or an investor invited to or committed on this deal; anyone else gets the same 404 an unknown deal gets, naming nothing. Past that gate the section requires an active pairwise NDA with the venture's founder unless the reader is an admin or that founder; without one the answer is masked to the deal's headline. A malformed id is 400. Nothing changes."
   },
   "GET /api/deals/:id/team": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_deals_d4570.test.ts",
+    "note": "A session first (401 without one); then the deal read (userMayReadDeal): an admin or an Operating Partner, the venture's own founder, or an investor invited to or committed on this deal; anyone else gets the same 404 an unknown deal gets, naming nothing. Past that gate the section requires an active pairwise NDA with the venture's founder unless the reader is an admin or that founder; without one the answer is masked to the deal's headline. A malformed id is 400. Nothing changes."
   },
   "GET /api/deals/:id/traction": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_deals_d4570.test.ts",
+    "note": "A session first (401 without one); then the deal read (userMayReadDeal): an admin or an Operating Partner, the venture's own founder, or an investor invited to or committed on this deal; anyone else gets the same 404 an unknown deal gets, naming nothing. Past that gate the section requires an active pairwise NDA with the venture's founder unless the reader is an admin or that founder; without one the answer is masked to the deal's headline. A malformed id is 400. Nothing changes."
   },
   "PATCH /api/deals/:id/closing-checklist/items/:itemUid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_deals_d4570.test.ts",
+    "note": "The partner role (an admin passes), then canMoveRound: the round's lead partner or an admin. Founders and investors get 403 for a real deal and an unknown one alike; a partner who does not lead the round gets 403 not_your_round; an unknown deal is 404; nothing is written; no session 401. An item of another deal's checklist is 404."
   },
   "POST /api/deals/:id/closing-checklist/apply": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_deals_d4570.test.ts",
+    "note": "The partner role (an admin passes), then canMoveRound: the round's lead partner or an admin. Founders and investors get 403 for a real deal and an unknown one alike; a partner who does not lead the round gets 403 not_your_round; an unknown deal is 404; nothing is written; no session 401."
   },
   "POST /api/deals/:id/closing-checklist/items": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_deals_d4570.test.ts",
+    "note": "The partner role (an admin passes), then canMoveRound: the round's lead partner or an admin. Founders and investors get 403 for a real deal and an unknown one alike; a partner who does not lead the round gets 403 not_your_round; an unknown deal is 404; nothing is written; no session 401."
   },
   "POST /api/deals/:id/commitments/:uid/withdraw": {
     "review": "record_without_ownership_check",
