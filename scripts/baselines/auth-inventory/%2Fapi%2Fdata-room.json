@@ -2,6 +2,8 @@
   "GET /api/data-room/shared/:projectUid/evidence": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "An investor in the venture's audience (an active grant, a round call or a deal invitation or commitment); an admin gets 403 support_read_required; every other account, the venture's own founder included, gets the unknown room's 404; no session 401."
   }
 }
