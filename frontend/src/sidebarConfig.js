@@ -137,6 +137,7 @@ export const SIDEBAR_GROUPS = {
       // still matches exactly (SidebarNav), so `match` adds only the page it
       // reaches by the Accounts tile's link.
       { to: '/hq', icon: Shield, label: 'Home', match: ['/admin/analytics'] },
+      { to: '/admin/deals', icon: BriefcaseBusiness, label: 'Deals', match: ['/admin/deals'] },
       // The one row this tier exists for. Every route behind it is
       // super-admin-only server-side (routes/admin_licences.ts).
       { to: '/admin/licences', icon: Map, label: 'Licences' },
@@ -260,6 +261,7 @@ export const SIDEBAR_GROUPS = {
   admin: [
     { key: 'admin', label: 'Admin', items: [
       { to: '/studio', icon: DoorOpen, label: 'Studio' },
+      { to: '/admin/deals', icon: BriefcaseBusiness, label: 'Deals', match: ['/admin/deals'] },
       // D941 (#2746): Accounts takes /admin/accounts and lights on its subtree.
       { to: '/admin/accounts', icon: Users, label: 'Accounts', match: ['/admin/accounts', '/admin/persona-segments', '/admin/exploring', '/admin/trash'] },
       // D506 — the Spin-Out moderation console joined the lanes Approvals

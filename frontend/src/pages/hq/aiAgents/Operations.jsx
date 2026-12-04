@@ -1,6 +1,6 @@
 // D4522: connect HQ reads to the existing Super Admin APIs, independently of rollout.
 import React, { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import CohortCard from "./CohortCard.jsx";
 import PolicyControls from "./PolicyControls.jsx";
 import { policyRefusal } from "./refusals.js";
@@ -173,6 +173,8 @@ export function Runs() {
   return (
     <section className={box}>
       <h2>Runs</h2>
+      {/* D4535 part 3: the skill workflow runs, each a timeline of its nodes (D4137-p5). */}
+      <Link to="/hq/ai-agents/operations/workflow-runs" className="inline-flex min-h-11 items-center font-semibold text-axal-violet underline-offset-2 hover:underline dark:text-violet-300" data-testid="runs-workflow-link">Workflow runs ›</Link>
       <Reading state={state}>
         {(d) => (
           <>
@@ -387,7 +389,7 @@ export function Policies() {
           </p>
         ) : (
           <div className="space-y-4">
-            <PolicyControls policy={d.policy} reload={state.retry} />
+            <PolicyControls policy={d.policy} elasticCeiling={d.elastic_ceiling ?? null} reload={state.retry} />
             <section className={box}>
               <h2>Guardrails</h2>
               <Table

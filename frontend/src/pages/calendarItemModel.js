@@ -60,7 +60,28 @@ export const KIND_WORDS = Object.freeze({
   bot_call: 'Recorded call',
   external_google: 'From Google Calendar',
   external_microsoft: 'From Outlook',
+  // D9214 (#9214): Grow's kinds, in the Worker registry's own words (`services/calendar/registry.ts` SOURCES).
+  grow_campaign: 'Campaign',
+  ad_flight: 'Ad flight',
+  newsletter_send: 'Newsletter send',
+  sequence_step: 'Sequence step',
+  publish_send: 'Publish send',
+  content_planned: 'Planned content',
 });
+
+/**
+ * D9214 (#9214): an item's kind in words, never the Worker's snake_case. This
+ * page's own word first, then the registry label the Worker served
+ * (`item.source.label`), then the kind itself written as words.
+ */
+export function kindWordOf(item) {
+  const kind = String(item?.kind || '');
+  if (KIND_WORDS[kind]) return KIND_WORDS[kind];
+  const served = typeof item?.source?.label === 'string' ? item.source.label.trim() : '';
+  if (served) return served;
+  const words = kind.replace(/[_-]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : 'Calendar item';
+}
 
 /** The lengths each dialog offers, in minutes: CAL7 and CAL19 for an IC meeting, CAL8 for a check-in. */
 export const LENGTHS = Object.freeze({ ic_meeting: [30, 45, 60, 90], founder_checkin: [15, 30, 45, 60] });
@@ -122,17 +143,92 @@ export function minutesOf(item) {
   return Number.isFinite(a) && Number.isFinite(b) && b > a ? Math.round((b - a) / 60_000) : null;
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+
+/** The calendar date (YYYY-MM-DD) an instant falls on in `zone`, or null. */
+function dateKeyIn(iso, zone) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const o = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(d).map((p) => [p.type, p.value]));
+  return `${o.year}-${o.month}-${o.day}`;
+}
+
+const keyMs = (key) => Date.parse(`${key}T00:00:00Z`);
+const shiftKey = (key, days) => new Date(keyMs(key) + days * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * D9214 (#9214): whether the drawer shows an item as whole days. The Worker
+ * says so (`all_day`, D5204), or it gave a bare date, or it runs from midnight
+ * to midnight in the reader's zone.
+ */
+export function allDayOf(item, zone) {
+  if (item?.all_day === true) return true;
+  if (typeof item?.start_at === 'string' && DATE_ONLY.test(item.start_at)) return true;
+  const s = partsIn(item?.start_at, zone), e = partsIn(item?.end_at, zone);
+  return !!(s && e && s.time === '00:00' && e.time === '00:00' && minutesOf(item) != null);
+}
+
+/**
+ * D9214: an all-day item's first and last date, inclusive, as YYYY-MM-DD. A
+ * stated date is read as written (D5204); the end is exclusive on the wire (a
+ * one-day item on the 3rd ends on the 4th), so the day before it is the last.
+ */
+export function allDayRange(item, zone) {
+  const pick = (date, at) => (typeof date === 'string' && DATE_ONLY.test(date) ? { key: date, midnight: true }
+    : typeof at === 'string' && DATE_ONLY.test(at) ? { key: at, midnight: true }
+      : (() => { const key = dateKeyIn(at, zone); return key ? { key, midnight: partsIn(at, zone)?.time === '00:00' } : null; })());
+  const start = pick(item?.start_date, item?.start_at);
+  if (!start) return null;
+  const end = pick(item?.end_date, item?.end_at);
+  let last = start.key;
+  if (end) {
+    const through = end.midnight ? shiftKey(end.key, -1) : end.key;
+    if (through > start.key) last = through;
+  }
+  return { first: start.key, last };
+}
+
+const dateBits = (key) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  .formatToParts(new Date(keyMs(key))).map((p) => [p.type, p.value]));
+
+/** D9214: "Thu 3 Dec 2026", "3–21 Dec 2026", "28 Nov – 4 Dec 2026" or "28 Dec 2026 – 4 Jan 2027". */
+export function dateRangeWords(first, last) {
+  const a = dateBits(first);
+  if (!last || last === first) return `${a.weekday} ${a.day} ${a.month} ${a.year}`;
+  const b = dateBits(last);
+  if (a.year !== b.year) return `${a.day} ${a.month} ${a.year} – ${b.day} ${b.month} ${b.year}`;
+  if (a.month !== b.month) return `${a.day} ${a.month} – ${b.day} ${b.month} ${b.year}`;
+  return `${a.day}–${b.day} ${b.month} ${b.year}`;
+}
+
 /**
  * CAL4's When: "Thu 12 Nov · 14:00–15:00 · 60 min · Lisbon time (UTC+0)."
  * In the reader's zone; where the row records another (an advisor's), its
  * time there follows. An end nobody recorded says so.
+ *
+ * D9214 (#9214): an all-day item says its dates, "3–21 Dec 2026 · All day ·
+ * 19 days.", with no clock, minute count or zone (a date is not an instant). A
+ * timed item that ends on a later day names that day: "Thu 12 Nov · 22:00 –
+ * Fri 13 Nov · 01:00 · 180 min", and drops the minutes from a day on.
  */
 export function whenLine(item, zone) {
   const s = partsIn(item?.start_at, zone);
+  if (allDayOf(item, zone)) {
+    const r = allDayRange(item, zone);
+    if (r) {
+      const days = Math.round((keyMs(r.last) - keyMs(r.first)) / DAY_MS) + 1;
+      return `${dateRangeWords(r.first, r.last)} · All day${days > 1 ? ` · ${days} days` : ''}.`;
+    }
+  }
   if (!s) return 'Not recorded';
   const e = partsIn(item?.end_at, zone);
   const mins = minutesOf(item);
-  const head = e && mins != null ? `${s.day} · ${s.time}–${e.time} · ${mins} min` : `${s.day} · ${s.time} · its end is not recorded`;
+  const sameDay = e && dateKeyIn(item.start_at, zone) === dateKeyIn(item.end_at, zone);
+  const head = !(e && mins != null) ? `${s.day} · ${s.time} · its end is not recorded`
+    : sameDay ? `${s.day} · ${s.time}–${e.time} · ${mins} min`
+      : `${s.day} · ${s.time} – ${e.day} · ${e.time}${mins < 1440 ? ` · ${mins} min` : ''}`;
   const here = zoneLabel(zone, new Date(item.start_at));
   const there = item?.time_zone && item.time_zone !== zone ? partsIn(item.start_at, item.time_zone) : null;
   return `${head}${here ? ` · ${here}` : ''}.${there ? ` ${there.time} ${zoneLabel(item.time_zone, new Date(item.start_at))}.` : ''}`;
@@ -214,3 +310,37 @@ export function newMenu(role) {
   out.push({ key: 'agent', label: 'Schedule an AI agent', sub: 'Its work waits in Approvals' });
   return out;
 }
+
+/**
+ * D8732 (#8732): Open booking on an advisor's own session lands on its card in
+ * Practice › Sessions (`?record=session&id=`, `PracticeRecordFocus`), not on the
+ * top of the list. Any other kind, or another address, is left as the Worker sent it.
+ */
+export function pageHref(item) {
+  const id = Number(item?.source_id);
+  if (item?.kind === 'advisor_booking' && item?.href === '/practice/sessions' && Number.isSafeInteger(id) && id > 0) {
+    return `/practice/sessions?record=session&id=${id}`;
+  }
+  return item?.href || null;
+}
+
+/**
+ * D8732 (SAV05C): what Studio's Today showed (`state.today`, from
+ * `advisorTodayView.rowState`) against the item the drawer read now. A line
+ * when the status moved since; null when it did not, or nothing was handed in.
+ */
+export function changedSince(item, fallback) {
+  const was = String(fallback?.status || '').toLowerCase();
+  const now = String(item?.status || '').toLowerCase();
+  if (!was || !now || was === now) return null;
+  return `Studio showed this as ${fallback.statusWord || was} at ${fallback.readAt || 'its last read'}. This is the current record.`;
+}
+
+/** D8732 (SAV05A, SAV05B): the dated fallback's one line, from Today's read only. */
+export function fallbackLine(fallback) {
+  if (!fallback) return null;
+  return `From your Today list: ${[fallback.who, fallback.time, fallback.day].filter(Boolean).join(' · ')}`;
+}
+
+/** The day in Calendar that the fallback and the When link open (`?date=`, read by `calendarGrid.anchorOf`). */
+export const fallbackDayHref = (fallback) => (/^\d{4}-\d{2}-\d{2}$/.test(fallback?.date || '') ? `/calendar/agenda?date=${fallback.date}` : null);

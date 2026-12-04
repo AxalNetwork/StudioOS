@@ -5,7 +5,9 @@ import { Unrecorded, Unreadable } from '../../ui/Honesty.jsx';
 import IncorporateStart from './IncorporateStart';
 import FormationEntry, { useCompanyFormation } from '../account/companies/FormationEntry';
 import { formationEntry } from '../account/companies/companiesModel';
-import { orderSubject } from './incorporateAdapter';
+import { SWITCH_NOT_READ, formationOptionsSwitch, orderSubject } from './incorporateAdapter';
+import CaseFlow from './CaseFlow.jsx';
+import { branchCodeFromHost } from '../../lib/branchHost.js';
 import { api } from '../../lib/api';
 import { accountCompaniesApi } from '../../lib/api/accountCompanies.js';
 import { incorporationQuoteApi } from '../../lib/api/incorporationQuote.js';
@@ -18,10 +20,11 @@ import { BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT, FIELD } from '../team/teamUi.jsx'
 import IncorporationTimeline from './IncorporationTimeline.jsx';
 import IncorporateDone from './IncorporateDone.jsx';
 import IncorporateHqRead from './IncorporateHqRead.jsx';
+import PaymentCard from './IncorporatePayment.jsx';
 import { useAuth } from '../../hooks/useAuthSync';
 import { isSuperAdminUser } from '../../lib/shellRole';
 import {
-  DECLINED, LINE, NOT_YOURS, OFFICERS_LATER, OWN_ONLY, RANGES, SAVED_HERE, STATE_FEE, STEPS, TITLE,
+  LINE, NOT_YOURS, OFFICERS_LATER, OWN_ONLY, RANGES, SAVED_HERE, STATE_FEE, STEPS, TITLE,
   clearDraft, cofounderStatus, jurisdictionCard, loadDraft, ownProjects, prefill, recommend, saveDraft, shortDay, stepLine,
 } from './incorporateModel.js';
 import { ITEMISED_TITLE, OPTIONAL, TOTAL, quoteRows, totalText } from './itemisedQuoteModel.js';
@@ -320,26 +323,59 @@ export default function IncorporateFlow({ embedded = false }) {
   const [params] = useSearchParams();
   const user = useAuth()?.user ?? null;
   const orderId = params.get('order');
+  const hqRead = !!(orderId && /^\d{1,12}$/.test(orderId) && user?.role === 'admin');
+  const companyUid = params.get('company');
+  const flag = useFormationOptionsSwitch({ needed: !hqRead && (!!companyUid || params.has('project')), embedded });
   if (orderId && /^\d{1,12}$/.test(orderId) && user?.role === 'admin') {
     return <IncorporateHqRead orderId={orderId} viewer={isSuperAdminUser(user) ? 'super_admin' : 'admin'} />;
   }
-  const companyUid = params.get('company');
-  if (companyUid) return <CompanySubjectFlow key={companyUid} uid={companyUid} embedded={embedded} user={user} />;
+  if (!flag) return <div className={CARD} aria-busy="true" data-testid="incorporate-switch-reading"><p className={`m-0 ${MUTED}`}>Reading…</p></div>;
+  if (companyUid) return <CompanySubjectFlow key={companyUid} uid={companyUid} embedded={embedded} user={user} flag={flag} />;
   if (!params.has('project') && !params.has('new') && !orderId) return <IncorporateStart initialPick={params.get('start') === 'new' ? 'fresh' : null} />;
-  return <MemberIncorporateFlow key={params.get('project') || 'fresh'} embedded={embedded} user={user} />;
+  return <MemberIncorporateFlow key={params.get('project') || 'fresh'} embedded={embedded} user={user} flag={flag} />;
 }
 
-function CompanySubjectFlow({ uid, embedded, user }) {
+/**
+ * D6708 part 2: the launch switch, read once per subject from `GET
+ * /api/formation/options-switch` (D9663). Not read, and off at once, when the
+ * page is embedded (`/spinout-lab/incorporate`), on a branch studio, or with
+ * no subject; `null` only while the read is in flight. A failed read is off.
+ */
+export function useFormationOptionsSwitch({ needed, embedded = false, hostname = globalThis.location?.hostname, read = formationOptionsSwitch }) {
+  const skip = !needed || embedded || !!branchCodeFromHost(hostname);
+  const [flag, setFlag] = useState(skip ? SWITCH_NOT_READ : null);
+  useEffect(() => {
+    if (skip) { setFlag(SWITCH_NOT_READ); return undefined; }
+    let alive = true;
+    setFlag(null);
+    read().then((f) => { if (alive) setFlag(f); }, () => { if (alive) setFlag(SWITCH_NOT_READ); });
+    return () => { alive = false; };
+  }, [skip, read]);
+  return skip ? SWITCH_NOT_READ : flag;
+}
+
+/**
+ * D6708 (#6708): the founder's formation case replaces the compare step only
+ * while the `formation_options` launch flag reads on, never on a branch studio
+ * and never embedded (`/spinout-lab/incorporate` is unchanged). Off, unknown or
+ * unreadable is off: today's flow, and no rule output.
+ */
+export function caseFlowOn({ embedded = false, hostname = globalThis.location?.hostname, flag = SWITCH_NOT_READ } = {}) {
+  return !embedded && flag?.available === true && flag.value === true && !branchCodeFromHost(hostname);
+}
+
+function CompanySubjectFlow({ uid, embedded, user, flag }) {
   const [tick, setTick] = useState(0);
   const entry = useCompanyFormation(uid, tick);
   if (entry.state === 'loading') return <div className={CARD} aria-busy="true">Reading company incorporation status…</div>;
   if (entry.state !== 'not_incorporated' || !entry.allowed) return <div className={CARD}>
     {entry.state === 'incorporated' ? <p>This company is already incorporated.</p> : <FormationEntry entry={entry} name={entry.row?.company_name || 'this company'} uid={uid} onRetry={() => setTick(n => n + 1)} showRefusal />}
   </div>;
-  return <MemberIncorporateFlow embedded={embedded} user={user} subjectCompany={entry.row} />;
+  if (caseFlowOn({ embedded, flag })) return <CaseFlow companyUid={uid} user={user} />;
+  return <MemberIncorporateFlow embedded={embedded} user={user} subjectCompany={entry.row} flag={flag} />;
 }
 
-function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null }) {
+function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null, flag = SWITCH_NOT_READ }) {
   const [params] = useSearchParams();
   const phone = usePhoneWidth();
   const asked = params.get('project');
@@ -442,9 +478,9 @@ function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null }
 
   // The answers stay on this device until the order is paid (INC5a).
   useEffect(() => {
-    if (paid || draft || subjectCompany) return;
+    if (paid || draft || subjectCompany || caseFlowOn({ embedded, flag })) return; // D6708: the case is saved on the server
     if (step > 0 || pick != null) saveDraft({ step: Math.min(step, 3), answers, pick, freshName, selectedId, form });
-  }, [step, answers, pick, freshName, selectedId, form, paid, draft, subjectCompany]);
+  }, [step, answers, pick, freshName, selectedId, form, paid, draft, subjectCompany, embedded, flag]);
 
   const resume = () => {
     const d = draft;
@@ -504,6 +540,10 @@ function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null }
     ['Officers and directors', 'Recorded on the company once it exists', null],
   ];
 
+  // D6708: an owned project with no order, or with its open case, continues on the case.
+  if (projects.status === 'ready' && projects.requested && ['not_incorporated', 'draft_case'].includes(projects.requested.formation_state) && caseFlowOn({ embedded, flag })) {
+    return <CaseFlow projectId={projects.requested.id} user={user} />;
+  }
   // Ownership and formation eligibility are different facts. Never call an owned project ‘not yours’.
   if (projects.status === 'ready' && projects.requested && projects.requested.formation_state !== 'not_incorporated') {
     const entry = formationEntry(projects.requested, 'project');
@@ -612,20 +652,7 @@ function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null }
         ) : (
           <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
             <OrderCard jurisdiction={selected} quote={quote} onRetry={readQuote} />
-            <Card title="Payment" testId="incorporate-payment">
-              {declined ? (
-                <p role="alert" className="m-0 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-axal-md border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200" data-testid="incorporate-declined">
-                  {DECLINED}
-                  <button type="button" className={BTN_SECONDARY} onClick={() => setDeclined(false)}>Try again</button>
-                </p>
-              ) : null}
-              {order?.client_secret && !declined ? (
-                <Suspense fallback={<p className={MUTED}>Reading…</p>}>
-                  <AxalCheckout clientSecret={order.client_secret} submitLabel={`Pay ${fmtCents(order.amount_cents, order.currency) || ''}`.trim()}
-                    onSuccess={() => { setPaid(true); clearDraft(); }} onError={() => setDeclined(true)} />
-                </Suspense>
-              ) : !order ? <p className={MUTED}>Pay and submit starts the order. Paid securely through Stripe. Axal VC never stores your card details.</p> : null}
-            </Card>
+            <PaymentCard order={order} declined={declined} onRetry={() => setDeclined(false)} onDeclined={() => setDeclined(true)} onPaid={() => { setPaid(true); clearDraft(); }} />
           </div>
         )
       ) : null}

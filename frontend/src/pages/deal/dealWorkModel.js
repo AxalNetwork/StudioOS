@@ -377,10 +377,12 @@ export const ASK_MAX = 2000;
 
 // ---------------------------------------------------------------- DL10 Terms
 
-const NO_FIELD = 'No field on the deal holds it yet.';
 const NOT_ON_DEAL = 'The deal does not record it.';
+const PRO_RATA = { none: 'None', pro_rata: 'Pro rata', super_pro_rata: 'Super pro rata' };
+const INFORMATION_RIGHTS = { none: 'None', standard: 'Standard', major_investor: 'Major investor' };
+const BOARD_SEAT = { none: 'None', observer: 'Observer', seat: 'Board seat' };
 
-/** Proposed terms, each with where it comes from; a term no field holds says so. */
+/** Proposed terms with their source, including the separately gated release. */
 export function proposedTerms(deal) {
   const cur = deal?.currency || 'USD';
   const pct = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : `${Number(v)}%`);
@@ -396,8 +398,23 @@ export function proposedTerms(deal) {
   ].map(([label, value]) => (value == null
     ? { label, value: NOT_RECORDED, source: NOT_ON_DEAL, missing: true }
     : { label, value, source: 'From the deal', missing: false }));
-  return rows.concat(['Discount', 'Pro rata', 'Information rights', 'Board seat']
-    .map((label) => ({ label, value: NOT_RECORDED, source: NO_FIELD, missing: true })));
+  const release = deal?.released_terms;
+  const ready = release?.status === 'ready' && !deal?.plan_limited;
+  const word = (labels, key) => Object.hasOwn(labels, key) ? labels[key] : null;
+  const releasedRows = [
+    ['Discount', pct(release?.discount_pct)],
+    ['Pro rata', word(PRO_RATA, release?.pro_rata)],
+    ['Information rights', word(INFORMATION_RIGHTS, release?.information_rights)],
+    ['Board seat', word(BOARD_SEAT, release?.board_seat)],
+  ];
+  let missing = [NOT_RECORDED, 'No released terms are recorded for this deal.'];
+  if (ready) missing = [NOT_RECORDED, 'The released terms do not record it.'];
+  else if (deal?.plan_limited) missing = ['Not shared', 'Your plan does not include released terms.'];
+  else if (release?.status === 'nda_required') missing = ['Not shared', 'An active NDA is required to view released terms.'];
+  else if (release?.status === 'unavailable') missing = ['Unavailable', 'The released terms could not be read.'];
+  return rows.concat(releasedRows.map(([label, value]) => ready && value != null
+    ? { label, value, source: 'From the released terms', missing: false }
+    : { label, value: missing[0], source: missing[1], missing: true }));
 }
 
 export const LEGAL_SLOT = {

@@ -246,6 +246,11 @@ private registries, destination checks, canary receipts and rollback.
       private channel membership and recipient access.
 - [ ] `CF_WEBHOOK_SECRET` — random 32+ characters, configured identically in
       Cloudflare's generic `cf-webhook-auth` destination field; never logged.
+- [ ] `SLACK_SIGNING_SECRET` — the Slack app's signing secret (D9563, #9563).
+      `POST /api/customer-chat/slack-reply` accepts a request only with a valid
+      signature made with it. Unset, that endpoint answers 503 and writes
+      nothing, so set it before registering the endpoint in Slack's Event
+      Subscriptions; never logged.
 - [ ] `CF_OBSERVER_SECRET` — a separate random 32+ character secret for private
       `/status` reads. Only the independent observer receives this credential.
 

@@ -31,6 +31,8 @@ import { holdsLicence } from './accountLicences';
  * The platform never moves money: every write here records.
  */
 import type { Env, User } from '../types';
+import { putRecordOrThrow } from './recordStore';
+import { sha256Hex, sniffLetter } from './accreditationEvidence';
 
 export class ClosingRefusal extends Error {
   readonly status: number;
@@ -65,6 +67,26 @@ const SOURCE_REF: Record<EvidenceKind, RegExp> = {
   phone_verified_record: /^deal_transfer:[A-Za-z0-9_-]{1,64}$/,
   bank_confirmation: /^file:[A-Za-z0-9_./-]{1,160}$/,
 };
+
+/**
+ * D9154 (#9154): a bank confirmation is one PDF an Admin stores for one line, at
+ * `closing-confirmations/<closing uid>/<line uid>/<32 hex>.pdf` in FILES (R2_INVENTORY
+ * class `files-closing-confirmations`, a record written once). The key carries the
+ * closing and the line, so `addEvidence` takes a `file:<key>` only for a file stored
+ * for that same line and still in the bucket. At most 10 MB, the limit of the other
+ * evidence uploads (accreditation letters, mark-request evidence); a PDF only, read
+ * from its first bytes, never from its name or the browser's type.
+ */
+export const BANK_CONFIRMATION_PREFIX = 'closing-confirmations/';
+export const BANK_CONFIRMATION_MAX_BYTES = 10 * 1024 * 1024;
+const confirmationFolder = (closingUid: string, lineUid: string) => `${BANK_CONFIRMATION_PREFIX}${closingUid}/${lineUid}/`;
+const CONFIRMATION_NAME = /^[0-9a-f]{32}\.pdf$/;
+
+/** Whether `key` names a confirmation stored for this closing's line (its shape only; the bucket is asked separately). */
+export function isConfirmationKeyFor(key: string, closingUid: string, lineUid: string): boolean {
+  const folder = confirmationFolder(closingUid, lineUid);
+  return key.startsWith(folder) && CONFIRMATION_NAME.test(key.slice(folder.length));
+}
 
 export const WITHDRAW_REASON_MIN = 10;
 export const WITHDRAW_REASON_MAX = 200;
@@ -480,6 +502,12 @@ export async function addEvidence(env: Env, user: User, closingUid: string, line
     throw new ClosingRefusal(400, 'source_ref_invalid', 'The source names the stored record by its id: mercury:<id>, deal_transfer:<uid> or file:<key>.');
   }
   const fileKey = kind === 'bank_confirmation' ? sourceRef.slice('file:'.length) : null;
+  if (fileKey !== null) {
+    // D9154: only a confirmation stored for this line, and still stored. Another closing's or line's key reads as missing.
+    if (!isConfirmationKeyFor(fileKey, closing.uid, line.uid)) throw confirmationMissing();
+    if (!env.FILES) throw storageUnavailable();
+    if (!(await env.FILES.head(fileKey))) throw confirmationMissing();
+  }
   if (kind === 'phone_verified_record') {
     const t = await env.DB.prepare('SELECT 1 AS yes FROM deal_transfers WHERE uid = ? AND deal_id = ? AND phone_verified = 1')
       .bind(sourceRef.slice('deal_transfer:'.length), closing.deal_id).first();
@@ -494,6 +522,51 @@ export async function addEvidence(env: Env, user: User, closingUid: string, line
     event(env, closing.id, line.id, Number(user.id), 'evidence_added', `closing_evidence:${evidenceUid}`),
   ]);
   return evidenceUid;
+}
+
+const confirmationMissing = () => new ClosingRefusal(404, 'confirmation_not_found', 'No bank confirmation stored for this line has that key.');
+const storageUnavailable = () => new ClosingRefusal(503, 'storage_unavailable', 'Files cannot be stored or read just now. Try again later.');
+
+/**
+ * D9154 (#9154): store one bank confirmation PDF for an open closing's line, not
+ * withdrawn, and answer its key. Nothing is recorded on the line: the Admin then
+ * names the key as `bank_confirmation` evidence. `file` is what the form held.
+ */
+export async function storeBankConfirmation(env: Env, user: User, closingUid: string, lineUid: string, file: unknown): Promise<string> {
+  const closing = await openForAdmin(env, closingUid);
+  const line = await lineOf(env, closing, lineUid);
+  if (line.status === 'withdrawn') throw new ClosingRefusal(409, 'line_withdrawn', 'This line is withdrawn, so it takes no evidence.');
+  const f = file && typeof file === 'object' && typeof (file as File).arrayBuffer === 'function' ? file as File : null;
+  if (!f || !f.size) throw new ClosingRefusal(400, 'confirmation_required', 'Choose the bank confirmation PDF to upload.');
+  if (f.size > BANK_CONFIRMATION_MAX_BYTES) throw new ClosingRefusal(413, 'confirmation_too_large', 'A bank confirmation is at most 10 MB.');
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  if (sniffLetter(bytes)?.ext !== 'pdf') throw new ClosingRefusal(415, 'confirmation_type', 'Upload the bank confirmation as a PDF.');
+  if (!env.FILES) throw storageUnavailable();
+  const key = `${confirmationFolder(closing.uid, line.uid)}${uid()}.pdf`;
+  await putRecordOrThrow(env.FILES, key, bytes, {
+    httpMetadata: { contentType: 'application/pdf' },
+    customMetadata: { closing_uid: closing.uid, line_uid: line.uid, stored_by: String(user.id), sha256: await sha256Hex(bytes) },
+  });
+  return key;
+}
+
+/**
+ * D9154: the stored PDF a `bank_confirmation` piece names, on this closing (any status,
+ * withdrawn pieces included: they stay on record). Another closing's piece, a piece of
+ * another kind, or a key outside its line's folder reads as missing.
+ */
+export async function readBankConfirmation(env: Env, closingUid: string, evidenceUid: string): Promise<R2ObjectBody> {
+  const closing = await closingByUid(env, closingUid);
+  if (!closing) throw missing();
+  const row = await env.DB.prepare(
+    `SELECT e.file_key, l.uid AS line_uid FROM closing_evidence e JOIN closing_lines l ON l.id = e.line_id
+      WHERE e.uid = ? AND l.closing_id = ? AND e.kind = 'bank_confirmation'`,
+  ).bind(String(evidenceUid), closing.id).first<{ file_key: string | null; line_uid: string }>();
+  if (!row?.file_key || !isConfirmationKeyFor(String(row.file_key), closing.uid, String(row.line_uid))) throw confirmationMissing();
+  if (!env.FILES) throw storageUnavailable();
+  const obj = await env.FILES.get(String(row.file_key));
+  if (!obj) throw new ClosingRefusal(404, 'confirmation_unreadable', 'The bank confirmation could not be read from storage.');
+  return obj;
 }
 
 /** D6198: a reference that looks like an account or card number is refused: no bank details are kept. */

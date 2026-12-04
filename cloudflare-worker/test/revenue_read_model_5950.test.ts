@@ -451,6 +451,16 @@ test('promo issued per licence: none set, reported, not reported, mismatch and u
   assert.equal(m.last_reconciled_at, '2026-11-16T05:10:00Z');
   assert.equal(m.values!.by_licence.length, 3, 'another period\'s ceiling was read');
 
+  // #5038 tenant isolation: lic_uk's own latest report (USD) judges lic_uk only. lic_de, which sent nothing, stays
+  // not reported rather than taking another licence's report as its own.
+  sql.prepare(`INSERT INTO licence_promo_issued_reports (licence_uid, branch_code, period, currency, issued_cents, spent_cents, reported_at, received_at, outcome)
+    VALUES ('lic_uk', 'uk', '2026-Q4', 'USD', 700, 100, '2026-11-16T05:10:00.000Z', '2026-11-16T05:10:01.000Z', 'currency_mismatch')`).run();
+  const own = await promoIssuedMetric(env, Q4, NOW);
+  const ob = Object.fromEntries(own.values!.by_licence.map((l) => [l.licence_uid, l]));
+  assert.deepEqual([ob.lic_de.issued_state, ob.lic_uk.issued_state, ob.lic_fr.issued_state], ['not_reported', 'mismatch', 'reported'],
+    'a licence was judged by another licence\'s report');
+  assert.deepEqual(own.incomplete_detail, { not_reported: 1, mismatch: 1 });
+
   // The reports table gone: the unreported row says unreadable; the reported figure stays.
   sql.exec('DROP TABLE licence_promo_issued_reports');
   const r = await promoIssuedMetric(env, Q4, NOW);

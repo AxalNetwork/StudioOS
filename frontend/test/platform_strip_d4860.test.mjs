@@ -203,6 +203,9 @@ async function mountStrip({ path, data, label = 'Platform', calls }) {
   const { createRoot } = await import('react-dom/client');
   const { MemoryRouter } = await import('react-router-dom');
   const { default: HqSubNavStrip, StripLink } = await import('../src/components/HqSubNavStrip.jsx');
+  // D9206: HqSubNavStrip lazy-loads its reader. Load that module first so the lazy import resolves from the
+  // module cache inside settle(), not whenever the loader finishes transforming it.
+  await import('../src/components/HqSubNavStripReader.jsx');
   const host = dom.document.createElement('div');
   dom.document.body.appendChild(host);
   const root = createRoot(host);

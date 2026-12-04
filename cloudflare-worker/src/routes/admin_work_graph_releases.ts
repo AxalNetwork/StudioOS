@@ -9,13 +9,15 @@
  *
  *   GET  /lines?tenant_id&company_id                   the scope's release lines and what each one's pointer names
  *   GET  /lines/:line?tenant_id&company_id             the published release (evaluated), what the line may serve, its manifests
- *   GET  /manifests/:manifest?tenant_id&company_id     one manifest's evaluation: every pinned piece, what it owes, what it lacks
+ *   GET  /manifests/:manifest?tenant_id&company_id     one manifest's evaluation: every pinned piece, what it owes, what it lacks;
+ *                                                      part 24: the targets it may publish to, and who may take it down
  *   GET  /deliveries?tenant_id&company_id[&state][&manifest]   the release outbox: each effect's state and delivery row
  *   POST /manifests/:manifest/publish   { tenant_id, company_id, digest, expected_manifest_uid, effects: [{ target, ref }], idempotency_key }
  *   POST /manifests/:manifest/takedown  { tenant_id, company_id, digest, component?: { revision_uid, digest }, reason_code, evidence_ref, authority, idempotency_key }
  *   POST /lines/:line/repin             { tenant_id, company_id, target_manifest_uid, expected_manifest_uid, idempotency_key }
  *   PUT  /lines/:line/name              part 16: { tenant_id, company_id, name, expected_seq, idempotency_key }   name or rename a line
  *   POST /lines                         part 22: { tenant_id, company_id, audience, project_id?, name?, idempotency_key }   register a line
+ *   GET  /projects?tenant_id&company_id   part 23: the company's own projects (not deleted) a line may name
  *   GET  /site-origins?tenant_id&company_id   part 18: the origins whose browsers may read the company's site records
  *   POST /site-origins                  part 18: { tenant_id, company_id, op: allow|remove, origin, expected_seq, idempotency_key }
  *   GET  /webhooks?tenant_id&company_id   part 20: the company's signed-webhook destinations, and whether signing is set
@@ -61,10 +63,10 @@ import { logAdminAction } from '../services/adminAudit';
 import type { Actor, Scope } from '../services/workGraphContracts';
 import type { Cost } from '../services/workGraphRevisions';
 import {
-  AUDIENCES, Meter, outOfScope, publishRelease, publishedRelease, readLine, readManifest, registerReleaseLine, releaseStatus, scopeOf,
+  AUDIENCES, Meter, effectTargetsFor, outOfScope, publishRelease, publishedRelease, readLine, readManifest, registerReleaseLine, releaseStatus, scopeOf,
   type Audience, type PublishEffect, type ReleaseRefusal,
 } from '../services/workGraphReleases';
-import { repinRelease, servedRelease, takedownRelease, type TakedownReason } from '../services/workGraphReleaseTakedowns';
+import { repinRelease, servedRelease, takedownAuthoritiesFor, takedownRelease, type TakedownReason } from '../services/workGraphReleaseTakedowns';
 import { drainReleaseEffects } from '../services/workGraphReleaseAdapters';
 import {
   RELEASE_AUTHORITIES, grantReleaseAuthority, listReleaseAuthorityGrants, revokeReleaseAuthority,
@@ -95,10 +97,10 @@ r.use('*', async (c, next) => {
 const SENTENCES = RELEASE_REFUSAL_SENTENCES;
 const STATUS = RELEASE_REFUSAL_STATUS;
 
-function refused(c: Context, x: { code: string; ids?: string[]; cost?: Cost; currentHead?: unknown; current?: unknown }) {
+function refused(c: Context, x: { code: string; ids?: string[]; cost?: Cost; currentHead?: unknown; current?: unknown }, sentence?: string) {
   return refuse(c, STATUS[x.code] ?? 409, {
     code: x.code,
-    message: SENTENCES[x.code] ?? 'The release service refused this request.',
+    message: sentence ?? SENTENCES[x.code] ?? 'The release service refused this request.',
     extra: {
       ids: x.ids ?? [], ...(x.cost ? { cost: x.cost } : {}), ...(x.currentHead ? { current_head: x.currentHead } : {}),
       ...(x.current ? { current: x.current } : {}),
@@ -176,13 +178,23 @@ r.get('/lines/:line', async (c) => {
 });
 
 r.get('/manifests/:manifest', async (c) => {
-  await requireSuperAdmin(c);
+  const user = await requireSuperAdmin(c);
   const scope = queryScope(c);
   if (!scope) return badScope(c);
-  const s = await releaseStatus(c.env, await releaseAdminContext(c.env, scope), c.req.param('manifest'));
+  const ctx = await releaseAdminContext(c.env, scope);
+  const s = await releaseStatus(c.env, ctx, c.req.param('manifest'));
   if (!s.ok) return refused(c, s);
   const names = await named(c.env, releasePeopleIds(s.release));
-  return c.json({ ok: true, scope, release: s.release, people: names.people, cost: addCost(s.cost, names.cost) });
+  // Part 24 (D5585-p24): what the Publish and Take down sheets may offer, from the rules the writes apply. `yours` is
+  // what the reading Super Admin holds here among them; being a Super Admin grants none.
+  const may = takedownAuthoritiesFor(s.release.components);
+  const held = ctx.authorities?.get(Number(user.id)) ?? [];
+  return c.json({
+    ok: true, scope, release: s.release, people: names.people,
+    targets: effectTargetsFor(s.release.components, s.release.audience),
+    takedown: { authorities: may, yours: may.filter((a) => held.includes(a)), revoked: !!ctx.revokedUserIds?.has(Number(user.id)) },
+    cost: addCost(s.cost, names.cost),
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -297,6 +309,19 @@ r.put('/lines/:line/name', async (c) => {
   }
   await out('named', { name: res.name, seq: res.seq, replayed: res.replayed });
   return c.json({ ok: true, scope, lineAssetUid: lineUid, lineName: res.name, lineNameSeq: res.seq, replayed: res.replayed, cost: res.cost });
+});
+
+// Part 23 (D5585-p23): the projects a new line may name — the company's own, not deleted, by name — for the Register
+// sheet's picker (#8608, WG-21B). Ids and names only.
+r.get('/projects', async (c) => {
+  await requireSuperAdmin(c);
+  const scope = queryScope(c);
+  if (!scope) return badScope(c);
+  const m = new Meter(c.env);
+  const rows = await m.all<{ id: number; name: string | null }>(c.env.DB.prepare(
+    'SELECT id, name FROM projects WHERE company_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE, id LIMIT 200',
+  ).bind(scope.companyId));
+  return c.json({ ok: true, scope, projects: rows.map((p) => ({ id: p.id, name: p.name ?? null })), cost: m.cost });
 });
 
 // Part 22 (D5585-p22): register a release line. Until now a line existed only once a service registered one, and no
@@ -488,6 +513,8 @@ r.get('/status', async (c) => {
   return c.json({ ok: true, switches: releaseSwitches(c.env) });
 });
 
+const STALE_AUTHORITY = 'Someone granted or revoked this authority since you loaded it. The current state is shown; reload and choose again.';
+
 /** A grant or a revocation by the Super Admin who passed the write bar. */
 async function changeAuthority(c: Context<{ Bindings: Env }>, user: { id: number; email?: string | null }, op: 'grant' | 'revoke') {
   const b = await body(c);
@@ -503,7 +530,8 @@ async function changeAuthority(c: Context<{ Bindings: Env }>, user: { id: number
     expectedSeq: b.expected_seq, actorUserId: Number(user.id), idempotencyKey: b.idempotency_key,
   };
   const res = op === 'grant' ? await grantReleaseAuthority(c.env, input) : await revokeReleaseAuthority(c.env, input);
-  if (!res.ok) { await out(res.code, res.current ? { current: res.current } : {}); return refused(c, res); }
+  // Part 26 (D5585-p26): a stale authority view says what changed, not the publication pointer's sentence.
+  if (!res.ok) { await out(res.code, res.current ? { current: res.current } : {}); return refused(c, res, res.code === 'stale_revision' ? STALE_AUTHORITY : undefined); }
   await out(op === 'grant' ? 'granted' : 'revoked', { event_id: res.eventId, seq: res.seq, replayed: res.replayed });
   return c.json(res);
 }

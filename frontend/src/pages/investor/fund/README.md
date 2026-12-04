@@ -4,7 +4,10 @@ The route owns the existing reads and action handlers. These components render i
 
 | File | Purpose |
 |---|---|
+| `FundCallSheet.jsx` | The capital call sheet (D6130 part 3, VF-07): owed, received, dates, the existing wire panel and the notice PDF |
+| `FundDocumentsShelf.jsx` | Documents and notices as one shelf with filters (D6130 part 3, VF-08, VF-17A/B) |
 | `FundFirstScreen.jsx` | The first screen by standing (D6130 part 2): What is due, What to sign, What arrived for a committed LP |
+| `FundHistorySection.jsx` | History: a dated list built only from records (D6130 part 3, VF-12, VF-17E) |
 | `FundOnboardingSection.jsx` | Recorded onboarding status and compliance disclosures |
 | `FundOverviewSection.jsx` | Fund figures, terms and participation tiers |
 | `FundParticipationSection.jsx` | LP application, commitment, notices and proof of funds |

@@ -2,26 +2,36 @@
   "DELETE /api/watchlist/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "A role gate first (canUseWatchlist); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing is deleted, an unknown item 404; no session 401. Since D4570-p15's answer A, owner only: an admin gets 403 and nothing changes."
   },
   "GET /api/watchlist/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "A role gate first: an admin, an investor or an Operating Partner (canUseWatchlist); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin (getOwnedItem); another watchlist user gets 403, an unknown item 404; no session 401."
   },
   "GET /api/watchlist/anti-portfolio": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "Forwards to GET /api/antiportfolio?owner=me: the role gate (canUseWatchlist; a founder gets 403), then the caller's own pass decisions and passed-on items only, an admin included; no session 401."
   },
   "POST /api/watchlist/:uid/convert": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "A role gate first (canUseWatchlist); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing changes, an unknown item 404; no session 401. The deal id is stored as given (D4570-p15 hardening). Since D4570-p15's answer A, owner only: an admin gets 403 and nothing changes."
   },
   "PUT /api/watchlist/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "A role gate first (canUseWatchlist: an admin, an investor or an Operating Partner); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing changes, an unknown item 404; no session 401. Since D4570-p15's answer A, owner only: an admin gets 403 and nothing changes."
   }
 }

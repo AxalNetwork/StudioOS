@@ -1,8 +1,10 @@
 name: Feed the merge queue
 
+# D9051 (#9051): the 10-minute schedule ran `skipped` on every run while
+# LANDING_AUTO and LANDING_BOT_FEEDER_ENABLED are off, so it was removed. A named
+# dispatch still feeds one PR; scheduled admission returns with option A.
+
 on:
-  schedule:
-    - cron: '4-59/10 * * * *'
   workflow_dispatch:
     inputs:
       pr:

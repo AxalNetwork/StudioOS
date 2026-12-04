@@ -102,15 +102,11 @@
 /*
   Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-dBGj+e/NaqsfFw4c8qA301HtqGJSSCd8v/S3nhmD2pc=' 'sha256-/PTziFTk6Dt/0Fcgs6yNpF4ys5xIJeohGtBpNJF7d9Y=' 'sha256-+pU4C5szN74PxrhEyWpPn1Apyx2qt+UWn8MBdhJmvNo=' 'sha256-DdjksPuk5lQ2eFx0WeQMDJvIaEXcvO609doQlj1FcOU=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://js.stripe.com https://challenges.cloudflare.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.gstatic.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://axal.vc https://app.axal.vc https://www.axal.vc wss://axal.vc wss://app.axal.vc https://api.stripe.com https://*.cloudflareaccess.com https://accounts.google.com https://www.facebook.com; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com https://*.stripe.network https://challenges.cloudflare.com https://accounts.google.com https://docs.google.com https://www.google.com https://www.facebook.com https://calendly.com https://www.youtube-nocookie.com https://player.vimeo.com https://iframe.videodelivery.net https://*.cloudflarestream.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
-# The two standalone pages are not the SPA shell: verify-email.html loads its
-# own CDN script and inline code, and offline.html is the service worker's
-# fallback. The shell's policy is detached from them (rules apply in file
-# order, so these come after the /* rule above); a policy of their own is a
-# separate change.
-/verify-email
-  ! Content-Security-Policy-Report-Only
-/verify-email.html
-  ! Content-Security-Policy-Report-Only
+# offline.html is not the SPA shell: it is the service worker's fallback, with
+# its own inline code. The shell's policy is detached from it (rules apply in
+# file order, so these come after the /* rule above); a policy of its own is a
+# separate change. /verify-email is the React page inside the shell since #9195
+# deleted verify-email.html, so it carries the shell's policy like every route.
 /offline
   ! Content-Security-Policy-Report-Only
 /offline.html

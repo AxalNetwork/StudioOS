@@ -7,8 +7,9 @@ import { usePageMeta } from './lib/seo';
 import { useRouteTitle } from './lib/seo'; // D8681: re-exported by seo.js, as App.jsx's import list is frozen (D5615)
 import { preserveReloadGuards } from './lib/reloadGuard';
 import {
-  clearDestinationAfterSetup, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
-  keepThroughSetup, loginRedirectFor, withLinkFailure, markPendingNextRedirected, markRestoredArrival, pendingNextRedirected,
+  clearDestinationAfterSetup, clearSessionEnded, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
+  keepThroughSetup, withLinkFailure, markPendingNextRedirected, markRestoredArrival, markSessionEnded, pendingNextRedirected,
+  SESSION_ENDED_IDLE, sessionEndedRedirectFor, signedOutRedirectFor,
 } from './lib/pendingNext';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import SidebarNav from './ui/SidebarNav';
@@ -23,7 +24,7 @@ import ViewAsBranchContext from './contexts/ViewAsBranchContext';
 // Single source of truth for "which role is this session browsing as". The
 // shell picks the sidebar from it and the router picks route elements from it;
 // when those two disagree the nav offers one thing and the route serves another.
-import { researchRoleFor, resolveActiveRole, resolveHeldLicences } from './lib/activeRole';
+import { guardAdmits, researchRoleFor, resolveActiveRole, resolveHeldLicences } from './lib/activeRole';
 import { multiLicenceSet } from './lib/multiLicencePages.js';
 import { buildLicenceSidebar, isLicence } from './lib/licenceSidebar';
 const SpinoutLabListener = lazy(() => import('./components/SpinoutLabListener'));
@@ -56,7 +57,7 @@ import {
 import { SIDEBAR_GROUPS, DILIGENCE_ROLES, filterItemsByTier, hasInvestorTier, withDiligenceRow, withInfluencerRow, influencerActiveOf, FOUNDER_FULL_BLEED, INVESTOR_FULL_BLEED, ADVISOR_FULL_BLEED, PARTNER_FULL_BLEED, SHARED_FULL_BLEED, SHARED_FULL_BLEED_PREFIXES, ONBOARDING_CANVAS_PATHS } from './sidebarConfig';
 import { useDiligenceInvolvement } from './pages/duediligence/useDiligenceInvolvement';
 import { isCyclePath } from './pages/cycles/cyclePaths';
-import { BOUNDARY_ROLES as NARRATIVE_BOUNDARY_ROLES } from './pages/raise/narrative/narrativeModel';
+import { NARRATIVE_BOUNDARY_ROLES } from './lib/routeModules';
 import { adminRefusal } from './pages/hq/hqNoticeModel';
 import PaywallModal from './components/PaywallModal';
 import AdminFrozenBar from './components/AdminFrozenBar';
@@ -561,7 +562,7 @@ import RecordingPill from './pages/founder/RecordingPill';
 import { ONBOARDING_COMPLETE_EVENT, ONBOARDING_LICENCE_CHOSEN_EVENT, TERMS_ACCEPTED_EVENT } from './lib/onboarding';
 import { shellRoleFor, branchOfUser, isSuperAdminUser, readHqView, writeHqView, clearHqView } from './lib/shellRole';
 import { buildCompetitorsRedirect } from './lib/companyDirectoryView';
-import { connectorsRedirect, takeSignInFrom } from './pages/account/connectorsModel';
+import { connectorsRedirect, takeSignInFrom } from './lib/routeModules';
 import { signInPath as assistantSignInPath } from './pages/connect/assistantConsentModel';
 import { PlansAndPricingRedirect } from './pages/pricingRedirects.jsx';
 // D1029 (#2866): the old Cap table addresses forward into the tool.
@@ -1301,6 +1302,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
           <StripLink to="/admin/platform/storage">Storage</StripLink>
           <StripLink to="/admin/platform/meeting-bots">Meeting bots</StripLink>
           <StripLink to="/admin/workgraph/in-flight">WorkGraph</StripLink>
+          <StripLink to="/admin/platform/releases">Releases</StripLink>
           <StripLink to="/admin/platform/payments">Payments</StripLink>
           <StripLink to="/admin/platform/bank-accounts">Bank accounts</StripLink>
           <StripLink to="/admin/platform/promo-codes">Promo codes</StripLink>
@@ -1700,7 +1702,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
 
 function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isImpersonating, onExitImpersonation, realUser, onImpersonate, hqView = true, supportLeftMs = null, onExtendImpersonation, supportReason = null }) {
   const location = useLocation();
-  const { oauthBootstrapping, linkBootstrapFailure } = useAuth();
+  const { oauthBootstrapping, linkBootstrapFailure, readCurrentUser } = useAuth();
   const [kycStatus, setKycStatus] = useState(user?.kyc_status || null);
   const [accessLevel, setAccessLevel] = useState(user?.access_level || null);
   // Task #24 — authoritative role from /api/me. The login token / stored
@@ -1781,8 +1783,10 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
     }
     let cancelled = false;
     (async () => {
+      let shell;
       try {
-        const me = await api.getMe();
+        const me = await readCurrentUser();
+        shell = me.shell;
         if (cancelled) return;
         setKycStatus(me.kyc_status || 'not_started');
         setAccessLevel(me.access_level || null);
@@ -1820,16 +1824,21 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
         }
       } catch {}
       try {
-        const r = await api.getMyPersonas();
-        if (cancelled) return;
-        const primary = r?.personas?.find((p) => p.is_primary) || r?.personas?.[0];
-        setPrimaryPersonaId(primary?.persona_id || null);
+        const bundled = shell?.persona;
+        if (bundled) {
+          setPrimaryPersonaId(bundled.primary);
+        } else {
+          const r = await api.getMyPersonas();
+          if (cancelled) return;
+          const primary = r?.personas?.find((p) => p.is_primary) || r?.personas?.[0];
+          setPrimaryPersonaId(primary?.persona_id || null);
+        }
       } catch {}
       // Phase 0.2 / Task #23 — onboarding resume.
       // Fetch the per-user wizard progress so RequireAuth can redirect
       // unfinished users back to the right /onboarding/<role> step.
       try {
-        const p = await api.onboardingGetProgress();
+        const p = shell?.progress ?? await api.onboardingGetProgress();
         if (cancelled || licenceChosen.current) return;
         setOnboardingFlow(p?.flow || null);
         setOnboardingComplete(!!p?.completed_at);
@@ -1843,7 +1852,7 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
       }
     })();
     return () => { cancelled = true; };
-  }, [user?.id]);
+  }, [user?.id, readCurrentUser]);
 
   // The effect above is keyed on `[user?.id]`, so it reads onboarding
   // progress once per session and never re-reads. That is fine until a
@@ -1912,8 +1921,9 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
 
   if (!user) {
     // #4646: a Learning deep link comes back to the exact course, lesson or webinar after sign-in, through every method.
+    // D8793 (#8793): a tab signed out because the session ended in another tab keeps its page and is told why.
     // D8680 (#8680): an email link that was opened but left no session says why on /login, with the new-link step open.
-    return <Navigate to={withLinkFailure(loginRedirectFor(location), linkBootstrapFailure)} state={{ from: location }} replace />;
+    return <Navigate to={withLinkFailure(signedOutRedirectFor(location), linkBootstrapFailure)} state={{ from: location }} replace />;
   }
 
   // Task #1 — route to the stored invite/deep-link target (at most once per
@@ -2131,8 +2141,9 @@ function RoleGuard({ user, allowedRoles, children, viewMode, realUser, isImperso
   const effectiveRole = isImpersonating ? user?.role : ((realUser || user)?.role === 'admin' ? viewMode : user?.role);
   // D4473 (#4473): a route is allowed when the role browsed as OR any licence held is in its list, so a founder
   // who also holds Investor reaches /deals. `effectiveRole` keeps its meaning for the redirect and the boundary.
+  // #9024: the rule is `guardAdmits`, which the Worker also reads to decide which Calendar items link here.
   const held = resolveHeldLicences({ user, realUser, viewMode, isImpersonating });
-  if (!allowedRoles.includes(effectiveRole) && !held.some((l) => allowedRoles.includes(l))) {
+  if (!guardAdmits(allowedRoles, effectiveRole, held)) {
     // Task #102 — impersonation handoff. When an admin starts impersonating
     // from an admin-only route (e.g. /admin/spinout-lab → "Open workspace"),
     // this guard re-renders with the impersonated role BEFORE the caller's
@@ -2503,7 +2514,12 @@ function AppInner() {
     } catch (e) { /* logout must never block the UI sign-out */ }
   }, [setUser]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (opts) => {
+    // D8793 (#8793): the 20-minute inactivity sign-out (`useInactivityTimeout`) is not a chosen one. It keeps this
+    // page and says why, and leaves the marker other tabs read; a chosen sign-out clears it, so they get the plain page.
+    const idle = opts?.reason === 'inactivity';
+    const to = idle ? sessionEndedRedirectFor(window.location, SESSION_ENDED_IDLE) : '/login';
+    if (idle) markSessionEnded(SESSION_ENDED_IDLE); else clearSessionEnded();
     await clearSession();
     // Full-document navigation to the sign-in screen (NOT client-side routing):
     // a fresh load fetches the current index.html + chunks rather than relying
@@ -2514,7 +2530,7 @@ function AppInner() {
     // chunk during the awaited teardown; the stale-chunk error from that is
     // absorbed calmly by RouteErrorBoundary + the vite:preloadError reload
     // (see main.jsx) — not by this navigation.
-    window.location.replace('/login');
+    window.location.replace(to);
   }, [clearSession]);
 
   // D5509 — capture a referral on entry or when the visitor opts in on that page.
@@ -2786,8 +2802,10 @@ function AppInner() {
           route: this content is for investors and admins only. */}
       {/* D9114 (#9114): an admin in their own view gets the standalone LP workspace with its Admin preview strip,
           not the `null` investorWorkspace returns for a non-investor (a blank main area). Gated on 'admin', not on
-          "not investor", so a member admitted by an Investor licence keeps today's branch. */}
-      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : investorWorkspace('axal-vc-fund', null))} />
+          "not investor", so a member admitted by an Investor licence is decided on its own (D9442, below). */}
+      {/* D9442 (#9442): a member admitted by an Investor licence (a founder who also holds Investor) gets the
+          investor shell a real investor gets; investorWorkspace() would hand them its `null`. */}
+      <Route path="/spinout-lab/investor-workspace" element={guard(['admin', 'investor'], effectiveRole === 'admin' ? <SpinoutLabLpWorkspacePage /> : effectiveRole !== 'investor' && holds('investor') ? <InvestorWorkspacePage page="axal-vc-fund" /> : investorWorkspace('axal-vc-fund', null))} />
       {/* Lab tool page — the founder's company record (design: workspace tool
           pages). labRoles admits the active lab member's own role; admins can
           open it for support. */}
@@ -3735,7 +3753,9 @@ function AppInner() {
       {/* D1243 (#3256): the Pipeline zone is retired; its job is Deal flow's table. The query and hash travel. */}
       <Route path="/deals/screening" element={guard(['admin', 'investor'], <InvestorDealsRoutes />)} />
       <Route path="/deals/commit" element={guard(['admin', 'partner', 'investor'], <InvestorDealsRoutes />)} />
-      <Route path="/deals/closing" element={guard(['admin', 'investor'], <InvestorDealsRoutes />)} />
+      {/* D9072 (#9072, D6158 Q1 = A): an Operating Partner reaches Closing for the rounds they lead;
+          ClosingZone narrows the list and refuses any other round, as the Worker does (closingSeatModel). */}
+      <Route path="/deals/closing" element={guard(['admin', 'partner', 'investor'], <InvestorDealsRoutes />)} />
       <Route path="/deals/:dealId" element={guard(['admin', 'partner', 'investor', 'founder', 'advisor', 'exploring'], investorWorkspace('deals', <DealRoomPage />))} />
       {/* D1148 (#2421): each deal tab at its own address; a word the role does not draw opens Overview.
           D1152 (#3057): an Advisor and an Explorer reach the page to read DL22's words; it reads nothing for them. */}
