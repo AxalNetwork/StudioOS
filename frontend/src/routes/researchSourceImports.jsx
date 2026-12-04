@@ -1,11 +1,14 @@
 import React, { lazy } from 'react';
 import { Route } from 'react-router-dom';
 
-const SourceImportsPage = lazy(() => import('../pages/research/imports/SourceImportsPage'));
-const SourceImportRun = lazy(() => import('../pages/research/imports/SourceImportRun'));
-const StagedRecords = lazy(() => import('../pages/research/imports/StagedRecords'));
-const SourceRecord = lazy(() => import('../pages/research/imports/SourceRecord'));
-const SourceImportReport = lazy(() => import('../pages/research/imports/SourceImportReport'));
+// One import site for the five pages, so the entry chunk carries one preload list, not five (#4573 budget).
+const consolePages = () => import('../pages/research/imports/consolePages.js');
+const page = (name) => lazy(() => consolePages().then((m) => ({ default: m[name] })));
+const SourceImportsPage = page('SourceImportsPage');
+const SourceImportRun = page('SourceImportRun');
+const StagedRecords = page('StagedRecords');
+const SourceRecord = page('SourceRecord');
+const SourceImportReport = page('SourceImportReport');
 
 /**
  * D7753 (#7753) — Research › Funds › Source imports, the private Super Admin console (canvas D7738, boards FND-I00 to
