@@ -102,6 +102,16 @@ export function failurePolicy(policy) {
 /** "Attempt n of m". */
 export const attemptOf = (n, allowed) => `Attempt ${n} of ${Number.isFinite(allowed) ? allowed : NOT_RECORDED}`;
 
+/**
+ * An attempt's times in one line. The start is drawn only when it was recorded; without one the line says when
+ * the attempt was admitted and that its start is not recorded, never the admission time as a start.
+ */
+export function attemptTimes(a) {
+  const end = a?.ended_at ? `ended ${a.ended_at}` : 'not ended';
+  if (a?.started_at) return `${a.started_at} → ${a.ended_at ?? 'not ended'}`;
+  return `Admitted ${a?.admitted_at ?? NOT_RECORDED} · start not recorded · ${end}`;
+}
+
 export function scopeLine(scope) {
   if (!scope) return NOT_RECORDED;
   if (scope.kind === 'project') return `Project · ${scope.project_name ?? NOT_RECORDED}${scope.company_name ? ` (${scope.company_name})` : ''}`;
