@@ -84,7 +84,10 @@
   },
   "overrides": {
     "image-size": "npm:image-size-next@1.2.2",
-    "minimatch": "11.0.1",
+    "miniflare": {
+      "ws": "8.23.1"
+    },
+    "minimatch": "11.0.8",
     "sharp": "0.35.5",
     "undici": "7.30.1"
   }

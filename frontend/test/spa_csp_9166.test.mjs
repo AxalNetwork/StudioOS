@@ -76,22 +76,28 @@ test('every executable inline script and handler in every built shell has its ha
 });
 
 test('the shell rule carries the policy, the standalone pages detach it, and it does not enforce yet', () => {
-  // Mutation checked: the /verify-email detach removed → fails; the header renamed to the enforcing one → fails.
+  // Mutation checked: the /offline detach removed → fails; the header renamed to the enforcing one → fails;
+  // #9195: a /verify-email detach put back → fails.
   const rs = rules(built());
   const setters = rs.filter((r) => r.set.has(NAME));
   assert.deepEqual(setters.map((r) => r.pattern), ['/*'], 'one rule sets it, on every path');
   assert.equal(rs.some((r) => r.set.has('content-security-policy')), false, 'the enforcing switch is its own change (D9166)');
   const at = rs.indexOf(setters[0]);
-  for (const page of ['/verify-email', '/verify-email.html', '/offline', '/offline.html']) {
+  for (const page of ['/offline', '/offline.html']) {
     const r = rs.findIndex((x) => x.pattern === page && x.detach.has(NAME));
     assert.ok(r > at, `${page} detaches the shell policy after the /* rule that sets it`);
+  }
+  // #9195: verify-email.html is gone and /verify-email is the React page in the shell, so nothing detaches the policy
+  // from it: the email link a member opens is covered like every other route.
+  for (const page of ['/verify-email', '/verify-email.html']) {
+    assert.equal(rs.some((x) => x.pattern === page && x.detach.has(NAME)), false, `${page} keeps the shell policy`);
   }
   // Every HTML file in docs/ with inline code is a covered shell or one of those detached pages.
   const policy = setters[0].set.get(NAME);
   for (const f of htmlFiles(DOCS)) {
     const html = readFileSync(f, 'utf8');
     if (!uncoveredInline(html, policy).length) continue;
-    assert.ok(['offline.html', 'verify-email.html'].includes(path.relative(DOCS, f)), `${path.relative(ROOT, f)} runs inline code the policy does not cover`);
+    assert.equal(path.relative(DOCS, f), 'offline.html', `${path.relative(ROOT, f)} runs inline code the policy does not cover`);
   }
 });
 

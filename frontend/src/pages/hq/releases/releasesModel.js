@@ -8,8 +8,8 @@ export const BASE_PATH = '/admin/platform/releases';
 export const TABS = Object.freeze([
   { key: 'lines', label: 'Lines', path: BASE_PATH, built: true },
   { key: 'outbox', label: 'Outbox', path: `${BASE_PATH}/outbox`, built: true },
-  { key: 'authorities', label: 'Authorities', path: `${BASE_PATH}/authorities`, built: false },
-  { key: 'distribution', label: 'Distribution', path: `${BASE_PATH}/distribution`, built: false },
+  { key: 'authorities', label: 'Authorities', path: `${BASE_PATH}/authorities`, built: true },
+  { key: 'distribution', label: 'Distribution', path: `${BASE_PATH}/distribution`, built: true },
 ]);
 
 /** The audiences, as the service names them, with the canvas's glyph and word (never colour alone). */
@@ -108,7 +108,7 @@ export function refusalOf(error) {
   };
 }
 /** A refusal that means the view is out of date: the sheet offers Reload rather than Try again (part 24: a digest too). */
-export const STALE_CODES = Object.freeze(['stale_line_name', 'stale_revision', 'stale_approval']);
+export const STALE_CODES = Object.freeze(['stale_line_name', 'stale_revision', 'stale_approval', 'stale_site_origins', 'stale_webhook']);
 export const isStale = (r) => STALE_CODES.includes(r?.code);
 
 /** One idempotency key per opened sheet, so a retry of the same submission replays rather than acting twice. */
@@ -335,3 +335,92 @@ export function drainSummary(res) {
     byTarget, d1Statements: res.cost?.d1Statements ?? null, d1Batches: res.cost?.d1Batches ?? null,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// D5585 part 26: WG-25, Authorities, with Grant and Revoke
+
+export const AUTHORITIES_PATH = `${BASE_PATH}/authorities`;
+/** Which list the tab shows, from the address: `history`, else the holders. */
+export const authoritiesView = (search) => (new URLSearchParams(search || '').get('view') === 'history' ? 'history' : 'holders');
+
+/**
+ * Every authority in the vocabulary with the people who hold it now, in the vocabulary's order; an authority nobody
+ * holds is listed with none, never left out. A holder of a name outside the vocabulary is listed after it.
+ */
+export function holdersByAuthority(authorities, holders) {
+  const names = Array.isArray(authorities) ? [...authorities] : [];
+  const list = Array.isArray(holders) ? holders : [];
+  for (const h of list) if (!names.includes(h.authority)) names.push(h.authority);
+  return names.map((a) => [a, list.filter((h) => h.authority === a)]);
+}
+/** "8 grants to 5 people": the grants held now, and how many people hold them. */
+export function grantCounts(holders) {
+  const list = Array.isArray(holders) ? holders : [];
+  return { grants: list.length, people: new Set(list.map((h) => h.userId)).size };
+}
+
+/** The reason rule the store applies (1 to 500 characters, not only spaces), so the sheet can say so before sending. */
+export function reasonProblem(raw) {
+  const s = String(raw ?? '');
+  if (!s.trim()) return 'Say why: the reason is kept with the grant and shown in its history.';
+  if (s.length > 500) return 'A reason is at most 500 characters.';
+  return null;
+}
+/** The `seq` a write names for one person's authority, from the candidates read: 0 when that key was never written. */
+export const expectedSeqFor = (candidate, authority) => Number(candidate?.seqs?.[authority] ?? 0);
+/** Whether a candidate already holds an authority (a grant of it would be refused `already_held`). */
+export const holdsAuthority = (candidate, authority) => (candidate?.held || []).includes(authority);
+/** What a stale authority refusal carries back: the key's current `seq` and whether it is held. */
+export const staleAuthority = (refusal) => (refusal?.current && typeof refusal.current === 'object' ? refusal.current : null);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// D5585 part 27: WG-26, Distribution: signed webhooks and site origins
+
+export const DISTRIBUTION_PATH = `${BASE_PATH}/distribution`;
+/** At most this many active webhooks per company (`WEBHOOK_LIMITS.perCompany`), and origins (`SITE_ORIGIN_LIMITS`). */
+export const WEBHOOK_LIMIT = 10;
+export const ORIGIN_LIMIT = 20;
+
+/** The reference a publication names for one of the company's webhooks (`webhook:t<tenant>.c<company>.<name>`). */
+export const webhookRefFor = (scope, name) => (scope && name ? `webhook:t${scope.tenantId}.c${scope.companyId}.${name}` : '');
+
+/** The webhook name rule the store applies: lower-case letters, digits and hyphens, 1 to 40, not starting or ending in a hyphen. */
+export function webhookNameProblem(raw) {
+  const s = String(raw ?? '');
+  if (!s) return 'Name the webhook.';
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(s)) return 'A name is 1 to 40 lower-case letters, digits and hyphens, and does not start or end with a hyphen.';
+  return null;
+}
+/** The webhook URL rule (`normaliseWebhookUrl`): https, a public host name, no credentials or fragment, at most 500. */
+export function webhookUrlProblem(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return 'Give the https URL the release is sent to.';
+  if (s.length > 500) return 'A URL is at most 500 characters.';
+  let u;
+  try { u = new URL(s); } catch { return 'That is not a URL.'; }
+  if (u.protocol !== 'https:') return 'A webhook URL is https.';
+  if (u.username || u.password || u.hash) return 'A webhook URL carries no credentials and no #fragment.';
+  const host = u.hostname.toLowerCase();
+  if (!host.includes('.') || host.startsWith('[') || /^[0-9.]+$/.test(host)) return 'A webhook URL names a public host, not an address.';
+  return null;
+}
+/** The seq a register or disable names for a webhook name: the latest one's, or 0 for a new name. */
+export const webhookSeqFor = (webhooks, name) => Number((Array.isArray(webhooks) ? webhooks : []).find((w) => w.name === name)?.seq ?? 0);
+export const activeWebhooks = (webhooks) => (Array.isArray(webhooks) ? webhooks : []).filter((w) => w.active);
+
+/** The site origin rule (`normaliseSiteOrigin`): https and a host name, an optional port (not 443), nothing after. */
+export function originProblem(raw) {
+  const s = String(raw ?? '').trim().toLowerCase().replace(/\/$/, '');
+  if (!s) return 'Give the origin, for example https://www.example.com.';
+  const label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+  const m = new RegExp(`^https://(${label}(?:\\.${label})+)(?::([0-9]{1,5}))?$`).exec(s);
+  const bad = 'An origin is https:// and a host name, with an optional port and nothing after it.';
+  if (!m || s.length > 270 || m[1].length > 253 || /^[0-9.]+$/.test(m[1])) return bad;
+  if (m[2] !== undefined) {
+    const port = Number(m[2]);
+    if (port < 1 || port > 65535 || port === 443 || m[2].startsWith('0')) return bad;
+  }
+  return null;
+}
+/** The origin as the store keeps it: trimmed, lower-case, without a trailing slash. */
+export const normalOrigin = (raw) => String(raw ?? '').trim().toLowerCase().replace(/\/$/, '');

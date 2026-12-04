@@ -114,7 +114,8 @@ test('the loaded tab: counts, themes ranked, the first theme\'s items with chip 
   const t = text(tab());
   assert.match(t, /2 open items 2 themes 0 shipped and not yet told/);
   assert.match(t, /Fleet CSV 2 .* SSO 1 .* No theme yet · 1/);
-  assert.match(t, /Fleet CSV · 2 items 1 open · 1 planned · 0 shipped/);
+  // D6098 (#6098, GR-43): a writer's heading reads the theme's counts from `parts.themes`.
+  assert.match(t, /Fleet CSV 2 feedback rows · 0 roadmap items/);
   assert.match(html, /href="\/grow\/product-improvement\/f1\?project_id=7"/);
   assert.match(t, /Kai Mori · Customer · Replied/);
   assert.doesNotMatch(t, /Okta sign in/, 'another theme\'s item is not in the list');
