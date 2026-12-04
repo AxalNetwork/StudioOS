@@ -817,6 +817,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['research_study_alternative_links', 'created_by', 'workspace'],
   ['research_study_alternatives', 'created_by', 'workspace'],
   ['research_study_decisions', 'created_by', 'workspace'],
+  ['research_study_ref_reviews', 'reviewed_by', 'workspace'],
   ['research_study_refs', 'owner_user_id added_by', 'workspace'],
   ['research_study_segments', 'created_by', 'workspace'],
   ['research_taxonomy_overrides', 'author', 'personal'],
