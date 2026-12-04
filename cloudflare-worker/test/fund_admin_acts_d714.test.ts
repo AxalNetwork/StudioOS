@@ -67,6 +67,8 @@ const SCHEMA = [
   read('../sql/migrations/473_fund_management_fees.sql'),
   // D6238 (#6238): the call list reads each call as corrected.
   read('../sql/migrations/202611152336_6238_capital_call_amendments.sql'),
+  // D9854: the placeholder event's request key.
+  read('../sql/migrations/202612042348_9854_liquidity_event_request_key.sql'),
   // D6870: issuing a period freezes the fund's NAV, which reads valuations, bank accounts and packs.
   ...['417_fund_position_valuations.sql', '472_entity_bank_accounts.sql', '474_mercury_entity_connections.sql', '476_fund_report_drafts.sql', '483_mercury_not_ours.sql'].map((m) => read(`../sql/migrations/${m}`)),
 ].join('\n');
@@ -123,11 +125,13 @@ async function token(as: As): Promise<string> {
 }
 
 /** A route call, with a thrown gate Response unwrapped as the Worker's fetch does. */
-async function call(env: any, as: As | number, method: string, path: string, body?: unknown) {
+async function call(env: any, as: As | number, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   const who = typeof as === 'number' ? { user: as } : as;
+  // D9854: Execute takes an Idempotency-Key; every act table row sends one.
+  if (path === '/api/funds/distributions/execute' && !headers['Idempotency-Key']) headers = { ...headers, 'Idempotency-Key': 'dist-d714-act-table' };
   const res: Response = await (app.request(path, {
     method,
-    headers: { Authorization: `Bearer ${await token(who)}`, 'content-type': 'application/json' },
+    headers: { Authorization: `Bearer ${await token(who)}`, 'content-type': 'application/json', ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }, env) as Promise<Response>).catch((e: unknown) => {
     if (e instanceof Response) return e;

@@ -3379,8 +3379,12 @@ export const api = {
     request(`/funds/${fundId}/report-periods`, { method: 'POST', body: JSON.stringify(data) }),
   fundsSyndication: () => request('/funds/syndication'),
   fundsDistributions: (fund_id) => request(`/funds/distributions?fund_id=${fund_id}`),
-  fundsExecuteDistribution: (data) =>
-    request('/funds/distributions/execute', { method: 'POST', body: JSON.stringify(data) }),
+  // D9854: the same key on every retry of one Execute, so a repeat names the first distribution.
+  fundsExecuteDistribution: (data, idempotencyKey) =>
+    request('/funds/distributions/execute', {
+      method: 'POST', body: JSON.stringify(data),
+      ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+    }),
   fundsMarkDistributionPaid: (id) =>
     request(`/funds/distributions/${id}/mark-paid`, { method: 'POST', body: JSON.stringify({}) }),
 

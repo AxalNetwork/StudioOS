@@ -74,6 +74,12 @@ function PerLp({ split }) {
   );
 }
 
+/** D9854: an Execute's Idempotency-Key (the Worker takes 8 to 120 of [A-Za-z0-9._:-]). */
+function newExecuteKey() {
+  const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return `dist-${id}`;
+}
+
 /** Mark paid asks first: it records that this payment was made. */
 /**
  * D4812 part 2 (FA-03, FA-08): Execute as the money flow. The proceeds and
@@ -85,13 +91,17 @@ function ExecuteDialog({ apis, access, fund, split, onClose, onDone }) {
   const [step, setStep] = useState('review');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // D9854: one key for this dialog, sent on every press, so a retry after a
+  // timeout or a second press names the first distribution and writes no
+  // second set of LP lines.
+  const [idempotencyKey] = useState(newExecuteKey);
   const gate = actGate(access, 'distribution.execute');
   const label = actButton('Execute', split.proceeds_cents, 'distribution');
   const execute = async () => {
     setBusy(true); setError('');
     try {
       // Exactly the proceeds whose split is on screen.
-      await apis.funds.execute({ fund_id: fund.id, proceeds_cents: split.proceeds_cents });
+      await apis.funds.execute({ fund_id: fund.id, proceeds_cents: split.proceeds_cents }, idempotencyKey);
       setStep('receipt');
       await onDone();
     } catch (e) { setError(refusalText(e, 'The distribution could not be executed.')); } finally { setBusy(false); }

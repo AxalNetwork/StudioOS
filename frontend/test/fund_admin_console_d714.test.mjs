@@ -304,7 +304,10 @@ test('the gated acts call what they name, with the previewed figures', async () 
   await m.click('distribution-flow-continue');
   await m.type('distribution-confirm-code', '123456');
   await m.submit(m.form('distribution-confirm-submit'));
-  assert.deepEqual(s.calls.find((c) => c[0] === 'execute'), ['execute', { fund_id: 7, proceeds_cents: 100000 }]);
+  const executed = s.calls.find((c) => c[0] === 'execute');
+  assert.deepEqual(executed.slice(0, 2), ['execute', { fund_id: 7, proceeds_cents: 100000 }]);
+  // D9854: with the dialog's Idempotency-Key, in the form the Worker takes.
+  assert.match(executed[2], /^[A-Za-z0-9._:-]{8,120}$/);
   await m.click('distribution-done-done');
   await m.click('distribution-mark-paid-91');
   assert.ok(!s.calls.some((c) => c[0] === 'markPaid'), 'Mark paid opens its dialog first');
