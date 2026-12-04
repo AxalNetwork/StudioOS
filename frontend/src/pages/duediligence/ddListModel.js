@@ -484,3 +484,36 @@ export function writeCasesSearch(search, state) {
   }
   const next = params.toString(); return next ? `?${next}` : '';
 }
+
+/* ------------------------------------------------------------------ *
+ * The template table on phones (D8792-p3, DDL30 to DDL38)
+ * ------------------------------------------------------------------ */
+
+/** The six columns beside Section, at their drawn widths (DDL38). */
+export const TEMPLATE_COLUMNS = Object.freeze([['Weight', 88], ['Share', 72], ['Blocking', 120], ['Lite items', 96], ['Standard items', 112], ['Deep items', 96]]);
+
+/**
+ * How many of the six columns beside the sticky Section column are wholly in
+ * view, for the line "Scrolls sideways · n of 6 columns in view beside
+ * Section". `view` is the region's width less the Section column; `scrollLeft`
+ * how far it has scrolled; `widths` the six columns' widths (measured, or the
+ * drawn ones). A column counts when all of it shows.
+ */
+export function columnsInView(view, scrollLeft = 0, widths = TEMPLATE_COLUMNS.map(([, w]) => w)) {
+  const v = Number(view);
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  const left = Math.max(0, Number(scrollLeft) || 0);
+  const right = left + v;
+  let x = 0;
+  let n = 0;
+  for (const w of widths) {
+    if (x >= left - 0.5 && x + w <= right + 0.5) n += 1;
+    x += w;
+  }
+  return n;
+}
+
+/** The scroll line's words, or null when the region does not overflow (DDL38: no line, no tab stop). */
+export function scrollLine(overflows, inView, total = TEMPLATE_COLUMNS.length) {
+  return overflows ? `Scrolls sideways · ${inView} of ${total} columns in view beside Section` : null;
+}
