@@ -84,6 +84,17 @@ const ERROR_TEXT = {
   too_many: 'Keep at most 50 evidence references.',
   lead_not_eligible: 'Choose an active admin or partner as the lead.',
   invalid_user_id: 'Choose the lead from the list.',
+  // D5457 part 2: the package manifest's own codes (`parseManifest`).
+  manifest_not_list: 'The package sources could not be read as a list. Remove them and add them again.',
+  manifest_over_bound: 'Keep at most 50 package sources.',
+  item_not_object: 'Remove the damaged package source and add it again.',
+  item_unknown_field: 'Remove the damaged package source and add it again.',
+  item_duplicate: 'Each package source can be added once.',
+  kind_unknown: 'Choose sources from the list.',
+  kind_forbidden: 'That kind of record can never go into a deal package.',
+  ref_invalid: 'Choose sources from the list.',
+  version_invalid: 'Choose sources from the list.',
+  purpose_unknown: 'Choose what each source is for.',
 };
 export const fieldError = (code) => ERROR_TEXT[code] || 'Check this value and save again.';
 
@@ -103,6 +114,51 @@ function references(value) {
   })) : [];
 }
 
+/** The integrated source kinds a package can name today (D5457 `SOURCE_KINDS` with `integrated: true`). */
+export const PACKAGE_KINDS = [
+  ['data_room_file', 'Data-room document'], ['raise_evidence_item', 'Raise evidence'], ['pitch_deck', 'Pitch deck version'],
+];
+/** What a package source is for (D5457 `ITEM_PURPOSES`). */
+export const PACKAGE_PURPOSES = [
+  ['claim_support', 'Supports a claim'], ['counterevidence', 'Counterevidence'], ['risk_assessment', 'Risk assessment'],
+  ['control_test', 'Control test'], ['valuation', 'Valuation'], ['publication_attachment', 'Attachment for investors'],
+];
+export const kindLabel = (kind) => PACKAGE_KINDS.find(([key]) => key === kind)?.[1] || kind;
+
+/** The manifest items in the order and shape the server stores, or [] when none are recorded. */
+export function packageItems(value) {
+  return Array.isArray(value) ? value.map((item) => ({ kind: item.kind, ref: item.ref, version: item.version ?? null, purpose: item.purpose })) : [];
+}
+
+/** A picked source added to the manifest, unless that kind and ref are already in it. */
+export function withSource(items, kind, row, purpose = 'claim_support') {
+  const list = packageItems(items);
+  if (list.some((item) => item.kind === kind && item.ref === row.ref)) return list;
+  return [...list, { kind, ref: row.ref, version: row.version ?? null, purpose }];
+}
+
+export const DIMENSION_LABELS = {
+  content_completeness: 'Content', release_eligibility: 'Release', investor_access: 'Investor access', closing_readiness: 'Closing',
+};
+/** Each state as a word: no state relies on colour. A check that could not be read is never shown as passed. */
+export const CHECK_STATE_TEXT = {
+  pass: 'Passed', fail: 'Blocked', unreadable: 'Could not be read', unavailable: 'Not available yet',
+  review_required: 'Needs review', not_applicable: 'Not applicable',
+};
+export const DIMENSION_STATE_TEXT = { ready: 'Ready', blocked: 'Blocked', unreadable: 'Could not be read', review_required: 'Needs review' };
+
+/** The readiness answer as the panel shows it: four dimensions, then the checks that are not passed or not needed. */
+export function readinessView(result) {
+  const dimensions = Object.entries(DIMENSION_LABELS).map(([key, label]) => {
+    const d = result?.dimensions?.[key];
+    return { key, label, state: d?.state ?? 'unreadable', text: DIMENSION_STATE_TEXT[d?.state] ?? DIMENSION_STATE_TEXT.unreadable };
+  });
+  const checks = Array.isArray(result?.checks) ? result.checks : [];
+  const open = checks.filter((c) => c.state !== 'pass' && c.state !== 'not_applicable')
+    .map((c) => ({ id: c.id, dimension: c.dimension, level: c.level, state: c.state, text: CHECK_STATE_TEXT[c.state] ?? CHECK_STATE_TEXT.unreadable, explanation: c.explanation }));
+  return { dimensions, open, passed: checks.filter((c) => c.state === 'pass').length };
+}
+
 export function changesFrom(form, base) {
   const changes = {};
   for (const [field, , kind] of EDIT_FIELDS) {
@@ -111,6 +167,9 @@ export function changesFrom(form, base) {
   }
   const evidence = references(form.evidence_refs);
   if (!same(evidence, references(base.evidence_refs))) changes.evidence_refs = evidence;
+  // D5457 part 2: the package manifest's items, `{kind, ref, version, purpose}`; none left is "not recorded".
+  const items = packageItems(form.package_items);
+  if (!same(items, packageItems(base.package_items))) changes.package_items = items.length ? items : null;
   // D5456 part 3: the proposed lead is an id (or null when cleared), chosen from the lead picker.
   const lead = Number.isSafeInteger(form.lead_partner_id) ? form.lead_partner_id : null;
   if (lead !== (Number.isSafeInteger(base.lead_partner_id) ? base.lead_partner_id : null)) changes.lead_partner_id = lead;

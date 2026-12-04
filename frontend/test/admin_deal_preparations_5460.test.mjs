@@ -257,6 +257,8 @@ test('#5460 a company-context change retires an old save acknowledgment and its 
 test('#5460 field refusals, zero percent and manual evidence use the existing save contract', async (t) => {
   const patches = [];
   t.mock.method(globalThis, 'fetch', async (raw, init) => {
+    // D5457 part 2: Evidence & documents also reads readiness and a source page; both are refused here.
+    if (/\/(readiness|sources\/)/.test(urlOf(raw).pathname)) return bad(503, 'readiness_unavailable');
     assert.equal(urlOf(raw).pathname, '/api/admin/deals/' + A);
     if (init.method !== 'PATCH') return Response.json(detail(A, 1, {}));
     patches.push(JSON.parse(init.body));
