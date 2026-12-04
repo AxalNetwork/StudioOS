@@ -3,6 +3,8 @@ import Sheet from '../../../ui/Sheet.jsx';
 import { StateChip } from '../../../ui/Honesty.jsx';
 import { financialStatementsApi } from '../../../lib/api/financialStatements.js';
 import Amount from './LedgerAmount.jsx';
+import LedgerBeside from './LedgerBeside.jsx';
+import { besideAsked } from './ledgerBesideModel.js';
 import { ClaimPicker, EvidenceBody, PinDialog, useLedgerEvidence } from './LedgerEvidence.jsx';
 import { PRIVATE_FIRST, UNCHANGED, evidenceState, linePins } from './ledgerEvidenceModel.js';
 import { claimTitle as claimName } from '../../cycles/evidence/evidenceView.js';
@@ -18,6 +20,9 @@ import {
  * Part 4 (RA-42, RA-42 B, RA-45 D): Use as evidence… for the founder (D5837, `LedgerEvidence.jsx`). A refusal draws the
  * button disabled in the body with the Worker's sentence; a team member sees the lock box and no button. `evidence`
  * and `claims` hand in the reads for a server render, which runs no effect.
+ *
+ * Part 5 (RA-42, RA-42 B case 3, RA-45 D): Beside Mercury and Stripe (`LedgerBeside.jsx`), for the founder only (Q3 A),
+ * on a revision's own total. `beside` hands in its read for a server render.
  */
 const MAX_STEPS = 12;
 const DL = 'grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12.5px] max-lg:grid-cols-[120px_minmax(0,1fr)]';
@@ -74,7 +79,7 @@ function Footer({ kind, phone, onClose, onUse }) {
   );
 }
 
-export default function LedgerReconcileSheet({ projectId, statement, line, onClose, phone = false, evidence: initialEvidence = null, claims = null, initialPick = false }) {
+export default function LedgerReconcileSheet({ projectId, statement, line, onClose, phone = false, evidence: initialEvidence = null, claims = null, initialPick = false, beside = null }) {
   const chain = useRevisionChain(projectId, statement);
   const [uid, setUid] = useState(statement.uid);
   const evidence = useLedgerEvidence(projectId, initialEvidence);
@@ -134,6 +139,9 @@ export default function LedgerReconcileSheet({ projectId, statement, line, onClo
           <dt className={DT}>Source key</dt><dd className={`${DD} ${MONO} text-axal-muted dark:text-gray-400`}>{line.source_key}</dd>
         </dl>
         {periodOf(chosen) && chosen.period_mismatch && <p className="m-0 text-[12px] text-axal-muted dark:text-gray-400">QuickBooks returned a different period.</p>}
+        {besideAsked({ founder: evidence.access === 'founder', statement: chosen, line: shownLine }) && (
+          <LedgerBeside key={`${chosen.uid}-${line.source_key}`} projectId={projectId} uid={chosen.uid} sourceKey={line.source_key} phone={phone} initial={chosen.uid === statement.uid ? beside : null} />
+        )}
         <EvidenceBody state={state} pins={pins} read={evidence.read} notice={notice} onRetry={evidence.reload}
           onWithdraw={(sel) => { setNotice(''); setDialog({ kind: 'withdraw', sel }); }} onReview={(sel, review) => { setNotice(''); setDialog({ kind: 'review', sel, review }); }} />
       </div>
