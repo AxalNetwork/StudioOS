@@ -647,7 +647,10 @@ block is missing or malformed, when the Worker refuses the token (its
 `HEALTH_DETAIL_TOKEN` is unset or differs from the Actions secret), or when it
 was dispatched with `connectors_strict` (`SMOKE_CONNECTORS_STRICT=1`). With no
 `HEALTH_DETAIL_TOKEN` Actions secret the check is skipped with one WARN line
-(`not checked`), never a PASS.
+(`not checked`), never a PASS. Only the scheduled `post-deploy-smoke.yml` is
+given the token: the deploy's own smoke reads no secret (a release job that did
+would have to run in the `production` environment), so there it is always the
+`not checked` WARN.
 
 **`SKIP_LIVE_SMOKE=1` throws away the only evidence the deploy worked.** It
 exists for hosts with no network route to production. If you set it, the deploy

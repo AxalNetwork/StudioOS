@@ -219,8 +219,12 @@ test('D9191: a refused token fails at once and says which secret to set; a 200 i
   assert.doesNotMatch(fn, /console\.\w+\([^)]*token/, 'the token is never printed');
 });
 
-test('D9191: the deploy smoke and the scheduled smoke pass the token from the HEALTH_DETAIL_TOKEN secret', () => {
-  for (const f of ['cloudflare-worker-deploy.yml', 'post-deploy-smoke.yml']) {
+test('D9191: the scheduled smoke passes the token from the HEALTH_DETAIL_TOKEN secret; the deploy smoke reads no secret', () => {
+  // The deploy's spa-smoke job holds no secret, so it stays outside the production environment's policy
+  // (productionEnvironment.test.mjs); its connector check is the WARN-only skip.
+  const deploy = readFileSync(join(ROOT, '.github', 'workflows', 'cloudflare-worker-deploy.yml'), 'utf8');
+  assert.doesNotMatch(deploy, /HEALTH_DETAIL_TOKEN/);
+  for (const f of ['post-deploy-smoke.yml']) {
     const wf = readFileSync(join(ROOT, '.github', 'workflows', f), 'utf8');
     // In the same step as the smoke: nothing between the two lines starts another step.
     assert.match(wf, /SMOKE_HEALTH_DETAIL_TOKEN: \$\{\{ secrets\.HEALTH_DETAIL_TOKEN \}\}(?:(?!\n\s+- name:)[\s\S]){0,1200}run: node scripts\/check-spa-live\.mjs/, f);
