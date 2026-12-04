@@ -41,7 +41,7 @@ import {
 } from './branchOps';
 import {
   recordEscalation, licenceForBranch, reportUsage, reportPromoIssued,
-  type EscalationInput, type UsageFigure, type EscalationAnswer,
+  type EscalationInput, type UsageFigure, type AiUsageReport, type EscalationAnswer,
 } from './hqOps';
 import { loadInsightsForBranch } from '../routes/admin_insights';
 import { loadProgramsForBranch } from '../services/programCatalogue';
@@ -195,9 +195,11 @@ export class BranchEntrypoint extends WorkerEntrypoint<Env> {
 
   // MONEY-ADJACENT, so it carries the branch's own secret as well as its
   // code (D.7). See `authenticateBranch` in hqOps.ts for why a code alone is
-  // attribution and not authentication.
-  reportUsage(callerCode: string, secret: string, period: string, figures: UsageFigure[]) {
-    return reportUsage(this.env, callerCode, secret, period, figures);
+  // attribution and not authentication. D9748: `ai` is the period's AI billed,
+  // cost and margin, filed under the caller's own licence; an older branch
+  // sends none.
+  reportUsage(callerCode: string, secret: string, period: string, figures: UsageFigure[], ai?: AiUsageReport) {
+    return reportUsage(this.env, callerCode, secret, period, figures, ai);
   }
 
   // D5949: what this branch has issued and spent against its promo ceiling.
