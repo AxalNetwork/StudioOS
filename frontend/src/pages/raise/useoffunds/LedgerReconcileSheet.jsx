@@ -3,6 +3,9 @@ import Sheet from '../../../ui/Sheet.jsx';
 import { StateChip } from '../../../ui/Honesty.jsx';
 import { financialStatementsApi } from '../../../lib/api/financialStatements.js';
 import Amount from './LedgerAmount.jsx';
+import { ClaimPicker, EvidenceBody, PinDialog, useLedgerEvidence } from './LedgerEvidence.jsx';
+import { PRIVATE_FIRST, UNCHANGED, evidenceState, linePins } from './ledgerEvidenceModel.js';
+import { claimTitle as claimName } from '../../cycles/evidence/evidenceView.js';
 import {
   FIGURE_WORD, REPORT_TITLE, basisWord, periodLong, periodOf, providerName, revisionOptions, shortDay, stampText, statementMeta,
 } from './ledgerModel.js';
@@ -10,8 +13,11 @@ import {
 /**
  * D5836 part 2 (#5836, Raise v2 RA-42, RA-45 D): Reconcile a line. The exact amount and its state, a switcher over the
  * statement's revisions (each read by its own uid, so a corrected revision stays readable as it was), the period asked
- * and returned, basis, currency, source, read on and the source key. Read only: nothing here changes QuickBooks or the
- * plan. Using a figure as evidence (D5837) is a later part of #5836 and is not offered here yet.
+ * and returned, basis, currency, source, read on and the source key. Nothing here changes QuickBooks or the plan.
+ *
+ * Part 4 (RA-42, RA-42 B, RA-45 D): Use as evidence… for the founder (D5837, `LedgerEvidence.jsx`). A refusal draws the
+ * button disabled in the body with the Worker's sentence; a team member sees the lock box and no button. `evidence`
+ * and `claims` hand in the reads for a server render, which runs no effect.
  */
 const MAX_STEPS = 12;
 const DL = 'grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12.5px] max-lg:grid-cols-[120px_minmax(0,1fr)]';
@@ -43,24 +49,48 @@ function useRevisionChain(projectId, statement) {
   return chain;
 }
 
-export default function LedgerReconcileSheet({ projectId, statement, line, onClose }) {
+const CLOSE = 'inline-flex min-h-[34px] items-center rounded-lg border border-axal-hairline bg-white px-3 text-[12.5px] font-bold text-axal-ink max-lg:min-h-[44px] dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
+const PRIMARY = 'inline-flex min-h-[34px] items-center justify-center rounded-lg bg-axal-violet px-3 text-[12.5px] font-bold text-white max-lg:min-h-[44px] dark:bg-violet-400 dark:text-gray-950';
+
+function Footer({ kind, phone, onClose, onUse }) {
+  const ready = kind === 'ready';
+  if (ready && phone) {
+    return (
+      <div className="sticky bottom-0 flex w-full flex-col gap-1.5">
+        <button type="button" onClick={onUse} className={`${PRIMARY} w-full`} data-testid="ledger-evidence-use">Use as evidence…</button>
+        <span className="text-center text-[11.5px] text-axal-muted dark:text-gray-400">Private first (D5837). Founder only.</span>
+      </div>
+    );
+  }
+  const line = ready ? `${PRIVATE_FIRST} ${UNCHANGED}` : kind === 'locked' ? `Read only. ${UNCHANGED}` : UNCHANGED;
+  return (
+    <div className="flex w-full flex-wrap items-center justify-between gap-2">
+      <span className="text-[12px] text-axal-muted dark:text-gray-400" data-testid="ledger-reconcile-foot">{line}</span>
+      <div className="flex gap-2">
+        <button type="button" onClick={onClose} data-testid="ledger-reconcile-close" className={CLOSE}>Close</button>
+        {ready && <button type="button" onClick={onUse} className={PRIMARY} data-testid="ledger-evidence-use">Use as evidence…</button>}
+      </div>
+    </div>
+  );
+}
+
+export default function LedgerReconcileSheet({ projectId, statement, line, onClose, phone = false, evidence: initialEvidence = null, claims = null, initialPick = false }) {
   const chain = useRevisionChain(projectId, statement);
   const [uid, setUid] = useState(statement.uid);
+  const evidence = useLedgerEvidence(projectId, initialEvidence);
+  const [pick, setPick] = useState(initialPick), [dialog, setDialog] = useState(null), [notice, setNotice] = useState('');
   const options = revisionOptions(chain.items, line.source_key);
   const chosen = chain.items.find((s) => s.uid === uid) ?? statement;
   const shownLine = chosen.uid === statement.uid ? line : (chosen.lines || []).find((l) => l.source_key === line.source_key) ?? null;
   const figure = Object.keys(chosen.figures || {}).find((k) => chosen.figures[k]?.source_key === line.source_key && chosen.figures[k]?.state === 'recorded');
   const replacedBy = chosen.superseded_by ? chain.items.find((s) => s.uid === chosen.superseded_by) : null;
   const meta = [figure ? FIGURE_WORD[figure] : null, statementMeta({ ...chosen, revisions: null })].filter(Boolean).join(' · ');
+  const state = evidenceState({ access: evidence.access, read: evidence.read, chosen, line: shownLine });
+  const pins = evidence.access === 'founder' ? linePins(evidence.read, chain.items, line.source_key) : [];
+  const done = (sentence) => { setPick(false); setDialog(null); setNotice(sentence); evidence.reload(); };
   return (
     <Sheet title={line.label} eyebrow={`Reconcile a line · ${REPORT_TITLE[statement.report]}`} sub={meta} onClose={onClose} width={720} testId="ledger-reconcile"
-      footer={(
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <span className="text-[12px] text-axal-muted dark:text-gray-400">Nothing here changes QuickBooks or the plan.</span>
-          <button type="button" onClick={onClose} data-testid="ledger-reconcile-close"
-            className="inline-flex min-h-[34px] items-center rounded-lg border border-axal-hairline bg-white px-3 text-[12.5px] font-bold text-axal-ink max-lg:min-h-[44px] dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">Close</button>
-        </div>
-      )}>
+      footer={<Footer kind={state.kind} phone={phone} onClose={onClose} onUse={() => { setNotice(''); setPick(true); }} />}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2" data-testid="ledger-reconcile-amount">
@@ -104,7 +134,14 @@ export default function LedgerReconcileSheet({ projectId, statement, line, onClo
           <dt className={DT}>Source key</dt><dd className={`${DD} ${MONO} text-axal-muted dark:text-gray-400`}>{line.source_key}</dd>
         </dl>
         {periodOf(chosen) && chosen.period_mismatch && <p className="m-0 text-[12px] text-axal-muted dark:text-gray-400">QuickBooks returned a different period.</p>}
+        <EvidenceBody state={state} pins={pins} read={evidence.read} notice={notice} onRetry={evidence.reload}
+          onWithdraw={(sel) => { setNotice(''); setDialog({ kind: 'withdraw', sel }); }} onReview={(sel, review) => { setNotice(''); setDialog({ kind: 'review', sel, review }); }} />
       </div>
+      {pick && state.kind === 'ready' && (
+        <ClaimPicker projectId={projectId} option={state.option} initialClaims={claims} onClose={() => setPick(false)}
+          onPinned={(_sel, claim) => done(`Pinned to “${claimName(claim)}”, Private. Share it from its evidence item when you choose to.`)} />
+      )}
+      {dialog && <PinDialog projectId={projectId} dialog={dialog} onClose={() => setDialog(null)} onDone={done} />}
     </Sheet>
   );
 }
