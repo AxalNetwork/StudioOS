@@ -487,12 +487,13 @@ export function ScheduleFlow({ initial, options, onClose, onScheduled }) {
 }
 
 /** WFS-05, WFS-05B, WFS-09D: Scope → Review → Result. Nothing changes and nobody is told on a refusal. */
-export function CancelFlow({ session, onClose, onCancelled, onReload }) {
+export function CancelFlow({ session, onClose, onCancelled, onReload, hq = false, backTo = '/wellbeing/practice/group-sessions' }) {
   const [step, setStep] = useState(1);
   const [reason, setReason] = useState('');
   const [err, setErr] = useState(null);
   const [act, setAct] = useState({ busy: false, alert: null, result: null });
-  const held = reservedOf(session) ?? 0;
+  // HQ's read carries `reserved`; the facilitator's carries capacity and seats left.
+  const held = Number.isFinite(Number(session.reserved)) ? Number(session.reserved) : (reservedOf(session) ?? 0);
   const tz = session.timezone;
   const toReview = () => {
     if (!reason.trim()) { setErr('Say why, in a sentence members will read.'); return; }
@@ -540,6 +541,7 @@ export function CancelFlow({ session, onClose, onCancelled, onReload }) {
           <blockquote className="my-3 rounded-axal-sm border border-axal-hairline bg-stone-50 p-3 text-[13px] text-axal-ink dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100" data-testid="cancel-notice">
             <strong>A session you reserved was cancelled</strong><br />{noticeText(session, reason)}
           </blockquote>
+          {hq && <p className="mb-2 text-[13px] text-axal-muted dark:text-gray-400" data-testid="cancel-hq-facilitator">{session.facilitator?.name || 'The facilitator'} is told too, on their own, with your reason and how many members were told.</p>}
           <p className={WARN}>This can’t be undone. The session stays in Cancelled with your reason; to run it again, schedule a new one.</p>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button type="button" className={`${BTN.ghost} ${TAP}`} onClick={() => setStep(1)} disabled={act.busy}>‹ Change reason</button>
@@ -554,7 +556,7 @@ export function CancelFlow({ session, onClose, onCancelled, onReload }) {
           <p className={OK}><CheckCircle2 size={14} className="mr-1 inline align-[-2px]" aria-hidden="true" /> Cancelled. {act.result.told === 1 ? '1 member was' : `${act.result.told} members were`} told, each on their own. Their seats are released; it was free, so there is nothing to refund.</p>
           <p className="mt-2 text-[12.5px] text-axal-muted dark:text-gray-400">Reason on record: {act.result.cancelled?.reason || reason.trim()}</p>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <Link className={`${BTN.ghost} ${TAP}`} to="/wellbeing/practice/group-sessions">Back to group sessions</Link>
+            <Link className={`${BTN.ghost} ${TAP}`} to={backTo}>Back to group sessions</Link>
             <button type="button" className={`${BTN.primary} ${TAP}`} onClick={onClose}>Close</button>
           </div>
         </div>

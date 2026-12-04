@@ -2,11 +2,15 @@
   "GET /api/networkfx/syndicates/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "The syndicate's lead, a member or an admin; a member reads their own line only, never other members' names; every other account gets 403 and nothing changes, an unknown syndicate 404 (D4570-p17 hardening); no session 401."
   },
   "POST /api/networkfx/syndicates/:id/close": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "The syndicate's lead or an admin; a member and every other account get 403 and nothing changes, an unknown syndicate 404; no session 401."
   }
 }

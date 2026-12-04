@@ -204,6 +204,7 @@ export const FUND_ACTS: readonly FundAct[] = Object.freeze([
   // them, and the console reads their sentences now. Nothing here moves money.
   act({ act: 'closing.evidence', label: 'Record or withdraw evidence that money moved for a closing line', tier: 'admin', owner: '#3212', sentence: null,
     routes: ['POST /api/closings/:uid/lines/:lineUid/evidence', 'POST /api/closings/:uid/evidence/:evidenceUid/withdraw',
+      'POST /api/closings/:uid/lines/:lineUid/bank-confirmation', 'GET /api/closings/:uid/evidence/:evidenceUid/file',
       'POST /api/deals/:id/transfers'] }),
   act({ act: 'position.record', label: 'Record a portfolio position', tier: 'admin', owner: '#3212', sentence: null,
     routes: ['POST /api/positions'] }),

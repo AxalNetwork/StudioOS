@@ -856,8 +856,13 @@ cofounder.get('/connections/:uid/nda', async (c) => {
   try { gate(user); } catch (e: any) { return c.json({ detail: e.message }, e.status || 403); }
   const r = await loadConnectionOr403(c.env, c.req.param('uid'), user);
   if (!r.ok) return r.res;
+  // A party always reads their own NDA. Someone who is neither party reached this through
+  // loadConnectionOr403 as an admin, and chooses which side to read with ?party=a|b (D4570-p17,
+  // the owner's answer A); without it, party B's, as before.
   const isA = r.conn.user_a_id === user.id;
-  const docId = isA ? r.conn.nda_doc_a_id : r.conn.nda_doc_b_id;
+  const isParty = isA || r.conn.user_b_id === user.id;
+  const readA = isParty ? isA : c.req.query('party') === 'a';
+  const docId = readA ? r.conn.nda_doc_a_id : r.conn.nda_doc_b_id;
   if (!docId) return c.json({ detail: 'NDA document not found' }, 404);
   const doc = await c.env.DB.prepare(
     'SELECT id, title, content, status FROM documents WHERE id = ?',

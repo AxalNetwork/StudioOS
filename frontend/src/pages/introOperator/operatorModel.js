@@ -50,6 +50,16 @@ export function moveCopy(from, to) {
   }
 }
 
+/**
+ * D9069-p2 (#9664): how a page names a person the Worker names by id: the display name it serves beside the id
+ * (`requester_name`, `operator_name`, `actor_name`, `member_name`), or `Member #<id>` when that name is null.
+ */
+export function personLabel(name, id) {
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (n) return n;
+  return id == null || id === '' ? null : `Member #${id}`;
+}
+
 /** Who owns a case, in words: from the Worker's operator id and the signed-in id, nothing else. */
 export function ownerWord(r, meId) {
   if (r?.operator_user_id == null) return { word: 'Unassigned', glyph: '○', tone: 'plain' };

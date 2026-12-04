@@ -16,10 +16,10 @@ import { mercuryInvestorApi } from '../../lib/api/mercuryInvestor';
 import { Lightbox, Unrecorded, usePhoneWidth } from '../../ui';
 import { BTN, INPUT } from '../account/AccountCenter';
 import { Err } from './ClosingDialogs';
-import { BANK_CONFIRMATION_LINE, RecordMercuryEvidenceDialog, RecordTransferDialog, WithdrawEvidenceDialog } from './EvidenceDialogs';
+import { RecordMercuryEvidenceDialog, RecordTransferDialog, UploadBankConfirmationDialog, WithdrawEvidenceDialog } from './EvidenceDialogs';
 import { closingHrefFor, moneyCents } from './deskModel';
 import {
-  ACCOUNT_FIELDS, ACCOUNT_WORDS, accountBody, accountFieldOf, accountForm, isAccountConflict, PAY_WORDS, ROOM_WAITS, SIGN_WORDS, commitmentUidFor, dayOf, evidenceRows, payRows, payState, revealRefusal, revealSeconds, sentNotReceived, signActions, signingRows,
+  ACCOUNT_FIELDS, ACCOUNT_WORDS, BANK_WORDS, accountBody, accountFieldOf, accountForm, isAccountConflict, PAY_WORDS, ROOM_WAITS, SIGN_WORDS, commitmentUidFor, dayOf, evidenceRows, payRows, payState, revealRefusal, revealSeconds, sentNotReceived, signActions, signingRows,
 } from './roomModel';
 import Sheet from '../../ui/Sheet.jsx';
 import { accountChange } from './investorRoomModel';
@@ -142,7 +142,8 @@ export function SignDrawer({ row, envelope, failed, viewer, company, onClose }) 
 /**
  * CP10. In the room an Admin is sent to Contracts › Closings to record
  * evidence. There (D9108, `admin` given) the drawer records it itself: an Axal
- * entity's Mercury credit or a phone-verified transfer, and a Withdraw on each
+ * entity's Mercury credit, a phone-verified transfer or an uploaded bank
+ * confirmation (D9154, whose PDF an Admin can download again), and a Withdraw on each
  * live piece for any Admin holding `closing.evidence` (the Worker's rule; the
  * canvas's "only the person who added it" is not narrowed here). `admin` is
  * `{ closing, line, viewerId, refused, reading, onChanged }`; `refused` is the
@@ -154,6 +155,15 @@ export function ReceiptDrawer({ row, viewer, dealId, onClose, admin = null }) {
   const items = evidenceRows(row.evidence, desk?.viewerId ?? null);
   const live = desk && !desk.refused && desk.line?.status !== 'withdrawn' && desk.closing?.status === 'open';
   const done = () => { setDialog(null); desk?.onChanged?.(); };
+  const [opening, setOpening] = useState({}); // evidence uid → 'busy' | sentence
+  const openConfirmation = async (e) => {
+    setOpening((o) => ({ ...o, [e.uid]: 'busy' }));
+    try {
+      const { blob, filename } = await closingsApi.bankConfirmationBlob(desk.closing.uid, e.uid);
+      saveBlob(blob, filename);
+      setOpening((o) => ({ ...o, [e.uid]: null }));
+    } catch (err) { setOpening((o) => ({ ...o, [e.uid]: refusal(err, BANK_WORDS.openFailed) })); }
+  };
   const footer = (
     <Foot>
       {viewer === 'admin' && !desk ? <Link className={BTN.ghost} to={closingHrefFor(dealId)} data-testid="closing-receipt-desk-link">Record evidence on Contracts › Closings</Link> : null}
@@ -161,7 +171,7 @@ export function ReceiptDrawer({ row, viewer, dealId, onClose, admin = null }) {
         <>
           <button type="button" className={BTN.ghost} onClick={() => setDialog({ kind: 'mercury' })} data-testid="closing-receipt-record-mercury">Record an Axal Mercury credit</button>
           <button type="button" className={BTN.ghost} onClick={() => setDialog({ kind: 'transfer' })} data-testid="closing-receipt-record-transfer">Record a transfer</button>
-          <button type="button" className={BTN.ghost} disabled title={BANK_CONFIRMATION_LINE} aria-describedby="closing-receipt-bank-why" data-testid="closing-receipt-upload-bank">Upload a bank confirmation</button>
+          <button type="button" className={BTN.ghost} onClick={() => setDialog({ kind: 'bank' })} data-testid="closing-receipt-upload-bank">Upload a bank confirmation</button>
         </>
       ) : null}
       <button type="button" className={BTN.ghost} onClick={onClose}>Close</button>
@@ -174,7 +184,6 @@ export function ReceiptDrawer({ row, viewer, dealId, onClose, admin = null }) {
         <p className="m-0 text-[13px]" data-testid="closing-receipt-status">This line: <b>{row.status}</b></p>
         {sentNotReceived(row.evidence) && <p className="m-0 text-[12.5px] text-amber-800 dark:text-amber-200" data-testid="closing-receipt-sent-only">This line holds sending-side evidence only. Only receiving-side evidence makes it Received.</p>}
         {desk?.refused && <p className={mutedText} data-testid="closing-receipt-refused">{desk.refused}</p>}
-        {live && <p className={mutedText} id="closing-receipt-bank-why" data-testid="closing-receipt-bank-why">{BANK_CONFIRMATION_LINE}</p>}
         <h3 className="m-0 text-[14px] font-bold">Evidence, newest first</h3>
         {desk?.reading && <p className={mutedText} role="status" data-testid="closing-receipt-reading">Reading the line again…</p>}
         {items.length === 0 ? <p className={mutedText} data-testid="closing-receipt-empty">No evidence recorded for this line yet.</p> : items.map((e) => (
@@ -186,6 +195,12 @@ export function ReceiptDrawer({ row, viewer, dealId, onClose, admin = null }) {
               {desk && e.by ? <span data-testid={`closing-evidence-by-${e.key}`}>{e.by}</span> : null}
             </span>
             {e.withdrawn ? <span className="text-[12px] text-red-700 dark:text-red-300">{e.withdrawn}</span> : null}
+            {desk && !desk.refused && e.kind === 'bank_confirmation' && e.uid ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <button type="button" className={`${BTN.link} w-fit`} disabled={opening[e.uid] === 'busy'} onClick={() => openConfirmation(e)} data-testid={`closing-evidence-open-${e.key}`}>{opening[e.uid] === 'busy' ? BANK_WORDS.opening : BANK_WORDS.open}</button>
+                {opening[e.uid] && opening[e.uid] !== 'busy' ? <Err text={opening[e.uid]} testId={`closing-evidence-open-error-${e.key}`} /> : null}
+              </span>
+            ) : null}
             {live && e.live && e.uid ? <button type="button" className={`${BTN.link} w-fit`} onClick={() => setDialog({ kind: 'withdraw', piece: e })} data-testid={`closing-evidence-withdraw-${e.key}`}>Withdraw</button> : null}
           </div>
         ))}
@@ -193,6 +208,7 @@ export function ReceiptDrawer({ row, viewer, dealId, onClose, admin = null }) {
       </div>
       {dialog?.kind === 'mercury' && <RecordMercuryEvidenceDialog closing={desk.closing} line={desk.line} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === 'transfer' && <RecordTransferDialog closing={desk.closing} line={desk.line} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog?.kind === 'bank' && <UploadBankConfirmationDialog closing={desk.closing} line={desk.line} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === 'withdraw' && <WithdrawEvidenceDialog closing={desk.closing} piece={dialog.piece} onClose={() => setDialog(null)} onDone={done} />}
     </Sheet>
   );
