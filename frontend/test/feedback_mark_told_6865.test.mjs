@@ -91,3 +91,19 @@ test('on a phone, Feedback draws the Customers row (Pipeline · Accounts · Feed
   assert.match(readFileSync(new URL('../src/pages/cycles/CycleRoute.jsx', import.meta.url), 'utf8'),
     /ownAction=\{phone && !companyReadOnly && home && Object\.hasOwn\(home, 'action'\) \? home\.action : null\}/);
 });
+
+test("the shared Lightbox's close button is 44px on a phone and keeps its 36px from sm up (the placement review at 390)", async () => {
+  const { default: Lightbox } = await import('../src/ui/Lightbox.jsx');
+  let closed = 0;
+  const m = await mountContracts(h(Lightbox, { label: '[Sample review]', title: '[Sample review]', onClose: () => { closed += 1; }, testId: 'sample-box' }, h('p', null, '[body]')), '/grow');
+  try {
+    await m.flush();
+    const btn = m.nodes().find((n) => m.props(n)?.['data-testid'] === 'sample-box-close');
+    assert.ok(btn, 'the close button is drawn');
+    const cls = m.props(btn).className.split(/\s+/);
+    for (const c of ['h-11', 'w-11', 'sm:h-9', 'sm:w-9']) assert.ok(cls.includes(c), `close has ${c}`);
+    assert.ok(!cls.includes('h-9') && !cls.includes('w-9'), 'no 36px below sm');
+    await act(async () => m.props(btn).onClick());
+    assert.equal(closed, 1);
+  } finally { m.unmount?.(); }
+});
