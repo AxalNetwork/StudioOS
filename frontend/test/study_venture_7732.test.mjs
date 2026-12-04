@@ -13,7 +13,7 @@ import { researchStudyVentureApi } from '../src/lib/api/researchStudyVenture.js'
 import { researchStudiesApi } from '../src/lib/api/researchStudies.js';
 import { researchStudyQuestionsApi } from '../src/lib/api/researchStudyQuestions.js';
 import {
-  demandSegments, evidenceEntry, openRiskQuestions, paybackCell, readinessRows, stageRows,
+  demandSegments, directionOf, errorState, evidenceEntry, openRiskQuestions, paybackCell, readinessRows, stageRows,
 } from '../src/pages/research/study/studyVentureRead.js';
 import { mountContracts } from './_contracts_dom.mjs';
 
@@ -240,4 +240,32 @@ test('the pure readings: stages, payback cells, readiness totals and open risk q
   assert.equal(readinessRows({ state: 'ok', readings: [{ ...READINESS, score: 30 }] })[0].total, 30);
   assert.equal(openRiskQuestions(QUESTIONS).length, 1);
   assert.deepEqual(demandSegments({ state: 'refused' }, [SEG]), []);
+});
+
+// Review of #9776: four rules the section tests did not reach. Each assert below fails with its rule removed:
+// the `mixed` branch, the 429 exception, `e.counted &&` in `held`, and the finite-months guard in paybackCell.
+test('the pure readings: mixed direction, a rate-limited read, counted interviews only, and finite payback months', () => {
+  // A record that both supports and contradicts stays together; it is neither read as only one nor dropped.
+  assert.equal(directionOf({ direction: ['supports', 'contradicts'] }), 'mixed');
+  assert.equal(directionOf({ direction: ['contradicts', 'supports'] }), 'mixed');
+  assert.equal(directionOf({ direction: ['contradicts'] }), 'contradicts');
+
+  // A 429 is a failed read that can be retried, never a refusal in the Worker's words; other 4xx are refusals.
+  assert.equal(errorState({ status: 429 }), 'unavailable');
+  assert.equal(errorState({ status: 403 }), 'refused');
+  assert.equal(errorState({ status: 503 }), 'unavailable');
+
+  // Only counted interviews date the "held from / to" range; an uncounted one does not widen it.
+  const iv = (uid, date, counted) => ({ uid, reference_kind: 'discovery_interview', status: 'completed', date, counted, direction: ['supports'] });
+  const [g] = demandSegments({ state: 'ok', segments: [{ segment: null, name: '[Segment]', stages: {},
+    evidence: [iv('a', '2026-10-01', false), iv('b', '2026-10-10', true), iv('c', '2026-10-20', true), iv('d', '2026-11-30', false)] }] }, []);
+  assert.equal(g.held_from, '2026-10-10');
+  assert.equal(g.held_to, '2026-10-20');
+
+  // A `recorded` payback without a finite month count stays Not recorded; it never reaches the page as a number.
+  for (const months of [undefined, null, '4', Number.NaN, Number.POSITIVE_INFINITY]) {
+    const cell = paybackCell({ state: 'recorded', months, inputs: {} });
+    assert.equal(cell.state, 'not_recorded', `months ${String(months)}`);
+    assert.equal(cell.months, null);
+  }
 });
