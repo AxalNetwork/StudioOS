@@ -68,12 +68,14 @@ async function mount(el) {
 }
 
 const pressed = (path) => [...renderToStaticMarkup(h(MemoryRouter, { initialEntries: [path] }, h(ContactPage)))
-  .matchAll(/<button type="button" class="ax-pill[^"]*" aria-pressed="true">([^<]+)<\/button>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  // D7014 part 2 (#7014): the pills are a radio group (WEB-03), the selected one ticked.
+  .matchAll(/<button type="button" role="radio" aria-checked="true"[^>]*>(?:<span[^>]*>✓<\/span>)?([^<]+)<\/button>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
 
 test('#9066: the Institutional contact address is the Contact form\'s Investing / LP topic', () => {
   assert.equal(INSTITUTIONAL_CONTACT_HREF, '/contact?topic=invest');
   assert.deepEqual(pressed(INSTITUTIONAL_CONTACT_HREF), ['Investing / LP'], 'the form opens with Investing / LP pressed');
-  assert.deepEqual(pressed('/contact'), ['Spin-Out Lab'], 'a bare /contact would have pressed Spin-Out Lab');
+  // WEB-03 (D6982; D7014 part 2): a bare /contact selects General, not Investing / LP.
+  assert.deepEqual(pressed('/contact'), ['General'], 'a bare /contact would have pressed General');
 });
 
 test('#9066: a territory-licence link keeps ?topic=licence, and opens on Licence', () => {

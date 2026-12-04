@@ -310,8 +310,9 @@ const ROUTES = [
   {
     path: '/contact',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
-    heading: 'Tell us what you are building.',
-    summary: 'Three sentences is enough. We read everything and reply within five business days — including when the answer is no.',
+    // D7014 part 2 (#7014): WEB-03's heading and reply line.
+    heading: 'Tell us what you need.',
+    summary: 'We read every message.',
     title: 'Contact',
     description: 'Talk to the Axal VC team — founders, investors, advisors, and service partners.',
     type: 'website',
