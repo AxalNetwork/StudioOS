@@ -2,7 +2,9 @@
   "DELETE /api/settings/founder/invites/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "A founder licence first (any other account gets the same 403 for a real invite and an unknown one), then the inviter only; another founder gets the unknown invite's 404; nothing changes; no session 401."
   },
   "GET /api/settings/headshot/:uid": {
     "review": "no_gate_found",

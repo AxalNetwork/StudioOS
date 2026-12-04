@@ -2,6 +2,8 @@
   "GET /api/market-intel/fit/founder/:project_id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "The venture's founder or an admin; every other account gets 403 and an unknown venture 404; matches name no investor without an active pairwise NDA; no session 401."
   }
 }
