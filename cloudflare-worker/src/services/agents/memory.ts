@@ -30,11 +30,19 @@
  * EXPORT. `exportAgentData(userId)`: the agents, rule books, memory notes and
  * run history the member can see, for the account data export.
  *
+ * D9602 PART 4. A company agent's note from a run about a project is about that
+ * run's project and the one the run's task is about now (a decision note quotes
+ * the task's title). A person who cannot open either does not list it, forget
+ * it or export it; a run reads it only when it is about the same project
+ * (`src/agents/loop.ts`). Facts and notes from runs about no project are the
+ * company's. A project agent's notes are all its project's. The export's runs
+ * follow the same two projects, as the run routes do (part 2).
+ *
  * Bound SQL only. Codes in logs, never a note.
  */
 import type { Env, User } from '../../types';
 import { newUid } from '../../routes/_t13t14t15_helpers';
-import { canRead, effectiveBook, scopeOfAgent, type AgentRow } from './teams';
+import { canRead, closedProjects, effectiveBook, scopeOfAgent, type AgentRow } from './teams';
 
 export const NOTE_MAX = 1000;
 export const NOTES_PAGE = 100;
@@ -51,10 +59,48 @@ export type NoteRow = {
 
 const sqlTime = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
 
-export async function notesOf(env: Env, a: Pick<AgentRow, 'id'>): Promise<NoteRow[]> {
+type NoteProjects = { run_project: number | null; task_project: number | null };
+
+/**
+ * D9602 part 4: the projects this agent's company notes are about (their run's project, or that run's task's project
+ * now) that `user` cannot open, as a JSON list for `json_each`.
+ */
+async function closedNoteProjects(env: Env, user: User, agentId: number): Promise<string> {
+  const rows = (await env.DB.prepare(
+    `SELECT DISTINCT r.context_project_id AS run_project, t.context_project_id AS task_project
+       FROM agent_memory_notes n
+       JOIN agent_task_runs r ON r.id = n.run_id
+       LEFT JOIN scope_tasks t ON t.id = r.task_id
+      WHERE n.agent_id = ? AND n.scope_kind = 'company'
+        AND (r.context_project_id IS NOT NULL OR t.context_project_id IS NOT NULL)`,
+  ).bind(agentId).all<NoteProjects>()).results ?? [];
+  if (!rows.length) return '[]';
+  return JSON.stringify([...await closedProjects(env, user, rows.flatMap((r) => [r.run_project, r.task_project]))]);
+}
+
+/** D9602 part 4: the notes `user` may see, newest first. */
+export async function notesOf(env: Env, a: Pick<AgentRow, 'id'>, user: User): Promise<NoteRow[]> {
+  const closed = await closedNoteProjects(env, user, a.id);
   return (await env.DB.prepare(
-    'SELECT * FROM agent_memory_notes WHERE agent_id = ? ORDER BY created_at DESC, id DESC LIMIT ?',
-  ).bind(a.id, NOTES_PAGE).all<NoteRow>()).results ?? [];
+    `SELECT n.* FROM agent_memory_notes n
+      WHERE n.agent_id = ?
+        AND (n.scope_kind <> 'company' OR n.run_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id
+               WHERE r.id = n.run_id
+                 AND (r.context_project_id IN (SELECT value FROM json_each(?)) OR t.context_project_id IN (SELECT value FROM json_each(?)))))
+      ORDER BY n.created_at DESC, n.id DESC LIMIT ?`,
+  ).bind(a.id, closed, closed, NOTES_PAGE).all<NoteRow>()).results ?? [];
+}
+
+/** D9602 part 4: one note is closed to `user` when it is a company note from a run about a project they cannot open. */
+export async function noteClosedTo(env: Env, user: User, n: Pick<NoteRow, 'scope_kind' | 'run_id'>): Promise<boolean> {
+  if (n.scope_kind !== 'company' || n.run_id == null) return false;
+  const row = await env.DB.prepare(
+    `SELECT r.context_project_id AS run_project, t.context_project_id AS task_project
+       FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id WHERE r.id = ?`,
+  ).bind(n.run_id).first<NoteProjects>();
+  if (!row || (row.run_project == null && row.task_project == null)) return false;
+  return (await closedProjects(env, user, [row.run_project, row.task_project])).size > 0;
 }
 
 export async function noteByUid(env: Env, uid: string): Promise<NoteRow | null> {
@@ -81,9 +127,21 @@ export async function forgetNote(env: Env, n: NoteRow): Promise<void> {
   await env.DB.prepare('DELETE FROM agent_memory_notes WHERE id = ?').bind(n.id).run();
 }
 
-/** "Forget everything": every note this agent keeps. Returns how many went. */
-export async function forgetAll(env: Env, a: Pick<AgentRow, 'id'>): Promise<number> {
-  const r = await env.DB.prepare('DELETE FROM agent_memory_notes WHERE agent_id = ?').bind(a.id).run();
+/**
+ * "Forget everything": every note this agent keeps that `user` can see (D9602 part 4: a note about a project they
+ * cannot open is not theirs to forget). Returns how many went.
+ */
+export async function forgetAll(env: Env, a: Pick<AgentRow, 'id'>, user: User): Promise<number> {
+  const closed = await closedNoteProjects(env, user, a.id);
+  const r = await env.DB.prepare(
+    `DELETE FROM agent_memory_notes WHERE id IN (
+       SELECT n.id FROM agent_memory_notes n
+        WHERE n.agent_id = ?
+          AND (n.scope_kind <> 'company' OR n.run_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id
+                 WHERE r.id = n.run_id
+                   AND (r.context_project_id IN (SELECT value FROM json_each(?)) OR t.context_project_id IN (SELECT value FROM json_each(?))))))`,
+  ).bind(a.id, closed, closed).run();
   return Number(r.meta?.changes ?? 0);
 }
 
@@ -158,12 +216,27 @@ export async function exportAgentData(env: Env, user: User) {
     const s = await scopeOfAgent(env, a);
     if (!s || !(await canRead(env, s, user))) continue;
     const { rules } = await effectiveBook(env, s, a.role_key);
-    const notes = (await env.DB.prepare(
-      'SELECT kind, body, created_at FROM agent_memory_notes WHERE agent_id = ? ORDER BY created_at, id',
-    ).bind(a.id).all<{ kind: string; body: string; created_at: string }>()).results ?? [];
-    const runs = (await env.DB.prepare(
-      'SELECT uid, status, refusal, steps_json, created_at, ended_at FROM agent_task_runs WHERE agent_id = ? ORDER BY id',
-    ).bind(a.id).all<{ uid: string; status: string; refusal: string | null; steps_json: string; created_at: string; ended_at: string | null }>()).results ?? [];
+    // D9602 part 4: a company agent's notes and runs about a project the member cannot open are left out, by the run's
+    // project and its task's project now.
+    const allNotes = (await env.DB.prepare(
+      `SELECT n.kind, n.body, n.created_at, r.context_project_id AS run_project, t.context_project_id AS task_project
+         FROM agent_memory_notes n
+         LEFT JOIN agent_task_runs r ON r.id = n.run_id
+         LEFT JOIN scope_tasks t ON t.id = r.task_id
+        WHERE n.agent_id = ? ORDER BY n.created_at, n.id`,
+    ).bind(a.id).all<{ kind: string; body: string; created_at: string } & NoteProjects>()).results ?? [];
+    const allRuns = (await env.DB.prepare(
+      `SELECT r.uid, r.status, r.refusal, r.steps_json, r.created_at, r.ended_at,
+              r.context_project_id AS run_project, t.context_project_id AS task_project
+         FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id
+        WHERE r.agent_id = ? ORDER BY r.id`,
+    ).bind(a.id).all<{ uid: string; status: string; refusal: string | null; steps_json: string; created_at: string; ended_at: string | null } & NoteProjects>()).results ?? [];
+    const closed = a.scope_kind === 'company'
+      ? await closedProjects(env, user, [...allNotes, ...allRuns].flatMap((x) => [x.run_project, x.task_project]))
+      : new Set<number>();
+    const open = (x: NoteProjects) => !(x.run_project != null && closed.has(x.run_project)) && !(x.task_project != null && closed.has(x.task_project));
+    const notes = allNotes.filter(open).map(({ kind, body, created_at }) => ({ kind, body, created_at }));
+    const runs = allRuns.filter(open);
     agents.push({
       uid: a.uid, role_key: a.role_key, first_name: a.first_name, last_name: a.last_name, status: a.status,
       scope: s.kind, rule_book: rules, memory_notes: notes,

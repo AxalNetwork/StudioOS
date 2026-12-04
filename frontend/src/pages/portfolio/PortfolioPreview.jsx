@@ -47,7 +47,9 @@ export function WithheldSection({ section }) {
   const id = `pf-preview-${section.key}`;
   return (
     <section className="pf-card" aria-labelledby={id} data-testid={`preview-section-${section.key}`}>
-      <div className="pf-card-head"><h2 id={id}>{section.title}</h2></div>
+      <div className="pf-card-head"><h2 id={id}>{section.title}</h2>
+        {['companies', 'register'].includes(section.key) && <button className="pf-btn is-quiet" type="button" disabled>Saved views · private in preview</button>}
+      </div>
       <PrivateChip what={section.title} />
     </section>
   );

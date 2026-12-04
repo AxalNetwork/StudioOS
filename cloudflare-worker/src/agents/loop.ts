@@ -225,6 +225,12 @@ async function preflight(d: LoopDeps, l: Loaded): Promise<Cleared | Refused> {
 
 /** The keys of the agent's live notes in its scope; both note queries below spell out the same WHERE. */
 const noteKeys = (l: Loaded, s: Scope) => [l.agent.id, s.kind, ...(s.kind === 'company' ? [s.id, 0] : [0, s.id])];
+/**
+ * D9602 part 4: a company agent's note from a run about a project (that run's project, or its task's project now) is
+ * read only by a run about the same project; facts and notes from runs about no project are the company's. A project
+ * agent's notes are all its project's. Binds (company flag, this run's project, this run's project).
+ */
+const noteProjectKeys = (s: Scope, projectId: number | null) => [s.kind === 'company' ? 1 : 0, projectId, projectId];
 
 /** The prompt, built from D1 alone. Every read is wrapped as data. */
 export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
@@ -247,8 +253,12 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
       `SELECT kind, body, created_at FROM agent_memory_notes
         WHERE agent_id = ? AND scope_kind = ? AND IFNULL(company_id, 0) = ? AND IFNULL(project_id, 0) = ?
           AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))
+          AND (? = 0 OR run_id IS NULL OR NOT EXISTS (SELECT 1 FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id
+                WHERE r.id = agent_memory_notes.run_id
+                  AND ((r.context_project_id IS NOT NULL AND r.context_project_id IS NOT ?)
+                    OR (t.context_project_id IS NOT NULL AND t.context_project_id IS NOT ?))))
         ORDER BY created_at DESC, id DESC LIMIT ?`,
-    ).bind(...noteKeys(l, s), NOTES_MAX).all<{ kind: string; body: string; created_at: string }>(),
+    ).bind(...noteKeys(l, s), ...noteProjectKeys(s, projectId), NOTES_MAX).all<{ kind: string; body: string; created_at: string }>(),
     l.task.goal_id
       ? d.env.DB.prepare('SELECT title, why FROM scope_goals WHERE id = ?').bind(l.task.goal_id).first<{ title: string; why: string | null }>()
       : Promise.resolve(null),
@@ -302,8 +312,12 @@ export async function context(d: LoopDeps, uid: string): Promise<StepOut> {
     `SELECT COUNT(*) AS n FROM (SELECT 1 FROM agent_memory_notes
       WHERE agent_id = ? AND scope_kind = ? AND IFNULL(company_id, 0) = ? AND IFNULL(project_id, 0) = ?
         AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))
+        AND (? = 0 OR run_id IS NULL OR NOT EXISTS (SELECT 1 FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id
+                WHERE r.id = agent_memory_notes.run_id
+                  AND ((r.context_project_id IS NOT NULL AND r.context_project_id IS NOT ?)
+                    OR (t.context_project_id IS NOT NULL AND t.context_project_id IS NOT ?))))
       LIMIT ?)`,
-  ).bind(...noteKeys(l, c.s), NOTES_MAX).first<{ n: number }>();
+  ).bind(...noteKeys(l, c.s), ...noteProjectKeys(c.s, c.projectId), NOTES_MAX).first<{ n: number }>();
   const notes = Number(counted?.n ?? 0);
   await markRun(d.env, uid, 'context', { status: 'done', summary: `Cleared to read ${c.reads.length ? c.reads.join(', ') : 'nothing'} and ${notes} notes.` });
   return { go: true, reads: c.reads, notes, ...(await computeRunRequested(d.env, uid) ? { compute: true } : {}) };

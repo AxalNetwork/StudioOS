@@ -281,6 +281,34 @@ test('a re-report replaces the figure rather than adding a second quarter', asyn
   assert.equal(rows[0].gross_cents, 450_000);
 });
 
+test('#5038: two branches reporting the same period and stream each file under their own licence; neither replaces the other', async () => {
+  const { env, db } = await hqEnv();
+  const DE_SECRET = crypto.randomUUID();
+  db.prepare(
+    `INSERT INTO territory_licences (uid, licence_ref, legal_entity_name, brand_name, revenue_share_bps, currency)
+     VALUES (?,?,?,?,?,?)`,
+  ).run('lic_de', 'AXL-003', 'Synthetic DE entity', 'Synthetic DE', 3500, 'EUR');
+  db.prepare(
+    `INSERT INTO licence_deployments (licence_uid, code, hostname, worker_name, d1_name, rpc_secret_hash)
+     VALUES (?,?,?,?,?,?)`,
+  ).run('lic_de', 'de', 'de.synthetic.invalid', 'studioos-de', 'studioos-de', await sha256Hex(DE_SECRET));
+  const sub = (gross: number) => [{ stream: 'subscriptions', gross_cents: gross, currency: 'EUR', state: 'complete', source: 'financial_events' }] as any;
+
+  await reportUsage(env, 'fr', SECRET, '2026-Q3', sub(1_000));
+  await reportUsage(env, 'de', DE_SECRET, '2026-Q3', sub(2_000));
+  // fr re-reports: only fr's row moves.
+  await reportUsage(env, 'fr', SECRET, '2026-Q3', sub(1_500));
+  const rows = (db.prepare('SELECT licence_uid, branch_code, gross_cents FROM subsidiary_usage_reports ORDER BY licence_uid').all() as any[])
+    .map((r) => ({ ...r }));
+  assert.deepEqual(rows, [
+    { licence_uid: 'lic_de', branch_code: 'de', gross_cents: 2_000 },
+    { licence_uid: 'lic_fr', branch_code: 'fr', gross_cents: 1_500 },
+  ], 'one branch\'s report was filed under, or replaced, another licence\'s row');
+  // A branch cannot present another branch's secret to file under that branch.
+  await assert.rejects(() => reportUsage(env, 'de', SECRET, '2026-Q3', sub(9_999)), /wrong secret/);
+  assert.equal((db.prepare("SELECT gross_cents FROM subsidiary_usage_reports WHERE licence_uid = 'lic_de'").get() as any).gross_cents, 2_000);
+});
+
 test('a report with a wrong secret writes nothing at all', async () => {
   const { env, db } = await hqEnv();
   await assert.rejects(() => reportUsage(env, 'fr', 'not-it', '2026-Q3', figures()), /wrong secret/);

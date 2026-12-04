@@ -1,7 +1,7 @@
 /**
  * Task #3 (IC) — axe-core a11y CI gate. #9037 (D9037): it now runs, in `ci.yml` job `visual`, on the PR's own build.
  *
- * Runs @axe-core/playwright against the app's ten top public routes, each at 1440 and 390 in light and dark, and fails
+ * Runs @axe-core/playwright against the app's top public routes, each at 1440 and 390 in light and dark, and fails
  * on any `serious` or `critical` WCAG 2.0/2.1 A or AA violation. NO EXCEPTIONS: no axe rule is disabled and no element
  * is excused. (public_journey.spec.js keeps its own named KNOWN list for the signed-in pages of its journeys; that list
  * does not apply here.)
@@ -33,10 +33,14 @@ test.use({ serviceWorkers: 'block' });
 // `/legal/privacy` and `/docs` were never routes (each fell to NotFoundPage); account recovery is `/auth/recover`, the
 // legal pages are `/terms` and `/privacy`, and the guides are `/help`.
 const ROUTES = ['/', '/login', '/register', '/auth/recover', '/about', '/pricing', '/contact', '/terms', '/privacy', '/help'];
+// #9177: the four public pages that pin light for themselves (useForcedLightTheme). Their dark pass is the visitor
+// who chose dark and still gets the light page; a page that stops pinning light is checked in dark like any other.
+// `/esign/:token` takes a token the Worker does not know, so it draws its signed-out refusal, never NotFoundPage.
+const FORCED_LIGHT = ['/status', '/demo', '/esign/axe-sample-token', '/changelog'];
 const SIZES = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
-for (const route of ROUTES) {
+for (const route of [...ROUTES, ...FORCED_LIGHT]) {
   for (const viewport of SIZES) {
     for (const colorScheme of ['light', 'dark']) {
       test(`no serious/critical violations on ${route} at ${viewport.width} ${colorScheme}`, async ({ page, context, baseURL }) => {

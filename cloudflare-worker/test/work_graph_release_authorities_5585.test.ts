@@ -217,6 +217,8 @@ test('3. grant and revoke: membership, stale views, replays and conflicts; a rev
   // A view from before the grant is stale; a grant of what is held is refused.
   const stale = await grant(env, BOB, 'maintainer', 0, 'g-2');
   assert.deepEqual([stale.status, stale.body.error, stale.body.current], [409, 'stale_revision', { seq: 1, held: true }]);
+  // Part 26: the sentence is the authority's own, never the publication pointer's.
+  assert.match(stale.body.message, /^Someone granted or revoked this authority since you loaded it\./);
   const twice = await grant(env, BOB, 'maintainer', 1, 'g-3');
   assert.deepEqual([twice.status, twice.body.error, twice.body.current], [409, 'already_held', { seq: 1, held: true }]);
 
