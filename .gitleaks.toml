@@ -51,6 +51,11 @@ paths = [
   # client secrets are 24+ char base64). Allowlisted at the path level
   # so gitleaks' generic-api-key heuristic doesn't keep tripping.
   '''(?i)cloudflare-worker/test/calendar\.google-oauth\.test\.ts$''',
+  # D9029 (#9029): reviewed company-facts manifests are public research data.
+  # Their `"key"` fields are fact slugs such as `rs-segment-fortune100`, which
+  # trip generic-api-key. Fingerprints in .gitleaksignore cannot cover them in
+  # the merge queue, whose merge commit has a new SHA on every attempt.
+  '''data/research-companies/company-facts-[a-z0-9-]+\.json$''',
 ]
 regexes = [
   # D4559 (#4559): platform capacity metric ids such as `key: 'd1.size_ratio'`
