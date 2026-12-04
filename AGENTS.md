@@ -17,7 +17,15 @@ Work belongs to a slot, not to a session. There are thirty-nine standard slots,
 `slot:S38` and `slot:S39`, in upper case like every other). Each has a label,
 `slot:SNN`, and its queue is the open issues that carry it. Session 1 is slot
 `S01` and orchestrates: it writes the tasks and answers STATUS comments on the
-same thread. Slots `S07` to `S39` build: their tasks end in a pull request.
+same thread. Every other slot from `S02` to `S39` can be given build tasks,
+which end in a pull request: the coordinator hands a new build task to the
+least-loaded of them (`slotPicker` in `scripts/lib/coordinator.mjs`). The
+exceptions are `S18` and `S32`. Each carries a programme, so neither is given
+a new task nor has work moved to it (`SLOT_EXCLUDE`). The owner's instruction
+quoted in D8059 §3 names `S07` to `S39` as the builders. `S02` to `S06` also
+hold build tasks, and only `S01`, `S02` and `S03` can reach the Mercury
+account (`documentation/operations/S1_HANDOFF_2026-10-18.md`). Any other role
+for `S02` to `S06` is the owner's to state (#9064).
 
 ### The admin slot
 
