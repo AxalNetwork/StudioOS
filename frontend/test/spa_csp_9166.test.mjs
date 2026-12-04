@@ -13,6 +13,8 @@
  *
  * Run: node --import ./frontend/test/_deck-loader.mjs --test frontend/test/spa_csp_9166.test.mjs
  */
+import { GIS_SRC } from '../src/lib/googlePopup.js';
+import { SDK_URL } from '../src/pages/account/whatsappSignup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -134,10 +136,10 @@ test('the policy allows only hashes inline, and the third parties the SPA loads'
   const src = (f) => read(f);
   assert.ok(src('frontend/src/lib/turnstile.js').includes('https://challenges.cloudflare.com/turnstile/v0/api.js'));
   assert.match(src('frontend/src/lib/stripe.js'), /loadStripe/);
-  assert.ok(src('frontend/src/lib/googlePopup.js').includes('https://accounts.google.com/gsi/client'));
+  assert.equal(GIS_SRC, 'https://accounts.google.com/gsi/client');
   assert.ok(src('frontend/src/lib/googleWorkspacePicker.js').includes('https://apis.google.com/js/api.js'));
   assert.ok(src('frontend/src/lib/recaptcha.js').includes('https://www.google.com/recaptcha/api.js'));
-  assert.ok(src('frontend/src/pages/account/whatsappSignup.js').includes('https://connect.facebook.net/'));
+  assert.equal(SDK_URL, 'https://connect.facebook.net/en_US/sdk.js');
 });
 
 test('the scanner: what counts as inline code, and how a stale line is named', () => {

@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const pathFromRoot = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const licenses = ['parse5', 'entities'].map(name => readFileSync(pathFromRoot(`node_modules/${name}/LICENSE`), 'utf8'));
-const bundle = await rolldown({ input: pathFromRoot('scripts/lib/cspParserEntry.mjs'), platform: 'node' });
+const bundle = await rolldown({ input: pathFromRoot('scripts/lib/cspParserEntry.mjs'), platform: 'node',
+  // Unused parse5 tag tables read plain enum fields during initialization.
+  treeshake: { propertyReadSideEffects: false }, });
 try {
   await bundle.write({
     file: pathFromRoot('scripts/vendor/csp-html-parser.mjs'), format: 'esm',

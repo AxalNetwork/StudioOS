@@ -1573,7 +1573,6 @@ const NUMBERED_HEADERS$1 = /* @__PURE__ */ new Set([
 	$.H5,
 	$.H6
 ]);
-TAG_NAMES.STYLE, TAG_NAMES.SCRIPT, TAG_NAMES.XMP, TAG_NAMES.IFRAME, TAG_NAMES.NOEMBED, TAG_NAMES.NOFRAMES, TAG_NAMES.PLAINTEXT;
 // node_modules/parse5/dist/tokenizer/index.js
 const ATTR_NAME_SET_THRESHOLD = 64;
 var State;
@@ -4583,16 +4582,13 @@ const defaultTreeAdapter = {
 			doctypeNode.name = name;
 			doctypeNode.publicId = publicId;
 			doctypeNode.systemId = systemId;
-		} else {
-			const node = {
-				nodeName: "#documentType",
-				name,
-				publicId,
-				systemId,
-				parentNode: null
-			};
-			defaultTreeAdapter.appendChild(document, node);
-		}
+		} else defaultTreeAdapter.appendChild(document, {
+			nodeName: "#documentType",
+			name,
+			publicId,
+			systemId,
+			parentNode: null
+		});
 	},
 	setDocumentMode(document, mode) {
 		document.mode = mode;
@@ -6301,8 +6297,7 @@ function endTagInHeadNoScript(p, token) {
 	}
 }
 function tokenInHeadNoScript(p, token) {
-	const errCode = token.type === TokenType.EOF ? ERR.openElementsLeftAfterEof : ERR.disallowedContentInNoscriptInHead;
-	p._err(token, errCode);
+	p._err(token, token.type === TokenType.EOF ? ERR.openElementsLeftAfterEof : ERR.disallowedContentInNoscriptInHead);
 	p.openElements.pop();
 	p.insertionMode = InsertionMode.IN_HEAD;
 	p._processToken(token);
@@ -7098,8 +7093,7 @@ const TABLE_VOID_ELEMENTS = /* @__PURE__ */ new Set([
 	TAG_ID.TR
 ]);
 function startTagInCaption(p, token) {
-	const tn = token.tagID;
-	if (TABLE_VOID_ELEMENTS.has(tn)) {
+	if (TABLE_VOID_ELEMENTS.has(token.tagID)) {
 		if (p.openElements.hasInTableScope(TAG_ID.CAPTION)) {
 			p.openElements.generateImpliedEndTags();
 			p.openElements.popUntilTagNamePopped(TAG_ID.CAPTION);
@@ -7297,8 +7291,7 @@ function endTagInRow(p, token) {
 	}
 }
 function startTagInCell(p, token) {
-	const tn = token.tagID;
-	if (TABLE_VOID_ELEMENTS.has(tn)) {
+	if (TABLE_VOID_ELEMENTS.has(token.tagID)) {
 		if (p.openElements.hasInTableScope(TAG_ID.TD) || p.openElements.hasInTableScope(TAG_ID.TH)) {
 			p._closeTableCell();
 			startTagInRow(p, token);
@@ -7576,7 +7569,6 @@ function endTagInForeignContent(p, token) {
 		p.openElements.shortenToLength(i);
 	} else p._endTagOutsideForeignContent(token);
 }
-TAG_NAMES.AREA, TAG_NAMES.BASE, TAG_NAMES.BASEFONT, TAG_NAMES.BGSOUND, TAG_NAMES.BR, TAG_NAMES.COL, TAG_NAMES.EMBED, TAG_NAMES.FRAME, TAG_NAMES.HR, TAG_NAMES.IMG, TAG_NAMES.INPUT, TAG_NAMES.KEYGEN, TAG_NAMES.LINK, TAG_NAMES.META, TAG_NAMES.PARAM, TAG_NAMES.SOURCE, TAG_NAMES.TRACK, TAG_NAMES.WBR;
 // node_modules/parse5/dist/index.js
 /**
 * Parses an HTML string.
