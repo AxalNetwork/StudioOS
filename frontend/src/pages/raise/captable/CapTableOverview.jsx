@@ -12,6 +12,8 @@ import HolderDrawer from './HolderDrawer';
 import ProposalDrawer from './ProposalDrawer';
 import { AskForAccess } from './InvestorCapTablePanel';
 import { CorrectDialog, RecordDialog, VoidDialog } from './IssuanceDialogs';
+import { ClassDialog, CurrencyDialog } from './ShareClassDialogs';
+import { REMOVE_NOTE, classStanding, currencyLine } from './shareClassModel';
 import { proposalHref } from './historyModel';
 import {
   AS_OF_NONE, COFOUNDER_LINE, EMPTY_LINE, EMPTY_TITLE, EXPLORER_LINE, EXPLORER_TITLE, FD_LEGEND, MODEL_LINE, MODEL_TITLE,
@@ -189,7 +191,52 @@ function NeedsYou({ need, role, onReview }) {
 
 // ─────────────────────────────────────────────────────────── Who owns
 
-function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false }) {
+/**
+ * D9794 (#9794, RA-49): By class carries the classes' own actions — Add a class (the block's one primary),
+ * each row's menu with Edit and a disabled Remove, and the record's currency with Change — for the owner and an
+ * admin on the plan. A co-founder reads them; below the plan the plan line stands in.
+ */
+/** A class's counts from `by_class`, for the Edit sheet's note; null when they cannot be counted. */
+function countsOf(record, uid) {
+  const bc = record?.by_class;
+  return bc?.available !== false && Array.isArray(bc?.rows) ? bc.rows.find((r) => r.uid === uid) || null : null;
+}
+
+function ClassTools({ record, act }) {
+  const cur = currencyLine(record);
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-axal-hairline pt-3 dark:border-gray-700" data-testid="captable-class-tools">
+      <span className={`flex flex-wrap items-center gap-2 text-[12.5px] ${INK}`} data-testid="captable-currency-line">
+        {cur.text}
+        {act?.writes ? <button type="button" className={`${LINK} min-h-[44px] sm:min-h-0`} onClick={act.onCurrency} data-testid="captable-currency-change">Change</button> : null}
+      </span>
+      {act?.writes ? <button type="button" className={`${PRIMARY} min-h-[44px] sm:min-h-[32px]`} onClick={act.onAdd} data-testid="captable-class-add">Add a class</button>
+        : <span className={`text-[11.5px] ${MUTED}`} data-testid="captable-class-readonly">{act?.plan === false ? PLAN_LINE : 'The owner changes the share classes. You can read them.'}</span>}
+    </div>
+  );
+}
+
+function ClassMenu({ c, act }) {
+  const [open, setOpen] = useState(false);
+  if (!act?.writes || !c.row) return null;
+  return (
+    <span className="relative inline-block">
+      <button type="button" className={`${GHOST} min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px]`} aria-haspopup="menu" aria-expanded={open}
+        aria-label={`Actions for ${c.name}`} onClick={() => setOpen((o) => !o)} data-testid="captable-class-menu">⋯</button>
+      {open ? (
+        <span role="menu" className={`${CARD} absolute right-0 z-10 mt-1 flex w-[220px] flex-col p-1 shadow-lg`} data-testid="captable-class-menu-list">
+          <button type="button" role="menuitem" className={`min-h-[44px] rounded-[8px] px-2.5 text-left text-[12.5px] font-semibold ${INK} hover:bg-axal-ground sm:min-h-[32px] dark:hover:bg-gray-800`}
+            onClick={() => { setOpen(false); act.onEdit(c); }} data-testid="captable-class-edit">Edit</button>
+          <button type="button" role="menuitem" aria-disabled="true" disabled className={`min-h-[44px] rounded-[8px] px-2.5 text-left text-[12.5px] font-semibold ${MUTED} opacity-60 sm:min-h-[32px]`}
+            title={REMOVE_NOTE} data-testid="captable-class-remove">Remove class</button>
+          <span className={`px-2.5 pb-1.5 text-[11px] ${MUTED}`} data-testid="captable-class-remove-note">{REMOVE_NOTE}</span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false, classAct = null }) {
   const owns = whoOwns(record, basis, search);
   const classes = byClass(record);
   const toggles = (
@@ -203,8 +250,9 @@ function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false 
       <Block title="By class" tag={<Tag kind="record" />} aside={toggles} testId="captable-by-class">
         {!classes.available ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="captable-by-class-unavailable">{classes.sentence || 'The classes cannot be counted.'}</p> : (
           <div className="overflow-x-auto">
+            {classes.counted === false ? <p className={`m-0 mb-2 text-[12px] ${MUTED}`} data-testid="captable-by-class-uncounted">{classes.sentence || 'The counts by class cannot be made from the record.'} The classes are listed; their counts are not.</p> : null}
             <table className="w-full border-collapse">
-              <thead><tr className="border-b border-axal-hairline dark:border-gray-700">{['Class', 'Authorized', 'Issued', 'Outstanding', 'Price per share', 'Liquidation preference', 'Conversion ratio', 'Holders'].map((c) => <th key={c} className={TH}>{c}</th>)}</tr></thead>
+              <thead><tr className="border-b border-axal-hairline dark:border-gray-700">{['Class', 'Authorized', 'Issued', 'Outstanding', 'Price per share', 'Liquidation preference', 'Conversion ratio', 'Holders'].map((c) => <th key={c} className={TH}>{c}</th>)}{classAct?.writes ? <th className={TH}><span className="sr-only">Actions</span></th> : null}</tr></thead>
               <tbody>
                 {classes.rows.map((c) => (
                   <tr key={c.uid} className="border-b border-axal-ground last:border-b-0 dark:border-gray-700" data-testid="captable-class-row">
@@ -216,6 +264,7 @@ function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false 
                     <td className={TD}>{c.preference}</td>
                     <td className={`${TD} ${MONO}`}>{c.ratio}</td>
                     <td className={`${TD} ${MONO}`}>{c.holders}</td>
+                    {classAct?.writes ? <td className={`${TD} text-right`}><ClassMenu c={c} act={classAct} /></td> : null}
                   </tr>
                 ))}
               </tbody>
@@ -223,6 +272,7 @@ function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false 
             {classes.foot ? <p className={`m-0 mt-2 text-[11.5px] ${MUTED}`} data-testid="captable-by-class-foot">{classes.foot}</p> : null}
           </div>
         )}
+        <ClassTools record={record} act={classAct} />
       </Block>
     );
   }
@@ -388,7 +438,7 @@ function HolderCards({ record, basis, search, table = false, onTable = null }) {
 }
 
 /** CT23a below the tool bar: the switch, the group bar, the cards (or By class), then the side column without its bars. */
-function PhoneOverview({ record, compare, harbourRead, search, retry, view, setView, basis, setBasis }) {
+function PhoneOverview({ record, compare, harbourRead, search, retry, view, setView, basis, setBasis, classAct = null }) {
   // D5075 (RA-26 B): the holders' table, with its source and last change, one press away; it scrolls inside its own box.
   const [table, setTable] = useState(false);
   return (
@@ -402,7 +452,7 @@ function PhoneOverview({ record, compare, harbourRead, search, retry, view, setV
       </div>
       <Bars list={bars(record.data, compare.status === 'ready' ? compare.data : null)} />
       {view === 'class'
-        ? <WhoOwns record={record.data} search={tabSearch(search)} view={view} setView={setView} basis={basis} setBasis={setBasis} />
+        ? <WhoOwns record={record.data} search={tabSearch(search)} view={view} setView={setView} basis={basis} setBasis={setBasis} classAct={classAct} />
         : (
           <>
             <HolderCards record={record.data} basis={basis} search={tabSearch(search)} table={table} onTable={() => setTable((t) => !t)} />
@@ -430,7 +480,7 @@ function Reading() {
   );
 }
 
-function FromModel({ projectId, scenario, recordCurrency, onClose, onDone }) {
+function FromModel({ projectId, scenario, recordCurrency, onClose, onDone, onSetUsd = null }) {
   const list = proposalsFromModel(scenario, recordCurrency);
   const currencyMismatch = recordCurrency !== 'USD' && scenario?.inputs?.safes?.length > 0;
   const [busy, setBusy] = useState(false);
@@ -461,7 +511,13 @@ function FromModel({ projectId, scenario, recordCurrency, onClose, onDone }) {
             ? `${founders} founder${founders === 1 ? '' : 's'}' shares and ${list.length - founders} SAFE${list.length - founders === 1 ? '' : 's'} or note${list.length - founders === 1 ? '' : 's'} from your saved model become proposals, with the figures the model holds.`
             : currencyMismatch ? 'There are no founders to propose from your saved model.' : 'Your saved model holds no founder or SAFE to propose.'}
         </p>
-        {currencyMismatch ? <p className={MUTED}>The saved model uses US dollars. Its instruments require a cap-table record in USD.</p> : null}
+        {currencyMismatch ? (
+          <p className={`m-0 ${MUTED}`} data-testid="captable-from-model-usd">
+            The saved model uses US dollars. Its instruments require a cap-table record in USD.
+            {/* D9794 (#9794, RA-53): the way back to USD, through the same currency sheet. */}
+            {onSetUsd ? <> <button type="button" className={`${LINK} min-h-[44px] sm:min-h-0`} onClick={onSetUsd} disabled={busy} data-testid="captable-from-model-set-usd">Set the record to USD</button></> : null}
+          </p>
+        ) : null}
         <p className={`m-0 ${MUTED}`}>Nothing counts until you record each one in Needs you, where you add its class, date and document. You and your co-founders see the proposals; nobody else does.</p>
         {error ? <p role="alert" className="m-0 font-semibold text-red-700 dark:text-red-400" data-testid="captable-from-model-error">{error}</p> : null}
       </div>
@@ -494,6 +550,8 @@ export function CapTableOverview({ projectId, search = '', holderId = null, open
   const [fromModel, setFromModel] = useState(false);
   const [voiding, setVoiding] = useState(null);
   const [correcting, setCorrecting] = useState(null);
+  // D9794 (#9794): the share-class sheets — `{ mode: 'add' }`, `{ mode: 'edit', row }` or `{ mode: 'currency', preset }`.
+  const [classSheet, setClassSheet] = useState(null);
   // D5079 (#5079): the record read is this tool's authoritative read. When it
   // is refused, the page around this block must stop drawing the cap table's
   // own data — its card, its Holders list, Eadwyn's proposals and Evidence —
@@ -526,6 +584,16 @@ export function CapTableOverview({ projectId, search = '', holderId = null, open
   const noAction = headerActs && (!phone || isFirstUse(record));
   const recordMode = role === 'cofounder' ? 'propose' : 'record';
   const done = () => { setVoiding(null); setCorrecting(null); retry(); };
+  const cls = classStanding(standing);
+  const classAct = { ...cls, onAdd: () => setClassSheet({ mode: 'add' }), onEdit: (c) => setClassSheet({ mode: 'edit', row: c.row }), onCurrency: () => setClassSheet({ mode: 'currency' }) };
+  const classDone = () => { setClassSheet(null); retry(); };
+  const classDialogs = classSheet && record.status === 'ready' && cls.writes ? (
+    classSheet.mode === 'currency'
+      ? <CurrencyDialog projectId={projectId} record={record.data} admin={admin} preset={classSheet.preset || ''} onClose={() => setClassSheet(null)} onDone={classDone}
+        onEditClass={(c) => setClassSheet({ mode: 'edit', row: c })} />
+      : <ClassDialog projectId={projectId} record={record.data} admin={admin} cls={classSheet.mode === 'edit' ? classSheet.row : null}
+        counts={classSheet.mode === 'edit' ? countsOf(record.data, classSheet.row?.uid) : null} onClose={() => setClassSheet(null)} onDone={classDone} />
+  ) : null;
   const leave = () => { closeDrawer(); retry(); };
 
   const holderDrawer = holderId != null ? (
@@ -588,9 +656,9 @@ export function CapTableOverview({ projectId, search = '', holderId = null, open
             </Center>
           )
         ) : (
-          phone ? <PhoneOverview record={record} compare={compare} harbourRead={harbourRead} search={search} retry={retry} view={view} setView={setView} basis={basis} setBasis={setBasis} /> : (
+          phone ? <PhoneOverview record={record} compare={compare} harbourRead={harbourRead} search={search} retry={retry} view={view} setView={setView} basis={basis} setBasis={setBasis} classAct={classAct} /> : (
             <div className="grid gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <WhoOwns record={record.data} search={tabSearch(search)} view={view} setView={setView} basis={basis} setBasis={setBasis} />
+              <WhoOwns record={record.data} search={tabSearch(search)} view={view} setView={setView} basis={basis} setBasis={setBasis} classAct={classAct} />
               <Side record={record} compare={compare} harbourRead={harbourRead} search={search} retry={retry} />
             </div>
           )
@@ -619,7 +687,9 @@ export function CapTableOverview({ projectId, search = '', holderId = null, open
         <ProposalDrawer projectId={projectId} id={open.id} role={role} record={{ ...record, retry }} onClose={closeDrawer} onDone={leave} />
       ) : null}
       {rowDialogs}
-      {fromModel ? <FromModel projectId={projectId} scenario={compare.data?.canonical} recordCurrency={record.data?.currency?.code ?? null} onClose={() => setFromModel(false)} onDone={() => { setFromModel(false); retry(); }} /> : null}
+      {classDialogs}
+      {fromModel ? <FromModel projectId={projectId} scenario={compare.data?.canonical} recordCurrency={record.data?.currency?.code ?? null} onClose={() => setFromModel(false)} onDone={() => { setFromModel(false); retry(); }}
+        onSetUsd={cls.writes ? () => { setFromModel(false); setClassSheet({ mode: 'currency', preset: 'USD' }); } : null} /> : null}
       {holderDrawer}
     </div>
   );
