@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { capTableHolderApi } from '../../../lib/api/capTableHolder';
 import { capTableRecordApi } from '../../../lib/api/capTableRecord';
-import { Unreadable, actionGhost } from '../../../ui';
+import { PhoneCardList, PhoneTableSwitch, Unreadable, actionGhost, usePhoneWidth } from '../../../ui';
 import CapTableDialog, { useWrite } from './CapTableDialog';
 import { Tag } from './CapTableTag';
 import { TABS, harbour, harbourTone, tabHref } from './capTableModel';
@@ -220,7 +220,35 @@ function Harbour({ projectId, read, retry, onChanged }) {
   );
 }
 
+/**
+ * D5075 part 3 (#5075): the grants on a phone, one grant a card: the holder, then Role, Shares, Strike,
+ * Grant date, Vesting, Vested, Unvested, 83(b) or exercise and Document, in the table's order.
+ */
+export function GrantCards({ rows, foot }) {
+  return (
+    <>
+      <PhoneCardList label="Grants" testId="captable-grant-cards" cards={rows.map((g) => ({
+        key: g.key,
+        title: g.holder,
+        lines: [
+          ['Role', g.role],
+          ['Shares', g.shares, { mono: true }],
+          ['Strike', g.strike, { mono: true }],
+          ['Grant date', g.grantDate, { mono: true }],
+          ['Vesting', <>{g.vesting}{g.onGrant ? <span className={`block text-[11px] ${MUTED}`}>On the grant</span> : null}</>, { wide: true }],
+          ['Vested', <>{g.vested}{g.vestedBasis ? <span className={`block font-sans text-[11px] ${MUTED}`}>{g.vestedBasis}</span> : null}</>, { mono: true }],
+          ['Unvested', g.unvested, { mono: true }],
+          ['83(b) or exercise', (g.election || g.exercise) ? <>{g.election ? <span className="block">{g.election}</span> : null}{g.exercise}</> : null, { wide: true }],
+          ['Document', g.document ? <span className="text-axal-violet dark:text-violet-400">{g.document}</span> : <span className={`${PILL} ${AMBER}`}>! No document</span>, { wide: true }],
+        ],
+      }))} />
+      {foot ? <p className={`m-0 text-[11.5px] ${MUTED}`} data-testid="captable-grant-cards-foot">{foot}</p> : null}
+    </>
+  );
+}
+
 function Grants({ plan, record, retry }) {
+  const phone = usePhoneWidth();
   const [f, setF] = useState({ q: '', role: '', sort: 'date' });
   const all = plan.status === 'ready' ? grantRows(plan.data, record.status === 'ready' ? record.data : null) || [] : [];
   const rows = filterGrants(all, f);
@@ -258,6 +286,7 @@ function Grants({ plan, record, retry }) {
           {all.length === 0 ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="captable-grants-none">No grant with vesting is recorded for this venture.</p>
             : rows.length === 0 ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="captable-grants-filtered">No grant matches these filters.</p>
               : (
+                <PhoneTableSwitch phone={phone} testId="captable-grants" cards={<GrantCards rows={rows} foot={vestedFoot(plan.data)} />}>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[1040px] border-collapse" data-testid="captable-grants-table">
                     <thead><tr className="border-b border-axal-hairline dark:border-gray-700">{['Holder', 'Role', 'Shares', 'Strike', 'Grant date', 'Vesting', 'Vested', 'Unvested', '83(b) or exercise', 'Document'].map((c) => <th key={c} className={TH}>{c}</th>)}</tr></thead>
@@ -280,6 +309,7 @@ function Grants({ plan, record, retry }) {
                   </table>
                   {vestedFoot(plan.data) ? <p className={`m-0 mt-2 text-[11.5px] ${MUTED}`} data-testid="captable-grants-foot">{vestedFoot(plan.data)}</p> : null}
                 </div>
+                </PhoneTableSwitch>
               )}
         </State>
       </div>

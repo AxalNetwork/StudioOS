@@ -6,6 +6,7 @@ import { capTableRecordApi } from '../../../lib/api/capTableRecord';
 import { useAuth } from '../../../hooks/useAuthSync';
 import { Lightbox, Unreadable } from '../../../ui';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
+import { PhoneCardList, PhoneTableSwitch } from '../../../ui/phone/PhoneCardList';
 import { Tag } from './CapTableTag';
 import { HOME_PATH, PHONE_HOLDERS, harbour, isFirstUse, recordStanding, setupActions, tabSearch } from './capTableModel';
 import HolderDrawer from './HolderDrawer';
@@ -189,7 +190,7 @@ function NeedsYou({ need, role, onReview }) {
 
 // ─────────────────────────────────────────────────────────── Who owns
 
-function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false }) {
+function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false, phone = false }) {
   const owns = whoOwns(record, basis, search);
   const classes = byClass(record);
   const toggles = (
@@ -202,6 +203,7 @@ function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false 
     return (
       <Block title="By class" tag={<Tag kind="record" />} aside={toggles} testId="captable-by-class">
         {!classes.available ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="captable-by-class-unavailable">{classes.sentence || 'The classes cannot be counted.'}</p> : (
+          <PhoneTableSwitch phone={phone} testId="captable-class" cards={<ClassCards rows={classes.rows} foot={classes.foot} />}>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead><tr className="border-b border-axal-hairline dark:border-gray-700">{['Class', 'Authorized', 'Issued', 'Outstanding', 'Price per share', 'Liquidation preference', 'Conversion ratio', 'Holders'].map((c) => <th key={c} className={TH}>{c}</th>)}</tr></thead>
@@ -222,6 +224,7 @@ function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false 
             </table>
             {classes.foot ? <p className={`m-0 mt-2 text-[11.5px] ${MUTED}`} data-testid="captable-by-class-foot">{classes.foot}</p> : null}
           </div>
+          </PhoneTableSwitch>
         )}
       </Block>
     );
@@ -344,6 +347,31 @@ function Side({ record, compare, harbourRead, search, retry, withBars = true }) 
 
 // ─────────────────────────────────────────────────────────── the phone (D1028, CT23a)
 
+/**
+ * D5075 part 3 (#5075): By class on a phone, one class a card: the class, then Authorized, Issued,
+ * Outstanding, Price per share, Liquidation preference, Conversion ratio and Holders, in the table's order.
+ */
+export function ClassCards({ rows, foot }) {
+  return (
+    <>
+      <PhoneCardList label="Share classes" testId="captable-class-cards" cards={rows.map((c) => ({
+        key: c.uid,
+        title: c.name,
+        lines: [
+          ['Authorized', c.authorized, { mono: true }],
+          ['Issued', c.issued, { mono: true }],
+          ['Outstanding', c.outstanding, { mono: c.kind !== 'option_pool' }],
+          ['Price per share', c.price, { mono: true }],
+          ['Liquidation preference', c.preference, { wide: true }],
+          ['Conversion ratio', c.ratio, { mono: true }],
+          ['Holders', c.holders, { mono: true }],
+        ],
+      }))} />
+      {foot ? <p className={`m-0 text-[11.5px] ${MUTED}`} data-testid="captable-class-cards-foot">{foot}</p> : null}
+    </>
+  );
+}
+
 /** Who owns as cards: one holder a card, its share by the switch, six before "Show more". */
 function HolderCards({ record, basis, search, table = false, onTable = null }) {
   const [all, setAll] = useState(false);
@@ -402,7 +430,7 @@ function PhoneOverview({ record, compare, harbourRead, search, retry, view, setV
       </div>
       <Bars list={bars(record.data, compare.status === 'ready' ? compare.data : null)} />
       {view === 'class'
-        ? <WhoOwns record={record.data} search={tabSearch(search)} view={view} setView={setView} basis={basis} setBasis={setBasis} />
+        ? <WhoOwns record={record.data} search={tabSearch(search)} view={view} setView={setView} basis={basis} setBasis={setBasis} phone />
         : (
           <>
             <HolderCards record={record.data} basis={basis} search={tabSearch(search)} table={table} onTable={() => setTable((t) => !t)} />
