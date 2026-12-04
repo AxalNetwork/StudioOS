@@ -105,5 +105,48 @@ test("the shared Lightbox's close button is 44px on a phone and keeps its 36px f
     assert.ok(!cls.includes('h-9') && !cls.includes('w-9'), 'no 36px below sm');
     await act(async () => m.props(btn).onClick());
     assert.equal(closed, 1);
-  } finally { m.unmount?.(); }
+  } finally { await m.unmount(); }
+});
+
+test('a failed Mark told is Refused (a 4xx, its own sentence, no retry) or Unavailable (with Try again), and a nameless person reads the same everywhere', async () => {
+  const { CloseTheLoop } = await import('../src/pages/cycles/FeedbackLoop.jsx');
+  const { markToldError, NO_NAME } = await import('../src/pages/cycles/feedbackLoopModel.js');
+  const err = (status, message) => Object.assign(new Error(message), { status });
+  assert.deepEqual(markToldError(err(403, 'You cannot write to this venture.')), { state: 'refused', claim: 'You cannot write to this venture. Nothing was changed.', access: true });
+  assert.equal(markToldError(err(400, '')).claim, 'Mark told was refused. Nothing was changed.');
+  assert.equal(markToldError(err(400, 'x')).access, false);
+  for (const e of [err(500, 'boom'), err(429, 'slow'), err(408, 't'), new TypeError('Failed to fetch')]) assert.equal(markToldError(e).state, 'unavailable');
+  assert.equal(NO_NAME, 'No name recorded');
+
+  const rows = [{ uid: 'f1', name: '', has_email: true, status: 'shipped', state: 'due', reason: null }];
+  let calls = 0;
+  const failWith = (e) => async () => { calls += 1; throw e; };
+  const run = async (e) => {
+    const m = await mountContracts(h(CloseTheLoop, { rows, onMark: failWith(e), initialPicked: ['f1'] }), '/grow');
+    await m.flush();
+    await m.click('Mark 1 told');
+    await m.flush();
+    return m;
+  };
+  const refused = await run(err(403, 'You cannot write to this venture.'));
+  try {
+    const text = refused.text();
+    assert.match(text, /No name recorded/, 'the nameless row reads No name recorded');
+    assert.doesNotMatch(text, /Unnamed/);
+    assert.ok(refused.nodes().some((n) => refused.props(n)?.['data-testid'] === 'feedback-told-refused'), 'drawn as Refused');
+    assert.match(text, /Refused\./); assert.match(text, /You cannot write to this venture\. Nothing was changed\./);
+    assert.match(text, /Ask the venture’s founder for write access\./);
+    assert.doesNotMatch(text, /Try again/, 'a refusal is an answer: no retry');
+  } finally { await refused.unmount(); }
+  const down = await run(err(503, 'Service Unavailable'));
+  try {
+    assert.ok(down.nodes().some((n) => down.props(n)?.['data-testid'] === 'feedback-told-unavailable'), 'drawn as Unavailable');
+    assert.match(down.text(), /Mark told could not be saved\. Nothing was changed\./);
+    const before = calls;
+    const txt = (n) => (n.nodeType === 3 ? n.textContent || '' : (n.childNodes || []).map(txt).join(''));
+    const retry = down.nodes().find((n) => n.tagName === 'BUTTON' && /Try again/.test(txt(n)));
+    assert.ok(retry, 'Try again is drawn');
+    await act(async () => down.props(retry).onClick({}));
+    assert.equal(calls, before + 1, 'Try again marks again');
+  } finally { await down.unmount(); }
 });

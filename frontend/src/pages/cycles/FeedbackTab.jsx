@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Lightbox from '../../ui/Lightbox.jsx';
 import { Unreadable } from '../../ui/Honesty.jsx';
 import { CountsStrip, ThemeWeightPanel } from './FeedbackLoop.jsx';
+import { NO_NAME } from './feedbackLoopModel.js';
 import FeedbackSheet from './FeedbackSheet.jsx';
 import ThemeHeading, { RenamedNotice } from './FeedbackThemes.jsx';
 import { BELOW_MD_QUERY, usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
@@ -67,7 +68,7 @@ export function addFeedbackAction(data, search) {
 export function FeedbackRow({ f }) {
   const chip = recordChip(f.contact);
   const hidden = !Object.hasOwn(f, 'from_name');
-  const who = hidden ? null : [f.from_name || 'No name recorded', f.from_company].filter(Boolean).join(' · ');
+  const who = hidden ? null : [f.from_name || NO_NAME, f.from_company].filter(Boolean).join(' · ');
   return (
     <li className="flex flex-col gap-2 border-b border-axal-hairline px-4 py-3 last:border-b-0 md:flex-row md:items-start md:justify-between dark:border-gray-800" data-testid="feedback-row">
       <div className="flex min-w-0 flex-col gap-1.5">
