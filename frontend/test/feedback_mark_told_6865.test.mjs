@@ -67,3 +67,27 @@ test('the Feedback tab refreshes without unmounting after Mark told (keepParts),
   assert.match(sheet, /className="flex flex-col gap-3 p-5" data-testid=\{`\$\{testId\}-body`\}/, 'the sheet body is padded (Sheet leaves it to the caller)');
   assert.equal((sheet.match(/inline-flex min-h-\[44px\] items-center text-\[12\.5px\] font-semibold underline sm:min-h-0" to=\{itemHref\(state\.uid\)\}>Open item/g) || []).length, 2);
 });
+
+test('on a phone, Feedback draws the Customers row (Pipeline · Accounts · Feedback, with its count) and its own Add feedback', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { MemoryRouter } = await import('react-router-dom');
+  const { default: PhoneModulePage } = await import('../src/pages/cycles/PhoneModulePage.jsx');
+  const data = { module: { slug: 'product-improvement', name: 'Feedback' }, card: null, records: { cols: [], rows: [] }, parts: { counts: { items: 4 } } };
+  const page = (props) => renderToStaticMarkup(h(MemoryRouter, { initialEntries: ['/grow/product-improvement?project_id=7'] },
+    h(PhoneModulePage, { cycle: 'grow', slug: 'product-improvement', data, search: '?project_id=7', home: () => h('p', null, '[home body]'), ...props })));
+  const html = page({ ownAction: { label: 'Add feedback', href: '/grow/product-improvement?project_id=7&add=feedback' } });
+  assert.match(html, /data-testid="grow-subsections"/);
+  assert.match(html, /Pipeline/); assert.match(html, /Accounts/);
+  assert.match(html, /aria-current="page"[^>]*>Feedback<span[^>]*data-testid="grow-subsection-count-product-improvement">4</);
+  const action = html.match(/<a [^>]*data-testid="phone-module-action"[^>]*>Add feedback<\/a>/);
+  assert.ok(action, 'Add feedback is in the phone header');
+  assert.match(action[0], /href="\/grow\/product-improvement\?project_id=7&amp;add=feedback"/);
+  assert.match(action[0], /min-h-\[44px\]/);
+  assert.doesNotMatch(page({}), /phone-module-action/, 'no own action, no header button');
+  // A Grow module in no group draws no area row.
+  const markets = renderToStaticMarkup(h(MemoryRouter, null, h(PhoneModulePage, { cycle: 'grow', slug: 'market-expansion', data: { ...data, module: { slug: 'market-expansion', name: 'Markets' } }, home: () => null })));
+  assert.doesNotMatch(markets, /grow-subsections/);
+  // CycleRoute hands the phone only a home's own action, never the generic one.
+  assert.match(readFileSync(new URL('../src/pages/cycles/CycleRoute.jsx', import.meta.url), 'utf8'),
+    /ownAction=\{phone && !companyReadOnly && home && Object\.hasOwn\(home, 'action'\) \? home\.action : null\}/);
+});
