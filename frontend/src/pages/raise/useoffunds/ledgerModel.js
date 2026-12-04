@@ -233,7 +233,8 @@ export function quickbooksOffered(available) {
 }
 
 /** The connector page, with the venture, so connecting binds the right one. */
-export const connectHref = (projectId) => `/account/connectors/quickbooks?project_id=${encodeURIComponent(projectId)}`;
+// D5836 part 3: `from=raise` gives the page its Back to Use of funds, and its sign-in comes back here (`quickbooks_raise`).
+export const connectHref = (projectId) => `/account/connectors/quickbooks?project_id=${encodeURIComponent(projectId)}&from=raise`;
 
 /** Each revision's own amount for one line, oldest first (`chain` is the revisions read, newest first). */
 export function revisionOptions(chain, sourceKey) {

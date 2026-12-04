@@ -115,7 +115,7 @@ test('D5836 p2: which part — Refused on 404, Unavailable on a failed read, Syn
   assert.equal(quickbooksOffered({ items: [{ key: 'mercury' }] }), false, 'absent from the catalogue (an investor) is not offered');
   assert.equal(quickbooksOffered(OFFERED), true);
   assert.equal(quickbooksOffered({ error: { status: 500 } }), undefined, 'a failed catalogue read decides nothing');
-  assert.equal(connectHref(52), '/account/connectors/quickbooks?project_id=52');
+  assert.equal(connectHref(52), '/account/connectors/quickbooks?project_id=52&from=raise');
 });
 
 test('D5836 p2 Q2 A: Sync now defaults to the last full month, accrual; the request is built or refused with a reason', () => {
@@ -193,7 +193,7 @@ test('D5836 p2 RA-43/44: Refused shows no figure or count; a failed read is Unav
   assert.doesNotMatch(loading, /No statements yet|Not connected/);
   assert.match(part({ statements: { items: [] }, connection: { connection: null }, available: { items: [{ key: 'quickbooks', configured: false }] } }), /Not offered yet/);
   const connect = part({ statements: { items: [] }, connection: { connection: null }, available: OFFERED });
-  assert.match(connect, /href="\/account\/connectors\/quickbooks\?project_id=52"/);
+  assert.match(connect, /href="\/account\/connectors\/quickbooks\?project_id=52&amp;from=raise"/);
   assert.match(part({ statements: { items: [] }, connection: OWN, available: OFFERED }), /data-testid="ledger-sync-first"/);
 });
 
