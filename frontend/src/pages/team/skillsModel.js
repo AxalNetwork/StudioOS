@@ -479,8 +479,17 @@ export function showCount(list, block, show) {
 }
 /** What an empty Show choice says, and where it leads: never "No skills" for a read that did not answer. */
 export function showEmptyWords(show, state, where) {
-  if (state === 'loading') return 'Checking which of your agents can take each skill. Nothing is shown as able to attach until that answers.';
-  if (state === 'unreadable') return 'Which of your agents can take each skill couldn’t be read, so no skill is shown as able to attach. Show Published and yours to see every skill.';
+  const blocked = show === 'blocked';
+  if (state === 'loading') {
+    return blocked
+      ? 'Checking which skills policy blocks for your agents. Nothing is shown as blocked until that answers.'
+      : 'Checking which of your agents can take each skill. Nothing is shown as able to attach until that answers.';
+  }
+  if (state === 'unreadable') {
+    return blocked
+      ? 'Which skills policy blocks for your agents couldn’t be read, so no skill is shown as blocked. Show Published and yours to see every skill.'
+      : 'Which of your agents can take each skill couldn’t be read, so no skill is shown as able to attach. Show Published and yours to see every skill.';
+  }
   if (state === 'no-agents') return 'You manage no agent in this company, so no skill can be attached by you. Show Published and yours to see every skill.';
   return show === 'attach'
     ? `None of your agents can take a skill ${where}. Blocked shows the ones policy stops, with the reason.`

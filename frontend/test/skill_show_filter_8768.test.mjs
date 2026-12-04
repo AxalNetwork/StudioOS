@@ -11,8 +11,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
+import { act } from 'react';
+import { useLocation } from 'react-router-dom';
 import { mountContracts } from './_contracts_dom.mjs';
-import { Directory } from '../src/pages/team/SkillsTab.jsx';
+import SkillsTab, { Directory } from '../src/pages/team/SkillsTab.jsx';
 import { SHOWS, showCount, showEmptyWords, showFromParam, showSkills, showState } from '../src/pages/team/skillsModel.js';
 
 const h = React.createElement;
@@ -61,6 +63,13 @@ test('showSkills: while read, on a failed read and with no agents, Can attach li
   assert.match(showEmptyWords('attach', 'no-agents', 'in Finance'), /manage no agent/);
   assert.match(showEmptyWords('attach', 'ok', 'in Finance'), /^None of your agents can take a skill in Finance\. Blocked shows/);
   assert.equal(showEmptyWords('blocked', 'ok', 'in Finance'), 'Policy blocks no skill in Finance for your agents.');
+  // Under Blocked, the waiting and failed states speak of blocking, never of attaching (review of #9771, finding 1).
+  // Mutation checked: the two states answered whatever the choice → the doesNotMatch asserts fail.
+  for (const state of ['loading', 'unreadable']) {
+    assert.match(showEmptyWords('blocked', state, 'in Finance'), /shown as blocked/);
+    assert.doesNotMatch(showEmptyWords('blocked', state, 'in Finance'), /attach/);
+    assert.match(showEmptyWords('attach', state, 'in Finance'), /able to attach/);
+  }
 });
 
 test('showFromParam and the choices: an unknown or missing &show= opens Published and yours', () => {
@@ -122,4 +131,31 @@ test('the directory: a failed read under Can attach shows no card, says why, and
     assert.equal(byId(m, 'skills-show').length, 0);
     assert.equal(cardIds(m).length, 5, 'a reader who cannot assign sees the library as it is');
   } finally { await m.unmount(); }
+});
+
+// Review of #9771, finding 2: ‹ Areas leaves the directory and drops the Show choice from the address with the area.
+// Mutation checked: onBack reverted to go({ area: null }) → `show=blocked` survives and the last assert fails.
+test('the container: ‹ Areas clears &show= along with the area', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const { pathname } = new URL(String(u), 'http://x');
+    const body = pathname === '/api/teams/skills' ? { roles: [], hq: SKILLS.map((s) => ({ ...s, tags: [] })), company: null, can_write_hq: false }
+      : pathname === '/api/teams/skills/yours' ? YOURS.value : null;
+    const status = body ? 200 : 404;
+    return { ok: status < 400, status, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  let here = null;
+  const Probe = () => { here = useLocation(); return null; };
+  const agentsBlock = { available: true, value: { can_manage: true, plan_ok: true, agents: [] } };
+  const m = await mountContracts(h(React.Fragment, null, h(SkillsTab, { scope: { kind: 'hq' }, agentsBlock }), h(Probe)), '/team?tab=skills&area=all&show=blocked');
+  try {
+    for (let i = 0; i < 4; i += 1) await m.flush();
+    const [back] = byId(m, 'skills-back');
+    assert.ok(back, 'the directory is open with its ‹ Areas link');
+    await act(async () => { m.props(back).onClick({ preventDefault() {}, stopPropagation() {} }); });
+    for (let i = 0; i < 2; i += 1) await m.flush();
+    const q = new URLSearchParams(here.search);
+    assert.equal(q.get('area'), null);
+    assert.equal(q.get('show'), null, 'the Show choice does not follow the reader back to the areas');
+  } finally { await m.unmount(); globalThis.fetch = previous; }
 });
