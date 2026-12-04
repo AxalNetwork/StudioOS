@@ -175,8 +175,8 @@ const handoffText = (to: string, note = 'The term sheet is in the data room; the
   `Here is the review.\n{"handoff":{"to_role":"${to}","title":"Review the term sheet","why":"It needs counsel.","note":"${note}"}}`;
 
 /** Run the loop once for `agentId`'s task with the output ending in `text`, and decide with `decision`. */
-async function runWithOutput(w: World, agentId: number, taskId: number, text: string) {
-  const a = await w.runtime.admit({ kind: 'project', id: PROJECT }, { agentId, taskId, by: SPONSOR, source: 'person' });
+async function runWithOutput(w: World, agentId: number, taskId: number, text: string, scope: { kind: 'project' | 'company'; id: number } = { kind: 'project', id: PROJECT }) {
+  const a = await w.runtime.admit(scope, { agentId, taskId, by: SPONSOR, source: 'person' });
   assert.ok(a.ok, JSON.stringify(a));
   const h = harness();
   h.opts.beforeStep = (name) => {
@@ -232,6 +232,59 @@ test('a handoff is a proposal: no task and no run for the target before a person
     assert.ok(trail.body.chains.some((c: any) => c.steps[0].status === 'accepted' && c.steps[0].from.role_key === 'cfo' && c.steps[0].to.role_key === 'general_counsel' && c.steps[0].decided_by?.name));
     assert.equal((await call(w, STRANGER, 'GET', `/project/${PROJECT}/handoffs`)).status, 403);
   } finally { w.close(); }
+});
+
+test('D9602 part 5: a handoff carries its project into the task it creates; its chain is listed only to people who can open that project', async () => {
+  // Mutations checked: handoffProject answering null → the target's task is about no project; the chain filter dropped
+  // → the member lists the chain; the run's project not read → clearing both tasks' projects shows the chain; the
+  // project agent's own project not read → its chain to the company's counsel is listed to the member.
+  const company = { kind: 'company' as const, id: COMPANY };
+  const link = (w: World) => {
+    const l = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    l.run('l-9602-h5a', SPONSOR, COMPANY, 'Founder'); l.run('l-9602-h5b', MEMBER, COMPANY, 'Member');
+  };
+  const chains = async (w: World, who: number) => {
+    const r = await call(w, who, 'GET', '/company/co-1/handoffs');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body.chains.map((c: any) => c.uid);
+  };
+  const w = world();
+  try {
+    link(w);
+    w.agent(CFO, 'cfo', { scope: 'company' }); w.agent(GC, 'general_counsel', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(300, CFO, { scope: 'company', contextProject: PROJECT, title: 'Kestrel term sheet' });
+    w.db.prepare("UPDATE scope_tasks SET module = 'use-of-funds', option = 'draft:raise/use-of-funds-runway' WHERE id = 300").run();
+    await runWithOutput(w, CFO, 300, handoffText('general_counsel'), company);
+    const h = w.db.prepare('SELECT * FROM agent_handoffs').get() as any;
+    assert.equal(h?.status, 'proposed', JSON.stringify(h));
+    assert.deepEqual(await chains(w, SPONSOR), [h.chain_uid]);
+    assert.deepEqual(await chains(w, MEMBER), [], 'a handoff from a task about Kestrel reached a member who cannot open it');
+    await decideRail(w.env, SPONSOR, h.proposal_uid, 'accept');
+    const t = tasksOf(w, GC);
+    assert.equal(t.length, 1);
+    assert.equal(t[0].context_project_id, PROJECT, 'the target\'s task is about no project, so its run and proposal are the company\'s');
+    // Both tasks cleared: the run that asked for the handoff was still about Kestrel.
+    w.db.prepare('UPDATE scope_tasks SET context_project_id = NULL WHERE id IN (300, ?)').run(t[0].id);
+    assert.deepEqual(await chains(w, MEMBER), [], 'the chain followed its tasks rather than the run that wrote it');
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER);
+    assert.deepEqual(await chains(w, MEMBER), [h.chain_uid]);
+  } finally { w.close(); }
+
+  // A project agent hands off to the company's counsel: the counsel's task is about the project.
+  const w2 = world();
+  try {
+    link(w2);
+    w2.agent(CFO, 'cfo'); w2.agent(GC, 'general_counsel', { scope: 'company' });
+    w2.task(300, CFO);
+    w2.db.prepare("UPDATE scope_tasks SET module = 'use-of-funds', option = 'draft:raise/use-of-funds-runway' WHERE id = 300").run();
+    await runWithOutput(w2, CFO, 300, handoffText('general_counsel'));
+    const h = w2.db.prepare('SELECT * FROM agent_handoffs').get() as any;
+    assert.deepEqual([h?.status, h?.to_agent_id], ['proposed', GC], JSON.stringify(h));
+    assert.deepEqual(await chains(w2, SPONSOR), [h.chain_uid]);
+    assert.deepEqual(await chains(w2, MEMBER), [], 'a project agent\'s handoff to the company reached a member who cannot open the project');
+    await decideRail(w2.env, SPONSOR, h.proposal_uid, 'accept');
+    assert.equal(tasksOf(w2, GC)[0]?.context_project_id, PROJECT);
+  } finally { w2.close(); }
 });
 
 test('refused handoffs: a role not in hands_off_to, depth 4, and a loop back into the chain; each is a refused step of its chain', async () => {

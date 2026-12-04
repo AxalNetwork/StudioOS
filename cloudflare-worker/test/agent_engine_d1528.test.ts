@@ -1197,6 +1197,72 @@ test('D9602 part 4: a company agent\'s memory of a project is read by its runs a
   } finally { close(w); }
 });
 
+test('D9602 part 5: a company\'s moves, evaluation board and suggested roles leave out work about a project the reader cannot open', async () => {
+  // Mutations checked: the moves filter dropped → the member lists Kestrel's move; the board's proposal clause dropped →
+  // the member's board counts the decision about Kestrel; a clause's run branch dropped → work whose task is cleared
+  // still counts; a clause's task branch dropped → work whose task moved to Kestrel still counts; the suggested-team
+  // filter dropped → the task about Kestrel suggests a role to the editor.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-p5a', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-p5b', MEMBER, COMPANY, 'Founder'); // MEMBER edits the company
+    const CO = '/company/co-1';
+
+    // Moves: Kestrel left the company; a second project, which the member owns, came in.
+    w.db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (8, 'p8', 'Osprey', 101, ?)").run(COMPANY);
+    const move = w.db.prepare("INSERT INTO company_membership_events (company_id, project_id, actor_user_id, kind, before_json, after_json, created_at) VALUES (?, ?, ?, 'project_move', ?, ?, ?)");
+    move.run(COMPANY, PROJECT, SPONSOR, JSON.stringify({ company_id: COMPANY }), JSON.stringify({ company_id: null }), '2026-12-01 09:00:00');
+    move.run(COMPANY, 8, MEMBER, JSON.stringify({ company_id: null }), JSON.stringify({ company_id: COMPANY }), '2026-12-01 08:00:00');
+    const moved = async (who: number) => (await call(w, who, 'GET', `${CO}/moves?limit=1`)).body.moves.map((m: any) => m.project.name);
+    assert.deepEqual(await moved(SPONSOR), ['Kestrel']);
+    assert.deepEqual(await moved(MEMBER), ['Osprey'], 'a move of a project the reader cannot open was listed, or crowded out the one they can');
+    w.db.prepare('UPDATE projects SET company_id = ? WHERE id = ?').run(COMPANY, PROJECT);
+
+    // The evaluation board: one decision about Kestrel, one about no project.
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(200, AGENT, { scope: 'company', contextProject: PROJECT, title: 'About Kestrel' });
+    w.task(201, AGENT, { scope: 'company', title: 'Company only' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const d = loopDeps(w, fakeAgentRun(w).fn);
+    for (const taskId of [200, 201]) {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      for (const f of [load, context, runStep, propose]) { const out = await f(d, a.run.uid); assert.ok(out.go, `${f.name}: ${JSON.stringify(out)}`); }
+      assert.equal((await decideRail(w.env, SPONSOR, runRow(w, a.run.uid).proposal_uid, 'accept'))?.status, 'accepted');
+    }
+    const board = async (who: number) => {
+      const r = await call(w, who, 'GET', `${CO}/evaluation`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const ceo = r.body.roles.find((x: any) => x.role_key === 'ceo');
+      return [ceo?.decided, ceo?.expired];
+    };
+    const setProject = (taskId: number, project: number | null) => w.db.prepare('UPDATE scope_tasks SET context_project_id = ? WHERE id = ?').run(project, taskId);
+    // Both runs counted as expired, so the board's run rows show too.
+    w.db.prepare("UPDATE agent_task_runs SET refusal = 'decision_expired' WHERE agent_id = ?").run(AGENT);
+    assert.deepEqual(await board(SPONSOR), [2, 2]);
+    assert.deepEqual(await board(MEMBER), [1, 1], 'the board counted a decision or run about a project the reader cannot open');
+    // Cleared from the task, the proposal and run are still about the project the run was admitted about.
+    setProject(200, null);
+    assert.deepEqual(await board(MEMBER), [1, 1], 'work whose task was cleared was counted though its run is about Kestrel');
+    setProject(200, PROJECT);
+    // A run admitted about no project, whose task is pointed at Kestrel afterwards, follows its task.
+    setProject(201, PROJECT);
+    assert.deepEqual(await board(MEMBER), [0, 0], 'work whose task moved to Kestrel was counted');
+    setProject(201, null);
+
+    // Suggested roles: an open task in the roadmap module suggests a role, only to those who can see the task.
+    w.db.prepare("UPDATE scope_tasks SET status = 'cancelled' WHERE id = 201").run();
+    w.db.prepare("UPDATE scope_tasks SET status = 'open' WHERE id = 200").run();
+    const fromTasks = async (who: number) => {
+      const r = await call(w, who, 'GET', `${CO}/suggested-team`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body.suggestions.filter((x: any) => /open task/.test(x.why)).map((x: any) => x.role_key);
+    };
+    assert.ok((await fromTasks(SPONSOR)).length > 0, 'the fixture\'s module suggests no role');
+    assert.deepEqual(await fromTasks(MEMBER), [], 'a task about a project the editor cannot open suggested a role');
+  } finally { close(w); }
+});
+
 test('D9602 part 2a: the migration adds the run\'s project, stamps new runs from their task and fills the runs already there', () => {
   // Mutations checked: the backfill removed → the run admitted before the file keeps no project; the trigger
   // removed → the run inserted after it keeps none.
