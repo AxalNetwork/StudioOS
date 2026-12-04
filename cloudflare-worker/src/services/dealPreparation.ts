@@ -284,6 +284,9 @@ export const REVISION_CONTENT_KEYS = [
   'brief_executive_summary', 'brief_investment_thesis', 'brief_problem_product', 'brief_market', 'brief_team',
   'brief_traction', 'brief_use_of_funds', 'brief_risks_mitigations', 'brief_open_questions',
   'discount_pct', 'pro_rata', 'information_rights', 'information_rights_note', 'board_seat', 'board_seat_count',
+  // D5456 part 3 (owner, 2026-12-04): the D5457 package manifest's items, apart from ADP-02's field evidence in
+  // `evidence_refs`, and the deal's proposed lead (an active admin or partner, checked on save).
+  'package_items', 'lead_partner_id',
 ] as const;
 
 const RELEASED_TERM_KEYS = ['discount_pct', 'pro_rata', 'information_rights', 'board_seat'] as const;

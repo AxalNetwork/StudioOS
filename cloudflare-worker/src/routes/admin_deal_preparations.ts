@@ -4,6 +4,10 @@
  *
  *   GET   /                     the deployment's preparation queue (D5454 `readPreparationQueue`): metadata only,
  *                               keyset-paged (`cursor`, `limit` ≤ 100), filtered by `state`
+ *   GET   /pickers/projects     D5456 part 3: projects that can be an issuer (`q`, `cursor`, `limit` ≤ 50), with each
+ *                               one's linked company and whether it is archived; 503 `picker_unavailable` on a failed read
+ *   GET   /pickers/leads        D5456 part 3: active admins and partners who can lead a deal (`q`, `cursor`, `limit`),
+ *                               id and name only
  *   GET   /:uid                 the authoring view of one preparation: its working revision, revision token,
  *                               readiness warnings and both issuer contexts
  *   GET   /:uid/revisions       revision metadata, newest first (`before`, `limit` ≤ 100), no content
@@ -30,6 +34,7 @@ import {
 import {
   createPreparationDraft, readPreparationDetail, readPreparationRevisions, savePreparationDraft, type Refusal,
 } from '../services/dealDraftStore';
+import { pickPreparationLeads, pickPreparationProjects } from '../services/dealPreparationPickers';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -64,6 +69,7 @@ export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   revision_conflict: 'Someone saved this draft after you opened it. Nothing was saved; reload it and reapply your changes.',
   issuer_reconciliation_required: 'The project is no longer linked to this draft’s company. Nothing was saved; the issuer must be reconciled first.',
   save_outcome_unknown: 'We could not confirm whether your change was saved. Retry with the same operation key to find out.',
+  picker_unavailable: 'That list could not be read just now. Nothing is shown in its place; try again.',
 });
 
 const send = (c: Context<{ Bindings: Env }>, out: Refusal) =>
@@ -92,6 +98,23 @@ r.get('/', async (c) => {
   if (!page) return send(c, { ok: false, status: 403, code: 'not_permitted' });
   return c.json(page);
 });
+
+/** A picker read for a caller with `read`: 403 without it, 503 (never an empty page) when the read fails. */
+async function picker(c: Context<{ Bindings: Env }>, read: typeof pickPreparationProjects | typeof pickPreparationLeads) {
+  const user = await requireAdmin(c);
+  const caps = await capabilitiesOf(c, user);
+  if (!caps.has('read')) return send(c, { ok: false, status: 403, code: 'not_permitted' });
+  const q = c.req.query();
+  try {
+    return c.json(await read(c.env, { q: q.q, cursor: q.cursor, limit: q.limit }));
+  } catch {
+    console.warn('[deal-preparations] picker read failed', { code: 'picker_unavailable' });
+    return send(c, { ok: false, status: 503, code: 'picker_unavailable' });
+  }
+}
+
+r.get('/pickers/projects', (c) => picker(c, pickPreparationProjects));
+r.get('/pickers/leads', (c) => picker(c, pickPreparationLeads));
 
 r.get('/:uid', async (c) => {
   const user = await requireAdmin(c);

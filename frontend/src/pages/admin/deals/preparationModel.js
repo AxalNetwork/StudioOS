@@ -51,7 +51,8 @@ export const TERMS = [
 
 const EDIT_FIELDS = [...BRIEF, ...TERMS];
 export const EVIDENCE_FIELDS = EDIT_FIELDS.filter(([key]) => key !== 'internal_notes');
-export const labelOf = (key) => EDIT_FIELDS.find(([field]) => field === key)?.[1] || (key === 'evidence_refs' ? 'Evidence references' : 'Draft');
+const OTHER_LABELS = { evidence_refs: 'Evidence references', lead_partner_id: 'Lead', package_items: 'Package sources' };
+export const labelOf = (key) => EDIT_FIELDS.find(([field]) => field === key)?.[1] || OTHER_LABELS[key] || 'Draft';
 
 export const WARNING_TEXT = {
   title_missing: 'Record a title.',
@@ -81,6 +82,8 @@ const ERROR_TEXT = {
   invalid_reference_url: 'Use a valid HTTP or HTTPS address for each link.',
   quoted_reference_needs_source: 'Name the source for each quoted reference.',
   too_many: 'Keep at most 50 evidence references.',
+  lead_not_eligible: 'Choose an active admin or partner as the lead.',
+  invalid_user_id: 'Choose the lead from the list.',
 };
 export const fieldError = (code) => ERROR_TEXT[code] || 'Check this value and save again.';
 
@@ -108,6 +111,9 @@ export function changesFrom(form, base) {
   }
   const evidence = references(form.evidence_refs);
   if (!same(evidence, references(base.evidence_refs))) changes.evidence_refs = evidence;
+  // D5456 part 3: the proposed lead is an id (or null when cleared), chosen from the lead picker.
+  const lead = Number.isSafeInteger(form.lead_partner_id) ? form.lead_partner_id : null;
+  if (lead !== (Number.isSafeInteger(base.lead_partner_id) ? base.lead_partner_id : null)) changes.lead_partner_id = lead;
   return changes;
 }
 
