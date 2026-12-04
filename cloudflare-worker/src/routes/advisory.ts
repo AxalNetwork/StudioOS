@@ -1,4 +1,5 @@
 import { readJsonObject } from '../util/jsonBody';
+import { invalidField, optionalId, optionalInteger, optionalNumber, optionalText, requiredId, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { getSQL } from '../db';
@@ -85,6 +86,15 @@ advisory.post('/ask', async (c) => {
   await requireAuth(c);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    question: optionalText(4000),
+    category: optionalText(200),
+    project_id: optionalId,
+  });
+  if (invalid) return invalid;
+  if (!data.question?.trim() && !data.category?.trim()) {
+    return invalidField(c, 'question', 'Send a question or choose an advisory category.');
+  }
   const sql = getSQL(c.env);
 
   let project: any = null;
@@ -95,7 +105,7 @@ advisory.post('/ask', async (c) => {
 
   const sector = project?.sector || 'technology';
   const stage = project?.stage || 'early-stage';
-  const template = TEMPLATES[data.category] || TEMPLATES.general;
+  const template = Object.hasOwn(TEMPLATES, data.category) ? TEMPLATES[data.category] : TEMPLATES.general;
   const advice = template.replace(/\{sector\}/g, sector).replace(/\{stage\}/g, stage);
 
   await sql`INSERT INTO activity_logs (project_id, action, details, actor) VALUES (${data.project_id || null}, 'ai_advisory_query', ${`Category: ${data.category} | Q: ${(data.question || '').slice(0, 100)}`}, 'ai_advisor')`;
@@ -108,6 +118,21 @@ advisory.post('/financial-plan', async (c) => {
   await requireAuth(c);
   const req = await readJsonObject(c);
   if (req instanceof Response) return req;
+  const fields = {
+    project_id: optionalId,
+    monthly_burn: optionalNumber,
+    team_size: optionalInteger,
+    avg_salary: optionalNumber,
+    planned_hires: optionalInteger,
+    revenue_monthly: optionalNumber,
+    current_cash: optionalNumber,
+    revenue_growth_pct: optionalNumber,
+  };
+  const invalid = validateCreateFields(c, req, fields);
+  if (invalid) return invalid;
+  if (!Object.keys(fields).some((field) => req[field] != null && req[field] !== '')) {
+    return invalidField(c, 'monthly_burn', 'Supply monthly burn or another financial plan input.');
+  }
   const sql = getSQL(c.env);
 
   let project: any = null;
@@ -154,6 +179,8 @@ advisory.post('/diligence', async (c) => {
   const user = await requireAuth(c);
   const jsonBody = await readJsonObject(c);
   if (jsonBody instanceof Response) return jsonBody;
+  const invalid = validateCreateFields(c, jsonBody, { project_id: requiredId });
+  if (invalid) return invalid;
   const { project_id } = jsonBody;
   const sql = getSQL(c.env);
 

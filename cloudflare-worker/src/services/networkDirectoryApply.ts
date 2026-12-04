@@ -40,10 +40,11 @@ export const D1_QUERIES_PER_INVOCATION = 1000;
 export const APPLY_LIMITS = Object.freeze({ MAX_BODY_BYTES: 4 * 1024 * 1024, MAX_RECORDS: 5000, MAX_BATCHES_PER_CALL: 200, DEFAULT_BATCHES_PER_CALL: 100,
   STATEMENT_BUDGET: 400 });
 /**
- * #7739 Q4 A: no real production apply while the queue alert is open (#8232, formerly #5719). Lifting this is a
- * reviewed one-line change, never a request field.
+ * #7739 Q4 A: no real production apply while the queue alert is open (#8232, formerly #5719). #8232 closed on
+ * 2026-11-25 and the owner's field answers on #7674 are in (D7674-p5), so the hold is lifted. Putting it back is the
+ * same reviewed one-line change, never a request field; the refusal below stays so that change needs no other edit.
  */
-export const PRODUCTION_APPLY_HELD = true;
+export const PRODUCTION_APPLY_HELD = false;
 
 /**
  * The organisation fields each source may upload, from D7672's mapping table. A source with no entry has no

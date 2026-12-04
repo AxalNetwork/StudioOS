@@ -167,7 +167,7 @@ function SendDetail({ send, canPublish, viewerId, api, onClose, onChanged, onRet
       width={480} onClose={onClose} testId="published-detail"
       footer={link ? <a href={link.href} target="_blank" rel="noopener noreferrer" className={BTN_SECONDARY}>{link.label}</a> : null}>
       <div className="flex flex-col gap-3.5 px-5 py-4" data-testid={`published-detail-${send.uid}`}>
-        <span><StatusPill status={send.status} /></span>
+        <span><StatusPill status={send.status} provider={send.provider_key} /></span>
         <span className={EYEBROW}>Exact text</span>
         {send.text != null
           ? <div className="whitespace-pre-wrap rounded-[10px] border border-axal-hairline bg-[#f7f6fa] px-3 py-3 text-[13px] leading-[1.55] text-axal-ink dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" data-testid="published-text">{send.text}</div>

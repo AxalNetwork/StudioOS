@@ -285,6 +285,9 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
   // D6897 part 3: a Share outside Axal draft is kept only by its own route, behind the founders' Evidence gate
   // (`routes/raise_share_drafts.ts`); here it can only be discarded.
   if (routed && routed.rail_option.startsWith('share:') && status !== 'discarded') return null;
+  // D5461: a deal preparation proposal is kept only by its own route, through the draft's revision-checked save after
+  // the source and model-use rechecks (`routes/admin_deal_preparation_assist.ts`); here it can only be discarded.
+  if (routed && routed.rail_option.startsWith('dealprep:') && status !== 'discarded') return null;
   if (status === 'edited' && (!edited || typeof edited !== 'object' || JSON.stringify(edited).length > MAX_PAYLOAD_CHARS)) return null;
   // D777 part 3: keeping a value re-checks the never-fill registry. The stored
   // field may have been listed since it was proposed, and an edit may name one.

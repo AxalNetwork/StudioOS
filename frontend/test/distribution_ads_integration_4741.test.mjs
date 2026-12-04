@@ -128,7 +128,7 @@ test('every tab in DISTRIBUTION_TABS is either mounted or on the explicit not-bu
   const switchLine = src.split('\n').find((line) => line.includes("].includes(distributionTab) && projectStatus === 'ready' ? body"));
   for (const [, key] of switchLine.matchAll(/distributionTab === '([a-z]+)' \? <[A-Z][A-Za-z]+Tab\b/g)) mounted.add(key);
   assert.match(src, /distributionTab === 'results' \? <ResultsTab key=\{projectId\} projectId=\{projectId\} \/>/);
-  assert.match(src, /distributionTab === 'newsletter' \? <NewsletterTab \/> : <ComingSoon \/>/);
+  assert.match(src, /distributionTab === 'newsletter' \? <NewsletterTab\b[^\n]*?\/> : <ComingSoon \/>/);
   // D4484/D4489/D4490/D4492/D4494/D4486/D4491/D4495: every tab now has a built screen. A tab added
   // to distributionModel.js without one goes here, and keeps showing "Coming in this module soon".
   const NOT_BUILT_YET = new Set([]);

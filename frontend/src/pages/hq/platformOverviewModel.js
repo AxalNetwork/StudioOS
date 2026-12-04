@@ -36,34 +36,7 @@
  */
 
 /** The fixed status vocabulary (D4860), each with the symbol it is drawn with. */
-export const STATUS = {
-  Healthy: { sym: '✓', tone: 'ok' },
-  Degraded: { sym: '◐', tone: 'warn' },
-  Critical: { sym: '✕', tone: 'bad' },
-  Unknown: { sym: '?', tone: 'unknown' },
-  Disabled: { sym: '–', tone: 'neutral' },
-  'Not configured': { sym: '○', tone: 'neutral' },
-  Stale: { sym: '◷', tone: 'warn' },
-  Partial: { sym: '◑', tone: 'warn' },
-  Available: { sym: '✓', tone: 'ok' },
-  Unavailable: { sym: '✕', tone: 'bad' },
-  Normal: { sym: '✓', tone: 'ok' },
-  Tripped: { sym: '■', tone: 'bad' },
-  Enabled: { sym: '●', tone: 'ok' },
-  Error: { sym: '✕', tone: 'bad' },
-  Unbound: { sym: '○', tone: 'neutral' },
-  Configured: { sym: '●', tone: 'neutral' },
-  'Verified recently': { sym: '✓', tone: 'ok' },
-  'Verification stale': { sym: '◷', tone: 'warn' },
-  'Not active': { sym: '–', tone: 'neutral' },
-  Active: { sym: '■', tone: 'warn' },
-  Reading: { sym: '…', tone: 'neutral' },
-  'Not recorded': { sym: '○', tone: 'neutral' },
-  Planned: { sym: '◇', tone: 'neutral' },
-  // D5304: a managed key past, or within 30 days of, the expiry its provider reported.
-  Expired: { sym: '✕', tone: 'bad' },
-  Expiring: { sym: '◷', tone: 'warn' },
-};
+export { STATUS } from '../../lib/platformStatus.js';
 
 /** The severities of the Needs attention queue, most severe first. */
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Info'];
@@ -740,7 +713,7 @@ export function activity({ data, deps, UNAVAILABLE, limit = 8 }) {
 /* ── detailed consoles, grouped by domain (PL-07, finding 12) ─────────── */
 
 export const CONSOLE_GROUPS = [
-  ['Infrastructure', [['Monitoring', '/monitoring', 'telemetry'], ['Topology', '/admin/platform/topology'], ['Storage', '/admin/platform/storage'], ['Meeting bots', '/admin/platform/meeting-bots'], ['WorkGraph', '/admin/workgraph/in-flight'], ['Deployments & licences', '/admin/licences', 'branches']]],
+  ['Infrastructure', [['Monitoring', '/monitoring', 'telemetry'], ['Topology', '/admin/platform/topology'], ['Storage', '/admin/platform/storage'], ['Meeting bots', '/admin/platform/meeting-bots'], ['WorkGraph', '/admin/workgraph/in-flight'], ['Releases', '/admin/platform/releases'], ['Deployments & licences', '/admin/licences', 'branches']]],
   ['Payments', [['Payments & webhooks', '/admin/platform/payments', 'webhook'], ['Promo codes', '/admin/platform/promo-codes'], ['Bank accounts', '/admin/platform/bank-accounts'], ['Credit rules', '/admin/credit-rules']]],
   ['AI', [['AI allowances', '/admin/platform/allowances'], ['AI usage', '/admin/platform/ai-usage'], ['Scoring', '/admin/platform/scoring']]],
   ['Integrations', [['Integration keys', '/admin/integration-keys', 'keys'], ['GitHub sync', '/admin/integration-keys#github', 'sync'], ['Telegram', '/admin/telegram', 'broadcast'], ['X', '/admin/x']]],

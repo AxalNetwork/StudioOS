@@ -16,8 +16,13 @@ their import.
 | `IncorporateDone.jsx` | "[Company] is on its way", Back to the project, Open company (only with `company_uid`), and the next steps: the 83(b) deadline and the cap table. |
 | `incorporateModel.js` | Pure: the steps and their words, the recommendation, the jurisdiction card, your own projects, the prefill, the co-founder agreement's status, the timeline and the 83(b) line, the device draft. |
 | `itemisedQuoteModel.js` | D4357, pure: the review step's itemised quote, its Not recorded lines, each source and its day, and the total of the known lines. |
-| `incorporateAdapter.js` | The seam to what is not on main: `orderCompany` (#3855, the order's `company_uid`) and `askPanel` (#3706). |
+| `incorporateAdapter.js` | The seam to what is not on main: `orderCompany` (#3855, the order's `company_uid`), `askPanel` (#3706); and D6708's `formationOptionsSwitch` and `casePayment`, answered by #9663's routes since D6708-p2. |
+| `IncorporatePayment.jsx` | INC3, the payment step (Stripe's terminal for the order, the declined line), shared by the legacy flow and the formation case since D6708-p2. |
 | `IncorporateStart.jsx` | D6688: INC8 subject selection before the existing incorporation flow. |
+| `CaseFlow.jsx` | D6708 (#6708, INC13–INC18): the founder's formation case, saved on the server; shown only while `formation_options` reads on, never on a branch or embedded. |
+| `CaseSteps.jsx` | D6708: the four steps as pure views (confirm and answer, options and choice, people and details, review). |
+| `caseFlowModel.js` | D6708, pure: the steps, the pre-fill's source labels, the five questions and their answer keys, option cards, fee groups and the charge, the pay rule, the draft's details. |
+| `caseFlowApi.js` | D6708: the case against the Worker with the clients passed in (open, answers, options, choice, the one-time draft move; D6708-p2: details, quoted and the order with `case_uid`). |
 
 ## The rules for adding here
 
@@ -40,3 +45,8 @@ their import.
   drawn; never on the legal name, identity numbers or signatures.
 - **The device draft is a convenience.** Every `localStorage` read and write
   is in try/catch, and a store that throws still lets the flow go on.
+- **The formation case defines no option, fact, fee or country** (D6708).
+  Options and reasons are the Worker's rule output, availability and fees the
+  catalogue's, country names `Intl.DisplayNames` over its ISO codes, and the
+  only legal line is the options read's notice. A test fails on a country name
+  or a typed amount in the case files.

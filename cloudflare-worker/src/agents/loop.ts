@@ -197,16 +197,25 @@ async function preflight(d: LoopDeps, l: Loaded): Promise<Cleared | Refused> {
     if (moved) return { ok: false, status: 'scope_moved', refusal: 'scope_moved', summary: 'The project moved to another company.' };
   }
   let projectId: number | null = s.kind === 'project' ? s.id : null;
-  if (s.kind === 'company' && l.task.context_project_id) {
-    // Checked every run: a project that left the company is no longer the company agent's to read, and (D9602) one
-    // the sponsor cannot open is not the agent's either: the run reads as the sponsor, never as the company.
-    const p = await companyAgentProject(d.env, s, l.task.context_project_id, [sponsor]);
-    if (!p.ok) {
-      return p.why === 'none'
-        ? { ok: false, status: 'refused', refusal: 'project_not_in_company', summary: 'The project is no longer this company\'s.' }
-        : { ok: false, status: 'refused', refusal: 'sponsor_not_on_project', summary: 'The sponsor cannot open the project this task is about.' };
+  if (s.kind === 'company') {
+    // D9602 part 2a: the run's own project, fixed when it was admitted; never the task's project as it stands now.
+    const about = l.run.context_project_id ?? null;
+    if (about != null) {
+      // Checked every run: a project that left the company is no longer the company agent's to read, and (D9602) one
+      // the sponsor cannot open is not the agent's either: the run reads as the sponsor, never as the company.
+      const p = await companyAgentProject(d.env, s, about, [sponsor]);
+      if (!p.ok) {
+        return p.why === 'none'
+          ? { ok: false, status: 'refused', refusal: 'project_not_in_company', summary: 'The project is no longer this company\'s.' }
+          : { ok: false, status: 'refused', refusal: 'sponsor_not_on_project', summary: 'The sponsor cannot open the project this task is about.' };
+      }
+      projectId = p.id;
     }
-    projectId = p.id;
+    // A task pointed at another project, or at none, since this run was admitted: this run ends, and the next one
+    // is admitted about the task as it then stands.
+    if ((l.task.context_project_id ?? null) !== about) {
+      return { ok: false, status: 'refused', refusal: 'task_project_changed', summary: 'The task\'s project changed after this run was admitted.' };
+    }
   }
   const { rules } = await effectiveBook(d.env, s, l.agent.role_key);
   const missing = rules.reads.find((k) => typeof d.readers[k] !== 'function');
@@ -216,6 +225,12 @@ async function preflight(d: LoopDeps, l: Loaded): Promise<Cleared | Refused> {
 
 /** The keys of the agent's live notes in its scope; both note queries below spell out the same WHERE. */
 const noteKeys = (l: Loaded, s: Scope) => [l.agent.id, s.kind, ...(s.kind === 'company' ? [s.id, 0] : [0, s.id])];
+/**
+ * D9602 part 4: a company agent's note from a run about a project (that run's project, or its task's project now) is
+ * read only by a run about the same project; facts and notes from runs about no project are the company's. A project
+ * agent's notes are all its project's. Binds (company flag, this run's project, this run's project).
+ */
+const noteProjectKeys = (s: Scope, projectId: number | null) => [s.kind === 'company' ? 1 : 0, projectId, projectId];
 
 /** The prompt, built from D1 alone. Every read is wrapped as data. */
 export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
@@ -238,8 +253,12 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
       `SELECT kind, body, created_at FROM agent_memory_notes
         WHERE agent_id = ? AND scope_kind = ? AND IFNULL(company_id, 0) = ? AND IFNULL(project_id, 0) = ?
           AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))
+          AND (? = 0 OR run_id IS NULL OR NOT EXISTS (SELECT 1 FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id
+                WHERE r.id = agent_memory_notes.run_id
+                  AND ((r.context_project_id IS NOT NULL AND r.context_project_id IS NOT ?)
+                    OR (t.context_project_id IS NOT NULL AND t.context_project_id IS NOT ?))))
         ORDER BY created_at DESC, id DESC LIMIT ?`,
-    ).bind(...noteKeys(l, s), NOTES_MAX).all<{ kind: string; body: string; created_at: string }>(),
+    ).bind(...noteKeys(l, s), ...noteProjectKeys(s, projectId), NOTES_MAX).all<{ kind: string; body: string; created_at: string }>(),
     l.task.goal_id
       ? d.env.DB.prepare('SELECT title, why FROM scope_goals WHERE id = ?').bind(l.task.goal_id).first<{ title: string; why: string | null }>()
       : Promise.resolve(null),
@@ -293,8 +312,12 @@ export async function context(d: LoopDeps, uid: string): Promise<StepOut> {
     `SELECT COUNT(*) AS n FROM (SELECT 1 FROM agent_memory_notes
       WHERE agent_id = ? AND scope_kind = ? AND IFNULL(company_id, 0) = ? AND IFNULL(project_id, 0) = ?
         AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))
+        AND (? = 0 OR run_id IS NULL OR NOT EXISTS (SELECT 1 FROM agent_task_runs r LEFT JOIN scope_tasks t ON t.id = r.task_id
+                WHERE r.id = agent_memory_notes.run_id
+                  AND ((r.context_project_id IS NOT NULL AND r.context_project_id IS NOT ?)
+                    OR (t.context_project_id IS NOT NULL AND t.context_project_id IS NOT ?))))
       LIMIT ?)`,
-  ).bind(...noteKeys(l, c.s), NOTES_MAX).first<{ n: number }>();
+  ).bind(...noteKeys(l, c.s), ...noteProjectKeys(c.s, c.projectId), NOTES_MAX).first<{ n: number }>();
   const notes = Number(counted?.n ?? 0);
   await markRun(d.env, uid, 'context', { status: 'done', summary: `Cleared to read ${c.reads.length ? c.reads.join(', ') : 'nothing'} and ${notes} notes.` });
   return { go: true, reads: c.reads, notes, ...(await computeRunRequested(d.env, uid) ? { compute: true } : {}) };
@@ -466,7 +489,14 @@ export async function after(d: LoopDeps, uid: string, decision: Decision | null)
       `INSERT OR IGNORE INTO agent_memory_notes (uid, agent_id, scope_kind, company_id, project_id, kind, body, run_id)
        VALUES (?, ?, ?, ?, ?, 'decision', ?, ?)`,
     ).bind(`decision-${uid}`, l.agent.id, scope.kind, companyId, projectId, body, l.run.id).run();
-    const cycleProject = scope.kind === 'project' ? scope.id : l.task.context_project_id;
+    // D9602: a company run writes to its project's activity only while that project is still the company's and the
+    // run's sponsor can still open it, as it had to be to read it. The task is done either way.
+    let cycleProject: number | null = scope.kind === 'project' ? scope.id : null;
+    if (scope.kind === 'company' && l.run.context_project_id != null) {
+      const sponsor = await sponsorOf(d.env, l.agent);
+      const p = sponsor ? await companyAgentProject(d.env, { id: scope.id }, l.run.context_project_id, [sponsor]) : null;
+      cycleProject = p?.ok ? p.id : null;
+    }
     const m = l.task.module ? moduleOf(l.task.module) : null;
     if (moved && cycleProject && m?.cycle) {
       try {

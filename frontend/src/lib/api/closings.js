@@ -23,6 +23,25 @@ export const closingsApi = {
   withdrawLine: (uid, lineUid) => post(`${line(uid, lineUid)}/withdraw`),
   /** {kind, source_ref}: the source names a stored record by its id (mercury:<id>, deal_transfer:<uid>, file:<key>). */
   addEvidence: (uid, lineUid, body) => post(`${line(uid, lineUid)}/evidence`, body),
+  /**
+   * D9154: store one bank confirmation PDF for a line (multipart `file`, at most 10 MB). Answers
+   * `{file_key, source_ref}`; nothing is recorded until `addEvidence` names `source_ref`.
+   */
+  uploadBankConfirmation: (uid, lineUid, file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request(`${line(uid, lineUid)}/bank-confirmation`, { method: 'POST', body: fd });
+  },
+  /** D9154: the stored PDF a `bank_confirmation` piece names, to an Admin. Returns the blob; the caller saves it. */
+  bankConfirmationBlob: async (uid, evidenceUid) => {
+    const token = localStorage.getItem('token');
+    const res = await fetch(`/api${at(uid)}/evidence/${encodeURIComponent(evidenceUid)}/file`, {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw await refusalError(res, 'The confirmation could not be downloaded.');
+    return { blob: await res.blob(), filename: `bank-confirmation-${evidenceUid}.pdf` };
+  },
   withdrawEvidence: (uid, evidenceUid, reason) => post(`${at(uid)}/evidence/${encodeURIComponent(evidenceUid)}/withdraw`, { reason }),
   /** D6198: the investor's own "I have sent it", {sent_on, amount_cents, reference?}: Sent, not yet confirmed, never Received. */
   declareSent: (uid, lineUid, body) => post(`${line(uid, lineUid)}/declaration`, body),
