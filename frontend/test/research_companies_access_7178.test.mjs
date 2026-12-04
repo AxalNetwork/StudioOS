@@ -74,9 +74,10 @@ test('a 401 on a protected page keeps the page and says the session ended', () =
   assert.equal(sessionEndedRedirectFor({ pathname: '/studio' }), `/login?next=${encodeURIComponent('/studio')}&ended=1`);
   assert.equal(sessionEndedRedirectFor({ pathname: `/research/companies/${'x'.repeat(220)}` }), '/login?ended=1', 'too long is not kept');
   assert.equal(signInContextFor('/research/companies', '?next=x&ended=1').ended, 'Your session ended. Sign in again to go back to Companies.');
-  // The request layer uses it, through the same sanitiser as the route guard.
+  // The request layer uses it, through the same sanitiser as the route guard (D8793: by way of
+  // `sessionEndedRedirectAfter401`, which also tells a sign-out chosen in another tab apart).
   const api = read('frontend/src/lib/api.js');
-  assert.match(api, /window\.location\.href = sessionEndedRedirectFor\(window\.location\);/);
+  assert.match(api, /const signInAgain = sessionEndedRedirectAfter401\(window\.location\);[\s\S]*window\.location\.href = signInAgain;/);
   assert.doesNotMatch(api, /window\.location\.href = '\/login';/);
   // D8793: the line is drawn from `sessionEndedNotice`, which keeps this area's sentence (frontend/test/session_interrupted_8793.test.mjs).
   assert.match(read('frontend/src/pages/LoginPage.jsx'), /\{ended && \(/);

@@ -11,7 +11,8 @@
  *     the same bare `/login`: it mirrors the cleared stored user.
  *   - the 20-minute inactivity sign-out runs per tab and lands where a chosen
  *     sign-out does.
- * The security timeouts are unchanged; the screen waits on the canvas.
+ * The security timeouts are unchanged. The screen, its copy and the inactivity fix are built to the canvas in
+ * D8793-p4 and tested in frontend/test/session_expiry_8793.test.mjs.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/session_interrupted_8793.test.mjs
  */
@@ -66,7 +67,8 @@ test('the sign-in page’s sentence: none for an ordinary visit or a chosen sign
   assert.equal(sessionEndedNotice('/grow/reporting', '?ended=1'), 'Your session ended. Sign in again to go back to Grow.', 'D7178’s named line');
   assert.equal(sessionEndedNotice('/hq', '?ended=yes'), null, 'an unknown flag claims nothing');
   for (const s of [SESSION_ENDED_BACK, SESSION_ENDED_PLAIN, SESSION_IDLE_BACK, SESSION_IDLE_PLAIN]) {
-    assert.doesNotMatch(s, /\/|hq|network|project|account/i, 'a signed-out page names no page, project or account');
+    // D8793-p4: the canvas's no-activity line says "to protect your account" — the reader's own, never a name.
+    assert.doesNotMatch(s.replace('to protect your account', ''), /\/|hq|network|project|account/i, 'a signed-out page names no page, project or account');
   }
 });
 
@@ -90,27 +92,28 @@ test('another open tab: sent to the explained, kept sign-in for two minutes afte
   assert.equal(signedOutRedirectFor(at, T0 + 1000), '/login', 'a chosen sign-out clears it');
 });
 
-test('the wiring: the 401 leaves the marker first, the timer says inactivity, a chosen sign-out clears it', () => {
+test('the wiring: the 401 leaves the marker first, the timer says inactivity, a chosen sign-out says so', () => {
   const api = read('frontend/src/lib/api.js');
-  const i401 = api.indexOf('markSessionEnded();');
+  const i401 = api.indexOf('const signInAgain = sessionEndedRedirectAfter401(window.location);');
   assert.ok(i401 > 0 && i401 < api.indexOf("localStorage.removeItem('user');", i401), 'marked before the stored user goes');
-  assert.match(api, /window\.location\.href = sessionEndedRedirectFor\(window\.location\);/);
+  assert.match(api, /window\.location\.href = signInAgain;/);
 
   const hook = read('frontend/src/hooks/useInactivityTimeout.js');
-  assert.match(hook, /onTimeoutRef\.current\?\.\(\{ reason: 'inactivity' \}\)/, 'the timer’s sign-out names itself');
-  assert.match(hook, /const logoutNow = useCallback\(\(\) => \{\s*clearTimers\(\);\s*setWarningOpen\(false\);\s*try \{ onTimeoutRef\.current\?\.\(\); \}/, '“Log out now” stays a chosen sign-out');
-  assert.match(hook, /timeoutMs = 20 \* 60 \* 1000/, 'the timeout itself is unchanged');
+  assert.match(hook, /onTimeoutRef\.current\?\.\(\{ reason: 'inactivity', idleMs: now - last \}\)/, 'the timer’s sign-out names itself');
+  assert.match(hook, /const logoutNow = useCallback\(\(\) => \{\s*clearTimers\(\);\s*showWarning\(false\);\s*try \{ onTimeoutRef\.current\?\.\(\); \}/, '“Log out now” stays a chosen sign-out');
+  assert.match(read('frontend/src/lib/inactivity.js'), /INACTIVITY_TIMEOUT_MS = 20 \* 60 \* 1000;/, 'the timeout itself is unchanged');
 
   const app = read('frontend/src/App.jsx');
   assert.match(app, /timeoutMs: 20 \* 60 \* 1000,\s*warningMs: 60 \* 1000,/, 'App keeps 20 minutes and a 60-second warning');
   const logout = app.slice(app.indexOf('const logout = useCallback(async (opts) => {'), app.indexOf('}, [clearSession]);', app.indexOf('const logout = useCallback(async (opts) => {')));
   assert.match(logout, /const idle = opts\?\.reason === 'inactivity';/);
-  assert.match(logout, /if \(idle\) markSessionEnded\(SESSION_ENDED_IDLE\); else clearSessionEnded\(\);/);
+  assert.match(logout, /const to = idle \? sessionEndedRedirectFor\(window\.location, SESSION_ENDED_IDLE\) : chosenSignOutPath\(\);/);
+  assert.match(logout, /if \(idle\) markSessionEnded\(SESSION_ENDED_IDLE\); else markSignedOut\(\);/);
   assert.match(logout, /await clearSession\(\);[\s\S]*window\.location\.replace\(to\);/);
   // D8680 wraps it so an email link that left no session also says why.
   assert.match(app, /<Navigate to=\{withLinkFailure\(signedOutRedirectFor\(location\), linkBootstrapFailure\)\} state=\{\{ from: location \}\} replace \/>/);
 
   const login = read('frontend/src/pages/LoginPage.jsx');
-  assert.match(login, /return sessionEndedNotice\(safeNextPath\(\), window\.location\.search\);/);
-  assert.match(login, /\{ended && \(\s*<p role="status"[^>]*data-testid="login-session-ended">\s*\{ended\}/);
+  assert.match(login, /return sessionNoticeFor\(safeNextPath\(\), window\.location\.search\);/);
+  assert.match(login, /\{ended && \(\s*<p role="status" id=\{NOTICE_ID\}[^>]*data-testid="login-session-ended">\s*<b className="font-bold">\{ended\.word\}<\/b>\{' · '\}\{ended\.text\}/);
 });
