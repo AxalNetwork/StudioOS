@@ -129,13 +129,13 @@ import { terminateRun, trackRun } from '../agents/doRuntime';
 import { workItemRoutes } from './work_items';
 import { memberTimeZone, projectBurnup } from '../services/agents/workBurnup';
 import { WorkRefusal } from '../services/agents/workBoard';
-import { movesOf } from '../services/agents/transfer';
+import { moveProjects, movesOf } from '../services/agents/transfer';
 import { addDuty, dutiesOf, dutyByUid, dutyDto, removeDuty, runsPerMonth, updateDuty, type DutyRow } from '../services/agents/duties';
 import { chainsOf } from '../services/agents/handoffs';
 import { addSession, placeOf, scheduleOf, schedulableAgents, sessionByUid, sessionDto, sessionEstimate, updateSession, visibleSession } from '../services/agents/sessions';
-import { daysOf, evaluateScope, runCostReader } from '../services/agents/evaluation';
+import { daysOf, evaluateScope, evaluationProjects, runCostReader } from '../services/agents/evaluation';
 import { scopeSkillIds, skillBoard } from '../services/agents/skillEval';
-import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteDto, notesOf, retentionText } from '../services/agents/memory';
+import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteClosedTo, noteDto, notesOf, retentionText } from '../services/agents/memory';
 import { isLatestAttempt, outcomeOf, projectActivity, runDetail } from '../services/agents/runActivity';
 import { WEEKS_DEFAULT, WEEKS_MAX, projectWorkload, setCapacity } from '../services/agents/workWorkload';
 import { liveBlock } from '../services/agents/engineLive';
@@ -335,7 +335,9 @@ router.get('/:scope/:id/moves', async (c) => {
     if (!(await canRead(c.env, s, user))) return notMember(c);
     const asked = Number(c.req.query('limit') ?? 5);
     const limit = Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, 20) : 5;
-    return c.json({ moves: await movesOf(c.env, { kind: s.kind, id: s.id }, limit) });
+    // D9602 part 5: a company's reader does not see the moves of a project they cannot open.
+    const hidden = s.kind === 'company' ? await closedProjects(c.env, user, await moveProjects(c.env, s.id)) : [];
+    return c.json({ moves: await movesOf(c.env, { kind: s.kind, id: s.id }, limit, hidden) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -763,7 +765,9 @@ router.get('/:scope/:id/evaluation', async (c) => {
     if (!days) return say(c, { status: 400, code: 'invalid_days', message: 'Choose 30 or 90 days.' });
     // D1612 part D (#3954): the golden-case results of the Axal skills this scope's agents use; null when unreadable, never [].
     const skills = await scopeSkillIds(c.env, s).then((ids) => skillBoard(c.env, ids)).catch(() => null);
-    return c.json({ ...(await evaluateScope(c.env, s, days)), skills });
+    // D9602 part 5: a company's board does not count work about a project the reader cannot open.
+    const hidden = await closedProjects(c.env, user, await evaluationProjects(c.env, s));
+    return c.json({ ...(await evaluateScope(c.env, s, days, new Date(), hidden)), skills });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -919,7 +923,8 @@ router.get('/:scope/:id/suggested-team', async (c) => {
     if (!stage && s.kind === 'project') {
       stage = (await c.env.DB.prepare('SELECT lifecycle_stage FROM projects WHERE id = ?').bind(s.id).first<{ lifecycle_stage: string | null }>())?.lifecycle_stage ?? null;
     }
-    const open = (await tasksOf(c.env, s)).filter((t) => !['done', 'cancelled'].includes(t.status) && t.module).map((t) => t.module!);
+    // D9602 part 5: only the open tasks the caller can see suggest a role.
+    const open = (await seenTasks(c.env, user, await tasksOf(c.env, s))).filter((t) => !['done', 'cancelled'].includes(t.status) && t.module).map((t) => t.module!);
     const onTeam = new Set(((await c.env.DB.prepare(
       "SELECT role_key FROM team_agents WHERE scope_kind = ? AND company_id IS ? AND project_id IS ? AND status <> 'removed'",
     ).bind(s.kind, s.kind === 'company' ? s.id : null, s.kind === 'project' ? s.id : null).all<{ role_key: string }>()).results || []).map((r) => r.role_key));
@@ -1144,7 +1149,7 @@ router.get('/:scope/:id/handoffs', async (c) => {
     const s = await loadScope(c.env, c.req.param('scope'), c.req.param('id'));
     if (!s) return noScope(c);
     if (!(await canRead(c.env, s, user))) return notMember(c);
-    return c.json({ chains: await chainsOf(c.env, s) });
+    return c.json({ chains: await chainsOf(c.env, s, user) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1157,7 +1162,7 @@ router.get('/agents/:uid/memory', async (c) => {
     const got = await agentFor(c, user, c.req.param('uid') ?? '', false);
     if (got instanceof Response) return got;
     const notes = [];
-    for (const n of await notesOf(c.env, got.a)) notes.push(await noteDto(c.env, n));
+    for (const n of await notesOf(c.env, got.a, user)) notes.push(await noteDto(c.env, n));
     return c.json({ notes, retention: retentionOut() });
   } catch (e) { return mapError(c, e); }
 });
@@ -1181,7 +1186,7 @@ router.delete('/agents/:uid/memory', async (c) => {
     const user = await requireAuth(c);
     const got = await agentFor(c, user, c.req.param('uid') ?? '', true);
     if (got instanceof Response) return got;
-    return c.json({ ok: true, forgotten: await forgetAll(c.env, got.a) });
+    return c.json({ ok: true, forgotten: await forgetAll(c.env, got.a, user) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1194,6 +1199,8 @@ router.delete('/memory/:uid', async (c) => {
     if (!n || !a) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
     const s = await scopeOfAgent(c.env, a);
     if (!s || !(await canRead(c.env, s, user))) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
+    // D9602 part 4: a note about a project the caller cannot open is not there for them.
+    if (await noteClosedTo(c.env, user, n)) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
     if (!(await canManage(c.env, s, user))) return refuse(c, 403, { code: 'not_manager', message: 'Only the team’s editors can forget an agent’s notes.' });
     await forgetNote(c.env, n);
     return c.json({ ok: true });

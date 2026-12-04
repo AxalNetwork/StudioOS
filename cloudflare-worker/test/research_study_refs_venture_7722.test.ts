@@ -166,7 +166,8 @@ test('Grow keeps the attachment month, uses current CAC and gates visits and mod
   assert.deepEqual([plan.sizing[0].capacity_deals_per_month,plan.sizing[0].sales_cycle_months,plan.sizing[0].horizon_months,plan.sizing[0].retention_pct],[3,2,24,80]);
   const p = plan.channels[0].payback[0];
   assert.deepEqual([p.label,p.months,p.inputs.channel_cac_cents,p.inputs.annual_revenue_per_account],['Payback on revenue',6,6000,120]);
-  assert.equal(plan.prices.state,'not_recorded');
+  // D7724 (#7724) registers the price_observation resolver: with no price referenced, prices read ok and empty.
+  assert.deepEqual(plan.prices, {state:'ok',readings:[],withheld:[]});
   const market = result.grow.readings.find((r: any) => r.kind === 'grow_market_readiness');
   assert.deepEqual([market.parts[0].score,market.parts[0].source,market.parts[1].state,market.score],[4,'Fixture source','not_recorded',null]);
   t.mock.timers.setTime(Date.UTC(2026,5,15));
@@ -237,9 +238,12 @@ test('venture reads retain reference versions, context, real segment IDs and reg
   assert.notEqual(changed.current_version, changed.pinned_version);
   const context = groups.flatMap((g: any) => g.evidence).find((e: any) => e.uid === pain.uid);
   assert.deepEqual([context.title,context.is_current], ['Time',true]);
-  const price = {kind:'price_observation',topics:['pricing'],available:false,summary_fields:[]};
-  competitorKinds.push(price as any);
-  t.after(() => competitorKinds.splice(competitorKinds.indexOf(price as any),1));
+  // D7724 (#7724) registers the real price_observation resolver; switch it off to read the unavailable branch, and back.
+  const price = competitorKinds.find(k => k.kind === 'price_observation')!;
+  assert.ok(price, 'the price_observation resolver is registered');
+  const wasAvailable = price.available;
+  price.available = false;
+  t.after(() => { price.available = wasAvailable; });
   const read = async () => (await f.call('venture/entry-plan')).body.entry_plan;
   let plan = await read();
   assert.deepEqual([plan.state,plan.channels_state,plan.sizing[0].current_version,plan.prices.state],

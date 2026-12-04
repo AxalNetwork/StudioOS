@@ -21,7 +21,7 @@ import { Card } from '../../../ui';
 import Lightbox from '../../../ui/Lightbox.jsx';
 import { adminWorkflowRunsApi } from '../../../lib/api/adminWorkflowRuns.js';
 import {
-  NOT_RECORDED, attemptOf, attemptStatus, briefState, budgetLine, countsLine, failurePolicy, failureWords, money,
+  NOT_RECORDED, attemptOf, attemptStatus, attemptTimes, briefState, budgetLine, countsLine, failurePolicy, failureWords, money,
   nodeState, runStatus, scopeLine, whyNot,
 } from './workflowRunModel.js';
 
@@ -204,7 +204,7 @@ function NodePanel({ node, titles, onClose }) {
                 {node.attempts.map((a) => (
                   <li key={a.uid} className="space-y-0.5 rounded-lg border border-axal-hairline px-3 py-2 dark:border-gray-800" data-testid="workflow-attempt">
                     <p className="font-semibold">{attemptOf(a.attempt, node.policy?.attempts_allowed)} · {attemptStatus(a.status)}</p>
-                    <p className={MUTED}>{a.started_at ?? NOT_RECORDED} → {a.ended_at ?? 'not ended'}</p>
+                    <p className={MUTED} data-testid="workflow-attempt-times">{attemptTimes(a)}</p>
                     <p className={MUTED}>Model: {a.model ?? NOT_RECORDED} · Charged: {money(a.charged_microusd) ?? NOT_RECORDED}</p>
                     {a.refusal ? <p className="text-red-700 dark:text-red-300">{failureWords(a.refusal)} <code className="font-mono text-[11px]">{a.refusal}</code></p> : null}
                     <Link to={`/hq/ai-agents/operations?run=${encodeURIComponent(a.uid)}`} className={LINK}>Open attempt</Link>

@@ -34,3 +34,8 @@ export function collectRouteModules(globbed) {
   }
   return out.sort((a, b) => (a.order - b.order) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 }
+
+// D9206: the shell's existing route-composition boundary re-exports its small
+// routing bindings. App adds no frozen module specifier and no page model.
+export { BOUNDARY_ROLES as NARRATIVE_BOUNDARY_ROLES } from './narrativeAccess.js';
+export { connectorsRedirect, takeSignInFrom } from './connectorsRoute.js';
