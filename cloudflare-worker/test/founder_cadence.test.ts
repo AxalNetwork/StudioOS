@@ -509,6 +509,16 @@ test('an admin may write', async () => {
   assert.equal((await call(e, 'PUT', `/rituals/${id}`, admin, { name: 'Retro' })).status, 200);
 });
 
+test('the read says who may retire or delete, so the page never offers a write the Worker refuses (#9088)', async () => {
+  const e = env(freshDb());
+  await newRitual(e);
+  const flag = async (who: { user: number; role: string }) => (await call(e, 'GET', `/${PROJECT}`, who)).body.can_write;
+  assert.equal(await flag(owner), true);
+  assert.equal(await flag(admin), true);
+  // A partner reads the board and may not write to it: the page draws it read-only.
+  assert.equal(await flag(partner), false);
+});
+
 test('a ritual needs a name and a template needs a body', async () => {
   const e = env(freshDb());
   assert.equal((await call(e, 'POST', `/${PROJECT}/rituals`, owner, { name: '   ' })).status, 400);
