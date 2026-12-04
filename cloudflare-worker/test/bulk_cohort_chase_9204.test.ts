@@ -20,9 +20,9 @@ function fixture() {
   db.exec("INSERT INTO users(id,role,name,email,is_active) VALUES(1,'admin','Admin','admin@example.test',1)");
   return db;
 }
-async function call(db: DatabaseSync, path: string, body?: unknown, expectedStatus = 200) {
-  const token = await new SignJWT({ user_id: 1, role: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
-  const d1 = d1Over(db);
+async function call(db: DatabaseSync, path: string, body?: unknown, expectedStatus = 200, dbBinding?: any, userId = 1) {
+  const token = await new SignJWT({ user_id: userId, role: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
+  const d1 = dbBinding || d1Over(db);
   let prepares = 0, batches = 0;
   const writes = new WeakSet<object>();
   const counted = { ...d1, prepare(sql: string) {
@@ -157,3 +157,67 @@ test('ineligible targets do not depend on the chase log being readable', async (
   assert.equal(result.batches,0);
   db.close();
 });
+
+for (const scenario of [
+  { name: 'same caller', actors: [1,1], targets: [[1],[1]], rows: 1, repeats: 1 },
+  { name: 'overlapping bulk requests', actors: [1,1], targets: [[1,2],[2,3]], rows: 3, repeats: 1 },
+  { name: 'different callers', actors: [1,3], targets: [[1],[1]], rows: 2, repeats: 0 },
+]) {
+  test(`concurrent repeat chases: ${scenario.name}`, async (t) => {
+    const db = fixture();
+    try {
+      db.exec("INSERT INTO users(id,role,name,email,is_active) VALUES(3,'admin','Other admin','other@example.test',1)");
+      for (const pid of new Set(scenario.targets.flat())) {
+        db.prepare("INSERT INTO projects(id,uid,name,founder_id) VALUES(?,?,'Synthetic',?)").run(pid,`p${pid}`,100+pid);
+        db.prepare("INSERT INTO users(id,role,name,email,founder_id,is_active) VALUES(?,'founder','Founder',?,?,1)").run(10+pid,`founder${pid}@example.test`,100+pid);
+        db.prepare("INSERT INTO portfolio_positions(uid,project_id,round_name,invested_amount,position_date) VALUES(?,?,'Seed',100,'2026-01-01')").run(`pos${pid}`,pid);
+        db.prepare("INSERT INTO reporting_duties(closing_id,closing_line_id,closing_line_uid,project_id,holder_user_id,kind,cadence,due_rule,due_days,source_document,source_clause,source_kind,starts_on,status) VALUES(1,?,?,?,1,'quarterly_kpi','quarterly','after_end',0,'IRA','1','closing_template','2026-01-01','active')").run(pid,`line${pid}`,pid);
+      }
+      const d1 = d1Over(db);
+      const now = Date.now(); // clock-ok: relative
+      t.mock.timers.enable({ apis: ['Date'], now });
+      t.after(() => t.mock.timers.reset());
+      let reads = 0;
+      const gate = Promise.withResolvers<void>();
+      // The watchdog bounds a broken barrier; the test waits for both actual
+      // SELECT results, never a fixed tick or sleep. Schema setup is outside it.
+      const watchdog = setTimeout(() => gate.reject(new Error('both chase snapshots were not read')),30000);
+      t.after(() => clearTimeout(watchdog));
+      const raced = { ...d1, batch(stmts: any[]) {
+        const pending = d1.batch(stmts);
+        // Give each request a distinct candidate timestamp so the losing
+        // response must replace its own timestamp with the winner's.
+        t.mock.timers.tick(1000);
+        return pending;
+      }, prepare(sql: string) {
+        const template = d1.prepare(sql);
+        if (!sql.includes('ROW_NUMBER() OVER (PARTITION BY project_id ORDER BY datetime(created_at) DESC)')) return template;
+        return { ...template, bind(...args: any[]) {
+          const bound = template.bind(...args);
+          return { ...bound, async all() {
+            const snapshot = await bound.all();
+            if (++reads === 2) { clearTimeout(watchdog); gate.resolve(); }
+            await gate.promise;
+            return snapshot;
+          } };
+        } };
+      } };
+      const result = await Promise.all(scenario.targets.map((project_ids,i) =>
+        call(db,'/api/portfolio/chase',{project_ids},200,raced,scenario.actors[i]),
+      ));
+      const rows = db.prepare('SELECT project_id, chased_by, uid, created_at FROM portfolio_update_chases').all() as any[];
+      assert.equal(rows.length,scenario.rows,'the write must serialize each caller/project after identical snapshots');
+      const replies = result.flatMap((r,i) => {
+        assert.deepEqual(r.data.chased.map((item:any)=>item.project_id),scenario.targets[i]);
+        return r.data.chased.map((item:any)=>({ ...item, actor: scenario.actors[i] }));
+      });
+      for (const item of replies) {
+        const row = rows.find(r=>r.project_id===item.project_id && r.chased_by===item.actor);
+        assert.deepEqual([item.uid,item.created_at],[row?.uid,row?.created_at],'every response must name its persisted chase');
+      }
+      assert.equal(replies.filter(item=>item.already).length,scenario.repeats);
+      const notified = db.prepare("SELECT user_id FROM notifications_inbox WHERE type='portfolio_update_chase' ORDER BY user_id").all() as any[];
+      assert.deepEqual(notified.map(row=>row.user_id),rows.map(row=>10+row.project_id).sort((a,b)=>a-b),'only winning inserts notify their founder');
+    } finally { db.close(); }
+  });
+}
