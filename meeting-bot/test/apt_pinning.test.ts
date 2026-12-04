@@ -95,6 +95,18 @@ function installs(date: string): Install[] {
   return found;
 }
 
+test('both snapshot archives are required and every URI must be pinned', () => {
+  const date = '20261101T000000Z';
+  const archive = 'http://snapshot.debian.org/archive/';
+  const source = (debian: string, security: string) =>
+    `printf '%s\\n' 'URIs: ${debian}' 'URIs: ${security}' > /etc/apt/sources.list.d/debian.sources`;
+  const debian = archive + 'debian/' + date;
+  const security = archive + 'debian-security/' + date;
+  assert.ok(writesSnapshotSource(source(debian, security), date));
+  assert.equal(writesSnapshotSource(source(debian, debian), date), false);
+  assert.equal(writesSnapshotSource(source(debian + ' https://mirror.example/debian', security), date), false);
+});
+
 test('the snapshot date is a fixed timestamp, not a moving suite', () => {
   const date = snapshotDate();
   assert.ok(date, 'Dockerfile declares ARG DEBIAN_SNAPSHOT=<YYYYMMDDTHHMMSSZ>');
