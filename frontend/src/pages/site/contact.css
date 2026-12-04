@@ -7,54 +7,82 @@
  * because it is mounted for the whole app.
  */
 
-/* ---------- Contact ---------- */
-.ax-site .ax-contact { padding-top: 80px; padding-bottom: 90px; }
-.ax-contact-grid { display: grid; grid-template-columns: .9fr 1.1fr; gap: 60px; align-items: start; }
+/* ---------- Contact ----------
+ * D7014 part 2 (#7014): the Public Site · Firm, Team and Contact canvas
+ * (D6982, WEB-03, WEB-04, WEB-06). Light only, like the rest of the site.
+ */
+.ax-site .ax-contact { padding-top: 88px; padding-bottom: 88px; }
+.ax-contact-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: start; }
 .ax-contact-grid > * { min-width: 0; }
-.ax-site .ax-contact-h1 { margin-top: 20px; font-size: 42px; line-height: 1.08; font-weight: 800; letter-spacing: -.038em; }
-.ax-contact-lede { font-size: 16px; color: var(--ax-body); line-height: 1.72; margin: 20px 0 0; }
+.ax-site .ax-contact-h1 { margin-top: 16px; font-size: 42px; line-height: 1.08; font-weight: 800; letter-spacing: -.038em; }
 
 .ax-contact-card {
-  background: #fff; border: 1px solid var(--ax-line-2); border-radius: 20px; padding: 34px 36px;
+  background: #fff; border: 1px solid var(--ax-line-2); border-radius: 20px; padding: 28px;
   box-shadow: 0 4px 24px rgba(20,17,24,.04);
 }
-.ax-contact-k { margin-bottom: 18px; }
-.ax-contact-form { display: flex; flex-direction: column; gap: 11px; }
-.ax-contact-form .ax-pills { gap: 7px; margin-bottom: 4px; }
-.ax-contact-form .ax-pill { padding: 7px 15px; font-weight: 700; border-color: #e4e2ea; color: var(--ax-muted); }
-.ax-contact-form .ax-pill.is-on { border-color: var(--ax-violet); background: rgba(109,40,217,.08); color: var(--ax-violet); }
+.ax-contact-form { display: flex; flex-direction: column; gap: 16px; }
+.ax-contact-k { margin: 0; }
+
+/* The topic pills: a radio group; the selected one filled, bold and ticked. */
+.ax-contact-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.ax-contact-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 15px; border-radius: 99px;
+  border: 1px solid var(--ax-line-3); background: #fff; color: var(--ax-ink); font-size: 13.5px; font-weight: 600;
+  font-family: inherit; white-space: nowrap; cursor: pointer;
+}
+.ax-contact-pill:hover { border-color: var(--ax-violet); }
+.ax-contact-pill.is-on { background: var(--ax-violet); border-color: var(--ax-violet); color: #fff; font-weight: 800; }
+.ax-contact-pill:disabled { opacity: .6; cursor: not-allowed; }
+.ax-contact-pill-tick { font-size: 12px; font-weight: 800; }
+.ax-contact-pill:focus-visible, .ax-site .ax-contact-send:focus-visible, .ax-contact-again:focus-visible {
+  outline: 2px solid var(--ax-violet); outline-offset: 3px;
+}
+.ax-site .ax-contact-q {
+  margin: 0; padding-top: 4px; font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.02em; color: var(--ax-ink);
+}
+
+.ax-contact-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ax-contact-f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ax-contact-f label { font-size: 13px; font-weight: 700; color: var(--ax-ink); }
+.ax-contact-opt { font-weight: 500; color: var(--ax-muted); }
 .ax-contact-input {
-  width: 100%; padding: 12px 15px; border-radius: 10px; border: 1px solid #e4e2ea; background: #fff;
-  color: var(--ax-ink); font-size: 13.5px; font-family: inherit; line-height: 1.4;
+  width: 100%; min-height: 44px; padding: 11px 14px; border-radius: 10px; border: 1px solid #e4e2ea; background: #fff;
+  color: var(--ax-ink); font-size: 14px; font-family: inherit; line-height: 1.4;
 }
 .ax-contact-input::placeholder { color: var(--ax-faint); }
 .ax-contact-input:focus { outline: none; border-color: var(--ax-violet); box-shadow: 0 0 0 3px rgba(109,40,217,.12); }
-textarea.ax-contact-input { resize: vertical; min-height: 104px; }
-.ax-site .ax-contact-send { width: 100%; margin-top: 6px; padding: 14px; }
+.ax-contact-input:disabled { background: #f7f6fa; color: var(--ax-muted); }
+textarea.ax-contact-input { resize: vertical; min-height: 120px; }
+
+.ax-contact-send-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ax-site .ax-contact-send:disabled { opacity: .6; cursor: not-allowed; }
-.ax-contact-fine { font-size: 11.5px; color: var(--ax-muted); line-height: 1.55; margin: 4px 0 0; }
-.ax-contact-ref { font-size: 11.5px; color: var(--ax-body); overflow-wrap: anywhere; }
+.ax-contact-read { margin: 0; font-size: 13.5px; color: var(--ax-body); }
+.ax-contact-fine { font-size: 12px; color: var(--ax-muted); line-height: 1.55; margin: 0; }
+.ax-contact-ref { font-size: 12.5px; color: var(--ax-body); overflow-wrap: anywhere; }
 .ax-contact-error {
-  font-size: 13px; line-height: 1.5; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca;
-  border-radius: 10px; padding: 10px 13px; margin: 0;
+  font-size: 13.5px; line-height: 1.5; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca;
+  border-radius: 10px; padding: 10px 12px; margin: 0;
 }
 /* The honeypot: off-screen for people, still in the form for bots. */
 .ax-contact-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
-/* A label read aloud but not drawn; the canvas labels its fields by placeholder. */
+/* A label read aloud but not drawn. */
 .ax-vh {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-.ax-contact-sent { padding: 40px 0; text-align: center; }
+/* Sent: the card is replaced, the topic named. */
+.ax-contact-sent { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 0; }
 .ax-contact-tick {
-  width: 46px; height: 46px; border-radius: 50%; background: rgba(52,211,153,.14); color: #15803d;
-  display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; margin: 0 auto 18px;
+  width: 36px; height: 36px; border-radius: 99px; background: rgba(109,40,217,.1); color: var(--ax-violet);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none;
 }
-.ax-contact-sent-t { font-size: 19px; font-weight: 800; letter-spacing: -.024em; }
-.ax-contact-sent-d { font-size: 14px; color: var(--ax-muted); line-height: 1.66; margin: 9px auto 0; max-width: 340px; }
-.ax-contact-sent-more { margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
-.ax-contact-again { background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; font-size: 13px; }
+.ax-site .ax-contact-sent-t { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; color: var(--ax-ink); }
+.ax-contact-sent-ref { margin: 0; font-size: 13px; color: var(--ax-muted); }
+.ax-contact-again {
+  background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; font-size: 14px;
+  min-height: 44px; display: inline-flex; align-items: center;
+}
 
 /* ---------- Legal pages ---------- */
 .ax-site .ax-legal { max-width: 820px; padding-top: 64px; padding-bottom: 90px; }
@@ -92,12 +120,19 @@ textarea.ax-contact-input { resize: vertical; min-height: 104px; }
 .ax-site .ax-legal-q a:hover { text-decoration: underline; }
 
 @media (max-width: 1060px) {
-  .ax-contact-grid { grid-template-columns: 1fr; gap: 44px; }
+  .ax-contact-grid { grid-template-columns: 1fr; gap: 28px; }
+  .ax-site .ax-contact { padding-top: 56px; padding-bottom: 64px; }
 }
 @media (max-width: 640px) {
-  .ax-site .ax-contact { padding-top: 48px; padding-bottom: 64px; }
-  .ax-site .ax-contact-h1 { font-size: 32px; }
-  .ax-contact-card { padding: 24px 20px; border-radius: 16px; }
+  .ax-site .ax-contact { padding-top: 36px; padding-bottom: 48px; }
+  .ax-contact-grid { gap: 22px; }
+  .ax-site .ax-contact-h1 { font-size: 36px; }
+  .ax-contact-card { padding: 18px 16px; border-radius: 16px; }
+  .ax-contact-pill { min-height: 44px; }
+  .ax-contact-pair { grid-template-columns: 1fr; }
+  .ax-contact-send-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .ax-site .ax-contact-send { width: 100%; min-height: 44px; }
+  .ax-contact-read { text-align: center; }
   .ax-site .ax-legal { padding-top: 44px; padding-bottom: 64px; }
   .ax-site .ax-legal-h1 { font-size: 30px; }
   .ax-legal-body { padding-left: 0; }
