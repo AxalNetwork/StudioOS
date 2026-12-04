@@ -75,7 +75,7 @@ export function fakeStaging(knobs = {}) {
     if (u.origin !== BASE) throw new Error(`fake staging: a request left staging: ${u.origin}`);
     if (u.pathname === '/api/health') {
       const status = k.healthStatus.length ? k.healthStatus.shift() : 200;
-      return response(status, status === 200 ? { status: 'ok', app: 'StudioOS API', bindings: { db: true, kv_tokens: true } } : { error: 'down' });
+      return response(status, status === 200 ? { status: 'ok', app: 'StudioOS API', runtime: 'Cloudflare Workers' } : { error: 'down' });
     }
     if (u.pathname === '/api/public/version') return response(200, { sha: k.servedSha });
     if (u.pathname === '/api/auth/magic/start' && init.method === 'POST') {

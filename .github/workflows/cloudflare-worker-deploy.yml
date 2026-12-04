@@ -451,6 +451,8 @@ jobs:
           SMOKE_HOSTS: 'https://axal.vc https://app.axal.vc'
           SMOKE_CURRENT_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-current.json
           SMOKE_PREVIOUS_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-previous.json
+          # D9191: the release token for /api/health-detail's connector flags. Unset, that check is a WARN only.
+          SMOKE_HEALTH_DETAIL_TOKEN: ${{ secrets.HEALTH_DETAIL_TOKEN }}
           SKIP_LIVE_SMOKE: '0'
         run: node scripts/check-spa-live.mjs
 
