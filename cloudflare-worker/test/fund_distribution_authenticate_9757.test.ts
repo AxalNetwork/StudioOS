@@ -280,7 +280,22 @@ test('a failed write leaves nothing behind, and the retry after it records exact
 
 test('concurrent retries of one confirmed distribution record one execution and all answer its receipt', async () => {
   const env = makeEnv();
-  const results = await Promise.all(Array.from({ length: 6 }, () => execute(env, GP, REQ)));
+  // A barrier on the write: no batch runs until all six requests have passed
+  // their gates and the store lookup, so every one of them reaches the write
+  // believing it is first. D1 (and this fixture) then runs the batches one at
+  // a time, as one transaction each.
+  const N = 6;
+  const realBatch = env.DB.batch.bind(env.DB);
+  let arrived = 0;
+  let release!: () => void;
+  const allThere = new Promise<void>((resolve) => { release = resolve; });
+  env.DB = { ...env.DB, prepare: env.DB.prepare.bind(env.DB), batch: async (stmts: any[]) => {
+    if (++arrived === N) release();
+    await allThere;
+    return realBatch(stmts);
+  } };
+  const results = await Promise.all(Array.from({ length: N }, () => execute(env, GP, REQ)));
+  assert.equal(arrived, N, 'every request reached the write');
   for (const r of results) assert.equal(r.status, 200, JSON.stringify(r.body));
   const uids = new Set(results.map((r) => r.body.receipt.uid));
   assert.equal(uids.size, 1, 'every caller holds the one receipt');
