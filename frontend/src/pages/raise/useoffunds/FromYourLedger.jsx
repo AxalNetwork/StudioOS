@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { financialStatementsApi } from '../../../lib/api/financialStatements.js';
 import { quickbooksApi } from '../../../lib/api/quickbooks.js';
 import { connectorsApi } from '../../../lib/api/connectors.js';
@@ -13,6 +13,7 @@ import {
 import LedgerReconcileSheet from './LedgerReconcileSheet.jsx';
 import Amount from './LedgerAmount.jsx';
 import LedgerSyncSheet from './LedgerSyncSheet.jsx';
+import { SIGN_IN_FAILED, signInReturn } from '../../account/quickbooksConnectorModel.js';
 
 /**
  * D5836 part 2 (#5836, Raise v2 RA-41, RA-43, RA-44, RA-45 C, RA-46 A): "From your ledger" on Use of funds Home,
@@ -62,12 +63,22 @@ function useLedgerReads(projectId) {
 export default function FromYourLedger({ projectId }) {
   const [reads, reload] = useLedgerReads(projectId);
   const phone = usePhoneWidth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // D5836 part 3 (RA-39, RA-47): QuickBooks' sign-in started from here comes back here; read once, then stripped.
+  const [returned] = useState(() => signInReturn(location.search));
+  useEffect(() => {
+    if (!returned) return;
+    const q = new URLSearchParams(location.search);
+    ['oauth', 'provider', 'reason'].forEach((k) => q.delete(k));
+    navigate({ pathname: location.pathname, search: q.toString() ? `?${q}` : '', hash: '#from-your-ledger' }, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!projectId) return null;
-  return <LedgerPart projectId={projectId} reads={reads} reload={reload} phone={phone} />;
+  return <LedgerPart projectId={projectId} reads={reads} reload={reload} phone={phone} returned={returned} />;
 }
 
 /** The part drawn from its three reads; exported so a test can hand the reads in (a server render runs no effect). */
-export function LedgerPart({ projectId, reads, reload, phone, today }) {
+export function LedgerPart({ projectId, reads, reload, phone, today, returned = null }) {
   const [showing, setShowing] = useState(null);
   const [line, setLine] = useState(null);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -81,10 +92,20 @@ export function LedgerPart({ projectId, reads, reload, phone, today }) {
   const openSync = () => setSyncOpen(true);
   const synced = (result) => { setSyncOpen(false); setLastSync(result); reload(); };
   const ownSync = state.sync === 'own';
+  // Back from Intuit with this venture bound: say so, and open the first Sync sheet once (RA-39 step 3).
+  const connectedHere = !!returned?.ok && ownSync && Number(returned.projectId) === Number(projectId);
+  const [autoOpened, setAutoOpened] = useState(false);
+  useEffect(() => { if (connectedHere && !autoOpened) { setAutoOpened(true); setSyncOpen(true); } }, [connectedHere, autoOpened]);
   return (
     <section id="from-your-ledger" className={PART} data-testid="ledger-part" data-state={state.part} aria-labelledby="from-your-ledger-title"
       aria-busy={state.part === 'loading' ? 'true' : undefined}>
       <Header state={state} phone={phone} choices={choices} choice={choice} onShow={setShowing} onSync={openSync} syncRef={syncButton} projectId={projectId} />
+      {connectedHere && (
+        <p role="status" className="m-0 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200" data-testid="ledger-connected">
+          <b>QuickBooks is connected to this venture.</b> Nothing was read yet. Choose what to sync.
+        </p>
+      )}
+      {returned && !returned.ok && <p role="alert" className="m-0 text-[12.5px] text-red-700 dark:text-red-300" data-testid="ledger-signin-failed">{SIGN_IN_FAILED}</p>}
       {lastSync?.state === 'incomplete' && <Incomplete result={lastSync} onRetry={openSync} />}
       <Body state={state} phone={phone} choice={choice} projectId={projectId} onRetry={reload} onLine={setLine} onSync={openSync} />
       {line && (

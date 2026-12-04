@@ -28,6 +28,7 @@ import LinkedInSection, { LinkedInDisconnectChoice } from './LinkedInSection';
 import TeamsSection from './TeamsSection';
 import ConnectorMark from './ConnectorMark';
 import ConnectorPilotSection from './ConnectorPilotSection';
+import QuickBooksConnector from './QuickBooksConnector';
 import { HQ_ACCOUNTS, MEMBER_REPLACE, notOfferedSentence } from './mercuryModel';
 import { MercuryLandsGroup, MercuryReadsGroup, MercuryUsesGroups } from './MercurySheet';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -124,7 +125,8 @@ export function ConnectorPageView({ data, connectorKey, phone = false, branchAdm
   // GitHub's return lands on its Repositories section, with the App's Setup URL query stripped too (#1957).
   const [returned] = useState(() => (entry.state === 'alias' ? null : pageLanding(location.search, connectorKey)));
   useEffect(() => {
-    if (!returned) return;
+    // D5836 part 3: QuickBooks' page reads and strips its own return once the catalogue has drawn it.
+    if (!returned || connectorKey === 'quickbooks') return;
     navigate({ pathname: location.pathname, search: stripReturn(location.search, returned.strip), hash: location.hash }, { replace: true, state: location.state });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -159,6 +161,18 @@ export function ConnectorPageView({ data, connectorKey, phone = false, branchAdm
         {back}
         <NotReady entry={entry} connectorKey={connectorKey} data={data} branchAdmin={branchAdmin} />
       </div>
+    );
+  }
+
+  // D5836 part 3 (#5836, RA-38 to RA-40): QuickBooks draws its own connection, venture choice and Manage, and the
+  // catalogue's description and details below them. Its sign-in return is its own (`signInReturn`), not `returned`.
+  if (p.key === 'quickbooks') {
+    return (
+      <QuickBooksConnector key={p.key} p={p} back={back} phone={phone} tagline={headerTagline(p, shownBody?.state === 'ready' ? shownBody.connector : null)} onChanged={data.reload}>
+        {shownBody
+          ? <ConnectorBody state={shownBody.state} connector={shownBody.connector} p={p} onRetry={retryBody} />
+          : <><About p={p} /><Details p={p} /></>}
+      </QuickBooksConnector>
     );
   }
 
