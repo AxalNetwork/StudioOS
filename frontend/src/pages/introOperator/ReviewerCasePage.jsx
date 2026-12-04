@@ -18,7 +18,7 @@ import { introOperatorApi } from '../../lib/api/introRequestsOperator.js';
 import { reportError } from '../../lib/log';
 import { requirementCopy, stamp } from '../introRequests/introRequestModel.js';
 import { BTN, BTN_PRIMARY, Card, Facts, Frame, HINT, Note, PageHeader, focusEl } from '../introRequests/introKit.jsx';
-import { DECISIONS, REVIEWER_REFUSED, REVIEW_CRUMB, decisionLabel, operatorRefusal, valueRows, waitingDays } from './operatorModel.js';
+import { DECISIONS, REVIEWER_REFUSED, REVIEW_CRUMB, decisionLabel, operatorRefusal, personLabel, valueRows, waitingDays } from './operatorModel.js';
 
 const QUEUE = '/hq/network/requester-reviews';
 
@@ -74,8 +74,9 @@ export default function ReviewerCasePage() {
     }
   };
 
-  const title = `${requirementCopy(key).title} · Member #${userId}`;
-  const crumb = [...REVIEW_CRUMB, { label: `Member #${userId} · ${requirementCopy(key).title}` }];
+  const member = personLabel(read.item?.member_name, userId);
+  const title = `${requirementCopy(key).title} · ${member}`;
+  const crumb = [...REVIEW_CRUMB, { label: `${member} · ${requirementCopy(key).title}` }];
   if (read.status === 'refused') {
     return <Frame><PageHeader crumb={crumb} eye="Axal operations · Network · requester reviews" title="Requester reviews" /><DataState state="refused" size="block" claim={read.code === 'support_session_read_only' ? operatorRefusal({ code: read.code, status: 403 }) : REVIEWER_REFUSED} /></Frame>;
   }

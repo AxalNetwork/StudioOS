@@ -2,6 +2,8 @@
   "GET /api/skills/users/:userId/aggregate": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "The person, an admin, or a peer with an active co-founder connection; every other account gets 403 not_connected, the same for a real person and an unknown id; no session 401."
   }
 }

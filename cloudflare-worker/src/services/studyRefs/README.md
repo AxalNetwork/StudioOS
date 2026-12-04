@@ -13,7 +13,8 @@ read, through the source module's own access rule. The routes are `../../routes/
 | `sizing.ts` | `sizing_version` (gate `canEditProjectData`) and `market_figure` (gate `canAccessProject` on a venture not deleted). |
 | `reading.ts` | `market_reading`: the owner's own comparable-price reading, always a service-engagement price in US dollars. |
 | `market.ts` | `directory_market`: a directory market by slug, pinned to its `as_of` date. |
-| `validate.ts`, `grow.ts`, `competitor.ts` | Placeholders with no kinds yet, for #7722 and #7724. |
+| `competitor.ts` | `competitor_analysis` (the member who ran it, pinned to its saved version), `price_observation` (#7723's rule; the row's uid is the pin) and `study_alternative` (the project's owner, pinned to its revision), D7724. |
+| `validate.ts`, `grow.ts` | Placeholders with no kinds yet, for #7722. |
 
 ## Rules
 

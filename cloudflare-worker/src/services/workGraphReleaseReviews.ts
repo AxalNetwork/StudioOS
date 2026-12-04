@@ -232,3 +232,58 @@ export function reviewerView(rel: ReleaseState, userId: number, held: readonly s
     decisions,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 28 (D5585-p28): the reviewer's own companies with release records, for the reviewer page and the Inbox count
+
+/** One company the person is linked to that has release records, in the tenant those records live under. */
+export interface MyReleaseCompany {
+  tenantId: number; companyId: number; companyUid: string; companyName: string;
+  /** The release authorities the person holds there now, sorted. */
+  authorities: string[];
+  /** True while the person's account is revoked: nothing is counted for them, and they cannot decide. */
+  revoked: boolean;
+  /** Releases awaiting their publish decision, and render approvals asked of them; at most `REVIEW_LIMITS.listMax` each. */
+  pending: number;
+  renderPending: number;
+}
+
+/** At most this many companies one `mine` read answers; a person linked to more is told so (`truncated`). */
+export const MINE_MAX = 20;
+
+/**
+ * The companies the person is linked to (not archived) that have release lines or release authorities, each in the
+ * tenant its release records live under, with what waits for them there. A company with records under two tenants is
+ * listed once per tenant. Only the person's own authorities are read, and every count uses the reviewer reads above.
+ */
+export async function myReleaseCompanies(env: ReleaseAdminEnv, userId: number): Promise<{ companies: MyReleaseCompany[]; truncated: boolean; cost: Cost }> {
+  const m = new Meter(env);
+  const rows = await m.all<{ tenant_id: number; company_id: number; uid: string; company_name: string }>(env.DB.prepare(
+    `SELECT s.tenant_id, s.company_id, cp.uid, cp.company_name
+       FROM (SELECT tenant_id, company_id FROM work_graph_release_lines
+             UNION SELECT tenant_id, company_id FROM work_graph_release_authority_events) s
+       JOIN user_company_links l ON l.company_id = s.company_id AND l.user_id = ?
+       JOIN company_profiles cp ON cp.id = s.company_id AND cp.archived_at IS NULL
+      ORDER BY cp.company_name COLLATE NOCASE, s.company_id, s.tenant_id
+      LIMIT ?`,
+  ).bind(userId, MINE_MAX + 1));
+  const cost: Cost = { ...m.cost };
+  const add = (c: Cost) => { cost.d1Statements += c.d1Statements; cost.d1Batches += c.d1Batches; };
+  const companies: MyReleaseCompany[] = [];
+  for (const r of rows.slice(0, MINE_MAX)) {
+    const scope: Scope = { tenantId: Number(r.tenant_id), companyId: Number(r.company_id), projectId: null };
+    const rc = await reviewerContext(env, scope, userId);
+    const item: MyReleaseCompany = {
+      tenantId: scope.tenantId, companyId: scope.companyId, companyUid: r.uid, companyName: r.company_name, authorities: rc.held, revoked: rc.revoked, pending: 0, renderPending: 0,
+    };
+    if (!rc.revoked && rc.held.length) {
+      const p = await pendingReleaseDecisions(env, scope, userId, rc.held, REVIEW_LIMITS.listMax);
+      const a = await pendingRenderApprovals(env, scope, userId, rc.held, REVIEW_LIMITS.listMax);
+      add(p.cost); add(a.cost);
+      item.pending = p.pending.length;
+      item.renderPending = a.renderPending.length;
+    }
+    companies.push(item);
+  }
+  return { companies, truncated: rows.length > MINE_MAX, cost };
+}

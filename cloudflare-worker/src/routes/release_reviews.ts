@@ -9,6 +9,9 @@
  *                                                and (part 11) `people`: the authors' names, only for people linked to the
  *                                                company, never an email; and (part 17) `renderPending`: the manifests
  *                                                asking this person for a render approval (decided below, purpose render)
+ *   GET  /mine                                   part 28 (D5585-p28): the reader's linked companies with release records,
+ *                                                each in its release tenant, with their authorities there and how many
+ *                                                releases and render approvals wait for them (the Inbox count)
  *   GET  /manifests/:manifest?tenant_id&company_id   part 21 (D5585-p21): one manifest read-only, before deciding: the
  *                                                evaluation the Super Admin read returns (`release`), `mine` (the
  *                                                reader's authorities, the profiles here they can decide, whether they
@@ -56,7 +59,7 @@ import { Meter, REQUIREMENTS, REQUIREMENT_AUTHORITY, attestComponent, decideRele
 import { companyUnderOtherTenant } from '../services/workGraphReleaseAuthorities';
 import { RELEASE_REFUSAL_SENTENCES, RELEASE_REFUSAL_STATUS, releaseAdminContext, releaseAdminEnabled, scopeFrom } from '../services/workGraphReleaseAdmin';
 import {
-  REVIEW_LIMITS, pendingPeople, pendingReleaseDecisions, pendingRenderApprovals, releasePeopleIds, reviewerContext, reviewerView,
+  REVIEW_LIMITS, myReleaseCompanies, pendingPeople, pendingReleaseDecisions, pendingRenderApprovals, releasePeopleIds, reviewerContext, reviewerView,
   type ReviewerContext,
 } from '../services/workGraphReleaseReviews';
 import { releasePeople } from '../services/workGraphReleaseDirectory';
@@ -132,6 +135,15 @@ r.get('/pending', async (c) => {
       d1Batches: out.cost.d1Batches + asks.cost.d1Batches + names.cost.d1Batches,
     },
   });
+});
+
+// Part 28 (D5585-p28): the reader's own companies with release records, each in its release tenant, with how many
+// releases and render approvals wait for them there. Feeds the reviewer page (company uid → scope) and the Inbox count.
+// Signed in only; nothing of another person is read, and a company the reader is not linked to is never listed.
+r.get('/mine', async (c) => {
+  const user = await requireAuth(c);
+  const res = await myReleaseCompanies(c.env, Number(user.id));
+  return c.json({ ok: true, ...res });
 });
 
 // Part 21 (D5585-p21): one manifest, read-only, for a reviewer before they decide. A person with no release authority in
