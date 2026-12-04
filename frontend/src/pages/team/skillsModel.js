@@ -445,6 +445,48 @@ export function cardAgentsLine(block, s) {
   return yourAgentsLine(block.value?.skills?.[s.uid]) ?? null;
 }
 
+/**
+ * D8768 part 5 (TMS01, owner's answer A of 2026-12-03): the directory's "Show" filter, read from the same
+ * `GET /skills/yours` answer as the cards' agent line (`block`). `all` is the library's own list (published, and the
+ * caller's drafts); `attach` keeps a published skill at least one of the caller's agents can take (`eligible` > 0);
+ * `blocked` keeps one that policy blocks for at least one of them (`blocked` > 0). Until the read answers, when it
+ * fails, or when the caller manages no agent, `attach` and `blocked` list nothing and say which (`state`): a skill is
+ * never shown as attachable on a guess, and an unjudged skill is left out, not counted.
+ */
+export const SHOWS = Object.freeze([['all', 'Published and yours'], ['attach', 'Can attach'], ['blocked', 'Blocked']]);
+export const showFromParam = (v) => (v === 'attach' || v === 'blocked' ? v : 'all');
+export function showState(block) {
+  if (!block) return 'loading';
+  if (!block.available) return 'unreadable';
+  return Number(block.value?.agents) > 0 ? 'ok' : 'no-agents';
+}
+export function showSkills(list, block, show) {
+  const all = Array.isArray(list) ? list : [];
+  if (show !== 'attach' && show !== 'blocked') return { list: all, state: 'ok' };
+  const state = showState(block);
+  if (state !== 'ok') return { list: [], state };
+  const key = show === 'attach' ? 'eligible' : 'blocked';
+  const counts = block.value?.skills || {};
+  return {
+    list: all.filter((s) => s && s.status !== 'draft' && Number(s.version) > 0 && Number(counts[s.uid]?.[key]) > 0),
+    state,
+  };
+}
+/** The figure beside each Show choice: how many skills it would list, or null ("—") while it cannot be known. */
+export function showCount(list, block, show) {
+  const r = showSkills(list, block, show);
+  return r.state === 'ok' ? r.list.length : null;
+}
+/** What an empty Show choice says, and where it leads: never "No skills" for a read that did not answer. */
+export function showEmptyWords(show, state, where) {
+  if (state === 'loading') return 'Checking which of your agents can take each skill. Nothing is shown as able to attach until that answers.';
+  if (state === 'unreadable') return 'Which of your agents can take each skill couldn’t be read, so no skill is shown as able to attach. Show Published and yours to see every skill.';
+  if (state === 'no-agents') return 'You manage no agent in this company, so no skill can be attached by you. Show Published and yours to see every skill.';
+  return show === 'attach'
+    ? `None of your agents can take a skill ${where}. Blocked shows the ones policy stops, with the reason.`
+    : `Policy blocks no skill ${where} for your agents.`;
+}
+
 /** TMS08 (owner's Q2 open in D8769; built to option A): the wizard's Next on the Skills step says when it goes on without any. */
 export const wizardSkillsNext = (picked) => (picked > 0 ? 'Next: model and cap' : 'Next: model and cap, with no skills');
 
