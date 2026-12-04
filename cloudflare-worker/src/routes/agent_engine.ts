@@ -132,7 +132,7 @@ import { WorkRefusal } from '../services/agents/workBoard';
 import { movesOf } from '../services/agents/transfer';
 import { addDuty, dutiesOf, dutyByUid, dutyDto, removeDuty, runsPerMonth, updateDuty, type DutyRow } from '../services/agents/duties';
 import { chainsOf } from '../services/agents/handoffs';
-import { addSession, placeOf, scheduleOf, schedulableAgents, sessionByUid, sessionDto, sessionEstimate, updateSession, visibleSession } from '../services/agents/sessions';
+import { addSession, placeOf, scheduleOf, schedulableAgents, sessionByUid, sessionDto, sessionEstimate, sessionTaskProject, updateSession, visibleSession } from '../services/agents/sessions';
 import { daysOf, evaluateScope, runCostReader } from '../services/agents/evaluation';
 import { scopeSkillIds, skillBoard } from '../services/agents/skillEval';
 import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteClosedTo, noteDto, notesOf, retentionText } from '../services/agents/memory';
@@ -988,7 +988,7 @@ router.post('/agents/:uid/duties', async (c) => {
     if (!b) return refuse(c, 400, { code: 'invalid_duty', message: 'Send the duty as JSON.' });
     // #3957: a body with a skill is a work session (a duty of `kind = 'session'`), with its own checks.
     if (b.skill_id !== undefined) {
-      const r = await addSession(c.env, got.a, got.s, b, user.id);
+      const r = await addSession(c.env, got.a, got.s, b, user.id, new Date(), user);
       if (!r.ok) return say(c, r.refusal);
       return c.json({ session: await sessionDto(c.env, r.row, got.a, got.s, user) }, 201);
     }
@@ -1092,7 +1092,7 @@ router.patch('/sessions/:uid', async (c) => {
     if (got instanceof Response) return got;
     const b = await readBody(c);
     if (!b) return refuse(c, 400, { code: 'invalid_session', message: 'Send the change as JSON.' });
-    const r = await updateSession(c.env, got.r, got.a, got.s, b);
+    const r = await updateSession(c.env, got.r, got.a, got.s, b, new Date(), user);
     if (!r.ok) return say(c, r.refusal);
     return c.json({ session: await sessionDto(c.env, r.row, got.a, got.s, user) });
   } catch (e) { return mapError(c, e); }
@@ -1125,6 +1125,7 @@ router.post('/sessions/:uid/run', async (c) => {
     const task = await insertTask(c.env, got.s, {
       title: got.r.title.slice(0, 200), module: got.r.module, option: got.r.option, kind: 'duty',
       assignee_kind: 'agent', assignee_agent_id: got.a.id, status: 'open', source_kind: 'duty', source_ref: got.r.uid,
+      context_project_id: await sessionTaskProject(c.env, got.r, got.s), // D9602 part 6
     }, user.id);
     const rt = await deps.runtime(c.env);
     const a = await rt.admit(refRef(got.s), { agentId: got.a.id, taskId: task.id, by: user.id, source: 'person' });
