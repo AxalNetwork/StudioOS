@@ -2,14 +2,14 @@
  * D5586 part 3 (#5586): `WorkspaceAdmission` — #5570's admission coordinator. One object, by name
  * (`WORKSPACE_ADMISSION_OBJECT`), for every tenant that shares a provider quota, hosting #5570's admission control
  * (`createAdmissionControl`) and the audited swarm admission (`createAuditedSwarmAdmission`) over ONE
- * `DurableWorkspaceAdmissionStore`, so a swarm ticket and its compute lease change in the same storage. Only
- * `services/agents/workspaceAdmissionClient.ts` reaches it. Preview-only: no route, cron or flag calls the client.
+ * `DurableWorkspaceAdmissionStore`, so a swarm ticket and its compute lease change in the same storage. The
+ * Super Admin planning route uses a separate read-only projection. Admission remains preview-only.
  *
  * DURABLE. Every policy change is one storage transaction (D5570 part 2); nothing is kept in memory between calls.
  * After each swarm change the audit is copied to D1's `swarm_admission_events` (D5586 part 2); a failed copy is
  * retried by the next call and never changes the answer.
  *
- * REFUSED: a request that is not `POST /op`, an object reached by any other name (`wrong_coordinator`), arguments
+ * REFUSED: an unsupported request, an object reached by any other name (`wrong_coordinator`), arguments
  * that name another venture than the caller's (`wrong_tenant`, the client's own check again), and a uid-keyed call on
  * a lease or ticket that belongs to another venture (`lease_not_found` / `ticket_not_found`, as if it did not exist).
  * A #5570 call on a swarm ticket's lease is refused `swarm_ticket`: that lease settles through the swarm.
@@ -22,6 +22,8 @@ import type { Env } from '../types';
 import { DurableWorkspaceAdmissionStore } from '../services/agents/workspaceAdmissionStore';
 import { createAdmissionControl, type AdmissionLimits, type ProviderStateReader } from '../services/agents/workspaceAdmission';
 import { swarmOf, ticketOwnerKey, ventureKey } from '../services/agents/swarmAdmission';
+import { workspaceReference } from '../services/agents/workspaceSpec';
+import { planningLease, workspacePlanning } from '../services/agents/workspacePlanning';
 import { retireSwarmAdmission } from '../services/agents/swarmRetention';
 import { createAuditedSwarmAdmission } from '../services/agents/swarmAudit';
 import { WORKSPACE_ADMISSION_OBJECT, clientRefusal, scopeRefusal, type WorkspaceAdmissionOp } from '../services/agents/workspaceAdmissionClient';
@@ -47,6 +49,7 @@ export class WorkspaceAdmission implements DurableObject {
 
   async fetch(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname;
+    if (req.method === 'GET' && (path === '/planning' || path.startsWith('/planning/leases/'))) return this.planning(path);
     if (req.method !== 'POST' || (path !== '/op' && path !== '/retire')) return json({ error: 'not_found' }, 404);
     if (path === '/retire') return this.retire();
     let body: { op?: unknown; caller?: unknown; args?: unknown };
@@ -59,6 +62,25 @@ export class WorkspaceAdmission implements DurableObject {
       return json(await this.apply(body.op as WorkspaceAdmissionOp, body.caller as { tenantId: number; companyId: number }, body.args as unknown[]));
     } catch {
       return json(clientRefusal('admission_unavailable', 503), 500);
+    }
+  }
+
+  private async planning(path: string): Promise<Response> {
+    if (this.state.id.name !== WORKSPACE_ADMISSION_OBJECT) return json({ error: 'wrong_coordinator' }, 403);
+    let uid: string | null = null;
+    if (path !== '/planning') {
+      try { uid = decodeURIComponent(path.slice('/planning/leases/'.length)); }
+      catch { return json({ error: 'invalid_workspace_run' }, 400); }
+      if (!workspaceReference(uid)) return json({ error: 'invalid_workspace_run' }, 400);
+    }
+    try {
+      const snapshot = await new DurableWorkspaceAdmissionStore(this.state.storage).readSnapshot();
+      if (uid === null) return json({ value: workspacePlanning(snapshot, this.limits()) });
+      return Object.hasOwn(snapshot.slots, uid)
+        ? json({ value: planningLease(snapshot.slots[uid]) })
+        : json({ error: 'lease_not_found' }, 404);
+    } catch {
+      return json({ error: 'planning_unavailable' }, 503);
     }
   }
 

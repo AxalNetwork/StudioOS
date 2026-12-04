@@ -641,7 +641,7 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
 
   useEffect(() => {
     if (record || !slug || !known || !projectId || !def) return undefined;
-    if (distribution && distributionTab !== 'overview') return undefined;
+    if (distribution && !['overview', 'newsletter'].includes(distributionTab)) return undefined;
     let alive = true;
     const refresh = partRefresh.current;
     partRefresh.current = null;
@@ -1110,7 +1110,7 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
     if (distributionTab === 'ads' && projectStatus === 'ready') body = <AdsTab projectId={projectId} aiOff={!fillsOn} />;
     body = campaignNew ? (projectStatus === 'ready' ? <NewCampaignPage key={`${projectId}:${location.search}`} projectId={projectId} role={user?.role} search={q} aiOff={!fillsOn} /> : body) : <DistributionTabs projectId={projectStatus==='ready'?projectId:null} tab={distributionTab} search={q} action={action} aiOff={!fillsOn} inboxCount={inboxUnread.count}
       loading={projectStatus === 'loading' || (distributionTab === 'overview' && projectStatus === 'ready' && moduleStatus === 'loading')}>
-      {['channels', 'inbox', 'calendar', 'prospects', 'ads'].includes(distributionTab) && projectStatus === 'ready' ? body : distributionTab === 'overview' || projectStatus !== 'ready' ? body : distributionTab === 'campaigns' ? <CampaignsTab key={projectId} projectId={projectId} role={user?.role} search={q} campaignUid={campaignUid}/> : distributionTab === 'results' ? <ResultsTab key={projectId} projectId={projectId} /> : distributionTab === 'newsletter' ? <NewsletterTab /> : <ComingSoon />}
+      {['channels', 'inbox', 'calendar', 'prospects', 'ads'].includes(distributionTab) && projectStatus === 'ready' ? body : distributionTab === 'overview' || projectStatus !== 'ready' ? body : distributionTab === 'campaigns' ? <CampaignsTab key={projectId} projectId={projectId} role={user?.role} search={q} campaignUid={campaignUid}/> : distributionTab === 'results' ? <ResultsTab key={projectId} projectId={projectId} /> : distributionTab === 'newsletter' ? <NewsletterTab key={projectId} projectId={projectId} part={moduleStatus === 'ready' ? module?.parts?.from_beehiiv || {state:'unreadable',reason:'The Beehiiv figures could not be read.'} : moduleStatus === 'loading' ? null : moduleStatus === 'refused' ? {state:'refused',reason:moduleMessage || 'This venture’s Beehiiv cannot be read by this account.'} : {state:'unreadable',reason:'The Beehiiv figures could not be read.'}} publish={moduleStatus === 'ready' ? module?.parts?.publish : null} reload={() => setReload((n) => n + 1)} /> : <ComingSoon />}
     </DistributionTabs>;
   }
 

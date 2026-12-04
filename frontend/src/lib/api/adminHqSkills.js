@@ -32,6 +32,10 @@
 //   POST /admin/ai-agents/skills/:uid/evals          { models? } → { evals }; 400 models_invalid; 409 no_cases (no models: the required set)
 //   POST /admin/ai-agents/skills/:uid/retire         { replacement_uid, reason } → { status: 'retired', pinned_agents, replacement };
 //                                                    422 replacement_required | replacement_invalid; 409 retired
+//   POST /admin/ai-agents/skills/:uid/restore        D4537 part 2: { from_version, reason, discard_draft? } → { from_version, current_version,
+//                                                    next_version, definition_hash, discarded, freshness }; publishes nothing, moves no pin;
+//                                                    400 reason_required | version_unknown | checkDraft codes { tool? };
+//                                                    409 retired | already_restored | draft_has_changes { draft_hash }
 //   POST /admin/ai-agents/skills/bulk                { action: publish|retire|evals, uids, reason, replacement_uid?, models? }
 //                                                    → { action, results: [{ uid, ok, code?, message? }] }, each item on its own
 import { request } from '../api.js';
@@ -58,6 +62,8 @@ export const adminHqSkillsApi = {
   setCases: (uid, cases, reason) => send(`/${enc(uid)}/cases`, 'PUT', { cases, reason }),
   setModels: (uid, models, reason) => send(`/${enc(uid)}/models`, 'PUT', { models, reason }),
   runEvals: (uid, models) => send(`/${enc(uid)}/evals`, 'POST', models ? { models } : {}),
+  restore: (uid, { fromVersion, reason, discardDraft = false } = {}) =>
+    send(`/${enc(uid)}/restore`, 'POST', { from_version: fromVersion, reason, ...(discardDraft ? { discard_draft: true } : {}) }),
   retire: (uid, replacementUid, reason) => send(`/${enc(uid)}/retire`, 'POST', { replacement_uid: replacementUid, reason }),
   bulk: (action, uids, { reason, replacementUid, models } = {}) => send('/bulk', 'POST', { action, uids, reason, replacement_uid: replacementUid, models }),
 };

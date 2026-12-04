@@ -1,0 +1,3 @@
+### Formation options switch and case payment (D9663)
+
+`GET /api/formation/options-switch` answers `{ on }` to any signed-in member: the global `formation_options` row only, a missing row is off, and a branch studio is always off. The case's founder moves an HQ case with `POST /api/formation/cases/:uid/details` (from chosen) and `POST /api/formation/cases/:uid/quoted` (from details, naming a snapshotted `quote_uid`). `POST /api/legal/incorporation/order` and `POST /api/legal/incorporate/checkout` accept `case_uid` for a quoted case: the subject, form and price come from the case, the order is linked to it, and its payment moves the case to paid.

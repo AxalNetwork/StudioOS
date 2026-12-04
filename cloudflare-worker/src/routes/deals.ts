@@ -1,4 +1,5 @@
 import { readJsonObject } from '../util/jsonBody';
+import { optionalId, optionalNumber, optionalText, requiredId, validateCreateFields } from '../util/createFields';
 import { dealActivitySources } from '../services/dealActivitySources';
 import { notifyInvitationAnswer } from '../services/dealInvitationAnswer';
 import { investorPreviewRefusal } from '../util/investorPreview';
@@ -13,7 +14,7 @@ import { openConditionsOnDeal } from './ic';
 import { STARTUP_NOT_PUBLIC_STATUSES } from '../services/startupProfileVisibility';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { selectJwt, requireAuth, requireRole, requireApprovedKyc, requireAdmin, canAccessFounderResource } from '../auth';
-import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, withoutHidden, type ReaderMode } from '../services/dealPreparation';
+import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden, type ReaderMode } from '../services/dealPreparation';
 import { assertAdminAct } from '../services/fundAdminAccess';
 import { isPassReason, passReasonLabel, PASS_REASON_KEYS, PASS_REASON_UNRECORDED } from '../services/dealPassTaxonomy';
 import { buildPassBreakdown, buildStageFunnel, DEAL_METRIC_UNAVAILABLE } from '../services/dealAnalytics';
@@ -438,10 +439,22 @@ deals.get('/screening', async (c) => {
   });
 });
 
+const DEAL_CREATE_FIELDS = {
+  project_id: requiredId,
+  partner_id: optionalId,
+  status: optionalText(200),
+  notes: optionalText(4000),
+  amount: optionalNumber,
+  source: optionalText(120),
+  currency: optionalText(200),
+};
+
 deals.post('/', async (c) => {
   const user = await requireAuth(c);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, DEAL_CREATE_FIELDS);
+  if (invalid) return invalid;
   const currency = data.currency === undefined ? 'USD' : String(data.currency).trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) return c.json({ code: 'invalid_currency', detail: 'Use a three-letter currency code.' }, 400);
   // Bank proof and receipt matching still operate in USD; no FX is implied.
@@ -484,6 +497,21 @@ deals.post('/draft', async (c) => {
   const user = await requireAdmin(c);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    ...DEAL_CREATE_FIELDS,
+    lead_partner_id: optionalId,
+    description: optionalText(4000),
+    website: optionalText(2048),
+    target_raise: optionalNumber,
+    minimum_check: optionalNumber,
+    valuation_cap: optionalNumber,
+    carry_pct: optionalNumber,
+    management_fee_pct: optionalNumber,
+    instrument: optionalText(200),
+    spv_jurisdiction: optionalText(200),
+    closing_deadline: optionalText(40),
+  });
+  if (invalid) return invalid;
   const currency = data.currency === undefined ? 'USD' : String(data.currency).trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) return c.json({ code: 'invalid_currency', detail: 'Use a three-letter currency code.' }, 400);
   // Bank proof and receipt matching still operate in USD; no FX is implied.
@@ -685,7 +713,15 @@ deals.get('/:id', async (c) => {
     && !STARTUP_NOT_PUBLIC_STATUSES.includes(String(profileStatus ?? '').toLowerCase())
     ? `/startups/${encodeURIComponent(profileUid)}`
     : null;
-  return c.json({ ...deal, company_profile_url: companyProfileUrl });
+  const founderId = row.project_founder_id;
+  let releasedTerms: Awaited<ReturnType<typeof readReleasedTerms>> | { status: 'nda_required' };
+  try {
+    const allowed = ndaExempt(user, founderId) || await hasActiveDealNda(c.env, Number(user.id), founderId);
+    releasedTerms = allowed ? await readReleasedTerms(c.env, id, row.project_id) : { status: 'nda_required' };
+  } catch {
+    releasedTerms = { status: 'unavailable' };
+  }
+  return c.json({ ...deal, company_profile_url: companyProfileUrl, released_terms: releasedTerms });
 });
 
 deals.put('/:id', async (c) => {

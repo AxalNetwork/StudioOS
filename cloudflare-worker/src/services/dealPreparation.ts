@@ -286,6 +286,8 @@ export const REVISION_CONTENT_KEYS = [
   'discount_pct', 'pro_rata', 'information_rights', 'information_rights_note', 'board_seat', 'board_seat_count',
 ] as const;
 
+const RELEASED_TERM_KEYS = ['discount_pct', 'pro_rata', 'information_rights', 'board_seat'] as const;
+
 export const PROJECTIONS = {
   /** The authoring admin: the working revision, everything. */
   authoring: { meta: ['uid', 'preparation_state', 'publication_state', 'company_id', 'project_id', 'deal_id', 'lock_version', 'updated_at'], content: REVISION_CONTENT_KEYS },
@@ -298,7 +300,7 @@ export const PROJECTIONS = {
    * Never the raw `evidence_refs` (D5454-p5): the evidence an investor sees is `investorManifestView`'s, passed to
    * `project`, so items their access withholds are neither named nor counted.
    */
-  investor: { meta: ['deal_id'], content: ['title', 'summary', 'description', 'sector', 'website', 'instrument', 'target_raise', 'minimum_check', 'valuation_cap', 'carry_pct', 'management_fee_pct', 'spv_jurisdiction', 'closing_deadline', 'currency'] },
+  investor: { meta: ['deal_id'], content: ['title', 'summary', 'description', 'sector', 'website', 'instrument', 'target_raise', 'minimum_check', 'valuation_cap', 'carry_pct', 'management_fee_pct', 'spv_jurisdiction', 'closing_deadline', 'currency', ...RELEASED_TERM_KEYS] },
 } as const satisfies Record<string, { meta: readonly string[]; content: readonly string[] }>;
 export type ProjectionName = keyof typeof PROJECTIONS;
 
@@ -337,6 +339,30 @@ export function project(
   }
   out.content = content;
   return out;
+}
+
+/** The deal detail's four terms. Call after checking the reader's access, plan and NDA. */
+export async function readReleasedTerms(env: Env, dealId: number, projectId: number | null) {
+  const row = await env.DB.prepare(
+    `SELECT p.deal_id, p.publication_state, p.released_revision_id, r.id AS revision_id, r.content_json
+       FROM deal_preparations p LEFT JOIN deal_preparation_revisions r
+         ON r.id = p.released_revision_id AND r.preparation_id = p.id
+        AND r.project_id = p.project_id AND r.company_id = p.company_id AND p.project_id = ?
+      WHERE p.deal_id = ? AND p.publication_state = 'published'`,
+  ).bind(projectId, dealId).first<{ deal_id: number; publication_state: string; released_revision_id: number; revision_id: number | null; content_json: string | null }>();
+  if (!row) return { status: 'no_release' } as const;
+  const content: unknown = row.content_json ? JSON.parse(row.content_json) : null;
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return { status: 'unavailable' } as const;
+  const projected = project('investor', row, { id: row.revision_id, content: content as Record<string, unknown> });
+  if (!projected) return { status: 'unavailable' } as const;
+  const terms = projected.content as Record<string, unknown>;
+  return {
+    status: 'ready',
+    discount_pct: typeof terms.discount_pct === 'number' ? terms.discount_pct : null,
+    pro_rata: typeof terms.pro_rata === 'string' ? terms.pro_rata : null,
+    information_rights: typeof terms.information_rights === 'string' ? terms.information_rights : null,
+    board_seat: typeof terms.board_seat === 'string' ? terms.board_seat : null,
+  } as const;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

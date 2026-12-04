@@ -193,3 +193,21 @@ test('3. refusals before anything is written: the body, the name, the project an
     'unknown_project', 'unknown_project', 'unknown_project', 'wrong_tenant',
   ], 'every refused act is audited; malformed bodies are not acts');
 });
+
+test('4. part 23: the projects a new line may name are the company\'s own, not deleted, by name; Super Admin only', async () => {
+  const w = fresh();
+  const env = envOf(w);
+  w.db.exec(`INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (702, 'p-702', 'Annual report', 11, 70)`);
+  const r = await call(env, 'GET', `/projects?${Q}`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.projects, [{ id: 702, name: 'Annual report' }, { id: OWN_PROJECT, name: 'Launch site' }],
+    'company 70 only, the deleted one left out, by name');
+  assert.deepEqual(Object.keys(r.body).sort(), ['cost', 'ok', 'projects', 'scope']);
+  assert.deepEqual((await call(env, 'GET', '/projects?tenant_id=7&company_id=71')).body.projects, [{ id: OTHER_PROJECT, name: 'Elsewhere' }]);
+  assert.equal((await call(env, 'GET', '/projects?tenant_id=7')).status, 400);
+  assert.ok([401, 403].includes((await call(env, 'GET', `/projects?${Q}`, { who: ADMIN })).status), 'a plain admin reads nothing');
+  assert.equal((await call(env, 'GET', `/projects?${Q}`, { who: null })).status, 401);
+  const u = untouchable();
+  assert.deepEqual((await call(envOf(null, { DB: u.DB, WORK_GRAPH_RELEASE_ADMIN: 'off' }), 'GET', `/projects?${Q}`)).body?.error, 'release_admin_off');
+  assert.deepEqual(u.touched, []);
+});

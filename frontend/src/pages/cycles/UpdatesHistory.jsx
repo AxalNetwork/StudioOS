@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { newsletterLine } from './growFromBeehiiv.js';
 import { periodTitle } from '../founder/ShareUpdateSheet';
 
 /**
@@ -42,7 +43,7 @@ const AMBER = 'whitespace-nowrap rounded-full border border-amber-200 bg-amber-5
 const FILTER = 'min-h-[36px] min-w-0 w-full rounded-lg border border-axal-hairline bg-white px-2.5 py-1.5 text-[13px] text-axal-ink dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
 const yearOf = (row) => /^(\d{4})-/.exec(row.sent_at || row.submitted_at || '')?.[1];
 
-export default function UpdatesHistory({ updates, reason = null, onShare, rowAction = null, filterable = false, limit = null, more = null }) {
+export default function UpdatesHistory({ updates, reason = null, newsletterReason = null, onShare, rowAction = null, filterable = false, limit = null, more = null }) {
   const filterId = useId();
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('');
@@ -75,6 +76,7 @@ export default function UpdatesHistory({ updates, reason = null, onShare, rowAct
             {u.href ? <Link to={u.href} className="font-semibold text-axal-ink hover:underline dark:text-gray-100">{updateTitle(u)}</Link>
               : <span className="font-semibold text-axal-ink dark:text-gray-100">{updateTitle(u)}</span>}
             <div className="text-axal-muted dark:text-gray-400">{updateLine(u)}</div>
+            {u.sent_at && (u.newsletter !== undefined || newsletterReason) && <div className="text-xs text-axal-muted dark:text-gray-400" data-testid="update-newsletter-line">{newsletterLine({...u,newsletter_reason:u.newsletter_reason || newsletterReason})}</div>}
           </div>
           <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
             {u.asks_to_ask_again > 0 && <span className={AMBER}>Ask again</span>}

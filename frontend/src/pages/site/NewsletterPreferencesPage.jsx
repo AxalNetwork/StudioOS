@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import SitePage from '../../components/site/SitePage';
 import { Eyebrow } from '../../components/site/SiteBlocks';
 import { SiteSwitch } from '../../components/site/NewsletterSignup';
+import { NoLinkView } from './NewsletterConfirmPage';
 import { newsletterApi } from '../../lib/api/newsletter';
 import {
   NEWSLETTER_TOPICS, changedChoices, preferenceRows, preferencesFailure, topicLabel, unsubscribedLine,
@@ -28,18 +29,11 @@ import '../../components/site/newsletter.css';
  * with a token that no longer opens.
  */
 export function PreferencesView({
-  view, draft, onDraft, onSave, onUnsubscribe, onResubscribe, onRetry, linkTopic,
+  view, draft, onDraft, onSave, onUnsubscribe, onResubscribe, onRetry, linkTopic, turnstileOptions,
 }) {
   if (view.state === 'loading') return <p className="ax-nl-lede" role="status">Loading your topics…</p>;
-  if (view.state === 'invalid') {
-    return (
-      <div data-testid="nl-prefs-invalid">
-        <h1 className="ax-nl-h1">This link is not valid any more.</h1>
-        <p className="ax-nl-lede">Use the link in your latest email from Axal VC, or subscribe again for a new one.</p>
-        <Link to="/newsletter" className="ax-btn ax-btn-md ax-btn-primary ax-nl-action">Subscribe again</Link>
-      </div>
-    );
-  }
+  // D7014 part 2, WEB-05: a missing or retired link offers a fresh one.
+  if (view.state === 'invalid') return <NoLinkView turnstileOptions={turnstileOptions} />;
   if (view.state === 'unconfigured') {
     return (
       <div data-testid="nl-prefs-unconfigured">
@@ -132,7 +126,7 @@ const draftOf = (topics) => Object.fromEntries(Object.entries(topics || {}).map(
 const KNOWN = NEWSLETTER_TOPICS.map((t) => t.key);
 
 /** The reads, writes and state, without the site frame, so a test can mount it. */
-export function PreferencesFlow() {
+export function PreferencesFlow({ turnstileOptions } = {}) {
   const [params] = useSearchParams();
   const token = params.get('token') || '';
   const linkTopic = KNOWN.includes(params.get('topic')) ? params.get('topic') : null;
@@ -191,7 +185,8 @@ export function PreferencesFlow() {
 
   return (
     <PreferencesView view={view} draft={draft} onDraft={setDraft} onSave={save}
-      onUnsubscribe={unsubscribe} onResubscribe={resubscribe} onRetry={load} linkTopic={linkTopic} />
+      onUnsubscribe={unsubscribe} onResubscribe={resubscribe} onRetry={load} linkTopic={linkTopic}
+      turnstileOptions={turnstileOptions} />
   );
 }
 

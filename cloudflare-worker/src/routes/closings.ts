@@ -18,6 +18,9 @@
  *   POST /:uid/lines/:lineUid/withdraw
  *   POST /:uid/lines/:lineUid/evidence       {kind, source_ref}                 closing.evidence
  *   POST /:uid/evidence/:evidenceUid/withdraw {reason}: 10 to 200 characters   closing.evidence
+ *   POST /:uid/lines/:lineUid/bank-confirmation  multipart {file}: one PDF, at most 10 MB;   closing.evidence
+ *                                            answers {file_key, source_ref} for the evidence route (D9154)
+ *   GET  /:uid/evidence/:evidenceUid/file    the PDF a bank_confirmation piece names (D9154)      closing.evidence
  *   POST /:uid/complete                      every line settled and the cap-table proposal decided
  *
  * The investor of a line, on their own line only (D6198; a support session is refused):
@@ -45,7 +48,7 @@ import { refuse } from '../util/refusal';
 import { SUPPORT_SESSION_REFUSED_CODE, assertAdminAct, auditFundAct, isSupportSession } from '../services/fundAdminAccess';
 import {
   ClosingRefusal, addEvidence, addLine, adminDesk, completeClosing, decideCaptable, listClosings, openClosing, readClosing,
-  setRoute, withdrawEvidence, withdrawLine, declareSent, withdrawDeclaration,
+  readBankConfirmation, setRoute, storeBankConfirmation, withdrawEvidence, withdrawLine, declareSent, withdrawDeclaration,
 } from '../services/closings';
 
 const onError = (error: any, c: any) => {
@@ -128,6 +131,39 @@ r.post('/:uid/evidence/:evidenceUid/withdraw', async (c) => {
   await withdrawEvidence(c.env, user, c.req.param('uid'), c.req.param('evidenceUid'), await body(c));
   await auditFundAct(c.env, user, 'closing.evidence', { closing_uid: c.req.param('uid'), evidence_uid: c.req.param('evidenceUid'), withdrawn: true });
   return c.json({ ok: true });
+});
+
+/**
+ * D9154 (#9154): store one bank confirmation PDF for a line and answer its key. Nothing
+ * is recorded on the line until the Admin names the key on the evidence route. The audit
+ * row carries the closing and the line, never the key or the file's contents.
+ */
+r.post('/:uid/lines/:lineUid/bank-confirmation', async (c) => {
+  const user = await admin(c);
+  await assertAdminAct(c, user, 'closing.evidence');
+  const type = String(c.req.header('content-type') || '').toLowerCase();
+  const form = type.startsWith('multipart/form-data') ? await c.req.formData().catch(() => null) : null;
+  if (!form) throw new ClosingRefusal(400, 'confirmation_required', 'Send the bank confirmation as a PDF file.');
+  const key = await storeBankConfirmation(c.env, user, c.req.param('uid'), c.req.param('lineUid'), form.get('file'));
+  await auditFundAct(c.env, user, 'closing.evidence', { closing_uid: c.req.param('uid'), line_uid: c.req.param('lineUid'), confirmation_stored: true });
+  return c.json({ file_key: key, source_ref: `file:${key}` }, 201);
+});
+
+/** D9154: the stored confirmation a `bank_confirmation` piece names, to an Admin holding `closing.evidence`. Each open is audited. */
+r.get('/:uid/evidence/:evidenceUid/file', async (c) => {
+  const user = await requireAdmin(c);
+  if (await isSupportSession(c)) throw new ClosingRefusal(403, SUPPORT_SESSION_REFUSED_CODE, 'A support session cannot open a bank confirmation.');
+  await assertAdminAct(c, user, 'closing.evidence');
+  const obj = await readBankConfirmation(c.env, c.req.param('uid'), c.req.param('evidenceUid'));
+  await auditFundAct(c.env, user, 'closing.evidence', { closing_uid: c.req.param('uid'), evidence_uid: c.req.param('evidenceUid'), confirmation_opened: true });
+  return new Response(obj.body, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="bank-confirmation-${c.req.param('evidenceUid').replace(/[^A-Za-z0-9_-]/g, '_')}.pdf"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    },
+  });
 });
 
 /** D6198: the line's own investor, in their own session. */

@@ -40,6 +40,13 @@ export const TAKEDOWN_REASONS = ['rights_withdrawn', 'consent_withdrawn', 'legal
 export type TakedownReason = (typeof TAKEDOWN_REASONS)[number];
 /** Authorities that may always take content down, besides the approving authorities of the manifest's profiles. */
 export const TAKEDOWN_AUTHORITIES: readonly string[] = Object.freeze(['counsel', 'security_officer']);
+/**
+ * The authorities that may take a release down: counsel and the security officer always, and the approving authorities
+ * of its pieces' profiles. Part 24's release read returns this list, so the Take down sheet offers only these.
+ */
+export function takedownAuthoritiesFor(components: readonly { profiles: readonly ProfileName[] }[]): string[] {
+  return [...new Set([...TAKEDOWN_AUTHORITIES, ...components.flatMap((c) => c.profiles.flatMap((p) => POLICY_PROFILES[p].authorities))])];
+}
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const ROLE = /^[a-z][a-z0-9_]{0,39}$/;
@@ -119,7 +126,7 @@ export async function takedownRelease(env: Pick<Env, 'DB'>, ctx: ReleaseContext,
     if (!pinned) return audited('unknown_reference', [man.manifest_uid, comp.revisionUid]);
     if (pinned.digest !== comp.digest) return audited('stale_approval', [comp.revisionUid, comp.digest]);
   }
-  const allowed = new Set([...TAKEDOWN_AUTHORITIES, ...body.components.flatMap((c) => c.profiles.flatMap((p) => POLICY_PROFILES[p].authorities))]);
+  const allowed = new Set(takedownAuthoritiesFor(body.components));
   if (!allowed.has(input.authority) || !(ctx.authorities?.get(input.actor.userId) ?? []).includes(input.authority)) {
     return audited('no_authority', [man.manifest_uid, input.authority]);
   }

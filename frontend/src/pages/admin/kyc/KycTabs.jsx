@@ -11,12 +11,14 @@
  * `BusinessCase.jsx`.
  * D1235 (#3243): Renewals (`KycRenewals.jsx`, with how long a check lasts)
  * and Audit (`KycAudit.jsx`, with HQ's export) draw part 4's reads (D1232).
+ * D6139 part 2 (#6139): Accreditation (`KycAccreditation.jsx`), the letters.
  */
 import React from 'react';
 import { KycPersonCase, KycPersonView } from './KycCase';
 import { KycBusinessCase } from './BusinessCase';
 import KycRenewals from './KycRenewals';
 import KycAudit from './KycAudit';
+import KycAccreditation from './KycAccreditation';
 
 export { KycPersonCase, KycPersonView };
 
@@ -27,5 +29,6 @@ export function KycTabBody({ view, people, businesses = null }) {
   if (view.tab === 'businesses') return <div className="flex min-w-0 flex-col gap-4" data-testid="kyc-businesses-tab">{businesses}</div>;
   if (view.tab === 'renewals') return <KycRenewals />;
   if (view.tab === 'audit') return <KycAudit />;
+  if (view.tab === 'accreditation') return <KycAccreditation />;
   return <div className="flex min-w-0 flex-col gap-4" data-testid="kyc-people">{people}</div>;
 }

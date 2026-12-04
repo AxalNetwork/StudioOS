@@ -14,7 +14,7 @@
  * unrecorded, never 0.
  */
 import type { Env, User } from '../../types';
-import { canAccessProject, canManageProject, isProjectManager } from '../projectAccess';
+import { canAccessProject, canManageProject, isProjectManager, readMembershipFacts } from '../projectAccess';
 import { companyWriteDenial } from '../companyAccess';
 import { isAdmin } from '../../routes/_t13t14t15_helpers';
 import { roleOf, type Rules } from './catalogue';
@@ -62,6 +62,25 @@ export async function canRead(env: Env, s: Scope, user: User): Promise<boolean> 
     return !!link;
   }
   return canAccessProject(env, user, s);
+}
+
+/**
+ * D9602 (#9602, the owner's decision of 2026-11-30): the project a company agent may work on. It is the company's
+ * own, AND every person in `people` can open it (`canAccessProject`): the sponsor a run reads as, and where a
+ * person sets or asks about the project, that person. A company narrows what its members read and never opens a
+ * project, so the company's own authority is not enough. `none`: not this company's project. `closed`: the
+ * company's, and one of `people` cannot open it.
+ */
+export async function companyAgentProject(
+  env: Env, s: { id: number }, projectId: unknown, people: ReadonlyArray<Pick<User, 'id' | 'role' | 'founder_id'>>,
+): Promise<{ ok: true; id: number } | { ok: false; why: 'none' | 'closed' }> {
+  const p = Number.isSafeInteger(projectId)
+    ? await env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ? AND company_id = ?').bind(projectId, s.id)
+      .first<{ id: number; founder_id: number | null }>()
+    : null;
+  if (!p) return { ok: false, why: 'none' };
+  for (const person of people) if (!(await canAccessProject(env, person, p))) return { ok: false, why: 'closed' };
+  return { ok: true, id: p.id };
 }
 
 export async function canManage(env: Env, s: Scope, user: User, opts: { agentRoster?: boolean } = {}): Promise<boolean> {
@@ -150,4 +169,28 @@ export async function agentByUid(env: Env, uid: string): Promise<AgentRow | null
 export async function logEvent(env: Env, agentId: number, actor: number | null, kind: string, detail?: unknown, run?: { usageLogId?: number | null; proposalUid?: string | null }) {
   await env.DB.prepare('INSERT INTO team_agent_events (agent_id, actor_user_id, kind, usage_log_id, proposal_uid, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(agentId, actor, kind, run?.usageLogId ?? null, run?.proposalUid ?? null, detail === undefined ? null : JSON.stringify(detail)).run();
+}
+
+/**
+ * D9602 part 2 (#9602): which of these projects `user` cannot open. What a company task, its runs and its proposals
+ * say about a project is for the people who can open that project (`canAccessProject`: its owner, an accepted
+ * member, an administrator); a seat in the company is not enough. A project whose row is gone can be opened by
+ * nobody, so it stays closed to everyone but an administrator: what was written about it does not become the
+ * company's because the project went away.
+ */
+export async function closedProjects(
+  env: Env, user: Pick<User, 'id' | 'role' | 'founder_id'>, projectIds: Iterable<number | null | undefined>,
+): Promise<Set<number>> {
+  const ids = [...new Set([...projectIds].filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0))];
+  const closed = new Set<number>();
+  if (!ids.length) return closed;
+  const rows = (await env.DB.prepare('SELECT id, founder_id FROM projects WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))')
+    .bind(JSON.stringify(ids)).all<{ id: number; founder_id: number | null }>()).results ?? [];
+  const membership = await readMembershipFacts(env, user.id, rows.map((r) => r.id));
+  for (const p of rows) if (!(await canAccessProject(env, user, p, { membership }))) closed.add(p.id);
+  if (user.role !== 'admin') {
+    const found = new Set(rows.map((r) => r.id));
+    for (const id of ids) if (!found.has(id)) closed.add(id);
+  }
+  return closed;
 }

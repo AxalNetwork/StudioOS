@@ -130,8 +130,10 @@ test('the wiring: the card and From Notion on Distribution, From Notion on Produ
   // D1608 (#3731): PostHog's part sits beside From Notion on Product improvement.
   // D6098 (#6098): the theme rename/merge part reads the module's data. D6865 (#6865): the counts, weight and
   // Close the loop part came first; D6865 part 2 (#6891) moved it into the Feedback tab's own page (`homes`),
-  // so the themes part leads.
-  assert.match(route, /'product-improvement': \(data, ctx\) => \(<>\s*<FeedbackThemes themes=\{data\?\.parts\?\.themes\}[\s\S]*?\/>\s*<FromNotion section="grow" projectId=\{ctx\.projectId\} module="product_improvement" \/>/);
+  // so the themes part led, until D6098's rebuild to GR-43 (#6098) moved Rename onto the Feedback tab's theme
+  // heading: From Notion now leads.
+  assert.match(route, /'product-improvement': \(data, ctx\) => \(<>\s*<FromNotion section="grow" projectId=\{ctx\.projectId\} module="product_improvement" \/>/);
+  assert.doesNotMatch(route, /<FeedbackThemes\b/);
   const card = read('frontend/src/pages/cycles/ContentCalendar.jsx');
   assert.doesNotMatch(card, /window\.(alert|confirm|prompt)/);
   for (const m of card.matchAll(/'([^']*\bbg-white\b[^']*)'/g)) assert.match(m[1], /dark:bg-/, m[1]);

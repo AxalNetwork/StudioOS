@@ -1,4 +1,5 @@
 import { readJsonObject } from '../util/jsonBody';
+import { optionalId, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { holdsLicence } from '../services/accountLicences';
 import { Hono } from 'hono';
 import type { Env } from '../types';
@@ -36,6 +37,7 @@ import {
 import { refuse } from '../util/refusal';
 import { incorporationKey } from '../util/stripeKey';
 import { canEdit } from '../services/companyAccess';
+import { caseOrder, failOrderStatement, linkOrderStatement, type CaseOrder } from '../services/formationCasePay';
 import { listPositions, recordParties, recordPosition } from '../services/cofounderAgreementParties';
 
 const legal = new Hono<{ Bindings: Env }>();
@@ -426,6 +428,33 @@ async function companySubject(c: any, user: any, companyUid: unknown): Promise<{
   return { id: Number(co.id) };
 }
 
+/**
+ * D9663 (#9663): an order for a v2 formation case (`case_uid`). The subject, the form and the price come
+ * from the case, never from the request; the order is linked to that case before Stripe is called, so the
+ * payment moves the case and no legacy case is opened. Without `case_uid` both order routes are unchanged.
+ */
+async function casePrice(env: Env, order: CaseOrder): Promise<IncorporationPrice | null> {
+  if (order.legacy) return resolveIncorporationPrice(env, order.formKey);
+  const p = await priceForPlanMetadata(env, 'formation_form_key', order.formKey, null);
+  return p && typeof p.unit_amount === 'number' && p.unit_amount > 0 ? { amountCents: p.unit_amount, currency: p.currency || 'usd', priceId: p.id } : null;
+}
+async function linkCaseOrder(env: Env, order: CaseOrder, incorporationId: number): Promise<boolean> {
+  const linked = await linkOrderStatement(env, order, incorporationId).run();
+  if (Number(linked.meta?.changes ?? 0) > 0) return true;
+  await failOrderStatement(env, incorporationId).run();
+  return false;
+}
+type OrderSubject = { kase: CaseOrder | null; refused: Response | null };
+async function orderCase(c: any, user: any, body: { case_uid?: unknown; project_id?: unknown; company_uid?: unknown; jurisdiction_id?: unknown }): Promise<OrderSubject> {
+  if (body.case_uid == null) return { kase: null, refused: null };
+  if (body.project_id != null || body.company_uid != null) return { kase: null, refused: refuse(c, 400, { code: 'formation_case_subject', message: 'Order a formation case, or a venture or company, not both.' }) };
+  const order = await caseOrder(c.env, user, body.case_uid);
+  if (!order.ok) return { kase: null, refused: refuse(c, order.status, { code: order.code, message: order.message }) };
+  if (body.jurisdiction_id != null && body.jurisdiction_id !== order.formKey) return { kase: null, refused: refuse(c, 409, { code: 'formation_case_form_mismatch', message: 'The case chose another company form. Reload it before paying.' }) };
+  return { kase: order, refused: null };
+}
+const caseMoved = (c: any) => refuse(c, 409, { code: 'formation_case_moved', message: 'The case changed before it was paid. Nothing was charged; reload it and try again.' });
+
 legal.post('/incorporate/checkout', async (c) => {
   const user = await requireAuth(c);
   await ensureIncorporationsSchema(c.env);
@@ -436,9 +465,12 @@ legal.post('/incorporate/checkout', async (c) => {
     company_name: string;
     registered_agent_name?: string | null;
     registered_agent_address?: string | null;
+    case_uid?: string | null;
   }>();
 
-  const j = JURISDICTIONS.find((x) => x.id === body.jurisdiction_id);
+  const { kase, refused } = await orderCase(c, user, body);
+  if (refused) return refused;
+  const j = kase ? { id: kase.formKey, label: kase.formKey } : JURISDICTIONS.find((x) => x.id === body.jurisdiction_id);
   if (!j) return c.json({ error: `Unknown jurisdiction: ${body.jurisdiction_id}` }, 400);
   if (!body.company_name?.trim()) return c.json({ error: 'company_name is required' }, 400);
   if (body.company_uid != null && body.project_id != null) return c.json({ error: 'Order for a venture or for a company, not both' }, 400);
@@ -446,7 +478,10 @@ legal.post('/incorporate/checkout', async (c) => {
   // D6687: a company as the subject, gated as its Admin; no venture is read.
   let project: any = null;
   let subjectCompanyId: number | null = null;
-  if (body.company_uid != null) {
+  if (kase) {
+    project = kase.projectId != null ? { id: kase.projectId } : null;
+    subjectCompanyId = kase.companyId;
+  } else if (body.company_uid != null) {
     const subject = await companySubject(c, user, body.company_uid);
     if (subject instanceof Response) return subject;
     subjectCompanyId = subject.id;
@@ -479,7 +514,9 @@ legal.post('/incorporate/checkout', async (c) => {
   // price. Legacy STRIPE_PRICE_INCORP_* env vars are consulted only as a
   // non-production fallback during the catalog transition — never in prod.
   let priceId: string | undefined;
-  if (stripeKey) {
+  const casePriced = kase ? await casePrice(c.env, kase) : null;
+  if (kase) priceId = stripeKey ? casePriced?.priceId : undefined;
+  else if (stripeKey) {
     const price = await priceForPlanMetadata(c.env, 'jurisdiction_id', j.id, null);
     priceId = price?.id;
     if (!priceId && !isProductionEnv(c.env)) {
@@ -490,7 +527,7 @@ legal.post('/incorporate/checkout', async (c) => {
   // D6707: the charge must equal the quote's lines collected by Axal with the
   // order, and a partner line may be collected by Axal only where the form
   // allows it. Checked before any write and before Stripe is called.
-  const quoteRefusal = await orderQuoteRefusal(c.env, j.id, priceId ? await resolveIncorporationPrice(c.env, j.id) : null);
+  const quoteRefusal = await orderQuoteRefusal(c.env, j.id, priceId ? (kase ? casePriced : await resolveIncorporationPrice(c.env, j.id)) : null);
   if (quoteRefusal) return refuse(c, quoteRefusal.status, { code: quoteRefusal.code, message: quoteRefusal.message });
 
   // No resolvable SKU. In a keyless dev env we simulate via dev-complete so the
@@ -512,6 +549,7 @@ legal.post('/incorporate/checkout', async (c) => {
         currency: 'usd',
         stripe_session_id: devSessionId,
       });
+      if (kase && !await linkCaseOrder(c.env, kase, incId)) return caseMoved(c);
       return c.json({
         url: `${appUrl}/api/legal/incorporate/dev-complete?id=${incId}`,
         incorporation_id: incId,
@@ -559,6 +597,7 @@ legal.post('/incorporate/checkout', async (c) => {
       currency: 'usd',
       stripe_session_id: session.id,
     });
+    if (kase && !await linkCaseOrder(c.env, kase, incId)) return caseMoved(c);
     // Patch success_url with the real incorporation_id so the success page can poll.
     const successUrl = `${appUrl}/incorporate/success?incorporation_id=${incId}`;
     await stripeCall<{ id: string }>(c.env, `/checkout/sessions/${session.id}`, {
@@ -660,9 +699,12 @@ legal.post('/incorporation/order', async (c) => {
     company_name: string;
     registered_agent_name?: string | null;
     registered_agent_address?: string | null;
+    case_uid?: string | null;
   }>().catch(() => ({} as any));
 
-  const j = JURISDICTIONS.find((x) => x.id === body.jurisdiction_id);
+  const { kase, refused } = await orderCase(c, user, body);
+  if (refused) return refused;
+  const j = kase ? { id: kase.formKey, label: kase.formKey } : JURISDICTIONS.find((x) => x.id === body.jurisdiction_id);
   if (!j) return c.json({ error: `Unknown jurisdiction: ${body.jurisdiction_id}` }, 400);
   const companyName = body.company_name?.trim();
   if (!companyName) return c.json({ error: 'company_name is required' }, 400);
@@ -671,7 +713,10 @@ legal.post('/incorporation/order', async (c) => {
   // D6687: a company as the subject, gated as its Admin; no venture is read.
   let project: any = null;
   let subjectCompanyId: number | null = null;
-  if (body.company_uid != null) {
+  if (kase) {
+    project = kase.projectId != null ? { id: kase.projectId } : null;
+    subjectCompanyId = kase.companyId;
+  } else if (body.company_uid != null) {
     const subject = await companySubject(c, user, body.company_uid);
     if (subject instanceof Response) return subject;
     subjectCompanyId = subject.id;
@@ -695,7 +740,7 @@ legal.post('/incorporation/order', async (c) => {
   await sql.end();
   }
 
-  const resolved = await resolveIncorporationPrice(c.env, j.id);
+  const resolved = kase ? await casePrice(c.env, kase) : await resolveIncorporationPrice(c.env, j.id);
   const raOffer = await resolveRegisteredAgentOffer(c.env);
 
   // D6707: the charge must equal the quote's lines collected by Axal with the
@@ -724,6 +769,7 @@ legal.post('/incorporation/order', async (c) => {
     const amountCents = resolved?.amountCents ?? (JURISDICTION_COSTS[j.id] ?? 0);
     const currency = resolved?.currency ?? 'usd';
     const incId = await createPendingIncorporationOrder(c.env, buildOrderArgs(amountCents, currency));
+    if (kase && !await linkCaseOrder(c.env, kase, incId)) return caseMoved(c);
     await recordPaidIncorporationFromPaymentIntent(c.env, {
       id: `dev_pi_${incId}`,
       metadata: { incorporation_id: String(incId), user_id: String(user.id) },
@@ -752,6 +798,7 @@ legal.post('/incorporation/order', async (c) => {
   const { amountCents, currency } = resolved;
 
   const incId = await createPendingIncorporationOrder(c.env, buildOrderArgs(amountCents, currency));
+  if (kase && !await linkCaseOrder(c.env, kase, incId)) return caseMoved(c);
   try {
     const customer = await ensurePaymentsCustomer(c.env, user as any);
     // 1) Create the invoice WITHOUT pulling other pending items.
@@ -1031,6 +1078,14 @@ legal.post('/documents', async (c) => {
   const user = await requireAuth(c);
   const data = await readJsonObject(c);
   if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    title: requiredText(200),
+    project_id: optionalId,
+    doc_type: optionalText(200),
+    content: optionalText(64 * 1024),
+    template_name: optionalText(200),
+  });
+  if (invalid) return invalid;
   const sql = getSQL(c.env);
   // IDOR guard: founders can only create documents under their own project.
   if (data.project_id) {

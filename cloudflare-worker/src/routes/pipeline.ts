@@ -1,3 +1,5 @@
+import { readJsonObject } from '../util/jsonBody';
+import { optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { getSQL } from '../db';
@@ -322,10 +324,17 @@ pipeline.get('/active', async (c) => {
 pipeline.post('/projects', async (c) => {
   const user = await requireAuth(c);
   if (!canCreate(user)) return c.json({ error: 'Only admins or partners can create pipeline projects' }, 403);
+  const data = await readJsonObject(c);
+  if (data instanceof Response) return data;
+  const invalid = validateCreateFields(c, data, {
+    name: requiredText(200),
+    description: optionalText(4000),
+    sector: optionalText(200),
+    problem_statement: optionalText(4000),
+    solution: optionalText(4000),
+  });
+  if (invalid) return invalid;
   await ensureSchema(c.env);
-  let data: any;
-  try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
-  if (!data?.name) return c.json({ error: 'Name required' }, 400);
   const sql = getSQL(c.env);
   const [project] = await sql`
     INSERT INTO projects (name, description, sector, stage, problem_statement, solution, status)

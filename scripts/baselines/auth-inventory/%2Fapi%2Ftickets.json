@@ -2,21 +2,29 @@
   "GET /api/tickets/:id{[0-9]+}": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "The ticket's filer or an admin; every other account gets 403 and nothing changes, an unknown ticket 404 (D4570-p15 hardening); no session 401."
   },
   "GET /api/tickets/:id{[0-9]+}/mapping": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "An admin only (role), refused before the ticket is read: every other account, the filer included, gets one 403 for a real ticket and an unknown one; no session 401."
   },
   "POST /api/tickets/:id{[0-9]+}/comments": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "The ticket's filer or an admin, checked before the linked issue is read; every other account gets 403 and nothing is posted, an unknown ticket 404; no session 401."
   },
   "POST /api/tickets/:id{[0-9]+}/mirror": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
+    "note": "An admin only (role), refused before the ticket is read: every other account, the filer included, gets one 403 for a real ticket and an unknown one, and nothing is opened; no session 401."
   }
 }

@@ -27,7 +27,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 const APP = read('frontend/src/App.jsx');
 const CHROME = APP.slice(0, APP.indexOf('<Routes')) + APP.slice(APP.indexOf('</Routes>'));
-const STRIP = codeOnly(read('frontend/src/components/HqSubNavStrip.jsx'));
+const STRIP = codeOnly(read('frontend/src/components/HqSubNavStripReader.jsx'));
+const STRIP_LINK = codeOnly(read('frontend/src/components/HqStripLinks.jsx'));
 const SIDEBAR_NAV = codeOnly(read('frontend/src/ui/SidebarNav.jsx'));
 
 /** path → registered, read off every <Route> line. */
@@ -67,6 +68,8 @@ PLATFORM.splice(PLATFORM.findIndex(([l]) => l === 'Decks') + 1, 0, ['Meeting bot
 PLATFORM.splice(PLATFORM.findIndex(([l]) => l === 'AI usage') + 1, 0, ['Storage', '/admin/platform/storage']);
 // D5580 part 5 (#5580) — WorkGraph joins Infrastructure after Meeting bots, at the owner's route A.
 PLATFORM.push(['WorkGraph', '/admin/workgraph/in-flight']);
+// D5585 part 23 (#5585, #8608) — Releases joins Infrastructure after WorkGraph, at the owner's route A.
+PLATFORM.push(['Releases', '/admin/platform/releases']);
 const CONTENT = [
   ['Overview', '/admin/content'], ['Content queue', '/admin/articles'], ['Publications', '/admin/publications'],
   // D997 (#2378): Personas is now Persona segments, at its own address.
@@ -84,7 +87,7 @@ for (const list of [PLATFORM, CONTENT]) for (const p of list) if (MOVED[p[1]]) p
 // D4860 part 5 (#4860, findings 12 and 13) — the same fifteen, grouped by
 // domain in the overview's Detailed consoles order: Overview, then
 // Infrastructure, Payments, AI, Integrations, Controls and Product.
-const DOMAIN_ORDER = ['Overview', 'Monitoring', 'Topology', 'Storage', 'Meeting bots', 'WorkGraph', 'Payments', 'Bank accounts', 'Promo codes',
+const DOMAIN_ORDER = ['Overview', 'Monitoring', 'Topology', 'Storage', 'Meeting bots', 'WorkGraph', 'Releases', 'Payments', 'Bank accounts', 'Promo codes',
   'AI allowances', 'AI usage', 'Scoring', 'Telegram', 'Switches', 'Product testing', 'Decks'];
 assert.deepEqual([...PLATFORM.map(([l]) => l)].sort(), [...DOMAIN_ORDER].sort(), 'the regrouping added or dropped an item');
 PLATFORM.sort((a, b) => DOMAIN_ORDER.indexOf(a[0]) - DOMAIN_ORDER.indexOf(b[0]));
@@ -236,11 +239,11 @@ test('the Admin Console is retired: no tab follows location.search any more (D93
  * ------------------------------------------------------------------ */
 
 test('the strip draws H36\'s states', () => {
-  assert.match(STRIP, /aria-current=\{selected \? 'page' : undefined\}/, 'the selected item carries no aria-current');
-  assert.match(STRIP, /shadow-\[inset_0_-2px_0_#881337\]/, 'the selected item has no 2px oxblood underline');
-  assert.match(STRIP, /text-\[#881337\]/, 'the selected item is not oxblood');
-  assert.match(STRIP, /focus-visible:ring-2 focus-visible:ring-\[#881337\] focus-visible:ring-offset-2/, 'keyboard focus is not a 2px ring at offset 2');
-  assert.match(STRIP, /: 'font-semibold text-gray-600/, 'the default item is not weight 600');
+  assert.match(STRIP_LINK, /aria-current=\{selected \? 'page' : undefined\}/, 'the selected item carries no aria-current');
+  assert.match(STRIP_LINK, /shadow-\[inset_0_-2px_0_#881337\]/, 'the selected item has no 2px oxblood underline');
+  assert.match(STRIP_LINK, /text-\[#881337\]/, 'the selected item is not oxblood');
+  assert.match(STRIP_LINK, /focus-visible:ring-2 focus-visible:ring-\[#881337\] focus-visible:ring-offset-2/, 'keyboard focus is not a 2px ring at offset 2');
+  assert.match(STRIP_LINK, /: 'font-semibold text-gray-600/, 'the default item is not weight 600');
 });
 
 test('the strip\'s own container owns the overflow, and brings the selected item into view itself', () => {
