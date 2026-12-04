@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import SitePage from '../../components/site/SitePage';
 import { useTurnstile } from '../../components/site/NewsletterSignup';
 import { request } from '../../lib/api';
 import { trustPublicApi, securityReportsApi } from '../../lib/api/trustContent';
 import { statusSummary, summaryLines } from '../../lib/statusSummary';
-import { DAY_WORDS } from '../../lib/statusHistory';
 import { openCookiePreferences } from '../../lib/cookieConsent';
 import { useAuth } from '../../hooks/useAuthSync';
 import { Lightbox, usePhoneWidth } from '../../ui';
@@ -16,8 +15,8 @@ import { currentInterviewNotice } from '../InterviewNoticePage';
 import {
   DATA_REQUESTS, LINE, MATRIX_FOOT, NOT_RECORDED, NO_CHANGES, NO_CHANGES_SUB, PART_UNREADABLE, REPORT_DIALOG, REPORT_WAYS, RESPONSE_TIMES,
   SAFE_HARBOUR, SUBPROCESSORS_REQUEST, TABS, TITLE, TRY_AGAIN, UNCHECKED_WHY, UNREADABLE, YOUR_TRUST,
-  blockOf, certificationsTile, changesOf, checkedLine, dataRequestHref, documentTable, lastReviewed, lineMark, matrixOf, statusStrip,
-  subprocessorsOf, subprocessorsTile, tabOf,
+  blockOf, certificationsTile, changesOf, checkedLine, dataRequestHref, documentTable, lastReviewed, lineMark, matrixOf, spanWord, statusStrip, stripDay,
+  stripIndexAt, stripKey, STRIP_HINT, STRIP_WORDS, subprocessorsOf, subprocessorsTile, tabOf,
 } from './trustCenterModel';
 
 /**
@@ -220,26 +219,157 @@ const STRIP_CELL = {
   no_incident: 'bg-emerald-500', degraded: 'bg-amber-400', down: 'bg-red-500',
   not_recorded: 'border border-dashed border-gray-400 bg-transparent dark:border-gray-500',
 };
+/**
+ * D8794 part 3 (#8794, TRU22 to TRU26): below 640 px every day is one equal column of the card (1 px gaps), and an
+ * unrecorded day is a 1 px dashed line in its column; from 640 px the strip keeps its 90 marks of 3 px. The
+ * page never widens either way.
+ */
+const MARK = {
+  no_incident: 'bg-emerald-500', degraded: 'bg-amber-400', down: 'bg-red-500',
+  not_recorded: 'w-px justify-self-center bg-[repeating-linear-gradient(to_bottom,#9ca3af_0_3px,transparent_3px_6px)] sm:w-[3px] sm:border sm:border-dashed sm:border-gray-400 sm:bg-none sm:bg-transparent dark:sm:border-gray-500',
+};
+const GLYPH = { no_incident: '●', degraded: '▲', down: '✕', not_recorded: '◌' };
+const GLYPH_TONE = {
+  no_incident: 'text-emerald-700 dark:text-emerald-400', degraded: 'text-amber-700 dark:text-amber-300',
+  down: 'text-red-700 dark:text-red-400', not_recorded: 'text-[#6b6577] dark:text-gray-400',
+};
+const NAV_BTN = 'grid h-11 w-11 place-items-center rounded-[9px] border border-[#ececf1] bg-white p-0 text-[18px] font-bold text-[#141118] disabled:opacity-45 sm:h-8 sm:w-8 sm:text-[15px] pointer-coarse:h-11 pointer-coarse:w-11 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
+
+function DayWord({ status }) {
+  return (
+    <span className="inline-flex items-center gap-[5px] whitespace-nowrap text-[12.5px] font-bold text-[#141118] dark:text-gray-100">
+      <i aria-hidden="true" className={`w-3 text-center text-[11px] not-italic ${GLYPH_TONE[status]}`}>{GLYPH[status]}</i>{STRIP_WORDS[status]}
+    </span>
+  );
+}
+
+/** TRU25: the strip as one slider over the days — tap, drag, hover, click and the keys pick a day; the line says it. */
+function DayReader({ s }) {
+  const [chosen, setChosen] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const pressed = useRef(false);
+  const n = s.cells.length;
+  const shown = preview ?? chosen;
+  const day = shown == null ? null : stripDay(s, shown);
+  const at = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return stripIndexAt(e.clientX - box.left, box.width, n);
+  };
+  const onKeyDown = (e) => {
+    const next = stripKey(e.key, chosen, n);
+    if (next === undefined) return;
+    e.preventDefault();
+    setPreview(null);
+    setChosen(next);
+  };
+  const onPointerDown = (e) => {
+    const i = at(e);
+    if (i == null) return;
+    pressed.current = true;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setPreview(null);
+    setChosen(i);
+  };
+  const onPointerMove = (e) => {
+    const i = at(e);
+    if (i == null) return;
+    if (pressed.current) setChosen(i);
+    else if (e.pointerType === 'mouse') setPreview(i);
+  };
+  const release = () => { pressed.current = false; };
+  const step = (by) => { setPreview(null); setChosen((c) => Math.max(0, Math.min(n - 1, (c ?? n - 1 + (by > 0 ? 0 : 1)) + by))); };
+  return (
+    <>
+      <div className="relative">
+        <div
+          role="slider" tabIndex={0} aria-label="Incident history, one day at a time" aria-describedby="trust-status-summary"
+          aria-valuemin={1} aria-valuemax={n} aria-valuenow={chosen == null ? undefined : chosen + 1}
+          aria-valuetext={chosen == null ? 'No day chosen' : stripDay(s, chosen).valueText}
+          className="grid h-11 min-w-0 touch-pan-y items-center gap-x-px rounded-md py-2 outline-none focus-visible:ring-2 focus-visible:ring-[#6d28d9] focus-visible:ring-offset-2 sm:flex sm:h-8 sm:w-fit sm:gap-[2px] sm:py-1 pointer-coarse:sm:h-11 pointer-coarse:sm:py-2.5 dark:focus-visible:ring-violet-300 dark:focus-visible:ring-offset-gray-900"
+          style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
+          data-testid="trust-status-cells"
+          onKeyDown={onKeyDown} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+          onPointerUp={release} onPointerCancel={release} onPointerLeave={() => { release(); setPreview(null); }}
+        >
+          {s.cells.map((c, i) => (
+            <span key={c.day} data-day={c.status} aria-hidden="true"
+              className={`block h-7 min-w-0 rounded-[1px] sm:h-6 sm:w-[3px] sm:flex-none sm:rounded-sm ${MARK[c.status]} ${i === shown ? 'relative z-[1] shadow-[0_0_0_1.5px_#fff,0_0_0_3.5px_#6d28d9] dark:shadow-[0_0_0_1.5px_#111827,0_0_0_3.5px_#c4b5fd]' : ''}`} />
+          ))}
+        </div>
+        {shown != null ? <span aria-hidden="true" className="pointer-events-none absolute -top-[3px] -ml-[5px] h-0 w-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#6d28d9] sm:hidden" style={{ left: `${((shown + 0.5) / n) * 100}%` }} /> : null}
+      </div>
+      <div aria-hidden="true" className="-mt-1 flex justify-between font-mono text-[11px] text-[#6b6577] sm:w-[448px] dark:text-gray-400"><span>{s.first}</span><span>{s.last}</span></div>
+      <div aria-live="polite" data-testid="trust-status-day" className="flex min-h-[52px] items-center gap-2 rounded-[10px] border border-[#ececf1] bg-[#faf9fc] py-1 pl-3 pr-1 dark:border-gray-700 dark:bg-gray-800">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {day ? (
+            <>
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <b className="whitespace-nowrap font-mono text-[12.5px] text-[#141118] dark:text-gray-100">{day.label}</b>
+                <DayWord status={day.status} />
+              </span>
+              {day.notes.map((t) => <span key={t} className="text-[12px] leading-[1.45] text-[#6b6577] dark:text-gray-400">{t}</span>)}
+            </>
+          ) : (
+            <span className="text-[12.5px] leading-[1.45] text-[#6b6577] dark:text-gray-400">
+              <span className="sm:hidden pointer-coarse:inline">{STRIP_HINT.coarse}</span>
+              <span className="hidden sm:inline pointer-coarse:hidden">{STRIP_HINT.fine}</span>
+            </span>
+          )}
+        </span>
+        <span className="flex flex-none gap-1">
+          <button type="button" className={NAV_BTN} aria-label="Previous day" disabled={chosen === 0} onClick={() => step(-1)}>‹</button>
+          <button type="button" className={NAV_BTN} aria-label="Next day" disabled={chosen === n - 1} onClick={() => step(1)}>›</button>
+        </span>
+      </div>
+    </>
+  );
+}
+
+function IncidentDays({ incidents }) {
+  if (!incidents) return null;
+  return (
+    <div className="flex flex-col gap-1 border-t border-[#ececf1] pt-2 dark:border-gray-700" data-testid="trust-status-incidents">
+      <h4 className="m-0 font-mono text-[10.5px] font-extrabold uppercase tracking-[.07em] text-[#6b6577] dark:text-gray-400">Days with an incident</h4>
+      {incidents.length ? (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {incidents.map((x) => (
+            <li key={`${x.from}-${x.title}`} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-[#ececf1] py-1.5 last:border-b-0 dark:border-gray-700">
+              <b className="whitespace-nowrap font-mono text-[12px] text-[#141118] dark:text-gray-100">{spanWord(x.from, x.to)}{x.open ? ' · open' : ''}</b>
+              <DayWord status={x.status} />
+              <span className="text-[12.5px] text-[#6b6577] dark:text-gray-400">{x.title}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className={MUTED}>No incident reported in these days.</p>}
+    </div>
+  );
+}
 
 function StatusStrip({ read, onRetry }) {
   const s = statusStrip(read);
   return (
     <section className={CARD} data-testid="trust-status-strip">
       <h3 className={H2}>{s.state === 'ready' ? s.title : 'Status'}</h3>
-      {s.state === 'loading' ? <Reading lines={2} /> : null}
+      {s.state === 'loading' ? (
+        <div className="flex flex-col gap-2" aria-busy="true" data-testid="trust-status-reading">
+          <span className="sr-only">Reading…</span>
+          <span className="h-11 w-full animate-pulse rounded bg-gray-100 sm:h-8 sm:w-[448px] sm:max-w-full dark:bg-gray-800" />
+          <span className="h-3 w-[86%] animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
+          <span className="h-3 w-[62%] animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
+        </div>
+      ) : null}
       {s.state === 'unreadable' ? <Unread what="The status history" onRetry={onRetry} testId="trust-status-strip-unreadable" /> : null}
       {s.state === 'none' ? <p className={MUTED}>No monitored service keeps a history yet.</p> : null}
       {s.state === 'ready' ? (
         <>
-          <div className="flex items-end gap-[2px]" role="img" aria-label={s.alt} data-testid="trust-status-cells">
-            {s.cells.map((c) => <span key={c.day} data-day={c.status} title={`${c.day}: ${DAY_WORDS[c.status]}`} className={`inline-block h-6 w-[3px] flex-none rounded-sm ${STRIP_CELL[c.status]}`} />)}
-          </div>
-          <p className="m-0 font-mono text-[12.5px] font-bold text-[#141118] dark:text-gray-100" data-testid="trust-status-count">{s.line}</p>
+          <DayReader s={s} />
+          <p className="m-0 font-mono text-[12.5px] font-bold text-[#141118] dark:text-gray-100" id="trust-status-summary"><span data-testid="trust-status-count">{s.line}</span><span className="sr-only" data-testid="trust-status-alt"> {s.alt}</span></p>
           <ul className="m-0 flex list-none flex-wrap gap-3 p-0 text-[11.5px] text-[#6b6577] dark:text-gray-400">
             {[['no_incident', 'No incident reported'], ['degraded', 'Incident reported'], ['down', 'Outage reported'], ['not_recorded', NOT_RECORDED]].map(([k, t]) => (
               <li key={k} className="flex items-center gap-1.5"><span aria-hidden="true" className={`inline-block h-2.5 w-2.5 rounded-sm ${STRIP_CELL[k]}`} />{t}</li>
             ))}
           </ul>
+          <IncidentDays incidents={s.incidents} />
         </>
       ) : null}
       <Link to="/status" className={LINK}>Status page ›</Link>
