@@ -22,10 +22,11 @@ which end in a pull request: the coordinator hands a new build task to the
 least-loaded of them (`slotPicker` in `scripts/lib/coordinator.mjs`). The
 exceptions are `S18` and `S32`. Each carries a programme, so neither is given
 a new task nor has work moved to it (`SLOT_EXCLUDE`). The owner's instruction
-quoted in D8059 §3 names `S07` to `S39` as the builders. `S02` to `S06` also
-hold build tasks, and only `S01`, `S02` and `S03` can reach the Mercury
-account (`documentation/operations/S1_HANDOFF_2026-10-18.md`). Any other role
-for `S02` to `S06` is the owner's to state (#9064).
+quoted in D8059 §3 names `S07` to `S39` as the builders; the owner's answer on
+#9064 (2026-12-04, option B) confirms that `S02` to `S06` build as well. Only
+`S01`, `S02` and `S03` can reach the Mercury account
+(`documentation/operations/S1_HANDOFF_2026-10-18.md`), so work that needs it
+goes to `S02` or `S03`.
 
 ### The admin slot
 
