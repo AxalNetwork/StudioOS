@@ -109,7 +109,7 @@ export function LedgerPart({ projectId, reads, reload, phone, today, returned = 
       {lastSync?.state === 'incomplete' && <Incomplete result={lastSync} onRetry={openSync} />}
       <Body state={state} phone={phone} choice={choice} projectId={projectId} onRetry={reload} onLine={setLine} onSync={openSync} />
       {line && (
-        <LedgerReconcileSheet projectId={projectId} statement={line.statement} line={line.line} onClose={() => setLine(null)} />
+        <LedgerReconcileSheet projectId={projectId} statement={line.statement} line={line.line} phone={phone} onClose={() => setLine(null)} />
       )}
       {syncOpen && (
         <LedgerSyncSheet projectId={projectId} connection={state.conn} today={today} onClose={() => { setSyncOpen(false); syncButton.current?.focus?.(); }} onSynced={synced} />
