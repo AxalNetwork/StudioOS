@@ -41,6 +41,7 @@ import { READERS } from '../src/services/agents/reads.ts';
 import { decideRail } from '../src/services/railProposals.ts';
 import { exportAgentData } from '../src/services/agents/memory.ts';
 import engineRoutes, { __setEngineRouteDeps } from '../src/routes/agent_engine.ts';
+import teamAgentRoutes from '../src/routes/team_agents.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 test.after(() => removeMigratedDatabases());
@@ -1112,6 +1113,82 @@ test('D9602 part 2a: a run keeps the project it was admitted about, whatever its
     await decide(211, false);
     assert.equal(logged(), 1);
   } finally { close(w2); }
+});
+
+async function queueCall(w: World, who: number, method: string, path: string, body?: unknown) {
+  const jwt = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
+    .sign(new TextEncoder().encode(w.env.JWT_SECRET));
+  const a = new Hono();
+  a.onError((e: any, c) => {
+    const status = AUTH_ERROR_STATUSES[e?.message];
+    return status ? c.json({ detail: e.message }, status) : c.json({ detail: 'Internal server error', m: String(e?.message) }, 500);
+  });
+  a.route('/api/teams', teamAgentRoutes);
+  const r = await a.request(`/api/teams${path}`, {
+    method, headers: { Authorization: `Bearer ${jwt}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+  }, w.env);
+  return { status: r.status, body: await r.json() as any };
+}
+
+test('D9602 part 3: a company agent\'s proposal about a project is listed, counted, read and decided only by people who can open that project', async () => {
+  // Mutations checked: the list's closed-project clause dropped → the member lists the proposal about Kestrel; the
+  // count's clause dropped → the member's badge counts it; the single read's check dropped → the member reads it;
+  // the press's check dropped → the editor's press reaches it; the run's project not read (task only) → clearing the
+  // task's project shows it; the task's project not read (run only) → a proposal whose run row is gone shows.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-q1', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-q2', MEMBER, COMPANY, 'Founder'); // MEMBER edits the company
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(200, AGENT, { scope: 'company', contextProject: PROJECT, title: 'About Kestrel' });
+    w.task(201, AGENT, { scope: 'company', title: 'Company only' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const d = loopDeps(w, fakeAgentRun(w).fn);
+    const proposeFor = async (taskId: number) => {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      for (const step of [load, context, runStep, propose]) { const out = await step(d, a.run.uid); assert.ok(out.go, `${step.name}: ${JSON.stringify(out)}`); }
+      return { run: a.run.uid as string, proposal: (w.db.prepare('SELECT uid FROM ai_rail_proposals WHERE run_key = ?').get(`agent:${a.run.uid}`) as any).uid as string };
+    };
+    const about = await proposeFor(200);
+    const plain = await proposeFor(201);
+    const queue = async (who: number) => {
+      const r = await queueCall(w, who, 'GET', '/company/co-1/queue');
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return { uids: r.body.items.map((i: any) => i.uid).sort(), count: r.body.counts.proposed };
+    };
+    const both = [about.proposal, plain.proposal].sort();
+    assert.deepEqual(await queue(SPONSOR), { uids: both, count: { available: true, value: 2 } });
+    assert.deepEqual(await queue(MEMBER), { uids: [plain.proposal], count: { available: true, value: 1 } },
+      'a proposal about a project reached a company editor who cannot open it');
+    assert.deepEqual(await queue(ADMIN), { uids: both, count: { available: true, value: 2 } });
+    const read = await queueCall(w, MEMBER, 'GET', `/queue/${about.proposal}`);
+    assert.deepEqual([read.status, read.body.error], [404, 'not_found']);
+    const press = await queueCall(w, MEMBER, 'POST', `/queue/${about.proposal}/decide`, { decision: 'accept' });
+    assert.deepEqual([press.status, press.body.error], [404, 'not_found']);
+    const status = () => (w.db.prepare('SELECT status FROM ai_rail_proposals WHERE uid = ?').get(about.proposal) as any).status;
+    assert.equal(status(), 'proposed', 'the editor\'s press reached a proposal they cannot see');
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${plain.proposal}`)).status, 200);
+
+    // Closed from the moment it is written: the run's own proposal_uid is not what closes it.
+    w.db.prepare('UPDATE agent_task_runs SET proposal_uid = NULL WHERE uid = ?').run(about.run);
+    assert.deepEqual((await queue(MEMBER)).uids, [plain.proposal]);
+    // The task's project cleared: the run was admitted about Kestrel, so its proposal stays Kestrel's.
+    w.db.prepare('UPDATE scope_tasks SET context_project_id = NULL WHERE id = 200').run();
+    assert.deepEqual((await queue(MEMBER)).uids, [plain.proposal], 'clearing the task\'s project showed the proposal its run made about Kestrel');
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${about.proposal}`)).status, 404);
+    // The run row gone, the task about Kestrel again: the task's project alone closes it.
+    w.db.prepare('UPDATE scope_tasks SET context_project_id = ? WHERE id = 200').run(PROJECT);
+    w.db.prepare('UPDATE agent_task_runs SET context_project_id = NULL WHERE uid = ?').run(about.run);
+    assert.deepEqual((await queue(MEMBER)).uids, [plain.proposal], 'a proposal whose task is about Kestrel reached a member who cannot open it');
+
+    // On Kestrel, the editor sees, reads and decides it.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER);
+    assert.deepEqual(await queue(MEMBER), { uids: both, count: { available: true, value: 2 } });
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${about.proposal}`)).status, 200);
+    assert.equal((await queueCall(w, MEMBER, 'POST', `/queue/${about.proposal}/decide`, { decision: 'discard' })).status, 200);
+    assert.equal(status(), 'discarded');
+  } finally { close(w); }
 });
 
 test('D9602 part 4: a company agent\'s memory of a project is read by its runs about that project and listed, forgotten and exported only by people who can open it', async () => {
