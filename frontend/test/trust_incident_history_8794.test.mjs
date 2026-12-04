@@ -2,11 +2,11 @@
  * D8794 (#8794) — the public Trust incident history, as the browser retest
  * measured it (documentation/architecture/decisions/D8794.md).
  *
- * Until part 3 the strip drew one fixed 3 px mark per day with a 2 px gap and
+ * Until part 4 the strip drew one fixed 3 px mark per day with a 2 px gap and
  * never shrank them, so 90 days needed 448 px whatever the card's width, and
  * at 390 and 320 px the settled document grew to 483 px. Part 3 builds the
  * canvas the owner approved on 2026-12-04 (TRU21 to TRU29, every question A,
- * D8794-p3): below 640 px each day is one equal column of the card; from
+ * D8794-p4): below 640 px each day is one equal column of the card; from
  * 640 px the 90 marks of 3 px stay; the strip is one slider whose day line
  * names the chosen day and the incident that covers it. The check that
  * pinned the overflowing 448 px strip is replaced on purpose by the checks

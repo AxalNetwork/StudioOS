@@ -335,7 +335,7 @@ export function statusStrip(read) {
 }
 
 /**
- * D8794 part 3 (#8794, TRU22 to TRU28) — the incidents behind the strip, each with the days it covers. An incident
+ * D8794 part 4 (#8794, TRU22 to TRU28) — the incidents behind the strip, each with the days it covers. An incident
  * runs from the day it began through the day it was resolved (`resolved_at`, returned since #8794); an open incident
  * runs through the strip's last day; a resolved incident with no recorded end covers only its first day, as the
  * Worker paints it. `null` when the read carries no incident list (never "none"); only incidents that paint at least

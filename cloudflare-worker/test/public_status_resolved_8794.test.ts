@@ -1,5 +1,5 @@
 /**
- * D8794 part 3 (#8794) — `GET /api/public/status` returns each incident's
+ * D8794 part 4 (#8794) — `GET /api/public/status` returns each incident's
  * `resolved_at`, or null while it is open. The Trust center's day reader
  * (TRU25, TRU26B) names an incident on every day it covers, not only on the
  * day it began; without this field the page could only guess.

@@ -220,7 +220,7 @@ const STRIP_CELL = {
   not_recorded: 'border border-dashed border-gray-400 bg-transparent dark:border-gray-500',
 };
 /**
- * D8794 part 3 (#8794, TRU22 to TRU26): below 640 px every day is one equal column of the card (1 px gaps), and an
+ * D8794 part 4 (#8794, TRU22 to TRU26): below 640 px every day is one equal column of the card (1 px gaps), and an
  * unrecorded day is a 1 px dashed line in its column; from 640 px the strip keeps its 90 marks of 3 px. The
  * page never widens either way.
  */

@@ -1,4 +1,4 @@
-/** #8794 (D8794-p3, TRU22 to TRU28): the public Trust center's 90-day incident history never widens the page.
+/** #8794 (D8794-p4, TRU22 to TRU28): the public Trust center's 90-day incident history never widens the page.
  *
  * The retest of 2026-11-28 found the settled document 483 px wide at 390 and 320 once the history arrived. This
  * reads the real page in Chromium, signed out, with `GET /api/public/status` answered by a fixed 90-day history
