@@ -225,7 +225,7 @@ test('the frame offers Size and labels unfinished sections', async () => {
   try {
     await settle(m);
     const nav = textOf(byTid(m, 'study-sections'));
-    assert.match(nav, /1 · Scope and questions2 · Customers and demandNot built yet3 · Size and scenarios4 · Competition and pricingNot built yet/);
+    assert.match(nav, /1 · Scope and questions2 · Customers and demand3 · Size and scenarios4 · Competition and pricingNot built yet5 · Entry strategy and risks6/);
     assert.match(textOf(byTid(m, 'study-home-scope')), /No segment yet/);
     assert.match(textOf(byTid(m, 'study-home-report')), /Not built yet/);
   } finally { await m.unmount(); restore(); }
