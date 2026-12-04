@@ -10,7 +10,7 @@
  * canvas's one sentence: "HQ edits templates. You choose one when you open a
  * case." No disabled control stands in for the editor.
  *
- * D8792-p3 (#8792, DDL30 to DDL38, approved 2026-12-04, every question A):
+ * D8792-p4 (#8792, DDL30 to DDL38, approved 2026-12-04, every question A):
  * on a phone the table stays one contained region that scrolls sideways
  * (role, label, and a tab stop only while it overflows), the Section column
  * stays put, a line says how many columns are in view, the switch is a
@@ -197,7 +197,7 @@ export default function DdTemplates() {
                           // D8792 (#8792): the switch is named by `aria-label`, not by an `sr-only` span. That span is
                           // `position: absolute` with no positioned ancestor inside the table's `overflow-x-auto`, so it
                           // escaped the scroller and widened the whole document on a phone (325 px at 320, 448 px with
-                          // long section names). D8792-p3 (DDL30, Q2 A): the label is the whole 104 × 44 cell and shows
+                          // long section names). D8792-p4 (DDL30, Q2 A): the label is the whole 104 × 44 cell and shows
                           // its word, Blocks or No; the switch's name stays "<section> blocks".
                           <label className="inline-flex h-11 min-w-[104px] cursor-pointer items-center gap-2 rounded-lg px-1.5 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-violet-600" data-testid={`dd-template-switch-${s.key}`}>
                             <input type="checkbox" role="switch" aria-label={`${s.title} blocks`} aria-checked={Boolean(s.blocking)} checked={Boolean(s.blocking)}

@@ -1,5 +1,5 @@
 /**
- * #8792 (D8792-p3, the canvas DDL30 to DDL38): Due diligence › Templates at
+ * #8792 (D8792-p4, the canvas DDL30 to DDL38): Due diligence › Templates at
  * 320, 390 and 768 px. The page itself never scrolls sideways; the one
  * horizontal scroller is the template table's labelled region, which takes a
  * tab stop and says how many columns are in view only while it overflows.

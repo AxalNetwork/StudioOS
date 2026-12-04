@@ -486,7 +486,7 @@ export function writeCasesSearch(search, state) {
 }
 
 /* ------------------------------------------------------------------ *
- * The template table on phones (D8792-p3, DDL30 to DDL38)
+ * The template table on phones (D8792-p4, DDL30 to DDL38)
  * ------------------------------------------------------------------ */
 
 /** The six columns beside Section, at their drawn widths (DDL38). */

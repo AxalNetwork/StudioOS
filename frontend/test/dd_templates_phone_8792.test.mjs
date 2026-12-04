@@ -83,13 +83,13 @@ test('a restricted reader gets the same table with no control, as before', async
 
 test('the table still scrolls inside its own region at phone widths', () => {
   const src = readFileSync(resolve(process.cwd(), 'frontend/src/pages/duediligence/DdTemplates.jsx'), 'utf8');
-  // D8792-p3 gives the scroller a role, a label and a conditional tab stop; it is still the one local scroller around the 720 px table.
+  // D8792-p4 gives the scroller a role, a label and a conditional tab stop; it is still the one local scroller around the 720 px table.
   assert.match(src, /role="region"[\s\S]{0,400}className="overflow-x-auto[^"]*"[\s\S]{0,120}>\s*<table className="w-full min-w-\[720px\]/, 'the local scroller the retest measured (324 of 720 px at 390)');
   const table = src.slice(src.indexOf('data-testid="dd-template-table"'), src.indexOf('</table>'));
   assert.doesNotMatch(table, /className="[^"]*\bsr-only\b/, 'no sr-only element inside the scroller');
 });
 
-// ── D8792-p3 (#8792, the canvas DDL30 to DDL38, approved 2026-12-04, every question A) ──
+// ── D8792-p4 (#8792, the canvas DDL30 to DDL38, approved 2026-12-04, every question A) ──
 import { TEMPLATE_COLUMNS, columnsInView, scrollLine } from '../src/pages/duediligence/ddListModel.js';
 
 test('DDL38: the line counts the columns wholly in view beside Section, and is drawn only while the table overflows', () => {
