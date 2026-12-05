@@ -34,6 +34,7 @@ import {
   canonicalJson, crossFieldErrors, mergeContent, readinessWarnings, sha256Hex, validateChanges,
   type Content, type FieldErrors,
 } from './dealDraftValidation';
+import { isEligibleLead } from './dealPreparationPickers';
 
 export type StoreDeps = {
   /** The caller's capabilities on this preparation, from `preparationCapabilities`. */
@@ -103,6 +104,13 @@ function invalid(errors: FieldErrors): Refusal | null {
   return Object.keys(errors).length ? refuse(422, 'invalid_fields', { fields: errors }) : null;
 }
 
+/** A named lead must be an active admin or partner now (D5456 part 3); a cleared lead (null) needs no check. */
+async function leadRefusal(env: Env, values: Content): Promise<Refusal | null> {
+  const id = values.lead_partner_id;
+  if (typeof id !== 'number') return null;
+  return (await isEligibleLead(env, id)) ? null : refuse(422, 'invalid_fields', { fields: { lead_partner_id: 'lead_not_eligible' } });
+}
+
 function contentJson(content: Content): string | null {
   const json = canonicalJson(content);
   return new TextEncoder().encode(json).length > CONTENT_MAX ? null : json;
@@ -141,6 +149,8 @@ export async function createPreparationDraft(env: Env, actor: User, input: Creat
 
   const issuer = await resolveIssuerPair(env, { company_id: input.company_id, project_id: input.project_id });
   if (!issuer.ok) return refuse(ISSUER_STATUS[issuer.code], issuer.code);
+  const lead = await leadRefusal(env, values);
+  if (lead) return lead;
 
   const scope = deploymentScope(env);
   const open = await env.DB.prepare(
@@ -276,6 +286,8 @@ export async function savePreparationDraft(env: Env, actor: User, uid: string, i
   const merged = mergeContent(parseContent(rev?.content_json), values);
   const cross = invalid(crossFieldErrors(merged));
   if (cross) return cross;
+  const lead = await leadRefusal(env, values);
+  if (lead) return lead;
   const json = contentJson(merged);
   if (json == null) return refuse(413, 'content_too_large');
   const sha = await sha256Hex(json);
@@ -361,6 +373,11 @@ export async function readPreparationDetail(env: Env, uid: string, deps: Pick<St
        FROM projects p LEFT JOIN company_profiles c ON c.id = ? WHERE p.id = ?`,
   ).bind(Number(prep.company_id), Number(prep.project_id)).first<any>();
   const current = issuer && !issuer.project_deleted_at ? { company_id: issuer.project_company_id } : null;
+  // D5456 part 3: the proposed lead's name and whether they can still lead (an account can be deactivated after it
+  // was chosen; the draft keeps the id and says so rather than dropping it).
+  const leadId = typeof content.lead_partner_id === 'number' ? content.lead_partner_id : null;
+  const leadRow = leadId == null ? null
+    : await env.DB.prepare('SELECT id, name, role, is_active FROM users WHERE id = ?').bind(leadId).first<any>();
   return {
     preparation: view,
     revision: Number(prep.lock_version),
@@ -371,6 +388,10 @@ export async function readPreparationDetail(env: Env, uid: string, deps: Pick<St
       company_id: Number(prep.company_id), company_name: issuer?.company_name ?? null,
       project_id: Number(prep.project_id), project_name: issuer?.project_name ?? null,
       drift: issuerDrift({ company_id: prep.company_id, project_id: prep.project_id }, current),
+    },
+    lead: leadId == null ? null : {
+      id: leadId, name: leadRow?.name ?? null,
+      eligible: !!leadRow && ['admin', 'partner'].includes(String(leadRow.role)) && Number(leadRow.is_active) === 1,
     },
   };
 }

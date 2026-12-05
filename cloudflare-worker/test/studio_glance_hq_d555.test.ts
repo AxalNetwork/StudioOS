@@ -136,6 +136,10 @@ test('HQ approvals: when every lane answers, the total is their sum', async () =
     db.exec(readFileSync(new URL(`../sql/migrations/${m}`, import.meta.url), 'utf8'));
   }
   addKybCaseStores(db);
+  // D5458-p3 (#5458): Deal release reviews read deal_preparations, built by its three migrations; empty here.
+  for (const m of ['202611150148_5454_deal_preparations.sql', '202611271043_5456_deal_preparation_operations.sql', '202612042035_5458_deal_release.sql']) {
+    db.exec(readFileSync(new URL(`../sql/migrations/${m}`, import.meta.url), 'utf8'));
+  }
   const g: any = await studioGlance({ DB: makeD1(db) } as any, NOW);
   assert.deepEqual(g.approvals.unreadable, []);
   assert.equal(g.approvals.pending_total, 4, 'KYC, partner profile, exploring, one moderation case under review');
