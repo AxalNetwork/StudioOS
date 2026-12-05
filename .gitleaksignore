@@ -414,6 +414,19 @@ c5907a64a99d5c7e1691b69f12138ff02cefd9a5:cloudflare-worker/test/deal_preparation
 # D7014 (#7014): not a secret. The synthetic JWT_SECRET of the newsletter fresh-link test harness, a fixed
 # local value no environment uses. The file now builds it from words; this fingerprint covers the PR's first commit.
 7d2fd7f83521b7fbf08310027f2e3ddc9ec2a09d:cloudflare-worker/test/newsletter_fresh_link_7014.test.ts:generic-api-key:72
+
+# D9029 (#9029): not credentials. Four fact keys (readable slugs naming a
+# company's markets served or customer segment) in the first reviewed
+# company-facts manifest, which is public by design: its compiler refuses an
+# email address or phone number anywhere in it. The generic rule matches the
+# JSON field name and the slug's entropy. The commit reached PR #9014 when #9418
+# was merged into that branch and cannot be rewritten. Scoped to the four
+# findings, as D334's entry is.
+aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:440
+aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:524
+aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:836
+aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:860
+
 # D9854 (#9854): not a secret. The first commit of the distribution
 # idempotency test used a made-up Idempotency-Key header value that the
 # generic-api-key rule read as a key. It is a synthetic request key for an

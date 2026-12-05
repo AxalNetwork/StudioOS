@@ -16,7 +16,8 @@
  * currency, and nothing here adds across currencies (there is no FX policy).
  *
  * THE LAST TWO (D5950 part 2). Revenue per subsidiary reads the measured gross branches report since #5947, and AI
- * billed, cost and margin per licence read the licence #5948 stamps on AI runs. No metric is `not_available` now; the
+ * billed, cost and margin per licence read the licence #5948 stamps on AI runs. At HQ, since D9748, the AI figures are
+ * what each branch reports for its own licence (`subsidiary_ai_reports`). No metric is `not_available` now; the
  * state stays in the vocabulary for a store a later slice adds.
  *
  * NO STRIPE CALL. Every read is D1.
@@ -25,7 +26,9 @@ import type { Env } from '../types';
 import { SUBSCRIPTION_LEDGER_ROWS, type subscriptionRevenue } from './subscriptionRevenue';
 import type { licenceFeeReceivables } from './licenceFeeReceivables';
 import { promoIssuedState, type LatestReport } from './promoIssuedReport';
-import { licenceAiPeriod, type LicenceAiPeriod } from './aiLicenceAttribution';
+import {
+  AI_FIGURE_CURRENCY, aiPeriodGaps, aiReportLine, licenceAiPeriod, type AiLineState, type LicenceAiPeriod,
+} from './aiLicenceAttribution';
 
 export type MetricState = 'complete' | 'incomplete' | 'not_recorded' | 'not_available' | 'unreadable';
 
@@ -394,37 +397,210 @@ export async function revenuePerSubsidiaryMetric(env: Env, quarter: Quarter): Pr
   };
 }
 
-// ── AI billed, cost and margin per licence (#5948) ────────────────────────────
+// ── AI billed, cost and margin per licence (#5948, #9748) ─────────────────────
 
+/**
+ * One licence's AI figures for the period in one currency, in millionths of `currency`. Null is unknown, never 0.
+ * `*_microusd` repeat the figures for a USD line, the names the built page reads; on any other currency they are null.
+ */
 export type AiLicenceLine = {
   licence_uid: string;
-  runs: number;
-  runs_not_recorded: number;
-  included_microusd: number;
-  /** Null when no run of the licence has a usage row to cost it: unknown, not 0. */
+  licence_ref: string | null;
+  brand_name: string | null;
+  /** False for a licence in force whose branch has reported no AI figure for the period: its line is `not_recorded`. */
+  reported: boolean;
+  currency: string | null;
+  runs: number | null;
+  runs_not_recorded: number | null;
+  included_micro: number | null;
+  billed_micro: number | null;
+  cost_micro: number | null;
+  margin_micro: number | null;
+  included_microusd: number | null;
   billed_microusd: number | null;
   cost_microusd: number | null;
   margin_microusd: number | null;
+  state: AiLineState;
+  reason: string | null;
+  /** The branch's own coverage for the period, as it read it (null on HQ's own database or when unreported). */
+  unattributed_runs: number | null;
+  pre_migration_runs: number | null;
+  attribution_started_at: string | null;
+  source: string | null;
+  /** When the branch read its store; null for a line read from this Worker's own database. */
+  source_as_of: string | null;
+  /** HQ's stamp of the report; null for a line read from this Worker's own database. */
+  reported_at: string | null;
 };
 
+type AiValues = { unit: 'micro'; by_licence: AiLicenceLine[]; unattributed_runs: number | null; pre_migration_runs: number | null };
+
 const AI_START_BY = "ai_licence_attribution_start, written by migration 202611150131_5948_ai_licence_uid (D5948)";
+const AI_REPORTS_BY = 'migration 202612041046_9748_subsidiary_ai_reports (D9748). No branch reported AI figures before it, and the '
+  + 'database does not hold when it was applied.';
 
 /** SQLite's `datetime('now')` (`YYYY-MM-DD HH:MM:SS`, UTC) as ISO, so it is never parsed as local time. */
-function sqliteUtc(at: string | null): string | null {
+export function sqliteUtc(at: string | null): string | null {
   if (!at) return null;
   return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at) ? `${at.replace(' ', 'T')}Z` : at;
 }
 
+const usd = (currency: string | null, v: number | null) => (currency === 'USD' ? v : null);
+
+function aiLine(o: Omit<AiLicenceLine, 'included_microusd' | 'billed_microusd' | 'cost_microusd' | 'margin_microusd'>): AiLicenceLine {
+  return {
+    ...o,
+    included_microusd: usd(o.currency, o.included_micro), billed_microusd: usd(o.currency, o.billed_micro),
+    cost_microusd: usd(o.currency, o.cost_micro), margin_microusd: usd(o.currency, o.margin_micro),
+  };
+}
+
 /**
- * AI billed (top-up spend), provider cost and margin per licence, in micro-USD, from D5948's `licenceAiPeriod` over
- * this Worker's own database. HQ's runs name no licence (U1), and a branch's runs sit in the branch's database: its
- * report to HQ carries no AI figure (D5947, `token_margin` is `not_available`). So at HQ this metric reads as not
- * recorded with the runs it could not attribute counted, and never as a zero per licence.
+ * AI billed (top-up spend), provider cost and margin per licence, each in its own currency.
+ *
+ * AT HQ (`BRANCH_CODE` unset) the figures are what each branch reported (D9748, `subsidiary_ai_reports`): a branch's
+ * AI runs sit on its own database, and its usage report carries the period's figures for its own licence. A licence in
+ * force that reported none reads `not_recorded`, with no figure. HQ's own runs name no licence (U1); they are counted
+ * as unattributed from HQ's database, and a failure to count them leaves the count null and the branch figures shown.
+ *
+ * ON A BRANCH the figures are read from this Worker's own database through D5948's `licenceAiPeriod`.
+ *
+ * Nothing is totalled, across licences or across currencies.
  */
-export async function aiMarginPerLicenceMetric(
-  env: Env, quarter: Quarter,
-): Promise<RevenueMetric<{ unit: 'microusd'; by_licence: AiLicenceLine[]; unattributed_runs: number; pre_migration_runs: number | null }>> {
-  type Out = RevenueMetric<{ unit: 'microusd'; by_licence: AiLicenceLine[]; unattributed_runs: number; pre_migration_runs: number | null }>;
+export async function aiMarginPerLicenceMetric(env: Env, quarter: Quarter): Promise<RevenueMetric<AiValues>> {
+  return env.BRANCH_CODE ? aiMarginOnThisDatabase(env, quarter) : aiMarginReported(env, quarter);
+}
+
+async function aiMarginReported(env: Env, quarter: Quarter): Promise<RevenueMetric<AiValues>> {
+  type Out = RevenueMetric<AiValues>;
+  const base = {
+    key: 'ai_margin_per_licence', label: 'AI billed, cost and margin per licence',
+    source: "subsidiary_ai_reports for the period: each branch's reported AI billed, cost and margin for its own licence, "
+      + "per currency, read on the branch by licenceAiPeriod (D5948, D9748)",
+    period: quarter.key,
+    last_reconciled_basis: 'AI holds are settled by each branch\'s Worker when the run ends, and nothing reconciles them '
+      + "against the provider's invoice; each line's source_as_of is when the branch read its store, not a reconciliation.",
+    pending_issue: null,
+  };
+  const coverage: MetricCoverage = { state: 'unknown', recorded_from: null, recorded_by: AI_REPORTS_BY };
+  type Row = {
+    licence_uid: string; currency: string; runs: number | null; runs_not_recorded: number | null; included_micro: number | null;
+    billed_micro: number | null; cost_micro: number | null; margin_micro: number | null; state: string; reason: string | null;
+    unattributed_runs: number | null; pre_migration_runs: number | null; attribution_started_at: string | null;
+    source: string | null; source_as_of: string | null; reported_at: string;
+  };
+  let licences: { uid: string; licence_ref: string | null; brand_name: string | null }[];
+  let rows: Row[];
+  try {
+    const l = await env.DB.prepare(
+      `SELECT uid, licence_ref, brand_name FROM territory_licences WHERE status != 'terminated' ORDER BY licence_ref, uid`,
+    ).all<{ uid: string; licence_ref: string | null; brand_name: string | null }>();
+    const r = await env.DB.prepare(
+      `SELECT licence_uid, currency, runs, runs_not_recorded, included_micro, billed_micro, cost_micro, margin_micro, state,
+              reason, unattributed_runs, pre_migration_runs, attribution_started_at, source, source_as_of, reported_at
+         FROM subsidiary_ai_reports
+        WHERE period = ?
+        ORDER BY licence_uid, currency`,
+    ).bind(quarter.key).all<Row>();
+    if (!l.success || !r.success) throw new Error('AI reports unreadable');
+    licences = l.results || [];
+    rows = r.results || [];
+  } catch {
+    return unreadable(base, 'The AI figures the branches reported could not be read.', coverage) as Out;
+  }
+  // HQ's own runs: they name no licence, so they are counted, never placed. A failed count is null, not 0.
+  let own: LicenceAiPeriod | null = null;
+  try { own = await licenceAiPeriod(env, { start: quarter.start, end: quarter.end }); } catch { own = null; }
+
+  const names = new Map(licences.map((l) => [String(l.uid), l]));
+  const detail: Record<string, number> = {};
+  const bump = (k: string) => { detail[k] = (detail[k] ?? 0) + 1; };
+  const currencies = new Set<string>();
+  const lines: AiLicenceLine[] = [];
+  const reported = new Set<string>();
+  for (const x of rows) {
+    const uid = String(x.licence_uid);
+    reported.add(uid);
+    const state: AiLineState = x.state === 'complete' || x.state === 'incomplete' ? x.state : 'not_recorded';
+    // A figure is only what the branch measured: a not_recorded line keeps none, whatever was stored.
+    const fig = (v: number | null) => (state === 'not_recorded' || v === null || v === undefined ? null : Number(v));
+    const currency = String(x.currency || '').toUpperCase() || null;
+    const line = aiLine({
+      licence_uid: uid, licence_ref: names.get(uid)?.licence_ref ?? null, brand_name: names.get(uid)?.brand_name ?? null,
+      reported: true, currency,
+      runs: x.runs ?? null, runs_not_recorded: x.runs_not_recorded ?? null, included_micro: x.included_micro ?? null,
+      billed_micro: fig(x.billed_micro), cost_micro: fig(x.cost_micro), margin_micro: fig(x.margin_micro),
+      state, reason: x.reason ?? null,
+      unattributed_runs: x.unattributed_runs ?? null, pre_migration_runs: x.pre_migration_runs ?? null,
+      attribution_started_at: x.attribution_started_at ?? null,
+      source: x.source ?? null, source_as_of: x.source_as_of ?? null, reported_at: x.reported_at,
+    });
+    if (currency && (line.billed_micro !== null || line.cost_micro !== null)) currencies.add(currency);
+    if (state !== 'complete') bump(state);
+    lines.push(line);
+  }
+  for (const l of licences) {
+    const uid = String(l.uid);
+    if (reported.has(uid)) continue;
+    bump('not_reported');
+    lines.push(aiLine({
+      licence_uid: uid, licence_ref: l.licence_ref ?? null, brand_name: l.brand_name ?? null, reported: false, currency: null,
+      runs: null, runs_not_recorded: null, included_micro: null, billed_micro: null, cost_micro: null, margin_micro: null,
+      state: 'not_recorded',
+      reason: `This licence's branch has reported no AI figure for ${quarter.key}, so none is recorded here.`,
+      unattributed_runs: null, pre_migration_runs: null, attribution_started_at: null,
+      source: null, source_as_of: null, reported_at: null,
+    }));
+  }
+  if (own) {
+    detail.unattributed = own.unattributed_runs;
+    if (own.pre_migration_runs !== null) detail.pre_migration = own.pre_migration_runs;
+  }
+  const gaps = sum(detail);
+  const hqNote = own
+    ? (own.unattributed_runs ? ` ${own.unattributed_runs} of HQ's own runs name no licence and are counted, not placed.` : '')
+    : ' HQ\'s own runs could not be counted.';
+  const values: AiValues = {
+    unit: 'micro', by_licence: lines,
+    unattributed_runs: own ? own.unattributed_runs : null, pre_migration_runs: own ? own.pre_migration_runs : null,
+  };
+
+  if (!rows.length) {
+    return {
+      ...base, state: 'not_recorded',
+      reason: (licences.length
+        ? `No branch has reported AI figures for ${quarter.key}, so there is none for any of the ${licences.length} licences.`
+        : `No licence is in force and no branch has reported AI figures for ${quarter.key}.`) + hqNote,
+      currencies: [], last_reconciled_at: null, incomplete_rows: gaps, incomplete_detail: detail, coverage, values: null,
+    };
+  }
+  if (!currencies.size) {
+    return {
+      ...base, state: 'not_recorded',
+      reason: `Every AI line reported for ${quarter.key} arrived uncosted, so there is no figure per licence. Each line `
+        + 'carries the branch\'s own reason.' + hqNote,
+      currencies: [], last_reconciled_at: null, incomplete_rows: gaps, incomplete_detail: detail, coverage, values,
+    };
+  }
+  return {
+    ...base,
+    state: gaps ? 'incomplete' : 'complete',
+    reason: gaps
+      ? `${gaps} licences, lines or runs for ${quarter.key} have no complete AI figure; each figure is in its own currency `
+        + 'and none is totalled.' + hqNote
+      : null,
+    currencies: [...currencies].sort(),
+    last_reconciled_at: null,
+    incomplete_rows: gaps,
+    incomplete_detail: detail,
+    coverage,
+    values,
+  };
+}
+
+/** On a branch: this Worker's own database, through `licenceAiPeriod` (D5948, D5950 part 2). */
+async function aiMarginOnThisDatabase(env: Env, quarter: Quarter): Promise<RevenueMetric<AiValues>> {
+  type Out = RevenueMetric<AiValues>;
   const base = {
     key: 'ai_margin_per_licence', label: 'AI billed, cost and margin per licence',
     source: "ai_budget_reservations and ai_usage_logs on this Worker's database: settled member holds by licence_uid, "
@@ -446,46 +622,38 @@ export async function aiMarginPerLicenceMetric(
   const detail: Record<string, number> = { unattributed: p.unattributed_runs, not_recorded: notRecorded };
   if (p.pre_migration_runs !== null) detail.pre_migration = p.pre_migration_runs;
   const gaps = sum(detail);
-  const notes: string[] = [];
-  if (coverage.state === 'unknown') notes.push('When attribution began cannot be read, so runs that name no licence are all counted as unattributed.');
-  if (coverage.state === 'partial') notes.push(`Runs began naming their licence on ${coverage.recorded_from}, during this period.`);
-  if (p.pre_migration_runs) notes.push(`${p.pre_migration_runs} runs settled in the period started before that and name no licence.`);
-  if (p.unattributed_runs) notes.push(`${p.unattributed_runs} runs name no licence.`);
+  const notes = aiPeriodGaps(p, coverage.state);
   if (notRecorded) notes.push(`${notRecorded} runs have no usage row to cost them, so they are outside the cost and margin.`);
 
   if (coverage.state === 'none' || !p.licences.length) {
     const why = coverage.state === 'none'
       ? `Runs began naming their licence on ${coverage.recorded_from}, after this period.`
-      : `No AI run settled in ${quarter.key} names a licence on this database.`
-        + (env.BRANCH_CODE ? '' : ' HQ\'s own runs name none (no account names its licence yet), and a branch\'s runs '
-          + 'are recorded on its own database: its report to HQ carries no AI figure (D5947).');
+      : `No AI run settled in ${quarter.key} names a licence on this database.`;
     return {
       ...base, state: 'not_recorded', reason: [why, ...notes].join(' '),
       currencies: [], last_reconciled_at: null, incomplete_rows: gaps, incomplete_detail: detail, coverage, values: null,
     };
   }
-  const lines: AiLicenceLine[] = p.licences.map((l) => {
-    // tokenMargin leaves an uncosted run out with COALESCE(…, 0); with no costed run at all, billed and cost are unknown.
-    const costed = l.runs - l.runs_not_recorded > 0;
-    return {
-      licence_uid: l.licence_uid, runs: l.runs, runs_not_recorded: l.runs_not_recorded,
-      included_microusd: l.included_microusd,
-      billed_microusd: costed ? l.billed_microusd : null,
-      cost_microusd: costed ? l.cost_microusd : null,
-      margin_microusd: costed ? l.margin_microusd : null,
-    };
+  const gapsForLine = aiPeriodGaps(p, coverage.state);
+  const lines = p.licences.map((l) => {
+    const r = aiReportLine(l, gapsForLine);
+    return aiLine({
+      licence_uid: l.licence_uid, licence_ref: null, brand_name: null, reported: true, ...r,
+      unattributed_runs: p.unattributed_runs, pre_migration_runs: p.pre_migration_runs,
+      attribution_started_at: p.attribution_started_at, source: 'licenceAiPeriod', source_as_of: null, reported_at: null,
+    });
   });
   const incomplete = gaps > 0 || coverage.state === 'partial' || coverage.state === 'unknown';
   return {
     ...base,
     state: incomplete ? 'incomplete' : 'complete',
     reason: notes.length ? notes.join(' ') : null,
-    currencies: ['USD'],
+    currencies: [AI_FIGURE_CURRENCY],
     last_reconciled_at: null,
     incomplete_rows: gaps,
     incomplete_detail: detail,
     coverage,
-    values: { unit: 'microusd', by_licence: lines, unattributed_runs: p.unattributed_runs, pre_migration_runs: p.pre_migration_runs },
+    values: { unit: 'micro', by_licence: lines, unattributed_runs: p.unattributed_runs, pre_migration_runs: p.pre_migration_runs },
   };
 }
 
