@@ -221,7 +221,7 @@ test('Save writes through the module\'s writer to the shown project, once, and t
   let release;
   const form = segmentForm((w, projectId, v) => { calls.push([projectId, v.name]); return new Promise((r) => { release = r; }); });
   const done = [];
-  const { seen, Sheet, save } = harness();
+  const { seen, Sheet } = harness();
   let space = PROJECT;
   const ui = await mount(h(CommandForm, { row: row(SEGMENT), dest: { id: '41', name: 'Synthetic Atlas' }, openedIn: PROJECT, getSpace: () => space, onDone: (s, d) => done.push([s, d]), form, Sheet, writes: {} }));
   assert.equal(seen.venture, 'Synthetic Atlas', 'the destination project is shown');
