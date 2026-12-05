@@ -30,10 +30,15 @@
  * and nothing on a replay (UNIQUE company_uid, fact_key). A fact that names `replaces` marks the
  * earlier fact outdated with a link to its replacement, once. Each row records the manifest's name,
  * so facts skipped at apply time are counted after deploy against the header's fact list.
+ *
+ * Rows written into an existing table make the release rehearsal call the migration `manual`
+ * (D8532, scripts/lib/releaseWindow.mjs step 5), so it must name a rehearsed forward fix. When
+ * cloudflare-worker/sql/forward-fixes/<out stem>.fix.sql exists, the header names it as
+ * `-- forward-fix: <repo path>` (D9029); --check then also fails when the file appears or goes.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compareMigrations } from './lib/migrationPlan.mjs';
@@ -138,7 +143,13 @@ export function contactPathRefusal(value) {
  * Check a manifest and compile it. Returns the SQL text and counts; throws ManifestError on the
  * first fact it refuses, so a refused manifest writes nothing.
  */
-export async function compileManifest(manifest, { ledger = new Map() } = {}) {
+/** The forward fix a compiled migration names: its stem's `.fix.sql` in forward-fixes, when that file exists. */
+export function forwardFixFor(outPath, root = ROOT) {
+  const rel = `cloudflare-worker/sql/forward-fixes/${basename(outPath, '.sql')}.fix.sql`;
+  return existsSync(join(root, rel)) ? rel : null;
+}
+
+export async function compileManifest(manifest, { ledger = new Map(), forwardFix = null } = {}) {
   const l = await loadLists();
   if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.facts)) throw new ManifestError('manifest_shape', null);
   const name = String(manifest.name ?? '');
@@ -219,6 +230,7 @@ export async function compileManifest(manifest, { ledger = new Map() } = {}) {
     `-- Reviewed ${reviewedOn}. A fact is written only where its company is served when this file is applied;`,
     `-- facts skipped then are this header's ${facts.length} facts less the rows with manifest_name ${sqlText(name)}.`,
     `-- manifest sha256 ${createHash('sha256').update(JSON.stringify(manifest)).digest('hex')}`,
+    ...(forwardFix ? [`-- forward-fix: ${forwardFix}`] : []),
     ...facts.map((f) => `-- fact ${f.company_uid} ${f.key} ${f.attribute} ${f.hash}`),
     '',
   ];
@@ -263,7 +275,7 @@ async function main() {
   const ledger = ledgerOf(arg('--ledger') ? resolve(arg('--ledger')) : MIGRATIONS, outPath);
   let compiled;
   try {
-    compiled = await compileManifest(manifest, { ledger });
+    compiled = await compileManifest(manifest, { ledger, forwardFix: forwardFixFor(outPath) });
   } catch (error) {
     if (error instanceof ManifestError) {
       console.error(`✗ import-company-facts: ${error.message}`);

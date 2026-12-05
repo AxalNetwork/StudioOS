@@ -1,4 +1,4 @@
-/** D7826 (#7826): Research organizations (`routes/research_organizations.ts`): a member's two reads, and the admin writes. No screen yet. */
+/** D7826 (#7826): Research organizations (`routes/research_organizations.ts`): a member's two reads, and the admin writes (with D7827's adviser action). No screen yet. */
 import { request } from '../api.js';
 
 const at = (uid) => `/research/organizations/${encodeURIComponent(uid)}`;
@@ -10,4 +10,7 @@ export const researchOrganizationsApi = {
   addRole: (uid, body) => send(`${at(uid)}/roles`, body),
   confirmLink: (uid, body) => send(`${at(uid)}/links`, body),
   addRelationship: (uid, body) => send(`${at(uid)}/relationships`, body),
+  // D7827 (#7827): the admin adviser role action, by the exact publisher name.
+  adviserDryRun: (publisher) => send('/research/organizations/advisers/dry-run', { publisher }),
+  adviserApply: (publisher) => send('/research/organizations/advisers/apply', { publisher }),
 };

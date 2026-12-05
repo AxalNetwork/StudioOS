@@ -664,6 +664,106 @@ function textOrNull(v: unknown, max: number): string | null {
 }
 
 /**
+ * D9748 — one licence's AI figures for one currency, as a branch reports them (`AiReportLine`,
+ * services/aiLicenceAttribution.ts). Figures are millionths of `currency`; a figure the branch did not measure is null.
+ * It names no licence: HQ files it under the authenticated caller's.
+ */
+export type AiUsageLine = {
+  currency: string;
+  runs: number | null;
+  runs_not_recorded: number | null;
+  included_micro: number | null;
+  billed_micro: number | null;
+  cost_micro: number | null;
+  margin_micro: number | null;
+  state: string;
+  reason?: string | null;
+};
+
+/**
+ * D9748 — the period's AI section of a usage report. `unreadable` means the branch could not read its AI store, and
+ * HQ keeps what it holds; any other state replaces the licence's rows for the period with `lines`.
+ */
+export type AiUsageReport = {
+  state: string;
+  reason?: string | null;
+  source: string;
+  source_as_of: string;
+  attribution_started_at: string | null;
+  unattributed_runs: number | null;
+  pre_migration_runs: number | null;
+  lines: AiUsageLine[];
+};
+
+/** D9748 — at most this many currency lines per report: the AI store records one currency today. */
+export const AI_REPORT_MAX_LINES = 8;
+export const AI_REPORT_STATES: readonly string[] = Object.freeze(['complete', 'incomplete', 'not_recorded', 'unreadable']);
+const AI_LINE_STATES = new Set(['complete', 'incomplete', 'not_recorded']);
+const CURRENCY_RE = /^[A-Z]{3}$/;
+
+/** A whole number in the safe range (negative only when `signed`), or null for anything else: never a 0 for a missing value. */
+function wholeOrNull(v: unknown, signed = false): number | null {
+  if (v === null || v === undefined || typeof v === 'boolean' || v === '') return null;
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || (!signed && n < 0)) return null;
+  return n;
+}
+
+type StoredAiLine = {
+  currency: string; runs: number | null; runs_not_recorded: number | null; included_micro: number | null;
+  billed_micro: number | null; cost_micro: number | null; margin_micro: number | null; state: string; reason: string | null;
+};
+
+/**
+ * D9748 — the AI section checked before anything is written, so a malformed one refuses the report as a bad period
+ * does. Shape faults throw: not an object, an unknown state, lines that are not a list, more than
+ * `AI_REPORT_MAX_LINES`, a currency that is not three capital letters, or one currency twice. A value that is not a
+ * whole number reads null, never 0; a `not_recorded` line keeps no figure; margin is kept only beside a billed and a
+ * cost.
+ */
+export function validateAiReport(ai: unknown): { state: string; lines: StoredAiLine[]; meta: {
+  reason: string | null; source: string | null; source_as_of: string | null; attribution_started_at: string | null;
+  unattributed_runs: number | null; pre_migration_runs: number | null;
+} } {
+  if (!ai || typeof ai !== 'object' || Array.isArray(ai)) throw new Error('rpc: the AI report is not an object');
+  const a = ai as Record<string, unknown>;
+  const state = typeof a.state === 'string' ? a.state : '';
+  if (!AI_REPORT_STATES.includes(state)) throw new Error(`rpc: ${JSON.stringify(a.state)} is not an AI report state`);
+  if (!Array.isArray(a.lines)) throw new Error('rpc: the AI report carries no list of lines');
+  if (a.lines.length > AI_REPORT_MAX_LINES) throw new Error(`rpc: the AI report carries more than ${AI_REPORT_MAX_LINES} lines`);
+  const seen = new Set<string>();
+  const lines = a.lines.map((raw): StoredAiLine => {
+    const l = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const currency = typeof l.currency === 'string' ? l.currency.trim().toUpperCase() : '';
+    if (!CURRENCY_RE.test(currency)) throw new Error(`rpc: ${JSON.stringify(l.currency)} is not a currency`);
+    if (seen.has(currency)) throw new Error(`rpc: the AI report names ${currency} twice`);
+    seen.add(currency);
+    const lineState = typeof l.state === 'string' && AI_LINE_STATES.has(l.state) ? l.state : null;
+    if (!lineState) throw new Error(`rpc: ${JSON.stringify(l.state)} is not an AI line state`);
+    const measured = lineState !== 'not_recorded';
+    const billed = measured ? wholeOrNull(l.billed_micro) : null;
+    const cost = measured ? wholeOrNull(l.cost_micro) : null;
+    // A line that says it measured, and carries no figure, measured nothing; one figure of two is not complete.
+    const stored = billed === null && cost === null ? 'not_recorded'
+      : (billed === null || cost === null) && lineState === 'complete' ? 'incomplete' : lineState;
+    return {
+      currency, state: stored, reason: textOrNull(l.reason, 600),
+      runs: wholeOrNull(l.runs), runs_not_recorded: wholeOrNull(l.runs_not_recorded), included_micro: wholeOrNull(l.included_micro),
+      billed_micro: billed, cost_micro: cost,
+      margin_micro: billed === null || cost === null ? null : wholeOrNull(l.margin_micro, true),
+    };
+  });
+  return {
+    state, lines,
+    meta: {
+      reason: textOrNull(a.reason, 600), source: textOrNull(a.source, 60), source_as_of: isoOrNull(a.source_as_of),
+      attribution_started_at: textOrNull(a.attribution_started_at, 40),
+      unattributed_runs: wholeOrNull(a.unattributed_runs), pre_migration_runs: wholeOrNull(a.pre_migration_runs),
+    },
+  };
+}
+
+/**
  * A branch reports what it billed in a period (D.8).
  *
  * A RE-REPORT REPLACES, rather than adding a second row: a branch correcting
@@ -682,14 +782,24 @@ function textOrNull(v: unknown, max: number): string | null {
  * D5947: each row also keeps the branch's `state` and `reason`, the `source`
  * it read, and `source_as_of`, when it read it. The currency is the figure's
  * own, as sent; nothing here converts or sums one.
+ *
+ * D9748: `ai`, when sent, is the period's AI billed, cost and margin for the
+ * caller's licence, per currency (`subsidiary_ai_reports`). It is checked
+ * before anything is written (`validateAiReport`) and filed under the
+ * authenticated licence only: the report names none. A re-report deletes that
+ * licence's rows for the period and inserts the new ones in one batch, so no
+ * other licence's rows and no other period are touched. An `unreadable` AI
+ * section keeps what HQ holds, so a branch's failed read never erases a good
+ * report. A build before D9748 sends no `ai`, and HQ's AI rows are left alone.
  */
 export async function reportUsage(
   env: Env, callerCode: string, secret: string,
-  period: string, figures: UsageFigure[],
-): Promise<{ ok: true; period: string; streams: number }> {
+  period: string, figures: UsageFigure[], ai?: AiUsageReport,
+): Promise<{ ok: true; period: string; streams: number; ai_lines?: number; ai_kept?: true }> {
   const who = await authenticateBranch(env, callerCode, secret);
   const p = String(period ?? '').trim();
   if (!PERIOD_RE.test(p)) throw new Error(`rpc: ${JSON.stringify(p)} is not a period (YYYY-Qn)`);
+  const aiReport = ai === undefined || ai === null ? null : validateAiReport(ai);
 
   const now = new Date().toISOString();
   const rows = (figures || []).filter((f) => f && typeof f.stream === 'string' && f.stream.trim());
@@ -720,7 +830,25 @@ export async function reportUsage(
       now, state, textOrNull(f.reason, 600), textOrNull(f.source, 60), isoOrNull(f.source_as_of),
     ).run();
   }
-  return { ok: true, period: p, streams: rows.length };
+  if (!aiReport) return { ok: true, period: p, streams: rows.length };
+  if (aiReport.state === 'unreadable') return { ok: true, period: p, streams: rows.length, ai_kept: true };
+
+  const m = aiReport.meta;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM subsidiary_ai_reports WHERE licence_uid = ? AND period = ?').bind(who.licence_uid, p),
+    ...aiReport.lines.map((l) => env.DB.prepare(
+      `INSERT INTO subsidiary_ai_reports
+         (licence_uid, branch_code, period, currency, runs, runs_not_recorded, included_micro, billed_micro, cost_micro,
+          margin_micro, state, reason, unattributed_runs, pre_migration_runs, attribution_started_at, source, source_as_of,
+          reported_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(
+      who.licence_uid, who.code, p, l.currency, l.runs, l.runs_not_recorded, l.included_micro, l.billed_micro,
+      l.cost_micro, l.margin_micro, l.state, l.reason ?? m.reason, m.unattributed_runs, m.pre_migration_runs,
+      m.attribution_started_at, m.source, m.source_as_of, now,
+    )),
+  ]);
+  return { ok: true, period: p, streams: rows.length, ai_lines: aiReport.lines.length };
 }
 
 /**
