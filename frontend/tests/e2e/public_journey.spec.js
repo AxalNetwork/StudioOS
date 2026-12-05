@@ -272,7 +272,8 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       worker.endSessions(email);
       await page.reload();
       await expect(page).toHaveURL(/\/login\?next=%2Fgrow%2Fupdate(%3Fproject_id%3D8537)?&ended=1$/, { timeout: 15_000 });
-      await expect(page.getByText('Your session ended. Sign in again to go back to Grow.', { exact: true })).toBeVisible();
+      // D8793: the notice leads with its own label, so the state never rests on colour alone.
+      await expect(page.getByTestId('login-session-ended')).toHaveText('Session ended · Your session ended. Sign in again to go back to Grow.');
       await pageHolds(page, 'sign-in after the session ended');
       // The way back in when the person cannot sign in another way: the email link, read from the outbox.
       const link = await emailLinkSignIn(page, worker, email);

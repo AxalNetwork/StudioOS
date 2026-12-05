@@ -6,7 +6,8 @@ import { railPageHeaders } from './railPage.js';
 import { railBody } from './railPages.js';
 import { rememberLabVenture } from './labVenture.js';
 import { readAllPages } from './pagedRead.js';
-import { markSessionEnded, sessionEndedRedirectFor } from './pendingNext.js';
+import { sessionEndedRedirectAfter401 } from './pendingNext.js';
+import { reportSessionOutcome } from './sessionEnd.js';
 import { advisorAnswerBody } from './api/advisor.js';
 
 // D527 — API domain modules. A new API domain goes in its own file,
@@ -708,7 +709,7 @@ export async function request(path, options = {}, rateLimitRetried = false) {
         if (!publicPath && !_suppressAuthRedirect) {
           // D8793 (#8793): leave the marker BEFORE the stored user goes, so every other open tab, which mirrors that
           // removal and meets its route guard signed out, is sent to the same explained sign-in that keeps its page.
-          markSessionEnded();
+          const signInAgain = sessionEndedRedirectAfter401(window.location);
           localStorage.removeItem('token');
           localStorage.removeItem('user');
           // Task #10 — capture the bounce BEFORE the hard navigation tears the
@@ -719,7 +720,9 @@ export async function request(path, options = {}, rateLimitRetried = false) {
           // D7178 (#7044, RCL04B): an area that keeps its destination (Companies, Grow, Learning) goes to
           // `/login?next=<this page>&ended=1`, through the route guard's own sanitiser. D8793 (#8793): every other
           // protected page now does too, and one that cannot be kept to `/login?ended=1`, so the page says why.
-          window.location.href = sessionEndedRedirectFor(window.location);
+          // D8793 (SXP-13): the sanitized capture — route pattern, tabs, build and times, never this path.
+          if (!signInAgain.includes('signed_out=')) reportSessionOutcome('ended');
+          window.location.href = signInAgain;
         }
         throw new Error('Session expired');
       }
