@@ -1667,8 +1667,8 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
             fixed ${sidebarOpen ? 'lg:relative' : ''}
             inset-y-0 left-0 z-50 ${effectiveCollapsed ? 'w-20' : 'w-64'} bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800
             flex flex-col
-            transform transition-transform duration-200
-            ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:hidden'}
+            transform transition-[transform,visibility] duration-200
+            ${sidebarOpen ? 'translate-x-0' : '-translate-x-full invisible lg:hidden'}
           `}>
             <SidebarNav groups={sidebarGroups} role={shellRole || 'founder'} onNavigate={closeOnMobileNav} user={user} collapsed={effectiveCollapsed} onCollapse={toggleSidebarCollapsed} onClose={() => setSidebarOpen(false)} />
           </aside>}
