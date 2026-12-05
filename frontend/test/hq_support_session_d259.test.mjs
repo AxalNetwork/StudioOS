@@ -78,7 +78,8 @@ test('D259: exactly one Support control, on the branch search, never on the HQ-h
   assert.equal((TEAM.match(/<MoveHit/g) || []).length, 1, 'the branch hit is mounted more than once');
   const mount = TEAM.indexOf('<MoveHit');
   const hqHeld = TEAM.indexOf('HQ-held ·');
-  const branchMap = TEAM.indexOf('branches.map((b) =>');
+  // D8678: the hits are drawn by BranchGroup, one per branch the search answered.
+  const branchMap = TEAM.indexOf('function BranchGroup(');
   assert.ok(hqHeld > 0 && branchMap > hqHeld && mount > branchMap,
     'the branch hit is mounted outside the branch search, where an HQ-held row would grow Support');
   const tag = TEAM.slice(mount, TEAM.indexOf('/>', mount));
