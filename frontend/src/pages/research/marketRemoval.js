@@ -26,9 +26,11 @@
  */
 
 import { ageBand, daysSince, rangeLine } from './marketReadingRead.js';
+import { NOT_RECORDED } from '../../lib/absence.js';
+
+export { NOT_RECORDED };
 
 export const CANNOT_UNDO = 'This cannot be undone.';
-export const NOT_RECORDED = 'Not recorded';
 export const REMOVE_READING = 'Remove this reading';
 export const REMOVE_FROM_PROPOSAL = 'Remove from this proposal';
 export const REMOVE_NOTE = 'Remove note';
