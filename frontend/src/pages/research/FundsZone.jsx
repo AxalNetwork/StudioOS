@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, Pill, Skeleton } from '../../ui';
 import { api } from '../../lib/api';
 import { researchOverviewApi } from '../../lib/api/researchOverview.js';
@@ -17,6 +17,8 @@ import { Money } from './ResearchOverviewPanel';
 import { researchMyFundsApi } from '../../lib/api/researchMyFunds.js';
 import { MY_FUNDS_PAGE, countScopeLine, dossierMap, identityChip, offsetOf, pageLine } from './myFundsRead';
 import SheetsSyncCard from './SheetsSyncCard';
+import { OverflowMenu, RemovalProposal, RemovedToast, focusEl, removeItems, sheetReader, useFundRemoval } from './FundRemoval';
+import { focusAfterRemoval, removedText, staleProposal } from './fundRemoval';
 
 export { dossierMap };
 
@@ -79,6 +81,17 @@ export { dossierMap };
  * Directory's "Open your dossier" and "on My funds" are keyed by catalogue uid
  * (`catalogue_links`), never by a normalised name. The search keys are `mq`
  * and `mpage` because the Directory tab already owns `q` in the same URL.
+ *
+ * REMOVE FROM MY FUNDS (D9803, canvas D7033-p3 FND-S20 to FND-S25). Each row
+ * ends in a ⋯ menu: Open dossier, Mark as passed, then Remove from My funds in
+ * red, never a primary. The confirm lists what goes and what stays
+ * (`FundRemoval.jsx`); after a remove the list and every count are READ AGAIN
+ * from `GET /api/research/funds`, never lowered by one here, focus moves to
+ * the next row's fund link or the list heading, and a polite toast names the
+ * fund. A remove from the dossier lands back here with the same toast.
+ * Eadwyn's proposal above the list is a rule over status Passed and the last
+ * edit, read from its own `?filter=passed` page; it opens one confirm per
+ * entry and never removes anything itself.
  */
 
 const STAGE_LABEL = { right: 'Right stage', wrong: 'Wrong stage' };
@@ -258,10 +271,12 @@ function MyFundsSearch({ value, saved, onSearch }) {
   );
 }
 
-export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }) {
+export default function FundsZone({ zoneActions, zoneFilters, role = 'founder', now: nowProp }) {
   const { user } = useAuth() || {};
   const canSyncSheets = isSuperAdminUser(user);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const tab = fundsTabOf(params);
   // D7168: the search and the page live in the URL, under keys the Directory does not use.
   const search = params.get('mq') || '';
@@ -326,6 +341,99 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }
     }
   }, [search, pageNo, filter, identity]);
   useEffect(() => { load(); }, [load]);
+
+  // D9803: Eadwyn's proposal reads the Passed entries on their own, so the
+  // rule sees every one, not only this page of the list. The Worker sorts by
+  // last edit, newest first; with more than one page the oldest page is read
+  // too, because the entries the rule names are the oldest.
+  const [passedRows, setPassedRows] = useState(null);
+  const [proposalDiscarded, setProposalDiscarded] = useState(false);
+  const readPassed = useCallback(async () => {
+    try {
+      const first = await researchMyFundsApi.list({ filter: 'passed', limit: 100, offset: 0 });
+      let items = first?.items || [];
+      const total = Number(first?.total || 0);
+      if (total > items.length) {
+        const last = await researchMyFundsApi.list({ filter: 'passed', limit: 100, offset: Math.max(0, total - 100) });
+        const seen = new Set(items.map((r) => r.uid));
+        items = items.concat((last?.items || []).filter((r) => !seen.has(r.uid)));
+      }
+      setPassedRows(items);
+    } catch {
+      // No proposal without its read: the card is simply not drawn.
+      setPassedRows(null);
+    }
+  }, []);
+  useEffect(() => { readPassed(); }, [readPassed]);
+  const proposalRows = useMemo(
+    () => staleProposal(passedRows || [], nowProp ?? Date.now()),
+    [passedRows, nowProp],
+  );
+
+  // After a remove: a toast, the list and its counts read again, and focus on
+  // the next row's fund link, or the list heading when the row was the last.
+  const [toast, setToast] = useState(null);
+  const headingRef = useRef(null);
+  const proposalRef = useRef(null);
+  const openers = useRef({});
+  const linkRefs = useRef({});
+  const queue = useRef([]);
+  const reviewing = useRef(false);
+  const focusAfter = (uid) => {
+    setTimeout(() => {
+      const link = uid ? linkRefs.current[uid] : null;
+      if (link) { focusEl(link); return; }
+      if (headingRef.current) { focusEl(headingRef.current); return; }
+      // The last entry went: the list's own heading is the page's "Fund research".
+      const h = typeof document.querySelector === 'function' ? document.querySelector('#funds-panel-mine h2') : null;
+      if (h) { h.setAttribute('tabindex', '-1'); focusEl(h); }
+    }, 0);
+  };
+  const rowsBefore = useRef([]);
+  const removal = useFundRemoval({
+    remove: (uid) => api.research.fundRemove(uid),
+    readReports: (uid) => api.research.fundReports(uid),
+    readSheet: sheetReader(canSyncSheets),
+    onEnd: async ({ outcome, fund }) => {
+      if (outcome === 'cancelled') {
+        const fromProposal = reviewing.current;
+        queue.current = [];
+        reviewing.current = false;
+        // After the layer unmounts: while it is open the page behind it is inert and refuses focus.
+        setTimeout(() => focusEl(fromProposal ? proposalRef.current : openers.current[fund?.uid]), 0);
+        return;
+      }
+      if (outcome === 'removed') setToast(removedText(fund?.name));
+      const next = focusAfterRemoval(rowsBefore.current, fund?.uid);
+      await Promise.all([load(), readPassed()]);
+      const more = queue.current.shift();
+      if (more) { startRemove(more); return; }
+      queue.current = [];
+      reviewing.current = false;
+      focusAfter(next);
+    },
+  });
+  const startRemove = (row) => {
+    if (!row) return;
+    rowsBefore.current = (state.data?.items || []).map((r) => r.uid);
+    removal.start(row);
+  };
+  const review = (uids) => {
+    const rows = uids.map((u) => proposalRows.find((r) => r.uid === u)).filter(Boolean);
+    if (!rows.length) return;
+    const [first, ...rest] = rows;
+    queue.current = rest;
+    reviewing.current = true;
+    startRemove(first);
+  };
+  // A remove from the dossier lands here with its toast (FND-S22B).
+  useEffect(() => {
+    const removed = location.state?.removedFund;
+    if (!removed) return;
+    setToast(removedText(removed));
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    focusAfter(null);
+  }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One PATCH per change, then a reload — the row the worker returns is the row
   // that is stored, and the counts in the strip above are computed there too.
@@ -470,6 +578,15 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }
         </div>
 
 
+        {!proposalDiscarded && proposalRows.length && listState === 'ok' ? (
+          <RemovalProposal
+            rows={proposalRows}
+            proposalRef={proposalRef}
+            onReview={review}
+            onDiscard={() => { setProposalDiscarded(true); setTimeout(() => focusEl(headingRef.current), 0); }}
+          />
+        ) : null}
+
         <ZoneBody
           loading={state.loading && !data}
           error={state.error}
@@ -490,7 +607,7 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }
         >
           <Card padding="lg">
             <div className="mb-3 flex items-baseline justify-between gap-3">
-              <h3 className="text-sm font-extrabold tracking-tight">Your saved funds</h3>
+              <h3 ref={headingRef} tabIndex={-1} id="my-funds-heading" className="text-sm font-extrabold tracking-tight focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600">Your saved funds</h3>
               <span className="text-[11px] text-gray-600 dark:text-gray-300" aria-live="polite" data-testid="my-funds-results">
                 {search && data
                   ? `${Number(data.total).toLocaleString('en-US')} of ${Number(data.saved_count).toLocaleString('en-US')} saved funds match “${search}”.`
@@ -533,6 +650,7 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }
                           {head}
                         </th>
                       ))}
+                      <th scope="col" className="w-11 pb-2"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -543,6 +661,8 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }
                           <td className="py-3 pr-3">
                             <Link
                               to={`/research/funds/${encodeURIComponent(f.uid)}`}
+                              data-fund-link={f.uid}
+                              ref={(el) => { linkRefs.current[f.uid] = el; }}
                               className="text-[13px] font-extrabold text-axal-ink underline-offset-2 hover:underline"
                             >
                               {f.name}
@@ -635,8 +755,24 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }
                               <Unrecorded>Nothing recorded yet</Unrecorded>
                             )}
                           </td>
-                          <td className="py-3 text-[11px] text-gray-600 dark:text-gray-300">
+                          <td className="py-3 pr-2 text-[11px] text-gray-600 dark:text-gray-300">
                             {updatedAgo(f.updated_at) || <Unrecorded>Not recorded</Unrecorded>}
+                          </td>
+                          {/* D9803 (FND-S20): Open dossier, Mark as passed, then
+                              Remove from My funds in red, last and never a primary. */}
+                          <td className="py-2 text-right">
+                            <OverflowMenu
+                              label={`More for ${f.name}`}
+                              testid="fund-row-more"
+                              buttonRef={{ get current() { return openers.current[f.uid] || null; }, set current(el) { openers.current[f.uid] = el; } }}
+                              items={[
+                                { key: 'open', label: 'Open dossier', glyph: '↗', onSelect: () => navigate(`/research/funds/${encodeURIComponent(f.uid)}`) },
+                                f.status === 'passed'
+                                  ? { key: 'status', label: 'Mark as researching', glyph: '↺', onSelect: () => setRead(f.uid, { status: 'researching' }) }
+                                  : { key: 'status', label: 'Mark as passed', glyph: '⊘', onSelect: () => setRead(f.uid, { status: 'passed' }) },
+                                ...removeItems(() => startRemove(f)),
+                              ]}
+                            />
                           </td>
                         </tr>
                       );
@@ -692,6 +828,8 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder' }
           and the reading that matters — why their last two leads had a design partner in the
           deck — is yours to write.
         </StatedLimit>
+        {removal.node}
+        <RemovedToast text={toast} onDone={() => setToast(null)} />
       </div>
 
       <div role="tabpanel" id="funds-panel-directory" aria-labelledby="funds-tab-directory" hidden={tab !== 'directory'}>
