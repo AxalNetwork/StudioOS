@@ -342,7 +342,7 @@ async function renderPage(requests) {
   document.body.appendChild(c);
   const r = createRoot(c);
   await act(async () => { r.render(h(MemoryRouter, { initialEntries: ['/admin/integration-keys'] }, h(IntegrationKeysPage))); });
-  for (let i = 0; i < 10; i += 1) await act(async () => { await new Promise((res) => setTimeout(res, 2)); });
+  await settle();
   // The keys and GitHub sync sections: every element they draw, by test id, with whether it is disabled.
   const under = (id) => walk(one(id) || { childNodes: [] }).map((n) => [props(n)?.['data-testid'], props(n)?.disabled ?? null]).filter(([t]) => t);
   const snapshot = { keys: under('hq-integration-keys-section'), github: under('hq-github-sync-section') };
