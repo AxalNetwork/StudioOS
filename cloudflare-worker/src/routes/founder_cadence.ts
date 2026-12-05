@@ -247,6 +247,9 @@ founderCadence.get('/:projectId', async (c) => {
   if (!ready) {
     return json({
       project_id: projectId, store_ready: false,
+      // D4846-p3 (#9088): whether this reader may retire or delete; the page hides
+      // Retire and Delete when the Worker would refuse them.
+      can_write: canWrite(got.project, got.user),
       rituals: [], runs: [], templates: [],
       stats: { runs_recorded: 0, done: 0, missed: 0, adherence_pct: null, templates: 0, templates_customised: 0, avg_retro_minutes: null, retro_target_minutes: null },
     });
@@ -307,6 +310,7 @@ founderCadence.get('/:projectId', async (c) => {
     project_id: projectId,
     project_name: got.project.name,
     store_ready: true,
+    can_write: canWrite(got.project, got.user),
     rituals,
     runs,
     templates,
