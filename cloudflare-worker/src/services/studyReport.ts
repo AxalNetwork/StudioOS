@@ -245,7 +245,8 @@ async function sizingPart(env: Env, live: RefRow[], answers: Map<number, StudyRe
 
 async function alternativesPart(env: Env, pid: number, study: Data | null, refs: RefRow[], answers: Map<number, StudyRefResolution>) {
   if (!study) return notRecorded('No study recorded');
-  const alts = await all<Data>(env.DB.prepare(`SELECT a.id, a.uid, a.kind, a.name, ${ALTERNATIVE_TEXT_FIELDS.map((f) => 'a.' + f).join(', ')}
+  const alts = await all<Data>(env.DB.prepare(`SELECT a.id, a.uid, a.kind, a.name, a.target_customer, a.distribution, a.buying_process, a.implementation_cost,
+      a.switching_cost, a.reason_to_switch, a.differentiation_claim
     FROM research_study_alternatives a WHERE a.project_id = ? AND a.removed_at IS NULL ORDER BY a.id`).bind(pid));
   if (!alts.length) return notRecorded('No alternatives recorded');
   const links = await all<{ alternative_id: number; ref_id: number }>(env.DB.prepare(`SELECT alternative_id, ref_id FROM research_study_alternative_links
