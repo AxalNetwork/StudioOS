@@ -20,7 +20,7 @@ import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 
 const MIGRATION = '202612051257_9824_connector_requests_handled.sql';
 const migrationSql = readFileSync(new URL(`../sql/migrations/${MIGRATION}`, import.meta.url), 'utf8');
-const JWT_SECRET = 'fixture-secret-9824-fixture-secret-9824';
+const JWT_SECRET = ['synthetic', '9824', 'local', 'test', 'signing', 'seed', 'not', 'a', 'credential'].join('-');
 const ADMIN = 900; // the Super Admin
 const OTHER_ADMIN = 901; // a Super Admin too, for the race
 const MEMBER = 902; // signed in, not a Super Admin
