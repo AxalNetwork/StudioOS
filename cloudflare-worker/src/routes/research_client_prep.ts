@@ -26,6 +26,8 @@
  * (D7651 part 2): the same summary for every reading on the caller's card,
  * registered AHEAD of `GET /market-readings/:uid` so that route never reads
  * "summary" as a uid (Hono runs matching handlers in registration order).
+ * `GET /market-readings/:uid/older` (D9805, #9805): the line's other readings,
+ * newest first, and the one the line falls back to after a remove.
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
@@ -269,6 +271,56 @@ research.get('/market-readings/:uid', async (c) => {
       status: q.status,
       proposal_name: proposalName(q.need_title),
     })),
+  });
+});
+
+/**
+ * D9805 (#9805, D7039-p3): the other readings on this reading's service line, newest first, so the remove confirm
+ * can name the reading the line falls back to before anything is removed.
+ *
+ * `fallback` is what the line shows once this reading is gone: the newest of the others when this one is the
+ * line's newest (`is_newest`), and otherwise the line's newest, which the remove does not change. Null when no
+ * other reading is left: the line goes back to Not recorded. A reading on no service line has no line to fall back
+ * on (`line: null`, no list). Newest is the card's own order: `ran_at` first, then the later one saved (`id`).
+ *
+ * Owner-scoped, every statement `owner_user_id = ?`: another member's reading is a 404, the same as a missing one,
+ * and another member's readings on a line of the same name are never listed. An investor is refused before
+ * anything is read (D6273 Q2), as the summaries are.
+ */
+research.get('/market-readings/:uid/older', async (c) => {
+  const user = await requireAuth(c);
+  if (holdsOnlyLicence(user, 'investor')) {
+    return refuse(c, 403, {
+      code: 'readings_hidden_for_investors',
+      message: 'Market readings are not shown on an investor licence.',
+    });
+  }
+  const row = await c.env.DB.prepare(
+    `SELECT r.*, o.uid AS offering_uid
+       FROM research_market_readings r
+       LEFT JOIN service_offerings o ON o.id = r.offering_id AND o.owner_user_id = r.owner_user_id
+      WHERE r.uid = ? AND r.owner_user_id = ?`
+  ).bind(c.req.param('uid'), user.id).first<ReadingRow & { offering_uid: string | null }>();
+  if (!row) return refuse(c, 404, { code: 'not_found', message: 'This reading is not on your list.' });
+  if (row.offering_id == null) {
+    return c.json({ uid: row.uid, line: null, is_newest: null, readings: null, fallback: null });
+  }
+  const line = await c.env.DB.prepare(
+    `SELECT * FROM research_market_readings
+      WHERE owner_user_id = ? AND offering_id = ?
+      ORDER BY ran_at DESC, id DESC LIMIT 200`
+  ).bind(user.id, row.offering_id).all<ReadingRow>();
+  const all = line.results || [];
+  const others = all.filter((r) => r.uid !== row.uid);
+  const isNewest = all[0]?.uid === row.uid;
+  const fallback = isNewest ? (others[0] ?? null) : (all[0] ?? null);
+  const dto = (r: ReadingRow) => ({ ...readingDto(r), offering_uid: row.offering_uid ?? null });
+  return c.json({
+    uid: row.uid,
+    line: { offering_uid: row.offering_uid ?? null, metric: row.metric },
+    is_newest: isNewest,
+    readings: others.map(dto),
+    fallback: fallback ? dto(fallback) : null,
   });
 });
 

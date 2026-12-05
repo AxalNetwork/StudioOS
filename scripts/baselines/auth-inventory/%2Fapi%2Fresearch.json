@@ -48,6 +48,13 @@
     "test": "cloudflare-worker/test/authz_research_d4570.test.ts",
     "note": "A member's own research record: read and written only WHERE uid = ? AND owner_user_id = the caller, so every other account (another member, an advisor the document was shared with or whose grant was revoked, an admin, the Super Admin) gets the same 404 a missing record gets, naming nothing and changing nothing; no credentials or a disabled owner get 401."
   },
+  "GET /api/research/drafts/:uid/notes": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/research_followups_9805.test.ts",
+    "note": "D9805: the draft is read only WHERE uid = ? AND owner_user_id = the caller, so another account gets the same 404 a missing draft gets; the notes it read are shown only while the caller holds a live advisor grant over the draft's client (403 grant_not_live otherwise), and only for a Client prep draft (400 not_client_prep)."
+  },
   "DELETE /api/research/funds/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
@@ -159,6 +166,13 @@
     "state": "verified",
     "test": "cloudflare-worker/test/research_market_summary_7651.test.ts",
     "note": "D7651: the reading is read only WHERE uid = ? AND owner_user_id = the caller, so another member's reading gets the same 404 a missing one does; an investor-only account is refused with 403 before anything is read (D6273 Q2)."
+  },
+  "GET /api/research/market-readings/:uid/older": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/research_followups_9805.test.ts",
+    "note": "D9805: the reading and its line's other readings are read only WHERE owner_user_id = the caller, so another member's reading gets the same 404 a missing one does and their readings on a same-named line are never listed; an investor-only account is refused with 403 before anything is read (D6273 Q2)."
   },
   "GET /api/research/markets/:slug": {
     "review": "record_without_ownership_check",
