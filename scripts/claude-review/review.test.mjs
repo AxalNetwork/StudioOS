@@ -553,10 +553,15 @@ test('D4443: the OpenAI fallback uses a lazy separate official client', async ()
 });
 
 
-test('review #4448 R1: real SDK user-abort errors have no distinctive name but must classify as timeout', () => {
-  assert.equal(new Anthropic.APIUserAbortError().name, 'Error');
-  assert.equal(classifyError(new Anthropic.APIUserAbortError()).kind, 'timeout');
-  assert.equal(classifyError(new OpenAI.APIUserAbortError(), OpenAI).kind, 'timeout');
+test('review #4448 R1: real SDK user-abort errors classify as timeout whatever their name', () => {
+  // SDK 1.3 left the name as 'Error'; 1.8 (#9537) names it 'APIUserAbortError'. The class decides, not the name,
+  // so both are checked: the SDK's own error, and the same error with the bare name the older SDK gave it.
+  for (const name of [undefined, 'Error']) {
+    const anthropic = new Anthropic.APIUserAbortError(); const openai = new OpenAI.APIUserAbortError();
+    if (name) { anthropic.name = name; openai.name = name; }
+    assert.equal(classifyError(anthropic).kind, 'timeout', `Anthropic, name ${anthropic.name}`);
+    assert.equal(classifyError(openai, OpenAI).kind, 'timeout', `OpenAI, name ${openai.name}`);
+  }
 });
 
 test('review #4448 R1/R2: abort and plain SDK errors after a stream connects retain uncertainty', async () => {
