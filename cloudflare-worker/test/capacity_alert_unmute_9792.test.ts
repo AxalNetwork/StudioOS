@@ -16,7 +16,7 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/capacity_alert_unmute_9792.test.ts
  */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
@@ -75,6 +75,10 @@ function makeD1(db: InstanceType<typeof DatabaseSync>) {
     },
   };
 }
+
+// The route, the step-up check and the JWT all read Date: one frozen instant keeps
+// every mute and session in this file on the same side of "now" (D5614).
+mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-05T12:00:00Z') });
 
 const FUTURE = () => new Date(Date.now() + 24 * 3_600_000).toISOString();
 const PAST = () => new Date(Date.now() - 3_600_000).toISOString();
