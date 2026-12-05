@@ -12,6 +12,8 @@
  *   POST /api/admin/licences/:uid/exclusivity/reviews/:rid/resolve    take the action (reason, the consequence acknowledged)
  *   GET  /api/admin/territory-regions                                 named sub-territories and multi-country regions
  *   POST /api/admin/territory-regions                                 record one (write bar, reason)
+ *   PATCH /api/admin/territory-regions/:id                            edit an active region (write bar, reason)
+ *   POST /api/admin/territory-regions/:id/retire                      retire a region (write bar, reason)
  *
  * NOTHING REVOKES ITSELF: a missed target marks the exclusivity at risk and
  * opens a review; only HQ's action changes the territory or ends it. A change
@@ -23,17 +25,18 @@ import { requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
 import type { Env } from '../types';
 import { mapError, nowIso } from './_t13t14t15_helpers';
 import { refuse } from '../util/refusal';
-import { logAdminAction } from '../services/adminAudit';
+import { adminAuditStatement, logAdminAction } from '../services/adminAudit';
+import { ensureAdminAuditLogTable } from './admin';
 import { byUid, logEvent, type LicenceRow } from '../services/licenceLedgerCore';
 import { readLicenceTerms } from '../services/licenceTerms';
 import { currentContract, territoryOf } from '../services/licencePricingApply';
 import adminLicences from './admin_licences';
 import type { RouteMount } from '../util/routeRegistry';
-import { decisionGuard, runDecision } from '../services/decisionBatch';
+import { clearGuard, decisionGuard, runDecision } from '../services/decisionBatch';
 import {
   ACTIONS, METRICS, ExclusivityError, allRegions, countriesOfScope, currentTerms, getReview, observationsFor, openReviewStatement,
   overlapProblems, previewAction, progressOf, reviewsFor, termsHistory, validateTermsBody, writeVersion, versionStatements,
-  type Action, type Territory,
+  type Action, type Region, type Territory,
 } from '../services/licenceExclusivity';
 import { isIsoDay } from '../services/licenceTerms';
 
@@ -74,7 +77,7 @@ r.get('/:uid/exclusivity', async (c) => {
     if (!licence) return notFound(c);
     const [cur, history, obs, reviews, regions, territory] = await Promise.all([
       currentTerms(c.env, licence.uid), termsHistory(c.env, licence.uid), observationsFor(c.env, licence.uid),
-      reviewsFor(c.env, licence.uid), allRegions(c.env), territoryOf(c.env, licence.id),
+      reviewsFor(c.env, licence.uid), adminRegions(c.env), territoryOf(c.env, licence.id),
     ]);
     let scheduleExclusive: number | null | 'unreadable' = null;
     // D5019 part 2: the operating licence's minimum is the terms schedule's Minimum Guarantee (§4.4), read with it.
@@ -137,16 +140,26 @@ r.put('/:uid/exclusivity', async (c) => {
     }
     const v = validateTermsBody(body);
     if (!v.ok) return refuse(c, 400, { code: v.errors.reason ? 'reason_required' : 'invalid_exclusivity', message: 'The exclusivity has fields to fix.', extra: { fields: v.errors } });
+    const before = await currentTerms(c.env, licence.uid);
+    const newRegionIds = v.value.territory.regions.filter(id => !before?.territory.regions.includes(id));
+    const retired = await c.env.DB.prepare(`SELECT id FROM territory_regions WHERE retired_at IS NOT NULL
+      AND id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(newRegionIds)).first<{ id: string }>();
+    if (retired) return refuse(c, 409, { code: 'region_retired', message: `Region ${retired.id} is retired. Choose an active region.` });
     const problems = await overlapProblems(c.env, licence, v.value);
     if (problems.length) return refuse(c, 409, { code: 'territory_overlap', message: problems.join(' '), extra: { problems } });
-    const before = await currentTerms(c.env, licence.uid);
     // A contractual change to a licence that has an agreement is acknowledged first: the agreement is never edited.
     let contract: Awaited<ReturnType<typeof currentContract>> = null;
     try { contract = await currentContract(c.env, licence.uid); } catch { contract = null; }
     if (before && v.value.contractual && contract && body?.acknowledge_agreement_mismatch !== true) {
       return refuse(c, 409, { code: 'agreement_ack_required', message: `The licence has an agreement (${contract.status}) that states its exclusivity. Acknowledge that it may no longer match; it is not edited, and a replacement is instantiated on the Contract tab.` });
     }
-    const terms = await writeVersion(c.env, { licenceUid: licence.uid, expectedRevision: expected, next: v.value, uid: crypto.randomUUID(), actor: actorOf(admin), now: nowIso() });
+    const activeRegionsGuard = c.env.DB.prepare(`INSERT INTO decision_guard (decision_won)
+      SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM territory_regions WHERE retired_at IS NOT NULL
+        AND id IN (SELECT value FROM json_each(?))) THEN 1 ELSE 0 END`).bind(JSON.stringify(newRegionIds));
+    const terms = await writeVersion(c.env, {
+      licenceUid: licence.uid, expectedRevision: expected, next: v.value, uid: crypto.randomUUID(),
+      actor: actorOf(admin), now: nowIso(), extra: [activeRegionsGuard],
+    });
     await logEvent(c.env, licence.id, 'terms_changed', admin.id, { source: 'exclusivity', revision: terms.revision, scope_type: terms.scope_type, reason: v.value.reason }, v.value.reason,
       { before: before ? { scope_type: before.scope_type, territory: before.territory, state: before.state } : null, after: { scope_type: terms.scope_type, territory: terms.territory, state: terms.state } });
     await logAdminAction(c.env, admin.id, admin.email || '', 'licence_exclusivity_set', { licence_uid: licence.uid, revision: terms.revision, scope_type: terms.scope_type, territory: terms.territory, reason: v.value.reason });
@@ -216,9 +229,10 @@ r.post('/:uid/exclusivity/reviews', async (c) => {
       return refuse(c, 409, { code: 'nothing_to_review', message: 'This licence holds no exclusivity in force to review.' });
     }
     const uid = crypto.randomUUID();
-    const res = await openReviewStatement(c.env, { uid, licenceUid: licence.uid, termsUid: cur.uid, trigger: body?.trigger === 'review_date' ? 'review_date' : 'hq', detail: { reason }, actor: actorOf(admin), now: nowIso() }).run();
+    const trigger = body?.trigger === 'review_date' ? 'review_date' : 'hq';
+    const res = await openReviewStatement(c.env, { uid, licenceUid: licence.uid, termsUid: cur.uid, trigger, detail: { reason }, actor: actorOf(admin), now: nowIso() }).run();
     if (Number(res?.meta?.changes ?? 0) !== 1) return refuse(c, 409, { code: 'review_open', message: 'This licence already has an open exclusivity review.' });
-    await logAdminAction(c.env, admin.id, admin.email || '', 'licence_exclusivity_review_opened', { licence_uid: licence.uid, review_uid: uid, trigger: 'hq', reason });
+    await logAdminAction(c.env, admin.id, admin.email || '', 'licence_exclusivity_review_opened', { licence_uid: licence.uid, review_uid: uid, trigger, reason });
     return c.json({ review: await getReview(c.env, uid) }, 201);
   } catch (e) { return answer(c, e); }
 });
@@ -301,10 +315,93 @@ r.post('/:uid/exclusivity/reviews/:rid/resolve', async (c) => {
   } catch (e) { return answer(c, e); }
 });
 
+type AdminRegion = Region & { created_by_name: string | null; created_at: string; retired_at: string | null };
+
+async function adminRegions(env: Env, id?: string): Promise<AdminRegion[]> {
+  const result = await env.DB.prepare(`SELECT r.id, r.kind, r.name, r.countries_json, r.parent_region_id,
+    r.created_at, r.retired_at, u.name AS created_by_name
+    FROM territory_regions r LEFT JOIN users u
+      ON u.id = CAST(substr(r.created_by, 6) AS INTEGER) AND r.created_by = 'user:' || u.id
+    WHERE (?1 IS NULL OR r.id = ?1) ORDER BY r.id`).bind(id ?? null)
+    .all<Omit<AdminRegion, 'countries'> & { countries_json: string }>();
+  if (!result.success) throw new Error('Region records could not be read');
+  return result.results.map(({ countries_json, ...row }) => ({ ...row, countries: JSON.parse(countries_json) }));
+}
+
+async function regionInput(env: Env, id: string, body: Record<string, unknown> | null, current?: AdminRegion): Promise<Region> {
+  const kind = body?.kind === undefined ? current?.kind : body.kind;
+  const rawName = body?.name === undefined ? current?.name : body.name;
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
+  const rawCountries = body?.countries === undefined ? current?.countries : body.countries;
+  const countries = Array.isArray(rawCountries) ? [...new Set(rawCountries.map(x => String(x ?? '').trim().toUpperCase()))].sort() : [];
+  const rawParent = body?.parent_region_id === undefined ? current?.parent_region_id : body.parent_region_id;
+  const parent = typeof rawParent === 'string' ? rawParent.trim().toUpperCase() || null : null;
+  const errors: Record<string, string> = {};
+  if (!/^[A-Z0-9-]{2,40}$/.test(id)) errors.id = 'is 2 to 40 characters: A–Z, 0–9 and hyphens';
+  if (kind !== 'subnational' && kind !== 'metro' && kind !== 'multi_country') errors.kind = 'is subnational, metro or multi_country';
+  if (!name || name.length > 120) errors.name = 'is 1 to 120 characters';
+  if (!countries.length || countries.some(country => !/^[A-Z]{2}$/.test(country))) errors.countries = 'are ISO 3166-1 alpha-2 codes, at least one';
+  if (kind !== 'multi_country' && countries.length !== 1) errors.countries = 'a subnational region or metro lies in exactly one country';
+  if (parent === id || (rawParent != null && typeof rawParent !== 'string')) errors.parent_region_id = 'must name another region';
+  if (Object.keys(errors).length) throw new ExclusivityError(400, 'invalid_region', 'The region has fields to fix.', { fields: errors });
+  if (parent) {
+    const [parentRegion] = await adminRegions(env, parent);
+    if (!parentRegion) throw new ExclusivityError(400, 'invalid_region', `No region is recorded as ${parent}.`);
+    if (parentRegion.retired_at && parent !== current?.parent_region_id) {
+      throw new ExclusivityError(409, 'region_retired', 'Choose an active parent region.');
+    }
+    if (countries.some(country => !parentRegion.countries.includes(country))) {
+      throw new ExclusivityError(400, 'invalid_region', 'A region lies inside its parent’s countries.');
+    }
+  }
+  return { id, kind: kind as Region['kind'], name, countries, parent_region_id: parent };
+}
+
+async function editRegion(c: C, id: string, retire: boolean) {
+  const admin = await requireSuperAdminWriteBar(c);
+  const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+  const reason = reasonOf(body);
+  if (!reason) return noReason(c);
+  const [current] = await adminRegions(c.env, id);
+  if (!current) return refuse(c, 404, { code: 'region_not_found', message: 'No region with that id is recorded.' });
+  if (current.retired_at) return refuse(c, 409, { code: 'region_retired', message: 'This region is already retired.' });
+  const next = retire ? current : await regionInput(c.env, id, body, current);
+  const geometryChanges = !retire && (next.kind !== current.kind || next.parent_region_id !== current.parent_region_id
+    || JSON.stringify(next.countries) !== JSON.stringify([...current.countries].sort()));
+  const retiredAt = retire ? nowIso() : null;
+  const decision = c.env.DB.prepare(`UPDATE territory_regions
+    SET name = ?, kind = ?, countries_json = ?, parent_region_id = ?, retired_at = ?
+    WHERE id = ? AND retired_at IS NULL AND name = ? AND kind = ? AND json(countries_json) = json(?) AND parent_region_id IS ?
+      AND (? = 0 OR (
+        NOT EXISTS (SELECT 1 FROM territory_regions child WHERE child.parent_region_id = territory_regions.id)
+        AND NOT EXISTS (SELECT 1 FROM licence_exclusivity_terms t, json_each(t.territory_json, '$.regions') j
+          WHERE j.value = territory_regions.id)
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM territory_regions p WHERE p.id = ? AND p.retired_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM json_each(?) chosen WHERE chosen.value NOT IN (SELECT value FROM json_each(p.countries_json)))))
+      ))`)
+    .bind(next.name, next.kind, JSON.stringify(next.countries), next.parent_region_id, retiredAt, id,
+      current.name, current.kind, JSON.stringify(current.countries), current.parent_region_id, Number(geometryChanges),
+      next.parent_region_id, next.parent_region_id, JSON.stringify(next.countries));
+  const action = retire ? 'territory_region_retired' : 'territory_region_edited';
+  const { kind, name, countries, parent_region_id } = next;
+  const details = { id, reason, kind, name, countries, parent_region_id, retired_at: retiredAt };
+  await ensureAdminAuditLogTable(c.env);
+  const result = await runDecision(c.env, [decision, decisionGuard(c.env), adminAuditStatement(c.env, admin.id, action, details), clearGuard(c.env)]);
+  if (result.lost) {
+    const [latest] = await adminRegions(c.env, id);
+    if (geometryChanges && JSON.stringify(latest) === JSON.stringify(current)) {
+      return refuse(c, 409, { code: 'region_in_use', message: 'This region or its parent is in use or changed. Its geography was kept.' });
+    }
+    return refuse(c, 409, { code: 'region_changed', message: 'This region changed. Reload it before making another change.' });
+  }
+  await logAdminAction(c.env, admin.id, admin.email || '', action, { id, reason }, { adminAuditAlreadyRecorded: true });
+  return c.json({ region: { ...current, ...next, retired_at: retiredAt } });
+}
+
 regionsRouter.get('/', async (c) => {
   try {
     await requireSuperAdmin(c);
-    return c.json({ regions: await allRegions(c.env) });
+    return c.json({ regions: await adminRegions(c.env) });
   } catch (e) { return answer(c, e); }
 });
 
@@ -315,32 +412,29 @@ regionsRouter.post('/', async (c) => {
     const reason = reasonOf(body);
     if (!reason) return noReason(c);
     const id = typeof body?.id === 'string' ? body.id.trim().toUpperCase() : '';
-    const kind = body?.kind;
-    const name = typeof body?.name === 'string' ? body.name.trim() : '';
-    const countries = Array.isArray(body?.countries) ? [...new Set(body!.countries.map((x) => String(x ?? '').trim().toUpperCase()))].sort() : [];
-    const parent = typeof body?.parent_region_id === 'string' ? body.parent_region_id.trim().toUpperCase() : null;
-    const errors: Record<string, string> = {};
-    if (!/^[A-Z0-9-]{2,40}$/.test(id)) errors.id = 'is 2 to 40 characters: A–Z, 0–9 and hyphens';
-    if (kind !== 'subnational' && kind !== 'metro' && kind !== 'multi_country') errors.kind = 'is subnational, metro or multi_country';
-    if (!name || name.length > 120) errors.name = 'is 1 to 120 characters';
-    if (!countries.length || countries.some((x) => !/^[A-Z]{2}$/.test(x))) errors.countries = 'are ISO 3166-1 alpha-2 codes, at least one';
-    if (kind !== 'multi_country' && countries.length !== 1) errors.countries = 'a subnational region or metro lies in exactly one country';
-    if (Object.keys(errors).length) return refuse(c, 400, { code: 'invalid_region', message: 'The region has fields to fix.', extra: { fields: errors } });
-    if (parent) {
-      const p = (await allRegions(c.env)).find((x) => x.id === parent);
-      if (!p) return refuse(c, 400, { code: 'invalid_region', message: `No region is recorded as ${parent}.` });
-      if (countries.some((x) => !p.countries.includes(x))) return refuse(c, 400, { code: 'invalid_region', message: 'A region lies inside its parent\'s countries.' });
-    }
+    const { kind, name, countries, parent_region_id } = await regionInput(c.env, id, body);
     try {
-      await c.env.DB.prepare('INSERT INTO territory_regions (id, kind, name, countries_json, parent_region_id, created_by) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(id, kind, name, JSON.stringify(countries), parent, actorOf(admin)).run();
+      const result = await c.env.DB.prepare(`INSERT INTO territory_regions (id, kind, name, countries_json, parent_region_id, created_by)
+        SELECT ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM territory_regions p WHERE p.id = ? AND p.retired_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM json_each(?) chosen WHERE chosen.value NOT IN (SELECT value FROM json_each(p.countries_json))))`)
+        .bind(id, kind, name, JSON.stringify(countries), parent_region_id, actorOf(admin), parent_region_id, parent_region_id, JSON.stringify(countries)).run();
+      if (!result.success) throw new Error('Region write failed');
+      if (result.meta.changes !== 1) return refuse(c, 409, { code: 'region_changed', message: 'The parent region changed. Reload it before recording this region.' });
     } catch (e) {
       if (/UNIQUE|PRIMARY|constraint/i.test(String((e as Error)?.message))) return refuse(c, 409, { code: 'region_exists', message: `A region is already recorded as ${id}.` });
       throw e;
     }
-    await logAdminAction(c.env, admin.id, admin.email || '', 'territory_region_recorded', { id, kind, countries, parent_region_id: parent, reason });
-    return c.json({ region: (await allRegions(c.env)).find((x) => x.id === id) }, 201);
+    await logAdminAction(c.env, admin.id, admin.email || '', 'territory_region_recorded', { id, kind, countries, parent_region_id, reason });
+    return c.json({ region: (await adminRegions(c.env, id))[0] }, 201);
   } catch (e) { return answer(c, e); }
+});
+
+regionsRouter.patch('/:id', async c => {
+  try { return await editRegion(c, c.req.param('id'), false); } catch (e) { return answer(c, e); }
+});
+
+regionsRouter.post('/:id/retire', async c => {
+  try { return await editRegion(c, c.req.param('id'), true); } catch (e) { return answer(c, e); }
 });
 
 export const mount: RouteMount[] = [
