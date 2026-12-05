@@ -76,15 +76,18 @@ export function signReady(ticked, name) {
   return !!ticked && n.length > 0 && n.length <= NAME_MAX;
 }
 
-/** A failed sign, in the canvas's words (TMN06E–G). `field` names the control the message is tied to. */
-export function signFailure(e) {
+/** A failed sign, in the canvas's words (TMN06E–G). `field` names the control the message is tied to; `sent` is the body that was posted. */
+export function signFailure(e, sent = { accepted: true }) {
   const status = e?.status;
   const code = e?.code || e?.data?.error || null;
   const detail = String(e?.data?.detail || e?.message || '');
   if (code === 'connection_closed') return { kind: 'closed', field: null, text: 'This connection is closed, so its NDA can no longer be signed. The NDA stays readable.' };
   if (code === 'not_a_party' || (status === 403 && /party/i.test(detail))) return { kind: 'not_party', field: null, text: 'Only the two founders in this connection can sign its NDA. Nothing was signed.' };
-  if (status === 400 && /accept/i.test(detail)) return { kind: 'tick', field: 'tick', text: 'Tick the box to accept the NDA before you sign.' };
-  if (status === 400 && /signer_name/i.test(detail)) return { kind: 'name', field: 'name', text: 'Type your full name (up to 200 characters).' };
+  // The Worker's two 400s carry no code (cofounder.ts checks `accepted`, then the name), so the
+  // request that was sent decides which: unticked → the tick; ticked → the name (D258: no text match).
+  if (status === 400 && !code) return sent?.accepted === false
+    ? { kind: 'tick', field: 'tick', text: 'Tick the box to accept the NDA before you sign.' }
+    : { kind: 'name', field: 'name', text: 'Type your full name (up to 200 characters).' };
   return { kind: 'failed', field: null, text: 'We could not record your signature. Nothing was signed. Try again.' };
 }
 

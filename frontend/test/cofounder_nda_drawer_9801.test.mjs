@@ -97,7 +97,7 @@ test('the model: each refusal in the canvas words, and a 404 NDA is still being 
   // Mutation checked: signFailure ignoring connection_closed → the generic words come back and the first assert fails.
   assert.equal(signFailure(err(400, { error: 'connection_closed', message: 'closed' })).kind, 'closed');
   assert.equal(signFailure(err(403, { error: 'not_a_party' })).kind, 'not_party');
-  assert.deepEqual(signFailure(err(400, { detail: 'You must affirmatively accept the NDA terms' })),
+  assert.deepEqual(signFailure(err(400, { detail: 'You must affirmatively accept the NDA terms' }), { accepted: false }),
     { kind: 'tick', field: 'tick', text: 'Tick the box to accept the NDA before you sign.' });
   assert.equal(signFailure(err(400, { detail: 'signer_name 1..200 chars required' })).field, 'name');
   assert.equal(signFailure(err(500)).text, 'We could not record your signature. Nothing was signed. Try again.');
@@ -326,7 +326,10 @@ test('TMN03, TMN03B: an Active card has Copy, Invite to the project, the Agreeme
   assert.doesNotMatch(outside, /cofounder-agreement|Co-founder Agreement/);
   assert.match(words(panel({ connections: [ACTIVE] }, { invite: { kind: 'failed' } })), /! Unavailable · Your projects could not be read, so Invite is not offered\./);
   assert.match(words(panel({ connections: [ACTIVE] }, { invite: { kind: 'ready', projects: [] } })), /No project of yours to invite Jordan Reyes into yet\./);
-  assert.match(words(panel({ connections: [ACTIVE] }, { invite: { kind: 'ready', projects: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] } })), /Invite Jordan Reyes as a co-founder to: A B/);
+  // One company, one startup (#181, check-inline-project-pickers): no in-body chooser; Invite names the active company's project.
+  const two = panel({ connections: [ACTIVE] }, { invite: { kind: 'ready', projects: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] } });
+  assert.match(words(two), /Invite Jordan Reyes to A as a co-founder/);
+  assert.doesNotMatch(two, /connection-invite-choose|Invite Jordan Reyes to B/);
   // A closed card keeps a shared email but offers no Copy (TMN05C); a waiting card has no next step.
   const closedBoth = panel({ connections: [{ ...ACTIVE, uid: 'c-5', status: 'closed', closed_at: '2026-11-28 12:00:00' }] });
   assert.match(words(closedBoth), /Email: j\.reyes@example\.com/);

@@ -111,18 +111,11 @@ function NextStep({ conn, other, invite, agreement, onInvite }) {
     <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900 dark:bg-violet-900/10" data-testid={`connection-next-${conn.uid}`}>
       <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">Next step</p>
       <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {invite.kind === 'ready' && invite.projects.length === 1 ? (
+        {/* One company, one startup (#181): Invite goes to the active company's project; the sidebar switcher chooses the company. */}
+        {invite.kind === 'ready' && invite.projects.length ? (
           <button type="button" className={PRIMARY} onClick={() => onInvite?.(invite.projects[0], conn)} data-testid="connection-invite">
             Invite {other} to {invite.projects[0].name || 'your project'} as a co-founder
           </button>
-        ) : null}
-        {invite.kind === 'ready' && invite.projects.length > 1 ? (
-          <div className="flex flex-col gap-1.5" data-testid="connection-invite-choose">
-            <span className="text-xs text-gray-600 dark:text-gray-400">Invite {other} as a co-founder to:</span>
-            {invite.projects.map((p) => (
-              <button key={p.id} type="button" className={BTN} onClick={() => onInvite?.(p, conn)}>{p.name || `Project ${p.id}`}</button>
-            ))}
-          </div>
         ) : null}
         {invite.kind === 'ready' && !invite.projects.length ? (
           <p className="text-xs text-gray-600 dark:text-gray-400" data-testid="connection-invite-none">No project of yours to invite {other} into yet.</p>
