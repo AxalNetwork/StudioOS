@@ -4,7 +4,7 @@
  *   · each paid plan on /for-founders and /for-investors opens /register with its plan and interval (`registerPathFor`,
  *     as Pricing's cards do), and that plan is named in the register context line; a free plan keeps the lane link;
  *   · Pricing's closing "Get started" keeps the active tab's role; the Institutional card asks on the invest topic;
- *   · a stored lane is used only when it is under 24 hours old and the address names none; an address lane wins;
+ *   · an address lane wins and heads the form; a stored lane under 24 hours only pre-selects the question (D8676);
  *   · the context line names a plan only when the catalogue read returned it.
  *
  * Run with:
@@ -23,7 +23,7 @@ import { planCards, closingRegisterPath, PRICING_TABS } from '../src/lib/pricing
 import { planIntentFrom } from '../src/lib/planIntent.js';
 import { sanitizeNextPath } from '../src/lib/pendingNext.js';
 import { RegistrationContext, RegistrationPlanBlock } from '../src/components/auth/RegistrationPlan.jsx';
-import { INTENT_TTL_MS, LANES, laneForVisit, registerContextLine } from '../src/lib/registerCopy.js';
+import { INTENT_TTL_MS, LANES, registerContextLine, roleEntry } from '../src/lib/registerCopy.js';
 import { PricingBody } from '../src/pages/PricingPage.jsx';
 import { publicPricingApi } from '../src/lib/api/publicPricing.js';
 
@@ -48,10 +48,10 @@ const settle = async (n = 6) => { for (let i = 0; i < n; i += 1) await act(async
 const unamp = (s) => s.replace(/&amp;/g, '&');
 
 // The register page's step-1 head, mounted for real: RegisterPage itself reads `import.meta.env` at load and cannot be
-// imported here, so its wiring is pinned in source below. Lane from `laneForVisit`, as the page does.
+// imported here, so its wiring is pinned in source below. D8676: the form's lane is the address's (`roleEntry`).
 function Register({ search, api, saved = null, now }) {
   const [selection, setSelection] = React.useState(null);
-  const lane = laneForVisit(search, saved, now).lane;
+  const lane = roleEntry(search, saved, now).lane;
   const intent = planIntentFrom(search);
   return h('div', null, h(RegistrationContext, { lane, selection: intent ? selection : null }),
     h(RegistrationPlanBlock, { intent, lane, onSelection: setSelection, api }));
@@ -144,27 +144,33 @@ test('Pricing\'s closing button keeps the tab\'s role; the Institutional card op
 // -------------------------------------------------------------- stored lane
 
 test('a stored lane older than 24 hours is ignored; a URL lane overrides a stored one; an entry with no time is expired', () => {
+  // D8676 (#8676): the same 24-hour rule, now deciding only what the question pre-selects; only the address opens a form.
   const now = Date.UTC(2026, 10, 22, 12);
   const investor = (age) => ({ lane: 'investor', ts: now - age });
-  assert.deepEqual(laneForVisit('', investor(INTENT_TTL_MS + 1), now), { lane: null, store: false }, 'older than 24 hours');
-  assert.deepEqual(laneForVisit('', investor(INTENT_TTL_MS), now), { lane: null, store: false }, 'exactly 24 hours is not under 24');
-  assert.deepEqual(laneForVisit('', investor(INTENT_TTL_MS - 1), now), { lane: 'investor', store: false }, 'under 24 hours is used');
-  assert.deepEqual(laneForVisit('?lane=founder', investor(60_000), now), { lane: 'founder', store: true }, 'the address wins and is stored');
-  assert.deepEqual(laneForVisit('?lane=founder', investor(INTENT_TTL_MS * 9), now), { lane: 'founder', store: true });
-  assert.equal(laneForVisit('', { lane: 'investor' }, now).lane, null, 'no timestamp: expired');
-  assert.equal(laneForVisit('', { lane: 'investor', ts: now + 60_000 }, now).lane, null, 'a time in the future is not trusted');
-  assert.equal(laneForVisit('', { lane: 'admin', ts: now }, now).lane, null, 'a stored value that is not a lane');
-  assert.equal(laneForVisit('?lane=admin', investor(1000), now).lane, 'investor', 'an address value that is not a lane names none');
-  assert.equal(laneForVisit('', null, now).lane, null);
+  const remembered = (search, saved) => roleEntry(search, saved, now).remembered?.lane ?? null;
+  assert.equal(remembered('', investor(INTENT_TTL_MS + 1)), null, 'older than 24 hours');
+  assert.equal(remembered('', investor(INTENT_TTL_MS)), null, 'exactly 24 hours is not under 24');
+  assert.equal(remembered('', investor(INTENT_TTL_MS - 1)), 'investor', 'under 24 hours is pre-selected');
+  assert.equal(roleEntry('', investor(60_000), now).lane, null, 'and never opens its form');
+  assert.deepEqual(roleEntry('?lane=founder', investor(60_000), now), { step: 'form', lane: 'founder', remembered: null }, 'the address wins');
+  assert.equal(roleEntry('?lane=founder', investor(INTENT_TTL_MS * 9), now).lane, 'founder');
+  assert.equal(remembered('', { lane: 'investor' }), null, 'no timestamp: expired');
+  assert.equal(remembered('', { lane: 'investor', ts: now + 60_000 }), null, 'a time in the future is not trusted');
+  assert.equal(remembered('', { lane: 'admin', ts: now }), null, 'a stored value that is not a lane');
+  assert.equal(roleEntry('?lane=admin', investor(1000), now).lane, null, 'an address value that is not a lane names none');
+  assert.equal(remembered('?lane=admin', investor(1000)), null, 'and asks with nothing selected');
+  assert.equal(remembered('', null), null);
 });
 
-test('RegisterPage reads its lane through laneForVisit and stores only an address lane, with its time', () => {
+test('RegisterPage reads its lane from the address and stores only an address lane, with its time', () => {
+  // D8676 (#8676): `useRegisterRole` reads the address (`roleEntry`) and stores its lane; register_role_8676 mounts it.
   const page = readFileSync('frontend/src/pages/RegisterPage.jsx', 'utf8');
-  assert.match(page, /const visit = laneForVisit\(window\.location\.search, saved\);/);
-  assert.match(page, /if \(visit\.store\) \{\s*try \{ localStorage\.setItem\('gvpn:intent', JSON\.stringify\(\{ lane: visit\.lane, ts: Date\.now\(\) \}\)\); \} catch \{\}/);
+  assert.match(page, /const role = useRegisterRole\(/);
   assert.doesNotMatch(page, /saved\?\.lane/, 'the stored lane is never read past the 24-hour rule');
-  assert.match(page, /<RegistrationContext lane=\{lane\} selection=\{planIntent \? selection : null\} \/>/);
-  // S1: the existing layout and the membership steps line stay.
+  const hook = readFileSync('frontend/src/components/auth/RegisterRole.jsx', 'utf8');
+  assert.match(hook, /const entry = roleEntry\(location\.search, saved, now\(\)\);/);
+  assert.match(hook, /if \(lane\) \{\s*\/\/[^\n]*\n\s*try \{ storage\?\.setItem\(INTENT_KEY, JSON\.stringify\(\{ lane, ts: now\(\) \}\)\); \} catch \{\}/);
+  // S1: the membership steps line stays (D8676 moves it into "What happens after you sign up").
   assert.match(page, /data-testid="register-membership-steps">\{MEMBERSHIP_STEPS\}/);
 });
 
@@ -173,8 +179,11 @@ test('a plain /register after an old investor click does not say investor', asyn
   const m = await mountRegister('', READ, { lane: 'investor', ts: now - INTENT_TTL_MS - 1000 }, now);
   // The line's text, not the node: a DOM node in a failure message is inspected whole.
   try { assert.equal(m.by('register-context') ? text(m.by('register-context')) : null, null); } finally { await m.close(); }
+  // D8676 (#8676): a fresh one no longer heads the form either; it pre-selects the question (register_role_8676).
   const f = await mountRegister('', READ, { lane: 'investor', ts: now - 60_000 }, now);
-  try { assert.equal(text(f.by('register-context')), 'You are signing up as an investor.'); } finally { await f.close(); }
+  try { assert.equal(f.by('register-context') ? text(f.by('register-context')) : null, null); } finally { await f.close(); }
+  const g = await mountRegister('?lane=investor', READ, null, now);
+  try { assert.equal(text(g.by('register-context')), 'You are signing up as an investor.'); } finally { await g.close(); }
 });
 
 // ------------------------------------------------------- the context line
