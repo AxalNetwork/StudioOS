@@ -30,6 +30,24 @@
  * proposed over one someone just wrote.
  *
  * Logs carry codes and kinds only, never a value, a prompt or a model output.
+ *
+ * D9835 (#9835): A ✦ PAGE CONTROL IS QUOTED, THEN RUN. A control
+ * (`services/ai/pageControls.ts`) reads one record in one space (D9277).
+ *
+ *   POST /api/ai/rail/quote
+ *     { page, control, space: { scope, id }, record?, model? }
+ *     → { ok, quote: { uid, page, control, space, record, model, hold_microusd, expires_at } }
+ *   POST /api/ai/rail/run
+ *     { page, option: 'control:<key>', quote: <uid>, space: { scope, id } }
+ *     → the same event stream as a form's run; `done` names the space
+ *
+ * The quote prices the run with `quoteRun` and stores it (`ai_rail_quotes`,
+ * migration 202612051403). The run uses the quote up in the statement that
+ * reads it, so a run with no quote, a used one or an expired one is refused
+ * before any hold, and one quote runs once. The run is pinned to the quoted
+ * model, re-checks the member's access to the quote's space, refuses a space
+ * that is not the quote's (`space_changed`), and files one proposal on the
+ * record: never the record itself.
  */
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
@@ -50,6 +68,9 @@ import { sessionBlockProposals, windowDays } from '../services/sessionsBlock';
 import { ROW_READS, venturedRowId } from './fills';
 import { layoutView, savedRow } from './studio_layout';
 import { studioProfile } from '../services/studioModules';
+import { refuse as refusal } from '../util/refusal';
+import { PAGE_CONTROLS, controlFor, controlOption, recordDigest, type PageControl } from '../services/ai/pageControls';
+import { SPACE_REFUSALS, parseSpaceRef, resolveSpace, sameSpace, spaceColumns, type Space } from '../services/eadwynSpace';
 import {
   STUDIO_RAIL_PAGES, founderContext, sourceSentence, studioLayoutMessages, validateOps, type FounderContext,
 } from '../services/studioLayoutRun';
@@ -124,6 +145,24 @@ async function sessionsBlockRun(c: any, user: User, page: string, option: string
   return new Response(events.join(''), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
+/** D9835: how long a quote stays fresh. A press later than this shows the price again. */
+export const QUOTE_MINUTES = 10;
+
+/** D9835: the page-control refusals, in the control's words. */
+export const CONTROL_SENTENCES: Record<string, string> = {
+  unknown_control: 'That press has no run on this page.',
+  support_session_refused: 'A support session cannot ask Eadwyn for anything on a member\u2019s behalf.',
+  record_not_found: 'That record is not in this company or project.',
+  project_not_available: 'You cannot change this project, so Eadwyn cannot propose a change to it.',
+  space_invalid: 'Name the company or project this press is for.',
+  space_not_offered: 'This press does not work in this kind of space. Open a company or project where it does.',
+  quote_required: 'Press again to see the price first. Nothing ran.',
+  quote_stale: 'That price was already used or has expired. Press again to see it. Nothing ran.',
+  space_access_lost: 'You no longer have access to the company or project this price was for. Nothing ran.',
+  space_changed: 'You switched to another company or project after the price was shown. Press again here. Nothing ran.',
+  model_unavailable: 'Eadwyn could not be reached. Nothing was proposed.',
+};
+
 /** D1420 (#3864): the `studio:layout` refusals, in the panel's words. */
 const STUDIO_SENTENCES: Record<string, string> = {
   no_profile: 'Ask opens once you hold a venture or a profile.',
@@ -134,9 +173,10 @@ const STUDIO_SENTENCES: Record<string, string> = {
 };
 
 /** The routes, with the model runner injectable: the app passes `run()`; a test passes a stub. */
-export function railRunRoutes(deps: { run?: Runner; quote?: Quoter } = {}) {
+export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: readonly PageControl[] } = {}) {
   const runModel = deps.run ?? aiRun;
   const quote = deps.quote ?? quoteRun;
+  const controls = deps.controls ?? PAGE_CONTROLS;
   const r = new Hono<{ Bindings: Env }>();
   const refuse = (c: any, status: number, code: string) => c.json({ error: code, detail: SENTENCES[code] }, status);
 
@@ -208,11 +248,154 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter } = {}) {
     return finish();
   }
 
+  /**
+   * D9835: the member's space for a control, found now: the space the body names, checked against the control's
+   * scopes and the member's access (a project also needs write access, because Accept may change its record).
+   */
+  async function controlSpace(c: any, user: User, control: PageControl, raw: any, lost = false): Promise<Space | Response> {
+    const ref = parseSpaceRef(raw?.scope, raw?.id);
+    if (!ref) return refusal(c, 400, { code: 'space_invalid', message: CONTROL_SENTENCES.space_invalid });
+    if (!control.scopes.includes(ref.scope)) return refusal(c, 400, { code: 'space_not_offered', message: CONTROL_SENTENCES.space_not_offered });
+    const space = await resolveSpace(c.env, user, ref);
+    // A quote's space the member has since lost reads as lost, not as never theirs.
+    if (!space) return lost
+      ? refusal(c, 403, { code: 'space_access_lost', message: CONTROL_SENTENCES.space_access_lost })
+      : refusal(c, 403, { code: 'space_not_member', message: SPACE_REFUSALS.space_not_member });
+    if (space.scope === 'project') {
+      const project = await c.env.DB.prepare('SELECT id, founder_id, company_id FROM projects WHERE id = ? AND deleted_at IS NULL')
+        .bind(space.projectId).first();
+      if (!project || !(await canAccessProject(c.env, user, project, { write: true }))) return refusal(c, 403, { code: 'project_not_available', message: CONTROL_SENTENCES.project_not_available });
+    }
+    return space;
+  }
+
+  /** D9835: what a control's run is asked, from the record it read. */
+  const controlRunInput = (user: User, control: PageControl, space: Space, record: { type: string; id: number; row: Record<string, unknown> }, model: string | undefined): RunOptions => {
+    const { messages, guardText } = control.messages(record, space);
+    return {
+      task: control.task, userId: Number(user.id), messages, guardText, maxTokens: control.maxTokens ?? 600, temperature: 0.2,
+      ...(model ? { model } : {}),
+      rail: { page: control.page, option: controlOption(control.key), record: `${record.type}:${record.id}` },
+    };
+  };
+
+  /** D9835: `POST /quote` — the price of one control run, stored so the run can be checked against it. Writes no record. */
+  r.post('/quote', async (c) => {
+    const user = await requireAuth(c) as User;
+    const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;
+    const control = controlFor(controls, body?.page, body?.control);
+    if (!control) return refusal(c, 404, { code: 'unknown_control', message: CONTROL_SENTENCES.unknown_control });
+    if ((await selectJwt(c))?.payload?.impersonated_by) return refusal(c, 403, { code: 'support_session_refused', message: CONTROL_SENTENCES.support_session_refused });
+    const space = await controlSpace(c, user, control, body?.space);
+    if (space instanceof Response) return space;
+    const recordId = body?.record == null ? null : Number(body.record);
+    if (recordId !== null && (!Number.isSafeInteger(recordId) || recordId <= 0)) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
+    const record = await control.read(c.env, space, recordId);
+    if (!record) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
+    const q = await quote(c.env, controlRunInput(user, control, space, record, typeof body?.model === 'string' && body.model ? body.model : undefined));
+    if (!q.ok) {
+      const v = runRefusalView(q) ?? { status: 503 as const, code: q.refusal || 'model_unavailable', message: CONTROL_SENTENCES.model_unavailable };
+      return refusal(c, v.status, { code: v.code, message: v.message });
+    }
+    const uid = crypto.randomUUID();
+    const cols = spaceColumns(space);
+    const row = await c.env.DB.prepare(
+      `INSERT INTO ai_rail_quotes (uid, user_id, rail_page, control_key, scope_kind, company_id, project_id, record_ref, model, hold_microusd, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', ?))
+       RETURNING expires_at`,
+    ).bind(uid, user.id, control.page, control.key, cols.scope_kind, cols.company_id, cols.project_id, `${record.type}:${record.id}`, q.model ?? null, q.hold_microusd ?? 0, `+${QUOTE_MINUTES} minutes`)
+      .first<{ expires_at: string }>();
+    return c.json({
+      ok: true,
+      quote: {
+        uid, page: control.page, control: control.key, label: control.label,
+        space: { scope: space.scope, id: space.id, name: space.name },
+        record: { type: record.type, id: record.id },
+        model: q.model ?? null, hold_microusd: q.hold_microusd ?? 0, expires_at: row?.expires_at ?? null,
+      },
+    });
+  });
+
+  /**
+   * D9835: a control's run. The quote is used up first, in one statement, so nothing runs without a fresh one and a
+   * quote runs once; then the space is re-checked and the record re-read in it. Writes one proposal, never the record.
+   */
+  async function controlRun(c: any, user: User, page: string, key: string, body: Record<string, any> | null) {
+    const control = controlFor(controls, page, key);
+    if (!control) return refusal(c, 404, { code: 'unknown_control', message: CONTROL_SENTENCES.unknown_control });
+    if ((await selectJwt(c))?.payload?.impersonated_by) return refusal(c, 403, { code: 'support_session_refused', message: CONTROL_SENTENCES.support_session_refused });
+    const asked = parseSpaceRef(body?.space?.scope, body?.space?.id);
+    if (!asked) return refusal(c, 400, { code: 'space_invalid', message: CONTROL_SENTENCES.space_invalid });
+    const uid = typeof body?.quote === 'string' ? body.quote : '';
+    if (!uid) return refusal(c, 409, { code: 'quote_required', message: CONTROL_SENTENCES.quote_required });
+    const used = await c.env.DB.prepare(
+      `UPDATE ai_rail_quotes SET used_at = datetime('now')
+        WHERE uid = ? AND user_id = ? AND rail_page = ? AND control_key = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
+        RETURNING scope_kind, company_id, project_id, record_ref, model, hold_microusd`,
+    ).bind(uid, user.id, control.page, control.key).first() as { scope_kind: string; company_id: number | null; project_id: number | null; record_ref: string; model: string | null; hold_microusd: number } | null;
+    if (!used) return refusal(c, 409, { code: 'quote_stale', message: CONTROL_SENTENCES.quote_stale });
+    const quoted = { scope: used.scope_kind as Space['scope'], id: Number(used.scope_kind === 'project' ? used.project_id : used.company_id) };
+    // The member moved to another company or project after the price was shown: that price was not for this space.
+    if (!sameSpace(quoted, asked)) return refusal(c, 409, { code: 'space_changed', message: CONTROL_SENTENCES.space_changed });
+    const space = await controlSpace(c, user, control, quoted, true);
+    if (space instanceof Response) return space;
+    const recordId = Number(String(used.record_ref).split(':').pop());
+    const before = await control.read(c.env, space, recordId);
+    if (!before || `${before.type}:${before.id}` !== used.record_ref) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
+    const runInput = controlRunInput(user, control, space, before, used.model ?? undefined);
+
+    const events: string[] = [];
+    const finish = () => new Response(events.join(''), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' } });
+    const spaceView = { scope: space.scope, id: space.id, name: space.name };
+    events.push(sse('meta', { model: used.model ?? null, hold_microusd: Number(used.hold_microusd ?? 0), quote: uid, space: spaceView }));
+    const result = await runModel(c.env, { ...runInput, idempotencyKey: `rail-quote:${uid}` });
+    if (result.guard) events.push(sse('guard', { input: result.guard.input, output: result.guard.output }));
+    if (!result.ok) {
+      const v = runRefusalView(result) ?? { status: 503 as const, code: result.refusal || 'model_unavailable', message: CONTROL_SENTENCES.model_unavailable };
+      events.push(sse('done', { refusal: v, proposals: [], dropped: [], space: spaceView }));
+      console.warn('[rail-run] refused', controlOption(control.key), v.code);
+      return finish();
+    }
+    const usageLogId = result.usageLogId ?? null;
+    const after = await control.read(c.env, space, recordId);
+    const proposals: Array<Record<string, unknown>> = [];
+    let dropped: Array<{ field: string; why: string }> = [];
+    if (!after || recordDigest(after.row) !== recordDigest(before.row)) {
+      // A record someone changed while the run read it: nothing is proposed over the new value.
+      dropped = [{ field: '', why: 'record_changed' }];
+    } else {
+      const payload = control.parse(String(result.output ?? ''));
+      if (!payload) dropped = [{ field: '', why: 'unreadable_answer' }];
+      else {
+        const p = await proposeRail(c.env, {
+          userId: Number(user.id), page: control.page, option: controlOption(control.key), record: used.record_ref, kind: 'proposal',
+          payload: { ...payload, prior: before.row, space: { scope: space.scope, id: space.id }, quote: uid, source: 'eadwyn' },
+          model: result.usage?.model ?? null, usageLogId,
+        });
+        proposals.push({ uid: p.uid, record: used.record_ref, ...payload });
+      }
+    }
+    let charged: number | null = null;
+    if (usageLogId) {
+      const env = c.env as Env;
+      const u = await env.DB.prepare('SELECT charged_microusd FROM ai_usage_logs WHERE id = ? AND user_id = ?')
+        .bind(usageLogId, user.id).first<{ charged_microusd: number | null }>().catch(() => null);
+      charged = u?.charged_microusd ?? null;
+    }
+    let budget: unknown = null;
+    try { budget = await loadAiBudget(c.env, Number(user.id)); } catch { budget = null; }
+    events.push(sse('done', { proposals, dropped, usage_log_id: usageLogId, charged_microusd: charged, budget, space: spaceView }));
+    return finish();
+  }
+
   r.post('/run', async (c) => {
     const user = await requireAuth(c) as User;
     const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;
     const page = String(body?.page ?? '');
     const option = String(body?.option ?? '');
+    // D9835: a ✦ page control runs against its quote, before the form path.
+    const ctl = /^control:(.+)$/.exec(option);
+    if (ctl) return controlRun(c, user, page, ctl[1], body);
     // D1420 (#3864): `studio:layout` branches before the form path, with its own refusals before any quote.
     if (/^studio:layout$/.test(option)) return studioLayoutRun(c, user, page, option, body);
     // D1596 (#3869): `sessions:block` runs no model. It branches before the form path and never quotes or holds.
