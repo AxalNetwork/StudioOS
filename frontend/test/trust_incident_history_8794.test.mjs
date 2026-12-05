@@ -23,6 +23,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { readCounter, waitForAct } from './_waitUntil.mjs';
 import TrustCenter from '../src/pages/site/TrustCenter.jsx';
 import { incidentSpans, spanWord, statusStrip, stripDay, stripIndexAt, stripKey, weekdayWord } from '../src/pages/site/trustCenterModel.js';
 
@@ -160,19 +161,21 @@ async function mountTrust(read) {
   document.documentElement = { dataset: {}, classList: { contains: () => false, add() {}, remove() {} } };
   const previous = { fetch: globalThis.fetch, matchMedia: globalThis.matchMedia };
   const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  globalThis.fetch = async (u) => (new URL(String(u), 'http://x').pathname === '/api/public/status' ? json(read.data) : new Response('{}', { status: 404 }));
+  const reads = readCounter();
+  globalThis.fetch = reads.wrap(async (u) => (new URL(String(u), 'http://x').pathname === '/api/public/status' ? json(read.data) : new Response('{}', { status: 404 })));
   globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
   if (globalThis.window) window.matchMedia = globalThis.matchMedia;
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => { root.render(React.createElement(MemoryRouter, { initialEntries: ['/trust'] }, React.createElement(TrustCenter, {}))); });
-  await act(async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setTimeout(r, 0)); });
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   const textOf = (n) => (n?.nodeType === 3 ? n.textContent || '' : n?.childNodes?.length ? n.childNodes.map(textOf).join('') : n?.textContent || '');
   const props = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
   const byId = (id) => walk(container).find((n) => props(n)['data-testid'] === id);
   const byLabel = (label) => walk(container).find((n) => props(n)['aria-label'] === label);
+  // D5614: wait for the status read to answer and the strip to draw, not for a number of turns.
+  await waitForAct(() => reads.out === 0 && Boolean(byId('trust-status-cells')), { label: 'the Trust center status strip' });
   return {
     textOf: (id) => textOf(byId(id)), props: (id) => props(byId(id)),
     key: (key) => act(async () => { props(byId('trust-status-cells')).onKeyDown({ key, preventDefault() {} }); }),
