@@ -131,18 +131,39 @@ export async function readVersion(env: Env, updateId: number, version: number): 
   return env.DB.prepare('SELECT * FROM portfolio_update_versions WHERE update_id = ? AND version = ?').bind(updateId, version).first<VersionRow>();
 }
 
-export async function listVersions(env: Env, updateId: number) {
+/**
+ * The published versions, each with who published it, when and why (D4636), and since D9798 its content as it was
+ * published, so GR-54 can show an earlier version and what changed. Content is the version row's own fields: title,
+ * body, period, KPIs, metrics, highlights, lowlights and asks. The audience is the founder's choice of readers, not
+ * content, and is never returned. A JSON field that does not parse reads null, never an empty list.
+ *
+ * `reader` (D9798): a reader who is not the update's author sees only the versions delivered to them
+ * (`update_recipients.version_id`, their own `user_id`), and `received` names the newest of those. With no delivery
+ * row naming a version, from before versions or through an audience-wide grant, nothing is listed and `received` is
+ * null (Not recorded). It is never guessed from the current version.
+ */
+export async function listVersions(env: Env, updateId: number, reader: { userId: number } | null = null) {
   const r = await env.DB.prepare(
-    `SELECT v.uid, v.version, v.title, v.content_sha256, v.published_at, v.correction_reason,
+    `SELECT v.uid, v.version, v.title, v.body, v.period, v.period_start, v.period_end, v.kpis_json, v.metrics_json,
+            v.highlights_json, v.lowlights_json, v.asks_json, v.content_sha256, v.published_at, v.correction_reason,
             v.published_by_user_id, u.name AS published_by_name
        FROM portfolio_update_versions v LEFT JOIN users u ON u.id = v.published_by_user_id
-      WHERE v.update_id = ? ORDER BY v.version`,
-  ).bind(updateId).all<any>();
-  return (r.results || []).map((v: any) => ({
+      WHERE v.update_id = ?
+        AND (? IS NULL OR v.id IN (SELECT ur.version_id FROM update_recipients ur WHERE ur.update_id = v.update_id AND ur.user_id = ?))
+      ORDER BY v.version`,
+  ).bind(updateId, reader?.userId ?? null, reader?.userId ?? null).all<any>();
+  const json = (raw: string | null) => { if (raw == null) return null; try { return JSON.parse(raw); } catch { return null; } };
+  const items = (r.results || []).map((v: any) => ({
     uid: v.uid, version: Number(v.version), title: v.title, content_sha256: v.content_sha256,
     published_at: v.published_at, correction_reason: v.correction_reason ?? null,
     published_by: { user_id: v.published_by_user_id, name: v.published_by_name ?? null },
+    content: {
+      title: v.title, body: v.body ?? null, period: v.period ?? null, period_start: v.period_start ?? null, period_end: v.period_end ?? null,
+      kpis: json(v.kpis_json), metrics: json(v.metrics_json), highlights: json(v.highlights_json), lowlights: json(v.lowlights_json),
+      asks: json(v.asks_json),
+    },
   }));
+  return { items, received: reader ? (items.length ? items[items.length - 1].version : null) : null };
 }
 
 const VERSION_INSERT = `INSERT INTO portfolio_update_versions

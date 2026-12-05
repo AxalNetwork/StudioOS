@@ -370,7 +370,11 @@ r.get('/:uid/versions', async (c) => {
     if ((u as any)?._notfound) return c.json({ detail: 'Not found' }, 404);
     if ((u as any)?._forbidden) return c.json({ detail: 'Forbidden' }, 403);
     const row = u as UpdateRow;
-    return c.json({ uid: row.uid, version: row.published_version ?? null, items: await listVersions(c.env, row.id) });
+    // D9798: the author (and an admin's oversight) reads every version; any other reader only the ones sent to them,
+    // with `received`, the version they were sent.
+    const author = isAdmin(user) || (isFounder(user) && canAccessFounderResource(user, (await projectFounderId(c.env, row.project_id)) ?? null));
+    const { items, received } = await listVersions(c.env, row.id, author ? null : { userId: Number(user.id) });
+    return c.json({ uid: row.uid, version: row.published_version ?? null, received_version: author ? null : received, items });
   } catch (e) { return mapError(c, e); }
 });
 
