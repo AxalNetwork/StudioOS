@@ -45,21 +45,23 @@
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { safeExternalUrl } from '../../lib/url';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Send, X, Maximize2, Minimize2, LayoutDashboard, HelpCircle,
   Loader2, CheckCircle2, ArrowRight, MessageSquare, SkipForward, BookOpen,
-  Mic, MicOff, Ticket,
+  Mic, MicOff, Ticket, Zap,
 } from 'lucide-react';
 import { api, getActiveCompanyId, spinoutLab as spinoutLabApi } from '../../lib/api';
 import { railPressHeaders } from '../../lib/railPage.js';
 import { orientationMessage, shouldOrient } from '../../lib/eadwynOrientation';
 import { historyUnreadableNotice, isHistoryUnreadable, openingState, readToolMessage, toolEnvelopeText } from '../../lib/advisor/transcript.js';
 import { ToolPreview, UnreadableNotice } from './transcriptPieces';
-import { COMMAND_NOT_READY, routeComposerSend } from '../../lib/advisor/composerIntent.js';
+import { COMMAND_NOT_READY, intentOf, routeComposerSend } from '../../lib/advisor/composerIntent.js';
 import { answerOutcome, dropUnsent, keepUnsent, keyFor, newClientKey, retryPlan, sendAnswerLine, sendLabel, unsentReason } from '../../lib/advisor/composerSend.js';
 import { SendState } from './sendState.jsx';
-import { getActiveProject } from '../../lib/activeProject.js';
+import { getActiveProject, useActiveProject } from '../../lib/activeProject.js';
+import { useActiveCompany } from '../../contexts/ActiveCompanyContext';
+import { spaceOf } from '../../lib/commands/pickerModel.js';
 import { safeReadJSON, safeWriteJSON } from '../../lib/storage';
 import { reportError } from '../../lib/log';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -84,6 +86,13 @@ const STUDIO_FILE = 'components/advisor/PersonalAdvisor.jsx';
 // D9287: the composer's label, the unsent line's Retry and the question's pause, read by
 // <Composer>, <Bubble> and <CurrentQuestion> in every frame (card, fullscreen, phone).
 const ComposerCtx = React.createContext(null);
+
+// D9278 (#9278): the command picker, the module form it opens and its receipts load on first use, so the chat
+// does not carry the cycles' forms until a command is asked for.
+const loadCommandPicker = () => import('./CommandPicker.jsx');
+const LazyCommandPicker = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandPicker })));
+const LazyCommandForm = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandForm })));
+const LazyCommandReceipt = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandReceipt })));
 const STORAGE_KEY = 'advisor:state';
 
 /** Resolve auth + CSRF headers for raw fetch calls (SSE bypasses api.js). */
@@ -817,6 +826,73 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     setPausedQuestion(null);
   }, [pausedQuestion]);
   useEffect(() => { if (question) setPausedQuestion(null); }, [question]);
+  // D9278 (#9278): the picker's space and viewer, and the one form a command has open. Each command leaves one
+  // receipt in the thread: Prepared while its form is open, then Saved (only after the module's writer answered),
+  // Failed (the draft kept, Reopen the draft) or Cancelled. Receipts are not kept after a reload: no route
+  // stores one (D9274 ◇).
+  const navigate = useNavigate();
+  const openProject = useActiveProject();
+  const { company: openCompany } = useActiveCompany() || {};
+  const commandSpace = useMemo(() => spaceOf({ project: openProject, company: openCompany }), [openProject, openCompany]);
+  const commandSpaceRef = useRef(commandSpace);
+  commandSpaceRef.current = commandSpace;
+  const commandViewer = useMemo(() => ({ role: user?.role || null, spinoutLabActive: !!labState?.active }), [user?.role, labState]);
+  const [command, setCommand] = useState(null);
+  const commandRef = useRef(null);
+  commandRef.current = command;
+  const composerField = useRef(null);
+  const setReceipt = useCallback((id, patch) => {
+    setMessages((m) => m.map((x) => (x.receiptId === id ? { ...x, receipt: { ...x.receipt, ...patch } } : x)));
+  }, []);
+  const openCommandForm = useCallback((row, dest, draft = null, again = null) => {
+    const receiptId = again || `command-${row.id}-${Date.now()}`;
+    const receipt = { state: 'prepared', row, dest, who: user?.name || null, at: new Date(), error: null, onReopen: null };
+    if (again) setReceipt(receiptId, receipt);
+    else setMessages((m) => [...m, { role: 'system', receiptId, receipt }]);
+    setCommand({ row, dest, openedIn: commandSpaceRef.current, draft, receiptId });
+  }, [user?.name, setReceipt]);
+  const pickCommand = useCallback(async (row, chosen) => {
+    const entry = row.entry;
+    const space = commandSpaceRef.current;
+    const dest = chosen || (space?.scope === 'project' ? { id: space.id, name: space.name } : null);
+    if (entry.handler === 'explain') {
+      openTutor((typeof document !== 'undefined' && document.title) || 'this page');
+      return;
+    }
+    let sheet = false;
+    if (entry.handler === 'form' && dest) {
+      try { sheet = !!(await loadCommandPicker()).sheetFormFor(entry); } catch { sheet = false; }
+    }
+    if (sheet) { openCommandForm(row, dest); return; }
+    const href = entry.href({ projectId: dest?.id ?? null });
+    if (href) navigate(href);
+  }, [openTutor, openCommandForm, navigate]);
+  const finishCommand = useCallback((state, detail = {}) => {
+    const c = commandRef.current;
+    if (!c) return;
+    setCommand(null);
+    const at = new Date();
+    if (state === 'saved') setReceipt(c.receiptId, { state, result: detail.result ?? null, at });
+    else if (state === 'failed') {
+      setReceipt(c.receiptId, { state, error: detail.error || null, at, onReopen: () => openCommandForm(c.row, c.dest, detail.draft || null, c.receiptId) });
+    } else setReceipt(c.receiptId, { state: 'cancelled', at });
+    // Back to the thread: focus returns to the composer, its unsent text and the question as they were.
+    setTimeout(() => composerField.current?.focus?.(), 0);
+  }, [setReceipt, openCommandForm]);
+  const commandSheet = command ? (
+    <React.Suspense fallback={null}>
+      <LazyCommandForm
+        key={`${command.receiptId}-${command.draft ? 'draft' : 'new'}`}
+        row={command.row}
+        dest={command.dest}
+        openedIn={command.openedIn}
+        getSpace={() => commandSpaceRef.current}
+        draft={command.draft}
+        onDone={finishCommand}
+      />
+    </React.Suspense>
+  ) : null;
+  const commands = useMemo(() => ({ viewer: commandViewer, space: commandSpace, onPick: pickCommand, fieldRef: composerField }), [commandViewer, commandSpace, pickCommand]);
   const composerCtx = useMemo(() => ({
     label: composerLabel,
     onRetry: retryUnsent,
@@ -824,7 +900,8 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     pausedQuestion,
     onPause: pauseQuestion,
     onResume: resumeQuestion,
-  }), [composerLabel, retryUnsent, busy, pausedQuestion, pauseQuestion, resumeQuestion]);
+    commands,
+  }), [composerLabel, retryUnsent, busy, pausedQuestion, pauseQuestion, resumeQuestion, commands]);
 
   const closeTutor = useCallback(() => {
     if (tutorAbortRef.current) tutorAbortRef.current.abort();
@@ -998,6 +1075,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   if (viewMode === 'fullscreen') {
     return (
       <ComposerCtx.Provider value={composerCtx}>
+      {commandSheet}
       <FullscreenView
         persona={persona}
         progress={progress}
@@ -1045,6 +1123,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     const last = messages[messages.length - 1];
     return (
       <ComposerCtx.Provider value={composerCtx}>
+      {commandSheet}
       <div ref={phoneFrame} data-card data-testid="eadwyn-phone" className="flex flex-col" style={phoneFill ? { minHeight: phoneFill } : undefined}>
         {weekBanner && <WeekBanner week={weekBanner.week} />}
         {ticketPanel}
@@ -1122,6 +1201,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
 
   return (
     <ComposerCtx.Provider value={composerCtx}>
+      {commandSheet}
     <div data-card className={containerClass}>
       <Header
         persona={persona}
@@ -1479,6 +1559,14 @@ const Transcript = React.forwardRef(function Transcript({ messages, tutor, onClo
 });
 
 function Bubble({ m, onCtaClick }) {
+  // D9278: a command's receipt, drawn by the picker's module (loaded by then: the command opened from it).
+  if (m.receipt) {
+    return (
+      <React.Suspense fallback={<div role="status" className="text-xs text-gray-600 dark:text-gray-400">{m.receipt.row?.name}</div>}>
+        <LazyCommandReceipt receipt={m.receipt} onReopen={m.receipt.onReopen} />
+      </React.Suspense>
+    );
+  }
   if (isHistoryUnreadable(m)) return <UnreadableNotice message={m.content} onRetry={m.onRetry} testId="advisor-history-unreadable" />;
   const isUser = m.role === 'user';
   // D9288 — a tool turn is read from its stored envelope, live or reloaded
@@ -1927,9 +2015,42 @@ function MicButton({ state, onToggle, busy, disabled }) {
 }
 
 function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed, inputKind, options, onPickOption }) {
+  // D9278 (#9278): a line starting with "/" (`intentOf` answers `command`) opens the picker under this field, an
+  // ARIA combobox; Enter selects and never sends, Escape closes it and keeps the text. Actions opens the same
+  // list with its own search. Picking a form keeps whatever else is typed here; picking from "/" clears the
+  // command it consumed.
+  const cmdCtx = React.useContext(ComposerCtx);
+  const cmd = cmdCtx?.commands || null;
+  const isDesktop = useIsDesktop();
+  const listId = useId();
+  const picker = useRef(null);
+  const actionsButton = useRef(null);
+  const [dismissed, setDismissed] = useState(null);
+  const [browse, setBrowse] = useState(false);
+  const [activeId, setActiveId] = useState(null);
+  const slash = !!cmd && !disabled && intentOf(input) === 'command' && !/\n/.test(input);
+  const slashOpen = slash && !browse && dismissed !== input;
+  const pickerOpen = !!cmd && (slashOpen || browse);
+  const closePicker = useCallback(() => {
+    if (browse) { setBrowse(false); actionsButton.current?.focus(); return; }
+    setDismissed(input);
+  }, [browse, input]);
+  const pickRow = useCallback((row, dest) => {
+    if (!browse) setInput('');
+    setBrowse(false);
+    setDismissed(null);
+    cmd?.onPick(row, dest);
+  }, [browse, setInput, cmd]);
+  const askInstead = useCallback(() => {
+    setInput((cur) => String(cur || '').replace(/^\s*\//, ''));
+    setDismissed(null);
+  }, [setInput]);
   const onKey = (e) => {
+    if (slashOpen && picker.current?.key(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
+      // A command line never sends: Enter on one the picker was closed on opens it again.
+      if (slash) { setDismissed(null); return; }
       onSend();
     }
   };
@@ -1942,6 +2063,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
   const fieldId = useId();
   const field = useRef(null);
   useAutoGrow(field, input);
+  useEffect(() => { if (cmd?.fieldRef) cmd.fieldRef.current = field.current; });
   // D771 (#2097): recording or transcribing a voice answer is the rail's option.
   useRailOption(mic.state === MIC.RECORDING || mic.state === MIC.TRANSCRIBING ? 'transcribe:voice-answer' : null, 'Record a voice answer');
   // D9287: what Send will do, one line; a paused question offers no chips and no Skip.
@@ -1950,8 +2072,26 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
   const paused = ctx?.pausedQuestion || null;
   // Render the option chips for select/multiselect kinds.
   const showOptions = !paused && Array.isArray(options) && options.length > 0 && (inputKind === 'select' || inputKind === 'choice');
+  const pickerEl = pickerOpen ? (
+    <React.Suspense fallback={null}>
+      <LazyCommandPicker
+        ref={picker}
+        text={input}
+        browse={browse}
+        viewer={cmd.viewer}
+        space={cmd.space}
+        phone={!isDesktop}
+        listId={listId}
+        onPick={pickRow}
+        onClose={closePicker}
+        onActive={setActiveId}
+        onAskInstead={browse ? null : askInstead}
+      />
+    </React.Suspense>
+  ) : null;
   return (
-    <div className="border-t border-gray-100 dark:border-gray-800 px-3 py-2 bg-white dark:bg-gray-900">
+    <div className="relative border-t border-gray-100 dark:border-gray-800 px-3 py-2 bg-white dark:bg-gray-900">
+      {pickerEl}
       {paused && (
         <div className="mb-1.5 flex items-center gap-2 text-[11px] text-gray-600 dark:text-gray-400" data-testid="eadwyn-question-paused">
           <span className="min-w-0 flex-1 truncate" title={paused.prompt}>
@@ -1995,12 +2135,33 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
+          role={slashOpen ? 'combobox' : undefined}
+          aria-expanded={slash ? slashOpen : undefined}
+          aria-controls={slashOpen ? listId : undefined}
+          aria-activedescendant={slashOpen && activeId ? activeId : undefined}
+          aria-autocomplete={slash ? 'list' : undefined}
           rows={inputKind === 'long' ? 3 : 1}
           placeholder={disabled ? 'All caught up — nothing more to ask.' : 'Type your answer, or "explain …"'}
           disabled={busy || disabled}
           data-density-target
           className="min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-[var(--app-input-bg,#fff)] dark:bg-gray-800 text-sm leading-5 px-3 py-2 max-h-40 max-sm:min-h-[58px] text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500"
         />
+        {cmd && !disabled ? (
+          <button
+            ref={actionsButton}
+            type="button"
+            onClick={() => { setBrowse((b) => !b); setDismissed(null); }}
+            aria-haspopup="listbox"
+            aria-expanded={browse}
+            data-testid="eadwyn-actions"
+            aria-label="Actions"
+            className="flex min-h-9 items-center justify-center gap-1 rounded-lg border border-gray-200 px-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800 max-lg:min-h-11 max-sm:min-w-11 max-sm:px-0"
+          >
+            <Zap size={14} aria-hidden="true" />
+            {/* The phone keeps the field wide: the word goes, the name stays (CMD2 on 390). */}
+            <span className="max-sm:hidden">Actions</span>
+          </button>
+        ) : null}
         <MicButton state={mic.state} onToggle={mic.toggle} busy={busy} disabled={disabled} />
         {skipAllowed && !disabled && !paused && (
           <button
@@ -2014,7 +2175,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
         )}
         <button
           onClick={onSend}
-          disabled={busy || disabled || !input.trim()}
+          disabled={busy || disabled || !input.trim() || slash}
           className="p-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50"
           title="Send"
         >
