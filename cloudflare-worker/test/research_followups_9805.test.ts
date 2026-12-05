@@ -86,7 +86,8 @@ function seeded(): DatabaseSync {
       (3, 'r-new', ${ADV}, 5, '[Retainer]', 120000, 220000, 6, '2026-11-01'),
       (4, 'r-same-day', ${ADV}, 5, '[Retainer]', 90000, 95000, 2, '2026-09-01'),
       (5, 'r-theirs', ${OTHER}, 6, '[Retainer]', 1, 2, 1, '2026-12-01'),
-      (6, 'r-loose', ${ADV}, NULL, '[Ad hoc]', 1000, 2000, 1, '2026-10-01');
+      (6, 'r-loose', ${ADV}, NULL, '[Ad hoc]', 1000, 2000, 1, '2026-10-01'),
+      (7, 'r-stray', ${OTHER}, 5, '[Retainer]', 3, 4, 1, '2026-12-02');
   `);
   return db;
 }
@@ -179,6 +180,8 @@ test('Older readings: the caller\'s own on that line, newest first, and the read
   assert.equal(newest.body.fallback.uid, 'r-same-day', 'removing the newest falls back to the next');
   assert.equal(newest.body.readings[0].range_low_cents, 90000);
   assert.ok(!newest.body.readings.some((r: any) => r.uid === 'r-theirs'), 'another member\'s reading on a same-named line is not listed');
+  // Owner-scoped even on the line itself: another member's row that names this offering is never read.
+  assert.ok(!newest.body.readings.some((r: any) => r.uid === 'r-stray'), 'another member\'s reading on this line is not listed');
 
   const older = await call(db, ADV, 'GET', '/market-readings/r-old/older');
   assert.equal(older.body.is_newest, false);
@@ -239,6 +242,11 @@ test('Notes a draft read: exactly those it read, in its order, as it read them, 
     [2, 'n2', 'What changed on their side', '[A new CFO]', false, 'unchanged'],
     [3, 'n3', 'Still open', '[Data-room access]', true, 'removed'],
   ], 'the notes as the draft read them, oldest first; not the other firm\'s, not the other client\'s, not one written later');
+  // A note whose only change is that it was closed reads as edited.
+  db.exec(`UPDATE research_brief_notes SET open = 1 WHERE uid = 'n2'`);
+  const reopened = await call(db, ADV, 'GET', `/drafts/${uid}/notes`);
+  assert.equal(reopened.body.notes[1].now, 'edited', 'a change to open alone is an edit');
+  assert.equal(reopened.body.notes[1].open, false, 'the note still reads as the draft read it');
   // The list is the material: every note listed was in the prompt, and no other note was.
   const prompt = prompts[0];
   for (const n of read.body.notes) assert.ok(prompt.includes(n.body), `the draft read ${n.uid}`);
