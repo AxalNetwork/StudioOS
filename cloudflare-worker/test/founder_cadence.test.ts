@@ -92,6 +92,12 @@ function freshDb(withMigration = true) {
     CREATE TABLE projects (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, founder_id INTEGER, sector TEXT
     );
+    -- D9800 (#9800): a ritual's delete writes its counts-only record here in the same batch.
+    CREATE TABLE activity_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, user_id INTEGER, action TEXT NOT NULL,
+      details TEXT, actor TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      action_type TEXT, entity_type TEXT, entity_id TEXT, metadata TEXT DEFAULT '{}'
+    );
   `);
   const u = db.prepare('INSERT INTO users (id, role, founder_id) VALUES (?,?,?)');
   u.run(OWNER, 'founder', OWNER);
