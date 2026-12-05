@@ -31,7 +31,6 @@ const COOL = 5;
 const LP = 10;
 const GP = 40;
 const OTHER_GP = 41;
-const FUND_I = 'spinout-fund-i';
 
 /** jti per (user, session kind). */
 const JTI: Record<string, string> = {
