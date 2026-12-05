@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { spanLabel } from './InterviewReview';
 import { citeTarget } from './interviewReviewModel';
+import { StateChip } from '../../ui/Honesty.jsx';
+import { partialView } from './summaryPartial.js';
 import { DIGEST_SECTIONS, digestEdit, digestState, editDraft, engineState, hms, lineFor, sourceBadge, spansOf } from './sessionDigestModel.js';
 
 /**
@@ -22,7 +24,22 @@ export function transcriptLabel(t) {
   return null;
 }
 
-export default function SessionSummary({ summary, segments = [], canSummarise = false, busy = false, error = null, onSummarise }) {
+/**
+ * D9763 (#9763): a summary of a partial interview carries the platform's
+ * Partial chip (Platform States, ST-01) and, under it, why.
+ */
+export function PartialNote({ partial }) {
+  const view = partialView(partial);
+  if (!view) return null;
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-axal-muted dark:text-gray-400" data-testid="summary-partial">
+      <StateChip kind="partial" label={view.chip} data-testid="summary-partial-chip" />
+      <span data-testid="summary-partial-reason">{view.reason}</span>
+    </p>
+  );
+}
+
+export default function SessionSummary({ summary, segments = [], canSummarise = false, busy = false, error = null, onSummarise, withdrawn = null }) {
   const sentences = Array.isArray(summary?.sentences) ? summary.sentences.filter((s) => s && s.text) : [];
   return (
     <section className="rounded-2xl border border-axal-hairline bg-white p-4 dark:border-gray-800 dark:bg-gray-950" data-testid="session-summary" aria-labelledby="session-summary-title">
@@ -30,8 +47,12 @@ export default function SessionSummary({ summary, segments = [], canSummarise = 
         <h2 id="session-summary-title" className="m-0 text-[15px] font-bold text-axal-ink dark:text-gray-100">Summary</h2>
         {summary && <span className="text-[11.5px] text-axal-faint dark:text-gray-400" data-testid="summary-model">Written by {summary.model || 'a model not recorded'}{summary.summarised_at ? ` · ${String(summary.summarised_at).slice(0, 16)}` : ''}{transcriptLabel(summary.transcript) ? ` · ${transcriptLabel(summary.transcript)}` : ''}</span>}
       </div>
+      {summary && <PartialNote partial={summary.partial} />}
       {sentences.length === 0 ? (
-        <p className="mt-2 text-[13px] text-axal-muted dark:text-gray-400" data-testid="summary-none">Not recorded</p>
+        withdrawn
+          // D9763: after a withdrawal the summary is not missing; it was deleted, and the page says so.
+          ? <p className="mt-2 text-[13px] text-axal-muted dark:text-gray-400" data-testid="summary-withdrawn">{withdrawn}</p>
+          : <p className="mt-2 text-[13px] text-axal-muted dark:text-gray-400" data-testid="summary-none">Not recorded</p>
       ) : (
         <ol className="mt-2 space-y-1.5 text-[13.5px] text-gray-800 dark:text-gray-200">
           {sentences.map((s, i) => (
@@ -48,7 +69,7 @@ export default function SessionSummary({ summary, segments = [], canSummarise = 
           ))}
         </ol>
       )}
-      {!summary && canSummarise && (
+      {!summary && canSummarise && !withdrawn && (
         <button type="button" onClick={onSummarise} disabled={busy} data-testid="button-summarise"
           className="mt-3 rounded-md bg-violet-700 px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-violet-800 disabled:opacity-50">{busy ? 'Summarising…' : 'Summarise'}</button>
       )}
@@ -122,7 +143,7 @@ function DigestSection({ title, items }) {
  * rewords or removes a sentence or a next step, and removes a key quote but
  * never rewrites one.
  */
-export function DigestView({ digest, writer = false, segments = [], session = null, busy = false, error = null, onKeep, onEdit }) {
+export function DigestView({ digest, writer = false, segments = [], session = null, busy = false, error = null, onKeep, onEdit, partial = null }) {
   const [draft, setDraft] = useState(null);
   const [editError, setEditError] = useState(null);
   const view = digestState(digest, { writer });
@@ -144,6 +165,7 @@ export function DigestView({ digest, writer = false, segments = [], session = nu
           <span className={`rounded px-1.5 py-0.5 text-[10.5px] font-bold ${view.kind === 'draft' ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200' : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'}`} data-testid="digest-label">{view.label}</span>
         </span>
       </div>
+      <PartialNote partial={partial} />
 
       {draft ? (
         <div className="mt-3 space-y-3" data-testid="digest-edit">
