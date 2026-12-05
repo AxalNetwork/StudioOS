@@ -904,14 +904,14 @@ publicRoutes.get('/status', async (c) => {
   const services = await probeServices(c);
 
   // Load incidents from the last 90 days plus their updates.
-  type IncRow = { id: number; title: string; status: string; severity: string; affected_services: string | null; created_at: string };
+  type IncRow = { id: number; title: string; status: string; severity: string; affected_services: string | null; created_at: string; resolved_at: string | null };
   type UpdRow = { id: number; incident_id: number; status: string; body: string; created_at: string };
   let incRows: IncRow[] = [];
   let updRows: UpdRow[] = [];
   try {
     const since = daysBefore(90);
     const incRes = await c.env.DB.prepare(
-      `SELECT id, title, status, severity, affected_services, created_at
+      `SELECT id, title, status, severity, affected_services, created_at, resolved_at
          FROM status_incidents WHERE created_at >= ? ORDER BY created_at DESC LIMIT 50`,
     ).bind(since).all<IncRow>();
     incRows = incRes.results || [];
@@ -945,6 +945,9 @@ publicRoutes.get('/status', async (c) => {
       } catch { return []; }
     })(),
     created_at: r.created_at,
+    // #8794: when the incident was resolved, or null while it is open, so a
+    // page can name the incident on each day it covers, not only its first.
+    resolved_at: r.resolved_at ?? null,
     updates: updateMap.get(r.id) || [],
   }));
 
