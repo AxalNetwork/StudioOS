@@ -59,7 +59,8 @@ import { ToolPreview, UnreadableNotice } from './transcriptPieces';
 import { COMMAND_NOT_READY, routeComposerSend } from '../../lib/advisor/composerIntent.js';
 import { answerOutcome, dropUnsent, keepUnsent, keyFor, newClientKey, retryPlan, sendAnswerLine, sendLabel, unsentReason } from '../../lib/advisor/composerSend.js';
 import { SendState } from './sendState.jsx';
-import { getActiveProject } from '../../lib/activeProject.js';
+import { getActiveProject, useActiveProject } from '../../lib/activeProject.js';
+import { useActiveCompany } from '../../contexts/ActiveCompanyContext.js';
 import { safeReadJSON, safeWriteJSON } from '../../lib/storage';
 import { reportError } from '../../lib/log';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -70,7 +71,9 @@ import { predictTarget } from '../../lib/advisor/router';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import AdvisorProgressWidget from './AdvisorProgressWidget';
 import MyBugReports from '../tickets/MyBugReports';
-import { PanelTabs, TasksPanel, TicketsPanel, tabPanelProps } from './EadwynPanels';
+import { PHONE_PANEL_TABS, PanelTabs, TasksPanel, TeamsPanel, TicketsPanel, deskTab, tabPanelProps } from './EadwynPanels';
+import TeamRoom from './TeamRoom';
+import { openRoomOf, teamSpaces } from './teamsModel.js';
 import { useAssistantAnnouncement, useAutoGrow, useFocusOnReturn, useTranscriptFollow } from '../../lib/eadwynChatA11y';
 import { useLightboxFocus } from '../../ui/Lightbox';
 import { PhoneFocus, PhoneTicketCard, threadLabel, useFootFill, useIsDesktop } from './eadwynPhone';
@@ -207,6 +210,20 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   const setPanelTab = onTab ?? setOwnPanelTab;
   const routedTicket = Boolean(ticket);
   const ticketShown = routedTicket || ticketOpen;
+
+  // D9282 (#9282): the Teams tab's rooms are those of the open project and its company. A room opened is kept
+  // under the space the chat is in, and each room keeps its own unsent text, so switching project and back finds
+  // both as they were; the Eadwyn chat's own `input` is never touched by a room.
+  const activeProjectNow = useActiveProject();
+  const { company: activeCompanyNow } = useActiveCompany();
+  const roomSpaces = useMemo(() => teamSpaces(activeProjectNow, activeCompanyNow), [activeProjectNow, activeCompanyNow]);
+  const chatSpaceKey = roomSpaces[0]?.key ?? null;
+  const [openRooms, setOpenRooms] = useState({});
+  const [roomDrafts, setRoomDrafts] = useState({});
+  const openRoomKey = openRoomOf(openRooms, chatSpaceKey, roomSpaces);
+  const openRoomSpace = roomSpaces.find((sp) => sp.key === openRoomKey) || null;
+  const openRoom = useCallback((key) => setOpenRooms((m) => ({ ...m, [chatSpaceKey]: key })), [chatSpaceKey]);
+  const closeRoom = useCallback(() => setOpenRooms((m) => ({ ...m, [chatSpaceKey]: null })), [chatSpaceKey]);
   const ticketPreset = routedTicket ? ticket.type : ownTicketPreset;
 
   // Task #2 (AR) — server-driven per-page / per-section progress
@@ -979,6 +996,34 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     if (!isDesktop) setPanelTab('conversation');
   }, [isDesktop, setPanelTab]);
 
+  // D9282: the room in the chat's place, and the Teams list. `backTo` is where the room's back button goes.
+  const roomNode = (backTo, inPhone = false) => openRoomSpace && (
+    <TeamRoom
+      key={openRoomSpace.key}
+      space={openRoomSpace}
+      draft={roomDrafts[openRoomSpace.key] || ''}
+      onDraft={(text) => setRoomDrafts((d) => ({ ...d, [openRoomSpace.key]: text }))}
+      onBack={closeRoom}
+      backLabel={backTo}
+      phone={inPhone}
+    />
+  );
+  const interviewLine = progress?.total ? `Only you · ${progress.answered} of ${progress.total} answered` : null;
+  const teamsNode = ({ variant, chatShown = true, onOpenChat = closeRoom, interview = null } = {}) => (
+    <TeamsPanel
+      spaces={roomSpaces}
+      openRoom={openRoomKey}
+      onOpenRoom={openRoom}
+      chatShown={chatShown}
+      onOpenChat={onOpenChat}
+      interview={interview}
+      interviewLine={interviewLine}
+      variant={variant}
+    />
+  );
+  // Below the desktop width the chat is a tab of its own: Chat returns to it with its unsent text as it was.
+  const backToChat = () => { closeRoom(); setPanelTab('conversation'); };
+
   // ---------- Render ------------------------------------------------------
   if (!user) return null; // anonymous: nothing to advise on yet
   // Endpoint missing in this environment — render nothing so the
@@ -1034,6 +1079,17 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         panelIds={panelIds}
         onSuggestTask={suggest}
         onStartTask={startTask}
+        room={roomNode('Back to your chat')}
+        teams={teamsNode({ interview: (
+          <AdvisorProgressWidget
+            focusSection={focusSection}
+            pendingEvidence={pendingEvidence}
+            currentQuestion={question}
+            labState={labState}
+            progressBumpToken={progressBumpToken}
+            onPickQuestion={handlePickQuestion}
+          />
+        ) })}
       />
       </ComposerCtx.Provider>
     );
@@ -1089,6 +1145,25 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
               />
             </div>
           </>
+        ) : panelTab === 'teams' ? (
+          openRoomSpace ? roomNode('Back to Teams', true) : (
+            <div className="px-[22px]" data-testid="eadwyn-panel">
+              {teamsNode({ variant: 'phone', chatShown: false, onOpenChat: backToChat, interview: (
+                <>
+                  <PhoneFocus sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
+                  <AdvisorProgressWidget
+                    variant="phone"
+                    focusSection={focusSection}
+                    pendingEvidence={pendingEvidence}
+                    currentQuestion={question}
+                    labState={labState}
+                    progressBumpToken={progressBumpToken}
+                    onPickQuestion={handlePickQuestion}
+                  />
+                </>
+              ) })}
+            </div>
+          )
         ) : panelTab === 'tasks' ? (
           <div className="px-[22px]" data-testid="eadwyn-panel">
             <PhoneFocus sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
@@ -1117,6 +1192,8 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // inline, height-capped card so the rest of the dashboard (Quick Stats,
   // Performance Analytics, etc.) stays scrollable around it. The header's
   // maximize button switches to the fullscreen view (added in a later task).
+  // D9282: beside the chat the panel's first tab is Teams; the URL's `conversation` (the chat) reads as Teams there.
+  const railTab = deskTab(panelTab);
   const containerClass =
     'bg-white dark:bg-gray-900 border border-violet-200 dark:border-violet-900/50 rounded-xl shadow-sm overflow-hidden flex flex-col';
 
@@ -1136,7 +1213,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       {/* D606 — on a phone the panel's tabs sit above the card's body, and
           Conversation is the chat itself (the canvas hides the chat column
           below 760px and shows the panel). */}
-      {!isDesktop && <PanelTabs tab={panelTab} onTab={setPanelTab} idBase={panelIds} />}
+      {!isDesktop && <PanelTabs tab={panelTab} onTab={setPanelTab} idBase={panelIds} tabs={PHONE_PANEL_TABS} />}
 
       <div className={isDesktop ? 'grid grid-cols-1 lg:grid-cols-3' : 'flex flex-col'}>
         {/* Chat column. On mobile we cap the height to ~60vh so the chat
@@ -1149,6 +1226,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
             and no blank gap opens beneath the task panel as the chat grows. */}
         <div className={isDesktop ? 'lg:col-span-2 flex flex-col border-r border-gray-100 dark:border-gray-800 min-h-[420px] max-h-[640px]' : `flex flex-col min-h-0 max-h-[60vh] ${panelTab === 'conversation' ? '' : 'hidden'}`}
           {...(!isDesktop && panelTab === 'conversation' ? tabPanelProps(panelIds, 'conversation') : {})}>
+          {isDesktop && openRoomSpace ? roomNode('Back to your chat') : (<>
           <Transcript
             ref={scrollerRef}
             messages={messages}
@@ -1178,6 +1256,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
             options={question?.options}
             onPickOption={(opt) => submit(opt)}
           />
+          </>)}
         </div>
 
         {/* Right rail — Task #2 (CC) progress widget. Sticky-on-scroll
@@ -1187,10 +1266,10 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
             My tickets. */}
         {isDesktop ? (
           <aside className="bg-gray-50 dark:bg-gray-950/40 max-h-[640px] overflow-y-auto sticky top-4" data-testid="eadwyn-panel">
-            <PanelTabs tab={panelTab} onTab={setPanelTab} idBase={panelIds} />
-            <div {...tabPanelProps(panelIds, panelTab)}>
-              {panelTab === 'conversation' ? (
-                <div className="p-4">
+            <PanelTabs tab={railTab} onTab={setPanelTab} idBase={panelIds} />
+            <div {...tabPanelProps(panelIds, railTab)}>
+              {railTab === 'teams' ? teamsNode({ interview: (
+                <>
                   <FocusChips sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
                   <AdvisorProgressWidget
                     focusSection={focusSection}
@@ -1200,15 +1279,17 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
                     progressBumpToken={progressBumpToken}
                     onPickQuestion={handlePickQuestion}
                   />
-                </div>
-              ) : panelTab === 'tasks'
+                </>
+              ) }) : railTab === 'tasks'
                 ? <TasksPanel onSuggest={suggest} onStart={startTask} />
                 : <TicketsPanel />}
             </div>
           </aside>
         ) : panelTab !== 'conversation' && (
           <div className="max-h-[60vh] overflow-y-auto" data-testid="eadwyn-panel" {...tabPanelProps(panelIds, panelTab)}>
-            {panelTab === 'tasks' ? <TasksPanel onSuggest={suggest} onStart={startTask} /> : <TicketsPanel />}
+            {panelTab === 'teams'
+              ? (openRoomSpace ? roomNode('Back to Teams', true) : teamsNode({ variant: 'phone', chatShown: false, onOpenChat: backToChat }))
+              : panelTab === 'tasks' ? <TasksPanel onSuggest={suggest} onStart={startTask} /> : <TicketsPanel />}
           </div>
         )}
       </div>
@@ -1275,8 +1356,11 @@ function FullscreenView({
   sectionStats, focusSection, pickFocus,
   pendingEvidence, labState, progressBumpToken, onPickQuestion,
   ticketOpen, ticketPreset, onToggleTicket, onTicketFiled, onCloseTicket,
-  panelTab = 'conversation', onPanelTab, onSuggestTask, onStartTask, panelIds = 'eadwyn-fullscreen',
+  panelTab: urlTab = 'conversation', onPanelTab, onSuggestTask, onStartTask, panelIds = 'eadwyn-fullscreen',
+  room = null, teams = null,
 }) {
+  // D9282: the chat stays in view here at every width, so the panel's first tab is Teams.
+  const panelTab = deskTab(urlTab);
   // D9289: the shell `ui/Lightbox.jsx` uses — focus moves in, Tab stays
   // inside, the page behind is inert and still, Escape closes the top dialog
   // only. Focus goes back to the card's fullscreen button (`useFocusOnReturn`).
@@ -1305,6 +1389,7 @@ function FullscreenView({
         {/* Chat column — fills the height; the transcript scrolls inside
             while the current-question + composer stay pinned at the bottom. */}
         <div className="flex-1 min-h-0 flex flex-col border-gray-100 dark:border-gray-800 lg:border-r">
+          {room || (<>
           <Transcript
             ref={scrollerRef}
             messages={messages}
@@ -1328,6 +1413,7 @@ function FullscreenView({
             options={question?.options}
             onPickOption={onPickOption}
           />
+          </>)}
         </div>
 
         {/* Right rail — same buckets as the card. Always mounted in
@@ -1339,7 +1425,7 @@ function FullscreenView({
               view here at every width, so Conversation is its rail. */}
           {onPanelTab && <PanelTabs tab={panelTab} onTab={onPanelTab} idBase={panelIds} />}
           <div {...(onPanelTab ? tabPanelProps(panelIds, panelTab) : {})}>
-            {panelTab === 'conversation' || !onPanelTab ? (
+            {panelTab === 'teams' && teams ? teams : !onPanelTab || panelTab === 'teams' ? (
               <div className="p-4">
                 <FocusChips sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
                 <AdvisorProgressWidget

@@ -413,8 +413,9 @@ test('13. with PROFILE_ROWS_LIVE the Eadwyn menu holds nine links, the venture o
   assert.equal(PROFILE_ROWS_LIVE, true);
   const m = html(h(EadwynMenu, { open: true, onClose: noop, active: '/profile/venture' }), '/profile/venture?project_id=7');
   const links = hrefs(m);
-  assert.equal(links.length, 9);
-  assert.deepEqual(links.slice(4), ['/profile', '/profile/venture?project_id=7', '/studio/archetype', '/profile/preview?project_id=7', '/profile/visibility?project_id=7']);
+  // D9282 (#9282) added Teams to Eadwyn's rows, so the menu holds ten links: Eadwyn's five, then the profile's five.
+  assert.equal(links.length, 10);
+  assert.deepEqual(links.slice(5), ['/profile', '/profile/venture?project_id=7', '/studio/archetype', '/profile/preview?project_id=7', '/profile/visibility?project_id=7']);
   assert.match(m, /<a aria-current="page"[^>]*href="\/profile\/venture\?project_id=7"/);
   // Each reaches a mounted page for a founder.
   for (const route of ['/profile', '/profile/venture', '/profile/preview', '/profile/visibility', '/studio/archetype']) {
