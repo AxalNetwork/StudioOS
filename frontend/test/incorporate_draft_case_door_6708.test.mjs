@@ -16,6 +16,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { readCounter, waitForAct } from './_waitUntil.mjs';
 
 const restore = installDocument();
 const { default: IncorporateFlow } = await import('../src/pages/incorporate/IncorporateFlow.jsx');
@@ -59,19 +60,22 @@ function worker() {
 
 const textOf = (n) => (!n ? '' : n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(textOf).join('') : n.textContent || '');
 
-/** Mount `/incorporate?…` and let its reads settle. */
-async function mount(search) {
+/** Mount `/incorporate?…` and wait until every read it started has answered and `heading` is on screen. */
+async function mount(search, heading) {
   const restoreDom = installDocument(search);
   globalThis.location.hostname = 'app.axal.vc';
   globalThis.location.pathname = '/incorporate';
   const w = worker();
   const realFetch = globalThis.fetch;
-  globalThis.fetch = w.fetch;
+  const reads = readCounter();
+  globalThis.fetch = reads.wrap(w.fetch);
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => { root.render(React.createElement(MemoryRouter, { initialEntries: [`/incorporate${search}`] }, React.createElement(IncorporateFlow))); });
-  for (let i = 0; i < 8; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await waitForAct(() => reads.out === 0 && opens(w.calls).length > 0 && heading.test(textOf(container)), {
+    label: `the ${search} case on screen`, describe: () => `${reads.out} reads out; ${textOf(container).slice(0, 300)}`,
+  });
   return {
     text: () => textOf(container),
     calls: w.calls,
@@ -93,7 +97,7 @@ test('#6708 draft_case door, company: the row says Continue and /incorporate?com
   assert.equal(formationEntry({ ...COMPANY, my_role: 'Member' }).href, null);
   assert.doesNotMatch(door({ ...COMPANY, my_role: 'Member' }, 'company'), /href=/);
 
-  const page = await mount('?company=fixture_co');
+  const page = await mount('?company=fixture_co', /Incorporate Fixture Robotics/);
   try {
     assert.deepEqual(opens(page.calls).map(([, , b]) => b), [{ company_uid: 'fixture_co' }], 'one open-or-resume for this company, and no other subject');
     assert.deepEqual(writes(page.calls), opens(page.calls), 'resuming wrote nothing but the open-or-resume call');
@@ -112,7 +116,7 @@ test('#6708 draft_case door, project: the row says Continue and /incorporate?pro
   assert.doesNotMatch(html, /Unavailable|could not be read/i);
   assert.equal(formationEntry({ ...PROJECT, my_seat: 'cofounder' }, 'project').href, null);
 
-  const page = await mount('?project=77');
+  const page = await mount('?project=77', /Convert Fixture Lab into a company/);
   try {
     assert.deepEqual(opens(page.calls).map(([, , b]) => b), [{ project_id: 77 }], 'one open-or-resume for this project, and no other subject');
     assert.deepEqual(writes(page.calls), opens(page.calls), 'resuming wrote nothing but the open-or-resume call');
