@@ -165,7 +165,7 @@ test('#5986: an eligible incident ends in exactly one draft PR on its own branch
   assert.deepEqual([body.base, body.head], ['main', `${BRANCH_PREFIX}${ISSUE}`]);
   assert.match(body.body, new RegExp(`^Refs #${ISSUE}$`, 'm'));
   assert.doesNotMatch(body.body, /\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #\d/i, 'never closes the incident: recovery is #5987\'s');
-  assert.match(body.body, new RegExp(SPEC.test.replace(/[.]/g, '\\.')), 'names the regression test it carries');
+  assert.ok(body.body.includes(SPEC.test), 'names the regression test it carries');
   assert.equal(body.body, prBody(out.job, { provider: 'claude' }));
 });
 
@@ -280,6 +280,29 @@ test('#5986: failed tests leave no PR; a patch outside the source file is refuse
     assert.match(res.why, /the patch was refused/, name);
     assert.equal(writes.length, 0, name);
   }
+});
+
+test('#5986: the step summary escapes what it repeats: a refused patch\'s path cannot add Markdown or a line', async () => {
+  const { out, dir } = await plan();
+  const f = fixture();
+  const sink = join(mkdtempSync(join(tmpdir(), 'sdf-summary-')), 'summary.md');
+  const hostile = 'frontend/src/pages/learning/[x](https://example.invalid)<b>.js';
+  const { app, writes } = appFake();
+  process.env.GITHUB_STEP_SUMMARY = sink;
+  try {
+    const res = await applyStage(applyInputs(out, dir, f.head, [[SPEC.file, BROKEN, FIXED], [hostile, null, 'export {};\n']]), {
+      gh: github().gh, app, clone: cloneFrom(f), pushImpl: () => assert.fail('no push'),
+    });
+    assert.equal(res.outcome, 'none');
+    assert.ok(res.why.includes(hostile), 'the refusal names the path');
+  } finally {
+    delete process.env.GITHUB_STEP_SUMMARY;
+  }
+  const text = readFileSync(sink, 'utf8');
+  assert.equal(writes.length, 0);
+  assert.match(text, /^- Nothing opened: the patch was refused/m);
+  assert.ok(!text.includes('[x](https://example.invalid)') && !text.includes('<b>'), 'no live link or tag');
+  assert.ok(text.includes('\\[x\\]\\(https://example.invalid\\)\\<b\\>'), 'escaped, still readable');
 });
 
 test('#5986: inputs arrive as env vars and are checked; only a person\'s dispatch is an operator event', () => {

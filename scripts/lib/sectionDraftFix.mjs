@@ -19,6 +19,7 @@ import { cloneFor, output } from '../landing-bot/resolve.mjs';
 import { checkRepairPatch, mentionsIssue, policyProblems, reservations } from '../landing-bot/mainRepair.mjs';
 import { HARD, parseTask } from '../landing-bot/model/task.mjs';
 import { publishRecordProblems, readPatchRecord } from '../landing-bot/model/record.mjs';
+import { summaryText } from '../landing-bot/redPr.mjs';
 
 /** The repository variable that turns the workflow on; anything but `true` stops every job (the stop control). */
 export const SWITCH = 'SECTION_DRAFT_FIX_ENABLED';
@@ -31,7 +32,9 @@ export const attemptArtifact = (issue) => `${ATTEMPT_PREFIX}${issue}`;
 const SHA = /^[0-9a-f]{40}$/;
 const CODE = /^[a-z][a-z0-9-]{0,63}$/;
 const enabled = (env) => env[SWITCH] === 'true';
-const summary = (s) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${s}\n`); };
+// The step summary is Markdown, and a line can carry GitHub's answers or a refused patch's paths: every line goes
+// through the landing bot's escaping (one line each, no control characters, Markdown escaped).
+const summary = (s) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summaryText(s)}\n`); };
 const bool = (v) => (v === 'true' ? true : v === 'false' ? false : null);
 
 /**
