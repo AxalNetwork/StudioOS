@@ -138,7 +138,7 @@ const one = (env: any, sql: string, ...b: any[]) => env.__db.prepare(sql).get(..
 
 
 const EXECUTE = '/api/funds/distributions/execute';
-const KEY = { 'Idempotency-Key': 'dist-0f6c2a4e-9854-retry' };
+const KEY = { 'Idempotency-Key': 'fixture-retry-retry' };
 const linesPerLp = (env: any) => q(env,
   'SELECT lp_id, COUNT(*) AS n, SUM(amount_cents) AS cents FROM fund_distributions WHERE fund_id = 1 AND id <> 700 GROUP BY lp_id ORDER BY lp_id');
 const events = (env: any) => q(env, 'SELECT id, valuation_cents, request_key FROM liquidity_events ORDER BY id');
