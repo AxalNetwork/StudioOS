@@ -33,9 +33,15 @@ export const capTableRecordApi = {
   // D1026 — the record and its history as one spreadsheet (CSV), audited on the Worker.
   exportCsv: (projectId) => api._downloadCsv(`${base(projectId)}/export.csv`, 'cap-table-record.csv'),
   createClass: (projectId, body) => post(`${base(projectId)}/classes`, body),
+  // D9795: `body.updated_at` is the class's updated_at as read; an edit made since answers 409 `class_changed`.
   updateClass: (projectId, uid, body) => request(`${base(projectId)}/classes/${encodeURIComponent(uid)}`, {
     method: 'PATCH',
     body: JSON.stringify(body || {}),
+  }),
+  // D9795: Remove a class nothing refers to; one an issuance names answers 409 `class_in_use`.
+  removeClass: (projectId, uid, reason) => request(`${base(projectId)}/classes/${encodeURIComponent(uid)}`, {
+    method: 'DELETE',
+    body: JSON.stringify(reason ? { reason } : {}),
   }),
   close: (projectId, closeUid) => request(`${base(projectId)}/closes/${encodeURIComponent(closeUid)}`),
   proposeFromClose: (projectId, closeUid, body) => post(`${base(projectId)}/closes/${encodeURIComponent(closeUid)}/proposals`, body),
