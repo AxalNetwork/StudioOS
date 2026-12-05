@@ -28,8 +28,12 @@ import {
 
 const ADVISOR = codeOnly(readFileSync('frontend/src/components/advisor/PersonalAdvisor.jsx', 'utf8'));
 const slice = (from, to) => ADVISOR.slice(ADVISOR.indexOf(from), ADVISOR.indexOf(to));
-// #9282 adds Teams: the strip must take a fourth tab with no key code of its own.
-const FOUR = [...PANEL_TABS, { id: 'teams', label: 'Teams' }];
+// #9282 adds Teams: the strip must take a fourth tab with no key code of its own. A fixed four-tab strip keeps
+// these walks about the keys; D9282's real strips are pinned in eadwyn_teams_9282.test.mjs.
+const FOUR = [
+  { id: 'conversation', label: 'Conversation' }, { id: 'tasks', label: 'Tasks' },
+  { id: 'tickets', label: 'My tickets' }, { id: 'teams', label: 'Teams' },
+];
 
 test('the keys walk the tabs in order, wrap at both ends, and Home and End go to the ends', () => {
   const ids = FOUR.map((t) => t.id);
@@ -114,10 +118,11 @@ test('a key selects the tab it lands on and moves focus to it; any other key is 
 
 test('every view of the chat draws its selected panel as the tabpanel the strip names', () => {
   // The card below 1024px, the desktop rail and the fullscreen rail.
-  assert.match(ADVISOR, /\{!isDesktop && <PanelTabs tab=\{panelTab\} onTab=\{setPanelTab\} idBase=\{panelIds\} \/>\}/);
+  assert.match(ADVISOR, /\{!isDesktop && <PanelTabs tab=\{panelTab\} onTab=\{setPanelTab\} idBase=\{panelIds\} tabs=\{PHONE_PANEL_TABS\} \/>\}/);
   assert.match(ADVISOR, /\{\.\.\.\(!isDesktop && panelTab === 'conversation' \? tabPanelProps\(panelIds, 'conversation'\) : \{\}\)\}/);
   assert.match(ADVISOR, /data-testid="eadwyn-panel" \{\.\.\.tabPanelProps\(panelIds, panelTab\)\}/);
-  assert.match(ADVISOR, /<PanelTabs tab=\{panelTab\} onTab=\{setPanelTab\} idBase=\{panelIds\} \/>\n\s+<div \{\.\.\.tabPanelProps\(panelIds, panelTab\)\}>/);
+  // D9282: beside the chat the strip is Teams · Tasks · My tickets, read through `deskTab`.
+  assert.match(ADVISOR, /<PanelTabs tab=\{railTab\} onTab=\{setPanelTab\} idBase=\{panelIds\} \/>\n\s+<div \{\.\.\.tabPanelProps\(panelIds, railTab\)\}>/);
   assert.match(ADVISOR, /<PanelTabs tab=\{panelTab\} onTab=\{onPanelTab\} idBase=\{panelIds\} \/>\}\n\s+<div \{\.\.\.\(onPanelTab \? tabPanelProps\(panelIds, panelTab\) : \{\}\)\}>/);
   assert.match(ADVISOR, /panelIds=\{panelIds\}/, 'the fullscreen view is handed the same ids');
 });

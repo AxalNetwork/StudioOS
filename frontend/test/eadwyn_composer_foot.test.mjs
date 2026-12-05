@@ -63,7 +63,7 @@ test('the phone frame takes the measured height and its composer stands at the f
   assert.doesNotMatch(composer[1], /\bsticky\b/);
   assert.doesNotMatch(composer[1], /mobile-tabbar-h/, 'the tab bar counted twice');
   // The composer is the frame's last row in the conversation tab, so mt-auto puts it at the foot.
-  const conversation = PHONE_FRAME.slice(PHONE_FRAME.indexOf("panelTab === 'conversation'"), PHONE_FRAME.indexOf(") : panelTab === 'tasks'"));
+  const conversation = PHONE_FRAME.slice(PHONE_FRAME.indexOf("panelTab === 'conversation'"), PHONE_FRAME.indexOf(") : panelTab === 'teams'"));
   assert.match(conversation, /data-testid="eadwyn-phone-composer">[\s\S]*?<\/div>\s*<\/>\s*$/, 'a row after the composer');
 });
 
