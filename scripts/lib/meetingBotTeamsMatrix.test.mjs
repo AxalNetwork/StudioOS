@@ -18,6 +18,8 @@ const once = (text, from, to) => {
   return text.replace(from, to);
 };
 const swap = (field, from, to) => ({ ...base, [field]: once(base[field], from, to) });
+// The pinned Playwright, read from the package so a version bump does not rewrite these cases.
+const playwright = JSON.parse(base.botPackage).dependencies.playwright;
 
 test('the repository passes every row', () => {
   assert.deepEqual(failing(base), []);
@@ -82,7 +84,7 @@ const mutations = [
   ['member OAuth client on the host', swap('bot', '[vars]\nAPP_URL = "https://app.axal.vc"', '[vars]\nAPP_URL = "https://app.axal.vc"\nMICROSOFT_CLIENT_ID = "x"'), ['production:host_holds_no_member_oauth']],
   ['host binds a bucket directly', swap('bot', '[env.preview]\n', '[[env.preview.r2_buckets]]\nbinding = "FILES"\nbucket_name = "x"\n\n[env.preview]\n'), ['preview:host_holds_no_member_oauth']],
   ['hosts share one script', swap('bot', 'name = "studioos-meeting-bot-preview"', 'name = "studioos-meeting-bot"'), ['both:environments_distinct', 'preview:site_binds_its_own_bot_host']],
-  ['Playwright floats', swap('botPackage', '"playwright": "1.64.0"', '"playwright": "^1.64.0"'), ['both:browser_pinned']],
+  ['Playwright floats', swap('botPackage', `"playwright": "${playwright}"`, `"playwright": "^${playwright}"`), ['both:browser_pinned']],
   ['browser installed from the network', swap('dockerfile', 'npx --no-install playwright install chromium', 'npx playwright@latest install chromium'), ['both:browser_pinned']],
   ['browser system packages not installed through the pinned apt source (#9209)', swap('dockerfile', 'npx --no-install playwright install-deps chromium', 'true'), ['both:browser_pinned']],
   ['egress turned off', ({ ...base, container: base.container.replace(/enableInternet:true/g, 'enableInternet:false') }), ['both:container_readiness_and_egress']],
@@ -103,7 +105,7 @@ for (const [name, input, expected] of mutations) {
 
 test('the report prints checks and states, never a configured value', () => {
   const text = formatMatrix(teamsMatrix(base));
-  for (const secretish of ['app.axal.vc', 'workers.dev', 'studioos-files', '1.64.0', 'standard-2', 'studioos-meeting-bot'])
+  for (const secretish of ['app.axal.vc', 'workers.dev', 'studioos-files', playwright, 'standard-2', 'studioos-meeting-bot'])
     assert.equal(text.includes(secretish), false, secretish);
   assert.match(text, /^pass {2}production site_binds_its_own_bot_host$/m);
 });
