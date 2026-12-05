@@ -50,6 +50,11 @@ import { notifyRequestAnswer } from '../services/escalationAnswerNotice';
 import { countsOnly, insightsParams, type InsightsLoader } from '../services/insightsScope';
 import { programsParams, type ProgramsLoader } from '../services/programCatalogue';
 import { subscriptionRevenue } from '../services/subscriptionRevenue';
+import {
+  aiPeriodGaps, aiReportLine, licenceAiPeriod, runLicenceUid, type LicenceAiPeriod,
+} from '../services/aiLicenceAttribution';
+import { coverageFor, sqliteUtc } from '../services/revenueReadModel';
+import type { AiUsageReport } from './hqOps';
 import { normalizeEmail } from '../util/accountEmail';
 
 /** Every branch answer carries the code, because a binding does not (D.7). */
@@ -844,6 +849,64 @@ async function subscriptionStream(
     state: 'incomplete',
     reason,
   };
+}
+
+/** D9748 — what the AI section of a usage report says it was read from. */
+export const AI_REPORT_SOURCE = 'ai_budget_reservations, ai_usage_logs (licenceAiPeriod, D5948)';
+
+/**
+ * D9748 — this branch's AI billed, cost and margin for a period, per currency, for HQ's usage report.
+ *
+ * Read by D5948's `licenceAiPeriod` over this branch's own database and kept to this branch's own licence
+ * (`runLicenceUid`: `branch_licence` row 1). Runs stamped with another licence are counted in the line's reason, never
+ * added to it. The report names no licence: HQ files it under the caller it authenticated.
+ *
+ *   · An uncosted licence (no usage row for any run) reports billed, cost and margin null, never 0 (`aiReportLine`).
+ *   · Unattributed runs, pre-migration runs and a partial or unknown attribution start make the line `incomplete`.
+ *   · No run naming the licence in the period: no line, state `not_recorded`.
+ *   · A failed read, or no licence uid on the branch's copy: `unreadable`, and HQ keeps what it holds.
+ *
+ * NEVER THROWS, so a failed AI read cannot cost the report its streams.
+ */
+export async function branchAiReport(env: Env, period: string): Promise<AiUsageReport> {
+  const readAt = new Date().toISOString();
+  const base = { source: AI_REPORT_SOURCE, source_as_of: readAt };
+  const unreadable = (reason: string): AiUsageReport => ({
+    ...base, state: 'unreadable', reason, attribution_started_at: null, unattributed_runs: null, pre_migration_runs: null, lines: [],
+  });
+  let bounds: [string, string];
+  try { bounds = quarterBounds(period); } catch (e) { return unreadable((e as Error).message); }
+  const quarter = { key: String(period).trim(), start: bounds[0].slice(0, 10), end: bounds[1].slice(0, 10) };
+  let p: LicenceAiPeriod;
+  try {
+    // Date-only bounds, as the read model passes them: a SQLite `datetime('now')` stamp on the first day sorts below the ISO `T`.
+    p = await licenceAiPeriod(env, { start: quarter.start, end: quarter.end });
+  } catch {
+    return unreadable('The AI holds and usage log could not be read by licence on this branch.');
+  }
+  const own = await runLicenceUid(env);
+  const meta = {
+    ...base, attribution_started_at: p.attribution_started_at,
+    unattributed_runs: p.unattributed_runs, pre_migration_runs: p.pre_migration_runs,
+  };
+  if (!own) {
+    return { ...meta, state: 'unreadable', reason: 'This branch\'s licence copy names no licence, so its AI runs cannot be matched to it.', lines: [] };
+  }
+  const coverage = coverageFor(sqliteUtc(p.attribution_started_at), quarter, 'ai_licence_attribution_start');
+  const mine = p.licences.find((l) => l.licence_uid === own);
+  const otherRuns = p.licences.filter((l) => l.licence_uid !== own).reduce((a, l) => a + l.runs, 0);
+  const gaps = aiPeriodGaps(p, coverage.state);
+  if (otherRuns) gaps.push(`${otherRuns} runs on this branch name another licence and are not in this figure.`);
+  if (!mine) {
+    return {
+      ...meta, state: 'not_recorded', lines: [],
+      reason: [coverage.state === 'none'
+        ? `Runs began naming their licence on ${coverage.recorded_from}, after ${quarter.key}.`
+        : `No AI run settled in ${quarter.key} names this branch's licence.`, ...gaps].join(' '),
+    };
+  }
+  const line = aiReportLine(mine, gaps);
+  return { ...meta, state: line.state, reason: line.reason, lines: [line] };
 }
 
 /** The half-open [start, end) ISO bounds of a 'YYYY-Qn' period. */

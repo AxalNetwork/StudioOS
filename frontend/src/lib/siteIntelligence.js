@@ -76,7 +76,7 @@ export const INTEL_CLAIMS = [
   { id: 'research-uses', kept: false, text: 'Use it to size a market, compare yourself with competitors, and find where to raise.',
     instead: 'Market sizing (TAM, SAM, SOM) lives on the project, not in Research.' },
   { id: 'research-dates', kept: false, text: 'Every figure carries its source and date.',
-    instead: 'A fund directory row cites its list and publisher but no date (`citationOf` in pages/research/fundDirectoryRead.js).' },
+    instead: 'A fund directory row now prints its reported date or says it has none (`reportedOf` in pages/research/fundDirectoryRead.js, D7758), but a row’s other figures (HQ, focus, vintage) carry no date of their own.' },
   { id: 'research-rows', kept: false, text: 'Eadwyn cites the rows it read.',
     instead: 'Research Ask cites the member’s own documents; no code has Eadwyn cite research rows.' },
   { id: 'research-markets-data', kept: false, text: 'Sector and stage data with sources and run dates.',
