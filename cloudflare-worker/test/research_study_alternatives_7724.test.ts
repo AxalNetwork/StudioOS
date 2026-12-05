@@ -2,7 +2,8 @@
  * Prices reach an alternative only through a link to a referenced price observation, share a line only on equal
  * terms and are never summed or converted; an unlinked field is `unsupported`; edits raise the revision; a removed
  * alternative still resolves for a pinned reference; the three competitor-module kinds resolve under their own rules.
- * Every company and price here is invented.
+ * Willingness to pay (D7724-p2) lists referenced Validate demand records with an amount and a period, in their own
+ * units, through #7722's resolver. Every company, price, person and demand record here is invented.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,6 +19,8 @@ app.onError((e, c) => c.json({ error: e.message }, e.message === 'Unauthorized' 
 const KEY = `unit-${crypto.randomUUID()}-${crypto.randomUUID()}`;
 const OWNER = 701;
 const OTHER = 702;
+/** An invented person, recorded on every demand fixture; it must never reach a read. */
+const PERSON = 'Quillon Marchbanks';
 const open: { close(): void }[] = [];
 test.after(() => { for (const db of open) db.close(); });
 
@@ -56,6 +59,18 @@ function fixture() {
       ${price(P.laterVenture, 12, 'Fernhollow', '19', 'USD', 'monthly', 'no_commitment', 'global')},
       ${price(P.othersVenture, 13, 'Gullwing', '99', 'USD', 'monthly', 'no_commitment', 'global')};
     INSERT INTO competitor_analyses (id,user_id,project_id,mode,title,status) VALUES ('analysis-own',701,10,'custom','Ledger tools','complete'), ('analysis-bo',702,13,'custom','Bo tools','complete');
+    -- Validate demand on venture 10 (the study's venture). The person's name sits on the signal and the interview.
+    UPDATE research_studies SET venture_project_id = 10 WHERE project_id = 1;
+    INSERT INTO customer_segments (id,project_id,name,name_norm) VALUES (40,10,'Small finance teams','small finance teams');
+    INSERT INTO discovery_interviews (id,project_id,kind,interviewee_name,notes,quote_consent,segment_id,stage,interview_date)
+      VALUES (41,10,'interview','${PERSON}','Private notes',0,40,'done','2026-09-01');
+    INSERT INTO demand_signals (id,project_id,kind,who,status,amount_cents,currency,period,signal_date,interview_id) VALUES
+      (31,10,'would_pay','${PERSON}','confirmed',1200,'usd','month','2026-09-02',41),
+      (32,10,'would_pay','${PERSON}','to_confirm',NULL,'usd','month','2026-09-03',41),
+      (33,10,'pre_sale','${PERSON}','counted',900000,'eur','year','2026-09-04',NULL),
+      (34,10,'loi','${PERSON}','confirmed',5000,'usd',NULL,'2026-09-05',NULL);
+    INSERT INTO revenue_entries (id,uid,project_id,customer,amount_cents,currency,revenue_type,received_on,verification)
+      VALUES (51,'pay-fixture',10,'${PERSON}',1500,'usd','pilot','2026-09-06','supported');
     INSERT INTO competitor_analysis_outputs (analysis_id,output_json,version) VALUES ('analysis-own','{}',1), ('analysis-bo','{}',1);
     INSERT INTO competitor_candidates (id,analysis_id,name,domain,position) VALUES ('cand-1','analysis-own','Brightquill','brightquill.example',0), ('cand-2','analysis-own','Copperlane','copperlane.example',1);`);
   const base = d1Over(db);
@@ -184,15 +199,117 @@ test('a status-quo alternative has no company and no price; an unlinked field is
   assert.deepEqual(byUid((await compare(f)).alternatives, named.uid).prices, []);
 });
 
-test('willingness to pay is not built: no link is taken and the read says so', async () => {
+const wtpKeys = ['amount_cents', 'currency', 'date', 'is_current', 'kind', 'link_uid', 'period', 'ref_kind', 'ref_uid', 'status'];
+
+test('willingness to pay lists a referenced demand record with an amount and a period, in its own units; omits the rest; names nobody; averages nothing', async () => {
   const f = fixture();
   const a = await addAlt(f, { kind: 'direct_competitor', name: 'Brightquill' });
-  const ref = await addRef(f, 'competitor_analysis', 'analysis-own', 'competition');
-  const r = await call(f, 'POST', `/study/alternatives/${a.uid}/links`, { field: 'willingness_to_pay', ref_uid: ref.uid });
-  assert.deepEqual([r.status, r.body.error], [409, 'willingness_to_pay_not_built']);
+  const b = await addAlt(f, { kind: 'status_quo', name: 'Spreadsheets' });
+  const quiet = await addAlt(f, { kind: 'in_house', name: 'Built by ops' });
+  const s31 = await addRef(f, 'validate_demand_signal', '10:31');
+  const s32 = await addRef(f, 'validate_demand_signal', '10:32');
+  const s33 = await addRef(f, 'validate_demand_signal', '10:33');
+  await addRef(f, 'validate_demand_signal', '10:34', 'demand');
+  const pay = await addRef(f, 'validate_payment', '10:51');
+  await link(f, a.uid, 'willingness_to_pay', s31.uid);
+  await link(f, a.uid, 'willingness_to_pay', s32.uid);
+  await link(f, a.uid, 'willingness_to_pay', pay.uid);
+  await link(f, b.uid, 'willingness_to_pay', s33.uid);
   const read = await compare(f);
-  assert.equal(read.willingness_to_pay.state, 'not_built');
-  assert.equal(byUid(read.alternatives, a.uid).willingness_to_pay.state, 'not_built');
+  // The study's block: every referenced demand record, linked or not.
+  const top = read.willingness_to_pay;
+  assert.equal(top.state, 'read');
+  assert.deepEqual(top.listed, [
+    { ref_uid: s31.uid, ref_kind: 'validate_demand_signal', kind: 'would_pay', status: 'confirmed', amount_cents: 1200, currency: 'usd', period: 'month', date: '2026-09-02', is_current: true },
+    { ref_uid: s33.uid, ref_kind: 'validate_demand_signal', kind: 'pre_sale', status: 'counted', amount_cents: 900000, currency: 'eur', period: 'year', date: '2026-09-04', is_current: true },
+  ]);
+  // No amount (32), no period (34, and a ledger payment, whose period is null): counted, not shown.
+  assert.deepEqual(top.omitted, { no_amount: 1, no_period: 2 });
+  assert.deepEqual([top.withheld, top.not_read], [{ count: 0, refs: [] }, { count: 0, refs: [] }]);
+  assert.deepEqual(read.withheld, { prices: 0, willingness_to_pay: 0 });
+  // Beside an alternative only where the member linked it.
+  const wa = byUid(read.alternatives, a.uid).willingness_to_pay;
+  assert.deepEqual(wa.listed.map((l: any) => l.ref_uid), [s31.uid]);
+  assert.deepEqual(Object.keys(wa.listed[0]).sort(), wtpKeys);
+  assert.deepEqual([wa.state, wa.omitted], ['read', { no_amount: 1, no_period: 1 }]);
+  const wb = byUid(read.alternatives, b.uid).willingness_to_pay;
+  assert.deepEqual([wb.listed.map((l: any) => [l.amount_cents, l.currency, l.period]), wb.omitted], [[[900000, 'eur', 'year']], { no_amount: 0, no_period: 0 }]);
+  const wq = byUid(read.alternatives, quiet.uid).willingness_to_pay;
+  assert.deepEqual([wq.state, wq.listed, wq.omitted], ['no_references', [], { no_amount: 0, no_period: 0 }]);
+  // Two currencies and two periods stay apart, each as the source holds it; nothing is averaged, converted or summed.
+  const text = JSON.stringify(read);
+  for (const word of ['total', 'average', 'mean', 'sum', 'converted', 'annualised', 'median']) assert.doesNotMatch(text, new RegExp(`"${word}`));
+  for (const figure of [901200, 450600, 914400, 902700, 2700, 1350]) assert.doesNotMatch(text, new RegExp(`:${figure}[,}]`));
+  // No person's name, interview or segment travels.
+  assert.doesNotMatch(text, /Quillon|Marchbanks/);
+  assert.doesNotMatch(JSON.stringify(top), /"who"|interview|segment|Small finance teams|Private notes/);
+  // A changed record says it is no longer the pinned version.
+  f.db.exec('UPDATE demand_signals SET amount_cents = 1300 WHERE id = 31');
+  const changed = (await compare(f)).willingness_to_pay.listed[0];
+  assert.deepEqual([changed.amount_cents, changed.is_current], [1300, false]);
+});
+
+test('willingness to pay takes only a Validate demand signal or payment', async () => {
+  const f = fixture();
+  const a = await addAlt(f, { kind: 'direct_competitor', name: 'Brightquill' });
+  const analysis = await addRef(f, 'competitor_analysis', 'analysis-own', 'competition');
+  const price = await addRef(f, 'price_observation', P.seatMonthlyUsd);
+  const interview = await addRef(f, 'discovery_interview', '10:41', 'demand');
+  for (const ref of [analysis, price, interview]) {
+    const r = await call(f, 'POST', `/study/alternatives/${a.uid}/links`, { field: 'willingness_to_pay', ref_uid: ref.uid });
+    assert.deepEqual([r.status, r.body.error], [400, 'alternative_wtp_needs_demand_ref'], ref.kind);
+  }
+  // A demand record is not a price.
+  const signal = await addRef(f, 'validate_demand_signal', '10:31');
+  assert.equal((await call(f, 'POST', `/study/alternatives/${a.uid}/links`, { field: 'price', ref_uid: signal.uid })).body.error, 'alternative_price_needs_price_ref');
+  await link(f, a.uid, 'willingness_to_pay', signal.uid);
+  const pay = await addRef(f, 'validate_payment', '10:51');
+  await link(f, a.uid, 'willingness_to_pay', pay.uid);
+  assert.equal((f.db.prepare("SELECT COUNT(*) AS n FROM research_study_alternative_links WHERE field = 'willingness_to_pay' AND removed_at IS NULL").get() as any).n, 2);
+});
+
+test('willingness to pay: a withheld record is its uid, kind and state, counted; unreadable, gone and removed are their own states, never zero', async () => {
+  const f = fixture();
+  const a = await addAlt(f, { kind: 'direct_competitor', name: 'Brightquill' });
+  const s31 = await addRef(f, 'validate_demand_signal', '10:31');
+  const s33 = await addRef(f, 'validate_demand_signal', '10:33');
+  const pay = await addRef(f, 'validate_payment', '10:51');
+  for (const r of [s31, s33, pay]) await link(f, a.uid, 'willingness_to_pay', r.uid);
+  // The payment's store cannot be read: its reference is unreadable, and the demand signals still list.
+  f.db.exec('ALTER TABLE revenue_entries RENAME TO revenue_entries_moved');
+  let read = await compare(f);
+  assert.equal(read.willingness_to_pay.state, 'incomplete');
+  assert.deepEqual(read.willingness_to_pay.not_read, { count: 1, refs: [{ ref_uid: pay.uid, ref_kind: 'validate_payment', state: 'unreadable' }] });
+  assert.deepEqual(read.willingness_to_pay.listed.map((l: any) => l.ref_uid), [s31.uid, s33.uid]);
+  assert.deepEqual(read.willingness_to_pay.omitted, { no_amount: 0, no_period: 0 });
+  const onAlt = byUid(read.alternatives, a.uid).willingness_to_pay.not_read.refs[0];
+  assert.deepEqual(onAlt, { link_uid: onAlt.link_uid, ref_uid: pay.uid, ref_kind: 'validate_payment', state: 'unreadable' });
+  f.db.exec('ALTER TABLE revenue_entries_moved RENAME TO revenue_entries');
+  // The venture passes to another founder: every record is withheld, with no amount, currency, date or name.
+  f.db.exec('UPDATE projects SET founder_id = 60 WHERE id = 10');
+  read = await compare(f);
+  const top = read.willingness_to_pay;
+  assert.deepEqual([top.state, top.listed, top.omitted, top.not_read.count], ['incomplete', [], { no_amount: 0, no_period: 0 }, 0]);
+  assert.deepEqual(top.withheld, { count: 3, refs: [s31, s33, pay].map((r) => ({ ref_uid: r.uid, ref_kind: r.kind, state: 'withheld' })) });
+  assert.deepEqual(read.withheld, { prices: 0, willingness_to_pay: 3 });
+  const wa = byUid(read.alternatives, a.uid).willingness_to_pay;
+  assert.equal(wa.withheld.count, 3);
+  for (const w of wa.withheld.refs) assert.deepEqual(Object.keys(w).sort(), ['link_uid', 'ref_kind', 'ref_uid', 'state']);
+  const text = JSON.stringify(read);
+  assert.doesNotMatch(text, /1200|900000|1500|"usd"|"eur"|2026-09-0|Marchbanks/);
+  // The venture is deleted: the records are gone, said as gone.
+  f.db.exec("UPDATE projects SET founder_id = 50, deleted_at = datetime('now') WHERE id = 10");
+  read = await compare(f);
+  assert.deepEqual(read.willingness_to_pay.not_read.refs.map((r: any) => r.state), ['gone', 'gone', 'gone']);
+  assert.deepEqual([read.willingness_to_pay.state, read.willingness_to_pay.withheld.count], ['incomplete', 0]);
+  f.db.exec('UPDATE projects SET deleted_at = NULL WHERE id = 10');
+  // A removed reference leaves the study's block; the alternative's link says the reference was removed.
+  await ok(f, 'DELETE', `/study/refs/${s33.uid}`);
+  read = await compare(f);
+  assert.deepEqual(read.willingness_to_pay.listed.map((l: any) => l.ref_uid), [s31.uid]);
+  const alt = byUid(read.alternatives, a.uid).willingness_to_pay;
+  assert.deepEqual(alt.not_read.refs.map((r: any) => [r.ref_uid, r.state]), [[s33.uid, 'reference_removed']]);
+  assert.equal(alt.state, 'incomplete');
 });
 
 test('an edit raises the revision and needs the revision read; a removed alternative still resolves for a pinned reference, as removed', async () => {
@@ -291,7 +408,7 @@ test('a price the reader may not read is withheld with a count and no amount, so
   // Venture 12 passes to Bo: its price is now withheld.
   f.db.exec('UPDATE projects SET founder_id = 60 WHERE id = 12');
   const read = await compare(f);
-  assert.deepEqual(read.withheld, { prices: 1 });
+  assert.deepEqual(read.withheld, { prices: 1, willingness_to_pay: 0 });
   const held = byUid(read.alternatives, a.uid).prices.find((p: any) => p.ref_uid === r5.uid);
   assert.deepEqual(held, { link_uid: held.link_uid, ref_uid: r5.uid, state: 'withheld' });
   const text = JSON.stringify(read);
