@@ -443,7 +443,10 @@ test('FND9: where every cent goes, the per-LP preview by name, and Execute with 
   await m.type('distribution-confirm-code', '654321');
   assert.equal(m.text(m.by('distribution-confirm-submit')), 'Execute $1,000.00 distribution');
   await m.submit('distribution-confirm-submit');
-  assert.deepEqual(s.calls.find(([n]) => n === 'execute'), ['execute', { fund_id: 7, proceeds_cents: 100000 }]);
+  const executed = s.calls.find(([n]) => n === 'execute');
+  assert.deepEqual(executed.slice(0, 2), ['execute', { fund_id: 7, proceeds_cents: 100000 }]);
+  // D9854: with the dialog's Idempotency-Key, in the form the Worker takes.
+  assert.match(executed[2], /^[A-Za-z0-9._:-]{8,120}$/);
   assert.ok(m.by('distribution-done'));
   await m.unmount();
   const a = await openDist(ADMIN);

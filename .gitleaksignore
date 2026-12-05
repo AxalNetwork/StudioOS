@@ -426,3 +426,10 @@ aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-f
 aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:524
 aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:836
 aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:860
+
+# D9854 (#9854): not a secret. The first commit of the distribution
+# idempotency test used a made-up Idempotency-Key header value that the
+# generic-api-key rule read as a key. It is a synthetic request key for an
+# in-memory database only; the next commit replaced it with a low-entropy
+# fixture, so no later commit carries it. Scoped to the one finding.
+b653c1327449d5b1a70480507fa02448605b3b72:cloudflare-worker/test/distribution_execute_idempotency_9854.test.ts:generic-api-key:141

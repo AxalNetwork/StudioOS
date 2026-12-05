@@ -21,12 +21,21 @@ export interface FundDistribution {
 export const Distributions = {
   async insertMany(env: Env, items: Array<Partial<FundDistribution>>) {
     if (!items.length) return;
-    // OR IGNORE relies on the unique (event, fund, lp) index; safe under retries.
+    // One line per (event, fund, LP), safe under retries and a second job for
+    // the same event. D9854 (#9854): this said "OR IGNORE relies on the unique
+    // (event, fund, lp) index", but no such index exists (the baseline has
+    // only idx_dist_event), so a second job wrote every line again. The guard
+    // is the NOT EXISTS below; the batch is one transaction, so two jobs for
+    // one event cannot both pass it. A UNIQUE index would need production
+    // checked for duplicates first: a failed migration stops the deploy.
     const stmts = items.map(d =>
       env.DB.prepare(
-        `INSERT OR IGNORE INTO fund_distributions
+        `INSERT INTO fund_distributions
           (fund_id, lp_id, amount_cents, distribution_type, source_liquidity_event_id, status, notes)
-         VALUES (?,?,?,?,?,?,?)`
+         SELECT ?,?,?,?,?,?,?
+          WHERE ?5 IS NULL OR NOT EXISTS (
+            SELECT 1 FROM fund_distributions
+             WHERE source_liquidity_event_id = ?5 AND fund_id = ?1 AND lp_id = ?2)`
       ).bind(d.fund_id, d.lp_id, d.amount_cents, d.distribution_type,
              d.source_liquidity_event_id ?? null, d.status ?? 'pending', d.notes ?? null)
     );
