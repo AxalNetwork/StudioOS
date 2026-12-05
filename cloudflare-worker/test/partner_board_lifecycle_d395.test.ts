@@ -266,3 +266,19 @@ test('D8684: the board narrows to the selected company through the accepted quot
   assert.equal(a.items.length, 2);
   assert.ok(!a.items.some((i: any) => i.engagement_id === THEIR_ENG), 'another firm never reaches the board');
 });
+
+// D8684 part 4 (OPO09) — the Sheet links an engagement back to the accepted proposal it opened from, so each row
+// carries that proposal's uid; an engagement whose quote is not on record carries null, never another row's.
+test('D8684: a board row names the accepted proposal it came from, and null when that quote is not on record', async () => {
+  const db = freshDb();
+  db.prepare(`INSERT INTO quotes (id, uid, need_id, partner_id, price, deliverables, status, company_id)
+              VALUES (601, 'q-601', 501, 1, 1000, 'Scope', 'accepted', NULL)`).run();
+  db.prepare('INSERT INTO founder_needs (id, uid, project_id, founder_id, category, title, description) VALUES (?,?,?,?,?,?,?)')
+    .run(505, 'need-5', 9, FOUNDER, 'design', 'No quote kept', 'v');
+  db.prepare(`INSERT INTO engagements (id, uid, need_id, quote_id, partner_id, founder_id, project_id, price)
+              VALUES (905, 'e-noquote', 505, 699, 1, ?, 9, 3000)`).run(FOUNDER);
+  const rows = (await board(db, OURS)).body.items;
+  const by = (id: number) => rows.find((i: any) => i.engagement_id === id);
+  assert.equal(by(OUR_ENG).quote_uid, 'q-601');
+  assert.equal(by(905).quote_uid, null);
+});
