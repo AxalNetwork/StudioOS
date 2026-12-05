@@ -6,12 +6,19 @@ import { AccountSheet, initialsOf } from './AccountSheet.jsx';
 import { CompanySheet } from './CompanySheet.jsx';
 import { usePhoneWidth } from './usePhoneWidth.js';
 import { AXAL_MARK } from '../../components/AxalLogo.jsx';
-import { NarrowHeader } from './NarrowHeader.jsx';
 // D8682: re-exported here so App.jsx (imports frozen, D5615) reaches it through a module it already imports.
 export { useDrawerDialog } from './useDrawerDialog.js';
 
 // The same lazy module the desktop header loads, so the bell stays one chunk.
 const NotificationBell = lazy(() => import('../../components/NotificationBell.jsx'));
+// D8682: the narrow header is its own chunk, so a desktop visit and a founder's band never parse it and the
+// entry stays inside its budget (#4573). Until it arrives the row it will fill holds its 56px, empty.
+export const loadNarrowHeader = () => import('./NarrowHeader.jsx').then((m) => ({ default: m.NarrowHeader }));
+const NarrowHeader = lazy(loadNarrowHeader);
+const NarrowHeaderPending = () => (
+  <header aria-label="Axal VC" aria-busy="true" data-testid="narrow-header-pending"
+    className="relative z-40 h-14 shrink-0 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900" />
+);
 
 /**
  * D699 decision 8: the band is the Lab band illustration under the canvas's
@@ -155,5 +162,10 @@ export function HeaderForWidth({ founder, phone, narrow = null, children, ...ban
   const isPhone = phone ?? measured;
   if (!isPhone) return children;
   if (founder) return <PhoneHeader {...bandProps} />;
-  return narrow ? <NarrowHeader {...bandProps} {...narrow} /> : children;
+  if (!narrow) return children;
+  return (
+    <Suspense fallback={<NarrowHeaderPending />}>
+      <NarrowHeader {...bandProps} {...narrow} />
+    </Suspense>
+  );
 }

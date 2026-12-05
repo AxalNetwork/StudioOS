@@ -13,7 +13,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ActiveCompanyContext } from '../src/contexts/ActiveCompanyContext.js';
-import { HeaderForWidth } from '../src/ui/phone/PhoneHeader.jsx';
+import { HeaderForWidth, loadNarrowHeader } from '../src/ui/phone/PhoneHeader.jsx';
 import { NarrowHeader } from '../src/ui/phone/NarrowHeader.jsx';
 import { initialsOf } from '../src/ui/phone/AccountSheet.jsx';
 import {
@@ -112,10 +112,16 @@ test('the role line names the role and a suspended branch, never "active" (AMN60
   assert.equal(roleLine(users.admin, { branch: { code: 'fr', status: 'active' } }), 'Admin · fr · BRANCH');
 });
 
-test('below 1024px every non-founder role gets the narrow header; a founder the band; desktop the shell\'s', () => {
+test('below 1024px every non-founder role gets the narrow header; a founder the band; desktop the shell\'s', async () => {
   const today = h('header', { 'data-testid': 'today' });
   const at = (founder, phone, narrow) => render(h(HeaderForWidth, { founder, phone, narrow, user: users.investor }, today));
   const narrow = { activeRole: 'investor', drawerOpen: false, onOpenDrawer() {} };
+  // The narrow header is its own chunk (#4573): until it loads, its 56px row stands empty, never the desktop header.
+  const first = at(false, true, narrow);
+  assert.match(first, /data-testid="narrow-header-pending"/);
+  assert.doesNotMatch(first, /data-testid="today"|data-testid="narrow-header"/);
+  await loadNarrowHeader();
+  await new Promise((r) => setImmediate(r));
   assert.match(at(false, true, narrow), /data-testid="narrow-header"/);
   assert.doesNotMatch(at(false, true, narrow), /data-testid="today"/);
   assert.match(at(true, true, narrow), /data-testid="phone-header"/);
