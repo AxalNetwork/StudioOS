@@ -345,12 +345,14 @@ test('the client calls the review routes the Worker mounts', () => {
 });
 
 test('the chat carries the panel\'s three tabs, and "Suggest a task" opens the form on Task', () => {
-  assert.deepEqual(PANEL_TABS.map((t) => t.label), ['Conversation', 'Tasks', 'My tickets']);
+  // D9282 (#9282): the first tab is Teams now; Tasks and My tickets are kept as they were.
+  assert.deepEqual(PANEL_TABS.map((t) => t.label), ['Teams', 'Tasks', 'My tickets']);
   const pa = read('frontend/src/components/advisor/PersonalAdvisor.jsx');
   assert.match(pa, /const suggestTask = useCallback\(\(\) => \{ setTicketPreset\('task'\); setTicketOpen\(true\); \}, \[\]\);/);
   assert.match(pa, /setInput\(startPrompt\(task\)\);/);
   assert.match(pa, /<AdvisorTicketPanel key=\{ticketPreset \|\| 'any'\} initialType=\{ticketPreset\}/);
-  assert.match(pa, /\{!isDesktop && <PanelTabs tab=\{panelTab\} onTab=\{setPanelTab\} idBase=\{panelIds\} \/>\}/, 'the phone has no tabs');
+  // D9282: below the desktop width the strip is Chat · Teams · Tasks · My tickets.
+  assert.match(pa, /\{!isDesktop && <PanelTabs tab=\{panelTab\} onTab=\{setPanelTab\} idBase=\{panelIds\} tabs=\{PHONE_PANEL_TABS\} \/>\}/, 'the phone has no tabs');
   // D701: the founder's phone Studio draws its own frame, with the tabs in its drawer, not above the card.
   const phoneFrame = pa.slice(pa.indexOf('if (phone) {'), pa.indexOf('const containerClass ='));
   assert.ok(phoneFrame.length > 0 && pa.indexOf('if (phone) {') < pa.indexOf('{!isDesktop && <PanelTabs'), 'the founder\'s phone frame comes first');
