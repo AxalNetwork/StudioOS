@@ -71,3 +71,16 @@ export function milestoneComment(key, bucket) {
 export function filedCount(body) {
   return Number(/Cumulative observations at filing: (\d+)\./.exec(body ?? '')?.[1]);
 }
+
+// D5987 (#5987): the one public note a recovery adds. Fixed text: no version,
+// deployment, Slack or episode field, and no link.
+export function recoveryReceipt(key, generation) {
+  return '<!-- axal-section-recovery:v1:' + key + ':' + generation + ' -->';
+}
+
+export function recoveryComment(key, generation) {
+  if (!/^[0-9a-f]{64}$/.test(key) || !Number.isSafeInteger(generation) || generation < 1)
+    throw new Error('Invalid incident key or recovery generation');
+  return 'Recovered: a later release is deployed and the affected operation has reported healthy results since.\n\n'
+    + recoveryReceipt(key, generation);
+}
