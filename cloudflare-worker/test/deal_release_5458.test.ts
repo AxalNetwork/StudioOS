@@ -31,7 +31,7 @@ import { DECISION_LANES } from '../src/services/approvalDecisions.ts';
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 // 1 writes every revision; 6 reviews; 7 and 8 are Super Admins (8 also writes in AC1's self-publish case).
 const AUTHOR = 1, REVIEWER = 6, SUPER = 7, SUPER_AUTHOR = 8, PARTNER = 2;
-const IVY = 20, IAN = 21, UNA = 22, FOUNDER = 30;
+const IVY = 20, IAN = 21, UNA = 22;
 const ROLE: Record<number, string> = { 1: 'admin', 6: 'admin', 7: 'admin', 8: 'admin', 2: 'partner', 20: 'investor', 21: 'investor', 22: 'investor', 30: 'founder' };
 const SUPERS = new Set([SUPER, SUPER_AUTHOR]);
 const CO = 70, CO_OTHER = 71, PROJ = 10;
