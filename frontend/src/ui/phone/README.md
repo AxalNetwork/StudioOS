@@ -14,6 +14,7 @@ These components follow `design/canvases/integrated/Cycle Overview.dc.html` belo
 | `AccountSheet.jsx` | Identity, member account doors and sign out. |
 | `PhoneHeader.jsx` | The founder's 52px band: logo, company pill, Studio glyph, bell and initials. The pill opens `CompanySheet`, the initials `AccountSheet`. |
 | `PhoneHeader.jsx` — `HeaderForWidth` | Mounts the band for a founder below 1024px and the shell's own header otherwise, never both. |
+| `PhoneCardList.jsx` | D5075 part 3 (#5075): a table's rows as cards on a phone (`PhoneCardList`: the first column as the title, every other column a `dt`/`dd` pair in the table's order) and `PhoneTableSwitch`, which draws the cards and a View table button (`aria-expanded`, `aria-controls`) on a phone and the table alone elsewhere. |
 | `usePhoneWidth.js` | One hook for the shared 1024px width rule. It takes an optional query; `BELOW_MD_QUERY`, `(max-width: 767px)`, is the Templates tab's `md` rule (D717, #1854). |
 | `tabletTier.js` | D4846 part 2 (#6032, BD14 B): pure. The tablet tier, 768px to 1023px (`TABLET_QUERY`, `layoutTier`, `tabletFrom`), and the overview's tablet classes. `usePhoneWidth.js`'s `useTabletWidth(enabled)` reads it; a cycle whose def names `tabletPages` (Build) draws its desktop pages there. |
 
