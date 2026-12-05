@@ -3979,21 +3979,26 @@ research.post('/drafts', async (c) => {
 
   const uid = newUid();
   const read = notesRead as DraftNoteRead[] | null;
-  // D9805: the draft and the notes it read are one write, so a draft never stands without the record of what it read.
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd, notes_read)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      uid, user.id, surface, scope || null, text,
-      out.usage?.model ?? null, Math.max(0, Math.round((out.usage?.est_cost_usd ?? 0) * 1e6)),
-      read ? read.length : null,
-    ),
-    ...(read ?? []).map((n, i) => c.env.DB.prepare(
-      `INSERT INTO research_zone_draft_notes (draft_id, position, note_uid, section, body, open)
-       SELECT id, ?, ?, ?, ?, ? FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
-    ).bind(i + 1, n.uid, n.section, n.body, n.open, uid, user.id)),
-  ]);
+  const cost = Math.max(0, Math.round((out.usage?.est_cost_usd ?? 0) * 1e6));
+  if (!read) {
+    // A surface that records no notes keeps the write it always had.
+    await c.env.DB.prepare(
+      `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(uid, user.id, surface, scope || null, text, out.usage?.model ?? null, cost).run();
+  } else {
+    // D9805: the draft and the notes it read are one write, so a draft never stands without the record of what it read.
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd, notes_read)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(uid, user.id, surface, scope || null, text, out.usage?.model ?? null, cost, read.length),
+      ...read.map((n, i) => c.env.DB.prepare(
+        `INSERT INTO research_zone_draft_notes (draft_id, position, note_uid, section, body, open)
+         SELECT id, ?, ?, ?, ?, ? FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
+      ).bind(i + 1, n.uid, n.section, n.body, n.open, uid, user.id)),
+    ]);
+  }
   const row = await c.env.DB.prepare(
     `SELECT * FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
   ).bind(uid, user.id).first<ZoneDraftRow>();
