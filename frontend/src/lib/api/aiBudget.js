@@ -6,6 +6,10 @@ import { api, request } from '../api.js';
 const enc = encodeURIComponent;
 const body = (b) => JSON.stringify(b ?? {});
 
+const pageQuery = (before, limit) => {
+  const q = new URLSearchParams(Object.entries({ before, limit }).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();
+  return q ? `?${q}` : '';
+};
 export const aiBudgetApi = {
   mine: () => request('/ai-budget/me'),
   // D1278 (#3304): what things cost, from the Worker's metering policy, and the caller's own holds in progress.
@@ -40,6 +44,11 @@ export const aiBudgetApi = {
   }),
   // D776 PR 2 — HQ (Admin or Super Admin): one member's month by option within a page, and each run. Audited.
   memberRuns: (userId, { month } = {}) => request(`/ai-budget/members/${enc(userId)}/runs${month ? `?month=${enc(month)}` : ''}`),
+  // D9828 — HQ Admin, audited: one deck run with its steps, hold and refunds so far; a member's deck runs and
+  // earlier deck refunds, paged by `next_before` (never a balance or a refund's reason).
+  deckBatch: (uid) => request(`/ai-budget/deck-batches/${enc(uid)}`),
+  memberDeckBatches: (userId, { before, limit } = {}) => request(`/ai-budget/members/${enc(userId)}/deck-batches${pageQuery(before, limit)}`),
+  memberDeckRefunds: (userId, { before, limit } = {}) => request(`/ai-budget/members/${enc(userId)}/deck-refunds${pageQuery(before, limit)}`),
   // D776 PR 2 — HQ: how members are charged, and the models offered with the pages that name them.
   models: () => request('/ai/catalogue/hq'),
   // D794 — the member's own opt-in auto-reload: each call asks for a recent TOTP sign-in (the step-up prompt handles it).
