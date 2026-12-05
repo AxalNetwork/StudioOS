@@ -249,7 +249,7 @@ function WhoOwns({ record, search, view, setView, basis, setBasis, bare = false,
     return (
       <Block title="By class" tag={<Tag kind="record" />} aside={toggles} testId="captable-by-class">
         {!classes.available ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="captable-by-class-unavailable">{classes.sentence || 'The classes cannot be counted.'}</p> : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             {classes.counted === false ? <p className={`m-0 mb-2 text-[12px] ${MUTED}`} data-testid="captable-by-class-uncounted">{classes.sentence || 'The counts by class cannot be made from the record.'} The classes are listed; their counts are not.</p> : null}
             <table className="w-full border-collapse">
               <thead><tr className="border-b border-axal-hairline dark:border-gray-700">{['Class', 'Authorized', 'Issued', 'Outstanding', 'Price per share', 'Liquidation preference', 'Conversion ratio', 'Holders'].map((c) => <th key={c} className={TH}>{c}</th>)}{classAct?.writes ? <th className={TH}><span className="sr-only">Actions</span></th> : null}</tr></thead>

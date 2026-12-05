@@ -303,4 +303,8 @@ test('the source wires the three sheets and keeps the dead ends closed', () => {
   assert.match(read('frontend/src/pages/raise/captable/OptionPoolTab.jsx'), /captable-pool-add/);
   assert.match(read('frontend/src/pages/raise/captable/ImportExportTab.jsx'), /captable-sheet-add-class/);
   assert.doesNotMatch(read('frontend/src/pages/raise/captable/IssuanceDialogs.jsx'), /'No share class is recorded yet\.'/);
+  // The By class table's sr-only "Actions" header is absolutely positioned. Its scroll wrapper must be its containing
+  // block, or the label escapes the wrapper and the whole page scrolls sideways at 390 (measured: 779 px wide).
+  const byClass = overview.slice(overview.indexOf('testId="captable-by-class"'), overview.indexOf('<span className="sr-only">Actions</span>'));
+  assert.match(byClass, /<div className="relative overflow-x-auto">\s*\{classes\.counted === false/, 'the By class scroll wrapper is `relative`');
 });
