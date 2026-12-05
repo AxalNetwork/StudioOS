@@ -247,10 +247,11 @@ r.patch('/:uid', async (c) => {
 
 type ReleaseHandler = (env: Env, user: User, uid: string, body: Record<string, unknown>, deps: ReleaseDeps) => Promise<any>;
 
-function releaseRoute(path: string, cap: Exclude<PreparationCapability, 'read'>, run: ReleaseHandler, created = false) {
-  r.post(`/:uid/${path}`, async (c) => {
+// Each route is written as a literal path so the API drift guard (scripts/check-api-drift.mjs) can see it.
+function releaseHandler(cap: Exclude<PreparationCapability, 'read'>, run: ReleaseHandler, created = false) {
+  return async (c: Context<{ Bindings: Env }>) => {
     const user = await requireAdmin(c);
-    const uid = c.req.param('uid');
+    const uid = c.req.param('uid') ?? '';
     if (!UID.test(uid)) return send(c, { ok: false, status: 400, code: 'invalid_id' });
     const writesFrozen = await adminWritesFrozen(c.env, user);
     const caps = preparationCapabilities(c.env, user, null, { writesFrozen });
@@ -261,23 +262,23 @@ function releaseRoute(path: string, cap: Exclude<PreparationCapability, 'read'>,
     const out = await run(c.env, user, uid, body, { capabilities: caps, now: clock, writesFrozen });
     if (!out.ok) return send(c, out);
     return c.json(out, created && !out.replayed ? 201 : 200);
-  });
+  };
 }
 
-releaseRoute('submit', 'submit', (env, user, uid, body, deps) =>
-  submitForReview(env, user, uid, { expected_revision: body.expected_revision, operation_key: body.operation_key }, deps));
-releaseRoute('review', 'review', (env, user, uid, body, deps) =>
-  decideReview(env, user, uid, { decision: body.decision, revision_uid: body.revision_uid, reason: body.reason, operation_key: body.operation_key }, deps));
-releaseRoute('reopen', 'edit', (env, user, uid, body, deps) =>
-  reopenForEditing(env, user, uid, { revision_uid: body.revision_uid, reason: body.reason, operation_key: body.operation_key }, deps));
-releaseRoute('publish', 'publish', (env, user, uid, body, deps) =>
-  publishRelease(env, user, uid, { revision_uid: body.revision_uid, operation_key: body.operation_key }, deps), true);
-releaseRoute('end', 'withdraw', (env, user, uid, body, deps) =>
-  endRelease(env, user, uid, { action: body.action, release_uid: body.release_uid, reason: body.reason, operation_key: body.operation_key }, deps));
-releaseRoute('notices', 'publish', (env, user, uid, body, deps) =>
-  pressNotice(env, user, uid, { recipients: body.recipients, operation_key: body.operation_key }, deps), true);
-releaseRoute('notices/dispatch', 'publish', (env, user, uid, body, deps) =>
-  dispatchNotices(env, user, uid, { retry_unknown: body.retry_unknown }, deps));
+r.post('/:uid/submit', releaseHandler('submit', (env, user, uid, body, deps) =>
+  submitForReview(env, user, uid, { expected_revision: body.expected_revision, operation_key: body.operation_key }, deps)));
+r.post('/:uid/review', releaseHandler('review', (env, user, uid, body, deps) =>
+  decideReview(env, user, uid, { decision: body.decision, revision_uid: body.revision_uid, reason: body.reason, operation_key: body.operation_key }, deps)));
+r.post('/:uid/reopen', releaseHandler('edit', (env, user, uid, body, deps) =>
+  reopenForEditing(env, user, uid, { revision_uid: body.revision_uid, reason: body.reason, operation_key: body.operation_key }, deps)));
+r.post('/:uid/publish', releaseHandler('publish', (env, user, uid, body, deps) =>
+  publishRelease(env, user, uid, { revision_uid: body.revision_uid, operation_key: body.operation_key }, deps), true));
+r.post('/:uid/end', releaseHandler('withdraw', (env, user, uid, body, deps) =>
+  endRelease(env, user, uid, { action: body.action, release_uid: body.release_uid, reason: body.reason, operation_key: body.operation_key }, deps)));
+r.post('/:uid/notices', releaseHandler('publish', (env, user, uid, body, deps) =>
+  pressNotice(env, user, uid, { recipients: body.recipients, operation_key: body.operation_key }, deps), true));
+r.post('/:uid/notices/dispatch', releaseHandler('publish', (env, user, uid, body, deps) =>
+  dispatchNotices(env, user, uid, { retry_unknown: body.retry_unknown }, deps)));
 
 r.get('/:uid/reviews', async (c) => {
   const user = await requireAdmin(c);
