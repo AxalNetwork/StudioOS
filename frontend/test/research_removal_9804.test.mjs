@@ -15,13 +15,17 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import {
   CANNOT_UNDO, attachmentReattach, attachmentStays, attachmentSubLine, briefEnded, focusAfterNote, notesReadState,
   proposalsLine, proposeRemoval, readingGoes, readingStays, readingStillThere, readingSubLine, removableRow, removeOutcome,
 } from '../src/pages/research/marketRemoval.js';
 
-const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+// A fixed clock: `daysSince` reads `Date.now()`, so the ages below are exact.
+const NOW = Date.parse('2026-12-05T12:00:00Z');
+mock.timers.enable({ apis: ['Date'], now: NOW });
+test.after(() => mock.timers.reset());
+const daysAgo = (n) => new Date(NOW - n * 86400000).toISOString();
 const reading = (days, extra = {}) => ({
   uid: 'mr-sample', metric: '[Retainer, monthly]', ran_at: daysAgo(days), comparable_count: 7,
   range_low_cents: 425000, range_high_cents: 680000, scope: '[Seed SaaS, EU]', offering_uid: 'off-1', ...extra,
