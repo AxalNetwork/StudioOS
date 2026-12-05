@@ -654,6 +654,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['notification_outbox', 'user_id', 'communications'],
   ['notifications', 'user_id', 'communications'],
   ['notifications_inbox', 'user_id', 'communications'],
+  ['notifications_inbox_removed', 'user_id', 'communications'],
   ['oauth_state_tokens', 'user_id', 'access'],
   ['obligation_occurrences', 'created_by', 'personal'],
   ['onboarding_checklist_progress', 'user_id', 'personal'],
