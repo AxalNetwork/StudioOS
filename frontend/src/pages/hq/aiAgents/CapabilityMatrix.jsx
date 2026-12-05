@@ -586,7 +586,7 @@ export function MatrixView({ data, refusals = {}, onSaved, initialTarget = null 
       <Card className="space-y-3 px-4 py-4">
         <div className="flex flex-wrap items-start gap-3">
           <p className={`m-0 max-w-[720px] ${MUTED}`}>What each agent may do, capability by capability. Every grant or revoke takes a reason and lands in Audit. A revoke applies from the agent’s next run.</p>
-          <button type="button" className={`${PRIMARY} ml-auto ${phone ? 'w-full' : ''}`} onClick={(e) => open({}, e.currentTarget)} disabled={!data.agents.length} data-testid="capability-grant-open">+ Grant a capability…</button>
+          <button type="button" className={`${PRIMARY} ml-auto ${phone ? 'w-full' : ''}`} onClick={() => open({})} disabled={!data.agents.length} data-testid="capability-grant-open">+ Grant a capability…</button>
         </div>
         <Filters filters={filters} roles={roles} onChange={(f) => navigate({ search: filtersSearch(f) }, { replace: true })} />
         <SummaryLine data={data} />

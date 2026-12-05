@@ -11,8 +11,10 @@ WORKDIR /app
 # image's own packages are upgraded from that same snapshot, so the image scan's fixable
 # HIGH/CRITICAL findings in libpam-modules, libzstd1 and librsvg2-2 clear. Moved again the same day for
 # zlib1g's CVE-2026-85091 fix (1:1.2.13.dfsg-1+deb12u1, bookworm-security), which the 22:17Z scan found
-# fixable; snapshot.debian.org serves the latest snapshot at or before this timestamp.
-ARG DEBIAN_SNAPSHOT=20261129T230000Z
+# fixable. Moved to the 2026-12-03 23:23:39Z debian-security snapshot for libtiff6
+# 4.5.0-6+deb12u5 (CVE-2026-12912, CVE-2026-52490). snapshot.debian.org serves the
+# latest snapshot at or before this timestamp.
+ARG DEBIAN_SNAPSHOT=20261203T232339Z
 RUN printf '%s\n' \
       'Types: deb' "URIs: http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}" \
       'Suites: bookworm bookworm-updates' 'Components: main' \
