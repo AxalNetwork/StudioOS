@@ -84,8 +84,13 @@ test('open is a flag on the firm’s own rows and on nothing else', () => {
   assert.match(PAGE, /open: \(r\) => r\.source === 'ours' && r\.open,/,
     'the Open items chip no longer restricts itself to the firm’s own rows');
   const card = PAGE.slice(PAGE.indexOf('testid="client-brief"'));
-  assert.match(card, /node: r\.source === 'ours' \? \(/,
+  // D9804: the settle control moved into the Ours row's ⋯ menu, behind
+  // `removableRow`, which is the same source test (marketRemoval.js).
+  assert.match(card, /node: removableRow\(r\) \? \(/,
     'the settle control is drawn on rows the reader does not own');
+  assert.match(read('frontend/src/pages/research/marketRemoval.js'),
+    /export const removableRow = \(row\) => row\?\.source === 'ours' && Boolean\(row\?\.uid\);/,
+    'removableRow no longer limits the menu to the firm’s own rows');
 });
 
 test('the four chips are four predicates over two sources', () => {
