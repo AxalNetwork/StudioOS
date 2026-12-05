@@ -155,7 +155,7 @@ async function mountRegister(search, { read, signedInUser = null } = {}) {
 test('RegisterPage is wired to the plan block, the lane copy and the advisor lane; an advisor sends no role the Worker would refuse', () => {
   const page = readFileSync('frontend/src/pages/RegisterPage.jsx', 'utf8');
   assert.match(page, /planIntentFrom\(/);
-  assert.match(page, /<RegistrationPlanBlock intent=\{planIntent\} lane=\{lane\} onSelection=\{setSelection\} \/>/);
+  assert.match(page, /<RegistrationPlanBlock intent=\{planIntent\} lane=\{lane\} onSelection=\{setSelection\} showSteps=\{false\} \/>/);
   assert.match(page, /registerHeading\(lane, planIntent \? selection : null, productIntent\)/);
   assert.match(page, /clearPendingPricingNext\(\)/);
   assert.equal(LANE_ROLE.advisor, undefined);

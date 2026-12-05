@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { safeReadJSON } from '../lib/storage';
 import { clearPendingPricingNext, destinationArea, storePendingNext, sanitizeNextPath } from '../lib/pendingNext';
 import { Link } from 'react-router-dom';
-import { Copy, Check, Mail, RefreshCw } from 'lucide-react';
+import { Copy, Check, ChevronDown, Info, Mail, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
 import { track } from '../lib/funnel';
 import useForcedLightTheme from '../hooks/useForcedLightTheme';
@@ -12,8 +11,9 @@ import AuthShell, { AuthCard } from '../components/auth/AuthShell';
 import { registrationRef } from '../lib/referralRef';
 import { subscribe as subscribeConsent } from '../lib/cookieConsent';
 import { planIntentFrom } from '../lib/planIntent';
-import { LANE_ROLE, MEMBERSHIP_STEPS, REGISTER_ACTIONS, SPINOUT_LAB_PRODUCT, SPINOUT_LAB_SIGNUP, laneForVisit, registerHeading } from '../lib/registerCopy';
-import { RegistrationContext, RegistrationPlanBlock } from '../components/auth/RegistrationPlan';
+import { FORM_SHORT, LANE_ROLE, LANE_SHORT, MEMBERSHIP_STEPS, REGISTER_ACTIONS, ROLE_QUESTION, SPINOUT_LAB_PRODUCT, SPINOUT_LAB_SIGNUP, planFitsLane, registerHeading } from '../lib/registerCopy';
+import { RegistrationPlanBlock, RegistrationSteps } from '../components/auth/RegistrationPlan';
+import { RoleChip, RoleQuestion, useFocusRequest, useRegisterRole } from '../components/auth/RegisterRole';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
 
@@ -40,10 +40,17 @@ export default function RegisterPage() {
   const [emailWarning, setEmailWarning] = useState(false);
   const [verificationUrl, setVerificationUrl] = useState('');
   const [refCode, setRefCode] = useState('');
-  const [lane, setLane] = useState(null); // 'partner' | 'investor' | 'lp' | 'founder' | null
+  // D8676 (#8676): the role is part of the address. A plain /register is the question; `?lane=` is that role's form;
+  // a remembered role is only pre-selected. Change role and browser Back move between them as history entries.
+  const role = useRegisterRole({ hasValues: !!(form.name.trim() || form.email.trim()) });
+  const lane = role.lane; // 'partner' | 'investor' | 'lp' | 'founder' | 'advisor' | null
   const [productIntent, setProductIntent] = useState(null); // 'spinout-lab' | null
   // #4651: the plan and interval chosen on /pricing (`?plan=&interval=`); RegistrationPlanBlock reads and draws it.
-  const [planIntent] = useState(() => planIntentFrom(typeof window !== 'undefined' ? window.location.search : ''));
+  // D8676 (owner Q3 A): a plan chosen for another role is dropped and never shown, so Advisor Pro never follows an LP.
+  const [chosenPlan] = useState(() => planIntentFrom(typeof window !== 'undefined' ? window.location.search : ''));
+  const planIntent = chosenPlan && lane && planFitsLane(chosenPlan.planKey, lane) ? chosenPlan : null;
+  const headingRef = useRef(null);
+  useFocusRequest(() => headingRef.current, role.focusTarget === 'heading', role.clearFocus);
   const [selection, setSelection] = useState(null);
   // Task #1 — validated `?next=` return path (e.g. a startup-team invitation
   // that bounced a brand-new user here). Also persisted to localStorage so it
@@ -85,15 +92,7 @@ export default function RegisterPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    // #6984 (X2): the address's lane always wins and is stored with its time; a stored lane is used only when the
-    // address names none and it is under 24 hours old (`laneForVisit`), so an old click does not head a plain link.
-    let saved = null;
-    try { saved = safeReadJSON('gvpn:intent', null); } catch {}
-    const visit = laneForVisit(window.location.search, saved);
-    if (visit.lane) setLane(visit.lane);
-    if (visit.store) {
-      try { localStorage.setItem('gvpn:intent', JSON.stringify({ lane: visit.lane, ts: Date.now() })); } catch {}
-    }
+    // #6984 (X2), D8676: the address's lane, and the remembered one, are read by `useRegisterRole` (`roleEntry`).
     const p = params.get('product');
     if (p === SPINOUT_LAB_PRODUCT) setProductIntent(SPINOUT_LAB_PRODUCT);
     // Task #1 — persist the `?next=` return path across the email/OAuth
@@ -337,31 +336,31 @@ export default function RegisterPage() {
           ))}
         </div>
 
-          {step === 1 && (
+          {step === 1 && role.step === 'question' && (
+            <RoleQuestion preselect={role.preselect} remembered={role.remembered} focusChoice={role.focusTarget === 'choice'}
+              onFocused={role.clearFocus} onContinue={role.choose} LinkComponent={Link}
+              signInHref={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'} />
+          )}
+
+          {step === 1 && role.step === 'form' && (
             <>
-              <h2 className="text-xl font-bold text-gray-900 mb-1">{heading.title}</h2>
-              {/* #6984 (X2): the role and the plan this sign-up carries, one line; the plan only as the catalogue returned it. */}
-              <RegistrationContext lane={lane} selection={planIntent ? selection : null} />
+              {/* D8676: the role this sign-up is for, with Change role, above the heading on every form. */}
+              <RoleChip lane={lane} onChange={role.changeRole} />
+              {role.announcement && (
+                <p role="status" className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-2" data-testid="register-role-changed">{role.announcement}</p>
+              )}
+              <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-gray-900 mb-1 focus:outline-none" data-testid="register-title">{heading.title}</h2>
               {/* D6989 (#6989): the programme this sign-up is for, one line. */}
               {forLab && <p className="text-sm font-semibold text-gray-800 mb-1" data-testid="register-programme">{SPINOUT_LAB_SIGNUP.context}</p>}
-              {/* Task #10 — audit's exact subhead copy (fix 10). */}
-              <p className="text-sm text-gray-600 mb-2">{heading.desc}</p>
-              {/* #4578: the steps after this page, so "create an account" is not read as membership. */}
-              {/* D6989: applying to the Lab, the same steps as labelled stages, in the order the code allows. */}
-              {forLab ? (
-                <ol className="text-xs text-gray-600 mb-4 list-decimal pl-5 space-y-0.5" aria-label="How applying works" data-testid="register-lab-stages">
-                  {SPINOUT_LAB_SIGNUP.stages.map((s) => <li key={s}>{s}</li>)}
-                </ol>
-              ) : (
-                <p className="text-xs text-gray-500 mb-4" data-testid="register-membership-steps">{MEMBERSHIP_STEPS}</p>
-              )}
+              {/* D8676: one short line; the long lane copy and the steps are in "What happens after you sign up". */}
+              <p className="text-sm text-gray-600 mb-3" data-testid="register-short">{LANE_SHORT[lane] || FORM_SHORT}</p>
               {destination && (
                 <p className="text-sm text-gray-700 mb-4" data-testid="register-destination">
                   {`Create an account to continue to ${destination.name}. ${destination.what} ${destination.who} Once your account is set up, you return there.`}
                 </p>
               )}
 
-              <RegistrationPlanBlock intent={planIntent} lane={lane} onSelection={setSelection} />
+              <RegistrationPlanBlock intent={planIntent} lane={lane} onSelection={setSelection} showSteps={false} />
 
               {refCode && (
                 <div className="bg-violet-50 border border-violet-300 rounded-lg px-3 py-2 mb-4 text-xs text-violet-700">
@@ -447,6 +446,42 @@ export default function RegisterPage() {
                     </p>
                 </>
               </form>
+
+              {/* D8676 (RGR-06): the LP form always offers the investor account. */}
+              {lane === 'lp' && (
+                <p className="flex items-start gap-2 text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mt-4" data-testid="register-lp-alternative">
+                  <Info size={14} className="shrink-0 mt-0.5 text-gray-500" aria-hidden="true" />
+                  <span>{ROLE_QUESTION.lpAlternative}{' '}
+                    <button type="button" onClick={() => role.choose('investor')} className="font-medium text-violet-700 hover:underline">{ROLE_QUESTION.lpAlternativeAction}</button>
+                  </span>
+                </p>
+              )}
+
+              {/* D8676 (RGR-02): verification, review, agreement and optional payment, explained once, below the actions. */}
+              <details className="group mt-4 rounded-lg border border-gray-200 bg-white" data-testid="register-next-steps">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-left">
+                  <span>
+                    <b className="block text-sm text-gray-900">What happens after you sign up</b>
+                    <small className="block text-xs text-gray-600">Email, review, agreement. Free to create; paid plans are optional.</small>
+                  </span>
+                  <ChevronDown size={16} className="shrink-0 text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="border-t border-gray-200 px-3 pt-3 pb-1">
+                  {/* Task #10 — audit's exact subhead copy (fix 10). */}
+                  <p className="text-sm text-gray-600 mb-2">{heading.desc}</p>
+                  {/* #4578: the steps after this page, so "create an account" is not read as membership. */}
+                  {/* D6989: applying to the Lab, the same steps as labelled stages, in the order the code allows. */}
+                  {forLab ? (
+                    <ol className="text-xs text-gray-600 mb-3 list-decimal pl-5 space-y-0.5" aria-label="How applying works" data-testid="register-lab-stages">
+                      {SPINOUT_LAB_SIGNUP.stages.map((s) => <li key={s}>{s}</li>)}
+                    </ol>
+                  ) : (
+                    <p className="text-xs text-gray-500 mb-3" data-testid="register-membership-steps">{MEMBERSHIP_STEPS}</p>
+                  )}
+                  <RegistrationSteps selection={planIntent ? selection : null} lane={lane} />
+                  <p className="text-xs text-gray-500 mb-2">No dates are promised: each step starts when the one before it is done.</p>
+                </div>
+              </details>
 
               <p className="text-xs text-gray-600 text-center mt-4">
                 Already have an account? <Link to={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'} className="text-violet-600 hover:underline font-medium">Sign in</Link>
