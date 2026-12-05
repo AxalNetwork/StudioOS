@@ -8,6 +8,8 @@
  * the 10 to 500 character reason the founder reads (`captableAccess.ts`).
  */
 
+import { NOT_RECORDED } from '../../../lib/absence.js';
+
 export const CLASS_KINDS = [
   ['common', 'Common', 'Founders’ and employees’ shares.'],
   ['preferred', 'Preferred', 'An investor class with a liquidation preference and a conversion ratio.'],
@@ -18,7 +20,6 @@ export const REASON_MIN = 10;
 export const REASON_MAX = 500;
 export const NAME_MAX = 120;
 export const REMOVE_NOTE = 'A class cannot be removed yet.';
-export const NOT_RECORDED = 'Not recorded';
 
 const PRICE = /^\d{1,12}(\.\d{1,6})?$/;
 const WHOLE = /^\d{1,15}$/;
