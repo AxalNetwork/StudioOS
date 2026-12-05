@@ -149,7 +149,7 @@ test('an ambiguous update delivery resent after the member removed its notice is
   // The outcome was never stored: the delivery is still held by an old attempt.
   const d = db.prepare('SELECT id, delivery_uid FROM update_recipients WHERE user_id = ?').get(INVESTOR) as any;
   db.prepare(`UPDATE update_recipients SET delivery_state = 'attempting', delivered_via = NULL, provider_ref = NULL, attempt_claim = 'old',
-    last_attempt_at = ? WHERE id = ?`).run(new Date(Date.now() - STALE_ATTEMPT_MS - 60_000).toISOString(), d.id);
+    last_attempt_at = ? WHERE id = ?`).run(new Date(Date.now() - STALE_ATTEMPT_MS - 60_000).toISOString(), d.id); // clock-ok: relative
   const again = await call(e, FOUNDER, 'POST', `/portfolio-updates/${uid}/send`, { resend_ambiguous: true });
   assert.equal(again.status, 200, JSON.stringify(again.body));
   assert.equal(rows(db, INVESTOR).length, 0, 'the removed notice did not come back');
@@ -168,8 +168,8 @@ test('an ambiguous ask reminder resent after the member removed its notice is re
   db.prepare(`INSERT INTO update_asks (id, uid, update_id, kind, text) VALUES (1, 'ask-1', 1, 'market', '[Someone in Lisbon]')`).run();
   db.prepare(`INSERT INTO update_recipients (update_id, audience, user_id, version_id, recipient_key, delivery_uid, delivery_state)
               VALUES (1, 'investor', ?, 1, ?, 'd-p1', 'delivered')`).run(INVESTOR, `user:${INVESTOR}`);
-  const claimed = new Date(Date.now() - 60 * 60_000).toISOString();
-  const stale = new Date(Date.now() - STALE_ATTEMPT_MS - 60_000).toISOString();
+  const claimed = new Date(Date.now() - 60 * 60_000).toISOString(); // clock-ok: relative
+  const stale = new Date(Date.now() - STALE_ATTEMPT_MS - 60_000).toISOString(); // clock-ok: relative
   db.prepare('UPDATE update_asks SET asked_again_at = ? WHERE id = 1').run(claimed);
   db.prepare(`INSERT INTO update_ask_reminders (id, uid, ask_id, update_id, version_id, requested_by_user_id, claimed_at)
               VALUES (1, 'round-1', 1, 1, 1, ?, ?)`).run(FOUNDER, claimed);

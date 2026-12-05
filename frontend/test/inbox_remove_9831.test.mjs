@@ -22,7 +22,7 @@ import { NOTIFICATION_REMOVED_EVENT } from '../src/lib/notificationEvents.js';
 const h = React.createElement;
 const read = (p) => readFileSync(p, 'utf8');
 const DAY = 86_400_000;
-const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+const ago = (days) => new Date(Date.now() - days * DAY).toISOString(); // clock-ok: relative
 const NEWS = 'followed_entity_news';
 
 const ROWS = () => [
@@ -41,7 +41,7 @@ function fakeApi(plan = {}) {
     calls, get maxInFlight() { return maxInFlight; },
     async remove(id) {
       calls.push(id); inFlight += 1; maxInFlight = Math.max(maxInFlight, inFlight);
-      await new Promise((r) => setTimeout(r, 1));
+      await new Promise((r) => setImmediate(r));
       inFlight -= 1;
       const p = plan[id];
       const step = Array.isArray(p) ? p.shift() : p;
@@ -74,7 +74,7 @@ async function mount(el) {
   globalThis.dispatchEvent = (e) => { events.push(e.detail); return bus.dispatchEvent(e); };
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = () => act(async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setTimeout(r, 2)); });
+  const settle = () => act(async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setImmediate(r)); });
   await act(async () => { root.render(h(MemoryRouter, null, el)); });
   await settle();
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
@@ -148,7 +148,7 @@ test('the bell\'s badge drops by one for an unread removal, and not for a read o
   const { default: NotificationBell } = await import('../src/components/NotificationBell.jsx');
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 2)); });
+  const settle = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setImmediate(r)); });
   const txt = (n) => (n.nodeType === 3 || !n.childNodes?.length ? n.textContent || '' : n.childNodes.map(txt).join(''));
   try {
     await act(async () => { root.render(h(MemoryRouter, null, h(NotificationBell, {}))); });
@@ -214,7 +214,7 @@ test('the batch is reviewed first, removed one at a time, and Try again for the 
 });
 
 test('the proposal rule: read notices of one kind older than the age, never unread; the batch stops when asked', async () => {
-  const now = Date.now();
+  const now = Date.now(); // clock-ok: relative
   assert.deepEqual(proposalFor(ROWS(), {}, now), { kind: NEWS, days: 30, ids: [7, 8, 9] });
   assert.deepEqual(proposalFor(ROWS(), { days: 40 }, now), { kind: NEWS, days: 40, ids: [9] });
   assert.equal(proposalFor(ROWS(), { days: 90 }, now), null);
