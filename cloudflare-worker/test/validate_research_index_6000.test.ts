@@ -8,7 +8,7 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/validate_research_index_6000.test.ts
  */
-import { test } from 'node:test';
+import test, { after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -25,7 +25,11 @@ import { applySessionTranslationColumns } from './_session_translation_columns.m
 const KEY = ['fixture', 'key', 'for', 'd6000', 'index'].join('-');
 const BASELINE = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/schema_baseline.sql'), 'utf8');
 const sqlOf = (file: string) => readFileSync(resolve(process.cwd(), `cloudflare-worker/sql/migrations/${file}`), 'utf8');
-const TODAY = new Date().toISOString().slice(0, 10);
+// The route takes today from the clock; pin it for the whole file, so the windows never straddle a midnight.
+const NOW = new Date('2026-12-05T10:00:00Z');
+before(() => { mock.timers.enable({ apis: ['Date'], now: NOW }); });
+after(() => { mock.timers.reset(); });
+const TODAY = NOW.toISOString().slice(0, 10);
 const ago = (n: number) => daysBefore(TODAY, n);
 const MONTH_FROM = `${TODAY.slice(0, 7)}-01`;
 const FOUNDER = 10, PARTNER = 40, OTHER_FOUNDER = 11;
