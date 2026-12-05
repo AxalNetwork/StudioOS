@@ -7,6 +7,7 @@ import { BRIEF, TERMS, WARNING_TEXT, PREPARATION_STATES, PUBLICATION_STATES, cha
 import { dealPreparations, readDraft, readPrivate } from './preparationReads.js';
 import { Breadcrumb, button, heading, LeaveNotice, link, panel, primary, quiet, ReadState, useDraftLeaveGuard, warning } from './preparationUi.jsx';
 import { DeferredSection, DraftFields, EvidenceSection, HistorySection, PartiesSection } from './PreparationSections.jsx';
+import { PackageSection, ReadinessPanel } from './PackageReadiness.jsx';
 import useDraftFlight from './useDraftFlight.js';
 
 const AUTOSAVE_MS = 750;
@@ -141,7 +142,11 @@ function Editor({ uid, initial, actor }) {
   // Preview does not render the authoring form or content.
   const sectionBody = section === 'brief' ? <DraftFields title="Brief" definitions={BRIEF} values={form} setValue={setValue} errors={errors} disabled={!writable || (busy && conflict)} />
     : section === 'terms' ? <DraftFields title="Terms" definitions={TERMS} values={form} setValue={setValue} errors={errors} disabled={!writable || (busy && conflict)} />
-      : section === 'evidence' ? <EvidenceSection entries={evidence} setValue={setValue} error={errors.evidence_refs} disabled={!writable || (busy && conflict)} />
+      : section === 'evidence' ? <div className="space-y-4">
+        <EvidenceSection entries={evidence} setValue={setValue} error={errors.evidence_refs} disabled={!writable || (busy && conflict)} />
+        <PackageSection uid={uid} items={form.package_items} setValue={setValue} error={errors.package_items} disabled={!writable || (busy && conflict)} />
+        <ReadinessPanel uid={uid} revision={detail.revision} />
+      </div>
         : section === 'parties' ? <PartiesSection issuer={detail.issuer} lead={detail.lead} leadId={form.lead_partner_id} setValue={setValue}
           error={errors.lead_partner_id} disabled={!writable || (busy && conflict)} />
           : section === 'history' ? <HistorySection uid={uid} /> : <DeferredSection section={section} />;
