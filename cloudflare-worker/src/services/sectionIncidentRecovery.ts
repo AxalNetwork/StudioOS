@@ -44,7 +44,8 @@ export type RecoveryDecision =
 
 type Row = { episode_id: string; fingerprint: string; opened_ms: number | null; last_seen_ms: number | null; is_open: number };
 
-const DEPLOY_CODES = `('traffic_changed','rollback','unattributed')`;
+/** The deployment receipt codes that put a version into service (bound, never written into the query). */
+const DEPLOY_CODES = ['traffic_changed', 'rollback', 'unattributed'] as const;
 const sourceKey = (script: CfScript) => `deployments:${script}`;
 
 /**
@@ -84,10 +85,10 @@ export async function readActiveDeployment(db: D1Database, script: CfScript = 's
 async function versionServingAt(db: D1Database, script: CfScript, at: number): Promise<string[] | null> {
   const row = await db.prepare(`SELECT receipt_json FROM cf_source_receipts
     WHERE source_key = ? AND json_extract(receipt_json, '$.family') = 'deployment'
-      AND json_extract(receipt_json, '$.component') = 'release' AND json_extract(receipt_json, '$.code') IN ${DEPLOY_CODES}
+      AND json_extract(receipt_json, '$.component') = 'release' AND json_extract(receipt_json, '$.code') IN (?, ?, ?)
       AND json_extract(receipt_json, '$.occurred_ms') <= ?
     ORDER BY json_extract(receipt_json, '$.occurred_ms') DESC, receipt_id DESC LIMIT 1`)
-    .bind(sourceKey(script), at).first<{ receipt_json: string }>();
+    .bind(sourceKey(script), ...DEPLOY_CODES, at).first<{ receipt_json: string }>();
   if (!row) return null;
   return parseCfReceipt(JSON.parse(row.receipt_json)).versions.filter(v => v.weight === null || v.weight > 0).map(v => v.id);
 }
