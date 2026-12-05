@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { platformCapacityApi } from '../../lib/api/platformCapacity';
 import { Card, Unrecorded } from '../../ui';
+import { usePhoneWidth } from '../../ui/phone/usePhoneWidth';
 import {
   LEVELS, MUTE_DURATIONS, REASON_MAX, WINDOWS, alertLabel, alertValue, consoleFor, d1Bar, dailyPoints, fmtAgo, fmtAge,
   fmtBytes, fmtClock, fmtDay, fmtStamp, fmtUntil, figure, gapDays, groupLevel, levelBand, levelOf,
@@ -172,7 +173,7 @@ function MutedCell({ a }) {
   );
 }
 
-function OpenAlerts({ read, alerts, onMute, onRetry }) {
+function OpenAlerts({ read, alerts, onMute, now }) {
   if (alerts.status === 'loading') return null;
   if (alerts.status !== 'ready') return null; // the Alerts section says it; the strip only lists what was read
   const open = alerts.data.open || [];
@@ -190,7 +191,7 @@ function OpenAlerts({ read, alerts, onMute, onRetry }) {
               <span className="min-w-0 flex-1">
                 <b className="block text-[13.5px] text-axal-ink dark:text-gray-100">{label}</b>
                 <small className="text-[12px] text-axal-muted dark:text-gray-400">
-                  {a.severity === 'unavailable' ? 'readable before, not now' : <>last value <span className={MONO}>{alertValue(read, a) ?? '—'}</span></>} at {fmtStamp(a.last_seen_at)} · opened {fmtAgo(a.opened_at)}
+                  {a.severity === 'unavailable' ? 'readable before, not now' : <>last value <span className={MONO}>{alertValue(read, a) ?? '—'}</span></>} at {fmtStamp(a.last_seen_at)} · opened {fmtAgo(a.opened_at, now)}
                 </small>
               </span>
               {a.muted ? <MutedCell a={a} /> : <MuteButton a={a} label={label} onMute={onMute} />}
@@ -352,8 +353,8 @@ function NotReadHere({ read }) {
  * A daily line. Gaps are breaks in the path with a hollow marker on the
  * baseline; the line never passes through 0 for them.
  */
-export function DailyChart({ points, max, lines = [], fmt, label, height = 220, testid }) {
-  const W = 700; const H = height; const pl = 52; const pr = 12; const pt = 12; const pb = 24;
+export function DailyChart({ points, max, lines = [], fmt, label, height = 220, width = 700, ticks: tickList, testid }) {
+  const W = width; const H = height; const pl = 52; const pr = 12; const pt = 12; const pb = 24;
   const iw = W - pl - pr; const ih = H - pt - pb; const n = points.length;
   const x = (i) => pl + (n > 1 ? (i * iw) / (n - 1) : iw / 2);
   const top = max > 0 ? max : 1;
@@ -364,7 +365,7 @@ export function DailyChart({ points, max, lines = [], fmt, label, height = 220, 
     d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)} `;
     pen = true;
   });
-  const ticks = [0, top / 2, top];
+  const ticks = tickList || [0, top / 2, top];
   const xl = n ? [[0, fmtDay(points[0].day)], [n - 1, fmtDay(points[n - 1].day)]] : [];
   const last = n ? points[n - 1] : null;
   return (
@@ -464,7 +465,7 @@ function SmallChart({ history, read, k, title, unit, fmt }) {
   return (
     <Card className="flex min-w-0 flex-col gap-1.5 px-3 py-3" data-testid={`cap-small-${k}`}>
       <div className="flex items-center justify-between gap-2"><h3 className="text-[13px] font-extrabold text-axal-ink dark:text-gray-100">{title}</h3><span className="text-[11px] text-axal-muted dark:text-gray-400">{unit}</span></div>
-      {vals.length ? <DailyChart points={pts} max={max} lines={lines} fmt={fmt} height={180} label={`${title}, one point a day.${gaps.length ? ` ${gaps.length} day${gaps.length === 1 ? '' : 's'} not readable: ${gaps.map(fmtDay).join(', ')}.` : ''}`} />
+      {vals.length ? <DailyChart points={pts} max={max} lines={lines} fmt={fmt} width={340} height={170} ticks={t && typeof t.warning === 'number' && typeof t.critical === 'number' ? [0, t.warning, t.critical] : undefined} label={`${title}, one point a day.${gaps.length ? ` ${gaps.length} day${gaps.length === 1 ? '' : 's'} not readable: ${gaps.map(fmtDay).join(', ')}.` : ''}`} />
         : <p className={FOOT}><Unrecorded reasonVisible reason="No measured day in this window." /></p>}
       <p className={FOOT}>{gaps.length ? `Gap on ${gaps.length > 4 ? `${gaps.length} days` : gaps.map(fmtDay).join(', ')}, when it could not be read.` : 'Every day in the window was read.'}</p>
     </Card>
@@ -473,6 +474,7 @@ function SmallChart({ history, read, k, title, unit, fmt }) {
 
 function Trend({ history, read, days, onPick }) {
   const [table, setTable] = useState(false);
+  const phone = usePhoneWidth();
   const limit = read?.d1_limit_bytes;
   const head = (
     <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
@@ -520,7 +522,8 @@ function Trend({ history, read, days, onPick }) {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <Section id="cap-d1t" title="D1 database size" className="lg:col-span-8" testid="cap-d1-trend"
             chip={<span className="text-[11.5px] text-axal-muted dark:text-gray-400">GB (decimal) · last measured {s?.last_measured_at ? `${fmtStamp(s.last_measured_at)} UTC` : <Unrecorded />}</span>}>
-            <DailyChart points={pts} max={top} lines={lines} fmt={(v) => (v === 0 ? '0' : fmtBytes(v))} testid="cap-d1-chart"
+            <DailyChart points={pts} max={top} lines={lines} fmt={(v) => (v === 0 ? '0' : fmtBytes(v))} testid="cap-d1-chart" width={phone ? 360 : 700} height={phone ? 240 : 220}
+              ticks={limit ? [0, limit / 2, limit] : undefined}
               label={`D1 database size, one point a day from ${fmtDay(h.from)} to ${fmtDay(h.to)}.${gaps.length ? ` ${gaps.length} day${gaps.length === 1 ? '' : 's'} with no reading, drawn as gaps.` : ''}`} />
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-axal-muted dark:text-gray-400">
               <span className="flex items-center gap-1.5"><i aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-violet-600 dark:bg-violet-400" />Daily size</span>
@@ -549,7 +552,7 @@ function Trend({ history, read, days, onPick }) {
 
 /* ── alerts table ───────────────────────────────────────────────────────── */
 
-function AlertsTable({ read, alerts, onMute }) {
+function AlertsTable({ read, alerts, onMute, now }) {
   const [cleared, setCleared] = useState(false);
   if (alerts.status === 'loading') return <Card className="h-[140px] animate-pulse" aria-busy="true"><span className="sr-only">Reading the capacity alerts…</span></Card>;
   if (alerts.status !== 'ready') {
@@ -589,7 +592,7 @@ function AlertsTable({ read, alerts, onMute }) {
                 <tr key={a.id} className="border-t border-axal-hairline align-top dark:border-gray-800" data-testid={`cap-alert-${a.id}`}>
                   <td className="py-2 pr-3"><Chip kind={sev} /></td>
                   <td className="py-2 pr-3"><span className="block font-semibold text-axal-ink dark:text-gray-100">{label}</span>{con && <Link to={con.to} className={`text-[12px] text-emerald-800 underline dark:text-emerald-300 ${FOCUS}`}>{con.label} ›</Link>}</td>
-                  <td className={`py-2 pr-3 ${MONO}`}>{fmtStamp(a.opened_at)}<span className="block text-[11.5px] text-axal-muted dark:text-gray-400">{fmtAgo(a.opened_at)}</span></td>
+                  <td className={`py-2 pr-3 ${MONO}`}>{fmtStamp(a.opened_at)}<span className="block text-[11.5px] text-axal-muted dark:text-gray-400">{fmtAgo(a.opened_at, now)}</span></td>
                   <td className={`py-2 pr-3 ${MONO}`}>{fmtStamp(a.last_seen_at)}</td>
                   <td className={`py-2 pr-3 ${MONO}`}>{v ? <b>{v}</b> : <Unrecorded />}</td>
                   <td className="max-w-[300px] py-2">{a.muted ? <MutedCell a={a} /> : <MuteButton a={a} label={label} onMute={onMute} />}</td>
@@ -601,7 +604,7 @@ function AlertsTable({ read, alerts, onMute }) {
             {open.map(row).map(({ a, label, con, sev, v }) => (
               <li key={a.id} className="flex flex-col gap-2 rounded-lg border border-axal-hairline px-3 py-3 dark:border-gray-800">
                 <div className="flex items-center gap-2"><Chip kind={sev} /><b className="text-[13.5px] text-axal-ink dark:text-gray-100">{label}</b></div>
-                <small className="text-[12px] text-axal-muted dark:text-gray-400">last value <span className={MONO}>{v ?? '—'}</span> at {fmtStamp(a.last_seen_at)} · opened {fmtAgo(a.opened_at)}</small>
+                <small className="text-[12px] text-axal-muted dark:text-gray-400">last value <span className={MONO}>{v ?? '—'}</span> at {fmtStamp(a.last_seen_at)} · opened {fmtAgo(a.opened_at, now)}</small>
                 {con && <Link to={con.to} className={`inline-flex min-h-[44px] items-center text-[12.5px] text-emerald-800 underline dark:text-emerald-300 ${FOCUS}`}>{con.label} ›</Link>}
                 {a.muted ? <MutedCell a={a} /> : <button type="button" className={`${BTN} w-full`} aria-label={`Mute ${label}`} onClick={(e) => onMute(a, e.currentTarget)}>Mute</button>}
               </li>
@@ -823,13 +826,13 @@ export default function CapacityConsole({ now: nowProp } = {}) {
             <h2 id="cap-level-h" className="text-[15px] font-extrabold text-axal-ink dark:text-gray-100">Capacity level · <span aria-hidden="true">?</span> Unknown</h2>
             <ReadFailed title="The capacity reading could not be read." claim="The level is Unknown, not OK." onRetry={read.reload} testid="cap-read-unreadable" />
           </section>
-          <AlertsTable read={null} alerts={alerts} onMute={onMute} />
+          <AlertsTable read={null} alerts={alerts} onMute={onMute} now={nowProp} />
           <Trend history={history} read={null} days={days} onPick={pick} />
         </>
       ) : (
         <>
           <LevelBand read={read.data} alerts={alerts.status === 'ready' ? { state: 'ok', ...alerts.data } : alerts.status === 'unreadable' ? { state: 'unreadable' } : null} />
-          <OpenAlerts read={read.data} alerts={alerts} onMute={onMute} />
+          <OpenAlerts read={read.data} alerts={alerts} onMute={onMute} now={nowProp} />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-4">
               <Database read={read.data} onRetry={read.reload} />
@@ -844,7 +847,7 @@ export default function CapacityConsole({ now: nowProp } = {}) {
             </div>
           </div>
           <Trend history={history} read={read.data} days={days} onPick={pick} />
-          <AlertsTable read={read.data} alerts={alerts} onMute={onMute} />
+          <AlertsTable read={read.data} alerts={alerts} onMute={onMute} now={nowProp} />
         </>
       )}
 
