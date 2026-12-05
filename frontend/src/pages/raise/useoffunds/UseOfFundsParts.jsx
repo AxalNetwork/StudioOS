@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { toMajorString } from '../../../lib/money.js';
 import { Link } from 'react-router-dom';
 import { useOfFundsApi } from '../../../lib/api/useOfFunds';
-import { Lightbox } from '../../../ui';
+import { Lightbox, PhoneCardList, PhoneTableSwitch, usePhoneWidth } from '../../../ui';
 import {
   NOT_RECORDED, SECTIONS, centsFromTyped, dayText, hireBody, planViewer, money, roundSourceRows, sectionOf, sectionSheet, splitCheck, sourceText, tiesRows,
 } from './useOfFundsModel';
@@ -580,9 +580,19 @@ export function RoundSizeDialog({ projectId, plan, onClose, onSaved, api = useOf
 /** "Where this plan is used" (UF13): the round's sources, the disagreement, the cap table and the deck. */
 export function WhereUsedDialog({ plan, rows, onClose, onRound }) {
   const sources = roundSourceRows(plan);
+  const phone = usePhoneWidth();
+  // D5075 part 3 (#5075): on a phone each recorded round size is a card (the source, then Raise and its kind); the table is behind View table.
+  const cards = (
+    <PhoneCardList label="Recorded round sizes" testId="uof-round-cards" cards={sources.map((r) => ({
+      key: r.key,
+      title: <>{r.label}{r.chosen ? <span className={`ml-1 text-[11px] font-normal ${MUTED}`}>· used by this plan</span> : null}</>,
+      lines: [['Raise', r.raise || <NotRecorded reason={r.reason} />, { mono: true }], ['Kind', <Pill>{r.source}</Pill>]],
+    }))} />
+  );
   return (
     <Sheet label="Where this plan is used" title="Where this plan is used" onClose={onClose} width={720} testId="uof-where-used">
       <div className="flex flex-col gap-3 text-axal-ink dark:text-gray-100">
+        <PhoneTableSwitch phone={phone} testId="uof-round" cards={cards}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] border-collapse text-left text-[12.5px]" data-testid="uof-round-table">
             <thead><tr>{['Source', 'Raise', ''].map((h, i) => <th key={i} className={`border-b border-axal-hairline px-2 py-1.5 dark:border-gray-800 ${EYEBROW}`}>{h}</th>)}</tr></thead>
@@ -595,6 +605,7 @@ export function WhereUsedDialog({ plan, rows, onClose, onRound }) {
             ))}</tbody>
           </table>
         </div>
+        </PhoneTableSwitch>
         {plan?.round?.disagreements?.length ? (
           <div className="flex flex-wrap items-center gap-2" data-testid="uof-round-differs">
             <Pill tone="amber">! Recorded round sizes differ</Pill>
