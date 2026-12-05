@@ -60,7 +60,8 @@ export function Cell({ cell, first = false, linkState = undefined, plain = false
   // D4846 part 2 (#6032, BD14 A): a cell that is a state (Not recorded, Not expected yet, Unavailable, Waiting,
   // Needs attention, Read only) draws that state's one chip, so none carries another's weight.
   const st = cellState(cell);
-  if (st) return <BuildStateTag state={st.state} label={st.label} />;
+  // D6000 (#6000): a state keeps its note (an interview's segment under its fit).
+  if (st) return withNote(<BuildStateTag state={st.state} label={st.label} />, v.note);
   // #6030: several links, each its own record (a pain theme, a hypothesis), drawn apart.
   if (!plain && v.links) {
     return <span className="flex flex-wrap gap-x-2 gap-y-0.5" data-testid="cell-links">{v.links.map((l, i) => (l.href
@@ -68,12 +69,17 @@ export function Cell({ cell, first = false, linkState = undefined, plain = false
       : <span key={i} className="text-axal-ink/80 dark:text-gray-300">{l.text}</span>))}</span>;
   }
   const text = !plain && v.href ? <Link to={v.href} state={linkState} className="hover:underline">{v.text}</Link> : v.text;
-  const value = v.tone ? <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${PILL[v.tone]}`}>{text}</span>
+  // D6000 (#6000): a pill wider than its column wraps inside it, never over the next column's value.
+  const value = v.tone ? <span className={`inline-block max-w-full rounded-full border px-2 py-0.5 text-[10.5px] font-bold leading-tight break-words ${PILL[v.tone]}`}>{text}</span>
     : <span className={first ? 'font-semibold text-axal-ink dark:text-gray-100' : 'text-axal-ink/80 dark:text-gray-300'}>{text}</span>;
-  if (!v.note) return value;
-  // #6006: the cell's note lines, small and muted under the value.
+  return withNote(value, v.note);
+}
+
+/** #6006: the cell's note lines, small and muted under the value. */
+function withNote(value, note) {
+  if (!note) return value;
   return <span className="inline-flex flex-col items-start gap-0.5">{value}
-    {v.note.map((line, i) => <span key={i} className="text-[11px] font-normal leading-snug text-axal-muted dark:text-gray-400" data-testid="cell-note">{line}</span>)}</span>;
+    {note.map((line, i) => <span key={i} className="text-[11px] font-normal leading-snug text-axal-muted dark:text-gray-400" data-testid="cell-note">{line}</span>)}</span>;
 }
 
 /**
@@ -139,8 +145,8 @@ export function RecordsTable({ title, records, status = 'ready', message = '', q
   const addButtons = Array.isArray(add) ? add : [add || records?.add].filter(Boolean);
   const set = (patch) => onQuery?.({ ...query, page: 1, ...patch });
   const acts = typeof rowAction === 'function';
-  const tracks = cols.map((_, i) => (i === 0 ? 'minmax(0,1.6fr)' : 'minmax(0,1fr)'));
-  const grid = { gridTemplateColumns: [...tracks, ...(acts && tracks.length ? ['auto'] : [])].join(' ') || '1fr' };
+  const tracks = cols.map((c, i) => `minmax(0,${c?.weight ?? (i === 0 ? 1.6 : 1)}fr)`);
+  const grid = { gridTemplateColumns: [...tracks, ...(acts && tracks.length ? ['minmax(6.5rem,auto)'] : [])].join(' ') || '1fr' };
   const searching = !!(query.q || Object.values(query.filter || {}).some(Boolean));
   const stage = progressive && status === 'ready' ? moduleStage(records, query, progressive) : 'many';
   const controls = stage === 'many';
@@ -214,7 +220,7 @@ export function RecordsTable({ title, records, status = 'ready', message = '', q
             return (
             <div key={r.id ?? ri} role="row" className="relative grid grid-cols-2 items-center gap-x-2.5 gap-y-1 border-b border-axal-ground px-4 py-2.5 text-[12.5px] last:border-b-0 lg:[grid-template-columns:var(--cols)] dark:border-gray-800" style={{ '--cols': grid.gridTemplateColumns }}>
               {cols.map((c, ci) => (
-                <span key={c.key} role="cell" className={ci === 0 ? 'col-span-2 lg:col-span-1' : ''}>
+                <span key={c.key} role="cell" className={ci === 0 ? 'col-span-2 min-w-0 lg:col-span-1' : 'min-w-0'}>
                   {ci > 0 && <span className="mr-1.5 text-[10.5px] uppercase tracking-[.06em] text-axal-faint lg:hidden">{c.label}</span>}
                   {ci === 0 && href ? <Link to={href} className="after:absolute after:inset-0 focus-visible:underline">
                     <Cell cell={r.cells?.[c.key]} first plain />
