@@ -1417,7 +1417,12 @@ interface ZoneDraftRow {
   id: number; uid: string; owner_user_id: number; surface: string;
   scope_key: string | null; body: string; model: string | null;
   cost_micro_usd: number; accepted_at: string | null; created_at: string;
+  // D9805: the count of brief notes a Client prep draft read; null for any other surface or an older draft.
+  notes_read?: number | null;
 }
+
+/** D9805: one brief note as a Client prep draft read it. */
+type DraftNoteRead = { uid: string; section: string; body: string; open: number };
 
 const draftDto = (r: ZoneDraftRow) => ({
   uid: r.uid,
@@ -1565,7 +1570,11 @@ async function statementRead(c: any, path: string): Promise<any | null> {
 
 const DRAFT_SURFACES: Record<string, {
   instruction: string;
-  gather: (c: { env: Env }, userId: number, scope: string) => Promise<string[]>;
+  /**
+   * D9805: `noteRead`, when a surface calls it, records the brief notes its material read (Client prep only), so
+   * `POST /drafts` stores them with the draft and `GET /drafts/:uid/notes` can name them.
+   */
+  gather: (c: { env: Env }, userId: number, scope: string, noteRead?: (notes: DraftNoteRead[]) => void) => Promise<string[]>;
   /**
    * D6888: false for a surface whose canvas says nothing is kept. The run's text
    * goes back to the member and is not stored: no `research_zone_drafts` row, so
@@ -1668,7 +1677,7 @@ const DRAFT_SURFACES: Record<string, {
       'Keep each fact attributed to the side it came from: rows marked (from the client) are theirs and must be quoted rather than rewritten.',
       'Name any row still marked open as an item to settle. Add no fact that is not below.',
     ].join(' '),
-    gather: async (c, userId, scope) => {
+    gather: async (c, userId, scope, noteRead) => {
       // Scoped to the client whose brief is on screen. Without a scope there is
       // nothing to draft — a brief spanning every client is not a brief.
       if (!scope) return [];
@@ -1690,9 +1699,11 @@ const DRAFT_SURFACES: Record<string, {
       }>();
       if (!project) return [];
       const ours = await c.env.DB.prepare(
-        `SELECT section, body, open FROM research_brief_notes
+        `SELECT uid, section, body, open FROM research_brief_notes
           WHERE owner_user_id = ? AND project_id = ? ORDER BY id ASC LIMIT 60`
-      ).bind(userId, project.id).all<{ section: string; body: string; open: number }>();
+      ).bind(userId, project.id).all<DraftNoteRead>();
+      // D9805: exactly these notes, in this order, are what the draft reads; `POST /drafts` keeps them with it.
+      noteRead?.((ours.results || []).map((r) => ({ uid: r.uid, section: r.section, body: r.body, open: r.open ? 1 : 0 })));
       // The documents the founder pushed — by share, never by namespace, which
       // is the same read the library list unions in. Titles only: what is
       // inside them is Ask's job and needs a citation, not a draft.
@@ -3927,7 +3938,9 @@ research.post('/drafts', async (c) => {
   // as NULL ("not recorded"), never trimmed into one; capped as `ai.ts` caps it.
   const page = typeof body?.page === 'string' ? body.page.slice(0, 200) : undefined;
 
-  const material = await spec.gather(c, user.id, scope);
+  // D9805: the brief notes the material read, when the surface records them (Client prep); null otherwise.
+  let notesRead: DraftNoteRead[] | null = null;
+  const material = await spec.gather(c, user.id, scope, (notes) => { notesRead = notes; });
   // NOTHING TO READ IS NOT AN ERROR AND MUST NOT REACH THE MODEL. A brief over
   // an empty session would be written from the model's own knowledge in exactly
   // the voice a grounded one uses — the failure `/ask` refuses by retrieving
@@ -3965,17 +3978,91 @@ research.post('/drafts', async (c) => {
   }
 
   const uid = newUid();
-  await c.env.DB.prepare(
-    `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
-    uid, user.id, surface, scope || null, text,
-    out.usage?.model ?? null, Math.max(0, Math.round((out.usage?.est_cost_usd ?? 0) * 1e6)),
-  ).run();
+  const read = notesRead as DraftNoteRead[] | null;
+  const cost = Math.max(0, Math.round((out.usage?.est_cost_usd ?? 0) * 1e6));
+  if (!read) {
+    // A surface that records no notes keeps the write it always had.
+    await c.env.DB.prepare(
+      `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(uid, user.id, surface, scope || null, text, out.usage?.model ?? null, cost).run();
+  } else {
+    // D9805: the draft and the notes it read are one write, so a draft never stands without the record of what it read.
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd, notes_read)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(uid, user.id, surface, scope || null, text, out.usage?.model ?? null, cost, read.length),
+      ...read.map((n, i) => c.env.DB.prepare(
+        `INSERT INTO research_zone_draft_notes (draft_id, position, note_uid, section, body, open)
+         SELECT id, ?, ?, ?, ?, ? FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
+      ).bind(i + 1, n.uid, n.section, n.body, n.open, uid, user.id)),
+    ]);
+  }
   const row = await c.env.DB.prepare(
     `SELECT * FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
   ).bind(uid, user.id).first<ZoneDraftRow>();
   return c.json({ item: row ? draftDto(row) : null }, 201);
+});
+
+/**
+ * D9805 (#9805, D7039-p3): the brief notes a Client prep draft read, exactly as it read them, in its order (oldest
+ * first, as the draft reads them). Each says whether today's note is `unchanged`, `edited` or `removed`.
+ *
+ * The caller's own draft only (404 otherwise), on the `research/client-prep` surface (400 `not_client_prep`), and
+ * only while the caller holds a live grant over that client (403 `grant_not_live`): the notes follow the grant, as
+ * `GET /brief-notes` does. A Client prep draft written before the notes were recorded answers `recorded: false`
+ * and no list, never an empty one.
+ */
+research.get('/drafts/:uid/notes', async (c) => {
+  const user = await requireAuth(c);
+  const draft = await c.env.DB.prepare(
+    `SELECT id, uid, surface, scope_key, notes_read FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
+  ).bind(c.req.param('uid'), user.id).first<{ id: number; uid: string; surface: string; scope_key: string | null; notes_read: number | null }>();
+  if (!draft) return refuse(c, 404, { code: 'not_found', message: 'This draft is not on your list.' });
+  if (draft.surface !== 'research/client-prep') {
+    return refuse(c, 400, { code: 'not_client_prep', message: 'Only a Client prep draft reads brief notes.' });
+  }
+  const live = draft.scope_key ? await c.env.DB.prepare(
+    `SELECT p.id AS id
+       FROM advisor_client_grants g
+       JOIN projects p ON p.id = g.project_id
+      WHERE g.advisor_user_id = ? AND g.status = 'active'
+        AND (g.expires_at IS NULL OR datetime(g.expires_at) > datetime('now'))
+        AND p.uid = ?
+      ORDER BY g.id DESC LIMIT 1`
+  ).bind(user.id, draft.scope_key).first<{ id: number }>() : null;
+  if (!live) {
+    return refuse(c, 403, { code: 'grant_not_live', message: 'Your access to this client has ended, so the notes this draft read are not shown.' });
+  }
+  if (draft.notes_read == null) {
+    return c.json({ draft_uid: draft.uid, recorded: false, reason: 'This draft was written before the notes it read were recorded.', notes: null });
+  }
+  const rows = await c.env.DB.prepare(
+    `SELECT dn.position, dn.note_uid, dn.section, dn.body, dn.open,
+            bn.section AS now_section, bn.body AS now_body, bn.open AS now_open, bn.uid AS now_uid
+       FROM research_zone_draft_notes dn
+       LEFT JOIN research_brief_notes bn ON bn.uid = dn.note_uid AND bn.owner_user_id = ?
+      WHERE dn.draft_id = ?
+      ORDER BY dn.position ASC`
+  ).bind(user.id, draft.id).all<{
+    position: number; note_uid: string; section: string; body: string; open: number;
+    now_section: string | null; now_body: string | null; now_open: number | null; now_uid: string | null;
+  }>();
+  return c.json({
+    draft_uid: draft.uid,
+    recorded: true,
+    count: draft.notes_read,
+    notes: (rows.results || []).map((r) => ({
+      position: r.position,
+      uid: r.note_uid,
+      section: r.section,
+      body: r.body,
+      open: r.open === 1,
+      now: r.now_uid == null ? 'removed'
+        : (r.now_section === r.section && r.now_body === r.body && Number(r.now_open) === r.open ? 'unchanged' : 'edited'),
+    })),
+  });
 });
 
 /**
@@ -4054,6 +4141,8 @@ interface FundRow {
   source_url: string | null; catalogue_uid?: string | null; created_at: string; updated_at: string;
   // D7168: when the member kept the row as their own record; the intended allocation, USD cents.
   own_record_at?: string | null; intended_allocation_cents?: number | null;
+  // D9805: when the entry last moved to Passed; set and cleared by the migration's triggers.
+  passed_at?: string | null;
 }
 
 const fundDto = (r: FundRow) => ({
@@ -4080,6 +4169,10 @@ const fundDto = (r: FundRow) => ({
   own_record_at: r.own_record_at ?? null,
   // D7168: what the founder intends to raise from this fund, USD cents; null is Not recorded.
   intended_allocation_cents: r.intended_allocation_cents ?? null,
+  // D9805 (D7033-p3): when this entry moved to Passed, set once per move and cleared when it leaves
+  // (`202612051050_9805_research_fund_passed_at.sql`). Null while it is not Passed, and for an entry
+  // already Passed before the time was recorded: Not recorded, never "last edited" passed off as it.
+  passed_at: r.status === 'passed' ? (r.passed_at ?? null) : null,
   created_at: r.created_at,
   // The dossier's "Last updated" tile. Every write to the row stamps it —
   // PATCH, and a brief accepted into the note.
