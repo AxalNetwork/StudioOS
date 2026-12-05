@@ -95,8 +95,8 @@ test('RFD-03B: the full-height filter sheet holds every filter, one currency at 
   assert.match(text, /Size · one currency at a time/);
   assert.match(text, /EIF \(European Investment Fund\)/);
   assert.match(text, /Clear all/);
-  assert.match(html, /data-testid="fd-filter-sheet-show"[^>]*>Show 2 fund vehicles<\/button>/);
-  assert.match(html, /<p role="status" class="sr-only">2 fund vehicles match, of 1,966 in the directory, unfiltered\.<\/p>/,
+  assert.match(html, /data-testid="fd-filter-sheet-show"[^>]*>Show 2 records<\/button>/);
+  assert.match(html, /<p role="status" class="sr-only">2 records match, of 1,966 in the directory, unfiltered\.<\/p>/,
     'the count is said inside the sheet, since the page behind it is inert');
   // The desktop ids stay the desktop's: one id each.
   assert.equal((html.match(/id="fd-hq"/g) || []).length, 1);
@@ -104,16 +104,16 @@ test('RFD-03B: the full-height filter sheet holds every filter, one currency at 
   // No filter in force: no Clear all in the sheet's head.
   assert.doesNotMatch(view({ filtersOpen: true }).html, /fd-filter-sheet-header[\s\S]*?>Clear all<\/button>[\s\S]*?fd-filter-sheet-close/);
   // Show N is the live answer, and no number before it or after a failed read.
-  assert.equal(showLabel(ok), 'Show 2 fund vehicles');
-  assert.equal(showLabel({ loading: false, error: null, data: { ...DATA, total: 1 } }), 'Show 1 fund vehicle');
+  assert.equal(showLabel(ok), 'Show 2 records');
+  assert.equal(showLabel({ loading: false, error: null, data: { ...DATA, total: 1 } }), 'Show 1 record');
   assert.equal(showLabel({ loading: true, error: null, data: DATA }), 'Show results');
   assert.equal(showLabel({ loading: false, error: 'Unavailable', data: null }), 'Show results');
 });
 
-test('RFD-03A: the phone sort is a sheet of the six orders', () => {
+test('RFD-03A: the phone sort is a sheet of the eight orders (D7758: with reported date)', () => {
   const { html } = view({ query: { ...read.EMPTY_QUERY, sort: '-size' }, sortOpen: true });
   assert.match(html, /data-testid="fd-sort-sheet-layer" data-phone="sheet"/);
-  assert.equal((html.match(/name="fd-sort-phone"/g) || []).length, 6);
+  assert.equal((html.match(/name="fd-sort-phone"/g) || []).length, 8);
   const checked = (html.match(/<input[^>]*name="fd-sort-phone"[^>]*>/g) || []).filter((t) => /checked=""/.test(t));
   assert.equal(checked.length, 1, 'one order is chosen');
   assert.match(checked[0], /value="-size"/);

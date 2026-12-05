@@ -64,6 +64,8 @@ zones: one record each, reached from a zone's list.
 | `comparisonSave.js` | D7177: the selection rules, the generated title, the save outcomes and their words, Check save status, "Saved part-way" and the comparison pager and stepper, pure so the pages and tests share them. |
 | `observations/` | Country figures and the shared observation inspector (D7718). |
 
+`imports/` holds the private Super Admin source import console at `/research/source-imports` (D7753, canvas D7738); its README carries the folder's rules.
+
 The workspace chrome — crumb, zone pills, company chip — lives in
 `frontend/src/workspaces/WorkspaceShell.jsx`, not in these files. A fit score
 is not a field on this page.
