@@ -328,6 +328,8 @@ test.describe('The tightest case, 320px', () => {
     await expect.poll(() => page.locator('#workspace-menu').evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/tightest-320-workspace.png` });
     await page.keyboard.press('Escape');
+    // …and slides out over 200ms: wait until it has left the screen, so the account screenshot is not caught mid-slide.
+    await expect.poll(() => page.locator('#workspace-menu').evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
     await page.getByTestId('narrow-account').click();
     await expect(page.getByTestId('narrow-account-name')).toHaveText(LONG);
     const name = await page.getByTestId('narrow-account-name').boundingBox();
