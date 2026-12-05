@@ -317,7 +317,7 @@ const BASE_JOB_DIGESTS={
   "gate":'a0da00b955654e3e', // D8626: refuses a routed candidate while main does not require ci-capacity/full-suite.
   "selection-shadow":'e8bedf3c1ab7b9d6', // D5610-p3 (#5610): needs classify; exact-name trace lookup at or before the base; this attempt's classified record.
   "classify":'d594dedf4e520c73',
-  "visual":'3700f61feb8b63f2', // #6250 (D6250-p2): the fund report print step; #8537 (D8537): the public journey step; #7808 (D7808): the switcher and rail step; #8524 (D8524-p2): the eSign signer journey step; #8729 (D8729-p3): the Founder Studio first-screen step; #4580 (D4580-p2): the Grow return step. #9037: the public routes axe gate. #9038: workspace frames, failed-read frames, reload loop and the 45-minute limit. #9039: Help introductions, Help workflow guides and pipeline keyboard.
+  "visual":'33b6d751b4fccc31', // #9278 (D9278): the Eadwyn command picker and Actions step; #6250 (D6250-p2): the fund report print step; #8537 (D8537): the public journey step; #7808 (D7808): the switcher and rail step; #8524 (D8524-p2): the eSign signer journey step; #8729 (D8729-p3): the Founder Studio first-screen step; #4580 (D4580-p2): the Grow return step. #9037: the public routes axe gate. #9038: workspace frames, failed-read frames, reload loop and the 45-minute limit. #9039: Help introductions, Help workflow guides and pipeline keyboard.
   "drift":'d870bd539b8eced2',
   "og-tags":'e7c2cfaf81226e04',
   "dev-backend":'82b39cdcaa1e275a',
