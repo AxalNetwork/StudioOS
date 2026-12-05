@@ -13,7 +13,7 @@ import {
 import { usePipelineZone } from './usePipelineZone';
 import OpportunitySheet, { OPEN_OPPORTUNITY_CLASS } from './OpportunitySheet';
 import {
-  TAB_LABEL, activityOf, lastActivity, nextAction, proposalStrip, sentPhrase, sheetTabs, stateOf,
+  TAB_LABEL, activityOf, engagementHref, lastActivity, nextAction, proposalStrip, sentPhrase, sheetTabs, stateOf,
 } from './proposalsFollowUp';
 import { partnerZoneActions } from '../../../workspaces/partnerZoneActions';
 import { partnerZoneFilters } from '../../../workspaces/partnerZoneFilters';
@@ -350,7 +350,7 @@ function ProposalSheet({ row, tab, onTab, onClose, onRecordVersion, onOpenOpport
                 </Field>
               )}
               {row.state === 'Won' && row.engagement_id ? (
-                <Link to="/delivery/board" className="text-[13px] font-semibold text-amber-700 underline">The engagement is on Delivery</Link>
+                <Link to={engagementHref(row)} className="text-[13px] font-semibold text-amber-700 underline">The engagement is on Delivery</Link>
               ) : null}
               {canWithdraw(row) && (
                 <div>
