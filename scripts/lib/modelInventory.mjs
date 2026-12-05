@@ -88,7 +88,6 @@ export const ALLOWLIST = Object.freeze([
   { id: '@cf/cloudflare/clairic', rule: 'stale', reason: 'A priced beta preview the job table lists under `notOffered` ("B (c) never offers beta"): the row is Cloudflare\'s price, the Worker refuses the run.' },
   { id: '@cf/google/embeddinggemma-300m', rule: 'unpriced', reason: 'Named in shapes.ts only to say what shape its call takes. The catalogue has no price for it, so refusalFor() answers model_unpriced and no run reaches it; the job table lists it under `notOffered` ("ga, no price").' },
   { id: '@cf/openai/whisper-tiny-en', rule: 'unpriced', reason: 'Named in sttFormats.ts for its audio format. A beta row with no price: refusalFor() answers model_not_offered, so no run reaches it; the job table lists it under `notOffered` ("beta, no price").' },
-  { id: 'openai/gpt-5.3-codex', rule: 'unpriced', reason: 'OPENAI_MODEL in wrangler.toml. No catalogue row prices it; agentAccounts.slotModel() calls it only once the owner sets the AGENT_OPENAI_RATES variable, whose value is not in the repository, and skips the slot otherwise (D7073-p2). OWNER: confirm the rates are set in production or take the model out of wrangler.toml.' },
 ]);
 
 // ───────────────────────────────────────────────────────────── reading the repository
