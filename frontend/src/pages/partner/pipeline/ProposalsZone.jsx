@@ -1,7 +1,7 @@
 import { formatMinor } from '../../../lib/money.js';
 import { amountToCents } from '../../../lib/moneyInput.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { readAllPages } from '../../../lib/pagedRead';
 import PartialRead, { PipelineReadStatus } from './PartialRead';
@@ -419,6 +419,19 @@ export default function PartnerProposalsZone() {
   })();
 
   const sheetRow = sheet ? items.find((r) => r.quote_id === sheet?.id) : null;
+
+  // D8684 part 4 (OPO05, OPO09): `?proposal=<uid>` — from Delivery's "Open the proposal" or an engagement's Sheet —
+  // opens that proposal's sheet once the list is read. A uid not on this firm's list opens nothing and says so.
+  const [params] = useSearchParams();
+  const askedUid = params.get('proposal');
+  const deepLinked = useRef(false);
+  const [askedMissing, setAskedMissing] = useState(false);
+  useEffect(() => {
+    if (!askedUid || deepLinked.current || state.loading || !d) return;
+    deepLinked.current = true;
+    const row = items.find((r) => String(r.uid) === askedUid);
+    if (row) openSheet(row.quote_id); else setAskedMissing(true);
+  }, [askedUid, state.loading, d, items, openSheet]);
   const price = amountToCents(draft.price);
   const priceBad = Boolean(price.error);
 
@@ -450,6 +463,11 @@ export default function PartnerProposalsZone() {
           <MoreMenu actions={rowActions} />
         </div>
       </div>
+      {askedMissing && (
+        <p role="status" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[14px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100" data-testid="proposal-not-found">
+          That proposal is not on this firm’s list, so nothing was opened. It may have been withdrawn, or it was sent under another company.
+        </p>
+      )}
       <ZoneBody
         what="Proposals"
         loading={state.loading}
