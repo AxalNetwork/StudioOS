@@ -239,18 +239,17 @@ test('D5950 part 2: revenue per subsidiary and AI margin per licence follow ?per
   let calls = 0;
   t.mock.method(globalThis, 'fetch', () => { calls++; throw new Error('unexpected network access'); });
   const db = freshDb();
-  for (const m of ['202611161359_5947_usage_report_source', '202611150131_5948_ai_licence_uid']) {
+  for (const m of ['202611161359_5947_usage_report_source', '202611150131_5948_ai_licence_uid', '202612041046_9748_subsidiary_ai_reports']) {
     db.exec(readFileSync(resolve(process.cwd(), `cloudflare-worker/sql/migrations/${m}.sql`), 'utf8'));
   }
   db.exec("UPDATE ai_licence_attribution_start SET started_at = '2026-10-01 00:00:00'");
   // lic_fr measured Q3's subscriptions, and has not reported Q4.
   db.exec(`UPDATE subsidiary_usage_reports SET gross_cents = 4200, currency = 'EUR', state = 'complete',
              source = 'financial_events', source_as_of = '2026-09-30T05:59:00Z' WHERE period = '2026-Q3'`);
-  // One member run in Q4 under lic_fr, half paid from top-ups, $1 provider cost.
-  db.prepare(`INSERT INTO ai_budget_reservations(uid,user_id,day_key,month_key,included_microusd,topup_microusd,status,settlement_uid,
-      actual_included_microusd,actual_topup_microusd,expires_at,created_at,updated_at,licence_uid)
-    VALUES('h1',?,'2026-11-02','2026-11',1000000,1000000,'settled','s-h1',1000000,1000000,'2026-11-02 10:01:00','2026-11-02 10:00:00','2026-11-02 10:01:00','lic_fr')`).run(MEMBER);
-  db.prepare("INSERT INTO ai_usage_logs (user_id, task, model, est_cost_usd, reservation_uid, licence_uid, created_at) VALUES (?, 't', 'm', 1, 'h1', 'lic_fr', '2026-11-02 10:00:30')").run(MEMBER);
+  // D9748: lic_fr's branch reported one member run in Q4, half paid from top-ups, $1 provider cost.
+  db.prepare(`INSERT INTO subsidiary_ai_reports (licence_uid, branch_code, period, currency, runs, runs_not_recorded,
+      included_micro, billed_micro, cost_micro, margin_micro, state, source, source_as_of, reported_at)
+    VALUES ('lic_fr','fr','2026-Q4','USD',1,0,1000000,1000000,500000,500000,'complete','licenceAiPeriod','2026-11-03T05:10:00Z','2026-11-03T05:10:01Z')`).run();
 
   const q3 = await call(db, SUPER, '?period=2026-Q3');
   const q4 = await call(db, SUPER, '?period=2026-Q4');
@@ -263,10 +262,11 @@ test('D5950 part 2: revenue per subsidiary and AI margin per licence follow ?per
   assert.equal(r4.values, null);
   const a3 = q3.body.metrics.ai_margin_per_licence, a4 = q4.body.metrics.ai_margin_per_licence;
   assert.equal(a4.state, 'complete');
+  assert.deepEqual(a4.incomplete_detail, { unattributed: 0, pre_migration: 0 });
   assert.deepEqual(a4.values.by_licence.map((l: any) => [l.licence_uid, l.billed_microusd, l.cost_microusd, l.margin_microusd]),
     [['lic_fr', 1_000_000, 500_000, 500_000]]);
-  assert.equal(a3.state, 'not_recorded', 'Q4\'s run was read as Q3\'s');
-  assert.equal(a3.coverage.state, 'none');
+  assert.equal(a3.state, 'not_recorded', 'Q4\'s report was read as Q3\'s');
+  assert.equal(a3.values, null);
   for (const m of [r3, r4, a3, a4]) assert.equal(m.pending_issue, null);
   // The fields the built page reads are unchanged.
   assert.equal(q4.body.revenue_per_subsidiary_available, false);

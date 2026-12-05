@@ -1,5 +1,5 @@
 /**
- * D751 T9 (#1921) — `GET /api/health` reports each catalogue OAuth connector's
+ * D751 T9 (#1921) — `GET /api/health-detail` (D9191, #9191: before it, the public `/api/health`) reports each catalogue OAuth connector's
  * readiness as `connectors_oauth: { <key>: true | false | null }`: keys and
  * booleans only, never an env var name, a value or a client id.
  *
@@ -10,13 +10,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.ts';
 import { REGISTRY, getProviderImpl } from '../src/integrations/registry.ts';
 import { _clearOauthCredsCache, PROVIDER_ENV_VARS } from '../src/services/providerOauthKeys.ts';
 import { ZOOM_CLIENT_ENV_VARS } from '../src/services/channels/zoom.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { memKV } from './_mem_kv.mjs';
+import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
 
 const FIXTURE_ID = 'Iv1.d751-health-fixture-id';
 const FIXTURE_SECRET = 'd751-health-fixture-secret';
@@ -24,11 +24,12 @@ const GH = { GITHUB_APP_CLIENT_ID: FIXTURE_ID, GITHUB_APP_CLIENT_SECRET: FIXTURE
 // #5291 adds TikTok, a read-only OAuth connector, to the catalogue's offer; D5839 Search Console; D5827 Typeform; D2403 X.
 const OFFERED = ['calendly', 'carta', 'docusign', 'facebook', 'github', 'google_search_console', 'hubspot', 'quickbooks', 'slack', 'stripe', 'tiktok', 'typeform', 'vercel', 'x', 'zoom'];
 const ctx: any = { waitUntil() {}, passThroughOnException() {} };
+const RELEASE_TOKEN = 'd751-release-token-fixture-'.repeat(2); // A fixture release token (D9191); never a service credential.
 
 function fixture(opts: { env?: Record<string, string>; unreadable?: boolean } = {}) {
-  const db = new DatabaseSync(':memory:');
-  db.exec(`CREATE TABLE provider_oauth_keys (provider_key TEXT PRIMARY KEY, client_id TEXT NOT NULL, client_secret_enc TEXT NOT NULL,
-    created_by_user_id INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_by_user_id INTEGER, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
+  // D9191: the detail route sits behind the Worker's schema-readiness gate (the public probe never did), so the
+  // fixture is the fully migrated schema, which holds provider_oauth_keys.
+  const db = migratedDatabase();
   const real = d1Over(db);
   const DB = {
     ...real,
@@ -38,13 +39,13 @@ function fixture(opts: { env?: Record<string, string>; unreadable?: boolean } = 
     },
     batch: (...a: any[]) => (real as any).batch(...a),
   };
-  return { DB, JWT_SECRET: 'z'.repeat(64), ENVIRONMENT: 'development', RATE_LIMITS: memKV(), TOKENS: memKV(), ...(opts.env || {}) } as any;
+  return { DB, JWT_SECRET: 'z'.repeat(64), ENVIRONMENT: 'development', RATE_LIMITS: memKV(), TOKENS: memKV(), HEALTH_DETAIL_TOKEN: RELEASE_TOKEN, ...(opts.env || {}) } as any;
 }
 
 async function health(env: any) {
   const s = [console.warn, console.error]; console.warn = () => {}; console.error = () => {};
   try {
-    const res = await worker.fetch(new Request('https://axal.vc/api/health'), env, ctx);
+    const res = await worker.fetch(new Request('https://axal.vc/api/health-detail', { headers: { authorization: `Bearer ${RELEASE_TOKEN}` } }), env, ctx);
     assert.equal(res.status, 200);
     const text = await res.text();
     return { text, body: JSON.parse(text) };
@@ -60,6 +61,7 @@ function strings(v: unknown, out: string[] = []): string[] {
 }
 
 test.beforeEach(() => _clearOauthCredsCache());
+test.after(() => removeMigratedDatabases());
 
 test('D751 T9: GitHub set and Slack unset read github true, slack false', async () => {
   const { body } = await health(fixture({ env: GH }));
@@ -77,7 +79,7 @@ test('D751 T9: a failed readiness read gives null, and the route still answers',
   assert.equal(block.github, true, 'an env-set client needs no read');
   for (const k of ['calendly', 'carta', 'docusign', 'hubspot', 'slack', 'stripe']) assert.equal(block[k], null, k);
   assert.equal(block.zoom, false, "Zoom's readiness is its env secrets only");
-  assert.equal(body.status, 'ok');
+  assert.equal(typeof body.connectors_oauth, 'object', 'the route still answers with the block');
 });
 
 test('D751 T9: the key set is the catalogue offer: oauth2, implemented, not coming soon', async () => {
