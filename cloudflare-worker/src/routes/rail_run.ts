@@ -69,6 +69,7 @@ import { ROW_READS, venturedRowId } from './fills';
 import { layoutView, savedRow } from './studio_layout';
 import { studioProfile } from '../services/studioModules';
 import { refuse as refusal } from '../util/refusal';
+import { readJsonObject } from '../util/jsonBody';
 import { PAGE_CONTROLS, controlFor, controlOption, recordDigest, type PageControl } from '../services/ai/pageControls';
 import { SPACE_REFUSALS, parseSpaceRef, resolveSpace, sameSpace, spaceColumns, type Space } from '../services/eadwynSpace';
 import {
@@ -282,7 +283,8 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
   /** D9835: `POST /quote` — the price of one control run, stored so the run can be checked against it. Writes no record. */
   r.post('/quote', async (c) => {
     const user = await requireAuth(c) as User;
-    const body = (await c.req.json().catch(() => null)) as Record<string, any> | null;
+    const body = await readJsonObject(c);
+    if (body instanceof Response) return body;
     const control = controlFor(controls, body?.page, body?.control);
     if (!control) return refusal(c, 404, { code: 'unknown_control', message: CONTROL_SENTENCES.unknown_control });
     if ((await selectJwt(c))?.payload?.impersonated_by) return refusal(c, 403, { code: 'support_session_refused', message: CONTROL_SENTENCES.support_session_refused });

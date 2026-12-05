@@ -326,6 +326,12 @@ test('budget and refusal paths match rail_run: a refused quote stores nothing; a
 test('refused before any read: an unknown control, a support session, a bad space; the registry ships empty', async () => {
   const f = fixture();
   assert.equal((await f.call(11, 'POST', '/api/ai/rail/quote', { page: SEGMENT_PAGE, control: 'draft:nothing', space: P41, record: 501 })).body.error, 'unknown_control');
+  // #9184: a body that is not a JSON object is 400, not a quote and not a 500.
+  for (const bad of [null, [SEGMENT_PAGE]]) {
+    const r = await f.call(11, 'POST', '/api/ai/rail/quote', bad);
+    assert.deepEqual([r.status, r.body.error], [400, 'body_not_object']);
+  }
+  assert.equal(f.quotes().length, 0);
   const support = await f.call(11, 'POST', '/api/ai/rail/quote', { page: SEGMENT_PAGE, control: 'draft:segment_who', space: P41, record: 501 }, true);
   assert.deepEqual([support.status, support.body.error, support.body.message], [403, 'support_session_refused', CONTROL_SENTENCES.support_session_refused]);
   assert.equal((await f.call(11, 'POST', '/api/ai/rail/quote', { page: SEGMENT_PAGE, control: 'draft:segment_who', space: { scope: 'team', id: 1 }, record: 501 })).body.error, 'space_invalid');
