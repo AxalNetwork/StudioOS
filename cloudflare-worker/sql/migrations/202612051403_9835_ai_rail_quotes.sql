@@ -16,7 +16,8 @@
 --   control_key   the page control's key (services/ai/pageControls.ts), `<verb>:<object>`.
 --   scope_kind    'company' or 'project': the space the quote was made in (D9277's shape).
 --   company_id    the company, for a company space; NULL otherwise.
---   project_id    the project, for a project space; NULL otherwise.
+--   project_id    the project, for a project space; NULL otherwise. ON DELETE CASCADE, so a venture's hard
+--                 delete removes its quotes (D8530's inventory lists the table as cascade).
 --   record_ref    the record the control reads, `<table>:<id>`.
 --   model         the model the quote priced; the run is pinned to it.
 --   hold_microusd what the run will hold, from the same arithmetic as the hold.
@@ -37,7 +38,7 @@ CREATE TABLE IF NOT EXISTS ai_rail_quotes (
   control_key TEXT NOT NULL,
   scope_kind TEXT NOT NULL CHECK (scope_kind IN ('company', 'project')),
   company_id INTEGER,
-  project_id INTEGER,
+  project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
   record_ref TEXT NOT NULL,
   model TEXT,
   hold_microusd INTEGER NOT NULL DEFAULT 0,

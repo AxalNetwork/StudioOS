@@ -160,6 +160,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['ai_persona_settings', 'updated_by name_checked_by', 'personal'],
   ['ai_rail_preferences', 'user_id', 'personal'],
   ['ai_rail_proposals', 'user_id decided_by_user_id', 'personal'],
+  ['ai_rail_quotes', 'user_id', 'personal'],
   ['ai_token_packs', 'created_by', 'records'],
   ['ai_topup_accounts', 'user_id', 'records'],
   ['ai_topup_ledger', 'user_id', 'records'],
