@@ -58,6 +58,12 @@ offers, are listed in `frontend/src/lib/railOptions/superAdmin.js`.
 A record view names its record as the rail's last crumb with
 `useRecordCrumb.js` (D768's contract, as a hook).
 
+`NetworkSourcesPage.jsx` is Admin › Network sources at `/admin/network-sources` (D9070, #9070; canvas D7679):
+the shared Network directory's staged organizations, identity review and the organization-only apply, on the
+`/api/network/directory/admin/*` routes, Super Admin only. Its words and the upload's in-browser check are
+`networkSourcesModel.js`; no person record, contact column or personal profile link is uploaded or shown.
+HQ › Content's roster panel holds its door.
+
 `HeldZone.jsx` and `HeldAccounts.jsx` are the last landing of the Admin shell
 on accounts HQ holds directly (canvas S20, D286): it embeds the console's Users
 panel and links Exploring, Personas and Trash. Approvals (now
