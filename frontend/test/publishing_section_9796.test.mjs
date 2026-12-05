@@ -74,7 +74,7 @@ async function mount(routes, url) {
   const pr = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
   const byId = (id) => walk(container).find((n) => pr(n)['data-testid'] === id);
   document.getElementById = (id) => walk(container).find((n) => pr(n).id === id) || null;
-  const settle = async () => { for (let i = 0; i < 12; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 12; i += 1) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(Routes, null, ...routes.map(([path, el], i) => h(Route, { key: i, path, element: h(React.Fragment, null, el, h(Where)) }))))));
   await settle();
   const need = (id) => { const n = byId(id); assert.ok(n, `no ${id}`); return n; };
