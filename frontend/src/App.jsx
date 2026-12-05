@@ -1219,7 +1219,10 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(min-width: 1024px)');
-    const handler = (e) => setIsDesktop(e.matches);
+    // D8682 (#8682): crossing 1024px puts the drawer back to that width's starting state, as the first render
+    // does: open as the sidebar at a desk, closed below. Otherwise a window narrowed with the sidebar open would
+    // come up covered by the Workspace menu dialog.
+    const handler = (e) => { setIsDesktop(e.matches); setSidebarOpen(e.matches); };
     if (mq.addEventListener) mq.addEventListener('change', handler);
     else mq.addListener(handler);
     return () => {
