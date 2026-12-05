@@ -311,7 +311,7 @@ test('NW12 and NW6 on the page: the Overview shows only on the overview, and a s
     partnerRelationships: async () => [tie(1, 'Eva Example', '2026-11-10T00:00:00Z')],
     partnerReminders: async () => ({ items: [rem('a', 1, '2000-01-01')] }),
   }, {
-    before: () => localStorage.setItem('supportSession', JSON.stringify({ actor_name: 'Rae HQ', expires_at: new Date(Date.now() + 3600e3).toISOString() })),
+    before: () => localStorage.setItem('supportSession', JSON.stringify({ actor_name: 'Rae HQ', expires_at: '2999-01-01T00:00:00.000Z' })), // D5614: a fixed future end, not the real clock
   });
   try {
     assert.ok(support.byTestId('investor-network-overview'), 'no Overview on the overview');
