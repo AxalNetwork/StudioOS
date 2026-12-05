@@ -97,8 +97,8 @@ test('1440 px: the panel tabs answer the arrows, Home and End; fullscreen holds 
   await openStudio(page, request, { width: 1440, height: 900 });
   const strip = page.getByRole('tablist', { name: 'Eadwyn panel' });
   const tab = (name) => strip.getByRole('tab', { name, exact: true });
-  await expect(tab('Conversation')).toHaveAttribute('aria-selected', 'true');
-  await tab('Conversation').focus();
+  await expect(tab('Teams')).toHaveAttribute('aria-selected', 'true');
+  await tab('Teams').focus();
 
   const expectSelected = async (name) => {
     const t = tab(name);
@@ -116,13 +116,13 @@ test('1440 px: the panel tabs answer the arrows, Home and End; fullscreen holds 
   await page.keyboard.press('End');
   await expectSelected('My tickets');
   await page.keyboard.press('ArrowRight');
-  await expectSelected('Conversation');
+  await expectSelected('Teams');
   await page.keyboard.press('ArrowLeft');
   await expectSelected('My tickets');
   await page.keyboard.press('Home');
-  await expectSelected('Conversation');
+  await expectSelected('Teams');
   await page.keyboard.press('Tab');
-  const panelId = await tab('Conversation').getAttribute('aria-controls');
+  const panelId = await tab('Teams').getAttribute('aria-controls');
   await expect(page.locator(`[id="${panelId}"]`)).toBeFocused();
 
   // Fullscreen: in by keyboard, Tab stays inside, Escape gives focus back.
