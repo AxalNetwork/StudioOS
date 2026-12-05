@@ -459,7 +459,9 @@ const PROFILES = {
     // too, after its v2 primary: the nudge and the client pack are working
     // controls the v2 header does not draw (D4833-p4).
     // D7171 part 2: the Markets header is the D7036 directory canvas's (RMD-01, RMD-08), not this artboard's.
-    withheld: { 'research/markets': ['Re-run stale', 'Add source', 'Export'] },
+    // D9816 (#9816): Profile edits save to a private draft now, so EX-05's "Edit profile ·
+    // saves in place" is retired; the page's own Save draft and Publish changes replace it.
+    withheld: { 'research/markets': ['Re-run stale', 'Add source', 'Export'], 'expertise/profile': ['Edit profile'] },
     offCanvas: {
       'practice/sessions': ['Export to calendar'],
       'practice/delivery': ['Bulk: nudge unopened', 'Export as client pack'],
