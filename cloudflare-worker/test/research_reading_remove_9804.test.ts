@@ -47,7 +47,7 @@ async function call(db: DatabaseSync, method: string, path: string, body?: unkno
 async function record(db: DatabaseSync, who = ME): Promise<string> {
   const res = await call(db, 'POST', '/api/research/market-readings', {
     metric: 'Retainer, monthly', range_low_cents: 400000, range_high_cents: 650000, comparable_count: 7,
-    ran_at: new Date().toISOString().slice(0, 10),
+    ran_at: '2026-11-20', // a fixed day, so the test reads no clock
   }, who);
   assert.equal(res.status, 201, JSON.stringify(res.body));
   return res.body.item.uid;
