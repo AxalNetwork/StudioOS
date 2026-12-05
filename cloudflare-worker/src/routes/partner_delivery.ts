@@ -275,7 +275,7 @@ partnerDelivery.get('/board', async (c) => {
     const engagements = await c.env.DB.prepare(
       `SELECT e.id, e.uid, e.status, e.price, e.delivered_at, e.cancelled_at,
               e.invoiced_at, e.invoice_id, e.created_at,
-              n.title AS need_title, f.name AS founder_name,
+              n.title AS need_title, f.name AS founder_name, q.uid AS quote_uid,
               r.id AS retainer_id, r.uid AS retainer_uid, r.shape, r.cadence,
               r.amount_cents, r.retained_hours, r.renews_at, r.ended_at
          FROM engagements e
@@ -414,6 +414,9 @@ partnerDelivery.get('/board', async (c) => {
       return {
         engagement_id: id,
         engagement_uid: e.uid,
+        // D8684 part 4 (OPO09): the accepted proposal the engagement came from, so the Sheet links back to it on
+        // Pipeline › Proposals. Null for an engagement with no quote on record.
+        quote_uid: e.quote_uid ?? null,
         status: e.status,
         created_at: e.created_at ?? null,
         client: e.founder_name ?? null,
