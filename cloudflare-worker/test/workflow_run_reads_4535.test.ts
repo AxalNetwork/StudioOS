@@ -172,6 +172,24 @@ test('the list pages by cursor and refuses a cursor it did not give', async () =
   assert.equal((await call(w.env, SUPER, '?cursor=abc')).status, 400);
 });
 
+test('an attempt is started only when its start was recorded; one admitted and not yet run has no start', async () => {
+  const w = await world();
+  const a = await w.admit('request-0003', { kind: 'company', company_id: COMPANY });
+  execute(w.db, a.id);
+  const t = Number(w.db.prepare(`INSERT INTO scope_tasks (uid, scope_kind, company_id, title) VALUES ('t-pa', 'company', ${COMPANY}, 'pa')`).run().lastInsertRowid);
+  w.db.prepare("INSERT INTO agent_skill_workflow_run_nodes (run_id, node_key, task_id, state, reason) VALUES (?, 'product_assessment', ?, 'running', NULL)").run(a.id, t);
+  w.db.prepare("INSERT INTO agent_task_runs (uid, agent_id, task_id, attempt, status, created_at) VALUES ('run-pa-1', 1, ?, 1, 'admitted', '2026-11-27 09:20:00')").run(t);
+  const { body } = await call(w.env, SUPER, `/${a.uid}`);
+  const by = Object.fromEntries(body.nodes.map((n: any) => [n.key, n]));
+  // Mutation checked: serve `started_at: a.started_at ?? a.created_at` again → '2026-11-27 09:20:00' here.
+  assert.deepEqual(by.product_assessment.attempts.map((x: any) => [x.status, x.admitted_at, x.started_at, x.ended_at]),
+    [['admitted', '2026-11-27 09:20:00', null, null]]);
+  // A recorded start is served as recorded, with the admission time beside it.
+  const mr = by.market_research.attempts[0];
+  assert.equal(mr.started_at, '2026-11-27 09:12:08');
+  assert.equal(typeof mr.admitted_at, 'string');
+});
+
 test('the detail reads the plan, the node rows and their attempts; no row is not started and says why', async () => {
   const w = await world();
   const a = await w.admit('request-0001', { kind: 'company', company_id: COMPANY });

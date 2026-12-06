@@ -358,7 +358,7 @@ router.get('/:scope/:id/queue', async (c) => {
       status: status as RailProposalStatus, cursor: rawCursor ? Number(rawCursor) : null, includeProjects,
     };
     const page = await queueList(c.env, s, filter, user);
-    return c.json({ items: page.items, counts: { proposed: await queueCount(c.env, s, filter) }, next_cursor: page.next_cursor });
+    return c.json({ items: page.items, counts: { proposed: await queueCount(c.env, s, filter, user) }, next_cursor: page.next_cursor });
   } catch (e) { return mapError(c, e); }
 });
 

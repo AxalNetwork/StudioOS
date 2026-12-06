@@ -14,6 +14,7 @@ import ResearchProject from '../src/pages/research/ResearchProject.jsx';
 import { newResearchHref } from '../src/pages/founder/FounderResearchDesk.jsx';
 import { api } from '../src/lib/api.js';
 import { researchProjectsApi } from '../src/lib/api/researchProjects.js';
+import { researchStudyQuestionsApi } from '../src/lib/api/researchStudyQuestions.js';
 import { researchProjectFindingsApi } from '../src/lib/api/researchProjectFindings.js';
 import {
   PROJECT_TABS, archiveScope, draftBody, draftErrors, evidenceLine, evidenceOrigin, evidenceRows, newFromSearch,
@@ -66,7 +67,7 @@ test('evidence rows keep index state and answerability apart and name where each
   assert.equal(evidenceOrigin({}), 'Not recorded');
   const progress = progressFractions(READ);
   assert.deepEqual(progress.answerable, { n: 1, of: 2 });
-  assert.equal(progress.keyQuestions.state, 'not_recorded');
+  assert.deepEqual(progress.keyQuestions, { state: 'loading' });
   // D7729: Study is the sixth tab.
   assert.deepEqual(PROJECT_TABS.filter((t) => t.built).map((t) => t.slug), ['overview', 'evidence', 'findings', 'comparisons', 'brief', 'study']);
 });
@@ -142,11 +143,13 @@ test('My Research: New research from the desk opens the form with the question; 
   } finally { await m.unmount(); restore(); }
 });
 
-function mountProject(path, over = {}) {
+function mountProject(path, over = {}, readQuestions = async () => ({ recorded: false, counts: null, questions: [] })) {
   const restore = stubProjects({ read: async () => READ, ...over });
   const realDocs = api.research.documents;
   const realCols = api.research.collections;
   const realFindings = researchProjectFindingsApi.list;
+  const realQuestions = researchStudyQuestionsApi.list;
+  researchStudyQuestionsApi.list = readQuestions;
   researchProjectFindingsApi.list = async () => ({ items: [], proposals: [], passages: [], evidence: [] });
   api.research.documents = async () => ({ items: [] });
   api.research.collections = async () => ({ items: [] });
@@ -155,17 +158,18 @@ function mountProject(path, over = {}) {
     h(Route, { path: '/research/projects/:uid', element: h(ResearchProject, { tab: 'overview' }) }),
     h(Route, { path: '/research/projects/:uid/evidence', element: h(ResearchProject, { tab: 'evidence' }) }));
   return mountContracts(tree, path, { id: 1, role: 'founder' }).then((m) => ({
-    m, restore() { restore(); api.research.documents = realDocs; api.research.collections = realCols; researchProjectFindingsApi.list = realFindings; },
+    m, restore() { restore(); api.research.documents = realDocs; api.research.collections = realCols; researchProjectFindingsApi.list = realFindings; researchStudyQuestionsApi.list = realQuestions; },
   }));
 }
 
-test('Overview: unwritten fields read Not recorded; key questions are not stored; findings read their store (part 2)', async () => {
+test('Overview: unwritten fields read Not recorded; missing study questions read None and findings read their store', async () => {
   const { m, restore } = await mountProject('/research/projects/p1');
   try {
     await settle(m);
     assert.match(textOf(byTid(m, 'project-objective-text')), /Not recorded/);
     assert.match(textOf(byTid(m, 'project-scope')), /EU-27/);
     assert.match(textOf(byTid(m, 'project-progress-answerable')), /1\s*of 2/);
+    assert.equal(textOf(byTid(m, 'project-progress-questions')), 'None');
     assert.match(textOf(byTid(m, 'project-findings')), /No findings kept yet/);
     assert.equal(m.props(byTid(m, 'project-tab-findings'))['aria-disabled'], undefined);
   } finally { await m.unmount(); restore(); }
@@ -206,5 +210,29 @@ test('a project that is not yours, or gone, is No such project — not an error'
     await settle(m);
     assert.ok(byTid(m, 'project-not-found'));
     assert.equal(Boolean(byTid(m, 'project-unreadable')), false);
+  } finally { await m.unmount(); restore(); }
+});
+
+test('Overview and context use one question read with answer and open counts', async () => {
+  let reads = 0;
+  const questions = [
+    { uid: 'q1', text: 'Customer defined?', status: 'answered' },
+    { uid: 'q2', text: 'Reachable?', status: 'answered' },
+    { uid: 'q3', text: 'Price acceptable?', status: 'open' },
+    { uid: 'q4', text: 'Renewal likely?', status: 'open' },
+    { uid: 'q5', text: 'Which channel?', status: 'open' },
+  ];
+  const { m, restore } = await mountProject('/research/projects/p1', {}, async () => {
+    reads += 1;
+    return { recorded: true, counts: { total: 5, answered: 2, open: 3 }, questions };
+  });
+  try {
+    await settle(m);
+    assert.equal(textOf(byTid(m, 'project-progress-questions')), '2 of 5');
+    const toggle = m.nodes().find(node => node.tagName === 'BUTTON' && textOf(node) === 'Research context');
+    await act(async () => m.props(toggle).onClick());
+    await settle(m);
+    assert.match(textOf(m.nodes().find(node => m.props(node)?.['aria-label'] === 'Research context')), /3 open.*Price acceptable.*Renewal likely.*Which channel/);
+    assert.equal(reads, 1);
   } finally { await m.unmount(); restore(); }
 });

@@ -111,6 +111,8 @@ function Header({ state, scan }) {
           <span>Scan <b className="text-axal-ink dark:text-gray-100">{scan ? scanStamp(state.generatedAt) : 'not read'}</b></span>
           <span className={state.kind === 'read' && !state.stale ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}>{fresh}</span>
           <span>Runs hourly · Super Admin</span>
+          {/* D5582 part 6 (#5582): the drafting page, linked from the WorkGraph header (D5580-p6, route A). */}
+          <Link to="/admin/workgraph/drafting" className={`font-semibold text-emerald-800 hover:underline dark:text-emerald-300 ${FOCUS}`} data-testid="wg-drafting-link">Drafting ›</Link>
         </div>
       </header>
     </>

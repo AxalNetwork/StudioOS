@@ -7,8 +7,9 @@
  *      the light `--door-accent`. The site is light only (`SitePage` forces the
  *      light theme), so dark mode draws the same pairs: the test checks that the
  *      door page is framed that way and runs the same pairs for it.
- *   2. /team: the photo's LinkedIn link has a name when there is no photo, the
- *      member is unread, or the photo fails.
+ *   2. /team: the LinkedIn link has a name when there is no photo or the
+ *      photo fails, and no link in the page is unnamed when the team is
+ *      unread (since D7013 the photo sits beside the link, not inside it).
  *   3. /trust: each wide table's scroller is focusable and a named region.
  *
  * The logo link (UXP-14) is #9156's (#9037), not this file's.
@@ -176,44 +177,58 @@ const isLinkedInProfile = (href) => {
   } catch { return false; }
 };
 const tag = (n) => String(n.tagName || '').toUpperCase();
-/** The photo link: the LinkedIn link that holds no text, only a box or an image. */
-function photoLink(v) {
+// D7013 (#7013): the Team page draws each member's photo beside the name and
+// a separate LinkedIn link with its own words, built to WEB-02 (D6982). The
+// photo is no longer inside the link, so #9196's rule is held on both: the
+// link is always named for the person, and the photo is named by its alt or
+// hidden when there is none.
+const LI = 'https://www.linkedin.com/in/ada-lovelace/';
+function linkedInLink(v) {
   const links = v.nodes().filter((n) => tag(n) === 'A' && isLinkedInProfile(v.props(n).href || ''));
-  assert.ok(links.length >= 1, 'the LinkedIn link renders');
+  assert.equal(links.length, 1, 'one LinkedIn link renders');
   return links[0];
 }
-const imgIn = (v, n) => [n, ...(n.childNodes || [])].flatMap(function all(x) { return [x, ...(x.childNodes || []).flatMap(all)]; }).find((x) => tag(x) === 'IMG');
+const imgs = (v) => v.nodes().filter((n) => tag(n) === 'IMG' && v.props(n).alt !== '');
 const team = (body) => (u) => (/\/public\/team$/.test(new URL(u, 'http://x').pathname) ? (typeof body === 'function' ? body() : json(body)) : json({}, 404));
+// React writes a lone string child to the element's textContent, so an element with no child nodes is read there.
+const textOf = (n) => (!n ? '' : n.childNodes?.length ? n.childNodes.map(textOf).join('') : n.textContent || '');
+const nameOf = (v, n) => v.props(n)['aria-label'] || textOf(n).trim();
 
-test('/team: with no photo recorded, the photo link is named for the person and LinkedIn', async () => {
-  const v = await mount('/team', TeamPage, team({ members: [{ name: 'Ada Lovelace', photo_url: null }] }));
+test('/team: with no photo recorded, the LinkedIn link is named for the person and no unnamed image is drawn', async () => {
+  const v = await mount('/team', TeamPage, team({ members: [{ name: 'Ada Lovelace', photo_url: null, socials: { linkedin: LI } }] }));
   try {
-    const a = photoLink(v);
-    assert.equal(imgIn(v, a), undefined, 'no image is drawn');
-    assert.equal(v.props(a)['aria-label'], 'Ada Lovelace on LinkedIn');
+    assert.equal(v.props(linkedInLink(v))['aria-label'], 'Ada Lovelace on LinkedIn (opens in a new tab)');
+    assert.equal(imgs(v).length, 0, 'no photo is drawn');
+    const box = v.nodes().find((n) => String(v.props(n).className || '').split(' ').includes('fx-photo'));
+    assert.ok(box, 'the photo box renders');
+    assert.equal(v.props(box)['aria-hidden'], 'true', 'the empty photo box is hidden');
   } finally { await v.close(); }
 });
 
-test('/team: when the photo fails, the link is named; while it shows, its alt names it', async () => {
-  const v = await mount('/team', TeamPage, team({ members: [{ name: 'Ada Lovelace', photo_url: '/p.jpg' }] }));
+test('/team: while the photo shows its alt names it; when it fails, it is gone and the link is still named', async () => {
+  const v = await mount('/team', TeamPage, team({ members: [{ name: 'Ada Lovelace', photo_url: '/p.jpg', socials: { linkedin: LI } }] }));
   try {
-    let a = photoLink(v);
-    const img = imgIn(v, a);
+    const [img] = imgs(v);
     assert.ok(img, 'the photo is drawn');
-    assert.equal(v.props(img).alt, 'Ada Lovelace', 'the image names the link');
-    assert.equal(v.props(a)['aria-label'], undefined, 'no label overrides the alt');
+    assert.equal(v.props(img).alt, 'Ada Lovelace', 'the image is named');
     await act(async () => { v.props(img).onError(); });
     await v.flush();
-    a = photoLink(v);
-    assert.equal(imgIn(v, a), undefined, 'the failed image is gone');
-    assert.equal(v.props(a)['aria-label'], 'Ada Lovelace on LinkedIn');
+    assert.equal(imgs(v).length, 0, 'the failed image is gone');
+    assert.equal(v.props(linkedInLink(v))['aria-label'], 'Ada Lovelace on LinkedIn (opens in a new tab)');
   } finally { await v.close(); }
 });
 
-test('/team: when the member cannot be read, the photo link is still named', async () => {
+test('/team: when the team cannot be read, it says Unavailable and every link in the page is named', async () => {
   const v = await mount('/team', TeamPage, team(() => json({ error: 'down' }, 503)));
   try {
-    assert.equal(v.props(photoLink(v))['aria-label'], 'Managing Partner on LinkedIn');
+    assert.match(textOf(v.container), /Unavailable/);
+    // The page's own links; the shared nav and footer are #9156's.
+    const main = v.nodes().find((n) => tag(n) === 'MAIN');
+    assert.ok(main, 'the page renders its main');
+    const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
+    const links = walk(main).filter((n) => tag(n) === 'A');
+    assert.ok(links.length >= 2, 'the firm card and Contact the team still show');
+    for (const a of links) assert.ok(nameOf(v, a), `${v.props(a).href} has a name`);
   } finally { await v.close(); }
 });
 

@@ -272,3 +272,15 @@ export function summaryField(data, key, value) {
   if (rec && rec.recorded === false) return NOT_RECORDED;
   return Number.isFinite(value) ? value : NOT_RECORDED;
 }
+
+/**
+ * D6257-p2 (NW6): a read the server REFUSED, as its own sentence. A 403 is
+ * not a failed read: Try again would be refused the same way, so it is drawn
+ * as Refused with the server's words (a support session, a team you are not
+ * on). Anything else returns null and stays the "could not be read" state.
+ */
+export function readRefusal(error) {
+  if (Number(error?.status) !== 403) return null;
+  const message = error?.data?.message || error?.data?.detail;
+  return typeof message === 'string' && message.trim() ? message.trim() : 'This was refused.';
+}

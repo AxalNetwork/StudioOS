@@ -303,6 +303,9 @@ export const INVESTOR_ZONE_ACTIONS = {
   // the directory canvas's. Export view is the active tab's scoped export (D7172:
   // the label and click beside its count, `view.scoped`); Edit thesis opens Settings › My thesis. They
   // replace New deep-dive, Export and Cite in a memo.
+  'research/geographies': [
+    { label: 'Export', kind: 'export' },
+  ],
   'research/markets': [
     { label: 'Export view', kind: 'export' },
     { label: 'Edit thesis', kind: 'handler', handler: 'editThesis', primary: true },

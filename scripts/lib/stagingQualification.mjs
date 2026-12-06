@@ -132,9 +132,11 @@ function row(probe, status, attempts) {
 }
 
 /**
- * API health. `GET /api/health` answers 200 JSON with `status: "ok"` and a D1
- * binding, and `GET /api/public/version` names the commit just published —
- * proof the probes read this build and not the one before (D8073's verdict).
+ * API health. `GET /api/health` answers 200 JSON with `status: "ok"`, and
+ * `GET /api/public/version` names the commit just published — proof the probes
+ * read this build and not the one before (D8073's verdict). D9191 (#9191): the
+ * public probe no longer lists bindings, so the D1 binding is proven by
+ * `sign_in_round_trip`, which has the Worker write and read a row in staging's D1.
  */
 export function apiHealthVerdict({ health, version, sha }) {
   const problems = [];
@@ -142,7 +144,6 @@ export function apiHealthVerdict({ health, version, sha }) {
   try { body = JSON.parse(String(health?.body ?? '')); } catch { /* reported below */ }
   if (health?.status !== 200) problems.push(`/api/health answered HTTP ${health?.status ?? 'nothing'}`);
   else if (!body || body.status !== 'ok') problems.push('/api/health did not answer status "ok"');
-  else if (body.bindings?.db !== true) problems.push('/api/health reports no D1 binding');
   const v = versionVerdict(version?.status, version?.body, sha);
   if (!v.ok) problems.push(`${VERSION_PATH}: ${v.reason}`);
   return problems.length ? { ok: false, detail: problems.join('; ') } : { ok: true, detail: `health ok; serves ${sha.slice(0, 12)}` };

@@ -18,6 +18,29 @@ import { numberWordCap } from './numberWords';
 /* ------------------------------------------------------------------ FIRM -- */
 
 /**
+ * The Firm page's opening, board WEB-01 of the Public Site Firm, Team and
+ * Contact canvas (D6982, built by #7013, D7013). Owner decision C1 (#6976):
+ * Axal VC is a "venture firm" and StudioOS is named once on the page. The old
+ * headline now opens the philosophy (`PHILOSOPHY_OPENER`).
+ */
+export const FIRM_HERO = {
+  eyebrow: 'The firm',
+  title: 'Axal VC is a venture firm that invests at pre-seed and builds StudioOS for founders.',
+  copy: 'Axal VC is based in Geneva. It invests at pre-seed in technology companies, and it built StudioOS, the workspace founders use to test an idea and prepare a raise.',
+};
+
+/**
+ * The two route cards on the first screen: software enquiries and investing
+ * ones go different ways. The investing card opens Contact on Investing / LP.
+ */
+export const FIRM_ROUTES = [
+  { k: 'Looking for the software?', label: 'See StudioOS →', to: '/platform' },
+  { k: 'Investing or LP enquiries', label: 'Contact the firm →', to: '/contact?topic=invest' },
+];
+
+export const PHILOSOPHY_OPENER = 'We are early because that is where the outcome is decided.';
+
+/**
  * The investment philosophy. Option B on #1551: the canvas's item 04,
  * "Concentration with reserves", carries Fund I's check sizes and reserve
  * share, which wait on the owner, so it is left out whole and the rest are
@@ -37,6 +60,53 @@ export const CRITERIA = [
   { w: 'Weight 3', t: 'Evidence of demand', d: 'Logged discovery with severity classification, and ideally paid proof — however small.' },
   { w: 'Weight 4', t: 'Structural cleanliness', d: 'Entity, cap table, 83(b), IP assignment. Not glamorous; frequently fatal when wrong.' },
 ];
+
+/* ------------------------------------------------------------------ TEAM -- */
+
+/**
+ * The Team page, `/team`: boards WEB-02, WEB-04 (Unavailable, none), WEB-06
+ * (390) and WEB-08 (768) of the Public Site Firm, Team and Contact canvas
+ * (D6982), built by #7013 (D7013). People come first, from the
+ * `/api/public/team` read; then the firm card; then the essay, collapsed.
+ *
+ * The firm card names the two companies the owner kept (option A on #6982),
+ * by the same constants the legal notice uses, so the names cannot drift.
+ */
+export const TEAM_HERO = { title: 'Team', copy: 'The people behind Axal VC.' };
+
+export const TEAM_UNAVAILABLE = 'We could not load the team.';
+
+/** The thesis essay. The first paragraph shows; the rest open with Read more. */
+export const TEAM_ESSAY_TITLE = 'Why we invest early';
+export const TEAM_ESSAY = [
+  'Every age builds the tools it deserves. Ours is learning that intelligence alone is not enough: it must be connected, resilient, and accountable to the world it shapes.',
+  'Axal VC is a global venture partner network, equipped with the tools, operating infrastructure, and capital resources to help founders build what comes next.',
+  'We back founders building modular digital systems that adapt at the machine level, software that protects privacy and intellectual property, and AI that helps societies navigate complexity with greater clarity. We believe infrastructure should not stand apart from the world, but move with it: interconnected through IoT, responsive to change, and built to endure.',
+  'We also believe technology must remain in relationship with the living systems around it. Biodiversity is not a backdrop to progress; it is part of the same fabric. To preserve diversity is to preserve the conditions for future possibility.',
+  'This is our investment thesis and our conviction: digital transformation in the age of AI, guided by structured execution, faster time to action, and intelligent decision-making—not only for efficiency, but for continuity, stewardship, and the long future.',
+];
+
+/** "Contact the team →" opens General (owner option A on #6982). */
+export const TEAM_CONTACT_PATH = '/contact?topic=general';
+
+/**
+ * One published member, as the page draws it, from a `/api/public/team` row
+ * (`routes/team_public.ts`). Each field is the record's own: a blank one is
+ * null here and the page says Not recorded. Only an https LinkedIn address is
+ * linked.
+ */
+export function teamMember(row) {
+  const s = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const linkedin = s(row?.socials?.linkedin);
+  return {
+    key: s(row?.slug) || s(row?.name) || '',
+    name: s(row?.name),
+    title: s(row?.title),
+    bio: s(row?.short_bio),
+    photo: s(row?.photo_url),
+    linkedin: linkedin && /^https:\/\//i.test(linkedin) ? linkedin : null,
+  };
+}
 
 /* -------------------------------------------------------------- PLATFORM -- */
 

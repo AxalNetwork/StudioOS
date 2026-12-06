@@ -574,8 +574,6 @@ publicRoutes.get('/partners', async (c) => {
   // in the PartnerCard grid via the `featured: true` field on the
   // response payload. See `routes/admin_partners.ts` for the admin
   // toggle endpoints.
-  const { ensurePartnerDirectoryColumns } = await import('../services/partnerDirectorySchema');
-  await ensurePartnerDirectoryColumns(c.env);
   const q = String(c.req.query('q') || '').trim().toLowerCase();
   const params: any[] = [];
   let where = DIRECTORY_LISTED_WHERE;
@@ -593,6 +591,8 @@ publicRoutes.get('/partners', async (c) => {
                     ORDER BY directory_featured DESC, referrals_count DESC, name ASC
                     LIMIT 200`;
   try {
+    const { ensurePartnerDirectoryColumns } = await import('../services/partnerDirectorySchema');
+    await ensurePartnerDirectoryColumns(c.env);
     const rs = await c.env.DB.prepare(sqlText).bind(...params).all<{
       uid: string; name: string; company: string | null;
       specialization: string | null; referral_code: string | null;
@@ -616,9 +616,11 @@ publicRoutes.get('/partners', async (c) => {
       ranking_score: (r.directory_featured ? 1_000_000 : 0) + (r.referrals_count || 0),
     }));
     return c.json({ partners, total: partners.length });
-  } catch (e: any) {
-    console.error('[public/partners] list failed:', e?.message || e);
-    return c.json({ partners: [], total: 0 });
+  } catch (e) {
+    // D9793 (#9793): a failed read is a 503 refusal, never `{ partners: [] }`
+    // with 200, which the directory and the Resources hub drew as "No one is
+    // listed". The exception goes to the log only (`raw`), as plans_unreadable.
+    return refuse(c, 503, { code: 'partners_unreadable', message: 'Unreadable: the partner directory could not be read.', raw: e, audience: 'member' });
   }
 });
 
@@ -904,14 +906,14 @@ publicRoutes.get('/status', async (c) => {
   const services = await probeServices(c);
 
   // Load incidents from the last 90 days plus their updates.
-  type IncRow = { id: number; title: string; status: string; severity: string; affected_services: string | null; created_at: string };
+  type IncRow = { id: number; title: string; status: string; severity: string; affected_services: string | null; created_at: string; resolved_at: string | null };
   type UpdRow = { id: number; incident_id: number; status: string; body: string; created_at: string };
   let incRows: IncRow[] = [];
   let updRows: UpdRow[] = [];
   try {
     const since = daysBefore(90);
     const incRes = await c.env.DB.prepare(
-      `SELECT id, title, status, severity, affected_services, created_at
+      `SELECT id, title, status, severity, affected_services, created_at, resolved_at
          FROM status_incidents WHERE created_at >= ? ORDER BY created_at DESC LIMIT 50`,
     ).bind(since).all<IncRow>();
     incRows = incRes.results || [];
@@ -945,6 +947,9 @@ publicRoutes.get('/status', async (c) => {
       } catch { return []; }
     })(),
     created_at: r.created_at,
+    // #8794: when the incident was resolved, or null while it is open, so a
+    // page can name the incident on each day it covers, not only its first.
+    resolved_at: r.resolved_at ?? null,
     updates: updateMap.get(r.id) || [],
   }));
 

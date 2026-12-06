@@ -215,8 +215,9 @@ test('the article pills are the live sector taxonomy', () => {
   for (const keep of [/placeholder="Search articles…"/, /ROLE_FILTERS\.map/, /featured: 1/, /Page \{page \+ 1\} of \{totalPages\}/, /<ArticleListStatus state=\{listState\}/]) {
     assert.match(src, keep);
   }
-  // D8791: the empty-publication sentence moved to the list-state module, kept for a genuinely empty read.
-  assert.match(read('frontend/src/lib/articleListState.js'), /No articles yet\. Be the first to publish\./);
+  // D8791: the empty-publication sentence lives in the list-state module, kept for a genuinely empty read;
+  // D8791-p2 Q1 A (owner, 2026-12-04) gives it the reader copy.
+  assert.match(read('frontend/src/lib/articleListState.js'), /No articles are published yet\./);
 });
 
 test('an article card: category, date and read time, title, excerpt, author link, Read →', () => {

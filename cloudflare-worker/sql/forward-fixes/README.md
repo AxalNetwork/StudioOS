@@ -19,6 +19,7 @@ than once. A fix never deletes rows.
 | `202611270510_6706_formation_case_documents.fix.sql` | D6706: drops the consent-to-act filing trigger, so a rolled-back Worker, which cannot record consents, can submit incorporation filings again. |
 | `202611270508_7744_research_fund_size_currency_and_kind.fix.sql` | D7744: puts back the fund list defaults table and the currency and kind triggers if a hand recovery dropped them; a rolled-back Worker needs nothing else. |
 | `202611261004_5585_release_line_names.fix.sql` | D5585-p16: re-creates the line names table's index and its four triggers. |
+| `202611271037_7746_research_source_record_links.fix.sql` | D7746: re-creates the mapping history's two append-only triggers; the old Worker names neither new table, so a rollback needs nothing else. |
 | `202611270444_7928_bls_ce_source.fix.sql` | D7928: keeps the `bls-ce` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
 | `202611272117_9034_cf_dlq_mirror_once.fix.sql` | D9034: skips a duplicate `cf_dlq_mirror` insert without an error, so a rolled-back Worker's plain INSERT of an already mirrored dead letter is acknowledged, not retried. |
 | `202611272324_5585_release_site_origins.fix.sql` | D5585-p18: re-creates the site origins table's index and its three triggers. |
@@ -27,7 +28,11 @@ than once. A fix never deletes rows.
 | `202611281123_7929_sec_edgar_facts_source.fix.sql` | D7929: keeps the `sec-edgar-facts` source disabled, so a rolled-back Worker that has no importer for it imports nothing. |
 | `202611281314_9277_eadwyn_space.fix.sql` | D9277: re-runs the company-scope backfill and re-creates the space index and the four company-XOR-project triggers; a rolled-back Worker needs nothing else. |
 | `202611290048_9290_eadwyn_turn_run.fix.sql` | D9290: re-creates the partial unique index that holds one member turn and one reply per run id; a rolled-back Worker needs nothing else. |
+| `202611291048_7827_research_manager_organizations.fix.sql` | D7827: re-creates the organization link, role, name and domain indexes the manager import's idempotence rests on; the import adds rows only, so a rolled-back Worker needs nothing else. |
+| `202611291230_9029_research_company_facts_first.fix.sql` | D9029: re-creates the company facts index and the never-edited trigger the first manifest's inserts rely on; a rolled-back Worker needs nothing else. |
 | `202611291209_8399_eurostat_sbs_export_allowed.fix.sql` | D8399: sets the `eurostat-sbs` export flag back to unset, so a rolled-back Worker exports what it did before. |
 | `202611291210_7721_research_study_refs.fix.sql` | D7721: re-creates the study references' indexes, live-limit trigger and the link index; a rolled-back Worker needs nothing else, since its links (target `finding`, no `ref_id`) pass the new CHECK. |
+| `202611301643_9459_public_fund_name.fix.sql` | D9459: restores the legacy writer's exact default name on the same canonical fund ID during owner-approved recovery; never creates, deletes or reassigns a fund. |
 | `202612021828_9044_users_email_normalise.fix.sql` | D9044: re-creates the unique index on `lower(email)`; the backfill stays, since a rolled-back Worker already normalises and matches addresses that way (D9043). |
 | `202612010140_9602_run_context_project.fix.sql` | D9602 part 2 (`D9602-p2.md`): re-creates the trigger that stamps a run's project on insert; a rolled-back Worker needs nothing else, and the backfill is not re-run. |
+| `202612031326_5461_deal_preparation_assist_compare_revisions.fix.sql` | D5461 part 2 (`D5461-p2.md`): re-creates the rebuilt assist ledger's index and its two triggers; a rolled-back Worker needs nothing else, since it writes only the three older tasks, which the wider CHECK accepts. |

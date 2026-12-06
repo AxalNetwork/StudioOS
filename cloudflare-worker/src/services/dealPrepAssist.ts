@@ -32,6 +32,12 @@
  * (`deal_preparation_assist_requests`) makes a retry under one operation key replay its outcome, so no request is
  * run or charged twice, and acceptance reuses one save operation key per proposal, so no edit is written twice.
  *
+ * COMPARE REVISIONS (D5461 part 2). `compare_revisions` reads two revisions of the same preparation: the working one the
+ * admin started from (R2) and an earlier one they name (R1). The server lists what changed, key by key; the provider
+ * sees the changed narrative inside `untrustedBlock`s and the changed figures as placeholders only (`{{prev:k}}` for
+ * R1's value, `{{term:k}}` for R2's), and other changed keys by name, never their values. The comparison is stored as
+ * a `note` proposal (D780's kind for text kept beside a record, not in it): keeping it writes nothing to the draft.
+ *
  * NO REAL INFERENCE. `assistProviderFor` answers the deterministic stub only where D4594's switch is on (a preview
  * Worker with `AGENT_INFERENCE_STUB = deterministic`), and nothing anywhere else: no provider is activated here.
  */
@@ -43,7 +49,7 @@ import { untrustedBlock, withUntrustedRule } from './ai/untrusted';
 import { neverFillReason } from './fills/neverFill';
 import { MeteredRunStopped, MeteringRefused, meteredCall, type MeteredUsage } from './metering';
 import { getRail, listRail, proposeRail, type RailProposal } from './railProposals';
-import { deploymentScope, resolveIssuerPair, type PreparationCapability } from './dealPreparation';
+import { REVISION_CONTENT_KEYS, deploymentScope, resolveIssuerPair, type PreparationCapability } from './dealPreparation';
 import { BRIEF_KEYS, canonicalJson, sha256Hex, validateChanges } from './dealDraftValidation';
 import { EDITABLE_STATES, OPERATION_KEY, savePreparationDraft, type Refusal } from './dealDraftStore';
 import { SOURCE_KINDS, parseManifest, type ManifestItem, type SourceKind } from './dealPackageManifest';
@@ -57,7 +63,7 @@ export const ASSIST_PAGE = 'Deals · Preparation' as const;
 export const ASSIST_OPERATION = 'ai.deal_preparation_assist' as const;
 export const ASSIST_COMPONENT = 'model.deal_preparation_assist' as const;
 
-export const ASSIST_TASKS = ['draft_sections', 'missing_evidence', 'risk_summary'] as const;
+export const ASSIST_TASKS = ['draft_sections', 'missing_evidence', 'risk_summary', 'compare_revisions'] as const;
 export type AssistTask = typeof ASSIST_TASKS[number];
 /**
  * The private-draft fields each task may propose. Narrative brief sections and the suggested questions only;
@@ -67,7 +73,11 @@ export const TASK_FIELDS: Readonly<Record<AssistTask, readonly string[]>> = Obje
   draft_sections: ['brief_executive_summary', 'brief_investment_thesis', 'brief_problem_product', 'brief_market', 'brief_team', 'brief_traction'],
   missing_evidence: ['brief_open_questions'],
   risk_summary: ['brief_risks_mitigations'],
+  // Not a draft field: a comparison is a note beside the draft, and keeping it writes nothing (part 2).
+  compare_revisions: ['revision_comparison'],
 });
+export const COMPARE_TASK = 'compare_revisions' as const;
+export const COMPARISON_FIELD = 'revision_comparison' as const;
 export const ASSIST_FIELDS_MAX = 3;
 /** A proposed section's length. Shorter than a brief section (5000), so a proposal stays inside the rail's 16,000. */
 export const ASSIST_SECTION_MAX = 2000;
@@ -84,6 +94,22 @@ export const FIGURE_KEYS = [
 ] as const;
 const AMOUNT_FIGURES = new Set(['target_raise', 'minimum_check', 'valuation_cap']);
 const PERCENT_FIGURES = new Set(['carry_pct', 'management_fee_pct', 'discount_pct']);
+const NARRATIVE_KEYS: ReadonlySet<string> = new Set(CONTEXT_KEYS);
+const FIGURE_SET: ReadonlySet<string> = new Set(FIGURE_KEYS);
+
+export type RevisionChange = { key: string; kind: 'narrative' | 'figure' | 'other' };
+/**
+ * What changed between two revisions' content, key by key, in `REVISION_CONTENT_KEYS` order. Deterministic: the
+ * server's comparison, not the model's. A key absent from one side and null on the other has not changed.
+ */
+export function revisionChanges(from: Record<string, unknown>, to: Record<string, unknown>): RevisionChange[] {
+  const out: RevisionChange[] = [];
+  for (const k of REVISION_CONTENT_KEYS) {
+    if (canonicalJson(from[k] ?? null) === canonicalJson(to[k] ?? null)) continue;
+    out.push({ key: k, kind: NARRATIVE_KEYS.has(k) ? 'narrative' : FIGURE_SET.has(k) ? 'figure' : 'other' });
+  }
+  return out;
+}
 
 export const optionOf = (task: AssistTask) => `dealprep:${task}`;
 export const recordOf = (preparationUid: string) => `deal-preparation:${preparationUid}`;
@@ -99,6 +125,9 @@ export type AssistRequest = {
   handles: string[];
   /** The recorded figures a section may cite by placeholder. */
   figures: string[];
+  /** compare_revisions only: the earlier revision's recorded figures (`{{prev:k}}`) and the changed keys. */
+  previousFigures?: string[];
+  changes?: RevisionChange[];
 };
 export type AssistAnswer = { output: unknown; usage: { cost_microusd: number } | null };
 export type AssistProvider = {
@@ -191,8 +220,9 @@ export type ProposedSection = { field: string; text: string; sources: string[]; 
 export type OutputFlag = { field: string | null; code: string };
 export type OutputCheck = { fatal: string | null; sections: ProposedSection[]; flags: OutputFlag[] };
 
-const HANDLE_RE = /\[(S\d{1,3})\]/g;
-const PLACEHOLDER_RE = /\{\{\s*term:([a-z_]{1,40})\s*\}\}/g;
+const HANDLE_RE = /\[([SR]\d{1,3})\]/g;
+/** `{{term:k}}` is the base revision's recorded value; `{{prev:k}}` the compared revision's (compare_revisions only). */
+const PLACEHOLDER_RE = /\{\{\s*(term|prev):([a-z_]{1,40})\s*\}\}/g;
 const DIGIT_RE = /\d/;
 const MONEY_RE = /[$€£¥%]|\b(?:usd|eur|gbp|chf|million|billion|thousand|bn|mm)\b/i;
 const LINK_RE = /\bhttps?:\/\/|\bwww\.|[^\s@]+@[^\s@]+\.[^\s@]+/i;
@@ -221,7 +251,8 @@ export function formatFigure(key: string, value: unknown, currency: unknown): st
  * and `fatal` when the output as a whole is refused (unreadable, or asking for a key that is not `sections`).
  */
 export function checkProposalOutput(
-  output: unknown, ctx: { fields: readonly string[]; handles: readonly string[]; content: Record<string, unknown> },
+  output: unknown,
+  ctx: { fields: readonly string[]; handles: readonly string[]; content: Record<string, unknown>; previous?: Record<string, unknown> | null },
 ): OutputCheck {
   const v = jsonOf(output);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { fatal: 'output_unreadable', sections: [], flags: [] };
@@ -248,8 +279,10 @@ export function checkProposalOutput(
     for (const h of s.sources ?? []) cites.add(String(h));
     for (const m of text.matchAll(HANDLE_RE)) cites.add(m[1]);
     if ([...cites].some((h) => !ctx.handles.includes(h))) { flag('unknown_source'); continue; }
-    const figures = [...new Set([...text.matchAll(PLACEHOLDER_RE)].map((m) => m[1]))];
-    if (figures.some((k) => !(FIGURE_KEYS as readonly string[]).includes(k) || ctx.content[k] == null)) { flag('unknown_figure'); continue; }
+    const placed = [...text.matchAll(PLACEHOLDER_RE)].map((m) => ({ side: m[1], key: m[2] }));
+    const sideOf = (side: string) => (side === 'prev' ? ctx.previous : ctx.content);
+    if (placed.some((f) => !FIGURE_SET.has(f.key) || sideOf(f.side)?.[f.key] == null)) { flag('unknown_figure'); continue; }
+    const figures = [...new Set(placed.map((f) => (f.side === 'prev' ? `prev:${f.key}` : f.key)))];
     const bare = text.replace(PLACEHOLDER_RE, ' ').replace(HANDLE_RE, ' ');
     if (DIGIT_RE.test(bare) || MONEY_RE.test(bare)) { flag('invented_number'); continue; }
     if (LINK_RE.test(bare)) { flag('link_refused'); continue; }
@@ -257,7 +290,10 @@ export function checkProposalOutput(
     if (!cites.size && !missing) { flag('unsupported_claim'); continue; }
     seen.add(field);
     sections.push({
-      field, text: text.replace(PLACEHOLDER_RE, (_m: string, k: string) => formatFigure(k, ctx.content[k], ctx.content.currency)),
+      field, text: text.replace(PLACEHOLDER_RE, (_m: string, side: string, k: string) => {
+        const from = sideOf(side)!;
+        return formatFigure(k, from[k], from.currency);
+      }),
       sources: [...cites].sort(), missing_support: missing, figures: figures.sort(),
     });
   }
@@ -315,7 +351,7 @@ async function settle(env: Env, actorId: number, uid: string, key: string, s: {
 export function proposalView(r: RailProposal) {
   const p = r.payload as Record<string, any>;
   return {
-    uid: r.uid, status: r.status, task: taskOfOption(r.rail_option), base: p.base ?? null, sources: p.sources ?? [],
+    uid: r.uid, status: r.status, task: taskOfOption(r.rail_option), base: p.base ?? null, compare: p.compare ?? null, sources: p.sources ?? [],
     sources_digest: p.sources_digest ?? null, sections: p.sections ?? [], flags: p.flags ?? [], provider: p.provider ?? null,
     model: r.model, policy: p.policy ?? null, decided: r.decided_payload, decided_at: r.decided_at, created_at: r.created_at,
   };
@@ -325,7 +361,11 @@ export function proposalView(r: RailProposal) {
 // Request
 // ---------------------------------------------------------------------------------------------------------------
 
-export type AssistInput = { task: unknown; fields?: unknown; sources?: unknown; expected_revision: unknown; operation_key: unknown };
+export type AssistInput = {
+  task: unknown; fields?: unknown; sources?: unknown; expected_revision: unknown; operation_key: unknown;
+  /** compare_revisions only: the earlier revision's number (`revision_no`) on this preparation. */
+  compare_revision?: unknown;
+};
 export type AssistOutcome = { ok: true; replayed: boolean; proposal: ReturnType<typeof proposalView>; request: ReturnType<typeof ledgerView> };
 
 function readFields(task: AssistTask, raw: unknown): string[] | Refusal {
@@ -340,11 +380,17 @@ function readFields(task: AssistTask, raw: unknown): string[] | Refusal {
   return out;
 }
 
-function buildRequest(task: AssistTask, fields: string[], content: Record<string, any>, resolved: readonly ResolvedItem[]): AssistRequest {
+type Comparison = { previous: Record<string, any>; fromNo: number; toNo: number; changes: RevisionChange[] };
+
+function buildRequest(
+  task: AssistTask, fields: string[], content: Record<string, any>, resolved: readonly ResolvedItem[], cmp: Comparison | null = null,
+): AssistRequest {
   const narrative: Record<string, string> = {};
   for (const k of CONTEXT_KEYS) if (typeof content[k] === 'string' && content[k]) narrative[k] = content[k];
   const figures = FIGURE_KEYS.filter((k) => content[k] != null);
-  const handles = resolved.map((_r, i) => `S${i + 1}`);
+  const sHandles = resolved.map((_r, i) => `S${i + 1}`);
+  if (cmp) return buildCompareRequest(task, fields, content, resolved, sHandles, cmp);
+  const handles = sHandles;
   const sourceLines = resolved.map((r, i) => [
     `${handles[i]}: ${SOURCE_KINDS[r.kind].label}; purpose ${r.purpose}; source ${r.category ?? 'not recorded'}; as of ${r.as_of ?? 'not recorded'}.`,
     untrustedBlock(r.kind === 'data_room_file' ? 'data_room_document' : 'record_text', r.label ?? ''),
@@ -367,6 +413,50 @@ function buildRequest(task: AssistTask, fields: string[], content: Record<string
   return { task, fields, system, prompt, maxTokens: ASSIST_MAX_TOKENS, handles, figures };
 }
 
+const sourceLinesOf = (resolved: readonly ResolvedItem[], handles: readonly string[]) => resolved.map((r, i) => [
+  `${handles[i]}: ${SOURCE_KINDS[r.kind].label}; purpose ${r.purpose}; source ${r.category ?? 'not recorded'}; as of ${r.as_of ?? 'not recorded'}.`,
+  untrustedBlock(r.kind === 'data_room_file' ? 'data_room_document' : 'record_text', r.label ?? ''),
+].join('\n'));
+
+/**
+ * compare_revisions: only what changed. Changed narrative goes as before and after inside untrusted blocks; a changed
+ * figure goes as its two placeholders, never a value; any other changed key goes by name only (its value may be a
+ * note, a URL or an audience, none of which reaches the provider).
+ */
+function buildCompareRequest(
+  task: AssistTask, fields: string[], content: Record<string, any>, resolved: readonly ResolvedItem[], sHandles: string[], cmp: Comparison,
+): AssistRequest {
+  const handles = ['R1', 'R2', ...sHandles];
+  const textOf = (v: unknown) => (typeof v === 'string' ? v : '');
+  const narrative = cmp.changes.filter((c) => c.kind === 'narrative')
+    .map((c) => ({ field: c.key, before: textOf(cmp.previous[c.key]), after: textOf(content[c.key]) }));
+  const figureLines = cmp.changes.filter((c) => c.kind === 'figure').map((c) =>
+    `${c.key}: R1 ${cmp.previous[c.key] == null ? 'not recorded' : `{{prev:${c.key}}}`}; R2 ${content[c.key] == null ? 'not recorded' : `{{term:${c.key}}}`}`);
+  const other = cmp.changes.filter((c) => c.kind === 'other').map((c) => c.key);
+  const system = withUntrustedRule([
+    'You help a platform administrator compare two revisions of a private deal draft. You describe what changed; a person reads it. It is never written into the draft.',
+    `Return one JSON object only: {"sections":[{"field":"${COMPARISON_FIELD}","text":"…","sources":["R1","R2"],"missing_support":false}]}.`,
+    'R1 is the earlier revision and R2 the later one. Cite the handles of the revisions (and any selected source) each statement rests on.',
+    'Never write a number, an amount, a percentage, a date, a link or an email. To mention a recorded figure, write its placeholder exactly as listed.',
+    'Never judge the deal, and never propose terms, scores, grades, legal clearance, investor eligibility, signatures, audiences, review decisions or publication.',
+  ].join('\n'));
+  const prompt = [
+    `Task: ${task}. Fields: ${fields.join(', ')}. R1 is revision number ${cmp.fromNo}; R2 is revision number ${cmp.toNo}.`,
+    narrative.length ? 'Changed narrative, before (R1) and after (R2):' : 'No narrative changed.',
+    ...(narrative.length ? [untrustedBlock('record_text', JSON.stringify(narrative))] : []),
+    `Changed figures, by placeholder only: ${figureLines.length ? figureLines.join('; ') : 'none'}.`,
+    `Other changed fields, by name only: ${other.length ? other.join(', ') : 'none'}.`,
+    resolved.length ? 'Selected sources:' : 'No source was selected.',
+    ...sourceLinesOf(resolved, sHandles),
+  ].join('\n');
+  return {
+    task, fields, system, prompt, maxTokens: ASSIST_MAX_TOKENS, handles,
+    figures: FIGURE_KEYS.filter((k) => content[k] != null),
+    previousFigures: FIGURE_KEYS.filter((k) => cmp.previous[k] != null),
+    changes: cmp.changes,
+  };
+}
+
 /**
  * One explicit request for a proposal. Every check that can refuse runs before a source is read or a hold is taken;
  * a replay under the same operation key returns the first outcome without reading, holding or calling anything.
@@ -381,6 +471,10 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
   const task = input.task as AssistTask;
   const fields = readFields(task, input.fields);
   if (!Array.isArray(fields)) return fields;
+  const comparing = task === COMPARE_TASK;
+  const compareNo = Number(input.compare_revision);
+  if (!comparing && input.compare_revision != null) return refuse(422, 'compare_revision_not_used');
+  if (comparing && (input.compare_revision == null || !Number.isSafeInteger(compareNo) || compareNo < 1)) return refuse(422, 'compare_revision_required');
   const rawSources = input.sources ?? [];
   if (!Array.isArray(rawSources)) return refuse(422, 'source_manifest_invalid', { reason: 'manifest_not_list' });
   if (rawSources.length > ASSIST_SOURCES_MAX) return refuse(422, 'too_many_sources');
@@ -400,6 +494,7 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
   const sortedItems = [...items].sort((a, b) => canonicalJson(a) < canonicalJson(b) ? -1 : 1);
   const digest = await sha256Hex(canonicalJson({
     preparation_uid: uid, expected_revision: expected, task, fields, sources: sortedItems, provider: provider!.provider, model: provider!.model,
+    ...(comparing ? { compare_revision: compareNo } : {}),
   }));
   const prior = await readRequest(env, actorId, uid, key);
   if (prior) return replay(env, actorId, prior, digest);
@@ -410,6 +505,22 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
   if (!issuer.ok) return refuse(409, 'issuer_reconciliation_required', { reason: issuer.code });
   const rev = await readWorkingRevision(env, prep);
   if (!rev) return refuse(503, 'preparation_unreadable');
+  const content = parseObject(rev.content_json);
+
+  // compare_revisions: the earlier revision is this preparation's own, older than the base. The server lists what
+  // changed before anything is held, so two identical revisions cost nothing.
+  let cmp: (Comparison & { uid: string; sha: string }) | null = null;
+  if (comparing) {
+    const earlier = compareNo < Number(rev.revision_no)
+      ? await env.DB.prepare(`SELECT uid, revision_no, content_json, content_sha256 FROM deal_preparation_revisions
+          WHERE preparation_id = ? AND revision_no = ?`).bind(Number(prep.id), compareNo).first<any>()
+      : null;
+    if (!earlier) return refuse(404, 'compare_revision_not_found');
+    const previous = parseObject(earlier.content_json);
+    const changes = revisionChanges(previous, content);
+    if (!changes.length) return refuse(422, 'revisions_identical');
+    cmp = { previous, fromNo: compareNo, toNo: Number(rev.revision_no), changes, uid: String(earlier.uid), sha: String(earlier.content_sha256) };
+  }
 
   // Retrieval: only now, after every authorisation above.
   const now = deps.now();
@@ -417,8 +528,7 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
   const blocked = resolved.filter((r) => r.status !== 'available');
   if (blocked.length) return refuse(409, 'source_not_available', { sources: statusList(blocked) });
   const sDigest = await sourcesDigest(resolved);
-  const content = parseObject(rev.content_json);
-  const req = buildRequest(task, fields, content, resolved);
+  const req = buildRequest(task, fields, content, resolved, cmp);
 
   const executionId = `dealprep.${(await sha256Hex(`${deploymentScope(env)}|${actorId}|${uid}|${key}`)).slice(0, 40)}`;
   const claim = await env.DB.prepare(`INSERT INTO deal_preparation_assist_requests
@@ -461,7 +571,7 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
   }
 
   const usageReported = typeof done.value?.usage?.cost_microusd === 'number';
-  const check = checkProposalOutput(done.value?.output, { fields, handles: req.handles, content });
+  const check = checkProposalOutput(done.value?.output, { fields, handles: req.handles, content, previous: cmp?.previous ?? null });
   if (check.fatal || check.sections.length === 0) {
     const code = check.fatal ?? 'no_valid_section';
     await settle(env, actorId, uid, key, { state: 'rejected', code, usage: done.usage, usageReported, reconcile: !usageReported });
@@ -471,8 +581,9 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
   const payload = {
     v: 1, policy: D5461_POLICY_VERSION, task, op_key: key,
     base: { revision: expected, revision_uid: String(rev.uid), revision_no: Number(rev.revision_no), content_sha256: String(rev.content_sha256) },
+    ...(cmp ? { compare: { revision_no: cmp.fromNo, revision_uid: cmp.uid, content_sha256: cmp.sha, changes: cmp.changes } } : {}),
     issuer: { company_id: Number(prep.company_id), project_id: Number(prep.project_id) },
-    sources: items.map((it, i) => ({ handle: req.handles[i], kind: it.kind, ref: it.ref, version: it.version, purpose: it.purpose })),
+    sources: items.map((it, i) => ({ handle: `S${i + 1}`, kind: it.kind, ref: it.ref, version: it.version, purpose: it.purpose })),
     sources_digest: sDigest,
     sections: check.sections, flags: check.flags,
     provider: provider!.provider, data_class: ASSIST_DATA_CLASS,
@@ -482,7 +593,7 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
     },
   };
   const stored = await proposeRail(env, {
-    userId: actorId, page: ASSIST_PAGE, option: optionOf(task), record: recordOf(uid), kind: 'draft', payload, model: provider!.model,
+    userId: actorId, page: ASSIST_PAGE, option: optionOf(task), record: recordOf(uid), kind: comparing ? 'note' : 'draft', payload, model: provider!.model,
   });
   await settle(env, actorId, uid, key, { state: 'proposed', code: null, proposalUid: stored.uid, usage: done.usage, usageReported, reconcile: !usageReported });
   const ledger = await readRequest(env, actorId, uid, key);
@@ -511,7 +622,11 @@ async function readProposalRow(env: Env, actorId: number, uid: string, proposalU
 }
 
 export type AcceptInput = { fields?: unknown; edits?: unknown };
-export type AcceptOutcome = { ok: true; replayed: boolean; proposal_uid: string; status: 'accepted' | 'edited'; saved: { revision: number; revision_no: number; revision_uid: string } };
+export type AcceptOutcome = {
+  ok: true; replayed: boolean; proposal_uid: string; status: 'accepted' | 'edited';
+  /** The revision the kept sections were saved as; null for a comparison, which is kept beside the draft, not in it. */
+  saved: { revision: number; revision_no: number; revision_uid: string } | null;
+};
 
 /**
  * Keeps a proposal: rechecks the preparation, the model use and every source, then writes the chosen sections through
@@ -528,9 +643,10 @@ export async function acceptAssistProposal(
   if (!row || !taskOfOption(row.rail_option)) return refuse(404, 'proposal_not_found');
   if (row.status === 'accepted' || row.status === 'edited') {
     const decided = parseObject(row.decided_payload_json);
-    return { ok: true, replayed: true, proposal_uid: proposalUid, status: row.status, saved: decided.saved };
+    return { ok: true, replayed: true, proposal_uid: proposalUid, status: row.status, saved: decided.saved ?? null };
   }
   if (row.status !== 'proposed') return refuse(409, 'proposal_not_open');
+  if (taskOfOption(row.rail_option) === COMPARE_TASK) return keepComparison(env, actorId, proposalUid, input);
   const p = parseObject(row.payload_json);
   const saveKey = `assist.${proposalUid}`;
 
@@ -589,6 +705,21 @@ export async function acceptAssistProposal(
     WHERE uid = ? AND user_id = ? AND rail_page = ? AND status = 'proposed'`)
     .bind(status, JSON.stringify({ kept: values, saved }), actorId, proposalUid, actorId, ASSIST_PAGE).run();
   return { ok: true, replayed: out.replayed, proposal_uid: proposalUid, status, saved };
+}
+
+/**
+ * Keeps a comparison note. It writes nothing to the draft, so there is no revision to check and nothing to edit: the
+ * proposal is marked `accepted` once (`WHERE status = 'proposed'`), and a second press replays.
+ */
+async function keepComparison(env: Env, actorId: number, proposalUid: string, input: AcceptInput): Promise<AcceptOutcome | Refusal> {
+  if (input.fields != null || input.edits != null) return refuse(422, 'comparison_not_editable');
+  const res = await env.DB.prepare(`UPDATE ai_rail_proposals SET status = 'accepted', decided_payload_json = ?, decided_at = CURRENT_TIMESTAMP,
+      decided_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE uid = ? AND user_id = ? AND rail_page = ? AND status = 'proposed'`)
+    .bind(JSON.stringify({ kept: 'note', saved: null }), actorId, proposalUid, actorId, ASSIST_PAGE).run();
+  return Number(res.meta?.changes ?? 0)
+    ? { ok: true, replayed: false, proposal_uid: proposalUid, status: 'accepted', saved: null }
+    : refuse(409, 'proposal_not_open');
 }
 
 /** Discards the admin's own open proposal. Nothing else changes. */

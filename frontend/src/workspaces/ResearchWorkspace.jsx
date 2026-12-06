@@ -233,7 +233,10 @@ export default function ResearchWorkspace({ role = 'founder', user = null }) {
     if (slug === 'markets' && geographyList) {
       return (
         <Suspense fallback={<Loading />}>
-          <GeographiesZone />
+          <GeographiesZone
+            role={role}
+            zoneActions={(scoped) => zoneActionsFor(role, 'research/geographies', { view: { scoped } })}
+          />
         </Suspense>
       );
     }

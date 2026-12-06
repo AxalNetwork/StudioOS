@@ -14,7 +14,10 @@
  *
  * A price reaches an alternative only through a `price` link to a `price_observation` reference; nothing is matched by
  * name. Two prices share a line only when every term in `PRICE_LINE_TERMS` is equal; nothing is converted,
- * annualised, averaged or summed. Willingness to pay waits on #7722 and reads `not_built`.
+ * annualised, averaged or summed. Willingness to pay (D7724-p2) lists the referenced Validate demand records that state
+ * both an amount and a period, each in its own units, read only through the study-reference registry (#7722's
+ * resolver); it is never averaged, converted or summed, names no person, and a record the reader may not read is
+ * withheld with its uid, kind and state only.
  */
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
@@ -38,6 +41,9 @@ export const ALTERNATIVE_TEXT_LIMIT = 2000;
 const NAME_LIMIT = 200;
 /** Reference kinds that may back a field other than `price`; a price observation backs only `price`. */
 const PRICE_KIND = 'price_observation';
+/** The reference kinds a `willingness_to_pay` link may name: #7722's Validate demand records (D7722). */
+export const WILLINGNESS_TO_PAY_KINDS = ['validate_demand_signal', 'validate_payment'] as const;
+const WTP_KINDS: ReadonlySet<string> = new Set(WILLINGNESS_TO_PAY_KINDS);
 
 const REFUSALS = {
   invalid_alternative: 'The alternative needs a kind, a name of up to 200 characters, and text fields of up to 2,000 characters.',
@@ -53,7 +59,7 @@ const REFUSALS = {
   alternative_link_ref_not_found: 'That is not a live reference of this study.',
   alternative_price_needs_price_ref: 'A price is linked only to a referenced price observation.',
   alternative_price_ref_field: 'A referenced price observation backs the price field only.',
-  willingness_to_pay_not_built: 'Willingness-to-pay links wait on the Validate demand references, which are not built yet.',
+  alternative_wtp_needs_demand_ref: 'Willingness to pay is linked only to a referenced Validate demand signal or payment.',
   alternative_link_exists: 'That reference already backs this field.',
   study_alternative_link_limit: 'This alternative already holds the most live links it can.',
   alternative_link_not_found: 'There is no such live link on this alternative.',
@@ -194,11 +200,37 @@ export function priceLines(prices: { alternative_uid: string; ref_uid: string; p
   return { lines, not_comparable: notComparable };
 }
 
-/** Willingness to pay waits on #7722's demand resolver; nothing is read from the Validate tables here. */
-export const WILLINGNESS_TO_PAY_NOT_BUILT = Object.freeze({
-  state: 'not_built' as const,
-  detail: 'Willingness to pay is read through the Validate demand references, which are not built yet (#7722).',
-});
+/** One demand reference in a willingness-to-pay block: the reference row and, on an alternative, the link that names it. */
+interface WtpRef { link_uid?: string; ref_uid: string; kind: string; removed: boolean; res: StudyRefResolution }
+const recorded = (v: unknown) => v != null && !(typeof v === 'string' && v.trim() === '');
+
+/**
+ * The willingness-to-pay block (D7724-p2). A readable demand record is listed only when it states both an amount and a
+ * period (D7722: use them only when both are recorded), with its own amount, currency, period, kind, status and date as
+ * the source holds them; one without is counted under `omitted` and not shown. A reference the reader may not read is
+ * `withheld` with its uid, kind and state only; one that could not be read (unreadable, gone, no resolver, reference
+ * removed) is in `not_read` with its own state, never as an empty or zero figure. Nothing is averaged, converted or
+ * summed, and no person's name, interview or segment travels: only the fields below leave the pinned record.
+ */
+export function willingnessToPay(refs: readonly WtpRef[]) {
+  const listed: Record<string, unknown>[] = [];
+  const omitted = { no_amount: 0, no_period: 0 };
+  const withheld: Record<string, unknown>[] = [];
+  const notRead: Record<string, unknown>[] = [];
+  for (const r of refs) {
+    const id = { ...(r.link_uid ? { link_uid: r.link_uid } : {}), ref_uid: r.ref_uid, ref_kind: r.kind };
+    if (r.removed) { notRead.push({ ...id, state: 'reference_removed' }); continue; }
+    if (r.res.state === 'refused') { withheld.push({ ...id, state: 'withheld' }); continue; }
+    if (r.res.state !== 'ok') { notRead.push({ ...id, state: r.res.state }); continue; }
+    const p = r.res.pinned;
+    if (!recorded(p.amount_cents)) { omitted.no_amount += 1; continue; }
+    if (!recorded(p.period)) { omitted.no_period += 1; continue; }
+    listed.push({ ...id, kind: p.kind ?? null, status: p.status ?? null, amount_cents: p.amount_cents, currency: p.currency ?? null,
+      period: p.period, date: p.date ?? null, is_current: r.res.current_version === r.res.pinned_version });
+  }
+  const state = refs.length === 0 ? 'no_references' : withheld.length || notRead.length ? 'incomplete' : 'read';
+  return { state, listed, omitted, withheld: { count: withheld.length, refs: withheld }, not_read: { count: notRead.length, refs: notRead } };
+}
 
 async function comparison(env: Env, user: User, projectId: number) {
   const alts = (await alternativeRows(env, projectId, null).all<AlternativeRow>()).results ?? [];
@@ -207,8 +239,14 @@ async function comparison(env: Env, user: User, projectId: number) {
     FROM research_study_alternative_links l JOIN research_study_refs r ON r.id = l.ref_id
     JOIN research_study_alternatives a ON a.id = l.alternative_id
     WHERE l.project_id = ? AND l.removed_at IS NULL AND a.removed_at IS NULL ORDER BY l.id`).bind(projectId).all<LinkRow>()).results ?? [];
+  // Every live demand reference of the study, linked or not, for the study-level willingness-to-pay block.
+  const demandRefs = (await env.DB.prepare(`SELECT r.id, r.uid AS ref_uid, r.owner_user_id, r.kind, r.source_key, r.venture_project_id,
+      r.pinned_version, r.pinned_summary FROM research_study_refs r
+    WHERE r.project_id = ? AND r.removed_at IS NULL AND r.kind IN (SELECT value FROM json_each(?)) ORDER BY r.id`)
+    .bind(projectId, JSON.stringify(WILLINGNESS_TO_PAY_KINDS)).all<StoredStudyRef & { ref_uid: string }>()).results ?? [];
   const live = links.filter((l) => l.ref_removed_at == null);
-  const unique = [...new Map(live.map((l) => [l.id, l])).values()];
+  const unique = [...new Map([...live, ...demandRefs].map((l) => [l.id, l])).values()];
+  // Every record is read through its own module's resolver and rule; nothing here reads a source table.
   const answers = await resolveStudyRefs(env, user, unique);
   const resOf = (l: LinkRow): StudyRefResolution => answers.get(l.id) ?? { state: 'unreadable' };
 
@@ -240,11 +278,13 @@ async function comparison(env: Env, user: User, projectId: number) {
       fields, prices,
       revenue: of('revenue').map((l) => evidenceOf(l, resOf(l), true)),
       market_share: of('market_share').map((l) => evidenceOf(l, resOf(l), true)),
-      willingness_to_pay: WILLINGNESS_TO_PAY_NOT_BUILT,
+      willingness_to_pay: willingnessToPay(of('willingness_to_pay').map((l) => ({ link_uid: l.link_uid, ref_uid: l.ref_uid, kind: l.kind,
+        removed: l.ref_removed_at != null, res: resOf(l) }))),
     };
   });
-  return { alternatives: items, price_comparison: { ...priceLines(allPrices), terms_matched: PRICE_LINE_TERMS }, withheld: { prices: withheld },
-    willingness_to_pay: WILLINGNESS_TO_PAY_NOT_BUILT };
+  const wtp = willingnessToPay(demandRefs.map((r) => ({ ref_uid: r.ref_uid, kind: r.kind, removed: false, res: answers.get(r.id) ?? { state: 'unreadable' } })));
+  return { alternatives: items, price_comparison: { ...priceLines(allPrices), terms_matched: PRICE_LINE_TERMS },
+    withheld: { prices: withheld, willingness_to_pay: wtp.withheld.count }, willingness_to_pay: wtp };
 }
 
 // ---------------------------------------------------------------------------
@@ -352,12 +392,12 @@ alternatives.post('/:uid/study/alternatives/:altUid/links', async (c) => {
   if (!b || !(ALTERNATIVE_LINK_FIELDS as readonly string[]).includes(String(b.field)) || typeof b.ref_uid !== 'string'
     || b.ref_uid.length < 1 || b.ref_uid.length > 64) return altError(c, 'invalid_alternative_link');
   const field = String(b.field);
-  if (field === 'willingness_to_pay') return altError(c, 'willingness_to_pay_not_built', 409);
   const alt = await liveAlternative(c.env, project.id, c.req.param('altUid') ?? '');
   if (!alt) return altError(c, 'alternative_not_found', 404);
   const ref = await c.env.DB.prepare('SELECT id, kind FROM research_study_refs WHERE project_id = ? AND uid = ? AND removed_at IS NULL')
     .bind(project.id, b.ref_uid).first<{ id: number; kind: string }>();
   if (!ref) return altError(c, 'alternative_link_ref_not_found', 404);
+  if (field === 'willingness_to_pay' && !WTP_KINDS.has(ref.kind)) return altError(c, 'alternative_wtp_needs_demand_ref');
   if (field === 'price' && ref.kind !== PRICE_KIND) return altError(c, 'alternative_price_needs_price_ref');
   if (field !== 'price' && ref.kind === PRICE_KIND) return altError(c, 'alternative_price_ref_field');
   const uid = newStudyUid();

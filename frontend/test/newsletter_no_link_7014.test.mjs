@@ -207,3 +207,16 @@ test('the phone layout: the fresh-link button is full width at 44px', () => {
   assert.match(phone, /\.ax-site \.ax-nl-fresh-send \{ align-self: stretch; width: 100%; min-height: 44px; \}/);
   assert.match(css, /\.ax-nl-fresh \.ax-nl-input \{ min-height: 44px;/);
 });
+
+// The newsletter pages sit on `.ax-wrap`, whose side padding is the page
+// gutter (34px, 16px at phone width). A `padding` shorthand on `.ax-nl-page`
+// would zero it and put the heading and the form against the screen edge.
+test('newsletter pages keep the .ax-wrap side gutter', () => {
+  const css = readFileSync(resolve(process.cwd(), 'frontend/src/components/site/newsletter.css'), 'utf8');
+  const rules = [...css.matchAll(/\.ax-nl-page\s*\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(rules.length >= 2, 'desktop and phone .ax-nl-page rules');
+  for (const body of rules) {
+    assert.doesNotMatch(body, /(^|;)\s*padding\s*:/, `.ax-nl-page must not use the padding shorthand: ${body}`);
+    assert.doesNotMatch(body, /padding-(left|right)\s*:/, `.ax-nl-page must not set side padding: ${body}`);
+  }
+});

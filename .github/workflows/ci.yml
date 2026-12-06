@@ -1116,6 +1116,16 @@ jobs:
       - name: Grow return after sign-in (local Worker, fixtures, no preview)
         working-directory: frontend
         run: npx --no-install playwright test -c playwright.config.js tests/e2e/grow_return_4580.spec.js --retries=0 --trace off
+      # #9042: five specs that once needed seeded preview accounts, ported to tests/e2e/_helpers.js' local Worker: a
+      # synthetic founder or admin signed in by cookie, /api/* answered by each spec's own fixtures, every off-origin
+      # request aborted (nothing reaches Google or Stripe). No preview, no account.
+      - name: Former preview specs (local Worker, fixtures, no preview)
+        working-directory: frontend
+        run: >-
+          npx --no-install playwright test -c playwright.config.js
+          tests/e2e/google_oauth_landing.spec.js tests/e2e/settings.spec.js tests/e2e/projects_founder_delete.spec.js
+          tests/e2e/monitoring_user_analytics.spec.js tests/e2e/calendar_oauth.spec.js tests/e2e/raise_workspaces.spec.js
+          --retries=0 --trace off
       - name: Keep the report and the diffs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
