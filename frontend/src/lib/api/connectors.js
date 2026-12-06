@@ -33,6 +33,10 @@ export const connectorsApi = {
   // D753: one connector's page (description, tools, prompts, trust, details). Descriptive only; no connection.
   page: (key) => request(`/connectors/directory/${enc(key)}`),
   sendRequest: (tool, use) => request('/connectors/requests', { method: 'POST', body: JSON.stringify({ tool, use }) }),
+  // D9822 (#9822): HQ's Requested tools section reads members' requests, Super Admin only (403 `forbidden`
+  // otherwise), 50 a page, newest first: `{ items: [{ id, user_id, company_id, tool, use, created_at }], page,
+  // page_size }`. Ids only and no total.
+  requests: (page = 1) => request(`/connectors/requests${qs({ page })}`),
   connect: (data, opts) => request('/connectors/connect', { method: 'POST', body: JSON.stringify(data), inlinePaywall: true, ...co(opts) }),
   // The company is sealed into the sign-in's state at start, so a Build start sends the project's.
   oauthStart: (provider, params = {}, opts) => request(`/connectors/oauth/${enc(provider)}/start${qs(params)}`, { inlinePaywall: true, ...co(opts) }),

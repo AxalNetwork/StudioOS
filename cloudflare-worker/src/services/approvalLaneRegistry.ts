@@ -197,6 +197,13 @@ export const APPROVAL_LANES: Readonly<Record<ApprovalLaneKey, LaneFacts>> = {
     notifies: 'The member', decidedOn: 'Approvals › Product testers',
     decisions: { recorded: true, since: null },
   },
+  // D5458-p3 (#5458): the one review record of a private deal revision; decided in the deal workspace.
+  deal_reviews: {
+    label: 'Deal release reviews', group: 'deals', scope: 'studio',
+    notifies: 'Nobody yet', decidedOn: 'Deals › Preparations',
+    decisionPath: '/admin/deals',
+    decisions: { recorded: true, since: '2026-12-04' },
+  },
   // HQ's own lanes (D1041 §4): a Super Admin's only.
   testing_programs: {
     label: 'Testing programs sent to HQ', group: 'hq', scope: 'hq',

@@ -111,3 +111,13 @@
   ! Content-Security-Policy-Report-Only
 /offline.html
   ! Content-Security-Policy-Report-Only
+
+# D9168 (#9168, owner answer A, 2026-12-03): the link-preview cards are cached
+# for a day, not revalidated on every fetch. The assets binding answers /og/*
+# (it is not in `run_worker_first`), so this rule reaches them; a rule cannot
+# read `?v=`, so a card changed in place shows within a day, not immutable like
+# the hashed /assets/* files the Worker shapes. No earlier rule sets
+# Cache-Control, so this replaces the binding's `max-age=0, must-revalidate`.
+# frontend/test/og_cache_9168.test.mjs holds it.
+/og/*
+  Cache-Control: public, max-age=86400

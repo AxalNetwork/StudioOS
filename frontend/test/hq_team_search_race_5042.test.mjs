@@ -191,7 +191,7 @@ test('a branch unreadable for the current query says so, with a retry that asks 
     branches_coverage: { total: 1, asked: 1, answered: 0, complete: false, unreadable: ['es'], not_deployed: [], not_asked: [] },
   }));
   assert.match(page.text(), /1 branch could not be read for “gu”/);
-  assert.doesNotMatch(page.text(), /Nothing on this branch matched/, 'an unreadable branch was reported as empty');
+  assert.doesNotMatch(page.text(), /Nothing matched on /, 'an unreadable branch was reported as empty');
   const before = calls.length;
   // Not `page.click`: the retry IS the read, which this test releases by hand, and `click` waits on the handler.
   const retry = page.nodes().find((n) => n.tagName === 'BUTTON' && /Retry/.test(textOf(n)));
@@ -237,15 +237,16 @@ test('a retry superseded by a second retry does not end the search when it finis
   await page.unmount();
 });
 
+// D8678 (HTM02): a branch that matched nothing is named on one shared line, "Nothing matched on …".
 test('a stale empty answer is not read as "nothing matched" for the query that is loading', async () => {
   const { page, calls } = await mount();
   await type(page, 'gu');
   await release(calls[1], answer('gu', []));
-  assert.match(page.text(), /Nothing on this branch matched/);
+  assert.match(page.text(), /Nothing matched on /);
   await type(page, 'gui');                                 // in flight
-  assert.doesNotMatch(page.text(), /Nothing on this branch matched/, 'an answer for "gu" was read as the answer for "gui"');
+  assert.doesNotMatch(page.text(), /Nothing matched on /, 'an answer for "gu" was read as the answer for "gui"');
   await release(calls[2], answer('gui', []));
-  assert.match(page.text(), /Nothing on this branch matched/);
+  assert.match(page.text(), /Nothing matched on /);
   await page.unmount();
 });
 
@@ -263,7 +264,7 @@ test('view-as asks the scoped branch with the same normalized query', async () =
 test('local filtering of the HQ roster is immediate and independent of the branch request', async () => {
   const { page, calls } = await mount();
   await act(async () => page.props(page.by('hq-team-search')).onChange({ target: { value: 'zz' } }));
-  assert.match(page.text(), /No administrator here matches that/, 'the local filter waited for the debounce');
+  assert.match(page.text(), /No HQ-held administrator matches “zz”/, 'the local filter waited for the debounce');
   assert.equal(calls.length, 1, 'the branch request went out before the debounce');
   await page.unmount();
 });
