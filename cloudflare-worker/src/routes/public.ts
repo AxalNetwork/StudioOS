@@ -14,7 +14,8 @@ import { readJsonObject } from '../util/jsonBody';
 import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import { Hono } from 'hono';
 import type { Env } from '../types';
-import { requireAuth, getCurrentUser } from '../auth';
+import { requireAuth, getCurrentUser, requireSuperAdminWriteBar } from '../auth';
+import { logAdminAction } from '../services/adminAudit';
 import { effectiveVisibilityFor, visibleToViewer } from '../services/userSettings';
 import { effectiveDisplayName, ensureProfileExpansionSchema } from '../services/profileExpansion';
 import { ensureFollowsSchema } from './follows';
@@ -1232,23 +1233,19 @@ publicRoutes.post('/demo-request', async (c) => {
 });
 
 // ---------- admin: status incident management ----------------------
-// These are auth-gated inside the handler (role === 'admin'). The
-// /api/public mount-point runs no auth middleware, so we
-// re-check the caller here.
+// D9784 (#9784, D4860-p6 Q1 A): only an HQ Super Admin publishes to /status,
+// on a TOTP-minted session with a recent step-up (`requireSuperAdminWriteBar`,
+// checked before anything is read or written), and each publish and each update
+// writes one audit row through `logAdminAction`, after the write. The /api/public
+// mount runs no auth middleware, so the gate is the first line of each handler.
+// No edit or withdraw route (Q3 A): a correction is a new update. The console's
+// read is `routes/admin_platform_incidents.ts`.
 
-async function requireAdminInline(c: Parameters<typeof requireAuth>[0]) {
-  const user = await requireAuth(c);
-  if (user.role !== 'admin') {
-    const err = new Error('Admin required');
-    (err as Error & { status?: number }).status = 403;
-    throw err;
-  }
-  return user;
-}
+const INCIDENT_STATUSES = ['investigating', 'identified', 'monitoring', 'resolved'];
 
 publicRoutes.post('/status/incidents', async (c) => {
+  const user = await requireSuperAdminWriteBar(c);
   await ensureMarketingSchema(c.env);
-  const user = await requireAdminInline(c);
   const body = await c.req.json<{
     title?: string; severity?: string; status?: string;
     affected_services?: string[]; update?: string;
@@ -1256,8 +1253,7 @@ publicRoutes.post('/status/incidents', async (c) => {
   const title = String(body.title || '').trim();
   if (!title) return c.json({ detail: 'title required' }, 400);
   const severity = ['minor', 'major', 'critical'].includes(String(body.severity)) ? body.severity! : 'minor';
-  const status = ['investigating', 'identified', 'monitoring', 'resolved'].includes(String(body.status))
-    ? body.status! : 'investigating';
+  const status = INCIDENT_STATUSES.includes(String(body.status)) ? body.status! : 'investigating';
   const services = Array.isArray(body.affected_services) ? JSON.stringify(body.affected_services.slice(0, 20)) : null;
   const ins = await c.env.DB.prepare(
     `INSERT INTO status_incidents (title, status, severity, affected_services, created_by)
@@ -1269,25 +1265,34 @@ publicRoutes.post('/status/incidents', async (c) => {
       `INSERT INTO status_incident_updates (incident_id, status, body, created_by) VALUES (?, ?, ?, ?)`,
     ).bind(id, status, String(body.update).slice(0, 4000), user.id).run();
   }
+  await logAdminAction(c.env, user.id, user.email, 'status_incident_published', { incident_id: id, title, severity, status });
   return c.json({ ok: true, id });
 });
 
 publicRoutes.post('/status/incidents/:id/updates', async (c) => {
+  const user = await requireSuperAdminWriteBar(c);
   await ensureMarketingSchema(c.env);
-  const user = await requireAdminInline(c);
   const id = Number(c.req.param('id'));
   if (!Number.isFinite(id)) return c.json({ detail: 'invalid id' }, 400);
   const body = await c.req.json<{ status?: string; body?: string }>().catch(() => ({} as any));
-  const status = ['investigating', 'identified', 'monitoring', 'resolved'].includes(String(body.status))
-    ? body.status! : 'investigating';
+  const status = INCIDENT_STATUSES.includes(String(body.status)) ? body.status! : 'investigating';
   const text = String(body.body || '').trim();
   if (!text) return c.json({ detail: 'body required' }, 400);
-  await c.env.DB.prepare(
-    `INSERT INTO status_incident_updates (incident_id, status, body, created_by) VALUES (?, ?, ?, ?)`,
-  ).bind(id, status, text.slice(0, 4000), user.id).run();
-  await c.env.DB.prepare(
-    `UPDATE status_incidents SET status = ?, resolved_at = CASE WHEN ? = 'resolved' THEN datetime('now') ELSE resolved_at END WHERE id = ?`,
-  ).bind(status, status, id).run();
+  const incident = await c.env.DB.prepare('SELECT id, severity FROM status_incidents WHERE id = ?')
+    .bind(id).first<{ id: number; severity: string }>();
+  if (!incident) {
+    return refuse(c, 404, { code: 'incident_not_found', message: 'No published incident has that id. Nothing was written.', audience: 'admin' });
+  }
+  // One batch: the update row and the incident's status land together or not at all.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO status_incident_updates (incident_id, status, body, created_by) VALUES (?, ?, ?, ?)`,
+    ).bind(id, status, text.slice(0, 4000), user.id),
+    c.env.DB.prepare(
+      `UPDATE status_incidents SET status = ?, resolved_at = CASE WHEN ? = 'resolved' THEN datetime('now') ELSE resolved_at END WHERE id = ?`,
+    ).bind(status, status, id),
+  ]);
+  await logAdminAction(c.env, user.id, user.email, 'status_incident_updated', { incident_id: id, severity: incident.severity, status });
   return c.json({ ok: true });
 });
 
