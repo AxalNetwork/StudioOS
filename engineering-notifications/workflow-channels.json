@@ -377,6 +377,11 @@
       "channel": "#axalvc-actions-round-call-worker-contracts"
     },
     {
+      "id": null,
+      "path": ".github/workflows/section-draft-fix.yml",
+      "channel": "#axalvc-actions-section-draft-fix"
+    },
+    {
       "id": 425906409,
       "path": ".github/workflows/included-compute-canary.yml",
       "channel": "#axalvc-actions-included-compute-canary"
