@@ -29,6 +29,7 @@ const h = React.createElement;
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) });
 const REF = 'dataroom:fi-synth01:v3:p4';
 const REF_NO_PAGE = 'dataroom:fi-synth02:v1:p0';
+const PROOF_NOW = Date.parse('2026-09-30T12:00:00Z');
 const PROSPECTS = [
   { value: '7', label: '[Pat Partner] · [Fund A]', email_recorded: true },
   { value: '8', label: '[No Email]', email_recorded: false },
@@ -229,10 +230,11 @@ test('PS-14 mounted: one pill, on the proof-carrying figure only; the sheet name
   try { assert.equal(noToken.has('share-proof-pill'), false, 'a studio preview without a link token offers none'); } finally { await noToken.close(); }
 });
 
-test('PS-14 mounted: Open asks only the proof route for that ref, and opens only that file at that page', async () => {
+test('PS-14 mounted: Open asks only the proof route for that ref, and opens only that file at that page', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: PROOF_NOW });
   const win = fakeWindow();
   const v = await mount(viewer(), {
-    'GET /api/decks/share/tok-synth/proof/*': () => response({ url: '/api/files/dl/eyJrIjoxfQ.c2ln', expires_at: new Date(Date.now() + 120_000).toISOString(), name: '[Synthetic board pack].pdf', page: 4 }),
+    'GET /api/decks/share/tok-synth/proof/*': () => response({ url: '/api/files/dl/eyJrIjoxfQ.c2ln', expires_at: new Date(PROOF_NOW + 120_000).toISOString(), name: '[Synthetic board pack].pdf', page: 4 }),
   }, { open: win.open });
   try {
     await v.click('share-proof-pill');
@@ -247,11 +249,12 @@ test('PS-14 mounted: Open asks only the proof route for that ref, and opens only
   } finally { await v.close(); }
 });
 
-test('PS-14 mounted: the link that ran out says so and Open again asks afresh', async () => {
+test('PS-14 mounted: the link that ran out says so and Open again asks afresh', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: PROOF_NOW });
   const win = fakeWindow();
   let n = 0;
   const v = await mount(viewer(), {
-    'GET /api/decks/share/tok-synth/proof/*': () => { n += 1; return response({ url: '/api/files/dl/eyJrIjoxfQ.c2ln', expires_at: new Date(Date.now() - 1000).toISOString(), name: '[Doc].pdf', page: 4 }); },
+    'GET /api/decks/share/tok-synth/proof/*': () => { n += 1; return response({ url: '/api/files/dl/eyJrIjoxfQ.c2ln', expires_at: new Date(PROOF_NOW - 1000).toISOString(), name: '[Doc].pdf', page: 4 }); },
   }, { open: win.open });
   try {
     await v.click('share-proof-pill');

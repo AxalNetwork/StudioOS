@@ -22,7 +22,7 @@ type Call = { method: string; path: string; body: any; raw: string };
 
 function fixture(t: TestContext, extra: Record<string, unknown> = {}) {
   const { DB, db } = makeD1(migration('202611141540_5979_section_incident_outbox.sql')
-    + migration('202611160958_5984_section_incident_issue.sql'));
+    + migration('202611160958_5984_section_incident_issue.sql') + migration('202612051032_5987_section_incident_recovery.sql'));
   t.after(() => db.close());
   const env = { DB, GITHUB_ACCESS_TOKEN: 'fixture-token', GITHUB_REPO_OWNER: 'fixture-owner', GITHUB_REPO_NAME: 'fixture-repo',
     AXAL_SECTION_INCIDENT_GITHUB: 'enabled', ...extra } as unknown as Env;

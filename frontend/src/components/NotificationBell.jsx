@@ -3,6 +3,7 @@ import { Bell, CheckCheck, Settings as SettingsIcon, BellRing, BellOff } from 'l
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import NotificationList from './NotificationList';
+import { NOTIFICATION_REMOVED_EVENT } from '../lib/notificationEvents.js';
 import {
   isPushSupported,
   getPushState,
@@ -85,6 +86,19 @@ export default function NotificationBell({ userId, tone }) {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // D9831: a notification removed on /inbox. The badge drops by one for an
+  // unread row, once per removal; a read row leaves it alone. The poll below
+  // keeps it honest either way.
+  useEffect(() => {
+    const onRemoved = (e) => {
+      const { id, unread } = e?.detail || {};
+      if (unread) setCount((c) => Math.max(0, c - 1));
+      setItems((prev) => prev.filter((x) => x.id !== id));
+    };
+    window.addEventListener(NOTIFICATION_REMOVED_EVENT, onRemoved);
+    return () => window.removeEventListener(NOTIFICATION_REMOVED_EVENT, onRemoved);
   }, []);
 
   // Poll every 30s as a robust fallback.
