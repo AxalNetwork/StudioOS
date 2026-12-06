@@ -551,10 +551,10 @@ test('T8 · without create or edit the store refuses; an admin now holds read, c
     const s: any = await savePreparationDraft(env(db), user(ADMIN_A), c.preparation_uid, { expected_revision: 1, operation_key: key(), changes: { title: 'x' } }, readOnly);
     assert.deepEqual([s.status, s.code], [403, 'preparation_edit_not_permitted']);
     assert.equal(await readPreparationDetail(env(db), c.preparation_uid, deps({ capabilities: new Set() })), null);
-    assert.deepEqual([...preparationCapabilities(env(db), user(ADMIN_A), null, { writesFrozen: false })], ['read', 'create', 'edit']);
+    assert.deepEqual([...preparationCapabilities(env(db), user(ADMIN_A), null, { writesFrozen: false })], ['read', 'create', 'edit', 'submit', 'review', 'publish', 'withdraw']);
     assert.deepEqual([...preparationCapabilities(env(db), user(ADMIN_A), null, { writesFrozen: true })], ['read']);
     assert.equal(preparationCapabilities(env(db), user(PARTNER), null, { writesFrozen: false }).size, 0);
-    assert.deepEqual({ ...PREPARATION_MUTATIONS_ENABLED }, { create: true, edit: true, submit: false, review: false, publish: false, withdraw: false });
+    assert.deepEqual({ ...PREPARATION_MUTATIONS_ENABLED }, { create: true, edit: true, submit: true, review: true, publish: true, withdraw: true });
   } finally { db.close(); }
 });
 
@@ -613,7 +613,7 @@ test('R1 · an admin creates, saves, and a stale save gets a conflict naming the
     const uid = post.body.preparation_uid;
     const d = await call(db, ADMIN_A, `/${uid}`);
     assert.equal(d.status, 200, d.text);
-    assert.deepEqual(d.body.capabilities, ['create', 'edit', 'read']);
+    assert.deepEqual(d.body.capabilities, ['create', 'edit', 'publish', 'read', 'review', 'submit', 'withdraw']);
     assert.equal(d.body.preparation.content.target_raise, 750000);
     const save = await call(db, ADMIN_A, `/${uid}`, { method: 'PATCH', headers: { 'If-Match': '"1"' }, body: { operation_key: key('rs'), changes: { target_raise: 900000, instrument: 'SAFE' } } });
     assert.equal(save.status, 200, save.text);

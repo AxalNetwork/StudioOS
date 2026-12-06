@@ -16,21 +16,8 @@ export { failureKind };
 
 /* ------------------------------------------------------------------ the Worker's lists (D7746) */
 
-// No mounted route returns these lists, so they mirror `services/researchSourceMapping.ts`; the console's test reads
-// that file and fails when the two differ. The Worker checks every code it is sent: a list here offers, never decides.
-export const KINDS = Object.freeze(['manager', 'vehicle', 'accelerator', 'resource', 'company', 'funding_round', 'individual']);
-export const DECISIONS = Object.freeze(['create', 'link', 'retain_private', 'reject']);
-export const KIND_DECISIONS = Object.freeze({
-  manager: DECISIONS, vehicle: DECISIONS, accelerator: DECISIONS, resource: DECISIONS,
-  company: Object.freeze(['retain_private', 'reject']), funding_round: Object.freeze(['retain_private', 'reject']), individual: Object.freeze(['retain_private', 'reject']),
-});
-export const GROUNDS = Object.freeze(['name_key', 'manager_fund_number', 'website_host', 'retired_uid', 'operator_verified']);
-export const REASON_CODES = Object.freeze([
-  'not_an_investor', 'duplicate_in_source', 'out_of_scope', 'insufficient_evidence', 'about_a_person', 'closed_or_defunct',
-  'verified_by_operator', 'other',
-]);
-export const OUTCOMES = Object.freeze(['created', 'linked', 'retained_private', 'rejected', 'unresolved']);
-export const UNRESOLVED_KINDS = Object.freeze(['no_decision', 'awaiting_promotion']);
+// D7754 (#7754): the kind, decision, target-type, ground, reason-code and outcome lists are the Worker's, read from the
+// `vocabulary` its list and record reads return (`vocabularyOf`). No copy is kept here; the Worker checks every code.
 export const SHARED_WEBSITE = 'shared_website';
 /** Entries one bulk list may carry (`MAPPING_LIMITS.MAX_LIST`), and a private note's length. */
 export const MAX_LIST = 500;
@@ -63,8 +50,30 @@ const SOURCE_KEY = /^[a-z][a-z0-9_.-]{0,99}$/;
 /** A code as words: its label if it has one, else the code itself (a code is never free text). */
 export const words = (labels, code) => (typeof code === 'string' && labels[code]) || (typeof code === 'string' && CODE.test(code) ? code : '');
 
-/** The decisions a kind may take here. A company, a funding round and an individual: Retain privately or Reject. */
-export const allowedDecisions = (kind) => KIND_DECISIONS[kind] ?? [];
+/**
+ * The Worker's lists from a read's `vocabulary` (`services/researchSourceMapping.ts` VOCABULARY), checked as codes.
+ * Null when the read sent none or a malformed one: the page then offers no choice and says so, never a list of its own.
+ */
+export function vocabularyOf(read) {
+  const v = read?.vocabulary;
+  if (!v || typeof v !== 'object') return null;
+  const codes = (a) => (Array.isArray(a) && a.length && a.every((x) => typeof x === 'string' && CODE.test(x)) ? Object.freeze([...a]) : null);
+  const out = {
+    kinds: codes(v.kinds), decisions: codes(v.decisions), targetTypes: codes(v.target_types), grounds: codes(v.grounds),
+    reasonCodes: codes(v.reason_codes), outcomes: codes(v.outcomes), unresolved: codes(v.unresolved),
+  };
+  if (Object.values(out).some((x) => !x)) return null;
+  const byKind = {};
+  for (const k of out.kinds) {
+    const d = codes(v.kind_decisions?.[k]);
+    if (!d || !d.every((x) => out.decisions.includes(x))) return null;
+    byKind[k] = d;
+  }
+  return Object.freeze({ ...out, kindDecisions: Object.freeze(byKind) });
+}
+
+/** The decisions a kind may take here, as the Worker listed them; none without its lists. */
+export const allowedDecisions = (vocab, kind) => vocab?.kindDecisions?.[kind] ?? [];
 
 /** The outcome a list row or a record reads, in the board's words. A create reads Created only once promoted. */
 export function outcomeLabel(row) {
@@ -73,12 +82,15 @@ export function outcomeLabel(row) {
   return OUTCOME_LABEL[row.outcome] ?? '';
 }
 
-/** The filter options the list offers: the Worker's codes and its two "none" words. */
-export const FILTER_OPTIONS = Object.freeze({
-  kind: Object.freeze([...KINDS, 'unclassified']),
-  decision: Object.freeze([...DECISIONS, 'none']),
-  outcome: Object.freeze(['created', 'linked', 'retained_private', 'rejected', 'unresolved', ...UNRESOLVED_KINDS]),
-});
+/** The filter options the list offers: the Worker's codes and its two "none" words; null without its lists. */
+export function filterOptions(vocab) {
+  if (!vocab) return null;
+  return {
+    kind: Object.freeze([...vocab.kinds, 'unclassified']),
+    decision: Object.freeze([...vocab.decisions, 'none']),
+    outcome: Object.freeze([...vocab.outcomes, ...vocab.unresolved]),
+  };
+}
 export const filterWord = (key, code) => {
   if (key === 'kind') return words(KIND_LABEL, code);
   if (key === 'decision') return words(DECISION_LABEL, code);
@@ -87,11 +99,27 @@ export const filterWord = (key, code) => {
   return typeof code === 'string' && SOURCE_KEY.test(code) ? code : '';
 };
 
-/** "Showing 1–100 of 2,191", from the Worker's own offset and total. */
-export function pageLine({ offset = 0, count = 0, total = 0 }) {
-  const t = Number(total).toLocaleString('en-US');
-  if (!count) return `Showing 0 of ${t}`;
-  return `Showing ${(offset + 1).toLocaleString('en-US')}–${(offset + count).toLocaleString('en-US')} of ${t}`;
+/** A count as the Worker sent it: a whole number at least 0, else null (drawn Not recorded, never 0). */
+export const workerCount = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
+
+/** "Showing 1–100 of 2,191", from the Worker's own offset and total; null when either is missing. */
+export function pageLine({ offset, count = 0, total }) {
+  const t = workerCount(total);
+  const o = workerCount(offset);
+  if (t == null || o == null) return null;
+  if (!count) return `Showing 0 of ${t.toLocaleString('en-US')}`;
+  return `Showing ${(o + 1).toLocaleString('en-US')}–${(o + count).toLocaleString('en-US')} of ${t.toLocaleString('en-US')}`;
+}
+
+/**
+ * What a page of the list is (D7754): `rows`; `zero`, the Worker's total is 0; `past_end`, this page is empty while
+ * the total is not (an offset past the last page, as after a removal); `unrecorded`, the total is missing.
+ */
+export function listPageState(data, rows) {
+  const total = workerCount(data?.total);
+  if (total == null) return 'unrecorded';
+  if (rows.length) return 'rows';
+  return total === 0 ? 'zero' : 'past_end';
 }
 
 /* ------------------------------------------------------------------ problems, as fixed sentences */
@@ -114,6 +142,7 @@ export const SENTENCES = Object.freeze({
   bad_cell: (p) => `${rowOf(p.index)}, column ${columnOf(p.column)} of the mapping file is not a short code or id. Nothing was sent.`,
   too_long: () => `The mapping file holds more than ${MAX_LIST} rows, more than one list may carry. Nothing was sent.`,
   kind_required: () => 'Say what the record is first.',
+  lists_missing: () => 'The Worker sent no kind, decision or reason-code lists with this record, so no decision can be chosen here. Read the record again.',
   decision_required: () => 'Choose a decision first.',
   target_required: () => 'A link needs a target: choose a candidate.',
   reason_required: () => 'This decision needs a reason code.',
@@ -271,9 +300,9 @@ export function candidateView(c) {
 }
 
 /** What stops a decision before it is sent (the Worker checks it again), as a fixed sentence, or null. */
-export function decisionGap(form) {
+export function decisionGap(form, vocab) {
   if (!form.kind) return SENTENCES.kind_required();
-  if (!form.decision || !allowedDecisions(form.kind).includes(form.decision)) return SENTENCES.decision_required();
+  if (!form.decision || !allowedDecisions(vocab, form.kind).includes(form.decision)) return SENTENCES.decision_required();
   if (form.decision === 'link' && !form.candidate) return SENTENCES.target_required();
   if ((form.decision === 'retain_private' || form.decision === 'reject' || (form.decision === 'link' && form.verified)) && !form.reason) return SENTENCES.reason_required();
   if (typeof form.note === 'string' && form.note.length > NOTE_CHARS) return SENTENCES.note_too_long();

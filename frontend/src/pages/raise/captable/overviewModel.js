@@ -186,30 +186,44 @@ export function perShare(v, currency = 'USD') {
 }
 const micros = perShare;
 
+/**
+ * D9794 (#9794, RA-52): when the counts by class cannot be made (nothing recorded yet, or a negative
+ * balance) the classes the record does hold are still listed from `classes.rows`, so an owner can edit them; each
+ * count then says it is not counted, never 0. Holders likewise reads "Cannot be counted" when the by-holder read
+ * is unavailable, since no holder counted is not a class with no holders.
+ */
+export const UNCOUNTED = 'Cannot be counted';
 export function byClass(record) {
   const bc = record?.by_class;
-  if (!bc || bc.available === false) return { available: false, reason: bc?.reason || null, sentence: bc?.sentence || null };
+  const listed = record?.classes?.available !== false && Array.isArray(record?.classes?.rows) ? record.classes.rows : [];
+  const counted = !!bc && bc.available !== false;
+  if (!counted && !listed.length) return { available: false, reason: bc?.reason || null, sentence: bc?.sentence || null };
   const code = record?.currency?.code || 'USD';
-  const holders = record?.by_holder?.available ? record.by_holder.rows || [] : [];
-  const rows = (bc.rows || []).map((c) => {
+  const holderRead = record?.by_holder?.available === true;
+  const holders = holderRead ? record.by_holder.rows || [] : [];
+  const none = bc?.reason === 'nothing_recorded';
+  const uncounted = none ? 'None recorded' : UNCOUNTED;
+  const rows = (counted ? bc.rows || [] : listed).map((c) => {
     const pool = c.kind === 'option_pool';
     const preferred = c.kind === 'preferred';
     const count = holders.filter((h) => (h.by_class || []).some((b) => b.class_uid === c.uid)).length;
     return {
       uid: c.uid, name: c.name, kind: c.kind,
       authorized: shares(c.authorized_shares),
-      issued: pool ? `${shares(c.options_granted)} granted` : shares(c.issued),
-      outstanding: pool ? 'Not outstanding until exercised' : shares(c.issued),
+      issued: !counted ? uncounted : pool ? `${shares(c.options_granted)} granted` : shares(c.issued),
+      outstanding: pool ? 'Not outstanding until exercised' : !counted ? uncounted : shares(c.issued),
       price: micros(c.price_per_share_micros, code),
       preference: preferred && num(c.liquidation_multiple_bps) != null ? `${c.liquidation_multiple_bps / 10000}×, ${c.participating ? 'participating' : 'non-participating'}` : '—',
       ratio: preferred && num(c.conversion_ratio) != null ? `1 : ${c.conversion_ratio}` : '—',
-      holders: String(count),
+      holders: holderRead ? String(count) : none ? 'None recorded' : UNCOUNTED,
+      row: c,
     };
   });
+  if (!counted) return { available: true, counted: false, reason: bc?.reason || null, sentence: bc?.sentence || null, rows, foot: null };
   const out = record?.outstanding;
   const parts = (bc.rows || []).filter((c) => c.kind !== 'option_pool' && num(c.issued) > 0).map((c) => `${c.name} ${shares(c.issued)}`);
   return {
-    available: true, rows,
+    available: true, counted: true, rows,
     foot: out?.available ? `Outstanding ${shares(out.shares)}${parts.length ? ` = ${parts.join(' + ')}` : ''}.` : (out?.sentence || null),
   };
 }

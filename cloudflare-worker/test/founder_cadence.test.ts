@@ -92,6 +92,12 @@ function freshDb(withMigration = true) {
     CREATE TABLE projects (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, founder_id INTEGER, sector TEXT
     );
+    -- D9800 (#9800): a ritual's delete writes its counts-only record here in the same batch.
+    CREATE TABLE activity_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, user_id INTEGER, action TEXT NOT NULL,
+      details TEXT, actor TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      action_type TEXT, entity_type TEXT, entity_id TEXT, metadata TEXT DEFAULT '{}'
+    );
   `);
   const u = db.prepare('INSERT INTO users (id, role, founder_id) VALUES (?,?,?)');
   u.run(OWNER, 'founder', OWNER);
@@ -507,6 +513,16 @@ test('an admin may write', async () => {
   const e = env(freshDb());
   const id = await newRitual(e);
   assert.equal((await call(e, 'PUT', `/rituals/${id}`, admin, { name: 'Retro' })).status, 200);
+});
+
+test('the read says who may retire or delete, so the page never offers a write the Worker refuses (#9088)', async () => {
+  const e = env(freshDb());
+  await newRitual(e);
+  const flag = async (who: { user: number; role: string }) => (await call(e, 'GET', `/${PROJECT}`, who)).body.can_write;
+  assert.equal(await flag(owner), true);
+  assert.equal(await flag(admin), true);
+  // A partner reads the board and may not write to it: the page draws it read-only.
+  assert.equal(await flag(partner), false);
 });
 
 test('a ritual needs a name and a template needs a body', async () => {

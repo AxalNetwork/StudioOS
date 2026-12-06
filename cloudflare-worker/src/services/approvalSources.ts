@@ -56,6 +56,8 @@ export type ApprovalLaneKey =
   | 'lab_hosts' | 'score_flags' | 'articles'
   // D1132 (#3012): part 4's store (migration 576) is in, so the lane is counted.
   | 'product_testers'
+  // D5458-p3 (#5458): a private deal revision submitted for its release review (`deal_preparation_reviews`).
+  | 'deal_reviews'
   // D1041: HQ's own lanes (`hqApprovalSources.ts`, `scope: 'hq'`), so HQ's
   // inbox (D1040) reads, assigns and keeps history on them like any other.
   | HqLaneKey;
@@ -444,6 +446,20 @@ export const APPROVAL_SOURCES: readonly ApprovalSource[] = [
       + "'Product tester application' AS what, t.applied_at AS created_at "
       + 'FROM product_testers t LEFT JOIN users u ON u.id = t.user_id '
       + "WHERE t.status = 'applied' ORDER BY julianday(t.applied_at) ASC, t.id ASC LIMIT ?",
+  },
+  {
+    // D5458-p3 (#5458): a deal preparation whose revision waits for its release review. In review is the state the
+    // submit wrote; the deployment scope is bound, so a mis-routed row is never counted. The workspace's review
+    // record (`deal_preparation_reviews`) is the decision; this lane only points at it.
+    ...studioSource('deal_reviews'),
+    countSql:
+      "SELECT COUNT(*) AS n, MIN(updated_at) AS oldest FROM deal_preparations WHERE preparation_state = 'in_review' AND scope_code = ?",
+    rowsSql:
+      "SELECT p.id AS id, COALESCE(NULLIF(u.name, ''), u.email, 'account ' || p.updated_by_user_id) AS who, "
+      + "'Deal release review · ' || COALESCE(NULLIF(c.company_name, ''), 'company ' || p.company_id) AS what, p.updated_at AS created_at "
+      + 'FROM deal_preparations p LEFT JOIN users u ON u.id = p.updated_by_user_id LEFT JOIN company_profiles c ON c.id = p.company_id '
+      + "WHERE p.preparation_state = 'in_review' AND p.scope_code = ? ORDER BY julianday(p.updated_at) ASC, p.id ASC LIMIT ?",
+    bindings: env => [branchOf(env) || 'hq'],
   },
 ] as const;
 
