@@ -49,7 +49,11 @@ export const BUDGET = Object.freeze({
   // drawer's Workspace menu dialog (useDrawerDialog: focus in, Tab kept inside, Escape returns focus) and
   // the account menu's arrow keys, which App.jsx runs for every member at every width (main 716.4 KiB,
   // with them 719.8 KiB); raised 4 KiB, the 3.4 KiB rounded up, so the room main had stays.
-  entryRaw: 722 * 1024,
+  // #8793 (D8793): the session-expiry path stays in the entry on purpose: the 401 capture in api.js must be
+  // sent before the tab navigates to sign-in, and the tab heartbeat runs for every signed-in member
+  // (lib/sessionEnd.js, lib/inactivity.js; main 721.95 KiB, with them 723.8 KiB); raised 2 KiB by the
+  // owner's call, the 1.8 KiB rounded up.
+  entryRaw: 724 * 1024,
 });
 
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`;
