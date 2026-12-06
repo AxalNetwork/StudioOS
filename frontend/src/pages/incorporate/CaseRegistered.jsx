@@ -67,7 +67,11 @@ export function AfterRegistration({ view }) {
         <h2 className={H2}>After registration</h2>
         {after.items.length ? <span className="font-mono text-[11.5px] text-axal-muted dark:text-gray-400">{`${after.items.length} item${after.items.length === 1 ? '' : 's'} · from the pack`}</span> : null}
       </span>
-      {after.items.length === 0 ? (
+      {!after.recorded ? (
+        <p className="m-0 flex flex-wrap items-center gap-2 text-[12.5px] text-axal-muted dark:text-gray-400" data-testid="after-registration-unrecorded">
+          <Pill tone="nr" glyph="○">Not recorded</Pill> This read does not carry the pack's after-registration list.
+        </p>
+      ) : after.items.length === 0 ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-[12.5px] text-axal-muted dark:text-gray-400" data-testid="after-registration-none">
           <Pill tone="ne" glyph="–">No suggested filings yet</Pill> Add your own in Company creation.
         </p>
