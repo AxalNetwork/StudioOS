@@ -11,7 +11,7 @@
     "start": "node --experimental-strip-types src/entry.ts"
   },
   "dependencies": {
-    "playwright": "1.64.0"
+    "playwright": "1.65.1"
   },
   "devDependencies": {
     "@types/node": "26.6.6"
