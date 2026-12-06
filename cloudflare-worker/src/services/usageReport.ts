@@ -20,6 +20,10 @@
  * it was read from and `source_as_of`, when the branch read it; HQ stores all
  * four (migration 202611161359). Before D5947 the reason was sent and dropped.
  *
+ * D9748: THE REPORT ALSO CARRIES THE PERIOD'S AI BILLED, COST AND MARGIN for
+ * this branch's licence, per currency (`branchAiReport`), which HQ files under
+ * the licence it authenticated (`subsidiary_ai_reports`).
+ *
  * TWO QUARTERS, NOT ONE. A run on 1 October reports Q4, which has barely
  * started, and Q3, which has just closed — so the last figure a quarter gets
  * is the one reported after it ends. `reportUsage` upserts on
@@ -41,8 +45,8 @@
 import type { Env } from '../types';
 import { branchOf } from '../util/branch';
 import { withDeadline, DeadlineExceeded } from '../util/deadline';
-import { branchRevenueSummary } from '../rpc/branchOps';
-import type { UsageFigure } from '../rpc/hqOps';
+import { branchAiReport, branchRevenueSummary } from '../rpc/branchOps';
+import type { AiUsageReport, UsageFigure } from '../rpc/hqOps';
 import { quarterKey } from './statements';
 
 /** How long HQ gets to answer one quarter's report. */
@@ -75,7 +79,7 @@ export function reportPeriods(now: Date): [string, string] {
 
 type HqReport = {
   reportUsage?: (
-    callerCode: string, rpcSecret: string, period: string, figures: UsageFigure[],
+    callerCode: string, rpcSecret: string, period: string, figures: UsageFigure[], ai?: AiUsageReport,
   ) => Promise<unknown>;
 };
 
@@ -116,6 +120,7 @@ export async function pushUsageReport(
   const periods: UsagePeriodOutcome[] = [];
   for (const period of reportPeriods(now)) {
     let figures: UsageFigure[];
+    let ai: AiUsageReport;
     try {
       const summary = await branchRevenueSummary(env, period);
       figures = summary.streams.map((s) => ({
@@ -131,6 +136,8 @@ export async function pushUsageReport(
         source: s.source,
         source_as_of: s.source_as_of,
       }));
+      // D9748: the period's AI billed, cost and margin for this licence. Never throws; a failed read is `unreadable`.
+      ai = await branchAiReport(env, period);
     } catch (e) {
       periods.push({
         period, sent: false,
@@ -140,7 +147,7 @@ export async function pushUsageReport(
     }
     try {
       const answer = await withDeadline(
-        hq.reportUsage(code, secret, period, figures), deadlineMs, 'usage-report',
+        hq.reportUsage(code, secret, period, figures, ai), deadlineMs, 'usage-report',
       );
       const streams = answer && typeof answer === 'object'
         ? Number((answer as { streams?: unknown }).streams)

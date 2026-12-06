@@ -886,8 +886,8 @@ legalcap.post('/spinout/go-independent', async (c) => {
     await enqueueJob(c.env, 'traction_review', { project_id: dealId });
 
     // Auto-create a 0-share placeholder listing so the AI can value the asset
-    // for marketing on the secondary marketplace. Founders/LPs will then create
-    // real listings via /api/liquidity/list when they want to sell.
+    // for marketing on the secondary marketplace. (The /api/liquidity router that
+    // let a holder list shares was removed: no client called it.)
     await LiquidityEvents.create(c.env, {
       subsidiary_id: sub.id,
       deal_id: dealId,

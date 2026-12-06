@@ -453,6 +453,8 @@ export async function propose(d: LoopDeps, uid: string): Promise<StepOut> {
       type: 'agent_proposal',
       title: 'An agent proposal is waiting',
       body: `A proposal for "${l.task.title.slice(0, 120)}" is waiting for your decision.`,
+      // D9602 part 7: the title is the task's, so only people who can open the run's and the task's project hear it.
+      about: [l.run.context_project_id, l.task.context_project_id],
     });
   }
   await d.track(scopeOfRow(l.agent), { ...l.run, status: 'waiting_decision' });
