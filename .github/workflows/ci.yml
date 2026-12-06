@@ -1060,6 +1060,13 @@ jobs:
       - name: Founder Studio first screen (fixtures, no preview)
         working-directory: frontend
         run: npx --no-install playwright test -c playwright.config.js tests/e2e/studio_founder_first_screen_8729.spec.js --retries=0 --trace off
+      # #8682 (D8682-p3): the signed-in header below 1024px for six roles at 320, 360 and 390 — every control inside
+      # the window, 44px and overlapping nothing; the account menu, workspace menu and Shortcuts opened and closed by
+      # pointer and keyboard with focus back on the trigger; preview, support session and an unreadable count. Same
+      # docs/ and fixtures pattern as the step above; every write is refused and no trace is recorded.
+      - name: Narrow signed-in header (fixtures, no preview)
+        working-directory: frontend
+        run: npx --no-install playwright test -c playwright.config.js tests/e2e/narrow_header_8682.spec.js --retries=0 --trace off
       # #9282 (D9282): the Eadwyn panel's Teams tab and a team room at 1440 and 390, light and dark — the room list,
       # Send and a refused Send keeping the text, the chat's draft kept on return, a project switch, unreadable and
       # not-on-this-team rooms. Synthetic fixtures only, same docs/ pattern as the step above; no trace is recorded.

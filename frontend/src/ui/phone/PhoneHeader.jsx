@@ -6,9 +6,19 @@ import { AccountSheet, initialsOf } from './AccountSheet.jsx';
 import { CompanySheet } from './CompanySheet.jsx';
 import { usePhoneWidth } from './usePhoneWidth.js';
 import { AXAL_MARK } from '../../components/AxalLogo.jsx';
+// D8682: re-exported here so App.jsx (imports frozen, D5615) reaches it through a module it already imports.
+export { useDrawerDialog } from './useDrawerDialog.js';
 
 // The same lazy module the desktop header loads, so the bell stays one chunk.
 const NotificationBell = lazy(() => import('../../components/NotificationBell.jsx'));
+// D8682: the narrow header is its own chunk, so a desktop visit and a founder's band never parse it and the
+// entry stays inside its budget (#4573). Until it arrives the row it will fill holds its 56px, empty.
+export const loadNarrowHeader = () => import('./NarrowHeader.jsx').then((m) => ({ default: m.NarrowHeader }));
+const NarrowHeader = lazy(loadNarrowHeader);
+const NarrowHeaderPending = () => (
+  <header aria-label="Axal VC" aria-busy="true" data-testid="narrow-header-pending"
+    className="relative z-40 h-14 shrink-0 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900" />
+);
 
 /**
  * D699 decision 8: the band is the Lab band illustration under the canvas's
@@ -81,8 +91,14 @@ export function PhoneHeader({ user, onLogout, branchFact }) {
                 old `/axal-logo.png` is an opaque 1320×2868 image, and inverting it
                 drew a white block instead of a logo. */}
             <img src={AXAL_MARK} alt="" width="18" height="18" className="block h-[18px] w-[18px] rounded-[4px] bg-white object-contain p-px" />
-            <span className="text-[12px] font-extrabold tracking-[-.012em] [text-shadow:0_1px_2px_rgba(0,0,0,.35)]">Axal VC</span>
+            {/* D8682 (AMN52): below 360px the wordmark hides and stays the mark's name for a screen reader. */}
+            <span className="hidden text-[12px] font-extrabold tracking-[-.012em] [text-shadow:0_1px_2px_rgba(0,0,0,.35)] min-[360px]:inline">Axal VC</span>
+            <span className="sr-only min-[360px]:hidden">Axal VC</span>
           </div>
+          {/* D8682 (AMN52): the pill is in the row's flow, centred in the space the logo and the
+              right cluster leave, and truncates at 96px. Centred absolutely it reached into the
+              Studio target at 390 and 320. */}
+          <span className="flex min-w-0 flex-1 justify-center">
           <button
             ref={pill}
             type="button"
@@ -91,13 +107,14 @@ export function PhoneHeader({ user, onLogout, branchFact }) {
             aria-expanded={sheet === 'company'}
             data-company-switcher=""
             data-testid="phone-company-pill"
-            className={`${TARGET} absolute left-1/2 top-1/2 max-w-[118px] -translate-x-1/2 -translate-y-1/2`}
+            className={`${TARGET} max-w-[96px]`}
           >
-            <span className="inline-flex min-h-[28px] max-w-[118px] items-center rounded-full border border-white/35 bg-white/[.18] px-2.5 text-[11px] font-bold">
+            <span className="inline-flex min-h-[28px] min-w-0 max-w-[96px] items-center rounded-full border border-white/35 bg-white/[.18] px-2.5 text-[11px] font-bold">
               <span className="truncate">{companyLabel(company, read)}</span>
             </span>
           </button>
-          <div className="flex items-center gap-[9px]">
+          </span>
+          <div className="flex shrink-0 items-center gap-[9px]">
             <Link to="/studio" aria-label="Studio" className={TARGET} data-testid="phone-studio-link">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9"
                 strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -133,13 +150,22 @@ export function PhoneHeader({ user, onLogout, branchFact }) {
 }
 
 /**
- * The band for a founder below 1024px, and the shell's own header (its
- * `children`) for everyone else. One header is mounted, never two, so a
- * founder's tab runs one notification poll and one WebSocket (decision 10).
+ * Below 1024px: the band for a founder (D699), and the narrow header for every
+ * other role (D8682, `NarrowHeader.jsx`), each passed `narrow`. At 1024px and
+ * up: the shell's own header (its `children`). One header is mounted, never
+ * two, so a tab runs one notification poll and one WebSocket (decision 10).
+ * Without `narrow` (an older caller) a non-founder keeps the shell's header.
  * `phone` is for tests; the shell leaves it to `usePhoneWidth()`.
  */
-export function HeaderForWidth({ founder, phone, children, ...bandProps }) {
+export function HeaderForWidth({ founder, phone, narrow = null, children, ...bandProps }) {
   const measured = usePhoneWidth();
   const isPhone = phone ?? measured;
-  return founder && isPhone ? <PhoneHeader {...bandProps} /> : children;
+  if (!isPhone) return children;
+  if (founder) return <PhoneHeader {...bandProps} />;
+  if (!narrow) return children;
+  return (
+    <Suspense fallback={<NarrowHeaderPending />}>
+      <NarrowHeader {...bandProps} {...narrow} />
+    </Suspense>
+  );
 }

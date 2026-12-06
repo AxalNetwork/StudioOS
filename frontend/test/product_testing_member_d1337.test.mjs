@@ -280,7 +280,9 @@ test('the wiring: Studio mounts the section for each member home and Explorers; 
   assert.match(read('frontend/src/pages/ExploringDashboard.jsx'), /<ProductTestingStudio user=\{user\} \/>/);
   const inbox = read('frontend/src/pages/InboxPage.jsx');
   assert.match(inbox, /if \(testing\.openFor\(n\)\) return;\n\s+if \(n\.link\) navigate\(n\.link\);/);
-  assert.match(inbox, /actionFor=\{testing\.actionFor\}/);
+  // D9831: Withdraw shares the one actionFor slot with Remove, Withdraw first.
+  assert.match(inbox, /const own = testing\.actionFor\(n\);\n\s+const remove = remover\.actionFor\(n\);\n\s+return own \? <>\{own\}\{remove\}<\/> : remove;/);
+  assert.match(inbox, /actionFor=\{actionFor\}/);
   for (const f of ['ProductTestingStudio.jsx', 'TesterSheets.jsx', 'InboxTesting.jsx', 'testerModel.js']) {
     const src = read(`frontend/src/pages/testing/member/${f}`);
     assert.doesNotMatch(src, /\b(alert|confirm|prompt)\(/, `${f}: no pop-up`);
