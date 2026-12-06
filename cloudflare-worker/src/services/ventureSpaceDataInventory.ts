@@ -372,6 +372,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_study_decisions', 'p', 'left'],
   ['research_study_links', 'p', 'left'],
   ['research_study_questions', 'p', 'left'],
+  ['research_study_ref_reviews', 'p', 'left'],
   ['research_study_refs', 'p', 'left'],
   ['research_study_segments', 'p', 'left'],
   ['revenue_entries', 'p', 'cascade'],

@@ -25,8 +25,10 @@
  * catalogue, and never into a `network_directory_*` table.
  */
 import type { Env, User } from '../types';
+import { ensureAdminAuditLogTable } from '../routes/admin';
+import { adminAuditStatement } from './adminAudit';
 import { admitsCompanies } from './researchCompaniesAccess';
-import { readCompaniesByUid } from './researchCompanyRead';
+import { REACHABLE_COMPANIES, readCompaniesByUid } from './researchCompanyRead';
 import { SERVED_FUNDS } from './researchFundDirectory';
 
 export const ORGANIZATION_ROLES = Object.freeze([
@@ -304,6 +306,95 @@ export async function addRelationship(env: Pick<Env, 'DB'>, subjectUid: string, 
   return { organization_uid: subject.uid, relation, object_uid: object.uid, source_url: sourceUrl, source_locator: locator, stated_on: statedOn };
 }
 
+// ── D7827: the adviser role action ────────────────────────────────────────────
+
+/** D7827: the sentence an adviser role always carries, and what a manager with no vehicle relationship reads. */
+export const ADVISER_NOTE = 'Registration is not evidence of a venture mandate.';
+export const NO_VEHICLE = 'No vehicle recorded';
+const ROLE_NOTES: Readonly<Record<string, string>> = Object.freeze({ registered_investment_adviser: ADVISER_NOTE });
+
+/**
+ * The company records of one publisher (their `source_name`, matched exactly) that the adviser action may give an
+ * organization: reachable (D7819's served rows, so never an excluded or withdrawn record), owned by no organization,
+ * with a uid that fits an organization uid ('org-' + at most 60 characters), a name and a source date. Literal SQL;
+ * the publisher is always bound.
+ */
+const eligibleFrom = (param = '?', join = '') => `FROM ${REACHABLE_COMPANIES} c${join}
+  WHERE c.source_name = ${param}
+    AND length(c.uid) BETWEEN 1 AND 60 AND length(trim(c.name)) BETWEEN 1 AND 300 AND date(c.as_of) IS NOT NULL`;
+const OWN_ORG = " JOIN research_organizations o ON o.uid = 'org-' || c.uid";
+const UNOWNED = `NOT EXISTS (SELECT 1 FROM research_organization_record_links l
+      WHERE l.record_type = 'company' AND l.record_uid = c.uid AND l.state <> 'withdrawn')`;
+
+function publisherOf(body: any): string {
+  const p = body?.publisher;
+  if (typeof p !== 'string' || !p.trim()) throw new OrganizationInputError('publisher_required', 'publisher is required: the exact publisher name the company records carry.');
+  if (p.length > 300) throw new OrganizationInputError('field_too_long', 'publisher is longer than 300 characters.');
+  return p;  // matched exactly, never trimmed or case-folded
+}
+
+/**
+ * Admin: how many served company records carry this exact publisher, how many the action would give an organization, and,
+ * when none carry it, the publisher names present with their counts. Reads only.
+ */
+export async function adviserDryRun(env: Pick<Env, 'DB'>, body: any) {
+  const publisher = publisherOf(body);
+  const counts = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM ${REACHABLE_COMPANIES} c WHERE c.source_name = ?1) AS records,
+      (SELECT COUNT(*) ${eligibleFrom('?1')}) AS eligible,
+      (SELECT COUNT(*) ${eligibleFrom('?1')} AND ${UNOWNED}) AS to_create`)
+    .bind(publisher).first<{ records: number; eligible: number; to_create: number }>();
+  const records = Number(counts?.records || 0), eligible = Number(counts?.eligible || 0), toCreate = Number(counts?.to_create || 0);
+  const out: Record<string, unknown> = {
+    publisher, records, eligible, already_owned: eligible - toCreate, not_eligible: records - eligible, to_create: toCreate,
+    role: 'registered_investment_adviser', note: ADVISER_NOTE,
+  };
+  if (!records) {
+    const names = await env.DB.prepare(`SELECT c.source_name AS publisher, COUNT(*) AS records FROM ${REACHABLE_COMPANIES} c
+      GROUP BY c.source_name ORDER BY records DESC, source_name LIMIT 100`).all<{ publisher: string; records: number }>();
+    out.publishers = names.results || [];
+  }
+  return out;
+}
+
+/**
+ * Admin: give each eligible company record of this exact publisher an organization with the role
+ * registered_investment_adviser (sourced from the record's own source link and date) and a confirmed link to the
+ * record with origin source_record. The organization uid is 'org-<record uid>'. One batch: the organizations, the
+ * links, the roles and the admin audit row land together or not at all. A rerun adds nothing. A publisher no record
+ * carries is refused with the names present, so a typo never applies.
+ */
+export async function adviserApply(env: Env, body: any, actorId: number) {
+  const plan = await adviserDryRun(env, body);
+  const publisher = plan.publisher as string;
+  if (!plan.records) throw Object.assign(new OrganizationInputError('publisher_not_found', 'No company record carries this publisher.', 404), { extra: { publishers: plan.publishers } });
+  await ensureAdminAuditLogTable(env);
+  const src = `CASE WHEN c.source_url LIKE 'https://%' THEN c.source_url END`;
+  const res = await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO research_organizations (uid, name, created_by_user_id)
+      SELECT 'org-' || c.uid, trim(c.name), ? ${eligibleFrom()} AND ${UNOWNED}`).bind(actorId, publisher),
+    env.DB.prepare(`INSERT OR IGNORE INTO research_organization_record_links
+        (organization_id, record_type, record_uid, origin, state, source_name, source_url, confirmed_at, confirmed_by_user_id)
+      SELECT o.id, 'company', c.uid, 'source_record', 'confirmed', c.source_name, ${src}, datetime('now'), ?
+      ${eligibleFrom('?', OWN_ORG)}
+        AND ${UNOWNED}`).bind(actorId, publisher),
+    env.DB.prepare(`INSERT OR IGNORE INTO research_organization_roles (organization_id, role, source_name, source_url, stated_on, recorded_by_user_id)
+      SELECT o.id, 'registered_investment_adviser', c.source_name, ${src}, date(c.as_of), ?
+      ${eligibleFrom('?', OWN_ORG)}
+        AND EXISTS (SELECT 1 FROM research_organization_record_links l WHERE l.organization_id = o.id
+          AND l.record_type = 'company' AND l.record_uid = c.uid AND l.state = 'confirmed')`).bind(actorId, publisher),
+    adminAuditStatement(env, actorId, 'research_organization_adviser_apply', {
+      publisher, records: plan.records, eligible: plan.eligible, planned: plan.to_create,
+    }),
+  ]);
+  const changed = (i: number) => Number((res[i] as any)?.meta?.changes ?? 0);
+  return {
+    publisher, records: plan.records, eligible: plan.eligible, not_eligible: plan.not_eligible,
+    organizations_created: changed(0), links_confirmed: changed(1), roles_added: changed(2),
+    role: 'registered_investment_adviser', note: ADVISER_NOTE,
+  };
+}
+
 // ── reads: one access decision ───────────────────────────────────────────────
 
 type Viewer = { admitted: boolean };
@@ -363,9 +454,16 @@ async function present(env: Pick<Env, 'DB'>, v: Visible, viewer: Viewer) {
   return {
     uid: v.org.uid,
     name: v.org.name,
-    roles: (roles.results || []).map((r: any) => ({ role: r.role, source_name: r.source_name, source_url: r.source_url ?? null, stated_on: r.stated_on })),
+    roles: (roles.results || []).map((r: any) => ({
+      role: r.role, source_name: r.source_name, source_url: r.source_url ?? null, stated_on: r.stated_on,
+      ...(ROLE_NOTES[r.role] ? { note: ROLE_NOTES[r.role] } : {}),
+    })),
     records: v.records,
     relationships,
+    // D7827: a manager with no vehicle relationship says so, instead of implying one.
+    vehicles: (roles.results || []).some((r: any) => r.role === 'fund_manager')
+      && !relationships.some((r) => r.relation === 'manages' || r.relation === 'vehicle_of')
+      ? NO_VEHICLE : undefined,
   };
 }
 

@@ -1,5 +1,5 @@
 # D886 owner ruling: Node core and browser adapters; Python is the Zoom sidecar boundary.
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS base
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS base
 ENV NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/ms-playwright DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/runtime-node
 WORKDIR /app
 # #9209: apt reads one fixed Debian snapshot, the one the base digest above was built from

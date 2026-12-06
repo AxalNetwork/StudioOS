@@ -56,6 +56,7 @@ import { Card, Pill, Unrecorded, Unreadable } from '../../ui';
 import Sheet from '../../ui/Sheet.jsx';
 import AdvisorsPage from '../AdvisorsPage';
 import CofounderMatchingPanel from './CofounderMatchingPanel';
+import CofounderNdaDrawer from './CofounderNdaDrawer.jsx';
 import MyJobsPage from '../jobs/MyJobsPage';
 
 // ---------------------------------------------------------------------------
@@ -294,6 +295,7 @@ function Locked({ children = 'Locked' }) {
 
 export default function FounderTeamPage() {
   const { company } = useActiveCompany();
+  const { user: viewer } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const tab = resolveTab(searchParams.get('tab'));
@@ -302,6 +304,27 @@ export default function FounderTeamPage() {
   const [drawer, setDrawer] = useState(null); // person uid
   const [inviting, setInviting] = useState(false);
   const [flash, setFlash] = useState(null);
+  const [cofounderRefresh, setCofounderRefresh] = useState(0);
+  // D9801: `?connection=<uid>` opens that connection's NDA, mounted here so a direct link works with no company
+  // and before the team read (an admin's read-only view, TMN06J).
+  const connectionUid = searchParams.get('connection');
+  const closeConnection = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('connection');
+    next.delete('party');
+    setSearchParams(next, { replace: true });
+  };
+  // TMN06J (D9801): an admin who is not a party picks Founder A's or B's copy with `?party=a|b`, B by default.
+  const pickCopy = (k) => {
+    const next = new URLSearchParams(searchParams);
+    if (k === 'a') next.set('party', 'a'); else next.delete('party');
+    setSearchParams(next, { replace: true });
+  };
+  const ndaDrawer = connectionUid
+    ? <CofounderNdaDrawer uid={connectionUid} admin={String(viewer?.role || '').toLowerCase() === 'admin'}
+        copy={searchParams.get('party')} onCopy={pickCopy}
+        onClose={closeConnection} onChanged={() => setCofounderRefresh((n) => n + 1)} />
+    : null;
 
   useEffect(() => {
     if (!company?.uid) return undefined;
@@ -333,6 +356,7 @@ export default function FounderTeamPage() {
             Create one or accept an invitation in <Link to="/account/portfolio" className="text-violet-700 underline dark:text-violet-300">Portfolio</Link>.
           </p>
         </Card>
+        {ndaDrawer}
       </div>
     );
   }
@@ -367,7 +391,10 @@ export default function FounderTeamPage() {
           </button>
           {editor && (
             <button type="button" onClick={() => setInviting(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-700">
+              className={tab === 'cofounders'
+                ? 'inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800'
+                : 'inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-700'}
+              data-testid="team-invite">
               <Plus size={14} /> Invite teammate
             </button>
           )}
@@ -424,13 +451,15 @@ export default function FounderTeamPage() {
           {tab === 'coverage' && <CoverageTab data={data} company={company} flash={setFlash} onSaved={reload} />}
           {tab === 'cofounders' && (
             <TierGate tier="studio" label="Co-founder Match" blurb="Match with a complementary co-founder — identities stay private until interest is mutual.">
-              <CofounderMatchingPanel onBrowse={() => navigate(COFOUNDER_MATCH)} />
+              <CofounderMatchingPanel onBrowse={() => navigate(COFOUNDER_MATCH)} refresh={cofounderRefresh} />
             </TierGate>
           )}
 
           <DecisionsPanel />
         </>
       )}
+
+      {ndaDrawer}
 
       {data && drawer && (
         <PersonDrawer

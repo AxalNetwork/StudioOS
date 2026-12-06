@@ -29,3 +29,14 @@ test('context distinguishes unreadable from an empty comparison set and uses the
   assert.doesNotMatch(html, /No saved comparisons/);
   assert.match(render(ResearchContextBody, { compared: { status: 'ok', value: { comparisons: [] } } }), /No saved comparisons yet/);
 });
+
+test('open questions distinguish unavailable and a genuinely empty study', () => {
+  const failed = render(ResearchContextBody, { questions: { status: 'failed' }, retryQuestions() {} });
+  assert.match(failed, /Open questions could not be read/);
+  assert.match(failed, /Retry/);
+  assert.doesNotMatch(failed, /0 open/);
+  const empty = render(ResearchContextBody, {
+    questions: { status: 'ok', value: { recorded: true, counts: { total: 0, open: 0, answered: 0 }, questions: [] } },
+  });
+  assert.match(empty, /Open questions.*None/);
+});

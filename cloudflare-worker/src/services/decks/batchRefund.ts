@@ -114,3 +114,116 @@ export async function refundBatch(env: Env, input: { batchUid: string; actorId: 
     : 'Nothing new to refund: every charge of this run was refunded before.';
   return { ...base, ...out, charges, nothing_settled: false, message };
 }
+
+// ---------------------------------------------------------------------------
+// D9828 (#9828) — HQ's reads beside the refund (D9098, U9 and U8): one run
+// with its steps and hold, and a member's earlier refunds. Neither returns a
+// balance or a refund's reason: the reason is HQ's note, kept in the ledger
+// for the Super Admin's account read, and the founder never sees it.
+// ---------------------------------------------------------------------------
+
+/** One refunded charge as the ledger holds it, less its reason and the balance. */
+export type DeckRefundLine = { uid: string; batch_uid: string; seq: number; refunded_microusd: number; actor_id: number | null; at: string };
+
+/** `adj:deck-refund:<batch uid>:<seq>` → its batch and step; null for any other source. */
+export function parseRefundRef(ref: string): { batch_uid: string; seq: number } | null {
+  if (typeof ref !== 'string' || !ref.startsWith(REFUND_REF_PREFIX)) return null;
+  const rest = ref.slice(REFUND_REF_PREFIX.length);
+  const cut = rest.lastIndexOf(':');
+  if (cut <= 0) return null;
+  const seq = Number(rest.slice(cut + 1));
+  return Number.isSafeInteger(seq) && seq >= 0 ? { batch_uid: rest.slice(0, cut), seq } : null;
+}
+
+const refundLine = (r: any): DeckRefundLine | null => {
+  const at = parseRefundRef(r.source_ref);
+  if (!at) return null;
+  const actor = Number(r.actor);
+  return { uid: r.uid, batch_uid: at.batch_uid, seq: at.seq, refunded_microusd: Number(r.delta_microusd),
+    actor_id: Number.isSafeInteger(actor) && actor > 0 ? actor : null, at: r.created_at };
+};
+
+/**
+ * One deck run as HQ reads it before pressing Refund (U9): the run, each step
+ * (its state, quote and charge; never its input or result, which are the
+ * founder's deck), the hold the run took, and what was refunded so far, per
+ * step. Null when no run has that uid.
+ */
+export async function readDeckBatch(env: Env, batchUid: string) {
+  const b = await env.DB.prepare(`SELECT b.uid, b.deck_id, b.project_id, b.class, b.state, b.stop_reason, b.quote_microusd, b.charged_microusd,
+      b.reservation_uid, b.created_by, b.created_at, b.started_at, b.settled_at,
+      r.user_id AS hold_user_id, r.status AS hold_status, r.included_microusd, r.topup_microusd, r.actual_included_microusd, r.actual_topup_microusd,
+      r.created_at AS hold_created_at, r.updated_at AS hold_updated_at
+      FROM deck_area_batches b LEFT JOIN ai_budget_reservations r ON r.uid = b.reservation_uid WHERE b.uid = ?1`)
+    .bind(batchUid).first<any>();
+  if (!b) return null;
+  const member = Number(b.hold_user_id ?? b.created_by);
+  const [steps, refunds] = await Promise.all([
+    env.DB.prepare(`SELECT seq, card_uid, area_id, element, kind, task, model, state, quote_microusd, charged_microusd, model_used, fallback_used,
+        error_code, started_at, ended_at FROM deck_area_batch_steps WHERE batch_uid = ?1 ORDER BY seq`).bind(b.uid).all<any>(),
+    env.DB.prepare(`SELECT uid, source_ref, delta_microusd, actor, created_at FROM ai_credit_ledger
+        WHERE kind = 'adjustment' AND user_id = ?1 AND substr(source_ref, 1, length(?2)) = ?2`)
+      .bind(member, `${REFUND_REF_PREFIX}${b.uid}:`).all<any>(),
+  ]);
+  // By step: refunds of one press share a second, so their write order is not theirs to give.
+  const lines = (refunds.results || []).map(refundLine).filter((x): x is DeckRefundLine => !!x).sort((x, y) => x.seq - y.seq || x.at.localeCompare(y.at));
+  const settled = b.actual_included_microusd == null && b.actual_topup_microusd == null ? null
+    : Number(b.actual_included_microusd ?? 0) + Number(b.actual_topup_microusd ?? 0);
+  return {
+    batch: { uid: b.uid, deck_id: Number(b.deck_id), project_id: Number(b.project_id), class: b.class, state: b.state, stop_reason: b.stop_reason ?? null,
+      quote_microusd: Number(b.quote_microusd), charged_microusd: Number(b.charged_microusd),
+      created_at: b.created_at, started_at: b.started_at ?? null, settled_at: b.settled_at ?? null },
+    member_id: member,
+    steps: (steps.results || []).map((s: any) => ({
+      seq: Number(s.seq), card_uid: s.card_uid ?? null, area_id: s.area_id ?? null, element: s.element, kind: s.kind, task: s.task ?? null,
+      model: s.model ?? null, model_used: s.model_used ?? null, fallback_used: Number(s.fallback_used) === 1, state: s.state,
+      quote_microusd: Number(s.quote_microusd), charged_microusd: Number(s.charged_microusd), error_code: s.error_code ?? null,
+      started_at: s.started_at ?? null, ended_at: s.ended_at ?? null,
+    })),
+    // The hold before the press: what it set aside and what it settled; null where the run took none.
+    hold: b.reservation_uid && b.hold_status ? {
+      uid: b.reservation_uid, status: b.hold_status, held_microusd: Number(b.included_microusd ?? 0) + Number(b.topup_microusd ?? 0),
+      settled_microusd: settled, created_at: b.hold_created_at, updated_at: b.hold_updated_at,
+    } : null,
+    refunds: lines,
+    refunded_microusd: lines.reduce((n, l) => n + l.refunded_microusd, 0),
+  };
+}
+
+/** A page cursor this module gave: base64url of `<created_at>\n<uid>`. */
+export function encodeCursor(at: string, uid: string): string {
+  return btoa(`${at}\n${uid}`).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function decodeCursor(raw: string | undefined): { at: string; uid: string } | null {
+  if (raw === undefined || raw === '') return null;
+  let s: string;
+  try { s = atob(raw.replace(/-/g, '+').replace(/_/g, '/')); } catch { throw new RangeError('cursor'); }
+  const [at, uid, extra] = s.split('\n');
+  if (extra !== undefined || !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?Z?$/.test(at ?? '') || !/^[A-Za-z0-9-]{1,64}$/.test(uid ?? '')) throw new RangeError('cursor');
+  return { at, uid };
+}
+
+export const DECK_PAGE_MAX = 100;
+
+/**
+ * A member's earlier deck-run refunds, newest first, for an HQ Admin (U8):
+ * the amount, the run and step, when and by whom. Paged by (created_at, uid),
+ * so a page boundary between two refunds written in the same second loses
+ * and repeats nothing.
+ */
+export async function memberDeckRefunds(env: Env, memberId: number, opts: { before?: string; limit: number }) {
+  const cur = decodeCursor(opts.before);
+  const rows = await env.DB.prepare(`SELECT uid, source_ref, delta_microusd, actor, created_at FROM ai_credit_ledger
+      WHERE user_id = ?1 AND kind = 'adjustment' AND substr(source_ref, 1, length(?2)) = ?2
+        AND (?3 IS NULL OR created_at < ?3 OR (created_at = ?3 AND uid < ?4))
+      ORDER BY created_at DESC, uid DESC LIMIT ?5`)
+    .bind(memberId, REFUND_REF_PREFIX, cur?.at ?? null, cur?.uid ?? null, opts.limit + 1).all<any>();
+  const all = rows.results || [];
+  const page = all.slice(0, opts.limit);
+  const last = page[page.length - 1];
+  return {
+    member_id: memberId,
+    items: page.map(refundLine).filter((x): x is DeckRefundLine => !!x),
+    next_before: all.length > opts.limit && last ? encodeCursor(last.created_at, last.uid) : null,
+  };
+}

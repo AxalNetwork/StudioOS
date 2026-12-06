@@ -78,6 +78,8 @@ function handlerWith(deck) {
     if (/\/api\/deals\/4\/case$/.test(url)) return response({ deal_id: 4, ...Object.fromEntries(['thesis_fit', 'main_evidence', 'open_questions', 'missing'].map((k) => [k, { state: 'not_recorded', reason: 'Not recorded here.' }])) });
     if (/\/api\/deals\/4\/activity/.test(url)) return response([]);
     if (/\/api\/deals\/4\/commitments/.test(url)) return response([]);
+    // #8926: a quota answer with no figures now reads "Unreadable" with a Try again of its own, so give it figures.
+    if (/\/api\/deals\/dealroom\/quota/.test(url)) return response({ used: 1, cap: 5 });
     if (/\/api\/deals\/4(\?|$)/.test(url)) return response(DEAL);
     return response({});
   };
