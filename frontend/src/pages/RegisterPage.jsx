@@ -151,7 +151,9 @@ export default function RegisterPage() {
   }, [resendCooldown]);
 
   useEffect(() => {
-    if (!TURNSTILE_SITE_KEY || !turnstileRef.current || step !== 1) return;
+    // D8676: the widget's box is in the form, which a plain /register draws only after the role question; the
+    // effect waits for the form and runs again each time the form is drawn (answered, or back from Change role).
+    if (!TURNSTILE_SITE_KEY || step !== 1 || role.step !== 'form' || !turnstileRef.current) return;
     loadTurnstile().catch(() => {});
     if (typeof window.turnstile === 'undefined') {
       // T19 — Cap the polling at 50 attempts (~10s). Without this bound the
@@ -194,7 +196,7 @@ export default function RegisterPage() {
         turnstileWidgetId.current = null;
       }
     };
-  }, [step]);
+  }, [step, role.step]);
 
   const validateStep1 = () => {
     if (!form.name.trim()) {

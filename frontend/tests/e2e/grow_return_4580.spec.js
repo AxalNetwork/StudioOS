@@ -45,6 +45,15 @@ const keptForSetup = (page) => page.evaluate(() => { try { return JSON.parse(loc
 const surface = (page) => page.getByTestId('signin-surface');
 const heading = (page) => surface(page).getByRole('heading', { level: 1 });
 
+// D8676 (#8676): a plain /register asks the role first. Grow has no sign-up of its own (only the LP workspace does),
+// so the Grow chooser's link asks too; the founder answer keeps the destination and adds `lane=founder`.
+async function answerFounder(page) {
+  await page.getByTestId('register-role-founder').locator('input').check();
+  await page.getByTestId('register-role-continue').click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('lane')).toBe('founder');
+  expect(new URL(page.url()).searchParams.get('next')).toBe(DESTINATION);
+}
+
 /** A refused field: its message is alert text, and the field is invalid and names it. */
 async function refused(page, label, text) {
   const field = surface(page).getByLabel(label, { exact: true });
@@ -321,6 +330,7 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await openGrowSignedOut(page);
       await surface(page).getByRole('link', { name: 'Create an account' }).click();
       await expect(page).toHaveURL(`${worker.origin}/register?${NEXT}`);
+      await answerFounder(page);
       const send = page.getByRole('button', { name: 'Email me a link to create my account', exact: true });
       await page.getByLabel('Full Name', { exact: true }).fill('Synthetic Newcomer');
       await page.getByLabel('Email', { exact: true }).fill(newcomer);
@@ -338,6 +348,7 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
     test('existing member signing up from the Grow chooser is sent a sign-in link and returns to Grow', async ({ page }) => {
       await openGrowSignedOut(page);
       await surface(page).getByRole('link', { name: 'Create an account' }).click();
+      await answerFounder(page);
       await page.getByLabel('Full Name', { exact: true }).fill('Synthetic Founder');
       await page.getByLabel('Email', { exact: true }).fill(email);
       await page.getByRole('button', { name: 'Email me a link to create my account', exact: true }).click();
