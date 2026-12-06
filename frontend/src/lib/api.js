@@ -707,7 +707,9 @@ export async function request(path, options = {}, rateLimitRetried = false) {
         // A 401 on a PROTECTED page still clears, because there the tab is
         // about to become a sign-in screen and leaving a dead token behind
         // would let the next mount re-send it.
-        if (!publicPath && !_suppressAuthRedirect && !sessionRedirectStarted) {
+        // Overlapping 401s after a sign-in navigation has started fail as expired without starting it again.
+        if (sessionRedirectStarted) throw new Error('Session expired');
+        if (!publicPath && !_suppressAuthRedirect) {
           // D8793 (#8793): leave the marker BEFORE the stored user goes, so every other open tab, which mirrors that
           // removal and meets its route guard signed out, is sent to the same explained sign-in that keeps its page.
           const signInAgain = sessionEndedRedirectAfter401(window.location);
