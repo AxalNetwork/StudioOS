@@ -210,19 +210,20 @@ function laneDoors() {
   return out;
 }
 
-test('Approvals draws the canvas\'s twenty lanes, with Best-Fit reviewed here and literal doors for other consoles; moderation keeps its console (D506)', async () => {
+test('Approvals draws the canvas\'s twenty lanes plus D5458-p3\'s Deal release reviews, with Best-Fit reviewed here and literal doors for other consoles; moderation keeps its console (D506)', async () => {
   const { LANES } = await import('../src/pages/admin/approvals/approvalsModel.js');
   const doors = laneDoors();
-  assert.equal(LANES.length, 20);
+  // D5458-p3 (#5458) adds a twenty-first lane, Deal release reviews, decided in the deal workspace.
+  assert.equal(LANES.length, 21);
   // D5885: Best-Fit's door is its Approvals board, so every lane now has one.
   assert.deepEqual(Object.keys(doors).sort(), LANES.map((l) => l.key).sort(), 'every lane has exactly one door');
   assert.equal(doors.best_fit, '/admin/approvals/best-fit');
   for (const [k, to] of Object.entries(doors)) assert.ok(routeLine(pathOf(to)), `${k} opens ${to}, which is not a registered route`);
   assert.equal(doors.moderation, '/admin/spinout-moderation', 'Spinout moderation lost its console — D442 built it and D506 made this lane its HQ door');
   // The laned queues the glance counts are the lanes with a glance key: D215's
-  // eleven, D1041's eight (#2889) and Product testers (D1132, #3012).
+  // eleven, D1041's eight (#2889), Product testers (D1132, #3012) and Deal release reviews (D5458-p3, #5458).
   assert.deepEqual(LANES.filter((l) => l.glance).map((l) => l.glance).sort(),
-    ['articles', 'best_fit', 'cohort', 'comarketing', 'due_diligence', 'events', 'exploring', 'jobs', 'kyb', 'kyc', 'lab_hosts', 'lp',
+    ['articles', 'best_fit', 'cohort', 'comarketing', 'deal_reviews', 'due_diligence', 'events', 'exploring', 'jobs', 'kyb', 'kyc', 'lab_hosts', 'lp',
       'moderation', 'partner_profiles', 'perk_listings', 'product_testers', 'referrals', 'score_flags', 'strategic_access', 'wellbeing_experts']);
   // Queued consoles belong on Approvals by the H35 map.
   const laned = new Set(ADMIN_PLACEMENT
@@ -235,8 +236,10 @@ test('Approvals draws the canvas\'s twenty lanes, with Best-Fit reviewed here an
     if (l.key === 'best_fit') continue;
     const route = doors[l.key];
     // The Lab's queue is placed on Programs (D937); moderation (D442) postdates the map (D506);
-    // Events opens the desk's Review tab, a sub-path of the placed /admin/events (D1038).
+    // Events opens the desk's Review tab, a sub-path of the placed /admin/events (D1038);
+    // Deal release reviews (D5458-p3, #5458) postdates the map and is decided in the Deals console.
     if (['/admin/programs/spinout-lab/applications', '/admin/spinout-moderation', '/admin/events/review'].includes(route)) continue;
+    if (l.key === 'deal_reviews' && route === '/admin/deals') continue;
     assert.ok(laned.has(route), `${l.label} links ${route}, which the H35 map does not place on Admin · Approvals`);
   }
   // Not a queue: each reference is an Admin console.

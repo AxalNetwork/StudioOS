@@ -160,7 +160,8 @@ export function preview(parsed, map, record) {
     const fail = (check) => ({ ...out, check, tone: 'red' });
     if (!holder) return fail('Holder missing');
     if (typed && !kind) return fail(`Type not read: ${typed}`);
-    if (!kind) return fail(className ? `Class not on the record: ${className}` : 'Type missing');
+    // D9794 (#9794, RA-52): a class the record does not hold carries `missingClass`, so the preview offers "Add this class".
+    if (!kind) return className ? { ...fail(`Class not on the record: ${className}`), missingClass: { name: className, kind: null } } : fail('Type missing');
     if (!IMPORTABLE.has(kind)) return fail(`${KIND_WORDS[kind]} needs more than one row says; record it on its own`);
     if (rawDate && !date) return fail('Date not read; use YYYY-MM-DD');
     if (amount.bad) return fail('Amount not read');
@@ -172,7 +173,7 @@ export function preview(parsed, map, record) {
       if (sh.empty) return fail('Shares missing');
       if (sh.bad) return fail('Shares are not a whole number');
       if (!className) return fail('Class missing');
-      if (!cls) return fail(`Class not on the record: ${className}`);
+      if (!cls) return { ...fail(`Class not on the record: ${className}`), missingClass: { name: className, kind: kind === 'grant' ? 'option_pool' : kind === 'priced' ? 'preferred' : 'common' } };
       if ((kind === 'grant') !== (cls.kind === 'option_pool')) return fail(kind === 'grant' ? 'An option grant is made from an option pool' : 'Shares are issued in a common or preferred class');
       if (!date) return fail('Date missing');
       if (kind === 'priced' && price.empty) return fail('Price missing');

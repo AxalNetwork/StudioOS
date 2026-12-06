@@ -105,17 +105,21 @@ async function capAlerts(env: Env, now: Date, d: AlertDeps, out: AlertCounts) {
 /** Tasks an agent's work was discarded on three times: they wait for a person. Once per task. */
 async function blockedAlerts(env: Env, d: AlertDeps, out: AlertCounts) {
   const rows = (await env.DB.prepare(
-    `SELECT t.id AS task_id, t.title, a.* FROM scope_tasks t JOIN team_agents a ON a.id = t.assignee_agent_id
+    `SELECT t.id AS task_id, t.title, t.context_project_id AS task_project,
+            (SELECT r.context_project_id FROM agent_task_runs r WHERE r.task_id = t.id ORDER BY r.id DESC LIMIT 1) AS run_project,
+            a.* FROM scope_tasks t JOIN team_agents a ON a.id = t.assignee_agent_id
       WHERE t.assignee_kind = 'agent' AND t.status = 'blocked' AND t.blocked_reason = 'needs_person' AND t.attempts >= ?
         AND a.status != 'removed'
       ORDER BY t.id LIMIT ?`,
-  ).bind(DISCARDS_MAX, ALERTS_PER_SWEEP).all<AgentRow & { task_id: number; title: string }>()).results ?? [];
+  ).bind(DISCARDS_MAX, ALERTS_PER_SWEEP).all<AgentRow & { task_id: number; title: string; task_project: number | null; run_project: number | null }>()).results ?? [];
   for (const r of rows) {
     if (!(await firstInWindow(env, `agents:alert:blocked:${r.task_id}`, 90 * DAY))) continue;
     await d.tellTeam(env, r, {
       type: 'agent_task_blocked',
       title: `A task needs a person`,
       body: `${nameOf(r)}'s work on "${r.title.slice(0, 80)}" was discarded ${DISCARDS_MAX} times, so it now waits for someone on the team.`,
+      // D9602 part 7: the title names the task, so only people who can open its project (and its last run's) hear it.
+      about: [r.task_project, r.run_project],
     });
     out.blocked += 1;
   }

@@ -22,6 +22,8 @@
  * THE GATE, in order: signed in; the article's author or an admin
  * (`loadOwned`, else 404 `not_found_or_forbidden`); not published (409
  * `already_published`); not a support session (403 `support_session_refused`).
+ * Drafting a reply also requires the article's author and a top-level review
+ * comment written by someone else. The proposal never posts a reply.
  * A run's refusals answer as every rail press does (`refuseRun`): 402 for a
  * budget stop, 403 for the switch or a pause, 422 for the guard.
  *
@@ -48,7 +50,7 @@ import {
 } from '../services/aiImages';
 import { ensureNewsSchema } from '../services/newsSchema';
 import {
-  ARTICLE_IMAGE_OPTION, ARTICLE_OPTIONS, ARTICLE_OPTION_KEYS, articlePage, articleRecord, guardTextOf, imageAskOf, imagePromptOf, inputOf,
+  ARTICLE_IMAGE_OPTION, ARTICLE_OPTIONS, ARTICLE_OPTION_KEYS, ARTICLE_REPLY_MAX, articlePage, articleRecord, guardTextOf, imageAskOf, imagePromptOf, inputOf,
   isArticleOption, messageOf, payloadOf, type ArticleImageAsk, type ArticleInput, type ArticleOption,
 } from '../services/articleAssist';
 import { isValidArticleImageName } from '../services/newsRender';
@@ -87,6 +89,18 @@ async function pressOf(c: any, user: User): Promise<{ press: Press } | { refused
   }
   const got = inputOf(option, body?.input);
   if ('field' in got) return { refused: refuse(c, 400, { code: 'invalid_input', message: got.error, extra: { field: got.field } }) };
+  if (option === 'draft:article-reply') {
+    if (Number(gate.article.author_user_id) !== Number(user.id)) {
+      return { refused: refuse(c, 404, { code: 'not_found_or_forbidden', message: 'Only the article’s author can draft a reply here.' }) };
+    }
+    const comment = await c.env.DB.prepare(
+      `SELECT body FROM article_review_comments WHERE id = ? AND article_id = ? AND parent_id IS NULL AND author_id <> ?`,
+    ).bind(got.input.comment_id, gate.id, user.id).first() as { body: string } | null;
+    if (!comment) {
+      return { refused: refuse(c, 404, { code: 'comment_not_found', message: 'That review comment is not on this article.' }) };
+    }
+    got.input.comment_body = comment.body.slice(0, ARTICLE_REPLY_MAX);
+  }
   return { press: { id: gate.id, article: gate.article, option, input: got.input } };
 }
 

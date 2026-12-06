@@ -45,6 +45,7 @@ export default function FormationEntry({ entry, name, uid, project = false, onRe
   if (!entry || entry.state === 'unreadable') return <Unreadable what={`The incorporation status of ${name}`} onRetry={onRetry} />;
   if (entry.state === 'incorporated') return null;
   if (entry.state === 'in_formation') return <p className="m-0 text-sm" data-testid="formation-order">In formation{entry.href ? <> · <Link className={`${BTN_TEXT} min-h-11`} to={entry.href}>Open</Link></> : null}</p>;
+  if (entry.state === 'draft_case' && entry.allowed && entry.href) return <p className="m-0 text-sm" data-testid="formation-case">Formation case started · <Link className={`${BTN_TEXT} min-h-11`} to={entry.href} data-testid={testId}>Continue</Link></p>;
   if (!entry.allowed) return showRefusal ? <DataState state="refused" reason={`Only ${project ? 'the project owner' : 'an Admin of this company'} can start incorporation.`} /> : null;
   return <div className="flex flex-col items-start gap-2" data-testid="formation-entry">
     {!legalOnly && <Link className={`${BTN_TEXT} min-h-11`} to={entry.href} data-testid={testId}>{project ? 'Convert this project into a company' : `Incorporate ${name}`}</Link>}

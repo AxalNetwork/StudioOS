@@ -501,6 +501,24 @@ export async function projectReadFor(
   return { status: 200, body: { ...project, founder } };
 }
 
+// D9829 — only the owning founder's ventures, independently of company seats.
+projects.get('/trash', async (c) => {
+  const user = await requireAuth(c);
+  if (!holdsLicence(user, 'founder') || !user.founder_id) {
+    return refuse(c, 403, { code: 'project_trash_founder_required', message: 'Only a founder can read their own ventures in trash.' });
+  }
+  const rows = await c.env.DB.prepare(
+    `SELECT id, name, company_id, deleted_at,
+            strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at, '+30 days') AS expires_at
+       FROM projects WHERE founder_id = ? AND deleted_at IS NOT NULL
+      ORDER BY julianday(deleted_at) DESC, id DESC`,
+  ).bind(user.founder_id).all<{
+    id: number; name: string; company_id: number | null; deleted_at: string; expires_at: string | null;
+  }>();
+  const items = rows.results || [];
+  return c.json({ items, count: items.length });
+});
+
 projects.get('/:id', async (c) => {
   const user = await requireAuth(c);
   const id = parseInt(c.req.param('id'));
@@ -1166,22 +1184,40 @@ projects.delete('/:id', async (c) => {
   return c.json({ ok: true, soft: true });
 });
 
-// D1135 — the owning founder can undo trash within the retention window.
+// D1135, D9829 — ownership, plan space and the 30-day cutoff are checked in the write.
 projects.post('/:id/restore', async (c) => {
   const user = await requireAuth(c);
   const id = Number(c.req.param('id'));
-  if (!Number.isSafeInteger(id) || id <= 0) return c.json({ detail: 'Invalid project id' }, 400);
-  const row = await c.env.DB.prepare('SELECT id, founder_id, deleted_at FROM projects WHERE id = ?').bind(id).first<any>();
-  if (!row || !holdsLicence(user, 'founder') || !user.founder_id || row.founder_id !== user.founder_id) return c.json({ detail: 'Project not found' }, 404);
-  if (!row.deleted_at) return c.json({ ok: true, already_restored: true });
-  // The cap applies to restore too: trash cannot be used to exceed the free plan.
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return refuse(c, 400, { code: 'invalid_project_id', message: 'Invalid project id.' });
+  }
+  const founderId = user.founder_id;
+  const notFound = () => refuse(c, 404, { code: 'project_not_found', message: 'Project not found.' });
+  if (!holdsLicence(user, 'founder') || !founderId) return notFound();
+
+  const paid = userMeetsTier(user, 'growth');
   const result = await c.env.DB.prepare(
     `UPDATE projects SET deleted_at = NULL WHERE id = ? AND founder_id = ?
      AND julianday(deleted_at) > julianday('now', '-30 days')
-     AND (? = 1 OR (SELECT COUNT(*) FROM projects p WHERE p.founder_id = ? AND p.deleted_at IS NULL) < ?)`
-  ).bind(id, user.founder_id, userMeetsTier(user, 'growth') ? 1 : 0, user.founder_id, FREE_TIER_LIMITS.projects).run();
-  if (!result.meta.changes) return c.json({ code: 'restore_unavailable', detail: 'Restore requires space in your plan and a venture trashed less than 30 days ago.' }, 409);
-  return c.json({ ok: true });
+     AND (? = 1 OR (SELECT COUNT(*) FROM projects p WHERE p.founder_id = ? AND p.deleted_at IS NULL) < ?)`,
+  ).bind(id, founderId, paid ? 1 : 0, founderId, FREE_TIER_LIMITS.projects).run();
+  if (result.meta.changes) return c.json({ ok: true });
+
+  const row = await c.env.DB.prepare(
+    `SELECT deleted_at,
+            julianday(deleted_at) > julianday('now', '-30 days') AS inside_window,
+            (SELECT COUNT(*) FROM projects p WHERE p.founder_id = ?1 AND p.deleted_at IS NULL) AS active_count
+       FROM projects WHERE id = ?2 AND founder_id = ?1`,
+  ).bind(founderId, id).first<{ deleted_at: string | null; inside_window: number | null; active_count: number }>();
+  if (!row) return notFound();
+  if (row.deleted_at === null) return c.json({ ok: true, already_restored: true });
+  if (row.inside_window === 0) {
+    return refuse(c, 409, { code: 'restore_expired', message: 'This venture passed the 30-day restore window.' });
+  }
+  if (row.inside_window === 1 && !paid && row.active_count >= FREE_TIER_LIMITS.projects) {
+    return refuse(c, 409, { code: 'restore_plan_full', message: 'Your plan has no space to restore this venture.' });
+  }
+  return refuse(c, 409, { code: 'restore_unavailable', message: 'The venture could not be restored. Refresh the list and try again.' });
 });
 
 projects.post('/:id/advance-week', async (c) => {
