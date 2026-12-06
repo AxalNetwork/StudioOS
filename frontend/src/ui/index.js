@@ -87,6 +87,7 @@ export { PhoneBar, backFallback } from './phone/PhoneBar';
 export { CompanySheet, CompanyVisits, visitToRecord } from './phone/CompanySheet';
 export { AccountSheet } from './phone/AccountSheet';
 export { usePhoneWidth } from './phone/usePhoneWidth';
+export { PhoneCardList, PhoneTableSwitch } from './phone/PhoneCardList';
 export { PhoneHeader, HeaderForWidth } from './phone/PhoneHeader';
 
 // The two ways a page says it does not know something. One pair, because

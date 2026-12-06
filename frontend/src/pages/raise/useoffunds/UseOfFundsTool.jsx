@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cyclesApi } from '../../../lib/api/cycles';
 import { useOfFundsApi } from '../../../lib/api/useOfFunds';
 import { userFacingRaiseError } from '../../../lib/raiseErrors';
-import { Unreadable, usePhoneWidth } from '../../../ui';
+import { PhoneCardList, PhoneTableSwitch, Unreadable, usePhoneWidth } from '../../../ui';
 import { CycleHeader } from '../../cycles/CycleOverview';
 import { CycleBar } from '../../cycles/PhoneModulePage';
 import MercuryRaiseFeed from '../../cycles/MercuryRaiseFeed';
@@ -560,9 +560,59 @@ function Allocation({ projectId, search, api, phone }) {
   );
 }
 
+/** A milestone's state as the table draws it. */
+function msStatePill(st) {
+  return <Pill tone={st === 'Funded' ? 'green' : st === 'At risk' ? 'amber' : 'dashed'}>{st === 'Funded' ? '✓ Funded' : st === 'At risk' ? '! At risk' : st === 'Not costed' ? '○ Not costed' : st}</Pill>;
+}
+
+/**
+ * D5075 part 3 (#5075): on a phone each milestone is a card, the table's columns in its order:
+ * the milestone, then Section, By, Cost, State and Source; Edit is a 44px button. The table stays behind View table.
+ */
+export function MilestoneCards({ ms, states, base, canWrite, onEdit }) {
+  return (
+    <PhoneCardList label="Milestones" testId="uof-ms-cards" cards={ms.map((m) => {
+      const st = states.get(String(m.id)) || (m.cost_cents == null ? 'Not costed' : NOT_RECORDED);
+      return {
+        key: m.id,
+        title: m.label,
+        lines: [
+          ['Section', sectionOf(m.category_key)?.short || NOT_RECORDED],
+          ['By', m.due_on || <NotRecorded />, { mono: true }],
+          ['Cost', m.cost_cents == null ? <Pill tone="dashed">○ Not costed</Pill> : money(m.cost_cents, base.currency), { mono: true }],
+          ['State', msStatePill(st)],
+          ['Source', <Source source={m.source} />, { wide: true }],
+        ],
+        actions: canWrite ? <button type="button" className={BTN_GHOST} onClick={() => onEdit(m)} aria-label={`Edit ${m.label}`} data-testid="uof-ms-card-edit">Edit</button> : null,
+      };
+    })} />
+  );
+}
+
+/**
+ * D5075 part 3 (#5075): on a phone each planned hire is a card: the role, then Section (a link to its sheet),
+ * From, Cost a year and A month, in the table's order; Edit is a 44px button.
+ */
+export function HireCards({ hires, sheetTo, canWrite, onEdit }) {
+  return (
+    <PhoneCardList label="Hires" testId="uof-hire-cards" cards={hires.map((h) => ({
+      key: h.id,
+      title: h.role || NOT_RECORDED,
+      lines: [
+        ['Section', sectionOf(h.category_key) ? <Link className={`${LINK} inline-flex min-h-[44px] items-center`} to={sheetTo(h.category_key)}>{sectionOf(h.category_key).short}</Link> : NOT_RECORDED],
+        ['From', h.start_month || <NotRecorded />, { mono: true }],
+        ['Cost a year', money(h.annual_cents, h.currency) || <NotRecorded />, { mono: true }],
+        ['A month', typeof h.annual_cents === 'number' ? money(Math.round(h.annual_cents / 12), h.currency) : <NotRecorded />, { mono: true }],
+      ],
+      actions: canWrite ? <button type="button" className={BTN_GHOST} onClick={() => onEdit(h)} aria-label={`Edit ${h.role || 'hire'}`} data-testid="uof-hire-card-edit">Edit</button> : null,
+    }))} />
+  );
+}
+
 /** Milestones and hires (UF5, UF6): the summary, payroll from planned hires, and both tables. */
 function Milestones({ projectId, search, api }) {
   const read = usePlan(projectId, api);
+  const phone = usePhoneWidth();
   const [q, setQ] = useState('');
   const [section, setSection] = useState('');
   const [adding, setAdding] = useState(false);
@@ -614,6 +664,7 @@ function Milestones({ projectId, search, api }) {
             <div className="grid gap-3 lg:grid-cols-2">
               <Card title="Milestones" testId="uof-ms-table">
                 {ms.length === 0 ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="uof-ms-none">{(base?.milestones || []).length ? 'No milestone matches.' : 'No milestones yet.'}</p> : (
+                  <PhoneTableSwitch phone={phone} testId="uof-ms" cards={<MilestoneCards ms={ms} states={states} base={base} canWrite={!!planViewer(plan)?.can_write} onEdit={setEditingMs} />}>
                   <div className="overflow-x-auto"><table className="w-full min-w-[520px] border-collapse text-left text-[12.5px]">
                     <thead><tr>{['Milestone', 'Section', 'By', 'Cost', 'State', 'Source', ...(planViewer(plan)?.can_write ? [''] : [])].map((h) => <th key={h} className={`border-b border-axal-hairline px-2 py-1.5 dark:border-gray-800 ${EYEBROW}`}>{h}</th>)}</tr></thead>
                     <tbody>{ms.map((m) => {
@@ -631,11 +682,13 @@ function Milestones({ projectId, search, api }) {
                       );
                     })}</tbody>
                   </table></div>
+                  </PhoneTableSwitch>
                 )}
               </Card>
               <Card title="Hires" testId="uof-hires-table">
                 {!hiresOk ? <BlockError text={base?.hires?.reason || 'Hires could not be read.'} onRetry={read.reload} />
                   : hires.length === 0 ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="uof-hires-none">{base.hires.items.length ? 'No hire in this section.' : `No hires planned.${planViewer(plan)?.can_write ? ' Add a hire to plan its payroll.' : ''}`}</p> : (
+                    <PhoneTableSwitch phone={phone} testId="uof-hires" cards={<HireCards hires={hires} sheetTo={sheet.to} canWrite={!!planViewer(plan)?.can_write} onEdit={setEditingHire} />}>
                     <div className="overflow-x-auto"><table className="w-full min-w-[440px] border-collapse text-left text-[12.5px]">
                       <thead><tr>{['Role', 'Section', 'From', 'Cost a year', 'A month', ...(planViewer(plan)?.can_write ? [''] : [])].map((h) => <th key={h} className={`border-b border-axal-hairline px-2 py-1.5 dark:border-gray-800 ${EYEBROW}`}>{h}</th>)}</tr></thead>
                       <tbody>{hires.map((h) => (
@@ -649,6 +702,7 @@ function Milestones({ projectId, search, api }) {
                         </tr>
                       ))}</tbody>
                     </table></div>
+                    </PhoneTableSwitch>
                   )}
               </Card>
             </div>
