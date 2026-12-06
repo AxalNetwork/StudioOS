@@ -14,6 +14,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { DataState, StateChip } from '../../../ui/Honesty';
+import { RecoveryLink } from '../SourceRecovery.jsx';
 import { useViewMode } from '../../../contexts/ViewModeContext';
 import { LICENCE_SENTENCES } from './licenceRefusal';
 import {
@@ -107,7 +108,10 @@ const joinNames = (names) => {
 
 /** One dimension's cell: its label, its state or value, one sub-fact and one action. */
 function StatusCell({ cell, sources }) {
-  const retry = cell.retry.length ? (
+  const owned = cell.retry.filter((key) => sources[key]?.recovery);
+  const retry = owned.length ? owned.map((key) => (
+    <RecoveryLink key={key} anchor={sources[key].recovery.anchor}>{sources[key].recovery.name} recovery</RecoveryLink>
+  )) : cell.retry.length ? (
     <button type="button" className={RETRY} onClick={() => cell.retry.forEach((k) => sources[k]?.retry?.())} data-testid={`expertise-status-retry-${cell.key}`}>
       Retry
     </button>
