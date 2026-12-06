@@ -6,7 +6,7 @@
 //        → { proposal, option, cost: { charged_microusd | null, usage_log_id } }
 // `option` is one of draft:article-outline, draft:article-section,
 // rewrite:article, draft:article-continue, draft:article-headlines,
-// draft:article-seo, draft:article-newsletter, check:article-facts.
+// draft:article-seo, draft:article-newsletter, check:article-facts, draft:article-reply.
 // Nothing is written to the article: Insert, Replace and Accept decide the
 // proposal (`POST /api/ai/rail/proposals/:uid/decide`), and the editor saves.
 // `headers` on the run is the press's own rail context (`railPressHeaders`).
@@ -29,6 +29,8 @@ const post = (path, body, headers) => request(path, { method: 'POST', body: JSON
 export const articleAuthoringApi = {
   quote: (articleId, option, input = {}) => post(`/articles/${enc(articleId)}/assist/quote`, { option, input }),
   assist: (articleId, option, input = {}, headers) => post(`/articles/${enc(articleId)}/assist`, { option, input }, headers),
+  quoteReply: (articleId, commentId) => articleAuthoringApi.quote(articleId, 'draft:article-reply', { comment_id: commentId }),
+  draftReply: (articleId, commentId, headers) => articleAuthoringApi.assist(articleId, 'draft:article-reply', { comment_id: commentId }, headers),
   imagesQuote: (articleId, ask = {}) => post(`/articles/${enc(articleId)}/images/quote`, ask),
   imagesGenerate: (articleId, ask = {}, headers) => post(`/articles/${enc(articleId)}/images/generate`, ask, headers),
   imageDiscard: (articleId, uid) => post(`/articles/${enc(articleId)}/images/${enc(uid)}/discard`, {}),
