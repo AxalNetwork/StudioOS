@@ -49,7 +49,10 @@ function setup() {
 
 const put = (stage: string) => `/negotiations/wip-limits/${stage}`;
 
-test('a set records the editor and the time; a second editor replaces both; a clear keeps who cleared it', async () => {
+test('a set records the editor and the time; a second editor replaces both; a clear keeps who cleared it', async t => {
+  // The route stamps set_at from the Date clock, to the second; the test moves that clock instead of sleeping.
+  const T0 = Date.UTC(2026, 11, 6, 12, 0, 0);
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
   const { request, changeRows } = setup();
   assert.deepEqual((await request(80)).body.wip_limit_changes, none, 'nothing recorded before any write');
 
@@ -63,7 +66,7 @@ test('a set records the editor and the time; a second editor replaces both; a cl
   assert.deepEqual(read.wip_limit_changes.terms, { set_by_name: '[Editor One]', set_at: first.body.set_at });
   assert.equal(read.wip_limit_changes.scoping, null, 'an untouched lane stays unrecorded');
 
-  await new Promise(r => setTimeout(r, 1100)); // the time is to the second
+  t.mock.timers.setTime(T0 + 2_000);
   const second = await request(83, 'PUT', put('terms'), { limit: 4 });
   assert.equal(second.status, 200);
   assert.ok(second.body.set_at > first.body.set_at, 'the second write carries its own, later time');
