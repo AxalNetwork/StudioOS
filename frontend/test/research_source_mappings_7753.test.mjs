@@ -18,8 +18,7 @@ import SourceImportReport from '../src/pages/research/imports/SourceImportReport
 import ConsoleTabs from '../src/pages/research/imports/ConsoleTabs.jsx';
 import { mappingQuery } from '../src/lib/api/researchSourceMappings.js';
 import {
-  DECISIONS, GROUNDS, KINDS, KIND_DECISIONS, MAX_LIST, MappingProblem, OUTCOMES, PACE_MS, REASON_CODES, UNRESOLVED_KINDS,
-  allowedDecisions, candidateView, capturedFields, decisionBody, decisionGap, findRecordRef, forgetRows, historyNewestFirst,
+  MAX_LIST, MappingProblem, PACE_MS, allowedDecisions, filterOptions, vocabularyOf, candidateView, capturedFields, decisionBody, decisionGap, findRecordRef, forgetRows, historyNewestFirst,
   outcomeLabel, readMappingFile, refusalSentence, rememberRows, reportSources, summaryExport, sumsAgree,
 } from '../src/pages/research/imports/mappingModel.js';
 
@@ -27,6 +26,25 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const MARK = 'QXMARK7753M';          // in every invented value
 const NOTE = 'QXNOTE7753N';          // in every invented private note
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
+
+// D7754: the Worker's `vocabulary`, as `GET /mappings` and `POST /mappings/record` send it, read from the service file
+// so the fake answers exactly what the Worker would.
+const SVC = read('cloudflare-worker/src/services/researchSourceMapping.ts');
+const svcList = (name) => {
+  const m = new RegExp(`export const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]`).exec(SVC);
+  assert.ok(m, `${name} is exported by the Worker`);
+  return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
+};
+const SVC_DECISIONS = svcList('DECISIONS');
+const VOCAB_ANSWER = {
+  kinds: svcList('KINDS'), decisions: SVC_DECISIONS, target_types: svcList('TARGET_TYPES'), grounds: svcList('GROUNDS'),
+  reason_codes: svcList('REASON_CODES'), outcomes: svcList('OUTCOMES'), unresolved: svcList('UNRESOLVED_KINDS'),
+  kind_decisions: {
+    manager: SVC_DECISIONS, vehicle: SVC_DECISIONS, accelerator: SVC_DECISIONS, resource: SVC_DECISIONS,
+    company: ['retain_private', 'reject'], funding_round: ['retain_private', 'reject'], individual: ['retain_private', 'reject'],
+  },
+};
+const VOCAB = vocabularyOf({ vocabulary: VOCAB_ANSWER });
 
 /* ------------------------------------------------------------------ invented records and a stub Worker (D7746) */
 
@@ -78,8 +96,8 @@ function stubWorker() {
     const r = byKey.get(key(e.source_key, e.provider_record_id));
     if (!r) throw new Refusal(404, 'unknown_record', { ...at, source: e.source_key, provider_record_id: e.provider_record_id });
     const ref = { ...at, source: e.source_key, provider_record_id: e.provider_record_id };
-    if (!KIND_DECISIONS[e.kind]) throw new Refusal(400, 'kind_invalid', ref);
-    if (!KIND_DECISIONS[e.kind].includes(e.decision)) throw new Refusal(422, 'decision_not_allowed_for_kind', ref);
+    if (!VOCAB_ANSWER.kind_decisions[e.kind]) throw new Refusal(400, 'kind_invalid', ref);
+    if (!VOCAB_ANSWER.kind_decisions[e.kind].includes(e.decision)) throw new Refusal(422, 'decision_not_allowed_for_kind', ref);
     if (['retain_private', 'reject'].includes(e.decision) && !e.reason) throw new Refusal(400, 'reason_required', ref);
     if (e.decision === 'link' && e.ground === 'website_host' && r.flags.includes('shared_website')) throw new Refusal(422, 'shared_website_ground', ref);
     return r;
@@ -99,7 +117,7 @@ function stubWorker() {
       calls.push({ route: 'GET /mappings', address: `/research-source-imports/mappings${mappingQuery(filters)}` });
       const rows = staged.map(row).filter((r) => (!filters.source || r.source_key === filters.source) && (!filters.outcome || r.outcome === filters.outcome || r.unresolved === filters.outcome));
       const start = filters.offset ?? 0;
-      return { records: rows.slice(start, start + 100), total: rows.length, offset: start, next_offset: start + 100 < rows.length ? start + 100 : null };
+      return { records: rows.slice(start, start + 100), total: rows.length, offset: start, next_offset: start + 100 < rows.length ? start + 100 : null, vocabulary: VOCAB_ANSWER };
     },
     record: async (body) => {
       calls.push({ route: 'POST /mappings/record', body });
@@ -117,6 +135,7 @@ function stubWorker() {
           ? [{ target_type: 'catalogue_fund', target_id: 'cat-invented-1', target_source_key: null, ground: 'website_host', shared_website: true, retired: false, moved_to: null }]
           : [{ target_type: 'catalogue_fund', target_id: 'cat-invented-1', target_source_key: null, ground: 'name_key', shared_website: false, retired: false, moved_to: null }],
         history: history.filter((h) => h.source_key === r.source_key && h.provider_record_id === r.provider_record_id),
+        vocabulary: VOCAB_ANSWER,
       };
     },
     decide: async (body) => {
@@ -159,24 +178,29 @@ const tally = () => ({ staged: 0, created: 0, linked: 0, retained_private: 0, re
 
 /* ------------------------------------------------------------------ the lists are the Worker's */
 
-test('the kinds, decisions, grounds, reason codes and outcomes are the Worker\'s own lists', () => {
-  const svc = read('cloudflare-worker/src/services/researchSourceMapping.ts');
-  const list = (name) => {
-    const m = new RegExp(`export const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]`).exec(svc);
-    assert.ok(m, `${name} is exported by the Worker`);
-    return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
-  };
-  assert.deepEqual([...KINDS], list('KINDS'));
-  assert.deepEqual([...DECISIONS], list('DECISIONS'));
-  assert.deepEqual([...GROUNDS], list('GROUNDS'));
-  assert.deepEqual([...REASON_CODES], list('REASON_CODES'));
-  assert.deepEqual([...OUTCOMES], list('OUTCOMES'));
-  assert.deepEqual([...UNRESOLVED_KINDS], list('UNRESOLVED_KINDS'));
-  // A company, a funding round and an individual: Retain privately or Reject only (D7746 KIND_DECISIONS).
-  assert.match(svc, /company: \['retain_private', 'reject'\], funding_round: \['retain_private', 'reject'\], individual: \['retain_private', 'reject'\]/);
-  for (const k of ['company', 'funding_round', 'individual']) assert.deepEqual([...allowedDecisions(k)], ['retain_private', 'reject']);
-  for (const k of ['manager', 'vehicle', 'accelerator', 'resource']) assert.deepEqual([...allowedDecisions(k)], [...DECISIONS]);
-  assert.match(read('cloudflare-worker/src/services/researchSourceMapping.ts'), /MAX_LIST: 500,/);
+test('the kinds, decisions, grounds, reason codes and outcomes are the Worker\'s lists, read from its answer (D7754)', () => {
+  // Mutations checked: a list copied back into the model; vocabularyOf accepting a malformed list; allowedDecisions
+  // ignoring the Worker's per-kind lists; filterOptions dropping the "none" words.
+  const model = read('frontend/src/pages/research/imports/mappingModel.js');
+  for (const name of ['KINDS', 'DECISIONS', 'KIND_DECISIONS', 'GROUNDS', 'REASON_CODES', 'OUTCOMES', 'UNRESOLVED_KINDS']) {
+    assert.doesNotMatch(model, new RegExp(`export const ${name}\\b`), `${name} is not kept in the client`);
+  }
+  assert.doesNotMatch(model, /'not_an_investor'|'funding_round'|'manager_fund_number'/, 'no Worker code is listed in the client');
+  assert.ok(VOCAB, 'the Worker\'s answer is read');
+  assert.deepEqual([...VOCAB.kinds], VOCAB_ANSWER.kinds);
+  assert.deepEqual([...VOCAB.reasonCodes], VOCAB_ANSWER.reason_codes);
+  for (const k of ['company', 'funding_round', 'individual']) assert.deepEqual([...allowedDecisions(VOCAB, k)], ['retain_private', 'reject']);
+  for (const k of ['manager', 'vehicle', 'accelerator', 'resource']) assert.deepEqual([...allowedDecisions(VOCAB, k)], SVC_DECISIONS);
+  assert.deepEqual([...allowedDecisions(null, 'manager')], [], 'no lists, no decision offered');
+  assert.equal(vocabularyOf({}), null);
+  assert.equal(vocabularyOf({ vocabulary: { ...VOCAB_ANSWER, kinds: ['Manager <b>'] } }), null, 'a list that is not codes is refused');
+  assert.equal(vocabularyOf({ vocabulary: { ...VOCAB_ANSWER, kind_decisions: { ...VOCAB_ANSWER.kind_decisions, company: ['promote'] } } }), null, 'a decision not in the list is refused');
+  const f = filterOptions(VOCAB);
+  assert.deepEqual([...f.kind], [...VOCAB_ANSWER.kinds, 'unclassified']);
+  assert.deepEqual([...f.decision], [...SVC_DECISIONS, 'none']);
+  assert.deepEqual([...f.outcome], [...VOCAB_ANSWER.outcomes, ...VOCAB_ANSWER.unresolved]);
+  assert.equal(filterOptions(null), null);
+  assert.match(SVC, /MAX_LIST: 500,/);
   assert.equal(MAX_LIST, 500);
 });
 
@@ -253,7 +277,7 @@ test('a reviewer takes a record from unresolved to linked, retained privately, r
     [{ kind: 'vehicle', decision: 'create', candidate: null, verified: false, reason: '', note: '' }, 'Unresolved · decided, awaiting promotion'],
   ];
   for (const [form, word] of steps) {
-    assert.equal(decisionGap(form), null);
+    assert.equal(decisionGap(form, VOCAB), null);
     const answer = await api.decide(decisionBody(ref, form));
     assert.equal(outcomeLabel(answer.record), word);
   }
@@ -269,13 +293,13 @@ test('a reviewer takes a record from unresolved to linked, retained privately, r
 });
 
 test('each decision that needs a reason asks for one, and a company or round is offered Retain or Reject only', async () => {
-  assert.equal(decisionGap({ kind: '', decision: '' }), 'Say what the record is first.');
-  assert.equal(decisionGap({ kind: 'vehicle', decision: '' }), 'Choose a decision first.');
-  assert.equal(decisionGap({ kind: 'vehicle', decision: 'link', candidate: null }), 'A link needs a target: choose a candidate.');
-  for (const decision of ['retain_private', 'reject']) assert.equal(decisionGap({ kind: 'manager', decision, reason: '' }), 'This decision needs a reason code.');
-  assert.equal(decisionGap({ kind: 'vehicle', decision: 'link', candidate: { target: {}, ground: 'name_key' }, verified: true, reason: '' }), 'This decision needs a reason code.');
-  assert.equal(decisionGap({ kind: 'company', decision: 'create' }), 'Choose a decision first.');
-  assert.equal(decisionGap({ kind: 'vehicle', decision: 'create', note: 'x'.repeat(281) }), 'A note is at most 280 characters.');
+  assert.equal(decisionGap({ kind: '', decision: '' }, VOCAB), 'Say what the record is first.');
+  assert.equal(decisionGap({ kind: 'vehicle', decision: '' }, VOCAB), 'Choose a decision first.');
+  assert.equal(decisionGap({ kind: 'vehicle', decision: 'link', candidate: null }, VOCAB), 'A link needs a target: choose a candidate.');
+  for (const decision of ['retain_private', 'reject']) assert.equal(decisionGap({ kind: 'manager', decision, reason: '' }, VOCAB), 'This decision needs a reason code.');
+  assert.equal(decisionGap({ kind: 'vehicle', decision: 'link', candidate: { target: {}, ground: 'name_key' }, verified: true, reason: '' }, VOCAB), 'This decision needs a reason code.');
+  assert.equal(decisionGap({ kind: 'company', decision: 'create' }, VOCAB), 'Choose a decision first.');
+  assert.equal(decisionGap({ kind: 'vehicle', decision: 'create', note: 'x'.repeat(281) }, VOCAB), 'A note is at most 280 characters.');
   // The Worker refuses it too; the page shows its refusal in our words.
   const { api, staged } = stubWorker();
   const round = staged.find((r) => r.provider_record_id === 'r-0001');
