@@ -24,6 +24,8 @@ export const TEAM_PARTS = [
   'actionFocus.js',
   'ActionNotice.jsx',
   'teamInvalidation.js',
+  'ActionDetail.jsx',
+  'actionCopy.js',
 ];
 
 /** Every source file in the folder is listed above, so a new part cannot hide from these tests. */
