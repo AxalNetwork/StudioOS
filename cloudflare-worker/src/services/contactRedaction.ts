@@ -33,8 +33,11 @@ export const EMAIL_PLACEHOLDER = '[email removed]';
 export const PHONE_PLACEHOLDER = '[phone removed]';
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}/g;
-// Digits joined by single spaces, dots, dashes or brackets; it starts and ends on a digit (or an opening bracket / plus).
-const PHONE = /(?<![\w$£€¥@.,+])\+?(?:\(\d{1,5}\)[ .-]?)?\d(?:[ .-]?\(?\d+\)?)*\d(?![\w@])/g;
+// Groups of digits joined by a single space, dot or dash, or by brackets; it starts on a digit
+// (or an opening bracket / plus) and ends on a digit. Every joiner is at least one character, so
+// a run of digits can be split into groups only one way: no catastrophic backtracking (CodeQL
+// js/redos on #9932; `contact_redaction_9763.test.ts` holds it to a bounded time).
+const PHONE = /(?<![\w$£€¥@.,+])\+?(?:\(\d{1,5}\)[ .-]?)?\d+(?:(?:\)[ .-]?\(?|[ .-]\(?|\()\d+)*(?![\w@])/g;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const YEAR_RANGE = /^(?:19|20)\d{2} ?- ?(?:19|20)\d{2}$/;
 

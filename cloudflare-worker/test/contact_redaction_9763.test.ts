@@ -9,6 +9,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
   EMAIL_PLACEHOLDER as E, PHONE_PLACEHOLDER as P, redactContacts, redactSummaryJson, redactSummaryValue,
 } from '../src/services/contactRedaction.ts';
@@ -43,6 +44,25 @@ test('what is not a written email address or phone number is left as said', () =
     'five five five, oh one oh, oh one four two',
     'an @mention and a trailing at@',
   ]) assert.equal(redactContacts(kept), kept, kept);
+});
+
+// CodeQL js/redos (#9932): a long run of digits ending in a letter took exponential time when the
+// phone pattern could split one run of digits into groups many ways (thirty-six digits ran for
+// hours). A regex cannot be interrupted in-process, so the inputs run in a child that is killed
+// after a few seconds: a pattern that backtracks fails the test instead of hanging the suite.
+test('a long run of digits or of spaced digits is answered at once', () => {
+  const module = new URL('../src/services/contactRedaction.ts', import.meta.url).href;
+  const script = `
+    const { redactContacts } = await import(${JSON.stringify(module)});
+    const run = '0'.repeat(36);
+    const spaced = '0 '.repeat(2000).trim();
+    const out = [run + 'a', 'id ' + run, spaced + 'a'].map(redactContacts);
+    process.stdout.write(JSON.stringify(out));`;
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script], { timeout: 5000, encoding: 'utf8' });
+  assert.equal(r.signal, null, 'the redaction finished before the child was killed');
+  assert.equal(r.status, 0, r.stderr);
+  const run = '0'.repeat(36);
+  assert.deepEqual(JSON.parse(r.stdout), [`${run}a`, `id ${run}`, `${'0 '.repeat(2000).trim()}a`], 'none of these is a phone number');
 });
 
 test('a summary value is redacted under text, quote and who only; spans, ids and hashes stay', () => {
