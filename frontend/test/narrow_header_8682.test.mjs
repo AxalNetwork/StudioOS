@@ -16,6 +16,9 @@ import { ActiveCompanyContext } from '../src/contexts/ActiveCompanyContext.js';
 import { HeaderForWidth, loadNarrowHeader } from '../src/ui/phone/PhoneHeader.jsx';
 import { NarrowHeader } from '../src/ui/phone/NarrowHeader.jsx';
 import { initialsOf } from '../src/ui/phone/AccountSheet.jsx';
+import { waitUntil } from './_waitUntil.mjs';
+import { mountContracts } from './_contracts_dom.mjs';
+import { useDrawerDialog } from '../src/ui/phone/useDrawerDialog.js';
 import {
   accountLabel, accountMenuRows, bellLabel, contextLine, releaseFooter, releaseWord, roleLine, shortcutsFor, shortcutsLabel,
 } from '../src/ui/phone/narrowHeaderModel.js';
@@ -121,7 +124,12 @@ test('below 1024px every non-founder role gets the narrow header; a founder the 
   assert.match(first, /data-testid="narrow-header-pending"/);
   assert.doesNotMatch(first, /data-testid="today"|data-testid="narrow-header"/);
   await loadNarrowHeader();
-  await new Promise((r) => setImmediate(r));
+  // The preload and React.lazy hold separate promises. Observe the boundary
+  // resolving instead of assuming one event-loop turn has settled both.
+  await waitUntil(() => /data-testid="narrow-header"/.test(at(false, true, narrow)), {
+    label: 'the lazy narrow header to resolve',
+    describe: () => at(false, true, narrow),
+  });
   assert.match(at(false, true, narrow), /data-testid="narrow-header"/);
   assert.doesNotMatch(at(false, true, narrow), /data-testid="today"/);
   assert.match(at(true, true, narrow), /data-testid="phone-header"/);
@@ -157,4 +165,43 @@ test('every light surface the header draws has its dark pair', async () => {
       assert.match(str, new RegExp(`dark:${light.split('-')[0]}-`), `${light} without a dark pair: ${str.slice(0, 90)}`);
     }
   }
+});
+
+test('the mounted workspace drawer makes only its closed phone state inert', async () => {
+  function Harness() {
+    const [open, setOpen] = React.useState(false);
+    const [phone, setPhone] = React.useState(true);
+    const drawer = useDrawerDialog({ open, phone, onClose: () => setOpen(false) });
+    const bound = React.useRef(new WeakSet());
+    const ref = React.useCallback((node) => {
+      drawer.ref.current = node;
+      if (!node || bound.current.has(node)) return;
+      bound.current.add(node);
+      // The shared contracts DOM intentionally discards attributes. Supply generic DOM attribute
+      // storage here; the real-browser matrix separately proves native inert and focus behavior.
+      const attributes = new Map();
+      node.setAttribute = (name, value) => attributes.set(name, String(value));
+      node.removeAttribute = (name) => attributes.delete(name);
+      node.getAttribute = (name) => attributes.get(name) ?? null;
+      node.hasAttribute = (name) => attributes.has(name);
+    }, [drawer.ref]);
+    return h(React.Fragment, null,
+      h('button', { onClick: () => setOpen(true) }, 'Open drawer'),
+      h('button', { onClick: () => setPhone(false) }, 'Desktop sidebar'),
+      h('aside', { ...drawer, ref, 'data-testid': 'mounted-workspace' }, h('button', { 'aria-label': 'Close menu', onClick: () => setOpen(false) }, 'Close drawer')));
+  }
+  const m = await mountContracts(h(Harness), '/studio');
+  const node = () => m.nodes().find((n) => m.props(n)?.['data-testid'] === 'mounted-workspace');
+  try {
+    assert.equal(m.props(node())['data-workspace-drawer'], 'closed');
+    assert.equal(node().hasAttribute('inert'), true);
+    await m.click('Open drawer');
+    assert.equal(m.props(node())['data-workspace-drawer'], 'open');
+    assert.equal(node().hasAttribute('inert'), false);
+    await m.click('Close drawer');
+    assert.equal(node().hasAttribute('inert'), true);
+    await m.click('Desktop sidebar');
+    assert.equal(m.props(node())['data-workspace-drawer'], 'sidebar');
+    assert.equal(node().hasAttribute('inert'), false);
+  } finally { await m.unmount(); }
 });

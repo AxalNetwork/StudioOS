@@ -1145,7 +1145,7 @@ function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmi
           <button
             type="button"
             onClick={() => choose(home.key)}
-            className="min-h-11 rounded-md bg-white/20 px-3 py-0.5 font-medium hover:bg-white/30 sm:min-h-0 sm:px-2 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+            className="min-h-11 rounded-md bg-white/20 px-3 py-0.5 font-medium hover:bg-white/30 lg:min-h-0 sm:px-2 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           >
             Back to {home.label}
           </button>
@@ -1667,8 +1667,9 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
             fixed ${sidebarOpen ? 'lg:relative' : ''}
             inset-y-0 left-0 z-50 ${effectiveCollapsed ? 'w-20' : 'w-64'} bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800
             flex flex-col
-            transform transition-[transform,visibility] duration-200
-            ${sidebarOpen ? 'translate-x-0' : '-translate-x-full invisible lg:hidden'}
+            max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11
+            transform duration-200
+            ${sidebarOpen ? 'translate-x-0 transition-transform' : '-translate-x-full invisible lg:hidden transition-[transform,visibility]'}
           `}>
             <SidebarNav groups={sidebarGroups} role={shellRole || 'founder'} onNavigate={closeOnMobileNav} user={user} collapsed={effectiveCollapsed} onCollapse={toggleSidebarCollapsed} onClose={() => setSidebarOpen(false)} />
           </aside>}

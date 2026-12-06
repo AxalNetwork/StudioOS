@@ -217,6 +217,14 @@ for (const width of WIDTHS) {
           await expect(drawer).toBeVisible();
           await expect(open).toHaveAttribute('aria-expanded', 'true');
           await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused();
+          const targets = await drawer.locator('button, a[href], input').evaluateAll((nodes) => nodes.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { name: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 40), width: r.width, height: r.height };
+          }).filter((r) => r.width && r.height));
+          for (const target of targets) {
+            expect(target.width, `${key}: workspace ${target.name} is 44px wide`).toBeGreaterThanOrEqual(43.5);
+            expect(target.height, `${key}: workspace ${target.name} is 44px tall`).toBeGreaterThanOrEqual(43.5);
+          }
           // Tab stays inside.
           for (let i = 0; i < 4; i += 1) await page.keyboard.press('Shift+Tab');
           expect(await drawer.evaluate((d) => d.contains(document.activeElement)), 'Tab stays in the drawer').toBe(true);
@@ -345,8 +353,9 @@ test.describe('The tightest case, 320px', () => {
 
   test('dark: the closed header and the account menu', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
+    await page.addInitScript(() => localStorage.setItem('axal_appearance_v1', JSON.stringify({ theme: 'dark' })));
     await visit(page, 'investor');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await fits(page, 'dark');
     await page.getByTestId('narrow-account').click();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/dark-investor-account-320.png` });
@@ -370,3 +379,41 @@ test.describe('Desktop, 1280px', () => {
     await expect(trigger).toBeFocused();
   });
 });
+
+// Phone controls keep their target size all the way to the shared 1024px
+// breakpoint, including the sm: range that the smallest-phone cases omit.
+for (const width of [640, 768, 1023]) {
+  test.describe(`Preview targets at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 } });
+    for (const [key, as, band] of [['super_admin', 'investor', false], ['admin', 'founder', true]]) {
+      test(`${key} previewing ${as}: every header and preview target remains 44px`, async ({ page }) => {
+        await visit(page, key, { as, band });
+        await fits(page, `${key} previewing ${as} at ${width}`);
+      });
+    }
+  });
+}
+
+for (const width of [390, 1440]) {
+  for (const theme of ['light', 'dark']) {
+    test.describe(`Canvas evidence at ${width}px, ${theme}`, () => {
+      test.use({ viewport: { width, height: 900 }, colorScheme: theme });
+      test('the long-name account opens and dismisses with focus returned', async ({ page }) => {
+        await page.addInitScript((value) => localStorage.setItem('axal_appearance_v1', JSON.stringify({ theme: value })), theme);
+        const desktop = width >= 1024;
+        await visit(page, 'super_admin', { desktop });
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        const trigger = page.getByTestId(desktop ? 'account-menu-trigger' : 'narrow-account');
+        await expect(trigger).toHaveAttribute('aria-label', `Account menu, ${LONG}`);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/canvas-${width}-${theme}-closed.png` });
+        await trigger.click();
+        const menu = desktop ? page.getByRole('menu', { name: 'Account', exact: true }) : page.getByRole('dialog');
+        await expect(menu).toBeVisible();
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/canvas-${width}-${theme}-account.png` });
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+      });
+    });
+  }
+}
