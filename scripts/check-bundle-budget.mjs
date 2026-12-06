@@ -2,7 +2,7 @@
 /**
  * The frontend shell growing past its budget (#4573): the critical path every
  * first visit fetches (entry, modulepreloads, stylesheets, the entry's static
- * imports) over 376 KiB brotli or 95 files, or the entry chunk over 726 KiB
+ * imports) over 376 KiB brotli or 95 files, or the entry chunk over 732 KiB
  * raw. The budgets are the 2026-11-06 baseline plus a little room; a PR that
  * moves code into the shell on purpose raises them and says why. Reads `docs/`
  * only; never builds.
@@ -45,10 +45,14 @@ export const BUDGET = Object.freeze({
   // #7745/#7753/#9070 (#9014): two Super Admin route areas, which App.jsx's eager glob puts in
   // the entry (main 714.6 KiB, with them 716.4 KiB after sharing one import site for the five
   // console pages); raised 2 KiB so the room main had stays.
+  // #8682 (D8682): the narrow header is its own lazy chunk; what stays in the entry on purpose is the
+  // drawer's Workspace menu dialog (useDrawerDialog: focus in, Tab kept inside, Escape returns focus) and
+  // the account menu's arrow keys, which App.jsx runs for every member at every width (main 716.4 KiB,
+  // with them 719.8 KiB); raised 4 KiB, the 3.4 KiB rounded up, so the room main had stays.
   // D8676 (#8676): the register page's role choice (RegisterRole and its copy) rides in the entry
-  // because auth pages must not load lazily (auth_pages_eager.test.mjs); with it the entry is
-  // 724.5 KiB against main's 716.4 KiB, so raised 8 KiB to keep main's room.
-  entryRaw: 726 * 1024,
+  // because auth pages must not load lazily (auth_pages_eager.test.mjs); merged with #8682 the entry
+  // is 730.0 KiB (747563 B), so raised to 732 KiB to keep the ~2 KiB of room main had.
+  entryRaw: 732 * 1024,
 });
 
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`;

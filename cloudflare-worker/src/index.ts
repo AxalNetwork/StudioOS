@@ -160,7 +160,6 @@ import fundReporting from './routes/fund_reporting';
 import fundBooklets from './routes/fund_booklets';
 import fundNotices from './routes/fund_notices';
 import fundPerformance from './routes/fund_performance';
-import liquidity from './routes/liquidity';
 import email from './routes/email';
 import pipeline from './routes/pipeline';
 import search, { ensureAcademySchema } from './routes/search';
@@ -1328,7 +1327,6 @@ app.route('/api/fund-booklets', fundBooklets);
 // D716 — fund notices: an Admin previews, the Super Admin issues, the LP reads their own.
 app.route('/api/fund-notices', fundNotices);
 app.route('/api/fund-performance', fundPerformance);
-app.route('/api/liquidity', liquidity);
 app.route('/api/email', email);
 app.route('/api/pipeline', pipeline);
 app.route('/api/search', search);

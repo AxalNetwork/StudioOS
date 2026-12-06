@@ -6,6 +6,7 @@ import NoStoreYet from './NoStoreYet';
 import AlsoIn from './AlsoIn';
 import useBucketSources from './useBucketSources';
 import { BoardRows, BoardSectionState } from './BoardSectionStates';
+import { RecoveryBanner, SourceRecovery, useRecoveryFeedback } from '../pages/advisor/SourceRecovery.jsx';
 
 /**
  * The composed body a bucket ROOT renders when the canvas corpus draws one.
@@ -67,7 +68,10 @@ const SECTION = 'scroll-mt-24';
 
 export default function BucketBoard({ bucket, role = 'founder', board, className = '' }) {
   const sources = board?.sources || EMPTY;
-  const byKey = useBucketSources(sources);
+  const byKey = useBucketSources(sources, board?.recovery);
+  const { recover, announcement } = useRecoveryFeedback();
+  const failed = Object.values(byKey).filter((source) => source.recovery && source.state === 'error' && !source.refused)
+    .map((source) => ({ ...source.recovery, source, retry: source.retry }));
   // BACK TO THE ZONE YOU LEFT (D403). A zone page's crumb links to
   // `/prefix#<section anchor>`, and React Router does not scroll to a hash on
   // its own. Every section renders its `id` from the first paint (a skeleton
@@ -90,6 +94,10 @@ export default function BucketBoard({ bucket, role = 'founder', board, className
   const Lead = board.lead || null;
   const grid = (
     <div className={`grid gap-3.5 md:grid-cols-2 ${className}`.trim()}>
+      {board.recovery && <div className="md:col-span-2">
+        {announcement}
+        <RecoveryBanner sources={failed} retry={recover} />
+      </div>}
       {board.sections.map((section) => {
         const zone = zoneBySlug.get(section.slug);
         if (!zone) return null;                       // N4 keeps this unreachable
@@ -106,6 +114,7 @@ export default function BucketBoard({ bucket, role = 'founder', board, className
                   to={to}
                   role={role}
                   source={section.source ? byKey[section.source] : null}
+                  recover={recover}
                   platform={board.states === 'platform' ? { refusals: board.refusals || null } : null}
                 />
               )}
@@ -153,7 +162,7 @@ function ZoneCard({ zone, to, section }) {
   );
 }
 
-function Section({ section, zone, to, role, source, platform = null }) {
+function Section({ section, zone, to, role, source, recover, platform = null }) {
   const title = section.title || zone.label;
   // A gapped section states its reason and draws no table, no count and no
   // control. `gap` is the SAME object the zone's own page renders, handed over
@@ -169,11 +178,17 @@ function Section({ section, zone, to, role, source, platform = null }) {
 
   const state = source?.state || 'loading';
   const payload = source?.data;
+  const recovery = source?.recovery;
+  const available = state === 'ready' || (recovery && source.lastGood != null && !source.refused);
+  const retry = recovery && source.retry ? () => recover([{ ...recovery, retry: source.retry }]) : null;
+  const ownFailure = recovery && state === 'error' && !source.refused;
   return (
     <Card padding="lg" className={SECTION} id={section.anchor}>
-      <Head title={title} to={to} sub={state === 'ready' ? section.summary?.(payload) : null} />
+      <Head title={title} to={to} sub={available ? section.summary?.(payload) : null} headingId={recovery?.anchor} />
+      {recovery && state === 'ready' && <button type="button" className="mb-2 min-h-11 text-sm font-semibold underline underline-offset-2"
+        aria-disabled={source.retrying || undefined} onClick={() => { if (!source.retrying) retry(); }}>Refresh {recovery.name}</button>}
       {/* D4828 (EX-14): a board with `states: 'platform'` draws #5129's states (`BoardSectionStates.jsx`). */}
-      {platform ? <BoardSectionState title={title} state={state} source={source} refusals={platform.refusals} /> : null}
+      {ownFailure ? <SourceRecovery {...recovery} source={source} onRetry={retry} /> : platform ? <BoardSectionState title={title} state={state} source={source} refusals={platform.refusals} /> : null}
       {!platform && state === 'loading' && (
         <div className="space-y-2" aria-busy="true"><Skeleton className="h-7" /><Skeleton className="h-20" /></div>
       )}
@@ -192,18 +207,18 @@ function Section({ section, zone, to, role, source, platform = null }) {
           )}
         </div>
       )}
-      {state === 'ready' && <Body section={section} payload={payload} to={to} rowsOnPhone={Boolean(platform)} />}
+      {available && <Body section={section} payload={payload} to={to} rowsOnPhone={Boolean(platform)} />}
     </Card>
   );
 }
 
 /** `.zh` — the zone title, linked, and the count line the canvas puts beside it. */
-function Head({ title, to, sub }) {
+function Head({ title, to, sub, headingId }) {
   return (
     <div className="mb-[11px] flex items-baseline justify-between gap-3">
-      <Link to={to} className="text-[15px] font-extrabold tracking-[-.015em] text-axal-ink hover:underline dark:text-gray-100">
-        {title}
-      </Link>
+      {headingId
+        ? <h2 id={headingId} tabIndex={-1}><Link to={to} className="text-[15px] font-extrabold text-axal-ink hover:underline dark:text-gray-100">{title}</Link></h2>
+        : <Link to={to} className="text-[15px] font-extrabold tracking-[-.015em] text-axal-ink hover:underline dark:text-gray-100">{title}</Link>}
       {sub && <span className="text-[11.5px] text-gray-600 dark:text-gray-300">{sub}</span>}
     </div>
   );

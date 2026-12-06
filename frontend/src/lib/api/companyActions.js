@@ -6,6 +6,7 @@ import { request } from '../api.js';
 // their dialogs in Account › Companies and projects.
 export const companyActionsApi = {
   leave: (uid) => request(`/company/${encodeURIComponent(uid)}/leave`, { method: 'POST' }),
+  projectTrash: () => request('/projects/trash'),
   restoreProject: (id) => request(`/projects/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
   archive: (uid) => request(`/company/${encodeURIComponent(uid)}/archive`, { method: 'POST' }),
   restore: (uid) => request(`/company/${encodeURIComponent(uid)}/restore`, { method: 'POST' }),
