@@ -7,7 +7,7 @@
  * review, status). A missed target opens an HQ review; its actions each show
  * their consequence and need a reason. No internal id is shown.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { licenceExclusivityApi } from '../../../lib/api/licenceExclusivity.js';
 import { bpsPercent } from '../../../lib/bps';
@@ -16,10 +16,15 @@ import OutcomeNotice from '../../../components/OutcomeNotice';
 import { describeOutcome, outcomeFromError } from '../../../lib/mutationOutcome';
 import { ACTION_LABELS, NOT_RECORDED, SCOPE_LABELS, STATE_LABELS, buildSave, minimumText, yearLine } from './exclusivityModel';
 import { codeAmount, parseMinor, toMajorString } from '../../../lib/money.js';
+import { Unreadable } from '../../../ui';
+import { BELOW_MD_QUERY, usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
+import { LicenceActionUnavailable } from './LicenceLifecycleSheets';
+import { OpenExclusivityReviewSheet, TerritoryRegionPicker } from './ExclusivitySheets';
 
 const input = 'mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-900';
 const btn = 'rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800';
 const EYE = 'text-[11px] uppercase tracking-wide text-gray-500';
+const REVIEW_TRIGGERS = { hq: 'HQ', review_date: 'Review date reached', target_missed: 'Development target missed' };
 const money = (c, cur) => (c === null || c === undefined ? NOT_RECORDED : codeAmount(Number(c), cur, { locale: undefined }));
 
 function formFrom(x, currency) {
@@ -44,6 +49,11 @@ function Editor({ api, view, onDone, setNotice }) {
   const [form, setForm] = useState(() => formFrom(view.exclusivity, view.operating.currency));
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [added, setAdded] = useState(null);
+  const pickerOpener = useRef(null);
+  const selectedRegions = form.regions.split(',').map((code) => code.trim()).filter(Boolean);
+  const choose = (ids) => setForm((old) => ({ ...old, regions: ids.join(', ') }));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const setT = (i, k) => (e) => setForm((f) => ({ ...f, targets: f.targets.map((t, j) => (j === i ? { ...t, [k]: e.target.value } : t)) }));
   const hasAgreement = view.agreement?.state === 'matches' || view.agreement?.state === 'mismatch';
@@ -71,10 +81,21 @@ function Editor({ api, view, onDone, setNotice }) {
         <input className={input} value={form.countries} onChange={set('countries')} placeholder="FR, BE" />
         {errors.countries && <span className="text-[11px] text-red-600" role="alert">{errors.countries}</span>}
       </label>
-      <label className="text-sm">Regions (region ids)
-        <input className={input} value={form.regions} onChange={set('regions')} placeholder="US-CA" />
+      <div className="text-sm" role="group" aria-label="Named regions">
+        <p>Regions</p>
+        {selectedRegions.length > 0 && <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
+          {selectedRegions.map((code) => <li key={code}><button type="button" className={`${btn} min-h-11`} aria-label={`Remove region ${code}`} onClick={() => choose(selectedRegions.filter((item) => item !== code))}>{code} ×</button></li>)}
+        </ul>}
+        <button ref={pickerOpener} type="button" className={`${btn} min-h-11`} onClick={() => setPicking(true)} disabled={busy}>Choose regions…</button>
         {errors.regions && <span className="text-[11px] text-red-600" role="alert">{errors.regions}</span>}
-      </label>
+        {added && <p role="status" className="text-xs text-gray-600 dark:text-gray-400">{added.name} · {added.id} was recorded and selected. Save the exclusivity to use it.</p>}
+        {picking && <TerritoryRegionPicker api={api} selected={selectedRegions} opener={pickerOpener} onClose={() => setPicking(false)} onApply={(ids, region) => {
+          choose(ids);
+          if (region) setAdded(region);
+          setErrors((old) => ({ ...old, regions: null }));
+          setPicking(false);
+        }} />}
+      </div>
       {form.scope_type === 'master_franchise'
         ? <label className="text-sm">Child licences it contains (licence ids)<input className={input} value={form.children} onChange={set('children')} /></label>
         : <label className="text-sm">Inside a master franchise (its licence id, optional)<input className={input} value={form.parent_licence_uid} onChange={set('parent_licence_uid')} /></label>}
@@ -184,7 +205,8 @@ function ReviewBlock({ api, view, review, onDone, setNotice }) {
   }
   return (
     <div className="mt-3 rounded-md border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900 dark:bg-amber-950/20" data-testid="exclusivity-review">
-      <p className="text-sm font-medium">HQ review open since {review.opened_at.slice(0, 10)}{review.trigger === 'target_missed' ? ' — a development target was missed' : ''}.</p>
+      <p className="text-sm font-medium">HQ review open since {review.opened_at.slice(0, 10)}{review.trigger === 'target_missed' ? ' · development target missed' : review.trigger === 'review_date' ? ' · review date reached' : ''}.</p>
+      {review.trigger_detail?.reason && <p className="text-sm">{review.trigger_detail.reason}</p>}
       <p className="text-[12px] text-gray-600 dark:text-gray-400">Nothing changes until you choose. Each action shows its consequence first.</p>
       <div className="mt-2 flex flex-wrap gap-3 text-sm">
         {Object.entries(ACTION_LABELS).map(([k, l]) => (
@@ -218,17 +240,41 @@ export function Exclusivity({ licence, api = licenceExclusivityApi }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const phone = usePhoneWidth(BELOW_MD_QUERY);
+  const loadId = useRef(0);
+  const reviewAnchor = useRef(null);
+  const [jump, setJump] = useState(false);
   const load = useCallback(async () => {
-    try { setView(await api.get(licence.uid)); setError(null); }
-    catch (e) { reportError('licence_exclusivity_read_failed', e); setError('Exclusivity could not be read just now. It is Unreadable, not empty.'); }
+    const attempt = ++loadId.current;
+    try {
+      const answer = await api.get(licence.uid);
+      if (attempt === loadId.current) { setView(answer); setError(null); }
+    } catch (e) {
+      if (attempt === loadId.current) {
+        reportError('licence_exclusivity_read_failed', e);
+        setError(e?.status === 403 ? 'refused' : 'unavailable');
+      }
+    }
   }, [api, licence.uid]);
-  useEffect(() => { load(); }, [load]);
-  if (error) return <p className="mt-6 text-sm text-red-700" role="alert">{error}</p>;
-  if (!view) return <p className="mt-6 text-sm text-gray-500"><Loader2 size={14} className="inline animate-spin" /> Loading exclusivity…</p>;
+  useEffect(() => { load(); return () => { loadId.current += 1; }; }, [load]);
+  useEffect(() => { if (jump && reviewAnchor.current) { reviewAnchor.current.focus(); setJump(false); } }, [jump, view]);
+  if (error === 'refused') return <p className="mt-6 text-sm text-gray-600 dark:text-gray-400" role="status">Access refused. Exclusivity requires Super Admin access.</p>;
+  if (error) return <Unreadable what="Exclusivity" onRetry={load} />;
+  if (!view || view.licence_uid !== licence.uid) return <p className="mt-6 text-sm text-gray-500 dark:text-gray-400" role="status"><Loader2 size={14} className="inline animate-spin" /> Loading exclusivity…</p>;
   const x = view.exclusivity;
   const cur = view.operating.currency;
   const open = view.reviews.find((r) => r.state === 'open');
+  const closed = view.reviews.filter((r) => r.state === 'resolved');
+  const canOpen = x && x.scope_type !== 'non_exclusive' && ['in_force', 'at_risk'].includes(x.state);
   const done = () => { setEditing(false); load(); };
+  const onViewReview = () => { setOpening(false); setJump(true); load(); };
+  const opened = (review) => {
+    if (review?.state !== 'open' || review.licence_uid !== view.licence_uid) throw new Error('Review status unavailable');
+    setNotice(describeOutcome('committed', { fallback: 'Exclusivity review opened.' }));
+    setView((old) => old?.licence_uid === review.licence_uid ? { ...old, reviews: [review, ...old.reviews.filter((item) => item.uid !== review.uid)] } : old);
+    onViewReview();
+  };
   return (
     <section className="mt-8 border-t border-gray-200 pt-4 dark:border-gray-800" data-testid="licence-exclusivity" aria-labelledby="exclusivity-h">
       <h3 id="exclusivity-h" className="text-sm font-semibold">Pricing &amp; market · territory</h3>
@@ -257,7 +303,7 @@ export function Exclusivity({ licence, api = licenceExclusivityApi }) {
       {view.agreement?.state === 'mismatch' && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" role="status" data-testid="exclusivity-agreement-mismatch">{view.agreement.reason}</p>}
 
       <div className="mt-4" data-testid="exclusivity-commitments">
-        <p className={EYE}>Development commitments</p>
+        <div className="flex flex-wrap justify-between gap-2"><p className={EYE}>Development commitments</p>{canOpen && !phone && <LicenceActionUnavailable>Check commitments with Eadwyn</LicenceActionUnavailable>}</div>
         {view.progress.length ? (
           <ul className="mt-1 space-y-1 text-sm">
             {view.progress.map((p) => {
@@ -271,14 +317,31 @@ export function Exclusivity({ licence, api = licenceExclusivityApi }) {
           </ul>
         ) : <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{NOT_RECORDED}: no development targets are set.</p>}
         <p className="mt-1 text-[12px] text-gray-600 dark:text-gray-400">Next review: {view.next_review_on || NOT_RECORDED}</p>
-        {x && <ObservationForm api={api} view={view} onDone={load} setNotice={setNotice} />}
+        {x && !phone && <ObservationForm api={api} view={view} onDone={load} setNotice={setNotice} />}
       </div>
 
-      {open && x && <ReviewBlock api={api} view={view} review={open} onDone={done} setNotice={setNotice} />}
-      <div className="mt-3 flex gap-2">
-        {!editing && <button type="button" className={btn} onClick={() => setEditing(true)} data-testid="exclusivity-edit">{x ? 'Change exclusivity' : 'Set exclusivity'}</button>}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <h4 ref={reviewAnchor} tabIndex={-1} className="text-sm font-semibold">Reviews</h4>
+        {x && !phone && <button type="button" className={`${btn} min-h-11`} onClick={() => setOpening(true)} disabled={!canOpen || !!open}>Open review…</button>}
       </div>
-      {editing && <Editor key={x?.revision ?? 0} api={api} view={view} onDone={done} setNotice={setNotice} />}
+      {x && !canOpen && !open && <p className="text-sm text-gray-600 dark:text-gray-400">This licence holds no exclusivity in force to review.</p>}
+      {!view.reviews.length && canOpen && <p className="text-sm text-gray-600 dark:text-gray-400">No reviews yet.</p>}
+      {open && x && (phone ? <p className="text-sm">Review open since {open.opened_at.slice(0, 10)}.</p> : <ReviewBlock key={open.uid} api={api} view={view} review={open} onDone={done} setNotice={setNotice} />)}
+      {closed.length > 0 && <ul className="mt-2 space-y-2 p-0" aria-label="Closed reviews">
+        {closed.map((review) => <li key={review.uid} className="list-none rounded-md border border-gray-200 p-3 text-sm dark:border-gray-800">
+          <p><strong>Closed</strong> · opened {review.opened_at.slice(0, 10)} · {review.resolved_at ? `resolved ${review.resolved_at.slice(0, 10)}` : 'resolution date not recorded'}</p>
+          {REVIEW_TRIGGERS[review.trigger] && <p>Started by · {REVIEW_TRIGGERS[review.trigger]}</p>}
+          <p>{ACTION_LABELS[review.action] || 'Action not recorded'}{review.consequence ? ` · ${review.consequence}` : ''}</p>
+          {review.resolution_reason && <p className="text-xs text-gray-600 dark:text-gray-400">{review.resolution_reason}</p>}
+        </li>)}
+      </ul>}
+      {phone ? <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">Exclusivity reviews and regions are changed on a wider screen.</p> : <>
+        <div className="mt-3 flex gap-2">
+          {!editing && <button type="button" className={`${btn} min-h-11`} onClick={() => setEditing(true)} data-testid="exclusivity-edit">{x ? 'Change exclusivity' : 'Set exclusivity'}</button>}
+        </div>
+        {editing && <Editor key={`${licence.uid}:${x?.revision ?? 0}`} api={api} view={view} onDone={done} setNotice={setNotice} />}
+        {opening && canOpen && <OpenExclusivityReviewSheet api={api} view={view} onClose={() => setOpening(false)} onOpened={opened} onViewReview={onViewReview} />}
+      </>}
       {view.history.length > 1 && (
         <details className="mt-3 text-[12px] text-gray-600 dark:text-gray-400">
           <summary>Earlier versions ({view.history.length - 1})</summary>
