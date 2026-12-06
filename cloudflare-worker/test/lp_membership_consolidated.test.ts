@@ -350,7 +350,7 @@ test('the alias guard reads the position each signature actually uses', () => {
 // ---------- the self/administrative split is real ----------
 
 test('the self-view surfaces use lpSelfScope, not the administrative one', () => {
-  // An admin opening /lp-portal or /liquidity/my-portfolio must see their own
+  // An admin opening /lp-portal must see their own
   // positions. ALL_ROWS there does not grant oversight, it sums every LP's
   // commitments into one operator's TVPI and calls it their portfolio.
   for (const rel of ['models/funds.ts', 'models/distributions.ts']) {
@@ -358,9 +358,8 @@ test('the self-view surfaces use lpSelfScope, not the administrative one', () =>
     assert.doesNotMatch(file(rel), /lpMembershipScope\s*\(/,
       `${rel} must not widen a personal view to every LP row`);
   }
-  const liq = file('routes/liquidity.ts');
-  assert.match(liq, /lpSelfScope\s*\(/);
-  assert.doesNotMatch(liq, /lpMembershipScope\s*\(/, 'my-portfolio is a self-view');
+  // routes/liquidity.ts held the third self-view (my-portfolio); the router was
+  // deleted with nothing calling it, so the two models are the self-views left.
 });
 
 test('lpSelfScope has no unscoped escape at all', () => {

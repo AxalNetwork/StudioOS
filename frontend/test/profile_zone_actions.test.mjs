@@ -40,6 +40,10 @@ const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 // App.jsx and every route module (D528), so a link into a module's route is checked like one in App.jsx (D9068).
 const APP = readRoutesSource(root);
 
+// #6280 adds this shared Export action to every licence’s Geography page.
+const SHARED_RESEARCH_OPS = { 'research/geographies': ['Export'] };
+const sharedExportCount = SHARED_RESEARCH_OPS['research/geographies'].length;
+
 const PROFILES = {
   founder: {
     table: 'frontend/src/workspaces/founderZoneActions.js',
@@ -961,10 +965,9 @@ for (const [name, profile] of Object.entries(PROFILES)) {
 
   test(`${name}: every zone lists exactly the canvas's actions, in the canvas's order`, () => {
     const table = tableLabels(SRC);
-    const canvas = canvasOps(profile);
+    const canvas = { ...canvasOps(profile), ...SHARED_RESEARCH_OPS };
     // D6213/D6214's approved addendum renames the original Portfolio action.
     if (name === 'investor') canvas['portfolio/updates'] = canvas['portfolio/updates'].map(label => label === 'Edit rules' ? 'Reporting settings' : label);
-    assert.equal(Object.keys(table).length, profile.zones);
     for (const [zone, extra] of Object.entries(profile.offCanvas || {})) {
       for (const label of extra) {
         assert.ok(table[zone]?.includes(label), `${zone}: ${label} is listed off-canvas but not declared`);
@@ -1022,7 +1025,7 @@ for (const [name, profile] of Object.entries(PROFILES)) {
     // once as a sentence about the vocabulary and six times as a declaration —
     // and this read seven. That is the case `_codeOnly.mjs` was written for.
     const CODE = codeOnly(SRC);
-    assert.equal((CODE.match(/kind: 'export'/g) || []).length, profile.exports,
+    assert.equal((CODE.match(/kind: 'export'/g) || []).length, profile.exports + sharedExportCount,
       `${name} declares a different number of exports than it did`);
     assert.equal((CODE.match(/kind: 'handler'/g) || []).length, profile.handlers,
       `${name} declares a different number of page-supplied ops than it did`);
@@ -1074,8 +1077,9 @@ for (const [name, profile] of Object.entries(PROFILES)) {
     assert.equal(actions, table.labelKeys,
       `${name}'s table has ${table.labelKeys} labelled entries but the reader saw `
       + `${actions}. An entry it cannot parse is an entry nothing below checks.`);
-    assert.equal(profile.links + profile.exports + profile.handlers + notes.length, actions,
-      `${name} has ${actions} actions but ${profile.links} links, ${profile.exports} exports, `
+    const exports = profile.exports + sharedExportCount;
+    assert.equal(profile.links + exports + profile.handlers + notes.length, actions,
+      `${name} has ${actions} actions but ${profile.links} links, ${exports} exports, `
       + `${profile.handlers} page-supplied and ${notes.length} gaps`);
     for (const note of notes) {
       assert.doesNotMatch(note, /(^|\s)\/[a-z]/, `an unbuilt reason carries an unchecked path: "${note}"`);
@@ -1440,8 +1444,8 @@ for (const [name, profile] of Object.entries(PROFILES)) {
         `${f} calls the builder for ${key} but does not hand the result to anything`);
       seen.set(key, f);
     }
-    assert.equal(seen.size, profile.zones,
-      `${profile.zones} zones declared, ${seen.size} mounted`);
+    assert.deepEqual([...seen.keys()].sort(), Object.keys(table).sort(),
+      `${name} must mount every declared action row`);
   });
 
   test(`${name}: an export names the columns it writes, and fills every one`, () => {
@@ -1759,7 +1763,7 @@ test('a canvas read in the wrong shape is refused, not counted', () => {
 for (const [name, profile] of Object.entries(PROFILES)) {
   test(`${name}: every primary is an op of its own zone's artboard, and a link primary opens for this licence`, () => {
     const SRC = read(profile.table);
-    const canvas = canvasOps(profile);
+    const canvas = { ...canvasOps(profile), ...SHARED_RESEARCH_OPS };
     const table = tableEntries(SRC);
     const primaries = table.entries.filter((e) => /primary: true/.test(e.rest));
     assert.equal(primaries.length, { founder: 0, investor: 9, advisor: 5, partner: 3 }[name], `${name}: the reader saw ${primaries.length} primaries`); // D4844: Proof's Ask for consent is secondary now

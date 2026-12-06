@@ -2,7 +2,7 @@
 /**
  * The frontend shell growing past its budget (#4573): the critical path every
  * first visit fetches (entry, modulepreloads, stylesheets, the entry's static
- * imports) over 376 KiB brotli or 95 files, or the entry chunk over 716 KiB
+ * imports) over 376 KiB brotli or 95 files, or the entry chunk over 718 KiB
  * raw. The budgets are the 2026-11-06 baseline plus a little room; a PR that
  * moves code into the shell on purpose raises them and says why. Reads `docs/`
  * only; never builds.
@@ -42,7 +42,10 @@ export const BUDGET = Object.freeze({
   criticalFiles: 95,
   /** The entry chunk alone, raw bytes (what the browser parses before anything renders). */
   // D9206: current-main baseline 750970 B; integrated 723474 B + 9710 B room.
-  entryRaw: 716 * 1024,
+  // #7745/#7753/#9070 (#9014): two Super Admin route areas, which App.jsx's eager glob puts in
+  // the entry (main 714.6 KiB, with them 716.4 KiB after sharing one import site for the five
+  // console pages); raised 2 KiB so the room main had stays.
+  entryRaw: 718 * 1024,
 });
 
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`;

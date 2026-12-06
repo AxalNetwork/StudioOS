@@ -47,6 +47,8 @@ function db() {
   d.exec(readFileSync(new URL('../sql/migrations/313_lab_host_applications.sql', import.meta.url), 'utf8'));
   // D1132 (#3012): the Product testers lane reads part 4's store, migration 576.
   d.exec(readFileSync(new URL('../sql/migrations/576_product_testers.sql', import.meta.url), 'utf8'));
+  // D5458-p3 (#5458): the Deal release reviews lane reads D5454's preparations, migration 202611150148.
+  d.exec(readFileSync(new URL('../sql/migrations/202611150148_5454_deal_preparations.sql', import.meta.url), 'utf8'));
   // NOT IN THE BASELINE: `spinout_moderation.ts` creates it lazily on first
   // use. Trimmed from that route's own DDL.
   d.exec(`CREATE TABLE spinout_moderation_cases (id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -145,8 +147,9 @@ test('the four canvas lanes with no open state are named, not laned', () => {
     assert.ok(!laned.has(n.label), `${n.label} is both laned and not`);
     assert.ok(n.reason.length > 20, `${n.label} needs its reason`);
   }
-  // Four from D130, seven from S16, eight from D1041 and Product testers (D1132): twenty lanes, four stated gaps.
-  assert.equal(APPROVAL_SOURCES.length, 20);
+  // Four from D130, seven from S16, eight from D1041, Product testers (D1132) and Deal release reviews (D5458-p3):
+  // twenty-one lanes, four stated gaps.
+  assert.equal(APPROVAL_SOURCES.length, 21);
 });
 
 test('the route sends the gaps with the board', () => {
