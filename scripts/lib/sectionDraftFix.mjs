@@ -291,7 +291,9 @@ export async function applyStage(env, {
     const pr = await app.post('pulls', {
       title: `Draft fix: ${spec.name} (#${job.issue})`, head: branch, base: 'main', draft: true, body: prBody(job, { provider }),
     });
-    summary(`- Opened draft PR #${pr.number} on \`${branch}\``);
+    // The summary names only the branch, which this script built; GitHub's answer (the PR number) goes to the log.
+    console.log(`Opened draft PR #${pr.number} on ${branch}`);
+    summary(`- Opened the draft PR on \`${branch}\``);
     return { outcome: 'opened', pr: pr.number, branch, provider };
   } finally {
     rmSync(c.dir, { recursive: true, force: true });
