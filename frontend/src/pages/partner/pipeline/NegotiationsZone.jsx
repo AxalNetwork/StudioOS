@@ -1,13 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../lib/api';
+import { partnerNegotiationsApi } from '../../../lib/api/partnerNegotiations';
 import { readAllPages } from '../../../lib/pagedRead';
+import { useActiveCompany } from '../../../contexts/ActiveCompanyContext';
+import { useAuth } from '../../../hooks/useAuthSync';
 import PartialRead, { PipelineReadStatus } from './PartialRead';
 import { usePipelineZone } from './usePipelineZone';
 import NegotiationTermsSheet, {
   STAGE_LABEL, BallMark, whoOf, waitedText,
 } from './NegotiationTermsSheet';
 import OpportunitySheet from './OpportunitySheet';
+import LaneLimitsSheet from './LaneLimitsSheet';
+import { laneLimitChange, laneLimitSummary, readLaneLimit } from './negotiationLaneLimits';
 import { partnerZoneActions } from '../../../workspaces/partnerZoneActions';
 import { partnerZoneFilters } from '../../../workspaces/partnerZoneFilters';
 import ZoneToolbar from '../../../workspaces/ZoneToolbar';
@@ -32,8 +37,8 @@ import {
  *
  * THE BOARD IS THE RECORDED STAGES. Scoping, Terms, Legal and Ready to sign
  * are four lanes; `closed` is a fifth stage and not a lane, because a board is
- * what is in play. Each lane header names the stage and counts its cards. No
- * WIP limit is drawn: none is stored (D4838, Backend required).
+ * what is in play. D9817 uses the firm's saved advisory limits and counts all
+ * open negotiations in a lane, including rows hidden by the selected chip.
  *
  * EACH CARD ANSWERS FIVE QUESTIONS: who, how much, what is still open, who has
  * the ball, and how long it has waited. "Waited" is days since the last
@@ -188,7 +193,7 @@ function StageSelector({ counts, value, onChange }) {
             type="button"
             role="radio"
             aria-checked={on}
-            aria-label={`${label}, ${counts[key]}`}
+            aria-label={counts[key] == null ? `${label}, count unavailable` : `${label}, ${counts[key]}`}
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(key)}
             className={`min-h-[44px] rounded-[7px] px-1 text-[11.5px] ${
@@ -197,7 +202,7 @@ function StageSelector({ counts, value, onChange }) {
                 : 'font-semibold text-axal-muted dark:text-gray-400'
             }`}
           >
-            {SHORT[key]} {counts[key]}
+            {SHORT[key]} {counts[key] ?? ''}
           </button>
         );
       })}
@@ -205,11 +210,65 @@ function StageSelector({ counts, value, onChange }) {
   );
 }
 
+function LaneHeading({ lane, company, onShowStalled }) {
+  const tooltipId = useId();
+  const [showCountBasis, setShowCountBasis] = useState(false);
+  const { count, limit, name } = lane;
+  const { text, mark } = lane.summary;
+  const meter = count != null && !company && limit > 0;
+  return (
+    <div className="space-y-1 px-1">
+      <h3 className="flex flex-wrap items-baseline justify-between gap-x-2 text-[13px] font-extrabold text-axal-ink dark:text-gray-100">
+        {name}
+        <span className="font-mono text-[11.5px] font-semibold text-axal-muted dark:text-gray-400">{text}</span>
+      </h3>
+      {mark && (
+        <span className={`text-xs font-bold ${mark === 'Over' ? 'text-amber-800 dark:text-amber-300' : 'text-axal-muted'}`}>
+          <span aria-hidden="true">{mark === 'Over' ? '▲' : '■'}</span> {mark}
+        </span>
+      )}
+      {meter && (
+        <div className="h-1.5 overflow-hidden rounded-full bg-axal-hairline dark:bg-gray-700"
+          role="meter" aria-label={`${name}: ${count} open of a limit of ${limit}`}
+          aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(count, limit)}
+          aria-valuetext={`${count} open of a limit of ${limit}`}>
+          <div className={`h-full rounded-full ${mark === 'Over' ? 'bg-amber-700 dark:bg-amber-400' : 'bg-teal-700 dark:bg-teal-400'}`}
+            style={{ width: `${Math.min(100, 100 * count / limit)}%` }} />
+        </div>
+      )}
+      {limit !== undefined && count != null && (
+        <button type="button" aria-label={`How ${name} is counted`} aria-expanded={showCountBasis}
+          aria-controls={tooltipId} aria-describedby={showCountBasis ? tooltipId : undefined}
+          className="min-h-[44px] text-xs text-axal-muted underline md:min-h-6"
+          onClick={() => setShowCountBasis((value) => !value)}>How this is counted</button>
+      )}
+      <p id={tooltipId} role="tooltip" hidden={!showCountBasis} className="text-xs text-axal-muted">
+        Counts every open negotiation in this lane, even when a filter hides its card. Open negotiations have a waiting quote.
+      </p>
+      {mark === 'Over' && (
+        <button type="button" className="block min-h-[44px] text-xs font-semibold text-axal-muted underline md:min-h-6"
+          onClick={() => onShowStalled(lane.key)}>Show stalled in {name}</button>
+      )}
+    </div>
+  );
+}
+
 export default function PartnerNegotiationsZone() {
+  const { company } = useActiveCompany();
+  const { user } = useAuth();
+  return <NegotiationsForCompany key={company?.id ?? 'firm'} company={company}
+    oversight={user?.role?.toLowerCase() === 'admin'} />;
+}
+
+function NegotiationsForCompany({ company, oversight }) {
   const { state, load, run, busy, note } = usePipelineZone(
     () => readAllPages((cur) => api.listPartnerNegotiations(cur)), 'The negotiation record did not load.',
   );
   const [view, setView] = useState('all');
+  const [stalledLane, setStalledLane] = useState(null);
+  const [limitsOpen, setLimitsOpen] = useState(false);
+  const [limitsReadOnly, setLimitsReadOnly] = useState(false);
+  const [limitReceipts, setLimitReceipts] = useState(null);
   const phone = usePhoneWidth();
   const [phoneStage, setPhoneStage] = useState(null);
   // The sheet holds a quote id, not a row: the row is re-read from the latest
@@ -247,9 +306,10 @@ export default function PartnerNegotiationsZone() {
   const visible = useMemo(() => {
     if (view === 'us') return open.filter((r) => r.negotiation.ball === 'us');
     if (view === 'them') return open.filter((r) => r.negotiation.ball === 'them');
-    if (view === 'stalled') return open.filter((r) => (r.negotiation.days_stalled ?? 0) >= 7);
+    if (view === 'stalled') return open.filter((r) =>
+      (r.negotiation.days_stalled ?? 0) >= 7 && (stalledLane == null || r.negotiation.stage === stalledLane));
     return open;
-  }, [view, open]);
+  }, [view, open, stalledLane]);
   const stalled = useMemo(
     () => tracked.filter((r) => (r.negotiation.days_stalled ?? 0) >= 7 && (r.negotiation.open ?? r.negotiation.stage !== 'closed')),
     [tracked],
@@ -263,10 +323,24 @@ export default function PartnerNegotiationsZone() {
   // closed or whose quote is decided. Listed so each can still be opened.
   const offBoard = useMemo(() => items.filter((r) => !openIds.has(r.quote_id)), [items, openIds]);
 
-  const lanes = useMemo(() => LANES.map(([key, name], i) => ({
-    key, name, i, cards: visible.filter((r) => r.negotiation.stage === key),
-  })), [visible]);
-  const counts = Object.fromEntries(lanes.map((l) => [l.key, l.cards.length]));
+  const complete = d?.complete === true && d?.totals_complete !== false && !state.refreshing && !state.refreshError;
+  const hasLimits = LANES.some(([key]) => readLaneLimit(d?.wip_limits, key) !== undefined);
+  const scope = {
+    complete,
+    companySelected: Boolean(company),
+    companyName: company && !oversight ? company.company_name || 'the selected company' : null,
+  };
+  const lanes = LANES.map(([key, name], i) => {
+    const receipt = limitReceipts?.source === d ? limitReceipts.byLane[key] : null;
+    const limit = receipt ? receipt.limit : readLaneLimit(d?.wip_limits, key);
+    const count = complete ? open.filter((row) => row.negotiation.stage === key).length : null;
+    return {
+      key, name, i, count, limit, summary: laneLimitSummary(count, limit, scope),
+      change: laneLimitChange(receipt ?? d?.wip_limit_changes?.[key]),
+      cards: visible.filter((r) => r.negotiation.stage === key),
+    };
+  });
+  const counts = Object.fromEntries(lanes.map((lane) => [lane.key, lane.count]));
   const shownStage = phoneStage || (lanes.find((l) => l.cards.length) || lanes[0]).key;
 
   const sheetRow = sheetFor == null ? null : items.find((r) => r.quote_id === sheetFor) || null;
@@ -291,6 +365,31 @@ export default function PartnerNegotiationsZone() {
     }
   };
 
+  const showStalled = (stage) => {
+    setView('stalled');
+    setStalledLane(stage);
+    setPhoneStage(stage);
+  };
+
+  const saveLimit = async (stage, limit) => {
+    let error;
+    const ok = await run(async () => {
+      try {
+        const receipt = await partnerNegotiationsApi.setLaneLimit(stage, limit);
+        if (receipt?.stage !== stage || receipt.limit !== limit) throw new Error('Unconfirmed lane limit');
+        setLimitReceipts((previous) => ({
+          source: d,
+          byLane: { ...(previous?.source === d ? previous.byLane : null), [stage]: receipt },
+        }));
+      } catch (failure) {
+        error = failure;
+        throw failure;
+      }
+    }, 'Lane limit saved.', 'lane-limits');
+    if (error) throw error;
+    return ok ? 'saved' : null;
+  };
+
   const cardProps = (r, laneIndex) => ({
     row: r,
     laneIndex,
@@ -302,17 +401,13 @@ export default function PartnerNegotiationsZone() {
     openRef: (el) => { openRefs.current[r.quote_id] = el; },
   });
 
-  // Hoisted so the gate branch below and the live row draw the SAME row.
-  // The row is `{ quote_id, price, need_title, need_category, founder_name,
-  // negotiation: {stage, ball, open_question} | null, terms }`; `negotiation`
-  // is null for a quote nobody has started tracking, so the last three are
-  // optional-chained rather than assumed.
-  const rowActions = partnerZoneActions('pipeline/negotiations', { view: {
-        header: ['Client', 'Shape', 'Value', 'Stage', 'Ball', 'Open question'],
-        rows: items,
-        cells: (r) => [r.founder_name, r.need_category, r.price,
-          r.negotiation?.stage, r.negotiation?.ball, r.negotiation?.open_question],
-      } });
+  const rowActions = partnerZoneActions('pipeline/negotiations', {
+    handlers: { laneLimits: {
+      onClick: () => setLimitsOpen(true),
+      disabled: !hasLimits,
+      title: hasLimits ? undefined : 'Lane limits could not be read',
+    } },
+  });
 
   // NOT AN EARLY RETURN. `ZoneBody` takes the no-profile line as a `notice`
   // above its states, and the zone renders underneath in its own empty state.
@@ -320,15 +415,13 @@ export default function PartnerNegotiationsZone() {
 
   return (
     <>
-      {/* ACTIONS YES, FILTERS NO, when the account cannot read the store: a
-          filter chip is a claim about ROWS, and a selectable chip over a store
-          this account cannot read reads as an answer. The ops half renders
-          nothing on purpose: its one op, a WIP limit, is `unbuilt` because no
-          per-stage limit is stored. */}
       <ZoneToolbar
         className="mb-3"
         role="partner"
-        filters={unlinked ? [] : partnerZoneFilters('pipeline/negotiations', { value: view, onChange: setView })}
+        filters={unlinked ? [] : partnerZoneFilters('pipeline/negotiations', {
+          value: view,
+          onChange: (key) => { setStalledLane(null); setView(key); },
+        })}
         actions={rowActions}
       />
     <ZoneBody
@@ -337,7 +430,7 @@ export default function PartnerNegotiationsZone() {
       error={unlinked ? null : state.error}
       onRetry={load}
       notice={<>{unlinked ? <NoPartnerProfile /> : null}<PipelineReadStatus state={state} onRetry={load} /></>}
-      isEmpty={unlinked || (items.length === 0)}
+      isEmpty={unlinked || (items.length === 0 && !hasLimits)}
       empty={(
         <NothingYet
           title="No quote is out yet"
@@ -386,41 +479,40 @@ export default function PartnerNegotiationsZone() {
           />
         </div>
 
-        {/* ══ THE BOARD (PP05) ══════════════════════════════════════════════
-            Four stages across, one card per negotiation. THE COUNT IS A COUNT,
-            NOT A LIMIT: no per-stage limit is stored, and printing a canvas
-            sample would police this firm's board with somebody else's number. */}
+        {hasLimits && lanes.every((lane) => lane.limit === null) && (
+          <p className="text-sm text-axal-muted">Set lane limits to see when a lane is over.</p>
+        )}
         {phone ? (
           <section aria-label="Negotiations by stage" data-testid="negotiation-stage-list" className="space-y-3">
             <StageSelector counts={counts} value={shownStage} onChange={setPhoneStage} />
             {(() => {
               const lane = lanes.find((l) => l.key === shownStage);
               return (
-                <div className="space-y-2" aria-label={`${lane.name}, ${lane.cards.length} negotiations`} role="list">
-                  {lane.cards.length === 0
-                    ? <p className="px-1.5 text-[12px] text-axal-faint">None at this stage</p>
-                    : lane.cards.map((r) => (
-                      <div role="listitem" key={r.quote_id}><BoardCard {...cardProps(r, lane.i)} /></div>
-                    ))}
-                </div>
+                <>
+                  {hasLimits && <LaneHeading lane={lane} company={company} onShowStalled={showStalled} />}
+                  <div className="space-y-2" aria-label={lane.count == null ? `${lane.name}, count unavailable` : `${lane.name}, ${lane.count} negotiations`} role="list">
+                    {lane.cards.length === 0
+                      ? <p className="px-1.5 text-[12px] text-axal-faint">{lane.count === 0 ? 'None at this stage' : 'No matching cards shown'}</p>
+                      : lane.cards.map((r) => (
+                        <div role="listitem" key={r.quote_id}><BoardCard {...cardProps(r, lane.i)} /></div>
+                      ))}
+                  </div>
+                </>
               );
             })()}
           </section>
         ) : (
           <div className="grid grid-cols-4 items-start gap-3" data-testid="negotiation-lanes">
-            {lanes.map(({ key, name, i, cards }) => (
+            {lanes.map((lane) => (
               <section
-                key={key}
-                aria-label={`${name}, ${cards.length} negotiations`}
+                key={lane.key}
+                aria-label={lane.count == null ? `${lane.name}, count unavailable` : `${lane.name}, ${lane.count} negotiations`}
                 className="flex min-h-[260px] flex-col gap-2 rounded-xl border border-axal-hairline bg-axal-ground p-2.5 dark:border-gray-700 dark:bg-gray-900/40"
               >
-                <h3 className="flex items-center justify-between px-1 text-[13px] font-extrabold text-axal-ink dark:text-gray-100">
-                  {name}
-                  <span className="font-mono text-[11.5px] font-semibold text-axal-muted dark:text-gray-400">{cards.length}</span>
-                </h3>
-                {cards.length === 0
-                  ? <p className="px-1.5 text-[12px] text-axal-faint">None at this stage</p>
-                  : cards.map((r) => <BoardCard key={r.quote_id} {...cardProps(r, i)} />)}
+                <LaneHeading lane={lane} company={company} onShowStalled={showStalled} />
+                {lane.cards.length === 0
+                  ? <p className="px-1.5 text-[12px] text-axal-faint">{lane.count === 0 ? 'None at this stage' : 'No matching cards shown'}</p>
+                  : lane.cards.map((r) => <BoardCard key={r.quote_id} {...cardProps(r, lane.i)} />)}
               </section>
             ))}
           </div>
@@ -498,14 +590,16 @@ export default function PartnerNegotiationsZone() {
             is what the record can actually support.
           </p>
           <p className="mt-2">
-            <strong>The lane count is a count, not a limit.</strong> No
-            per-stage limit is stored anywhere, so no lane draws one; printing a
-            design’s sample figure would police this firm’s board with somebody
-            else’s number.
+            <strong>Lane limits are advisory.</strong> Chips narrow the cards while the count covers every
+            open negotiation in the lane. Moves are allowed at every limit.
           </p>
         </StatedLimit>
       </div>
     </ZoneBody>
+      {limitsOpen && (
+        <LaneLimitsSheet lanes={lanes} busy={busy} readOnly={limitsReadOnly}
+          onReadOnly={() => setLimitsReadOnly(true)} onSave={saveLimit} onClose={() => setLimitsOpen(false)} />
+      )}
       {sheetRow && (
         <NegotiationTermsSheet
           row={sheetRow}
