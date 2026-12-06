@@ -78,4 +78,7 @@ export const aiBudgetApi = {
   settleReview: (uid, action, reason) => request(`/ai-budget/reviews/${enc(uid)}/${action === 'charge' ? 'charge' : 'refund'}`, {
     method: 'POST', body: body({ reason }),
   }),
+  // D9827 (#9827) — HQ (Admin or Super Admin): refund every settled charge of one deck run to the member's AI tokens,
+  // with a reason of 10 to 400 characters the founder never sees. A second press refunds nothing twice.
+  refundDeckBatch: (uid, { reason } = {}) => request(`/ai-budget/deck-batches/${enc(uid)}/refund`, { method: 'POST', body: body({ reason }) }),
 };
