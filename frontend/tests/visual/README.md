@@ -70,3 +70,5 @@ browser is a different build.
 - **Nothing leaves 127.0.0.1.** A screen that needs the network shows what it
   shows when the read fails, and that is what is drawn.
 - `test-results/` and `playwright-report/` are output and are not committed.
+
+`books_controls_9811.spec.mjs` checks the built Books controls using invented S07-shaped responses: desktop/phone, light/dark, axe, keyboard return, journal balance, period overlap/close refusal, and Worker-returned accrual amounts including zero. It makes no model or live-data call.
