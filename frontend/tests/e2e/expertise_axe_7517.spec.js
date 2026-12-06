@@ -139,6 +139,8 @@ function expertiseRead(path, params) {
       counts: { total: 3, needs_you: 1, with_editors: 0, published: 1, drafts: 2, best_reach: 186, total_reach: 186, talk_reach: null } };
   }
   if (path === '/api/advisors/me/visibility') return VISIBILITY(Number(params.get('days')) || 30);
+  // D9816: the profile zone reads the private draft; the Worker answers `{ draft: null }` when there is none.
+  if (path === '/api/advisors/me/profile-draft') return { draft: null };
   return undefined;
 }
 
