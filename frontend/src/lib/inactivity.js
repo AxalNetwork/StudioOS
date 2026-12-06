@@ -47,20 +47,3 @@ export function inactivityPhase({ last, now, timeoutMs = INACTIVITY_TIMEOUT_MS, 
   if (msLeft <= warningMs) return { phase: 'warning', msLeft, secondsLeft };
   return { phase: 'active', msLeft, secondsLeft, msToWarning: msLeft - warningMs };
 }
-
-/** "0:42", "1:00": the countdown as the warning shows it. */
-export function countdownWord(seconds) {
-  const s = Math.max(0, Math.ceil(Number(seconds) || 0));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-/**
- * What the warning's polite live region says. It changes only at 60, 30 and 10 seconds, so a screen reader hears
- * three announcements, not one a second (SXP-08, SXP-12 B).
- */
-export function countdownAnnouncement(seconds) {
-  const s = Math.max(0, Math.ceil(Number(seconds) || 0));
-  if (s > 30) return 'You will be signed out in 1 minute.';
-  if (s > 10) return 'You will be signed out in 30 seconds.';
-  return 'You will be signed out in 10 seconds.';
-}

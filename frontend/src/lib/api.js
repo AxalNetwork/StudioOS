@@ -115,6 +115,7 @@ function requestStepUp(ttlMinutes) {
 // Deliberately scoped to the 404 surface only: the flag is false on every
 // real page, so genuinely-expired sessions on protected pages still bounce.
 let _suppressAuthRedirect = false;
+let sessionRedirectStarted = false;
 export function setSuppressAuthRedirect(v) {
   _suppressAuthRedirect = !!v;
 }
@@ -706,7 +707,7 @@ export async function request(path, options = {}, rateLimitRetried = false) {
         // A 401 on a PROTECTED page still clears, because there the tab is
         // about to become a sign-in screen and leaving a dead token behind
         // would let the next mount re-send it.
-        if (!publicPath && !_suppressAuthRedirect) {
+        if (!publicPath && !_suppressAuthRedirect && !sessionRedirectStarted) {
           // D8793 (#8793): leave the marker BEFORE the stored user goes, so every other open tab, which mirrors that
           // removal and meets its route guard signed out, is sent to the same explained sign-in that keeps its page.
           const signInAgain = sessionEndedRedirectAfter401(window.location);
@@ -722,6 +723,10 @@ export async function request(path, options = {}, rateLimitRetried = false) {
           // protected page now does too, and one that cannot be kept to `/login?ended=1`, so the page says why.
           // D8793 (SXP-13): the sanitized capture — route pattern, tabs, build and times, never this path.
           if (!signInAgain.includes('signed_out=')) reportSessionOutcome('ended');
+          // Overlapping 401s must not replace a sign-in navigation already underway.
+          // A document restored from the back/forward cache can navigate again.
+          sessionRedirectStarted = true;
+          window.addEventListener('pagehide', () => { sessionRedirectStarted = false; }, { once: true });
           window.location.href = signInAgain;
         }
         throw new Error('Session expired');

@@ -26,7 +26,7 @@ export const GROW_BOUNDARY_ROLES = new Set(['investor', 'advisor', 'partner', 'e
  */
 export { CompaniesBoundary, DestinationReady } from '../research/CompaniesAccess.jsx';
 /** D8793 (#8793, SXP-06, SXP-07): the return's three states, loaded the same way (`components/SessionArrival.jsx`). */
-export { AccountUnreadable, ArrivalRestored, DestinationNotAvailable } from '../../components/SessionArrival.jsx';
+export { SessionArrival } from '../../components/SessionArrival.jsx';
 
 export default function GrowBoundary({ home = '/studio', impersonating = false }) {
   return (

@@ -28,11 +28,11 @@ const {
   markRestoredArrival, sessionEndedRecently, sessionEndedRedirectAfter401, sessionNoticeFor, signedOutRedirectFor,
 } = await import('../src/lib/pendingNext.js');
 const {
-  LAST_ACTIVITY_KEY, countdownAnnouncement, countdownWord, inactivityPhase, latestActivity, readSharedActivity,
+  LAST_ACTIVITY_KEY, inactivityPhase, latestActivity, readSharedActivity,
 } = await import('../src/lib/inactivity.js');
 const { default: useInactivityTimeout } = await import('../src/hooks/useInactivityTimeout.js');
-const { default: InactivityWarningModal, INACTIVITY_WORDS } = await import('../src/components/InactivityWarningModal.jsx');
-const { ARRIVAL_WORDS, AccountUnreadable, ArrivalRestored, DestinationNotAvailable, drawsOwnRestored, switchAccountHref } = await import('../src/components/SessionArrival.jsx');
+const { default: InactivityWarningModal, INACTIVITY_WORDS, countdownAnnouncement, countdownWord } = await import('../src/components/InactivityWarningModal.jsx');
+const { ARRIVAL_WORDS, ArrivalRestored, DestinationNotAvailable, SessionArrival, drawsOwnRestored, switchAccountHref } = await import('../src/components/SessionArrival.jsx');
 const { RESTORED_LINES } = await import('../src/pages/research/CompaniesAccess.jsx');
 const { countOpenTabs, routePatternOf, sessionEndFields } = await import('../src/lib/sessionEnd.js');
 
@@ -86,6 +86,33 @@ test('a sign-out chosen in one tab reads "in another tab" in the others; a 401 j
   markSessionEnded(SIGNED_OUT, T0);
   assert.equal(sessionEndedRecently(T0 + 2 * MIN + 1), null, 'stale after two minutes, like the others');
   clearSessionEnded();
+});
+
+test('concurrent expired reads start one sign-in navigation and preserve the current page', async (t) => {
+  const { request } = await import('../src/lib/api.js');
+  const navigations = [];
+  const previousLocation = globalThis.location;
+  globalThis.location = {
+    pathname: '/admin/due-diligence',
+    search: '',
+    set href(url) { navigations.push(url); },
+  };
+  t.after(() => {
+    globalThis.location = previousLocation;
+    clearSessionEnded();
+  });
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
+  const listener = t.mock.method(window, 'addEventListener');
+
+  const reads = await Promise.allSettled([request('/settings/appearance'), request('/admin/due-diligence')]);
+  assert.deepEqual(reads.map((read) => read.reason?.message), ['Session expired', 'Session expired']);
+  const kept = '/login?next=%2Fadmin%2Fdue-diligence&ended=1';
+  assert.deepEqual(navigations, [kept]);
+
+  const [, reset] = listener.mock.calls.find(({ arguments: [event] }) => event === 'pagehide').arguments;
+  reset();
+  await assert.rejects(request('/admin/due-diligence'), { message: 'Session expired' });
+  assert.deepEqual(navigations, [kept, kept], 'a restored page can start its own sign-in navigation');
 });
 
 // ------------------------------------------------------------------ the inactivity clock (Q1 A, Q2 A)
@@ -285,29 +312,39 @@ test('Not available: one panel for closed or gone, focus on its h1, home and a d
 });
 
 test('Account unreadable: an alert with Retry, never "signed out"', async () => {
-  let retried = 0;
-  const v = await mount(React.createElement(AccountUnreadable, { onRetry: () => { retried += 1; } }));
+  const retries = [];
+  let finishRead;
+  const inFlight = new Promise(resolve => { finishRead = resolve; });
+  const v = await mount(React.createElement(SessionArrival, { kind: 'unreadable', refresh: (options) => {
+    retries.push(options);
+    return inFlight;
+  } }));
   assert.equal(v.props(v.find('account-unreadable')).role, 'alert');
   assert.ok(v.text().includes("We couldn't confirm your account just now. This page may show less until it loads."));
   assert.ok(v.text().includes('Unavailable'));
   assert.doesNotMatch(v.text(), /signed out/i);
-  const btn = v.nodes().find((n) => n.tagName === 'BUTTON');
-  await act(async () => { v.props(btn).onClick(); });
-  assert.equal(retried, 1);
+  const button = () => v.nodes().find((n) => n.tagName === 'BUTTON');
+  await act(async () => { v.props(button()).onClick(); });
+  assert.deepEqual(retries, [{ force: true }]);
+  assert.equal(v.props(button()).disabled, true);
+  await act(async () => { finishRead(); });
+  assert.equal(v.props(button()).disabled, false);
   await v.close();
 });
 
 test('the route guard says Not available on that arrival only; the shell draws Restored and the unreadable alert', () => {
   const app = read('frontend/src/App.jsx');
   const guard = app.slice(app.indexOf('function RoleGuard('), app.indexOf('function NotFoundOrNotAvailable('));
-  const iNa = guard.indexOf('if (!pendingTarget && isRestoredArrival(`${pathname}${search}`)) {');
+  const iNa = guard.indexOf('if (!pendingTarget && isRestoredArrival(path)) {');
   assert.ok(iNa > guard.indexOf('if (boundary) return'), 'the boundaries main already has come first');
   assert.ok(iNa > guard.indexOf('adminRefusal('), 'and the admin notices');
   assert.ok(iNa < guard.indexOf('return <Navigate to={defaultPath} replace />;'), 'before the silent redirect');
-  assert.match(guard, /<DestinationNotAvailable path=\{`\$\{pathname\}\$\{search\}`\} home=\{defaultPath\} \/>/);
-  assert.match(guard, /<ArrivalRestored path=\{`\$\{pathname\}\$\{search\}`\} \/>/);
+  assert.match(guard, /const path = pathname \+ search;/);
+  assert.match(guard, /return sessionNotAvailable\(path, defaultPath\);/);
+  assert.match(app, /<SessionNotice kind="not_available" path=\{path\} home=\{home\} \/>/);
+  assert.match(guard, /<SessionNotice kind="restored" path=\{path\} \/>/);
   assert.match(app, /<Route path="\*" element=\{<NotFoundOrNotAvailable user=\{user\} \/>\} \/>/);
-  assert.match(app, /\{identityUnread && <Suspense fallback=\{null\}><AccountUnreadable onRetry=\{retryIdentity\} retrying=\{identityRetrying\} \/><\/Suspense>\}/);
+  assert.match(app, /\{identityUnread && <SessionNotice kind="unreadable" refresh=\{refreshIdentity\} \/>\}/);
   const auth = read('frontend/src/hooks/useAuthSync.jsx');
   assert.match(auth, /if \(!verifiedRef\.current && gen === sessionRef\.current\.gen && error\?\.message !== 'Session expired'\) setIdentityUnread\(true\);/);
 });
@@ -329,7 +366,7 @@ test('the capture: a route pattern, a tab count, the build and whole seconds —
   assert.equal(sessionEndFields('ended', { build: '', tabs: null }).build, 'unreleased');
   const wiring = read('frontend/src/lib/api.js');
   assert.match(wiring, /if \(!signInAgain\.includes\('signed_out='\)\) reportSessionOutcome\('ended'\);/);
-  assert.match(read('frontend/src/hooks/useInactivityTimeout.js'), /reportSessionOutcome\('idle', \{ idleMs: now - last \}\);\s*try \{ onTimeoutRef/);
+  assert.match(read('frontend/src/hooks/useInactivityTimeout.js'), /const idleMs = now - last;\s*reportSessionOutcome\('idle', \{ idleMs \}\);\s*try \{ onTimeoutRef/);
   assert.match(read('frontend/src/lib/pendingNext.js'), /markSessionEnded\(SIGNED_OUT, now\);\s*reportSessionOutcome\('signed_out'\);/);
-  assert.match(read('frontend/src/pages/founder/GrowBoundary.jsx'), /export \{ AccountUnreadable, ArrivalRestored, DestinationNotAvailable \} from '\.\.\/\.\.\/components\/SessionArrival\.jsx';/);
+  assert.match(read('frontend/src/pages/founder/GrowBoundary.jsx'), /export \{ SessionArrival \} from '\.\.\/\.\.\/components\/SessionArrival\.jsx';/);
 });

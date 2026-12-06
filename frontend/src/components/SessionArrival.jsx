@@ -126,3 +126,19 @@ export function AccountUnreadable({ onRetry, retrying = false }) {
     </div>
   );
 }
+
+function RetryAccountRead({ refresh }) {
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    try { await refresh?.({ force: true }); } finally { setRetrying(false); }
+  };
+  return <AccountUnreadable onRetry={retry} retrying={retrying} />;
+}
+
+/** Keep the arrival states and their retry handling behind one lazy boundary. */
+export function SessionArrival({ kind, path, home, refresh }) {
+  if (kind === 'unreadable') return <RetryAccountRead refresh={refresh} />;
+  if (kind === 'not_available') return <DestinationNotAvailable path={path} home={home} />;
+  return <ArrivalRestored path={path} />;
+}

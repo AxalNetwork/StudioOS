@@ -1,6 +1,5 @@
 import React from 'react';
 import { ShieldAlert, LogOut, Clock } from 'lucide-react';
-import { countdownAnnouncement, countdownWord } from '../lib/inactivity.js';
 
 /**
  * D8793 (#8793, SXP-08, SXP-10 F, SXP-12 B): the warning before the 20-minute inactivity sign-out.
@@ -75,4 +74,21 @@ export default function InactivityWarningModal({ open, secondsLeft, onStay, onLo
       </div>
     </div>
   );
+}
+
+/** "0:42", "1:00": the countdown as the warning shows it. */
+export function countdownWord(seconds) {
+  const s = Math.max(0, Math.ceil(Number(seconds) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * What the warning's polite live region says. It changes only at 60, 30 and 10 seconds, so a screen reader hears
+ * three announcements, not one a second (SXP-08, SXP-12 B).
+ */
+export function countdownAnnouncement(seconds) {
+  const s = Math.max(0, Math.ceil(Number(seconds) || 0));
+  if (s > 30) return 'You will be signed out in 1 minute.';
+  if (s > 10) return 'You will be signed out in 30 seconds.';
+  return 'You will be signed out in 10 seconds.';
 }

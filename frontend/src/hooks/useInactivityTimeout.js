@@ -53,37 +53,31 @@ export default function useInactivityTimeout({
     const last = latestActivity(lastActivityRef.current, readSharedActivity(now), now);
     lastActivityRef.current = last;
     const at = inactivityPhase({ last, now, timeoutMs, warningMs });
-    if (at.phase === 'expired') {
-      showWarning(false);
-      // D8793 (#8793): the timer's own sign-out says so, so the sign-in page can tell it from a chosen one, and the
-      // capture (SXP-13) records how long nothing happened.
-      reportSessionOutcome('idle', { idleMs: now - last });
-      try { onTimeoutRef.current?.({ reason: 'inactivity', idleMs: now - last }); } catch (e) { /* ignore */ }
-      return;
-    }
     if (at.phase === 'warning') {
       setSecondsLeft(at.secondsLeft);
       showWarning(true);
       timerRef.current = setTimeout(check, Math.min(TICK_MS, at.msLeft));
       return;
     }
-    // Active again — another tab was used while this one warned.
     showWarning(false);
-    timerRef.current = setTimeout(check, at.msToWarning);
+    if (at.phase === 'active') {
+      // Another tab may have been used while this one warned.
+      timerRef.current = setTimeout(check, at.msToWarning);
+      return;
+    }
+    // D8793 (SXP-13): the timer's sign-out is recorded apart from a chosen one.
+    const idleMs = now - last;
+    reportSessionOutcome('idle', { idleMs });
+    try { onTimeoutRef.current?.({ reason: 'inactivity', idleMs }); } catch { /* ignore */ }
   }, [timeoutMs, warningMs, clearTimers, showWarning]);
 
-  const touch = useCallback((now) => {
+  const touch = useCallback((now = Date.now()) => {
     lastActivityRef.current = now;
     writeSharedActivity(now);
   }, []);
 
-  const resetTimer = useCallback(() => {
-    touch(Date.now());
-    if (!warningOpenRef.current) check();
-  }, [touch, check]);
-
   const stayLoggedIn = useCallback(() => {
-    touch(Date.now());
+    touch();
     check();
   }, [touch, check]);
 
@@ -108,21 +102,21 @@ export default function useInactivityTimeout({
     // Another tab's activity: re-read the clock (it may close this tab's warning).
     const onStorage = (e) => { if (e.key === LAST_ACTIVITY_KEY) check(); };
 
-    ACTIVITY_EVENTS.forEach((ev) => window.addEventListener(ev, onActivity, { passive: true }));
+    for (const type of ACTIVITY_EVENTS) window.addEventListener(type, onActivity, { passive: true });
     window.addEventListener('storage', onStorage);
     // D8793 (SXP-13): a signed-in tab keeps a heartbeat, so the capture can count the open tabs.
     const stopPresence = startTabPresence();
     // Opening or signing in to a tab counts as activity.
-    touch(Date.now());
+    touch();
     check();
 
     return () => {
-      ACTIVITY_EVENTS.forEach((ev) => window.removeEventListener(ev, onActivity));
+      for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, onActivity);
       window.removeEventListener('storage', onStorage);
       stopPresence();
       clearTimers();
     };
   }, [enabled, touch, check, clearTimers, showWarning]);
 
-  return { warningOpen, secondsLeft, stayLoggedIn, logoutNow, resetTimer };
+  return { warningOpen, secondsLeft, stayLoggedIn, logoutNow };
 }

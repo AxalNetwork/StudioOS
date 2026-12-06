@@ -417,14 +417,17 @@ export function sessionNoticeFor(next, search = '') {
   const ended = params.get('ended');
   if (ended === '1' || ended === SESSION_ENDED_IDLE) {
     const kept = sanitizeNextPath(next);
-    if (ended === SESSION_ENDED_IDLE) return { kind: 'idle', word: 'Signed out · no activity', text: kept ? SESSION_IDLE_BACK : SESSION_IDLE_PLAIN };
-    const area = destinationArea(kept);
-    return { kind: 'ended', word: 'Session ended', text: area ? sessionEndedLine(area) : (kept ? SESSION_ENDED_BACK : SESSION_ENDED_PLAIN) };
+    const idle = ended === SESSION_ENDED_IDLE;
+    const area = idle ? null : destinationArea(kept);
+    const reason = idle ? 'You were signed out after a period without activity, to protect your account.' : 'Your session ended, so you were signed out.';
+    const nextStep = kept ? 'go back to the page you were on.' : 'continue.';
+    return { kind: idle ? 'idle' : 'ended', word: idle ? 'Signed out · no activity' : 'Session ended',
+      text: area ? sessionEndedLine(area) : `${reason} Sign in again to ${nextStep}` };
   }
   const out = params.get(SIGNED_OUT);
-  if (out === '1') return { kind: SIGNED_OUT, word: 'Signed out', text: SIGNED_OUT_HERE };
-  if (out === SIGNED_OUT_OTHER) return { kind: SIGNED_OUT, word: 'Signed out', text: SIGNED_OUT_ELSEWHERE };
-  return null;
+  if (out !== '1' && out !== SIGNED_OUT_OTHER) return null;
+  const otherTab = out === SIGNED_OUT_OTHER ? ' in another tab' : '';
+  return { kind: SIGNED_OUT, word: 'Signed out', text: `You signed out${otherTab}. Sign in again whenever you're ready.` };
 }
 
 /** Where a chosen sign-out sends the tab it was chosen in. */

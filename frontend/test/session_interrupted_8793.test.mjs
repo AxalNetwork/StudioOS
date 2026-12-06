@@ -99,7 +99,7 @@ test('the wiring: the 401 leaves the marker first, the timer says inactivity, a 
   assert.match(api, /window\.location\.href = signInAgain;/);
 
   const hook = read('frontend/src/hooks/useInactivityTimeout.js');
-  assert.match(hook, /onTimeoutRef\.current\?\.\(\{ reason: 'inactivity', idleMs: now - last \}\)/, 'the timer’s sign-out names itself');
+  assert.match(hook, /const idleMs = now - last;[\s\S]*onTimeoutRef\.current\?\.\(\{ reason: 'inactivity', idleMs \}\)/, 'the timer’s sign-out names itself');
   assert.match(hook, /const logoutNow = useCallback\(\(\) => \{\s*clearTimers\(\);\s*showWarning\(false\);\s*try \{ onTimeoutRef\.current\?\.\(\); \}/, '“Log out now” stays a chosen sign-out');
   assert.match(read('frontend/src/lib/inactivity.js'), /INACTIVITY_TIMEOUT_MS = 20 \* 60 \* 1000;/, 'the timeout itself is unchanged');
 
