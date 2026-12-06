@@ -291,19 +291,17 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       ]);
     });
 
-    test('Google: success returns to Grow; a cancelled return keeps Grow in the tab and the next sign-in still lands there', async ({ page }) => {
+    test('Google: success returns to Grow', async ({ page }) => {
       await openGrowSignedOut(page);
       await surface(page).getByRole('button', { name: 'Continue with Google' }).click();
       await arrived(page, withLandingMarker(DESTINATION, 'google=ok'));
       expect(seen.filter((s) => s.path === '/api/auth/google/start').at(-1).query.redirect).toBe(DESTINATION);
 
-      // Unload the signed-in app before revoking its cookies: a late Grow read must not race this visitor's
-      // navigation with the session-ended redirect. The callback's bare /login still keeps Grow in this tab.
-      const resetPage = `${worker.origin}/__test_signed_out`;
-      await page.route(resetPage, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Reset visitor</title>' }));
-      await page.goto(resetPage);
-      await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
-      await page.context().clearCookies();
+    });
+
+    test('Google: a cancelled return keeps Grow in the tab and the next sign-in still lands there', async ({ page }) => {
+      // The visitor cancels at Google. auth_google.ts' callbackError returns to a bare
+      // /login?google_error=…, so the chooser is the generic one; the destination survives in the tab's kept copy.
       o.googleOutcome = 'cancelled';
       await openGrowSignedOut(page);
       await surface(page).getByRole('button', { name: 'Continue with Google' }).click();
