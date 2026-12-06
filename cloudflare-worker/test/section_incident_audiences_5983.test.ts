@@ -4,12 +4,13 @@
  * For each audience one trusted event goes the whole way: the producer's
  * shape, the D5980 rules, the D5979 outbox, `sendVerifiedSection` and a fake
  * Slack. The stored receipt must hold the channel configured for that slug and
- * the message ts Slack answered. A replay sends nothing and keeps the receipt,
- * and recovery replies in the original thread.
+ * the message ts Slack answered. A replay sends nothing and keeps the receipt.
  *
- * Recovery here is the outbox's existing `recovery` observation, produced from
- * the rules' recovery stage. When a recovery may be declared (a verified
- * release and healthy evidence) is #5987's, and this file does not decide it.
+ * The rules' recovery stage reaches the outbox as a `recovery` observation,
+ * which D5987 records and nothing more: it posts nothing and the episode stays
+ * open. Only `sectionIncidentRecovery.ts` recovers an episode, after a later
+ * deploy and fresh healthy evidence, and its reply in the original thread is
+ * tested in `section_incident_recovery_5987.test.ts`.
  *
  * Every event, ID, channel and team is synthetic. Slack is a fetch fake, and
  * nothing leaves the process.
@@ -53,7 +54,8 @@ const room = (slug: string): Room => ({ id: CHANNELS[slug], name: slug, is_chann
   is_archived: false, is_shared: false, is_ext_shared: false, is_pending_ext_shared: false });
 
 function fixture(t: TestContext) {
-  const { DB, db } = makeD1(readFileSync(new URL('../sql/migrations/202611141540_5979_section_incident_outbox.sql', import.meta.url), 'utf8'));
+  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql']
+    .map(name => readFileSync(new URL(`../sql/migrations/${name}`, import.meta.url), 'utf8')).join('\n'));
   t.after(() => db.close());
   const env = { DB, SLACK_BOT_TOKEN: 'fixture-token', AXAL_SECTION_SLACK_TEAM_ID: team,
     AXAL_SECTION_SLACK_CHANNELS: JSON.stringify(CHANNELS) } as unknown as Env;
@@ -94,12 +96,13 @@ function fixture(t: TestContext) {
     setRooms: (next: Room[]) => { rooms = next; },
     drain: (minutes: number) => drainSectionIncidents(env, time(minutes)),
     rows: () => db.prepare('SELECT * FROM section_incident_outbox ORDER BY episode_id').all() as Array<Record<string, unknown>>,
+    observations: () => db.prepare('SELECT episode_id, event_id, kind FROM section_incident_observations ORDER BY event_id').all() as Array<Record<string, unknown>>,
   };
 }
 
 for (const [audience, section, source] of AUDIENCES) {
   const slug = `axalvc-${audience}-${section}`;
-  test(`#5983 ${audience}: one trusted event reaches ${slug}'s channel once, replays send nothing, and recovery replies in its thread`, async t => {
+  test(`#5983 ${audience}: one trusted event reaches ${slug}'s channel once, replays send nothing, and a producer's recovery posts nothing`, async t => {
     const f = fixture(t);
     const ids = { episodeId: `episode-${audience}`, eventId: `impact-${audience}`, fingerprint: `fingerprint-${audience}` };
     const impact = { source, audience, section, outcome: 'confirmed_impact', occurrences: 1 };
@@ -126,18 +129,18 @@ for (const [audience, section, source] of AUDIENCES) {
       { ...receipt, occurrence_total: 1 }, 'and the receipt is unchanged');
 
     // Recovery: the rules' recovery stage, as an outbox `recovery` observation for the same episode.
+    // D5987 records it and nothing more; sectionIncidentRecovery.ts alone recovers an episode.
     const recovery = { ...ids, eventId: `recovery-${audience}` };
     assert.equal(await f.produce({ ...impact, outcome: 'recovery' }, recovery), 'enqueued');
     await f.drain(45);
-    assert.equal(f.posts.length, 2, 'one recovery send');
-    assert.deepEqual(f.posts[1], { channel: CHANNELS[slug], text: 'Incident recovered.', thread_ts: receipt.message_ts },
-      'recovery replies in the original thread, in the same channel');
     assert.equal(await f.produce({ ...impact, outcome: 'recovery' }, recovery), 'enqueued');
     await f.drain(60);
-    assert.equal(f.posts.length, 2, 'a replayed recovery sends nothing new');
+    assert.equal(f.posts.length, 1, 'a producer\'s recovery observation posts nothing');
+    assert.deepEqual(f.observations().filter(o => o.kind === 'recovery').map(o => ({ ...o })), [{ episode_id: ids.episodeId, event_id: recovery.eventId, kind: 'recovery' }],
+      'the recovery observation is recorded once, on the same episode');
     const done = f.rows()[0];
-    assert.deepEqual({ channel_id: done.channel_id, message_ts: done.message_ts, recovery_posted: done.recovery_posted, state: done.state },
-      { ...receipt, recovery_posted: 1, state: 'delivered' }, 'the root receipt survives recovery');
+    assert.deepEqual({ channel_id: done.channel_id, message_ts: done.message_ts, recovered: done.recovered, is_open: done.is_open, state: done.state },
+      { ...receipt, recovered: 0, is_open: 1, state: 'delivered' }, 'the episode stays open and keeps its root receipt');
     assert.ok(f.posts.every(p => p.channel === CHANNELS[slug]), 'no other audience\'s channel was written to');
   });
 }
