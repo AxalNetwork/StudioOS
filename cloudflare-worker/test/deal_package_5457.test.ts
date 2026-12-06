@@ -140,17 +140,17 @@ test('parseManifest refuses a malformed or forbidden selection whole, never as e
   const ok = (c: any) => parseManifest(c);
   assert.deepEqual(ok({}), { ok: true, manifest: { items: [], audience: null } });
   const cases: Array<[any, string]> = [
-    [{ evidence_refs: 'x' }, 'manifest_not_list'],
-    [{ evidence_refs: Array.from({ length: MANIFEST_ITEMS_MAX + 1 }, (_, i) => item('data_room_file', `f${i}`)) }, 'manifest_over_bound'],
-    [{ evidence_refs: [{ kind: 'bank_balance', ref: 'x', version: 1, purpose: 'valuation' }] }, 'kind_forbidden'],
-    [{ evidence_refs: [{ kind: 'investor_private_note', ref: 'x', version: 1, purpose: 'valuation' }] }, 'kind_forbidden'],
-    [{ evidence_refs: [{ kind: 'spreadsheet', ref: 'x', version: 1, purpose: 'valuation' }] }, 'kind_unknown'],
-    [{ evidence_refs: [{ ...item('data_room_file', 'f-open'), note: 'internal comment' }] }, 'item_unknown_field'],
-    [{ evidence_refs: [item('data_room_file', 'bad ref!')] }, 'ref_invalid'],
-    [{ evidence_refs: [{ ...item('data_room_file', 'f-open'), version: 0 }] }, 'version_invalid'],
-    [{ evidence_refs: [{ ...item('data_room_file', 'f-open'), version: '1' }] }, 'version_invalid'],
-    [{ evidence_refs: [{ ...item('data_room_file', 'f-open'), purpose: 'marketing' }] }, 'purpose_unknown'],
-    [{ evidence_refs: [item('data_room_file', 'f-open'), item('data_room_file', 'f-open', 2)] }, 'item_duplicate'],
+    [{ package_items: 'x' }, 'manifest_not_list'],
+    [{ package_items: Array.from({ length: MANIFEST_ITEMS_MAX + 1 }, (_, i) => item('data_room_file', `f${i}`)) }, 'manifest_over_bound'],
+    [{ package_items: [{ kind: 'bank_balance', ref: 'x', version: 1, purpose: 'valuation' }] }, 'kind_forbidden'],
+    [{ package_items: [{ kind: 'investor_private_note', ref: 'x', version: 1, purpose: 'valuation' }] }, 'kind_forbidden'],
+    [{ package_items: [{ kind: 'spreadsheet', ref: 'x', version: 1, purpose: 'valuation' }] }, 'kind_unknown'],
+    [{ package_items: [{ ...item('data_room_file', 'f-open'), note: 'internal comment' }] }, 'item_unknown_field'],
+    [{ package_items: [item('data_room_file', 'bad ref!')] }, 'ref_invalid'],
+    [{ package_items: [{ ...item('data_room_file', 'f-open'), version: 0 }] }, 'version_invalid'],
+    [{ package_items: [{ ...item('data_room_file', 'f-open'), version: '1' }] }, 'version_invalid'],
+    [{ package_items: [{ ...item('data_room_file', 'f-open'), purpose: 'marketing' }] }, 'purpose_unknown'],
+    [{ package_items: [item('data_room_file', 'f-open'), item('data_room_file', 'f-open', 2)] }, 'item_duplicate'],
     [{ audience_manifest: { audience: 'public' } }, 'audience_unknown'],
     [{ audience_manifest: { audience: 'invited', recipients: [21], grant: 'all' } }, 'audience_unknown_field'],
     [{ audience_manifest: { audience: 'marketplace_teaser', recipients: [21] } }, 'recipients_on_teaser'],
@@ -163,7 +163,7 @@ test('parseManifest refuses a malformed or forbidden selection whole, never as e
     assert.equal(r.ok, false, code);
     assert.equal((r as any).code, code);
   }
-  const good = ok({ evidence_refs: [item('pitch_deck', '501', 2, 'publication_attachment')], audience_manifest: { audience: 'invited', recipients: [22, 21] } });
+  const good = ok({ package_items: [item('pitch_deck', '501', 2, 'publication_attachment')], audience_manifest: { audience: 'invited', recipients: [22, 21] } });
   assert.deepEqual(good, { ok: true, manifest: { items: [item('pitch_deck', '501', 2, 'publication_attachment')], audience: { audience: 'invited', recipients: [22, 21] } } });
 });
 
@@ -496,7 +496,7 @@ async function seedPreparation(db: DatabaseSync, content: Record<string, unknown
 const REVISION = {
   ...CONTENT,
   internal_notes: 'Synthetic internal comment',
-  evidence_refs: [item('data_room_file', 'f-open', 2), item('raise_evidence_item', 'e-summary'), item('pitch_deck', '501', 2), item('data_room_file', 'f-rival')],
+  package_items: [item('data_room_file', 'f-open', 2), item('raise_evidence_item', 'e-summary'), item('pitch_deck', '501', 2), item('data_room_file', 'f-rival')],
   audience_manifest: { audience: 'invited', recipients: [21, 22] },
 };
 
@@ -557,8 +557,8 @@ test('editing the manifest, a version, the terms or the audience changes the can
   const digests = new Set<string>();
   const variants = [
     REVISION,
-    { ...REVISION, evidence_refs: REVISION.evidence_refs.slice(0, 3) },
-    { ...REVISION, evidence_refs: [item('data_room_file', 'f-open', 1), ...REVISION.evidence_refs.slice(1)] },
+    { ...REVISION, package_items: REVISION.package_items.slice(0, 3) },
+    { ...REVISION, package_items: [item('data_room_file', 'f-open', 1), ...REVISION.package_items.slice(1)] },
     { ...REVISION, valuation_cap: 9000000 },
     { ...REVISION, audience_manifest: { audience: 'invited_nda', recipients: [21, 22] } },
   ];

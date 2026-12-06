@@ -94,8 +94,11 @@ export const SURFACES = [
   ['prompt', 'cloudflare-worker/src/services/verdictSummary.ts', 'the evidence read systemPrompt'],
   ['prompt', 'cloudflare-worker/src/services/agents/skillCompareProposals.ts', 'D8827: the Compare with Axal proposals systemPrompt'],
   ['copy', 'frontend/src/pages/team/SkillProposals.jsx', 'D8827: Eadwyn\'s rail on Compare with Axal — summary, proposals, unavailable state'],
+  ['copy', 'frontend/src/pages/advisor/expertise/ProfileDraftParts.jsx', 'Expertise › Profile: the ◇ Draft with Eadwyn control and its reason (D9816)'],
   ['copy', 'frontend/src/pages/cycles/VerdictEvidencePanel.jsx', 'the Read the evidence task card on Record a decision'],
   ['copy', 'frontend/src/pages/cycles/FeedbackTab.jsx', 'Grow › Feedback: Eadwyn\'s theme placements and their review (D6865 part 2)'],
+  ['copy', 'frontend/src/pages/email/DraftDelete.jsx', 'Email › Drafts: Eadwyn\'s proposal to delete a draft already sent, and the confirm it opens (D9830)'],
+  ['copy', 'frontend/src/pages/email/draftDelete.js', 'the proposal\'s question, reason and foot (D9830)'],
   ['copy', 'frontend/src/pages/cycles/buildWayOutModel.js', 'Build › Overview: Eadwyn\'s next-stage proposal on the way out of Build (D9103)'],
   // D6913 part 4: Eadwyn's proposal of a data room's open files not yet in the investor's Library.
   ['copy', 'frontend/src/pages/research/RoomLibrary.jsx', 'Research › Diligence room: Eadwyn\'s proposal card, its saving and failed states'],

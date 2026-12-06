@@ -3,6 +3,7 @@
 // nothing, Send the correction over the existing send with its counts, the refusals that keep the edit, the
 // version history read alone, and a reader's "Corrected" view with Metrics as sent. Every name and figure is
 // synthetic; fixtures follow routes/portfolio_updates.ts and services/updateLifecycle.ts.
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
@@ -221,4 +222,11 @@ test('a history that cannot be read is Unavailable and the update still reads, w
     assert.ok(v.by('sent-update-author'), 'the update reads');
     assert.ok(v.by('sent-correct'));
   } finally { await v.close(); }
+});
+
+test('the sheet keeps its fields inset: ui/Sheet.jsx adds no body padding of its own', () => {
+  // A browser pass at 1440 and 390 found every field flush against the sheet's edges.
+  const sheet = readFileSync('frontend/src/pages/founder/CorrectionSheet.jsx', 'utf8');
+  const body = sheet.slice(sheet.indexOf('testId="correct-sheet"'), sheet.indexOf('<Field id={id(\'title\')}'));
+  assert.match(body, /<div className="px-5 py-4" data-testid="correct-sheet-body">/);
 });

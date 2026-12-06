@@ -349,6 +349,8 @@ export const MORE_MENU = Object.freeze([
     { id: 'sources', label: 'Sources and coverage' },
     { id: 'versions', label: 'Versions…' },
     { id: 'save_named', label: 'Save as a named version…', write: true },
+    // D9788 (#9788, PS-17): another of this venture's decks' cards, after the selected card; held until a version is saved.
+    { id: 'paste', label: 'Paste from another deck…', write: true },
     // D1583 (#3830): a teaser, a one-pager or a memo from the saved version, each a proposal Ask lists.
     { id: 'derive', label: 'Teaser, one-pager or memo…', write: true },
     // Kept from v1's editor bar and Notes tab: the thread with the venture's admins (D905).
