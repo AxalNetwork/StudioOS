@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { publishApi } from '../../../lib/api/publish.js';
 import PublishSheet from './PublishSheet.jsx';
 import { accountOn, dayAndTime, historyHref, viewLink } from './publishModel.js';
@@ -43,14 +43,30 @@ export function ConnectDialog({ sentence, onClose }) {
 /** The header's Publish to…, or nothing. */
 export function PublishTo({ part, projectId, module, api = publishApi, delay }) {
   const [open, setOpen] = useState(null);
+  const [start, setStart] = useState({ kind: 'module' });
+  const location = useLocation();
+  const navigate = useNavigate();
+  const reopened = useRef(false);
+  // D9796 PUB19: back from a connector's Publishing section, the sheet reopens
+  // on the draft it kept, once; the router state is then cleared so a reload does not reopen it.
+  const back = location.state?.reopenPublish;
+  const mod = MODULE_OF(part, module);
+  useEffect(() => {
+    if (!back || reopened.current || !part?.can_publish || !projectId) return;
+    if (back.module && back.module !== mod) return;
+    reopened.current = true;
+    setStart(back.draft ? { kind: 'draft', uid: back.draft } : { kind: 'module' });
+    setOpen('sheet');
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [back, part?.can_publish, projectId, mod, navigate, location.pathname, location.search]);
   if (!part || part.state !== 'ok' || !projectId) return null;
   const connect = !part.can_publish && part.empty?.kind === 'connect';
   if (!part.can_publish && !connect) return null;
   return (
     <>
-      <button type="button" className={BTN_ON} aria-haspopup="dialog" onClick={() => setOpen(connect ? 'connect' : 'sheet')} data-testid="publish-to">Publish to…</button>
+      <button type="button" className={BTN_ON} aria-haspopup="dialog" onClick={() => { setStart({ kind: 'module' }); setOpen(connect ? 'connect' : 'sheet'); }} data-testid="publish-to">Publish to…</button>
       {open === 'connect' && <ConnectDialog sentence={part.empty?.sentence} onClose={() => setOpen(null)} />}
-      {open === 'sheet' && <PublishSheet projectId={projectId} module={MODULE_OF(part, module)} start={{ kind: 'module' }} api={api} delay={delay} onClose={() => setOpen(null)} />}
+      {open === 'sheet' && <PublishSheet projectId={projectId} module={mod} start={start} api={api} delay={delay} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -91,7 +107,7 @@ export function PublishedFromHere({ part }) {
                   <Tile provider={s.provider_key} size={20} />
                   <span className="min-w-0 flex-1 truncate font-semibold text-axal-ink dark:text-gray-100">{accountOn(s.destination, s.provider_key)}</span>
                   {when.day && <span className={`font-mono text-[11.5px] ${MUTED}`}>{when.day}</span>}
-                  <StatusPill status={s.status} />
+                  <StatusPill status={s.status} provider={s.provider_key} />
                   {link && <a href={link.href} target="_blank" rel="noopener noreferrer" className={LINK}>{link.label}</a>}
                 </li>
               );

@@ -100,3 +100,28 @@ test('the drift ledger shrank rather than growing', () => {
   assert.ok(baseline.missing_route.length <= 41,
     `known-drift ledger should be at most 41 entries, found ${baseline.missing_route.length}`);
 });
+
+test('no page calls an api namespace that api.js does not export (D9195)', async () => {
+  // D9195 (#9195): /network-intro/:token called `api.networkIntros.*` after the family was removed, so the
+  // page always showed "Cannot read properties of undefined (reading 'invite')". Only files that import
+  // `{ api }` from lib/api are read, so a prop or local named `api` is never mistaken for the client.
+  // Mutation checked: NetworkIntroReviewPage.jsx restored from main → this names it.
+  const { api: client } = await import('../src/lib/api.js');
+  const { readdirSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.(jsx?|mjs)$/.test(e.name) ? [join(d, e.name)] : []));
+  const IMPORTS_API = /import\s*\{[^}]*\bapi\b(?!\s+as)[^}]*\}\s*from\s*['"](?:\.{1,2}\/)+(?:[\w-]+\/)*lib\/api(?:\.js)?['"]/;
+  const root = new URL('../src/', import.meta.url).pathname;
+  const missing = [];
+  let files = 0;
+  for (const f of walk(root)) {
+    const src = readFileSync(f, 'utf8');
+    if (!IMPORTS_API.test(src)) continue;
+    files += 1;
+    for (const m of src.matchAll(/\bapi\.([A-Za-z_$][\w$]*)\.[A-Za-z_$][\w$]*\s*\(/g)) {
+      if (!(client[m[1]] && typeof client[m[1]] === 'object')) missing.push(`${f.slice(root.length)} calls api.${m[1]}`);
+    }
+  }
+  assert.ok(files > 100, `the walk found the files that import the client (${files})`);
+  assert.deepEqual([...new Set(missing)], []);
+});

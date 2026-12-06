@@ -17,7 +17,6 @@ import { installDocument } from './_contracts_dom.mjs';
 import { AuthProvider } from '../src/hooks/useAuthSync.jsx';
 import { AdminClosingPage } from '../src/pages/closing/ClosingsPages.jsx';
 import { ReceiptDrawer } from '../src/pages/closing/RoomDialogs.jsx';
-import { BANK_CONFIRMATION_LINE } from '../src/pages/closing/EvidenceDialogs.jsx';
 import {
   RECORDABLE_KINDS, TRANSFER_WORDS, WITHDRAW_REASON_MAX, WITHDRAW_REASON_MIN, addedBy, canRecordKind, centsFromInput, evidenceRows, lineableCommitments,
   mercuryEvidenceBody, prospectIdOf, reasonState, sentNotReceived, transferBody, transferEvidenceBody,
@@ -35,16 +34,16 @@ const refuse = (code, message, status) => Object.assign(new Error(message), { co
  * The model
  * ------------------------------------------------------------------ */
 
-test('only axal_mercury and phone_verified_record may be recorded here, both on the receiving side, mirroring the Worker', () => {
-  assert.deepEqual(Object.keys(RECORDABLE_KINDS).sort(), ['axal_mercury', 'phone_verified_record']);
+test('only axal_mercury, phone_verified_record and (D9154) bank_confirmation may be recorded here, all on the receiving side, mirroring the Worker', () => {
+  assert.deepEqual(Object.keys(RECORDABLE_KINDS).sort(), ['axal_mercury', 'bank_confirmation', 'phone_verified_record']);
   const worker = read('cloudflare-worker/src/services/closings.ts');
   const side = worker.slice(worker.indexOf('export const EVIDENCE_SIDE'), worker.indexOf('} as const;', worker.indexOf('export const EVIDENCE_SIDE')));
   for (const [kind, s] of Object.entries(RECORDABLE_KINDS)) {
     assert.equal(s, 'receiving', kind);
     assert.match(side, new RegExp(`${kind}: '${s}'`), `${kind} is ${s} on the Worker too`);
   }
-  for (const k of ['company_mercury', 'investor_mercury', 'bank_confirmation', 'toString', '']) assert.equal(canRecordKind(k), false, k);
-  for (const k of ['axal_mercury', 'phone_verified_record']) assert.equal(canRecordKind(k), true, k);
+  for (const k of ['company_mercury', 'investor_mercury', 'toString', '']) assert.equal(canRecordKind(k), false, k);
+  for (const k of ['axal_mercury', 'phone_verified_record', 'bank_confirmation']) assert.equal(canRecordKind(k), true, k);
 });
 
 test('the evidence bodies: an Axal credit by its uid, a saved transfer by its uid, nothing else', () => {
@@ -185,7 +184,7 @@ const live = (extra = {}) => {
 };
 const at = (routes, user) => mount(h(Routes, null, h(Route, { path: '/admin/contracts/closings/:dealId', element: h(AdminClosingPage) })), routes, { url: '/admin/contracts/closings/7', user });
 
-test('the receipt drawer on the admin page: record actions, no dead-end link, the bank upload off with its reason', async () => {
+test('the receipt drawer on the admin page: record actions, no dead-end link, the bank upload on (D9154)', async () => {
   const v = await at(live());
   try {
     await v.click('closing-line-receipt-btn-l1');
@@ -194,8 +193,8 @@ test('the receipt drawer on the admin page: record actions, no dead-end link, th
     assert.ok(!v.has('closing-receipt-desk-link'), 'the link back to this page is gone here');
     assert.doesNotMatch(v.text('closing-receipt'), /Record evidence on Contracts › Closings/);
     assert.ok(v.has('closing-receipt-record-mercury') && v.has('closing-receipt-record-transfer'));
-    assert.equal(v.props('closing-receipt-upload-bank').disabled, true);
-    assert.equal(v.text('closing-receipt-bank-why'), BANK_CONFIRMATION_LINE);
+    assert.ok(!v.props('closing-receipt-upload-bank').disabled, 'the upload is offered');
+    assert.ok(!v.has('closing-receipt-bank-why'), 'no "cannot be uploaded yet" sentence');
     assert.ok(!v.posts().length, 'opening the drawer writes nothing');
   } finally { await v.close(); }
 });

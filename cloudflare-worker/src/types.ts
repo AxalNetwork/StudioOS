@@ -332,6 +332,9 @@ export interface Env {
   // Shared secret used to verify inbound GitHub webhook deliveries
   // (X-Hub-Signature-256). Set via the admin GitHub panel or wrangler.
   GITHUB_WEBHOOK_SECRET?: string;
+  // D9191 (#9191): the release check's bearer token for GET /api/health-detail (at least 32 characters; unset turns
+  // that way off, and only a Super Admin reads the flags). Never logged.
+  HEALTH_DETAIL_TOKEN?: string;
   // D655 — the StudioOS GitHub App user-authorization client (Connectors).
   GITHUB_APP_CLIENT_ID?: string;
   GITHUB_APP_CLIENT_SECRET?: string;
@@ -780,6 +783,9 @@ export interface Env {
   // SLACK_BOT_TOKEN/SLACK_CHANNEL_FOUNDERS are not yet provisioned).
   AXAL_TEAM_SLACK_WEBHOOK_URL?: string;
   AXAL_TEAM_SLACK_CHANNEL?: string;
+  // D9563: the Slack app's signing secret. `POST /api/customer-chat/slack-reply` accepts a request only with a
+  // valid signature made with it; unset, that endpoint answers 503 and writes nothing.
+  SLACK_SIGNING_SECRET?: string;
 
   // DocuSign — Integration Key + RSA private key for JWT grant
   DOCUSIGN_INTEGRATION_KEY?: string;

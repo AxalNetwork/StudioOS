@@ -109,7 +109,7 @@ import { ALWAYS_ASKS_FLOOR, MODULES, READ_KEYS, optionsIn } from '../services/ag
 import { moduleSurface } from '../services/agents/agentRun';
 import { acceptPlan, discardPlan, draftPlan, planQuote } from '../services/agents/planner';
 import { TEMPLATES, monthEstimate, suggestRoles, templateOf, type DutyQuote } from '../services/agents/templates';
-import { canManage, canRead, loadScope, scopeOfAgent, type Scope } from '../services/agents/teams';
+import { canManage, canRead, closedProjects, loadScope, scopeOfAgent, type Scope } from '../services/agents/teams';
 import { goalByUid, goalDto, goalWrite, goalsOf, insertGoal, updateGoal, type Refusal } from '../services/agents/goals';
 import {
   TASK_STATUSES, depsOf, insertTask, isReady, setDeps, statusWrite, taskByUid, taskCosts, taskWrite, tasksOf, updateTask, type TaskRow,
@@ -129,13 +129,13 @@ import { terminateRun, trackRun } from '../agents/doRuntime';
 import { workItemRoutes } from './work_items';
 import { memberTimeZone, projectBurnup } from '../services/agents/workBurnup';
 import { WorkRefusal } from '../services/agents/workBoard';
-import { movesOf } from '../services/agents/transfer';
+import { moveProjects, movesOf } from '../services/agents/transfer';
 import { addDuty, dutiesOf, dutyByUid, dutyDto, removeDuty, runsPerMonth, updateDuty, type DutyRow } from '../services/agents/duties';
 import { chainsOf } from '../services/agents/handoffs';
-import { addSession, placeOf, scheduleOf, schedulableAgents, sessionByUid, sessionDto, sessionEstimate, updateSession, visibleSession } from '../services/agents/sessions';
-import { daysOf, evaluateScope, runCostReader } from '../services/agents/evaluation';
+import { addSession, placeOf, scheduleOf, schedulableAgents, sessionByUid, sessionDto, sessionEstimate, sessionTaskProject, updateSession, visibleSession } from '../services/agents/sessions';
+import { daysOf, evaluateScope, evaluationProjects, runCostReader } from '../services/agents/evaluation';
 import { scopeSkillIds, skillBoard } from '../services/agents/skillEval';
-import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteDto, notesOf, retentionText } from '../services/agents/memory';
+import { RETENTION, addFact, forgetAll, forgetNote, noteByUid, noteClosedTo, noteDto, notesOf, retentionText } from '../services/agents/memory';
 import { isLatestAttempt, outcomeOf, projectActivity, runDetail } from '../services/agents/runActivity';
 import { WEEKS_DEFAULT, WEEKS_MAX, projectWorkload, setCapacity } from '../services/agents/workWorkload';
 import { liveBlock } from '../services/agents/engineLive';
@@ -169,9 +169,16 @@ router.get('/project/:id/assignable', async (c) => {
     return mapError(c, e);
   }
 });
+// #9198: Studio, HQ and every workspace read this on load, so an engine that is off answers
+// 200 with an empty list and `available: false` (still behind sign-in) instead of the
+// 404 `agent_engine_off` the other engine routes send: a signed-in page load should
+// make no failed request. workAdapter.myTasks turns it into the same off block.
 router.get('/me/tasks', async (c) => {
   try {
-    if (!agentEngineEnabled(c.env)) return c.json({ error: 'agent_engine_off' }, 404);
+    if (!agentEngineEnabled(c.env)) {
+      await requireAuth(c);
+      return c.json({ available: false, projects: [], compliance: [], has_more: false });
+    }
     const user = await requireAuth(c);
     return c.json(await myTasks(c.env, user, { state: c.req.query('state') ?? null, project: c.req.query('project') ?? null, due: c.req.query('due') ?? null }));
   } catch (e) {
@@ -298,9 +305,15 @@ async function oneTask(env: Env, t: TaskRow) {
   return (await tasksDto(env, [t]))[0];
 }
 
-async function goalsDto(env: Env, s: Scope) {
+/** D9602 part 2: the tasks `user` may see: every one that is about no project, or about a project they can open. */
+async function seenTasks(env: Env, user: User, rows: TaskRow[]): Promise<TaskRow[]> {
+  const closed = await closedProjects(env, user, rows.map((t) => t.context_project_id));
+  return closed.size ? rows.filter((t) => t.context_project_id == null || !closed.has(t.context_project_id)) : rows;
+}
+
+async function goalsDto(env: Env, s: Scope, user: User) {
   const goals = await goalsOf(env, s);
-  const tasks = await tasksOf(env, s);
+  const tasks = await seenTasks(env, user, await tasksOf(env, s));
   const costs = await taskCosts(env, tasks.map((t) => t.id), runCostReader);
   const out = [];
   for (const g of goals) {
@@ -322,7 +335,9 @@ router.get('/:scope/:id/moves', async (c) => {
     if (!(await canRead(c.env, s, user))) return notMember(c);
     const asked = Number(c.req.query('limit') ?? 5);
     const limit = Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, 20) : 5;
-    return c.json({ moves: await movesOf(c.env, { kind: s.kind, id: s.id }, limit) });
+    // D9602 part 5: a company's reader does not see the moves of a project they cannot open.
+    const hidden = s.kind === 'company' ? await closedProjects(c.env, user, await moveProjects(c.env, s.id)) : [];
+    return c.json({ moves: await movesOf(c.env, { kind: s.kind, id: s.id }, limit, hidden) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -333,7 +348,7 @@ router.get('/:scope/:id/goals', async (c) => {
     const s = await loadScope(c.env, c.req.param('scope'), c.req.param('id'));
     if (!s) return noScope(c);
     if (!(await canRead(c.env, s, user))) return notMember(c);
-    return c.json({ goals: await goalsDto(c.env, s) });
+    return c.json({ goals: await goalsDto(c.env, s, user) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -367,7 +382,7 @@ router.patch('/goals/:uid', async (c) => {
     const w = await goalWrite(c.env, s, b, false);
     if (!w.ok) return say(c, w.refusal);
     const fresh = await updateGoal(c.env, g, w.write);
-    const tasks = (await tasksOf(c.env, s, { goalId: g.id }));
+    const tasks = await seenTasks(c.env, user, await tasksOf(c.env, s, { goalId: g.id }));
     const costs = await taskCosts(c.env, tasks.map((t) => t.id), runCostReader);
     return c.json({ goal: await goalDto(c.env, s, fresh, tasks.map((t) => ({ status: t.status, cost: costs.get(t.id)! }))) });
   } catch (e) { return mapError(c, e); }
@@ -393,7 +408,7 @@ router.get('/:scope/:id/tasks', async (c) => {
     if (assignee && !['person', 'agent', 'none'].includes(assignee)) return say(c, { status: 400, code: 'invalid_filter', message: 'assignee is person, agent or none.' });
     const status = q('status');
     if (status && !(TASK_STATUSES as readonly string[]).includes(status)) return say(c, { status: 400, code: 'invalid_filter', message: 'That is not a task status.' });
-    const rows = await tasksOf(c.env, s, { goalId, assignee: assignee as any, status, module: q('module') });
+    const rows = await seenTasks(c.env, user, await tasksOf(c.env, s, { goalId, assignee: assignee as any, status, module: q('module') }));
     return c.json({ tasks: await tasksDto(c.env, rows) });
   } catch (e) { return mapError(c, e); }
 });
@@ -408,7 +423,7 @@ router.post('/:scope/:id/tasks', async (c) => {
     if (!(await canManage(c.env, s, user))) return notManager(c);
     const b = await readBody(c);
     if (!b) return say(c, { status: 400, code: 'invalid_task', message: 'Send the task’s title.' });
-    const w = await taskWrite(c.env, s, b, null);
+    const w = await taskWrite(c.env, s, b, null, user);
     if (!w.ok) return say(c, w.refusal);
     const t = await insertTask(c.env, s, w.write, user.id);
     return c.json({ task: await oneTask(c.env, t) }, 201);
@@ -420,6 +435,8 @@ async function visibleTask(c: C, user: User) {
   const t = await taskByUid(c.env, c.req.param('uid') ?? '');
   const s = t && await scopeOfRow(c.env, t);
   if (!t || !s || !(await canRead(c.env, s, user))) return null;
+  // D9602 part 2: a task about a project the caller cannot open is not theirs to see, start or change.
+  if ((await closedProjects(c.env, user, [t.context_project_id])).size) return null;
   return { t, s };
 }
 
@@ -440,7 +457,7 @@ router.patch('/tasks/:uid', async (c) => {
       if (!w.ok) return say(c, w.refusal);
       return c.json({ task: await oneTask(c.env, await updateTask(c.env, got.t, w.write, user.id)) });
     }
-    const w = await taskWrite(c.env, got.s, b, got.t);
+    const w = await taskWrite(c.env, got.s, b, got.t, user);
     if (!w.ok) return say(c, w.refusal);
     return c.json({ task: await oneTask(c.env, await updateTask(c.env, got.t, w.write, user.id)) });
   } catch (e) { return mapError(c, e); }
@@ -535,12 +552,30 @@ router.post('/tasks/:uid/start', async (c) => {
   } catch (e) { return mapError(c, e); }
 });
 
+/**
+ * D9602 part 2: the project each of these tasks is about now, by task id; a task about none has no entry. A run
+ * is closed by its own project (`context_project_id`, what it was admitted about and read) and by its task's
+ * project as it stands, so pointing a task elsewhere or clearing its project opens no earlier run.
+ */
+async function runProjects(env: Env, taskIds: number[]): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  const ids = [...new Set(taskIds.filter((id) => Number.isSafeInteger(id)))];
+  if (!ids.length) return out;
+  const rows = (await env.DB.prepare(
+    'SELECT id, context_project_id FROM scope_tasks WHERE context_project_id IS NOT NULL AND id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))',
+  ).bind(JSON.stringify(ids)).all<{ id: number; context_project_id: number }>()).results ?? [];
+  for (const r of rows) out.set(r.id, r.context_project_id);
+  return out;
+}
+
 /** The run and its agent's scope, when the caller can read it. */
 async function visibleRun(c: C, user: User): Promise<{ run: RunRow; agent: AgentRow; s: Scope } | null> {
   const run = await runByUid(c.env, c.req.param('uid') ?? '');
   const agent = run && await c.env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(run.agent_id).first<AgentRow>();
   const s = agent && await scopeOfAgent(c.env, agent);
   if (!run || !agent || !s || !(await canRead(c.env, s, user))) return null;
+  // D9602 part 2: a run follows its task.
+  if ((await closedProjects(c.env, user, [run.context_project_id, ...(await runProjects(c.env, [run.task_id])).values()])).size) return null;
   return { run, agent, s };
 }
 
@@ -552,8 +587,11 @@ router.get('/agents/:uid/runs', async (c) => {
     const s = a && await scopeOfAgent(c.env, a);
     if (!a || !s || !(await canRead(c.env, s, user))) return refuse(c, 404, { code: 'not_found', message: 'There is no such agent.' });
     const rows = (await c.env.DB.prepare('SELECT * FROM agent_task_runs WHERE agent_id = ? ORDER BY id DESC LIMIT 50').bind(a.id).all<RunRow>()).results ?? [];
+    // D9602 part 2: a run of a task about a project the caller cannot open is left out.
+    const about = await runProjects(c.env, rows.map((r) => r.task_id));
+    const closed = await closedProjects(c.env, user, [...about.values(), ...rows.map((r) => r.context_project_id)]);
     const runs = [];
-    for (const r of rows) runs.push(await runDto(c.env, r));
+    for (const r of rows) if (!closed.has(about.get(r.task_id) ?? -1) && !closed.has(r.context_project_id ?? -1)) runs.push(await runDto(c.env, r));
     return c.json({ runs });
   } catch (e) { return mapError(c, e); }
 });
@@ -727,7 +765,9 @@ router.get('/:scope/:id/evaluation', async (c) => {
     if (!days) return say(c, { status: 400, code: 'invalid_days', message: 'Choose 30 or 90 days.' });
     // D1612 part D (#3954): the golden-case results of the Axal skills this scope's agents use; null when unreadable, never [].
     const skills = await scopeSkillIds(c.env, s).then((ids) => skillBoard(c.env, ids)).catch(() => null);
-    return c.json({ ...(await evaluateScope(c.env, s, days)), skills });
+    // D9602 part 5: a company's board does not count work about a project the reader cannot open.
+    const hidden = await closedProjects(c.env, user, await evaluationProjects(c.env, s));
+    return c.json({ ...(await evaluateScope(c.env, s, days, new Date(), hidden)), skills });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -883,7 +923,8 @@ router.get('/:scope/:id/suggested-team', async (c) => {
     if (!stage && s.kind === 'project') {
       stage = (await c.env.DB.prepare('SELECT lifecycle_stage FROM projects WHERE id = ?').bind(s.id).first<{ lifecycle_stage: string | null }>())?.lifecycle_stage ?? null;
     }
-    const open = (await tasksOf(c.env, s)).filter((t) => !['done', 'cancelled'].includes(t.status) && t.module).map((t) => t.module!);
+    // D9602 part 5: only the open tasks the caller can see suggest a role.
+    const open = (await seenTasks(c.env, user, await tasksOf(c.env, s))).filter((t) => !['done', 'cancelled'].includes(t.status) && t.module).map((t) => t.module!);
     const onTeam = new Set(((await c.env.DB.prepare(
       "SELECT role_key FROM team_agents WHERE scope_kind = ? AND company_id IS ? AND project_id IS ? AND status <> 'removed'",
     ).bind(s.kind, s.kind === 'company' ? s.id : null, s.kind === 'project' ? s.id : null).all<{ role_key: string }>()).results || []).map((r) => r.role_key));
@@ -952,7 +993,7 @@ router.post('/agents/:uid/duties', async (c) => {
     if (!b) return refuse(c, 400, { code: 'invalid_duty', message: 'Send the duty as JSON.' });
     // #3957: a body with a skill is a work session (a duty of `kind = 'session'`), with its own checks.
     if (b.skill_id !== undefined) {
-      const r = await addSession(c.env, got.a, got.s, b, user.id);
+      const r = await addSession(c.env, got.a, got.s, b, user.id, new Date(), user);
       if (!r.ok) return say(c, r.refusal);
       return c.json({ session: await sessionDto(c.env, r.row, got.a, got.s, user) }, 201);
     }
@@ -1056,7 +1097,7 @@ router.patch('/sessions/:uid', async (c) => {
     if (got instanceof Response) return got;
     const b = await readBody(c);
     if (!b) return refuse(c, 400, { code: 'invalid_session', message: 'Send the change as JSON.' });
-    const r = await updateSession(c.env, got.r, got.a, got.s, b);
+    const r = await updateSession(c.env, got.r, got.a, got.s, b, new Date(), user);
     if (!r.ok) return say(c, r.refusal);
     return c.json({ session: await sessionDto(c.env, r.row, got.a, got.s, user) });
   } catch (e) { return mapError(c, e); }
@@ -1089,6 +1130,7 @@ router.post('/sessions/:uid/run', async (c) => {
     const task = await insertTask(c.env, got.s, {
       title: got.r.title.slice(0, 200), module: got.r.module, option: got.r.option, kind: 'duty',
       assignee_kind: 'agent', assignee_agent_id: got.a.id, status: 'open', source_kind: 'duty', source_ref: got.r.uid,
+      context_project_id: await sessionTaskProject(c.env, got.r, got.s), // D9602 part 6
     }, user.id);
     const rt = await deps.runtime(c.env);
     const a = await rt.admit(refRef(got.s), { agentId: got.a.id, taskId: task.id, by: user.id, source: 'person' });
@@ -1108,7 +1150,7 @@ router.get('/:scope/:id/handoffs', async (c) => {
     const s = await loadScope(c.env, c.req.param('scope'), c.req.param('id'));
     if (!s) return noScope(c);
     if (!(await canRead(c.env, s, user))) return notMember(c);
-    return c.json({ chains: await chainsOf(c.env, s) });
+    return c.json({ chains: await chainsOf(c.env, s, user) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1121,7 +1163,7 @@ router.get('/agents/:uid/memory', async (c) => {
     const got = await agentFor(c, user, c.req.param('uid') ?? '', false);
     if (got instanceof Response) return got;
     const notes = [];
-    for (const n of await notesOf(c.env, got.a)) notes.push(await noteDto(c.env, n));
+    for (const n of await notesOf(c.env, got.a, user)) notes.push(await noteDto(c.env, n));
     return c.json({ notes, retention: retentionOut() });
   } catch (e) { return mapError(c, e); }
 });
@@ -1145,7 +1187,7 @@ router.delete('/agents/:uid/memory', async (c) => {
     const user = await requireAuth(c);
     const got = await agentFor(c, user, c.req.param('uid') ?? '', true);
     if (got instanceof Response) return got;
-    return c.json({ ok: true, forgotten: await forgetAll(c.env, got.a) });
+    return c.json({ ok: true, forgotten: await forgetAll(c.env, got.a, user) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1158,6 +1200,8 @@ router.delete('/memory/:uid', async (c) => {
     if (!n || !a) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
     const s = await scopeOfAgent(c.env, a);
     if (!s || !(await canRead(c.env, s, user))) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
+    // D9602 part 4: a note about a project the caller cannot open is not there for them.
+    if (await noteClosedTo(c.env, user, n)) return refuse(c, 404, { code: 'not_found', message: 'There is no such note.' });
     if (!(await canManage(c.env, s, user))) return refuse(c, 403, { code: 'not_manager', message: 'Only the team’s editors can forget an agent’s notes.' });
     await forgetNote(c.env, n);
     return c.json({ ok: true });

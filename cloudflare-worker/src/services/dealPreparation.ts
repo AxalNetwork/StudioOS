@@ -41,10 +41,14 @@ export type PreparationCapability = typeof PREPARATION_CAPABILITIES[number];
  * Each mutation is off until its owning package enables it (ADP-02 create/edit/submit; ADP-04 review/publish/
  * withdraw). Enabling one is a code change reviewed against the reader inventory in D5454.md, never a setting.
  * `create` and `edit` were enabled by D5456-p2 (#5456) once D5454 §7's conditions were checked: the readers guard
- * passes and the CHECKs `dp_private_owns_no_deal` / `dp_release_has_deal` stand. `submit` waits for ADP-04 (#5458).
+ * passes and the CHECKs `dp_private_owns_no_deal` / `dp_release_has_deal` stand. `submit`, `review`, `publish` and
+ * `withdraw` were enabled by D5458-p3 (#5458) with their store (`dealReleaseStore.ts`) and its tests
+ * (`deal_release_5458.test.ts`): the capability is only the first gate; the owner's release policy (version 2,
+ * `dealReleasePolicy.ts`) still decides who reviews (another admin), who publishes (a Super Admin who did not write
+ * the revision) and who withdraws or archives (a Super Admin).
  */
 export const PREPARATION_MUTATIONS_ENABLED: Readonly<Record<Exclude<PreparationCapability, 'read'>, boolean>> = Object.freeze({
-  create: true, edit: true, submit: false, review: false, publish: false, withdraw: false,
+  create: true, edit: true, submit: true, review: true, publish: true, withdraw: true,
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -284,7 +288,12 @@ export const REVISION_CONTENT_KEYS = [
   'brief_executive_summary', 'brief_investment_thesis', 'brief_problem_product', 'brief_market', 'brief_team',
   'brief_traction', 'brief_use_of_funds', 'brief_risks_mitigations', 'brief_open_questions',
   'discount_pct', 'pro_rata', 'information_rights', 'information_rights_note', 'board_seat', 'board_seat_count',
+  // D5456 part 3 (owner, 2026-12-04): the D5457 package manifest's items, apart from ADP-02's field evidence in
+  // `evidence_refs`, and the deal's proposed lead (an active admin or partner, checked on save).
+  'package_items', 'lead_partner_id',
 ] as const;
+
+const RELEASED_TERM_KEYS = ['discount_pct', 'pro_rata', 'information_rights', 'board_seat'] as const;
 
 export const PROJECTIONS = {
   /** The authoring admin: the working revision, everything. */
@@ -298,7 +307,7 @@ export const PROJECTIONS = {
    * Never the raw `evidence_refs` (D5454-p5): the evidence an investor sees is `investorManifestView`'s, passed to
    * `project`, so items their access withholds are neither named nor counted.
    */
-  investor: { meta: ['deal_id'], content: ['title', 'summary', 'description', 'sector', 'website', 'instrument', 'target_raise', 'minimum_check', 'valuation_cap', 'carry_pct', 'management_fee_pct', 'spv_jurisdiction', 'closing_deadline', 'currency'] },
+  investor: { meta: ['deal_id'], content: ['title', 'summary', 'description', 'sector', 'website', 'instrument', 'target_raise', 'minimum_check', 'valuation_cap', 'carry_pct', 'management_fee_pct', 'spv_jurisdiction', 'closing_deadline', 'currency', ...RELEASED_TERM_KEYS] },
 } as const satisfies Record<string, { meta: readonly string[]; content: readonly string[] }>;
 export type ProjectionName = keyof typeof PROJECTIONS;
 
@@ -337,6 +346,30 @@ export function project(
   }
   out.content = content;
   return out;
+}
+
+/** The deal detail's four terms. Call after checking the reader's access, plan and NDA. */
+export async function readReleasedTerms(env: Env, dealId: number, projectId: number | null) {
+  const row = await env.DB.prepare(
+    `SELECT p.deal_id, p.publication_state, p.released_revision_id, r.id AS revision_id, r.content_json
+       FROM deal_preparations p LEFT JOIN deal_preparation_revisions r
+         ON r.id = p.released_revision_id AND r.preparation_id = p.id
+        AND r.project_id = p.project_id AND r.company_id = p.company_id AND p.project_id = ?
+      WHERE p.deal_id = ? AND p.publication_state = 'published'`,
+  ).bind(projectId, dealId).first<{ deal_id: number; publication_state: string; released_revision_id: number; revision_id: number | null; content_json: string | null }>();
+  if (!row) return { status: 'no_release' } as const;
+  const content: unknown = row.content_json ? JSON.parse(row.content_json) : null;
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return { status: 'unavailable' } as const;
+  const projected = project('investor', row, { id: row.revision_id, content: content as Record<string, unknown> });
+  if (!projected) return { status: 'unavailable' } as const;
+  const terms = projected.content as Record<string, unknown>;
+  return {
+    status: 'ready',
+    discount_pct: typeof terms.discount_pct === 'number' ? terms.discount_pct : null,
+    pro_rata: typeof terms.pro_rata === 'string' ? terms.pro_rata : null,
+    information_rights: typeof terms.information_rights === 'string' ? terms.information_rights : null,
+    board_seat: typeof terms.board_seat === 'string' ? terms.board_seat : null,
+  } as const;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

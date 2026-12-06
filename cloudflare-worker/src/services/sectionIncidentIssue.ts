@@ -2,7 +2,9 @@
 import type { Env } from '../types';
 import { branchOf } from '../util/branch';
 import { addComment, createIssue, fetchComments, fetchIssue, githubConfigured, sha256Hex, type GhResult } from './githubSync';
-import { cases, countMilestone, issueDraft, issueKeyInput, milestoneComment, milestoneReceipt } from '../../../scripts/lib/sectionIncidentIssue.mjs';
+import {
+  cases, countMilestone, issueDraft, issueKeyInput, milestoneComment, milestoneReceipt, recoveryComment, recoveryReceipt,
+} from '../../../scripts/lib/sectionIncidentIssue.mjs';
 
 export const eligibleClassification = 'ordinary-ui-regression';
 /** These stay in the restricted path (D5680): no public issue is ever written for them. */
@@ -39,7 +41,7 @@ type Row = {
 export type IssueLink = {
   state: 'unconfigured' | 'not_found' | 'restricted' | 'ineligible' | 'classification_conflict' | 'deferred'
     | 'filed' | 'linked' | 'count_posted' | 'filing_uncertain' | 'filing_blocked' | 'count_delivery_uncertain'
-    | 'rate_limited' | 'validation_rejected' | 'rejected';
+    | 'rate_limited' | 'validation_rejected' | 'rejected' | 'recovery_noted' | 'recovery_note_uncertain';
   issue?: number;
 };
 
@@ -109,9 +111,67 @@ export async function syncSectionIncidentIssues(env: Env, now = new Date()) {
         && countMilestone(row.occurrence_total) <= (row.github_milestone ?? 0)) continue;
     if (++sent > 4) break;
     const outcome = await advance(env, row, instant);
+    if (outcome.state === 'rate_limited') return 'checked' as const;
+  }
+  await noteRecoveries(env, instant);
+  return 'checked' as const;
+}
+
+/**
+ * D5987: a recovered episode's linked issue gets one fixed-text note per recovery generation.
+ * An unconfirmed note is checked against its receipt and never resent. A reopened episode
+ * (is_open = 1) gets none until it recovers again.
+ */
+async function noteRecoveries(env: Env, instant: number) {
+  const rows = await env.DB.prepare(`SELECT episode_id, incident_case, github_issue, recovered, github_recovery_pending
+    FROM section_incident_outbox
+    WHERE github_state = 'linked' AND incident_case IS NOT NULL AND github_next_at <= ? AND is_open = 0
+      AND (github_recovery_pending IS NOT NULL OR recovered > github_recovery_noted)
+    ORDER BY github_next_at, episode_id LIMIT 4`).bind(instant)
+    .all<{ episode_id: string; incident_case: string; github_issue: number; recovered: number; github_recovery_pending: number | null }>();
+  const repo = `${env.GITHUB_REPO_OWNER}/${env.GITHUB_REPO_NAME}`;
+  for (const row of rows.results) {
+    const key = await sha256Hex(issueKeyInput(repo, row.incident_case, row.episode_id));
+    const outcome = await noteRecovery(env, row, key, instant);
     if (outcome.state === 'rate_limited') break;
   }
-  return 'checked' as const;
+}
+
+async function noteRecovery(env: Env, row: { episode_id: string; github_issue: number; recovered: number;
+  github_recovery_pending: number | null }, key: string, instant: number): Promise<IssueLink> {
+  const issue = row.github_issue;
+  if (row.github_recovery_pending != null) {
+    const receipt = recoveryReceipt(key, row.github_recovery_pending);
+    const comments = await fetchComments(env, issue);
+    if (!comments.ok || !Array.isArray(comments.data)
+        || !comments.data.some((c: { body?: unknown }) => typeof c?.body === 'string' && c.body.split('\n').includes(receipt))) {
+      return { state: 'recovery_note_uncertain', issue };
+    }
+    await env.DB.prepare(`UPDATE section_incident_outbox SET github_recovery_noted = github_recovery_pending,
+      github_recovery_pending = NULL WHERE episode_id = ? AND github_recovery_pending = ?`)
+      .bind(row.episode_id, row.github_recovery_pending).run();
+    return { state: 'recovery_noted', issue };
+  }
+  const generation = row.recovered;
+  const claim = await env.DB.prepare(`UPDATE section_incident_outbox SET github_recovery_pending = ?
+    WHERE episode_id = ? AND github_state = 'linked' AND is_open = 0 AND github_recovery_pending IS NULL
+      AND github_recovery_noted < ? AND recovered = ? RETURNING episode_id`)
+    .bind(generation, row.episode_id, generation, generation).first<{ episode_id: string }>();
+  if (!claim) return { state: 'linked', issue };
+  const result = await addComment(env, issue, recoveryComment(key, generation), { retry: false });
+  if (result.ok) {
+    await env.DB.prepare(`UPDATE section_incident_outbox SET github_recovery_noted = ?, github_recovery_pending = NULL,
+      github_reason = NULL WHERE episode_id = ? AND github_recovery_pending = ?`).bind(generation, row.episode_id, generation).run();
+    return { state: 'recovery_noted', issue };
+  }
+  const refused = rejection(result);
+  if (refused) {
+    await env.DB.prepare(`UPDATE section_incident_outbox SET github_recovery_pending = NULL, github_reason = ?,
+      github_next_at = ? WHERE episode_id = ? AND github_recovery_pending = ?`)
+      .bind(refused, instant + (refused === 'rate_limited' ? rateLimitDelay : rejectionDelay), row.episode_id, generation).run();
+    return { state: refused, issue };
+  }
+  return { state: 'recovery_note_uncertain', issue };
 }
 
 async function advance(env: Env, row: Row, instant: number): Promise<IssueLink> {

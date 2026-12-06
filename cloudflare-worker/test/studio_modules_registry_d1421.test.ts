@@ -60,7 +60,7 @@ test('/api/studio is mounted on the real app', async () => {
 });
 
 test('the shared arrays are the ones index.ts used, and a prefix matches itself and its children only', () => {
-  assert.equal(STUDIO_PREFIXES.length, 16);
+  assert.equal(STUDIO_PREFIXES.length, 15); // '/api/liquidity' left with its router
   assert.ok(STUDIO_PREFIXES.includes('/api/capital') && STUDIO_PREFIXES.includes('/api/positions'));
   assert.deepEqual([...INVESTOR_PRO_PREFIXES], ['/api/dd', '/api/pipeline', '/api/deals', '/api/ic']);
   assert.equal(underPrefix('/api/deals', '/api/deals'), true);

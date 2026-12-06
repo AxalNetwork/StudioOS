@@ -11,6 +11,7 @@ import { changeMfaPolicy } from './security/mfaPolicyModel.js';
 import { tabFromSearch } from './security/securityTabs.js';
 import { EMPTY_CONTROLS, UNAVAILABLE } from './security/securityShared.js';
 import { SecurityConsole } from './security/SecurityConsole';
+import { useReportOverview } from '../admin/security/useReportInbox.js';
 
 /**
  * HQ · Security — canvas H23 (Admin · Super), which "completes Y2/H7".
@@ -168,6 +169,7 @@ export default function HqSecurityPage() {
   // admin never asks for it and sees no control. The state shown is the
   // server's last answer: a change lands only from its reply, never optimistically.
   const isSuper = isSuperAdminUser(useAuth()?.user);
+  const reportOverview = useReportOverview(isSuper);
   const [mfaPolicy, setMfaPolicy] = useState(null);
   const loadMfaPolicy = useCallback(() => {
     if (!isSuper) return;
@@ -256,6 +258,7 @@ export default function HqSecurityPage() {
       loadMoreSessions={loadMoreSessions}
       onSessionAct={onSessionAct}
       readAt={readAt}
+      reportOverview={reportOverview}
       mfaPolicy={mfaPolicy}
       mfaPolicyProps={{ isSuper, unavailable: UNAVAILABLE, onSet: onSetMfaPolicy, onRetry: loadMfaPolicy }}
     />

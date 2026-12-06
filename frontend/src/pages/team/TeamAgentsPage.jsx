@@ -327,6 +327,15 @@ function TeamBody({ state, reload, scope, people, canEdit, invitations, highligh
     return agents.queue(kind, id, {}).then((out) => { if (request === queueRead.current) setQueueBlock(out); });
   }, [kind, id]);
   const [sheet, setSheet] = useState(null);
+  // D9801: `?invite=match&connection=<uid>` (Team › Co-founders, "Invite … as a co-founder") opens the invite
+  // sheet on Co-founder match with that connection chosen, once, for someone who may invite.
+  const handoff = useMemo(() => {
+    const q = new URLSearchParams(search);
+    return q.get('invite') === 'match' && q.get('connection') ? q.get('connection') : null;
+  }, [search]);
+  useEffect(() => {
+    if (handoff && kind === 'project' && canEdit && !lock) setSheet((s) => s || { kind: 'invite', connection: handoff });
+  }, [handoff, kind, canEdit, lock]);
   const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
@@ -457,7 +466,7 @@ function TeamBody({ state, reload, scope, people, canEdit, invitations, highligh
           onOpenRulebook={(a) => navigate(`${pathname}?tab=roles&role=${encodeURIComponent(a.role_key)}`)} />
       ) : null}
 
-      {sheet?.kind === 'invite' ? <InviteSheet kind={kind} target={target} pending={invitations?.ok ? invitations.list : null} onClose={() => setSheet(null)} onDone={(out) => { if (out?.invitations?.[0]?.uid) setFresh(out.invitations[0].uid); invited(out); }} /> : null}
+      {sheet?.kind === 'invite' ? <InviteSheet kind={kind} target={target} pending={invitations?.ok ? invitations.list : null} connection={sheet.connection || null} onClose={() => setSheet(null)} onDone={(out) => { if (out?.invitations?.[0]?.uid) setFresh(out.invitations[0].uid); invited(out); }} /> : null}
       {sheet?.kind === 'agent' && rolesBlock?.available ? (
         <AddAgentSheet scope={scope} roles={rolesBlock.value?.roles} models={rolesBlock.value?.models} held={agentList.map((a) => a.role_key)} team={agentList}
           me={{ name: me().name }} onClose={() => setSheet(null)} onAdded={() => { setSheet(null); loadAgents(); }}

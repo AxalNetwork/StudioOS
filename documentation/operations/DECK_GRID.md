@@ -70,6 +70,13 @@ the before and after, in `admin_audit_log` and `activity_logs`.
 
 ## 2. Refund a batch (D1502, D755)
 
+**The screen (D9827).** HQ › AI allowances › One member's AI account
+(`/admin/platform/allowances`): look the member up, pick the month, and
+press Refund this run on the deck run (or Refund by batch ID for one past the
+100 newest rows). Give a reason of 10 to 400 characters. The sheet shows
+each charge's outcome, and pressing again refunds nothing twice. The SQL
+below is for checking what the screen cannot see yet: the run and its hold.
+
 **What exists.**
 - A run is a `deck_area_batches` row (migration 716): `state` is `queued`,
   `running`, `cancelling`, `done`, `cancelled` or `failed`. It also carries

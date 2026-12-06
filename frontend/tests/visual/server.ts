@@ -49,6 +49,7 @@ import { seedFundAdmin } from './_fund_admin_seed.ts';
 import { installOutbox } from './_outbox.ts';
 import { seedAccountJourney } from './_account_journey_seed.ts';
 import { seedVentureSpace } from './_venturespace_seed.ts';
+import { seedResearchIndex } from './_research_index_seed.ts';
 import { reportPrivateError } from '../../../cloudflare-worker/src/util/errorPrivacy.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -174,10 +175,17 @@ const accepted = await api('POST', `/api/decks/proposals/${built.proposal.id}/ke
 db.prepare('UPDATE pitch_decks SET created_at = ? WHERE project_id = ?').run(SAVED_AT, ONE_CLICK.projectId);
 const oneClick = { projectId: ONE_CLICK.projectId, deckId: accepted.deck.id, cards: accepted.deck.slides.length, theme: 'neutral_light', aspect: '16:9' };
 
+// D9197 (#9197): /api/auth/me also carries the account's `shell` reads (theme, explainers, onboarding progress,
+// persona), and the app takes them in place of the separate reads. The specs set those through the separate
+// reads (`/api/settings/appearance` for dark, `/api/onboarding/progress` for a finished profile), so this
+// server answers /api/auth/me without `shell`: left in, the seeded light theme and this admin's unfinished
+// onboarding overrode what each spec asked for. The shell itself is covered by the Worker and unit tests.
+const withoutShell = ({ shell: _shell, ...account }: any) => account;
+
 // D4803 (#4803): HQ Security's scenario and its Super Admin's session (`_security_seed.ts`).
 const security = { ...(await seedSecurity(db, env, NOW)), user: null as unknown };
 security.user = await worker.fetch(new Request(`${ORIGIN}/api/auth/me`, { headers: { Authorization: `Bearer ${security.token}` } }), env, ctx)
-  .then((r) => r.json()).catch(() => ({ ...SECURITY_ADMIN, role: 'admin', is_super_admin: 1 }));
+  .then((r) => r.json()).then(withoutShell).catch(() => ({ ...SECURITY_ADMIN, role: 'admin', is_super_admin: 1 }));
 
 // D4812 (#4812, part 8): the fund Fund Admin's browser pass reads, as that Super Admin (`_fund_admin_seed.ts`).
 const fundAdmin = seedFundAdmin(db, NOW, SECURITY_ADMIN.id);
@@ -188,8 +196,11 @@ const journey = await seedAccountJourney(db, env);
 // D8527 (#8527): one isolated owner, co-founder and stranger per stale-access scenario (`_venturespace_seed.ts`).
 const venturespace = await seedVentureSpace(db, env);
 
-const me = await api('GET', '/api/auth/me').catch(() => null);
-const manifest = { token, user: me ?? { id: venture.founderUserId, role: 'founder', founder_id: venture.founderId }, themes: THEMES, aspects: ASPECTS, structures: STRUCTURES.map((s) => s.id), matrix, oneClick, draftRecovery, security, fundAdmin, journey, venturespace };
+// D6000 (#6000): a founder's Customer research index, one venture with every review state and one with none (`_research_index_seed.ts`).
+const researchIndex = await seedResearchIndex(db, env);
+
+const me = await api('GET', '/api/auth/me').then(withoutShell).catch(() => null);
+const manifest = { token, user: me ?? { id: venture.founderUserId, role: 'founder', founder_id: venture.founderId }, themes: THEMES, aspects: ASPECTS, structures: STRUCTURES.map((s) => s.id), matrix, oneClick, draftRecovery, security, fundAdmin, journey, venturespace, researchIndex };
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
@@ -220,6 +231,13 @@ const server = createServer(async (req, res) => {
       }), env, ctx);
       const head: Record<string, string> = {};
       out.headers.forEach((v, k) => { head[k] = v; });
+      if (url.pathname === '/api/auth/me' && out.ok) {
+        const account = withoutShell(await out.json());
+        delete head['content-length'];
+        res.writeHead(out.status, head);
+        res.end(JSON.stringify(account));
+        return;
+      }
       res.writeHead(out.status, head);
       res.end(Buffer.from(await out.arrayBuffer()));
       return;

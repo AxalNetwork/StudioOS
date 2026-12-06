@@ -7,8 +7,9 @@ import { usePageMeta } from './lib/seo';
 import { useRouteTitle } from './lib/seo'; // D8681: re-exported by seo.js, as App.jsx's import list is frozen (D5615)
 import { preserveReloadGuards } from './lib/reloadGuard';
 import {
-  clearDestinationAfterSetup, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
-  keepThroughSetup, loginRedirectFor, withLinkFailure, markPendingNextRedirected, markRestoredArrival, pendingNextRedirected,
+  clearDestinationAfterSetup, clearSessionEnded, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
+  keepThroughSetup, withLinkFailure, markPendingNextRedirected, markRestoredArrival, markSessionEnded, pendingNextRedirected,
+  SESSION_ENDED_IDLE, sessionEndedRedirectFor, signedOutRedirectFor,
 } from './lib/pendingNext';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import SidebarNav from './ui/SidebarNav';
@@ -56,7 +57,7 @@ import {
 import { SIDEBAR_GROUPS, DILIGENCE_ROLES, filterItemsByTier, hasInvestorTier, withDiligenceRow, withInfluencerRow, influencerActiveOf, FOUNDER_FULL_BLEED, INVESTOR_FULL_BLEED, ADVISOR_FULL_BLEED, PARTNER_FULL_BLEED, SHARED_FULL_BLEED, SHARED_FULL_BLEED_PREFIXES, ONBOARDING_CANVAS_PATHS } from './sidebarConfig';
 import { useDiligenceInvolvement } from './pages/duediligence/useDiligenceInvolvement';
 import { isCyclePath } from './pages/cycles/cyclePaths';
-import { BOUNDARY_ROLES as NARRATIVE_BOUNDARY_ROLES } from './pages/raise/narrative/narrativeModel';
+import { NARRATIVE_BOUNDARY_ROLES } from './lib/routeModules';
 import { adminRefusal } from './pages/hq/hqNoticeModel';
 import PaywallModal from './components/PaywallModal';
 import AdminFrozenBar from './components/AdminFrozenBar';
@@ -72,7 +73,7 @@ import RenewalBanner from './components/checkout/RenewalBanner';
 // backdrop. It takes the shell role AS RESOLVED, never the sidebar's
 // `|| 'founder'` default: a viewer with no role gets no bar.
 import MobileTabBar from './components/MobileTabBar';
-import { HeaderForWidth } from './ui/phone/PhoneHeader';
+import { HeaderForWidth, useDrawerDialog } from './ui/phone/PhoneHeader';
 import { CompanyVisits } from './ui/phone/CompanySheet';
 import ImpersonationBar from './components/ImpersonationBar';
 import useBranchDeployment from './hooks/useBranchDeployment';
@@ -561,7 +562,7 @@ import RecordingPill from './pages/founder/RecordingPill';
 import { ONBOARDING_COMPLETE_EVENT, ONBOARDING_LICENCE_CHOSEN_EVENT, TERMS_ACCEPTED_EVENT } from './lib/onboarding';
 import { shellRoleFor, branchOfUser, isSuperAdminUser, readHqView, writeHqView, clearHqView } from './lib/shellRole';
 import { buildCompetitorsRedirect } from './lib/companyDirectoryView';
-import { connectorsRedirect, takeSignInFrom } from './pages/account/connectorsModel';
+import { connectorsRedirect, takeSignInFrom } from './lib/routeModules';
 import { signInPath as assistantSignInPath } from './pages/connect/assistantConsentModel';
 import { PlansAndPricingRedirect } from './pages/pricingRedirects.jsx';
 // D1029 (#2866): the old Cap table addresses forward into the tool.
@@ -863,10 +864,26 @@ function UserDropdown({ user, onLogout }) {
   const calendarCurrent = /^\/calendar(\/|$)/.test(accountPath);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  // D8682 (#8682, AMN31, AMN80): the menu opens with focus on its first row; ↓ ↑ Home End move; Escape closes it
+  // and returns focus to the account button; Tab out closes it.
+  const trigger = useRef(null);
+  const menu = useRef(null);
+  const items = () => Array.from(menu.current?.querySelectorAll('[role="menuitem"]') || []);
+  useEffect(() => { if (open) items()[0]?.focus(); }, [open]);
+  const onMenuKey = (e) => {
+    const list = items();
+    const at = list.indexOf(document.activeElement);
+    const go = (i) => { e.preventDefault(); list[(i + list.length) % list.length]?.focus(); };
+    if (e.key === 'ArrowDown') go(at + 1);
+    else if (e.key === 'ArrowUp') go(at - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(list.length - 1);
+    else if (e.key === 'Tab') setOpen(false);
+  };
   useEffect(() => {
     if (!open) return;
     const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const keydown = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const keydown = (e) => { if (e.key === 'Escape') { setOpen(false); trigger.current?.focus(); } };
     document.addEventListener('mousedown', handler);
     document.addEventListener('keydown', keydown);
     return () => {
@@ -878,9 +895,12 @@ function UserDropdown({ user, onLogout }) {
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen(o => !o)}
         className="flex items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:text-gray-900 dark:hover:text-gray-50 px-2.5 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        aria-label={`Account menu, ${user?.name || user?.email || 'your account'}`}
+        data-testid="account-menu-trigger"
         aria-expanded={open}
         aria-haspopup="menu"
         data-tour="account-menu"
@@ -892,6 +912,9 @@ function UserDropdown({ user, onLogout }) {
         <div
           className="absolute right-0 top-full mt-1.5 w-52 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1.5 z-50"
           role="menu"
+          ref={menu}
+          onKeyDown={onMenuKey}
+          aria-label="Account"
         >
           {/* D702 (#1664) — the founder's profile pages, above Account. A
               phone reaches them from the Eadwyn menu and the account sheet. */}
@@ -1012,7 +1035,7 @@ function pageOwnsPreviewBanner(pathname, selectedKey) {
   return selectedKey === 'investor' && (PREVIEW_BANNER_BOARDS.test(String(pathname || '')) || PREVIEW_BANNER_COMPANY.test(String(pathname || '')));
 }
 
-function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmin = false, hqView = true }) {
+function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmin = false, hqView = true, narrowChip = null }) {
   const [open, setOpen] = useState(false);
   // D8730 (#8730, SPV06): Back to HQ returns focus to the Preview shell trigger and says, politely, that the
   // preview ended. Picking any other shell clears the line.
@@ -1043,9 +1066,14 @@ function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmi
   };
 
   return (
-    <div className={`${superAdmin ? 'bg-gradient-to-r from-[#881337] to-violet-800' : 'bg-gradient-to-r from-violet-700 to-indigo-700'} text-white px-4 py-2 flex items-center gap-3 text-sm relative z-[60]`}>
+    // D8682 (#8682, AMN10, AMN40, AMN60): below 1024px the bar wraps rather than run past the screen, its
+    // controls are 44px targets, and it carries the whose-data chip the narrow header no longer draws.
+    <div className={`${superAdmin ? 'bg-gradient-to-r from-[#881337] to-violet-800' : 'bg-gradient-to-r from-violet-700 to-indigo-700'} text-white px-4 max-lg:px-3 py-2 max-lg:py-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm relative z-[60]`} data-testid="portal-switcher">
       <Shield size={14} className="opacity-80" />
       <span className="font-medium opacity-90">{superAdmin ? 'Super Admin Mode' : 'Admin Mode'}</span>
+      {narrowChip ? (
+        <span className="lg:hidden rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold" data-testid="portal-switcher-scope">{narrowChip}</span>
+      ) : null}
 
       {isImpersonating ? (
         /* D290 / H25 — the support session's own chrome is `ImpersonationBar`,
@@ -1061,7 +1089,7 @@ function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmi
             ref={triggerRef}
             onClick={() => setOpen(!open)}
             data-testid="preview-shell-trigger"
-            className="flex items-center gap-2 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition-colors"
+            className="flex items-center gap-2 bg-white/15 hover:bg-white/25 px-3 py-1.5 max-lg:min-h-11 rounded-lg transition-colors focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           >
             <Eye size={13} />
             <span>{PREVIEW_TRIGGER}</span>
@@ -1117,7 +1145,7 @@ function PortalSwitcher({ viewMode, onViewModeChange, isImpersonating, superAdmi
           <button
             type="button"
             onClick={() => choose(home.key)}
-            className="min-h-11 rounded-md bg-white/20 px-3 py-0.5 font-medium hover:bg-white/30 sm:min-h-0 sm:px-2"
+            className="min-h-11 rounded-md bg-white/20 px-3 py-0.5 font-medium hover:bg-white/30 lg:min-h-0 sm:px-2 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           >
             Back to {home.label}
           </button>
@@ -1191,7 +1219,10 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(min-width: 1024px)');
-    const handler = (e) => setIsDesktop(e.matches);
+    // D8682 (#8682): crossing 1024px puts the drawer back to that width's starting state, as the first render
+    // does: open as the sidebar at a desk, closed below. Otherwise a window narrowed with the sidebar open would
+    // come up covered by the Workspace menu dialog.
+    const handler = (e) => { setIsDesktop(e.matches); setSidebarOpen(e.matches); };
     if (mq.addEventListener) mq.addEventListener('change', handler);
     else mq.addListener(handler);
     return () => {
@@ -1214,6 +1245,10 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
       setSidebarOpen(false);
     }
   }, []);
+  // D8682 (#8682): below 1024px the drawer is the "Workspace menu" dialog: Escape closes it and focus returns to
+  // the control that opened it. At 1024px and up the same <aside> is the sidebar and nothing changes.
+  const closeDrawer = useCallback(() => setSidebarOpen(false), []);
+  const drawer = useDrawerDialog({ open: sidebarOpen, phone: !isDesktop, onClose: closeDrawer });
   const isAdmin = (realUser || user)?.role === 'admin';
   const activeRole = resolveActiveRole({ user, realUser, viewMode, isImpersonating });
   // The elevation belongs to the session that signed in; the shell follows
@@ -1226,6 +1261,16 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
   // and during an HQ support session the badge must keep naming the branch the
   // support session is being run ON, which is the one the copy comes from.
   const branchFact = branchOfUser(user) ? user.branch : null;
+  // D8682 (#8682): what the narrow header below 1024px needs. Previewing a role is not acting as a person.
+  const narrowHeader = {
+    activeRole,
+    superAdmin,
+    previewing: isAdmin && activeRole !== 'admin' && !isImpersonating ? (ROLE_LABELS[activeRole] || activeRole) : null,
+    actingAs: isImpersonating ? (user?.name || user?.email || null) : null,
+    operator: isImpersonating ? (realUser?.name || realUser?.email || null) : null,
+    drawerOpen: sidebarOpen,
+    onOpenDrawer: () => setSidebarOpen(true),
+  };
   // ONE RULE, FOUR LICENCES. This read two lists and named two roles, so the
   // other two got whatever the fallback happened to be: advisor routes were
   // full width but padded, and partner routes were padded AND centred at
@@ -1301,6 +1346,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
           <StripLink to="/admin/platform/storage">Storage</StripLink>
           <StripLink to="/admin/platform/meeting-bots">Meeting bots</StripLink>
           <StripLink to="/admin/workgraph/in-flight">WorkGraph</StripLink>
+          <StripLink to="/admin/platform/releases">Releases</StripLink>
           <StripLink to="/admin/platform/payments">Payments</StripLink>
           <StripLink to="/admin/platform/bank-accounts">Bank accounts</StripLink>
           <StripLink to="/admin/platform/promo-codes">Promo codes</StripLink>
@@ -1449,6 +1495,14 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
             isImpersonating={isImpersonating}
             superAdmin={superAdmin}
             hqView={hqView}
+            narrowChip={
+              branchFact
+                ? [branchFact.name || branchFact.code, ...(branchFact.territories || []), 'BRANCH',
+                  ...(branchFact.status && branchFact.status !== 'active' ? [String(branchFact.status).toUpperCase()] : [])].filter(Boolean).join(' · ')
+                : (activeRole === 'admin' && !isImpersonating
+                  ? (shellRole === 'super_admin' ? 'HQ' : superAdmin ? 'Admin View' : (notDeployed ? 'BRANCH · NOT DEPLOYED' : 'HQ-HELD'))
+                  : null)
+            }
           />
         )}
 
@@ -1467,8 +1521,12 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
         {/* D699 — below 1024px a founder gets the phone band instead
             (ui/phone/PhoneHeader.jsx); everyone else, and a founder at 1024px
             and up, gets the header below unchanged. One is mounted, never both. */}
+        {/* D8682 (#8682) — below 1024px every other role gets the narrow header (ui/phone/NarrowHeader.jsx): ☰, the
+            brand, ⋯ Shortcuts, the bell and the account initials, each a 44px target. Viewing a role and acting as a
+            person are told apart in its account menu; the bars above carry the mode. */}
         {/* ── Carta-style global top header ─────────────────────────────── */}
-        {!pitchFocused && <HeaderForWidth founder={shellRole === 'founder'} user={user} onLogout={onLogout} branchFact={branchFact}>
+        {!pitchFocused && <HeaderForWidth founder={shellRole === 'founder'} user={user} onLogout={onLogout} branchFact={branchFact}
+          narrow={narrowHeader}>
         <header className="z-40 h-14 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <button
@@ -1605,12 +1663,13 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
         </HeaderForWidth>}
 
         <div className="flex flex-1 overflow-hidden">
-          {!pitchFocused && <aside className={`
+          {!pitchFocused && <aside {...drawer} className={`
             fixed ${sidebarOpen ? 'lg:relative' : ''}
             inset-y-0 left-0 z-50 ${effectiveCollapsed ? 'w-20' : 'w-64'} bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800
             flex flex-col
-            transform transition-transform duration-200
-            ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:hidden'}
+            max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11
+            transform duration-200
+            ${sidebarOpen ? 'translate-x-0 transition-transform' : '-translate-x-full invisible lg:hidden transition-[transform,visibility]'}
           `}>
             <SidebarNav groups={sidebarGroups} role={shellRole || 'founder'} onNavigate={closeOnMobileNav} user={user} collapsed={effectiveCollapsed} onCollapse={toggleSidebarCollapsed} onClose={() => setSidebarOpen(false)} />
           </aside>}
@@ -1700,7 +1759,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
 
 function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isImpersonating, onExitImpersonation, realUser, onImpersonate, hqView = true, supportLeftMs = null, onExtendImpersonation, supportReason = null }) {
   const location = useLocation();
-  const { oauthBootstrapping, linkBootstrapFailure } = useAuth();
+  const { oauthBootstrapping, linkBootstrapFailure, readCurrentUser } = useAuth();
   const [kycStatus, setKycStatus] = useState(user?.kyc_status || null);
   const [accessLevel, setAccessLevel] = useState(user?.access_level || null);
   // Task #24 — authoritative role from /api/me. The login token / stored
@@ -1781,8 +1840,10 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
     }
     let cancelled = false;
     (async () => {
+      let shell;
       try {
-        const me = await api.getMe();
+        const me = await readCurrentUser();
+        shell = me.shell;
         if (cancelled) return;
         setKycStatus(me.kyc_status || 'not_started');
         setAccessLevel(me.access_level || null);
@@ -1820,16 +1881,21 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
         }
       } catch {}
       try {
-        const r = await api.getMyPersonas();
-        if (cancelled) return;
-        const primary = r?.personas?.find((p) => p.is_primary) || r?.personas?.[0];
-        setPrimaryPersonaId(primary?.persona_id || null);
+        const bundled = shell?.persona;
+        if (bundled) {
+          setPrimaryPersonaId(bundled.primary);
+        } else {
+          const r = await api.getMyPersonas();
+          if (cancelled) return;
+          const primary = r?.personas?.find((p) => p.is_primary) || r?.personas?.[0];
+          setPrimaryPersonaId(primary?.persona_id || null);
+        }
       } catch {}
       // Phase 0.2 / Task #23 — onboarding resume.
       // Fetch the per-user wizard progress so RequireAuth can redirect
       // unfinished users back to the right /onboarding/<role> step.
       try {
-        const p = await api.onboardingGetProgress();
+        const p = shell?.progress ?? await api.onboardingGetProgress();
         if (cancelled || licenceChosen.current) return;
         setOnboardingFlow(p?.flow || null);
         setOnboardingComplete(!!p?.completed_at);
@@ -1843,7 +1909,7 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
       }
     })();
     return () => { cancelled = true; };
-  }, [user?.id]);
+  }, [user?.id, readCurrentUser]);
 
   // The effect above is keyed on `[user?.id]`, so it reads onboarding
   // progress once per session and never re-reads. That is fine until a
@@ -1912,8 +1978,9 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
 
   if (!user) {
     // #4646: a Learning deep link comes back to the exact course, lesson or webinar after sign-in, through every method.
+    // D8793 (#8793): a tab signed out because the session ended in another tab keeps its page and is told why.
     // D8680 (#8680): an email link that was opened but left no session says why on /login, with the new-link step open.
-    return <Navigate to={withLinkFailure(loginRedirectFor(location), linkBootstrapFailure)} state={{ from: location }} replace />;
+    return <Navigate to={withLinkFailure(signedOutRedirectFor(location), linkBootstrapFailure)} state={{ from: location }} replace />;
   }
 
   // Task #1 — route to the stored invite/deep-link target (at most once per
@@ -2504,7 +2571,12 @@ function AppInner() {
     } catch (e) { /* logout must never block the UI sign-out */ }
   }, [setUser]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (opts) => {
+    // D8793 (#8793): the 20-minute inactivity sign-out (`useInactivityTimeout`) is not a chosen one. It keeps this
+    // page and says why, and leaves the marker other tabs read; a chosen sign-out clears it, so they get the plain page.
+    const idle = opts?.reason === 'inactivity';
+    const to = idle ? sessionEndedRedirectFor(window.location, SESSION_ENDED_IDLE) : '/login';
+    if (idle) markSessionEnded(SESSION_ENDED_IDLE); else clearSessionEnded();
     await clearSession();
     // Full-document navigation to the sign-in screen (NOT client-side routing):
     // a fresh load fetches the current index.html + chunks rather than relying
@@ -2515,7 +2587,7 @@ function AppInner() {
     // chunk during the awaited teardown; the stale-chunk error from that is
     // absorbed calmly by RouteErrorBoundary + the vite:preloadError reload
     // (see main.jsx) — not by this navigation.
-    window.location.replace('/login');
+    window.location.replace(to);
   }, [clearSession]);
 
   // D5509 — capture a referral on entry or when the visitor opts in on that page.

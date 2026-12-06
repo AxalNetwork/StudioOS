@@ -69,6 +69,11 @@ export const FEED_LIMIT = 60;
  * audit arm shows the same act with a blank Target and the reason, so under
  * "All actions" it reads as two lines, stated in D259 rather than hidden.
  *
+ * D6139 PART 2 ADDED the five accreditation-letter actions of
+ * `routes/trust_accreditation.ts`: the list and the letter read (looks) and the
+ * In review, accept and send-back decisions. Their `details` name the letter and
+ * the member's id, never the reason typed.
+ *
  * NO COMMENT INSIDE THE ARRAY: `admin_governance.test.ts` counts its quote
  * marks to check the IN-list below, and an apostrophe in prose there miscounts.
  */
@@ -78,6 +83,7 @@ export const ACTOR_SIDE_ACTIONS = [
   'kyc_record_access', 'kyc_queue_access', 'partner_profile_access',
   'kyc_field_shown', 'kyc_renewals_access', 'kyc_audit_access', 'kyc_periods_changed', 'kyc_sent_to_hq', 'kyc_hq_decided',
   'kyc_case_access', 'kyc_figures_access', 'kyc_case_assigned', 'kyc_note_added', 'kyc_needs_info_by_admin', 'kyc_recheck_by_admin',
+  'accreditation_queue_access', 'accreditation_document_access', 'accreditation_review_started', 'accreditation_accepted', 'accreditation_sent_back',
   'contract_resent', 'contract_voided',
   'hq_branch_support_session',
   'spinout_moderation',
@@ -171,7 +177,7 @@ const FEED_ACTIVITY_ACTOR_SIDE_SQL = `SELECT l.id, l.action, l.details, l.create
           u.name AS actor_name, u.email AS actor_email
      FROM activity_logs l
      LEFT JOIN users u ON u.id = l.user_id
-    WHERE l.action IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    WHERE l.action IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       AND (? IS NULL OR datetime(l.created_at) < datetime(?))
       AND (? IS NULL OR datetime(l.created_at) >= datetime(?))
       AND (? IS NULL OR l.user_id = ?)

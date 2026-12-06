@@ -28,6 +28,7 @@ Naming follows the surface, not the persona: `PortfolioHealthPage`,
 | `incorporate/` | D1414 (#3696, INC1–INC7): Incorporate, the six-step flow that turns one of your own projects (or a new one) into a company: goals, compare, company details, review, pay & file (the catalog quote and the status timeline), done. `IncorporatePage.jsx` re-exports it. What is not on main yet comes through `incorporate/incorporateAdapter.js` (#3855's `company_uid`, #3706's Ask panel). Start at `incorporate/README.md`. |
 | `team/` | D1497 (#3727): Team, the people and AI agents working on a company or a project (TM1a–TM9f), and Project settings › General. People and invitations are wired; agents, rule books and approvals come through `team/agentsAdapter.js`, the one seam #3840–#3844 swap. Start at `team/README.md`. |
 | `calendarScope/` | D4154 (#4154): the Calendar's admin scopes — the Mine · Studio · Platform switcher and the read-only staff views over `GET /api/calendar/events?scope=studio|all` (CA1–CA5). `CalendarPage.jsx` renders it for `?scope=`. Start at `calendarScope/README.md`. |
+| `inbox/` | D9831 (#9831, N3 to N8): Remove on `/inbox` — one row after an inline confirm, or a reviewed batch from Eadwyn's proposal (`InboxRemove.jsx`), and the rules behind them with no React (`inboxRemoveModel.js`). `InboxPage.jsx` mounts it; the bell does not. |
 | `trust/` | D1078: the member Trust Center’s requirement counts, explanations, detail sheet (D1317) and data controls at `/trust/me`. |
 | `site/` | The public site's pages from the owner's website canvas (D673–D680): each renders in `SitePage` (`frontend/src/components/site/SitePage.jsx`) and draws only live data or the owner's copy. |
 | `admin/` | Admin console screens and their tabs. |
@@ -49,6 +50,7 @@ Naming follows the surface, not the persona: `PortfolioHealthPage`,
 | `network/` | D9025 (#9025): Network's shared directory, read from `/api/network/directory` (D7674): People (`NetworkPeoplePage.jsx`) and, in `directory/`, the search, pager, Person Sheet and private overlay it shares with Organizations. |
 | `relationships/` | D1357 (#3572): relationship intelligence: the sharing setting, "Who knows them" on a record, the ask, and Network › Introductions (inbox, follow-ups, log). |
 | `introRequests/` | D9068 (#9068): introductions through Axal, the member side: request readiness, the four-step request, the desk by who acts next and one request's receipt and status, on `/api/intro-requests` (D7673). Start at `introRequests/README.md`. |
+| `introOperator/` | D9069 (#9069): introductions through Axal, the operator and reviewer side: the operator queue and case, the recorded contact, and the readiness reviewer's queue and decisions, on `/api/intro-requests/operator` (D9067's grants). Start at `introOperator/README.md`. |
 | `pipeline/` | Pipeline helpers shared by the pipeline screens. |
 | `events/` | Public and host-side event screens. |
 | `jobs/` | Public and host-side job screens. |

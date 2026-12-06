@@ -10,7 +10,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import directory from '../src/routes/network_directory.ts';
 import { readiness } from '../src/services/networkDirectory.ts';
-import { APPLY_CONTRACT, APPLY_LIMITS, APPLY_SCHEMA, D1_QUERIES_PER_INVOCATION, recordsDigest, replan } from '../src/services/networkDirectoryApply.ts';
+import { APPLY_CONTRACT, APPLY_LIMITS, APPLY_SCHEMA, D1_QUERIES_PER_INVOCATION, PRODUCTION_APPLY_HELD, recordsDigest, replan } from '../src/services/networkDirectoryApply.ts';
 import { VERSION, buildDirectoryPlan, canonical } from '../../scripts/lib/networkDirectoryPlan.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -112,6 +112,18 @@ test('a reviewed organisation upload is re-planned, applied, read back and left 
   assert.equal((await f.call('/entries', 'GET', 1)).body.total, 0, 'nothing is published by an apply');
 });
 
+test('production: with the hold lifted (D7674-p5) a reviewed production upload applies through the same gates and stays staged', async () => {
+  assert.equal(PRODUCTION_APPLY_HELD, false, 'lifted once #8232 closed; putting it back is a reviewed one-line change');
+  const prod = fixture('production');
+  const r = await prod.call(PATH, 'POST', 9, await upload(THREE, THREE_MANIFEST, { target_environment: 'production' }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.status, 'complete');
+  assert.equal(r.body.read_back.reconciled, true);
+  assert.equal(prod.n("SELECT COUNT(*) AS n FROM network_directory_entries WHERE publication_status <> 'staged'"), 0, 'an apply publishes nothing');
+  assert.equal((await prod.call('/entries', 'GET', 1)).body.total, 0);
+  assert.equal((await prod.call(PATH, 'POST', 1, await upload(THREE, THREE_MANIFEST, { target_environment: 'production' }))).status, 403, 'a member still cannot apply');
+});
+
 test('replay: the same upload again is a no-op that adds no row and no audit', async () => {
   const f = fixture();
   const body = await upload(THREE, THREE_MANIFEST);
@@ -196,9 +208,8 @@ test('a bad envelope or manifest is refused: contract, environment, schema, mapp
   assert.deepEqual(Object.values(f.counts()), [0, 0, 0, 0, 0, 0, 0]);
 
   const prod = fixture('production');
-  const held = await prod.call(PATH, 'POST', 9, { ...good, target_environment: 'production' });
-  assert.equal(held.status, 409);
-  assert.equal(held.body.error, 'production_apply_held', 'no real production apply while the queue alert is open (#7739 Q4 A)');
+  const crossed = await prod.call(PATH, 'POST', 9, good);
+  assert.deepEqual([crossed.status, crossed.body.error], [409, 'wrong_target_environment'], 'a development review never applies in production');
   assert.equal(prod.n('SELECT COUNT(*) AS n FROM network_directory_import_runs'), 0);
 
   const bare = fixture();

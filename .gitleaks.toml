@@ -51,6 +51,11 @@ paths = [
   # client secrets are 24+ char base64). Allowlisted at the path level
   # so gitleaks' generic-api-key heuristic doesn't keep tripping.
   '''(?i)cloudflare-worker/test/calendar\.google-oauth\.test\.ts$''',
+  # D9029 (#9029): reviewed company-facts manifests are public research data.
+  # Their `"key"` fields are fact slugs such as `rs-segment-fortune100`, which
+  # trip generic-api-key. Fingerprints in .gitleaksignore cannot cover them in
+  # the merge queue, whose merge commit has a new SHA on every attempt.
+  '''data/research-companies/company-facts-[a-z0-9-]+\.json$''',
 ]
 regexes = [
   # D4559 (#4559): platform capacity metric ids such as `key: 'd1.size_ratio'`
@@ -89,6 +94,20 @@ regexes = [
   # accepts only a 32-hex id. Anchored to the exact literal; pinned rather than
   # rewriting the PR branch's history, as D1135 and D4570-p6 are.
   '''^0123456789abcdef$''',
+  # D9556 (#9556): Research Companies fact keys in data/research-companies/
+  # company-facts-*.json (#9029) are public slugs, `<company prefix>-<attribute>-<detail>`,
+  # beside each fact's company_uid and attribute; generic-api-key reads the
+  # `"key":` field name. The merge queue scans a fresh merge-group commit each
+  # time, so a .gitleaksignore fingerprint never matches. Anchored to the three
+  # exact slugs it flagged, so any other value in those files is still scanned.
+  '''^(rh-segment-fortune500|rs-markets-120-countries|rs-segment-fortune100)$''',
+  # D9563 (#9563): the synthetic Slack signing string in
+  # cloudflare-worker/test/customer_chat_slack_reply_9563.test.ts. It signs only
+  # the test's own requests to a route mounted over an in-memory database; no
+  # deployment holds it. Anchored to the exact literal, so a prefixed or
+  # suffixed value and every other seed are still caught; pinned rather than
+  # rewriting the PR branch's history, as D1135 and D4570-p6 are.
+  '''^synthetic-9563-signing-fixture$''',
 
   # Tailwind / Vite generated content hashes that look like secrets but aren't.
   '''[a-f0-9]{8}\.(js|css|woff2?)''',

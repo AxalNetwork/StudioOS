@@ -1,14 +1,14 @@
 /**
  * D9108 (#9108) — an Admin's receipt acts on Contracts › Closings (CP10, CP13,
- * CP14): record an Axal entity's Mercury credit or a phone-verified transfer as
- * evidence on a line, withdraw a piece with a reason, and add a late line to an
+ * CP14): record an Axal entity's Mercury credit, a phone-verified transfer or
+ * (D9154) an uploaded bank confirmation as evidence on a line, withdraw a piece with a reason, and add a late line to an
  * open closing. Each dialog says what changes before it changes it; every act
  * is the Worker's (`routes/closings.ts`, `routes/deals.ts` transfers), and a
  * refusal is drawn as its own sentence with the dialog kept open. The line's
  * status comes from the closing's re-read, never from here. Nothing here moves
  * money.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { adminMercuryApi } from '../../lib/api/adminMercury';
 import { closingsApi } from '../../lib/api/closings';
@@ -18,7 +18,7 @@ import { BTN, INPUT } from '../account/AccountCenter';
 import { Err, useAct, useLoad } from './ClosingDialogs';
 import { moneyCents } from './deskModel';
 import {
-  TRANSFER_WORDS, WITHDRAW_REASON_MAX, dayOf, lineableCommitments, mercuryEvidenceBody, prospectIdOf, reasonState, transferBody, transferEvidenceBody,
+  BANK_WORDS, TRANSFER_WORDS, WITHDRAW_REASON_MAX, confirmationEvidenceBody, confirmationFileError, dayOf, lineableCommitments, mercuryEvidenceBody, prospectIdOf, reasonState, transferBody, transferEvidenceBody,
 } from './roomModel';
 
 const Foot = ({ children }) => <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 max-sm:flex-col max-sm:items-stretch dark:border-gray-800">{children}</div>;
@@ -217,5 +217,69 @@ export function AddLineDialog({ closing, lines, onClose, onDone }) {
   );
 }
 
-/** CP10 `ubD`: no route stores a closing file the evidence route can name, so the action is shown off, with its reason. */
-export const BANK_CONFIRMATION_LINE = 'A bank confirmation cannot be uploaded here yet.';
+const sizeOf = (n) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const UploadIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5l5 5M4 20h16" /></svg>
+);
+
+/**
+ * CP10 `ubD` (D9154): one PDF, the receiving bank's confirmation of the credit. First
+ * the file is stored for the line (`uploadBankConfirmation`, which answers its key);
+ * then the key is recorded as `bank_confirmation` evidence. When only the second step
+ * fails, the file stays stored and the retry repeats the second step alone, so a
+ * confirmation is never stored twice.
+ */
+export function UploadBankConfirmationDialog({ closing, line, onClose, onDone }) {
+  const [file, setFile] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [over, setOver] = useState(false);
+  const input = useRef(null);
+  const act = useAct();
+  const record = async (stored) => {
+    const body = confirmationEvidenceBody(stored);
+    if (!body) { act.setError(`${BANK_WORDS.saved} ${BANK_WORDS.noKey}`); return; }
+    if (await act.run(() => closingsApi.addEvidence(closing.uid, line.uid, body), 'The confirmation could not be recorded on the line. Try again.')) onDone?.();
+  };
+  const go = async () => {
+    if (saved) { await record(saved); return; }
+    const why = confirmationFileError(file);
+    if (why) { act.setError(why); return; }
+    const out = await act.run(() => closingsApi.uploadBankConfirmation(closing.uid, line.uid, file), 'The confirmation could not be uploaded. Try again.');
+    if (!out) return;
+    setSaved(out);
+    await record(out);
+  };
+  const choose = (f) => {
+    if (saved) return;
+    setFile(f || null);
+    act.setError(f ? (confirmationFileError(f) || '') : '');
+  };
+  const drop = (e) => { e.preventDefault(); setOver(false); choose(e.dataTransfer?.files?.[0] || null); };
+  return (
+    <Lightbox label="Upload a bank confirmation" title="Upload a bank confirmation" sub={line.investor_name || 'This line'} testId="closing-evidence-bank-dialog" onClose={onClose} width={460}>
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <label
+          className={`flex min-h-[44px] flex-col items-center gap-1.5 rounded-[10px] border-[1.5px] border-dashed p-4 text-center ${saved ? 'cursor-default opacity-70' : 'cursor-pointer'} ${over ? 'border-violet-500 bg-violet-50 dark:border-violet-400 dark:bg-violet-950/30' : 'border-gray-300 dark:border-gray-700'}`}
+          onDragOver={(e) => { e.preventDefault(); if (!saved) setOver(true); }}
+          onDragLeave={() => setOver(false)}
+          onDrop={drop}
+          data-testid="closing-evidence-bank-drop"
+        >
+          <span className="text-gray-500 dark:text-gray-400"><UploadIcon /></span>
+          <span className="text-[12.5px] font-semibold">Drop the PDF here, or <span className="text-violet-700 underline dark:text-violet-300">browse</span></span>
+          <span className="text-[11.5px] text-gray-600 dark:text-gray-400">The receiving bank’s confirmation of the credit · PDF, at most 10 MB</span>
+          <input ref={input} type="file" accept="application/pdf,.pdf" className="sr-only" disabled={!!saved}
+            onChange={(e) => choose(e.target.files?.[0] || null)} data-testid="closing-evidence-bank-file" />
+        </label>
+        {file ? <p className="m-0 break-words text-[12.5px] font-medium" data-testid="closing-evidence-bank-chosen">{file.name || 'confirmation.pdf'} · {sizeOf(Number(file.size) || 0)}</p> : null}
+        <Changes testId="closing-evidence-bank-changes">What changes: the PDF is stored for this line and added as Document evidence on the receiving side, under your name, and the line reads Received once the closing is read again. Upload only the receiving bank’s confirmation of the credit.</Changes>
+        {saved && <p role="status" className="m-0 text-[12.5px] font-semibold text-amber-800 dark:text-amber-200" data-testid="closing-evidence-bank-saved">{BANK_WORDS.saved}</p>}
+        <Err text={act.error} testId="closing-evidence-bank-error" />
+      </div>
+      <Foot>
+        <button type="button" className={BTN.ghost} onClick={onClose}>Cancel</button>
+        <button type="button" className={BTN.primary} disabled={act.busy || (!saved && !file)} onClick={go} data-testid="closing-evidence-bank-upload">{saved ? 'Record it on the line again' : 'Upload'}</button>
+      </Foot>
+    </Lightbox>
+  );
+}

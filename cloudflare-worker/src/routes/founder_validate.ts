@@ -448,8 +448,12 @@ founderValidate.delete('/links/:id', async (c) => {
  */
 
 /** `Acme_Robotics-interviews-2026-09-06.csv` — the worker's two filename idioms at once. */
-const exportName = (projectName: string, what: string) =>
-  `${String(projectName || 'venture').replace(/[^A-Za-z0-9._-]/g, '_')}-${what}-${stamp()}.csv`;
+function exportName(projectName: string, what: string): string {
+  const suffix = `-${what}-${stamp()}.csv`;
+  const room = 80 - suffix.length;
+  const project = String(projectName || 'venture').slice(0, room).replace(/[^A-Za-z0-9._-]/g, '_');
+  return project + suffix;
+}
 
 founderValidate.get('/interviews/:projectId/export.csv', async (c) => {
   // Interview notes and pain phrases leave the app in this file; partners cannot export them.

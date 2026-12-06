@@ -8,6 +8,9 @@ const KEY = 'workspace-admission-v1';
 export class DurableWorkspaceAdmissionStore implements AdmissionStore {
   private readonly storage: DurableObjectStorage;
   constructor(storage: DurableObjectStorage) { this.storage = storage; }
+  async readSnapshot(): Promise<AdmissionState> {
+    return await this.storage.get<AdmissionState>(KEY) ?? emptyAdmissionState();
+  }
   transaction<T>(change: (state: AdmissionState) => T): Promise<T> {
     return this.storage.transaction(async txn => {
       const state = await txn.get<AdmissionState>(KEY) ?? emptyAdmissionState();

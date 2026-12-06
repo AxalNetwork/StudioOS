@@ -14,6 +14,10 @@
  *   7. Not counted: every live decision is either counted or has exactly one reason, the one the counting rule gives.
  *   8. Attesters (part 14, D5585-p14): each pinned piece lists the attestations at its pinned digest, oldest first, and
  *      the read names each attester; another digest's or another tenant's attestation is neither listed nor named.
+ *   9. Sheets (part 24, D5585-p24): the release read names the targets it may publish to and the authorities that may
+ *      take it down, from the rules the writes apply, and which of those the reading Super Admin holds here.
+ *  10. Mine (part 28, D5585-p28): the reader's linked companies with release records, in their release tenant, with
+ *      their authorities and what waits for them; another person's, an unlinked or an archived company is never listed.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/work_graph_release_admin_reads_5585.test.ts
@@ -29,12 +33,14 @@ import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { CTX, OTHER, OTHER_CTX, T0, attestAll, clock, newLine, piece, type Piece, type W } from './_work_graph_release_world_5585.ts';
 import reviews from '../src/routes/release_reviews.ts';
 import releases from '../src/routes/admin_work_graph_releases.ts';
+import { TAKEDOWN_AUTHORITIES } from '../src/services/workGraphReleaseTakedowns.ts';
 import {
-  DECISION_NOT_COUNTED, cutManifest, decisionNotCounted, readLine, readManifest, registerReleaseLine, releaseStatus, Meter,
+  DECISION_NOT_COUNTED, EFFECT_TARGETS, cutManifest, decisionNotCounted, readLine, readManifest, registerReleaseLine, releaseStatus, Meter,
   type ReleaseContext,
 } from '../src/services/workGraphReleases.ts';
 import { grantReleaseAuthority, revokeReleaseAuthority } from '../src/services/workGraphReleaseAuthorities.ts';
 import { RELEASE_ADMIN_DEPS } from '../src/services/workGraphReleaseAdmin.ts';
+import { myReleaseCompanies } from '../src/services/workGraphReleaseReviews.ts';
 import { releaseSwitches } from '../src/services/workGraphReleaseDirectory.ts';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
@@ -456,4 +462,69 @@ test('8. attesters: each piece lists the attestations at its pinned digest and t
   const m2 = await cut(w, line, [[bare, 'code']], 'm-bare');
   const c2 = (await ok(env, `/manifests/${m2.manifestUid}?${Q}`)).release.components[0];
   assert.deepEqual([c2.attestations, c2.missingAttestations], [[], ['pr_validated', 'ci_passed']]);
+});
+
+test('9. sheets: the targets a release may publish to and the authorities that may take it down, and which of those you hold', async () => {
+  const w = fresh();
+  const env = envOf(w);
+  const { website, copy, line } = await publicLine(w);
+  const m = await cut(w, line, [[website, 'code'], [copy, 'marketing']], 'm-sheets');
+  const first = await ok(env, `/manifests/${m.manifestUid}?${Q}`);
+  // A public line with a code piece: every target but a signed document (no contract piece).
+  assert.deepEqual(first.targets, ['github_pr', 'stream', 'website_cdn', 'external_distribution']);
+  assert.deepEqual(first.takedown, {
+    authorities: [...TAKEDOWN_AUTHORITIES, 'maintainer', 'brand_owner', 'marketing_lead'], yours: [], revoked: false,
+  }, 'being a Super Admin grants none');
+
+  // What the Super Admin holds here counts only among the authorities this release allows.
+  link(w, 70, SUPER);
+  await grant(w, SUPER, 'security_officer');
+  await grant(w, SUPER, 'founder');
+  link(w, 80, SUPER);
+  await grant(w, SUPER, 'marketing_lead', { tenantId: 8, companyId: 80 });
+  assert.deepEqual((await ok(env, `/manifests/${m.manifestUid}?${Q}`)).takedown.yours, ['security_officer']);
+
+  // An internal line with only a marketing piece: no PR (no code piece) and no website (not public).
+  const note = await piece(w, 'int-note', 'document', 'internal');
+  await attestAll(w, note, ['marketing']);
+  const internal = await newLine(w, 'line-internal', 'internal');
+  const m2 = await cut(w, internal, [[note, 'marketing']], 'm-int');
+  const second = await ok(env, `/manifests/${m2.manifestUid}?${Q}`);
+  assert.deepEqual(second.targets, ['stream', 'external_distribution']);
+  assert.deepEqual(second.takedown.authorities, [...TAKEDOWN_AUTHORITIES, 'brand_owner', 'marketing_lead']);
+  for (const t of second.targets) assert.ok((EFFECT_TARGETS as readonly string[]).includes(t));
+});
+
+test('10. mine (part 28): the reader\'s linked companies with release records, in their tenant, with what waits for them', async () => {
+  const w = fresh();
+  const env = envOf(w);
+  const cp = w.db.prepare('INSERT INTO company_profiles (id, uid, company_name, archived_at) VALUES (?, ?, ?, ?)');
+  cp.run(70, 'co-70', 'Seventy Co', null);
+  cp.run(71, 'co-71', 'Seventy-One Co', null);
+  const { website, copy, line } = await publicLine(w);
+  await cut(w, line, [[website, 'code'], [copy, 'marketing']], 'm-mine');
+  await grant(w, CAROL, 'brand_owner');
+
+  // CAROL is linked to 70 (release records) and 71 (none): only 70 is listed, in its release tenant, with one release
+  // awaiting her Marketing decision. The flag gates it like every reviewer route.
+  const carol = await ok(env, '/mine', { who: CAROL, base: REVIEW });
+  assert.deepEqual(carol.companies, [{
+    tenantId: 7, companyId: 70, companyUid: 'co-70', companyName: 'Seventy Co', authorities: ['brand_owner'], revoked: false, pending: 1, renderPending: 0,
+  }]);
+  assert.equal(carol.truncated, false);
+  assert.ok(carol.cost.d1Statements >= 1);
+  noEmail(carol, 'mine');
+  // A revoked account (GONE, linked and granted) is listed as revoked, and nothing is counted for it.
+  await grant(w, GONE, 'marketing_lead');
+  const gone = await myReleaseCompanies(w.env, GONE);
+  assert.deepEqual(gone.companies.map((x) => [x.companyId, x.authorities, x.revoked, x.pending, x.renderPending]), [[70, ['marketing_lead'], true, 0, 0]]);
+  // The author holds nothing and has nothing waiting; someone not linked sees no company; no session is refused.
+  assert.deepEqual((await ok(env, '/mine', { who: AUTHOR, base: REVIEW })).companies.map((x: any) => [x.companyId, x.authorities, x.pending]), [[70, [], 0]]);
+  assert.deepEqual((await ok(env, '/mine', { who: OUTSIDER, base: REVIEW })).companies, []);
+  assert.equal((await call(env, '/mine', { who: null, base: REVIEW })).status, 401);
+  w.db.prepare("UPDATE company_profiles SET archived_at = '2026-11-30T00:00:00Z' WHERE id = 70").run();
+  assert.deepEqual((await ok(env, '/mine', { who: CAROL, base: REVIEW })).companies, [], 'an archived company is nobody\'s');
+  const { DB, touched } = untouchable();
+  const off = await call(envOf(null, { DB, WORK_GRAPH_RELEASE_ADMIN: undefined }), '/mine', { who: CAROL, base: REVIEW });
+  assert.deepEqual([off.status, off.body?.error, touched], [404, 'release_review_off', []]);
 });

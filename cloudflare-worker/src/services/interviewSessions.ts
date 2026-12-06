@@ -32,7 +32,7 @@ import { consentRequired } from './channels/types';
 import { presentTables } from './interviewFindings';
 import { ensureDiscoveryTranscriptProjectionOwnerColumn } from './discoveryTranscriptOwnerSchema';
 import { putRecord } from './recordStore';
-import { eraseRecordObjects } from './recordErasure';
+import { eraseRecordObjects, type RecordErasureReason } from './recordErasure';
 
 export const CHANNELS = ['in_person', 'video', 'phone', 'text', 'manual'] as const;
 export type Channel = typeof CHANNELS[number];
@@ -154,6 +154,8 @@ export interface SessionRow {
   processing_failed_stage?: string | null;
   expected_last_seq?: number | null;
   summary?: string | null; summary_model?: string | null; summarised_at?: string | null; summary_citations_json?: string | null;
+  // D9763 (#9763): why a summary is of a partial interview (JSON), and when consent was withdrawn after the recording.
+  summary_partial_json?: string | null; consent_withdrawn_at?: string | null;
   // D757 (migration 487): the Validate engine's state (services/validateEngine.ts).
   digest_status?: 'queued' | 'running' | 'done' | 'refused' | 'skipped' | null; digest_note?: string | null;
   digest_hash?: string | null; digest_trigger?: string | null; digest_run_id?: string | null; digested_at?: string | null;
@@ -420,7 +422,9 @@ export type AudioRemovedReason = 'retention' | 'deleted';
  * accepted item stay. Keys outside the feature's prefix are never deleted,
  * whatever a row says. `actorUserId` is null for the retention purge.
  */
-export async function deleteSessionAudio(env: Env, session: SessionRow, actorUserId: number | null, reason: AudioRemovedReason): Promise<{ keys: string[] }> {
+export async function deleteSessionAudio(env: Env, session: SessionRow, actorUserId: number | null, reason: AudioRemovedReason,
+  /** D9763: a consent withdrawal is the interviewee's erasure request, not the owner's removal. */
+  erasure?: RecordErasureReason): Promise<{ keys: string[] }> {
   if (env.MEETING_BOT_RUN) {
     const { stopSessionBot } = await import('./meetingBots');
     await stopSessionBot(env, session.id, session.created_by_user_id);
@@ -428,7 +432,7 @@ export async function deleteSessionAudio(env: Env, session: SessionRow, actorUse
   const keys = (await listChunks(env, session.id)).map((c) => c.r2_key).filter((k) => k.startsWith(AUDIO_PREFIX));
   if (keys.length && env.FILES) {
     // D6651: audio removal (the owner's, or the retention purge) goes through the one record-erasure path.
-    const why = actorUserId === null ? 'retention_expired' : 'owner_removed';
+    const why = erasure ?? (actorUserId === null ? 'retention_expired' : 'owner_removed');
     for (let i = 0; i < keys.length; i += 1000) await eraseRecordObjects(env.FILES, keys.slice(i, i + 1000), why, { db: env.DB });
   }
   await env.DB.batch([

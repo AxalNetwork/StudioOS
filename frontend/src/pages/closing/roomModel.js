@@ -321,6 +321,7 @@ export function evidenceRows(evidence, viewerId = null) {
     return {
       key: e?.uid || String(i),
       uid: typeof e?.uid === 'string' && e.uid ? e.uid : null,
+      kind: typeof e?.kind === 'string' ? e.kind : null,
       live: !e?.withdrawn_at,
       by: addedBy(e?.recorded_by, viewerId),
       source: w ? w[0] : 'Recorded',
@@ -346,10 +347,10 @@ export function evidenceRows(evidence, viewerId = null) {
  * Mercury credit (the one admin-readable Mercury, `GET /api/admin/mercury/transactions`)
  * and a phone-verified deal transfer. `company_mercury` and `investor_mercury`
  * have no admin-readable source, and the Worker would accept an Axal uid under
- * either, so they are never offered. `bank_confirmation` needs a stored file no
- * route uploads yet.
+ * either, so they are never offered. A `bank_confirmation` (D9154) names a PDF
+ * the Admin uploads here first, by the key the upload route answers.
  */
-export const RECORDABLE_KINDS = Object.freeze({ axal_mercury: 'receiving', phone_verified_record: 'receiving' });
+export const RECORDABLE_KINDS = Object.freeze({ axal_mercury: 'receiving', phone_verified_record: 'receiving', bank_confirmation: 'receiving' });
 export const canRecordKind = (kind) => Object.prototype.hasOwnProperty.call(RECORDABLE_KINDS, kind);
 
 /** A stored record's id as the Worker's SOURCE_REF takes it. */
@@ -367,6 +368,41 @@ export function mercuryEvidenceBody(tx) {
 export function transferEvidenceBody(item) {
   const uid = String(item?.uid ?? '');
   return REF_ID.test(uid) ? { kind: 'phone_verified_record', source_ref: `deal_transfer:${uid}` } : null;
+}
+
+/**
+ * D9154: the Worker's limits on a bank confirmation (`BANK_CONFIRMATION_MAX_BYTES`, a PDF
+ * read from its first bytes). The browser checks the size and the name or type only, to
+ * spare a doomed upload; the Worker reads the bytes and decides.
+ */
+export const BANK_CONFIRMATION_MAX_BYTES = 10 * 1024 * 1024;
+export const BANK_WORDS = Object.freeze({
+  pick: 'Choose the bank confirmation PDF to upload.',
+  type: 'Upload the bank confirmation as a PDF.',
+  size: 'A bank confirmation is at most 10 MB.',
+  saved: 'The confirmation was saved, but it is not yet recorded on this line.',
+  noKey: 'The stored file’s key was not returned.',
+  open: 'Download the confirmation',
+  opening: 'Downloading…',
+  openFailed: 'The confirmation could not be downloaded. Try again.',
+});
+
+/** Why a chosen file cannot be a bank confirmation, or null. */
+export function confirmationFileError(file) {
+  if (!file || !(Number(file.size) > 0)) return BANK_WORDS.pick;
+  const name = String(file.name || '').toLowerCase();
+  if (file.type !== 'application/pdf' && !name.endsWith('.pdf')) return BANK_WORDS.type;
+  if (Number(file.size) > BANK_CONFIRMATION_MAX_BYTES) return BANK_WORDS.size;
+  return null;
+}
+
+/** The Worker's own folder for a line's confirmation: `closing-confirmations/<closing>/<line>/<32 hex>.pdf`. */
+const CONFIRMATION_KEY = /^closing-confirmations\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9_-]{1,64}\/[0-9a-f]{32}\.pdf$/;
+
+/** The evidence body for a confirmation the upload route just stored, or null. */
+export function confirmationEvidenceBody(stored) {
+  const key = String(stored?.file_key ?? '');
+  return CONFIRMATION_KEY.test(key) ? { kind: 'bank_confirmation', source_ref: `file:${key}` } : null;
 }
 
 /** "400,000.00" or "$400000" as integer minor units of `currency` (lib/money.js parseMinor, D5373), or null: never a float, never a guess. */

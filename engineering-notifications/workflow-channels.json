@@ -212,6 +212,11 @@
       "channel": "#axalvc-actions-landing-bot-model"
     },
     {
+      "id": null,
+      "path": ".github/workflows/landing-bot-red-pr.yml",
+      "channel": "#axalvc-actions-landing-bot-red-pr"
+    },
+    {
       "id": 424608420,
       "path": ".github/workflows/landing-bot-refresh.yml",
       "channel": "#axalvc-actions-landing-bot-refresh"
@@ -322,6 +327,11 @@
       "channel": "#axalvc-actions-pr-preview-deploy"
     },
     {
+      "id": null,
+      "path": ".github/workflows/pr-repair.yml",
+      "channel": "#axalvc-actions-pr-repair"
+    },
+    {
       "id": 404322234,
       "path": ".github/workflows/prompt-eval-gate.yml",
       "channel": "#axalvc-actions-prompt-eval-gate"
@@ -365,6 +375,11 @@
       "id": 384017598,
       "path": ".github/workflows/round-call-worker-contracts.yml",
       "channel": "#axalvc-actions-round-call-worker-contracts"
+    },
+    {
+      "id": null,
+      "path": ".github/workflows/section-draft-fix.yml",
+      "channel": "#axalvc-actions-section-draft-fix"
     },
     {
       "id": 425906409,

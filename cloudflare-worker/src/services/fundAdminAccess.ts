@@ -35,7 +35,8 @@
  *      account, and moving the Fund I slug, which decides which fund the Fund
  *      I bank account pays (D708 decision 13). The slug move is checked
  *      before step 3, so a branch Worker refuses it too: no branch account
- *      holds the elevation.
+ *      holds the elevation. Executing a distribution also asks that GP for a
+ *      fresh step-up (D9757, `GP_STEP_UP_ACTS`), checked before step 3 too.
  *
  * IT REFUSES BY THROWING A `Response`, never an `Error`, as `requireFundGp`
  * does. The report-period handlers and the ledger router map every thrown
@@ -49,7 +50,7 @@
  */
 import type { Context } from 'hono';
 import type { Env, User } from '../types';
-import { isSuperAdmin, requireAdmin, requireAuth, requireSuperAdminWriteBar, selectJwt } from '../auth';
+import { isSuperAdmin, requireAdmin, requireAuth, requireStepUp, requireSuperAdminWriteBar, selectJwt } from '../auth';
 import { branchOf, HQ_ONLY } from '../util/branch';
 import {
   ADMIN_FROZEN, AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, adminFrozenBody, stepUpRefusalBody,
@@ -204,6 +205,7 @@ export const FUND_ACTS: readonly FundAct[] = Object.freeze([
   // them, and the console reads their sentences now. Nothing here moves money.
   act({ act: 'closing.evidence', label: 'Record or withdraw evidence that money moved for a closing line', tier: 'admin', owner: '#3212', sentence: null,
     routes: ['POST /api/closings/:uid/lines/:lineUid/evidence', 'POST /api/closings/:uid/evidence/:evidenceUid/withdraw',
+      'POST /api/closings/:uid/lines/:lineUid/bank-confirmation', 'GET /api/closings/:uid/evidence/:evidenceUid/file',
       'POST /api/deals/:id/transfers'] }),
   act({ act: 'position.record', label: 'Record a portfolio position', tier: 'admin', owner: '#3212', sentence: null,
     routes: ['POST /api/positions'] }),
@@ -222,6 +224,17 @@ export const FUND_ACTS: readonly FundAct[] = Object.freeze([
  * as on HQ.
  */
 const REFUSED_TO_BRANCH_ADMINS: ReadonlySet<FundActKey> = new Set(['fee_terms.confirm', 'fee_period.issue']);
+
+/**
+ * D9757 (#9757, D6229 part 2 answer (a)) — the Authenticate step for a GP of
+ * record who is not an admin. Executing a distribution moves a fund's money,
+ * so a non-admin GP passes only with a fresh step-up (`requireStepUp`: a
+ * strong-factor sign-in or a `POST /api/auth/step-up` within its window),
+ * on HQ and on a branch alike. An admin keeps the gate it had: the Super
+ * Admin write bar on HQ (which already holds a step-up), today's gate on a
+ * branch.
+ */
+export const GP_STEP_UP_ACTS: ReadonlySet<FundActKey> = new Set<FundActKey>(['distribution.execute']);
 
 const BY_ACT = new Map<string, FundAct>(FUND_ACTS.map((row) => [row.act, row]));
 
@@ -285,6 +298,8 @@ async function gate(
   // flag to 0 whatever `super_admins` holds (D106), so every caller is refused.
   if (row.act === 'fund.slug_fund_i' && !isSuperAdmin(user)) throw superAdminRequired();
   const isAdmin = String(user?.role ?? '') === 'admin';
+  // D9757: before the branch passthrough, so a branch GP is asked too.
+  if (!isAdmin && GP_STEP_UP_ACTS.has(row.act)) await asResponse(() => requireStepUp(c));
   if (branchOf(c.env)) {
     if (isAdmin && REFUSED_TO_BRANCH_ADMINS.has(row.act)) throw superAdminRequired();
     return;

@@ -24,6 +24,7 @@
  *   POST   /queue/:proposalUid/decide          accept, edit or discard it once (manage, or the sponsor)
  *   GET    /skills/inputs                      D4667: the first ten skills' input matrix: each input, its read and whether a reader is built
  *   GET    /agents/:uid/skills/:slug/readiness?project=&from=&to=  D4667: the preflight for one skill, read as the agent's sponsor
+ *                                              D9602: `project=` is one the asker can open (else 404 `project_not_in_company`) and the sponsor can (else 409 `sponsor_not_on_project`)
  *
  * `:scope` is `company` (by uid) or `project` (by numeric id). Every route is
  * 404 `team_agents_off` unless `TEAM_AGENTS_ENABLED` is "true".
@@ -81,7 +82,7 @@ import { outsideBindingForAgent, revokeOutsideBinding, OutsideProviderCleanupPen
 import { oauthHelpers } from '../mcp/oauth';
 import { OUTSIDE_TOOLS, outsideToolPolicy, saveOutsideToolPolicy } from '../services/agents/outsidePolicy';
 import {
-  agentByUid, bookRows, canManage, canRead, effectiveBook, loadScope, logEvent, monthSpend, scopeCols, scopeOfAgent,
+  agentByUid, bookRows, canManage, canRead, companyAgentProject, effectiveBook, loadScope, logEvent, monthSpend, scopeCols, scopeOfAgent,
   type AgentRow,
 } from '../services/agents/teams';
 
@@ -357,7 +358,7 @@ router.get('/:scope/:id/queue', async (c) => {
       status: status as RailProposalStatus, cursor: rawCursor ? Number(rawCursor) : null, includeProjects,
     };
     const page = await queueList(c.env, s, filter, user);
-    return c.json({ items: page.items, counts: { proposed: await queueCount(c.env, s, filter) }, next_cursor: page.next_cursor });
+    return c.json({ items: page.items, counts: { proposed: await queueCount(c.env, s, filter, user) }, next_cursor: page.next_cursor });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -416,8 +417,14 @@ router.get('/agents/:uid/skills/:slug/readiness', async (c) => {
     const asked = c.req.query('project');
     if (s.kind === 'company' && asked) {
       if (!/^[1-9][0-9]{0,15}$/.test(asked)) return say(c, 400, 'invalid_project', 'The project is a number.');
-      const p = await c.env.DB.prepare('SELECT id FROM projects WHERE id = ? AND company_id = ?').bind(Number(asked), s.id).first<{ id: number }>();
-      if (!p) return say(c, 404, 'project_not_in_company', 'The project is not this company\'s.');
+      // D9602: the company's own project and one the asker can open (the same answer either way), for an agent
+      // whose sponsor can open it too: the readiness is read as the sponsor, as a run would be.
+      const p = await companyAgentProject(c.env, s, Number(asked), [user]);
+      if (!p.ok) return say(c, 404, 'project_not_in_company', 'The project is not this company\'s.');
+      const sponsor = await c.env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(a.sponsor_user_id).first<User>();
+      if (!sponsor || !(await companyAgentProject(c.env, s, p.id, [sponsor])).ok) {
+        return say(c, 409, 'sponsor_not_on_project', 'This agent’s sponsor cannot open that project, so the agent cannot work on it.');
+      }
       projectId = p.id;
     }
     // D4667-p3: the one data-room document a run would work on (`data_room_file:<uid>`), as its record selects it.

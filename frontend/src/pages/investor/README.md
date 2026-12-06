@@ -4,6 +4,7 @@ Dedicated canvas landing pages for the Investor / LP role, mirroring the
 pattern in `../founder/`: a role-specific component owns the page instead of
 the generic route wrapper once a canvas has graduated.
 
+- `PortfolioSavedViews.jsx` manages private named filter and sort settings on Overview and Positions (PF-20 to PF-29, #6209).
 - `StudioBackLink.jsx` (D8731, #8731) is "‹ Studio" on a phone, drawn first
   on a page a Studio card opened (the card link carries `FROM_STUDIO` from
   `investorHomeModel.js` as router state): Axal VC Fund and Pricing. At

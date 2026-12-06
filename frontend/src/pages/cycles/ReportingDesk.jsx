@@ -72,7 +72,7 @@ function History({ projectId, onShare }) {
     let alive = true;
     setState({ status: 'loading', updates: undefined, reason: null });
     cyclesApi.module('grow', projectId, 'durable-company-building', {})
-      .then((data) => { if (alive) setState({ status: 'ready', updates: Array.isArray(data?.parts?.updates) ? data.parts.updates : null, reason: data?.parts?.updates_reason || null, publish: data?.parts?.publish || null }); })
+      .then((data) => { if (alive) setState({ status: 'ready', updates: Array.isArray(data?.parts?.updates) ? data.parts.updates : null, reason: data?.parts?.updates_reason || null, publish: data?.parts?.publish || null, newsletterReason: data?.parts?.newsletter_reason || null }); })
       .catch(() => { if (alive) setState({ status: 'unreadable', updates: undefined, reason: null }); });
     return () => { alive = false; };
   }, [projectId, reload]);
@@ -82,7 +82,7 @@ function History({ projectId, onShare }) {
   const gate = state.publish;
   const mayPublish = gate?.state === 'ok' && (gate.can_publish || gate.empty?.kind === 'connect');
   const rowAction = mayPublish ? (u) => <PublishUpdate updateUid={u.uid} projectId={projectId} /> : null;
-  return <div data-testid="reporting-history"><UpdatesHistory key={projectId} filterable updates={state.updates} reason={state.reason} onShare={onShare} rowAction={rowAction} /></div>;
+  return <div data-testid="reporting-history"><UpdatesHistory key={projectId} filterable updates={state.updates} reason={state.reason} newsletterReason={state.newsletterReason} onShare={onShare} rowAction={rowAction} /></div>;
 }
 
 /** Part 2's desk read: ready, unreadable, or not shared with this account (the Worker's 404). */
