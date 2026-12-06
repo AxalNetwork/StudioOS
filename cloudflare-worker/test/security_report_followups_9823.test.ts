@@ -76,6 +76,7 @@ test('HQ projects the answerer name, and severity requires the write bar and an 
   assert.equal((await h.call(staleAdmin, 'PATCH', `${suffix}/severity`, { severity: 'high' })).body.code, 'step_up_required');
   assert.equal((await h.call(plainAdmin, 'PATCH', `${suffix}/severity`, { severity: 'high' })).status, 403);
   assert.equal((await h.call(magicAdmin, 'PATCH', `${suffix}/severity`, { severity: 'high' })).status, 403);
+  assert.equal((await h.call(superAdmin, 'PATCH', `${suffix}/severity`, null)).body.error, 'body_not_object');
   assert.equal((await h.call(superAdmin, 'PATCH', `${suffix}/severity`, { severity: 'Critical' })).body.code, 'bad_severity');
   const absent = await h.call(superAdmin, 'PATCH', `${inboxPath}/${missingUid}/severity`, { severity: 'critical' });
   assert.deepEqual([absent.status, absent.body.code], [404, 'not_found']);
@@ -99,6 +100,7 @@ test('HQ note stays encrypted, requires the write bar, and only its reporter can
   assert.equal((await h.call(staleAdmin, 'PATCH', suffix, { note })).body.code, 'step_up_required');
   assert.equal((await h.call(plainAdmin, 'PATCH', suffix, { note })).status, 403);
   assert.equal((await h.call(magicAdmin, 'PATCH', suffix, { note })).status, 403);
+  assert.equal((await h.call(superAdmin, 'PATCH', suffix, [])).body.error, 'body_not_object');
   assert.deepEqual(await h.call(superAdmin, 'PATCH', suffix, { note: '  ' }).then((r) => [r.status, r.body.code]), [400, 'bad_note']);
   assert.deepEqual(await h.call(superAdmin, 'PATCH', suffix, { note: 'x'.repeat(2001) }).then((r) => [r.status, r.body.code]), [400, 'bad_note']);
   assert.equal(h.db.prepare('SELECT hq_note_enc FROM security_reports WHERE uid = ?').get(uid)?.hq_note_enc, null);

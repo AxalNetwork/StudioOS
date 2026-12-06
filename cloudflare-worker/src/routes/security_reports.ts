@@ -21,6 +21,7 @@ import type { Context } from 'hono';
 import type { Env } from '../types';
 import { requireAuth, requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
 import { branchOf } from '../util/branch';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import { mapError } from './_t13t14t15_helpers';
 import { logAdminAction } from '../services/adminAudit';
@@ -86,8 +87,9 @@ adminSecurityReports.patch('/:uid', async (c) => {
 adminSecurityReports.patch('/:uid/severity', async (c) => {
   try {
     const admin = await requireSuperAdminWriteBar(c);
-    const raw = await c.req.json().catch(() => null) as { severity?: unknown } | null;
-    if (!isSecurityReportSeverity(raw?.severity)) return refuseReport(c, 'bad_severity');
+    const raw = await readJsonObject(c);
+    if (raw instanceof Response) return raw;
+    if (!isSecurityReportSeverity(raw.severity)) return refuseReport(c, 'bad_severity');
     const uid = c.req.param('uid');
     if (!isReportReference(uid) || !await setSeverity(c.env, uid, raw.severity, admin)) return refuseReport(c, 'not_found', 404);
     return c.json({ ok: true, uid, severity: raw.severity });
@@ -97,8 +99,9 @@ adminSecurityReports.patch('/:uid/severity', async (c) => {
 adminSecurityReports.patch('/:uid/note', async (c) => {
   try {
     const admin = await requireSuperAdminWriteBar(c);
-    const raw = await c.req.json().catch(() => null) as { note?: unknown } | null;
-    const note = typeof raw?.note === 'string' ? raw.note.trim() : '';
+    const raw = await readJsonObject(c);
+    if (raw instanceof Response) return raw;
+    const note = typeof raw.note === 'string' ? raw.note.trim() : '';
     if (!note || note.length > HQ_NOTE_MAX) return refuseReport(c, 'bad_note');
     const uid = c.req.param('uid');
     if (!isReportReference(uid) || !await setNote(c.env, uid, note, admin)) return refuseReport(c, 'not_found', 404);

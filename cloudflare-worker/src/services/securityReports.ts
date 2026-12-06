@@ -85,9 +85,13 @@ export async function fileReport(env: Env, userId: number, r: { affected: string
   const what = await encryptColumn(env, TABLE, 'what', uid, r.what);
   const how = r.how ? await encryptColumn(env, TABLE, 'how', uid, r.how) : null;
   // Count and insert in one statement as well, so concurrent submissions share the cap.
+  // This literal subquery uses the same UTC bounds as COUNT_RECENT.
   const inserted = await env.DB.prepare(
     `INSERT INTO security_reports (uid, user_id, affected, what_enc, how_enc)
-     SELECT ?, ?, ?, ?, ? WHERE (${COUNT_RECENT}) < ?`,
+     SELECT ?, ?, ?, ?, ? WHERE (
+       SELECT COUNT(*) FROM security_reports WHERE user_id = ?
+         AND datetime(created_at) > datetime('now', '-1 day') AND datetime(created_at) <= datetime('now')
+     ) < ?`,
   ).bind(uid, userId, r.affected, what, how, userId, REPORTS_PER_DAY).run();
   if (inserted.meta.changes !== 1) return { ok: false, code: 'too_many' };
   return { ok: true, uid };
