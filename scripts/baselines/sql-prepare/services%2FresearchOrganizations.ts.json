@@ -1,3 +1,9 @@
 {
-  "SERVED_FUNDS @ services/researchOrganizations.ts": 1
+  "REACHABLE_COMPANIES @ services/researchOrganizations.ts": 2,
+  "SERVED_FUNDS @ services/researchOrganizations.ts": 1,
+  "UNOWNED @ services/researchOrganizations.ts": 3,
+  "eligibleFrom('?', OWN_ORG) @ services/researchOrganizations.ts": 2,
+  "eligibleFrom('?1') @ services/researchOrganizations.ts": 2,
+  "eligibleFrom() @ services/researchOrganizations.ts": 1,
+  "src @ services/researchOrganizations.ts": 2
 }

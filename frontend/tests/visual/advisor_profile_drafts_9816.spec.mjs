@@ -1,0 +1,197 @@
+/**
+ * D9816 (#9816) — Expertise › Profile drafts in a real browser at 1440 and 390,
+ * light and dark (canvas D4823-p2, EX-17 to EX-22). Each test names the board
+ * state it holds, and checks keyboard focus: the Publish and Discard confirms
+ * open on Cancel, keep Tab inside, and Escape returns focus to the button that
+ * opened them.
+ *
+ * Every `/api/` request is answered here from one in-memory advisor with the
+ * Worker's draft rules (`advisors_profile_draft.ts`). A second, signed-out
+ * browser context stands for another viewer: it opens the public page
+ * `/advisors/:uid` before and after Publish. Sample content only; nothing
+ * leaves 127.0.0.1.
+ *
+ * Screenshots are written only when `D9816_SHOTS` names a folder; they are not
+ * baselines and are never committed (frontend/tests/visual/README.md).
+ */
+import { test, expect } from '@playwright/test';
+import { prepare } from './_editor.mjs';
+import { ADMIN } from './_approvals.mjs';
+
+const NOW = new Date('2026-11-29T12:00:00Z');
+const DESK = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const SHOTS = process.env.D9816_SHOTS || '';
+const UID = 'advisor-a';
+
+const PUBLISHED = {
+  id: 41, uid: UID, display_name: '[Advisor A]', headline: '[Fintech operator and payments advisor]',
+  bio: '[I advise seed-stage fintech founders on payments operations, licensing and their first operations hires.]',
+  expertise: ['[Payments operations]', '[Licensing]'], sectors: ['[Payments]', '[Fintech infrastructure]'],
+  stages: ['[Seed]', '[Series A]'], languages: ['[English]', '[German]'], country: '[Germany]', timezone: 'Europe/Berlin',
+  availability_note: null, headshot_url: null, linkedin_url: null, updated_at: '2026-11-12T09:00:00Z',
+};
+const DRAFTED = {
+  ...PUBLISHED,
+  headline: '[Payments advisor, former COO, helping fintech founders scale payments operations]',
+  bio: '[I spent eight years running payments operations at [Sample Co]. I now advise seed and Series A fintech founders.]',
+  sectors: ['[Payments]', '[Fintech infrastructure]', '[Embedded finance]'],
+};
+
+function world({ draft = 'saved', stale = false } = {}) {
+  const w = { published: { ...PUBLISHED }, draft: null, log: [] };
+  if (draft === 'saved') w.draft = { revision: 'rev-1', base_revision: PUBLISHED.updated_at, updated_at: '2026-11-27T10:42:00Z', stale, profile: { ...DRAFTED } };
+  return w;
+}
+
+async function serve(page, w, { signedIn = true } = {}) {
+  if (signedIn) await page.addInitScript((u) => { try { localStorage.setItem('user', JSON.stringify(u)); } catch { /* storage off */ } }, { ...ADMIN, role: 'admin' });
+  await page.route((u) => u.hostname === '127.0.0.1' && u.pathname.startsWith('/api/'), async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace(/^\/api\/mentors\//, '/api/advisors/');
+    const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    const body = () => { try { return JSON.parse(req.postData() || '{}'); } catch { return {}; } };
+    if (path === '/api/auth/me') return signedIn ? json({ ...ADMIN, role: 'admin' }) : json({ detail: 'Not signed in' }, 401);
+    if (path === '/api/advisors/me/profile-draft') {
+      const m = req.method();
+      if (m === 'GET') return json({ draft: w.draft });
+      if (m === 'PATCH') {
+        const b = body(); const { revision, ...fields } = b;
+        w.log.push('PATCH draft');
+        if ((w.draft?.revision ?? null) !== (revision ?? null)) return json({ code: 'profile_draft_conflict', message: 'The profile or draft changed.' }, 409);
+        if (w.draft?.stale) return json({ code: 'profile_draft_stale', message: 'Stale.' }, 409);
+        w.draft = { revision: `rev-${w.log.length + 1}`, base_revision: w.published.updated_at, updated_at: '2026-11-29T11:58:00Z', stale: false, profile: { ...(w.draft?.profile || w.published), ...fields } };
+        return json({ draft: w.draft });
+      }
+      if (m === 'DELETE') { w.log.push('DELETE draft'); w.draft = null; return json({ draft: null }); }
+    }
+    if (path === '/api/advisors/me/profile-draft/publish') {
+      w.log.push('POST publish');
+      if (!w.draft || w.draft.stale) return json({ code: 'profile_draft_stale', message: 'Stale.' }, 409);
+      w.published = { ...w.draft.profile, updated_at: '2026-11-29T12:00:00Z' };
+      w.draft = null;
+      return json(w.published);
+    }
+    if (path === '/api/advisors/me') {
+      if (req.method() !== 'GET') { w.log.push(`${req.method()} advisors/me`); return json(w.published); }
+      return json(w.published);
+    }
+    if (path === `/api/advisors/${UID}`) return json(w.published);
+    if (req.method() !== 'GET') return json({ ok: true });
+    return json({ items: [], total: 0 });
+  });
+}
+
+async function open(page, request, w, { viewport = DESK, dark = false } = {}) {
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+  await prepare(page, request);
+  await page.clock.setFixedTime(NOW);
+  const theme = dark ? 'dark' : 'light';
+  await page.addInitScript((t) => { try { localStorage.setItem('axal_appearance_v1', JSON.stringify({ theme: t })); } catch { /* storage off */ } }, theme);
+  await serve(page, w);
+  await page.route('**/api/settings/appearance', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ theme }) }));
+  await page.goto('/expertise/profile');
+  await expect(page.getByTestId('profile-status')).toBeVisible();
+}
+
+async function shot(page, name) {
+  if (!SHOTS) return;
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
+}
+
+const insideDialog = (page, testid) => page.evaluate((id) => Boolean(document.activeElement?.closest(`[data-testid="${id}"]`)), testid);
+
+for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) {
+  for (const dark of [false, true]) {
+    const tag = `${label}-${dark ? 'dark' : 'light'}`;
+
+    test(`EX-17/EX-18 ${tag}: the draft is private until Publish; another viewer sees the change only after it`, async ({ page, request, browser }) => {
+      const w = world();
+      await open(page, request, w, { viewport, dark });
+      await expect(page.getByTestId('profile-status')).toHaveAttribute('data-phase', 'draft');
+      await expect(page.getByTestId('profile-summary')).toHaveText('3 changes to publish: Headline, Bio, Sectors');
+      await expect(page.getByTestId('profile-tags-sectors')).toHaveText('added [Embedded finance]');
+      await shot(page, `${viewport === PHONE ? 'EX21a' : dark ? 'EX22a' : 'EX17a'}-${tag}`);
+
+      const viewer = await browser.newContext({ viewport });
+      const other = await viewer.newPage();
+      await serve(other, w, { signedIn: false });
+      await other.goto(`/advisors/${UID}`);
+      await expect(other.getByText(PUBLISHED.headline).first()).toBeVisible();
+      await expect(other.getByText(DRAFTED.headline)).toHaveCount(0);
+
+      const publish = page.getByTestId('profile-publish');
+      await publish.focus();
+      await page.keyboard.press('Enter');
+      const dlg = page.getByTestId('profile-publish-confirm');
+      await expect(dlg).toBeVisible();
+      await expect(page.getByTestId('profile-publish-cancel')).toBeFocused();
+      for (let i = 0; i < 3; i += 1) { await page.keyboard.press('Tab'); expect(await insideDialog(page, 'profile-publish-confirm')).toBe(true); }
+      await shot(page, `${viewport === PHONE ? 'EX21b' : 'EX18a'}-${tag}`);
+      await page.keyboard.press('Escape');
+      await expect(dlg).toBeHidden();
+      await expect(publish).toBeFocused();
+
+      await publish.click();
+      await page.getByTestId('profile-publish-submit').click();
+      await expect(page.getByTestId('profile-toast')).toContainText('Profile published. Founders now see these changes.');
+      await expect(page.getByTestId('profile-status')).toHaveAttribute('data-phase', 'none');
+      await shot(page, `EX18b-${tag}`);
+      expect(w.log).toEqual(['POST publish']);
+
+      await other.reload();
+      await expect(other.getByText(DRAFTED.headline).first()).toBeVisible();
+      await viewer.close();
+    });
+
+    test(`EX-17B/EX-18C ${tag}: an edit is unsaved until Save draft; Discard asks first, with Cancel focused`, async ({ page, request }) => {
+      const w = world();
+      await open(page, request, w, { viewport, dark });
+      await page.getByTestId('advisor-profile-headline').fill('[Payments operator, ex-[Sample Co]]');
+      await expect(page.getByTestId('profile-unsaved')).toBeVisible();
+      await expect(page.getByTestId('profile-publish')).toBeDisabled();
+      await shot(page, `EX17b-${tag}`);
+      await page.getByTestId('advisor-profile-save').click();
+      await expect(page.getByTestId('profile-unsaved')).toHaveCount(0);
+      expect(w.log).toEqual(['PATCH draft']);
+      expect(w.published.headline).toBe(PUBLISHED.headline);
+
+      const discard = page.getByTestId('profile-discard');
+      await discard.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('profile-discard-cancel')).toBeFocused();
+      await expect(page.getByTestId('profile-discard-confirm')).toContainText('Your 3 unpublished changes are deleted (Headline, Bio, Sectors).');
+      await shot(page, `EX18c-${tag}`);
+      await page.getByTestId('profile-discard-submit').click();
+      await expect(page.getByTestId('profile-toast')).toContainText('Draft discarded.');
+      await expect(page.getByTestId('advisor-profile-headline')).toHaveValue(PUBLISHED.headline);
+      await shot(page, `EX18d-${tag}`);
+    });
+
+    test(`EX-20A ${tag}: a stale draft offers Discard only`, async ({ page, request }) => {
+      const w = world({ stale: true });
+      await open(page, request, w, { viewport, dark });
+      await expect(page.getByTestId('profile-status')).toHaveAttribute('data-phase', 'stale');
+      await expect(page.getByTestId('profile-stale')).toBeVisible();
+      await expect(page.getByTestId('advisor-profile-save')).toBeDisabled();
+      await expect(page.getByTestId('profile-publish')).toBeDisabled();
+      await expect(page.getByTestId('advisor-profile-headline')).toHaveAttribute('readonly', '');
+      await shot(page, `${viewport === PHONE ? 'EX21d' : dark ? 'EX22b' : 'EX20a'}-${tag}`);
+      expect(w.log).toEqual([]);
+    });
+  }
+}
+
+test('EX-19A: with no draft, Save draft starts one and Publish is not offered yet', async ({ page, request }) => {
+  const w = world({ draft: null });
+  await open(page, request, w);
+  await expect(page.getByTestId('profile-status')).toHaveAttribute('data-phase', 'none');
+  await expect(page.getByTestId('profile-publish')).toHaveCount(0);
+  await expect(page.getByTestId('advisor-profile-save')).toBeDisabled();
+  await page.getByTestId('advisor-profile-headline').fill('[A new headline]');
+  await shot(page, 'EX19a-1440-light');
+  await page.getByTestId('advisor-profile-save').click();
+  await expect(page.getByTestId('profile-status')).toHaveAttribute('data-phase', 'draft');
+  expect(w.published.headline).toBe(PUBLISHED.headline);
+});

@@ -124,13 +124,14 @@ test('the smoke list only claims what an unauthenticated fetch can show', () => 
     'the partner block in check-spa-live.mjs must keep saying what it does not prove');
 });
 
-// D751 T9 (#1921) — `/api/health`'s `connectors_oauth` block. The verdict is
+// D751 T9 (#1921) — the `connectors_oauth` block, read since D9191 (#9191) from
+// `/api/health-detail` with the release token. The verdict is
 // the pure half in scripts/lib/connectorReadiness.mjs; the wiring is read out
 // of the script and the workflow, for the reason smokedPaths() gives.
-const { connectorReadinessVerdict, warnLine, summaryMarkdown, CONNECTOR_READINESS_PATH } =
+const { connectorReadinessVerdict, connectorReadinessGate, warnLine, summaryMarkdown, CONNECTOR_READINESS_PATH, CONNECTOR_TOKEN_ENV } =
   await import('../../scripts/lib/connectorReadiness.mjs');
 const health = (connectors_oauth) => ({ status: 'ok', connectors_oauth });
-const URL_ = 'https://axal.vc/api/health';
+const URL_ = 'https://axal.vc/api/health-detail';
 
 test('D751 T9: a false or null connector is one WARN line, and the run stays green', () => {
   const v = connectorReadinessVerdict(health({ github: false, slack: true, zoom: null, stripe: false }));
@@ -177,11 +178,11 @@ test('D751 T9: the run summary lists the same connectors, keys only', () => {
   assert.equal(summaryMarkdown(URL_, connectorReadinessVerdict(health({ slack: true }))),
     `### OAuth connectors — ${URL_}\n\nEvery catalogue OAuth connector has a client.\n`);
   assert.equal(summaryMarkdown(URL_, connectorReadinessVerdict({})),
-    `### OAuth connectors — ${URL_}\n\nFAIL: the \`connectors_oauth\` block is missing from /api/health\n`);
+    `### OAuth connectors — ${URL_}\n\nFAIL: the \`connectors_oauth\` block is missing from /api/health-detail\n`);
 });
 
 test('D751 T9: the smoke runs the check on every host, and the workflow passes strict mode in', () => {
-  assert.equal(CONNECTOR_READINESS_PATH, '/api/health');
+  assert.equal(CONNECTOR_READINESS_PATH, '/api/health-detail');
   assert.match(SMOKE, /async function checkConnectorReadiness\(base\)/);
   assert.match(SMOKE, /process\.env\.SMOKE_CONNECTORS_STRICT === '1'/);
   assert.match(SMOKE, /appendFileSync\(process\.env\.GITHUB_STEP_SUMMARY, summaryMarkdown\(/);
@@ -190,4 +191,42 @@ test('D751 T9: the smoke runs the check on every host, and the workflow passes s
   const wf = readFileSync(join(ROOT, '.github', 'workflows', 'post-deploy-smoke.yml'), 'utf8');
   assert.match(wf, /connectors_strict:\n\s+description: [^\n]+\n\s+required: false\n\s+type: boolean\n\s+default: false/);
   assert.match(wf, /SMOKE_CONNECTORS_STRICT: \$\{\{ github\.event\.inputs\.connectors_strict == 'true' && '1' \|\| '' \}\}/);
+});
+
+test('D9191: without the release token the connector check is skipped with one WARN line, never a PASS; strict mode fails it', () => {
+  assert.equal(CONNECTOR_TOKEN_ENV, 'SMOKE_HEALTH_DETAIL_TOKEN');
+  const skipped = connectorReadinessGate({ token: '' });
+  assert.deepEqual([skipped.ok, skipped.skipped], [true, true]);
+  assert.equal(warnLine(URL_, skipped), `[spa-live] WARN  ${URL_} — OAuth connectors not checked: SMOKE_HEALTH_DETAIL_TOKEN is not set`);
+  assert.equal(summaryMarkdown(URL_, skipped), `### OAuth connectors — ${URL_}\n\nNot checked: \`SMOKE_HEALTH_DETAIL_TOKEN\` is not set in this run.\n`);
+  const strict = connectorReadinessGate({ token: '', strict: true });
+  assert.deepEqual([strict.ok, strict.reason], [false, 'strict mode: not checked: SMOKE_HEALTH_DETAIL_TOKEN is not set']);
+  // The caller prints PASS only for a check that ran.
+  assert.match(SMOKE, /else if \(!res\.skipped && res\.unset\.length \+ res\.unreadable\.length === 0\)/);
+});
+
+test('D9191: a refused token fails at once and says which secret to set; a 200 is judged by its body', () => {
+  for (const status of [401, 403]) {
+    const v = connectorReadinessGate({ token: 't', status });
+    assert.equal(v.ok, false);
+    assert.equal(v.reason, `the release token was refused (HTTP ${status}): the Worker's HEALTH_DETAIL_TOKEN is unset or differs from SMOKE_HEALTH_DETAIL_TOKEN`);
+  }
+  assert.equal(connectorReadinessGate({ token: 't', status: 200 }), null);
+  assert.equal(connectorReadinessGate({ token: 't', status: 503 }), null, 'any other answer is judged (and retried) as before');
+  const fn = SMOKE.slice(SMOKE.indexOf('async function checkConnectorReadiness'), SMOKE.indexOf('function lazyBuildInputs'));
+  assert.match(fn, /fetchOnce\(url, \{ Authorization: `Bearer \$\{token\}` \}\)/, 'the token is sent as a bearer');
+  assert.match(fn, /if \(refused\) \{ verdict = refused; break; \}/, 'a refused token is not retried');
+  assert.doesNotMatch(fn, /console\.\w+\([^)]*token/, 'the token is never printed');
+});
+
+test('D9191: the scheduled smoke passes the token from the HEALTH_DETAIL_TOKEN secret; the deploy smoke reads no secret', () => {
+  // The deploy's spa-smoke job holds no secret, so it stays outside the production environment's policy
+  // (productionEnvironment.test.mjs); its connector check is the WARN-only skip.
+  const deploy = readFileSync(join(ROOT, '.github', 'workflows', 'cloudflare-worker-deploy.yml'), 'utf8');
+  assert.doesNotMatch(deploy, /HEALTH_DETAIL_TOKEN/);
+  for (const f of ['post-deploy-smoke.yml']) {
+    const wf = readFileSync(join(ROOT, '.github', 'workflows', f), 'utf8');
+    // In the same step as the smoke: nothing between the two lines starts another step.
+    assert.match(wf, /SMOKE_HEALTH_DETAIL_TOKEN: \$\{\{ secrets\.HEALTH_DETAIL_TOKEN \}\}(?:(?!\n\s+- name:)[\s\S]){0,1200}run: node scripts\/check-spa-live\.mjs/, f);
+  }
 });
