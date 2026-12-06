@@ -127,6 +127,7 @@ const VISIBILITY = (days) => ({
 /** The Expertise reads, by path. */
 function expertiseRead(path, params) {
   if (path === '/api/advisors/me') return PROFILE;
+  if (path === '/api/advisors/me/profile-draft') return { draft: null };
   if (path === '/api/advisors/me/services') {
     const live = SERVICES.filter((s) => s.is_active).length;
     return { items: SERVICES, page: page1(SERVICES.length),

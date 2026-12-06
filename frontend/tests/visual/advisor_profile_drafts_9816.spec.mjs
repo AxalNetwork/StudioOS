@@ -38,9 +38,9 @@ const DRAFTED = {
   sectors: ['[Payments]', '[Fintech infrastructure]', '[Embedded finance]'],
 };
 
-function world({ draft = 'saved', stale = false } = {}) {
+function world({ draft = 'saved', stale = false, stale_since = null } = {}) {
   const w = { published: { ...PUBLISHED }, draft: null, log: [] };
-  if (draft === 'saved') w.draft = { revision: 'rev-1', base_revision: PUBLISHED.updated_at, updated_at: '2026-11-27T10:42:00Z', stale, profile: { ...DRAFTED } };
+  if (draft === 'saved') w.draft = { revision: 'rev-1', base_revision: PUBLISHED.updated_at, updated_at: '2026-11-27T10:42:00Z', stale, stale_since, profile: { ...DRAFTED } };
   return w;
 }
 
@@ -54,7 +54,7 @@ async function serve(page, w, { signedIn = true } = {}) {
     if (path === '/api/auth/me') return signedIn ? json({ ...ADMIN, role: 'admin' }) : json({ detail: 'Not signed in' }, 401);
     if (path === '/api/advisors/me/profile-draft') {
       const m = req.method();
-      if (m === 'GET') return json({ draft: w.draft });
+      if (m === 'GET') return w.draftReadFailed ? json({ detail: 'Synthetic draft read unavailable' }, 500) : json({ draft: w.draft });
       if (m === 'PATCH') {
         const b = body(); const { revision, ...fields } = b;
         w.log.push('PATCH draft');
@@ -73,6 +73,7 @@ async function serve(page, w, { signedIn = true } = {}) {
       return json(w.published);
     }
     if (path === '/api/advisors/me') {
+      if (w.licenceRefused) return json({ code: 'advisor_licence_required' }, 403);
       if (req.method() !== 'GET') { w.log.push(`${req.method()} advisors/me`); return json(w.published); }
       return json(w.published);
     }
@@ -158,7 +159,11 @@ for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) {
       expect(w.published.headline).toBe(PUBLISHED.headline);
 
       const discard = page.getByTestId('profile-discard');
+      // The saved fields may render before the pending request's busy state clears.
+      // focus() itself does not wait for a disabled control to become enabled.
+      await expect(discard).toBeEnabled();
       await discard.focus();
+      await expect(discard).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('profile-discard-cancel')).toBeFocused();
       await expect(page.getByTestId('profile-discard-confirm')).toContainText('Your 3 unpublished changes are deleted (Headline, Bio, Sectors).');
@@ -181,6 +186,51 @@ for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) {
       expect(w.log).toEqual([]);
     });
   }
+}
+
+for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) for (const dark of [false, true]) {
+  const tag = `${label}-${dark ? 'dark' : 'light'}`;
+  test(`EX-20A attribution ${tag}: recorded source/time and unknown source stay distinct without writes`, async ({ page, request }) => {
+    const w = world({ stale: true, stale_since: { source: 'mentor_profile', at: '2026-11-20T08:00:00.000Z' } });
+    await open(page, request, w, { viewport, dark });
+    const notice = page.getByTestId('profile-stale');
+    await expect(notice).toContainText('Changed from Mentor profile. Changed 20 Nov 2026, 08:00 UTC.');
+    await expect(page.getByTestId('advisor-profile-save')).toBeDisabled();
+    await expect(page.getByTestId('profile-publish')).toBeDisabled();
+    await notice.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot(page, `stale-recorded-${tag}`);
+    w.draft.stale_since = { source: null, at: '2026-11-24T08:00:00.000Z' };
+    await page.reload();
+    await expect(notice).toContainText('Which page changed it is not recorded. Changed 24 Nov 2026, 08:00 UTC.');
+    await notice.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot(page, `stale-unknown-source-${tag}`);
+    expect(w.log).toEqual([]);
+    expect(w.published.headline).toBe(PUBLISHED.headline);
+  });
+  test(`EX-20 refusal ${tag}: unreadable draft retries without writes; missing licence is Refused`, async ({ page, request }) => {
+    const w = world(); w.draftReadFailed = true;
+    await open(page, request, w, { viewport, dark });
+    await expect(page.getByTestId('profile-status')).toHaveAttribute('data-phase', 'unreadable');
+    const failure = page.getByTestId('profile-unreadable');
+    await expect(failure).toContainText('Editing is paused');
+    await expect(page.getByTestId('advisor-profile-headline')).toHaveAttribute('readonly', '');
+    await expect(page.getByTestId('advisor-profile-save')).toBeDisabled();
+    await failure.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot(page, `draft-unreadable-${tag}`);
+    w.draftReadFailed = false;
+    await failure.getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(page.getByTestId('profile-status')).toHaveAttribute('data-phase', 'draft');
+    await expect(failure).toHaveCount(0);
+    w.licenceRefused = true;
+    await page.reload();
+    const refused = page.getByTestId('advisor-licence-required');
+    await expect(refused).toContainText('Refused');
+    await expect(refused).toContainText('Expertise needs the Advisor licence');
+    await expect(refused.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(page.getByTestId('advisor-profile-save')).toHaveCount(0);
+    await shot(page, `profile-refused-${tag}`);
+    expect(w.log).toEqual([]);
+  });
 }
 
 test('EX-19A: with no draft, Save draft starts one and Publish is not offered yet', async ({ page, request }) => {

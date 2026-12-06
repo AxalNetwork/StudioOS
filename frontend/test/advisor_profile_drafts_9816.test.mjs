@@ -20,7 +20,7 @@ import ProfileZone from '../src/pages/advisor/expertise/ProfileZone.jsx';
 import { PROFILE_LIMITS } from '../src/lib/advisorLimits.js';
 import {
   barState, bodyOf, changedKeys, changesLine, discardText, draftPhase, editsOf, formOf, listWords, publishRows,
-  publishTitle, refusalOf, shownValue, tagDiff, tagDiffText,
+  publishTitle, refusalOf, shownValue, staleChangeLine, tagDiff, tagDiffText,
 } from '../src/pages/advisor/expertise/profileDraftModel.js';
 
 const PUBLISHED = {
@@ -85,6 +85,42 @@ async function mount(s) {
 }
 
 // ── The readings ───────────────────────────────────────────────────────────
+
+test('EX-20: stale attribution uses the recorded published-change source/time, preserving either unknown independently', () => {
+  for (const [source, label] of [['profile_editor', 'Profile editor'], ['mentor_profile', 'Mentor profile'], ['admin_support', 'Admin support'], ['eadwyn', 'Eadwyn']]) {
+    assert.equal(staleChangeLine({ stale: true, stale_since: { source, at: '2026-11-20T08:00:00.000Z' }, updated_at: '2026-11-27T10:42:00Z' }),
+      `Changed from ${label}. Changed 20 Nov 2026, 08:00 UTC.`);
+  }
+  assert.equal(staleChangeLine({ stale: true, stale_since: { source: null, at: '2026-11-24T08:00:00.000Z' } }),
+    'Which page changed it is not recorded. Changed 24 Nov 2026, 08:00 UTC.');
+  for (const stale_since of [null, undefined, { at: 'not a date', source: '__proto__' }]) {
+    assert.equal(staleChangeLine({ stale: true, stale_since, updated_at: '2026-11-27T10:42:00Z' }),
+      'Which page changed it is not recorded. Change time is not recorded.');
+  }
+  assert.equal(staleChangeLine({ stale: true, stale_since: { source: 'admin_support', at: null } }),
+    'Changed from Admin support. Change time is not recorded.');
+  assert.equal(staleChangeLine({ stale: false, stale_since: { source: 'eadwyn', at: '2026-11-20T08:00:00Z' } }), null,
+    'metadata alone never makes a fresh draft stale');
+});
+
+test('EX-20: mounted stale notices consume all Worker sources and keep recorded time when the source is missing', async () => {
+  const cases = [['profile_editor', 'Profile editor'], ['mentor_profile', 'Mentor profile'], ['admin_support', 'Admin support'], ['eadwyn', 'Eadwyn'], [null, null]];
+  for (const [source, label] of cases) {
+    const s = store({ draft: { revision: 'rev-stale', stale: true, updated_at: '2026-11-27T10:42:00Z',
+      stale_since: { at: '2026-11-20T08:00:00.000Z', source }, profile: { ...PUBLISHED, headline: '[Private stale headline]' } } });
+    const f = await mount(s);
+    try {
+      const notice = textOf(tid(f, 'profile-stale'));
+      assert.ok(notice.includes(label ? `Changed from ${label}.` : 'Which page changed it is not recorded.'), source || 'missing source');
+      assert.ok(notice.includes('20 Nov 2026, 08:00 UTC.'), 'published-change time, not the draft save time');
+      assert.ok(!notice.includes('27 Nov 2026'), 'no fallback to the draft timestamp');
+      assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true);
+      assert.equal(f.props(tid(f, 'profile-publish')).disabled, true);
+      assert.equal(s.publicView().headline, PUBLISHED.headline);
+      assert.deepEqual(s.calls, ['getMyAdvisor', 'get'], 'reading attribution writes nothing');
+    } finally { await f.unmount(); }
+  }
+});
 
 test('EX-17: a Changed tag is a field that differs from the published profile, and a list says the tags added and removed', () => {
   const draft = { ...PUBLISHED, headline: '[Payments advisor, former COO]', sectors: ['[Payments]', '[Embedded finance]'] };
@@ -270,6 +306,19 @@ test('EX-20: a draft changed in another tab keeps the edits in words, and a head
     await settle(f);
     assert.ok(tid(f, 'profile-conflict'));
     assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[Mine\]/);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 Refused: licence denial stays distinct from an unavailable draft, without retry or writes', async () => {
+  const s = store();
+  s.profileApi.getMyAdvisor = async () => { s.calls.push('getMyAdvisor'); throw refusal(403, 'advisor_licence_required'); };
+  const f = await mount(s);
+  try {
+    assert.match(f.text(), /Refused.*Expertise needs the Advisor licence/);
+    assert.ok(!f.text().includes('Try again'));
+    assert.ok(!tid(f, 'advisor-profile-save'));
+    assert.deepEqual(s.calls, ['getMyAdvisor']);
+    assert.equal(s.publicView().headline, PUBLISHED.headline);
   } finally { await f.unmount(); }
 });
 

@@ -13,7 +13,7 @@ import { SAVED, notSavedKept, overLimitKeys, overLimitLine } from './feedback';
 import { MATCH_FIELDS, filled } from './profileFields.js';
 import {
   PROFILE_FIELDS, barState, bodyOf, changedKeys, changesLine, discardText, draftPhase, editedKeys, editsOf, formOf,
-  isListKey, publishRows, publishTitle, refusalOf, shownValue, stamp, tagDiff,
+  isListKey, publishRows, publishTitle, refusalOf, shownValue, staleChangeLine, stamp, tagDiff,
 } from './profileDraftModel.js';
 import {
   DiscardConfirm, DraftNotice, DraftToast, EadwynSeed, FieldChange, PublishConfirm, StatusLine, focusEl,
@@ -331,7 +331,7 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
           {phase === 'stale' ? (
             <DraftNotice title="Your published profile changed after you saved this draft." testid="profile-stale"
               action={<button type="button" className={ghostButtonClass} onClick={() => setDialog('discard')} ref={discardRef}>🗑 Discard draft</button>}>
-              This draft can’t be published or saved over it. Discard it to start from the current profile. Which page changed it is not recorded.
+              This draft can’t be published or saved over it. Discard it to start from the current profile. {staleChangeLine(saved)}
             </DraftNotice>
           ) : null}
           {phase === 'unreadable' ? (
