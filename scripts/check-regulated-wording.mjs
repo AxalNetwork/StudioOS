@@ -100,6 +100,8 @@ export const SURFACES = [
   // D6913 part 4: Eadwyn's proposal of a data room's open files not yet in the investor's Library.
   ['copy', 'frontend/src/pages/research/RoomLibrary.jsx', 'Research › Diligence room: Eadwyn\'s proposal card, its saving and failed states'],
   ['copy', 'frontend/src/pages/research/roomLibraryModel.js', 'the proposal\'s sentence, eyebrow, foot and outcome lines'],
+  ['copy', 'frontend/src/pages/research/FundRemoval.jsx', 'Research › My funds: Eadwyn\'s removal proposal card (D9803)'],
+  ['copy', 'frontend/src/pages/research/fundRemoval.js', 'the removal proposal\'s sentence'],
 ];
 
 /**
