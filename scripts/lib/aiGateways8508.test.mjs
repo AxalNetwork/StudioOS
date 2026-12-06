@@ -91,12 +91,18 @@ test('price: an unpriced Claude model fails; the OpenAI slot passes once AGENT_O
     'price wrangler.toml [env.production.vars] AGENT_CLAUDE_MODEL',
     'price wrangler.toml [env.preview.vars] AGENT_CLAUDE_MODEL',
   ]);
-  const noAllow = ALLOWED.filter((a) => a.rule !== 'price');
-  assert.equal(run(TOML, SRC, noAllow).failures.filter((f) => f.key === 'OPENAI_MODEL').length, 3);
-  let priced = TOML;
+  // #9399 (owner, option B): main configures no OpenAI slot, and no price exception is accepted.
+  assert.deepEqual(ALLOWED.filter((a) => a.rule === 'price'), []);
+  let unpriced = TOML;
+  for (const tb of ['vars', 'env.production.vars', 'env.preview.vars']) {
+    unpriced = setVar(unpriced, tb, 'AGENT_OPENAI_ALIAS', 'openai-codex');
+    unpriced = setVar(unpriced, tb, 'OPENAI_MODEL', 'gpt-5.3-codex');
+  }
+  assert.equal(run(unpriced).failures.filter((f) => f.key === 'OPENAI_MODEL').length, 3);
+  let priced = unpriced;
   for (const tb of ['vars', 'env.production.vars', 'env.preview.vars'])
     priced = setVar(priced, tb, 'AGENT_OPENAI_RATES', '{"tokens_in":"1.25","tokens_cached":"0.125","tokens_out":"10"}');
-  assert.deepEqual(run(priced, SRC, noAllow).failures, []);
+  assert.deepEqual(run(priced).failures, []);
 });
 
 test('code: a renamed gateway requirement in the source fails instead of passing silently', () => {

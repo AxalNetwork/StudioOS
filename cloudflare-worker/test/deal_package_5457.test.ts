@@ -572,9 +572,9 @@ test('editing the manifest, a version, the terms or the audience changes the can
   assert.equal(digests.size, variants.length);
 });
 
-test('the package adds no mutation: only ADP-02 drafting is enabled, release writes stay disabled', () => {
-  // #5456 (ADP-02) enables private draft create and edit; the package (ADP-03) enables nothing, and
-  // submit, review, publish and withdraw wait for ADP-04 (#5458).
+test('the package adds no mutation: drafting is ADP-02\'s and the release writes ADP-04\'s', () => {
+  // #5456 (ADP-02) enables private draft create and edit; the package (ADP-03) enables nothing; ADP-04 (#5458,
+  // D5458-p3) enables submit, review, publish and withdraw with its own store and tests.
   assert.deepEqual({ ...PREPARATION_MUTATIONS_ENABLED },
-    { create: true, edit: true, submit: false, review: false, publish: false, withdraw: false });
+    { create: true, edit: true, submit: true, review: true, publish: true, withdraw: true });
 });

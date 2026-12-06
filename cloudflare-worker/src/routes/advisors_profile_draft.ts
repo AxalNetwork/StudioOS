@@ -4,6 +4,7 @@ import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { advisorDto, loadAdvisorById, profileWriteFields } from '../services/advisorProfile';
 import { type AdvisorRow, requireMyAdvisor, sentRevision, validationRefusal } from '../services/advisorPractice';
+import { staleSince, type StaleSince } from '../services/advisorProfileChanges';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { mapError, newUid, nowIso } from './_t13t14t15_helpers';
@@ -18,9 +19,13 @@ function loadProfileDraft(env: Env, advisorId: number) {
     .bind(advisorId).first<ProfileDraftRow>();
 }
 
-function profileDraftDto(row: ProfileDraftRow, published: AdvisorRow) {
+/**
+ * D9818: `stale_since` is the change that made the draft stale, `{ at, source }`
+ * (`source` null when it was not recorded), and null on a fresh draft.
+ */
+function profileDraftDto(row: ProfileDraftRow, published: AdvisorRow, since: StaleSince | null = null) {
   const { fields_json, ...metadata } = row;
-  return { ...metadata, stale: row.base_revision !== published.updated_at,
+  return { ...metadata, stale: row.base_revision !== published.updated_at, stale_since: since,
     profile: advisorDto({ ...published, ...JSON.parse(fields_json) }) };
 }
 
@@ -31,7 +36,9 @@ profileDraft.get('/me/profile-draft', async (c) => {
   try {
     const advisor = await requireMyAdvisor(c, await requireAuth(c));
     const row = await loadProfileDraft(c.env, advisor.id);
-    return c.json({ draft: row ? profileDraftDto(row, advisor) : null });
+    if (!row) return c.json({ draft: null });
+    const since = await staleSince(c.env, advisor.id, row.base_revision, advisor.updated_at);
+    return c.json({ draft: profileDraftDto(row, advisor, since) });
   } catch (e) { return mapError(c, e); }
 });
 

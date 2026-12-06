@@ -243,7 +243,7 @@ export function CatalogueCard({ caps }) {
 export function HeldCard({ reviews, onSettled }) {
   const items = reviews.status === 'ready' && Array.isArray(reviews.data?.items) ? reviews.data.items : null;
   return (
-    <Card padding="none" className="overflow-hidden" data-testid="hq-allowances-held">
+    <Card padding="none" className="overflow-hidden" data-testid="hq-allowances-held" id="hq-held">
       <div className="border-b border-axal-hairline px-4 py-3 text-sm font-bold dark:border-gray-800">Runs held for a check</div>
       {reviews.status === 'loading' ? <p className="px-4 py-3 text-[12.5px] text-axal-muted">Reading the held runs…</p>
         : !items ? <div className="px-4 py-3"><Unreadable what="The held runs" claim="This is not a claim that none is held." onRetry={reviews.reload} /></div>
@@ -269,6 +269,7 @@ export default function PlatformAllowancesPage() {
   const models = useHqModels();
   const [editing, setEditing] = useState(null);
   const [done, setDone] = useState(null);
+  const [memberOpen, setMemberOpen] = useState(false);
   const plans = caps.status === 'ready' && Array.isArray(caps.data?.plans) ? caps.data.plans : [];
   const editPlan = plans.find((p) => p.licence_key === editing) || null;
   const held = reviews.status === 'ready' && Array.isArray(reviews.data?.items) ? reviews.data.items : null;
@@ -316,8 +317,9 @@ export default function PlatformAllowancesPage() {
             <TokenPacksCard status={packs} onChanged={(msg) => { setDone(msg); packs.reload(); }} />
           </div>
         </div>
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
-          <MemberAccountCard />
+        {/* D9827 (U8): while a member is open the card spans the full width and Reconcile moves below it. */}
+        <div className={`grid items-start gap-3 ${memberOpen ? '' : 'lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]'}`} data-testid="hq-member-row">
+          <MemberAccountCard onOpen={setMemberOpen} />
           <ReconcileCard reconcile={reconcile} />
         </div>
         <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">

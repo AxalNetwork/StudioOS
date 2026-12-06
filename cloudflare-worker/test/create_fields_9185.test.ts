@@ -22,6 +22,7 @@ before(async () => {
   db = migratedDatabase();
   db.exec(`
     INSERT INTO founders (id, name, email) VALUES (801, 'Synthetic founder', 'founder@example.test');
+    INSERT INTO vc_funds (name, slug) VALUES ('Axal VC Spin-Out Fund I', 'spinout-fund-i');
     INSERT INTO users (id, name, email, role, founder_id, is_active) VALUES
       (${ADMIN}, 'Synthetic admin', 'admin@example.test', 'admin', NULL, 1),
       (${FOUNDER}, 'Synthetic founder', 'member@example.test', 'founder', 801, 1);
