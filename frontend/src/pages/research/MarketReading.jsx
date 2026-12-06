@@ -10,6 +10,12 @@ import { StatedLimit } from '../advisor/expertise/kit';
 import useRecordCrumb from '../admin/useRecordCrumb';
 import { createRecordGate } from './recordGate.js';
 import {
+  OverflowMenu, RemovalProposal, RemovedToast, focusEl, removeItems, useAttachmentRemoval, useReadingRemoval,
+} from './MarketRemoval.jsx';
+import {
+  REMOVE_FROM_PROPOSAL, REMOVE_READING, attachmentRemovedText, dayText, proposeRemoval, readingRemovedText,
+} from './marketRemoval.js';
+import {
   AGE_AT,
   ATTACH_COPY,
   STALE_AT,
@@ -270,6 +276,15 @@ export function MarketReadingView({
   summary = null,
   summaryStatus = 'idle',
   onSummaryRetry = noop,
+  // D9804 (#9804): the removes (RMP-15, RMP-16) and Eadwyn's proposal (RMP-15D).
+  onRemoveReading = null,
+  onDetach = null,
+  proposal = false,
+  onProposalAccept = noop,
+  onProposalEdit = noop,
+  onProposalDiscard = noop,
+  menuRef = null,
+  children = null,
 }) {
   // D6273 Q2 (RS-17): an investor reads no pricing readings. Whatever was
   // passed, the page draws the not-on-your-list card (D7039 RMP-11).
@@ -388,7 +403,20 @@ export function MarketReadingView({
               data-testid="market-reading-header"
               className={stale ? 'border-red-200 bg-red-50/70 dark:border-red-900 dark:bg-red-950/30' : ''}
             >
-              <div className="text-[10px] font-extrabold uppercase tracking-[.09em] text-axal-faint">Market reading</div>
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-[10px] font-extrabold uppercase tracking-[.09em] text-axal-faint">Market reading</div>
+                {onRemoveReading ? (
+                  <OverflowMenu
+                    label={`More for ${item.metric}`}
+                    testid="market-reading-menu"
+                    buttonRef={menuRef}
+                    items={[
+                      { key: 'fresh', label: 'Record a fresh reading', glyph: '↻', onSelect: onFresh },
+                      ...removeItems(REMOVE_READING, onRemoveReading, 'market-reading-remove-item'),
+                    ]}
+                  />
+                ) : null}
+              </div>
               <h1
                 ref={headingRef}
                 tabIndex={-1}
@@ -414,6 +442,10 @@ export function MarketReadingView({
                 </span>
               </div>
             </Card>
+
+            {proposal ? (
+              <RemovalProposal onAccept={onProposalAccept} onEdit={onProposalEdit} onDiscard={onProposalDiscard} />
+            ) : null}
 
             <div data-testid="market-reading-tiles" className={`grid grid-cols-2 gap-3 ${ownRecord ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}>
               <Tile
@@ -642,6 +674,13 @@ export function MarketReadingView({
                     <p className="mt-2 max-w-xl text-[12.5px] leading-relaxed text-red-700 dark:text-red-300">
                       {staleAttachmentSentence(item.ran_at)}
                     </p>
+                    {attachments.length > 0 && (
+                      <ul data-testid="market-reading-stale-attachments" className="mt-2 space-y-1 text-[12.5px] text-axal-ink dark:text-gray-100">
+                        {attachments.map((a) => (
+                          <AttachedLine key={a.uid} a={a} onDetach={onDetach} />
+                        ))}
+                      </ul>
+                    )}
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button type="button" className={primaryBtn} onClick={onFresh}>
                         Record a fresh reading
@@ -665,11 +704,7 @@ export function MarketReadingView({
                         </div>
                         <ul className="mt-1.5 space-y-1 text-[12.5px] text-axal-ink dark:text-gray-100">
                           {attachments.map((a) => (
-                            <li key={a.uid}>
-                              {a.proposal_name
-                                ? `Attached to ${a.proposal_name}.`
-                                : 'This reading is attached. The proposal is not named on the quote.'}
-                            </li>
+                            <AttachedLine key={a.uid} a={a} onDetach={onDetach} />
                           ))}
                         </ul>
                       </>
@@ -762,11 +797,39 @@ export function MarketReadingView({
           </>
         )}
       </div>
+      {children}
     </WorkspaceShell>
   );
 }
 
 /** The sentence a refused or failed save shows, from the Worker's code (D258) or the network. */
+/**
+ * One proposal this reading is on, with a quiet text button to take it off
+ * (RMP-16). A stale reading can still come off; it cannot go back on.
+ */
+function AttachedLine({ a, onDetach }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="market-reading-attached">
+      <span>
+        {a.proposal_name
+          ? `Attached to ${a.proposal_name}.`
+          : 'This reading is attached. The proposal is not named on the quote.'}
+        {dayText(a.created_at) ? <span className="ml-1 font-mono text-[11px] text-axal-muted">{dayText(a.created_at)}</span> : null}
+      </span>
+      {onDetach ? (
+        <button
+          type="button"
+          onClick={(e) => onDetach(a, e.currentTarget)}
+          data-testid="market-reading-detach"
+          className="inline-flex min-h-[44px] items-center gap-1 text-[12px] font-semibold text-axal-muted underline-offset-2 hover:text-red-700 hover:underline sm:min-h-0 dark:text-gray-300 dark:hover:text-red-400"
+        >
+          {REMOVE_FROM_PROPOSAL}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
 export function saveFailure(err) {
   const code = err?.code || '';
   if (code === 'range_required') return 'High is below low. Nothing is saved until the range reads forward.';
@@ -800,6 +863,10 @@ export default function MarketReading({ role = 'founder' }) {
   const [summaryStatus, setSummaryStatus] = useState('idle');
   const headingRef = useRef(null);
   const lowRef = useRef(null);
+  // D9804: the header ⋯, focus's way back after a cancelled reading remove.
+  const menuRef = useRef(null);
+  const [toast, setToast] = useState(null);
+  const [discarded, setDiscarded] = useState(false);
   // A save on the Markets list opens this page with `{ recorded: true }`: the
   // reading as stored is announced once, from what the Worker returned.
   const arrived = useRef(Boolean(location.state?.recorded));
@@ -872,6 +939,8 @@ export default function MarketReading({ role = 'founder' }) {
   }, [uid, hidden]);
 
   useEffect(() => { load(); }, [load]);
+  // Discard holds for this reading only (RMP-15D).
+  useEffect(() => { setDiscarded(false); }, [uid]);
 
   const item = hidden ? null : (payload?.item || null);
   const stale = item ? ageBand(daysSince(item.ran_at)) === 'stale' : false;
@@ -882,6 +951,33 @@ export default function MarketReading({ role = 'founder' }) {
   useEffect(() => {
     if (notice?.focus && item && headingRef.current) headingRef.current.focus();
   }, [notice, item]);
+
+  // D9804 (#9804, RMP-15): remove this reading. Its proposal links go in the
+  // same write (S08's clean-up). The page already holds them, so the confirm
+  // names them without a second read. A remove lands on Markets with the toast;
+  // Already gone re-reads this page, which then says the reading is not yours.
+  const readingRemoval = useReadingRemoval({
+    remove: (u) => api.research.marketReadingRemove(u),
+    readReading: (u) => api.research.marketReadingGet(u),
+    onEnd: ({ outcome, target }) => {
+      if (outcome === 'removed') navigate('/research/markets', { state: { removed: readingRemovedText(target) } });
+      else if (outcome === 'gone') load();
+      else if (outcome === 'cancelled') focusEl(menuRef.current);
+    },
+  });
+  // RMP-16: take this reading off one proposal. The reading stays.
+  const attachmentRemoval = useAttachmentRemoval({
+    remove: (u) => api.research.detach(u),
+    onEnd: async ({ outcome, target }) => {
+      if (outcome === 'cancelled') return;
+      await load();
+      if (outcome === 'removed') {
+        setToast(attachmentRemovedText(target.attachment));
+        // Focus lands on the proposal picker, or the heading when there is none.
+        setTimeout(() => focusEl(document.querySelector('[data-testid="market-reading-attachment"] select') || headingRef.current), 0);
+      }
+    },
+  });
 
   const save = async (e) => {
     e.preventDefault();
@@ -980,6 +1076,17 @@ export default function MarketReading({ role = 'founder' }) {
       summary={summary}
       summaryStatus={summaryStatus}
       onSummaryRetry={loadSummary}
-    />
+      menuRef={menuRef}
+      onRemoveReading={item ? () => readingRemoval.start(item, payload?.attachments || []) : null}
+      onDetach={item ? (a, from) => attachmentRemoval.start(item, a, from) : null}
+      proposal={!discarded && proposeRemoval(item)}
+      onProposalAccept={() => readingRemoval.start(item, payload?.attachments || [])}
+      onProposalEdit={() => navigate('/research/markets', { state: { record: { metric: item?.metric || '' } } })}
+      onProposalDiscard={() => setDiscarded(true)}
+    >
+      {readingRemoval.node}
+      {attachmentRemoval.node}
+      <RemovedToast text={toast} onDone={() => setToast(null)} />
+    </MarketReadingView>
   );
 }
