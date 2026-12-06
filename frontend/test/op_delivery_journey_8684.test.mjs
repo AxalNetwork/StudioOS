@@ -68,21 +68,20 @@ async function mount(element, { url = '/', routes = [], company = FIRM_A, seed =
   };
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
   const tree = (el, co) => h(ActiveCompanyContext.Provider, { value: { company: co, setCompany() {}, companies: [], setCompanies() {} } },
     h(MemoryRouter, { initialEntries: [url] }, h(Where), el));
+  // These fixture reads resolve through promises; async act flushes the resulting React work.
   await act(async () => root.render(tree(element, company)));
-  await settle();
   const props = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
   const nodes = () => { const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)]; return walk(document.body); };
   const all = (id) => nodes().filter((n) => props(n)['data-testid'] === id);
   const by = (id) => all(id)[0];
   const text = (n) => (n?.nodeType === 3 ? n.textContent : (n?.childNodes || []).map(text).join('') || n?.textContent || '');
   return {
-    calls, by, all, props, settle, nodes, text: (n) => text(n ?? document.body),
-    rerender: async (el, co) => { await act(async () => root.render(tree(el, co))); await settle(); },
-    press: async (n) => { assert.ok(n, 'no such node'); await act(async () => { await props(n).onClick?.({ preventDefault() {}, button: 0, metaKey: false, altKey: false, ctrlKey: false, shiftKey: false }); }); await settle(); },
-    change: async (n, value) => { await act(async () => { props(n).onChange?.({ target: { value } }); }); await settle(); },
+    calls, by, all, props, nodes, text: (n) => text(n ?? document.body),
+    rerender: async (el, co) => { await act(async () => root.render(tree(el, co))); },
+    press: async (n) => { assert.ok(n, 'no such node'); await act(async () => { await props(n).onClick?.({ preventDefault() {}, button: 0, metaKey: false, altKey: false, ctrlKey: false, shiftKey: false }); }); },
+    change: async (n, value) => { await act(async () => { props(n).onChange?.({ target: { value } }); }); },
     async unmount() { await act(async () => root.unmount()); globalThis.fetch = previous; restoreSession(); restoreDoc(); },
   };
 }
