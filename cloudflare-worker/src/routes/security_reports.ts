@@ -13,32 +13,37 @@
  *   GET   /?status=   every report, oldest open first (requireSuperAdmin)
  *   PATCH /:uid { status }   moves it on (requireSuperAdminWriteBar, audited
  *                     by uid and status, never its words)
+ * D9823 adds audited severity and HQ note writes, a report's Events read,
+ * and the authenticated reporter's private note and rolling count on /mine.
  */
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Env } from '../types';
 import { requireAuth, requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
 import { branchOf } from '../util/branch';
+import { refuse } from '../util/refusal';
 import { mapError } from './_t13t14t15_helpers';
 import { logAdminAction } from '../services/adminAudit';
 import {
-  SECURITY_REPORT_REFUSALS, SECURITY_REPORT_STATUSES, type SecurityReportRefusal, type SecurityReportStatus,
-  allReports, fileReport, noticeSuperAdmins, parseReport, reportsOf, setStatus,
+  HQ_NOTE_MAX, SECURITY_REPORT_EVENTS, SECURITY_REPORT_REFUSALS, type SecurityReportRefusal,
+  allReports, fileReport, isSecurityReportSeverity, isSecurityReportStatus, noticeSuperAdmins, parseReport,
+  reportEvents, reportsOf, setNote, setSeverity, setStatus,
 } from '../services/securityReports';
 
-const refuse = (c: Context<{ Bindings: Env }>, code: SecurityReportRefusal, status = 400) =>
-  c.json({ error: code, code, message: SECURITY_REPORT_REFUSALS[code] }, status as any);
+const refuseReport = (c: Context<{ Bindings: Env }>, code: SecurityReportRefusal, status = 400) =>
+  refuse(c, status, { code, message: SECURITY_REPORT_REFUSALS[code], extra: { code } });
+const isReportReference = (uid: string) => /^sec_[a-f0-9]{20}$/.test(uid);
 
 export const securityReports = new Hono<{ Bindings: Env }>();
 
 securityReports.post('/', async (c) => {
   try {
     const user = await requireAuth(c);
-    if (branchOf(c.env)) return refuse(c, 'hq_only', 409);
+    if (branchOf(c.env)) return refuseReport(c, 'hq_only', 409);
     const parsed = parseReport(await c.req.json().catch(() => null));
-    if (!parsed.ok) return refuse(c, parsed.code);
+    if (!parsed.ok) return refuseReport(c, parsed.code);
     const out = await fileReport(c.env, user.id, parsed.value);
-    if (!out.ok) return refuse(c, out.code, 429);
+    if (!out.ok) return refuseReport(c, out.code, 429);
     await noticeSuperAdmins(c.env, out.uid);
     return c.json({
       ok: true, uid: out.uid, status: 'open',
@@ -50,20 +55,19 @@ securityReports.post('/', async (c) => {
 securityReports.get('/mine', async (c) => {
   try {
     const user = await requireAuth(c);
-    return c.json({ items: await reportsOf(c.env, user.id) });
+    if (branchOf(c.env)) return refuseReport(c, 'hq_only', 409);
+    return c.json(await reportsOf(c.env, user.id));
   } catch (e) { return mapError(c, e); }
 });
 
 export const adminSecurityReports = new Hono<{ Bindings: Env }>();
 
-const isStatus = (v: unknown): v is SecurityReportStatus => typeof v === 'string' && (SECURITY_REPORT_STATUSES as readonly string[]).includes(v);
-
 adminSecurityReports.get('/', async (c) => {
   try {
     await requireSuperAdmin(c);
-    const q = c.req.query('status');
-    if (q && !isStatus(q)) return refuse(c, 'bad_status');
-    return c.json(await allReports(c.env, q ? (q as SecurityReportStatus) : null));
+    const status = c.req.query('status') || null;
+    if (status !== null && !isSecurityReportStatus(status)) return refuseReport(c, 'bad_status');
+    return c.json(await allReports(c.env, status));
   } catch (e) { return mapError(c, e); }
 });
 
@@ -71,10 +75,43 @@ adminSecurityReports.patch('/:uid', async (c) => {
   try {
     const admin = await requireSuperAdminWriteBar(c);
     const raw = await c.req.json().catch(() => null) as Record<string, unknown> | null;
-    if (!isStatus(raw?.status)) return refuse(c, 'bad_status');
+    if (!isSecurityReportStatus(raw?.status)) return refuseReport(c, 'bad_status');
     const uid = c.req.param('uid');
-    if (!(await setStatus(c.env, uid, raw!.status as SecurityReportStatus, admin.id))) return refuse(c, 'not_found', 404);
-    await logAdminAction(c.env, admin.id, admin.email, 'security_report.status_changed', { report: uid, status: raw!.status });
-    return c.json({ ok: true, uid, status: raw!.status });
+    if (!(await setStatus(c.env, uid, raw.status, admin.id))) return refuseReport(c, 'not_found', 404);
+    await logAdminAction(c.env, admin.id, admin.email, SECURITY_REPORT_EVENTS.status, { report: uid, status: raw.status });
+    return c.json({ ok: true, uid, status: raw.status });
+  } catch (e) { return mapError(c, e); }
+});
+
+adminSecurityReports.patch('/:uid/severity', async (c) => {
+  try {
+    const admin = await requireSuperAdminWriteBar(c);
+    const raw = await c.req.json().catch(() => null) as { severity?: unknown } | null;
+    if (!isSecurityReportSeverity(raw?.severity)) return refuseReport(c, 'bad_severity');
+    const uid = c.req.param('uid');
+    if (!isReportReference(uid) || !await setSeverity(c.env, uid, raw.severity, admin)) return refuseReport(c, 'not_found', 404);
+    return c.json({ ok: true, uid, severity: raw.severity });
+  } catch (e) { return mapError(c, e); }
+});
+
+adminSecurityReports.patch('/:uid/note', async (c) => {
+  try {
+    const admin = await requireSuperAdminWriteBar(c);
+    const raw = await c.req.json().catch(() => null) as { note?: unknown } | null;
+    const note = typeof raw?.note === 'string' ? raw.note.trim() : '';
+    if (!note || note.length > HQ_NOTE_MAX) return refuseReport(c, 'bad_note');
+    const uid = c.req.param('uid');
+    if (!isReportReference(uid) || !await setNote(c.env, uid, note, admin)) return refuseReport(c, 'not_found', 404);
+    return c.json({ ok: true, uid });
+  } catch (e) { return mapError(c, e); }
+});
+
+adminSecurityReports.get('/:uid/events', async (c) => {
+  try {
+    await requireSuperAdmin(c);
+    const uid = c.req.param('uid');
+    if (!isReportReference(uid)) return refuseReport(c, 'not_found', 404);
+    const events = await reportEvents(c.env, uid);
+    return events ? c.json(events) : refuseReport(c, 'not_found', 404);
   } catch (e) { return mapError(c, e); }
 });
