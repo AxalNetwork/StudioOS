@@ -12,6 +12,7 @@
 // safeNextPath().
 
 import { safeReadJSON, safeWriteJSON, safeRemove } from './storage';
+import { reportSessionOutcome } from './sessionEnd.js';
 
 const KEY = 'gvpn:next';
 // The classic verification email expires in 24h — the stored return path
@@ -379,25 +380,59 @@ export const SESSION_ENDED_EXPIRED = 'expired';
 export const SESSION_ENDED_IDLE = 'idle';
 const NEVER_KEPT_AFTER_SESSION_END = Object.freeze(['/login', '/register', '/logout']);
 
-/** Interim wording until the canvas lands (`needs-design`). None names the page, the project or the account. */
-export const SESSION_ENDED_BACK = 'Your session ended. Sign in again to go back to the page you were on.';
-export const SESSION_ENDED_PLAIN = 'Your session ended. Sign in again to continue.';
-export const SESSION_IDLE_BACK = 'You were signed out after a period without activity. Sign in again to go back to the page you were on.';
-export const SESSION_IDLE_PLAIN = 'You were signed out after a period without activity. Sign in again to continue.';
+/**
+ * The canvas's words (SXP-02 to SXP-04, approved 2026-12-04). None names the page, the project or the account it
+ * belongs to; "your account" is the reader's own, never a name.
+ */
+export const SESSION_ENDED_BACK = 'Your session ended, so you were signed out. Sign in again to go back to the page you were on.';
+export const SESSION_ENDED_PLAIN = 'Your session ended, so you were signed out. Sign in again to continue.';
+export const SESSION_IDLE_BACK = 'You were signed out after a period without activity, to protect your account. Sign in again to go back to the page you were on.';
+export const SESSION_IDLE_PLAIN = 'You were signed out after a period without activity, to protect your account. Sign in again to continue.';
+/** SXP-09 (Q5 A): a chosen sign-out says so, in the tab where it was chosen and in the others. */
+export const SIGNED_OUT_HERE = "You signed out. Sign in again whenever you're ready.";
+export const SIGNED_OUT_ELSEWHERE = "You signed out in another tab. Sign in again whenever you're ready.";
+/** `signed_out=1`: chosen in this tab. `signed_out=other`: chosen in another tab, read from the marker. */
+export const SIGNED_OUT = 'signed_out';
+const SIGNED_OUT_OTHER = 'other';
+
+/** The h1 an interrupted arrival reads (SXP-02); a named area keeps D7178's own. */
+export const SESSION_ENDED_HEADING = 'Sign in again to continue';
 
 /**
  * The sign-in page's sentence for an interrupted session, or null for an ordinary visit (no `ended`) — a deliberate
  * sign-out lands on a bare `/login` and gets none. A kept destination in a named area keeps D7178's line.
  */
 export function sessionEndedNotice(next, search = '') {
-  let ended = null;
-  try { ended = new URLSearchParams(search || '').get('ended'); } catch { ended = null; }
-  if (ended !== '1' && ended !== SESSION_ENDED_IDLE) return null;
-  const kept = sanitizeNextPath(next);
-  if (ended === SESSION_ENDED_IDLE) return kept ? SESSION_IDLE_BACK : SESSION_IDLE_PLAIN;
-  const area = destinationArea(kept);
-  if (area) return sessionEndedLine(area);
-  return kept ? SESSION_ENDED_BACK : SESSION_ENDED_PLAIN;
+  return sessionNoticeFor(next, search)?.text ?? null;
+}
+
+/**
+ * What the sign-in page says about how it was reached (SXP-00): `{ kind, word, text }`, or null for an ordinary
+ * visit, an unknown flag or a stale reason (SXP-04 "Not recorded" claims nothing). `kind` is `ended`, `idle` or
+ * `signed_out`; `word` is the notice's own label, so the state never rests on colour alone.
+ */
+export function sessionNoticeFor(next, search = '') {
+  let params;
+  try { params = new URLSearchParams(search || ''); } catch { return null; }
+  const ended = params.get('ended');
+  if (ended === '1' || ended === SESSION_ENDED_IDLE) {
+    const kept = sanitizeNextPath(next);
+    const idle = ended === SESSION_ENDED_IDLE;
+    const area = idle ? null : destinationArea(kept);
+    const reason = idle ? 'You were signed out after a period without activity, to protect your account.' : 'Your session ended, so you were signed out.';
+    const nextStep = kept ? 'go back to the page you were on.' : 'continue.';
+    return { kind: idle ? 'idle' : 'ended', word: idle ? 'Signed out · no activity' : 'Session ended',
+      text: area ? sessionEndedLine(area) : `${reason} Sign in again to ${nextStep}` };
+  }
+  const out = params.get(SIGNED_OUT);
+  if (out !== '1' && out !== SIGNED_OUT_OTHER) return null;
+  const otherTab = out === SIGNED_OUT_OTHER ? ' in another tab' : '';
+  return { kind: SIGNED_OUT, word: 'Signed out', text: `You signed out${otherTab}. Sign in again whenever you're ready.` };
+}
+
+/** Where a chosen sign-out sends the tab it was chosen in. */
+export function chosenSignOutPath() {
+  return `/login?${SIGNED_OUT}=1`;
 }
 
 /**
@@ -409,7 +444,23 @@ const SESSION_ENDED_KEY = 'gvpn:session-ended';
 export const SESSION_ENDED_MARKER_TTL_MS = 2 * 60 * 1000;
 
 export function markSessionEnded(reason = SESSION_ENDED_EXPIRED, now = Date.now()) {
-  safeWriteJSON(SESSION_ENDED_KEY, { reason: reason === SESSION_ENDED_IDLE ? SESSION_ENDED_IDLE : SESSION_ENDED_EXPIRED, ts: now });
+  const kept = reason === SESSION_ENDED_IDLE || reason === SIGNED_OUT ? reason : SESSION_ENDED_EXPIRED;
+  safeWriteJSON(SESSION_ENDED_KEY, { reason: kept, ts: now });
+}
+
+/** A chosen sign-out (SXP-09): the marker the other tabs read, and the capture (SXP-13) from the page it left. */
+export function markSignedOut(now = Date.now()) {
+  markSessionEnded(SIGNED_OUT, now);
+  reportSessionOutcome('signed_out');
+}
+
+/**
+ * A 401 that arrives in a tab just after the reader chose to sign out (in this tab or another) is that sign-out, not
+ * an interruption: the marker keeps saying "signed out". Every other 401 leaves the "ended" marker.
+ */
+export function markSessionEndedUnlessSignedOut(now = Date.now()) {
+  if (sessionEndedRecently(now) === SIGNED_OUT) return;
+  markSessionEnded(SESSION_ENDED_EXPIRED, now);
 }
 
 export function clearSessionEnded() {
@@ -420,7 +471,7 @@ export function clearSessionEnded() {
 export function sessionEndedRecently(now = Date.now()) {
   const v = safeReadJSON(SESSION_ENDED_KEY, null);
   const ok = v && typeof v === 'object' && Number.isFinite(v.ts) && v.ts <= now && now - v.ts <= SESSION_ENDED_MARKER_TTL_MS
-    && (v.reason === SESSION_ENDED_EXPIRED || v.reason === SESSION_ENDED_IDLE);
+    && (v.reason === SESSION_ENDED_EXPIRED || v.reason === SESSION_ENDED_IDLE || v.reason === SIGNED_OUT);
   if (!ok) {
     if (v !== null) safeRemove(SESSION_ENDED_KEY);
     return null;
@@ -428,10 +479,27 @@ export function sessionEndedRecently(now = Date.now()) {
   return v.reason;
 }
 
-/** Where the route guard sends a tab that is signed out: explained and kept after an interruption, else as before. */
+/**
+ * Where the route guard sends a tab that is signed out: explained and kept after an interruption; after a sign-out
+ * chosen in another tab, "You signed out in another tab." (Q4 A, Q5 A), with no page kept beyond the guard's own.
+ */
 export function signedOutRedirectFor(location, now = Date.now()) {
   const reason = sessionEndedRecently(now);
+  if (reason === SIGNED_OUT) {
+    const to = loginRedirectFor(location);
+    return `${to}${to.includes('?') ? '&' : '?'}${SIGNED_OUT}=${SIGNED_OUT_OTHER}`;
+  }
   return reason ? sessionEndedRedirectFor(location, reason) : loginRedirectFor(location);
+}
+
+/**
+ * The 401 handler's answer, in one step: leave the marker for the other tabs (unless the reader just chose to sign
+ * out), then send this tab to the explained sign-in — "Session ended", or "You signed out in another tab." when that
+ * sign-out is why the read failed. With storage blocked it is the plain "Session ended" sign-in, as before.
+ */
+export function sessionEndedRedirectAfter401(location, now = Date.now()) {
+  markSessionEndedUnlessSignedOut(now);
+  return sessionEndedRecently(now) === SIGNED_OUT ? signedOutRedirectFor(location, now) : sessionEndedRedirectFor(location);
 }
 
 let restoredSpent = false;

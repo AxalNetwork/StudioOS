@@ -72,7 +72,8 @@ test('the sign-in page says where it leads for Grow, keeps Grow on its sign-up l
   // The page draws it: the heading, the line, and the sign-up link; the generic page when there is none.
   assert.match(login, /const \[context\] = useState\(signInContext\);/);
   // #6958 (Sign In v2): the generic heading is "Sign in to Axal VC".
-  assert.match(login, /heading\(context \? `Sign in to continue to \$\{context\.area\.name\}` : 'Sign in to Axal VC'\)/);
+  // D8793-p4 (#8793, SXP-02): an interrupted arrival outside a named area reads "Sign in again to continue".
+  assert.match(login, /heading\(\s*context \? `Sign in to continue to \$\{context\.area\.name\}` : \(ended && ended\.kind !== 'signed_out' \? SESSION_ENDED_HEADING : 'Sign in to Axal VC'\),/);
   assert.match(login, /\{context\.area\.what\} \{context\.area\.who\}/);
   assert.match(login, /<Link to=\{context\?\.registerHref \|\| '\/register'\}>Create an account<\/Link>/);
   // D7178: the second argument is the page's own query, read only for `ended=1` (a session that ended).
