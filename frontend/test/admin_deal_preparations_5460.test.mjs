@@ -100,14 +100,16 @@ test('#5460 new draft checks private access, uses the selected project issuer, a
       posts.push(JSON.parse(init.body));
       return posts.length === 1 ? bad(503, 'create_outcome_unknown') : saved(A, 1);
     }
-    if (url.pathname === '/api/admin/deals') return Response.json(emptyPage);
-    if (url.pathname === '/api/projects') return Response.json([{ id: 17, company_id: 41, name: 'Synthetic project' }]);
+    if (url.pathname === '/api/admin/deals/pickers/projects') {
+      return Response.json({ items: [{ id: 17, company_id: 41, company_name: 'Synthetic issuer', company_archived: false, name: 'Synthetic project' }], next_cursor: null });
+    }
     if (url.pathname.endsWith(A)) return Response.json(detail(A, 1, { currency: 'USD' }));
     throw new Error('Unexpected read');
   });
   await withPage('/admin/deals/new', async (page) => {
-    assert.deepEqual(calls, [['/api/admin/deals', 'GET'], ['/api/projects', 'GET']]);
-    const radio = page.nodes().find((node) => page.props(node)?.name === 'preparation-project');
+    // D5456 part 3: the gated picker route is the only read; the broader `GET /api/projects` is never asked.
+    assert.deepEqual(calls, [['/api/admin/deals/pickers/projects', 'GET']]);
+    const radio = page.nodes().find((node) => page.props(node)?.name === 'picker-projects');
     await act(async () => page.props(radio).onChange());
     await page.click('Create private draft');
     assert.match(page.text(), /outcome could not be confirmed/);
@@ -192,12 +194,16 @@ test('#5460 old detail reads cannot replace a newer route and refused preview ca
     const path = urlOf(raw).pathname;
     if (path.endsWith(A)) return old.promise;
     if (path.endsWith(B)) return Response.json(detail(B, 2, { title: 'PRIVATE FIXTURE' }));
+    // D5460-p2: the preview section reads the server's simulated preview; a refusal shows as refused, nothing else.
+    if (path.endsWith(B + '/preview')) return bad(403, 'not_permitted');
     throw new Error('Unexpected read ' + path);
   });
   await withPage('/admin/deals/' + A, async (page) => {
     await act(async () => tools.navigate('/admin/deals/' + B + '?section=preview'));
     await page.flush();
-    assert.match(page.text(), /server does not yet serve a preview/);
+    assert.match(page.text(), /Investor preview/);
+    assert.match(page.text(), /cannot read this private workspace/);
+    assert.doesNotMatch(page.text(), /simulated, not published/);
     assert.doesNotMatch(page.text(), /PRIVATE FIXTURE|Save changes/);
     await act(async () => old.resolve(Response.json(detail(A, 1, { title: 'OUTDATED FIXTURE' }))));
     await follow(page, '/admin/deals/' + B);
@@ -215,7 +221,7 @@ test('#5460 refuses private data and skips broader picker reads for a refused se
   await withPage('/admin/deals/new', async (page) => {
     assert.match(page.text(), /cannot read this private workspace/);
     assert.doesNotMatch(page.text(), /Search projects|Create private draft/);
-    assert.deepEqual(reads, ['/api/admin/deals']);
+    assert.deepEqual(reads, ['/api/admin/deals/pickers/projects']);
   });
   await withPage('/admin/deals/' + A, async (page) => {
     assert.match(page.text(), /cannot read this private workspace/);
@@ -255,6 +261,8 @@ test('#5460 a company-context change retires an old save acknowledgment and its 
 test('#5460 field refusals, zero percent and manual evidence use the existing save contract', async (t) => {
   const patches = [];
   t.mock.method(globalThis, 'fetch', async (raw, init) => {
+    // D5457 part 2: Evidence & documents also reads readiness and a source page; both are refused here.
+    if (/\/(readiness|sources\/)/.test(urlOf(raw).pathname)) return bad(503, 'readiness_unavailable');
     assert.equal(urlOf(raw).pathname, '/api/admin/deals/' + A);
     if (init.method !== 'PATCH') return Response.json(detail(A, 1, {}));
     patches.push(JSON.parse(init.body));

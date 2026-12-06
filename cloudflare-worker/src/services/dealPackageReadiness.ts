@@ -18,7 +18,7 @@
  * limit. It is never a permission token: the final release (ADP-04) re-runs it in its own transaction.
  *
  * READ-ONLY. `readPackageReadiness` writes nothing, calls no AI or provider and runs at most `READINESS_QUERY_MAX`
- * statements. No route mounts it yet; creation, review and publication stay disabled (`PREPARATION_MUTATIONS_ENABLED`).
+ * statements. `routes/admin_deal_package.ts` mounts it for admins (D5457 part 2); it stays advisory, and ADP-04 re-runs it.
  */
 import type { Env, User } from '../types';
 import {
