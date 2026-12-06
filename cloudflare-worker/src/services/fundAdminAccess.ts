@@ -160,7 +160,8 @@ export const FUND_ACTS: readonly FundAct[] = Object.freeze([
     routes: ['POST /api/fund-ledger/:id/accounts', 'POST /api/fund-ledger/:id/periods', 'POST /api/fund-ledger/:id/fee-terms',
       'POST /api/fund-ledger/:id/periods/:periodId/entries', 'POST /api/fund-ledger/:id/periods/:periodId/fee-accrual',
       'POST /api/fund-ledger/:id/periods/:periodId/expenses', 'POST /api/fund-ledger/:id/lines/:lineId/reconcile',
-      'POST /api/fund-ledger/:id/periods/:periodId/state'] }),
+      'POST /api/fund-ledger/:id/periods/:periodId/state', 'PATCH /api/fund-ledger/:id/accounts/:accountId',
+      'POST /api/fund-ledger/:id/accounts/:accountId/retire', 'POST /api/fund-ledger/:id/lines/:lineId/reconcile/undo'] }),
   // #1773's console (D708 decision 5). Its routes keep their own gates
   // (`requireSuperAdmin`, `superAdminWriter`); the rows let the console say
   // who holds them.
