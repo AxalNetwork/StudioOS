@@ -93,7 +93,7 @@ export const DEFAULT_APIS = {
     regenerateLpa: (fundId) => api.fundsRegenerateLpa(fundId),
     downloadLpa: (fundId) => api.downloadFundLpa(fundId),
     distributions: (fundId) => api.fundsDistributions(fundId),
-    execute: (body) => api.fundsExecuteDistribution(body),
+    execute: (body, idempotencyKey) => api.fundsExecuteDistribution(body, idempotencyKey),
     markPaid: (id) => api.fundsMarkDistributionPaid(id),
   },
 };

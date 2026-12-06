@@ -1654,6 +1654,8 @@ funds.post('/:id/capital-calls/lines/:lineId/receipts', async (c) => {
 });
 
 // ---------- Distributions ----------
+/** D9854: an Execute's Idempotency-Key, 8 to 120 of these characters. */
+const DISTRIBUTION_KEY = /^[A-Za-z0-9._:-]{8,120}$/;
 funds.post('/distributions/execute', async (c) => {
   // Money movement: this fans cash out to a fund's LPs. The fund's own GP may
   // run it for their own fund; nobody may run it for anyone else's.
@@ -1683,15 +1685,55 @@ funds.post('/distributions/execute', async (c) => {
   await assertFundAct(c, gp, 'distribution.execute');
   // For manual runs without a real liquidity event, create a placeholder one
   // so source_liquidity_event_id is always non-null and distributions are auditable.
+  //
+  // D9854 (#9854): the placeholder is stored under the request's
+  // Idempotency-Key. Without it, the same Execute sent twice (a double click,
+  // a retry after a timeout) made two events, and the job's (event, fund, LP)
+  // guard could not fold them: every LP got two lines for one exit. Now a
+  // repeat of the key names the first event. An explicit liquidity_event_id
+  // needs no key: the job already writes one line per LP for an event.
   let evtId = body.liquidity_event_id;
+  let replayed = false;
   if (!evtId) {
-    const evt: any = await c.env.DB.prepare(
-      `INSERT INTO liquidity_events (subsidiary_id, event_type, status, valuation_cents, shares_offered, executed_price_cents, executed_at)
-       VALUES (?, 'distribution', 'executed', ?, 0, ?, datetime('now')) RETURNING id`
-    ).bind(body.subsidiary_id ?? null, body.proceeds_cents, body.proceeds_cents).first();
-    evtId = evt?.id;
+    const key = String(c.req.header('Idempotency-Key') ?? '').trim();
+    if (!DISTRIBUTION_KEY.test(key)) {
+      return refuse(c, 400, {
+        code: 'idempotency_key_required',
+        message: 'Send an Idempotency-Key of 8 to 120 letters, digits or . _ : - with this distribution, the same one on every retry.',
+      });
+    }
+    const requestKey = `distribution:${Number(body.fund_id)}:${key}`;
+    const subsidiaryId = body.subsidiary_id ?? null;
+    const evt = await c.env.DB.prepare(
+      `INSERT INTO liquidity_events (subsidiary_id, event_type, status, valuation_cents, shares_offered, executed_price_cents, executed_at, request_key)
+       VALUES (?, 'distribution', 'executed', ?, 0, ?, datetime('now'), ?)
+       ON CONFLICT DO NOTHING RETURNING id`
+    ).bind(subsidiaryId, body.proceeds_cents, body.proceeds_cents, requestKey).first<{ id: number }>();
+    if (evt) {
+      evtId = evt.id;
+    } else {
+      const same = await c.env.DB.prepare(
+        'SELECT id, subsidiary_id, valuation_cents FROM liquidity_events WHERE request_key = ?'
+      ).bind(requestKey).first<{ id: number; subsidiary_id: number | null; valuation_cents: number }>();
+      if (!same || Number(same.valuation_cents) !== Number(body.proceeds_cents)
+        || (same.subsidiary_id ?? null) !== (subsidiaryId == null ? null : Number(subsidiaryId))) {
+        return refuse(c, 409, {
+          code: 'idempotency_key_reused',
+          message: 'That Idempotency-Key belongs to a different distribution. Nothing was written.',
+        });
+      }
+      evtId = same.id;
+      replayed = true;
+    }
   }
-  const job = await Jobs.enqueue(c.env, 'returns_distribution', {
+  // A repeat re-enqueues only while the event has no line yet (its first job
+  // may have failed to enqueue, or not run): the job writes one line per LP
+  // for an event, so a second job adds nothing then.
+  const written = replayed
+    ? await c.env.DB.prepare('SELECT 1 FROM fund_distributions WHERE source_liquidity_event_id = ? AND fund_id = ? LIMIT 1')
+      .bind(evtId, Number(body.fund_id)).first()
+    : null;
+  const job = written ? null : await Jobs.enqueue(c.env, 'returns_distribution', {
     liquidity_event_id: evtId,
     fund_id: body.fund_id,
     proceeds_cents: body.proceeds_cents,
@@ -1699,12 +1741,12 @@ funds.post('/distributions/execute', async (c) => {
   });
   await logActivity(c.env, user.id, 'distribution_triggered', {
     entityType: 'fund', entityId: body.fund_id ?? 0,
-    metadata: { proceeds_cents: body.proceeds_cents, liquidity_event_id: evtId },
+    metadata: { proceeds_cents: body.proceeds_cents, liquidity_event_id: evtId, replayed },
   }).catch(() => {});
   await auditFundAct(c.env, user, 'distribution.execute', {
-    fund_id: Number(body.fund_id), proceeds_cents: body.proceeds_cents, liquidity_event_id: evtId ?? null,
+    fund_id: Number(body.fund_id), proceeds_cents: body.proceeds_cents, liquidity_event_id: evtId ?? null, replayed,
   });
-  return c.json({ ok: true, enqueued_job: job, liquidity_event_id: evtId });
+  return c.json({ ok: true, enqueued_job: job, liquidity_event_id: evtId, replayed });
 });
 
 /**
