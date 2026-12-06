@@ -45,6 +45,7 @@ export const SECURITY_REPORT_REFUSALS = {
   how_too_long: 'How to reproduce it is at most 5,000 characters.',
   too_many: `You have sent ${REPORTS_PER_DAY} reports in the last 24 hours. Email security@axal.vc for anything more.`,
   hq_only: `Security reports go to Axal VC HQ. ${HQ_ONLY_LINE}`,
+  support_session_refused: 'Use your own sign-in to read your private security reports.',
   bad_status: `status must be one of ${SECURITY_REPORT_STATUSES.join(', ')}.`,
   bad_severity: 'Choose a severity of critical, high, medium or low.',
   bad_note: `Write an HQ note of 1 to ${HQ_NOTE_MAX.toLocaleString('en-US')} characters.`,

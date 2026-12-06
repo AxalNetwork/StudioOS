@@ -57,6 +57,7 @@ securityReports.get('/mine', async (c) => {
   try {
     const user = await requireAuth(c);
     if (branchOf(c.env)) return refuseReport(c, 'hq_only', 409);
+    if (user.support_session) return refuseReport(c, 'support_session_refused', 403);
     return c.json(await reportsOf(c.env, user.id));
   } catch (e) { return mapError(c, e); }
 });

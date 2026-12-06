@@ -18,6 +18,8 @@ const inboxPath = '/api/admin/security/reports';
 const observation = 'Synthetic observation about a profile setting.';
 const note = 'Synthetic follow-up for the person who filed this.';
 const missingUid = `sec_${'f'.repeat(20)}`;
+const signFixture = (claims: Record<string, unknown>) => new SignJWT(claims).setProtectedHeader({ alg: 'HS256' })
+  .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
 
 async function fixture(t: TestContext) {
   const db = migratedDatabase();
@@ -37,18 +39,17 @@ async function fixture(t: TestContext) {
     const jti = `security-fixture-${actor.id}`;
     user.run(actor.id, `fixture-${actor.id}`, actor.role, actor.name, `fixture-${actor.id}@example.invalid`);
     session.run(actor.id, jti, actor.id === magicAdmin ? 'magic_link' : 'totp', actor.id === staleAdmin ? '-1 day' : '-1 second');
-    tokens.set(actor.id, await new SignJWT({ user_id: actor.id, jti }).setProtectedHeader({ alg: 'HS256' })
-      .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret)));
+    tokens.set(actor.id, await signFixture({ user_id: actor.id, jti }));
   }));
   const grant = db.prepare('INSERT INTO super_admins (user_id) VALUES (?)');
   for (const id of [superAdmin, staleAdmin, magicAdmin]) grant.run(id);
 
   const env = { DB: d1Over(db), JWT_SECRET: secret, ENVIRONMENT: 'development', APP_URL: 'https://unit.test', RATE_LIMITS: memKV(), TOKENS: memKV() } as unknown as Env;
   const outbound = t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 599 }));
-  async function call(who: number | null, method: string, path: string, body?: unknown, bindings = env) {
+  async function call(who: number | string | null, method: string, path: string, body?: unknown, bindings = env) {
     const pending: Promise<unknown>[] = [];
     const ctx = { waitUntil(p: Promise<unknown>) { pending.push(p); }, passThroughOnException() {} } as ExecutionContext;
-    const token = who === null ? undefined : tokens.get(who);
+    const token = typeof who === 'string' ? who : who === null ? undefined : tokens.get(who);
     const headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
     const url = new URL(path, bindings.APP_URL ?? 'https://unit.test');
     const res = await worker.fetch(new Request(url, { method, headers, body: JSON.stringify(body) }), bindings, ctx);
@@ -113,6 +114,9 @@ test('HQ note stays encrypted, requires the write bar, and only its reporter can
   assert.deepEqual(mine.body.items.map((r: any) => [r.uid, r.hq_note, r.hq_note_at, r.hq_note_unreadable]), [[uid, note, stored?.hq_note_at, false]]);
   const other = await h.call(neighbour, 'GET', `${reportPath}/mine?user_id=${reporter}`);
   assert.deepEqual(other.body.items.map((r: any) => [r.uid, r.hq_note, r.hq_note_at, r.hq_note_unreadable]), [[sibling, null, null, false]]);
+  const supportToken = await signFixture({ user_id: reporter, impersonated_by: superAdmin });
+  const support = await h.call(supportToken, 'GET', `${reportPath}/mine`);
+  assert.deepEqual([support.status, support.body.code], [403, 'support_session_refused']);
   const inbox = await h.call(superAdmin, 'GET', inboxPath);
   assert.equal(inbox.body.items.some((item: any) => 'hq_note' in item), false);
   const audit = h.db.prepare("SELECT admin_user_id, filters_json FROM admin_audit_log WHERE action = 'security_report.note_recorded'").all();
