@@ -76,6 +76,7 @@ function withSessionStore(db: any) {
   applySessionTranslationColumns(db); // D857: migration 527's segment columns
   db.exec(sqlOf('447_assistant_interviews.sql').replace(/ALTER TABLE validate_proposals[^;]*;/, ''));
   db.exec(sqlOf('453_interview_processing.sql'));
+  db.exec(sqlOf('489_interview_findings.sql')); // D6000: Customer research counts each interview's accepted findings
   return db;
 }
 
