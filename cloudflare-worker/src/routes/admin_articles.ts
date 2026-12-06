@@ -39,7 +39,7 @@ import { requireAdmin, isSuperAdmin } from '../auth';
 import { clampLimit, parseOffset } from '../util/pagination';
 import { ensureNewsSchema } from '../services/newsSchema';
 import { bustArticleEdgeCache, renderMarkdown, snapshotRevision } from '../services/newsRender';
-import { notifyArticle } from '../services/articleNotify';
+import { notifyAdminReply, notifyArticle } from '../services/articleNotify';
 import { notify } from '../services/notify';
 import { ensureFollowsSchema } from './follows';
 import { logAdminAction } from '../services/adminAudit';
@@ -652,7 +652,11 @@ adminArticles.post('/:id/comments', async (c) => {
     `INSERT INTO article_review_comments (article_id, author_id, body, anchor, parent_id)
      VALUES (?, ?, ?, ?, ?)`,
   ).bind(id, admin.id, text, parentId ? null : anchor, parentId).run();
-  return c.json({ id: Number(ins?.meta?.last_row_id), ok: true }, 201);
+  const commentId = Number(ins?.meta?.last_row_id);
+  // D9809 — a reply tells the article's author, without its text; a top-level
+  // comment does not (the sent-back banner and status notices cover review).
+  if (parentId) await notifyAdminReply(c.env, { articleId: id, adminId: Number(admin.id), replyId: commentId, threadId: parentId });
+  return c.json({ id: commentId, ok: true }, 201);
 });
 
 adminArticles.put('/comments/:cid', async (c) => {

@@ -111,6 +111,7 @@ function Steps({ rows, phone }) {
 }
 
 function Filings({ rows, phone }) {
+  if (rows === null) return <Pill tone="nr" glyph="○" testId="tracker-filings-unrecorded">Not recorded</Pill>;
   if (!rows.length) return <Pill tone="nr" glyph="○" testId="tracker-filings-none">No filing recorded yet</Pill>;
   return (
     <div className="flex flex-col gap-3" data-testid="tracker-filings">
@@ -204,7 +205,7 @@ export function CaseTrackerView({
   const current = STEPS[stepOf(stage)] || null;
   const since = current ? dates[current.key] || null : null;
   const line = shown ? topLine(shown, needed, { since, requestsRead: requests.read === 'ready' }) : null;
-  const filings = shown ? filingRows(shown) : [];
+  const filings = shown ? filingRows(shown) : null;
   const req = sheet ? needed.rows.find((r) => r.uid === sheet)?.request || null : null;
   const pick = (row) => { setSheet(row.uid); onSheet(row.request); };
   const close = useCallback(() => setSheet(null), []);
@@ -249,7 +250,7 @@ export function CaseTrackerView({
             <Steps rows={steps} phone />
           </Disclosure>
           {registered ? null : (
-            <Disclosure label="Filings" value={filings.length ? (filings[0].outcome?.word || `${filings.length} filed`) : 'No filing recorded yet'} open={!!open.filings} onToggle={() => toggle('filings')} testId="disclose-filings">{filingsBlock}</Disclosure>
+            <Disclosure label="Filings" value={filings === null ? 'Not recorded' : filings.length ? (filings[0].outcome?.word || `${filings.length} filed`) : 'No filing recorded yet'} open={!!open.filings} onToggle={() => toggle('filings')} testId="disclose-filings">{filingsBlock}</Disclosure>
           )}
           <Disclosure label="Documents" value={documents.read === 'ready' ? `${documentRows(documents.value).length} documents` : documents.read === 'unread' ? 'Could not be read' : 'Reading…'} open={!!open.documents} onToggle={() => toggle('documents')} testId="disclose-documents">{docsBlock}</Disclosure>
           <Disclosure label="Timeline" value={timeline.read === 'ready' ? `${(timeline.value?.events || []).length} events` : timeline.read === 'unread' ? 'Could not be read' : 'Reading…'} open={!!open.timeline} onToggle={() => toggle('timeline')} testId="disclose-timeline">{timelineBlock}</Disclosure>

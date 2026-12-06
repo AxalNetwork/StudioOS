@@ -75,7 +75,7 @@ test('no open request: who has the case, “Nothing needed from you” and no pr
   assert.match(t, /Nothing needed from you/);
   assert.match(t, /0 open/);
   assert.doesNotMatch(html, /data-testid="tracker-primary"/);
-  assert.match(t, /No filing recorded yet/);
+  assert.match(html, /data-testid="tracker-filings-unrecorded"/, 'a read without case.filings is Not recorded, not none');
   assert.match(t, /Articles of association/);
   assert.match(t, /3 Nov 2026 Being prepared Axal VC/, 'the timeline names who recorded each event');
 });
@@ -201,10 +201,38 @@ test('registered with the optional pack items: the record, what was written and 
   const bare = raw(kase('registered', { registration: { registry: 'Fixture Registry' } }));
   const bt = text(bare);
   assert.match(bt, /Your company is registered/);
-  assert.match(bt, /No suggested filings yet/, 'no pack, no invented items');
+  assert.match(bare, /data-testid="after-registration-unrecorded"/, 'a read without the list says Not recorded');
+  assert.doesNotMatch(bt, /No suggested filings yet/, 'an omitted list is never a verified empty one');
   assert.doesNotMatch(bare, /after-bank_account|after-83b_election/);
   assert.ok((bt.match(/Not recorded/g) || []).length >= 4, 'each missing fact is Not recorded');
   assert.doesNotMatch(bare, /registered-open-company/, 'no company to open without its record');
+});
+
+test('an omitted filings or after-registration field is Not recorded; an explicit empty list is "none yet"', () => {
+  // Filings: submitted with the field omitted, then with an explicit [].
+  assert.equal(model.filingRows(kase('submitted')), null);
+  assert.deepEqual(model.filingRows(kase('submitted', { filings: [] })), []);
+  const omitted = raw(kase('submitted'));
+  assert.match(omitted, /data-testid="tracker-filings-unrecorded"/);
+  assert.doesNotMatch(omitted, /tracker-filings-none|No filing recorded yet/);
+  const empty = raw(kase('submitted', { filings: [] }));
+  assert.match(empty, /data-testid="tracker-filings-none"/);
+  assert.doesNotMatch(empty, /tracker-filings-unrecorded/);
+  // On a phone the disclosure row says the same.
+  assert.match(draw(kase('submitted'), { phone: true }), /Filings Not recorded/);
+  assert.match(draw(kase('submitted', { filings: [] }), { phone: true }), /Filings No filing recorded yet/);
+
+  // After registration: registered with the field omitted, then with an explicit [].
+  const reg = { registration: { registry: 'Fixture Registry' } };
+  assert.equal(model.afterRegistration(kase('registered', reg)).recorded, false);
+  assert.equal(model.afterRegistration(kase('registered', { ...reg, after_registration: [] })).recorded, true);
+  const none = raw(kase('registered', { ...reg, after_registration: [] }));
+  assert.match(none, /data-testid="after-registration-none"/);
+  assert.match(text(none), /No suggested filings yet/);
+  assert.doesNotMatch(none, /after-registration-unrecorded/);
+  const missing = raw(kase('registered', reg));
+  assert.match(missing, /data-testid="after-registration-unrecorded"/);
+  assert.doesNotMatch(missing, /after-registration-none/);
 });
 
 // ---------------------------------------------------------------- each block fails on its own
@@ -227,7 +255,7 @@ test('phone: the subject first, disclosure rows, and the primary action pinned',
   const html = raw(kase('preparing', { waiting_on: 'founder' }), { requests: [REQ.proof, REQ.identity], phone: true });
   const t = text(html);
   assert.match(t, /Steps 5 of 8 · Being prepared/);
-  assert.match(t, /Filings No filing recorded yet/);
+  assert.match(t, /Filings Not recorded/);
   assert.match(t, /Timeline 3 events/);
   assert.match(html, /fixed inset-x-0 bottom-0[^"]*"><button[^>]*h-12 w-full[^>]*data-testid="tracker-primary"/);
   assert.equal((html.match(/data-testid="tracker-primary"/g) || []).length, 1);
