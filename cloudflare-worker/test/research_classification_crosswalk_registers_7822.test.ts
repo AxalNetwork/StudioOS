@@ -12,6 +12,9 @@ import {buildClassificationCrosswalk,buildRegisterCrosswalk,checkCrosswalk,isRev
 import {classifyCompany} from '../src/services/researchCompanyClassification.ts';
 import type {NativeClassification,ClassificationCrosswalk} from '../src/services/researchCompanyClassification.ts';
 import {migratedDatabase,removeMigratedDatabases} from './_storage_schema.ts';
+import {INDUSTRY_SCHEMES} from '../src/routes/research_studies.ts';
+import {observationFieldsError} from '../src/services/researchObservations.ts';
+import {INDUSTRY_SCHEMES as SCREEN_SCHEMES,schemeLabel} from '../../frontend/src/pages/research/study/studyModel.js';
 after(removeMigratedDatabases);
 
 const ukSeedUrl=new URL('../sql/migrations/202611200106_7821_research_classification_crosswalk_uk_sic.sql',import.meta.url);
@@ -113,4 +116,20 @@ test('applied to the schema, a register code places a company by code before any
  assert.equal(classifyCompany(null,[native('73.110','Synthetic NO','2007')],rules).state,'not_yet_considered');
  // A market the catalogue does not hold is refused by the schema.
  assert.throws(()=>db.exec(buildRegisterCrosswalk(reviewed({lines:[line({code:'73.130',market_slug:'not-a-market'})]}),'r.json')),/FOREIGN KEY/);
+});
+
+test('NACE Rev. 2.1 is its own observation scheme (owner answer A, 2026-12-04), never read as Rev. 2', () => {
+ // The 2025 national revisions (SN2025, TOL 2025, EMTAK 2025) derive from Rev. 2.1, so their lines name it as parent.
+ assert.ok(INDUSTRY_SCHEMES.includes('nace_rev21'));
+ assert.ok(INDUSTRY_SCHEMES.includes('nace_rev2'), 'Rev. 2 stays: Eurostat SBS observations are coded in it');
+ assert.equal(observationFieldsError({industry_scheme:'nace_rev21',industry_code:'73.11'}),null);
+ for(const near of ['nace_rev2.1','NACE','NACE Rev. 2.1','nace_rev_21'])
+  assert.equal(observationFieldsError({industry_scheme:near,industry_code:'73.11'}),'invalid_industry_scheme',near);
+ // The study screen offers exactly the Worker's list, in the same order, with Rev. 2.1 in words.
+ assert.deepEqual(SCREEN_SCHEMES.map((o:{value:string})=>o.value),[...INDUSTRY_SCHEMES]);
+ assert.equal(schemeLabel('nace_rev21'),'NACE Rev. 2.1');
+ assert.equal(schemeLabel('nace_rev2'),'NACE Rev. 2');
+ // A register line names the Rev. 2.1 parent by that string; the seed carries it as the normalized scheme.
+ const sql=buildRegisterCrosswalk(reviewed({lines:[line({parent:{scheme:'nace_rev21',scheme_version:'2.1',code:'73.11',title:'Synthetic parent title'}})]}),'r.json');
+ assert.match(sql,/'Synthetic NO','2025','73\.110','exact','nace_rev21','2\.1','73\.11','Synthetic parent title'/);
 });
