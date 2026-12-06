@@ -1,8 +1,9 @@
+import { REPORTS_PATH, reportAge, reportDate } from '../../admin/security/reportInboxModel.js';
 /**
  * D4800 (#4800, canvas SE01 and SE11a, D4803) — what the Overview workspace
- * says, derived from the two reads the page already makes and nothing else:
+ * says, derived from the two base reads:
  * `GET /api/admin/security/overview` and `GET /api/admin/security/governance`.
- * No figure here is computed from anything those two do not return. (D4800's
+ * D9820 adds a separate, open-only Reports summary for Super Admins. (D4800's
  * second slice added the names of administrators without MFA to `/overview`.)
  *
  * FOUR PARTS, IN THE CANVAS'S ORDER:
@@ -156,7 +157,7 @@ export function storeRows(ov, fd) {
   return out;
 }
 
-export function buildOverview({ overview, feed }) {
+export function buildOverview({ overview, feed, reports = null }) {
   const findings = [];
   const clear = [];
   const ov = overview?.state === 'ready' ? overview.value : null;
@@ -164,7 +165,7 @@ export function buildOverview({ overview, feed }) {
   const readOv = clockOf(overview?.at);
   const readFeed = clockOf(feed?.at);
   const readNote = (clock) => (clock ? `Read ${clock}` : 'Read this visit');
-  const loading = overview?.state === 'loading' || feed?.state === 'loading' || !overview || !feed;
+  const loading = overview?.state === 'loading' || feed?.state === 'loading' || !overview || !feed || reports?.state === 'loading';
 
   // ── The checks that could not run. Each is its own finding. ────────────
   const couldNot = (id, title, detail, retry, tab) => findings.push({
@@ -374,6 +375,27 @@ export function buildOverview({ overview, feed }) {
 
   if (fd && sources.length > 0 && sources.every((s) => s.available) && !sources.some((s) => s.freshness === 'stale')) {
     clear.push({ id: 'sources', state: 'healthy', label: `${sources.length} of ${sources.length} sources read`, evidence: readNote(readFeed) });
+  }
+
+  if (reports?.state === 'unavailable') {
+    couldNot('security-reports-unavailable', 'Security reports could not be read',
+      'The number of open security reports is unavailable.', 'reports', null);
+  }
+  if (reports?.state === 'ready') {
+    if (reports.complete && reports.count === 0) {
+      clear.push({ id: 'security-reports', state: 'measured_zero', label: '0 security reports open',
+        evidence: readNote(clockOf(new Date(reports.observedAt).toISOString())) });
+    } else {
+      const age = reportAge(reports.oldest, reports.observedAt);
+      findings.push({
+        id: 'security-reports', state: 'action_required',
+        title: 'Security reports: ' + (reports.complete ? '' : 'at least ') + reports.count + ' open' +
+          (age ? ', oldest ' + age + ' ago' : ''),
+        detail: 'Members file them from Help or the trust center. Only HQ Super Admins can read them.',
+        when: reportDate(reports.oldest) || 'Filed time not recorded', where: 'Reports',
+        action: { label: 'Open reports', href: REPORTS_PATH },
+      });
+    }
   }
 
   findings.sort((a, b) => SEVERITY[a.state] - SEVERITY[b.state]);

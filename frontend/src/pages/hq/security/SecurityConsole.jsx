@@ -30,6 +30,8 @@ import { AccessSummaryZone, DataAccessZone } from './AccessZones.jsx';
 import { DsrZone } from './PrivacyZones.jsx';
 import { KycZone, Sanctions } from './TrustZones.jsx';
 import { BackupDr, backupSentence, drillSentence } from './ResilienceZones.jsx';
+import { REPORTS_PATH } from '../../admin/security/reportInboxModel.js';
+import { useReportOverview } from '../../admin/security/useReportInbox.js';
 
 /** Workspaces that say for themselves what could not be read (D4803), so the page banner stays off there. */
 const OWN_UNREADABLE = new Set(['overview', 'resilience', 'ai-safety', 'privacy', 'trust']);
@@ -180,7 +182,8 @@ export function SecurityConsole({
 
   // D4800 — the Overview workspace's findings, clear row, areas and sources,
   // from the two reads above and nothing else.
-  const overviewModel = buildOverview({ overview: readOf(data, readAt.overview), feed: readOf(feed, readAt.feed) });
+  const reports = useReportOverview(mfaPolicyProps?.isSuper === true && tab === 'overview');
+  const overviewModel = buildOverview({ overview: readOf(data, readAt.overview), feed: readOf(feed, readAt.feed), reports: reports.summary });
   const categoryLabel = feedReady && feed.filter && feed.filter !== 'all'
     ? (feed.filters || GOV_FILTERS).find((f) => f.key === feed.filter)?.label || feed.filter
     : null;
@@ -189,7 +192,7 @@ export function SecurityConsole({
   const filterLabel = categoryLabel && narrowedBy
     ? `${categoryLabel} and ${narrowedBy} more`
     : categoryLabel || (narrowedBy ? `${narrowedBy}-filter` : null);
-  const refreshAll = () => { load(); loadFeed(); loadSessions(); };
+  const refreshAll = () => { load(); loadFeed(); loadSessions(); reports.refresh(); };
   const observed = clockOf(readAt.overview);
   const here = tabOf(tab);
 
@@ -223,7 +226,7 @@ export function SecurityConsole({
     overview: (
       <OverviewWorkspace
         model={overviewModel}
-        onRetry={{ overview: load, feed: loadFeed }}
+        onRetry={{ overview: load, feed: loadFeed, reports: reports.refresh }}
         filterLabel={filterLabel}
         sourceNotes={sourceNotes}
         mfaPolicy={mfaPolicy}
@@ -320,6 +323,10 @@ export function SecurityConsole({
               {' · '}
               {/* D1079 (#2971): TRU14, the public trust center's content. */}
               <Link to="/admin/security/trust-center" className="font-semibold text-axal-violet-deep hover:underline dark:text-violet-300" data-testid="security-trust-content-link">Trust center content</Link>
+              {mfaPolicyProps?.isSuper && <>
+                {' · '}
+                <Link to={REPORTS_PATH} className="font-semibold text-axal-violet-deep hover:underline dark:text-violet-300">Security reports</Link>
+              </>}
             </p>
           </div>
           <div className="flex flex-col items-start gap-2 sm:items-end">
