@@ -4,6 +4,11 @@ import { Card } from '../../ui';
 import { shareUpdateApi } from '../../lib/api/shareUpdate.js';
 import { ASK_LABELS, metricText, periodTitle } from './ShareUpdateSheet';
 import { KIND_LABEL } from '../portfolio/valueAddModel';
+import CorrectionSheet from './CorrectionSheet';
+import {
+  HISTORY_UNAVAILABLE, NOT_YET, NO_CORRECTIONS, kpiRows, latestCorrection, refusalOf, sendOutcome, sendQuestion,
+  versionItems, versionNote,
+} from './correctionModel';
 
 /**
  * `/updates/:uid` — a sent update (D654, #1466), to `Cycle Action`'s
@@ -26,6 +31,15 @@ import { KIND_LABEL } from '../portfolio/valueAddModel';
  * A RECIPIENT sees what their audience may read — the Worker decides it: the
  * Axal network gets the asks only unless the founder included the metrics —
  * and answers an ask in place. Opening the page records the open.
+ *
+ * D9797 (#9797, GR-51 to GR-57): THE AUTHOR corrects a sent update as its next
+ * version ("Correct this update", `CorrectionSheet.jsx`), then presses Send the
+ * correction, which sends that version to the same audience over the existing
+ * send; saving sends nothing. A corrected update says so in its h1 and in a
+ * version note, lists its KPI values under "Corrected in version N" (read from
+ * `GET /:uid`), and marks Share an update's metrics as sent. The version
+ * history (`GET /:uid/versions`) is read by the author and by a reader alike,
+ * and is read alone: when it cannot be loaded the update still reads.
  */
 
 /** Where each module keeps the items a reply becomes, by Grow's and Raise's module names (D686 §5.8). */
@@ -190,6 +204,65 @@ const CONTROL = 'rounded-lg border border-axal-hairline bg-white px-2.5 py-1.5 t
 const PILL = 'whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-bold';
 const VIOLET = `${PILL} border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-200`;
 const AMBER = `${PILL} border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200`;
+const CORRECTED = 'ml-2 inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 align-middle text-[11px] font-bold text-violet-800 dark:border-[#4c3a8a] dark:bg-[#211f3d] dark:text-violet-400';
+const SECONDARY = 'rounded-lg border border-axal-hairline bg-white px-3 py-1.5 text-[12px] font-bold max-sm:min-h-[44px] dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200';
+
+/** GR-54: the version history, read alone — loading, Unavailable, only version 1, or the list newest first. */
+export function VersionHistory({ versions, current }) {
+  const state = versions?.state || 'loading';
+  const items = state === 'ready' ? versionItems(versions.items, current) : [];
+  return (
+    <Card padding="lg">
+      <section id="versions" aria-labelledby="sent-versions-title" data-testid="sent-versions">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="sent-versions-title" className="text-sm font-extrabold">Version history</h2>
+          {items.length > 1 && <span className="text-[11.5px] text-axal-muted">{items.length} versions</span>}
+        </div>
+        {state === 'loading' && <p role="status" className="mt-1 text-[12.5px] text-axal-muted" data-testid="sent-versions-loading">Loading versions</p>}
+        {state === 'unavailable' && (
+          <p role="alert" className="mt-1 text-[12.5px] text-axal-muted" data-testid="sent-versions-unavailable"><span className="font-bold">Unavailable.</span> {HISTORY_UNAVAILABLE}</p>
+        )}
+        {state === 'ready' && (
+          <ol className="mt-1">
+            {items.map((v) => (
+              <li key={v.version} className={ROW} data-testid="sent-version">
+                <span className="min-w-0">
+                  <span className="block font-semibold">Version {v.version}{v.current && <span className="ml-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">✓ Current</span>}</span>
+                  <span className="block text-axal-muted">{v.date} · {v.title} · by {v.by} · {v.noReason ? <span>○ {v.why}</span> : v.why}</span>
+                </span>
+                {items.length > 1 && (
+                  <button type="button" className={`${SECONDARY} opacity-60`} aria-disabled="true" title={NOT_YET} aria-description={NOT_YET} onClick={(e) => e.preventDefault()}
+                    data-testid={v.current ? 'sent-version-diff' : 'sent-version-see'}>
+                    ◇ {v.current ? 'What changed' : `See version ${v.version}`}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {state === 'ready' && items.length <= 1 && <p className="mt-1 text-[12.5px] text-axal-muted" data-testid="sent-versions-empty">{NO_CORRECTIONS}</p>}
+        {state === 'ready' && items.length > 1 && <p className="mt-1 text-[11.5px] text-axal-faint">◇ {NOT_YET}: the history keeps each version’s title and who published it, not what an earlier version said.</p>}
+      </section>
+    </Card>
+  );
+}
+
+/** GR-53: Send the correction, then what it reached. Nothing is sent before the press. */
+function SendCorrection({ offer, onSend, busy, result }) {
+  return (
+    <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 text-[12.5px] dark:border-[#4c3a8a] dark:bg-[#211f3d]" data-testid="sent-correction-send">
+      {result?.ok
+        ? <p role="status" className="m-0 font-semibold" data-testid="sent-correction-result">{result.text}</p>
+        : <>
+          <p className="m-0">{sendQuestion(offer.version)}</p>
+          {result && <p role="alert" className="m-0 mt-1 font-semibold text-red-700 dark:text-red-400" data-testid="sent-correction-refused">{result.text}</p>}
+          <button type="button" className={`${PRIMARY} mt-2 max-sm:min-h-[44px] max-sm:w-full`} disabled={busy} onClick={onSend} data-testid="sent-correction-press">
+            {busy ? 'Sending…' : 'Send the correction'}
+          </button>
+        </>}
+    </div>
+  );
+}
 
 function ReplyForm({ ask, onReply }) {
   const [message, setMessage] = useState('');
@@ -214,8 +287,13 @@ function ReplyForm({ ask, onReply }) {
 }
 
 /** The page body from props alone. `data` is the Worker's `/page` answer. */
-export function SentUpdateView({ data, onReply = null, onAskAgain = null, onCheckReminder = null, reminderBusy = false, initial = {} }) {
+export function SentUpdateView({ data, onReply = null, onAskAgain = null, onCheckReminder = null, reminderBusy = false, initial = {}, correction = null }) {
   const author = Array.isArray(data.recipients);
+  const c = correction || {};
+  const corrected = latestCorrection(c.detail, c.versions?.state === 'ready' ? c.versions.items : null);
+  const note = versionNote(corrected);
+  const canCorrect = author && !!c.detail && !!c.onCorrect && !c.denied;
+  const [menu, setMenu] = useState(false);
   const metrics = Array.isArray(data.metrics) ? data.metrics : null;
   const [q, setQ] = useState(initial.q || '');
   const [filter, setFilter] = useState(initial.filter || 'all');
@@ -224,10 +302,35 @@ export function SentUpdateView({ data, onReply = null, onAskAgain = null, onChec
   const searching = !!q.trim();
   return (
     <div className="space-y-4" data-testid={author ? 'sent-update-author' : 'sent-update-recipient'}>
-      <div>
-        <h1 className="text-2xl font-extrabold">{author ? sentTitle(data) : data.title}</h1>
-        <p className="text-[12.5px] text-axal-muted">{author ? sentSub(data) : `Sent ${dayMon(data.sent_at) || String(data.sent_at || '').slice(0, 10)}`}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-extrabold">{author ? sentTitle(data) : data.title}{corrected && <span className={CORRECTED} data-testid="sent-corrected"><span aria-hidden="true">↻</span> Corrected</span>}</h1>
+          <p className="text-[12.5px] text-axal-muted">
+            {author ? sentSub(data) : `Sent ${dayMon(data.sent_at) || String(data.sent_at || '').slice(0, 10)}`}
+            {corrected && ` · version ${corrected.version}${corrected.date ? `, corrected ${corrected.date}` : ''}`}
+          </p>
+        </div>
+        {canCorrect && <button type="button" className={`${SECONDARY} hidden sm:inline-flex`} onClick={c.onCorrect} data-testid="sent-correct">Correct this update</button>}
+        {(canCorrect || c.detail) && (
+          <div className="relative sm:hidden">
+            <button type="button" className={`${SECONDARY} min-w-[44px]`} aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} data-testid="sent-more">⋯</button>
+            {menu && (
+              <div role="menu" className="absolute right-0 z-10 mt-1 w-48 rounded-lg border border-axal-hairline bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-900" data-testid="sent-more-menu">
+                {canCorrect && <button type="button" role="menuitem" className="block min-h-[44px] w-full rounded px-3 text-left text-[13px]" onClick={() => { setMenu(false); c.onCorrect(); }}>Correct</button>}
+                <a role="menuitem" href="#versions" className="flex min-h-[44px] w-full items-center rounded px-3 text-[13px]" onClick={() => setMenu(false)}>Version history</a>
+              </div>
+            )}
+          </div>
+        )}
       </div>
+      {note && (
+        <p className="-mt-2 text-[12.5px] text-axal-muted" data-testid="sent-version-note">
+          <span aria-hidden="true">↻ </span>{note} · <a className={LINK} href="#versions">Version history</a>
+        </p>
+      )}
+      {c.denied && <p role="alert" className="text-[12.5px] text-axal-muted" data-testid="sent-correct-denied">{c.denied}</p>}
+      {c.saved && <p role="status" className="text-[12.5px] font-semibold" data-testid="sent-correction-saved">{c.saved}</p>}
+      {author && c.offer && <SendCorrection offer={c.offer} onSend={c.onSend} busy={c.sendBusy} result={c.sendResult} />}
       {author && (
         <div className="flex flex-wrap items-center gap-2" data-testid="sent-controls">
           <input type="search" aria-label="Search replies" placeholder="Search replies…" className={`${CONTROL} min-w-[12rem] flex-1`} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
@@ -238,12 +341,26 @@ export function SentUpdateView({ data, onReply = null, onAskAgain = null, onChec
           <select aria-label="Sort" className={CONTROL} value="latest" onChange={() => {}}><option value="latest">Latest</option></select>
         </div>
       )}
+      {corrected && (
+        <Card padding="lg">
+          <section data-testid="sent-corrected-values">
+            <h2 className="text-sm font-extrabold">Corrected in version {corrected.version}</h2>
+            {kpiRows(c.detail).length === 0
+              ? <p className="mt-1 text-[12.5px] text-axal-muted">This version carries no KPI values.</p>
+              : <ul>{kpiRows(c.detail).map((k) => (
+                <li key={k.key} className={ROW}><span className="font-semibold">{k.label}</span><span className="text-axal-muted">{k.text ?? 'Not recorded'} · KPI value</span></li>
+              ))}</ul>}
+            <p className="mt-2 text-[11.5px] text-axal-faint">A correction changes the update’s KPI values; the Metrics below are Share an update’s figures, which stay as sent.</p>
+          </section>
+        </Card>
+      )}
       {metrics && (
         <Card padding="lg">
-          <h2 className="text-sm font-extrabold">Metrics</h2>
+          <h2 className="text-sm font-extrabold">Metrics{corrected && <span className="ml-2 text-[11.5px] font-semibold text-axal-muted" data-testid="sent-metrics-as-sent">as sent</span>}</h2>
           {metrics.length === 0
             ? <p className="mt-1 text-[12.5px] text-axal-muted">No metric was recorded for this period, so the metrics were left out.</p>
             : <ul>{metrics.map((m) => { const t = metricText(m); return <li key={m.key} className={ROW}><span className="font-semibold">{m.label}</span><span className="text-axal-muted">{t.value}{t.value !== 'Not recorded' ? ` · ${t.detail}` : ''}</span></li>; })}</ul>}
+          {corrected && <p className="mt-2 text-[11.5px] text-axal-faint"><span aria-hidden="true">◇ </span>Metrics as sent in version 1. These stay as sent.</p>}
         </Card>
       )}
       {Array.isArray(data.highlights) && (
@@ -348,6 +465,7 @@ export function SentUpdateView({ data, onReply = null, onAskAgain = null, onChec
           </span>}
         </nav>
       )}
+      {(c.detail || c.versions) && <VersionHistory versions={c.versions} current={c.detail?.version ?? null} />}
     </div>
   );
 }
@@ -381,6 +499,59 @@ export default function SentUpdatePage() {
       sending.current = false;
     }
   };
+  // D9797: the update's own record and its versions, each read alone so a failed read hides only itself.
+  const [detail, setDetail] = useState(null);
+  const [versions, setVersions] = useState({ state: 'loading', items: [] });
+  const [open, setOpen] = useState(false);
+  const [denied, setDenied] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [offer, setOffer] = useState(null);
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendResult, setSendResult] = useState(null);
+  const sendingCorrection = useRef(false);
+  const readDetail = useCallback(async () => {
+    try { const d = await shareUpdateApi.detail(uid); setDetail(d); return d; } catch { setDetail(null); return null; }
+  }, [uid]);
+  const readVersions = useCallback(async () => {
+    setVersions((v) => ({ state: 'loading', items: v.items }));
+    try {
+      const out = await shareUpdateApi.versions(uid);
+      setVersions(Array.isArray(out?.items) ? { state: 'ready', items: out.items } : { state: 'unavailable', items: [] });
+    } catch { setVersions({ state: 'unavailable', items: [] }); }
+  }, [uid]);
+  useEffect(() => { readDetail(); readVersions(); }, [readDetail, readVersions]);
+  const reread = async () => { const d = await readDetail(); await readVersions(); return d; };
+  const onSaved = async (fresh) => {
+    setOpen(false);
+    if (fresh) setDetail(fresh);
+    setSaved(`Version ${fresh?.version ?? ''} saved. Nothing was sent.`.replace('Version  saved', 'Saved'));
+    setSendResult(null);
+    if (fresh?.version) setOffer({ version: fresh.version });
+    await readVersions();
+  };
+  const sendCorrection = async () => {
+    if (sendingCorrection.current) return;
+    sendingCorrection.current = true;
+    setSendBusy(true);
+    setSendResult(null);
+    try {
+      const res = await shareUpdateApi.send(uid);
+      setSendResult({ ok: true, text: sendOutcome(res) });
+      setSaved(null);
+      await load();
+    } catch (e) {
+      const r = refusalOf(e, { sending: true });
+      if (r.denied) setDenied(r.text);
+      setSendResult({ ok: false, text: r.text });
+    } finally {
+      setSendBusy(false);
+      sendingCorrection.current = false;
+    }
+  };
+  const correction = {
+    detail, versions, denied, saved, offer, sendBusy, sendResult,
+    onCorrect: () => setOpen(true), onSend: sendCorrection,
+  };
   const askAgain = (askUid) => remind(askUid, {});
   const checkReminder = (askUid, reminderUid, resend = false) => remind(askUid, { reminder_uid: reminderUid, ...(resend ? { resend_ambiguous: true } : {}) });
   return (
@@ -388,7 +559,11 @@ export default function SentUpdatePage() {
       {state.loading && <p className="text-[12.5px] text-axal-muted">Loading this update…</p>}
       {state.error && <Card padding="lg"><p className="text-[12.5px]">{state.error}</p></Card>}
       {reminder && <p role="status" className="mb-3 text-sm">{reminder}</p>}
-      {state.data && <SentUpdateView data={state.data} onReply={shareUpdateApi.reply} onAskAgain={askAgain} onCheckReminder={checkReminder} reminderBusy={reminderBusy} />}
+      {state.data && <SentUpdateView data={state.data} onReply={shareUpdateApi.reply} onAskAgain={askAgain} onCheckReminder={checkReminder} reminderBusy={reminderBusy} correction={correction} />}
+      {open && detail && (
+        <CorrectionSheet detail={detail} api={shareUpdateApi} onClose={() => setOpen(false)} onSaved={onSaved} onReload={reread}
+          onDenied={(text) => { setDenied(text); setOpen(false); }} />
+      )}
     </main>
   );
 }

@@ -40,6 +40,7 @@ import { DISCOVERY_SCAN_MAX, RESEND_MAX, SWEEP_MAX, sweepAgents } from '../src/a
 import { READERS } from '../src/services/agents/reads.ts';
 import { decideRail } from '../src/services/railProposals.ts';
 import { exportAgentData } from '../src/services/agents/memory.ts';
+import { sweepAgentAlerts } from '../src/services/agents/alerts.ts';
 import engineRoutes, { __setEngineRouteDeps } from '../src/routes/agent_engine.ts';
 import teamAgentRoutes from '../src/routes/team_agents.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -1337,6 +1338,50 @@ test('D9602 part 5: a company\'s moves, evaluation board and suggested roles lea
     };
     assert.ok((await fromTasks(SPONSOR)).length > 0, 'the fixture\'s module suggests no role');
     assert.deepEqual(await fromTasks(MEMBER), [], 'a task about a project the editor cannot open suggested a role');
+  } finally { close(w); }
+});
+
+test('D9602 part 7: a notice that quotes a company task about a project reaches only the team members who can open it', async () => {
+  // Mutations checked: tellTeam unfiltered → the editor off Kestrel is told the proposal's and the blocked task's titles;
+  // the loop's notice without `about` → the same for the proposal; the blocked alert reading only its task's project →
+  // a task cleared after a run about Kestrel names it to the editor.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-n1', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-n2', MEMBER, COMPANY, 'Founder'); // both on the company's team
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(200, AGENT, { scope: 'company', contextProject: PROJECT, title: 'Kestrel pricing secret' });
+    w.task(201, AGENT, { scope: 'company', title: 'Company newsletter' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const d = loopDeps(w, fakeAgentRun(w).fn);
+    const told = (who: number, type: string) => (w.db.prepare('SELECT body FROM notifications_inbox WHERE user_id = ? AND type = ?').all(who, type) as any[]).map((r) => String(r.body));
+    for (const taskId of [200, 201]) {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      for (const f of [load, context, runStep, propose]) { const out = await f(d, a.run.uid); assert.ok(out.go, `${f.name}: ${JSON.stringify(out)}`); }
+    }
+    assert.equal(told(SPONSOR, 'agent_proposal').filter((b) => /Kestrel pricing secret/.test(b)).length, 1);
+    assert.equal(told(MEMBER, 'agent_proposal').filter((b) => /Kestrel pricing secret/.test(b)).length, 0, 'the proposal notice named a task about Kestrel to an editor off it');
+    assert.equal(told(MEMBER, 'agent_proposal').filter((b) => /Company newsletter/.test(b)).length, 1, 'a task about no project is the team\'s, as before');
+
+    // The blocked-task alert: by the task's project, and by its last run's after the task is cleared.
+    w.task(202, AGENT, { scope: 'company', contextProject: PROJECT, title: 'Kestrel churn numbers' });
+    w.db.prepare("INSERT INTO agent_task_runs (uid, agent_id, task_id, attempt, status, admitted_company_id) VALUES ('run-9602-n', ?, 202, 1, 'refused', ?)").run(AGENT, COMPANY);
+    w.db.prepare("UPDATE scope_tasks SET context_project_id = NULL WHERE id = 202").run();
+    w.db.prepare("UPDATE scope_tasks SET status = 'blocked', blocked_reason = 'needs_person', attempts = 3 WHERE id IN (200, 201, 202)").run();
+    await sweepAgentAlerts(w.env, new Date());
+    const blocked = (who: number) => told(who, 'agent_task_blocked').join(' | ');
+    assert.match(blocked(SPONSOR), /Kestrel pricing secret/);
+    assert.match(blocked(SPONSOR), /Kestrel churn numbers/);
+    assert.doesNotMatch(blocked(MEMBER), /Kestrel pricing secret/, 'the blocked alert named a task about Kestrel to an editor off it');
+    assert.doesNotMatch(blocked(MEMBER), /Kestrel churn numbers/, 'a task cleared after a run about Kestrel was named to an editor off it');
+    assert.match(blocked(MEMBER), /Company newsletter/);
+    // On Kestrel, the editor hears the next one.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER);
+    w.task(203, AGENT, { scope: 'company', contextProject: PROJECT, title: 'Kestrel board pack' });
+    w.db.prepare("UPDATE scope_tasks SET status = 'blocked', blocked_reason = 'needs_person', attempts = 3 WHERE id = 203").run();
+    await sweepAgentAlerts(w.env, new Date());
+    assert.match(blocked(MEMBER), /Kestrel board pack/);
   } finally { close(w); }
 });
 

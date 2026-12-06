@@ -50,7 +50,7 @@ function readClaim(issue) {
 }
 
 const need = (opts, name) => { if (!opts[name]) throw new Error(`--${name} is required`); return opts[name]; };
-const slotOpt = opts => { const s = normSlot(need(opts, 'slot')); if (!s) throw new Error('--slot must look like S05 (S01 to S37, or an assigned later slot such as S39)'); return s; };
+const slotOpt = opts => { const s = normSlot(need(opts, 'slot')); if (!s) throw new Error('--slot must look like S05 (the standard slots are S01 to S39) or name the admin slot, chatgptpro'); return s; };
 const enc = encodeURIComponent;
 
 function next(opts) {

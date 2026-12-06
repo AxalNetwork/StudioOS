@@ -197,6 +197,28 @@ test('D9784: the console read names who published, is Super Admin only, and refu
   assert.ok(!('incidents' in f.body), 'a failed read is never an empty list');
 });
 
+test('D9784: the console reads updates for multiple selected incidents in chronological order', async () => {
+  const w = world();
+  seedIncident(w.db);
+  w.db.exec(`
+    INSERT INTO status_incidents (id, title, status, severity, created_by) VALUES
+      (41, 'Invented: another current incident', 'monitoring', 'minor', 1);
+    INSERT INTO status_incidents (id, title, status, severity, created_by, created_at) VALUES
+      (42, 'Invented: outside the window', 'resolved', 'minor', 1, datetime('now', '-120 days'));
+    INSERT INTO status_incident_updates (incident_id, status, body, created_by, created_at) VALUES
+      (40, 'monitoring', 'Invented: later update.', 1, datetime('now')),
+      (41, 'monitoring', 'Invented: other incident update.', 5, datetime('now')),
+      (40, 'identified', 'Invented: earlier update.', 5, datetime('now', '-1 minute')),
+      (42, 'resolved', 'Invented: old incident update.', 1, datetime('now'));
+  `);
+  const r = await call(w.env, 'GET', '/api/admin/platform/incidents', SUPER);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.incidents.map((i: any) => [i.id, i.updates.map((u: any) => u.body)]), [
+    [41, ['Invented: other incident update.']],
+    [40, ['Invented: earlier update.', 'Invented: later update.']],
+  ]);
+});
+
 test('D9784: the public GET /status keeps its contract — incidents without who published them, a failed read still an empty list', async () => {
   const w = world();
   seedIncident(w.db);

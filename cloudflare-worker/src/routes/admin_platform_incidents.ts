@@ -47,8 +47,8 @@ r.get('/', async (c) => {
     const upd = ids.length ? (await c.env.DB.prepare(
       `SELECT s.id, s.incident_id, s.status, s.body, s.created_at, s.created_by, u.name AS created_by_name
          FROM status_incident_updates s LEFT JOIN users u ON u.id = s.created_by
-        WHERE s.incident_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created_at ASC, s.id ASC`,
-    ).bind(...ids).all<UpdRow>()).results ?? [] : [];
+        WHERE s.incident_id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at ASC, s.id ASC`,
+    ).bind(JSON.stringify(ids)).all<UpdRow>()).results ?? [] : [];
     const byIncident = new Map<number, UpdRow[]>();
     for (const u of upd) byIncident.set(u.incident_id, [...(byIncident.get(u.incident_id) ?? []), u]);
     return c.json({
