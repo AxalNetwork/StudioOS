@@ -183,7 +183,8 @@ test('A1 · an allowed manifest yields a proposal bound to the revision and sour
     const req = seen.reqs[0];
     assert.match(req.prompt, /BEGIN_DATA_ROOM_DOCUMENT_UNTRUSTED_\w+\nHarbor overview\.pdf\nEND_DATA_ROOM_DOCUMENT_UNTRUSTED/);
     assert.match(req.prompt, /Harbor monthly revenue/);
-    assert.doesNotMatch(req.prompt, /gossip|750000|750,000|Rival/);
+    // Figures as whole numbers: the random hex nonce in the prompt's untrusted-data markers may contain the digits.
+    assert.doesNotMatch(req.prompt, /gossip|\b750000\b|\b750,000\b|Rival/);
     assert.deepEqual([req.handles, req.figures], [['S1', 'S2', 'S3'], ['target_raise']]);
   } finally { db.close(); }
 });
@@ -586,7 +587,8 @@ test('C1 · compare_revisions: the server lists what changed, sends changes only
     assert.match(req.prompt, /BEGIN_RECORD_TEXT_UNTRUSTED_\w+\n\[\{"field":"brief_market","before":"Mid-market ledgers\.","after":"Mid-market and enterprise ledgers\."\}\]/);
     assert.match(req.prompt, /target_raise: R1 \{\{prev:target_raise\}\}; R2 \{\{term:target_raise\}\}/);
     assert.match(req.prompt, /Other changed fields, by name only: internal_notes\./);
-    assert.doesNotMatch(req.prompt, /gossip|750|900|Harbor Ledger Seed/);
+    // Figures as whole numbers: the random hex nonce in the prompt's untrusted-data markers may contain the digits.
+    assert.doesNotMatch(req.prompt, /gossip|\b750\b|\b900\b|Harbor Ledger Seed/);
     assert.deepEqual(footprint(db), { revisions: 2, proposals: 1, holds: 1, ledger: 1, deals: 0 });
     assert.equal((db.prepare('SELECT lock_version FROM deal_preparations').get() as any).lock_version, 2, 'the draft is not edited');
   } finally { db.close(); }
