@@ -163,7 +163,7 @@ for (const width of WIDTHS) {
           const bell = page.getByTestId('notification-bell');
           const n = ROLES[key].unread;
           await expect(bell).toHaveAttribute('aria-label', n > 99 ? 'Notifications, more than 99 unread' : n ? `Notifications, ${n} unread` : 'Notifications');
-          await expect(page.getByTestId('narrow-account')).toHaveAttribute('aria-label', `Account menu, ${ROLES[key].user.name}`);
+          await expect(page.getByTestId('narrow-account')).toHaveAccessibleName(`Account menu, ${ROLES[key].user.name}`);
           // The stage word is in the row; the wordmark returns from 360px (AMN15).
           await expect(page.getByTestId('narrow-release-word')).toBeVisible();
           const wordmark = page.getByTestId('narrow-brand').getByText('Axal VC', { exact: true }).first();
@@ -310,7 +310,7 @@ for (const width of WIDTHS) {
     test('a support session: the account button and menu say who is being acted as', async ({ page }) => {
       await visit(page, 'super_admin', { impersonate: true });
       await fits(page, `support session ${width}`);
-      await expect(page.getByTestId('narrow-account')).toHaveAttribute('aria-label', `Account menu, acting as ${ROLES.investor.user.name}`);
+      await expect(page.getByTestId('narrow-account')).toHaveAccessibleName(`Account menu, acting as ${ROLES.investor.user.name}`);
       await page.getByTestId('narrow-account').click();
       await expect(page.getByTestId('narrow-account-context')).toHaveAttribute('data-tone', 'acting');
       await expect(page.getByTestId('narrow-account-context')).toContainText(`Support session by ${LONG}`);
@@ -367,7 +367,7 @@ test.describe('Desktop, 1280px', () => {
   test('the account dropdown: full name as its label, arrows move, Escape returns focus', async ({ page }) => {
     await visit(page, 'super_admin', { desktop: true });
     const trigger = page.getByTestId('account-menu-trigger');
-    await expect(trigger).toHaveAttribute('aria-label', `Account menu, ${LONG}`);
+    await expect(trigger).toHaveAccessibleName(`Account menu, ${LONG}`);
     await expect(page.getByTestId('narrow-header')).toHaveCount(0);
     await trigger.click();
     const menu = page.getByRole('menu', { name: 'Account' });
@@ -404,7 +404,7 @@ for (const width of [390, 1440]) {
         await visit(page, 'super_admin', { desktop });
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         const trigger = page.getByTestId(desktop ? 'account-menu-trigger' : 'narrow-account');
-        await expect(trigger).toHaveAttribute('aria-label', `Account menu, ${LONG}`);
+        await expect(trigger).toHaveAccessibleName(`Account menu, ${LONG}`);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/canvas-${width}-${theme}-closed.png` });
         await trigger.click();
         const menu = desktop ? page.getByRole('menu', { name: 'Account', exact: true }) : page.getByRole('dialog');
