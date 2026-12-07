@@ -40,6 +40,9 @@ import VoiceSheet from './VoiceSheet';
 import { BackgroundSheet, BrandKitSheet, CheckSheet, RemixSheet, ReplaceImagesSheet, SizeSheet, SourcesSheet, StageSheet, StructureSheet, ThemeSheet, VersionsSheet } from './DeckSheets';
 // D1583 (#3830): ⋯ › This deck › Teaser, one-pager or memo.
 import DeriveSheet from './DeriveSheet.jsx';
+// D9788 (#9788, PS-17): paste from another of this venture's decks.
+import PasteSheet from './PasteSheet.jsx';
+import { NOT_SAVED, fromLine, pastedBanner, pasteOps } from './pasteModel';
 import { EDITOR_WAITING, aiOffState, editIndex, placeTextEdit, saveChip } from './deckV2Model';
 import DeckAsk, { AiOffBanner } from './DeckAsk';
 import { areaTitle, areasOf, askTarget, liveFocus } from './gridSelection';
@@ -442,6 +445,9 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
   const [sheet, setSheet] = useState(() => (deepLink.get('comments') === '1' && deepLink.get('card') ? 'comments' : null));
   // D1513 (#3765): what the last structure moved to the speaker notes, until the card changes.
   const [structureNote, setStructureNote] = useState(null);
+  // D9788 (#9788): the last paste's banner, shown while its step is the history's last; and where each pasted card came from.
+  const [pasted, setPasted] = useState(null);
+  const [pastedFrom, setPastedFrom] = useState(() => new Map());
   const [compare, setCompare] = useState(null);
   // PD-9: a run or a quote refused for tokens (a 402) turns Ask off for the
   // session; adding tokens leaves the page, so the next visit starts on.
@@ -653,10 +659,44 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
     }, { label: copy ? 'Copy mine to a new card' : 'Keep theirs' });
   };
 
+  // D9788 (#9788, PS-17 B and C): the cards land after the chosen card as one step, so one Undo takes them all back.
+  const onPasted = ({ cards: got, missing, asked, source, after }) => {
+    const { ops, uids } = pasteOps(got, after);
+    const banner = pastedBanner({ asked, placed: uids.length, missing, source, after });
+    setSheet(null);
+    if (!uids.length) { setPasted({ banner, step: null, uids }); return; }
+    edit(ops, { label: 'Paste' });
+    setPastedFrom((m) => { const n = new Map(m); for (const u of uids) n.set(u, source); return n; });
+    setPasted({ banner, step: 'pending', uids });
+    choose(after + 1);
+  };
+  const lastStep = ed.history?.past?.[ed.history.past.length - 1] ?? null;
+  useEffect(() => {
+    if (pasted?.step === 'pending' && lastStep) setPasted((p) => (p?.step === 'pending' ? { ...p, step: lastStep } : p));
+  }, [pasted, lastStep]);
+  // The message stays until the next edit: any other step, an Undo or a save takes it down.
+  const pasteLive = pasted && (pasted.step === 'pending' || pasted.step === null || pasted.step === lastStep) ? pasted : null;
+  const undoPaste = () => { if (pasteLive?.step && pasteLive.step !== 'pending') dispatch({ type: 'undo' }); setPasted(null); };
+  const pasteBanner = pasteLive ? (
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border px-3 py-2 text-[12.5px] ${pasteLive.banner.tone === 'warn' ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200' : 'border-violet-200 bg-axal-lavender text-axal-ink dark:border-violet-800 dark:bg-violet-950/40 dark:text-gray-100'}`}
+      role="status" aria-live="polite" data-testid="pitch-paste-banner">
+      <span className="min-w-0 flex-1"><b>{pasteLive.banner.lead}</b>{pasteLive.banner.rest ? ` ${pasteLive.banner.rest}` : ''}</span>
+      {pasteLive.uids.length ? <button type="button" className={GHOST} onClick={undoPaste} data-testid="pitch-paste-undo">Undo</button>
+        : <button type="button" className={GHOST} onClick={() => setPasted(null)}>Close</button>}
+    </div>
+  ) : null;
+  const pastedSource = !readOnly && card && cardUid(card) && pastedFrom.has(cardUid(card)) ? pastedFrom.get(cardUid(card)) : null;
+  const pastedNotSaved = pastedSource && !base.cards.some((c) => cardUid(c) === cardUid(card));
+  const pastedLine = pastedSource ? (
+    <span className={MUTED} data-testid="pitch-pasted-line">{fromLine(pastedSource)}{pastedNotSaved ? <> · <b className="text-axal-ink dark:text-gray-100">{NOT_SAVED}</b></> : null}</span>
+  ) : null;
+
   const syncPanel = (
     <>
       {offer && !readOnly ? <RestoreBanner at={offer.at} busy={restoring} onRestore={restore} onDiscard={discardOffer} /> : null}
       {!readOnly ? <SyncLine sync={sync} /> : null}
+      {pasteBanner}
+      {pastedLine}
       {conflict && !readOnly ? (
         <ConflictView conflict={conflict} index={conflictAt >= 0 ? conflictAt : null} onMine={() => autosave.current?.resolve('mine')}
           onTheirs={() => keepTheirs(false)} onCopy={() => keepTheirs(true)} />
@@ -698,6 +738,7 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
     autosave.current?.forget();
     if (base.deck?.id != null) discardDraftAdapter(base.deck.id);
     setBase(b); dispatch({ type: 'reset', doc: { cards: b.cards, theme: b.theme, audience: b.audience } }); setDialog(null); setSheet(null);
+    setPasted(null); setPastedFrom(new Map());
     onSaved?.();
   };
 
@@ -752,6 +793,8 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
     // D1561 (#3808): ⋯ › Stage and ⋯ › Reorder for stage open the same stage sheet (pd23).
     if (id === 'stage' || id === 'reorder') { setSheet('stage'); return; }
     if (id === 'replace_images') { if (!readOnly) setSheet('replace_images'); return; }
+    // D9788 (#9788): ⋯ › This deck › Paste from another deck.
+    if (id === 'paste') { setSheet('paste'); return; }
     // D4254 P1 slice 2 (#4274): the deck bar's Edit closes the comments it opened.
     if (id === 'close_comments') { setSheet((s) => (s === 'comments' ? null : s)); return; }
     if (['theme', 'size', 'brand', 'sources', 'versions', 'check', 'structure', 'background', 'transition', 'remix', 'derive', 'comments', 'find', 'voice'].includes(id)) setSheet(id);
@@ -967,6 +1010,10 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
       {sheet === 'voice' && card && base.deck?.id ? (
         <VoiceSheet deckId={base.deck.id} card={card} index={sel} readOnly={readOnly} dirty={dirty}
           onAccepted={() => onSaved?.()} onClose={() => setSheet(null)} />
+      ) : null}
+      {sheet === 'paste' && base.deck?.id && project?.id != null ? (
+        <PasteSheet deckId={base.deck.id} projectId={project?.id ?? null} cards={cards} after={cards.length ? sel : -1} readOnly={readOnly}
+          onPasted={onPasted} onNewDeck={() => navigate(`${NEW_PATH}${ventureQuery(project?.id)}`)} onClose={() => setSheet(null)} />
       ) : null}
       {sheet === 'derive' && base.deck?.id ? (
         <DeriveSheet deckId={base.deck.id} version={base.deck.version ?? null} dirty={dirty} readOnly={readOnly} aiOn={aiOn} outOfTokens={outOfTokens}

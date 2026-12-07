@@ -8,8 +8,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../../../ui';
 import { researchSourceMappingsApi } from '../../../lib/api/researchSourceMappings.js';
-import { DECISION_LABEL, MAX_LIST, problemSentence, readMappingFile, refusalSentence, words } from './mappingModel';
+import { DECISION_LABEL, MAX_LIST, problemSentence, readMappingFile, refusalSentence, workerCount, words } from './mappingModel';
 import { btn, foot, mono, primaryBtn } from './consoleKit';
+
+/** D7754: a figure as the Worker sent it, or "not recorded" (never NaN, never 0 for a missing one). */
+const figure = (n) => { const c = workerCount(n); return c == null ? 'not recorded' : c.toLocaleString('en-US'); };
 
 const STEPS = ['Choose a file', 'Preview', 'Result'];
 
@@ -75,7 +78,7 @@ export default function BulkMapping({ onClose, returnFocusTo }) {
       {phase === 'chosen' || phase === 'previewing' ? <button type="button" className={primaryBtn} aria-disabled={busy} onClick={runPreview}>Preview</button> : null}
       {phase === 'previewed' || phase === 'applying' ? (
         <button type="button" className={primaryBtn} aria-disabled={busy || !preview?.would_change} onClick={() => { if (preview?.would_change) apply(); }}>
-          {preview?.would_change ? `Apply ${Number(preview.would_change).toLocaleString('en-US')} decisions` : 'Nothing to apply'}
+          {workerCount(preview?.would_change) ? `Apply ${figure(preview.would_change)} decisions` : 'Nothing to apply'}
         </button>
       ) : null}
     </div>
@@ -118,7 +121,7 @@ export default function BulkMapping({ onClose, returnFocusTo }) {
         {preview && phase !== 'done' ? (
           <div ref={said} tabIndex={-1} role="status" className="rounded-lg border border-axal-hairline p-3 dark:border-gray-700" data-testid="source-import-bulk-preview">
             <p className="text-[13px] font-bold text-axal-ink dark:text-gray-100">Nothing has been written.</p>
-            <p className={`${mono} text-axal-ink dark:text-gray-100`}>{Number(preview.entries).toLocaleString('en-US')} checked · {Number(preview.would_change).toLocaleString('en-US')} would change · {Number(preview.unchanged).toLocaleString('en-US')} already stand</p>
+            <p className={`${mono} text-axal-ink dark:text-gray-100`}>{figure(preview.entries)} checked · {figure(preview.would_change)} would change · {figure(preview.unchanged)} already stand</p>
             <p className={foot}>Preview by store id and count only. Applying names this preview's digest, so a record changed since is refused.</p>
           </div>
         ) : null}
@@ -133,7 +136,7 @@ export default function BulkMapping({ onClose, returnFocusTo }) {
         {phase === 'done' && result ? (
           <div ref={said} tabIndex={-1} role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-900/20" data-testid="source-import-bulk-result">
             <p className="text-[13px] font-bold text-axal-ink dark:text-gray-100">Applied</p>
-            <p className={`${mono} text-axal-ink dark:text-gray-100`}>{Number(result.written ?? 0).toLocaleString('en-US')} decisions written · {Number(result.unchanged ?? 0).toLocaleString('en-US')} already stood</p>
+            <p className={`${mono} text-axal-ink dark:text-gray-100`}>{figure(result.written)} decisions written · {figure(result.unchanged)} already stood</p>
             <p className={foot}>Each decision is in its record's history. The file is not kept.</p>
           </div>
         ) : null}

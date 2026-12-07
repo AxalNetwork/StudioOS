@@ -9,7 +9,8 @@ import { aiTopupStatus, memberTopupReading, readAiTopupProduct } from '../servic
 import { HISTORY_MAX, customTopUp, ledgerBalance, mirrorPackPrices, packOrdersToday, memberAccount, memberHistory, memberTopUp, packLines, packLabel, reconcile, recordAdjustment } from '../services/aiCredits';
 import { logAdminAction } from '../services/adminAudit';
 import { COST_GROUPS, COST_RANGES, costCsv, memberCost, type CostGroup, type CostRange } from '../services/aiCost';
-import { CONSUMPTION_GROUPS, memberConsumption, memberMonth, monthBounds, monthKey, type ConsumptionGroup } from '../services/aiConsumption';
+import { CONSUMPTION_GROUPS, memberConsumption, memberDeckRuns, memberMonth, monthBounds, monthKey, type ConsumptionGroup } from '../services/aiConsumption';
+import { DECK_PAGE_MAX, memberDeckRefunds, readDeckBatch } from '../services/decks/batchRefund';
 import { refuse } from '../util/refusal';
 import { AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, stepUpRefusalBody } from '../util/authErrors';
 import { recoveryCoolOffBody } from '../middleware/recoveryCoolOff';
@@ -376,6 +377,45 @@ r.post('/deck-batches/:uid/refund',async c=>{
     return c.json(out);
   } catch(error) { return refuse(c,503,{code:'deck_batch_refund_not_recorded',message:'The refund was not recorded. Charges already refunded stay refunded; press again to finish.',raw:error}); }
 });
+// ---------------------------------------------------------------------------
+// D9828 (#9828): HQ's reads beside the refund (D9098). HQ's Admin and Super
+// Admin, each read audited as the member's runs read is (the audit line names
+// the member and the run, never a figure). None returns a balance or a
+// refund's reason.
+// ---------------------------------------------------------------------------
+/** `?limit=` for the paged lists: 25 when absent, 1 to DECK_PAGE_MAX. */
+const pageLimit=(raw:string|undefined)=>raw===undefined?25:Number(raw);
+r.get('/deck-batches/:uid',async c=>{
+  const actor=await requireHqAdmin(c);
+  const uid=c.req.param('uid');
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(uid)) return refuse(c,404,{code:'batch_not_found',message:'No deck batch has that ID.'});
+  try {
+    const out=await readDeckBatch(c.env,uid);
+    if (!out) return refuse(c,404,{code:'batch_not_found',message:'No deck batch has that ID.'});
+    await logAdminAction(c.env,actor.id,(actor as any).email ?? '','ai_deck_batch_read',{member_id:out.member_id,batch_uid:uid});
+    return c.json(out);
+  } catch(error) { return refuse(c,503,{code:'deck_batch_unreadable',message:'Unreadable: this deck run could not be read.',raw:error}); }
+});
+/** A member's paged deck list: the gate, the limit, the member, the audit line and the read's own refusal. */
+async function memberDeckPage(c:any,action:string,read:typeof memberDeckRuns|typeof memberDeckRefunds,unreadable:{code:string;message:string}) {
+  const actor=await requireHqAdmin(c);
+  const limit=pageLimit(c.req.query('limit'));
+  if (!Number.isInteger(limit) || limit<1 || limit>DECK_PAGE_MAX) return refuse(c,400,{code:'invalid_limit',message:`Ask for 1 to ${DECK_PAGE_MAX} rows.`});
+  try {
+    const id=await memberOf(c);
+    if (id===null) return refuse(c,404,{code:'ai_member_not_found',message:'No member has that ID.'});
+    const out=await read(c.env,id,{before:c.req.query('before'),limit});
+    await logAdminAction(c.env,actor.id,(actor as any).email ?? '',action,{member_id:id});
+    return c.json(out);
+  } catch(error) {
+    if (error instanceof RangeError) return refuse(c,400,{code:'invalid_cursor',message:'That page cursor is not one this list gave.'});
+    return refuse(c,503,{...unreadable,raw:error});
+  }
+}
+r.get('/members/:userId/deck-batches',c=>memberDeckPage(c,'ai_member_deck_batches_read',memberDeckRuns,
+  {code:'ai_member_deck_batches_unreadable',message:'Unreadable: this member\'s deck runs could not be read.'}));
+r.get('/members/:userId/deck-refunds',c=>memberDeckPage(c,'ai_member_deck_refunds_read',memberDeckRefunds,
+  {code:'ai_member_deck_refunds_unreadable',message:'Unreadable: this member\'s earlier deck refunds could not be read.'}));
 r.get('/reconcile',async c=>{
   await requireSuperAdmin(c);
   try { return c.json(await reconcile(c.env)); }

@@ -216,7 +216,7 @@ export default function Lightbox({
               {sub && <p className="m-0 mt-0.5 text-[12.5px] text-axal-muted dark:text-gray-400">{sub}</p>}
             </div>
             <button type="button" onClick={() => close.current?.()} aria-label="Close" data-testid={`${testId}-close`}
-              className="-mr-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[20px] leading-none text-axal-muted hover:bg-gray-100 hover:text-axal-ink dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100">×</button>
+              className="-mr-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[20px] sm:h-9 sm:w-9 leading-none text-axal-muted hover:bg-gray-100 hover:text-axal-ink dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100">×</button>
           </header>
         )}
         <div className={tall ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain'} data-testid={`${testId}-body`}><LightboxPage.Provider value={false}>{children}</LightboxPage.Provider></div>

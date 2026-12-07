@@ -40,7 +40,8 @@
  */
 import type { Env } from '../types';
 import { budgetRefusalMessage, type RailContext } from './aiRouter';
-import { loadSession, sessionDigestConsentBlocks } from './interviewSessions';
+import { deleteSessionAudio, listChunks, loadSession, sessionDigestConsentBlocks } from './interviewSessions';
+import { ensureDiscoveryTranscriptProjectionOwnerColumn } from './discoveryTranscriptOwnerSchema';
 import { presentTables } from './interviewFindings';
 import { IntakeError, writableSession } from './interviewIntake';
 import { summariseSession, type SummaryResult } from './interviewProcessing';
@@ -81,7 +82,7 @@ export const NOTES = {
   tooLarge: 'This conversation is longer than Axal can summarise in one run yet, so nothing was run and nothing was charged.',
   tooLargeToStructure: 'The summary is ready. This conversation is longer than Axal can propose findings from in one run yet, so none were proposed and nothing more was charged.',
   budgetTail: ' The transcript is kept; summarise it when the allowance allows.',
-  withdrawn: 'The interviewee withdrew consent, so the summary and its suggestions were removed. Decisions you already made are kept, without the quote.',
+  withdrawn: 'The interviewee withdrew consent, so their answers, the transcript, the summary and its suggestions were deleted. Decisions you already made are kept, without the quote.',
   passB: 'Axal suggested what it heard about the problem, the person and the market, but not yet about demand and evidence:',
   // D859 (#2504): a chat's structure stood, and its actions and data points did not run.
   extract: 'Axal did not yet list the actions and data points in this conversation:',
@@ -341,8 +342,19 @@ export async function enqueueDigest(env: Env, sessionId: number, userId: number,
  * The interviewee withdrew consent: the summary and the digest go, with the
  * session's pending suggestions; a decided suggestion stays as the founder's
  * record, without its quote (as `deleteSession` does). Rows the founder already
- * accepted into a module are the founder's own. The transcript stays until the
- * founder deletes the session. One batch, and one log row of counts only.
+ * accepted into a module are the founder's own. One batch, and one log row of
+ * counts only.
+ *
+ * D9763 (#9763, owner decision 3A): the answers and the transcript go too, in
+ * the same batch — the session's transcript segments (with their
+ * translations), its staged chunk transcripts, and the interview's plain
+ * `discovery_interviews.transcript` while this session still owns that copy
+ * and its text is unchanged (as `deleteSession` checks). The consent record
+ * stays: `consent_status = 'declined'`, `consent_withdrawn_at`, and the log
+ * row. Each of these deletes runs only while the session's consent reads
+ * `declined` inside the batch, whoever calls. The recording's files go after
+ * the batch, through `deleteSessionAudio` and its D6651 erasure path, and only
+ * once the batch has left the session declined.
  */
 export async function withdrawDigest(env: Env, sessionId: number, actorUserId: number, opts: {
   /** D757 #1930: consent and its cleanup commit in one D1 batch. */
@@ -352,15 +364,28 @@ export async function withdrawDigest(env: Env, sessionId: number, actorUserId: n
   const statements: D1PreparedStatement[] = [...(opts.before ?? [])];
   const hasFindings = (await presentTables(env, ['interview_findings'])).has('interview_findings');
   const onlyDeclined = opts.onlyDeclined ? 1 : 0;
+  const projection = await ensureDiscoveryTranscriptProjectionOwnerColumn(env);
+  const sessions = [];
   for (const id of new Set([sessionId, ...(opts.otherSessionIds ?? [])])) {
     const session = await loadSession(env, id);
     if (!session) continue;
+    sessions.push(session);
     const counts = await env.DB.prepare(
       `SELECT SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
               SUM(CASE WHEN status <> 'pending' THEN 1 ELSE 0 END) AS decided
          FROM validate_proposals WHERE session_id = ?`,
     ).bind(id).first<{ pending: number | null; decided: number | null }>();
-    const removed = { pending_deleted: Number(counts?.pending || 0), decided_unquoted: Number(counts?.decided || 0) };
+    const said = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM interview_transcript_segments WHERE session_id = ?) AS segments,
+              (SELECT COUNT(*) FROM interview_session_chunks WHERE session_id = ?) AS audio_chunks`,
+    ).bind(id, id).first<{ segments: number | null; audio_chunks: number | null }>();
+    const finalText = ((await env.DB.prepare(
+      "SELECT text FROM interview_transcript_segments WHERE session_id = ? AND source = 'final' ORDER BY id",
+    ).bind(id).all<{ text: string }>()).results ?? []).map((r) => r.text).join('\n');
+    const removed = {
+      pending_deleted: Number(counts?.pending || 0), decided_unquoted: Number(counts?.decided || 0),
+      segments_deleted: Number(said?.segments || 0), audio_chunks: Number(said?.audio_chunks || 0),
+    };
     out.pending_deleted += removed.pending_deleted; out.decided_unquoted += removed.decided_unquoted;
     statements.push(env.DB.prepare(
       `INSERT INTO activity_logs (action, details, actor, user_id, project_id)
@@ -391,9 +416,34 @@ export async function withdrawDigest(env: Env, sessionId: number, actorUserId: n
         `UPDATE validate_proposals SET citation_json = NULL WHERE session_id = ?
            AND (? = 0 OR EXISTS (SELECT 1 FROM interview_sessions s WHERE s.id = ? AND s.consent_status = 'declined'))`,
       ).bind(id, onlyDeclined, id),
+      // D9763: the answers and the transcript. Always behind the session's own declined consent.
+      ...(projection ? [env.DB.prepare(
+        `UPDATE discovery_interviews
+            SET transcript = NULL, transcribed_at = NULL, transcribed_by_model = NULL, transcript_session_uid = NULL, updated_at = datetime('now')
+          WHERE id = ? AND transcript_session_uid = ? AND transcript = ?
+            AND EXISTS (SELECT 1 FROM interview_sessions s WHERE s.id = ? AND s.consent_status = 'declined')`,
+      ).bind(session.interview_id, session.uid, finalText, id)] : []),
+      env.DB.prepare(
+        `DELETE FROM interview_transcript_segments WHERE session_id = ?
+           AND EXISTS (SELECT 1 FROM interview_sessions s WHERE s.id = ? AND s.consent_status = 'declined')`,
+      ).bind(id, id),
+      env.DB.prepare(
+        `DELETE FROM interview_chunk_transcripts WHERE session_id = ?
+           AND EXISTS (SELECT 1 FROM interview_sessions s WHERE s.id = ? AND s.consent_status = 'declined')`,
+      ).bind(id, id),
+      env.DB.prepare(
+        `UPDATE interview_sessions SET consent_withdrawn_at = COALESCE(consent_withdrawn_at, datetime('now')), summary_partial_json = NULL
+          WHERE id = ? AND consent_status = 'declined'`,
+      ).bind(id),
     );
   }
   if (!statements.length) return out;
   const result = await env.DB.batch(statements);
+  // D9763: the recording's files, through the one audited erasure path (D6651), once consent reads declined.
+  for (const session of sessions) {
+    const now = await loadSession(env, session.id);
+    if (now?.consent_status !== 'declined' || !(await listChunks(env, session.id)).length) continue;
+    await deleteSessionAudio(env, now, actorUserId, 'deleted', 'erasure_request');
+  }
   return { ...out, ...(opts.before?.length ? { claim_changed: Number(result[0]?.meta?.changes ?? 0) } : {}) };
 }

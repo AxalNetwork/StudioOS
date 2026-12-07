@@ -61,7 +61,10 @@ test('each unreadable source loses only its facts, with retry and no invented ze
   for (const key of Object.keys(fixture())) {
     const src = fixture(); src[key] = { state: 'unreadable' };
     const out = markup(src);
-    assert.match(out, /could not be read/); assert.match(out, /Try again/);
+    assert.match(out, /could not be read/);
+    const name = { bookings: 'sessions', engagements: 'engagements', deliverables: 'delivery', ledger: 'earnings', availability: 'practice timezone' }[key];
+    assert.equal(out.match(new RegExp('>Retry ' + name + '<', 'g'))?.length, 1);
+    assert.doesNotMatch(out, />Try again</);
     if (key !== 'ledger') assert.match(out, /\$2,700/);
     if (key === 'bookings') assert.ok(!cockpitModel(src, NOW).queue.some(r => r.key === 'sessions' || r.key === 'requests'));
     for (const h of cockpitModel(src, NOW).health.filter(h => h.source === key)) assert.equal(h.state, 'unreadable');
@@ -134,7 +137,7 @@ test('mounted source retry names only the failed source, and linked clients open
   try{
     const src=fixture();src.bookings={state:'unreadable'};
     await act(async()=>root.render(React.createElement(MemoryRouter,null,React.createElement(PracticeCockpit,{sources:src,now:NOW,onRetry:key=>calls.push(key)}))));
-    const retry=walk(box).find(n=>n.tagName==='BUTTON'&&text(n)==='Try again');assert.ok(retry);
+    const retry=walk(box).find(n=>n.tagName==='BUTTON'&&text(n)==='Retry sessions');assert.ok(retry);
     await act(async()=>props(retry).onClick());assert.deepEqual(calls,['bookings']);
     const client=walk(box).find(n=>n.tagName==='BUTTON'&&text(n).includes('Northstar'));assert.ok(client);
     await act(async()=>props(client).onClick());
@@ -152,7 +155,7 @@ test('the mounted overview retries only its failed ledger and a late older retry
   const walk=n=>[n,...(n.childNodes||[]).flatMap(walk)];const props=n=>Object.entries(n||{}).find(([k])=>k.startsWith('__reactProps$'))?.[1]||{};const text=n=>n?.childNodes?.length?n.childNodes.map(text).join(''):n?.textContent||'';
   try{
     await act(async()=>root.render(React.createElement(MemoryRouter,null,React.createElement(Overview))));
-    assert.match(text(box),/Recorded earnings could not be read/);const retry=walk(box).find(n=>n.tagName==='BUTTON'&&text(n)==='Try again');assert.ok(retry);
+    assert.match(text(box),/Earnings could not be read/);const retry=walk(box).find(n=>n.tagName==='BUTTON'&&text(n)==='Retry earnings');assert.ok(retry);
     await act(async()=>{props(retry).onClick();props(retry).onClick();});assert.match(text(box),/\$9,100.00/);
     await act(async()=>older(data.ledger.data));assert.match(text(box),/\$9,100.00/);assert.doesNotMatch(text(box),/\$8,400.00/);
     assert.deepEqual(calls,{bookings:1,engagements:1,deliverables:1,ledger:3,availability:1});
@@ -179,4 +182,34 @@ test('sent history retains its original recipient after relinking; legacy recipi
 test('Today shows client opens and acceptance on their own day without counting them as new deliveries',()=>{
  const src=fixture();src.bookings=list([]);src.engagements=list([]);src.deliverables=list([{id:81,client_user_id:30,client_name:'Current client',title:'Earlier memo',versions:[{version:1,recipient_user_id:91,recipient_name:'Recorded recipient',sent_at:'2026-10-28T10:00:00Z',opened_at:'2026-11-07T10:00:00Z',signed_off_at:'2026-11-07T11:00:00Z'}]}]);
  const m=cockpitModel(src,NOW);assert.deepEqual(m.today.map(r=>[r.state,r.client]),[['Opened','Recorded recipient'],['Accepted','Recorded recipient']]);assert.equal(m.health.find(h=>h.key==='sent').value,0);
+});
+
+test('#8677 full Practice failure has one retry and no setup or empty claims', () => {
+  const src = Object.fromEntries(Object.keys(fixture()).map((key) => [key, { state: 'unreadable', status: 503 }]));
+  const out = markup(src);
+  assert.equal(out.match(/>Retry Practice</g)?.length, 1);
+  assert.doesNotMatch(out, /New engagement|Nothing needs attention|\$0\.00|>Retry sessions</);
+});
+
+test('#8677 partial failure keeps recorded earnings and names the batch action', () => {
+  const src = fixture();
+  src.bookings = { state: 'unreadable', status: 503 };
+  src.availability = { state: 'unreadable', status: 503 };
+  const out = markup(src);
+  assert.match(out, /aria-label="Retry 2 sources: sessions and practice timezone"/);
+  assert.match(out, /\$2,700/);
+});
+
+test('#8677 a failed refresh preserves its last-good amount and a refusal clears it', async () => {
+  const { recoveryFailure } = await import('../src/pages/advisor/recoveryRead.js');
+  const src = fixture();
+  const recorded = { ...src.ledger, lastGood: NOW };
+  src.ledger = recoveryFailure(recorded, { status: 503 }, 'unreadable', NOW + 60000);
+  const stale = markup(src);
+  assert.match(stale, /Showing the last successful read/);
+  assert.match(stale, /\$8,400.00/);
+  src.ledger = recoveryFailure(recorded, { status: 403 }, 'unreadable', NOW + 60000);
+  const refused = markup(src);
+  assert.doesNotMatch(refused, /\$8,400.00|>Retry earnings</);
+  assert.match(refused, /Access to this section was refused/);
 });
