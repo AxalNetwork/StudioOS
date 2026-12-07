@@ -14,12 +14,18 @@
  * reported: Told, Not told, or Not recorded when the branch did not report it (a branch built
  * before D441). `supportNoticeOutcome` holds the three sentences, and
  * it never reads a missing value as told.
+ *
+ * D8678 (#8678, HTM04, HTM04B) — it explains itself in the shared detail surface: Before you confirm,
+ * then What happens, with the chip "Changes nothing on the account", so it reads apart from Unbind.
+ * Support is not destructive, so it keeps one press after its explanation and has no Review step.
  */
 import React, { useState } from 'react';
 import { api } from '../../../lib/api';
 import { useGovernedAction } from './governedAction';
 import ActionNotice from './ActionNotice';
-import { escapeCloses, useFocusOnMount } from './actionFocus';
+import ActionDetail from './ActionDetail';
+import { escapeCloses } from './actionFocus';
+import { supportConsequences, supportPrereqs, totpSentence } from './actionCopy';
 
 /** The minimum reason, as the route and the branch both check it (D120). */
 export const SUPPORT_REASON_MIN = 10;
@@ -72,13 +78,26 @@ export default function SupportSessionAction({ hit, from, onCancel }) {
     setSupportUrl(res.open_url);
     setSupportTold(res?.target_notified);
     return res;
-  }, { fallback: 'The support session could not be opened.', tag: 'hq-team-support', initial: 'open' });
+  }, { fallback: 'The support session could not be opened.', translate: totpSentence, tag: 'hq-team-support', initial: 'open' });
   const supportBusy = support.busy;
-  const firstField = useFocusOnMount();
+  const who = hit.name || hit.email;
+  const reasonOk = supportReason.trim().length >= SUPPORT_REASON_MIN;
 
   return (
+    <ActionDetail
+      title={`Open a support session for ${who}`}
+      chip={{ text: 'Changes nothing on the account' }}
+      sub={`On ${from} · ${hit.role || 'role not sent'} · active`}
+      back={who}
+      prereqs={supportPrereqs({ from, reasonOk, min: SUPPORT_REASON_MIN })}
+      consTitle="What happens"
+      cons={supportConsequences({ from })}
+      busy={supportBusy}
+      onClose={onCancel}
+      testId="hq-team-support-detail"
+    >
     <form
-      className="mt-2 grid gap-2 rounded-lg border border-axal-hairline bg-axal-ground p-2"
+      className="grid gap-2"
       data-testid="hq-team-support"
       data-state={support.state}
       onKeyDown={escapeCloses(supportBusy, onCancel)}
@@ -87,17 +106,10 @@ export default function SupportSessionAction({ hit, from, onCancel }) {
         support.submit(supportReason.trim());
       }}
     >
-      <p className="text-[11px] leading-relaxed text-axal-muted">
-        Opens a support session on {hit.name || hit.email}&rsquo;s account on {from}, in a new tab on that
-        branch&rsquo;s own site. It needs your authenticator and a fresh step-up. The branch records
-        the authorisation and sends the person a security notice, in the app and by email, with your
-        name, your reason and that the session lasts 30 minutes once it is opened. The branch reports
-        whether that notice was stored, and this form shows what it reported once the session is
-        authorised.
-      </p>
-      <label className="text-[11px] text-axal-muted">
-        Reason (at least 10 characters). It is recorded here and on the branch.
-        <textarea className="mt-1 block w-full rounded-md border border-axal-hairline bg-white px-2 py-1 text-[12px] dark:bg-gray-900" rows={2} ref={firstField} value={supportReason} disabled={supportBusy} onChange={(e) => setSupportReason(e.target.value)} />
+      <label className="text-[11.5px] font-semibold text-axal-muted">
+        Reason (at least {SUPPORT_REASON_MIN} characters)
+        <textarea className="mt-1 block w-full rounded-md border border-axal-hairline bg-white px-2 py-1.5 text-[12.5px] text-axal-ink dark:bg-gray-900 dark:text-gray-100" rows={2} value={supportReason} disabled={supportBusy} onChange={(e) => setSupportReason(e.target.value)} />
+        <span className="mt-0.5 block font-normal text-axal-faint">Recorded here and on the branch, and shown to the person in the notice.</span>
       </label>
       <ActionNotice action={support} prefix="hq-team-support" />
       {supportUrl && (
@@ -107,11 +119,18 @@ export default function SupportSessionAction({ hit, from, onCancel }) {
         </p>
       )}
       {supportUrl && <SupportNoticeOutcome told={supportTold} />}
-      {support.state !== 'confirmed' && (
-        <button type="submit" disabled={supportBusy || supportReason.trim().length < SUPPORT_REASON_MIN} className="justify-self-start rounded-md bg-axal-violet px-3 py-1 text-[11.5px] font-bold text-white disabled:opacity-50">
-          {supportBusy ? 'Opening…' : 'Begin'}
+      {support.state === 'confirmed' && <p className="sr-only" role="status">Support session authorised. Opened in a new tab.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {support.state !== 'confirmed' && (
+          <button type="submit" disabled={supportBusy || !reasonOk} className="min-h-[36px] rounded-md bg-axal-violet px-3.5 text-[12.5px] font-bold text-white disabled:opacity-50">
+            {supportBusy ? 'Opening…' : 'Begin support session'}
+          </button>
+        )}
+        <button type="button" onClick={onCancel} disabled={supportBusy} className="min-h-[36px] rounded-md px-3 text-[12.5px] font-semibold text-axal-muted hover:text-axal-ink dark:hover:text-gray-100">
+          {support.state === 'confirmed' || support.state === 'unknown' ? 'Close' : 'Cancel'}
         </button>
-      )}
+      </div>
     </form>
+    </ActionDetail>
   );
 }

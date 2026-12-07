@@ -55,6 +55,7 @@ import type { ChannelProvider } from './channels/types';
 import type { DigestOutcome } from './validateEngine';
 import { NOVA_3 } from './sttFormats';
 import { callTranscriptSource } from './conversationAnalytics';
+import { redactContacts, redactSummaryValue } from './contactRedaction';
 import { summariseTranscript, toSegments, type DigestSections, type ReceiptLine, type SegmentRow, type SummarySentence } from './interviewStructuring';
 
 export const STAGES = ['uploading', 'transcribing', 'summarising', 'placing', 'done', 'failed'] as const;
@@ -367,6 +368,9 @@ export async function summariseSession(env: Env, session: SessionRow, userId: nu
   }
   if (!out.ok) return { ok: false, reason: out.reason, refusal: out.refusal };
   const usedModel = out.receipt[out.receipt.length - 1]?.model || '';
+  // D9763: no email address or phone number reaches the summary; the transcript keeps them.
+  const sentences = redactSummaryValue(out.sentences);
+  const partial = await partialOf(env, session);
   // Dynamic: validateEngine.ts imports this file.
   const { transcriptHash } = await import('./validateEngine');
   const digest = {
@@ -379,19 +383,61 @@ export async function summariseSession(env: Env, session: SessionRow, userId: nu
     parts: out.parts,
     // The engine names the structure run beside it once that run lands (validateEngine.ts).
     run_id: null,
-    overview: out.digest.overview.map((o) => ({ text: o.text, cite: o.cites[0] })),
-    key_quotes: out.digest.key_quotes,
-    decisions: out.digest.decisions.map((d) => ({ text: d.text, cite: d.cites[0] })),
-    next_steps: out.digest.next_steps.map((n) => ({ text: n.text, who: n.who, cite: n.cites[0] })),
+    ...redactSummaryValue({
+      overview: out.digest.overview.map((o) => ({ text: o.text, cite: o.cites[0] })),
+      key_quotes: out.digest.key_quotes,
+      decisions: out.digest.decisions.map((d) => ({ text: d.text, cite: d.cites[0] })),
+      next_steps: out.digest.next_steps.map((n) => ({ text: n.text, who: n.who, cite: n.cites[0] })),
+    }),
   };
   await env.DB.prepare(
     `UPDATE interview_sessions SET summary = ?, summary_model = ?, summarised_at = datetime('now'), summary_citations_json = ?,
-            digest_json = ?, digest_kept_at = NULL, digest_kept_by = NULL, updated_at = datetime('now') WHERE id = ? AND consent_status <> 'declined'
+            digest_json = ?, digest_kept_at = NULL, digest_kept_by = NULL, summary_partial_json = ?, updated_at = datetime('now') WHERE id = ? AND consent_status <> 'declined'
         AND NOT EXISTS (SELECT 1 FROM json_each(?) expected
           LEFT JOIN interview_transcript_segments current ON current.id = json_extract(expected.value, '$.id') AND current.session_id = ?
           WHERE current.id IS NULL OR current.text IS NOT json_extract(expected.value, '$.text'))`,
-  ).bind(out.sentences.map((s) => s.text).join(' '), usedModel, JSON.stringify(out.sentences), JSON.stringify(digest), session.id, JSON.stringify(rows.results ?? []), session.id).run();
-  return { ok: true, sentences: out.sentences, model: usedModel, digest: out.digest };
+  ).bind(sentences.map((s) => s.text).join(' '), usedModel, JSON.stringify(sentences), JSON.stringify(digest),
+    partial ? JSON.stringify(partial) : null, session.id, JSON.stringify(rows.results ?? []), session.id).run();
+  return { ok: true, sentences, model: usedModel, digest: redactSummaryValue(out.digest) };
+}
+
+/** D9763 (#9763, owner decision 2A): why a summary is of a partial interview. */
+export type PartialReason = 'missing_part' | 'questions_not_reached';
+export interface SummaryPartial { reasons: PartialReason[]; missing_parts: number[]; asked: number; planned: number }
+
+/**
+ * A summary is of a partial interview when a part of the recording never
+ * arrived (the parts up to `expected_last_seq` that have no chunk) or when
+ * fewer of the session's talking points were ticked than were planned. Read
+ * when the summary is written and stored beside it; null when complete.
+ */
+export async function partialOf(env: Env, session: SessionRow): Promise<SummaryPartial | null> {
+  const last = session.expected_last_seq;
+  const missing: number[] = [];
+  if (last != null && last >= 0) {
+    const stored = await env.DB.prepare('SELECT seq FROM interview_session_chunks WHERE session_id = ? AND seq <= ?')
+      .bind(session.id, last).all<{ seq: number }>();
+    const have = new Set((stored.results ?? []).map((r) => Number(r.seq)));
+    for (let seq = 0; seq <= last; seq++) if (!have.has(seq)) missing.push(seq + 1);
+  }
+  const points = await env.DB.prepare(
+    'SELECT COUNT(*) AS planned, SUM(CASE WHEN covered_at IS NOT NULL THEN 1 ELSE 0 END) AS asked FROM interview_session_points WHERE session_id = ?',
+  ).bind(session.id).first<{ planned: number | null; asked: number | null }>();
+  const planned = Number(points?.planned || 0);
+  const asked = Number(points?.asked || 0);
+  const reasons: PartialReason[] = [];
+  if (missing.length) reasons.push('missing_part');
+  if (planned > 0 && asked < planned) reasons.push('questions_not_reached');
+  return reasons.length ? { reasons, missing_parts: missing, asked, planned } : null;
+}
+
+/** The stored partial state as a read returns it, or null. */
+export function summaryPartialOf(session: Pick<SessionRow, 'summary' | 'summary_partial_json'>): SummaryPartial | null {
+  if (!session.summary || !session.summary_partial_json) return null;
+  try {
+    const p = JSON.parse(session.summary_partial_json);
+    return Array.isArray(p?.reasons) && p.reasons.length ? p as SummaryPartial : null;
+  } catch { return null; }
 }
 
 /** The summary as a read shows it: its sentences with their citations, or null. */
@@ -399,8 +445,9 @@ export function summaryOf(session: SessionRow) {
   if (!session.summary) return null;
   let sentences: SummarySentence[] = [];
   try { sentences = JSON.parse(session.summary_citations_json || '[]'); } catch { sentences = []; }
+  // D9763: a summary stored before redaction is redacted on the way out.
   return {
-    text: session.summary, sentences, model: session.summary_model ?? null, summarised_at: session.summarised_at ?? null,
+    text: redactContacts(session.summary), sentences: redactSummaryValue(sentences), partial: summaryPartialOf(session), model: session.summary_model ?? null, summarised_at: session.summarised_at ?? null,
     // D873 (#2520): a call's summary says how its text was made, the provider's transcript or speech-to-text, and by what.
     ...(callTranscriptSource(session) ? { transcript: { source: callTranscriptSource(session), model: session.final_model } } : {}),
   };

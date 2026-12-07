@@ -36,7 +36,7 @@ import { PLATFORM_PAUSED_MESSAGE, platformPaused } from '../services/agents/aiPo
 import { notify } from '../services/notify';
 import { chargedFor } from '../services/agents/agentRun';
 import { depsOf, isReady, taskEvent, type TaskRow } from '../services/agents/tasks';
-import { logEvent, monthSpend, type AgentRow, type Spend } from '../services/agents/teams';
+import { closedProjects, logEvent, monthSpend, type AgentRow, type Spend } from '../services/agents/teams';
 import { moduleCapability, requireCapability } from '../services/agentCapabilities';
 import {
   NO_CEILINGS, backlogLimit, capacityCeilings, capacityOf, freeLane, laneBudget, laneLimit, needsCeilings, parallelLimit,
@@ -475,8 +475,24 @@ const agentName = (a: Pick<AgentRow, 'first_name' | 'last_name' | 'role_key'>) =
   [a.first_name, a.last_name].filter(Boolean).join(' ') || a.role_key;
 
 /** In-app, `proactive_nudges`, to the sponsor and the managers. Best effort. */
-export async function tellTeam(env: Env, a: AgentRow, n: { type: string; title: string; body: string; link?: string | null }) {
-  for (const userId of await teamToTell(env, a)) {
+/**
+ * Tell the agent's team. `about` (D9602 part 7, #9602): the projects a notice's words are about, such as a task's title
+ * from a run about a project. For a company agent, only the people who can open each of them are told: being on the
+ * company's team does not open its projects (part 2). The sponsor of a run about a project could open it when the run
+ * was admitted, and is filtered like everyone else.
+ */
+export async function tellTeam(env: Env, a: AgentRow, n: { type: string; title: string; body: string; link?: string | null; about?: Array<number | null | undefined> }) {
+  let ids = await teamToTell(env, a);
+  const about = (n.about ?? []).filter((p): p is number => p != null);
+  if (a.scope_kind === 'company' && about.length) {
+    const kept: number[] = [];
+    for (const userId of ids) {
+      const u = await env.DB.prepare('SELECT id, role, founder_id FROM users WHERE id = ?').bind(userId).first<{ id: number; role: string | null; founder_id: number | null }>().catch(() => null);
+      if (u && !(await closedProjects(env, u as any, about)).size) kept.push(userId);
+    }
+    ids = kept;
+  }
+  for (const userId of ids) {
     try {
       await notify(env, { userId, type: n.type, title: n.title, body: n.body, link: n.link ?? null, channels: ['in_app'], category: 'proactive_nudges' });
     } catch { /* one person's inbox never stops the run */ }

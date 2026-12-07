@@ -28,6 +28,7 @@ import LinkedInSection, { LinkedInDisconnectChoice } from './LinkedInSection';
 import TeamsSection from './TeamsSection';
 import ConnectorMark from './ConnectorMark';
 import ConnectorPilotSection from './ConnectorPilotSection';
+import PublishingSection from './PublishingSection';
 import { HQ_ACCOUNTS, MEMBER_REPLACE, notOfferedSentence } from './mercuryModel';
 import { MercuryLandsGroup, MercuryReadsGroup, MercuryUsesGroups } from './MercurySheet';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -373,6 +374,8 @@ function YourConnection({ p, flow, role = null, onChanged, repositories = false,
             <MercuryReadsGroup conn={conn} />
           </div>
         ) : <CompaniesGroup conn={conn} onChanged={onChanged} />}
+        {/* D9796 (#9796): the Publishing section, under Companies (owner, Q1 A); nothing for a connector that cannot publish. */}
+        {!mercury && conn.uid && <PublishingSection p={p} conn={conn} />}
         {/* Decision 8: a partner's Mercury feeds no module. */}
         {(!mercury || role === 'founder') && <FedGroup conn={conn} name={p.display_name} />}
         {p.legacy_only ? <Group label="Connection"><Row a={p.legacy_notice} /></Group> : <SettingsGroup p={p} onTool={flow.setTool} onReplace={() => flow.go('key')} />}

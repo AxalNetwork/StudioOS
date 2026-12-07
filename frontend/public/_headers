@@ -84,11 +84,13 @@
 # loads (Stripe, Turnstile, Google sign-in, the Picker and reCAPTCHA, Meta's
 # SDK, the video hosts); D9166 names the file behind each one.
 #
-# REPORT-ONLY FOR NOW. A wrong policy on the shell is a white screen for every
-# visitor, so it ships as Content-Security-Policy-Report-Only and is read on a
-# PR preview and in production consoles (anything Cloudflare injects, such as
-# an analytics beacon, shows up there) before the follow-up renames it to the
-# enforcing header.
+# ENFORCED SINCE D9166-p2 (owner answer A, 2026-12-06). The policy ran as
+# Content-Security-Policy-Report-Only on both hosts first. The live sweep found
+# no violation from this build, only two things Cloudflare's edge adds: the Web
+# Analytics beacon (now allowed: static.cloudflareinsights.com,
+# cloudflareinsights.com) and Bot Management's JavaScript Detections script,
+# whose text changes per request, so no hash can allow it. That one is blocked
+# by choice; scripts/check-spa-live.mjs skips only that exact script.
 #
 # THE LINE IS GENERATED AND CHECKED. The Vite plugin in frontend/vite.config.js
 # (scripts/lib/spaCsp.mjs) hashes the built docs/index.html and writes the line
@@ -100,7 +102,7 @@
 # shell in docs/ has inline code without its hash here, and
 # scripts/check-spa-live.mjs checks the live header against the live shell.
 /*
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-dBGj+e/NaqsfFw4c8qA301HtqGJSSCd8v/S3nhmD2pc=' 'sha256-/PTziFTk6Dt/0Fcgs6yNpF4ys5xIJeohGtBpNJF7d9Y=' 'sha256-+pU4C5szN74PxrhEyWpPn1Apyx2qt+UWn8MBdhJmvNo=' 'sha256-DdjksPuk5lQ2eFx0WeQMDJvIaEXcvO609doQlj1FcOU=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://js.stripe.com https://challenges.cloudflare.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.gstatic.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://axal.vc https://app.axal.vc https://www.axal.vc wss://axal.vc wss://app.axal.vc https://api.stripe.com https://*.cloudflareaccess.com https://accounts.google.com https://www.facebook.com; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com https://*.stripe.network https://challenges.cloudflare.com https://accounts.google.com https://docs.google.com https://www.google.com https://www.facebook.com https://calendly.com https://www.youtube-nocookie.com https://player.vimeo.com https://iframe.videodelivery.net https://*.cloudflarestream.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-dBGj+e/NaqsfFw4c8qA301HtqGJSSCd8v/S3nhmD2pc=' 'sha256-/PTziFTk6Dt/0Fcgs6yNpF4ys5xIJeohGtBpNJF7d9Y=' 'sha256-+pU4C5szN74PxrhEyWpPn1Apyx2qt+UWn8MBdhJmvNo=' 'sha256-DdjksPuk5lQ2eFx0WeQMDJvIaEXcvO609doQlj1FcOU=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://js.stripe.com https://challenges.cloudflare.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.gstatic.com https://connect.facebook.net https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://axal.vc https://app.axal.vc https://www.axal.vc wss://axal.vc wss://app.axal.vc https://api.stripe.com https://*.cloudflareaccess.com https://accounts.google.com https://www.facebook.com https://cloudflareinsights.com; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com https://*.stripe.network https://challenges.cloudflare.com https://accounts.google.com https://docs.google.com https://www.google.com https://www.facebook.com https://calendly.com https://www.youtube-nocookie.com https://player.vimeo.com https://iframe.videodelivery.net https://*.cloudflarestream.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 # offline.html is not the SPA shell: it is the service worker's fallback, with
 # its own inline code. The shell's policy is detached from it (rules apply in
@@ -108,6 +110,16 @@
 # separate change. /verify-email is the React page inside the shell since #9195
 # deleted verify-email.html, so it carries the shell's policy like every route.
 /offline
-  ! Content-Security-Policy-Report-Only
+  ! Content-Security-Policy
 /offline.html
-  ! Content-Security-Policy-Report-Only
+  ! Content-Security-Policy
+
+# D9168 (#9168, owner answer A, 2026-12-03): the link-preview cards are cached
+# for a day, not revalidated on every fetch. The assets binding answers /og/*
+# (it is not in `run_worker_first`), so this rule reaches them; a rule cannot
+# read `?v=`, so a card changed in place shows within a day, not immutable like
+# the hashed /assets/* files the Worker shapes. No earlier rule sets
+# Cache-Control, so this replaces the binding's `max-age=0, must-revalidate`.
+# frontend/test/og_cache_9168.test.mjs holds it.
+/og/*
+  Cache-Control: public, max-age=86400

@@ -24,6 +24,11 @@ import { useTeamInvalidation } from './team/teamInvalidation';
  * the Admin Console's own Users panel, mounted locked to that section, with its
  * counts, filters, detail drawer and impersonation.
  *
+ * D8678 (#8678, ⚑ Q1 A, owner 2026-12-04) — THE PEOPLE LIST LEADS NOW. The Team table (scope,
+ * search, the people and their actions) comes first; the holder console, the two action cards
+ * (closed, under "What each power needs") and All accounts follow under "HQ’s powers and every
+ * account". Nothing is removed: H20's four parts are all here, in a new order.
+ *
  * NOTHING RETIRES. H20's subtitle says it "retires the /admin Users table". It
  * does not: the brief this build answers to keeps every /admin route reachable,
  * and the Users table stays where it is, which is also what the directory
@@ -100,11 +105,7 @@ export default function HqAccountsPage({ onImpersonate }) {
           </div>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-axal-ink">Team</h1>
           <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-axal-muted">
-            Who holds the elevation, every administrator with their licence and compliance state, what
-            only HQ may do and what every admin may, and below them every account on the platform in the
-            same table as All accounts, under Accounts.
-            Tenant per ordinary account: <Unrecorded /> — an administrator names the licence they
-            hold, but no other account does yet, so the directory has no tenant column to read.
+            Find an administrator or a branch account, and act on it where it is listed.
           </p>
           {moved.text ? (
             <div role="status" aria-live="polite" className="mt-3 flex items-center gap-2.5 rounded-[10px] border border-axal-lavender-edge bg-axal-lavender px-3 py-1.5 text-[13px] text-axal-ink dark:border-violet-800 dark:bg-violet-950/40 dark:text-gray-100" data-testid="hq-team-moved">
@@ -116,6 +117,10 @@ export default function HqAccountsPage({ onImpersonate }) {
           <HeaderAsk />
         </header>
 
+        <HqTeamTable reloadKey={keys.roster} onLoaded={setTeam} onChanged={invalidate} />
+
+        <section aria-labelledby="hq-team-powers-h" className="space-y-4" data-testid="hq-team-powers">
+          <h2 id="hq-team-powers-h" className="text-[15px] font-extrabold text-axal-ink dark:text-white">HQ&rsquo;s powers and every account</h2>
         {viewAs ? (
           <p className="text-[12px] leading-relaxed text-axal-muted" data-testid="hq-team-view-as-omitted">
             The holder console and the account directory are not drawn while reading {viewAs}: both read
@@ -130,20 +135,30 @@ export default function HqAccountsPage({ onImpersonate }) {
           />
         )}
 
-        <HqTeamTable reloadKey={keys.roster} onLoaded={setTeam} onChanged={invalidate} />
-
-        <HqTeamActions viewAs={viewAs} />
+        <details className="group rounded-xl border border-axal-hairline bg-white px-4 py-2 dark:bg-gray-950" data-testid="hq-team-powers-reference">
+          <summary className="flex min-h-[40px] cursor-pointer items-center gap-2 text-[13px] font-bold text-axal-ink dark:text-white">
+            What each power needs
+            <span className="text-[12px] font-normal text-axal-muted">HQ-only actions and every admin’s, with what Security records</span>
+          </summary>
+          <div className="mt-2">
+            <HqTeamActions viewAs={viewAs} />
+          </div>
+        </details>
 
         {!viewAs && (
           <>
             <p className="text-[11.5px] leading-relaxed text-axal-faint" data-testid="hq-team-directory-caption">
-              Every account on HQ&rsquo;s own database, so every row is HQ-held — a Branch column here would
+              Every account on HQ&rsquo;s own database, in the same table as All accounts, under Accounts.
+              Every row is HQ-held, so a Branch column here would
               read the same word on every line. A branch&rsquo;s accounts live on its own database and are
               asked for through the Team search above.
+              Tenant per ordinary account: <Unrecorded /> — an administrator names the licence they
+              hold, but no other account does yet, so the directory has no tenant column to read.
             </p>
             <UsersConsole onImpersonate={onImpersonate} reloadKey={keys.directory} onChanged={() => invalidate('directory_change')} />
           </>
         )}
+        </section>
       </div>
     </RailFrame>
   );

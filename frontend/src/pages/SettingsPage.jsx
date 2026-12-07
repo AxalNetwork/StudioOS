@@ -72,6 +72,8 @@ const loadPrivacy = () => import('./account/PrivacySections');
 const loadNotifications = () => import('./account/NotificationSections');
 const PrivacyCoreCard = lazySection(loadPrivacy, 'Profile visibility', 'PrivacyCoreCard');
 const CohortAdvisorAccessCard = lazySection(loadPrivacy, 'Cohort advisor access', 'CohortAdvisorAccessCard');
+// D9814 (#9814): Investors and your cohort (AC-12 to AC-19), the founder's side of investor cohort access.
+const InvestorCohortPrivacy = lazySection(() => import('./account/InvestorCohortPrivacy'), 'Investors and your cohort');
 const MarketIntelContributionCard = lazySection(loadPrivacy, 'Market intelligence contribution', 'MarketIntelContributionCard');
 const PrivacySection = lazySection(loadPrivacy, 'Public profile', 'PrivacySection');
 const NotificationsSection = lazySection(loadNotifications, 'Your notification settings', 'NotificationsSection');
@@ -417,6 +419,7 @@ function AccountPanes({ safeActive, location, data, setData, flash, patch, reloa
           <SectionLabel as="h2" className="pt-2">Privacy</SectionLabel>
           <PrivacyCoreCard flash={flash} />
           <CohortAdvisorAccessCard flash={flash} />
+          {data?.role !== 'investor' && <InvestorCohortPrivacy />}
           {data?.role === 'investor' ? (
             <Link className="text-sm font-semibold text-violet-700 underline dark:text-violet-300" to="/account/portfolio/settings#my-thesis">Firm Settings and thesis</Link>
           ) : (
