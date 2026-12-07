@@ -1140,8 +1140,11 @@ export const LISTS: Record<ModuleSlug, { cols: string[]; filters: FilterSpec[]; 
     sorts: [{ key: 'mentions', label: 'Mentions' }, { key: 'trend', label: 'Trend' }, { key: 'theme', label: 'Theme' }, { key: 'recent', label: 'Most recent' }],
   },
   'customer-research': {
-    cols: ['Interviewee', 'Company', 'Date', 'ICP fit', 'Recording consent', 'Quotes OK', 'State'],
+    // D6000 (#6000, V3): Segment, Review and Informed follow State, so the consent columns (#4411) keep their places.
+    cols: ['Interviewee', 'Company', 'Date', 'ICP fit', 'Recording consent', 'Quotes OK', 'State', 'Review', 'Informed'],
     filters: [
+      // D6000 (#6000, V3): the whole venture's review queue and its failed transcriptions, by the latest session.
+      { key: 'review', label: 'Review', options: [opt('needs_review', 'Needs review'), opt('failed', 'Transcription failed')] },
       { key: 'icp', label: 'ICP fit', options: [opt('strong', 'Strong'), opt('partial', 'Partial'), opt('none', 'None'), NOT_RECORDED] },
       // Deck-eligible is FVW's `quote_consent === true`: the same rows as Agreed.
       { key: 'recording_consent', label: 'Recording consent', options: [opt('given', 'Given'), opt('declined', 'Declined'), opt('not_asked', 'Not asked')] },
@@ -1407,10 +1410,11 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
   // D685: `pipeline` is the recruiting picker's filter, the three stages still to come.
   const stage = ['lead', 'invited', NO_SLOT, 'booked', 'done', 'pipeline'].includes(f.stage) ? f.stage : '';
   const channel = ['in_person', 'call', 'video', 'phone', 'text', 'manual'].includes(f.channel) ? f.channel : '';
+  const review = f.review === 'needs_review' || f.review === 'failed' ? f.review : '';
   const like = rq.q ? likeNeedle(rq.q, 0)! : '';
   // Every condition is a bound parameter; an empty one switches itself off.
   // The statement is literal twice over (count and page) rather than spliced.
-  const binds = [ctx.projectId, like, like, like, icp, icp, icp, consent, consent, consent, consent, recording, recording, recording, recording, stage, stage, stage, stage, channel, channel, channel];
+  const binds = [ctx.projectId, like, like, like, icp, icp, icp, consent, consent, consent, consent, recording, recording, recording, recording, stage, stage, stage, stage, channel, channel, channel, review, review, review];
   const sort = rq.sort === 'oldest' || rq.sort === 'name' || rq.sort === 'booked' ? rq.sort : 'newest';
   const total = await ctx.env.DB.prepare(
     `SELECT COUNT(*) AS n
@@ -1424,7 +1428,10 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
         AND (? = '' OR (? = 'given' AND s.consent_status = 'given') OR (? = 'declined' AND s.consent_status = 'declined') OR (? = 'not_asked' AND COALESCE(s.consent_status, 'not_recorded') NOT IN ('given', 'declined')))
         AND (? = '' OR COALESCE(i.stage, 'done') = ? OR (? = 'pipeline' AND i.stage IN ('lead', 'invited', 'booked'))
              OR (? = 'invited_no_slot' AND i.stage = 'invited' AND COALESCE(i.booked_at, '') = ''))
-        AND (? = '' OR i.channel = ? OR (? = 'call' AND i.channel IN ('video', 'phone')))`,
+        AND (? = '' OR i.channel = ? OR (? = 'call' AND i.channel IN ('video', 'phone')))
+        AND (? = '' OR (? = 'failed' AND s.processing_stage = 'failed')
+             OR (? = 'needs_review' AND s.status IN ('transcribed', 'structured')
+                 AND COALESCE(s.processing_stage, '') NOT IN ('failed', 'uploading', 'transcribing', 'summarising', 'placing')))`,
   ).bind(...binds).first<{ n: number }>();
   // The page, each interview beside its latest session (by id). A pains blob
   // that is not JSON counts as no pain, never as a failed read.
@@ -1445,6 +1452,9 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
         AND (? = '' OR COALESCE(i.stage, 'done') = ? OR (? = 'pipeline' AND i.stage IN ('lead', 'invited', 'booked'))
              OR (? = 'invited_no_slot' AND i.stage = 'invited' AND COALESCE(i.booked_at, '') = ''))
         AND (? = '' OR i.channel = ? OR (? = 'call' AND i.channel IN ('video', 'phone')))
+        AND (? = '' OR (? = 'failed' AND s.processing_stage = 'failed')
+             OR (? = 'needs_review' AND s.status IN ('transcribed', 'structured')
+                 AND COALESCE(s.processing_stage, '') NOT IN ('failed', 'uploading', 'transcribing', 'summarising', 'placing')))
       ORDER BY CASE WHEN ? = 'booked' THEN CASE i.stage WHEN 'booked' THEN 0 WHEN 'invited' THEN 1 WHEN 'lead' THEN 2 ELSE 3 END END ASC,
                CASE WHEN ? = 'name' THEN lower(i.interviewee_name) END ASC,
                CASE WHEN ? = 'oldest' THEN d END ASC,
@@ -1462,6 +1472,7 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
        FROM discovery_interviews WHERE project_id = ? AND kind = 'interview'`,
   ).bind(ctx.projectId).first<{ logged: number; with_pain: number | null; consent_agreed: number | null; consent_not_asked: number | null }>();
   const writer = ctx.canWrite === true;
+  const v3 = await researchIndexParts(ctx, (rows.results || []).map((r) => Number(r.id)));
   return {
     cols: LISTS['customer-research'].cols,
     rows: (rows.results || []).map((r) => ({
@@ -1476,6 +1487,8 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
       state: interviewState(r.session_id == null ? null : { status: r.session_status, submitted_via: r.submitted_via, processing_stage: r.processing_stage, consent_status: r.consent_status }, r.stage ?? null),
       // The session itself is the writer's (decision 2); its state is everyone's.
       session_id: writer && r.session_id != null ? Number(r.session_id) : null,
+      // D6000 (#6000, V3): the review state, the segment, and what the interview informed.
+      ...v3.row(Number(r.id), interviewState(r.session_id == null ? null : { status: r.session_status, submitted_via: r.submitted_via, processing_stage: r.processing_stage, consent_status: r.consent_status }, r.stage ?? null)),
     })),
     total: Number(total?.n ?? 0), page: rq.page, page_size: PAGE_SIZE,
     ...listOf('customer-research'),
@@ -1485,7 +1498,118 @@ async function researchRecords(ctx: Ctx, rq: RecordQuery): Promise<Records> {
         with_pain: Number(stats?.with_pain ?? 0),
         consent_agreed: Number(stats?.consent_agreed ?? 0),
         consent_not_asked: Number(stats?.consent_not_asked ?? 0),
+        ...v3.stats,
       },
+    },
+  };
+}
+
+/** D6000 (#6000, V3): a row's review state, from its interview state. */
+export type ReviewState = 'needs_review' | 'reviewed' | 'no_session' | 'not_expected';
+export function reviewState(state: InterviewState): ReviewState {
+  return state === 'ready' ? 'needs_review' : state === 'reviewed' ? 'reviewed' : state === 'logged' ? 'no_session' : 'not_expected';
+}
+
+/**
+ * D6000 (#6000, V3): the index's labelled counts over the whole venture, and
+ * each page row's segment and what it informed. Every count names its
+ * population and window. The review counts come from the same latest session
+ * (by id) and the same `interviewState` the rows and the `review` filter use,
+ * so the strip, the filter's total and the rows agree. A failed read throws,
+ * and the whole table reads Unreadable: never a zero.
+ */
+async function researchIndexParts(ctx: Ctx, pageIds: number[]) {
+  const [interviews, latest, segments, model, { hyps, links }, direct, findings] = await Promise.all([
+    loadInterviews(ctx),
+    ctx.env.DB.prepare(
+      `SELECT i.id AS interview_id, s.id AS session_id, s.status, s.submitted_via, s.processing_stage, s.consent_status
+         FROM discovery_interviews i
+         LEFT JOIN interview_sessions s
+           ON s.id = (SELECT MAX(x.id) FROM interview_sessions x WHERE x.interview_id = i.id AND x.project_id = i.project_id)
+        WHERE i.project_id = ? AND i.kind = 'interview'`,
+    ).bind(ctx.projectId).all<{ interview_id: number; session_id: number | null; status: string | null; submitted_via: string | null; processing_stage: string | null; consent_status: string | null }>(),
+    loadSegments(ctx),
+    loadPainGroupModel(ctx.env, ctx.projectId, { strict: true }),
+    loadHypotheses(ctx),
+    ctx.env.DB.prepare(
+      `SELECT l.hypothesis_id, l.ref_id FROM hypothesis_evidence_links l JOIN hypotheses h ON h.id = l.hypothesis_id
+        WHERE l.project_id = ? AND h.project_id = ? AND h.retired_at IS NULL AND l.kind = 'interview'`,
+    ).bind(ctx.projectId, ctx.projectId).all<{ hypothesis_id: number; ref_id: string }>(),
+    ctx.env.DB.prepare(
+      `SELECT interview_id, COUNT(*) AS n FROM interview_findings WHERE project_id = ? GROUP BY interview_id`,
+    ).bind(ctx.projectId).all<{ interview_id: number; n: number }>(),
+  ]);
+  const byId = new Map(interviews.map((iv) => [Number(iv.id), iv]));
+  const states = new Map<number, InterviewState>();
+  for (const l of latest.results || []) {
+    const iv = byId.get(Number(l.interview_id));
+    states.set(Number(l.interview_id), interviewState(l.session_id == null ? null : l, iv?.stage ?? null));
+  }
+  const count = (st: InterviewState) => [...states.values()].filter((x) => x === st).length;
+
+  const monthFrom = `${ctx.today.slice(0, 7)}-01`;
+  const last30From = daysBefore(ctx.today, 29);
+  const held = interviews.filter(isHeld);
+  const dates = held.map(heldDate);
+  const within = (from: string) => dates.filter((d) => d != null && d >= from && d <= ctx.today).length;
+  const segmentName = new Map(segments.map((sg) => [Number(sg.id), sg.name]));
+  const assigned = held.filter((iv) => iv.segment_id != null && segmentName.has(Number(iv.segment_id))).length;
+
+  const code = new Map(hyps.map((h) => [Number(h.id), h.code]));
+  const hypsByGroup = new Map<number, Set<number>>();
+  for (const l of links) {
+    if (!code.has(Number(l.hypothesis_id))) continue;
+    if (!hypsByGroup.has(Number(l.pain_group_id))) hypsByGroup.set(Number(l.pain_group_id), new Set());
+    hypsByGroup.get(Number(l.pain_group_id))!.add(Number(l.hypothesis_id));
+  }
+  const directBy = new Map<number, Set<number>>();
+  for (const l of direct.results || []) {
+    const ivId = /^\d+$/.test(String(l.ref_id)) ? Number(l.ref_id) : NaN;
+    if (!Number.isSafeInteger(ivId) || !code.has(Number(l.hypothesis_id))) continue;
+    if (!directBy.has(ivId)) directBy.set(ivId, new Set());
+    directBy.get(ivId)!.add(Number(l.hypothesis_id));
+  }
+  const title = new Map(model.groups.map((g) => [Number(g.id), g.title]));
+  const findingsBy = new Map((findings.results || []).map((f) => [Number(f.interview_id), Number(f.n)]));
+  const onPage = new Set(pageIds);
+  const informed = new Map<number, { themes: Array<{ id: number; title: string }>; hypotheses: Array<{ id: number; code: string }> }>();
+  for (const id of onPage) {
+    const iv = byId.get(id);
+    const groups = new Set<number>();
+    for (const p of safeParseStrings(iv?.pains_json ?? null)) {
+      const gid = model.aliasByNorm.get(normPhrase(p));
+      if (gid != null && title.has(Number(gid))) groups.add(Number(gid));
+    }
+    const hs = new Set<number>(directBy.get(id) || []);
+    for (const g of groups) for (const h of hypsByGroup.get(g) || []) hs.add(h);
+    informed.set(id, {
+      themes: [...groups].sort((a, b) => a - b).map((g) => ({ id: g, title: title.get(g)! })),
+      hypotheses: [...hs].map((h) => ({ id: h, code: code.get(h)! })).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }) || a.id - b.id),
+    });
+  }
+
+  return {
+    stats: {
+      held_this_month: { value: within(monthFrom), from: monthFrom, to: ctx.today },
+      held_last_30d: { value: within(last30From), from: last30From, to: ctx.today },
+      /** Held interviews with no date recorded: in neither window, and named beside them. */
+      held_undated: dates.filter((d) => d == null).length,
+      awaiting_review: count('ready'),
+      failed: count('failed'),
+      booked: interviews.filter((iv) => iv.stage === 'booked').length,
+      segment: { assigned, held: held.length },
+    },
+    row: (id: number, state: InterviewState) => {
+      const iv = byId.get(id);
+      const sid = iv?.segment_id != null && segmentName.has(Number(iv.segment_id)) ? Number(iv.segment_id) : null;
+      const inf = informed.get(id) || { themes: [], hypotheses: [] };
+      return {
+        review: reviewState(state),
+        segment: sid == null ? null : { id: sid, name: segmentName.get(sid)! },
+        findings: findingsBy.get(id) ?? 0,
+        themes: inf.themes,
+        hypotheses: inf.hypotheses,
+      };
     },
   };
 }

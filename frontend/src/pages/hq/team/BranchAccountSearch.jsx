@@ -15,6 +15,12 @@
  *    supporting its own administrator as the ordinary case.
  * One panel is open at a time. Once a move has answered, the hit shows the move's outcome
  * (`../AccountMoveRecovery.jsx`) and never its controls again.
+ *
+ * D8678 (#8678, HTM02, HTM06C, HTM20) — each row action has its own accessible name ("Move [name]
+ * from fr"), and closing a detail without acting says so ("Move closed. Nothing was changed.") and
+ * gives focus back to that button. Move offers only the branches that answered this search
+ * (⚑ Q2 A, `moveDestinations`). Before a search the branches are one line, not one idle group
+ * each; after it they sit under "On branches", with every branch that matched nothing on one line.
  */
 import React, { useRef, useState } from 'react';
 import { Unreadable } from '../../../ui';
@@ -25,6 +31,7 @@ import SupportSessionAction from './SupportSessionAction';
 import MoveAccountAction from './MoveAccountAction';
 import UnbindAdminAction from './UnbindAdminAction';
 import { useFocusRequest, useFocusTargets } from './actionFocus';
+import { closedLine, moveDestinations, rowActionLabel } from './actionCopy';
 
 /**
  * D260 — what a branch hit says about the account's KYC, access and Lab, as
@@ -51,8 +58,9 @@ export function branchHitStates(hit) {
 }
 
 /** One account a branch answered with, and the actions HQ may take on it. */
-export function MoveHit({ hit, from, destinations, onMoved, onUnbound, viewAs }) {
+export function MoveHit({ hit, from, destinations, withheld = [], onMoved, onUnbound, onRetry, viewAs }) {
   const [panel, setPanel] = useState(null); // 'support' | 'move' | 'unbind' | null
+  const [said, setSaid] = useState('');
   const [done, setDone] = useState(null);
   const [unbound, setUnbound] = useState(false);
   const active = Number(hit.is_active) === 1;
@@ -62,13 +70,15 @@ export function MoveHit({ hit, from, destinations, onMoved, onUnbound, viewAs })
   const canMove = destinations.length > 0 && active && !isAdminHit;
   const canUnbind = !viewAs && isAdminHit && Number(hit.is_active) === 1;
   const states = branchHitStates(hit);
-  const toggle = (name) => setPanel((p) => (p === name ? null : name));
+  const who = hit.name || hit.email;
+  const VERB = { support: 'Support', move: 'Move', unbind: 'Unbind' };
+  const toggle = (name) => { setSaid(''); setPanel((p) => (p === name ? null : name)); };
   // D5045: Escape returns focus to the button that opened the panel; an unbind or a move moves it to
   // the line that replaces the hit.
   const refs = { support: useRef(null), move: useRef(null), unbind: useRef(null), outcome: useRef(null) };
   const [focusReq, askFocus] = useFocusRequest();
   useFocusTargets(focusReq, refs);
-  const close = (name) => () => { setPanel(null); askFocus(name); };
+  const close = (name) => () => { setPanel(null); setSaid(closedLine(VERB[name])); askFocus(name); };
 
   if (unbound) {
     return (
@@ -89,73 +99,72 @@ export function MoveHit({ hit, from, destinations, onMoved, onUnbound, viewAs })
   }
   return (
     <li className="py-1.5 text-[12px]">
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="min-w-0 max-sm:basis-full">
           <span className="block truncate text-axal-ink dark:text-white">{hit.name || hit.email}</span>
           <span className="block truncate text-[11px] text-axal-faint" data-testid="hq-team-hit-states">
             {states ? states.join(' · ') : 'KYC, access and Lab state not sent by this branch’s build'}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-axal-faint">
+        <span className="flex shrink-0 flex-wrap items-center gap-2 text-[11.5px] text-axal-faint max-sm:w-full">
           <span>{hit.role} · {active ? 'active' : 'deactivated'}</span>
           {canSupport && (
-            <button type="button" className="font-bold text-axal-violet dark:text-violet-300" ref={refs.support} data-testid="hq-team-support-toggle" aria-expanded={panel === 'support'} onClick={() => toggle('support')}>
+            <button type="button" className="min-h-[32px] max-sm:min-h-[44px] max-sm:flex-1 rounded-md border border-axal-lavender-edge px-2.5 font-bold text-axal-violet hover:bg-axal-lavender dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40" ref={refs.support} aria-label={rowActionLabel('support', who, from)} data-testid="hq-team-support-toggle" aria-expanded={panel === 'support'} onClick={() => toggle('support')}>
               Support
             </button>
           )}
           {canMove && (
-            <button type="button" className="font-bold text-axal-violet dark:text-violet-300" ref={refs.move} data-testid="hq-team-move-toggle" aria-expanded={panel === 'move'} onClick={() => toggle('move')}>
+            <button type="button" className="min-h-[32px] max-sm:min-h-[44px] max-sm:flex-1 rounded-md border border-axal-lavender-edge px-2.5 font-bold text-axal-violet hover:bg-axal-lavender dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40" ref={refs.move} aria-label={rowActionLabel('move', who, from)} data-testid="hq-team-move-toggle" aria-expanded={panel === 'move'} onClick={() => toggle('move')}>
               Move
             </button>
           )}
           {canUnbind && (
-            <button type="button" className="font-bold text-rose-700 dark:text-rose-300" ref={refs.unbind} data-testid="hq-team-unbind-toggle" aria-expanded={panel === 'unbind'} onClick={() => toggle('unbind')}>
+            <button type="button" className="min-h-[32px] max-sm:min-h-[44px] max-sm:flex-1 rounded-md border border-rose-200 px-2.5 font-bold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40" ref={refs.unbind} aria-label={rowActionLabel('unbind', who, from)} data-testid="hq-team-unbind-toggle" aria-expanded={panel === 'unbind'} onClick={() => toggle('unbind')}>
               Unbind
             </button>
           )}
         </span>
       </div>
+      <p className="sr-only" role="status" aria-live="polite" data-testid="hq-team-action-closed">{said}</p>
       {canSupport && panel === 'support' && <SupportSessionAction hit={hit} from={from} onCancel={close('support')} />}
       {canUnbind && panel === 'unbind' && (
-        <UnbindAdminAction hit={hit} from={from} onCancel={close('unbind')} onUnbound={(res) => { setUnbound(true); askFocus('outcome'); onUnbound?.(res); }} />
+        <UnbindAdminAction
+          hit={hit}
+          from={from}
+          onCancel={close('unbind')}
+          onSupportInstead={canSupport ? () => { setPanel('support'); } : undefined}
+          onSearchAgain={onRetry}
+          onUnbound={(res) => { setUnbound(true); askFocus('outcome'); onUnbound?.(res); }} />
       )}
       {canMove && panel === 'move' && (
-        <MoveAccountAction hit={hit} from={from} destinations={destinations} onCancel={close('move')} onMoved={(res) => { setDone(res); askFocus('outcome'); onMoved?.(res); }} />
+        <MoveAccountAction hit={hit} from={from} destinations={destinations} withheld={withheld} onCancel={close('move')} onMoved={(res) => { setDone(res); askFocus('outcome'); onMoved?.(res); }} />
       )}
     </li>
   );
 }
 
-/** Every branch's group: its state, its refusal or silence, and its hits for the query asked now. */
-export default function BranchAccountSearch({ data, current, hideHits, viewAs, onRetry, onMoved, onUnbound }) {
+/** The hits one branch answered with. */
+function BranchGroup({ b, data, current, hideHits, viewAs, onRetry, onMoved, onUnbound }) {
   const branches = Array.isArray(data.branches) ? data.branches : [];
-  return branches.map((b) => (
-    <div
-      key={b.code}
-      className={`mt-4 border-t border-axal-hairline pt-3 ${current ? '' : 'opacity-60'}`}
+  const dest = moveDestinations(branches, b.code);
+  return (
+    <section
+      aria-labelledby={`hq-team-g-${b.code}`}
+      className={`mt-3 border-t border-axal-hairline pt-3 ${current ? '' : 'opacity-60'}`}
       aria-busy={!current}
       data-testid="hq-team-group-branch"
     >
       <div className="flex items-baseline gap-2">
-        <span className="text-[11px] font-extrabold uppercase tracking-[.08em] text-axal-ink">{b.code}</span>
+        <h3 id={`hq-team-g-${b.code}`} className="text-[11px] font-extrabold uppercase tracking-[.08em] text-axal-ink dark:text-white">{b.code}</h3>
         <span className="text-[11.5px] text-axal-faint" data-testid={`hq-team-branch-state-${b.code}`}>
           {hideHits ? 'Updating…' : branchStateText(b)}
         </span>
       </div>
       {b.status === 'unreadable' && (
-        <Unreadable what={`Branch ${b.code}`} claim={b.reason || 'It did not answer, which is not the same as it being down.'} onRetry={onRetry} />
+        <Unreadable what={`Branch ${b.code}`} claim={b.reason || 'It did not answer, which is not the same as it being down. This is not a claim that nobody there matched.'} onRetry={onRetry} />
       )}
       {b.status === 'not_deployed' && (
         <p className="mt-1 text-[12px] text-axal-faint">{b.reason}</p>
-      )}
-      {(b.status === 'not_asked' || (b.status === 'ok' && !data.searched)) && (
-        <p className="mt-1 text-[12px] text-axal-faint" data-testid="hq-team-branch-idle">
-          Type at least two characters to ask this branch. Its accounts live on its own
-          database, so HQ cannot list them from here.
-        </p>
-      )}
-      {current && b.status === 'ok' && data.searched && (b.data?.results || []).length === 0 && (
-        <p className="mt-1 text-[12px] text-axal-faint">Nothing on this branch matched.</p>
       )}
       {!hideHits && b.status === 'ok' && (b.data?.results || []).length > 0 && (
         <ul className="mt-1 divide-y divide-axal-hairline">
@@ -164,14 +173,58 @@ export default function BranchAccountSearch({ data, current, hideHits, viewAs, o
               key={hit.id}
               hit={hit}
               from={b.code}
-              destinations={branches.map((x) => x.code).filter((code) => code && code !== b.code)}
+              destinations={dest.offered}
+              withheld={dest.withheld}
               onMoved={onMoved}
               onUnbound={onUnbound}
+              onRetry={onRetry}
               viewAs={viewAs}
             />
           ))}
         </ul>
       )}
-    </div>
-  ));
+    </section>
+  );
 }
+
+/**
+ * Every branch's answer for the query asked now. Before a search, one line names the branches
+ * ready to be asked; after it, the branches that matched or failed each get a group under
+ * "On branches", and those that matched nothing share one line.
+ */
+export default function BranchAccountSearch({ data, current, hideHits, viewAs, onRetry, onMoved, onUnbound }) {
+  const branches = Array.isArray(data.branches) ? data.branches : [];
+  if (branches.length === 0) return null;
+  const idle = !viewAs && (!data.searched || branches.every((b) => b.status === 'not_asked'));
+  if (idle) {
+    const ready = branches.filter((b) => b.status === 'not_asked' || b.status === 'ok').map((b) => b.code);
+    const notDeployed = branches.filter((b) => b.status === 'not_deployed');
+    return (
+      <div className="mt-3 text-[12px] text-axal-muted" data-testid="hq-team-branch-idle">
+        {ready.length > 0 && <p><b className="text-axal-ink dark:text-white">Ready to search:</b> {ready.join(', ')}. Type at least two characters to ask the branches.</p>}
+        {notDeployed.map((b) => <p key={b.code} className="text-axal-faint">{b.code}: Not deployed. {b.reason || ''}</p>)}
+      </div>
+    );
+  }
+  const empty = !hideHits && current ? branches.filter((b) => b.status === 'ok' && (b.data?.results || []).length === 0) : [];
+  const shown = branches.filter((b) => !empty.includes(b));
+  const asked = branches.filter((b) => b.status !== 'not_deployed' && b.status !== 'not_asked').length;
+  const answered = branches.filter((b) => b.status === 'ok').length;
+  return (
+    <section aria-labelledby="hq-team-on-branches" className="mt-4" data-testid="hq-team-on-branches">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 id="hq-team-on-branches" className="text-[13px] font-extrabold text-axal-ink dark:text-white">On branches</h2>
+        <span className="text-[11.5px] text-axal-faint">Of {asked} asked, {answered} answered</span>
+      </div>
+      {shown.map((b) => (
+        <BranchGroup key={b.code} b={b} data={data} current={current} hideHits={hideHits} viewAs={viewAs} onRetry={onRetry} onMoved={onMoved} onUnbound={onUnbound} />
+      ))}
+      {empty.length > 0 && (
+        <p className="mt-3 border-t border-axal-hairline pt-3 text-[12px] text-axal-faint" data-testid="hq-team-branch-none">
+          Nothing matched on {empty.map((b) => b.code).join(', ')}.
+        </p>
+      )}
+    </section>
+  );
+}
+
