@@ -22,8 +22,14 @@
  * another run. Shorter revises the text on screen. A generation keeps the
  * purpose it was submitted with, and the fund-GP question check reads the
  * selected version's own intent.
+ *
+ * D9830 (#9830, EM11B, EM12C): once a draft is on screen, the sheet's ⋯ offers
+ * Delete draft. `onDelete({ versions, unsaved, opener })` hands the page every
+ * version here and whether an edit is still unsaved; the page asks, deletes,
+ * and closes this sheet first.
  */
 import { useMemo, useRef, useState } from 'react';
+import { DraftMenu } from './DraftDelete.jsx';
 import Sheet from '../../ui/Sheet';
 import Lightbox from '../../ui/Lightbox';
 import { mailApi } from '../../lib/api/mail.js';
@@ -38,7 +44,7 @@ import { useOperationEstimate } from './useOperationEstimate.js';
 import { BODY, BTN, Chips, ERROR, EYEBROW, INPUT, MUTED, PRIMARY } from './emailParts.jsx';
 
 
-export default function ComposeSheet({ pack, refs, project = null, to, account, from = null, onClose, onSent, onAddAddress, api = mailApi, resume = null, saveDelayMs }) {
+export default function ComposeSheet({ pack, refs, project = null, to, account, from = null, onClose, onSent, onAddAddress, onDelete, api = mailApi, resume = null, saveDelayMs }) {
   const person = pack.person;
   const intents = INTENTS[person.relationship] ?? [];
   const seed = resume?.versions?.[resume.at] ?? null;
@@ -53,6 +59,7 @@ export default function ComposeSheet({ pack, refs, project = null, to, account, 
   const [confirm, setConfirm] = useState(false);
   const [unsure, setUnsure] = useState(null);
   const operation = useRef(null);
+  const menuButton = useRef(null);
   if (!operation.current) operation.current = makeSendOperation();
   const [address, setAddress] = useState(to ?? '');
   const edits = useDraftEdits({ api, to: address, delayMs: saveDelayMs });
@@ -148,7 +155,13 @@ export default function ComposeSheet({ pack, refs, project = null, to, account, 
         <button type="button" className={PRIMARY} disabled={!pressable(gate, busy) || !intent} onClick={press} data-testid="compose-draft">Draft with Eadwyn</button>
       </div>;
 
-  return <Sheet title="Draft an email" eyebrow="Email" sub={`Email to ${person.name}`} onClose={guardedClose} footer={footer} width={560} testId="compose-sheet">
+  const actions = draft && onDelete
+    ? <DraftMenu label="Draft actions" testId="compose-actions" buttonRef={menuButton} items={[
+      { key: 'delete', label: 'Delete draft', danger: true, testId: 'compose-menu-delete', onSelect: () => onDelete({ versions, unsaved: edits.unsaved, opener: menuButton }) },
+    ]} />
+    : null;
+
+  return <Sheet title="Draft an email" eyebrow="Email" sub={`Email to ${person.name}`} onClose={guardedClose} footer={footer} width={560} testId="compose-sheet" headerActions={actions}>
     <div className="flex flex-col gap-4">
       {from && <p className={`rounded-axal-md bg-axal-lavender px-3 py-2 text-[12.5px] text-axal-violet-deep dark:bg-violet-950/40 dark:text-violet-300`}>Opened from {from}. Person and context are filled in.</p>}
       <label className="flex flex-col gap-1">

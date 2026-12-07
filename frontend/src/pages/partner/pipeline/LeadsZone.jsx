@@ -399,7 +399,7 @@ export default function PartnerLeadsZone() {
             <OpportunitySheet
               opportunity={{ needId: drafting?.need_id }} title={drafting?.who || drafting?.title}
               onClose={() => setDrafting(null)}
-              editors={{ Overview: <LeadProposalDraft needId={drafting?.need_id} leadName={drafting?.who || drafting?.title} /> }}
+              editors={{ Overview: <LeadProposalDraft needId={drafting?.need_id} leadName={drafting?.who || drafting?.title} needTitle={drafting?.title} onClose={() => setDrafting(null)} /> }}
             />
           )}
 

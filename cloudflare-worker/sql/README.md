@@ -31,6 +31,8 @@ and is not kept in sync.
 | `migrations/202611090953_meeting_bot_runtime_startup.sql` | D5153 (#5153): `meeting_bots.runtime_stage`, `runtime_stage_at`, `runtime_version`, `runtime_error_code`, `runtime_callback_seen_at`, `runtime_start_ms`, the operator's startup facts for a run (closed code lists, no meeting content). Additive, nothing backfilled. |
 | `migrations/202611090834_intro_delivery_attempt.sql` | D4604 (#4604): nullable `relationship_interactions.delivery_op_uid`, the send operation that holds an accepted introduction's delivery, so a second composition cannot resend it and a delivered one is reconciled to made. Additive, nothing backfilled. |
 
+| `migrations/202611301643_9459_public_fund_name.sql` | D9459: guarded in-place public-name correction for the canonical Fund I; no new fund, ID or slug. |
+
 ## Adding a change
 
 1. Write a new file in `migrations/` named by the UTC minute you write it:

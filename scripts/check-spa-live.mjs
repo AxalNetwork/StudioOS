@@ -123,6 +123,10 @@
  *   SMOKE_EXPECT_SHA the commit sha the deploy just shipped (D8073). Set, every
  *                    host's `GET /api/public/version` must serve exactly it;
  *                    unset, it must serve some commit sha
+ *   SMOKE_HEALTH_DETAIL_TOKEN
+ *                    the release token for `/api/health-detail` (D9191), the
+ *                    Worker's HEALTH_DETAIL_TOKEN. Unset, the connector check
+ *                    is skipped with one WARN line (a failure in strict mode)
  *   SMOKE_CONNECTORS_STRICT
  *                    `1` fails the run when a catalogue OAuth connector has no
  *                    client or its readiness is unreadable; otherwise that is
@@ -141,7 +145,7 @@ import { VERSION_PATH, versionVerdict } from './lib/deployProvenance.mjs';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assetPath, assetProblem, entriesFromLedger, entryRefsFromHtml, parseViteMapDeps } from './lib/spaChunks.mjs';
-import { CONNECTOR_READINESS_PATH, connectorReadinessVerdict, summaryMarkdown, warnLine } from './lib/connectorReadiness.mjs';
+import { CONNECTOR_READINESS_PATH, CONNECTOR_TOKEN_ENV, connectorReadinessGate, connectorReadinessVerdict, summaryMarkdown, warnLine } from './lib/connectorReadiness.mjs';
 import { shellCspProblems } from './lib/spaCsp.mjs';
 
 const DEFAULT_HOSTS = ['https://axal.vc', 'https://app.axal.vc'];
@@ -480,14 +484,14 @@ async function checkAsset(base, ref, quiet = false, attempts = RETRIES) {
   return lastErr;
 }
 
-async function fetchOnce(url) {
+async function fetchOnce(url, extraHeaders = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, {
       redirect: 'follow',
       signal: ctrl.signal,
-      headers: { 'User-Agent': 'axal-spa-smoke/1.0' },
+      headers: { 'User-Agent': 'axal-spa-smoke/1.0', ...extraHeaders },
     });
     const body = await res.text();
     return {
@@ -694,7 +698,9 @@ async function checkGoogleConfig(base) {
   return { ok: false, reason: lastErr };
 }
 
-// D751 T9 (#1921) — `/api/health`'s `connectors_oauth` block: one WARN line
+// D751 T9 (#1921) — the `connectors_oauth` block, read since D9191 (#9191) from
+// `/api/health-detail` with the release token (never printed); without the
+// token the read is skipped with one WARN line. One WARN line
 // per host listing each catalogue OAuth connector with no client (false) or an
 // unreadable one (null), the same list in the run summary. Fails only when the
 // block is missing or malformed, or under SMOKE_CONNECTORS_STRICT=1. Keys only:
@@ -702,20 +708,26 @@ async function checkGoogleConfig(base) {
 async function checkConnectorReadiness(base) {
   const url = base.replace(/\/$/, '') + CONNECTOR_READINESS_PATH;
   const strict = process.env.SMOKE_CONNECTORS_STRICT === '1';
-  let verdict = null;
-  for (let attempt = 1; attempt <= RETRIES; attempt++) {
+  const token = process.env[CONNECTOR_TOKEN_ENV] || '';
+  // No token: not checked, and no request is made.
+  let verdict = connectorReadinessGate({ token, strict });
+  for (let attempt = 1; !verdict?.skipped && verdict?.ok !== false && attempt <= RETRIES; attempt++) {
     try {
-      const { status, body } = await fetchOnce(url);
+      const { status, body } = await fetchOnce(url, { Authorization: `Bearer ${token}` });
       let parsed = null;
       try { parsed = JSON.parse(body); } catch { /* judged as a missing block */ }
+      const refused = connectorReadinessGate({ token, status, strict });
+      // A refused token does not change on a retry: report it at once.
+      if (refused) { verdict = refused; break; }
       verdict = connectorReadinessVerdict(status === 200 ? parsed : null, { strict });
-      if (verdict.ok || verdict.unset.length + verdict.unreadable.length > 0) break;
     } catch (err) {
       verdict = { ok: false, unset: [], unreadable: [], reason: `request failed: ${err?.message || err}` };
     }
+    if (verdict.ok || verdict.unset.length + verdict.unreadable.length > 0) break;
     if (attempt < RETRIES) {
       console.log(`[spa-live]   retry ${attempt}/${RETRIES - 1} for ${url} (${verdict.reason})`);
       await sleep(RETRY_MS);
+      verdict = null;
     }
   }
   const warn = warnLine(url, verdict);
@@ -915,13 +927,14 @@ async function main() {
     }
 
     // D751 T9 — which catalogue OAuth connectors have no client. A WARN,
-    // not a failure, unless the block is malformed or strict mode is on.
+    // not a failure, unless the block is malformed, the release token is
+    // refused (D9191) or strict mode is on. Skipped (a WARN) without a token.
     {
       const res = await checkConnectorReadiness(base);
       if (!res.ok) {
         console.error(`[spa-live] FAIL  ${res.url} — ${res.reason}`);
         failures.push(`${res.url} — ${res.reason}`);
-      } else if (res.unset.length + res.unreadable.length === 0) {
+      } else if (!res.skipped && res.unset.length + res.unreadable.length === 0) {
         console.log(`[spa-live] PASS  ${res.url} (every catalogue OAuth connector has a client)`);
       }
     }
