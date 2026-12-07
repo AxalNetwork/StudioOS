@@ -16,6 +16,9 @@
  *                        no field trigger is drawn.
  */
 
+import { formationCasesApi } from '../../lib/api/formationCases.js';
+import { payCase } from './caseFlowApi.js';
+
 export const unavailable = (reason, waitsOn) => ({ available: false, reason, waitsOn });
 
 /** The order's company, when the order names one (`company_uid`). */
@@ -50,24 +53,31 @@ export function startSubjects(companies, projects) {
 }
 
 /**
- * D6708 (#6708): the two seams the founder's formation case waits on. Both
- * are Worker reads or routes that are not on main, so both answer
- * unavailable and the case flow (`CaseFlow.jsx`) is never shown: `/incorporate`
- * keeps today's compare step, and no rule output is rendered.
+ * D6708 (#6708): the two seams the founder's formation case reads, both
+ * answered by #9663's routes (D9663) since part 2.
  *
- *   formationOptionsSwitch  whether the global `formation_options` launch flag
- *                           is on (D6704: global row only, missing is off, no
- *                           override). A member cannot read `feature_flags`,
- *                           and the options route answers `options_off` only
- *                           for a case that already exists, so asking it would
- *                           open a case (and a `draft_case` state) for every
- *                           visitor while the flag is off.
- *   casePayment             ordering and paying a v2 case. The order routes
- *                           take a legacy jurisdiction and open their own
- *                           legacy case (`ensureCaseForOrder`), and no founder
- *                           route moves a case from chosen to details and
- *                           quoted, so a pay action on the case would pay
- *                           for a different case.
+ *   formationOptionsSwitch  `GET /api/formation/options-switch` → `{ on }`:
+ *                           the global `formation_options` row only, missing
+ *                           is off, no override (D6704), always off on a
+ *                           branch studio. A failed read is unavailable, and
+ *                           unavailable is off: today's flow, no rule output.
+ *   casePayment             a case is paid through the order routes with
+ *                           `case_uid` (D9663 §3): the case moves chosen →
+ *                           details → quoted at the revision read, then
+ *                           `POST /api/legal/incorporation/order` takes the
+ *                           subject, form and price from the case, and the
+ *                           existing payment step (INC3) confirms it.
  */
-export const formationOptionsSwitch = () => unavailable('The new formation flow opens when its launch switch can be read.', 'D6708 · a member read of formation_options');
-export const casePayment = () => unavailable('Payment opens when a formation case can be ordered and paid.', 'D6708 · a case-linked order route');
+export async function formationOptionsSwitch(read = formationCasesApi.optionsSwitch) {
+  try {
+    const r = await read();
+    return { available: true, value: r?.on === true };
+  } catch {
+    return unavailable('The new formation flow opens when its launch switch can be read.', 'GET /api/formation/options-switch');
+  }
+}
+
+/** Not read yet (embedded, a branch studio, or before the read answers): off. */
+export const SWITCH_NOT_READ = Object.freeze(unavailable('The launch switch is not read here.', 'GET /api/formation/options-switch'));
+
+export const casePayment = () => ({ available: true, value: { pay: payCase } });

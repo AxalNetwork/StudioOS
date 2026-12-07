@@ -44,6 +44,10 @@ async function escape(page, form) {
   return e;
 }
 const roster = (onSignedOut = () => {}) => h(HqAdminRoster, { rows: [ROW], ladderReadable: true, licencesReadable: true, onSignedOut });
+/** D8678 (HTM20): a detail surface opens with focus on its heading, so its prerequisites are read first. */
+const headingOf = (page, detail) => page.nodes().find((n) => n.tagName === 'H3' && isInside(n, testid(page, detail)));
+/** Presses the button with this test id (the Review dialog's confirm, D8678) and waits for what it started. */
+async function press(page, id) { await act(async () => { await page.props(testid(page, id)).onClick(); }); await page.flush(); }
 async function openSignOut(page) {
   await act(async () => page.props(testid(page, 'hq-team-revoke')).onClick());
   return testid(page, 'hq-team-revoke-form');
@@ -51,16 +55,18 @@ async function openSignOut(page) {
 
 /* ── Sign out ─────────────────────────────────────────────────────────────── */
 
-test('sign-out: opening the form focuses the reason; Cancel closes it and focus returns to Sign out', async () => {
+test('sign-out: opening the form focuses its heading; Cancel closes it and focus returns to Sign out', async () => {
   const restore = stub(api, 'hqForceReauthUser', async () => { throw new Error('must not be called'); });
   const page = await mountForm(roster(), { modal: true });
   try {
     const form = await openSignOut(page);
     assert.ok(form, 'the review form did not open');
-    assert.equal(focused(page), fieldOf(page, form, 'INPUT'), 'focus is not on the reason field');
+    assert.ok(headingOf(page, 'hq-team-revoke-detail'), 'the detail has no heading');
+    assert.ok(focused(page) === headingOf(page, 'hq-team-revoke-detail'), 'focus is not on the detail\'s heading');
+    assert.match(page.text(), /Before you confirm[\s\S]*What it does/);
     await page.click('Cancel');
     assert.equal(testid(page, 'hq-team-revoke-form'), undefined, 'the form is still open');
-    assert.equal(focused(page), testid(page, 'hq-team-revoke'), 'focus did not return to Sign out');
+    assert.ok(focused(page) === testid(page, 'hq-team-revoke'), 'focus did not return to Sign out');
   } finally { await page.unmount(); restore(); }
 });
 
@@ -74,7 +80,7 @@ test('sign-out: Escape closes the form and returns focus, but not while the requ
     const e = await escape(page, form);
     assert.ok(e.prevented);
     assert.equal(testid(page, 'hq-team-revoke-form'), undefined);
-    assert.equal(focused(page), testid(page, 'hq-team-revoke'));
+    assert.ok(focused(page) === testid(page, 'hq-team-revoke'), 'focus did not return to Sign out');
 
     form = await openSignOut(page);
     await type(page, fieldOf(page, form, 'INPUT'), REASON);
@@ -106,7 +112,7 @@ test('sign-out: a confirmed sign-out says so in the row, and focus moves to that
     await submit(page, form);
     assert.equal(testid(page, 'hq-team-revoke-form'), undefined);
     assert.match(page.text(), /Signed out/);
-    assert.equal(focused(page), testid(page, 'hq-team-signed-out'), 'focus did not move to the outcome');
+    assert.ok(focused(page) === testid(page, 'hq-team-signed-out'), 'focus did not move to the outcome');
     assert.deepEqual(done, [[7, true]]);
   } finally { await page.unmount(); restore(); }
 });
@@ -133,7 +139,7 @@ test('sign-out: a refusal keeps the form and what was typed, and says the server
 
 const branchHit = (hit, extra = {}) => h('ul', null, h(MoveHit, { hit, from: 'fr', destinations: ['dach'], onMoved() {}, onUnbound() {}, ...extra }));
 
-test('unbind: the form takes focus, Escape returns it to Unbind, a refusal keeps the reason, a success replaces the hit', async () => {
+test('unbind: the detail takes focus, Escape returns it to Unbind, Review comes before Send, a refusal keeps the reason, a success replaces the hit', async () => {
   let answer = () => { throw refusal(409, 'last_admin', 'fr needs at least one other active administrator before this one is unbound.'); };
   const calls = [];
   const restore = stub(api, 'hqUnbindAdmin', async (...a) => { calls.push(a); return answer(); });
@@ -141,25 +147,34 @@ test('unbind: the form takes focus, Escape returns it to Unbind, a refusal keeps
   try {
     await page.click('Unbind');
     let form = testid(page, 'hq-team-unbind');
-    assert.equal(focused(page), fieldOf(page, form, 'TEXTAREA'));
+    assert.ok(focused(page) === headingOf(page, 'hq-team-unbind-detail'), 'focus is not on the detail\'s heading');
+    assert.match(page.text(), /Removes access/);
+    assert.match(page.text(), /No security notice is sent/);
     await escape(page, form);
     assert.equal(testid(page, 'hq-team-unbind'), undefined);
-    assert.equal(focused(page), testid(page, 'hq-team-unbind-toggle'));
+    assert.ok(focused(page) === testid(page, 'hq-team-unbind-toggle'), 'focus did not return to Unbind');
+    assert.match(page.text(), /Unbind closed\. Nothing was changed\./);
 
     await page.click('Unbind');
     form = testid(page, 'hq-team-unbind');
     await type(page, fieldOf(page, form, 'TEXTAREA'), 'Left the company on 1 November');
     await submit(page, form);
+    // D8678 (HTM05B): the submit opens the Review alert dialog; nothing is sent until it confirms.
+    assert.equal(calls.length, 0, 'Review unbind sent the request');
+    assert.equal(page.props(testid(page, 'hq-team-unbind-dialog')).role, 'alertdialog');
+    await press(page, 'hq-team-unbind-dialog-confirm');
     form = testid(page, 'hq-team-unbind');
     assert.equal(page.props(form)['data-state'], 'refused');
     assert.match(page.text(), /needs at least one other active administrator/);
     assert.equal(page.props(fieldOf(page, form, 'TEXTAREA')).value, 'Left the company on 1 November');
 
+    assert.match(page.text(), /Nothing was changed\./);
     answer = () => ({ ok: true });
     await submit(page, form);
+    await press(page, 'hq-team-unbind-dialog-confirm');
     assert.ok(testid(page, 'hq-team-unbound'), 'the hit did not say it was unbound');
     assert.match(page.text(), /no longer an administrator of fr/);
-    assert.equal(focused(page), testid(page, 'hq-team-unbound'));
+    assert.ok(focused(page) === testid(page, 'hq-team-unbound'), 'focus did not move to the outcome');
     assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['fr', 41], ['fr', 41]]);
   } finally { await page.unmount(); restore(); }
 });
@@ -174,7 +189,8 @@ async function supportOutcome(told) {
   try {
     await page.click('Support');
     const form = testid(page, 'hq-team-support');
-    assert.equal(focused(page), fieldOf(page, form, 'TEXTAREA'));
+    assert.ok(focused(page) === headingOf(page, 'hq-team-support-detail'), 'focus is not on the detail\'s heading');
+    assert.match(page.text(), /Changes nothing on the account/);
     await type(page, fieldOf(page, form, 'TEXTAREA'), 'Founder asked for help with their deck');
     await submit(page, form);
     assert.deepEqual(opened.map((a) => a[0]), ['https://fr.axal.vc/support/open/tok_1'], 'the route\'s URL was not opened as given');
@@ -212,13 +228,13 @@ test('support session: a refusal keeps the reason, opens nothing and says why; E
     assert.equal(opened.length, 0);
     assert.equal(testid(page, 'hq-team-support-opened'), undefined);
     await escape(page, form);
-    assert.equal(focused(page), testid(page, 'hq-team-support-toggle'));
+    assert.ok(focused(page) === testid(page, 'hq-team-support-toggle'), 'focus did not return to Support');
   } finally { await page.unmount(); restore(); globalThis.open = was; }
 });
 
 /* ── Move: partial, retried to success ───────────────────────────────────── */
 
-test('move: the form takes focus; a partial move becomes the outcome card, and Retry invitation finishes it', async () => {
+test('move: the detail takes focus; Review comes before Send; a partial move becomes the outcome card, and Retry invitation finishes it', async () => {
   const UID = 'mvop_0123456789abcdef0123';
   const note = 'Projects, deals and documents stay with fr and are readable by HQ. This is a re-invite, not a record migration.';
   const restoreMove = stub(api, 'hqMoveAccount', async () => ({
@@ -240,14 +256,19 @@ test('move: the form takes focus; a partial move becomes the outcome card, and R
   try {
     await page.click('Move');
     const form = testid(page, 'hq-team-move');
-    assert.equal(focused(page), fieldOf(page, form, 'SELECT'), 'focus is not on the destination');
+    assert.ok(focused(page) === headingOf(page, 'hq-team-move-detail'), 'focus is not on the detail\'s heading');
+    assert.match(page.text(), /Closes the account on fr\./);
     await type(page, fieldOf(page, form, 'TEXTAREA'), 'Founder relocated to DACH, ticket 902');
     await submit(page, form);
+    assert.ok(testid(page, 'hq-team-move-dialog'), 'Review move did not open the review');
+    assert.ok(!testid(page, 'hq-team-moved'), 'the move was sent before the review confirmed it');
+    await press(page, 'hq-team-move-dialog-confirm');
     assert.ok(testid(page, 'hq-team-moved'));
-    assert.equal(focused(page), testid(page, 'hq-team-moved'), 'focus did not move to the outcome');
+    assert.ok(focused(page) === testid(page, 'hq-team-moved'), 'focus did not move to the outcome');
     assert.match(page.text(), /did not land/);
-    await page.click('Retry invitation');
-    await page.flush();
+    await press(page, 'hq-team-move-retry');
+    assert.deepEqual(retried, [], 'opening the retry\'s explanation sent it');
+    await press(page, 'hq-team-move-retry-send');
     assert.deepEqual(retried, [UID]);
     assert.match(page.text(), /Invitation created on dach/);
     assert.equal(testid(page, 'hq-team-move-retry'), undefined, 'Retry invitation is still offered after it landed');
@@ -301,6 +322,7 @@ for (const [label, panel, method, floor] of [['Unbind', 'hq-team-unbind', 'hqUnb
       await type(page, field, `  ${'y'.repeat(floor)}  `);
       assert.equal(page.props(submitOf(page, testid(page, panel))).disabled, false);
       await submit(page, testid(page, panel));
+      if (label === 'Unbind') await press(page, 'hq-team-unbind-dialog-confirm');
       assert.deepEqual(sent, ['y'.repeat(floor)], 'the reason sent is not the trimmed reason typed');
     } finally { await page.unmount(); restore(); globalThis.open = was; }
   });

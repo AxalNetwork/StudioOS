@@ -33,6 +33,7 @@ export const NOT_ALL_COUNTRIES = 'Alphabetical by country, not ranked. Choosing 
 export const SPECIALIST_LINE = 'Your answers mean a licensed adviser should look at the structure before anyone files. No option, price or payment is shown on this route.';
 export const NOTHING_SENT = 'Nothing is sent to a partner until you pay and the partner accepts the case.';
 export const WORDING_PENDING = 'Wording pending counsel';
+export const PAY_NEXT = 'Next: the payment step. Paying starts your case with the party that files it; Axal VC charges only the line it collects.';
 export const NOT_SUMMED = 'Lines in different currencies are never added together.';
 
 // ---------------------------------------------------------------- countries
@@ -178,7 +179,8 @@ export function editsFromAnswers(values, prefill) {
 /** Where a case resumes: the furthest step its own record supports. */
 export function resumeStep(view, { chosen = false } = {}) {
   const stage = view?.case?.stage;
-  if (['details', 'quoted'].includes(stage)) return 2;
+  if (stage === 'quoted') return 3;
+  if (stage === 'details') return 2;
   if (stage === 'chosen' || chosen) return 2;
   if (view?.answers?.values?.questions) return 1;
   return 0;

@@ -5,6 +5,8 @@ import { releaseAdminApi as api } from '../../../lib/api/releaseAdmin.js';
 import AdminBoardFrame from '../../admin/AdminBoardFrame';
 import ReleaseView from './ReleaseView';
 import OutboxView from './OutboxView';
+import AuthoritiesView from './AuthoritiesView';
+import DistributionView from './DistributionView';
 import {
   CARD, HEAD, CELL, SMALL, MONO, FOCUS, BTN, PRIMARY, INPUT, TONE, useRead, Header, Tabs, Foot, Off, Refused, Skeleton, Uid,
   Digest, Audience, StateChip, Person, Empty, Refusal,
@@ -22,9 +24,9 @@ import {
  * drawn as its own Off state, never an empty list. Writes ask for a TOTP sign-in and a recent step-up (`request()`).
  *
  * The canvas is the layout; the platform is the data. Every figure says what it counts and for which company; a read that
- * fails says so with Try again; a value no store holds reads Not recorded. One release (WG-23, part 24) is `ReleaseView.jsx`; the Outbox (WG-24, part 25) is `OutboxView.jsx`;
- * the shared frame and marks are `releaseParts.jsx`. Authorities and Distribution (WG-25, WG-26) and the reviewer's
- * page (WG-27) are later slices.
+ * fails says so with Try again; a value no store holds reads Not recorded. One release (WG-23, part 24) is `ReleaseView.jsx`; the Outbox (WG-24, part 25) is `OutboxView.jsx`; Authorities (WG-25, part 26) is
+ * `AuthoritiesView.jsx`; Distribution (WG-26, part 27) is `DistributionView.jsx`;
+ * the shared frame and marks are `releaseParts.jsx`. The reviewer's page (WG-27) is a later slice.
  */
 
 export default function ReleasesPage() {
@@ -42,7 +44,11 @@ export default function ReleasesPage() {
         {scopesState.kind === 'unreadable' && <Unreadable what="the companies with release lines" claim="This is not a claim that no company has release lines." onRetry={scopes.reload} size="block" />}
         {scopesState.kind === 'loading' && <Skeleton rows={4} />}
         {scopesState.kind === 'read' && (
-          pathname === `${BASE_PATH}/outbox`
+          pathname === `${BASE_PATH}/distribution`
+            ? <DistributionView scope={scope} scopes={scopes.read.scopes} switches={status.read?.switches} statusError={status.error} />
+            : pathname === `${BASE_PATH}/authorities`
+            ? <AuthoritiesView scope={scope} scopes={scopes.read.scopes} switches={status.read?.switches} statusError={status.error} />
+            : pathname === `${BASE_PATH}/outbox`
             ? <OutboxView scope={scope} scopes={scopes.read.scopes} switches={status.read?.switches} statusError={status.error} />
             : line && release
             ? <ReleaseView scope={scope} scopes={scopes.read.scopes} lineUid={line} manifestUid={release} switches={status.read?.switches} statusError={status.error} />

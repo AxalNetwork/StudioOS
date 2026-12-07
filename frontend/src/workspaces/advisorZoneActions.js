@@ -52,7 +52,6 @@ import { makeZoneActions } from './zoneActionBuilder';
 
 export const ADVISOR_ZONE_ACTIONS = {
   'expertise/profile': [
-    { label: 'Edit profile', unbuilt: 'every field below is editable and saves in place' },
     { label: 'Preview as founder', kind: 'handler', handler: 'openPublicPreview' },
     { label: 'Export', kind: 'export' },
   ],
@@ -243,6 +242,9 @@ export const ADVISOR_ZONE_ACTIONS = {
   'research/markets': [
     { label: 'Export view', kind: 'export' },
     { label: 'New market research', unbuilt: 'research projects open for the founder licence only; this licence has none to start' },
+  ],
+  'research/geographies': [
+    { label: 'Export', kind: 'export' },
   ],
   'research/companies': [
     { label: 'Add company', unbuilt: 'the directory is a sourced baseline; nothing here adds a company' },

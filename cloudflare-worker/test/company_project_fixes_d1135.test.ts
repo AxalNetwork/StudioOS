@@ -34,7 +34,11 @@ function fixture() {
     INSERT INTO projects(id,name,founder_id) VALUES(1,'Synthetic venture',10),(2,'Other venture',20);`);
   const env: any = { DB, JWT_SECRET: SECRET, ENVIRONMENT: 'development', PUBLIC_BASE_URL: 'https://synthetic-branch.example.test/', GMAIL_CLIENT_ID: 'synthetic', GMAIL_CLIENT_SECRET: 'synthetic', GMAIL_REFRESH_TOKEN: 'synthetic' };
   const app = new Hono().route('/api', company).route('/api/projects', projects);
-  app.onError((e) => e instanceof Response ? e : new Response('Unhandled fixture error', { status: 500 }));
+  app.onError((e) => {
+    if (e instanceof Response) return e;
+    if (e.message === 'Unauthorized') return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    return new Response('Unhandled fixture error', { status: 500 });
+  });
   return { db, env, app };
 }
 async function call(f: ReturnType<typeof fixture>, who: number | null, method: string, path: string, body?: any) {
@@ -82,21 +86,56 @@ test('trash frees the free cap, restore needs ownership, retention and plan spac
   const f = fixture();
   assert.equal((await call(f, 1, 'POST', '/projects', { name: 'Blocked' })).status, 402);
   assert.equal((await call(f, 1, 'DELETE', '/projects/1')).status, 200);
+  // The other founder has room in their own plan and still cannot restore this venture.
+  assert.equal((await call(f, 2, 'DELETE', '/projects/2')).status, 200);
   assert.equal((await call(f, 2, 'POST', '/projects/1/restore')).status, 404);
+  assert.notEqual(f.db.prepare('SELECT deleted_at FROM projects WHERE id=1').get().deleted_at, null);
   assert.equal((await call(f, 4, 'POST', '/projects/1/restore')).status, 404);
   assert.equal((await call(f, 1, 'POST', '/projects/1/restore')).status, 200);
   assert.equal(f.db.prepare('SELECT deleted_at FROM projects WHERE id=1').get().deleted_at, null);
   assert.equal((await call(f, 1, 'DELETE', '/projects/1')).status, 200);
   const created = await call(f, 1, 'POST', '/projects', { name: 'Replacement' });
   assert.equal(created.status, 201);
-  assert.equal((await call(f, 1, 'POST', '/projects/1/restore')).status, 409);
+  const full = await call(f, 1, 'POST', '/projects/1/restore');
+  assert.deepEqual([full.status, full.body.error], [409, 'restore_plan_full']);
   assert.notEqual(f.db.prepare('SELECT deleted_at FROM projects WHERE id=1').get().deleted_at, null);
   assert.equal((await call(f, 1, 'DELETE', '/projects/' + created.body.id)).status, 200);
   f.db.exec("UPDATE projects SET deleted_at=datetime('now','-31 days') WHERE id=1");
-  assert.equal((await call(f, 1, 'POST', '/projects/1/restore')).status, 409);
+  const expired = await call(f, 1, 'POST', '/projects/1/restore');
+  assert.deepEqual([expired.status, expired.body.error], [409, 'restore_expired']);
   f.db.exec("UPDATE projects SET deleted_at=datetime('now','-29 days') WHERE id=1");
   assert.equal((await call(f, 1, 'POST', '/projects/1/restore')).status, 200);
   assert.equal((await call(f, 1, 'POST', '/projects/1/restore')).body.already_restored, true);
+});
+
+test('9829: trash only lists the owner’s ventures and rereads the count after restoration', async () => {
+  const f = fixture();
+  try {
+    f.db.exec(`UPDATE projects SET deleted_at = '2099-03-01T15:00:00.125Z' WHERE id = 1;
+              UPDATE projects SET deleted_at = '2099-03-02T15:00:00.000Z' WHERE id = 2;`);
+    const read = (who: number | null) => call(f, who, 'GET', '/projects/trash');
+    const own = await read(1);
+    assert.deepEqual([own.status, own.body], [200, { count: 1, items: [
+      { id: 1, name: 'Synthetic venture', company_id: null, deleted_at: '2099-03-01T15:00:00.125Z', expires_at: '2099-03-31T15:00:00.125Z' },
+    ] }]);
+    assert.deepEqual((await read(2)).body.items.map((v: any) => v.id), [2]);
+    assert.equal((await read(null)).status, 401);
+    for (const who of [3, 4]) {
+      const refused = await read(who);
+      assert.deepEqual([refused.status, refused.body.error], [403, 'project_trash_founder_required']);
+    }
+    const restore = () => call(f, 1, 'POST', '/projects/1/restore');
+    const applied = await restore();
+    assert.deepEqual([applied.status, applied.body], [200, { ok: true }]);
+    assert.deepEqual((await read(1)).body, { items: [], count: 0 });
+    const active = await call(f, 1, 'GET', '/projects');
+    assert.deepEqual([active.status, active.body.map((v: any) => v.id)], [200, [1]]);
+    const replay = await restore();
+    assert.deepEqual([replay.status, replay.body], [200, { ok: true, already_restored: true }]);
+    assert.equal((await read(2)).body.count, 1);
+  } finally {
+    f.db.close();
+  }
 });
 
 test('email invitation sends one matching accept link, link mode sends none, failed delivery is reported', async () => {

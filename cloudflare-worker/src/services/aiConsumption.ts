@@ -23,6 +23,7 @@
  * member's row can reach a group. A page, option or record a run did not
  * record is `null`, which the page shows as "Not recorded".
  */
+import { REFUND_REF_PREFIX, decodeCursor, encodeCursor } from './decks/batchRefund';
 import type { Env } from '../types';
 
 export type ConsumptionGroup = 'page' | 'option' | 'record';
@@ -213,4 +214,40 @@ export async function memberMonth(env: Env, userId: number, month: string) {
   }));
   return { member_id: userId, month, by_option: grouped.rows, totals: grouped.totals, truncated: grouped.truncated,
     runs, runs_truncated: all.length > MAX_RUN_LINES };
+}
+
+/**
+ * D9828 (#9828) — a member's deck runs listed directly, newest first, paged
+ * past the 100 newest usage rows `memberMonth` stops at (`MAX_RUN_LINES`).
+ * One row per run (`deck_area_batches`) the member started (`created_by`,
+ * indexed; a run's hold is always taken for who started it, D1502); with
+ * the steps it planned, what it charged, its hold's state and what HQ has
+ * refunded of it. Paged by (created_at, uid), so runs started in the same
+ * second are neither lost nor repeated across a page boundary.
+ */
+export async function memberDeckRuns(env: Env, memberId: number, opts: { before?: string; limit: number }) {
+  const cur = decodeCursor(opts.before);
+  const rows = await env.DB.prepare(`SELECT b.uid, b.deck_id, b.project_id, b.class, b.state, b.stop_reason, b.quote_microusd, b.charged_microusd,
+      b.created_at, b.settled_at, r.status AS hold_status,
+      (SELECT COUNT(*) FROM deck_area_batch_steps s WHERE s.batch_uid = b.uid) AS steps,
+      (SELECT COALESCE(SUM(l.delta_microusd), 0) FROM ai_credit_ledger l
+        WHERE l.kind = 'adjustment' AND l.user_id = ?1 AND substr(l.source_ref, 1, length(?2 || b.uid || ':')) = ?2 || b.uid || ':') AS refunded
+      FROM deck_area_batches b LEFT JOIN ai_budget_reservations r ON r.uid = b.reservation_uid
+     WHERE b.created_by = ?1
+       AND (?3 IS NULL OR b.created_at < ?3 OR (b.created_at = ?3 AND b.uid < ?4))
+     ORDER BY b.created_at DESC, b.uid DESC LIMIT ?5`)
+    .bind(memberId, REFUND_REF_PREFIX, cur?.at ?? null, cur?.uid ?? null, opts.limit + 1).all<any>();
+  const all = rows.results ?? [];
+  const page = all.slice(0, opts.limit);
+  const last = page[page.length - 1];
+  return {
+    member_id: memberId,
+    items: page.map((b: any) => ({
+      uid: b.uid, deck_id: Number(b.deck_id), project_id: Number(b.project_id), class: b.class, state: b.state, stop_reason: b.stop_reason ?? null,
+      steps: Number(b.steps), quote_microusd: Number(b.quote_microusd), charged_microusd: Number(b.charged_microusd),
+      hold_status: b.hold_status ?? null, refunded_microusd: Number(b.refunded),
+      created_at: b.created_at, settled_at: b.settled_at ?? null,
+    })),
+    next_before: all.length > opts.limit && last ? encodeCursor(last.created_at, last.uid) : null,
+  };
 }

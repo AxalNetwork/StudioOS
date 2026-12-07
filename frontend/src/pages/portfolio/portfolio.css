@@ -297,3 +297,24 @@ a.pf-co:hover,a.pf-co:focus-visible{color:var(--pf-vt);text-decoration:underline
 
 /* D6909 part 4: Eadwyn's drafts on a mark request (PRM20, PRM22). */
 .pf-draft{display:flex;flex-direction:column;gap:6px;border:1px solid var(--pf-lavE);background:var(--pf-lav);border-radius:9px;padding:10px 12px;margin:8px 0}
+
+.pf-saved-views dialog {
+  margin: auto;
+  width: min(35rem, calc(100% - 2rem));
+  max-height: 80dvh;
+  overflow: auto;
+  padding: 1.25rem;
+  color: var(--pf-ink);
+  background: var(--pf-card, Canvas);
+  border: 1px solid currentColor;
+  border-radius: .75rem;
+  overflow-wrap: anywhere;
+}
+.pf-saved-views dialog::backdrop { background: rgb(0 0 0 / .4); }
+.pf-saved-views button { min-height: 44px; }
+.pf-saved-views dialog button { text-decoration: underline; padding-inline: .5rem; }
+.pf-saved-views dialog li { padding-block: .5rem; border-bottom: 1px solid currentColor; }
+.pf-saved-views button:disabled { opacity: .55; }
+@media (max-width: 480px) {
+  .pf-saved-views dialog { margin: auto auto 0; width: 100%; }
+}

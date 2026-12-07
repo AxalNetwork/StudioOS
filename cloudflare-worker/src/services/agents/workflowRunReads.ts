@@ -9,8 +9,8 @@
  * states, so the page never works it out again.
  *
  * WHAT IT DOES NOT SAY. A figure with no row is null ("Not recorded"), never 0: an attempt with no usage row has
- * no model and no charge, and node, run and per-version cost totals are not computed (#4536 owns cost by
- * version). The final brief is read as "not assembled" unless the run recorded a brief proposal; the brief's
+ * no model and no charge, an attempt with no `started_at` has no start (its `admitted_at` is not one), and node,
+ * run and per-version cost totals are not computed (#4536 owns cost by version). The final brief is read as "not assembled" unless the run recorded a brief proposal; the brief's
  * sections are not read here (the artifact read is the execution slice's). No answer carries an email.
  *
  * Who may call it is the route's check (`requireSuperAdmin`, routes/admin_workflow_runs.ts).
@@ -172,7 +172,9 @@ export async function workflowRunDetail(env: Env, uid: string) {
       output: row ? { recorded: !!row.output_artifact_key, evidence_refs: parse<string[]>(row.evidence_refs_json, []).length } : null,
       attempts: row ? (attemptsUnreadable ? null : own.map((a) => ({
         uid: a.uid, attempt: a.attempt, status: a.status, refusal: a.refusal, proposal_uid: a.proposal_uid,
-        started_at: a.started_at ?? a.created_at, ended_at: a.ended_at,
+        // When the attempt was admitted, and when it started only if that was recorded: an attempt that never ran
+        // has no start, and its admission time is never shown as one.
+        admitted_at: a.created_at ?? null, started_at: a.started_at ?? null, ended_at: a.ended_at,
         model: a.usage_log_id == null ? null : a.model ?? null,
         charged_microusd: a.usage_log_id == null || a.charged_microusd == null ? null : Number(a.charged_microusd),
       }))) : [],

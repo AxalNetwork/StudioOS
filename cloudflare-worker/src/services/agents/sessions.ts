@@ -25,7 +25,7 @@ import type { Env, User } from '../../types';
 import { newUid } from '../../routes/_t13t14t15_helpers';
 import { ROLES, moduleOf, optionsIn } from './catalogue';
 import { agentQuote } from './agentRun';
-import { canManage, canRead, effectiveBook, monthSpend, scopeOfAgent, type AgentRow, type Scope } from './teams';
+import { canManage, canRead, closedProjects, effectiveBook, monthSpend, scopeOfAgent, type AgentRow, type Scope } from './teams';
 import { fromSql, sqlTime, type DutyRow } from './duties';
 import type { Refusal } from './goals';
 import { roomReaderRole, selectedFund } from './reads';
@@ -199,6 +199,34 @@ export async function targetReadable(env: Env, a: AgentRow, s: Scope, target: { 
 }
 
 export type SessionInput = Record<string, unknown>;
+
+/**
+ * D9602 part 6 (#9602): the project a session's record belongs to: a pitch deck's or a data-room file's. Null for a
+ * module or a fund, which are the company's. A company agent's session on such a record is about that project: only
+ * people who can open it set it up or see it, its sponsor must be able to open it, and the tasks it makes carry it
+ * (`context_project_id`), so parts 1 to 5 close their runs, proposals and notes the same way.
+ */
+export async function sessionTargetProject(env: Env, target: { kind: string | null; id: string | null } | null): Promise<number | null> {
+  if (!target?.kind || !target.id) return null;
+  if (target.kind === 'deck' && /^\d{1,12}$/.test(target.id)) {
+    return (await env.DB.prepare('SELECT project_id FROM pitch_decks WHERE id = ?').bind(Number(target.id)).first<{ project_id: number | null }>())?.project_id ?? null;
+  }
+  if (target.kind === 'document' && /^[a-f0-9]{32}$/.test(target.id)) {
+    return (await env.DB.prepare('SELECT project_id FROM data_room_files WHERE uid = ?').bind(target.id).first<{ project_id: number | null }>())?.project_id ?? null;
+  }
+  return null;
+}
+
+/** The project a company agent's session task is about (part 6); null in a project's scope, where every task is the project's. */
+export async function sessionTaskProject(env: Env, r: Pick<SessionRow, 'target_kind' | 'target_id'>, s: Pick<Scope, 'kind'>): Promise<number | null> {
+  return s.kind === 'company' ? sessionTargetProject(env, { kind: r.target_kind, id: r.target_id }) : null;
+}
+
+/** Whether a company session's record is about a project `user` cannot open (part 6). */
+async function sessionClosedTo(env: Env, r: Pick<SessionRow, 'target_kind' | 'target_id'>, s: Pick<Scope, 'kind'>, user: Pick<User, 'id' | 'role' | 'founder_id'>): Promise<boolean> {
+  const project = await sessionTaskProject(env, r, s);
+  return project != null && (await closedProjects(env, user, [project])).size > 0;
+}
 export type CheckedSession = {
   skill: { id: number; uid: string; name: string; version: number };
   schedule: Schedule;
@@ -208,7 +236,7 @@ export type CheckedSession = {
 };
 
 /** Every check a new or changed session passes, in the order the screen expects its refusals. */
-export async function checkSession(env: Env, a: AgentRow, s: Scope, b: SessionInput, now: Date, base?: SessionRow): Promise<{ ok: true; c: CheckedSession } | { ok: false; refusal: Refusal }> {
+export async function checkSession(env: Env, a: AgentRow, s: Scope, b: SessionInput, now: Date, base?: SessionRow, caller?: Pick<User, 'id' | 'role' | 'founder_id'>): Promise<{ ok: true; c: CheckedSession } | { ok: false; refusal: Refusal }> {
   if (a.status !== 'active') return { ok: false, refusal: no(409, 'agent_paused', 'This agent is paused. Resume it in Team › Agents first.') };
   const skill = await assignedSkill(env, a, b.skill_id ?? (base ? (await env.DB.prepare('SELECT uid FROM agent_skills WHERE id = ?').bind(base.skill_id).first<{ uid: string }>())?.uid : undefined));
   if (!skill || skill.status === 'retired') return { ok: false, refusal: no(422, 'skill_not_in_role', 'That skill is not assigned to this agent.') };
@@ -231,6 +259,13 @@ export async function checkSession(env: Env, a: AgentRow, s: Scope, b: SessionIn
     }
     const seen = await targetReadable(env, a, s, { kind: tk as string, id: ti });
     if (!seen) return { ok: false, refusal: no(422, 'target_not_readable', 'The sponsor cannot read that record, so the agent cannot work on it.') };
+    // D9602 part 6: a company agent works on a project's record only when its sponsor, and the person setting it up, can open that project.
+    const project = await sessionTaskProject(env, { target_kind: tk as string, target_id: ti }, s);
+    if (project != null) {
+      const sponsor = await env.DB.prepare('SELECT id, role, founder_id FROM users WHERE id = ? AND is_active = 1').bind(a.sponsor_user_id).first<Pick<User, 'id' | 'role' | 'founder_id'>>();
+      const closed = async (u: Pick<User, 'id' | 'role' | 'founder_id'>) => (await closedProjects(env, u, [project])).size > 0;
+      if (!sponsor || await closed(sponsor) || (caller && await closed(caller))) return { ok: false, refusal: no(422, 'target_not_readable', 'The sponsor cannot read that record, so the agent cannot work on it.') };
+    }
     target = { kind: tk as string, id: ti, title: seen.title };
   }
   const sched = scheduleOf(b, now, base ? sessionSchedule(base) : undefined);
@@ -290,8 +325,8 @@ export async function sessionEstimate(env: Env, a: AgentRow, place: { module: st
 
 // ── Writes ──────────────────────────────────────────────────────────────────
 
-export async function addSession(env: Env, a: AgentRow, s: Scope, b: SessionInput, by: number, now = new Date()): Promise<{ ok: true; row: SessionRow } | { ok: false; refusal: Refusal }> {
-  const checked = await checkSession(env, a, s, b, now);
+export async function addSession(env: Env, a: AgentRow, s: Scope, b: SessionInput, by: number, now = new Date(), caller?: Pick<User, 'id' | 'role' | 'founder_id'>): Promise<{ ok: true; row: SessionRow } | { ok: false; refusal: Refusal }> {
+  const checked = await checkSession(env, a, s, b, now, undefined, caller);
   if (!checked.ok) return checked;
   const live = await env.DB.prepare("SELECT COUNT(*) AS n FROM agent_duties WHERE agent_id = ? AND kind = 'session' AND status IN ('active', 'paused')").bind(a.id).first<{ n: number }>();
   if (Number(live?.n ?? 0) >= SESSIONS_PER_AGENT_MAX) return { ok: false, refusal: no(409, 'too_many_sessions', `An agent has at most ${SESSIONS_PER_AGENT_MAX} scheduled sessions.`) };
@@ -311,7 +346,7 @@ export async function addSession(env: Env, a: AgentRow, s: Scope, b: SessionInpu
 }
 
 /** Reschedule, change the skill, target or instruction, or pause and resume. */
-export async function updateSession(env: Env, r: SessionRow, a: AgentRow, s: Scope, b: SessionInput, now = new Date()): Promise<{ ok: true; row: SessionRow } | { ok: false; refusal: Refusal }> {
+export async function updateSession(env: Env, r: SessionRow, a: AgentRow, s: Scope, b: SessionInput, now = new Date(), caller?: Pick<User, 'id' | 'role' | 'founder_id'>): Promise<{ ok: true; row: SessionRow } | { ok: false; refusal: Refusal }> {
   if (r.status === 'removed') return { ok: false, refusal: no(404, 'not_found', 'There is no such session.') };
   let status = r.status;
   if (b.status !== undefined) {
@@ -324,7 +359,7 @@ export async function updateSession(env: Env, r: SessionRow, a: AgentRow, s: Sco
     await env.DB.prepare("UPDATE agent_duties SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('active', 'paused')").bind(status, r.id).run();
     return { ok: true, row: (await sessionByUid(env, r.uid))! };
   }
-  const checked = await checkSession(env, a, s, b, now, r);
+  const checked = await checkSession(env, a, s, b, now, r, caller);
   if (!checked.ok) return checked;
   const c = checked.c;
   const next = zonedNext(c.schedule, now);
@@ -501,6 +536,8 @@ export async function sessionEvents(env: Env, userId: number, from: string, to: 
     }
     const got = seen.get(r.agent_id);
     if (!got) continue;
+    // D9602 part 6: a company session on a project's record is shown only to people who can open that project.
+    if (await sessionClosedTo(env, r, got.s, viewer)) continue;
     const runs = await runsOf(env, r.uid, 50);
     const waiting = runs.reduce((n, l) => n + Number(l.waiting), 0);
     const base = (id: string, at: Date, state: string) => ({
@@ -532,6 +569,8 @@ export async function visibleSession(env: Env, uid: string, viewer: User): Promi
   const a = r && await env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(r.agent_id).first<AgentRow>();
   const s = a && await scopeOfAgent(env, a);
   if (!r || !a || !s || !(await canRead(env, s, viewer))) return null;
+  // D9602 part 6: closed, like a task about a project the viewer cannot open; the routes answer 404.
+  if (await sessionClosedTo(env, r, s, viewer)) return null;
   return { r, a, s };
 }
 

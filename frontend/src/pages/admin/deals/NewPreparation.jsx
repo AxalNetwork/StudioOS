@@ -1,41 +1,35 @@
 import React, { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../../../lib/api.js';
-import useKeyedRead from '../../../hooks/useKeyedRead.js';
 import { newOperationKey } from '../../investor/dealflow/draftPreparationModel.js';
-import { dealPreparations, readPrivate, readQueue } from './preparationReads.js';
+import { dealPreparations } from './preparationReads.js';
 import { failureText, needsOutcomeRetry } from './preparationModel.js';
-import { Breadcrumb, button, control, heading, link, panel, primary, quiet, ReadState, useDraftLeaveGuard, warning } from './preparationUi.jsx';
+import { DataState } from '../../../ui/Honesty.jsx';
+import { Breadcrumb, button, heading, link, panel, primary, quiet, useDraftLeaveGuard, warning } from './preparationUi.jsx';
+import PagedPicker from './PagedPicker.jsx';
 import useDraftFlight from './useDraftFlight.js';
 
-const PAGE_SIZE = 20;
+// D5456 part 3: the issuer project comes from the preparation route's own picker, searched and paged on the server,
+// in place of the whole `GET /api/projects` list filtered in the browser.
+const loadProjects = (options) => dealPreparations.pickProjects(options);
 
-async function loadProjects() {
-  // The general Project API is broader than preparation. Establish access
-  // through the private route before offering any of its project records.
-  await readQueue({ limit: 1 });
-  const projects = await api.listProjects();
-  if (!Array.isArray(projects)) throw new Error('Invalid project list');
-  return projects;
-}
+export const describeProject = (project) => `${project.name || `Project #${project.id}`} · ${project.company_id
+  ? `${project.company_name || `Company #${project.company_id}`}${project.company_archived ? ' (archived)' : ''}`
+  : 'No linked company'}`;
 
 export default function NewPreparation() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const read = useKeyedRead('eligible-projects', () => readPrivate(loadProjects));
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
   const [selection, setSelection] = useState(null);
+  const [refresh, setRefresh] = useState(0);
+  const [refused, setRefused] = useState(false);
   const [newRound, setNewRound] = useState(false);
   const [error, setError] = useState(null);
   const [leaving, setLeaving] = useState(false);
   const pending = useRef(null);
   const { busy, run } = useDraftFlight();
   const allowLeave = useDraftLeaveGuard(busy || !!pending.current, pathname, () => setLeaving(true));
-  const projects = read.data?.kind === 'ready' && !read.refreshError ? read.data.value : null;
-  const matches = (projects || []).filter((p) => String(p.name || '').toLowerCase().includes(search.trim().toLowerCase()));
-  const current = selection && projects?.find((p) => p.id === selection.id && p.company_id === selection.company_id);
-  const issuerReady = Number.isSafeInteger(current?.company_id) && current.company_id > 0;
+  const current = selection;
+  const issuerReady = Number.isSafeInteger(current?.company_id) && current.company_id > 0 && !current.company_archived;
   const denied = error?.status === 403 || error?.status === 423;
 
   function create() {
@@ -60,7 +54,7 @@ export default function NewPreparation() {
       }
     });
   }
-  const locked = busy || !!pending.current || denied || read.refreshing;
+  const locked = busy || !!pending.current || denied;
   const existing = error?.code === 'open_preparation_exists' ? error.data?.preparation_uid : null;
   return (
     <>
@@ -71,51 +65,34 @@ export default function NewPreparation() {
         {busy ? 'Wait for creation to finish before leaving.' : 'Check the create outcome before leaving.'}
       </p>}
       <div className="mt-5">
-        <ReadState name="the project picker" read={read} />
-        {projects && (
-          <section className={panel}>
-            <h2 className={heading}>Issuer and project</h2>
-            <p className={quiet + ' mb-4'}>Company financing · USD</p>
-            <fieldset disabled={locked} className="space-y-3">
-              <legend className="sr-only">Choose a project</legend>
-              <label className="block text-sm font-semibold">Search projects
-                <input className={control + ' mt-1'} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
-              </label>
-              <button className={button} type="button" onClick={() => { setSelection(null); setPage(0); setError(null); read.reload(); }}>Refresh projects</button>
-              {matches.length === 0 && <p className={quiet}>{search.trim() ? 'No project matches this search.' : 'No projects are available.'}</p>}
-              {matches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((project) => (
-                <label className="flex min-h-11 items-center gap-3 text-sm" key={project.id}>
-                  <input name="preparation-project" type="radio" checked={current?.id === project.id} onChange={() => {
-                    setSelection({ id: project.id, company_id: project.company_id }); setNewRound(false); setError(null);
-                  }} />
-                  <span>{project.name || `Project #${project.id}`} <span className={quiet}>· {project.company_id ? `Issuer company #${project.company_id}` : 'No linked company'}</span></span>
-                </label>
-              ))}
-              {matches.length > PAGE_SIZE && <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={button} disabled={!page} onClick={() => setPage((p) => p - 1)}>Previous</button>
-                <span className={quiet}>Page {page + 1}</span>
-                <button type="button" className={button} disabled={(page + 1) * PAGE_SIZE >= matches.length} onClick={() => setPage((p) => p + 1)}>Next</button>
-              </div>}
-              {current && !issuerReady && <p className={warning}>Link this project to its issuing company before creating a private draft.</p>}
-              {current && issuerReady && <>
-                <dl className="grid gap-2 text-sm sm:grid-cols-2">
-                  <div><dt className={quiet}>Selected project</dt><dd className="font-semibold">{current.name || `Project #${current.id}`}</dd></div>
-                  <div><dt className={quiet}>Linked issuer</dt><dd className="font-semibold">Company #{current.company_id}</dd></div>
-                </dl>
-                <label className="flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" checked={newRound} onChange={(event) => setNewRound(event.target.checked)} /> Start a separate round even if this project already has a private draft
-                </label>
-              </>}
-            </fieldset>
-            {error && <div className={warning + ' my-3'} role="alert">
-              {failureText(error)}
-              {typeof existing === 'string' && <p><Link className={link} to={`/admin/deals/${encodeURIComponent(existing)}`}>Open existing draft</Link></p>}
-            </div>}
-            <button type="button" className={primary + ' mt-4'} disabled={busy || denied || read.refreshing || (!issuerReady && !pending.current)} onClick={create}>
-              {busy ? 'Creating draft…' : pending.current ? 'Check create outcome' : 'Create private draft'}
-            </button>
-          </section>
-        )}
+        {/* The picker route holds the same `read` gate as the queue, so its refusal is the workspace's refusal. */}
+        {refused && <DataState state="refused" reason="Your session cannot read this private workspace." />}
+        {!refused && <section className={panel}>
+          <h2 className={heading}>Issuer and project</h2>
+          <p className={quiet + ' mb-4'}>Company financing · USD</p>
+          <PagedPicker label="Choose a project" noun="projects" name="projects" load={loadProjects} reloadKey={refresh} onRefused={() => setRefused(true)}
+            selectedId={current?.id} disabled={locked} describe={describeProject}
+            onSelect={(project) => { setSelection(project); setNewRound(false); setError(null); }} />
+          <button className={button + ' mt-3'} type="button" disabled={locked} onClick={() => { setSelection(null); setError(null); setRefresh((n) => n + 1); }}>Refresh projects</button>
+          {current && current.company_id == null && <p className={warning + ' mt-3'}>Link this project to its issuing company before creating a private draft.</p>}
+          {current && current.company_archived && <p className={warning + ' mt-3'}>This project’s company is archived. Choose another issuer and project.</p>}
+          {current && issuerReady && <div className="mt-3 space-y-3">
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              <div><dt className={quiet}>Selected project</dt><dd className="font-semibold">{current.name || `Project #${current.id}`}</dd></div>
+              <div><dt className={quiet}>Linked issuer</dt><dd className="font-semibold">{current.company_name || `Company #${current.company_id}`}</dd></div>
+            </dl>
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={newRound} disabled={locked} onChange={(event) => setNewRound(event.target.checked)} /> Start a separate round even if this project already has a private draft
+            </label>
+          </div>}
+          {error && <div className={warning + ' my-3'} role="alert">
+            {failureText(error)}
+            {typeof existing === 'string' && <p><Link className={link} to={`/admin/deals/${encodeURIComponent(existing)}`}>Open existing draft</Link></p>}
+          </div>}
+          <button type="button" className={primary + ' mt-4'} disabled={busy || denied || (!issuerReady && !pending.current)} onClick={create}>
+            {busy ? 'Creating draft…' : pending.current ? 'Check create outcome' : 'Create private draft'}
+          </button>
+        </section>}
       </div>
     </>
   );

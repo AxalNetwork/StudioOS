@@ -218,13 +218,6 @@
     "kind": "public_content",
     "state": "unreviewed"
   },
-  "POST /api/public/status/incidents/:id/updates": {
-    "review": "record_without_ownership_check",
-    "kind": "public_content",
-    "state": "verified",
-    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
-    "note": "Admin write (D4570-p27): requireAdminInline first — no session 401, every non-admin role 403, nothing written; the update's author is the session."
-  },
   "POST /api/public/trust/subprocessors/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",

@@ -30,6 +30,14 @@
  * triggers. Equivalent: `brief_use_of_funds` added to TASK_FIELDS (the never-fill registry still refuses it twice);
  * the list's preparation lookup removed (`listRail` binds the member and the record, so nothing foreign lists).
  *
+ * PART 2 (D5461-p2): C1–C5 cover compare_revisions and S1 the ledger rebuild. Mutation check of part 2's assertions:
+ * 24 mutations, 24 caught, 0 equivalent. Caught: the rebuild's task CHECK narrowed or removed, the row copy, the
+ * settle-once and append-only triggers, the index, the reconcile and state defaults, the unique key; the server's change
+ * list, the identical-revision refusal, the not-earlier bound, the own-preparation read, compare_revision on another
+ * task, its minimum, the note kind, the not-editable refusal, the untrusted frame on changed narrative, other keys'
+ * values and figure values reaching the prompt, the earlier figure side, the R handles, the keep-a-note branch and the
+ * route passing compare_revision.
+ *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/deal_prep_assist_5461.test.ts
  */
@@ -38,7 +46,9 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
-import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
+import { readFileSync } from 'node:fs';
+import { SCHEMA_OPTIONS, freshSchema, loadSchema } from './_schema_once.mjs';
+import { migrationNumber } from '../../scripts/lib/migrationPlan.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import assistRouter from '../src/routes/admin_deal_preparation_assist.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -530,5 +540,188 @@ test('R2 · on the D4594 stub: request, replay, list and accept end to end; the 
     const disc = await call(db, ADMIN_A, `/${uid}/assist/${made.body.proposal.uid}/discard`, { method: 'POST' }, STUB_ON);
     assert.deepEqual([disc.status, disc.body.error], [409, 'proposal_not_open']);
     assert.deepEqual(footprint(db), { revisions: 2, proposals: 1, holds: 1, ledger: 1, deals: 0 });
+  } finally { db.close(); }
+});
+
+// ------------------------------------------------------------------------------------------------ Part 2: compare revisions
+
+/** A draft at revision 2: the market rewritten, the target raise changed, the internal note changed. */
+async function twoRevisions(db: DatabaseSync) {
+  const uid = await prep(db);
+  const s: any = await savePreparationDraft(env(db), user(ADMIN_A), uid, {
+    expected_revision: 1, operation_key: key('s'),
+    changes: { brief_market: 'Mid-market and enterprise ledgers.', target_raise: 900000, internal_notes: 'New gossip: keep private' },
+  }, { capabilities: ALL, now: () => NOW });
+  assert.equal(s.ok, true, JSON.stringify(s));
+  return uid;
+}
+const COMPARE_OK = { sections: [{
+  field: 'revision_comparison',
+  text: 'The market now names enterprise buyers [R2]; earlier it named mid-market only [R1]. The target raise moved from {{prev:target_raise}} to {{term:target_raise}}.',
+}] };
+const compare = (db: DatabaseSync, uid: string, provider: AssistProvider | null, over: Record<string, unknown> = {}) =>
+  ask(db, uid, provider, { task: 'compare_revisions', fields: undefined, sources: [], expected_revision: 2, compare_revision: 1, ...over });
+
+test('C1 · compare_revisions: the server lists what changed, sends changes only, fills both figures, and stores a note', async () => {
+  const db = freshDb();
+  try {
+    const uid = await twoRevisions(db);
+    const { provider, seen } = fake(COMPARE_OK);
+    const out = await compare(db, uid, provider);
+    assert.equal(out.ok, true, JSON.stringify(out));
+    const p = out.proposal;
+    assert.equal(p.task, 'compare_revisions');
+    const revs = db.prepare('SELECT uid, revision_no, content_sha256 FROM deal_preparation_revisions ORDER BY revision_no').all() as any[];
+    assert.deepEqual(p.compare, {
+      revision_no: 1, revision_uid: revs[0].uid, content_sha256: revs[0].content_sha256,
+      changes: [{ key: 'target_raise', kind: 'figure' }, { key: 'internal_notes', kind: 'other' }, { key: 'brief_market', kind: 'narrative' }],
+    });
+    assert.deepEqual([p.base.revision, p.base.revision_uid], [2, revs[1].uid]);
+    assert.deepEqual(p.sections.map((s: any) => [s.field, s.sources, s.figures]), [['revision_comparison', ['R1', 'R2'], ['prev:target_raise', 'target_raise']]]);
+    assert.match(p.sections[0].text, /moved from USD 750,000 to USD 900,000\.$/);
+    assert.equal((db.prepare(`SELECT kind FROM ai_rail_proposals WHERE uid = ?`).get(p.uid) as any).kind, 'note');
+    const req = seen.reqs[0];
+    assert.deepEqual([req.fields, req.handles, req.previousFigures, req.figures], [['revision_comparison'], ['R1', 'R2'], ['target_raise'], ['target_raise']]);
+    // Changed narrative only, framed as untrusted; figures by placeholder; other keys by name; no value of a note or figure.
+    assert.match(req.prompt, /BEGIN_RECORD_TEXT_UNTRUSTED_\w+\n\[\{"field":"brief_market","before":"Mid-market ledgers\.","after":"Mid-market and enterprise ledgers\."\}\]/);
+    assert.match(req.prompt, /target_raise: R1 \{\{prev:target_raise\}\}; R2 \{\{term:target_raise\}\}/);
+    assert.match(req.prompt, /Other changed fields, by name only: internal_notes\./);
+    assert.doesNotMatch(req.prompt, /gossip|750|900|Harbor Ledger Seed/);
+    assert.deepEqual(footprint(db), { revisions: 2, proposals: 1, holds: 1, ledger: 1, deals: 0 });
+    assert.equal((db.prepare('SELECT lock_version FROM deal_preparations').get() as any).lock_version, 2, 'the draft is not edited');
+  } finally { db.close(); }
+});
+
+test('C2 · compare_revisions refuses a missing, foreign-task, unknown, not-earlier or identical revision before any hold or call', async () => {
+  const db = freshDb();
+  try {
+    const uid = await twoRevisions(db);
+    const { provider, seen } = fake(COMPARE_OK);
+    assert.equal((await compare(db, uid, provider, { compare_revision: undefined })).code, 'compare_revision_required');
+    assert.equal((await compare(db, uid, provider, { compare_revision: 0 })).code, 'compare_revision_required');
+    assert.equal((await ask(db, uid, provider, { expected_revision: 2, compare_revision: 1 })).code, 'compare_revision_not_used');
+    assert.equal((await compare(db, uid, provider, { compare_revision: 2 })).code, 'compare_revision_not_found', 'the base is not earlier');
+    assert.equal((await compare(db, uid, provider, { compare_revision: 9 })).code, 'compare_revision_not_found');
+    assert.equal((await compare(db, uid, provider, { fields: ['brief_market'] })).code, 'field_not_allowed');
+    // Another preparation's revisions are never read: its revision 1 differs, but this draft's does not.
+    const other: any = await createPreparationDraft(env(db), user(ADMIN_A), { company_id: 70, project_id: P, new_round: true,
+      content: { ...DRAFT, brief_market: 'A different market.' }, operation_key: key('c') }, { capabilities: ALL, now: () => NOW });
+    assert.equal(other.ok, true, JSON.stringify(other));
+    const back: any = await savePreparationDraft(env(db), user(ADMIN_A), uid, {
+      expected_revision: 2, operation_key: key('s'), changes: { brief_market: 'Mid-market ledgers.', target_raise: 750000, internal_notes: 'Partner gossip: do not share' },
+    }, { capabilities: ALL, now: () => NOW });
+    assert.equal(back.ok, true, JSON.stringify(back));
+    const same = await compare(db, uid, provider, { expected_revision: 3, compare_revision: 1 });
+    assert.deepEqual([same.status, same.code], [422, 'revisions_identical']);
+    assert.equal(seen.calls, 0);
+    assert.deepEqual(footprint(db), { revisions: 4, proposals: 0, holds: 0, ledger: 0, deals: 0 });
+  } finally { db.close(); }
+});
+
+test('C3 · the output check keeps revision handles and earlier figures to a comparison', () => {
+  const content = { target_raise: 900000, currency: 'USD' };
+  const previous = { target_raise: 750000, currency: 'USD' };
+  const cmpCtx = { fields: ['revision_comparison'], handles: ['R1', 'R2'], content, previous };
+  const codes = (sections: unknown[], ctx: any = cmpCtx) => checkProposalOutput({ sections }, ctx).flags.map((f) => f.code);
+  // Outside a comparison there is no earlier revision and no R handle.
+  const draftCtx = { fields: ['brief_market'], handles: ['S1'], content };
+  assert.deepEqual(codes([{ field: 'brief_market', text: 'Was {{prev:target_raise}} [S1].' }], draftCtx), ['unknown_figure']);
+  assert.deepEqual(codes([{ field: 'brief_market', text: 'Changed since the last revision [R1].' }], draftCtx), ['unknown_source']);
+  // Inside one: an earlier figure must be recorded there; numbers and other fields are refused as everywhere.
+  assert.deepEqual(codes([{ field: 'revision_comparison', text: 'The cap was {{prev:valuation_cap}} [R1].' }]), ['unknown_figure']);
+  assert.deepEqual(codes([{ field: 'revision_comparison', text: 'The raise grew by a fifth, about 150000 [R2].' }]), ['invented_number']);
+  assert.deepEqual(codes([{ field: 'brief_market', text: 'Rewritten [R2].' }]), ['field_not_allowed']);
+  assert.deepEqual(codes([{ field: 'revision_comparison', text: 'The market changed.' }]), ['unsupported_claim']);
+  const ok = checkProposalOutput({ sections: [{ field: 'revision_comparison', text: '{{prev:target_raise}} then {{term:target_raise}} [R1] [R2].' }] }, cmpCtx);
+  assert.deepEqual(ok.sections.map((s) => s.text), ['USD 750,000 then USD 900,000 [R1] [R2].']);
+});
+
+test('C4 · keeping a comparison writes nothing to the draft, once; it cannot be edited and the generic decide cannot keep it', async () => {
+  const db = freshDb();
+  try {
+    const uid = await twoRevisions(db);
+    const { provider } = fake(COMPARE_OK);
+    const a = (await compare(db, uid, provider)).proposal;
+    const b = (await compare(db, uid, provider)).proposal;
+    const edited: any = await acceptAssistProposal(env(db), user(ADMIN_A), uid, b.uid, { edits: { revision_comparison: 'Mine.' } }, deps(provider));
+    assert.deepEqual([edited.status, edited.code], [422, 'comparison_not_editable']);
+    assert.equal((await decideRail(env(db), ADMIN_A, b.uid, 'accept')), null, 'the generic decide only discards');
+    // A newer save does not stop the keep: the note is bound to its two revisions and writes nothing.
+    const s: any = await savePreparationDraft(env(db), user(ADMIN_B), uid, { expected_revision: 2, operation_key: key('b'), changes: { brief_team: 'Two founders.' } }, { capabilities: ALL, now: () => NOW });
+    assert.equal(s.ok, true);
+    const kept: any = await acceptAssistProposal(env(db), user(ADMIN_A), uid, a.uid, {}, deps(provider));
+    assert.deepEqual([kept.ok, kept.status, kept.saved, kept.replayed], [true, 'accepted', null, false], JSON.stringify(kept));
+    const again: any = await acceptAssistProposal(env(db), user(ADMIN_A), uid, a.uid, {}, deps(provider));
+    assert.deepEqual([again.ok, again.replayed, again.saved], [true, true, null]);
+    const other: any = await acceptAssistProposal(env(db), user(ADMIN_B), uid, b.uid, {}, deps(provider));
+    assert.equal(other.code, 'proposal_not_found', 'another admin cannot keep it');
+    const readOnly: any = await acceptAssistProposal(env(db), user(ADMIN_A), uid, b.uid, {}, { ...deps(provider), capabilities: READ_ONLY });
+    assert.equal(readOnly.code, 'assist_not_permitted');
+    assert.deepEqual((await discardAssistProposal(env(db), user(ADMIN_A), uid, b.uid, { capabilities: READ_ONLY })), { ok: true });
+    assert.deepEqual(footprint(db), { revisions: 3, proposals: 2, holds: 2, ledger: 2, deals: 0 });
+    assert.equal((db.prepare('SELECT lock_version FROM deal_preparations WHERE uid = ?').get(uid) as any).lock_version, 3);
+  } finally { db.close(); }
+});
+
+test('C5 · on the D4594 stub: compare end to end; a key reused for another revision is refused; keeping returns no revision', async () => {
+  const db = freshDb();
+  try {
+    const uid = await twoRevisions(db);
+    const body = { task: 'compare_revisions', compare_revision: 1, expected_revision: 2, operation_key: key('r') };
+    const made = await call(db, ADMIN_A, `/${uid}/assist`, { method: 'POST', body }, STUB_ON);
+    assert.equal(made.status, 201, made.text);
+    assert.deepEqual(made.body.proposal.sections.map((s: any) => [s.field, s.sources]), [['revision_comparison', ['R1', 'R2']]]);
+    assert.deepEqual(made.body.proposal.compare.changes.map((c: any) => c.key), ['target_raise', 'internal_notes', 'brief_market']);
+    const reused = await call(db, ADMIN_A, `/${uid}/assist`, { method: 'POST', body: { ...body, task: 'risk_summary', compare_revision: undefined } }, STUB_ON);
+    assert.deepEqual([reused.status, reused.body.error], [409, 'operation_key_reused']);
+    const notUsed = await call(db, ADMIN_A, `/${uid}/assist`, { method: 'POST', body: { ...body, task: 'risk_summary', operation_key: key('r') } }, STUB_ON);
+    assert.deepEqual([notUsed.status, notUsed.body.error], [422, 'compare_revision_not_used']);
+    assert.match(notUsed.body.message, /Only compare_revisions/);
+    const acc = await call(db, ADMIN_A, `/${uid}/assist/${made.body.proposal.uid}/accept`, { method: 'POST', body: {} }, STUB_ON);
+    assert.deepEqual([acc.status, acc.body.status, acc.body.saved, acc.etag], [200, 'accepted', null, null], acc.text);
+    assert.deepEqual(footprint(db), { revisions: 2, proposals: 1, holds: 1, ledger: 1, deals: 0 });
+  } finally { db.close(); }
+});
+
+// ------------------------------------------------------------------------------------------------ S1 (part 2's rebuild)
+
+const REBUILD = '202612031326_5461_deal_preparation_assist_compare_revisions.sql';
+
+test('S1 · the ledger rebuild widens task to compare_revisions and keeps every row, column, default, index and trigger', () => {
+  const db = freshSchema({ below: migrationNumber(REBUILD) });
+  try {
+    const shape = () => ({
+      columns: db.prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('deal_preparation_assist_requests') ORDER BY cid`).all(),
+      objects: db.prepare(`SELECT type, name, sql FROM sqlite_master WHERE tbl_name = 'deal_preparation_assist_requests' AND type IN ('index', 'trigger') ORDER BY type, name`).all(),
+    });
+    db.exec(`INSERT INTO users (id, role, name, email, is_active) VALUES (1, 'admin', 'Ada Admin', 'ada@example.test', 1)`);
+    const row = [41, 'dp', 1, 'prep-0001-aaaa', 'op-000001', 'a'.repeat(64), 'exec-0001', 2, 'risk_summary', 'test_stub', 'stub/test',
+      'proposed', null, 'prop-1', 'res-1', 600, 1, 0, '2026-12-01 10:00:00', '2026-12-01 10:00:05'];
+    db.prepare(`INSERT INTO deal_preparation_assist_requests (id, scope_code, actor_user_id, preparation_uid, op_key, request_sha256,
+      execution_id, base_revision, task, provider, model, state, outcome_code, proposal_uid, reservation_uid, charged_microusd,
+      usage_reported, reconcile, created_at, updated_at) VALUES (${row.map(() => '?').join(', ')})`).run(...row);
+    const before = shape();
+    const kept = db.prepare('SELECT * FROM deal_preparation_assist_requests').all();
+    const insert = (id: number, task: string) => db.prepare(`INSERT INTO deal_preparation_assist_requests (id, scope_code, actor_user_id,
+      preparation_uid, op_key, request_sha256, execution_id, base_revision, task, provider, model) VALUES (?, 'dp', 1, 'prep-0001-aaaa', ?, ?, 'exec-0002', 2, ?, 'test_stub', 'stub/test')`)
+      .run(id, `op-${id}-xxxx`, 'b'.repeat(64), task);
+    assert.throws(() => insert(42, 'compare_revisions'), /CHECK constraint failed/, 'the first file refuses the fourth task');
+
+    db.exec(readFileSync(new URL(`../sql/migrations/${REBUILD}`, import.meta.url), 'utf8'));
+
+    assert.deepEqual(db.prepare('SELECT * FROM deal_preparation_assist_requests').all(), kept, 'every row is copied as it was, id included');
+    const after = shape();
+    assert.deepEqual(after.columns, before.columns, 'the same columns, types, NOT NULLs, defaults and key');
+    assert.deepEqual(after.objects, before.objects, 'the same index and both triggers, word for word');
+    insert(43, 'compare_revisions');
+    const fresh = db.prepare('SELECT state, reconcile, created_at IS NOT NULL AS stamped FROM deal_preparation_assist_requests WHERE id = 43').get() as any;
+    assert.deepEqual({ ...fresh }, { state: 'running', reconcile: 0, stamped: 1 }, 'the defaults still apply');
+    assert.throws(() => insert(44, 'publish_deal'), /CHECK constraint failed/, 'an unknown task is still refused');
+    assert.throws(() => db.prepare(`UPDATE deal_preparation_assist_requests SET state = 'failed' WHERE id = 41`).run(), /settle once/);
+    assert.throws(() => db.prepare('DELETE FROM deal_preparation_assist_requests WHERE id = 41').run(), /append-only/);
+    assert.throws(() => db.prepare(`INSERT INTO deal_preparation_assist_requests (scope_code, actor_user_id, preparation_uid, op_key,
+      request_sha256, execution_id, base_revision, task, provider, model) VALUES ('dp', 1, 'prep-0001-aaaa', 'op-000001', ?, 'exec-0003', 2,
+      'risk_summary', 'test_stub', 'stub/test')`).run('c'.repeat(64)), /UNIQUE constraint failed/, 'the operation key is still unique');
+    assert.equal(n(db, `SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'deal_preparation_assist_requests_next'`), 0, 'no working copy is left');
   } finally { db.close(); }
 });
