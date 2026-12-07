@@ -720,8 +720,8 @@ export default function PartnerProposalsZone() {
               Add the version
             </button>
             <SaveNote note={editId != null && note?.scope === `version:${editId}` ? note : null} />
-            {wgSaved && wgSaved.quoteId === editId && isSuperAdminUser(user) ? (
-              <div className="mt-3"><Suspense fallback={null}><ConfirmStrip key={`${wgSaved.quoteId}:${wgSaved.versionId}`} user={user} kind="offer" sourceId={wgSaved.quoteId} testId="partner-workgraph-strip" /></Suspense></div>
+            {wgSaved?.quoteId === editId && isSuperAdminUser(user) ? (
+              <div className="mt-3"><Suspense fallback={null}><ConfirmStrip key={`${wgSaved?.quoteId}:${wgSaved?.versionId}`} user={user} kind="offer" sourceId={wgSaved?.quoteId} testId="partner-workgraph-strip" /></Suspense></div>
             ) : null}
 
             {items.some((r) => r.state === 'Lost') && (
