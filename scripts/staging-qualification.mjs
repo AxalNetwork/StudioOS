@@ -3,8 +3,8 @@
  * D7149 (#7149): the staging qualification probes, run once against the build
  * #7148's staging job just published. Reads that job's `staging-release.json`
  * and writes one `staging qualification` result with a row per probe (API
- * health, shell routes, the sign-in round trip, schema parity), each retried
- * once with both attempts kept.
+ * health, shell routes, the sign-in round trip, storage reachability, schema
+ * parity), each retried once with both attempts kept.
  *
  * NOT WIRED INTO ANY WORKFLOW. Staging is not provisioned (#7147) and the job
  * that would call this does not exist yet (#7148). Its decisions live in
@@ -17,7 +17,7 @@
  *   node scripts/staging-qualification.mjs --release staging-release.json [--out staging-qualification.json]
  *
  * Env: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (the `staging`
- * environment's; the sign-in and schema probes cannot run without them).
+ * environment's; the sign-in, storage and schema probes cannot run without them).
  *
  * Exit: 0 every probe passed · 1 a probe failed · 2 could not run (bad
  * release file, refused target, or a probe that could not run). Never 0 on 2.
