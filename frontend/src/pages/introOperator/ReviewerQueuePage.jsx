@@ -14,7 +14,13 @@ import { introOperatorApi } from '../../lib/api/introRequestsOperator.js';
 import { reportError } from '../../lib/log';
 import { requirementCopy, stamp } from '../introRequests/introRequestModel.js';
 import { BTN, BTN_GHOST, Card, Chip, EYE, Frame, PageHeader } from '../introRequests/introKit.jsx';
-import { REVIEWER_REFUSED, REVIEW_CRUMB, operatorRefusal, reviewKey, waitingDays } from './operatorModel.js';
+import { REVIEWER_REFUSED, REVIEW_CRUMB, operatorRefusal, personLabel, reviewKey, waitingDays } from './operatorModel.js';
+
+/** D9069-p2 (#9664): the member's display name when the Worker serves one, else `Member #<id>`. */
+function Who({ name, id }) {
+  const named = personLabel(name, null);
+  return named ? <>{named}</> : <>Member <span className="font-mono">#{id}</span></>;
+}
 
 const EYEBROW = 'Axal operations · Network · requester reviews';
 const SUBMITTED = { word: 'Submitted', glyph: '↑', tone: 'violet' };
@@ -59,7 +65,7 @@ export default function ReviewerQueuePage() {
               <tbody>
                 {items.map((it) => (
                   <tr key={reviewKey(it)} className="border-b border-gray-200 align-top dark:border-gray-700">
-                    <td className="px-2 py-2.5 text-gray-900 dark:text-gray-100">Member <span className="font-mono">#{it.user_id}</span></td>
+                    <td className="px-2 py-2.5 text-gray-900 dark:text-gray-100"><Who name={it.member_name} id={it.user_id} /></td>
                     <td className="px-2 py-2.5 font-semibold text-gray-900 dark:text-gray-100">{requirementCopy(it.requirement_key).title}</td>
                     <td className="px-2 py-2.5 font-mono text-[12px] text-gray-600 dark:text-gray-400">{stamp(it.updated_at)}</td>
                     <td className="px-2 py-2.5 font-mono text-[12px] text-gray-900 dark:text-gray-100">{waitWord(waitingDays(it.updated_at))}</td>
@@ -75,7 +81,7 @@ export default function ReviewerQueuePage() {
                 <li key={reviewKey(it)}>
                   <Link to={caseHref(it)} className="flex min-h-[56px] flex-col gap-1 rounded-lg border border-gray-200 p-3 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">
                     <span className="flex items-start justify-between gap-2"><b className="text-[13.5px] text-gray-900 dark:text-gray-100">{requirementCopy(it.requirement_key).title}</b><Chip s={SUBMITTED} /></span>
-                    <span className="text-[12.5px] text-gray-600 dark:text-gray-400">Member <span className="font-mono">#{it.user_id}</span> · waiting {waitWord(waitingDays(it.updated_at))}</span>
+                    <span className="text-[12.5px] text-gray-600 dark:text-gray-400"><Who name={it.member_name} id={it.user_id} /> · waiting {waitWord(waitingDays(it.updated_at))}</span>
                   </Link>
                 </li>
               ))}

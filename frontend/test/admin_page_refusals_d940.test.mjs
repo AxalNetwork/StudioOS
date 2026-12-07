@@ -17,7 +17,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { register } from 'node:module';
+import { register, registerHooks } from 'node:module';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -104,6 +104,28 @@ test('the guard: only /admin routes and only non-admin members, after a pending 
   assert.ok(under.test('/admin') && under.test('/admin/kyc') && !under.test('/administrator') && !under.test('/studio'));
 });
 
+/**
+ * Every source module the app asks for, as it asks. A lazy page's first import is a transpile, and on a loaded
+ * runner it outlasted any fixed wait: the chunk then landed after the last act scope and React warned (four
+ * warnings failed a merge candidate). `loaded()` awaits each import the app has started, so the wait ends when the
+ * imports do, however long they take, and it repeats until a pass finds no new one.
+ */
+const requested = new Set();
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const found = nextResolve(specifier, context);
+    if (found?.url?.startsWith('file:') && found.url.includes('/frontend/src/')) requested.add(found.url);
+    return found;
+  },
+});
+async function loaded() {
+  for (let seen = 0; seen < requested.size;) {
+    const urls = [...requested].slice(seen); seen += urls.length;
+    await Promise.all(urls.map((url) => import(url).catch(() => {})));
+    await new Promise((r) => setImmediate(() => setTimeout(r, 5)));
+  }
+}
+
 /** The whole App, mounted at `route` for `member`: where it landed and what it drew. */
 async function appAt(member, route) {
   register(new URL('./_airailRender-hook.mjs', import.meta.url));
@@ -147,6 +169,7 @@ async function appAt(member, route) {
       let last = host.innerHTML; let still = 0;
       for (let i = 0; i < 200 && still < 10; i += 1) {
         await new Promise((r) => setImmediate(() => setTimeout(r, 5)));
+        await loaded();
         const now = host.innerHTML; still = now === last ? still + 1 : 0; last = now;
       }
     });
@@ -158,7 +181,7 @@ async function appAt(member, route) {
   } finally {
     await act(async () => root.unmount());
     // #9211: a lazy chunk the page asked for can still be arriving; let it land inside act too.
-    await act(async () => { for (let i = 0; i < 40; i += 1) await new Promise((r) => setImmediate(() => setTimeout(r, 5))); });
+    await act(async () => { for (let i = 0; i < 40; i += 1) { await loaded(); await new Promise((r) => setImmediate(() => setTimeout(r, 5))); } });
     host.remove(); dom.timers.clear(); dom.restore?.();
     console.error = error; console.warn = warn;
   }

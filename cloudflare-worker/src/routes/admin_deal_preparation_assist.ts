@@ -2,10 +2,12 @@
  * D5461 (#5461, ADP-06 of #5453) — Eadwyn's evidence-scoped proposals on a private deal preparation, for platform
  * admins, mounted beside D5456's router at `/api/admin/deals`. The work is `services/dealPrepAssist.ts`.
  *
- *   POST /:uid/assist                         { task, fields?, sources?, expected_revision (or If-Match), operation_key }
- *                                             one explicit request: a proposal bound to that revision and source versions
+ *   POST /:uid/assist                         { task, fields?, sources?, compare_revision?, expected_revision (or If-Match), operation_key }
+ *                                             one explicit request: a proposal bound to that revision and source versions;
+ *                                             compare_revisions also binds the earlier revision it names (part 2)
  *   GET  /:uid/assist                         the caller's own proposals on this preparation, newest first
- *   POST /:uid/assist/:proposal/accept        { fields?, edits? }   keep sections through the revision-checked save
+ *   POST /:uid/assist/:proposal/accept        { fields?, edits? }   keep sections through the revision-checked save;
+ *                                             a comparison is kept as a note and writes nothing
  *   POST /:uid/assist/:proposal/discard       discard the caller's own open proposal
  *
  * WHO. `requireAdmin`, then D5454's `preparationCapabilities` (platform admin, this deployment, no support session):
@@ -16,7 +18,8 @@
  * anything is read, held or called. Manual drafting (`PATCH /api/admin/deals/:uid`) is unaffected.
  *
  * WHAT IT WRITES. A request writes its ledger row and, when the output passes, one rail proposal; never the draft. An
- * accept writes one new working revision through D5456's save (its audit row included), never a release, a term
+ * accept writes one new working revision through D5456's save (its audit row included), and keeping a comparison
+ * writes only the proposal's decision; never a release, a term
  * outside the allowlist or a deal row.
  */
 import { Hono, type Context } from 'hono';
@@ -44,7 +47,12 @@ export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   invalid_operation_key: 'Send an operation key of 8 to 128 letters, digits, dots, colons, dashes or underscores. Nothing was run.',
   expected_revision_required: 'Send the revision you started from (expected_revision or If-Match). Nothing was run.',
   revision_mismatch: 'expected_revision and If-Match name different revisions. Nothing was run.',
-  invalid_task: 'Choose a task: draft_sections, missing_evidence or risk_summary. Nothing was run.',
+  invalid_task: 'Choose a task: draft_sections, missing_evidence, risk_summary or compare_revisions. Nothing was run.',
+  compare_revision_required: 'Name the earlier revision number to compare with (compare_revision). Nothing was run.',
+  compare_revision_not_used: 'Only compare_revisions takes compare_revision. Nothing was run.',
+  compare_revision_not_found: 'This draft has no earlier revision with that number. Nothing was read or charged.',
+  revisions_identical: 'The two revisions record the same content, so there is nothing to compare. Nothing was charged.',
+  comparison_not_editable: 'A comparison is kept as it is, beside the draft; it has no sections to choose or edit. Nothing was changed.',
   fields_invalid: 'Choose one to three of the fields this task proposes. Nothing was changed.',
   field_not_allowed: 'Eadwyn proposes only narrative brief sections and suggested questions, never terms, scores or release choices. Nothing was run.',
   source_manifest_invalid: 'The selected sources are not a valid list, or include a source that is never used. Nothing was read or run.',
@@ -112,7 +120,7 @@ r.post('/:uid/assist', async (c) => {
     return send(c, { ok: false, status: 400, code: 'revision_mismatch' });
   }
   const out = await requestAssistProposal(c.env, user, uid, {
-    task: body.task, fields: body.fields, sources: body.sources, expected_revision: body.expected_revision ?? header, operation_key: body.operation_key,
+    task: body.task, fields: body.fields, sources: body.sources, compare_revision: body.compare_revision, expected_revision: body.expected_revision ?? header, operation_key: body.operation_key,
   }, { capabilities: caps, provider: assistProviderFor(c.env), now: clock, signal: c.req.raw.signal });
   if (!out.ok) return send(c, out);
   return c.json(out, out.replayed ? 200 : 201);
@@ -142,7 +150,7 @@ r.post('/:uid/assist/:proposal/accept', async (c) => {
     capabilities: caps, provider: assistProviderFor(c.env), now: clock,
   });
   if (!out.ok) return send(c, out);
-  c.header('ETag', `"${out.saved.revision}"`);
+  if (out.saved) c.header('ETag', `"${out.saved.revision}"`);
   return c.json(out);
 });
 

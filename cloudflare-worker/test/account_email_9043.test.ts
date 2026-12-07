@@ -35,6 +35,13 @@ function kv() {
   return { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => { m.set(k, v); }, delete: async (k: string) => { m.delete(k); } };
 }
 
+// D9044 (#9044): once 202612021828_9044_users_email_normalise.sql has run, idx_users_email_lower refuses a pair that
+// differs only by case, so the pre-D9043 pair the two tests below seed can exist only on a database before that
+// migration. They drop the index to model that database.
+function beforeD9044(db: DatabaseSync): void {
+  db.exec('DROP INDEX IF EXISTS idx_users_email_lower');
+}
+
 function fixture() {
   const db = new DatabaseSync(':memory:', { enableDoubleQuotedStringLiterals: true });
   loadSchema(db);
@@ -216,6 +223,7 @@ test('an email change requested in mixed case is checked and stored normalised',
 
 test('a revert whose normalised address another account holds (a pre-D9043 case pair) restores the stored bytes and merges nothing', async () => {
   const f = fixture();
+  beforeD9044(f.db);
   f.db.prepare("INSERT INTO users (id, email, name, role, email_verified, is_active) VALUES (51, 'new.e9043@example.test', 'Synthetic Eve', 'founder', 1, 1)").run();
   f.db.prepare("INSERT INTO users (id, email, name, role, email_verified, is_active) VALUES (52, 'pair.e9043@example.test', 'Synthetic Other', 'founder', 1, 1)").run();
   const { revokeRaw } = await seedChange(f, 51, 'Pair.E9043@Example.test', 'new.e9043@example.test', true);
@@ -238,6 +246,7 @@ test('an account stored in mixed case before D9043 is found by every sign-in pat
 
 test('a case pair seeded before D9043: every lookup picks the lowest id, and no flow creates a third row', async () => {
   const f = fixture();
+  beforeD9044(f.db);
   f.db.prepare("INSERT INTO users (id, email, name, role, email_verified, is_active) VALUES (61, 'Twin.T9043@Example.test', 'Synthetic Twin A', 'founder', 1, 1)").run();
   f.db.prepare("INSERT INTO users (id, email, name, role, email_verified, is_active) VALUES (60, 'twin.t9043@example.test', 'Synthetic Twin B', 'founder', 1, 1)").run();
   assert.equal(await magicSignIn(f, 'TWIN.T9043@example.test'), 60);

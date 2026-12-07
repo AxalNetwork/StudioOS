@@ -34,6 +34,11 @@
  * total or score. Companies keep By attribute and By company. A removed
  * column hands focus to the column that took its place, or to Add fund when
  * none is left (FND-P10).
+ *
+ * D7759 (#7759, FND-P18): Investment geography and Initial cheque are rows;
+ * a statement cell (`Statements`) shows every statement with its source, the
+ * cheque with its qualifier and how its currency is known, in all three
+ * views (Table, By attribute, By fund).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -54,14 +59,53 @@ const FAINT = 'text-[11px] text-axal-faint dark:text-gray-500';
 const FAILURE = 'text-[12.5px] font-semibold text-red-700 dark:text-red-300';
 const LINK = 'text-violet-700 underline hover:text-violet-900 dark:text-violet-300 dark:hover:text-violet-200';
 
+const SourceLine = ({ source, sourceUrl }) => (
+  <span className={`block ${FAINT}`}>{sourceUrl ? <a href={sourceUrl} target="_blank" rel="noreferrer" className="underline">{source}<span className="sr-only"> (opens source)</span><span aria-hidden="true"> ↗</span></a> : source}</span>
+);
+
+const TAG = 'rounded border border-axal-hairline px-1.5 text-[10.5px] font-bold text-axal-muted dark:border-gray-700 dark:text-gray-300';
+
+/** D7759: one statement, in the source's words, with its tags and currency line. */
+function StatementBody({ s }) {
+  return (
+    <>
+      <span className="flex flex-wrap items-baseline gap-1.5">
+        <span className="font-semibold text-axal-ink dark:text-gray-100">{s.wording}</span>
+        {s.tags.map((t) => <span key={t} className={TAG}>{t}</span>)}
+      </span>
+      {s.normalised ? <span className="block text-[11.5px] text-axal-muted dark:text-gray-400">{s.normalised}</span> : null}
+      {s.currency ? <span className="block text-[11.5px] text-axal-muted dark:text-gray-400">{s.currency}</span> : null}
+      {s.flags.map((f) => <span key={f} className="block text-[11.5px] text-amber-800 dark:text-amber-300">{f}</span>)}
+    </>
+  );
+}
+
+/** D7759 (FND-P18): every statement in a cell with its source; agreeing sources show the wording once, each source named. */
+function Statements({ c, testid }) {
+  return (
+    <div data-testid={testid} data-agreement={c.agreement} className="flex flex-col gap-1.5">
+      {c.note ? <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300">{c.note}</span> : null}
+      {c.statements.map((s, i) => (
+        <div key={i} className={c.statements.length > 1 ? 'border-l-2 border-axal-hairline pl-2 dark:border-gray-700' : ''}>
+          {s.lead ? <span className="block text-[10.5px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">Latest</span> : null}
+          <StatementBody s={s} />
+          {c.sources ? null : <SourceLine source={s.source} sourceUrl={s.sourceUrl} />}
+        </div>
+      ))}
+      {c.sources ? <ul className="flex flex-col">{c.sources.map((x, i) => <li key={i}><SourceLine {...x} /></li>)}</ul> : null}
+    </div>
+  );
+}
+
 /** One value: the text and what sits under it, or the reason it is not shown. */
 function Value({ c, testid, onRetry }) {
+  if (c.state === 'recorded' && c.statements) return <Statements c={c} testid={testid} />;
   if (c.state === 'recorded') {
     return (
       <div data-testid={testid}>
         <span className="font-semibold text-axal-ink dark:text-gray-100">{c.text}</span>
         {c.detail ? <span className="block text-[11.5px] text-axal-muted dark:text-gray-400">{c.detail}</span> : null}
-        <span className={`block ${FAINT}`}>{c.sourceUrl ? <a href={c.sourceUrl} target="_blank" rel="noreferrer" className="underline">{c.source}<span className="sr-only"> (opens source)</span><span aria-hidden="true"> ↗</span></a> : c.source}</span>
+        <SourceLine source={c.source} sourceUrl={c.sourceUrl} />
       </div>
     );
   }

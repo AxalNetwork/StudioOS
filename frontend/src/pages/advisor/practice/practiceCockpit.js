@@ -32,14 +32,15 @@ export function clockTime(value, timeZone) {
   const at = typeof value === 'number' ? value : instant(value);
   return Number.isFinite(at) ? new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(at) : 'Time not recorded';
 }
-const rows = (src, key) => src[key]?.state === 'read' ? src[key].data.items : [];
+const hasAnswer = (source) => source?.state === 'read' || (source?.lastGood != null && !source.refused);
+const rows = (src, key) => hasAnswer(src[key]) ? src[key].data.items : [];
 const total = (value, data) => data?.complete === false ? (value ? `${value}+` : 'Not recorded') : value;
 const name = row => row.client_name || row.client_user_name || 'Client name not recorded';
 const money = cents => formatMinor(cents, 'USD', { locale: 'en-US' }) ?? 'Not recorded';
 const loadedBasis = data => data?.complete === false ? `Loaded ${data.items.length} of ${data.total ?? 'more'} records; this is a partial view.` : null;
 
 export function cockpitModel(src, now = Date.now()) {
-  let timeZone = src.availability?.state === 'read' ? src.availability.data.timezone || 'UTC' : null;
+  let timeZone = hasAnswer(src.availability) ? src.availability.data.timezone || 'UTC' : null;
   try { if (timeZone) new Intl.DateTimeFormat('en', { timeZone }); } catch { timeZone = null; }
   const day = timeZone ? calendarDay(now, timeZone) : null;
   const month = day?.slice(0, 7);
@@ -52,7 +53,7 @@ export function cockpitModel(src, now = Date.now()) {
   const sessionsToday = day ? liveSessions.filter(b => calendarDay(b.slot_starts_at, timeZone) === day).sort((a, b) => instant(a.slot_starts_at) - instant(b.slot_starts_at)) : [];
   const nextToday = sessionsToday.find(b => instant(b.slot_ends_at || b.slot_starts_at) > now) || sessionsToday[0];
   const ready = delivery.filter(d => d.ready_version != null && d.versions?.some(v => Number(v.version) === Number(d.ready_version) && v.ready_at && !v.sent_at));
-  const ledger = src.ledger?.state === 'read' ? src.ledger.data : null;
+  const ledger = hasAnswer(src.ledger) ? src.ledger.data : null;
   const queue = [];
   if (waiting.length) {
     const oldest = waiting[0], age = Math.floor((now - instant(oldest.created_at)) / 86400000);
@@ -89,7 +90,7 @@ export function cockpitModel(src, now = Date.now()) {
     { key: 'upcoming', source: 'bookings', title: 'Upcoming sessions', value: total(upcoming.length, src.bookings?.data), basis: 'Confirmed · next 14 days', to: '/practice/sessions' },
     { key: 'sent', source: timeZone ? 'deliverables' : 'availability', title: 'Delivered this month', value: total(sent, src.deliverables?.data), basis: `Versions sent · ${timeZone || 'timezone unreadable'}`, to: '/practice/delivery' },
     ...['billed', 'collected'].map(key => ({ key, source: 'ledger', title: key === 'billed' ? 'Recorded billed' : 'Recorded collected', value: money(earnings.find(c => c.key === key)?.cents), basis: `All time · ${earnings.find(c => c.key === key)?.basis || 'Basis not recorded'}`, to: '/practice/earnings' })),
-  ].map(h => ({ ...h, state: h.source === 'availability' && !timeZone && src.availability?.state === 'read' ? 'unreadable' : src[h.source]?.state || 'loading', basis: [h.basis, loadedBasis(src[h.source]?.data)].filter(Boolean).join(' ') }));
+  ].map(h => ({ ...h, state: h.source === 'availability' && !timeZone ? src.availability?.state === 'loading' ? 'loading' : 'unreadable' : hasAnswer(src[h.source]) ? 'read' : src[h.source]?.state || 'loading', basis: [h.basis, loadedBasis(src[h.source]?.data)].filter(Boolean).join(' ') }));
 
   const clients = new Map();
   function client(id, label, at) {

@@ -5,6 +5,14 @@
  * the server, so another device resumes the same case. The views are in
  * `CaseSteps.jsx`; the words and derivations in `caseFlowModel.js`; the
  * Worker calls in `caseFlowApi.js`.
+ *
+ * Part 2 (D6708-p2): after the choice the case moves to `details`; Pay moves
+ * it to `quoted` with the review's own quote and orders it with `case_uid`
+ * (D9663), and the existing payment step (INC3, `IncorporatePayment.jsx`)
+ * confirms it. A form that is not orderable draws no pay action.
+ *
+ * D6709 (#6709): a case at a stage after payment opens on the case tracker
+ * (`CaseTracker.jsx`), and a case paid on this screen shows it too.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
@@ -12,12 +20,17 @@ import { reportError } from '../../lib/log';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth';
 import { BTN_PRIMARY, BTN_TEXT } from '../team/teamUi.jsx';
 import { casePayment } from './incorporateAdapter.js';
-import { caseSubject, choose, defaultClient, migrateDraft, openCase, readOptions, saveAnswers, stateOf } from './caseFlowApi.js';
+import PaymentCard from './IncorporatePayment.jsx';
+import IncorporationTimeline from './IncorporationTimeline.jsx';
+import CaseTracker from './CaseTracker.jsx';
+import { isTrackerStage } from './caseTrackerModel.js';
+import { useIncorporationStatus } from '../../hooks/useIncorporationStatus';
+import { caseSubject, choose, defaultClient, migrateDraft, openCase, readOptions, saveAnswers, stateOf, toDetails } from './caseFlowApi.js';
 import {
-  CASE_STEPS, DEFAULT_ROLES, LEGACY_DESK, allCountries, answeredCount, answeredFounders, bpsOf, canPay, choiceBody, choiceRecord,
-  foundersToAdd, knownRows, optionCard, pct, requirementState,
+  CASE_STEPS, CHECKING, DEFAULT_ROLES, LEGACY_DESK, allCountries, answeredCount, answeredFounders, bpsOf, canPay, choiceBody, choiceRecord,
+  chargeLine as chargeOf, foundersToAdd, knownRows, optionCard, pct, requirementState,
 } from './caseFlowModel.js';
-import { ActingParty, AnswerStep, CaseRail, ChoiceSheet, OptionsStep, PeopleStep, ReviewStep, SpecialistStep } from './CaseSteps.jsx';
+import { ActingParty, AnswerStep, CaseRail, ChoiceSheet, OptionsStep, PeopleStep, ReviewStep, SpecialistStep, payLabel } from './CaseSteps.jsx';
 
 const INK = 'text-axal-ink dark:text-gray-100';
 const MUTED = 'text-[12.5px] text-axal-muted dark:text-gray-400';
@@ -27,6 +40,28 @@ const ACTING = [
   'You choose · Axal VC shows the options; nothing is ordered',
   'You record the people · the partner checks identity after you pay',
 ];
+
+/** The case's subject first (INC13 and INC24): "Convert [Project A] into a company", "Incorporate [Company B]". */
+export function caseTitle(prefill, subject) {
+  const v = prefill?.values || {};
+  if (subject === 'company' && v.company_name) return `Incorporate ${v.company_name}`;
+  if (subject === 'project' && v.project?.name) return `Convert ${v.project.name} into a company`;
+  return 'Incorporate your company';
+}
+export const CASE_LINE = 'Four short steps. You choose the country and form; a named party files it.';
+
+/** A pay refusal in the founder's words; the Worker's codes (D9663 §2 and §3). */
+export function payText(e) {
+  switch (e?.code) {
+    case 'formation_case_moved': return 'The case changed on another device. It has been reloaded. Nothing was charged.';
+    case 'formation_details_incomplete': return 'Some people or company details are still needed. Nothing was charged.';
+    case 'formation_form_not_orderable': return 'This company form cannot be ordered right now. Nothing was charged.';
+    case 'formation_case_held': return `${CHECKING}. Nothing was charged.`;
+    case 'formation_case_already_paid': return 'This case is already paid.';
+    case 'formation_quote_unknown': case 'formation_quote_required': return 'The fee lines changed. Read them again before paying.';
+    default: return e?.message && e?.code ? e.message : 'The payment could not be started. Try again in a moment.';
+  }
+}
 
 const refusalText = (e) => (e?.code === 'formation_countries_invalid' ? 'Use a recognised country for every founder.' : e?.message || 'That could not be saved. Try again.');
 
@@ -50,6 +85,10 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
   const [people, setPeople] = useState({ read: 'idle' });
   const [shares, setShares] = useState({});
   const [quote, setQuote] = useState({ read: 'idle' });
+  const [order, setOrder] = useState(null);
+  const [paid, setPaid] = useState(false);
+  const [declined, setDeclined] = useState(false);
+  const { data: status } = useIncorporationStatus(paid ? order?.incorporation_id : null);
 
   // Open (or resume) the case, then move an older device draft into it once.
   useEffect(() => {
@@ -87,7 +126,7 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
     setOptions({ read: 'ready', value: r.value });
     return r.value;
   }, [client, state?.uid]);
-  useEffect(() => { if (step === 1 && options.read === 'idle') loadOptions(); }, [step, options.read, loadOptions]);
+  useEffect(() => { if (step === 1 && options.read === 'idle' && !isTrackerStage(state?.view?.case?.stage)) loadOptions(); }, [step, options.read, loadOptions, state?.view?.case?.stage]);
 
   const formOf = (key) => (catalogue.forms || []).find((f) => f.key === key) || null;
   const cards = options.read === 'ready' ? (options.value.options || []).map((o) => optionCard(o, formOf(o.form_key), legacyIds)) : [];
@@ -105,6 +144,7 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
     setBusy(true); setErr('');
     try {
       await choose(client, state.uid, body);
+      await toDetails(client, state.uid); // chosen → details (D9663), at the revision just read
       setState(stateOf(await client.cases.get(state.uid)));
       setChosen(card); setSheet(null); setStep(2); setPeople({ read: 'idle' });
     } catch (e) { setErr(e?.code === 'choice_evidence_changed' ? 'Your answers changed. Compare the options again.' : refusalText(e)); if (e?.code === 'choice_evidence_changed') setOptions({ read: 'idle' }); }
@@ -118,7 +158,7 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
     try { const v = await client.people.get(state.uid); setPeople({ read: 'ready', value: v }); setState((s) => (s ? { ...s, revision: v.revision ?? s.revision } : s)); }
     catch { setPeople({ read: 'unread' }); }
   }, [client, state?.uid]);
-  useEffect(() => { if (step === 2 && people.read === 'idle') loadPeople(); }, [step, people.read, loadPeople]);
+  useEffect(() => { if (step >= 2 && people.read === 'idle') loadPeople(); }, [step, people.read, loadPeople]);
 
   const write = async (action, body) => {
     setBusy(true); setErr('');
@@ -140,8 +180,29 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
   }, [client, state?.uid]);
   useEffect(() => { if (step === 3 && quote.read === 'idle') loadQuote(); }, [step, quote.read, loadQuote]);
 
+  // Pay (INC18 → INC3): quoted with this quote, then the order with `case_uid` only.
+  const pay = async () => {
+    if (busy || !payment?.available) return;
+    setBusy(true); setErr(''); setDeclined(false);
+    try {
+      const res = await payment.value.pay(client, state, { quoteUid: quote.value?.quote_uid, details: state.details || {} });
+      setOrder(res);
+      if (res?.dev || res?.status === 'paid') setPaid(true);
+    } catch (e) {
+      reportError('incorporate:case-pay', e);
+      setErr(payText(e));
+      if (['formation_case_moved', 'formation_quote_unknown', 'formation_quote_required'].includes(e?.code)) {
+        try { setState(stateOf(await client.cases.get(state.uid))); } catch { /* the error above is shown */ }
+        setQuote({ read: 'idle' }); setPeople({ read: 'idle' });
+      }
+    } finally { setBusy(false); }
+  };
+
   if (failed) return <div role="alert" className={`mx-4 mt-6 rounded-axal-lg border border-axal-hairline bg-white px-4 py-3 text-[13px] dark:border-gray-700 dark:bg-gray-900 ${INK}`} data-testid="case-open-failed">{failed} <button type="button" className={BTN_TEXT} onClick={() => setTick((n) => n + 1)}>Try again</button></div>;
   if (!state) return <div className="mx-4 mt-6" aria-busy="true"><p className={MUTED}>Reading your formation case…</p></div>;
+
+  // D6709: after payment the case is followed on the tracker, not the four steps.
+  if (isTrackerStage(state.view?.case?.stage)) return <CaseTracker caseUid={state.uid} projectId={projectId} client={given?.tracker || null} onReviewOptions={() => setTick((n) => n + 1)} />;
 
   const reqs = requirementState(people.value);
   const formKey = quote.value?.form_key || chosen?.key || null;
@@ -151,7 +212,9 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
   const details = state.details || {};
   const setDetail = (k, v) => setState((s) => ({ ...s, details: { ...s.details, [k]: v } }));
 
-  const primary = step === 0 ? { label: 'Show my options', disabled: busy || state.held || answeredCount(state.choices, founders) < 5, go: async () => { const next = await save(state.choices, state.edits); if (next) { setOptions({ read: 'idle' }); setStep(1); } } }
+  const payable = step === 3 && !order && canPay({ payment, orderable: !!chosenCard?.orderable, requirements: reqs, quote: quote.value, held: state.held });
+  const primary = step === 3 ? (payable ? { label: payLabel(quote.value ? chargeOf(quote.value) : null, false), disabled: busy, go: pay, pay: true } : null)
+    : step === 0 ? { label: 'Show my options', disabled: busy || state.held || answeredCount(state.choices, founders) < 5, go: async () => { const next = await save(state.choices, state.edits); if (next) { setOptions({ read: 'idle' }); setStep(1); } } }
     : step === 2 ? { label: 'Continue to review', disabled: busy || !reqs.complete || !String(details.company_name || '').trim(), go: async () => { const next = await save(state.choices, state.edits, { details }); if (next) { setQuote({ read: 'idle' }); setStep(3); } } }
       : null;
 
@@ -168,10 +231,11 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="font-mono text-[11px] font-medium uppercase tracking-[.11em] text-axal-muted dark:text-gray-400">Company creation</span>
-          <h1 className={`m-0 text-[26px] font-extrabold tracking-[-.02em] ${INK}`}>Incorporate your company</h1>
+          <h1 className={`m-0 text-[21px] font-extrabold tracking-[-.02em] sm:text-[26px] ${INK}`} data-testid="case-title">{caseTitle(state.view?.prefill, companyUid ? 'company' : 'project')}</h1>
+          <p className={`m-0 ${MUTED}`}>{CASE_LINE}</p>
           <ActingParty line={acting} />
         </div>
-        {primary && !phone ? <button type="button" className={BTN_PRIMARY} onClick={primary.go} disabled={primary.disabled} data-testid="case-primary">{busy ? 'Working…' : primary.label}</button> : null}
+        {primary && !phone && !primary.pay ? <button type="button" className={BTN_PRIMARY} onClick={primary.go} disabled={primary.disabled} data-testid="case-primary">{busy ? 'Working…' : primary.label}</button> : null}
       </header>
       <CaseRail current={step} phone={phone} />
       {err ? <p role="alert" className="m-0 rounded-axal-md border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200" data-testid="case-error">{err}</p> : null}
@@ -208,15 +272,21 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
       ) : null}
 
       {step === 3 ? (
-        <ReviewStep recap={recap} quote={quote.value} read={quote.read} payment={payment} busy={busy} onRetry={loadQuote} onEdit={(s) => setStep(s)}
-          payable={canPay({ payment, orderable: !!chosenCard?.orderable, requirements: reqs, quote: quote.value, held: state.held })}
-          onPay={() => { if (payment?.available && typeof payment.value?.pay === 'function') payment.value.pay(state.uid); }} />
+        paid ? (
+          <IncorporationTimeline order={status || { ...(order || {}), status: order?.status || 'paid' }} projectId={projectId} projectName={state.view?.prefill?.values?.project?.name || null} caseUid={state.uid} />
+        ) : (
+          <>
+            <ReviewStep recap={recap} quote={quote.value} read={quote.read} payment={payment} busy={busy} onRetry={loadQuote} onEdit={(s) => { if (!order) setStep(s); }}
+              payable={payable} ordered={!!order} pinned={phone} onPay={pay} />
+            {order ? <PaymentCard order={order} declined={declined} onRetry={() => setDeclined(false)} onDeclined={() => setDeclined(true)} onPaid={() => setPaid(true)} /> : null}
+          </>
+        )
       ) : null}
 
-      {step > 0 ? <button type="button" className={`w-fit ${BTN_TEXT}`} onClick={() => { setSheet(null); setStep(step - 1); }} data-testid="case-back">‹ Back</button> : null}
+      {step > 0 && !order ? <button type="button" className={`w-fit ${BTN_TEXT}`} onClick={() => { setSheet(null); setStep(step - 1); }} data-testid="case-back">‹ Back</button> : null}
       {phone && primary ? (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-axal-hairline bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
-          <button type="button" className={`${BTN_PRIMARY} h-12 w-full`} onClick={primary.go} disabled={primary.disabled} data-testid="case-primary-bottom">{busy ? 'Working…' : primary.label}</button>
+          <button type="button" className={`${BTN_PRIMARY} h-12 w-full`} onClick={primary.go} disabled={primary.disabled} data-testid={primary.pay ? 'case-pay-bottom' : 'case-primary-bottom'}>{busy ? 'Working…' : primary.label}</button>
         </div>
       ) : null}
     </div>

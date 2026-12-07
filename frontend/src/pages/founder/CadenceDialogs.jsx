@@ -24,7 +24,7 @@ import Sheet from '../../ui/Sheet.jsx';
  * editor is a list of every template, not one record: it stays in `Shell`.
  */
 
-function Shell({ title, sub, onClose, children, testid }) {
+export function Shell({ title, sub, onClose, children, testid }) {
   // Escape closes. A modal you cannot dismiss with the keyboard is a modal that
   // traps a reader who opened it by accident, and the close button is the only
   // other way out of a full-screen overlay.

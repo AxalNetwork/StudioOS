@@ -351,6 +351,23 @@ export const DECISION_LANES: readonly DecisionLane[] = [
       + 'FROM product_tester_events ev JOIN product_testers pt ON pt.id = ev.tester_id '
       + "LEFT JOIN users u ON u.id = ev.user_id WHERE ev.action IN ('approved', 'declined')",
   },
+  {
+    // D5458-p3 (#5458): the review record itself. Each approval or change request is its own row, bound to the
+    // revision it decided; it arrived with that revision's latest submit before it. `who` is the revision's author.
+    ...recordedLane('deal_reviews'),
+    bindings: env => [branchOf(env) || 'hq'],
+    sql:
+      'SELECT v.preparation_id AS item_id, ' + WHO('u', 'v.author_user_id') + ' AS who, '
+      + "CASE v.action WHEN 'approve' THEN 'approved' ELSE 'other' END AS outcome, "
+      + "CASE v.action WHEN 'approve' THEN 'Approved' ELSE 'Changes requested' END AS outcome_word, "
+      + 'datetime(v.created_at) AS decided_at, v.actor_user_id AS decided_by_id, NULL AS decided_by_label, '
+      + '(SELECT datetime(MAX(s.created_at)) FROM deal_preparation_reviews s WHERE s.preparation_id = v.preparation_id '
+      + "AND s.revision_id = v.revision_id AND s.action = 'submit' AND s.id < v.id) AS arrived_at, "
+      + "NULLIF(v.reason, '') AS note, 1 AS note_shown "
+      + 'FROM deal_preparation_reviews v JOIN deal_preparations p ON p.id = v.preparation_id '
+      + 'LEFT JOIN users u ON u.id = v.author_user_id '
+      + "WHERE p.scope_code = ? AND v.action IN ('approve', 'request_changes')",
+  },
   // HQ's lanes (D1041 §4).
   {
     // An edit returns a sent-back programme to draft, so the decision is its event.

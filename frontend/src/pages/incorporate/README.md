@@ -16,12 +16,19 @@ their import.
 | `IncorporateDone.jsx` | "[Company] is on its way", Back to the project, Open company (only with `company_uid`), and the next steps: the 83(b) deadline and the cap table. |
 | `incorporateModel.js` | Pure: the steps and their words, the recommendation, the jurisdiction card, your own projects, the prefill, the co-founder agreement's status, the timeline and the 83(b) line, the device draft. |
 | `itemisedQuoteModel.js` | D4357, pure: the review step's itemised quote, its Not recorded lines, each source and its day, and the total of the known lines. |
-| `incorporateAdapter.js` | The seam to what is not on main: `orderCompany` (#3855, the order's `company_uid`), `askPanel` (#3706), and D6708's `formationOptionsSwitch` and `casePayment`. |
+| `incorporateAdapter.js` | The seam to what is not on main: `orderCompany` (#3855, the order's `company_uid`), `askPanel` (#3706); and D6708's `formationOptionsSwitch` and `casePayment`, answered by #9663's routes since D6708-p2. |
+| `IncorporatePayment.jsx` | INC3, the payment step (Stripe's terminal for the order, the declined line), shared by the legacy flow and the formation case since D6708-p2. |
 | `IncorporateStart.jsx` | D6688: INC8 subject selection before the existing incorporation flow. |
 | `CaseFlow.jsx` | D6708 (#6708, INC13–INC18): the founder's formation case, saved on the server; shown only while `formation_options` reads on, never on a branch or embedded. |
 | `CaseSteps.jsx` | D6708: the four steps as pure views (confirm and answer, options and choice, people and details, review). |
 | `caseFlowModel.js` | D6708, pure: the steps, the pre-fill's source labels, the five questions and their answer keys, option cards, fee groups and the charge, the pay rule, the draft's details. |
-| `caseFlowApi.js` | D6708: the case against the Worker with the clients passed in (open, answers, options, choice, the one-time draft move). |
+| `caseFlowApi.js` | D6708: the case against the Worker with the clients passed in (open, answers, options, choice, the one-time draft move; D6708-p2: details, quoted and the order with `case_uid`). |
+| `CaseTracker.jsx` | D6709 (#6709, INC19–INC22, INC24D–E, INC25B): the case after payment: who has it, what it waits for, what you do next (one primary action), the eight steps, filings, documents and the timeline; each block fails on its own. `CaseTrackerView` draws given reads; `CaseTracker` reads them. |
+| `RequestSheet.jsx` | D6709 (INC20A): a request as a side sheet (bottom sheet on a phone), with the shared `Pill` and `TrackerSheet`; a text answer or a document already uploaded, no chat. |
+| `ApprovePackSheet.jsx` | D6709 (INC20B, INC24E): approve the filing pack with its bound SHA-256; nothing goes to the registry before it. |
+| `CaseRegistered.jsx` | D6709 (INC21): the registration record, what was written to the company, and the after-registration items only when the pack carries them. |
+| `CaseClosed.jsx` | D6709 (INC22): cancelled, rejected (with the recorded reason), refund under review, answers changed, held, not taken. |
+| `caseTrackerModel.js` | D6709, pure: the stage-to-step mapping, the top line, the needs list, the closed states, filings, documents, timeline, the registration facts and recorded durations. |
 
 ## The rules for adding here
 
@@ -49,3 +56,9 @@ their import.
   catalogue's, country names `Intl.DisplayNames` over its ISO codes, and the
   only legal line is the options read's notice. A test fails on a country name
   or a typed amount in the case files.
+- **The tracker shows only what the founder's reads carry** (D6709). A held
+  case says "We are checking your details" and never why; a duration, a
+  closing reason, a filing or a registration fact the read does not carry is
+  "Not recorded" or not drawn, never 0 and never guessed. An identity check
+  shows its state and has no action. Without `caseUid` the legacy timeline is
+  drawn exactly as before.

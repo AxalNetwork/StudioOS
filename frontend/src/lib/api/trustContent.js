@@ -23,9 +23,12 @@
 //   POST   /api/admin/security/trust-center/publish        { note, pending_token, publish_key }  (note 10–1000 characters)
 // Help's Security category (`securityReportsApi`):
 //   POST  /api/help/security-reports   { affected, what_happened, how_to_reproduce? }
-//   GET   /api/help/security-reports/mine
-//   GET   /api/admin/security/reports[?status=]     (Super Admin)
+//   GET   /api/help/security-reports/mine           (D9823: own notes, submitted_last_24h, submission_limit)
+//   GET   /api/admin/security/reports[?status=]     (Super Admin; answered_by is a name)
 //   PATCH /api/admin/security/reports/:uid { status }
+//   PATCH /api/admin/security/reports/:uid/severity { severity }
+//   PATCH /api/admin/security/reports/:uid/note { note }
+//   GET   /api/admin/security/reports/:uid/events    (Super Admin, metadata only)
 import { request } from '../api.js';
 
 const enc = encodeURIComponent;
@@ -60,4 +63,7 @@ export const securityReportsApi = {
   mine: () => request(`${SR}/mine`),
   list: (status) => request(`/admin/security/reports${status ? `?status=${enc(status)}` : ''}`),
   setStatus: (uid, status) => request(`/admin/security/reports/${enc(uid)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  setSeverity: (uid, severity) => request(`/admin/security/reports/${enc(uid)}/severity`, { method: 'PATCH', body: JSON.stringify({ severity }) }),
+  setNote: (uid, note) => request(`/admin/security/reports/${enc(uid)}/note`, { method: 'PATCH', body: JSON.stringify({ note }) }),
+  events: (uid) => request(`/admin/security/reports/${enc(uid)}/events`),
 };

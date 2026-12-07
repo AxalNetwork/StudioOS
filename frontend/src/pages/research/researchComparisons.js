@@ -21,10 +21,20 @@
  * (`joinChoices`, n of 6, Full and Already in it), the sentence after joining
  * one (`joinOutcome`), the phone's By fund pager (`fundPage`) and where focus
  * goes after a column is removed (`columnAfterRemoval`).
+ *
+ * D7759 (#7759, FND-P18): the Investment stage, Investment geography and
+ * Initial cheque cells read the statements D7748 serves. Each statement is the
+ * source's wording with its own source chip; a cheque adds its qualifier tag,
+ * how its currency is known and a normalised range only where the source
+ * stated both ends in a named currency (`chequeWording`, #7757). A cell with
+ * more than one statement lists every one: sources that agree show the wording
+ * once with each source, sources that disagree show each statement with the
+ * latest marked, and a tie marks none. Nothing is parsed, ranked, summed or
+ * converted, and a currency the source did not name is never named.
  */
 import { money } from '../../lib/companyDirectoryView.js';
 import { eurM } from './fundDirectoryRead.js';
-import { UNAVAILABLE, amount, day, sourceChip } from './fundProfileRead.js';
+import { UNAVAILABLE, agreementOf, amount, chequeWording, day, sourceChip } from './fundProfileRead.js';
 import { NOT_RECORDED } from './researchStates.js';
 
 /**
@@ -78,6 +88,57 @@ function valueText(key, c) {
   }
 }
 
+/** D7759: the fund cells read from statements, and the field each one is (D7748's `STATEMENT_CELLS`). */
+export const STATEMENT_CELL_FIELDS = Object.freeze({ stage: 'investment_stage', geography: 'investment_geography', cheque: 'initial_cheque' });
+
+const webUrl = (url) => (/^https?:\/\//i.test(String(url || '')) ? String(url) : null);
+const wordingOf = (s) => (typeof s?.wording === 'string' && s.wording.trim() ? s.wording.trim() : null);
+
+/** D7759: one statement as a comparison cell shows it, in the source's words, with its own source. */
+export function statementLine(s, key) {
+  const money = key === 'cheque' ? chequeWording(s, STATEMENT_CELL_FIELDS.cheque) : null;
+  const tags = [money?.qualifier, s?.old === true ? 'Old statement' : null].filter(Boolean);
+  return {
+    wording: wordingOf(s) || 'Wording not recorded',
+    tags,
+    currency: money?.currency ? (money.currency.reason ? `${money.currency.text} · ${money.currency.reason}` : money.currency.text) : null,
+    normalised: money?.normalised ? `Normalised range · ${money.normalised}` : null,
+    flags: money?.flags || [],
+    source: sourceChip(s?.provenance) || 'Source not recorded',
+    sourceUrl: webUrl(s?.provenance?.published_url),
+  };
+}
+
+const AGREEMENT_NOTES = {
+  agree: (n) => `${n} sources state the same`,
+  disagree: () => 'Sources disagree · the latest reported leads',
+  tied: () => 'Sources disagree · same reported date, neither leads',
+};
+
+/**
+ * D7759: a recorded statement cell. Every current statement is listed with
+ * its source; `lead` marks the latest only when the sources disagree and one
+ * leads. `text` is the first statement's wording, for the screen reader's
+ * summary, never a merged or chosen value.
+ */
+function statementCellView(key, cell) {
+  const lines = cell.statements.map((s) => statementLine(s, key));
+  const agreement = agreementOf(cell);
+  const shown = agreement === 'agree' ? [lines[0]] : lines;
+  return {
+    state: 'recorded',
+    text: lines[0].wording,
+    detail: null,
+    source: lines[0].source,
+    sourceUrl: lines[0].sourceUrl,
+    agreement,
+    note: AGREEMENT_NOTES[agreement] ? AGREEMENT_NOTES[agreement](lines.length) : null,
+    statements: shown.map((l, i) => ({ ...l, lead: agreement === 'disagree' && i === 0 })),
+    // Sources that agree are each still named, so one source is never shown as the only one.
+    sources: agreement === 'agree' ? lines.map((l) => ({ source: l.source, sourceUrl: l.sourceUrl })) : null,
+  };
+}
+
 /**
  * One table cell: `recorded` with its text, source and date; `not_recorded`
  * with the reason; or `unreadable`. A member with no values (removed,
@@ -90,6 +151,8 @@ export function cellView(key, cell, member) {
   // D7177: the Worker's per-cell Unreadable (a value held in a form it cannot read) stays Unreadable, never Not recorded.
   if (cell.status === 'unreadable') return { state: 'unreadable', text: null, reason: cell.reason || 'Unreadable' };
   if (cell.status !== 'recorded') return { state: 'not_recorded', text: NOT_RECORDED, reason: cell.reason || NOT_RECORDED };
+  // D7759: a statement cell lists every statement with its source.
+  if (Object.hasOwn(STATEMENT_CELL_FIELDS, key) && Array.isArray(cell.statements) && cell.statements.length) return statementCellView(key, cell);
   const { text, detail = null } = valueText(key, cell);
   if (text == null) return { state: 'unreadable', text: null, reason: 'Unreadable: the value is held in a form this page cannot show' };
   const source = cell.source?.name || null;

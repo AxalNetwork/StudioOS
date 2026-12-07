@@ -201,15 +201,18 @@ function severityLabel(s: Severity) {
   return s === 'critical' ? 'Critical' : s === 'warning' ? 'Warning' : 'Unavailable';
 }
 
-/** The in-app notification for one transition. Names the metric and its level; no tenant. */
-export function alertNotice(a: AlertAction, label: string) {
+/**
+ * The in-app notification for one transition. Names the metric and its level; no tenant.
+ * D9792: it opens the Capacity console on that episode (`?alert=<id>`), not the Platform overview.
+ */
+export function alertNotice(a: AlertAction, label: string, id: number) {
   const title = a.kind === 'clear' ? `Cleared: ${label}` : `${severityLabel((a as any).severity)}: ${label}`;
   const body = a.kind === 'clear'
     ? `${label} is back within its threshold.`
     : (a as any).severity === 'unavailable'
       ? `${label} could not be read. It was readable in the last 48 hours.`
       : `${label} is at the ${(a as any).severity} level.`;
-  return { title, body, link: '/admin/platform' };
+  return { title, body, link: `/admin/platform/capacity?alert=${id}` };
 }
 
 async function notifySuperAdmins(env: Env, dedupe: string, notice: { title: string; body: string; link: string }, payload: unknown) {
@@ -295,12 +298,13 @@ export async function sweepPlatformCapacity(env: Env, now: Date = new Date(), op
       if (!res.meta?.changes) continue;
       id = a.id;
     }
-    const muted = id !== null ? mutedOf.get(id) : null;
+    if (id === null) continue;
+    const muted = mutedOf.get(id);
     if (muted && Date.parse(muted) > now.getTime()) continue;
     const stage = a.kind === 'clear' ? 'cleared' : (a as any).severity;
     notified += await notifySuperAdmins(
       env, `platform-capacity:${report.scope}:${a.key}:${id}:${stage}`,
-      alertNotice(a, labelOf.get(a.key) ?? a.key),
+      alertNotice(a, labelOf.get(a.key) ?? a.key, id),
       { metric_key: a.key, stage, alert_id: id },
     );
   }
@@ -369,15 +373,23 @@ export async function readCapacityHistory(env: Env, scope: string, days: number,
   };
 }
 
-/** Open episodes and those cleared in the last 30 days. */
+/**
+ * Open episodes and those cleared in the last 30 days. D9792: `muted_by` is the
+ * name of the Super Admin who set the mute (their email when they have no name),
+ * `muted_by_id` their id; a mute whose person is gone keeps the id with a null
+ * name, so the console can say who it was not able to name.
+ */
 export async function readCapacityAlerts(env: Env, scope: string, now: Date = new Date()) {
   const since = new Date(now.getTime() - 30 * DAY_MS).toISOString();
   try {
     const res = await env.DB.prepare(
-      `SELECT id, metric_key, severity, state, opened_at, last_seen_at, last_value, cleared_at, muted_until, mute_reason
-         FROM platform_capacity_alerts
-        WHERE scope = ? AND (state = 'open' OR cleared_at >= ?)
-        ORDER BY state = 'open' DESC, opened_at DESC LIMIT 200`,
+      `SELECT a.id, a.metric_key, a.severity, a.state, a.opened_at, a.last_seen_at, a.last_value, a.cleared_at,
+              a.muted_until, a.mute_reason, a.muted_by AS muted_by_id,
+              COALESCE(NULLIF(TRIM(u.name), ''), u.email) AS muted_by
+         FROM platform_capacity_alerts a
+         LEFT JOIN users u ON u.id = a.muted_by
+        WHERE a.scope = ? AND (a.state = 'open' OR a.cleared_at >= ?)
+        ORDER BY a.state = 'open' DESC, a.opened_at DESC LIMIT 200`,
     ).bind(scope, since).all<any>();
     if (!Array.isArray(res.results)) throw new Error('unreadable');
     const items = res.results.map((r: any) => ({
@@ -397,4 +409,17 @@ export async function muteCapacityAlert(env: Env, id: number, hours: number, rea
     `UPDATE platform_capacity_alerts SET muted_until = ?, muted_by = ?, mute_reason = ? WHERE id = ? AND state = 'open'`,
   ).bind(until, userId, reason, id).run();
   return { changed: Number(res.meta?.changes ?? 0), muted_until: until };
+}
+
+/**
+ * D9792: the statement that lifts the mute on one OPEN episode that is muted at
+ * `now`. The route runs it in one batch with its audit row (`onlyIfChanged`), so
+ * an episode that cleared, was never muted, or whose mute ran out changes
+ * nothing and records nothing.
+ */
+export function unmuteStatement(env: Env, id: number, now: Date = new Date()) {
+  return env.DB.prepare(
+    `UPDATE platform_capacity_alerts SET muted_until = NULL, muted_by = NULL, mute_reason = NULL
+      WHERE id = ? AND state = 'open' AND muted_until IS NOT NULL AND datetime(muted_until) > datetime(?)`,
+  ).bind(id, now.toISOString());
 }

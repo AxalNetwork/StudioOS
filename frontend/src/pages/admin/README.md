@@ -28,6 +28,7 @@ glance that is already in hand is not passed through the legacy props.
 with one account's record at `/admin/accounts/all/:id` (D1299, #2377). The
 addresses and the profile widgets are `accountsAddress.js`'s.
 `deals/` is the private preparation queue, creation screen and revision editor (D5460). Its route module registers the admin role guard.
+`security/` is the HQ-only Security reports inbox (D9820). Its Eadwyn rail lists the page's proposal without a composer.
 `accounts/` is the account drawer's tabs and the in-page dialog every account
 change opens (D1306, #3403) — see its own README.
 `ArticlesQueuePage.jsx` is HQ › Content › Content queue (D1290, #2383): four
@@ -57,6 +58,12 @@ because they are one board. Which board each screen is, and the options it
 offers, are listed in `frontend/src/lib/railOptions/superAdmin.js`.
 A record view names its record as the rail's last crumb with
 `useRecordCrumb.js` (D768's contract, as a hook).
+
+`NetworkSourcesPage.jsx` is Admin › Network sources at `/admin/network-sources` (D9070, #9070; canvas D7679):
+the shared Network directory's staged organizations, identity review and the organization-only apply, on the
+`/api/network/directory/admin/*` routes, Super Admin only. Its words and the upload's in-browser check are
+`networkSourcesModel.js`; no person record, contact column or personal profile link is uploaded or shown.
+HQ › Content's roster panel holds its door.
 
 `HeldZone.jsx` and `HeldAccounts.jsx` are the last landing of the Admin shell
 on accounts HQ holds directly (canvas S20, D286): it embeds the console's Users

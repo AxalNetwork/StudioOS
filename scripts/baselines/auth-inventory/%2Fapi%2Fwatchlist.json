@@ -4,7 +4,7 @@
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
-    "note": "A role gate first (canUseWatchlist); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing is deleted, an unknown item 404; no session 401."
+    "note": "A role gate first (canUseWatchlist); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing is deleted, an unknown item 404; no session 401. Since D4570-p15's answer A, owner only: an admin gets 403 and nothing changes."
   },
   "GET /api/watchlist/:uid": {
     "review": "record_without_ownership_check",
@@ -25,13 +25,13 @@
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
-    "note": "A role gate first (canUseWatchlist); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing changes, an unknown item 404; no session 401. The deal id is stored as given (D4570-p15 hardening)."
+    "note": "A role gate first (canUseWatchlist); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing changes, an unknown item 404; no session 401. The deal id is stored as given (D4570-p15 hardening). Since D4570-p15's answer A, owner only: an admin gets 403 and nothing changes."
   },
   "PUT /api/watchlist/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
     "state": "verified",
     "test": "cloudflare-worker/test/authz_watchlist_tickets_d4570.test.ts",
-    "note": "A role gate first (canUseWatchlist: an admin, an investor or an Operating Partner); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing changes, an unknown item 404; no session 401."
+    "note": "A role gate first (canUseWatchlist: an admin, an investor or an Operating Partner); a founder gets the same 403 for a real item and an unknown one. Then the item's owner or an admin; another watchlist user gets 403 and nothing changes, an unknown item 404; no session 401. Since D4570-p15's answer A, owner only: an admin gets 403 and nothing changes."
   }
 }

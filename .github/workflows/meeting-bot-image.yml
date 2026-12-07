@@ -97,7 +97,7 @@ jobs:
           docker run --detach --network none --name meeting-bot-smoke --env MEETING_BOT_SECRET --env MEETING_BOT_CALLBACK_ORIGIN=https://worker.example.test "$IMAGE"
           for attempt in $(seq 1 30); do
             if docker exec meeting-bot-smoke node -e "fetch('http://127.0.0.1:8080/healthz').then(async r=>{const b=await r.json();process.exit(r.ok&&typeof b.ready==='boolean'?0:1)}).catch(()=>process.exit(1))"; then
-              docker exec meeting-bot-smoke python3 -c "from gi.repository import GLib; import zoom_meeting_sdk as z; from importlib.metadata import version; assert version('zoom-meeting-sdk') == '0.0.27'; assert hasattr(z, 'InitSDK')"
+              docker exec meeting-bot-smoke python3 -c "from gi.repository import GLib; import zoom_meeting_sdk as z; from importlib.metadata import version; assert version('zoom-meeting-sdk') == '0.0.28'; assert hasattr(z, 'InitSDK')"
               exit 0
             fi
             sleep 1

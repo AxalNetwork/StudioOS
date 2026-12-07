@@ -20,7 +20,8 @@
  * D6867 (#6867, canvas D6217 PF-13a): the Statement action opens the
  * statement sheet over the Overview (no route of its own).
  */
-import { useMemo, useState } from 'react';
+import PortfolioSavedViews, { viewCaption } from './PortfolioSavedViews';
+import { useMemo, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, FileText, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -185,6 +186,7 @@ function FilterSelect({ name, value, onChange, options, testid }) {
     <label className="pf-select"><span className="pf-sr">{name}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} data-testid={testid}>
         <option value="all">{`${name}: all`}</option>
+        {value !== 'all' && !options.some(o => o.value === value) && <option value={value}>{value} · none now</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{`${name}: ${o.label}`}</option>)}
       </select>
     </label>
@@ -195,13 +197,13 @@ function FilterSelect({ name, value, onChange, options, testid }) {
  * D6208 (#6208): the table's filters and sort live on the page, not in the
  * table, because the header's Export writes exactly the rows shown.
  */
-function CompanyTable({ rows, shown, filters, setFilters, sort, setSort, options, positionsState, onRetry }) {
+function CompanyTable({ rows, shown, filters, setFilters, sort, setSort, options, positionsState, onRetry, savedViews, caption, chooseView }) {
   const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value }));
-  if (positionsState === 'loading') return <section className="pf-card"><Skeleton rows={4} /></section>;
+  if (positionsState === 'loading') return <section className="pf-card">{savedViews}<Skeleton rows={4} /></section>;
   if (positionsState !== 'ok') {
     return (
       <section className="pf-card" id="portfolio-positions" aria-labelledby="pf-co-title">
-        <div className="pf-card-head"><h2 id="pf-co-title">Portfolio companies</h2></div>
+        <div className="pf-card-head"><h2 id="pf-co-title">Portfolio companies</h2>{savedViews}</div>
         <div className="pf-failure" role="alert" data-testid="status-investor-portfolio-error">
           <span>Positions could not be read.</span>
           <button type="button" onClick={onRetry} data-testid="button-retry-investor-portfolio">Retry</button>
@@ -232,6 +234,7 @@ function CompanyTable({ rows, shown, filters, setFilters, sort, setSort, options
             </select>
           </label>
           <Link className="pf-btn is-quiet" to="/portfolio/positions" data-testid="link-investor-positions-detail">Open Positions <ArrowUpRight size={13} aria-hidden="true" /></Link>
+          {savedViews}
         </div>
       </div>
       {words.length ? (
@@ -245,7 +248,7 @@ function CompanyTable({ rows, shown, filters, setFilters, sort, setSort, options
       ) : (
         <div className="pf-table-wrap">
           <table className="pf-table">
-            <caption data-testid="portfolio-table-caption">{tableCaptionOf(shown.length, rows.length, words, sort)}</caption>
+            <caption data-testid="portfolio-table-caption">{tableCaptionOf(shown.length, rows.length, words, sort)}{caption}</caption>
             <thead><tr>
               <th scope="col">Company</th><th scope="col">Sector · stage</th><th scope="col" className="n">Invested</th><th scope="col" className="n">Latest FMV</th>
               <th scope="col" className="n">Ownership</th><th scope="col" className="n">MOIC</th><th scope="col">Reporting</th><th scope="col">Health</th><th scope="col">Last update</th>
@@ -265,7 +268,7 @@ function CompanyTable({ rows, shown, filters, setFilters, sort, setSort, options
                   <td data-label="Last update">{r.lastUpdate || <span className="pf-not-recorded">{r.reporting.state === 'Unreadable' ? 'Unreadable' : NOT_RECORDED}</span>}</td>
                 </tr>
               ))}
-              {shown.length === 0 ? <tr><td colSpan={9} className="pf-note" data-testid="portfolio-no-match">No company matches these filters.</td></tr> : null}
+              {shown.length === 0 ? <tr><td colSpan={9} className="pf-note" data-testid="portfolio-no-match">No company matches these filters.{caption && <button type="button" onClick={chooseView}>Choose another view</button>}</td></tr> : null}
             </tbody>
           </table>
         </div>
@@ -276,12 +279,22 @@ function CompanyTable({ rows, shown, filters, setFilters, sort, setSort, options
 }
 
 export default function InvestorPortfolioCanvas() {
+  const { user } = useAuth() || {};
+  return <PortfolioTablePage key={[user?.id, user?.uid, user?.impersonated_by].join('/')} />;
+}
+
+function PortfolioTablePage() {
   const { reads, retry, reload } = usePortfolioReads(SOURCES);
   const perf = useMemo(() => performanceOf(reads.analytics, reads.positions), [reads.analytics, reads.positions]);
   const attention = useMemo(() => attentionOf(reads), [reads]);
   const rows = useMemo(() => companyRowsOf(reads), [reads]);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [sort, setSort] = useState('health');
+  const [active, setActive] = useState(null);
+  const spec = { ...filters, sort };
+  const triggerRef = useRef(null);
+  const savedViews = <PortfolioSavedViews triggerRef={triggerRef} page="overview" spec={spec} active={active} setActive={setActive}
+    apply={({ sort: nextSort, ...nextFilters }) => { setFilters(nextFilters); setSort(nextSort); }} />;
   const options = useMemo(() => filterOptionsOf(rows || []), [rows]);
   const shown = useMemo(() => sortRows(filterRows(rows || [], filters), sort), [rows, filters, sort]);
   const exportPlan = useMemo(() => companyExportOf(reads, rows, shown), [reads, rows, shown]);
@@ -338,7 +351,7 @@ export default function InvestorPortfolioCanvas() {
         <ReportingCard summary={reporting} onRetry={() => retry('compliance')} />
         <ValueAddCard summary={support} onRetry={() => retry('support')} />
       </div>
-      <CompanyTable rows={rows || []}
+      <CompanyTable savedViews={savedViews} chooseView={() => triggerRef.current?.click()} caption={viewCaption('overview', active, spec)} rows={rows || []}
         shown={shown} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} options={options}
         positionsState={reads.positions.state} onRetry={() => retry('positions')}
       />

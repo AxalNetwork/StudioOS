@@ -30,6 +30,9 @@
  * comparison: the wording as text, its qualifier, every statement with its
  * source. `ATTRIBUTES.fund` is unchanged.
  *
+ * D7759 (#7759): `ATTRIBUTES.fund` lists Investment geography and Initial
+ * cheque after Investment stage (FND-P18's order), so the page draws them.
+ *
  * AN ARCHIVED PROJECT IS READ-ONLY (409 `project_archived`), as in part 1.
  * Every write leaves an audit receipt. All SQL is bound; a list of uids is one
  * bound JSON array read through `json_each`.
@@ -98,6 +101,9 @@ export const ATTRIBUTES: Record<Kind, Array<{ key: string; label: string }>> = {
     { key: 'focus', label: 'Stated focus' },
     { key: 'fund_number', label: 'Label in the list' },
     { key: 'stage', label: 'Investment stage' },
+    // D7759: the two rows FND-P18 adds, in its order (below Investment stage).
+    { key: 'geography', label: 'Investment geography' },
+    { key: 'cheque', label: 'Initial cheque' },
     { key: 'source_use', label: 'Source use' },
     { key: 'notable_lps', label: 'Notable LPs' },
     { key: 'backing', label: 'EIF / EIFO' },
@@ -165,8 +171,7 @@ export function companyCells(r: Row): Record<string, Cell> {
  *
  * D7748: `statements` is the fund's answer from `readFundStatements`; given,
  * Stage reads it and Geography and Cheque cells are added (`ATTRIBUTES.fund`
- * is unchanged, so the page draws them with #7759). Left out, the cells are
- * main's.
+ * lists them since #7759). Left out, the cells are main's.
  */
 export function fundCells(
   raw: FundRow, review?: FundSourceRow, facts: Map<ProposedField, FactRow> | null = new Map(),

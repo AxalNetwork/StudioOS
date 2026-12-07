@@ -755,7 +755,7 @@ async function readProposals(env: Env, partnerId: number, companyId: number | nu
     `SELECT q.id, q.uid, q.need_id, q.price, q.timeline_weeks, q.deliverables,
             q.status, q.decided_at, q.loss_reason, q.created_at, q.updated_at,
             n.title AS need_title, f.name AS client,
-            e.id AS engagement_id, r.shape AS retainer_shape
+            e.id AS engagement_id, e.uid AS engagement_uid, r.shape AS retainer_shape
        FROM quotes q
        LEFT JOIN founder_needs n ON n.id = q.need_id
        LEFT JOIN founders f ON f.id = n.founder_id
@@ -834,6 +834,8 @@ async function readProposals(env: Env, partnerId: number, companyId: number | nu
         ? `Decided ${q.decided_at ? String(q.decided_at).slice(0, 10) : ''}`.trim()
         : `Sent · silent ${daysBetween(q.created_at) ?? 0} days`,
       engagement_id: q.engagement_id ? Number(q.engagement_id) : null,
+      // D8684 part 3: a won proposal opens its engagement on Delivery (`/delivery/board?engagement=<uid>`).
+      engagement_uid: q.engagement_uid ?? null,
     };
   });
   const last = page.rows[page.rows.length - 1];

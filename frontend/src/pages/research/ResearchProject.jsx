@@ -19,7 +19,7 @@
  * comparisons, and the bar's Compare, which opens it.
  *
  * Part 4 (D5157-p4): the Brief tab reads and saves the member's eight sections.
- * Key questions are not stored, so no "2 of 5" is drawn.
+ * D7730: the Study question read supplies the Overview and context rail counts.
  *
  * D7729 (#7729, canvas D7703-p2 RST-01): the sixth tab, Study
  * (`/research/projects/:uid/study` and `/study/:section`), mounted once here as
@@ -29,7 +29,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Pill } from '../../ui';
-import { Unrecorded } from '../../ui/Honesty';
+import { DataState, Unrecorded } from '../../ui/Honesty';
 import WorkspaceShell from '../../workspaces/WorkspaceShell';
 import ActionDialog, { BTN_DANGER, BTN_PLAIN, BTN_PRIMARY, ScopeBox } from '../hq/security/ActionDialog.jsx';
 import { api } from '../../lib/api';
@@ -42,6 +42,8 @@ import { researchProjectFindingsApi } from '../../lib/api/researchProjectFinding
 import { findingsBadge } from './researchFindings.js';
 import { ProjectComparisons } from './ProjectComparisons.jsx';
 import ProjectBrief, { useBriefDraft } from './ProjectBrief.jsx';
+import { StudyQuestionsContext } from './study/StudyQuestions.jsx';
+import { researchStudyQuestionsApi } from '../../lib/api/researchStudyQuestions.js';
 import StudyFrame from './study/StudyFrame.jsx';
 import ResearchContext from './ResearchContext.jsx';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
@@ -132,10 +134,10 @@ function EditProject({ item, onSaved, onCancel }) {
 /** A stored text, or Not recorded — never an empty line. */
 const Text = ({ value, testid }) => (value ? <span data-testid={testid}>{value}</span> : <span data-testid={testid}><Unrecorded /></span>);
 
-function Overview({ data, archived, onSaved, findings, retryFindings }) {
+function Overview({ data, archived, onSaved, findings, retryFindings, questions, retryQuestions }) {
   const item = data.item;
   const [editing, setEditing] = useState(false);
-  const progress = progressFractions(data);
+  const progress = progressFractions(data, questions);
   const answers = Array.isArray(data.answers) ? data.answers : [];
   return (
     <div className="grid gap-4 lg:grid-cols-12">
@@ -163,7 +165,12 @@ function Overview({ data, archived, onSaved, findings, retryFindings }) {
         </div>
         <div>
           <b className="text-[13px] text-axal-ink dark:text-white">Key questions answered</b>
-          <p className={MUTED}><Unrecorded /> · {progress.keyQuestions.reason}</p>
+          <div data-testid="project-progress-questions">
+            <DataState state={progress.keyQuestions.state} what="Study questions" onRetry={retryQuestions}>
+              {progress.keyQuestions.state === 'value' ? <strong>{progress.keyQuestions.answered} of {progress.keyQuestions.total}</strong> : 'None'}
+            </DataState>
+          </div>
+          {progress.keyQuestions.state === 'value' ? <p className={MUTED}>Questions you marked Answered</p> : null}
         </div>
       </section>
       <section className={`${CARD} lg:col-span-7`} data-testid="project-ask">
@@ -361,6 +368,13 @@ export default function ResearchProject({ role = 'founder', tab = 'overview' }) 
   const [findings, retryFindings] = useProjectRead(() => researchProjectFindingsApi.list(uid), `${uid}:${version}`);
   // Part 3: the comparisons are read once for the tab and its badge.
   const [compared, retryCompared] = useProjectRead(() => researchProjectComparisonsApi.list(uid), `${uid}:${version}`);
+  const [questionRead, retryQuestions] = useProjectRead(async () => ({
+    projectUid: uid,
+    response: await researchStudyQuestionsApi.list(uid),
+  }), uid);
+  const questions = questionRead.value && questionRead.value.projectUid !== uid
+    ? { status: 'loading', value: null }
+    : { ...questionRead, value: questionRead.value?.response };
   const [brief, retryBrief] = useProjectRead(() => researchProjectBriefsApi.read(uid), `${uid}:${version}`);
   // D7816: the brief's draft is held here, for the open project, so a tab switch keeps it and a save refreshes it.
   const briefDraft = useBriefDraft(uid, brief);
@@ -377,7 +391,7 @@ export default function ResearchProject({ role = 'founder', tab = 'overview' }) 
   const archived = item?.status === 'archived';
   const status = statusOf(item);
   const context = contextOpen && item ? <ResearchContext data={data} findings={findings} compared={compared}
-    retryFindings={retryFindings} retryCompared={retryCompared} opener={contextOpener} overlay={contextOverlay}
+    retryFindings={retryFindings} retryCompared={retryCompared} questions={questions} retryQuestions={retryQuestions} opener={contextOpener} overlay={contextOverlay}
     onClose={() => setContextOpen(false)} /> : null;
 
   const restore = async () => {
@@ -434,8 +448,12 @@ export default function ResearchProject({ role = 'founder', tab = 'overview' }) 
             {tab === 'findings' ? <ProjectFindings projectUid={item.uid} read={findings} retry={retryFindings} archived={archived} onChanged={reload} /> : null}
             {tab === 'comparisons' ? <ProjectComparisons projectUid={item.uid} read={compared} retry={retryCompared} archived={archived} onChanged={reload} /> : null}
             {tab === 'brief' ? <ProjectBrief read={brief} retry={retryBrief} archived={archived} draft={briefDraft} /> : null}
-            {tab === 'study' ? <StudyFrame project={item} archived={archived} /> : null}
-            {tab === 'overview' ? <Overview data={data} archived={archived} onSaved={reload} findings={findings} retryFindings={retryFindings} /> : null}
+            {tab === 'study' ? (
+              <StudyQuestionsContext.Provider value={{ questions, retryQuestions, findings, retryFindings }}>
+                <StudyFrame project={item} archived={archived} />
+              </StudyQuestionsContext.Provider>
+            ) : null}
+            {tab === 'overview' ? <Overview data={data} archived={archived} onSaved={reload} findings={findings} retryFindings={retryFindings} questions={questions} retryQuestions={retryQuestions} /> : null}
             {archiving ? <ArchiveDialog data={data} onClose={() => setArchiving(false)} onArchived={() => navigate('/research/projects')} /> : null}
           </>
         ) : null}
