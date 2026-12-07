@@ -44,7 +44,8 @@ jobs:
     name: Verify the exact main candidate
     if: github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    # D10041: above ADMISSION_WAIT_MS (240 minutes) in scripts/verify-production-candidate.mjs.
+    timeout-minutes: 245
     outputs:
       decision: ${{ steps.candidate.outputs.decision }}
     permissions:

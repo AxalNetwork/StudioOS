@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_BEHIND_COMMITS, MAX_BEHIND_MS, PRE_VERSION_ROUTE, VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT,
+import { ADMISSION_WAIT_MS, MAX_BEHIND_COMMITS, MAX_BEHIND_MS, PRE_VERSION_ROUTE, VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT,
   VERSION_ROUTE_COMMIT,
   servesNoVersionRoute, verifyCandidate }
   from '../verify-production-candidate.mjs';
@@ -139,7 +139,7 @@ async function admissionCLI(t, { mode = '--wait-for-decision', stage = 'initial'
     Date.now = () => now;
     const reads = {};
     globalThis.fetch = async (url, init = {}) => {
-      now = 96 * 60_000;
+      now = ${ADMISSION_WAIT_MS + 60_000};
       if (String(url).startsWith('https://axal.vc/')) {
         console.error('version ua=' + (init.headers?.['User-Agent'] ?? '') + ' redirect=' + (init.redirect ?? ''));
         if (process.env.THROW_FIRST === '1' && !globalThis.__threw) { globalThis.__threw = true; throw new TypeError('fetch failed'); }
@@ -426,4 +426,18 @@ test('D9253 part 3: the version read sends the smoke request, names a failed rea
   const thrown = await admissionCLI(t, { ...lock, versionReplies: [live], throwFirst: true });
   assert.match(thrown.stderr, /deployed version: attempt 1 failed \(TypeError\)/);
   assert.deepEqual([JSON.parse(thrown.stdout).status, JSON.parse(thrown.stdout).deployed], ['verified', PRE_VERSION_ROUTE]);
+});
+
+// D10041: admission waits 240 minutes for pending checks, and its job limit stays above that wait,
+// so a backlog ends in the script's own `waiting` report, never in a job cancelled mid-poll.
+test('D10041: the admission wait is 240 minutes and fits inside the admission job limit', () => {
+  assert.equal(ADMISSION_WAIT_MS, 240 * 60_000);
+  const deploy = workflow('cloudflare-worker-deploy');
+  const job = deploy.match(/\n  admission:\n([\s\S]*?)\n  [a-z-]+:\n/)?.[1] ?? '';
+  const limit = Number(job.match(/^    timeout-minutes: (\d+)$/m)?.[1]);
+  assert.ok(limit * 60_000 > ADMISSION_WAIT_MS + 60_000, `admission job limit ${limit} min must exceed the wait plus one poll`);
+  assert.ok(limit <= 360, 'a hosted job cannot run longer than 360 minutes');
+  // The polling loop's deadline is this constant, not a second literal beside it.
+  const script = readFileSync(new URL('../verify-production-candidate.mjs', import.meta.url), 'utf8');
+  assert.match(script, /const deadline = Date\.now\(\) \+ \(mode === '--once' \? 0 : ADMISSION_WAIT_MS\);/);
 });
