@@ -16,7 +16,9 @@
   "GET /api/news/cover/:id": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public by gate (D4570-p27): only a published article's cover; any other status is the unknown id's 404 to every caller, its author and admins included."
   },
   "GET /api/news/draft/:id": {
     "review": "record_without_ownership_check",

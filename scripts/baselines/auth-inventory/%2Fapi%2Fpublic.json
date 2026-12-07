@@ -44,7 +44,9 @@
   "GET /api/public/events.ics": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public calendar feed (D4570-p27): only public, admin-approved, published events from yesterday on, drawn through the same public shape as the listing, so a virtual event carries no join link; the same file for no session and every role; reads only."
   },
   "GET /api/public/events/:slug": {
     "review": "no_gate_found",
@@ -56,17 +58,23 @@
   "GET /api/public/events/:slug/ics": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "One event's calendar file (D4570-p27): the public detail's own predicate (published, and public and approved, or unlisted by link); an unapproved, private or draft event is the unknown slug's 404 to every caller, admins included; no join link; reads only."
   },
   "GET /api/public/handle/:handle": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "An influencer's public page (D4570-p27): a live handle shows its public fields only, a paused or ended one the neutral `unavailable`, an old handle `moved` for its window, a taken-down or lapsed one the unknown 404; no-store; a visit is recorded, hashed, only with the consent header; the same answer to every session."
   },
   "GET /api/public/handle/:handle/:channel": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "As the handle page (D4570-p27); an unknown or archived channel is the handle itself, and a visit names only a live channel."
   },
   "GET /api/public/invite/:token": {
     "review": "no_gate_found",
@@ -90,7 +98,9 @@
   "GET /api/public/network/:id/photo": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Photo proxy (D4570-p27): only an active network profile, and only a key under `network/`; an inactive or repointed row is the unknown id's 404 to every caller; the bucket stays private."
   },
   "GET /api/public/p/:partner_slug": {
     "review": "optional_auth",
@@ -122,7 +132,9 @@
   "GET /api/public/startup/:handle": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): a rejected, intake or deleted venture is the unknown handle's 404 to every caller; a session adds only the viewer's own Hidden founder card (D702) and changes nothing else; no contact, data-room or founder id field."
   },
   "GET /api/public/stats": {
     "review": "no_gate_found",
@@ -134,7 +146,9 @@
   "GET /api/public/status": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Status page (D4570-p27): service probes and the last 90 days of incidents and their updates, with no author field; the same incidents to every caller; reads only."
   },
   "GET /api/public/team": {
     "review": "no_gate_found",
@@ -146,27 +160,37 @@
   "GET /api/public/team/:slug/photo": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Photo proxy (D4570-p27): only a published team member, and only a key under `team/`; an unpublished or repointed row is the unknown slug's 404 to every caller."
   },
   "GET /api/public/trust": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Trust center (D4570-p27): published blocks, the public subprocessor list and the latest changes; never a subscriber; the same to every caller."
   },
   "GET /api/public/trust/changes": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Trust change log (D4570-p27): public by design, capped; the same to every caller; reads only."
   },
   "GET /api/public/trust/matrix": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "What we check and for whom (D4570-p27): a fixed matrix from code; reads nothing stored."
   },
   "GET /api/public/trust/subprocessors/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Token link (D4570-p27): reads only (mail scanners open links); a hashed, unexpired token names one pending row; an expired, unknown or malformed token is 410; never names the address."
   },
   "GET /api/public/trust/subprocessors/unsubscribe": {
     "review": "no_gate_found",
@@ -176,7 +200,9 @@
   "GET /api/public/u/:handle": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): D702 visibility — Hidden only to its member, Members only to a signed-in caller, otherwise the unknown handle's 404; a Public card is the same to every caller; no email; a rejected or intake venture is not listed."
   },
   "GET /api/public/verify/:token": {
     "review": "no_gate_found",
@@ -192,12 +218,16 @@
   "POST /api/public/analytics/pageview": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public counter (D4570-p27): counts only an allowlisted path or redirect key, query and hash stripped; stores day, path and a count, no identity; 204 for everything."
   },
   "POST /api/public/demo-request": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public write (D4570-p27): stores the topic, name, email, company and message sent, nothing from the session or body ids; validates each; answers the new id only; never filed to the public repository."
   },
   "POST /api/public/events/:slug/register": {
     "review": "no_gate_found",
@@ -217,11 +247,15 @@
   "POST /api/public/trust/subprocessors/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Token link (D4570-p27): confirms only the row whose hash the token matches, once (the hash is cleared in the same statement); expired, unknown or used is 410 and changes nothing."
   },
   "POST /api/public/trust/subprocessors/subscribe": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public write (D4570-p27): Turnstile first (403, nothing stored); a honeypot, a new and a repeat address get one answer; stores a pending row with the address encrypted and only hashed for lookup; reads nothing back."
   }
 }
