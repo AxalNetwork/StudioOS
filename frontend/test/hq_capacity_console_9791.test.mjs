@@ -96,7 +96,7 @@ async function mount({ url = '/admin/platform/capacity', routes = [] } = {}) {
   };
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = async () => { for (let i = 0; i < 10; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 10; i += 1) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(Where), h(CapacityConsole, { now: Date.parse('2026-11-29T14:22:00Z') }))));
   await settle();
   const props = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};

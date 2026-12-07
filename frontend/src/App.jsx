@@ -1344,6 +1344,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
           <StripLink to="/monitoring">Monitoring</StripLink>
           <StripLink to="/admin/platform/topology">Topology</StripLink>
           <StripLink to="/admin/platform/storage">Storage</StripLink>
+          <StripLink to="/admin/platform/capacity">Capacity</StripLink>
           <StripLink to="/admin/platform/meeting-bots">Meeting bots</StripLink>
           <StripLink to="/admin/workgraph/in-flight">WorkGraph</StripLink>
           <StripLink to="/admin/platform/releases">Releases</StripLink>

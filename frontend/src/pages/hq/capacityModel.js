@@ -46,10 +46,9 @@ export function windowSearch(search, days) {
 
 /* ── numbers ─────────────────────────────────────────────────────────────── */
 
-const trim = (n, dp) => {
-  const s = n.toFixed(dp);
-  return dp ? s.replace(/\.?0+$/, '') : s;
-};
+// Rounded to dp places with trailing zeros dropped (5.10 -> "5.1"): Number() does the trim, so this is not
+// bpsPercent's shape (bps_single_definition), and these are bytes and hours, not rates.
+const trim = (n, dp) => String(Number(n.toFixed(dp)));
 
 /** Decimal bytes, as the canvas writes them: 5.19 GB, 38 MB, 0 B. */
 export function fmtBytes(b) {
