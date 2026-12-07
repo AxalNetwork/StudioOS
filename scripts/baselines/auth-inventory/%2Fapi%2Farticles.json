@@ -7,7 +7,9 @@
   "GET /api/articles/:id/image/:filename": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): a published article's image is public; an unpublished one is the unknown id's 404 to the public and other members and served no-store to its author and an admin; a name off the pattern is 400 before the bucket."
   },
   "GET /api/articles/:id/revisions": {
     "review": "record_without_ownership_check",
@@ -32,7 +34,9 @@
   "GET /api/articles/cover/:id": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): a published cover is public; an unpublished one is the unknown id's 404 to the public and other members and served no-store to its author and an admin."
   },
   "GET /api/articles/draft/:id": {
     "review": "record_without_ownership_check",
