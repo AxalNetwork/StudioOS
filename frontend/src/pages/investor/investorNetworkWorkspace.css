@@ -48,3 +48,40 @@
 .inw-src{display:inline-block;margin-left:4px;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted);font-size:9px;font-style:normal}
 .dark .inw-org-row{border-color:#292838;color:#c0bdcb}
 @media(max-width:640px){.inw-seg button{min-height:44px;flex:1 1 auto}.inw-org-head{display:none}.inw-org-row{grid-template-columns:1fr 1fr;gap:7px;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px}.inw-org-row>span:first-child,.inw-org-row>span:nth-child(2){grid-column:span 2}.inw-org-row [data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;color:var(--muted);font-size:8px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}.inw-org-open{min-height:44px}.inw-org-search input{max-width:none;min-height:44px}}
+/* D6257-p2 (NW12, NW12.1, NW12.3, NW12.4): the investor Overview. Four figures in a row at desktop, 2-by-2 on a phone; every list stacks; nothing scrolls sideways. */
+.inw-ov{display:flex;flex-direction:column;gap:12px;margin-top:16px;min-width:0}
+.inw-ov-figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;min-width:0}
+.inw-ov-fig{display:flex;flex-direction:column;gap:4px;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;color:var(--ink);text-decoration:none}
+.inw-ov-fig:hover{border-color:var(--indigo-line)}
+.inw-ov-fig.att .inw-ov-value{color:#b45309}
+.inw-ov-fig.bad{border-color:#fcd34d;background:#fffbeb}
+.inw-ov-value{font-size:26px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.inw-ov-sub{color:var(--muted);font-size:10.5px;line-height:1.4;overflow-wrap:anywhere}
+.inw-ov-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:9px 12px;font-size:12px;min-width:0}
+.inw-ov-line.inw-ov-bad{border-color:#fcd34d;background:#fffbeb;color:#92400e}
+.inw-ov-line a,.inw-ov-more{color:var(--indigo);font-weight:700;text-decoration:none}
+.inw-ov-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.inw-ov-acts button,.inw-ov-list button,.inw-ov-line button{min-height:32px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
+.inw-ov-acts button:disabled,.inw-ov-list button:disabled{opacity:.55;cursor:not-allowed}
+.inw-ov-primary{border-color:var(--indigo)!important;background:var(--indigo)!important;color:#fff!important}
+.inw-ov-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;min-width:0}
+.inw-ov-grid .inw-card{margin-top:0;min-width:0}
+.inw-ov-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.inw-ov-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #f2f1f5;padding:8px 0;min-width:0}
+.inw-ov-list li>div{min-width:0}
+.inw-ov-list b{display:block;font-size:12px;overflow-wrap:anywhere}
+.inw-ov-list small{display:block;margin-top:2px;color:var(--muted);font-size:10.5px;overflow-wrap:anywhere}
+.inw-ov-group{margin:10px 0 2px;font-size:11px;font-weight:800;color:var(--muted)}
+.inw-ov-start h2{margin:4px 0;font-size:20px;letter-spacing:-.02em}
+.inw-ov-start p{margin:0 0 10px;color:var(--muted);font-size:12.5px;line-height:1.5;max-width:760px}
+.inw-ov-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.inw-ov-form label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--muted);min-width:0}
+.inw-ov-form input{min-height:36px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);padding:6px 8px;font-size:12px;min-width:0}
+.inw-ov-form .inw-ov-acts{grid-column:1/-1}
+.inw-ov-error{margin:6px 0 0;color:#b91c1c;font-size:11.5px;font-weight:700}
+.dark .inw-ov-fig.bad,.dark .inw-ov-line.inw-ov-bad{border-color:#78350f;background:#291c0d;color:#fcd34d}
+.dark .inw-ov-fig.att .inw-ov-value{color:#fbbf24}
+.dark .inw-ov-list li{border-color:#292838}
+.dark .inw-ov-error{color:#f87171}
+@media(max-width:860px){.inw-ov-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.inw-ov-figures{grid-template-columns:repeat(2,minmax(0,1fr))}.inw-ov-value{font-size:22px}.inw-ov-form{grid-template-columns:minmax(0,1fr)}.inw-ov-acts button,.inw-ov-list button,.inw-ov-line button{min-height:44px}.inw-ov-list li{flex-direction:column;align-items:flex-start}}

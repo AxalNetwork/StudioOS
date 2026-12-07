@@ -5,8 +5,9 @@
  *
  * This pins:
  *   - each page's sections, in the canvas's order;
- *   - option B on Fund I: the band's first line and its link stay, and no
- *     Fund I figure ships (target, hard cap, check sizes, reserves);
+ *   - no Fund I figure ships (target, hard cap, check sizes, reserves). Since
+ *     D7013 (#7013, the Public Site Firm, Team and Contact canvas, D6982) the
+ *     Fund I band is gone too: the approved canvas draws none;
  *   - the Firm page links the team page, which moved to /team;
  *   - every Platform module links a route `App.jsx` already serves, and the
  *     counts in their copy are read from the code;
@@ -63,23 +64,28 @@ function assertOrder(html, ids, page) {
 
 test('Firm renders the canvas sections in order', () => {
   const html = render(FirmPage);
-  assertOrder(html, ['fx-firm-h', 'fx-mission-h', 'fx-philosophy-h', 'fx-criteria-h', 'fx-fund-h'], 'Firm');
-  assert.match(html, /We are early because that is where the outcome is decided\./);
+  // D7013: WEB-01's order. The hero, then Mission beside the philosophy, then
+  // the criteria. The old headline opens the philosophy.
+  assertOrder(html, ['fx-firm-h', 'fx-mission-h', 'fx-philosophy-h', 'fx-criteria-h'], 'Firm');
+  assert.match(html, /<h1[^>]*id="fx-firm-h"[^>]*>Axal VC is a venture firm that invests at pre-seed and builds StudioOS for founders\.<\/h1>/);
+  assert.match(html, /<p class="fx-phil-open">We are early because that is where the outcome is decided\.<\/p>/);
   assert.match(html, /Four things, weighted in this order\./);
 });
 
-test('Firm links the team page at /team and the investor overview', () => {
+test('Firm links the team page at /team and the investment risks', () => {
   const html = render(FirmPage);
   assert.match(html, /<a[^>]*href="\/team"[^>]*>Meet the team →<\/a>/, 'the Firm page links the team page');
-  assert.match(html, /<a[^>]*href="\/for-investors"[^>]*>Investor overview →<\/a>/, 'the band keeps its link');
+  assert.match(html, /<a[^>]*href="\/risk-disclosures"[^>]*>Read investment risks →<\/a>/, 'the page closes on the risks');
+  assert.ok(routed('/risk-disclosures'), 'App.jsx serves /risk-disclosures');
 });
 
-test('Fund I ships as option B: the band line stays, no Fund I figure does', () => {
+test('Fund I: no band and no figure ships', () => {
   const html = render(FirmPage);
-  assert.match(html, /Fund I is open to qualified LPs\./, 'the band keeps its first line');
+  assert.doesNotMatch(text(html), /Fund I/, 'D7013: the approved canvas draws no Fund I band; its terms are #1551\'s');
+  assert.doesNotMatch(html, /id="fx-fund-h"/);
   for (const src of [code(FIRM_SRC), code(DATA_SRC), text(html)]) {
     for (const figure of [/\$20M/, /\$25M/, /\$100–150K/, /\$250K/, /hard cap/i, /vintage 2026/, /Concentration with reserves/, /30–40%/]) {
-      assert.doesNotMatch(src, figure, `option B leaves ${figure} out until the owner answers #1551`);
+      assert.doesNotMatch(src, figure, `${figure} stays out until the owner answers #1551`);
     }
   }
   // Item 04 is out, so the philosophy is numbered 01–04 with no gap.

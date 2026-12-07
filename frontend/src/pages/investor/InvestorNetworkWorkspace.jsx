@@ -22,6 +22,9 @@ import { counterpartAnswer, introCreditView } from './introCreditModel.js';
 import InvestorNetworkRequestSheet from './InvestorNetworkRequestSheet.jsx';
 import InvestorOrganizationSheet from './InvestorOrganizationSheet.jsx';
 import { MATCH_VIEWS, matchGroups, matchViewLabel, latestTouch, nameSource, openRemindersFor, searchOrganizations } from './investorNetworkModel';
+import InvestorNetworkOverview from './InvestorNetworkOverview.jsx';
+import { ASKS_REFUSED_ROLE, SUPPORT_WRITES_OFF, nextQuarter } from './investorNetworkOverviewModel';
+import { activeSupportSession } from '../../lib/supportSession';
 
 /**
  * A section heading's right-hand detail, in the order the body already reads
@@ -152,6 +155,15 @@ function Alert({ children }) {
 // splitting the page keeps one relationship source for the book and directory.
 export default function InvestorNetworkWorkspace({ embedded = false, zone = null, role = 'investor', zoneFilters = null, initialActionError = '' }) {
   const { user } = useAuth() || {};
+  // D6257-p2 (NW6): a support session reads this page and changes nothing. The
+  // server refuses /api/relationships/* and every /api/partnernet/* write
+  // (D6256, #9016); the page turns its writes off too, so no button offers a
+  // save the server would refuse.
+  const [supportSession] = useState(() => activeSupportSession());
+  const writesOff = Boolean(supportSession);
+  // NW6: Add person asks someone to accept a tie, which a support session may not do.
+  const askForTie = () => { if (writesOff) { setActionError(SUPPORT_WRITES_OFF); return; } setNetworkPicker('tie'); };
+  const askForTieTitle = writesOff ? SUPPORT_WRITES_OFF : 'Ask someone you share a deal or data room with to accept a tie.';
   // The relationship book's zone view. Four live chips — Everyone, Founders,
   // Co-investors and Going cold. LPs stay prose: an LP register is a fund
   // record, not a relationship row.
@@ -193,8 +205,9 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
       setAsks(value.introductions);
       setAskNamesUnreadable(value.targets_unreadable === true);
       setErrors((current) => ({ ...current, asks: '' }));
-    } catch {
-      setErrors((current) => ({ ...current, asks: 'Your recorded asks are unavailable right now.' }));
+    } catch (error) {
+      // D6257-p2 (NW6): asks need an investor licence; a 403 says so, never "unavailable".
+      setErrors((current) => ({ ...current, asks: Number(error?.status) === 403 ? ASKS_REFUSED_ROLE : 'Your recorded asks are unavailable right now.' }));
     }
   }, []);
   const readIntroQuota = useCallback(() => api.introductionsQuota().then(
@@ -453,6 +466,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
   };
   const voidTouch = async (rel, uid) => {
     setActionError('');
+    if (writesOff) { setActionError(SUPPORT_WRITES_OFF); return; }
     try {
       await api.partnerInteractionVoid(rel.id, uid);
     } catch (cause) {
@@ -464,6 +478,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
   };
   const logTouch = async (rel) => {
     setActionError('');
+    if (writesOff) { setActionError(SUPPORT_WRITES_OFF); return; }
     const note = touchNote.trim();
     const date = touchDate.trim();
     if (!note && !date) {
@@ -482,6 +497,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
     } catch (cause) { setActionError(cause?.message || 'The touch could not be recorded.'); }
   };
   const savePrivateNote = async (rel) => {
+    if (writesOff) { setActionError(SUPPORT_WRITES_OFF); return; }
     setPrivateNoteBusy(true);
     setActionError('');
     try {
@@ -493,6 +509,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
   };
   const setReminder = async (rel) => {
     setActionError('');
+    if (writesOff) { setActionError(SUPPORT_WRITES_OFF); return; }
     if (!reminderDate) { setActionError('A reminder is a date — say when to re-surface the tie.'); return; }
     try {
       await api.partnerReminderSet(rel.id, { remind_at: reminderDate, note: reminderNote.trim() || null });
@@ -502,6 +519,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
   };
   const doneReminder = async (uid) => {
     setActionError('');
+    if (writesOff) { setActionError(SUPPORT_WRITES_OFF); return; }
     try { await api.partnerReminderDone(uid, true); load(); }
     catch (cause) { setActionError(cause?.message || 'The reminder could not be updated.'); }
   };
@@ -641,6 +659,10 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
         <span>Spendable intro credits · <strong>{creditView.label}</strong></span>
         <button type="button" className="min-h-11 font-semibold underline" onClick={() => load(true)} disabled={refreshing} data-testid="intro-credit-retry">{refreshing ? 'Reading…' : 'Refresh credits'}</button>
         {creditView.reason ? <p className="m-0 w-full text-axal-muted dark:text-gray-400" id="intro-credit-reason">{creditView.reason}</p> : null}
+        {/* D6257-p2 (NW7): zero credits, read just now, is a fact with a way on: earn more by referral. */}
+        {!errors.introductions && introductions?.credits?.balance === 0
+          ? <p className="m-0 w-full" data-testid="intro-credit-zero">This month’s allowance is used; earn more by referral. <Link to="/referrals" className="font-semibold underline" data-testid="intro-credit-referrals">Referrals →</Link></p>
+          : null}
       </div>
       <div className="inw-seg" role="radiogroup" aria-label="Matches" data-testid="match-views">
         {MATCH_VIEWS.map((v) => <button key={v.key} type="button" role="radio" aria-checked={shownMatchView === v.key} disabled={!introductions}
@@ -663,6 +685,22 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
     </section>}
     {deskView !== 'stalled' && <section className="inw-card" aria-labelledby="your-asks" data-testid="section-your-asks">
       <SectionHeading id="your-asks" title="Your asks" detail={introQuota.status === 'ready' && introQuota.value ? `${quotaLine(introQuota.value)}${introQuota.value.quarter ? ` (${introQuota.value.quarter})` : ''}` : introQuota.status === 'unreadable' ? 'Asks this quarter could not be read' : 'Reading your asks left this quarter'} />
+      {/* D6257-p2 (NW7): the quota's two states that stop an ask, each with its way on. */}
+      {introQuota.status === 'unreadable' ? (
+        <div className="inw-alert" role="status" data-testid="asks-quota-unreadable">
+          <span>Ask Axal is off until your asks left this quarter can be read. Team requests still work.</span>
+          <button type="button" className="ml-auto font-semibold underline" onClick={readIntroQuota} data-testid="asks-quota-retry">Try again</button>
+        </div>
+      ) : null}
+      {introQuota.status === 'ready' && introQuota.value?.remaining === 0 ? (() => {
+        const next = nextQuarter(introQuota.value.quarter);
+        return (
+          <p className="inw-footnote" data-testid="asks-quota-used">
+            You have used all {introQuota.value.cap} {introQuota.value.cap === 1 ? 'ask' : 'asks'}{introQuota.value.quarter ? ` for ${introQuota.value.quarter}` : ' this quarter'}.{next ? ` ${next.label} starts ${next.starts}.` : ''}{' '}
+            <Link to="/pricing" className="font-semibold underline" data-testid="asks-quota-tiers">Compare tiers →</Link> The next tier allows more asks a quarter; upgrading is a separate, priced step.
+          </p>
+        );
+      })() : null}
       {asksBody}
     </section>}
   </> : null;
@@ -685,6 +723,16 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
             <ZoneNav bucket={bucket} role="investor" activeSlug={null} className="mt-2.5" />
           </header>}
 
+          {/* D6257-p2 (NW12, NW12.1, NW12.3, NW12.4, NW6): the Overview, on
+              /network only. It reads nothing of its own: the book, reminders,
+              matches and quota below are the same reads, so no count differs. */}
+          {!known && <InvestorNetworkOverview
+            relationships={relationships} relationshipsError={errors.relationships || ''}
+            reminders={reminders} remindersError={errors.reminders || ''}
+            propositions={introductions ? introductions.propositions || [] : null} introductionsError={introductions ? '' : (errors.introductions || '')}
+            quota={role === 'investor' ? introQuota : null} onQuotaRetry={readIntroQuota} onRetry={() => load()} onReminderDone={doneReminder}
+            personName={personName} supportSession={supportSession} timeZone={viewerZone} />}
+
           {shows('relationships') && <section className="inw-card" aria-labelledby="relationship-book">
             <SectionHeading id="relationship-book" title="Relationship book" detail={detailFor(errors.relationships, relationships, () => {
               const ties = relationships.length;
@@ -694,7 +742,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
                 : errors.relationships ? 'last-touch coverage unavailable'
                   : touchCoverage ? `${coldCount} going cold` : 'no touches logged yet';
               return `${ties} ties · ${touch}`;
-            })} role={role} filters={zoneFilters ? zoneFilters({ value: bookView, onChange: setBookView, counts: { cold: coldCount } }) : []} actions={investorZoneActions('network/relationships', { handlers: { addPerson: {onClick:()=>setNetworkPicker('tie'),title:'Ask someone you share a deal or data room with to accept a tie.'}, setReminders: setRemindersOp }, view: { header: ['Person', 'Organization', 'Type'], rows: visibleRelationships || [], cells: (r) => [personName(r), companyLine(r), r.relationship_type] } })} />
+            })} role={role} filters={zoneFilters ? zoneFilters({ value: bookView, onChange: setBookView, counts: { cold: coldCount } }) : []} actions={investorZoneActions('network/relationships', { handlers: { addPerson: { onClick: askForTie, title: askForTieTitle }, setReminders: setRemindersOp }, view: { header: ['Person', 'Organization', 'Type'], rows: visibleRelationships || [], cells: (r) => [personName(r), companyLine(r), r.relationship_type] } })} />
             <p className="inw-footnote" data-testid="tile-coldest">
               Coldest {relationships === null ? '— loading' : coldest == null ? '— not recorded (no tie is past the cold window)' : `— ${coldest}d`}
             </p>
@@ -709,7 +757,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
                     return (
                     <span key={r.uid} className="mr-3">
                       {who}: {r.note || 'Re-surface this tie'} — due {r.remind_at}
-                      <button type="button" onClick={() => doneReminder(r.uid)} data-testid={`button-reminder-done-${r.uid}`} className="ml-1 underline">Done</button>
+                      <button type="button" disabled={writesOff} onClick={() => doneReminder(r.uid)} data-testid={`button-reminder-done-${r.uid}`} className="ml-1 underline">Done</button>
                     </span>
                     );
                   })}
@@ -737,7 +785,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
                             <time>{shortDate(r.remind_at) || 'Date not recorded'}</time>
                             <span className="inw-history-body"><strong>{reminderTie(r)}</strong> {r.note || 'Re-surface this tie'}</span>
                             <span className="inw-history-meta">{due ? <i className="inw-state inw-cold">Due</i> : <i className="inw-state">Upcoming</i>}
-                              <button type="button" onClick={() => doneReminder(r.uid)} data-testid={`button-reminder-mark-done-${r.uid}`}>Mark done</button></span>
+                              <button type="button" disabled={writesOff} onClick={() => doneReminder(r.uid)} data-testid={`button-reminder-mark-done-${r.uid}`}>Mark done</button></span>
                           </li>
                         );
                       })}
@@ -791,7 +839,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
                     <div className="inw-inline-form" data-testid={`form-touch-${item.id}`}>
                       <input type="date" value={touchDate} onChange={(e) => setTouchDate(e.target.value)} aria-label="When it happened" data-testid={`input-touch-date-${item.id}`} />
                       <input value={touchNote} onChange={(e) => setTouchNote(e.target.value)} placeholder="What the last exchange was (kept to 2,000 characters)" aria-label="Touch note" maxLength={2000} />
-                      <button type="button" onClick={() => logTouch(item)} data-testid={`button-touch-save-${item.id}`}>Record the touch</button>
+                      <button type="button" disabled={writesOff} onClick={() => logTouch(item)} data-testid={`button-touch-save-${item.id}`}>Record the touch</button>
                       <button type="button" onClick={() => setTouchFor(null)}>Cancel</button>
                     </div>
                     {/* #6259: the recorded touches, newest first — date, note,
@@ -816,7 +864,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
                                 <span className="inw-history-meta">
                                   <span data-testid={`text-touch-recorder-${row.uid}`}>Recorded by {touchRecorder(row, user?.id, item.other?.id)}</span>
                                   {row.voided_at ? <i className="inw-state" data-testid={`status-touch-voided-${row.uid}`}>Voided</i> : null}
-                                  {!row.voided_at && mine ? <button type="button" onClick={() => voidTouch(item, row.uid)} data-testid={`button-void-touch-${row.uid}`}>Void this touch</button> : null}
+                                  {!row.voided_at && mine ? <button type="button" disabled={writesOff} onClick={() => voidTouch(item, row.uid)} data-testid={`button-void-touch-${row.uid}`}>Void this touch</button> : null}
                                 </span>
                               </li>
                             );
@@ -828,7 +876,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
                   {privateNoteFor === item.id && (
                     <div className="inw-inline-form" data-testid={`form-private-note-${item.id}`}>
                       <input value={privateNoteDraft} onChange={(e) => setPrivateNoteDraft(e.target.value)} placeholder="Only you see this note (kept to 2,000 characters)" aria-label="Private note" data-testid={`input-private-note-${item.id}`} maxLength={2000} />
-                      <button type="button" disabled={privateNoteBusy} onClick={() => savePrivateNote(item)} data-testid={`button-private-note-save-${item.id}`}>Save note</button>
+                      <button type="button" disabled={privateNoteBusy || writesOff} onClick={() => savePrivateNote(item)} data-testid={`button-private-note-save-${item.id}`}>Save note</button>
                       <button type="button" onClick={() => setPrivateNoteFor(null)}>Cancel</button>
                     </div>
                   )}
@@ -836,7 +884,7 @@ export default function InvestorNetworkWorkspace({ embedded = false, zone = null
                     <div className="inw-inline-form" data-testid={`form-reminder-${item.id}`}>
                       <input type="date" value={reminderDate} onChange={(e) => setReminderDate(e.target.value)} aria-label="Remind on" data-testid={`input-reminder-date-${item.id}`} />
                       <input value={reminderNote} onChange={(e) => setReminderNote(e.target.value)} placeholder="What to re-surface (optional, kept to 500 characters)" aria-label="Reminder note" maxLength={500} />
-                      <button type="button" onClick={() => setReminder(item)} data-testid={`button-reminder-save-${item.id}`}>Set the reminder</button>
+                      <button type="button" disabled={writesOff} onClick={() => setReminder(item)} data-testid={`button-reminder-save-${item.id}`}>Set the reminder</button>
                       <button type="button" onClick={() => setReminderFor(null)}>Cancel</button>
                     </div>
                   )}

@@ -7,7 +7,9 @@ import { actionGhost, actionPrimary } from '../../../ui';
 import MercuryRaiseFeed from '../../cycles/MercuryRaiseFeed';
 import { AMBER, INK, LINK, MONO, MUTED, EYEBROW, ReadState, Section, TD, Table, useRead } from './CapTableTool';
 import CapTableDialog, { useWrite } from './CapTableDialog';
-import { day } from './capTableModel';
+import { day, recordStanding } from './capTableModel';
+import { ClassDialog } from './ShareClassDialogs';
+import { classStanding } from './shareClassModel';
 import {
   FIELDS, ROWS_MAX, TEMPLATE_CSV, counts, guessMap, importBody, mapWords, parseCsv, preview, proposeLabel,
 } from './capTableImport';
@@ -102,6 +104,9 @@ function SheetImport({ projectId, reload, retry, onChanged }) {
   const [confirm, setConfirm] = useState(false);
   const [result, setResult] = useState(null);
   const [readError, setReadError] = useState('');
+  const [addClass, setAddClass] = useState(null);
+  const standing = recordStanding(record);
+  const classWrites = classStanding(standing).writes;
   const w = useWrite((out) => { setConfirm(false); setResult(out); onChanged(); });
   const choose = async (e) => {
     const f = e.target.files?.[0];
@@ -163,7 +168,7 @@ function SheetImport({ projectId, reload, retry, onChanged }) {
                 <tr key={r.row} className={`border-b border-axal-ground last:border-b-0 dark:border-gray-700 ${TONE_ROW[r.tone]}`} data-testid={`captable-sheet-row-${r.tone}`}>
                   <td className={`${TD} ${MONO}`}>{r.row}</td><td className={TD}>{r.holder || '—'}</td><td className={TD}>{r.type || '—'}</td>
                   <td className={TD}>{r.className || '—'}</td><td className={`${TD} ${MONO}`}>{r.shares != null ? r.shares.toLocaleString('en-US') : '—'}</td>
-                  <td className={`${TD} ${MONO}`}>{r.date ? day(r.date) : '—'}</td><td className={`${TD} ${TONE_TEXT[r.tone]}`}>{r.check}</td>
+                  <td className={`${TD} ${MONO}`}>{r.date ? day(r.date) : '—'}</td><td className={`${TD} ${TONE_TEXT[r.tone]}`}>{r.check}{r.missingClass && classWrites ? <> <button type="button" className={`${LINK} min-h-[44px] sm:min-h-0`} onClick={() => setAddClass(r.missingClass)} data-testid="captable-sheet-add-class">Add this class</button></> : null}</td>
                 </tr>
               ))} />
             <p className={`m-0 mt-2 text-[11.5px] ${MUTED}`}>Imports land as proposals, never on the record. A row with an error is left out, and a row that matches the record is left out so nothing counts twice.</p>
@@ -174,6 +179,10 @@ function SheetImport({ projectId, reload, retry, onChanged }) {
         ) : null}
         {result ? <p className={`m-0 text-[12.5px] ${INK}`} data-testid="captable-sheet-done">{proposeLabel(result.proposed).replace('Propose', 'Proposed')}. Each waits for the owner’s Accept.</p> : null}
       </div>
+      {addClass && record.status === 'ready' && classWrites ? (
+        <ClassDialog projectId={projectId} record={record.data} admin={standing.admin} initial={addClass} onClose={() => setAddClass(null)}
+          onDone={() => { setAddClass(null); retry?.(); }} />
+      ) : null}
       {confirm ? (
         <CapTableDialog title={`${proposeLabel(n.propose)}?`} testId="captable-sheet-dialog" write={w} onClose={() => setConfirm(false)} action={proposeLabel(n.propose)}
           sub="Each row becomes a proposal on the record’s Proposals. Nothing counts until the owner accepts it. Co-founders see the proposals."

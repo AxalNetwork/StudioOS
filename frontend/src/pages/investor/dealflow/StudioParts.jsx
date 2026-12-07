@@ -301,6 +301,18 @@ export function PassAnalyticsPanel({ stats, active, onQuery }) {
   );
 }
 
+/** Loading, or unavailable with Try again: a list that failed to load is never shown as an empty one (D5456 part 3). */
+function ListState({ state, what, onRetry, testId }) {
+  if (state === 'loading') return <p role="status" className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid={testId}>Loading {what.toLowerCase()}…</p>;
+  if (state !== 'failed') return null;
+  return (
+    <p role="alert" className="mt-1 text-xs text-amber-800 dark:text-amber-300" data-testid={testId}>
+      {what} could not be loaded, so this list is incomplete.{' '}
+      <button type="button" onClick={onRetry} className="font-semibold underline">Try again</button>
+    </p>
+  );
+}
+
 /**
  * The Draft Deal dialog. D5456 part 2 (#5456): by default it saves a PRIVATE DRAFT through
  * `adminDealPreparationsApi` — create, then each save names the revision it last saved — and it keeps "Live deal
@@ -310,6 +322,9 @@ export function PassAnalyticsPanel({ stats, active, onQuery }) {
 export function DraftDealModal({ onClose, onCreated, onSavedPrivately }) {
   const [projects, setProjects] = useState([]);
   const [leads, setLeads] = useState([]);
+  // D5456 part 3: each list says whether it loaded. A failed read is shown as unavailable with Try again, never as an
+  // empty list; the full, searchable and paged pickers are on /admin/deals/new.
+  const [lists, setLists] = useState({ projects: 'loading', leads: 'loading' });
   const [mode, setMode] = useState('private');
   const [form, setForm] = useState({
     project_id: '', lead_partner_id: '', status: 'applied', description: '', website: '',
@@ -325,10 +340,20 @@ export function DraftDealModal({ onClose, onCreated, onSavedPrivately }) {
   // The operation key of a save whose outcome is not known yet; a retry of the same payload reuses it.
   const pending = useRef(null);
 
-  useEffect(() => {
-    api.listProjects?.().then(p => setProjects(Array.isArray(p) ? p : [])).catch(() => {});
-    api.dealLeadPartners().then(l => setLeads(Array.isArray(l) ? l : [])).catch(() => {});
-  }, []);
+  const loadList = (name, read) => {
+    setLists(l => ({ ...l, [name]: 'loading' }));
+    Promise.resolve().then(read).then((rows) => {
+      if (!Array.isArray(rows)) throw new Error('Invalid list');
+      (name === 'projects' ? setProjects : setLeads)(rows);
+      setLists(l => ({ ...l, [name]: 'ready' }));
+    }).catch((e) => {
+      reportError(`DraftDealModal:${name}`, e);
+      setLists(l => ({ ...l, [name]: 'failed' }));
+    });
+  };
+  const loadProjects = () => loadList('projects', () => api.listProjects());
+  const loadLeads = () => loadList('leads', () => api.dealLeadPartners());
+  useEffect(() => { loadProjects(); loadLeads(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const num = (v) => (v === '' || v == null ? null : Number(v));
@@ -444,6 +469,7 @@ export function DraftDealModal({ onClose, onCreated, onSavedPrivately }) {
                 <option value="">Select…</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
+              <ListState state={lists.projects} what="Projects" onRetry={loadProjects} testId="draft-projects-state" />
               {noCompany && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" data-testid="draft-no-company">This project has no linked company, so it cannot be drafted privately. Link its company first, or use Live deal now.</p>}
             </div>
             {!isPrivate && (
@@ -454,6 +480,7 @@ export function DraftDealModal({ onClose, onCreated, onSavedPrivately }) {
                     <option value="">Unassigned</option>
                     {leads.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
+                  <ListState state={lists.leads} what="Lead partners" onRetry={loadLeads} testId="draft-leads-state" />
                 </div>
                 <div>
                   <label className={label}>Stage</label>

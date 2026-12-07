@@ -196,6 +196,51 @@ export async function startLocalWorker({ handle = null } = {}) {
   return harness;
 }
 
+/**
+ * #9042: sign `email` in on `context` the way the email link does, so the browser holds only the httpOnly session
+ * cookie (no token in localStorage): `/api/auth/magic/start`, then the link from the outbox, without following its
+ * redirect. The account must already exist (`addAccount`). Returns the redirect's location.
+ */
+export async function signInByCookie(context, worker, email) {
+  const start = await context.request.post(`${worker.origin}/api/auth/magic/start`, { data: { email, purpose: 'signin' } });
+  if (start.status() !== 202) throw new Error(`magic/start answered ${start.status()}`);
+  const res = await context.request.get(worker.linkFor(email), { maxRedirects: 0 });
+  if (res.status() !== 302) throw new Error(`magic/verify answered ${res.status()}`);
+  return res.headers().location;
+}
+
+/**
+ * #9042: a Playwright `test` whose pages are served by one local Worker per test worker (`localWorker`, its origin as
+ * `baseURL`), with the service worker blocked. `answers(fn)` sets this test's `/api/*` fixtures (the `handle` of
+ * `startLocalWorker`); it is cleared after each test. `signInAs(context, worker, role)` signs a synthetic account of
+ * that role in by cookie, with consent decided and every off-origin request aborted (no Stripe, Google or CDN call).
+ */
+export function localWorkerTest(base) {
+  let current = null;
+  const test = base.extend({
+    localWorker: [async ({}, use) => {
+      const worker = await startLocalWorker({ handle: (req) => (current ? current(req) : null) });
+      await use(worker);
+      await worker.close();
+    }, { scope: 'worker' }],
+    baseURL: async ({ localWorker }, use) => use(localWorker.origin),
+    answers: async ({}, use) => { await use((fn) => { current = fn; }); current = null; },
+  });
+  test.use({ serviceWorkers: 'block' });
+  return test;
+}
+
+export async function signInAs(context, worker, role, consentVersion) {
+  const email = `${role}-9042@example.test`;
+  const user = worker.account(email) || worker.addAccount({ email, name: `Synthetic ${role}`, role });
+  await controlledBrowser(context, worker.origin, consentVersion);
+  await signInByCookie(context, worker, email);
+  // A returning session: the SPA keeps the signed-in account in localStorage after its /me probe (only the first
+  // landing, `?magic=ok` or `?google=ok`, starts without it; google_oauth_landing.spec.js covers that one).
+  await context.addInitScript((u) => { try { if (!localStorage.getItem('user')) localStorage.setItem('user', JSON.stringify(u)); } catch { /* storage off */ } }, user);
+  return user;
+}
+
 /** Cookie consent decided and a stand-in Turnstile, before any page script runs. Off-origin requests are aborted. */
 export async function controlledBrowser(context, origin, consentVersion) {
   await context.addInitScript((version) => {

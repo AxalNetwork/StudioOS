@@ -16,6 +16,7 @@ import { ShieldCheck, LogOut } from 'lucide-react';
 import { Unrecorded } from '../../../ui';
 import { daysTo, rungRank } from '../../../lib/notices';
 import SignOutAccountAction from './SignOutAccountAction';
+import { rowActionLabel } from './actionCopy';
 import { useFocusRequest, useFocusTargets } from './actionFocus';
 
 const RUNG = {
@@ -160,12 +161,13 @@ function AdminRow({ row, ladderReadable, licencesReadable, open, onOpen, onCance
             Signed out
           </span>
         ) : open ? (
-          <span className="text-[11.5px] text-axal-faint">Below &darr;</span>
+          <span className="text-[11.5px] text-axal-faint">Open below &darr;</span>
         ) : (
           <button
             type="button"
             ref={openerRef}
             onClick={onOpen}
+            aria-label={rowActionLabel('sign_out', row.name || row.email)}
             data-testid="hq-team-revoke"
             className="inline-flex items-center gap-1 rounded-md border border-axal-hairline px-2 py-1 text-[11.5px] font-semibold text-axal-muted hover:border-red-700 hover:text-red-700 dark:hover:border-red-500 dark:hover:text-red-300"
           >

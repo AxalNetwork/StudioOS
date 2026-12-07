@@ -88,11 +88,21 @@ export function nextAction(r) {
   }
   if (r.state === 'Won') {
     return r.engagement_id
-      ? { key: 'delivery', label: 'Open Delivery', to: '/delivery/board' }
+      ? { key: 'delivery', label: 'Open Delivery', to: engagementHref(r) }
       : { key: 'review', label: 'Review', tab: 'outcome' };
   }
   if (r.state === 'Withdrawn') return { key: 'none', label: null, text: 'Nothing to do' };
   return null;
+}
+
+/**
+ * D8684 part 3 (OPO08): where a won proposal opens on Delivery. The row names its engagement by uid
+ * (`engagement_uid`, `GET /partner/pipeline/proposals`), and `?engagement=<uid>` opens that engagement's sheet on
+ * Board, as a Board row's link does. A row from before the uid was read falls back to the whole board.
+ */
+export function engagementHref(r) {
+  const uid = typeof r?.engagement_uid === 'string' && r.engagement_uid.trim() ? r.engagement_uid.trim() : null;
+  return uid ? `/delivery/board?engagement=${encodeURIComponent(uid)}` : '/delivery/board';
 }
 
 export const TAB_LABEL = Object.freeze({

@@ -14,6 +14,9 @@
   "DELETE /api/partner/pipeline/retainers/:engagementId/usage/:period": {
     "kind": "target"
   },
+  "GET /api/partner/delivery/board": {
+    "kind": "filter"
+  },
   "GET /api/partner/pipeline/activity": {
     "kind": "filter"
   },

@@ -10,6 +10,8 @@ import { founderZoneActions } from '../../workspaces/founderZoneActions';
 import { founderZoneFilters } from '../../workspaces/founderZoneFilters';
 import { dayLabel, kindLabel, scheduleLabel, todayIso } from '../../lib/cadence';
 import { RitualDialog, RunDialog, TemplatesDialog } from './CadenceDialogs';
+import { DeleteRitualConfirm, DeleteRunConfirm, RetireConfirm, RowMenu } from './CadenceRemoval';
+import { archiveTruncated, isActive, removalError, ritualReviews } from './cadenceRemovalModel';
 import { LensLink } from '../../workspaces/lens';
 
 /**
@@ -81,6 +83,8 @@ export default function FounderBuildCadence() {
   const [starters, setStarters] = useState([]);
   const [dialog, setDialog] = useState(null); // { kind: 'ritual' | 'run' | 'templates', row? }
   const [opError, setOpError] = useState('');
+  // D4846-p3 (#9088): the line a finished removal leaves. There is no Undo, and the line says so.
+  const [notice, setNotice] = useState('');
 
   const loadCadence = useCallback(async (projectId) => {
     if (!projectId) { setCadence(null); return; }
@@ -127,6 +131,10 @@ export default function FounderBuildCadence() {
   const rituals = cadence?.rituals || [];
   const templates = cadence?.templates || [];
   const stats = cadence?.stats || null;
+  // D4846-p3 (#9088, BD41): Retire and Delete are offered only when the Worker says this reader may write and the
+  // store is there to write to. A missing flag is read-only, never a guess that the reader may write.
+  const canRemove = cadence?.can_write === true && cadence?.store_ready !== false;
+  const truncated = archiveTruncated(stats, runs);
 
   /** The archive under the selected chip. The predicate is the page's, per D67. */
   const shown = useMemo(() => {
@@ -156,6 +164,34 @@ export default function FounderBuildCadence() {
     setDialog(null); setOpError('');
     try { await loadCadence(selectedId); } catch (cause) {
       setOpError(cause?.message || 'Saved, but the view could not be reloaded.');
+    }
+  }, [loadCadence, selectedId]);
+
+  /**
+   * D4846-p3 (#9088): one removal write, then the page read again. A failure throws to the confirm, which keeps its
+   * choices and says why; a 404 means someone else got there first, so the page is read again before it says so.
+   */
+  const removal = useCallback(async (write, done) => {
+    try {
+      await write();
+    } catch (cause) {
+      if (Number(cause?.status) === 404) { try { await loadCadence(selectedId); } catch { /* the confirm says it */ } }
+      throw cause;
+    }
+    setDialog(null); setOpError(''); setNotice(done);
+    try { await loadCadence(selectedId); } catch (cause) {
+      setOpError(cause?.message || 'Removed, but the view could not be read again.');
+    }
+  }, [loadCadence, selectedId]);
+
+  const restoreRitual = useCallback(async (ritual) => {
+    setOpError(''); setNotice('');
+    try {
+      await api.updateRitual(ritual.id, { active: 1 });
+      setNotice(`${text(ritual.name, 'The ritual')} is restored and takes reviews again.`);
+      await loadCadence(selectedId);
+    } catch (cause) {
+      setOpError(removalError(cause, 'restore this ritual'));
     }
   }, [loadCadence, selectedId]);
 
@@ -227,6 +263,7 @@ export default function FounderBuildCadence() {
             </div>
           )}
           {opError && <div className="fb-cadence-alert" role="alert"><AlertCircle size={16} /><span>{opError}</span></div>}
+          {notice && <p className="fb-cadence-notice" role="status" data-testid="cadence-removal-notice">{notice}</p>}
           {status === 'loading' && <CadenceSkeleton />}
           {status === 'empty' && <EmptyCadence />}
 
@@ -346,13 +383,24 @@ export default function FounderBuildCadence() {
                                 fourth column, so its absence is the finding. */}
                             <td>{text(run.outcome, run.state === 'missed' ? 'Skipped. No note left.' : 'Nothing written down.')}</td>
                             <td>
-                              <button
-                                type="button"
-                                data-testid={`button-run-edit-${run.id}`}
-                                onClick={() => { setOpError(''); setDialog({ kind: 'run', row: run }); }}
-                              >
-                                Edit
-                              </button>
+                              {canRemove ? (
+                                <RowMenu
+                                  label={`Review of ${dayLabel(run.run_date)}`}
+                                  testId={`menu-run-${run.id}`}
+                                  items={[
+                                    { key: 'edit', label: 'Edit', onSelect: () => { setOpError(''); setDialog({ kind: 'run', row: run }); } },
+                                    { key: 'delete', label: 'Delete review', danger: true, onSelect: () => { setOpError(''); setNotice(''); setDialog({ kind: 'delete-run', row: run }); } },
+                                  ]}
+                                />
+                              ) : (
+                                <button
+                                  type="button"
+                                  data-testid={`button-run-edit-${run.id}`}
+                                  onClick={() => { setOpError(''); setDialog({ kind: 'run', row: run }); }}
+                                >
+                                  Edit
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -407,18 +455,39 @@ export default function FounderBuildCadence() {
                           >
                             File
                           </button>
-                          <button
-                            type="button"
-                            data-testid={`button-ritual-edit-${ritual.id}`}
-                            onClick={() => { setOpError(''); setDialog({ kind: 'ritual', row: ritual }); }}
-                          >
-                            Edit
-                          </button>
+                          {canRemove ? (
+                            <RowMenu
+                              label={`${text(ritual.name, 'Ritual')} options`}
+                              testId={`menu-ritual-${ritual.id}`}
+                              items={[
+                                { key: 'edit', label: 'Edit', onSelect: () => { setOpError(''); setDialog({ kind: 'ritual', row: ritual }); } },
+                                isActive(ritual)
+                                  ? { key: 'retire', label: 'Retire', onSelect: () => { setOpError(''); setNotice(''); setDialog({ kind: 'retire', row: ritual }); } }
+                                  : { key: 'restore', label: 'Restore', onSelect: () => restoreRitual(ritual) },
+                                { key: 'delete', label: 'Delete ritual', danger: true, onSelect: () => { setOpError(''); setNotice(''); setDialog({ kind: 'delete-ritual', row: ritual }); } },
+                              ]}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`button-ritual-edit-${ritual.id}`}
+                              onClick={() => { setOpError(''); setDialog({ kind: 'ritual', row: ritual }); }}
+                            >
+                              Edit
+                            </button>
+                          )}
                         </div>
                       </li>
                     ))}
                   </ul>
                 )}
+                {!canRemove && rituals.length + runs.length > 0 ? (
+                  <p className="fb-cadence-note" data-testid="cadence-readonly-note">
+                    {cadence?.store_ready === false
+                      ? 'The cadence store is unavailable, so nothing can be retired or deleted right now.'
+                      : 'Only the venture’s founder or an Admin can retire or delete.'}
+                  </p>
+                ) : null}
               </section>
             </>
           )}
@@ -448,6 +517,41 @@ export default function FounderBuildCadence() {
             else await api.logRitualRun(selectedId, data);
             await afterWrite();
           }}
+        />
+      )}
+      {dialog?.kind === 'retire' && (
+        <RetireConfirm
+          ritual={dialog.row}
+          reviews={ritualReviews(runs, dialog.row.id)}
+          truncated={truncated}
+          onClose={() => setDialog(null)}
+          onRetire={() => removal(() => api.updateRitual(dialog.row.id, { active: 0 }),
+            `${text(dialog.row.name, 'The ritual')} is retired. Its reviews stay; Restore brings it back.`)}
+        />
+      )}
+      {dialog?.kind === 'delete-ritual' && (
+        <DeleteRitualConfirm
+          ritual={dialog.row}
+          reviews={ritualReviews(runs, dialog.row.id)}
+          stats={stats}
+          truncated={truncated}
+          onClose={() => setDialog(null)}
+          onRetireInstead={() => setDialog({ kind: 'retire', row: dialog.row })}
+          onDelete={() => removal(() => api.deleteRitual(dialog.row.id),
+            `Deleted ${text(dialog.row.name, 'the ritual')} and its reviews. There is no undo.`)}
+        />
+      )}
+      {dialog?.kind === 'delete-run' && (
+        <DeleteRunConfirm
+          run={dialog.row}
+          stats={stats}
+          truncated={truncated}
+          onClose={() => setDialog(null)}
+          onMarkDone={() => removal(() => api.updateRitualRun(dialog.row.id, { state: 'done' }),
+            `The review of ${dayLabel(dialog.row.run_date)} is marked Done and stays in the archive.`)}
+          onEditDone={() => setDialog({ kind: 'run', row: { ...dialog.row, state: 'done' } })}
+          onDelete={() => removal(() => api.deleteRitualRun(dialog.row.id),
+            `Deleted the review of ${dayLabel(dialog.row.run_date)}. There is no undo.`)}
         />
       )}
       {dialog?.kind === 'templates' && (
@@ -489,7 +593,7 @@ function CadenceRail({ project, stats, runs }) {
       workspace="Build"
       className="fb-cadence-rail"
       stance="Reads the archive"
-      note="This rail reports what the stored cadence says. It does not draft retros, create rituals, alter templates, or file review summaries — every row in the archive was written by a person."
+      note="This rail reports what the stored cadence says. It does not draft retros, create rituals, alter templates, or file review summaries — every row in the archive was written by a person. When you retire or delete, Eadwyn’s proposals appear in the confirm itself, worked out from the counts on this page with no model run; nothing changes until you press Accept."
       coverage={[project ? text(project.name) : 'No project selected']}
       coverageNote={project
         ? `${stats?.runs_recorded || 0} reviews, ${stats?.templates || 0} templates on record.`

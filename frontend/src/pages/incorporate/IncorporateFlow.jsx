@@ -364,10 +364,18 @@ export function caseFlowOn({ embedded = false, hostname = globalThis.location?.h
   return !embedded && flag?.available === true && flag.value === true && !branchCodeFromHost(hostname);
 }
 
+/** D6708: an open case while the formation switch reads off here. Linking back to this page would loop. */
+function CasePaused({ name }) {
+  return <div className={CARD} data-testid="incorporate-case-paused"><p className="m-0">A formation case for {name} is saved. It continues here once company formation is open on this site.</p></div>;
+}
+
 function CompanySubjectFlow({ uid, embedded, user, flag }) {
   const [tick, setTick] = useState(0);
   const entry = useCompanyFormation(uid, tick);
   if (entry.state === 'loading') return <div className={CARD} aria-busy="true">Reading company incorporation status…</div>;
+  // D6708: a company with its open case continues on that case, as a project does.
+  if (entry.state === 'draft_case' && entry.allowed && caseFlowOn({ embedded, flag })) return <CaseFlow companyUid={uid} user={user} />;
+  if (entry.state === 'draft_case' && entry.allowed) return <CasePaused name={entry.row?.company_name || 'this company'} />;
   if (entry.state !== 'not_incorporated' || !entry.allowed) return <div className={CARD}>
     {entry.state === 'incorporated' ? <p>This company is already incorporated.</p> : <FormationEntry entry={entry} name={entry.row?.company_name || 'this company'} uid={uid} onRetry={() => setTick(n => n + 1)} showRefusal />}
   </div>;
@@ -416,7 +424,7 @@ function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null, 
     if (subjectCompany) setProjects({ status: 'ready', own: [] });
     else accountCompaniesApi.projects().then((r) => {
       if (!Array.isArray(r?.projects)) throw Error('Projects unreadable');
-      if (alive) setProjects({ status: 'ready', requested: r.projects.find(p => p.my_seat === 'owner' && String(p.id) === String(asked)) || null, own: ownProjects({ projects: r.projects.filter(p => p.formation_state === 'not_incorporated') }), formationUnread: r.projects.some(p => p.my_seat === 'owner' && !['not_incorporated', 'in_formation', 'incorporated'].includes(p.formation_state)) });
+      if (alive) setProjects({ status: 'ready', requested: r.projects.find(p => p.my_seat === 'owner' && String(p.id) === String(asked)) || null, own: ownProjects({ projects: r.projects.filter(p => p.formation_state === 'not_incorporated') }), formationUnread: r.projects.some(p => p.my_seat === 'owner' && !['not_incorporated', 'draft_case', 'in_formation', 'incorporated'].includes(p.formation_state)) });
     }).catch(() => { if (alive) setProjects({ status: 'error', own: [] }); });
     return () => { alive = false; };
   }, [tick, subjectCompany, asked]);
@@ -544,6 +552,7 @@ function MemberIncorporateFlow({ embedded = false, user, subjectCompany = null, 
   if (projects.status === 'ready' && projects.requested && ['not_incorporated', 'draft_case'].includes(projects.requested.formation_state) && caseFlowOn({ embedded, flag })) {
     return <CaseFlow projectId={projects.requested.id} user={user} />;
   }
+  if (projects.status === 'ready' && projects.requested?.formation_state === 'draft_case') return <CasePaused name={projects.requested.name || 'this project'} />;
   // Ownership and formation eligibility are different facts. Never call an owned project ‘not yours’.
   if (projects.status === 'ready' && projects.requested && projects.requested.formation_state !== 'not_incorporated') {
     const entry = formationEntry(projects.requested, 'project');

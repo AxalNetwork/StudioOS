@@ -3,7 +3,7 @@
  * images. Synthetic data, the mounted Worker routes and the real migrated
  * schema; `env.AI` is a stub, R2 is a map and `fetch` throws.
  *
- *   · each of the eight options is quoted before it runs, runs once through
+ *   · each of the nine options is quoted before it runs, runs once through
  *     `run()` with its rail context, is charged to the member who pressed, and
  *     leaves exactly one ai_rail_proposals row of its kind;
  *   · nothing writes the article, not the run and not Accept;
@@ -74,6 +74,11 @@ async function fixture(answer: (prompt: string) => string = answerFor, { imageFa
   art.run(5, 'closing-faster', BODY, 'draft', 2);
   art.run(6, 'closing-faster-2', BODY, 'published', 2);
   art.run(7, 'investor-note', BODY, 'draft', 4);
+  db.exec(`INSERT INTO article_review_comments (id, article_id, author_id, body, parent_id) VALUES
+    (101, 5, 1, 'Please clarify the example.', NULL),
+    (102, 7, 1, 'Different article only.', NULL),
+    (103, 5, 1, 'The reviewer’s nested reply.', 101),
+    (104, 5, 2, 'The author’s own comment.', NULL)`);
   for (const id of [1, 2, 4]) db.prepare('INSERT INTO ai_topup_accounts(user_id,balance_microusd) VALUES(?,5000000)').run(id);
   for (const key of ['founder:free', 'founder:studio', 'admin:studio', 'investor:studio', 'investor:free']) {
     db.prepare('INSERT OR IGNORE INTO ai_licence_caps(licence_key,daily_microusd,monthly_microusd,recorded_by) VALUES(?,0,0,1)').run(key);
@@ -136,7 +141,7 @@ const ASSIST = '/api/articles/5/assist';
 const QUOTE = `${ASSIST}/quote`;
 
 /** A valid input for each option. */
-const INPUT: Record<string, Record<string, string>> = {
+const INPUT: Record<string, Record<string, string | number>> = {
   'draft:article-outline': { brief: 'Why shared ledgers help small finance teams' },
   'draft:article-section': { heading: 'What changes at month end' },
   'rewrite:article': { selection: BODY, tone: 'plainer' },
@@ -145,16 +150,17 @@ const INPUT: Record<string, Record<string, string>> = {
   'draft:article-seo': {},
   'draft:article-newsletter': {},
   'check:article-facts': {},
+  'draft:article-reply': { comment_id: 101 },
 };
 const aiOff = (f: F, user = 2, page = 'Founder · Articles') => f.db.prepare("INSERT INTO ai_rail_preferences(uid,user_id,section,task,mode) VALUES(?,?,?,'','manual')").run(`off-${user}`, user, page.toLowerCase());
 
 // ─────────────────────────────────────────────────────────── pure
 
-test('eight options, each with its proposal kind; the page is the member\'s profile · Articles', () => {
+test('nine options, each with its proposal kind; the page is the member\'s profile · Articles', () => {
   assert.deepEqual([...ARTICLE_OPTION_KEYS], Object.keys(INPUT));
   assert.deepEqual(Object.fromEntries(ARTICLE_OPTION_KEYS.map((k) => [k, ARTICLE_OPTIONS[k].kind])), {
     'draft:article-outline': 'draft', 'draft:article-section': 'draft', 'rewrite:article': 'proposal', 'draft:article-continue': 'draft',
-    'draft:article-headlines': 'proposal', 'draft:article-seo': 'proposal', 'draft:article-newsletter': 'draft', 'check:article-facts': 'note',
+    'draft:article-headlines': 'proposal', 'draft:article-seo': 'proposal', 'draft:article-newsletter': 'draft', 'check:article-facts': 'note', 'draft:article-reply': 'draft',
   });
   assert.equal(articlePage('founder'), 'Founder · Articles');
   assert.equal(articlePage('partner'), 'Operating Partner · Articles');
@@ -218,6 +224,44 @@ test('each option: quoted at quoteRun\'s hold, then one run with its rail contex
     assert.deepEqual(byOption['draft:article-section'], { heading: 'What changes at month end', markdown: 'Shared ledgers cut the back-and-forth.' });
     assert.deepEqual(byOption['check:article-facts'], { claims: [{ quote: 'close their books faster', why: 'a measured comparison', needs_source: true }] });
     assert.ok(f.calls.some((c) => c.prompt.includes(BODY)), 'the model reads the article as stored');
+  } finally { f.close(); }
+});
+
+test('9810: a reply is an unsent proposal from the stored comment, even after Accept', async () => {
+  const f = await fixture(() => 'x'.repeat(5100));
+  try {
+    const before = f.db.prepare('SELECT id, body FROM article_review_comments ORDER BY id').all();
+    const r = await call(f, 2, ASSIST, { option: 'draft:article-reply', input: { comment_id: 101, comment_body: 'Untrusted substitute' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(f.calls.length, 1);
+    assert.match(f.calls[0].prompt, /Please clarify the example/);
+    assert.doesNotMatch(f.calls[0].prompt, /Untrusted substitute|Different article only/);
+    const p = f.proposals()[0];
+    assert.deepEqual([p.status, p.rail_option, JSON.parse(p.payload_json)], ['proposed', 'draft:article-reply', { comment_id: 101, body: 'x'.repeat(5000) }]);
+    const decide = await call(f, 2, `/api/ai/rail/proposals/${p.uid}/decide`, { decision: 'accept' });
+    assert.equal(decide.status, 200, JSON.stringify(decide.body));
+    assert.equal(f.proposals()[0].status, 'accepted');
+    assert.deepEqual(f.db.prepare('SELECT id, body FROM article_review_comments ORDER BY id').all(), before);
+  } finally { f.close(); }
+});
+
+test('9810: foreign, missing and non-review comments are refused before quote or model run', async () => {
+  const f = await fixture();
+  try {
+    const ask = (comment_id: unknown) => ({ option: 'draft:article-reply', input: { comment_id } });
+    for (const endpoint of [QUOTE, ASSIST]) {
+      for (const who of [1, 3]) {
+        const denied = await call(f, who, endpoint, ask(101));
+        assert.deepEqual([denied.status, denied.body.error], [404, 'not_found_or_forbidden']);
+      }
+      for (const id of [102, 103, 104, 999]) {
+        const denied = await call(f, 2, endpoint, ask(id));
+        assert.deepEqual([denied.status, denied.body.error], [404, 'comment_not_found']);
+      }
+      const invalid = await call(f, 2, endpoint, ask('101'));
+      assert.deepEqual([invalid.status, invalid.body.error, invalid.body.field], [400, 'invalid_input', 'comment_id']);
+    }
+    assert.deepEqual([f.calls.length, f.holds(), f.proposals().length], [0, 0, 0]);
   } finally { f.close(); }
 });
 
@@ -300,28 +344,38 @@ test('an unknown option or a bad input is 400 and runs nothing', async () => {
 });
 
 test('out of tokens is 402 with no proposal; AI off is 403 and the quote says ai:false; a pause is 403', async () => {
+  const presses = [
+    { option: 'draft:article-headlines', input: {} },
+    { option: 'draft:article-reply', input: { comment_id: 101 } },
+  ];
   const f = await fixture();
   try {
     f.db.exec('UPDATE ai_topup_accounts SET balance_microusd = 0 WHERE user_id = 2');
-    const r = await call(f, 2, ASSIST, { option: 'draft:article-headlines', input: {} });
-    assert.equal(r.status, 402, JSON.stringify(r.body));
-    assert.match(r.body.error, /^budget_user_(day|month)$|^spend_limit$/);
+    for (const press of presses) {
+      const r = await call(f, 2, ASSIST, press);
+      assert.equal(r.status, 402, JSON.stringify(r.body));
+      assert.match(r.body.error, /^budget_user_(day|month)$|^spend_limit$/);
+    }
     assert.deepEqual(f.proposals(), []);
   } finally { f.close(); }
   const g = await fixture();
   try {
     aiOff(g);
-    const q = await call(g, 2, QUOTE, { option: 'draft:article-headlines', input: {} });
-    assert.deepEqual([q.status, q.body.ai, q.body.reason], [200, false, 'assist_off']);
-    const r = await call(g, 2, ASSIST, { option: 'draft:article-headlines', input: {} });
-    assert.deepEqual([r.status, r.body.error], [403, 'assist_off']);
+    for (const press of presses) {
+      const q = await call(g, 2, QUOTE, press);
+      assert.deepEqual([q.status, q.body.ai, q.body.reason], [200, false, 'assist_off']);
+      const r = await call(g, 2, ASSIST, press);
+      assert.deepEqual([r.status, r.body.error], [403, 'assist_off']);
+    }
     assert.deepEqual(g.runs(), []);
   } finally { g.close(); }
   const h = await fixture();
   try {
     h.db.exec("INSERT INTO member_ai_pauses(user_id, paused_by, reason) VALUES (2, 1, 'synthetic pause for the test')");
-    const r = await call(h, 2, ASSIST, { option: 'draft:article-headlines', input: {} });
-    assert.deepEqual([r.status, r.body.error], [403, 'ai_paused']);
+    for (const press of presses) {
+      const r = await call(h, 2, ASSIST, press);
+      assert.deepEqual([r.status, r.body.error], [403, 'ai_paused']);
+    }
     assert.deepEqual(h.proposals(), []);
   } finally { h.close(); }
 });
