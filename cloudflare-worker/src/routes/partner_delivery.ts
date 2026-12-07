@@ -45,8 +45,10 @@ import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import {
-  mapError, newUid, nowIso, requirePartnerProfile, trimOrNull,
+  isAdmin, mapError, newUid, nowIso, requirePartnerProfile, trimOrNull,
 } from './_t13t14t15_helpers';
+import { activeCompanyFor } from '../middleware/activeCompany';
+import { companyBinds } from '../services/partnerPipelineRules';
 import type { ReadTracking } from './_partner_workspace_helpers';
 import {
   daysBetween, deliverableReadsSince, groupByEngagement, healthFor, mergePatch, parseHours, parsePeriod,
@@ -255,7 +257,11 @@ export function nextOpenMilestone(ms: any[], today: string): { next_milestone_ti
 
 partnerDelivery.get('/board', async (c) => {
   try {
-    const { partnerId } = await actingPartner(c);
+    const { user, partnerId } = await actingPartner(c);
+    // D8684 part 3 (owner answer Q2 A): Delivery follows the company switcher, as Proposals does (`readProposals`,
+    // D4693). An engagement belongs to the company its accepted quote was sent under; a quote with no company, from
+    // before D4693, stays on every company's board. An admin's oversight view stays wide.
+    const companyId = isAdmin(user) ? null : await activeCompanyFor(c, user);
     // #4709: the board's figures are counted over the whole book; `items` is one page of it.
     const cursor = decodeCursor(c.req.query('cursor'), 2);
     const limit = pageLimit(c.req.query('limit'), BOOK_PAGE);
@@ -269,16 +275,18 @@ partnerDelivery.get('/board', async (c) => {
     const engagements = await c.env.DB.prepare(
       `SELECT e.id, e.uid, e.status, e.price, e.delivered_at, e.cancelled_at,
               e.invoiced_at, e.invoice_id, e.created_at,
-              n.title AS need_title, f.name AS founder_name,
+              n.title AS need_title, f.name AS founder_name, q.uid AS quote_uid,
               r.id AS retainer_id, r.uid AS retainer_uid, r.shape, r.cadence,
               r.amount_cents, r.retained_hours, r.renews_at, r.ended_at
          FROM engagements e
          LEFT JOIN founder_needs n ON n.id = e.need_id
          LEFT JOIN founders f ON f.id = e.founder_id
          LEFT JOIN partner_retainers r ON r.engagement_id = e.id
+         LEFT JOIN quotes q ON q.id = e.quote_id
         WHERE e.partner_id = ?
+          AND (? IS NULL OR q.company_id IS NULL OR q.company_id = ?)
         ORDER BY e.created_at DESC, e.id DESC`,
-    ).bind(partnerId).all<any>();
+    ).bind(partnerId, ...companyBinds(companyId)).all<any>();
 
     // The same join-back-to-owner shape every read in this file uses: nothing
     // is interpolated, and no row can come back for another firm's engagement.
@@ -406,6 +414,9 @@ partnerDelivery.get('/board', async (c) => {
       return {
         engagement_id: id,
         engagement_uid: e.uid,
+        // D8684 part 4 (OPO09): the accepted proposal the engagement came from, so the Sheet links back to it on
+        // Pipeline › Proposals. Null for an engagement with no quote on record.
+        quote_uid: e.quote_uid ?? null,
         status: e.status,
         created_at: e.created_at ?? null,
         client: e.founder_name ?? null,

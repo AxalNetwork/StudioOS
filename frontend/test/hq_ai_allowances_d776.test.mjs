@@ -152,7 +152,7 @@ test('the two calls go to the Worker\'s routes, and the page and the member card
   assert.match(page, /<BillingCard models=\{models\} \/>/);
   assert.match(page, /<ModelsCard models=\{models\} \/>/);
   const packs = readFileSync(new URL('../src/pages/hq/TokenPacks.jsx', import.meta.url), 'utf8');
-  assert.match(packs, /\{found && <MemberSpend key=\{`spend-\$\{found\.id\}`\} memberId=\{found\.id\} \/>\}/);
+  assert.match(packs, /\{found && <MemberSpend key=\{`spend-\$\{found\.id\}`\} memberId=\{found\.id\} memberLabel=\{`Member \$\{found\.id\}`\} onRefunded=\{refunded\} \/>\}/); // D9827 adds the label and the ledger re-read
   const worker = readFileSync(new URL('../../cloudflare-worker/src/routes/ai_budget.ts', import.meta.url), 'utf8');
   assert.ok(worker.includes("r.get('/members/:userId/runs'"));
   const ai = readFileSync(new URL('../../cloudflare-worker/src/routes/ai.ts', import.meta.url), 'utf8');

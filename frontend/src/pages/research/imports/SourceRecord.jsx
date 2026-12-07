@@ -17,7 +17,7 @@ import { researchSourceMappingsApi } from '../../../lib/api/researchSourceMappin
 import { reportError } from '../../../lib/log';
 import SuperAdminOnlyNotice from '../../hq/SuperAdminOnlyNotice';
 import {
-  DECISION_LABEL, FLAG_LABEL, KINDS, KIND_LABEL, NOTE_CHARS, REASON_CODES, REASON_LABEL, SENTENCES, allowedDecisions,
+  DECISION_LABEL, FLAG_LABEL, KIND_LABEL, NOTE_CHARS, REASON_LABEL, SENTENCES, allowedDecisions, vocabularyOf,
   candidateView, capturedFields, decisionBody, decisionGap, findRecordRef, historyNewestFirst, outcomeLabel, readFailure,
   refusalSentence, words, GROUND_LABEL,
 } from './mappingModel';
@@ -124,7 +124,7 @@ function RecordBody({ data }) {
           )}
           <p className={`mt-2 ${foot}`}>Blank, null and absent are kept apart: "Blank in the source" is an empty cell; a column the row did not have reads "Not in this row". Values are kept as written.</p>
         </Panel>
-        <Panel title={`Versions · ${versions.length.toLocaleString('en-US')}`}>
+        <Panel title="Versions">
           <ul className="grid gap-1 text-[12px] text-axal-ink dark:text-gray-100">
             {versions.map((v) => (
               <li key={v.id} className={mono}>
@@ -136,7 +136,7 @@ function RecordBody({ data }) {
         </Panel>
       </div>
       <div className="grid content-start gap-4">
-        <Panel title={`Flags · ${(flags.length + supplied.length).toLocaleString('en-US')}`} testId="source-import-record-flags">
+        <Panel title="Flags" testId="source-import-record-flags">
           {flags.length || supplied.length ? (
             <ul className="grid gap-1.5 text-[13px] text-axal-ink dark:text-gray-100">
               {flags.map((f) => <li key={`c-${f}`} className="flex items-start gap-1.5"><Flag size={13} aria-hidden="true" className="mt-0.5 text-amber-600 dark:text-amber-400" /> {words(FLAG_LABEL, f)} <span className={foot}>· computed</span></li>)}
@@ -237,8 +237,10 @@ function DecideSheet({ data, ref_, onClose, onSaved, returnFocusTo }) {
   }));
   const [state, setState] = useState({ busy: false, sentence: null });
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const decisions = allowedDecisions(form.kind);
-  const gap = decisionGap(form);
+  // D7754: the kinds, decisions and reason codes are the ones the Worker sent with this record, never a copy here.
+  const vocab = vocabularyOf(data);
+  const decisions = allowedDecisions(vocab, form.kind);
+  const gap = vocab ? decisionGap(form, vocab) : SENTENCES.lists_missing();
   const link = form.decision === 'link';
 
   const save = async () => {
@@ -295,20 +297,21 @@ function DecideSheet({ data, ref_, onClose, onSaved, returnFocusTo }) {
           <legend className="text-[13px] font-extrabold">Decision</legend>
           <label className="grid gap-1 text-[12px] font-semibold">
             Kind
-            <select className={inputCls} value={form.kind} onChange={(e) => set({ kind: e.target.value, decision: allowedDecisions(e.target.value).includes(form.decision) ? form.decision : '' })} data-testid="source-import-decide-kind">
+            <select className={inputCls} value={form.kind} onChange={(e) => set({ kind: e.target.value, decision: allowedDecisions(vocab, e.target.value).includes(form.decision) ? form.decision : '' })} data-testid="source-import-decide-kind">
               <option value="">Choose what the record is</option>
-              {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+              {(vocab?.kinds ?? []).map((k) => <option key={k} value={k}>{words(KIND_LABEL, k)}</option>)}
             </select>
           </label>
           <div role="radiogroup" aria-label="Decision" className="flex flex-wrap gap-2">
             {decisions.map((d) => (
               <label key={d} className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[9px] border px-3 ${form.decision === d ? 'border-axal-violet bg-violet-50 dark:border-violet-400 dark:bg-violet-950/40' : 'border-axal-hairline dark:border-gray-700'}`}>
                 <input type="radio" name="decision" value={d} checked={form.decision === d} onChange={() => set({ decision: d })} />
-                {DECISION_LABEL[d]}
+                {words(DECISION_LABEL, d)}
               </label>
             ))}
           </div>
-          {form.kind && decisions.length < 4 ? <p className={foot}>A company, a funding round or an individual can only be retained privately or rejected here. Create and Link are not offered.</p> : null}
+          {!vocab ? <p role="alert" className={foot} data-testid="source-import-decide-lists-missing">{SENTENCES.lists_missing()}</p> : null}
+          {vocab && form.kind && decisions.length < vocab.decisions.length ? <p className={foot}>A company, a funding round or an individual can only be retained privately or rejected here. Create and Link are not offered.</p> : null}
           {form.decision === 'create' ? <p className={foot}>A Create reads "decided, awaiting promotion" until it is promoted.</p> : null}
           {link ? (
             <>
@@ -323,7 +326,7 @@ function DecideSheet({ data, ref_, onClose, onSaved, returnFocusTo }) {
             Reason code
             <select className={`${inputCls} ${mono}`} value={form.reason} onChange={(e) => set({ reason: e.target.value })} data-testid="source-import-decide-reason">
               <option value="">None</option>
-              {REASON_CODES.map((r) => <option key={r} value={r}>{REASON_LABEL[r]} · {r}</option>)}
+              {(vocab?.reasonCodes ?? []).map((r) => <option key={r} value={r}>{words(REASON_LABEL, r)} · {r}</option>)}
             </select>
           </label>
           <label className="grid gap-1 text-[12px] font-semibold">

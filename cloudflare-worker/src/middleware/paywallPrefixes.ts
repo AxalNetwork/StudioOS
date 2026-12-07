@@ -17,7 +17,6 @@ export const STUDIO_PREFIXES: readonly string[] = [
   '/api/capital',
   '/api/funds',
   '/api/fund-sim',
-  '/api/liquidity',
   '/api/legalcap',
   '/api/cofounder',
   '/api/kyc',

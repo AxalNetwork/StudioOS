@@ -10,7 +10,7 @@ import DraftFlow, { useDraftFlow } from './DraftFlow.jsx';
 import IntroRecordSheet from './IntroRecordSheet.jsx';
 import {
   ASK_DRAFT_FOLLOW_UP, ASK_DRAFT_INTRO, INBOX_EMPTY, INTRO_GONE, LOG_EMPTY, LOG_UNREAD, NOTE_MAX, NOT_NOW, OUTCOMES, SENDS_NOTHING, STATUS_FILTERS, STATUS_LABEL, SUMMARY_TITLE, SUMMARY_UNREAD,
-  UPDATE_RECORD, WRITE_INTRO, dayAfter, deliveryOf, followUps, introSubject, isOpenForMe, logRows, personOf, summaryField,
+  UPDATE_RECORD, WRITE_INTRO, dayAfter, deliveryOf, followUps, introSubject, isOpenForMe, logRows, personOf, readRefusal, summaryField,
 } from './relationshipsModel';
 
 /**
@@ -114,7 +114,7 @@ export default function IntroductionsDesk({ testId = 'introductions', variant = 
     setRead((s) => (s.status === 'ok' ? { ...s, reading: true } : { status: 'loading', data: null }));
     relationshipsApi.introRequests({ team: filter.team || undefined, status: filter.status || undefined })
       .then((data) => { if (live) setRead({ status: 'ok', data }); })
-      .catch((e) => { if (live) setRead({ status: 'error', data: null }); reportError('relationships:intro-requests', e); });
+      .catch((e) => { const refused = readRefusal(e); if (live) setRead(refused ? { status: 'refused', data: null, message: refused } : { status: 'error', data: null }); if (!refused) reportError('relationships:intro-requests', e); });
     return () => { live = false; };
   }, [filter.team, filter.status]);
   useEffect(() => load(), [load]);
@@ -243,6 +243,12 @@ export default function IntroductionsDesk({ testId = 'introductions', variant = 
           </label>
         </div>
         {read.status === 'loading' ? <div className="h-24 animate-pulse rounded-[9px] bg-axal-hairline dark:bg-gray-800" aria-hidden="true" /> : null}
+        {read.status === 'refused' ? (
+          <div className="flex flex-col items-start gap-1" role="status" data-testid={`${testId}-refused`}>
+            <span className={`text-[13px] font-bold ${INK}`}>Refused</span>
+            <span className={MUTED}>{read.message}</span>
+          </div>
+        ) : null}
         {read.status === 'error' ? (
           <div className="flex flex-col items-start gap-2" data-testid={`${testId}-error`}>
             <span className={`text-[13px] font-bold ${INK}`}>{LOG_UNREAD}</span>
