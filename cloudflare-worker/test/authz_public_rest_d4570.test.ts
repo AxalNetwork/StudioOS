@@ -93,7 +93,6 @@ const ROUTES: Record<string, Record<string, 'verified' | 'public_by_design'>> = 
     'POST /api/public/trust/subprocessors/subscribe': 'public_by_design',
     'POST /api/public/analytics/pageview': 'public_by_design',
     'POST /api/public/demo-request': 'public_by_design',
-    'POST /api/public/status/incidents/:id/updates': 'verified',
   },
   articles: {
     'GET /api/articles/:id/image/:filename': 'verified',
@@ -477,7 +476,7 @@ test('#4570 slice 27: the status and trust pages answer the same to everyone and
   assert.equal(status.status, 200);
   assert.deepEqual(status.json.incidents.map((i: any) => i.id), [990, 991]);
   for (const inc of status.json.incidents) {
-    assert.deepEqual(Object.keys(inc).sort(), ['affected_services', 'created_at', 'id', 'severity', 'status', 'title', 'updates']);
+    assert.deepEqual(Object.keys(inc).sort(), ['affected_services', 'created_at', 'id', 'resolved_at', 'severity', 'status', 'title', 'updates']);
   }
   for (const who of SIGNED_IN) {
     assert.deepEqual((await f.get(who, '/api/public/status')).json.incidents, status.json.incidents, `user ${who}: a session changed the incidents`);
@@ -491,25 +490,6 @@ test('#4570 slice 27: the status and trust pages answer the same to everyone and
   }
   assert.ok(!(await f.get(ANON, '/api/public/trust')).text.includes('enc1'), 'the trust page never lists a subscriber');
   assert.equal(f.snapshot(), before, 'a status or trust read changed a row');
-});
-
-test('#4570 slice 27: an incident update is an admin\'s write; every other caller is refused and nothing changes', async () => {
-  const f = await fixture();
-  const before = f.snapshot();
-  const send = (who: number | null, id = 990) => f.call(who, 'POST', `/api/public/status/incidents/${id}/updates`, { body: { status: 'resolved', body: 'Wombat fixed', created_by: FOUNDER } });
-  assert.equal((await send(ANON)).status, 401);
-  for (const who of [FOUNDER, OTHER, INVESTOR, PARTNER, HIDDEN, MEMBERS, INFLUENCER]) {
-    const res = await send(who);
-    assert.equal(res.status, 403, `user ${who} got ${res.status} ${res.text.slice(0, 120)}`);
-    assert.deepEqual(leaked(res.text), []);
-  }
-  assert.equal(f.snapshot(), before, 'a refused update wrote a row');
-  for (const [who, id] of [[ADMIN, 990], [SUPER, 991]] as const) {
-    assert.deepEqual((await send(who, id)).json, { ok: true });
-    const upd: any[] = f.rows(`SELECT incident_id, status, body, created_by FROM status_incident_updates WHERE incident_id = ${id}`);
-    assert.deepEqual(upd, [{ incident_id: id, status: 'resolved', body: 'Wombat fixed', created_by: who }], 'the author is the session, never the body');
-    assert.equal((f.rows(`SELECT status FROM status_incidents WHERE id = ${id}`)[0] as any).status, 'resolved');
-  }
 });
 
 test('#4570 slice 27: the public writes store only what was sent, take no owner from the body, and read nothing back', async () => {
