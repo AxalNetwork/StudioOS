@@ -12,6 +12,7 @@ import test, { type TestContext } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Env } from '../src/types';
 import { makeD1 } from './_d1_sqlite.mjs';
+import { compareMigrations } from '../../scripts/lib/migrationPlan.mjs';
 import { decideSectionIncident } from '../src/services/sectionIncidentRules';
 import { drainSectionIncidents, enqueueSectionIncident } from '../src/services/sectionIncidentOutbox';
 import {
@@ -36,7 +37,7 @@ type Reply = 'ok' | 'unavailable' | 'unconfirmed' | { rateLimited: number };
 function fixture(t: TestContext) {
   // Every section-incident migration in order, so a later column on the outbox (D5987's opened_ms) is present.
   const { DB, db } = makeD1(readdirSync(new URL('../sql/migrations/', import.meta.url))
-    .filter(name => /^\d{12}_\d+_section_incident_[a-z_]+\.sql$/.test(name)).sort().map(migration).join('\n'));
+    .filter(name => /^\d{12}_\d+_section_incident_[a-z_]+\.sql$/.test(name)).sort(compareMigrations).map(migration).join('\n'));
   t.after(() => db.close());
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,
     AXAL_SECTION_SLACK_CHANNELS: JSON.stringify(CHANNELS) } as unknown as Env;
