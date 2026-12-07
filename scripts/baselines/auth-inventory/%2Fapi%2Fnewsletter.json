@@ -2,12 +2,16 @@
   "GET /api/newsletter/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Token link (D4570-p27): reads only; a hashed, unexpired token names one pending row; expired, unknown or malformed is 410; never names the address."
   },
   "POST /api/newsletter/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Token link (D4570-p27): confirms only its own row, once (the hash is claimed in one statement); expired, unknown or used is 410 and changes nothing."
   },
   "POST /api/newsletter/fresh-link": {
     "review": "no_gate_found",
