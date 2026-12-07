@@ -2,16 +2,22 @@
   "POST /api/cycles/grow/google/proposals/:id/accept": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "No gate in the handler because it is one helper down: googleMember → workspaceMember (no support session, 403 support_session_refused) and workspaceContext (a member who may write the venture, never an admin, an investor, an Operating Partner or an advisor: 403 project_not_available; then the member's own active Workspace connection, enabled for the venture's company: 409 company_not_enabled). No session 401. Nothing is read from Google before every gate passes. The proposal must be this member's integration's, on this venture: another member's or another venture's is the unknown proposal's 404 and nothing is written."
   },
   "POST /api/cycles/grow/google/proposals/:id/dismiss": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "No gate in the handler because it is one helper down: googleMember → workspaceMember (no support session, 403 support_session_refused) and workspaceContext (a member who may write the venture, never an admin, an investor, an Operating Partner or an advisor: 403 project_not_available; then the member's own active Workspace connection, enabled for the venture's company: 409 company_not_enabled). No session 401. Nothing is read from Google before every gate passes. The proposal must be this member's integration's, on this venture: another member's or another venture's is the unknown proposal's 404 and nothing changes."
   },
   "POST /api/cycles/grow/google/sync": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "No gate in the handler because it is one helper down: googleMember → workspaceMember (no support session, 403 support_session_refused) and workspaceContext (a member who may write the venture, never an admin, an investor, an Operating Partner or an advisor: 403 project_not_available; then the member's own active Workspace connection, enabled for the venture's company: 409 company_not_enabled). No session 401. Nothing is read from Google before every gate passes. Reads only the member's own Calendar and Sheets with their own grant, for this venture."
   }
 }

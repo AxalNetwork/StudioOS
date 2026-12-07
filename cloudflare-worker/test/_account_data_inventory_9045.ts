@@ -268,7 +268,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['compliance_events', 'completed_by_user_id created_by_user_id owner_user_id assignee_user_id created_by', 'audit'],
   ['compliance_task_events', 'actor_user_id', 'audit'],
   ['connector_flow_runs', 'user_id', 'workspace'],
-  ['connector_requests', 'user_id', 'workspace'],
+  ['connector_requests', 'user_id handled_by', 'workspace'],
   ['contact_import_jobs', 'owner_user_id', 'personal'],
   ['contact_marketing_consents', 'recorded_by', 'records'],
   ['contact_match_reviews', 'owner_user_id', 'personal'],

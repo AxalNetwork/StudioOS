@@ -7,7 +7,9 @@
   "POST /api/connectors/:provider/notify-me": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Signed in with an integrations role (ensureRole), a provider this caller may see (audienceOf; an unknown or hidden one 404); the waitlist row is upserted on (the caller's own id, provider), so it never changes another person's row. Same router as /api/integrations."
   },
   "POST /api/connectors/webhook/vercel": {
     "review": "no_gate_found",
