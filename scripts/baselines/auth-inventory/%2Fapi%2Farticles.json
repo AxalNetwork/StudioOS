@@ -2,56 +2,78 @@
   "GET /api/articles": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (articles.ts PUBLIC block, the /news page): published articles only; the count honours the same filter."
   },
   "GET /api/articles/:id/image/:filename": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): a published article's image is public; an unpublished one is the unknown id's 404 to the public and other members and served no-store to its author and an admin; a name off the pattern is 400 before the bucket."
   },
   "GET /api/articles/:id/revisions": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "A support session is refused first (403 support_session_refused); then the author or an admin (loadOwned); any other account gets the unknown article's 404, naming nothing; no session 401."
   },
   "GET /api/articles/:id/revisions/:rev": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "A support session is refused first (403 support_session_refused); then the author or an admin (loadOwned); any other account gets the unknown article's 404, naming nothing; no session 401."
   },
   "GET /api/articles/:slug": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (articles.ts PUBLIC block): a published article by slug; a draft or rejected one is the unknown slug's 404 to every caller. The read advances the article's own view counters, its design."
   },
   "GET /api/articles/by-author/:user_id": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (articles.ts PUBLIC block): an author's published articles only; a draft never lists, for any caller."
   },
   "GET /api/articles/cover/:id": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): a published cover is public; an unpublished one is the unknown id's 404 to the public and other members and served no-store to its author and an admin."
   },
   "GET /api/articles/draft/:id": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin; any other account gets 403 forbidden and a missing article 404 (D4570-p20 hardening note); nothing changes; no session 401."
   },
   "GET /api/articles/sectors": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design: the static sector list the editor and the public filter share; no D1, no session."
   },
   "POST /api/articles/:id/cover": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin (loadOwned), before the body is read; any other account gets the unknown article's 404 and nothing is stored or changed; no session 401."
   },
   "POST /api/articles/:id/image": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin (loadOwned), before the body is read; any other account gets the unknown article's 404 and nothing is stored; no session 401."
   }
 }
