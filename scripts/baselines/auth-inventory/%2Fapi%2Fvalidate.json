@@ -2,6 +2,8 @@
   "POST /api/validate/lovable-signups/:token": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Token address (D4570-p27): a live address counts one sign-up on its own venture, never one named in the body, keeping no email or name (a keyed hash dedupes); a turned-off, unknown or malformed address is 404 and changes nothing."
   }
 }
