@@ -352,3 +352,174 @@ test('EX-19 B: with no profile yet, Create your profile publishes directly and n
     assert.equal(s.published.display_name, '[Advisor New]');
   } finally { await f.unmount(); }
 });
+
+
+/** Wait for an observable state; no fixed tick count or sleep. */
+async function observed(f, predicate, message) {
+  const deadline = performance.now() + 5000;
+  while (!predicate()) {
+    assert.ok(performance.now() < deadline, message);
+    await f.flush();
+  }
+}
+const deferred = () => { let resolve; let reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+const liveStore = () => store({ draft: { revision: 'rev-live', stale: false, updated_at: '2026-11-27T10:42:00Z',
+  profile: { ...PUBLISHED, headline: '[Saved private headline]' } } });
+function moved(s) {
+  s.published = { ...s.published, headline: '[Published somewhere else]', updated_at: '2026-11-29T11:00:00Z' };
+  s.draft = { ...s.draft, stale: true, stale_since: { source: 'admin_support', at: '2026-11-29T11:00:00Z' } };
+}
+
+test('EX-20 live Save and Publish stale refusals read authoritative source/time, preserve typed text and never publish', async () => {
+  for (const action of ['save', 'publish']) {
+    const s = liveStore(); const f = await mount(s);
+    try {
+      if (action === 'save') await type(f, 'advisor-profile-headline', '[Typed text stays]');
+      moved(s);
+      if (action === 'save') await f.submit();
+      else { await press(f, 'profile-publish'); await press(f, 'profile-publish-submit'); }
+      await observed(f, () => textOf(tid(f, 'profile-stale')).includes('Changed from Admin support.'), 'recorded details arrive after409');
+      assert.match(textOf(tid(f, 'profile-stale')), /29 Nov 2026, 11:00 UTC/);
+      assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, action === 'save' ? '[Typed text stays]' : '[Saved private headline]');
+      assert.equal(f.props(tid(f, 'advisor-profile-headline')).readOnly, true);
+      assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true);
+      assert.equal(f.props(tid(f, 'profile-publish')).disabled, true);
+      assert.equal(textOf(tid(f, 'profile-founder-headline')), '[Published somewhere else]');
+      assert.ok(!tid(f, 'profile-toast'), 'a refused publish never gets a success toast');
+      assert.equal(s.calls.filter((x) => x === action).length, 1);
+      assert.equal(s.calls.filter((x) => x === 'get').length, 2, 'only initial read and detail refresh');
+      assert.equal(s.calls.filter((x) => x === 'getMyAdvisor').length, 2);
+      assert.equal(s.publicView().headline, '[Published somewhere else]');
+    } finally { await f.unmount(); }
+  }
+});
+
+test('EX-20 live details: checking and failed reads stay distinct from missing values; Retry only reads and keeps text', async () => {
+  const s = liveStore(); const f = await mount(s); const pending = deferred();
+  const get = s.draftApi.get;
+  try {
+    await type(f, 'advisor-profile-headline', '[Unsaved kept across Retry]'); moved(s);
+    s.draftApi.get = () => { s.calls.push('get-delayed'); return pending.promise; };
+    await f.submit();
+    await observed(f, () => Boolean(tid(f, 'profile-stale-checking')), 'checking is visible');
+    assert.ok(!textOf(tid(f, 'profile-stale')).includes('not recorded'), 'pending is not missing');
+    assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true);
+    pending.reject(refusal(503));
+    await observed(f, () => Boolean(tid(f, 'profile-stale-details-unreadable')), 'failed detail read is unavailable');
+    assert.match(textOf(tid(f, 'profile-stale-details-unreadable')), /Unavailable/);
+    assert.ok(!textOf(tid(f, 'profile-stale')).includes('not recorded'), 'a failed read is not missing');
+    s.draftApi.get = get;
+    await f.click('Try again');
+    await observed(f, () => textOf(tid(f, 'profile-stale')).includes('Changed from Admin support.'), 'read retry recovers');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Unsaved kept across Retry]');
+    assert.equal(s.calls.filter((x) => x === 'save').length, 1, 'Retry never repeats the refused write');
+    assert.ok(!s.calls.includes('publish'));
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 live details: a late reply after Discard cannot resurrect the draft; the form reloads current published values', async () => {
+  const s = liveStore(); const f = await mount(s); const pending = deferred(); const get = s.draftApi.get;
+  try {
+    await type(f, 'advisor-profile-headline', '[Unsaved before discard]'); moved(s);
+    const staleReply = { draft: { ...s.draft, profile: { ...s.draft.profile } } };
+    let reads = 0;
+    s.draftApi.get = () => ++reads === 1 ? pending.promise : get();
+    await f.submit();
+    await observed(f, () => Boolean(tid(f, 'profile-stale-checking')), 'stale detail read is in flight');
+    await press(f, 'profile-discard'); await press(f, 'profile-discard-submit');
+    await observed(f, () => f.props(tid(f, 'profile-status'))?.['data-phase'] === 'none', 'discard reloads the authoritative profile');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Published somewhere else]');
+    await act(async () => { pending.resolve(staleReply); await pending.promise; });
+    assert.equal(f.props(tid(f, 'profile-status'))['data-phase'], 'none', 'late metadata cannot restore stale state');
+    assert.ok(!tid(f, 'profile-stale'));
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Published somewhere else]');
+    assert.equal(s.calls.filter((x) => x === 'discard').length, 1);
+    assert.equal(s.draft, null);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 live details: changed or fresh revisions require explicit Reload and cannot silently replace typed text', async () => {
+  for (const replacement of [{ revision: 'rev-other', stale: true }, { revision: 'rev-live', stale: false }]) {
+    const s = liveStore(); const f = await mount(s); const pending = deferred(); const get = s.draftApi.get;
+    try {
+      await type(f, 'advisor-profile-headline', '[My kept edit]'); moved(s);
+      s.draftApi.get = () => pending.promise;
+      await f.submit();
+      await observed(f, () => Boolean(tid(f, 'profile-stale-checking')), 'checking starts');
+      s.draft = { ...s.draft, ...replacement, profile: { ...s.draft.profile, headline: '[Replacement private text]' } };
+      await act(async () => { pending.resolve({ draft: s.draft }); await pending.promise; });
+      await observed(f, () => Boolean(tid(f, 'profile-conflict')), 'intervening replacement is a conflict');
+      assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]');
+      assert.match(textOf(tid(f, 'profile-conflict-kept')), /My kept edit/);
+      assert.ok(!tid(f, 'profile-stale'), 'a changed revision offers Reload only, not an obsolete Discard');
+      assert.ok(!tid(f, 'profile-discard'));
+      assert.ok(!f.text().includes('Out of date: discard it'), 'no contradictory discard instruction');
+      assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true);
+      assert.equal(f.props(tid(f, 'profile-publish')).disabled, true);
+      s.draftApi.get = get;
+      await f.click('Reload draft');
+      await observed(f, () => f.props(tid(f, 'advisor-profile-headline'))?.value === '[Replacement private text]', 'only explicit Reload adopts the replacement');
+      assert.equal(s.calls.filter((x) => x === 'save').length, 1);
+      assert.equal(s.publicView().headline, '[Published somewhere else]');
+    } finally { await f.unmount(); }
+  }
+});
+
+test('EX-20 live details: licence refusal says Refused without a read retry or another mutation', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await type(f, 'advisor-profile-headline', '[Kept on refusal]'); moved(s);
+    s.fail.get = { err: refusal(403, 'advisor_licence_required'), times: 1 };
+    await f.submit();
+    await observed(f, () => Boolean(tid(f, 'profile-stale-details-unreadable')), 'detail refusal visible');
+    assert.match(textOf(tid(f, 'profile-stale-details-unreadable')), /Refused/);
+    assert.ok(!textOf(tid(f, 'profile-stale')).includes('Try again'));
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Kept on refusal]');
+    assert.equal(s.calls.filter((x) => x === 'save').length, 1);
+  } finally { await f.unmount(); }
+});
+
+
+test('EX-20 live details: a failed published-profile refresh is unavailable even if draft metadata succeeds', async () => {
+  const s = liveStore(); const f = await mount(s); const readProfile = s.profileApi.getMyAdvisor;
+  try {
+    await type(f, 'advisor-profile-headline', '[Kept when published read fails]'); moved(s);
+    s.profileApi.getMyAdvisor = async () => { s.calls.push('getMyAdvisor-failed'); throw refusal(503); };
+    await f.submit();
+    await observed(f, () => Boolean(tid(f, 'profile-stale-details-unreadable')), 'both authoritative reads are required');
+    assert.match(textOf(tid(f, 'profile-stale-details-unreadable')), /Unavailable/);
+    assert.match(textOf(tid(f, 'profile-stale-details-unreadable')), /preview has not refreshed/);
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Kept when published read fails]');
+    assert.equal(f.props(tid(f, 'profile-publish')).disabled, true);
+    s.profileApi.getMyAdvisor = readProfile;
+    await f.click('Try again');
+    await observed(f, () => textOf(tid(f, 'profile-stale')).includes('Changed from Admin support.'), 'published Retry recovers');
+    assert.equal(textOf(tid(f, 'profile-founder-headline')), '[Published somewhere else]');
+    assert.equal(s.calls.filter((x) => x === 'save').length, 1);
+  } finally { await f.unmount(); }
+});
+
+
+test('EX-20 live details: failed Discard ends cancelled checking and offers a read-only detail Retry', async () => {
+  const s = liveStore(); const f = await mount(s); const pending = deferred(); const get = s.draftApi.get;
+  try {
+    await type(f, 'advisor-profile-headline', '[Kept after failed discard]'); moved(s);
+    const oldReply = { draft: s.draft }; s.draftApi.get = () => pending.promise;
+    await f.submit(); await observed(f, () => Boolean(tid(f, 'profile-stale-checking')), 'checking in flight');
+    s.fail.discard = { err: refusal(503), times: 1 };
+    await press(f, 'profile-discard'); await press(f, 'profile-discard-submit');
+    assert.ok(tid(f, 'profile-discard-failed'));
+    assert.ok(!tid(f, 'profile-stale-checking'), 'cancelled read cannot stay checking forever');
+    assert.match(textOf(tid(f, 'profile-stale-details-unreadable')), /Unavailable/);
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Kept after failed discard]');
+    await act(async () => { pending.resolve(oldReply); await pending.promise; });
+    assert.ok(tid(f, 'profile-stale-details-unreadable'), 'late cancelled response ignored');
+    s.draftApi.get = get;
+    // There is also a DELETE retry notice; select the detail read's own Retry.
+    // The first Try again in document order is the detail Retry, above discardFailed.
+    await f.click('Try again');
+    await observed(f, () => textOf(tid(f, 'profile-stale')).includes('Changed from Admin support.'), 'detail Retry recovers');
+    assert.equal(s.calls.filter((x) => x === 'discard').length, 1, 'reading details does not retry deletion');
+    assert.ok(s.draft);
+  } finally { await f.unmount(); }
+});

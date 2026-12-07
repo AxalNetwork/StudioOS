@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Card } from '../../../ui';
+import { Card, DataState } from '../../../ui';
 import { api } from '../../../lib/api';
 import { advisorProfileDraftApi } from '../../../lib/api/advisorProfileDraft.js';
 import { useLeaveGuard } from '../../../lib/leaveGuard.js';
@@ -122,11 +122,14 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [staleRead, setStaleRead] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
   const publishRef = React.useRef(null);
   const discardRef = React.useRef(null);
+  // A later load/discard/unmount invalidates every earlier detail read.
+  const readGeneration = React.useRef(0);
 
   // D4681: Preview as founder opens the public profile (`/advisors/:uid`): what founders see now.
   const previewPath = state.profile?.uid ? `/advisors/${encodeURIComponent(state.profile.uid)}` : null;
@@ -138,14 +141,17 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
 
   const seed = (profile) => { const f = draftOf(profile); setDraft(f); setBasis(f); };
 
-  const readDraft = useCallback(async (published) => {
+  const readDraft = useCallback(async (published, generation = ++readGeneration.current) => {
+    setStaleRead(null);
     setDraftRead({ phase: 'loading', draft: null });
     try {
       const r = await draftApi.get();
+      if (generation !== readGeneration.current) return;
       const d = r?.draft || null;
       setDraftRead({ phase: 'ready', draft: d });
       seed(d ? d.profile : published);
     } catch {
+      if (generation !== readGeneration.current) return;
       // Unreadable is not "no draft": editing pauses so a saved draft is never overwritten.
       setDraftRead({ phase: 'error', draft: null });
       seed(published);
@@ -153,26 +159,31 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
   }, [draftApi]);
 
   const load = useCallback(async () => {
+    const generation = ++readGeneration.current;
+    setStaleRead(null);
     setState((c) => ({ ...c, loading: true, error: '' }));
     setNotice(null);
     let profile;
     try {
       profile = await profileApi.getMyAdvisor();
     } catch (e) {
+      if (generation !== readGeneration.current) return;
       setState({ loading: false, error: refusalText(e, 'The profile could not be read.'), profile: null });
       return;
     }
+    if (generation !== readGeneration.current) return;
     setState({ loading: false, error: '', profile: profile || null });
     // `null` means no advisor row yet: the first save creates it. No draft route can answer before it exists.
     if (!profile) { setDraftRead({ phase: 'ready', draft: null }); seed(null); return; }
-    await readDraft(profile);
+    await readDraft(profile, generation);
   }, [profileApi, readDraft]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => { readGeneration.current += 1; }; }, [load]);
 
   const published = state.profile;
   const saved = draftRead.draft;
-  const phase = draftPhase({ loading: state.loading, published, draftRead });
+  const mustReload = staleRead?.phase === 'changed';
+  const phase = staleRead ? 'stale' : draftPhase({ loading: state.loading, published, draftRead });
   // Only boxes the advisor edited count: since the last save (unsaved), and against the published profile (Changed).
   const edits = editsOf(basis, draft);
   const unsaved = Object.keys(edits).length > 0;
@@ -182,7 +193,8 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
   const changed = published ? changedKeys(published, asTyped) : [];
   // What Publish would apply: the SAVED draft against the published profile.
   const toPublish = saved && published ? changedKeys(published, saved.profile) : [];
-  const bar = barState({ phase, unsaved, changes: toPublish.length, busy });
+  const bar = { ...barState({ phase, unsaved, changes: toPublish.length, busy }),
+    ...(mustReload ? { why: 'Changed elsewhere: reload the draft to continue' } : {}) };
 
   useLeaveGuard(unsaved && !busy && phase !== 'noProfile', LEAVE);
 
@@ -191,10 +203,36 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
   // D4828 (EX-16): a field over its limit blocks the save; nothing is cut.
   const over = overLimitKeys(draft, PROFILE_LIMITS);
 
+  // A stale 409 carries no attribution. Read its authoritative details without
+  // seeding the form: the member's unsaved text and last-saved basis stay put.
+  const refreshStale = async () => {
+    const generation = ++readGeneration.current;
+    const revision = saved?.revision;
+    setStaleRead({ phase: 'loading' });
+    setNotice(null);
+    try {
+      const [profile, result] = await Promise.all([profileApi.getMyAdvisor(), draftApi.get()]);
+      if (generation !== readGeneration.current) return;
+      const current = result?.draft;
+      if (!profile || profile.uid !== published?.uid || !revision || current?.revision !== revision || current.stale !== true) {
+        // A replaced/disappeared/fresh draft is a conflict, not permission to
+        // overwrite it or silently replace the text already in the form.
+        setStaleRead({ phase: 'changed' });
+        setNotice({ kind: 'conflict', kept: edits });
+        return;
+      }
+      setState({ loading: false, error: '', profile });
+      setDraftRead({ phase: 'ready', draft: current });
+      setStaleRead({ phase: 'ready' });
+    } catch (err) {
+      if (generation !== readGeneration.current) return;
+      setStaleRead({ phase: [401, 403].includes(err?.status) ? 'refused' : 'error' });
+    }
+  };
+
   const failed = (kind, err, what) => {
     if (kind === 'stale') {
-      setDraftRead((r) => ({ ...r, draft: r.draft ? { ...r.draft, stale: true } : r.draft }));
-      setNotice(null);
+      void refreshStale();
       return;
     }
     if (kind === 'conflict') {
@@ -262,13 +300,17 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
 
   const discard = async () => {
     if (!saved) return;
+    readGeneration.current += 1;
+    // A failed DELETE must not leave a cancelled detail read "Checking…".
+    setStaleRead((r) => r?.phase === 'loading' ? { phase: 'error' } : r);
     setBusy('discard');
     setNotice(null);
     try {
       await draftApi.discard(saved.revision);
       setDialog(null);
-      setDraftRead({ phase: 'ready', draft: null });
-      seed(published);
+      // The profile may have moved since this editor opened, even when its
+      // stale-detail read failed. Re-read rather than seed the old snapshot.
+      await load();
       setNote(null);
       setToast({ text: 'Draft discarded.' });
     } catch (err) {
@@ -328,10 +370,19 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
             </div>
           ) : null}
 
-          {phase === 'stale' ? (
+          {phase === 'stale' && !mustReload ? (
             <DraftNotice title="Your published profile changed after you saved this draft." testid="profile-stale"
-              action={<button type="button" className={ghostButtonClass} onClick={() => setDialog('discard')} ref={discardRef}>🗑 Discard draft</button>}>
-              This draft can’t be published or saved over it. Discard it to start from the current profile. {staleChangeLine(saved)}
+              action={<button type="button" className={ghostButtonClass} disabled={Boolean(busy) || !saved} onClick={() => setDialog('discard')} ref={discardRef} data-testid="profile-stale-discard">🗑 Discard draft</button>}>
+              This draft can’t be published or saved over it. Discard it to start from the current profile.
+              {staleRead?.phase === 'loading' ? <span role="status" className="block" data-testid="profile-stale-checking">Checking recorded change details…</span>
+                : staleRead?.phase === 'error' || staleRead?.phase === 'refused' ? (
+                  <div className="mt-2" data-testid="profile-stale-details-unreadable">
+                    <DataState state={staleRead?.phase === 'refused' ? 'refused' : 'unavailable'} announce="always"
+                      claim="The published change details could not be read. Your text is kept; editing stays paused."
+                      reason="The published preview has not refreshed."
+                      onRetry={staleRead?.phase === 'error' ? refreshStale : undefined} retryLabel="Try again" />
+                  </div>
+                ) : <span className="block">{staleChangeLine(saved)}</span>}
             </DraftNotice>
           ) : null}
           {phase === 'unreadable' ? (
@@ -342,7 +393,7 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
           ) : null}
           {notice?.kind === 'conflict' ? (
             <DraftNotice title="This draft changed somewhere else." testid="profile-conflict"
-              action={<button type="button" className={ghostButtonClass} onClick={() => readDraft(published)}>Reload draft</button>}>
+              action={<button type="button" className={ghostButtonClass} onClick={load}>Reload draft</button>}>
               Reload the draft to see the latest. Your edits here are kept below so you can copy them.
               <span className="mt-1 block font-mono text-[11.5px]" data-testid="profile-conflict-kept">
                 {Object.keys(notice?.kept || {}).map((k) => `${LABELS[k]}: ${shownValue(notice?.kept, k)}`).join(' · ') || 'No unsaved edits.'}
@@ -500,7 +551,7 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
                         : 'No draft · edit any field and press Save draft to start one'}
                     </div>
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-                      {saved ? (
+                      {saved && !mustReload ? (
                         // A stale draft's Discard sits in its notice at a desk, and in this bar on a phone (EX-21 D).
                         <button type="button" className={`${ghostButtonClass} text-red-800 dark:text-red-300${phase === 'stale' ? ' lg:hidden' : ''}`} ref={phase === 'stale' ? undefined : discardRef}
                           onClick={() => setDialog('discard')} disabled={Boolean(busy)} data-testid="profile-discard">🗑 Discard draft</button>
