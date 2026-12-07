@@ -3,9 +3,10 @@
  * which purpose and audience, and the candidate digest that pins them. The contract is
  * `documentation/architecture/decisions/D5457.md`; this file is its vocabulary and parser.
  *
- * WHERE IT LIVES. A manifest is two keys of a D5454 revision's content (`REVISION_CONTENT_KEYS`): `evidence_refs`
- * (the selected items) and `audience_manifest` (the intended audience). Revisions are written by ADP-02 (#5456),
- * which is disabled (`PREPARATION_MUTATIONS_ENABLED`); this file only reads and validates what a revision holds.
+ * WHERE IT LIVES. A manifest is two keys of a D5454 revision's content (`REVISION_CONTENT_KEYS`): `package_items`
+ * (the selected items) and `audience_manifest` (the intended audience). ADP-02 (#5456) writes `package_items`,
+ * validated by this parser (D5456 part 3: the owner made this shape canonical on 2026-12-04); `evidence_refs` is
+ * ADP-02's separate field-level evidence (`{field, kind, source, url}`) and is not a manifest.
  *
  * FAIL CLOSED. `parseManifest` refuses the whole manifest on any unknown kind, purpose or audience, a forbidden
  * source (bank figures, investor-private notes, another firm's records), a duplicate, a malformed ref or version, a
@@ -79,12 +80,12 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => v != null &&
 const positiveInt = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
 
 /**
- * Reads `evidence_refs` and `audience_manifest` from a revision's content. A missing key is an empty selection
+ * Reads `package_items` and `audience_manifest` from a revision's content. A missing key is an empty selection
  * (`items: []`) or no audience yet (`audience: null`), which readiness reports as incomplete; anything malformed
  * refuses the whole manifest.
  */
 export function parseManifest(content: Record<string, unknown> | null | undefined): ManifestResult {
-  const rawItems = content?.evidence_refs;
+  const rawItems = content?.package_items;
   const items: ManifestItem[] = [];
   if (rawItems != null) {
     if (!Array.isArray(rawItems)) return { ok: false, code: 'manifest_not_list' };

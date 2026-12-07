@@ -49,6 +49,7 @@ import { seedFundAdmin } from './_fund_admin_seed.ts';
 import { installOutbox } from './_outbox.ts';
 import { seedAccountJourney } from './_account_journey_seed.ts';
 import { seedVentureSpace } from './_venturespace_seed.ts';
+import { seedResearchIndex } from './_research_index_seed.ts';
 import { reportPrivateError } from '../../../cloudflare-worker/src/util/errorPrivacy.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -195,8 +196,11 @@ const journey = await seedAccountJourney(db, env);
 // D8527 (#8527): one isolated owner, co-founder and stranger per stale-access scenario (`_venturespace_seed.ts`).
 const venturespace = await seedVentureSpace(db, env);
 
+// D6000 (#6000): a founder's Customer research index, one venture with every review state and one with none (`_research_index_seed.ts`).
+const researchIndex = await seedResearchIndex(db, env);
+
 const me = await api('GET', '/api/auth/me').then(withoutShell).catch(() => null);
-const manifest = { token, user: me ?? { id: venture.founderUserId, role: 'founder', founder_id: venture.founderId }, themes: THEMES, aspects: ASPECTS, structures: STRUCTURES.map((s) => s.id), matrix, oneClick, draftRecovery, security, fundAdmin, journey, venturespace };
+const manifest = { token, user: me ?? { id: venture.founderUserId, role: 'founder', founder_id: venture.founderId }, themes: THEMES, aspects: ASPECTS, structures: STRUCTURES.map((s) => s.id), matrix, oneClick, draftRecovery, security, fundAdmin, journey, venturespace, researchIndex };
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',

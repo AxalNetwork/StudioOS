@@ -6,6 +6,11 @@
  * THE KEYS are D5454's `REVISION_CONTENT_KEYS` (services/dealPreparation.ts); an unknown key is a field error, never
  * stored. `audience_manifest` belongs to release (ADP-04) and is refused here.
  *
+ * TWO KINDS OF EVIDENCE (D5456 part 3, owner 2026-12-04). `evidence_refs` is the field-level record of where a value
+ * came from (`{field, kind: typed|quoted, source, url}`). `package_items` is the D5457 manifest, the canonical shape
+ * `{kind, ref, version, purpose}`, and is validated by `parseManifest` itself, so a draft can never hold a manifest
+ * that readiness would refuse. A refused manifest is a field error carrying the parser's code, never an empty list.
+ *
  * UNKNOWN IS NOT ZERO. A blank string, `null` or an absent key means "not recorded" and is stored as null (or left
  * out); it is never turned into 0, `none` or a default. An incomplete draft saves; what it lacks is a readiness
  * warning, not an error. Publication requirements are ADP-03/04's.
@@ -18,6 +23,7 @@
  * historical draft is legitimate) and is a readiness warning; release (ADP-04) decides what it blocks.
  */
 import { REVISION_CONTENT_KEYS } from './dealPreparation';
+import { parseManifest } from './dealPackageManifest';
 
 export type ContentKey = typeof REVISION_CONTENT_KEYS[number];
 export type FieldErrors = Partial<Record<string, string>>;
@@ -54,7 +60,7 @@ export const EVIDENCE_MAX = 50;
 export const EVIDENCE_SOURCE_MAX = 500;
 export const EVIDENCE_URL_MAX = 2048;
 /** Fields an evidence reference may point at: the editorial facts, not notes or audience. */
-export const EVIDENCE_FIELDS = REVISION_CONTENT_KEYS.filter((k) => k !== 'internal_notes' && k !== 'evidence_refs' && k !== 'audience_manifest');
+export const EVIDENCE_FIELDS = REVISION_CONTENT_KEYS.filter((k) => k !== 'internal_notes' && k !== 'evidence_refs' && k !== 'audience_manifest' && k !== 'package_items');
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DECIMAL = /^\d+(\.\d{1,2})?$/;
@@ -205,6 +211,13 @@ export function validateChanges(input: unknown): { values: Content; errors: Fiel
     } else if (k === 'evidence_refs') {
       const e = validateEvidence(raw);
       if (!e.ok) errors[k] = e.code; else values[k] = e.value;
+    } else if (k === 'package_items') {
+      const m = parseManifest({ package_items: raw });
+      if (!m.ok) errors[k] = m.code; else values[k] = m.manifest.items;
+    } else if (k === 'lead_partner_id') {
+      // Eligibility (an active admin or partner) needs the database: the store checks it. Here: a positive id.
+      const n = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : raw;
+      if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) errors[k] = 'invalid_user_id'; else values[k] = n;
     }
   }
   return { values, errors };

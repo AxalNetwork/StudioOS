@@ -1,14 +1,17 @@
-/** #5026: L31/L32 HQ package offers, explicit read-only consequence review, then a separately confirmed decision. */
+/** #5026: L31/L32 HQ package offers, explicit read-only consequence review, then a separately confirmed decision; L74–L80 next-term changes (D4819-p74). */
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { packageOffersApi } from '../../../lib/api/packageOffers';
 import { licencePackagesApi } from '../../../lib/api/licencePackages';
+import { packageLifecycleApi } from '../../../lib/api/packageLifecycle';
 import { useAuth } from '../../../hooks/useAuthSync';
 import { AdminPageHeader } from '../../../ui';
 import { TERMS, TERM_ORDER, termWord } from '../grants/grantsModel';
 import { indexWord } from './packageCompareModel';
 import Sheet from '../../../ui/Sheet';
 import AdminBoardFrame from '../AdminBoardFrame';
+import { usePackageChanges, CurrentTermStrip, NextTermChangesSection, ChangeSheets } from './NextTermChanges';
+import { scheduleGate, currentTerm, STATUS_WORDS } from './packageChangeModel';
 import { money, priceText, reviewedPrice, canAccept, operation, validReason, offerFailure, loadPending, savePending, stateDecisionStatus, grantDatesPrograms, refusalConflicts, GRANT_DATES_NOTE } from './packageOfferModel';
 
 const CARD = 'min-w-0 space-y-3 rounded-xl border border-gray-200 bg-white p-4 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100';
@@ -21,7 +24,7 @@ function GrantDatesNote({ programs, licenceUid }) {
   return <div role="note" data-testid="grant-dates-note" className="space-y-2 rounded-md border border-amber-300 p-3 dark:border-amber-700"><p className="font-semibold">Grant end dates to extend: {programs.map(k => k.replaceAll('_', ' ')).join(', ')}</p><p>{GRANT_DATES_NOTE}</p><Link className={BTN} to={`/admin/licences/programs/studio/${encodeURIComponent(licenceUid)}`}>Open Program Grants for this licence</Link></div>;
 }
 function browserStorage() { try { return window.sessionStorage; } catch { return null; } }
-const DEFAULT_API = { ...packageOffersApi, pricing: licencePackagesApi.pricing };
+const DEFAULT_API = { ...packageOffersApi, pricing: licencePackagesApi.pricing, lifecycle: packageLifecycleApi };
 /**
  * D9406 (#9406): Export decisions (CSV), every recorded decision on this licence's offers, oldest first
  * (`GET /api/admin/licences/:uid/package-offers/export.csv`). A native 44px button; the outcome is announced,
@@ -45,6 +48,12 @@ export function ExportDecisions({ licenceUid, run = packageOffersApi.exportCsv }
   </div>;
 }
 
+/** L74: an offer card's next-term entry — the scheduled offer shows its status, a held-back card says why. */
+function ScheduleEntry({ gate, offer, disabled, onOpen }) {
+  if (gate.own) return <p className="basis-full" data-testid={`offer-schedule-status-${offer.uid}`}>{STATUS_WORDS[gate.own.status]} · {gate.own.status === 'due' ? 'due' : 'for'} {gate.own.effective_on} (Next-term changes, below)</p>;
+  if (gate.ok) return <button type="button" className={BTN} disabled={disabled} onClick={onOpen}>Schedule {offer.package_name} for next term…</button>;
+  return gate.why ? <p className="basis-full">{gate.why}</p> : null;
+}
 export function LicencePackageOffers(props) { return <Offers key={`${props.actorId}:${props.licenceUid}`} {...props} />; }
 function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStorage() }) {
   const storageKey = `studioos:package-offer:${actorId}:${licenceUid}`;
@@ -56,6 +65,8 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
   const [stateRetryReady, setStateRetryReady] = useState(false), [refused, setRefused] = useState([]);
   const [pending, setPending] = useState(() => loadPending(storage, storageKey));
   const alive = useRef(true), locked = useRef(false);
+  const next = usePackageChanges({ api, licenceUid, actorId, storage, offers: items });
+  const term = currentTerm(next.terms);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let live = true;
@@ -96,7 +107,7 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
       await (op.action === 'create' ? api.create(licenceUid, op.body) : api[op.action](licenceUid, op.offer, op.body));
       savePending(storage, storageKey, null);
       if (!alive.current) return;
-      setPending(null); setSheet(null); setReview(null); setNotice('Decision recorded. Read the current offer and branch delivery status separately; granted does not mean in force.'); setRound(n => n + 1);
+      setPending(null); setSheet(null); setReview(null); setNotice('Decision recorded. Read the current offer and branch delivery status separately; granted does not mean in force.'); setRound(n => n + 1); next.reload();
     } catch (e) {
       if (!alive.current) return;
       setError(retrying ? `${offerFailure(e)} The earlier outcome remains unconfirmed; the pending operation is retained.` : offerFailure(e));
@@ -111,11 +122,12 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
     if (alive.current) { setReview(result); setStep('review'); }
   });
   const changePrice = (setter, value) => { setter(value); setReview(null); setStep('review'); };
-  const blocked = busy || !!pending;
+  const blocked = busy || !!pending || next.busy;
   const offer = sheet?.offer;
   return <div className="min-w-0 space-y-4" data-testid="licence-package-offers">
+    {next.enabled && <CurrentTermStrip terms={next.terms} term={term} onRetry={next.reload} />}
     <section className={CARD}><h2 className="text-base font-bold">Axal VC package offers</h2><p>Immutable versions and prices for this licence. Accepting is an HQ decision; nothing is sent or signed here.</p>
-      <button type="button" className={BTN} disabled={busy} onClick={() => { setError(''); setRound(n => n + 1); }}>Read offers again</button>
+      <button type="button" className={BTN} disabled={busy} onClick={() => { setError(''); setRound(n => n + 1); next.reload(); }}>Read offers again</button>
       <ExportDecisions licenceUid={licenceUid} />
       {notice && <div role="status"><p>{notice}</p><Link className={BTN} to={`/admin/licences?licence=${encodeURIComponent(licenceUid)}&tab=deploy`}>Check branch delivery</Link></div>}{error && <p role="alert">{error}</p>}{!sheet && <GrantDatesNote programs={refused} licenceUid={licenceUid} />}
       {pending && <div role="alert"><p>An operation is awaiting confirmation. Its exact inputs and any applicable key are retained for this account and licence. Read before retrying; do not start another operation.</p>{['create', 'accept'].includes(pending.action) ? <button type="button" className={BTN} disabled={busy} onClick={() => send(pending)}>Retry the same operation</button> : <><button type="button" className={BTN} disabled={busy} onClick={reconcileState}>Read recorded decision</button>{stateRetryReady && <button type="button" className={BTN} disabled={busy} onClick={() => send(pending)}>Retry original revision</button>}</>}</div>}
@@ -126,9 +138,13 @@ function Offers({ licenceUid, actorId, api = DEFAULT_API, storage = browserStora
           {o.state === 'offered' && <button type="button" className={BTN} disabled={blocked} onClick={() => begin(o, 'accept')}>Review {o.package_name} offer</button>}
           {(o.state === 'draft' ? ['offer', 'supersede'] : o.state === 'offered' ? ['decline', 'expire', 'supersede'] : []).map(action => <button type="button" className={BTN} key={action} disabled={blocked} onClick={() => begin(o, action)}>{action[0].toUpperCase() + action.slice(1)} {o.package_name}</button>)}
           <button type="button" className={BTN} disabled={blocked} onClick={() => readAction(async () => { const r = await api.history(licenceUid, o.uid); if (alive.current) { begin(o, 'history'); setHistory(r.items || []); } })}>History for {o.package_name}</button>
+          {next.enabled && <ScheduleEntry gate={scheduleGate(o, term, next.changes)} offer={o} disabled={blocked || !!next.pendingOp} onOpen={() => next.openSchedule(o)} />}
         </div>{o.state === 'accepted' && <p>Accepted price and composition are frozen. Upgrades, downgrade, renewal, proration and billing changes require their separate lifecycle policy.</p>}</article>)}</div>
       </>}
     </section>
+    {next.enabled && <NextTermChangesSection changes={next.changes} refused={next.refused} term={term} offers={items} notice={next.notice} pendingOp={next.pendingOp} busy={next.busy || busy}
+      onRetry={next.reload} onRetryPending={next.retryPending} onCancel={next.openCancel} onReviewAccept={o => begin(o, 'accept')} />}
+    {next.enabled && <ChangeSheets s={next} licenceUid={licenceUid} api={api} offers={items} />}
     <section className={CARD}><h2 className="text-base font-bold">Recommended offers for this licence</h2>{pricingError ? <p role="alert">Recommendations unavailable. Record country pricing or read again; no price is assumed.</p> : !pricing ? <p>Reading recommendations…</p> : <><p>Snapshot {pricing.snapshot?.created_at || 'Not recorded'} · Model {pricing.model_version ?? 'Not recorded'}</p><div className="grid gap-3 md:grid-cols-2">{(pricing.packages || []).map(p => <article className={CARD} key={p.package_uid}><h3 className="font-bold">{p.name} · v{p.package_version}</h3><p>{money(p.recommended_annual_fee_cents, p.currency)} / year</p><p>Programs: {(p.programs || []).map(item => item.program_key.replaceAll('_', ' ')).join(', ') || 'Not recorded'}</p><p>Standalone: {money(p.standalone_sum_cents, p.currency)} · Bundle saving: {money(p.bundle_saving_cents, p.currency)}</p>{p.bundle_value_warning && <p role="status">Bundle price exceeds the recorded standalone sum. Review the warning before offering.</p>}<button type="button" className={BTN} disabled={blocked || p.status !== 'active' || p.recommended_annual_fee_cents == null} onClick={() => { setSheet({ action: 'create', package: p }); setReason(''); setDates({ starts_on: '', ends_on: '', expires_on: '' }); setError(''); }}>Prepare {p.name} offer</button></article>)}</div></>}
     </section>
     {sheet && <Sheet label="Package offer review" title={sheet.action === 'create' ? `Prepare ${sheet.package.name} offer` : `${offer.package_name} · v${offer.package_version}`} width={720} focusKey={step} onClose={() => !busy && setSheet(null)} footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" className={BTN} disabled={busy} onClick={() => setSheet(null)}>Cancel</button>

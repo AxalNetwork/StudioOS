@@ -41,7 +41,7 @@ function fixture() {
   db.exec(sqlOf('311_revenue_entries.sql').replace(/REFERENCES documents\(id\)/, ''));
   for (const m of ['440_validate_cycle_stores.sql', '438_interview_sessions.sql', '447_assistant_interviews.sql',
     '453_interview_processing.sql', '459_cycle_activity_convention.sql', '460_validate_record_stores.sql',
-    '202611220319_6007_segment_primary_profile.sql']) db.exec(sqlOf(m));
+    '202611220319_6007_segment_primary_profile.sql', '489_interview_findings.sql']) db.exec(sqlOf(m));
     applySessionTranslationColumns(db); // D857: migration 527's segment columns
   const u = db.prepare('INSERT INTO users (id, role, name, email, is_active, founder_id, spinout_lab_active) VALUES (?, ?, ?, ?, 1, ?, 0)');
   u.run(FOUNDER, 'founder', 'Fern Founder', 'fern@example.test', 1001);
@@ -116,8 +116,9 @@ const LISTS: Record<string, { title: string; cols: string[]; filters: Array<[str
     sorts: ['mentions', 'trend', 'theme', 'recent'],
   },
   'customer-research': {
-    title: 'Interviews', cols: ['Interviewee', 'Company', 'Date', 'ICP fit', 'Recording consent', 'Quotes OK', 'State'],
-    filters: [['icp', 'ICP fit', ['strong', 'partial', 'none', 'not_recorded']], ['recording_consent', 'Recording consent', ['given', 'declined', 'not_asked']], ['consent', 'Quotes OK', ['agreed', 'declined', 'not_asked']],
+    // D6000 (#6000, V3): Segment, Review and Informed after State, and the venture-wide Review filter first.
+    title: 'Interviews', cols: ['Interviewee', 'Company', 'Date', 'ICP fit', 'Recording consent', 'Quotes OK', 'State', 'Review', 'Informed'],
+    filters: [['review', 'Review', ['needs_review', 'failed']], ['icp', 'ICP fit', ['strong', 'partial', 'none', 'not_recorded']], ['recording_consent', 'Recording consent', ['given', 'declined', 'not_asked']], ['consent', 'Quotes OK', ['agreed', 'declined', 'not_asked']],
       ['channel', 'Channel', ['in_person', 'call', 'text']],
       // D6001 (#6001): the Stage filter, listed.
       ['stage', 'Stage', ['lead', 'invited', 'invited_no_slot', 'booked', 'done']]],
@@ -255,7 +256,10 @@ test('D690 decision 16: customer research\'s strip counts the whole log, whateve
   }
   for (const q of ['', '&page=2', '&filter=consent:declined']) {
     const r = await mod(db, 'customer-research', q);
-    assert.deepEqual(r.body.parts.stats, { logged: 30, with_pain: 12, consent_agreed: 7, consent_not_asked: 20 }, q || 'page 1');
+    const { logged, with_pain, consent_agreed, consent_not_asked } = r.body.parts.stats;
+    assert.deepEqual({ logged, with_pain, consent_agreed, consent_not_asked }, { logged: 30, with_pain: 12, consent_agreed: 7, consent_not_asked: 20 }, q || 'page 1');
+    // D6000 (#6000): V3's counts sit beside them, also over the whole log (validate_research_index_6000 holds their values).
+    assert.equal(r.body.parts.stats.held_last_30d.value, 30, q || 'page 1');
   }
   assert.equal((await mod(db, 'customer-research')).body.records.rows.length, 25);
 });

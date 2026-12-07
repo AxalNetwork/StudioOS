@@ -12,7 +12,7 @@ import { AssignSkillSheet, NewSkillSheet } from './SkillSheets.jsx';
 import { BasedOnLine, ExtendSkillSheet } from './SkillExtension.jsx';
 import {
   AREAS, SORTS, areaCounts, areaFromParam, areaLine, assignGroups, assignRows, authorLine, companySkillsTitle, directory, eligibilityOf, eligibilityWhy, groups, outputWords,
-  cardAgentsLine, scopeLine, skillAreas, skillFileName, yourAgentsLine,
+  cardAgentsLine, scopeLine, skillAreas, skillFileName, yourAgentsLine, SHOWS, showCount, showEmptyWords, showFromParam, showSkills,
 } from './skillsModel.js';
 
 /**
@@ -33,7 +33,9 @@ import {
  * `agents.skill`; who uses it is A2's `agents.skillAgents`.
  *
  * `?tab=skills&area=<key>` opens an area, `&area=all` every area, and
- * `&skill=<uid>` a skill's page. An old `&role=` link opens All.
+ * `&skill=<uid>` a skill's page. An old `&role=` link opens All. `&show=attach`
+ * or `&show=blocked` keeps the directory's Show choice (D8768 part 5), so a trip
+ * to a skill's page and Back keeps it.
  *
  * A SKILL.md is untrusted text: it is drawn in a <pre> as text, never as
  * HTML. "Copy SKILL.md" and "Download" use the markdown the read returned, so
@@ -104,7 +106,28 @@ export function AreaTile({ area, count: n, onOpen }) {
 }
 
 /** SK1: the area row, search and sort. Picking an area changes the address (`&area=`). */
-export function Filters({ area, onArea, q, setQ, sort, setSort }) {
+/**
+ * D8768 part 5 (TMS01): "Show: Published and yours · Can attach · Blocked", for someone who can assign skills.
+ * `figures` is each choice's count, or null while it cannot be known ("—", never 0).
+ */
+export function ShowFilter({ show, onShow, figures }) {
+  return (
+    <div role="group" aria-label="Show" className="flex flex-wrap items-center gap-1.5" data-testid="skills-show">
+      <span className="text-[12px] text-axal-muted dark:text-gray-400">Show</span>
+      {SHOWS.map(([k, label]) => {
+        const on = show === k;
+        const n = figures?.[k];
+        return (
+          <button key={k} type="button" aria-pressed={on} onClick={() => onShow(k)}
+            className={`inline-flex min-h-[28px] items-center gap-1.5 rounded-axal-pill border px-2.5 text-[12px] ${on ? 'border-axal-lavender-edge bg-axal-lavender font-bold text-axal-violet-deep dark:border-violet-800 dark:bg-violet-900/30 dark:text-violet-300' : 'border-axal-hairline text-axal-ink dark:border-gray-700 dark:text-gray-200'}`}
+            data-testid={`skills-show-${k}`}>{label}<span className="font-mono text-[11px]">{n == null ? '—' : n}</span></button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Filters({ area, onArea, q, setQ, sort, setSort, show = null }) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-axal-lg border border-axal-hairline bg-white px-3 py-2.5 dark:border-gray-700 dark:bg-gray-900" data-testid="skills-filters">
       <div role="group" aria-label="Area" className="flex flex-wrap gap-1.5">
@@ -130,6 +153,7 @@ export function Filters({ area, onArea, q, setQ, sort, setSort }) {
           </select>
         </label>
       </div>
+      {show ? <div className="w-full">{show}</div> : null}
     </div>
   );
 }
@@ -148,10 +172,16 @@ function Group({ title, list, onOpen, onAssign, canAssign, yours, testId }) {
 
 /** SK1: one area's directory, or every area's (`area` null). */
 /** D8768 part 4: `yours` is `GET /skills/yours`'s answer (null while it is read): each card's agent line. */
-export function Directory({ area, value, companyName, canNew, canAssign, yours = null, onArea, onBack, onOpen, onAssign, onNew }) {
+/** D8768 part 5: `show` is the Show choice (`&show=`), offered to someone who can assign; `onShow` changes it. */
+export function Directory({ area, value, companyName, canNew, canAssign, yours = null, show = 'all', onShow = null, onArea, onBack, onOpen, onAssign, onNew }) {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('popular');
-  const list = directory(value.skills, { area: area?.key || null, q, sort });
+  const listed = directory(value.skills, { area: area?.key || null, q, sort });
+  const offerShow = canAssign && typeof onShow === 'function';
+  const picked = offerShow ? show : 'all';
+  const { list, state: showAnswer } = showSkills(listed, yours, picked);
+  const figures = offerShow ? Object.fromEntries(SHOWS.map(([k]) => [k, showCount(listed, yours, k)])) : null;
+  const where = `${area ? `in ${area.name}` : 'in any area'}${q.trim() ? ' that matches this search' : ''}`;
   const { axal, company } = groups(list);
   return (
     <div className="flex flex-col gap-3.5" data-testid="skills-directory">
@@ -164,8 +194,19 @@ export function Directory({ area, value, companyName, canNew, canAssign, yours =
       </div>
       {area && areaLine((value.areas || []).find((x) => x.area === area.axis))
         ? <span className={`font-mono text-[11.5px] ${MUTED}`} data-testid="skills-area-counts">{areaLine(value.areas.find((x) => x.area === area.axis))}</span> : null}
-      <Filters area={area} onArea={onArea} q={q} setQ={setQ} sort={sort} setSort={setSort} />
-      {!list.length ? (
+      <Filters area={area} onArea={onArea} q={q} setQ={setQ} sort={sort} setSort={setSort}
+        show={offerShow ? <ShowFilter show={picked} onShow={onShow} figures={figures} /> : null} />
+      {!list.length && picked !== 'all' ? (
+        <HonestBlock testId={`skills-show-empty-${showAnswer}`}
+          action={<div className="flex flex-wrap gap-2">
+            {picked === 'attach' && showAnswer === 'ok' ? <button type="button" className={BTN_SECONDARY} onClick={() => onShow('blocked')} data-testid="skills-show-to-blocked">Show Blocked</button> : null}
+            {picked === 'blocked' && showAnswer === 'ok' ? <button type="button" className={BTN_SECONDARY} onClick={() => onShow('attach')} data-testid="skills-show-to-attach">Show Can attach</button> : null}
+            <button type="button" className={BTN_SECONDARY} onClick={() => onShow('all')} data-testid="skills-show-to-all">Show Published and yours</button>
+          </div>}>
+          {showEmptyWords(picked, showAnswer, where)}
+        </HonestBlock>
+      ) : null}
+      {!list.length && picked === 'all' ? (
         <HonestBlock testId="skills-empty">
           {q.trim() ? 'No skill matches this search.' : area ? `No skills in ${area.name} yet. Axal adds skills to every area${canNew ? '; editors can write one' : ''}.` : `No skills yet.${canNew ? ' Editors can write one.' : ''}`}
         </HonestBlock>
@@ -392,6 +433,7 @@ export default function SkillsTab({ scope, agentsBlock }) {
   const inDirectory = params.has('area') || params.has('role');
   const area = areaFromParam(params.get('area'));
   const skillUid = params.get('skill');
+  const show = showFromParam(params.get('show'));
   const companyUid = scope.company?.uid || null;
   const companyName = scope.company?.name || null;
   const [lib, setLib] = useState(null);
@@ -445,7 +487,8 @@ export default function SkillsTab({ scope, agentsBlock }) {
     body = <SkillsUnreadable onRetry={load} />;
   } else if (inDirectory && value) {
     body = <Directory area={area} value={value} companyName={companyName} canNew={canNew} canAssign={canAssign} yours={yours}
-      onArea={(k) => go({ area: k || 'all' })} onBack={() => go({ area: null })} onOpen={(s) => go({ skill: s.uid })}
+      show={show} onShow={(k) => go({ show: k === 'all' ? null : k })}
+      onArea={(k) => go({ area: k || 'all' })} onBack={() => go({ area: null, show: null })} onOpen={(s) => go({ skill: s.uid })}
       onAssign={(s) => setSheet({ kind: 'assign', skill: s })} onNew={() => setSheet({ kind: 'new' })} />;
   } else {
     body = (

@@ -30,6 +30,7 @@ export function LaneDoor({ k }) {
     case 'articles': return <Link to="/admin/articles" className={LINK}>Content queue</Link>;
     case 'due_diligence': return <Link to="/admin/due-diligence" className={LINK}>Due diligence</Link>;
     case 'score_flags': return <Link to="/monitoring" className={LINK}>Monitoring</Link>;
+    case 'deal_reviews': return <Link to="/admin/deals" className={LINK}>Deals › Preparations</Link>;
     default: return <span className={SUB}>Not recorded</span>;
   }
 }
