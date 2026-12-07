@@ -23,21 +23,29 @@
   "GET /api/news/draft/:id": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin; any other account gets 403 forbidden and a missing article 404 (D4570-p20 hardening note); nothing changes; no session 401."
   },
   "POST /api/news/:id/cover": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin (loadOwned), before the body is read; any other account gets the unknown article's 404 and nothing is stored or changed; no session 401."
   },
   "POST /api/news/:id/retract": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin (loadOwned); any other account gets the unknown article's 404 and nothing changes; no session 401."
   },
   "PUT /api/news/:id": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin (loadOwned), before the body is read; any other account gets the unknown article's 404 and nothing changes; no session 401."
   }
 }
