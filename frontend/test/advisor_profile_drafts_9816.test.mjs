@@ -1,0 +1,305 @@
+/**
+ * D9816 (#9816) — Expertise › Profile: edits save to a private draft, and only
+ * Publish changes reaches the public profile (canvas D4823-p2, EX-17 to EX-22).
+ * Each case names the board state it holds.
+ *
+ * The page is the real `ProfileZone.jsx`; its two clients are replaced by a
+ * small in-memory store that keeps the Worker's rules for this route
+ * (`advisors_profile_draft.ts`): a draft has a revision, publish copies the
+ * draft onto the published row and deletes it, a stale draft is refused. A
+ * second reader, `publicView()`, stands for another viewer opening the
+ * advisor's public page: it reads the published row only. Sample content only.
+ *
+ *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/advisor_profile_drafts_9816.test.mjs
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { act } from 'react';
+import { h, mountForm, textOf } from './_form_d695.mjs';
+import ProfileZone from '../src/pages/advisor/expertise/ProfileZone.jsx';
+import { PROFILE_LIMITS } from '../src/lib/advisorLimits.js';
+import {
+  barState, bodyOf, changedKeys, changesLine, discardText, draftPhase, editsOf, formOf, listWords, publishRows,
+  publishTitle, refusalOf, shownValue, tagDiff, tagDiffText,
+} from '../src/pages/advisor/expertise/profileDraftModel.js';
+
+const PUBLISHED = {
+  uid: '[advisor-a]', display_name: '[Advisor A]', headline: '[Fintech operator and payments advisor]',
+  bio: '[I advise seed-stage fintech founders on payments operations.]',
+  expertise: ['[Payments operations]', '[Licensing]'], sectors: ['[Payments]', '[Fintech infrastructure]'],
+  stages: [], languages: null, country: '[Germany]', timezone: 'Europe/Berlin', availability_note: null,
+  headshot_url: null, linkedin_url: null, updated_at: '2026-11-12T09:00:00Z',
+};
+
+const refusal = (status, code) => Object.assign(new Error(code || 'refused'), { status, code });
+
+/** The Worker's draft rules over one advisor, in memory. */
+function store({ published = PUBLISHED, draft = null } = {}) {
+  const s = { published: { ...published }, draft, calls: [], fail: {} };
+  let n = 0;
+  const next = () => `rev-${(n += 1)}`;
+  const failing = (op) => { const f = s.fail[op]; if (f) { s.fail[op] = f.times > 1 ? { ...f, times: f.times - 1 } : null; throw f.err; } };
+  s.profileApi = {
+    async getMyAdvisor() { s.calls.push('getMyAdvisor'); return s.published ? { ...s.published } : null; },
+    async upsertMyAdvisor(body) { s.calls.push('upsertMyAdvisor'); s.published = { ...(s.published || { uid: '[advisor-new]' }), ...body, updated_at: '2026-11-30T10:00:00Z' }; return { ...s.published }; },
+  };
+  s.draftApi = {
+    async get() { s.calls.push('get'); failing('get'); return { draft: s.draft ? { ...s.draft, profile: { ...s.draft.profile } } : null }; },
+    async save(fields, revision) {
+      s.calls.push('save'); failing('save');
+      if ((s.draft?.revision ?? null) !== revision) throw refusal(409, 'profile_draft_conflict');
+      if (s.draft?.stale) throw refusal(409, 'profile_draft_stale');
+      const base = s.draft ? s.draft.profile : s.published;
+      s.draft = { revision: next(), base_revision: s.published.updated_at, updated_at: '2026-11-27T10:42:00Z', stale: false, profile: { ...base, ...fields } };
+      return { draft: { ...s.draft, profile: { ...s.draft.profile } } };
+    },
+    async publish(revision) {
+      s.calls.push('publish'); failing('publish');
+      if (!s.draft || s.draft.revision !== revision) throw refusal(409, 'profile_draft_conflict');
+      if (s.draft.stale) throw refusal(409, 'profile_draft_stale');
+      s.published = { ...s.draft.profile, updated_at: '2026-11-27T10:51:00Z' };
+      s.draft = null;
+      return { ...s.published };
+    },
+    async discard(revision) {
+      s.calls.push('discard'); failing('discard');
+      if (!s.draft || s.draft.revision !== revision) throw refusal(409, 'profile_draft_conflict');
+      s.draft = null;
+      return { draft: null };
+    },
+  };
+  /** Another viewer: the public page reads the published row, never the draft. */
+  s.publicView = () => (s.published ? { headline: s.published.headline, sectors: [...(s.published.sectors || [])] } : null);
+  return s;
+}
+
+const tid = (f, id) => f.by(id);
+const type = async (f, id, value) => { const n = f.by(id); assert.ok(n, id); await act(async () => f.props(n).onChange({ target: { value } })); };
+const press = async (f, id) => { const n = f.by(id); assert.ok(n, id); assert.ok(!f.props(n).disabled, `${id} is enabled`); await act(async () => f.props(n).onClick({ preventDefault() {} })); };
+const settle = async (f, n = 6) => { for (let i = 0; i < n; i += 1) await f.flush(); };
+
+async function mount(s) {
+  const f = await mountForm(h(ProfileZone, { profileApi: s.profileApi, draftApi: s.draftApi }));
+  await settle(f);
+  return f;
+}
+
+// ── The readings ───────────────────────────────────────────────────────────
+
+test('EX-17: a Changed tag is a field that differs from the published profile, and a list says the tags added and removed', () => {
+  const draft = { ...PUBLISHED, headline: '[Payments advisor, former COO]', sectors: ['[Payments]', '[Embedded finance]'] };
+  assert.deepEqual(changedKeys(PUBLISHED, draft), ['headline', 'sectors']);
+  const d = tagDiff(PUBLISHED, draft, 'sectors');
+  assert.deepEqual(d.added, ['[Embedded finance]']);
+  assert.deepEqual(d.removed, ['[Fintech infrastructure]']);
+  assert.equal(tagDiffText(d), 'added [Embedded finance]; removed [Fintech infrastructure]');
+  // Reordering tags is no change; '' and null text are the same stored value.
+  assert.deepEqual(changedKeys(PUBLISHED, { ...PUBLISHED, sectors: ['[Fintech infrastructure]', '[Payments]'] }), []);
+  assert.deepEqual(changedKeys({ ...PUBLISHED, bio: null }, { ...PUBLISHED, bio: '' }), []);
+});
+
+test('EX-20 Not recorded and None: a never-answered list and an answered-empty one read differently, in Show published and the publish list', () => {
+  assert.equal(listWords(null), 'Not recorded');
+  assert.equal(listWords([]), 'None');
+  assert.equal(shownValue(PUBLISHED, 'languages'), 'Not recorded');
+  assert.equal(shownValue(PUBLISHED, 'stages'), 'None');
+  assert.equal(shownValue(PUBLISHED, 'availability_note'), 'Not recorded');
+  const answered = tagDiff(PUBLISHED, { ...PUBLISHED, languages: [] }, 'languages');
+  assert.equal(tagDiffText(answered), 'answered as none');
+  // An empty Stages box clears the answer: null, not [].
+  assert.equal(bodyOf({ ...formOf(PUBLISHED), stages: '' }).stages, null);
+  assert.deepEqual(bodyOf({ ...formOf(PUBLISHED), sectors: '' }).sectors, []);
+});
+
+test('EX-20 Not recorded and None: an untouched box is never sent, so a list answered None is not turned into Not recorded', () => {
+  const form = formOf(PUBLISHED);
+  assert.equal(form.stages, '', 'None ([]) shows as an empty box');
+  assert.deepEqual(editsOf(form, form), {}, 'nothing edited, nothing sent');
+  const edits = editsOf(form, { ...form, headline: '[New]' });
+  assert.deepEqual(edits, { headline: '[New]' }, 'only the edited field goes, so stages stays [] on the Worker');
+  assert.deepEqual(changedKeys(PUBLISHED, { ...PUBLISHED, ...edits }), ['headline']);
+});
+
+test('EX-18: the publish confirm lists Published → Draft per field, and the discard sentence names the fields', () => {
+  const draft = { ...PUBLISHED, headline: '[New headline]', languages: ['[English]'] };
+  const rows = publishRows(PUBLISHED, draft);
+  assert.deepEqual(rows.map((r) => [r.label, r.published, r.draft]), [
+    ['Headline', '[Fintech operator and payments advisor]', '[New headline]'],
+    ['Languages', 'Not recorded', '[English]'],
+  ]);
+  assert.equal(publishTitle(2), 'Publish 2 changes?');
+  assert.equal(publishTitle(1), 'Publish 1 change?');
+  assert.deepEqual(changesLine(['headline', 'bio']), { lead: '2 changes to publish:', fields: 'Headline, Bio' });
+  assert.equal(discardText(['headline', 'bio']), 'Your 2 unpublished changes are deleted (Headline, Bio). Your published profile stays as it is.');
+});
+
+test('EX-20: the page state comes from both reads; Unreadable is never "no draft"; a stale draft disables Save and Publish', () => {
+  assert.equal(draftPhase({ loading: false, published: null, draftRead: { phase: 'ready' } }), 'noProfile');
+  assert.equal(draftPhase({ loading: false, published: PUBLISHED, draftRead: { phase: 'error' } }), 'unreadable');
+  assert.equal(draftPhase({ loading: false, published: PUBLISHED, draftRead: { phase: 'ready', draft: null } }), 'none');
+  assert.equal(draftPhase({ loading: false, published: PUBLISHED, draftRead: { phase: 'ready', draft: { stale: true } } }), 'stale');
+  const stale = barState({ phase: 'stale', unsaved: true, changes: 3 });
+  assert.equal(stale.save, false);
+  assert.equal(stale.publish, false);
+  assert.match(stale.why, /discard it/);
+  assert.deepEqual(barState({ phase: 'draft', unsaved: true, changes: 3 }), { save: true, publish: false, primary: 'save', why: 'Save your draft first' });
+  assert.deepEqual(barState({ phase: 'draft', unsaved: false, changes: 3 }), { save: false, publish: true, primary: 'publish', why: 'No unsaved edits' });
+  assert.equal(refusalOf(refusal(409, 'profile_draft_stale')), 'stale');
+  assert.equal(refusalOf(refusal(409, 'profile_draft_conflict')), 'conflict');
+  assert.equal(refusalOf(refusal(500)), 'failed');
+});
+
+// ── The page, mounted ──────────────────────────────────────────────────────
+
+test('EX-17 / EX-18: Save draft never reaches the public profile; another viewer sees the change only after Publish', async () => {
+  const s = store();
+  const f = await mount(s);
+  try {
+    assert.equal(f.props(tid(f, 'profile-status'))['data-phase'], 'none');
+    assert.deepEqual(s.publicView(), { headline: PUBLISHED.headline, sectors: PUBLISHED.sectors });
+
+    await type(f, 'advisor-profile-headline', '[Payments advisor, former COO]');
+    await type(f, 'advisor-profile-sectors', '[Payments], [Fintech infrastructure], [Embedded finance]');
+    assert.ok(tid(f, 'profile-unsaved'), 'Unsaved edits is said');
+    assert.ok(tid(f, 'profile-changed-headline'), 'the headline is tagged Changed as typed');
+    assert.equal(textOf(tid(f, 'profile-tags-sectors')), 'added [Embedded finance]', 'the actual tag difference, not "changed"');
+    assert.ok(!tid(f, 'profile-changed-bio'), 'an untouched field carries no tag');
+
+    await f.submit();
+    await settle(f);
+    assert.ok(s.calls.includes('save'));
+    assert.ok(!s.calls.includes('upsertMyAdvisor'), 'no edit is written to the published profile');
+    assert.ok(s.draft, 'the draft holds the edits');
+    assert.deepEqual(s.publicView(), { headline: PUBLISHED.headline, sectors: PUBLISHED.sectors }, 'another viewer still sees the published profile');
+    assert.equal(textOf(tid(f, 'profile-founder-headline')), PUBLISHED.headline, '"As a founder sees it" reads the published profile');
+    assert.equal(f.props(tid(f, 'profile-status'))['data-phase'], 'draft');
+    assert.match(textOf(tid(f, 'profile-summary')), /^2 changes to publish: Headline, Sectors$/);
+    assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true, 'nothing unsaved: Save draft is off');
+
+    await press(f, 'profile-publish');
+    const rows = ['headline', 'sectors'].map((k) => tid(f, `profile-publish-row-${k}`));
+    assert.ok(rows.every(Boolean), 'the confirm lists both fields');
+    assert.match(textOf(tid(f, 'profile-publish-confirm')), /Publish 2 changes\?/);
+    await press(f, 'profile-publish-submit');
+    await settle(f);
+    assert.equal(s.draft, null, 'publishing removes the draft');
+    assert.deepEqual(s.publicView(), { headline: '[Payments advisor, former COO]', sectors: ['[Payments]', '[Fintech infrastructure]', '[Embedded finance]'] },
+      'after Publish, another viewer sees the new profile');
+    assert.match(textOf(tid(f, 'profile-toast')), /Profile published\. Founders now see these changes\./);
+    assert.equal(textOf(tid(f, 'profile-founder-headline')), '[Payments advisor, former COO]');
+    assert.equal(f.props(tid(f, 'profile-status'))['data-phase'], 'none');
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 A: a stale draft offers Discard only — the fields are read-only, Save and Publish are off, and nothing is sent', async () => {
+  const s = store({ draft: { revision: 'rev-0', base_revision: '2026-11-01T00:00:00Z', updated_at: '2026-11-27T10:42:00Z', stale: true, profile: { ...PUBLISHED, headline: '[Old draft headline]' } } });
+  const f = await mount(s);
+  try {
+    assert.equal(f.props(tid(f, 'profile-status'))['data-phase'], 'stale');
+    assert.ok(tid(f, 'profile-stale'), 'the reason is shown');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).readOnly, true);
+    assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true);
+    assert.equal(f.props(tid(f, 'profile-publish')).disabled, true);
+    // Even a change that reaches the form (a paste, a script) is not sent from a stale draft.
+    await type(f, 'advisor-profile-headline', '[Edited anyway]');
+    await f.submit();
+    assert.ok(!s.calls.includes('save'), 'a submit sends nothing');
+    await f.click('🗑 Discard draft');
+    assert.match(textOf(tid(f, 'profile-discard-confirm')), /Discard your draft\?/);
+    await press(f, 'profile-discard-submit');
+    await settle(f);
+    assert.equal(s.draft, null, 'discard removes the draft');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, PUBLISHED.headline, 'the editor shows the published profile');
+    assert.match(textOf(tid(f, 'profile-toast')), /Draft discarded\./);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 save failed: the edits stay, nothing reaches the public profile, and Try again recovers', async () => {
+  const s = store();
+  s.fail.save = { err: refusal(500), times: 1 };
+  const f = await mount(s);
+  try {
+    await type(f, 'advisor-profile-headline', '[Typed, not yet saved]');
+    await f.submit();
+    await settle(f);
+    assert.match(textOf(tid(f, 'profile-save-failed')), /Not saved\. Your edits are still here\./);
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Typed, not yet saved]', 'the text is kept');
+    assert.equal(s.draft, null);
+    assert.equal(s.publicView().headline, PUBLISHED.headline);
+    await f.click('Try again');
+    await settle(f);
+    assert.ok(!tid(f, 'profile-save-failed'), 'the failure is cleared');
+    assert.equal(s.draft.profile.headline, '[Typed, not yet saved]', 'the retry saved the draft');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'and still only the draft');
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 publish failed: founders keep the previous profile, the draft is kept, and Try again publishes', async () => {
+  const s = store({ draft: { revision: 'rev-0', base_revision: PUBLISHED.updated_at, updated_at: '2026-11-27T10:42:00Z', stale: false, profile: { ...PUBLISHED, headline: '[Draft headline]' } } });
+  s.fail.publish = { err: refusal(503), times: 1 };
+  const f = await mount(s);
+  try {
+    await press(f, 'profile-publish');
+    await press(f, 'profile-publish-submit');
+    await settle(f);
+    assert.match(textOf(tid(f, 'profile-publish-failed')), /Not published\.Founders still see the previous profile; your draft is kept\./);
+    assert.ok(s.draft, 'the draft is kept');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'another viewer sees the previous profile');
+    await f.click('Try again');
+    await press(f, 'profile-publish-submit');
+    await settle(f);
+    assert.equal(s.publicView().headline, '[Draft headline]', 'recovered: another viewer now sees the draft headline');
+    assert.equal(s.draft, null);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20: a draft changed in another tab keeps the edits in words, and a headline over its limit sends nothing', async () => {
+  const s = store({ draft: { revision: 'rev-0', base_revision: PUBLISHED.updated_at, updated_at: '2026-11-27T10:42:00Z', stale: false, profile: { ...PUBLISHED } } });
+  const f = await mount(s);
+  try {
+    const long = 'x'.repeat(PROFILE_LIMITS.headline + 1);
+    await type(f, 'advisor-profile-headline', long);
+    assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true, `the limit is advisorLimits.js's ${PROFILE_LIMITS.headline}`);
+    await f.submit();
+    assert.ok(!s.calls.includes('save'), 'nothing is sent over the limit');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, long, 'nothing is cut');
+
+    await type(f, 'advisor-profile-headline', '[Mine]');
+    s.draft = { ...s.draft, revision: 'rev-elsewhere' };
+    await f.submit();
+    await settle(f);
+    assert.ok(tid(f, 'profile-conflict'));
+    assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[Mine\]/);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 Unreadable: a failed draft read pauses editing rather than reading as no draft', async () => {
+  const s = store();
+  s.fail.get = { err: refusal(500), times: 1 };
+  const f = await mount(s);
+  try {
+    assert.equal(f.props(tid(f, 'profile-status'))['data-phase'], 'unreadable');
+    assert.match(textOf(tid(f, 'profile-status')), /Draft unreadable/);
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).readOnly, true);
+    assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true);
+    await f.click('Try again');
+    await settle(f);
+    assert.equal(f.props(tid(f, 'profile-status'))['data-phase'], 'none', 'the retry reads it');
+  } finally { await f.unmount(); }
+});
+
+test('EX-19 B: with no profile yet, Create your profile publishes directly and no draft route is called', async () => {
+  const s = store({ published: null });
+  s.published = null;
+  const f = await mount(s);
+  try {
+    assert.ok(!s.calls.includes('get'), 'no draft read before a profile exists');
+    assert.match(f.text(), /Create your Expertise profile/);
+    await type(f, 'advisor-profile-name', '[Advisor New]');
+    await f.submit();
+    await settle(f);
+    assert.ok(s.calls.includes('upsertMyAdvisor'));
+    assert.equal(s.publicView().headline ?? null, null);
+    assert.equal(s.published.display_name, '[Advisor New]');
+  } finally { await f.unmount(); }
+});

@@ -236,10 +236,14 @@ export function caseState(view) {
 
 // ---------------------------------------------------------------- filings, documents, timeline
 
-/** The filings the read carries, or [] ("No filing recorded yet"). A registry question shows what was asked. */
+/**
+ * The filings the read carries: [] when it says there are none ("No filing recorded yet"), and null when the read
+ * does not carry `case.filings` at all ("Not recorded"), so a missing field never reads as a verified empty list.
+ * A registry question shows what was asked.
+ */
 export function filingRows(view) {
-  const list = Array.isArray(view?.case?.filings) ? view.case.filings : [];
-  return list.map((f) => ({
+  if (!Array.isArray(view?.case?.filings)) return null;
+  return view.case.filings.map((f) => ({
     uid: f.uid || null,
     authority: f.registry || null,
     reference: f.reference || null,
@@ -307,10 +311,16 @@ export function registrationFacts(view) {
   };
 }
 
-/** After-registration items from the pack. BankStep and the 83(b) card are drawn only when the pack has them. */
+/**
+ * After-registration items from the pack. BankStep and the 83(b) card are drawn only when the pack has them.
+ * `recorded` is false when the read does not carry `case.after_registration`: "Not recorded", never the
+ * "No suggested filings yet" of a pack that lists none.
+ */
 export function afterRegistration(view) {
-  const items = Array.isArray(view?.case?.after_registration) ? view.case.after_registration : [];
+  const recorded = Array.isArray(view?.case?.after_registration);
+  const items = recorded ? view.case.after_registration : [];
   return {
+    recorded,
     items: items.filter((i) => i && typeof i.key === 'string').map((i) => ({ key: i.key, title: i.title || i.key, line: i.line || null })),
     bank: items.some((i) => i?.key === 'bank_account'),
     election83b: items.some((i) => i?.key === '83b_election'),

@@ -13,6 +13,9 @@ import EngagementSheet from './EngagementSheet';
 import HealthPill from './HealthPill';
 import MyTasks from '../../work/MyTasks.jsx';
 import { NotFoundNotice, feedItemName } from '../FromStudioBack';
+import { useActiveCompany } from '../../../contexts/ActiveCompanyContext';
+import { CONDITION, PATH_STEPS, nextStep, readProposals, readSummary } from './deliveryNextStep';
+import { clearDeliveryReturn, readDeliveryReturn, returnStatus, saveDeliveryReturn } from './deliveryReturn';
 import {
   boardCounts, defaultView, matchesView, modeValue, needsAttention, nextAction, primaryAction, progressText,
 } from './boardAttention';
@@ -37,24 +40,130 @@ import {
  * two measures never averaged, a revoked seat stays visible, and the lifecycle and invoice ledger stay below.
  */
 
-/** Board v2's upstream-aware empty state (DL07): one condition, one next step. */
-export function DeliveryEmpty() {
+/** The reads empty Delivery makes, as the page makes them; a test passes its own. */
+export const NEXT_STEP_READS = {
+  offers: () => api.listServiceOfferings({ mine: 1 }),
+  proposals: (cursor) => api.listPartnerProposals(cursor),
+};
+
+const PATH_MARK = 'grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-bold';
+
+/** OPO01, OPO03, OPO05 — the path to a first delivery, with the step that is next marked. */
+function FirstDeliveryPath({ step }) {
   return (
-    <section className="rounded-xl border border-[#ececf1] bg-white p-6 dark:border-gray-800 dark:bg-[#111827]" data-testid="delivery-empty">
-      <h2 className="text-[18px] font-extrabold text-[#18181b] dark:text-gray-100">No active client work yet</h2>
-      <p className="mt-1 text-[14px] text-[#6b6577] dark:text-gray-400">Delivery begins when a proposal is accepted and becomes an engagement.</p>
-      <ol className="mt-3 flex flex-wrap items-center gap-2 text-[14px] font-semibold text-[#18181b] dark:text-gray-200" aria-label="How work reaches Delivery">
-        {['Pipeline', 'Proposal', 'Engagement', 'Delivery'].map((step, i) => (
-          <li key={step} className="flex items-center gap-2">
-            {i > 0 && <span aria-hidden="true" className="text-[#6b6577]">→</span>}
-            <span>{step}</span>
+    <ol className="m-0 grid list-none gap-2 p-0" aria-label="Your path to a first delivery">
+      {PATH_STEPS.map((s, i) => {
+        const state = step == null ? 'todo' : i < step ? 'done' : i === step ? 'now' : 'todo';
+        return (
+          <li key={s.title} className="flex items-start gap-3" aria-current={state === 'now' ? 'step' : undefined} data-step-state={state}>
+            <span aria-hidden="true" className={`${PATH_MARK} ${state === 'done' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : state === 'now' ? 'bg-[#7c3aed] text-white' : 'border border-[#d4d4d8] text-[#6b6577] dark:border-gray-700 dark:text-gray-400'}`}>{state === 'done' ? '✓' : i + 1}</span>
+            <span className="min-w-0">
+              <span className="block text-[14px] font-semibold text-[#18181b] dark:text-gray-100">
+                {s.title}{state === 'done' ? ' · Done' : state === 'now' ? ' · Next' : ''}
+              </span>
+              <span className="block text-[13px] text-[#6b6577] dark:text-gray-400">{s.who}</span>
+              {state === 'now' ? null : <span className="block text-[13px] text-[#6b6577] dark:text-gray-400">{s.what}</span>}
+            </span>
           </li>
-        ))}
-      </ol>
-      <Link to="/pipeline/proposals"
-        className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-[#7c3aed] px-4 text-[14px] font-bold text-white hover:bg-[#6d28d9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed]">
-        Open Pipeline →
-      </Link>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * Board v2's empty state (DL07), with D8684's next step (OPO01, OPO03, OPO05, OPO10): it reads the firm's catalogue
+ * and proposals and shows the one primary that fits, or, when a read fails, says which and keeps "Open Pipeline".
+ * `returning` is the kept return record when the partner came back with Back to Delivery: focus then moves to the
+ * primary and one polite status says where they came back from (OPO09).
+ */
+export function DeliveryEmpty({ reads = NEXT_STEP_READS, returning = null }) {
+  const { company } = useActiveCompany();
+  const [offers, setOffers] = useState({ status: 'loading', rows: [] });
+  const [proposals, setProposals] = useState({ status: 'loading', rows: [] });
+  const primaryRef = useRef(null);
+  const announced = useRef(false);
+  const [status, setStatus] = useState('');
+
+  const load = useCallback(() => {
+    let live = true;
+    setOffers({ status: 'loading', rows: [] });
+    setProposals({ status: 'loading', rows: [] });
+    Promise.resolve().then(reads.offers).then((r) => {
+      if (live) setOffers({ status: 'ready', rows: Array.isArray(r) ? r : (r?.items || []) });
+    }).catch(() => { if (live) setOffers({ status: 'failed', rows: [] }); });
+    readProposals(reads.proposals).then((rows) => { if (live) setProposals({ status: 'ready', rows }); })
+      .catch(() => { if (live) setProposals({ status: 'failed', rows: [] }); });
+    return () => { live = false; };
+  }, [reads]);
+  useEffect(() => load(), [load]);
+
+  const next = nextStep(offers, proposals);
+  const ready = next.kind !== 'loading';
+
+  useEffect(() => {
+    if (!ready || !returning || announced.current) return;
+    announced.current = true;
+    setStatus(returnStatus(returning, { next: next.step != null ? next : null, companyNow: company?.id ?? null, companyName: company?.company_name }) || '');
+    primaryRef.current?.focus?.();
+    clearDeliveryReturn();
+  }, [ready, returning, next, company]);
+
+  const leave = () => saveDeliveryReturn({ companyId: company?.id ?? null, via: next.via });
+
+  const failed = next.kind === 'catalogue_unavailable' || next.kind === 'proposals_unavailable';
+  return (
+    <section className="rounded-xl border border-[#ececf1] bg-white p-6 dark:border-gray-800 dark:bg-[#111827]" data-testid="delivery-empty" data-next={next.kind}>
+      <p className="sr-only" role="status" aria-live="polite" data-testid="delivery-return-status">{status}</p>
+      {status ? <p className="mb-3 text-[14px] font-semibold text-emerald-800 dark:text-emerald-300" aria-hidden="true">✓ {status}</p> : null}
+      <h2 className="text-[18px] font-extrabold text-[#18181b] dark:text-gray-100">No active client work yet</h2>
+      {!ready ? (
+        <>
+          {/* While the two reads run, the shipped DL07 state stays usable: its condition, its path and "Open
+              Pipeline". The step for this firm replaces it once both are read; focus never moves before then. */}
+          <p className="mt-1 text-[14px] text-[#6b6577] dark:text-gray-400">Delivery begins when a proposal is accepted and becomes an engagement.</p>
+          <ol className="mt-3 flex flex-wrap items-center gap-2 text-[14px] font-semibold text-[#18181b] dark:text-gray-200" aria-label="How work reaches Delivery">
+            {['Pipeline', 'Proposal', 'Engagement', 'Delivery'].map((s, i) => (
+              <li key={s} className="flex items-center gap-2">
+                {i > 0 && <span aria-hidden="true" className="text-[#6b6577]">→</span>}
+                <span>{s}</span>
+              </li>
+            ))}
+          </ol>
+          <div role="status" aria-busy="true" data-testid="delivery-next-loading" className="mt-3 grid gap-2">
+            <span className="text-[14px] text-[#6b6577] dark:text-gray-400">Reading your catalogue and proposals…</span>
+            {[70, 92, 40].map((w) => <span key={w} aria-hidden="true" className="h-3 animate-pulse rounded bg-[#ececf1] dark:bg-gray-800" style={{ width: `${w}%` }} />)}
+          </div>
+          <Link to="/pipeline/proposals" className={`${PRIMARY_BUTTON} mt-4`}>Open Pipeline →</Link>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-[14px] text-[#6b6577] dark:text-gray-400" data-testid="delivery-next-why">{next.why}</p>
+          {failed ? (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#d97706] px-2.5 py-0.5 text-[12px] font-bold text-[#92400e] dark:text-amber-300" data-testid="delivery-next-state">
+              {next.kind === 'catalogue_unavailable' ? 'Unavailable' : 'Partial · 1 of 2 reads'}
+            </p>
+          ) : null}
+          <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            {failed ? null : <FirstDeliveryPath step={next.step} />}
+            <div className="grid content-start gap-2">
+              <h3 className="m-0 text-[13px] font-bold uppercase tracking-[0.06em] text-[#6b6577] dark:text-gray-400">{failed ? 'What you can still do' : 'Your next step'}</h3>
+              {next.now ? <p className="m-0 text-[14px] text-[#18181b] dark:text-gray-100">{next.now}</p> : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <Link ref={primaryRef} to={next.to} onClick={leave} className={`${PRIMARY_BUTTON} w-full justify-center sm:w-auto`} data-testid="delivery-next-primary">
+                  {next.label} →
+                </Link>
+                {failed ? (
+                  <button type="button" onClick={load} className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-[#7c3aed] hover:underline dark:text-[#a78bfa]" data-testid="delivery-next-retry">Try again</button>
+                ) : null}
+              </div>
+              {next.after ? <p className="m-0 text-[13px] text-[#6b6577] dark:text-gray-400">{next.after}</p> : null}
+            </div>
+          </div>
+          <p className="mt-4 text-[14px] text-[#18181b] dark:text-gray-200" data-testid="delivery-condition"><b>What creates a delivery:</b> {CONDITION}</p>
+          <p className="mt-2 font-mono text-[12px] text-[#6b6577] dark:text-gray-400" data-testid="delivery-next-read">{readSummary(offers, proposals)}</p>
+        </>
+      )}
       <dl className="mt-5 grid gap-2 text-[14px] sm:grid-cols-2">
         {[
           ['Deliverables', 'Work handed to clients'],
@@ -137,6 +246,22 @@ export default function PartnerDeliveryBoardZone() {
   useEffect(() => { if (seeking) loadMore(); }, [seeking, more.page?.next_cursor]); // eslint-disable-line react-hooks/exhaustive-deps
   const notFound = Boolean(selectedKey && !selected && settled && !more.page?.next_cursor && !more.loadingMore && !more.moreError);
   const fromStudio = params.get('from') === 'studio';
+  // D8684 part 4 (OPO09): back from Back to Delivery. The kept record is read once on mount; with an engagement the
+  // sheet reopens (and takes focus), and one polite line says where the partner came back from. Empty Delivery
+  // handles its own return, onto its next step.
+  const { company } = useActiveCompany();
+  const [returning] = useState(() => (params.get('back') === '1' ? (readDeliveryReturn() || { via: null }) : null));
+  const [backStatus, setBackStatus] = useState('');
+  const announcedBack = useRef(false);
+  useEffect(() => {
+    if (!returning || announcedBack.current || !settled || !items.length) return;
+    if (returning.engagement && !selected && !notFound) return; // still reading on toward it
+    announcedBack.current = true;
+    setBackStatus(returnStatus(returning, { engagementName: selected?.client || null, companyNow: company?.id ?? null, companyName: company?.company_name }) || '');
+    if (!selected) tableRef.current?.focus?.();
+    clearDeliveryReturn();
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('back'); return n; }, { replace: true });
+  }, [returning, settled, items.length, selected, notFound, company, setParams]);
 
   const rowActions = partnerZoneActions('delivery/board', { view: { header: ['Client', 'Next action', 'Health', 'Progress', 'Owner', 'Mode', 'Value'], rows: visible, cells: (r) => [r.client, nextAction(r)?.text, r.health || 'not rated', progressText(r), r.owner_name, r.mode, r.price] } });
 
@@ -159,7 +284,11 @@ export default function PartnerDeliveryBoardZone() {
       <div className="mb-4"><MyTasks licence="partner" testId="delivery-my-tasks" /></div>
 
       {/* D4822 — one contextual primary action, driven by the record's state. */}
-      {!unlinked && !state.loading && primary && (
+      <p className="sr-only" role="status" aria-live="polite" data-testid="delivery-board-return-status">{backStatus}</p>
+
+      {/* D4822 — one contextual primary action, driven by the record's state. With no engagement, empty Delivery
+          carries the one primary itself (D8684 part 4), so the bar would be a second, less specific one. */}
+      {!unlinked && !state.loading && primary && items.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3" data-testid="delivery-primary">
           <p className="text-[14px] text-[#6b6577] dark:text-gray-400">
             {counts.all === 0
@@ -215,7 +344,7 @@ export default function PartnerDeliveryBoardZone() {
         onRetry={load}
         notice={unlinked ? <NoPartnerProfile /> : null}
         isEmpty={unlinked || items.length === 0}
-        empty={<DeliveryEmpty />}
+        empty={<DeliveryEmpty returning={returning} />}
       >
         <div className="space-y-5">
           {/* Desktop: a semantic table. */}

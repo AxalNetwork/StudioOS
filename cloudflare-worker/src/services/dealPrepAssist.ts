@@ -478,7 +478,7 @@ export async function requestAssistProposal(env: Env, actor: User, uid: string, 
   const rawSources = input.sources ?? [];
   if (!Array.isArray(rawSources)) return refuse(422, 'source_manifest_invalid', { reason: 'manifest_not_list' });
   if (rawSources.length > ASSIST_SOURCES_MAX) return refuse(422, 'too_many_sources');
-  const manifest = parseManifest({ evidence_refs: rawSources });
+  const manifest = parseManifest({ package_items: rawSources });
   if (!manifest.ok) return refuse(422, 'source_manifest_invalid', { reason: manifest.code, index: manifest.index ?? null });
   const items: ManifestItem[] = manifest.manifest.items;
   const unsupported = items.findIndex((it) => !(SUPPORTED_SOURCE_KINDS as readonly string[]).includes(it.kind));
@@ -671,7 +671,7 @@ export async function acceptAssistProposal(
       return refuse(409, 'issuer_reconciliation_required');
     }
 
-    const parsed = parseManifest({ evidence_refs: (p.sources ?? []).map((s: any) => ({ kind: s.kind, ref: s.ref, version: s.version, purpose: s.purpose })) });
+    const parsed = parseManifest({ package_items: (p.sources ?? []).map((s: any) => ({ kind: s.kind, ref: s.ref, version: s.version, purpose: s.purpose })) });
     if (!parsed.ok) return refuse(409, 'source_changed');
     const resolved = parsed.manifest.items.length
       ? await resolveManifestSources(env, Number(prep.project_id), parsed.manifest.items, deps.now().getTime()) : [];
