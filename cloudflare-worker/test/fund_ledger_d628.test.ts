@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs';
 import { SignJWT } from 'jose';
 import { makeD1 } from './_d1_sqlite.mjs';
 import route from '../src/routes/fund_ledger.ts';
+import worker from '../src/index.ts';
+import { memKV } from './_mem_kv.mjs';
 import { LedgerRefusal,feeForPeriod,ledgerDate,postLedgerEntry,readFundLedger } from '../src/services/fundLedger.ts';
 const migration=readFileSync(new URL('../sql/migrations/418_fund_ledger.sql',import.meta.url),'utf8');
+const retirementMigration=readFileSync(new URL('../sql/migrations/202612052238_9812_fund_ledger_retired_account.sql',import.meta.url),'utf8');
 const schema=`PRAGMA foreign_keys=ON;
 CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,name TEXT,role TEXT,is_active INTEGER);
 INSERT INTO users VALUES(1,'admin@example.test','Admin','admin',1),(2,'operator@example.test','Operator','investor',1),
@@ -21,18 +24,28 @@ CREATE TABLE vc_funds(id INTEGER PRIMARY KEY,name TEXT,fund_admin TEXT,gp_user_i
 INSERT INTO vc_funds(id,name,fund_admin,gp_user_id) VALUES(10,'Fund A','GP',6),(20,'Fund B','Other',4);
 CREATE TABLE limited_partners(id INTEGER PRIMARY KEY,fund_id INTEGER,user_id INTEGER,email TEXT);
 INSERT INTO limited_partners VALUES(101,10,3,'lp@example.test'),(102,20,4,'other@example.test'),(103,10,NULL,'LEGACY@example.test'),(104,20,4,'legacy@example.test');
-CREATE TABLE activity_logs(id INTEGER PRIMARY KEY,action TEXT,details TEXT,actor TEXT,user_id INTEGER);`;
+CREATE TABLE activity_logs(id INTEGER PRIMARY KEY,action TEXT,details TEXT,actor TEXT,user_id INTEGER,created_at TEXT DEFAULT (datetime('now')),endpoint TEXT,method TEXT,status_code INTEGER,latency_ms INTEGER);
+CREATE TABLE error_logs(user_id INTEGER,endpoint TEXT,method TEXT,status_code INTEGER,message TEXT,stack_snippet TEXT);`;
 const secret='d628-fixture-only-signing-secret';
 /** D714: assigning the administrator is a Super Admin act; 9 is the Super Admin, in a fresh TOTP session. */
 const SUPER=9;
 const SESSION:Record<number,string>={9:'totp-super',1:'totp-admin'};
-async function fixture(terms=true) {
-  const {DB,db}=makeD1(schema+migration);
+async function fixture(terms=true, mounted=false) {
+  const {DB,db}=makeD1(schema+migration+retirementMigration);
   db.exec('UPDATE vc_funds SET fund_admin_user_id=2 WHERE id=10; UPDATE vc_funds SET fund_admin_user_id=4 WHERE id=20;');
   const env={DB,JWT_SECRET:secret,ENVIRONMENT:'development'} as any;
   async function request(path:string,user=2,method='GET',data?:any) {
     const jwt=await new SignJWT({user_id:user,...(SESSION[user]?{jti:SESSION[user]}:{})}).setProtectedHeader({alg:'HS256'}).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
-    return (route.request(path,{method,headers:{Authorization:`Bearer ${jwt}`,'Content-Type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})},env) as Promise<Response>)
+    const init={method,headers:{Authorization:`Bearer ${jwt}`,'Content-Type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})};
+    if (mounted) {
+      const pending: Promise<unknown>[] = [];
+      const ctx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise), passThroughOnException() {} };
+      const response = await worker.fetch(new Request(`https://unit.test/api/fund-ledger${path}`, init),
+        { ...env, RATE_LIMITS: memKV() }, ctx as any);
+      await Promise.allSettled(pending);
+      return response;
+    }
+    return (route.request(path,init,env) as Promise<Response>)
       .catch((e:unknown)=>{if(e instanceof Response)return e;throw e;});
   }
   for (const [code,name,category] of [['FEE','Management fee','expense'],['PAY','Fee payable','liability'],['CASH','Cash','asset'],['EXP','Legal expense','expense']]) {
@@ -357,4 +370,180 @@ test('D6241: the GP of record reads the full ledger and writes nothing; LP, unre
   // Below the institutional tier the GP is not GP of record for this read.
   db.exec(`UPDATE users SET investor_tier='pro' WHERE id=6`);
   assert.equal((await request('/10',6)).status,404,'a GP below the tier reads nothing');
+});
+
+test('mounted Books reads distinguish recorded zero, absent and unreadable terms and scope attribution', async () => {
+  const f = await fixture(false, true);
+  try {
+    assert.deepEqual(await (await f.request('/10/fee-terms')).json(), { items: [] });
+    assert.equal((await f.request('/10/fee-terms', 3)).status, 404);
+    assert.equal((await f.request('/10/fee-terms', 4)).status, 404);
+    assert.equal((await f.request('/10/history', 3)).status, 404);
+
+    const effectiveDate = '2024-01-01';
+    assert.equal((await f.request('/10/fee-terms', 2, 'POST', {
+      effective_date: effectiveDate, annual_bps: 0, basis_cents: 100000000, source: 'Sample agreement',
+    })).status, 201);
+    const terms = await (await f.request('/10/fee-terms')).json() as any;
+    assert.deepEqual(terms.items.map(({ effective_date, annual_bps, basis_cents, source, recorded_by_name, created_at }: any) =>
+      [effective_date, annual_bps, basis_cents, source, recorded_by_name, typeof created_at]),
+    [[effectiveDate, 0, 100000000, 'Sample agreement', 'Operator', 'string']]);
+    const accrual = await (await f.request('/10/periods/1/fee-accrual', 2, 'POST', fee)).json() as any;
+    assert.equal(accrual.fee_cents, 0);
+
+    assert.equal((await f.request('/10/periods/1/entries', 2, 'POST', entry)).status, 201);
+    const lineId = f.db.prepare('SELECT id FROM fund_ledger_lines WHERE debit_cents = 1000000').get().id;
+    assert.equal((await f.request(`/10/lines/${lineId}/reconcile`, 2, 'POST', reconcile)).status, 200);
+    assert.equal((await f.request('/10/periods/1/state', 2, 'POST', { closed: true })).status, 200);
+    const book = await (await f.request('/10?period_id=1')).json() as any;
+    assert.equal(book.period.closed_by, 'Operator');
+    assert.equal(book.period.closed_at, f.db.prepare('SELECT closed_at FROM fund_accounting_periods WHERE id=1').get().closed_at);
+    assert.ok(book.period.closed_at);
+    const journal = book.journal.find((row: any) => row.kind === 'journal');
+    assert.equal(journal.recorded_by_name, 'Operator');
+    assert.equal(journal.created_at, f.db.prepare('SELECT created_at FROM fund_ledger_entries WHERE id=?').get(journal.id).created_at);
+    const tie = journal.lines.find((row: any) => row.id === lineId);
+    assert.equal(tie.reconciled_by_name, 'Operator');
+    assert.ok(tie.reconciled_at);
+    assert.ok(tie.created_at);
+    assert.ok(journal.lines.some((row: any) => row.reconciled_by_name === null));
+    const lp = await (await f.request('/10', 3)).json() as any;
+    assert.deepEqual([lp.period.closed_by, lp.period.closed_at, lp.journal], [null, null, []]);
+
+    const prepare = f.DB.prepare.bind(f.DB);
+    f.DB.prepare = (sql: string) => {
+      if (sql.includes('FROM fund_fee_terms t LEFT JOIN users')) throw new Error('Synthetic read failure');
+      return prepare(sql);
+    };
+    const unavailable = await f.request('/10/fee-terms');
+    assert.equal(unavailable.status, 503);
+    assert.equal((await unavailable.json() as any).error, 'fund_ledger_unreadable');
+  } finally { f.db.close(); }
+});
+
+test('mounted Books history reads only the fund’s recorded reopen reasons', async () => {
+  const f = await fixture(false, true);
+  try {
+    const close = { closed: true };
+    const reopen = { closed: false, reason: 'Correct the sample statement tie' };
+    assert.deepEqual(await (await f.request('/10/history')).json(), { items: [] });
+    await f.request('/10/periods/1/state', 2, 'POST', close);
+    assert.deepEqual(await (await f.request('/10/history')).json(), { items: [] });
+    assert.equal((await f.request('/10/periods/1/state', 2, 'POST', reopen)).status, 200);
+    f.db.exec("INSERT INTO activity_logs(action, details, user_id) VALUES ('fund_ledger_period_reopened','invalid json',4)");
+    f.db.prepare("INSERT INTO activity_logs(action, details, user_id) VALUES ('fund_ledger_period_reopened',?,4)")
+      .run(JSON.stringify({ fund_id: 20, period_id: 1, reason: 'Another fund' }));
+    const events = await (await f.request('/10/history')).json() as any;
+    assert.deepEqual(events.items.map((row: any) =>
+      [row.period_id, row.period_label, row.reason, row.reopened_by, typeof row.created_at]),
+    [[1, 'Q1 2024', reopen.reason, 'Operator', 'string']]);
+    assert.deepEqual(await (await f.request('/20/history', 4)).json(), { items: [] });
+  } finally { f.db.close(); }
+});
+
+test('mounted account actions audit once, respect closed postings and preserve historical accounts', async () => {
+  const f = await fixture(false, true);
+  try {
+    assert.equal((await f.request('/10/periods/1/entries', 2, 'POST', entry)).status, 201);
+    assert.equal((await f.request('/10/periods/1/state', 2, 'POST', { closed: true })).status, 200);
+    const auditCount = () => f.db.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE action NOT LIKE 'http_%'").get().n;
+    const original = auditCount();
+    const rename = { name: '  Settlement cash  ' };
+    assert.equal((await f.request('/10/accounts/3', 3, 'PATCH', rename)).status, 404);
+    assert.equal((await f.request('/20/accounts/3', 4, 'PATCH', rename)).status, 404);
+    assert.equal((await f.request('/10/accounts/3', 2, 'PATCH', rename)).status, 409);
+    assert.equal((await f.request('/10/accounts/3/retire', 2, 'POST')).status, 409);
+    assert.equal(auditCount(), original);
+    const originalAccount = f.db.prepare('SELECT name, retired_at FROM fund_ledger_accounts WHERE id=3').get();
+    assert.deepEqual({ ...originalAccount }, { name: 'Cash', retired_at: null });
+
+    assert.equal((await f.request('/10/periods/1/state', 2, 'POST', { closed: false, reason: 'Review fixture' })).status, 200);
+    const renamed = await f.request('/10/accounts/3', 2, 'PATCH', rename);
+    assert.equal(renamed.status, 200);
+    assert.deepEqual(await renamed.json(), { id: 3, code: 'CASH', name: 'Settlement cash', category: 'asset', retired_at: null });
+    const retired = await f.request('/10/accounts/3/retire', 2, 'POST');
+    assert.equal(retired.status, 200);
+    assert.ok((await retired.json() as any).retired_at);
+    const chart = await (await f.request('/10/accounts')).json() as any;
+    const account = chart.items.find((row: any) => row.id === 3);
+    assert.equal(account.name, 'Settlement cash');
+    assert.ok(account.retired_at);
+    const book = await (await f.request('/10')).json() as any;
+    assert.equal(book.journal[0].lines.find((line: any) => line.account_id === 3).debit_cents, 1000000);
+    assert.equal((await f.request('/10/periods/1/entries', 2, 'POST', entry)).status, 409);
+    assert.equal((await f.request('/10/accounts/3/retire', 2, 'POST')).status, 409);
+    const audit = f.db.prepare("SELECT action,user_id,details FROM activity_logs WHERE action IN ('fund_ledger_account_renamed','fund_ledger_account_retired') ORDER BY id").all();
+    assert.deepEqual(audit.map((row: any) => [row.action,row.user_id,JSON.parse(row.details).fund_id,JSON.parse(row.details).account_id]),
+      [['fund_ledger_account_renamed',2,10,3],['fund_ledger_account_retired',2,10,3]]);
+  } finally { f.db.close(); }
+});
+
+test('mounted reconciliation undo clears only the tie on an open period and preserves one audit receipt', async () => {
+  const f = await fixture(false, true);
+  try {
+    await f.request('/10/periods/1/entries', 2, 'POST', entry);
+    const target = '/10/lines/1/reconcile/undo';
+    assert.equal((await f.request(target, 2, 'POST')).status, 409);
+    assert.equal((await f.request('/10/lines/1/reconcile', 2, 'POST', reconcile)).status, 200);
+    const ledger = () => f.db.prepare('SELECT id, uid, fund_id, entry_id, account_id, debit_cents, credit_cents, created_at FROM fund_ledger_lines ORDER BY id').all();
+    const original = ledger();
+    await f.request('/10/periods/1/state', 2, 'POST', { closed: true });
+    assert.equal((await f.request(target, 2, 'POST')).status, 409);
+    assert.equal((await f.request(target, 3, 'POST')).status, 404);
+    assert.equal((await f.request('/20/lines/1/reconcile/undo', 4, 'POST')).status, 404);
+    assert.equal(f.db.prepare('SELECT reconciled_by FROM fund_ledger_lines WHERE id=1').get().reconciled_by, 2);
+    await f.request('/10/periods/1/state', 2, 'POST', { closed: false, reason: 'Undo sample tie' });
+    const untied = await f.request(target, 2, 'POST');
+    assert.equal(untied.status, 200);
+    assert.deepEqual(await untied.json(), { line_id: 1, updated: 1 });
+    assert.deepEqual(ledger(), original);
+    const tie = f.db.prepare('SELECT statement_reference,statement_line_reference,statement_date,statement_amount_cents,reconciled_by,reconciled_at FROM fund_ledger_lines WHERE id=1').get();
+    assert.deepEqual(Object.values(tie), [null, null, null, null, null, null]);
+    assert.equal((await f.request(target, 2, 'POST')).status, 409);
+    const audit = f.db.prepare("SELECT user_id,details FROM activity_logs WHERE action='fund_ledger_line_reconciliation_undone'").all();
+    assert.deepEqual(audit.map((row: any) => [row.user_id, JSON.parse(row.details).fund_id, JSON.parse(row.details).line_id,
+      JSON.parse(row.details).statement_reference]), [[2,10,1,'Bank Q1']]);
+    assert.equal((await f.request('/10/lines/1/reconcile', 2, 'POST', reconcile)).status, 200);
+  } finally { f.db.close(); }
+});
+
+test('Books write predicates refuse a close racing account changes or reconciliation undo', async () => {
+  const cases = [
+    { method: 'PATCH', path: '/10/accounts/3', body: { name: 'Settlement cash' }, action: 'fund_ledger_account_renamed' },
+    { method: 'POST', path: '/10/accounts/3/retire', body: undefined, action: 'fund_ledger_account_retired' },
+    { method: 'POST', path: '/10/lines/1/reconcile/undo', body: undefined, action: 'fund_ledger_line_reconciliation_undone' },
+  ];
+  for (const change of cases) {
+    const f = await fixture(false);
+    try {
+      assert.equal((await f.request('/10/periods/1/entries', 2, 'POST', entry)).status, 201);
+      assert.equal((await f.request('/10/lines/1/reconcile', 2, 'POST', reconcile)).status, 200);
+      const batch = f.DB.batch.bind(f.DB);
+      f.DB.batch = (statements: any[]) => {
+        f.db.prepare('UPDATE fund_accounting_periods SET closed = 1 WHERE fund_id = 10 AND id = 1').run();
+        return batch(statements);
+      };
+      const response = await f.request(change.path, 2, change.method, change.body);
+      assert.equal(response.status, 409, change.action);
+      assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM activity_logs WHERE action = ?').get(change.action).n, 0);
+      assert.equal(f.db.prepare('SELECT name FROM fund_ledger_accounts WHERE id = 3').get().name, 'Cash');
+      assert.equal(f.db.prepare('SELECT retired_at FROM fund_ledger_accounts WHERE id = 3').get().retired_at, null);
+      assert.equal(f.db.prepare('SELECT reconciled_by FROM fund_ledger_lines WHERE id = 1').get().reconciled_by, 2);
+    } finally { f.db.close(); }
+  }
+});
+
+test('posting refuses an account that retires before the ledger batch', async () => {
+  const f = await fixture(false);
+  try {
+    const batch = f.DB.batch.bind(f.DB);
+    f.DB.batch = (statements: any[]) => {
+      f.db.prepare("UPDATE fund_ledger_accounts SET retired_at = '2024-02-01T12:00:00.000Z' WHERE fund_id = 10 AND id = 3").run();
+      return batch(statements);
+    };
+    const response = await f.request('/10/periods/1/entries', 2, 'POST', entry);
+    assert.equal(response.status, 409);
+    assert.equal(count(f.db, 'fund_ledger_entries'), 0);
+    assert.equal(count(f.db, 'fund_ledger_lines'), 0);
+  } finally { f.db.close(); }
 });
