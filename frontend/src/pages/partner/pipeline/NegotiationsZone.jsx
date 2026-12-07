@@ -268,7 +268,7 @@ function NegotiationsForCompany({ company, oversight }) {
   const [stalledLane, setStalledLane] = useState(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [limitsReadOnly, setLimitsReadOnly] = useState(false);
-  const [limitReceipts, setLimitReceipts] = useState(null);
+  const [limitReceipts, setLimitReceipts] = useState({ source: null, byLane: {} });
   const phone = usePhoneWidth();
   const [phoneStage, setPhoneStage] = useState(null);
   // The sheet holds a quote id, not a row: the row is re-read from the latest
@@ -331,7 +331,7 @@ function NegotiationsForCompany({ company, oversight }) {
     companyName: company && !oversight ? company.company_name || 'the selected company' : null,
   };
   const lanes = LANES.map(([key, name], i) => {
-    const receipt = limitReceipts?.source === d ? limitReceipts.byLane[key] : null;
+    const receipt = limitReceipts.source === d ? limitReceipts.byLane[key] ?? null : null;
     const limit = receipt ? receipt.limit : readLaneLimit(d?.wip_limits, key);
     const count = complete ? open.filter((row) => row.negotiation.stage === key).length : null;
     return {
@@ -379,7 +379,7 @@ function NegotiationsForCompany({ company, oversight }) {
         if (receipt?.stage !== stage || receipt.limit !== limit) throw new Error('Unconfirmed lane limit');
         setLimitReceipts((previous) => ({
           source: d,
-          byLane: { ...(previous?.source === d ? previous.byLane : null), [stage]: receipt },
+          byLane: { ...(previous.source === d ? previous.byLane : null), [stage]: receipt },
         }));
       } catch (failure) {
         error = failure;
