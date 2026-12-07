@@ -34,6 +34,7 @@ import { createPdfStub } from './_pdf-stub.mjs';
 import { h, mountForm } from './_form_d695.mjs';
 import { sourceModule, mutate, mutationCheck } from './_record_d696.mjs';
 import { apiModulesBlock } from './_apiModulesBlock.mjs';
+import { readCounter, waitForAct } from './_waitUntil.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const stamp = new Date('2026-10-15T12:00:00.000Z');
@@ -54,6 +55,9 @@ const formProps = (extra = {}) => ({
   form: verdictForm, cycle: 'validate', slug: 'verdict', moduleName: 'Verdict',
   loadOptions: async () => OPTIONS, onSubmit: async () => {}, onClose() {}, ...extra,
 });
+/** Waits for the lightbox's choices to be drawn: loadOptions answers on a later turn, so a fixed number of turns can look too early. */
+const optionsDrawn = (mount) => waitForAct(() => mount.text().includes('Pilot invoice · H2 · Measured'),
+  { label: 'Record a decision drawing its choices', describe: () => mount.text() });
 const allStrings = (v) => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(allStrings)
   : v && typeof v === 'object' ? Object.values(v).flatMap(allStrings) : []);
 
@@ -64,7 +68,7 @@ const allStrings = (v) => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.fl
 test('18: Record a decision renders CO:335\'s copy, Proceed first, the 56px box, the foot and Record', async () => {
   const mount = await mountForm(h(FormLightbox, formProps()));
   try {
-    await mount.flush();
+    await optionsDrawn(mount);
     const text = mount.text();
     for (const copy of ['Validate · Verdict', 'Record a decision', 'For the venture or one hypothesis. Earlier decisions stay.',
       'Decision', 'Proceed', 'Pivot', 'Stop', 'For', 'The venture', 'H2 · Dispatchers lose an hour a day', 'Rationale',
@@ -86,7 +90,7 @@ test('18: no evidence starts checked, the note counts the checks, and If Pivot s
   const saved = [];
   const mount = await mountForm(h(FormLightbox, formProps({ onSubmit: async (v) => { saved.push(v); } })));
   try {
-    await mount.flush();
+    await optionsDrawn(mount);
     const checks = mount.nodes().filter((n) => n.tagName === 'INPUT' && mount.props(n).name === 'evidence');
     assert.equal(checks.length, 3);
     assert.ok(checks.every((n) => mount.props(n).checked === false), 'the founder states what it rests on');
@@ -116,7 +120,7 @@ test('18: no evidence starts checked, the note counts the checks, and If Pivot s
 test('18: ?for=h-12 presets For, and nothing else does', async () => {
   const mount = await mountForm(h(FormLightbox, formProps({ search: '?for=h-12&project_id=3' })));
   try {
-    await mount.flush();
+    await optionsDrawn(mount);
     const input = mount.nodes().find((n) => n.tagName === 'INPUT' && mount.props(n).name === 'for' && mount.props(n).value === 'h-12');
     assert.equal(mount.props(input).checked, true);
   } finally { await mount.unmount(); }
@@ -192,14 +196,17 @@ async function routeWith(fail) {
   cyclesApi.module = async () => { throw fail; };
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   const textOf = (n) => (n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(textOf).join('') : n.textContent || '');
+  const drawn = (id) => walk(container).some((n) => Object.entries(n).some(([k, v]) => k.startsWith('__reactProps$') && v?.['data-testid'] === id));
   try {
     await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/validate/experiments?project_id=7'] },
       h(Routes, null, h(Route, { path: '/validate/:slug', element: h(CycleRoute, { cycle: 'validate' }) })))));
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    // The failed read is drawn as refused or as unreadable; wait for one of them, not for a number of turns.
+    await waitForAct(() => drawn('cycle-module-refused') || drawn('cycle-module-unreadable'),
+      { label: 'the failed module read to be drawn', describe: () => textOf(container) });
     const nodes = walk(container);
     return {
       text: textOf(container),
-      refused: nodes.some((n) => Object.entries(n).some(([k, v]) => k.startsWith('__reactProps$') && v?.['data-testid'] === 'cycle-module-refused')),
+      refused: drawn('cycle-module-refused'),
       buttons: nodes.filter((n) => n.tagName === 'BUTTON').map(textOf),
     };
   } finally {
@@ -447,10 +454,14 @@ async function mountRoute(url, read) {
   const root = createRoot(container);
   const before = { fetch: globalThis.fetch, module: cyclesApi.module, overview: cyclesApi.overview, exportSummary: api.exportValidateSummary };
   const calls = [];
-  globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({}), text: async () => '{}' });
-  cyclesApi.module = async (...args) => { calls.push(['module', ...args]); return read(args[2]); };
-  cyclesApi.overview = async (...args) => { calls.push(['overview', ...args]); return read(null); };
-  api.exportValidateSummary = async (...args) => { calls.push(['exportValidateSummary', ...args]); };
+  // Every read the page starts is counted until it answers, so the waits below ask "has the page heard back?".
+  const reads = readCounter();
+  globalThis.fetch = reads.wrap(async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({}), text: async () => '{}' }));
+  cyclesApi.module = reads.wrap(async (...args) => { calls.push(['module', ...args]); return read(args[2]); });
+  cyclesApi.overview = reads.wrap(async (...args) => { calls.push(['overview', ...args]); return read(null); });
+  api.exportValidateSummary = reads.wrap(async (...args) => { calls.push(['exportValidateSummary', ...args]); });
+  const settled = (label) => waitForAct(() => reads.out === 0 && calls.some((c) => c[0] === 'module' || c[0] === 'overview'),
+    { label, describe: () => `${reads.out} read(s) out; calls ${JSON.stringify(calls)}` });
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   const textOf = (n) => (n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(textOf).join('') : n.textContent || '');
   const props = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
@@ -458,9 +469,11 @@ async function mountRoute(url, read) {
     h(Route, { path: '/validate', element: h(CycleRoute, { cycle: 'validate' }) }),
     h(Route, { path: '/validate/verdict', element: h(CycleRoute, { cycle: 'validate', slug: 'verdict' }) }),
     h(Route, { path: '/validate/:slug', element: h(CycleRoute, { cycle: 'validate' }) })))));
-  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await settled(`${url} to answer its reads`);
   return {
     calls,
+    /** Waits until `ready` holds for the drawn page. */
+    until: (ready, label) => waitForAct(ready, { label, describe: () => textOf(container) }),
     text: () => textOf(container),
     nodes: () => walk(container),
     hrefs: () => walk(container).filter((n) => n.tagName === 'A').map((n) => props(n).href).filter(Boolean),
@@ -468,7 +481,7 @@ async function mountRoute(url, read) {
       const b = walk(container).find((n) => n.tagName === 'BUTTON' && textOf(n).trim() === label);
       assert.ok(b, `No button: ${label}`);
       await act(async () => { await props(b).onClick?.({ preventDefault() {}, stopPropagation() {} }); });
-      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      await settled(`${label} to answer`);
     },
     async unmount() {
       await act(async () => root.unmount());
@@ -482,6 +495,7 @@ async function mountRoute(url, read) {
 test('17: /validate/verdict renders the Decisions table from the module read, with Export summary under it', async () => {
   const v = await mountRoute('/validate/verdict?project_id=7', () => VERDICT_READ);
   try {
+    await v.until(() => /Decision history/.test(v.text()) && /Three fleets paid for the pilot\./.test(v.text()), 'the Decisions table');
     const reads = v.calls.filter((c) => c[0] === 'module');
     assert.ok(reads.length >= 1 && reads.every((c) => c[1] === 'validate' && c[3] === 'verdict'), JSON.stringify(reads));
     const t = v.text();
@@ -505,12 +519,20 @@ test('19: with can_read_decisions false, a module page draws no Verdict tab; wit
   const read = (can) => (slug) => ({ ...VERDICT_READ, module: { slug: 'experiments', name: 'Experiments and evidence', records_title: 'Hypotheses' },
     card: { ...VERDICT_READ.card, slug: 'experiments', name: 'Experiments and evidence', state: 'empty', series: null, next: null }, records: { ...VERDICT_READ.records, cols: [], rows: [], total: 0 }, can_read_decisions: can });
   const hidden = await mountRoute('/validate/experiments?project_id=7', read(false));
-  try { assert.equal(tabsOf(hidden), 0, 'a partner sees no Verdict tab'); } finally { await hidden.unmount(); }
+  try {
+    // Drawn tabs other than Verdict show the page has read its module, so a missing Verdict tab is the answer, not a page still loading.
+    await hidden.until(() => hidden.hrefs().some((href) => /^\/validate\/(?!verdict)[a-z-]+(\?|$)/.test(href)), 'the module tabs');
+    assert.equal(tabsOf(hidden), 0, 'a partner sees no Verdict tab');
+  } finally { await hidden.unmount(); }
   const shown = await mountRoute('/validate/experiments?project_id=7', read(true));
-  try { assert.ok(tabsOf(shown) > 0, 'the founder sees the Verdict tab'); } finally { await shown.unmount(); }
+  try {
+    await shown.until(() => tabsOf(shown) > 0, 'the Verdict tab');
+    assert.ok(tabsOf(shown) > 0, 'the founder sees the Verdict tab');
+  } finally { await shown.unmount(); }
   // A 403 on the Verdict read drops the tab too, and draws the Worker's sentence.
   const refused = await mountRoute('/validate/verdict?project_id=7', () => { throw Object.assign(new Error('Partners do not see decisions.'), { status: 403 }); });
   try {
+    await refused.until(() => /Partners do not see decisions\./.test(refused.text()), 'the refused Verdict read');
     assert.match(refused.text(), /Partners do not see decisions\./);
     assert.equal(tabsOf(refused), 0, 'a refused Verdict read drops its tab');
   } finally { await refused.unmount(); }
@@ -585,7 +607,9 @@ test('18: Record a decision at /validate/verdict/new reads its For and Evidence 
       h(Route, { path: '/validate/verdict', element: h(CycleRoute, { cycle: 'validate', slug: 'verdict' }) }),
       h(Route, { path: '/validate/:slug/new', element: h(CycleRoute, { cycle: 'validate', adding: true }) }),
       h(Route, { path: '/validate/:slug', element: h(CycleRoute, { cycle: 'validate' }) })))));
-    for (let i = 0; i < 3; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    // The module read, the lazy form and its form-options read each answer on a later turn; wait for the choices to be drawn.
+    await waitForAct(() => lightbox() && /Pilot invoice · H2 · Measured/.test(textOf(container)),
+      { label: 'Record a decision with its choices', describe: () => `${JSON.stringify(sent)} ${textOf(container)}` });
     const props = lightbox();
     assert.equal(props?.form?.key, 'decision', 'Record a decision is the open form');
     assert.equal(typeof props.loadOptions, 'function', 'the Add is handed its choices');
