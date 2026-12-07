@@ -2,12 +2,16 @@
   "GET /api/news": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (news.ts PUBLIC block): published articles only, publicArticleShape (no body, reviewer or rejection field); the count is the published count."
   },
   "GET /api/news/:slug": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (news.ts PUBLIC block): a published article by slug; a draft, in-review or rejected one is the unknown slug's 404 to every caller, its author and an admin included."
   },
   "GET /api/news/cover/:id": {
     "review": "no_gate_found",
