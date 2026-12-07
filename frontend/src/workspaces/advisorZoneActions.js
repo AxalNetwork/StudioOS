@@ -52,7 +52,6 @@ import { makeZoneActions } from './zoneActionBuilder';
 
 export const ADVISOR_ZONE_ACTIONS = {
   'expertise/profile': [
-    { label: 'Edit profile', unbuilt: 'every field below is editable and saves in place' },
     { label: 'Preview as founder', kind: 'handler', handler: 'openPublicPreview' },
     { label: 'Export', kind: 'export' },
   ],

@@ -1060,6 +1060,13 @@ jobs:
       - name: Founder Studio first screen (fixtures, no preview)
         working-directory: frontend
         run: npx --no-install playwright test -c playwright.config.js tests/e2e/studio_founder_first_screen_8729.spec.js --retries=0 --trace off
+      # #8682 (D8682-p3): the signed-in header below 1024px for six roles at 320, 360 and 390 — every control inside
+      # the window, 44px and overlapping nothing; the account menu, workspace menu and Shortcuts opened and closed by
+      # pointer and keyboard with focus back on the trigger; preview, support session and an unreadable count. Same
+      # docs/ and fixtures pattern as the step above; every write is refused and no trace is recorded.
+      - name: Narrow signed-in header (fixtures, no preview)
+        working-directory: frontend
+        run: npx --no-install playwright test -c playwright.config.js tests/e2e/narrow_header_8682.spec.js --retries=0 --trace off
       # #8537 (D8537): the public journey at 1440 and 390 — Pricing to sign-up and back to the plan's checkout, a Grow
       # action through sign-in and back, a session that ended back in by the email link. The local Worker in
       # tests/e2e/_helpers.js serves the docs/ built above and keeps the sign-in links in an outbox; no email, no account.

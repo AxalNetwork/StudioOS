@@ -83,6 +83,7 @@ import { activeSessionsOf } from '../services/sessionSweeper';
 import { conversationCapRefusal, interviewCapRefusal } from '../middleware/requireTier';
 import { logCycleWriteStatement } from '../services/cycleActivity';
 import { QUOTE_WITHHELD } from '../services/cycleValidate';
+import { redactContacts, redactSummaryJson, redactSummaryValue } from '../services/contactRedaction';
 import { mintDownloadToken } from '../services/signedDownload';
 import { consentForSession } from '../services/channels/consent';
 import { meetingSetup, upcomingCalls } from '../services/channels/meetingSetup';
@@ -740,6 +741,9 @@ sessions.get('/interviews/:id/sessions', async (c) => {
   return json({ interview: card, items });
 });
 
+/** D9763: what the founder's read says once consent was withdrawn after the recording. */
+export const WITHDRAWN_TEXT = 'The interviewee withdrew consent, so their answers and the transcript were deleted. The record of the withdrawal is kept.';
+
 sessions.get('/sessions/:id', async (c) => {
   const s = await scopeSession(c);
   if (s instanceof Response) return s;
@@ -762,6 +766,8 @@ sessions.get('/sessions/:id', async (c) => {
     // D754 (#1893): the chat's consent record, for the session page; null for any other session.
     channel_consent: await consentForSession(c.env, s.session.id),
     processing: processingOf(s.session),
+    // D9763: a withdrawal after the recording deleted the answers and the transcript; the read says so (never "Not recorded").
+    withdrawal: s.session.consent_withdrawn_at ? { withdrawn_at: s.session.consent_withdrawn_at, text: WITHDRAWN_TEXT } : null,
     summary: summaryOf(s.session),
     // D757 (#1924): this route admits writers only (scopeInterview), so it always reads the draft.
     digest: await sessionDigest(c.env, s.session, { writer: true, quoteConsent: quoteConsent?.quote_consent === 1 }),
@@ -828,7 +834,8 @@ export async function sessionDigest(env: Env, session: SessionRow, opts: { write
       }
     }
   }
-  return {
+  // D9763: no email address or phone number leaves in the digest, including one stored before redaction.
+  return redactSummaryValue({
     kept,
     kept_at: session.digest_kept_at ?? null,
     kept_by: session.digest_kept_by ?? null,
@@ -841,7 +848,7 @@ export async function sessionDigest(env: Env, session: SessionRow, opts: { write
     decisions: Array.isArray(d.decisions) ? d.decisions : [],
     next_steps: Array.isArray(d.next_steps) ? d.next_steps : [],
     sections,
-  };
+  });
 }
 
 const MAX_DIGEST_TEXT = 400;
@@ -856,7 +863,8 @@ async function keepDigest(env: Env, session: SessionRow, user: User, digestJson:
       `UPDATE interview_sessions SET digest_json = ?, digest_kept_at = datetime('now'), digest_kept_by = ?,
               summary = COALESCE(?, summary), summary_citations_json = COALESCE(?, summary_citations_json), updated_at = datetime('now')
         WHERE id = ?`,
-    ).bind(digestJson, user.id, summary?.text ?? null, summary?.citations ?? null, session.id),
+    // D9763: what is kept is redacted, whatever the draft or the edit carried.
+    ).bind(redactSummaryJson(digestJson), user.id, summary ? redactContacts(summary.text) : null, redactSummaryJson(summary?.citations), session.id),
     logCycleWriteStatement(env, {
       projectId: session.project_id, userId: user.id, cycle: 'validate', module: 'customer-research',
       entityId: session.interview_id, action,
@@ -922,7 +930,8 @@ sessions.patch('/sessions/:id/digest', async (c) => {
     if (!Array.isArray(body.key_quotes)) return bad('key_quotes is a list.');
     const out: any[] = [];
     for (const q of body.key_quotes) {
-      const held = quotes.find((k) => typeof q === 'string' && k?.quote === q);
+      // The read shows quotes redacted (D9763), so a quote stored before redaction is matched as it was shown.
+      const held = quotes.find((k) => typeof q === 'string' && typeof k?.quote === 'string' && redactContacts(k.quote) === redactContacts(q));
       if (!held) return json({ error: 'quote_rewrite_refused', detail: 'A key quote can be removed, never rewritten. Nothing was saved.' }, 400);
       if (!out.includes(held)) out.push(held);
     }
