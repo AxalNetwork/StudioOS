@@ -8,9 +8,12 @@
  *   PATCH /:projectId/:id             edit a pending proposal: { members?, title? }; the original stays as proposed
  *   POST  /:projectId/:id/discard     discard it; only its status changes
  *   POST  /:projectId/:id/accept      accept the whole set: one decision, one write, every member or none
+ *   POST  /:projectId/produce         D9021: run the producer (services/painGroupingProducer.ts) once. OFF by
+ *                                     default (`PAIN_GROUPING_PRODUCER`), and refused while no model is approved
  *
- * There is no route that stores a proposal: `proposeGrouping` (services/painGroupingProposals.ts) is the typed
- * ingress a later producer calls, and nothing here calls a model or bills.
+ * No route takes a proposal's members from a caller: the only writer of a proposal is the producer, through
+ * `proposeGrouping` (services/painGroupingProposals.ts). The producer holds the member's AI budget before its
+ * one model call; nothing else here calls a model or bills.
  *
  * WHO. Venture writers only (`canWrite`: an admin, the venture's founder, an admitted Lab member on their own
  * venture). A reader or partner is refused with no payload, so a suggestion's wording never reaches them.
@@ -24,6 +27,7 @@ import { canWrite } from './_founder_validate_helpers';
 import {
   acceptGroupingProposal, discardGroupingProposal, editGroupingProposal, listGroupingProposals, type GroupingStatus,
 } from '../services/painGroupingProposals';
+import { runGroupingProducer } from '../services/painGroupingProducer';
 
 const grouping = new Hono<{ Bindings: Env }>();
 
@@ -77,6 +81,15 @@ grouping.post('/:projectId/:id/accept', async (c) => {
   if (s instanceof Response) return s;
   const r = await acceptGroupingProposal(c.env, { projectId: s.projectId, id: proposalId(c), userId: s.user.id });
   return r.ok ? c.json({ proposal: r.proposal, group_id: r.group_id, assigned: r.assigned }) : answer(c, r);
+});
+
+grouping.post('/:projectId/produce', async (c) => {
+  const s = await scope(c);
+  if (s instanceof Response) return s;
+  const r = await runGroupingProducer(c.env, { projectId: s.projectId, userId: s.user.id });
+  return r.ok
+    ? c.json({ stored: r.stored, replayed: r.replayed, skipped: r.skipped, called: r.called })
+    : answer(c, r);
 });
 
 export default grouping;

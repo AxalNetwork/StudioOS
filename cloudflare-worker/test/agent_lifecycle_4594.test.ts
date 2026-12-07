@@ -382,6 +382,45 @@ test(`B7. the scope moves, or the halt key is set, after admission: the run stop
   }
 });
 
+test(`B8a. D9589: with the consumer's own start, a Workflow that fails to start is retried, a missing binding is retried, and only a proved redelivery is acknowledged [${EVIDENCE_LABEL}]`, async () => {
+  // Mutations checked: every create failure read as a redelivery (the catch answering started:false without get) →
+  // the transient case is acknowledged; a missing binding answering started:false → it is acknowledged; a redelivery
+  // thrown like a failure → the duplicate is retried.
+  const w = lifecycleWorld();
+  try {
+    w.agent(AGENT); w.task(200, AGENT);
+    const started = await call(w, SPONSOR, 'POST', `/tasks/${T200}/start`);
+    const uid = started.body.run.uid as string;
+    const message = structuredClone(w.queue.splice(0)[0]);
+    const consume = async () => {
+      const b = batchOf('studioos-agent-queue', [structuredClone(message)]);
+      await quietly(() => agentQueueConsumer(b.batch, w.env, ctx));
+      return [b.acked, b.retried];
+    };
+    // The Workflows service is failing: nothing was created, so the message goes back to the queue.
+    const create = w.workflows.create;
+    w.workflows.create = async () => { throw new Error('synthetic workflows unavailable'); };
+    assert.deepEqual(await consume(), [[], [0]], 'a Workflow that failed to start was acknowledged');
+    assert.equal(w.workflows.instances.size, 0);
+    w.workflows.create = create;
+    // The binding is missing: the same.
+    const binding = w.env.AGENT_TASK;
+    delete w.env.AGENT_TASK;
+    assert.deepEqual(await consume(), [[], [0]], 'a missing Workflow binding was acknowledged');
+    w.env.AGENT_TASK = binding;
+    // It starts once; the redelivery of the same message is proved by reading the instance back, and acknowledged.
+    assert.deepEqual(await consume(), [[0], []]);
+    assert.deepEqual([...w.workflows.instances.keys()], [uid]);
+    assert.deepEqual(await consume(), [[0], []], 'a redelivery was not acknowledged');
+    assert.deepEqual([...w.workflows.instances.keys()], [uid], 'a redelivery started a second instance');
+    // An instance that exists but cannot be read back is not proof of anything: retried.
+    const get = w.workflows.get;
+    w.workflows.get = async () => { throw new Error('synthetic read failure'); };
+    assert.deepEqual(await consume(), [[], [0]], 'an unproved redelivery was acknowledged');
+    w.workflows.get = get;
+  } finally { w.close(); }
+});
+
 test(`B8. a message that never starts goes to the DLQ: repaired before it is acknowledged, then a replay of it starts nothing [${EVIDENCE_LABEL}]`, async () => {
   // Mutation checked: acknowledging the DLQ message before its repair is read back → the task stays in_progress.
   const w = lifecycleWorld();

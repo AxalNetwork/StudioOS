@@ -14,6 +14,7 @@
  *   POST /api/notifications/mark-read    {ids|all}
  *   GET  /api/notifications/prefs
  *   PUT  /api/notifications/prefs        {prefs}
+ *   DELETE /api/notifications/:id        remove one (D9831)
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
@@ -121,6 +122,20 @@ async function ensureInbox(env: Env): Promise<boolean> {
     await env.DB.prepare(
       `CREATE INDEX IF NOT EXISTS idx_inbox_user_unread
          ON notifications_inbox(user_id, read_at, created_at)`,
+    ).run();
+    // D9831: what a removal leaves for the duplicate guards (migration 202612051145).
+    await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS notifications_inbox_removed (
+         notification_id INTEGER PRIMARY KEY,
+         user_id         INTEGER NOT NULL,
+         type            TEXT NOT NULL,
+         payload         TEXT,
+         removed_at      TEXT NOT NULL DEFAULT (datetime('now'))
+       )`,
+    ).run();
+    await env.DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_inbox_removed_user_type
+         ON notifications_inbox_removed(user_id, type)`,
     ).run();
     INBOX_MIGRATED.set(bindingKey(env), true);
     return true;
@@ -467,16 +482,41 @@ notifications.post('/:id/read', async (c) => {
   return c.json({ updated: Number(r?.meta?.changes || 0) });
 });
 
+/**
+ * D9831: remove one of the caller's notifications, permanently (no undo, Q4 A).
+ *
+ * - A table that cannot be set up, or a batch that fails, is a 503
+ *   `notifications_unreadable`: nothing was removed. It used to answer
+ *   `{ deleted: 0 }`, which reads the same as "already removed".
+ * - `{ deleted: 0 }` now means only that: no such row of the caller's.
+ * - The row's id, type and payload are kept in `notifications_inbox_removed`
+ *   in the same batch, so a producer that guards on the inbox row
+ *   (`services/inboxRemovals.ts`) does not notify again on a redelivery.
+ */
+const NOT_REMOVED = {
+  code: 'notifications_unreadable',
+  message: 'This notification could not be removed right now. Nothing was removed; try again in a moment.',
+} as const;
+
 notifications.delete('/:id', async (c) => {
   const user = await requireAuth(c);
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
   const id = parseInt(c.req.param('id'), 10);
   if (!Number.isFinite(id) || id <= 0) return c.json({ error: 'invalid id' }, 422);
-  if (!(await ensureInbox(c.env))) return c.json({ deleted: 0 });
-  const r: any = await c.env.DB.prepare(
-    `DELETE FROM notifications_inbox WHERE id = ? AND user_id = ?`,
-  ).bind(id, user.id).run();
-  return c.json({ deleted: Number(r?.meta?.changes || 0) });
+  if (!(await ensureInbox(c.env))) return refuse(c, 503, NOT_REMOVED);
+  let results: any[];
+  try {
+    results = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT OR IGNORE INTO notifications_inbox_removed (notification_id, user_id, type, payload)
+         SELECT id, user_id, type, payload FROM notifications_inbox WHERE id = ? AND user_id = ?`,
+      ).bind(id, user.id),
+      c.env.DB.prepare(`DELETE FROM notifications_inbox WHERE id = ? AND user_id = ?`).bind(id, user.id),
+    ]);
+  } catch (e) {
+    return refuse(c, 503, { ...NOT_REMOVED, raw: e });
+  }
+  return c.json({ deleted: Number(results?.[1]?.meta?.changes || 0) });
 });
 
 export default notifications;

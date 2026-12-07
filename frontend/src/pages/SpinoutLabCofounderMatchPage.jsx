@@ -183,6 +183,7 @@ export default function SpinoutLabCofounderMatchPage() {
         text: r?.mutual
           ? 'Mutual interest — continue to Connections to sign your NDA.'
           : 'Interest sent. It marks your Week-3 co-founder milestone.',
+        mutual: !!r?.mutual,
       });
       const br = await api.cofounderBrowse({ limit: 20, ...(browseSkill ? { skill: browseSkill } : {}) }).catch(wkOnly);
       setBrowse(br?.failed || br?.unavailable ? { failed: true } : br);
@@ -344,6 +345,12 @@ export default function SpinoutLabCofounderMatchPage() {
             {interestMsg && (
               <div className={`text-[12px] rounded-lg px-3 py-2 ${interestMsg.kind === 'ok' ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300' : 'bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300'}`} data-testid="interest-msg">
                 {interestMsg.text}
+                {/* D9801 (TMN00B): the mutual message leads to where the NDA is signed. */}
+                {interestMsg.mutual ? (
+                  <Link to="/build/team?tab=cofounders" className="mt-1.5 flex min-h-[44px] items-center font-semibold text-violet-700 underline dark:text-violet-300" data-testid="continue-to-connections">
+                    Continue to Connections →
+                  </Link>
+                ) : null}
               </div>
             )}
             {cards.length > 1 ? (

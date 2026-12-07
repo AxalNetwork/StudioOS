@@ -26,7 +26,7 @@ function world() {
     .map(t => stripForeignKeys(tableFromBaseline(baseline,t))).join('\n') + AI_LOG_SCHEMA + sql('migrations/506_ai_rail_proposals.sql'));
   addColumnsFrom(db,sql('migrations/597_company_archive_and_events.sql'),'company_profiles');
   for (const name of ['712_team_agents.sql','202611021724_team_agents_persona.sql','727_scope_goals_and_tasks.sql',
-    '728_agent_engine.sql','202611041438_team_allowlists.sql','202611041609_outside_assistant_bindings.sql',
+    '728_agent_engine.sql','202612010140_9602_run_context_project.sql','202611041438_team_allowlists.sql','202611041609_outside_assistant_bindings.sql',
     '202611041648_outside_assistant_tool_policy.sql','524_api_usage_events.sql']) db.exec(stripForeignKeys(sql(`migrations/${name}`)));
   db.exec(`INSERT INTO users(id,uid,email,name,role,founder_id,subscription_tier,subscription_status) VALUES
     (1,'editor','editor@example.test','Editor','founder',1001,'growth','active'),

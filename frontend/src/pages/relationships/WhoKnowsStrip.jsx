@@ -7,7 +7,7 @@ import Sheet from '../../ui/Sheet.jsx';
 import DraftFlow, { useDraftFlow } from './DraftFlow.jsx';
 import {
   ASK_DRAFT_FROM_RECORD, ASK_SENDS, CONTEXT_HELP, CONTEXT_LABEL, NOTE_MAX, REASON_HELP, REASON_LABEL, SENT_LINE, SENT_TITLE, STRIP_EMPTY, STRIP_MAX, STRIP_TITLE, STRIP_UNREAD,
-  askReady, stripLine, stripRows,
+  askReady, readRefusal, stripLine, stripRows,
 } from './relationshipsModel';
 
 /**
@@ -52,7 +52,7 @@ export default function WhoKnowsStrip({ query, subject, testId = 'who-knows' }) 
     setRead({ status: 'loading', data: null }); setRanked(null);
     relationshipsApi.whoKnows(query)
       .then((data) => { if (live) setRead({ status: 'ok', data }); })
-      .catch((e) => { if (live) setRead({ status: 'error', data: null }); reportError('relationships:who-knows', e); });
+      .catch((e) => { const refused = readRefusal(e); if (live) setRead(refused ? { status: 'refused', data: null, message: refused } : { status: 'error', data: null }); if (!refused) reportError('relationships:who-knows', e); });
     return () => { live = false; };
   }, [key]);
   useEffect(() => load(), [load]);
@@ -68,6 +68,9 @@ export default function WhoKnowsStrip({ query, subject, testId = 'who-knows' }) 
         <span className={MUTED}>{stripLine(subject)}</span>
       </div>
       {read.status === 'loading' ? <div className="h-10 animate-pulse rounded-[9px] bg-axal-hairline dark:bg-gray-800" aria-hidden="true" /> : null}
+      {read.status === 'refused' ? (
+        <p className={`m-0 ${MUTED}`} role="status" data-testid={`${testId}-refused`}><b>Refused.</b> {read.message}</p>
+      ) : null}
       {read.status === 'error' ? (
         <div className="flex flex-wrap items-center gap-2" data-testid={`${testId}-error`}>
           <span className={MUTED}>{STRIP_UNREAD}</span>

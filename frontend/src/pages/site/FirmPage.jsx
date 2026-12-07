@@ -1,33 +1,42 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import SitePage from '../../components/site/SitePage';
-import { ButtonLink, PageHero, Section, SectionHead } from '../../components/site/SiteBlocks';
-import { CRITERIA, PHILOSOPHY } from '../../lib/siteFirm';
+import { ButtonLink, Section, SectionHead } from '../../components/site/SiteBlocks';
+import { CRITERIA, FIRM_HERO, FIRM_ROUTES, PHILOSOPHY, PHILOSOPHY_OPENER } from '../../lib/siteFirm';
 import './firm.css';
 
 /**
- * The Firm page, `/about`, from the FIRM view of the owner's canvas (D677,
- * #1551): the hero, the mission beside the investment philosophy, what we
- * look for, and the Fund I band. The team page it replaces moves to `/team`,
- * and this page links there.
+ * The Firm page, `/about`: boards WEB-01 (1440), WEB-07 (390) and WEB-08
+ * (768) of the Public Site Firm, Team and Contact canvas (D6982), built by
+ * #7013 (D7013). It replaces the FIRM view of "Axal VC Website" (D677).
  *
- * Fund I's terms wait on the owner (#1551). This is option B: the band keeps
- * "Fund I is open to qualified LPs." and its link to the investor overview,
- * without the target, the hard cap or the vintage line, and the philosophy
- * leaves out the canvas's item 04, whose check sizes and reserve share are
- * Fund I terms (`lib/siteFirm.js`). `firm_platform_admin_d677.test.mjs` pins it.
+ * The hero says what Axal VC is and offers two routes on the first screen:
+ * the software, and investing or LP enquiries (`/contact?topic=invest`). The
+ * old headline opens the investment philosophy. Mission, philosophy and
+ * criteria are D677's copy, unchanged. The Fund I band is gone (the canvas
+ * draws none; Fund I terms are #1551's), and the page closes on Meet the team
+ * and the investment risks. `firm_team_7013.test.mjs` pins it.
  */
 export default function FirmPage() {
   return (
     <SitePage title="Firm">
-      <PageHero
-        id="fx-firm-h"
-        eyebrow="The firm"
-        title="We are early because that is where the outcome is decided."
-        copy="Axal VC is a Geneva-based venture firm investing at pre-seed in technology companies with durable, systemic problems to solve. We built an operating platform because writing checks earlier only works if you can see more."
-      >
-        <Link to="/team" className="ax-link fx-hero-link">Meet the team →</Link>
-      </PageHero>
+      <section className="fx-phero" aria-labelledby="fx-firm-h">
+        <div className="ax-wrap fx-phero-in">
+          <div className="ax-lbl">{FIRM_HERO.eyebrow}</div>
+          <h1 id="fx-firm-h" className="ax-h1 ax-h1-page fx-h1">{FIRM_HERO.title}</h1>
+          <p className="ax-phero-copy fx-lede">{FIRM_HERO.copy}</p>
+          <ul className="fx-routes" aria-label="Where to go next">
+            {FIRM_ROUTES.map((r) => (
+              <li key={r.to}>
+                <Link to={r.to} className="ax-card fx-route">
+                  <span className="fx-route-k">{r.k}</span>
+                  <span className="ax-link fx-route-l">{r.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       <Section id="fx-mission" labelledBy="fx-mission-h">
         <div className="fx-two">
@@ -39,6 +48,7 @@ export default function FirmPage() {
           </div>
           <div>
             <h2 id="fx-philosophy-h" className="ax-lbl-q fx-label-h">Investment philosophy</h2>
+            <p className="fx-phil-open">{PHILOSOPHY_OPENER}</p>
             <ol className="fx-phil" aria-labelledby="fx-philosophy-h">
               {PHILOSOPHY.map((p) => (
                 <li key={p.n}>
@@ -67,12 +77,16 @@ export default function FirmPage() {
         </ol>
       </Section>
 
-      <Section id="fx-fund" labelledBy="fx-fund-h">
-        <div className="fx-fund">
-          <h2 id="fx-fund-h">Fund I is open to qualified LPs.</h2>
-          <ButtonLink to="/for-investors">Investor overview →</ButtonLink>
+      <section aria-label="The team">
+        <div className="ax-wrap fx-next">
+          <ButtonLink to="/team">Meet the team →</ButtonLink>
         </div>
-      </Section>
+      </section>
+      <section aria-label="Investment risks">
+        <div className="ax-wrap fx-risk">
+          <Link to="/risk-disclosures" className="ax-link fx-risk-l">Read investment risks →</Link>
+        </div>
+      </section>
     </SitePage>
   );
 }

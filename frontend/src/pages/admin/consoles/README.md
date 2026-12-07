@@ -25,6 +25,7 @@ its own routed desk and tests.
 | `bankAccountsModel.js` | D1185 (#3114): Bank accounts' pure rules: the balance and Mercury cells, the accounts not in the registry, the coverage head, what a payments change or a retire makes refuse, the notice preview, the card lines and the rail's sentence | none (pure) |
 | `BillingConsole.jsx` | Billing (refunds, disputes) | disputes, on Load |
 | `WellbeingConsole.jsx` | Wellbeing experts roster | the experts |
+| `WellbeingGroupSessionsConsole.jsx` | D8989 part 3: every facilitator's group sessions (counts only) and one session, with who reserved behind a recorded read and HQ's cancel | the HQ group-session reads (`wellbeingGroupSessionsApi.hqList`, `hqGet`, `hqAttendees`) |
 | `shared.jsx` | the pieces more than one console draws: `ROLE_BADGES`, `Field`, `KV`, `fmtDate`, `ConsoleUnreadable`, `CONSOLE_LOADING` | — |
 
 Spin-Out Lab and Advisors & Partners were already their own components

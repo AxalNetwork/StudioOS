@@ -489,7 +489,7 @@ works, and reports one result, `staging qualification`, with a row per probe:
 
 | Probe | What it runs, pointed at staging | Passes when |
 | --- | --- | --- |
-| `api_health` | `GET /api/health` and `GET /api/public/version` | health is `ok` with a D1 binding, and the served sha is the published commit |
+| `api_health` | `GET /api/health` and `GET /api/public/version` | health is `ok`, and the served sha is the published commit (D9191: the D1 binding is `sign_in_round_trip`'s to prove) |
 | `shell_routes` | `scripts/check-spa-live.mjs <staging host>`, unchanged, with `SMOKE_EXPECT_SHA` | it exits 0: every shell route, the entry module, the assets and the security headers |
 | `sign_in_round_trip` | `/magic/start` for `syn-<run>-qual<sha8>@synthetic.invalid`, the token row swapped in staging D1, `/magic/verify`, `/api/auth/me` | the link signs in and `/me` answers the probe address |
 | `schema_parity` | `scripts/check-baseline-drift.mjs` with `DRIFT_D1_NAME=studioos-db-preview`, then `migrate-d1.mjs --preview --dry-run` | the fresh build matches staging D1 and 0 migrations are pending |

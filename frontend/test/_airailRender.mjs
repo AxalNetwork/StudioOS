@@ -288,6 +288,19 @@ function lazyModules() {
  * A renderer: `draw(profile, route, state)` mounts App there and returns
  * `{ state, rails, keys, landed, expected }`. `close()` stops the app's timers.
  */
+/** D9206: stability alone is insufficient while a lazy page has not mounted its rail. */
+export async function settleRailRender(observe, wait) {
+  let last = '';
+  let same = 0;
+  for (let i = 0; i < 500 && same < 3; i += 1) {
+    await wait();
+    const current = observe();
+    if (!current.fallback && i >= 100) break;
+    same = !current.fallback && current.ready && current.pending === 0 && current.signature === last ? same + 1 : 0;
+    last = current.signature;
+  }
+}
+
 export async function railRenderer() {
   register(new URL('./_airailRender-hook.mjs', import.meta.url));
   const { installAppDom, select } = await import('./_appDom.mjs');
@@ -363,26 +376,25 @@ export async function railRenderer() {
         root.render(React.createElement(MemoryRouter, { initialEntries: [route] },
           React.createElement(App), React.createElement(Landed)));
       });
-      // Settled when three ticks in a row change nothing. App's own Suspense
-      // fallback ("Loading…" before a lazy page arrives) is never settled:
-      // it is waited out for up to five seconds, the rest for up to one.
-      let last = '';
-      let same = 0;
-      for (let i = 0; i < 500 && same < 3; i += 1) {
-        await act(wait);
-        const fallback = select(dom.document, 'div.h-screen').some((d) => d.textContent.trim() === 'Loading…');
-        if (!fallback && i >= 100) break;
-        const sig = `${at?.pathname}${at?.search}${at?.hash}|${select(dom.document, 'aside.fwr').length}|${host.textContent.length}`;
-        same = !fallback && inFlight === 0 && sig === last ? same + 1 : 0;
-        last = sig;
-      }
+      const noRailAt = () => {
+        const path = (at?.pathname ?? '').replace(/\/$/, '');
+        return NO_RAIL_ROUTES.find((n) => (n.route === path || (n.prefix && path.startsWith(`${n.route}/`)))
+          && n.roles.includes(MEMBERS[profile]?.role));
+      };
+      // Wait for the expected UI to exist, then for it and its reads to settle.
+      // A stable empty DOM can precede a lazy page's rail under group load.
+      await settleRailRender(() => ({
+        fallback: select(dom.document, 'div.h-screen').some((d) => d.textContent.trim() === 'Loading…'),
+        ready: select(dom.document, 'aside.fwr').length > 0
+          || !!noRailAt()?.pageTestIds?.some((id) => select(dom.document, `[data-testid="${id}"]`).length > 0),
+        pending: inFlight,
+        signature: `${at?.pathname}${at?.search}${at?.hash}|${select(dom.document, 'aside.fwr').length}|${host.textContent.length}`,
+      }), () => act(wait));
       // Rejections land after the microtasks they ride on; one more tick holds them here.
       await act(wait);
       const rails = select(dom.document, 'aside.fwr');
       const landed = `${at?.pathname ?? ''}${at?.search ?? ''}${at?.hash ?? ''}`;
-      const path = (at?.pathname ?? '').replace(/\/$/, '');
-      const noRail = NO_RAIL_ROUTES.find((n) => (n.route === path || (n.prefix && path.startsWith(`${n.route}/`)))
-        && n.roles.includes(MEMBERS[profile]?.role));
+      const noRail = noRailAt();
       return {
         state: nextState,
         escaped,

@@ -61,6 +61,15 @@ building blocks.
 - Dark mode is required (`check-dark-mode` runs on every build).
 - No component invents data to fill a gap. An absent value renders as absent.
 
+D6135 (#6135): `OnboardingWizard.jsx` optionally requires a confirmed final progress save and accepts a completion renderer with a resumed-completion flag. Investor onboarding uses these hooks for an honest profile-copy result; founder and partner defaults stay unchanged.
+
+## Deferred HQ strip (D9206)
+
+| File | Purpose |
+| --- | --- |
+| `HqStripLinks.jsx` | Strip links and state presentation without the platform model. |
+| `hqStripContext.js` | One context shared by the eager links and deferred reader. |
+| `HqSubNavStripReader.jsx` | Deferred HQ navigation reader, provider and scroll behavior behind the existing lightweight component boundary. |
 D6131 part 3: `OnboardingWizard.jsx` lets the investor review flow finish with
 its atomic profile write and pass the saved result to the ending. Founder and
 partner wizards use the standard progress-only completion.

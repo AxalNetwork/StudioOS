@@ -160,10 +160,29 @@ export function rateRole(role_key: string, p: { status: string; created_at: stri
 /** The scope's agents, bound in each query as `a.scope_kind = ?` and its company or project id `= ?`. */
 const scopeArgs = (s: Scope): [string, number] => [s.kind, s.id];
 
-/** TM14: the scope's roles over the last `days` days. */
-export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, now = new Date()): Promise<{ days: EvaluationDays; roles: RoleEvaluation[] }> {
+/**
+ * D9602 part 5 (#9602): the projects a company's runs and tasks are about, for `closedProjects` to ask which the
+ * reader cannot open. A project's board needs none: everything on it is the project's.
+ */
+export async function evaluationProjects(env: Env, s: Scope): Promise<number[]> {
+  if (s.kind !== 'company') return [];
+  const rows = (await env.DB.prepare(
+    `SELECT r.context_project_id AS p FROM agent_task_runs r JOIN team_agents a ON a.id = r.agent_id
+      WHERE a.scope_kind = 'company' AND a.company_id = ? AND r.context_project_id IS NOT NULL
+     UNION SELECT t.context_project_id FROM scope_tasks t WHERE t.scope_kind = 'company' AND t.company_id = ? AND t.context_project_id IS NOT NULL`,
+  ).bind(s.id, s.id).all<{ p: number }>()).results ?? [];
+  return rows.map((r) => Number(r.p));
+}
+
+/**
+ * TM14: the scope's roles over the last `days` days. `hidden` (D9602 part 5): projects the reader cannot open. A
+ * proposal or run about one, by its run's project or its task's, is not counted, as part 2 leaves such a task out
+ * of a goal's progress. Bound in SQL, so the board's row cap counts only what is rated.
+ */
+export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, now = new Date(), hidden: Iterable<number> = []): Promise<{ days: EvaluationDays; roles: RoleEvaluation[] }> {
   const [kind, id] = scopeArgs(s);
   const since = daysBefore(now, days);
+  const shut = JSON.stringify([...hidden]);
   const roles = (await env.DB.prepare(
     `SELECT DISTINCT a.role_key FROM team_agents a WHERE a.scope_kind = ? AND (CASE a.scope_kind WHEN 'company' THEN a.company_id ELSE a.project_id END) = ? AND a.status != 'removed' ORDER BY a.role_key`,
   ).bind(kind, id).all<{ role_key: string }>()).results ?? [];
@@ -171,15 +190,20 @@ export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, no
     `SELECT a.role_key, p.status, p.created_at, p.decided_at
        FROM ai_rail_proposals p JOIN team_agents a ON a.id = p.agent_id
       WHERE a.scope_kind = ? AND (CASE a.scope_kind WHEN 'company' THEN a.company_id ELSE a.project_id END) = ? AND p.created_at >= ?
+        AND NOT EXISTS (SELECT 1 FROM scope_tasks t JOIN json_each(?) j ON j.value = t.context_project_id WHERE t.id = p.task_id)
+        AND NOT EXISTS (SELECT 1 FROM agent_task_runs r JOIN json_each(?) j ON j.value = r.context_project_id
+                         WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7))
       ORDER BY p.id DESC LIMIT ?`,
-  ).bind(kind, id, since, BOARD_ROWS_MAX).all<{ role_key: string; status: string; created_at: string; decided_at: string | null }>()).results ?? [];
+  ).bind(kind, id, since, shut, shut, BOARD_ROWS_MAX).all<{ role_key: string; status: string; created_at: string; decided_at: string | null }>()).results ?? [];
   const runs = (await env.DB.prepare(
     `SELECT a.role_key, r.status, r.refusal, r.usage_log_id, l.id AS log_id, l.charged_microusd AS charged
        FROM agent_task_runs r JOIN team_agents a ON a.id = r.agent_id
        LEFT JOIN ai_usage_logs l ON l.id = r.usage_log_id
       WHERE a.scope_kind = ? AND (CASE a.scope_kind WHEN 'company' THEN a.company_id ELSE a.project_id END) = ? AND r.created_at >= ?
+        AND NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE j.value = r.context_project_id)
+        AND NOT EXISTS (SELECT 1 FROM scope_tasks t JOIN json_each(?) j ON j.value = t.context_project_id WHERE t.id = r.task_id)
       ORDER BY r.id DESC LIMIT ?`,
-  ).bind(kind, id, since, BOARD_ROWS_MAX).all<{ role_key: string; status: string; refusal: string | null; usage_log_id: number | null; log_id: number | null; charged: number | null }>()).results ?? [];
+  ).bind(kind, id, since, shut, shut, BOARD_ROWS_MAX).all<{ role_key: string; status: string; refusal: string | null; usage_log_id: number | null; log_id: number | null; charged: number | null }>()).results ?? [];
   const keys = new Set<string>([...roles.map((r) => r.role_key), ...proposals.map((p) => p.role_key), ...runs.map((r) => r.role_key)]);
   return {
     days,

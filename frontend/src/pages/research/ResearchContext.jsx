@@ -1,9 +1,10 @@
 /** D5157 part 6: recorded Research Project context, shared by the rail and phone sheet. */
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { DataState } from '../../ui/Honesty.jsx';
 import Sheet from '../../ui/Sheet.jsx';
 import { findingsView } from './researchFindings.js';
-import { progressFractions, statusOf } from './researchProjects.js';
+import { progressFractions, statusOf, studyQuestionsView } from './researchProjects.js';
 import { shortDate } from './researchHome.js';
 
 const link = 'text-violet-700 underline dark:text-violet-300';
@@ -15,11 +16,12 @@ function ReadBlock({ read, retry, children }) {
   return children;
 }
 
-export function ResearchContextBody({ data, findings, compared, retryFindings, retryCompared }) {
+export function ResearchContextBody({ data, findings, compared, retryFindings, retryCompared, questions, retryQuestions }) {
   const item = data.item;
   const base = `/research/projects/${encodeURIComponent(item.uid)}`;
   const coverage = Array.isArray(data.evidence) ? progressFractions(data).answerable : null;
   const saved = findingsView(findings).cards?.filter((card) => !card.proposal) ?? [];
+  const questionView = studyQuestionsView(questions);
   const sets = compared?.value?.comparisons;
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 text-sm">
@@ -35,7 +37,15 @@ export function ResearchContextBody({ data, findings, compared, retryFindings, r
       </section>
       <section>
         <h3 className="font-semibold">Open questions</h3>
-        <p className={muted}>Not recorded</p>
+        <DataState state={questionView.state} what="Open questions" onRetry={retryQuestions}>
+          {questionView.state === 'value' ? <strong>{questionView.open} open</strong> : 'None'}
+        </DataState>
+        {questionView.state === 'value' && questionView.openQuestions.length ? (
+          <ul className="list-disc space-y-1 break-words ps-4">
+            {questionView.openQuestions.map(question => <li key={question.uid}>{question.text}</li>)}
+          </ul>
+        ) : null}
+        {questionView.state === 'value' ? <Link className={link} to={`${base}/study/scope#study-questions`}>Open Questions</Link> : null}
       </section>
       <section>
         <h3 className="font-semibold">Saved findings</h3>

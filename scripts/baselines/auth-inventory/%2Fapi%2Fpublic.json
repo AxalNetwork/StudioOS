@@ -196,11 +196,6 @@
     "kind": "public_content",
     "state": "unreviewed"
   },
-  "POST /api/public/status/incidents/:id/updates": {
-    "review": "record_without_ownership_check",
-    "kind": "public_content",
-    "state": "unreviewed"
-  },
   "POST /api/public/trust/subprocessors/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",

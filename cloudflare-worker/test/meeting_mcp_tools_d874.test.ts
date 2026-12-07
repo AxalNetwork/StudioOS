@@ -311,7 +311,10 @@ test("summarize_meeting: runs the engine's summary once, holds and settles its A
   const one = body(first);
   assert.equal(one.ran, true);
   assert.deepEqual(one.meeting, { id: 'ref-z', provider: 'zoom', session_id: s.Z });
-  assert.equal(one.digest.overview[0].text, 'They reconcile by hand; call [identifier removed] again.', 'the summary is redacted as the transcript is');
+  // The summary is redacted when it is stored (D9763), before this tool's own redaction reads it:
+  // the bare meeting id is a 7-15 digit run there, so it leaves as a phone number. Either way it leaves.
+  assert.equal(one.digest.overview[0].text, 'They reconcile by hand; call [phone removed] again.', 'the summary is redacted as it is stored');
+  assert.ok(!JSON.stringify(one.digest).includes(MEETING_ID), "the call's id is nowhere in the summary");
   assert.deepEqual(one.digest.key_quotes.map((k: any) => k.quote), [LINE.pain]);
   assert.equal(one.digest.kept, false, 'a draft for the founder to keep or edit');
   assert.equal(calls.filter((c) => c === 'summary').length, 1);

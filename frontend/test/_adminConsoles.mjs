@@ -27,6 +27,7 @@ export const ADMIN_CONSOLE_FILES = [
   'frontend/src/pages/admin/consoles/ProductTestingConsole.jsx',
   'frontend/src/pages/admin/consoles/BillingConsole.jsx',
   'frontend/src/pages/admin/consoles/WellbeingConsole.jsx',
+  'frontend/src/pages/admin/consoles/WellbeingGroupSessionsConsole.jsx',
   'frontend/src/pages/admin/consoles/shared.jsx',
 ];
 

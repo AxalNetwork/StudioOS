@@ -17,6 +17,7 @@ import { ensureTier } from '../middleware/requireTier';
 import { isAdmin, isFounder, mapError, nowIso, newUid, jload, trimOrNull } from './_t13t14t15_helpers';
 import { loadUserVectors, confidenceAdjustedAlignment, skillComplementarity, computeWatchOuts } from '../services/matchingVectors';
 import { ensureAdvisorStoresSchema } from '../services/advisorStoresSchema';
+import { profileSaveSource, recordProfileChange } from '../services/advisorProfileChanges';
 import { ensureNetworkStatesSchema } from '../services/networkStatesSchema';
 import { derivePayoutState } from '../services/advisorMoney';
 import { loadPayoutAccount } from '../services/advisorConnect';
@@ -261,6 +262,8 @@ advisors.post('/me', async (c) => {
           current: current ? advisorDto(current) : null,
         }, 409);
       }
+      // D9818: name the surface that wrote this version, for a stale draft's reason.
+      await recordProfileChange(c.env, existing.id, now, profileSaveSource(user, c.req.path));
       const fresh = await loadAdvisorById(c.env, existing.id);
       return c.json(advisorDto(fresh!));
     }

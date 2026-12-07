@@ -77,11 +77,11 @@ for (const width of [1440, 390]) {
         await expect(sheet).toBeVisible();
         const box = await sheet.boundingBox();
         expect(box.height).toBeGreaterThanOrEqual(800);
-        await expect(sheet.getByRole('button', { name: 'Show 2 fund vehicles' })).toBeVisible();
+        await expect(sheet.getByRole('button', { name: 'Show 2 records' })).toBeVisible();
         await expect(sheet.getByRole('radiogroup', { name: 'Size currency' })).toBeVisible();
         expect(await noSideScroll(page)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`filter-sheet-${width}-${theme}.png`) });
-        await sheet.getByRole('button', { name: 'Show 2 fund vehicles' }).click();
+        await sheet.getByRole('button', { name: 'Show 2 records' }).click();
         await expect(sheet).toHaveCount(0);
         await expect(filters).toBeFocused();
         await page.getByRole('button', { name: /^Sort · Size ↓/ }).click();
@@ -92,7 +92,7 @@ for (const width of [1440, 390]) {
 
       // "Show them": the size filter's other side, every other filter kept.
       await page.getByRole('button', { name: /^Show them: the 1 fund with no size in euros/ }).click();
-      await expect(page.locator('#fd-results')).toHaveText('1 fund vehicle matches');
+      await expect(page.locator('#fd-results')).toHaveText('1 record matches');
       expect(asked.at(-1)).toContain('size_band=none');
       expect(asked.at(-1)).toContain('hq_country=GB');
       await expect(page.getByRole('button', { name: 'Remove filter Size: not recorded in EUR' })).toBeVisible();
