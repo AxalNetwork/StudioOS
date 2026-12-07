@@ -30,6 +30,8 @@
   "POST /api/spinout-lab/certificates/:id/revoke": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "An admin only, refused with 403 before the certificate is read, the same for a real and an unknown id; the holder cannot revoke their own; no session 401."
   }
 }
