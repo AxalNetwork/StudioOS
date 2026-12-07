@@ -3,15 +3,17 @@ import { useLocation } from 'react-router-dom';
 
 export const FUND_SECTION_HASHES = [
   '#overview', '#my-commitment', '#documents', '#reports', '#fund', '#apply',
-  '#my-notices', '#subscription-booklet', '#history',
+  '#my-notices', '#subscription-booklet', '#history', '#cohorts',
 ];
 
 /**
  * `onboardingFirst` (D6130 part 2): an applicant's links put Apply and
  * onboarding before Fund and terms, in the order the page draws the sections.
  */
-export default function FundWorkspaceNavigation({ hasPosition, showReports, onboardingFirst = false, hasHistory = false }) {
-  const { hash } = useLocation();
+export default function FundWorkspaceNavigation({ hasPosition, showReports, onboardingFirst = false, hasHistory = false, showCohorts = false }) {
+  const { hash: rawHash } = useLocation();
+  // D9813: `#cohorts/<id>` is one cohort inside the Cohorts section, so the Cohorts link stays current there.
+  const hash = rawHash && rawHash.startsWith('#cohorts/') ? '#cohorts' : rawHash;
   const fund = ['#fund', 'Fund and terms'];
   const apply = ['#apply', 'Apply and onboarding'];
   const links = [
@@ -23,6 +25,8 @@ export default function FundWorkspaceNavigation({ hasPosition, showReports, onbo
     ...(showReports && !onboardingFirst ? [['#reports', 'Reports']] : []),
     fund,
     ...(showReports && onboardingFirst ? [['#reports', 'Reports']] : []),
+    // D9813 (VF-19): Cohorts, after Fund and terms as the canvas's tab row draws it.
+    ...(showCohorts ? [['#cohorts', 'Cohorts']] : []),
     ...(onboardingFirst ? [] : [apply]),
   ];
 

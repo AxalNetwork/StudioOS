@@ -11,3 +11,5 @@ export function countMilestone(count: number): number;
 export function milestoneReceipt(key: string, bucket: number): string;
 export function milestoneComment(key: string, bucket: number): string;
 export function filedCount(body: string | null | undefined): number;
+export function recoveryReceipt(key: string, generation: number): string;
+export function recoveryComment(key: string, generation: number): string;

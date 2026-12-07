@@ -2,6 +2,8 @@
   "GET /api/developer/usage/events/:execution_id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "The caller's own event only; any other id, real or not, answers 404 unknown_request; no session 401."
   }
 }

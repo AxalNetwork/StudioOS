@@ -161,7 +161,7 @@ test('the wiring: an admin with ?order reads HQ\'s view; a member never does; La
   const flow = read('pages/incorporate/IncorporateFlow.jsx');
   assert.match(flow, /if \(orderId && \/\^\\d\{1,12\}\$\/\.test\(orderId\) && user\?\.role === 'admin'\) \{\n\s+return <IncorporateHqRead orderId=\{orderId\} viewer=\{isSuperAdminUser\(user\) \? 'super_admin' : 'admin'\} \/>;/);
   // D6688 (#6688): a member's flow is keyed by its subject; no subject opens the start board first.
-  assert.match(flow, /return <MemberIncorporateFlow key=\{params\.get\('project'\) \|\| 'fresh'\} embedded=\{embedded\} user=\{user\} \/>;/);
+  assert.match(flow, /return <MemberIncorporateFlow key=\{params\.get\('project'\) \|\| 'fresh'\} embedded=\{embedded\} user=\{user\}(?: flag=\{flag\})? \/>;/);
   assert.match(read('pages/admin/lab/LabFormation.jsx'), /to=\{`\/incorporate\?order=\$\{encodeURIComponent\(r\.id\)\}`\}/);
   assert.match(read('pages/account/companies/CompaniesProjects.jsx'), /paths=\{paths\} profile=\{profile\} \/>/, 'the project page is told who is looking');
   for (const f of ['pages/account/companies/CompanyPage.jsx', 'pages/account/companies/ProjectPage.jsx', 'pages/incorporate/IncorporateHqRead.jsx']) {

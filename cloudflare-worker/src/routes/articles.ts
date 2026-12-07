@@ -445,12 +445,18 @@ articles.get('/draft/:id', async (c) => {
   const row: any = await authorRow(c.env, id);
   if (!row) return c.json({ error: 'not_found' }, 404);
   if (row.author_user_id !== user.id && user.role !== 'admin') return c.json({ error: 'forbidden' }, 403);
+  // D9807 (#9807): who resolved each thread, as a name only, the same key the admin read
+  // (`admin_articles.ts`) returns. Null when the thread is open, when it was resolved before
+  // migration 636 recorded who, or when that account is gone: not recorded, never a guess.
+  // The resolver's user id stays on the admin read.
   const cmts = await c.env.DB.prepare(
     `SELECT c.id, c.author_id, c.body, c.anchor, c.resolved_at, c.created_at,
             c.parent_id, c.edited_at,
-            u.name AS author_name, u.role AS author_role
+            u.name AS author_name, u.role AS author_role,
+            CASE WHEN c.resolved_at IS NULL THEN NULL ELSE rb.name END AS resolved_by_name
        FROM article_review_comments c
        LEFT JOIN users u ON u.id = c.author_id
+       LEFT JOIN users rb ON rb.id = c.resolved_by
       WHERE c.article_id = ? ORDER BY c.created_at, c.id`,
   ).bind(id).all<any>();
   return c.json({ article: authorArticleShape(row), comments: cmts.results || [] });

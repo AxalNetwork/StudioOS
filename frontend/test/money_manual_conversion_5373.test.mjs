@@ -43,7 +43,6 @@ const ALLOW = [
     "frontend/src/lib/licenceTermsForm.js": 1,
     "frontend/src/pages/raise/pitch/typedChartsModel.js": 1,
     "cloudflare-worker/src/services/analyticsReports.ts": 3,
-    "cloudflare-worker/src/routes/admin_assessment.ts": 1,
     "cloudflare-worker/src/services/advisorEngagements.ts": 1,
     "cloudflare-worker/src/routes/advisory.ts": 2,
     "cloudflare-worker/src/routes/monitoring.ts": 1,
@@ -62,7 +61,6 @@ const ALLOW = [
     "cloudflare-worker/src/services/portfolioMetrics.ts": 1,
     "cloudflare-worker/src/services/revenueMovements.ts": 1,
     "cloudflare-worker/src/services/roundMath.ts": 1,
-    "cloudflare-worker/src/services/secondaryProceeds.ts": 1,
     "cloudflare-worker/src/services/ventureScoring/collectors.ts": 2,
   } },
   { kind: 'eur', reason: "Research directory sizes are recorded in euros only (the EUR_SOURCE rule); the read refuses any other size currency.", files: {
@@ -93,7 +91,6 @@ const ALLOW = [
     "cloudflare-worker/src/routes/_capital_call_writes.ts": 1,
     "cloudflare-worker/src/routes/capital.ts": 1,
     "cloudflare-worker/src/routes/funds.ts": 4,
-    "cloudflare-worker/src/routes/liquidity.ts": 2,
     "cloudflare-worker/src/routes/networkfx.ts": 1,
     "cloudflare-worker/src/services/capitalAttestationTerms.ts": 2,
     "cloudflare-worker/src/services/capitalAttestations.ts": 3,

@@ -211,14 +211,19 @@ test('revenue per subsidiary: a failed read is unreadable, with no figure', asyn
 
 const AI_MIGRATION = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/202611150131_5948_ai_licence_uid.sql'), 'utf8');
 
-function aiDb(opts: { migrated?: boolean; started?: string | null } = {}) {
+const AI_REPORTS_MIGRATION = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/202612041046_9748_subsidiary_ai_reports.sql'), 'utf8');
+
+/** `branch` reads this database as a branch would (`BRANCH_CODE` set); otherwise it is HQ, which reads the stored reports (D9748). */
+function aiDb(opts: { migrated?: boolean; started?: string | null; branch?: boolean } = {}) {
   const f = aiBudgetFixture();
   if (opts.migrated !== false) {
     f.db.exec(AI_MIGRATION);
+    f.db.exec(`CREATE TABLE territory_licences (uid TEXT PRIMARY KEY, licence_ref TEXT, brand_name TEXT, status TEXT NOT NULL DEFAULT 'active')`);
+    f.db.exec(AI_REPORTS_MIGRATION);
     if (opts.started === null) f.db.exec('DELETE FROM ai_licence_attribution_start');
     else f.db.prepare('UPDATE ai_licence_attribution_start SET started_at = ? WHERE id = 1').run(opts.started ?? '2026-09-01 00:00:00');
   }
-  return { db: f.db, env: { DB: f.DB } as Env };
+  return { db: f.db, env: { DB: f.DB, ...(opts.branch ? { BRANCH_CODE: 'fr' } : {}) } as Env };
 }
 function settled(sql: any, uid: string, o: { licence: string | null; created?: string; updated?: string; included?: number; topup?: number; cost?: number | null; user?: number }) {
   const created = o.created ?? '2026-11-02 10:00:00', updated = o.updated ?? '2026-11-02 10:01:00';
@@ -240,11 +245,15 @@ test('AI margin per licence: an empty store is not recorded, and says why at HQ'
     assert.equal(m.state, 'not_recorded');
     assert.equal(m.values, null);
     assert.deepEqual(m.currencies, []);
-    assert.deepEqual(m.incomplete_detail, { unattributed: 0, not_recorded: 0, pre_migration: 0 });
-    assert.match(m.reason ?? '', /No AI run settled in 2026-Q4 names a licence/);
-    assert.match(m.reason ?? '', /report to HQ carries no AI figure/, 'HQ did not say where branch runs are');
-    assert.equal(m.coverage.state, 'covered');
-    assert.equal(m.coverage.recorded_from, '2026-09-01T00:00:00Z', 'the SQLite UTC start was not read as UTC');
+    assert.deepEqual(m.incomplete_detail, { unattributed: 0, pre_migration: 0 });
+    assert.match(m.reason ?? '', /no branch has reported AI figures for 2026-Q4/);
+    assert.equal(m.coverage.state, 'unknown', 'HQ claimed to know when branches began reporting');
+    // On a branch, the same database is read through licenceAiPeriod, with attribution's start as coverage.
+    const b = await aiMarginPerLicenceMetric({ ...env, BRANCH_CODE: 'fr' } as Env, Q4);
+    assert.equal(b.state, 'not_recorded');
+    assert.match(b.reason ?? '', /No AI run settled in 2026-Q4 names a licence/);
+    assert.equal(b.coverage.state, 'covered');
+    assert.equal(b.coverage.recorded_from, '2026-09-01T00:00:00Z', 'the SQLite UTC start was not read as UTC');
 
     // HQ's own runs name no licence: counted as unattributed, still no per-licence figure.
     settled(sql, 'h1', { licence: null, topup: 500_000 });
@@ -256,7 +265,7 @@ test('AI margin per licence: an empty store is not recorded, and says why at HQ'
 });
 
 test('AI margin per licence: a partial store keeps per-licence figures in USD, and an uncosted licence reads null, not 0', async () => {
-  const { db: sql, env } = aiDb({ started: '2026-10-15 00:00:00' });
+  const { db: sql, env } = aiDb({ started: '2026-10-15 00:00:00', branch: true });
   try {
     settled(sql, 'a1', { licence: 'lic_a', created: '2026-11-02 10:00:00', included: 1_000_000, topup: 1_000_000, cost: 1 });
     settled(sql, 'a2', { licence: 'lic_a', created: '2026-11-02 10:00:00', topup: 3_000_000, cost: 1 });
@@ -268,9 +277,10 @@ test('AI margin per licence: a partial store keeps per-licence figures in USD, a
     assert.equal(m.state, 'incomplete');
     assert.deepEqual(m.currencies, ['USD']);
     assert.equal(m.coverage.state, 'partial');
-    assert.deepEqual(m.values!.by_licence, [
-      { licence_uid: 'lic_a', runs: 2, runs_not_recorded: 0, included_microusd: 1_000_000, billed_microusd: 4_000_000, cost_microusd: 1_500_000, margin_microusd: 2_500_000 },
-      { licence_uid: 'lic_b', runs: 1, runs_not_recorded: 1, included_microusd: 0, billed_microusd: null, cost_microusd: null, margin_microusd: null },
+    const pick = (l: any) => [l.licence_uid, l.currency, l.runs, l.runs_not_recorded, l.included_microusd, l.billed_microusd, l.cost_microusd, l.margin_microusd, l.billed_micro, l.state];
+    assert.deepEqual(m.values!.by_licence.map(pick), [
+      ['lic_a', 'USD', 2, 0, 1_000_000, 4_000_000, 1_500_000, 2_500_000, 4_000_000, 'incomplete'],
+      ['lic_b', 'USD', 1, 1, 0, null, null, null, null, 'not_recorded'],
     ]);
     assert.equal(m.values!.unattributed_runs, 1);
     assert.equal(m.values!.pre_migration_runs, 1);
@@ -288,7 +298,7 @@ test('AI margin per licence: a partial store keeps per-licence figures in USD, a
 });
 
 test('AI margin per licence: complete only with every run costed and attributed over a covered period', async () => {
-  const { db: sql, env } = aiDb();
+  const { db: sql, env } = aiDb({ branch: true });
   try {
     settled(sql, 'a1', { licence: 'lic_a', topup: 2_000_000, cost: 1 });
     const m = await aiMarginPerLicenceMetric(env, Q4);
@@ -298,7 +308,7 @@ test('AI margin per licence: complete only with every run costed and attributed 
     assert.equal(m.values!.by_licence[0].margin_microusd, 1_000_000);
   } finally { sql.close(); }
   // No start row: attribution's start is unknown, so even a clean licence is not complete.
-  const u = aiDb({ started: null });
+  const u = aiDb({ started: null, branch: true });
   try {
     settled(u.db, 'a1', { licence: 'lic_a', topup: 2_000_000, cost: 1 });
     const m = await aiMarginPerLicenceMetric(u.env, Q4);
@@ -450,6 +460,16 @@ test('promo issued per licence: none set, reported, not reported, mismatch and u
   assert.deepEqual(m.currencies, ['EUR', 'GBP']);
   assert.equal(m.last_reconciled_at, '2026-11-16T05:10:00Z');
   assert.equal(m.values!.by_licence.length, 3, 'another period\'s ceiling was read');
+
+  // #5038 tenant isolation: lic_uk's own latest report (USD) judges lic_uk only. lic_de, which sent nothing, stays
+  // not reported rather than taking another licence's report as its own.
+  sql.prepare(`INSERT INTO licence_promo_issued_reports (licence_uid, branch_code, period, currency, issued_cents, spent_cents, reported_at, received_at, outcome)
+    VALUES ('lic_uk', 'uk', '2026-Q4', 'USD', 700, 100, '2026-11-16T05:10:00.000Z', '2026-11-16T05:10:01.000Z', 'currency_mismatch')`).run();
+  const own = await promoIssuedMetric(env, Q4, NOW);
+  const ob = Object.fromEntries(own.values!.by_licence.map((l) => [l.licence_uid, l]));
+  assert.deepEqual([ob.lic_de.issued_state, ob.lic_uk.issued_state, ob.lic_fr.issued_state], ['not_reported', 'mismatch', 'reported'],
+    'a licence was judged by another licence\'s report');
+  assert.deepEqual(own.incomplete_detail, { not_reported: 1, mismatch: 1 });
 
   // The reports table gone: the unreported row says unreadable; the reported figure stays.
   sql.exec('DROP TABLE licence_promo_issued_reports');

@@ -137,10 +137,22 @@ export function ReleaseContent({ scope, state: st, error, onRetry, lineUid }) {
   }
   return (
     <>
-      <Lacks release={release} people={read.people} />
-      <Pieces release={release} people={read.people} />
-      <Decisions release={release} people={read.people} />
+      <ReleaseBody release={release} people={read.people} />
       <Foot cost={read.cost} />
+    </>
+  );
+}
+
+/**
+ * One release's evaluation as both its pages draw it (part 28: the reviewer's page reuses it, read-only): what it still
+ * lacks, its pinned pieces with their evidence, and the decisions and takedowns. Ids, digests and names only.
+ */
+export function ReleaseBody({ release, people }) {
+  return (
+    <>
+      <Lacks release={release} people={people} />
+      <Pieces release={release} people={people} />
+      <Decisions release={release} people={people} />
     </>
   );
 }
@@ -380,7 +392,7 @@ function PublishSheet({ scope, read, line, opener, onClose, onDone, onReload }) 
           {targets.length > 0 && (
             <button type="button" className={`${BTN} self-start`} disabled={rows.length >= MAX_TARGETS} onClick={() => setRows([...rows, { target: targets[0], ref: '' }])} data-testid="release-add-target">+ Add target</button>
           )}
-          <p className={SMALL}>Only the targets this release can carry are offered: a PR needs a code piece, a signed document a contract piece, a website a public line. A webhook is picked from the company’s Distribution tab (active, and carrying this audience).{hooks.error ? ' The webhook list could not be read; type its reference.' : ''}</p>
+          <p className={SMALL}>Only the targets this release can carry are offered: a PR needs a code piece, a signed document a contract piece, a website a public line. A webhook is picked from the company’s <Link to={`/admin/platform/releases/distribution${scopeSearch(scope)}`} className={`font-semibold underline ${FOCUS}`} data-testid="release-distribution-link">Distribution tab</Link> (active, and carrying this audience).{hooks.error ? ' The webhook list could not be read; type its reference.' : ''}</p>
           {rows.length === 0 && targets.length > 0 && <p className={SMALL}>With no target, the pointer moves and nothing is queued.</p>}
           {problem && rows.length > 0 && <p className="text-[12px] text-red-700 dark:text-red-300" role="alert">{problem}</p>}
         </fieldset>
@@ -460,7 +472,7 @@ function TakedownSheet({ scope, read, opener, onClose, onDone, onReload }) {
                 ? (
                   <div role="alert" className={`rounded-lg border p-3 text-[12px] ${TONE.warn}`} data-testid="release-takedown-no-authority">
                     <p className="font-semibold">You hold none of the authorities that may take this release down here.</p>
-                    <p className="mt-1">It may be taken down under: {may.map(authorityLabel).join(', ')}. Being a Super Admin grants none; an authority is granted on the Authorities tab.</p>
+                    <p className="mt-1">It may be taken down under: {may.map(authorityLabel).join(', ')}. Being a Super Admin grants none; an authority is granted on the <Link to={`/admin/platform/releases/authorities${scopeSearch(scope)}`} className={`font-semibold underline ${FOCUS}`} data-testid="release-authorities-link">Authorities tab</Link>.</p>
                   </div>
                 )
                 : (

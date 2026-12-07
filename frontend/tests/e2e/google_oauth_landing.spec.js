@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test';
-import { requirePreview } from './_helpers.js';
+import { test as base, expect } from '@playwright/test';
+import { CONSENT_VERSION } from '../../src/lib/cookieConsent.js';
+import { controlledBrowser, signInByCookie, startLocalWorker } from './_helpers.js';
 
 /**
  * Regression: "Continue with Google" must NOT bounce the user back to the
@@ -16,25 +17,34 @@ import { requirePreview } from './_helpers.js';
  *
  * This reproduces the exact landing condition (cookie present, localStorage
  * empty, ?google=ok marker) and asserts the user is NOT bounced to /login and
- * that the session is NOT torn down. Prod-only path, so it runs against the
- * deployed preview worker (skips locally when PLAYWRIGHT_BASE_URL is unset).
+ * that the session is NOT torn down.
+ *
+ * #9042: served the built SPA by `startLocalWorker()` (_helpers.js), so CI runs it with no preview and no account. The
+ * synthetic account is signed in through the local Worker's email link, which, like the Google callback, sets only
+ * the httpOnly cookie; what the Worker's callback itself does is the Worker's own tests' to prove.
  */
-test.describe('Google sign-in landing (post-OAuth, server-cookie only)', () => {
-  test.beforeEach(() => requirePreview(test));
+const test = base.extend({
+  localWorker: [async ({}, use) => {
+    const worker = await startLocalWorker();
+    await use(worker);
+    await worker.close();
+  }, { scope: 'worker' }],
+  baseURL: async ({ localWorker }, use) => use(localWorker.origin),
+});
+// A request the service worker makes skips page.route and the cookie checks this spec watches.
+test.use({ serviceWorkers: 'block' });
 
-  test('landing on /dashboard?google=ok with cookie + empty localStorage does not bounce to /login or log out', async ({ page }) => {
-    const email = process.env.PLAYWRIGHT_FOUNDER_EMAIL;
-    const password = process.env.PLAYWRIGHT_FOUNDER_PASSWORD;
-    if (!email || !password) {
-      throw new Error('Missing PLAYWRIGHT_FOUNDER_EMAIL/_PASSWORD secret');
-    }
+test.describe('Google sign-in landing (post-OAuth, server-cookie only)', () => {
+  test('landing on /dashboard?google=ok with cookie + empty localStorage does not bounce to /login or log out', async ({ page, context, localWorker }) => {
+    const email = 'google-landing-9042@example.test';
+    if (!localWorker.account(email)) localWorker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
+    await controlledBrowser(context, localWorker.origin, CONSENT_VERSION);
 
     // Establish ONLY the session cookie (no localStorage token) — this is how
     // the Google callback signs a user in: the cookie is minted server-side
-    // and the SPA's localStorage starts empty. page.request shares the browser
-    // context cookie jar, so the cookie rides along on the subsequent goto.
-    const res = await page.request.post('/api/auth/login', { data: { email, password } });
-    expect(res.ok(), `seed login failed: ${res.status()}`).toBeTruthy();
+    // and the SPA's localStorage starts empty.
+    await signInByCookie(context, localWorker, email);
+    expect((await context.cookies()).some((c) => c.name === 'studioos_auth' && c.httpOnly), 'the seed session cookie is set').toBeTruthy();
 
     // Belt-and-braces: guarantee localStorage is empty on the landing nav so
     // we exercise the cookie-only post-OAuth path, not a cached-user fast path.
@@ -47,10 +57,11 @@ test.describe('Google sign-in landing (post-OAuth, server-cookie only)', () => {
     });
 
     await page.goto('/dashboard?google=ok');
-    // Give useAuthSync's forced /me probe + any onboarding/role gate time to
-    // settle (the "Signing you in…" spinner shows during this window).
-    await page.waitForLoadState('networkidle').catch(() => {});
-    await page.waitForTimeout(2_000);
+    // The SPA's forced /me probe must run and find the cookie's account.
+    await expect.poll(() => localWorker.requests.some((r) => r.path === '/api/auth/me' && r.signedIn), { timeout: 10_000 }).toBeTruthy();
+    // Give any onboarding/role gate time to settle (the "Signing you in…" spinner shows during this window). Not
+    // `networkidle`: the signed-in shell keeps polling, so it never comes.
+    await page.waitForTimeout(3_000);
 
     expect(page.url(), 'user was bounced back to the sign-in page').not.toContain('/login');
     expect(logoutCalled, 'the freshly-minted Google session was torn down (clearSession -> logout)').toBeFalsy();

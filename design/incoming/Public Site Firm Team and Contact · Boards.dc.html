@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Site Firm Team and Contact · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Public site · Firm, team, contact and newsletter · WEB-01 to WEB-09 · #6982</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Axal VC public site — who the firm is, the people, and reaching the right person with the right question</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">The public pages /about, /team, /contact, /newsletter, /newsletter/confirm and /newsletter/preferences (all exist; no new route). The firm page now says plainly what Axal VC is and routes software and LP visitors in two cards; Team shows every published member from GET /api/public/team, with Not recorded for a blank biography or link and Unavailable for a failed read; Contact gets eight topics, each with its own question, and every button that opens it carries its topic; the newsletter pages gain a cadence line and a fresh-link form. Public site brand kit and the shared header, footer and Brief block of the homepage canvas (#6977), unchanged. Light only; no fund terms, counts, testimonials or logos. Each board is marked frontend only or Worker ◇; backend work is tagged ◇ #6982 and owner decisions ⚑.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Mon 16 Nov 2026 · checked against main 5a80d52076 · team members are [Name] and [Title] placeholders with a grey [photo]; entries, references and addresses are bracketed samples; no real person, company, investor or quote</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="9">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Public Site Firm Team and Contact Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['WEB-01', 'Firm · /about · desktop 1440 · frontend only', 'Replaces FIRM of “Axal VC Website”. New headline and body; two route cards, See StudioOS → (/platform) and Contact the firm → (/contact?topic=invest); Mission; Investment philosophy opening with “We are early because that is where the outcome is decided.”; the four criteria unchanged; Meet the team → (the one primary); Read investment risks →. The Fund I band is gone; no fund size, target, minimum or close date.', [F('PFT01', false, 2837)]],
+      ['WEB-02', 'Team · /team · desktop 1440 · frontend only', 'Members first, from the live read: [photo], [Name], [Title], two lines of biography or “Biography: Not recorded”, and the LinkedIn link or “LinkedIn: Not recorded”. Then the firm’s entity card with the two legal names and /privacy, “Why we invest early” collapsed after its first paragraph, and Contact the team →. The two “not recorded here” sentences are removed.', [F('PFT02', false, 2237)]],
+      ['WEB-03', 'Contact, every topic · desktop 1440 · Worker ◇', 'Eight topic pills, the one matching the button the visitor came from already selected (✓ and bold, not colour alone); the question under the pills follows the topic. Name, email, organisation (optional), the message, Send enquiry →, “We read every message.” Drawn with Advising and with Licence selected, then every topic with its question and the buttons that open it. ◇ Operating Partners, Directory, Circle and General need the Worker.', [F('PFT03A', 'Advising selected', 1727), F('PFT03B', 'Licence selected', 1727), C('PFT03C', 'Every topic', 1440, 716)]],
+      ['WEB-04', 'States, focus and keyboard · desktop 1440 · frontend only', 'Contact Sending, Sent (names the topic) and Failed (entries stay, a plain reason, Try again). Team Unavailable (the rest of the page shows) and Team with no published member (opens on The firm). Focus rings on a pill and the send button, and a pill selected by keyboard with its question changed.', [C('PFT04A', 'Contact states', 1440, 1079), F('PFT04B', 'Team unavailable', 2056), F('PFT04C', 'Team with no published member', 1854), C('PFT04D', 'Focus and keyboard', 1440, 1130)]],
+      ['WEB-05', 'Newsletter · desktop 1440 · Worker ◇', '/newsletter with “The Brief is monthly. Other topics are sent when there is something to say.” and ◇ Read a sample issue. /newsletter/confirm and /newsletter/preferences opened without a valid link: “This link has expired or is incomplete.”, an email field and ◇ Email me a fresh link →, with Sending, Sent (“Check your inbox.”) and Failed.', [F('PFT05A', '/newsletter', 1755), F('PFT05B', 'No valid link', 1196), C('PFT05C', 'Fresh-link states', 1440, 481)]],
+      ['WEB-06', 'Contact and Team · phone 390 · frontend only', 'Contact: pills wrap onto rows, the form in one column, the button full width. Team: members one per row, the entity card, the collapsed essay, the contact button. 44px targets; no sideways scroll.', [C('PFT06A', 'Contact', 390, 3060), C('PFT06B', 'Team', 390, 3731)]],
+      ['WEB-07', 'Firm and Newsletter · phone 390 · frontend only', 'Firm: label, headline, body, route cards stacked, Mission, philosophy, criteria one per row, the closing links. The no-link newsletter page with the field and button full width.', [C('PFT07A', 'Firm', 390, 4832), C('PFT07B', 'Newsletter link page', 390, 1950)]],
+      ['WEB-08', 'Team and Firm · tablet 768 · frontend only', 'Team members two-up; Firm route cards side by side and criteria two per row.', [C('PFT08A', 'Team', 768, 3215), C('PFT08B', 'Firm', 768, 3738)]],
+      ['WEB-09', 'Handoff', 'What main does today and what changes, backend required (◇ #6982), frontend only, accessibility and the owner’s open questions.', [W('PFT09')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

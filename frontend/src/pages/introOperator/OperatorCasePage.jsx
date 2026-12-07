@@ -24,6 +24,7 @@ import { fourFields, newIdempotencyKey, shortUid, stamp, stateWord, targetLine }
 import { BTN, BTN_PRIMARY, Card, Chip, EYE, Facts, Frame, HINT, INPUT, LABEL, Note, PageHeader, focusEl } from '../introRequests/introKit.jsx';
 import {
   CHANNELS, REREAD_CODES, WRITE_CLOSED_CODES, caseActions, deliveryWord, moveCopy, operatorEventSentence, operatorRefusal, ownerWord,
+  personLabel,
 } from './operatorModel.js';
 
 const QUEUE = '/hq/network/introductions';
@@ -257,7 +258,7 @@ export default function OperatorCasePage() {
       <PageHeader
         crumb={crumb(r.uid)}
         eye={`Case ${shortUid(r.uid)} · Through Axal`}
-        title={`Member #${r.requester_user_id} → ${t.name || 'person to be identified'}`}
+        title={`${personLabel(r.requester_name, r.requester_user_id)} → ${t.name || 'person to be identified'}`}
         sub={[r.submitted_at ? `submitted ${stamp(r.submitted_at)}` : null, owner.word === 'You' ? 'assigned to you' : owner.word === 'Unassigned' ? 'unassigned' : 'assigned to another operator', `revision ${r.revision}`].filter(Boolean).join(' · ')}
         actions={header}
       />
@@ -318,7 +319,7 @@ export default function OperatorCasePage() {
               <ol className="flex flex-col">
                 {events.map((e, i) => (
                   <li key={i} className="flex items-start justify-between gap-3 border-t border-gray-200 py-2 first:border-t-0 dark:border-gray-700">
-                    <span className="text-[13px] text-gray-900 dark:text-gray-100">{operatorEventSentence(e)}{e.type === 'moved_needs_information' && e.detail?.question ? <span className="block text-gray-600 dark:text-gray-400">“{e.detail.question}”</span> : null}<span className="block text-[11.5px] text-gray-600 dark:text-gray-400">{e.visibility === 'operator' ? 'Axal only' : 'The requester sees this'}</span></span>
+                    <span className="text-[13px] text-gray-900 dark:text-gray-100">{operatorEventSentence(e)}{e.type === 'moved_needs_information' && e.detail?.question ? <span className="block text-gray-600 dark:text-gray-400">“{e.detail.question}”</span> : null}<span className="block text-[11.5px] text-gray-600 dark:text-gray-400">{e.actor_user_id != null ? `${personLabel(e.actor_name, e.actor_user_id)} · ` : null}{e.visibility === 'operator' ? 'Axal only' : 'The requester sees this'}</span></span>
                     <span className="flex-none font-mono text-[11.5px] text-gray-600 dark:text-gray-400">{stamp(e.at)}</span>
                   </li>
                 ))}

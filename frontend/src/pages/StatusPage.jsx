@@ -25,7 +25,7 @@ const STATUS_PILL = {
   operational: { label: 'Operational', icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-100' },
   degraded:    { label: 'Degraded',    icon: AlertTriangle, color: 'text-amber-600',   bg: 'bg-amber-100' },
   down:        { label: 'Outage',      icon: XCircle,       color: 'text-red-600',     bg: 'bg-red-100' },
-  unknown:     { label: 'Unknown',     icon: Clock,         color: 'text-gray-500',    bg: 'bg-gray-100' },
+  unknown:     { label: 'Unknown',     icon: Clock,         color: 'text-gray-600',    bg: 'bg-gray-100' },
 };
 
 const SEVERITY_PILL = {

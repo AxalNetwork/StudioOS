@@ -230,7 +230,10 @@ test('the strip draws the worst day, a Not recorded day dashed and never green, 
   const v = await mount('/trust', worker());
   try {
     assert.equal(v.textOf('trust-status-count'), 'Days with no incident reported: 3 of 4 days recorded');
-    assert.match(v.props('trust-status-cells')['aria-label'], /3 of 4 days recorded; the 3 days before records began are not recorded\./);
+    // #8794 (TRU25C): the strip is a slider described by the summary, whose spoken half carries the full sentence.
+    assert.equal(v.props('trust-status-cells').role, 'slider');
+    assert.equal(v.props('trust-status-cells')['aria-describedby'], 'trust-status-summary');
+    assert.match(v.textOf('trust-status-alt'), /3 of 4 days recorded; the 3 days before records began are not recorded\./);
     // #7002: the tile's headline is /status's own (lib/statusSummary.js).
     assert.equal(v.textOf('trust-status-line'), 'All monitored services operational');
   } finally { await v.close(); }
