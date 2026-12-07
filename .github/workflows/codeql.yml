@@ -42,7 +42,7 @@ concurrency:
 # cannot read the code-scanning API (it answers 403 to their token).
 # Findings never fail the job.
 env:
-  EVIDENCE_5531: outage-nocopy # EVIDENCE ONLY (#5531): outage-cached | outage-nocopy | outage-recovers
+  EVIDENCE_5531: outage-recovers # EVIDENCE ONLY (#5531): outage-cached | outage-nocopy | outage-recovers
 
 jobs:
   scope:

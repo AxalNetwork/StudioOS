@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  EVIDENCE_5531: outage-nocopy # EVIDENCE ONLY (#5531): outage-cached | outage-nocopy | outage-recovers
+  EVIDENCE_5531: outage-recovers # EVIDENCE ONLY (#5531): outage-cached | outage-nocopy | outage-recovers
 
 jobs:
   scan:
