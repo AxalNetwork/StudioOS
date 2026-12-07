@@ -36,6 +36,7 @@ import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { ensureCadenceSchema } from '../services/cadenceSchema';
 import { canReadBoard, canWrite, type ProjectRef } from './_founder_validate_helpers';
+import { refuse } from '../util/refusal';
 
 const founderCadence = new Hono<{ Bindings: Env }>();
 
@@ -44,6 +45,9 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 const forbidden = () => json({ detail: 'Forbidden' }, 403);
 const notFound = (what: string) => json({ detail: `${what} not found` }, 404);
+/** D9800 (#9800): the refusal for a review filed against a retired ritual. */
+export const RITUAL_RETIRED = 'This ritual is retired. Restore it before filing a review.';
+const retired = (c: any) => refuse(c, 409, { code: 'ritual_retired', message: RITUAL_RETIRED });
 
 /**
  * The four ritual kinds. `other` is the escape, and it is load-bearing: without
@@ -168,6 +172,9 @@ type RunRow = {
   ritual_kind: string | null;
 };
 
+/** D9800 (#9800): a ritual's exact review counts, over every run rather than the returned page. */
+type RitualCounts = { ritual_id: number; n: number; done: number | null; missed: number | null };
+
 type TemplateRow = {
   id: number;
   name: string;
@@ -185,6 +192,16 @@ const ARCHIVE_SQL =
   + ' FROM ritual_runs r LEFT JOIN project_rituals t ON t.id = r.ritual_id'
   + ' WHERE r.project_id = ?'
   + ' ORDER BY r.run_date DESC, r.id DESC LIMIT 500';
+
+/** The archive's page size, sent with the read so the page can say when it holds only part of it (D9800). */
+export const RUNS_LIMIT = 500;
+
+/**
+ * D9800 (#9800): the parts of `GET /:projectId` that can fail on their own.
+ * A failed part is named in `unavailable` and its value is null, never an
+ * empty list or a zero the page would draw as "none".
+ */
+export const CADENCE_PARTS = ['rituals', 'runs', 'templates', 'totals', 'review_counts', 'retro_average', 'retro_target'] as const;
 
 /**
  * The built-in starting points a founder can create a template FROM.
@@ -247,30 +264,47 @@ founderCadence.get('/:projectId', async (c) => {
   if (!ready) {
     return json({
       project_id: projectId, store_ready: false,
+      // D4846-p3 (#9088): whether this reader may retire or delete; the page hides
+      // Retire and Delete when the Worker would refuse them.
+      can_write: canWrite(got.project, got.user),
       rituals: [], runs: [], templates: [],
       stats: { runs_recorded: 0, done: 0, missed: 0, adherence_pct: null, templates: 0, templates_customised: 0, avg_retro_minutes: null, retro_target_minutes: null },
+      // D9800 (#9800): nothing is stored yet, so the empty archive is the whole of it.
+      runs_limit: RUNS_LIMIT, runs_complete: true, unavailable: [],
     });
   }
 
-  const [rituals, runs, templates, tally, retro, target] = await Promise.all([
-    c.env.DB.prepare(
+  // D9800 (#9800): each read reports its own failure. A failed part is null and
+  // named in `unavailable`; the parts that loaded are returned as they are.
+  const unavailable: string[] = [];
+  const part = <T>(name: typeof CADENCE_PARTS[number], p: Promise<T>): Promise<T | null> =>
+    p.catch(() => { unavailable.push(name); return null; });
+
+  const [ritualRows, runs, templates, tally, counts, retro, target] = await Promise.all([
+    part('rituals', c.env.DB.prepare(
       'SELECT id, project_id, name, kind, frequency, weekday, target_minutes, template_id, active, created_at'
       + ' FROM project_rituals WHERE project_id = ? ORDER BY active DESC, weekday ASC, name ASC',
-    ).bind(projectId).all<RitualRow>().then((r) => r.results || []).catch(() => [] as RitualRow[]),
-    c.env.DB.prepare(ARCHIVE_SQL).bind(projectId).all<RunRow>()
-      .then((r) => r.results || []).catch(() => [] as RunRow[]),
-    c.env.DB.prepare(
+    ).bind(projectId).all<RitualRow>().then((r) => r.results || [])),
+    part('runs', c.env.DB.prepare(ARCHIVE_SQL).bind(projectId).all<RunRow>()
+      .then((r) => r.results || [])),
+    part('templates', c.env.DB.prepare(
       'SELECT id, name, kind, body, based_on, edited_at, created_at'
       + ' FROM ritual_templates WHERE project_id = ? ORDER BY name ASC',
-    ).bind(projectId).all<TemplateRow>().then((r) => r.results || []).catch(() => [] as TemplateRow[]),
+    ).bind(projectId).all<TemplateRow>().then((r) => r.results || [])),
     // The aggregates, over EVERY run rather than the returned page.
-    c.env.DB.prepare(
+    part('totals', c.env.DB.prepare(
       "SELECT COUNT(*) AS n,"
       + " SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done,"
       + " SUM(CASE WHEN state = 'missed' THEN 1 ELSE 0 END) AS missed"
       + ' FROM ritual_runs WHERE project_id = ?',
-    ).bind(projectId).first<{ n: number; done: number | null; missed: number | null }>()
-      .catch(() => null),
+    ).bind(projectId).first<{ n: number; done: number | null; missed: number | null }>()),
+    // D9800: each ritual's exact review count, past the archive's 500 rows.
+    part('review_counts', c.env.DB.prepare(
+      "SELECT ritual_id, COUNT(*) AS n,"
+      + " SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done,"
+      + " SUM(CASE WHEN state = 'missed' THEN 1 ELSE 0 END) AS missed"
+      + ' FROM ritual_runs WHERE project_id = ? GROUP BY ritual_id',
+    ).bind(projectId).all<RitualCounts>().then((r) => r.results || [])),
     // Average retro length over runs that RECORDED one.
     //
     // `IS NOT NULL` IS REDUNDANT WITH SQL'S OWN AVG, which skips NULLs — kept
@@ -278,47 +312,62 @@ founderCadence.get('/:projectId', async (c) => {
     // and verified against `node:sqlite` rather than assumed. What actually
     // protects this figure from the `Number(null) === 0` trap is `intOrNull` on
     // the way IN; a blank never reaches the column as a zero.
-    c.env.DB.prepare(
+    part('retro_average', c.env.DB.prepare(
       'SELECT AVG(r.duration_minutes) AS avg_minutes'
       + ' FROM ritual_runs r JOIN project_rituals t ON t.id = r.ritual_id'
       + " WHERE r.project_id = ? AND t.kind = 'retro' AND r.state = 'done'"
       + ' AND r.duration_minutes IS NOT NULL',
-    ).bind(projectId).first<{ avg_minutes: number | null }>()
-      .catch(() => null),
+    ).bind(projectId).first<{ avg_minutes: number | null }>()),
     // THE TARGET IS ITS OWN QUERY, and a mutation sweep is what showed why.
     // Reading it from the average's row set meant a retro ritual whose runs were
     // all untimed contributed no target at all — so a founder who had set
     // "target 30" and never timed a retro saw "No target set". The target is a
     // property of the RITUAL; the average is a property of its timed runs. Two
     // questions, two queries.
-    c.env.DB.prepare(
+    part('retro_target', c.env.DB.prepare(
       "SELECT MAX(target_minutes) AS target_minutes FROM project_rituals"
       + " WHERE project_id = ? AND kind = 'retro'",
-    ).bind(projectId).first<{ target_minutes: number | null }>()
-      .catch(() => null),
+    ).bind(projectId).first<{ target_minutes: number | null }>()),
   ]);
 
-  const done = Number(tally?.done ?? 0);
-  const missed = Number(tally?.missed ?? 0);
-  const decided = done + missed;
+  const has = (name: string) => !unavailable.includes(name);
+  const byRitual = new Map((counts || []).map((r) => [Number(r.ritual_id), r]));
+  const rituals = ritualRows == null ? null : ritualRows.map((r) => {
+    if (!has('review_counts')) return { ...r, review_count: null, review_done: null, review_missed: null };
+    const k = byRitual.get(Number(r.id));
+    return { ...r, review_count: Number(k?.n ?? 0), review_done: Number(k?.done ?? 0), review_missed: Number(k?.missed ?? 0) };
+  });
+
+  const totalsOk = has('totals');
+  const done = totalsOk ? Number(tally?.done ?? 0) : null;
+  const missed = totalsOk ? Number(tally?.missed ?? 0) : null;
+  const recorded = totalsOk ? Number(tally?.n ?? 0) : null;
+  const decided = (done ?? 0) + (missed ?? 0);
   const avg = retro?.avg_minutes;
 
   return json({
     project_id: projectId,
     project_name: got.project.name,
     store_ready: true,
+    can_write: canWrite(got.project, got.user),
     rituals,
     runs,
     templates,
+    // D9800: the archive holds at most `runs_limit` reviews. `runs_complete` is
+    // true when it holds every one, false when there are more, and null when
+    // either side could not be read.
+    runs_limit: RUNS_LIMIT,
+    runs_complete: runs == null || recorded == null ? null : runs.length >= recorded,
+    unavailable,
     stats: {
-      runs_recorded: Number(tally?.n ?? 0),
+      runs_recorded: recorded,
       done,
       missed,
       // NULL, not 0, with nothing recorded — "0% adherence" over an empty
       // archive is a claim about a founder who has simply not logged anything.
-      adherence_pct: decided > 0 ? Math.round((done / decided) * 100) : null,
-      templates: templates.length,
-      templates_customised: templates.filter((t) => t.edited_at != null).length,
+      adherence_pct: totalsOk && decided > 0 ? Math.round(((done ?? 0) / decided) * 100) : null,
+      templates: templates == null ? null : templates.length,
+      templates_customised: templates == null ? null : templates.filter((t) => t.edited_at != null).length,
       avg_retro_minutes: typeof avg === 'number' && Number.isFinite(avg) ? Math.round(avg) : null,
       retro_target_minutes: target?.target_minutes ?? null,
     },
@@ -403,9 +452,50 @@ founderCadence.delete('/rituals/:id', async (c) => {
   // it would appear in the archive as a blank row and in no filter. A founder
   // who wants the history kept retires the ritual (`active = 0`) instead, which
   // is why that path exists and is the one the page offers first.
-  await c.env.DB.prepare('DELETE FROM ritual_runs WHERE ritual_id = ?').bind(id).run();
-  await c.env.DB.prepare('DELETE FROM project_rituals WHERE id = ?').bind(id).run();
-  return json({ id, deleted: true });
+  //
+  // D9800 (#9800): ONE BATCH. D1 runs a batch as one transaction, so the record
+  // of the delete, the reviews and the ritual go together or not at all; a
+  // failure part-way leaves every row where it was. The record is written first
+  // and counts the reviews inside the same transaction, so it says exactly what
+  // the deletes removed. It holds counts only: no name, outcome or note.
+  const projectId = Number(got.project.id);
+  let results: Array<{ meta?: { last_row_id?: number; changes?: number } }>;
+  try {
+    results = await c.env.DB.batch([
+      c.env.DB.prepare(
+        'INSERT INTO activity_logs (project_id, user_id, action, action_type, entity_type, entity_id, details)'
+        + " SELECT ?, ?, 'cadence_ritual_deleted', 'delete', 'project_ritual', ?,"
+        + " json_object('ritual_id', ?, 'reviews', COUNT(*),"
+        + " 'done', COALESCE(SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END), 0),"
+        + " 'missed', COALESCE(SUM(CASE WHEN state = 'missed' THEN 1 ELSE 0 END), 0))"
+        + ' FROM ritual_runs WHERE ritual_id = ?',
+      ).bind(projectId, got.user.id ?? null, String(id), id, id),
+      c.env.DB.prepare('DELETE FROM ritual_runs WHERE ritual_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM project_rituals WHERE id = ?').bind(id),
+    ]) as any;
+  } catch (e) {
+    return refuse(c, 503, {
+      code: 'delete_failed',
+      message: 'The ritual was not deleted. Its reviews are as they were; try again.',
+      raw: e,
+    });
+  }
+  // The receipt is the record just written, read back: the same counts, no notes.
+  const logId = Number(results?.[0]?.meta?.last_row_id);
+  const logged = Number.isFinite(logId)
+    ? await c.env.DB.prepare('SELECT details FROM activity_logs WHERE id = ?').bind(logId)
+      .first<{ details: string | null }>().catch(() => null)
+    : null;
+  let tally: { reviews?: number; done?: number; missed?: number } = {};
+  try { tally = JSON.parse(String(logged?.details ?? '{}')); } catch { tally = {}; }
+  const removed = Number(results?.[1]?.meta?.changes ?? NaN);
+  return json({
+    id,
+    deleted: true,
+    reviews_deleted: Number.isFinite(removed) ? removed : (tally.reviews ?? null),
+    done_deleted: tally.done ?? null,
+    missed_deleted: tally.missed ?? null,
+  });
 });
 
 // ── What happened ────────────────────────────────────────────────────────────
@@ -428,26 +518,33 @@ founderCadence.post('/:projectId/runs', async (c) => {
   // venture's archive — the row carries `project_id` from the request, so the
   // link is the thing that has to be verified.
   const owns = await c.env.DB.prepare(
-    'SELECT id FROM project_rituals WHERE id = ? AND project_id = ?',
-  ).bind(ritualId, projectId).first<{ id: number }>();
+    'SELECT id, active FROM project_rituals WHERE id = ? AND project_id = ?',
+  ).bind(ritualId, projectId).first<{ id: number; active: number }>();
   if (!owns) return notFound('Ritual');
+  // D9800 (#9800): a retired ritual takes no new review. The page disables File,
+  // and the Worker refuses too, so an old tab or a direct call writes nothing.
+  if (Number(owns.active) !== 1) return retired(c);
 
   // ON CONFLICT rather than a DELETE-then-INSERT: one run per ritual per date
   // (migration 250's unique index), and re-filing Friday's retro updates it
   // instead of leaving a window where the day has no row at all. Same shape as
   // the Stripe upsert #203 replaced.
+  //
+  // The insert re-checks `active = 1` itself, so a ritual retired between the
+  // read above and this write still takes nothing (D9800).
   const res = await c.env.DB.prepare(
     'INSERT INTO ritual_runs (project_id, ritual_id, run_date, state, outcome, duration_minutes, notes, created_by)'
-    + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    + ' SELECT ?, id, ?, ?, ?, ?, ?, ? FROM project_rituals WHERE id = ? AND project_id = ? AND active = 1'
     + ' ON CONFLICT(ritual_id, run_date) DO UPDATE SET'
     + ' state = excluded.state, outcome = excluded.outcome,'
     + ' duration_minutes = excluded.duration_minutes, notes = excluded.notes,'
     + " updated_at = datetime('now')",
   ).bind(
-    projectId, ritualId, runDate, state,
+    projectId, runDate, state,
     trimOrNull(body?.outcome), intOrNull(body?.duration_minutes), trimOrNull(body?.notes),
-    got.user.id ?? null,
+    got.user.id ?? null, ritualId, projectId,
   ).run();
+  if (!res.meta?.changes) return retired(c);
 
   return json({ id: res.meta?.last_row_id ?? null, ritual_id: ritualId, run_date: runDate, state }, 201);
 });

@@ -61,6 +61,7 @@ function fixture() {
   applySessionTranslationColumns(db); // D857: migration 527's segment columns
   db.exec(sqlOf('447_assistant_interviews.sql').replace(/ALTER TABLE validate_proposals[^;]*;/, ''));
   db.exec(sqlOf('453_interview_processing.sql'));
+  db.exec(sqlOf('489_interview_findings.sql')); // D6000: the index counts each interview's accepted findings.
   // D690 (#1692): the tracked list and Experiments' links read 460's stores.
   db.exec(sqlOf('460_validate_record_stores.sql'));
   // D693 (#1704): Verdict, the seventh module, over migration 464's decisions.

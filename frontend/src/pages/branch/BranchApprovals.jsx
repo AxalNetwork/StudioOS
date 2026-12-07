@@ -633,6 +633,8 @@ const LANE_CONSOLE = {
   articles: { to: '/admin/articles', label: 'Content queue' },
   // D1132 (#3012): part 4's store is laned; its board is Approvals' own.
   product_testers: { to: '/admin/approvals/product-testers', label: 'Product testers' },
+  // D5458-p3 (#5458): reviewed in the deal workspace.
+  deal_reviews: { to: '/admin/deals', label: 'Deal preparations' },
 };
 
 /** Predicates over what the server already sent. "Assigned to me" needs the side record. */

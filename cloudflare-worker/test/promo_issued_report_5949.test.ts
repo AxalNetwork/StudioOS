@@ -125,6 +125,47 @@ test('after a branch run, HQ\'s row holds the branch\'s figures, currency and ow
     ['reported', null, 94300, 5000, true]);
 });
 
+test('#5038: a branch\'s report reaches only its own licence, never another licence\'s ceiling in the same period and currency', async () => {
+  const h = await hq();
+  const OTHER = 'lic_bb';
+  const OTHER_SECRET = crypto.randomUUID();
+  h.db.prepare("INSERT INTO territory_licences (id, uid, licence_ref, legal_entity_name, brand_name, status) VALUES (2, ?, 'SYN-2', 'Synthetic entity two', 'Synthetic studio two', 'active')").run(OTHER);
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(OTHER_SECRET)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  h.db.prepare("INSERT INTO licence_deployments (licence_uid, code, hostname, worker_name, d1_name, status, rpc_secret_hash) VALUES (?, 'bb', 'synthetic-bb.invalid', 'synthetic-bb', 'synthetic-bb', 'live', ?)").run(OTHER, hash);
+  h.db.prepare("INSERT INTO licence_promo_ceilings (licence_uid, period, ceiling_cents, currency) VALUES (?, ?, 80000, 'EUR')").run(OTHER, PERIOD);
+  const ceilingOf = (uid: string) => ({ ...(h.db.prepare(
+    'SELECT issued_cents, spent_cents, issued_currency, issued_reported_at FROM licence_promo_ceilings WHERE licence_uid = ? AND period = ?',
+  ).get(uid, PERIOD) as any) });
+
+  // Branch aa's latest report is for the previous quarter: its own ceiling reads mismatch, and lic_bb, which sent
+  // nothing, is not judged by aa's report.
+  assert.equal((await pushPromoIssuedReport(branch(h.env, { period: PREVIOUS }).env, NOW)).outcome, 'no_ceiling');
+  let items = Object.fromEntries((await ceilings(h.env)).body.items.map((i: any) => [i.licence_uid, i]));
+  assert.deepEqual([items[LICENCE].issued_state, items[OTHER].issued_state], ['mismatch', 'not_reported'],
+    'another licence\'s report was read as this licence\'s');
+
+  // Branch aa reports the current quarter: only lic_aa's ceiling and report row move.
+  const later = new Date(NOW.getTime() + 1000);
+  assert.deepEqual(await pushPromoIssuedReport(branch(h.env).env, later), { sent: true, outcome: 'written', period: PERIOD });
+  assert.deepEqual(ceilingOf(LICENCE), { issued_cents: 5700, spent_cents: 5000, issued_currency: 'EUR', issued_reported_at: later.toISOString() });
+  assert.deepEqual(ceilingOf(OTHER), { issued_cents: null, spent_cents: null, issued_currency: null, issued_reported_at: null },
+    'one branch\'s figure was written into another licence\'s ceiling');
+  items = Object.fromEntries((await ceilings(h.env)).body.items.map((i: any) => [i.licence_uid, i]));
+  assert.deepEqual([items[OTHER].issued_state, items[OTHER].issued_cents, items[OTHER].remaining_cents], ['not_reported', null, null]);
+
+  // Branch bb reports its own, smaller figure: each ceiling keeps its own branch's figure, and nothing is summed.
+  const own = { period: PERIOD, currency: 'EUR', issued_cents: 300, spent_cents: 100, reported_at: NOW.toISOString() };
+  assert.equal((await reportPromoIssued(h.env, 'bb', OTHER_SECRET, own, NOW)).written, true);
+  assert.deepEqual([ceilingOf(LICENCE).issued_cents, ceilingOf(OTHER).issued_cents], [5700, 300]);
+  const reports = (h.db.prepare('SELECT licence_uid, branch_code, issued_cents FROM licence_promo_issued_reports ORDER BY licence_uid').all() as any[]).map((r) => ({ ...r }));
+  assert.deepEqual(reports, [
+    { licence_uid: LICENCE, branch_code: 'aa', issued_cents: 5700 },
+    { licence_uid: OTHER, branch_code: 'bb', issued_cents: 300 },
+  ]);
+  items = Object.fromEntries((await ceilings(h.env)).body.items.map((i: any) => [i.licence_uid, i]));
+  assert.deepEqual([items[LICENCE].remaining_cents, items[OTHER].remaining_cents], [94300, 79700]);
+});
+
 test('a report for a period HQ has no ceiling for is recorded, not written into another row', async () => {
   const h = await hq();
   const b = branch(h.env, { period: PREVIOUS });

@@ -2,7 +2,9 @@
  * D637 (#1395) — co-founder matching controls on `/build/team?tab=cofounders`,
  * rendered from the real component: Unlist me, Withdraw interest, and each
  * connection's state, with the other person's email hidden until both have
- * signed (D610).
+ * signed (D610). D9801 (#9801) redrew the cards to canvas TMN00: a Status label, the
+ * day the connection opened ("date not recorded" when the reply has none), and the
+ * close line from `closedLine`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,20 +40,20 @@ const view = (read) => html(h(CofounderMatchingView, { read: { kind: 'ready', me
 test('the email is hidden until both have signed, and shown once they have', () => {
   const markup = view({ connections: [PENDING, ACTIVE, CLOSED] });
   const pending = words(markup.slice(markup.indexOf('data-testid="connection-c-1"'), markup.indexOf('data-testid="connection-c-2"')));
-  assert.match(pending, /Cy Waiting for both NDAs You signed 12 Oct Cy has not signed Email: shown once both NDAs are signed\./);
+  assert.match(pending, /Cy Status: Waiting for both NDAs Opened date not recorded You signed 12 Oct Cy has not signed Email: shown once both NDAs are signed\./);
   assert.doesNotMatch(pending, /@/);
   const active = markup.slice(markup.indexOf('data-testid="connection-c-2"'), markup.indexOf('data-testid="connection-c-3"'));
-  assert.match(words(active), /Dee Active You signed 12 Oct Dee signed 13 Oct Email: dee@example\.test/);
+  assert.match(words(active), /Dee Status: Active Opened date not recorded You signed 12 Oct Dee signed 13 Oct Email: dee@example\.test/);
   assert.match(active, /href="mailto:dee@example\.test"/);
   const closed = words(markup.slice(markup.indexOf('data-testid="connection-c-3"')));
-  assert.match(closed, /Eve Closed You has not signed Eve signed 13 Oct Email: not shared\. You did not both sign the NDA before it closed\./);
+  assert.match(closed, /Eve Status: Closed Opened date not recorded You have not signed Eve signed 13 Oct Email: not shared\. You did not both sign the NDA before it closed\./);
   assert.deepEqual(emailLine(PENDING), { shown: false, text: 'Email: shown once both NDAs are signed.' });
   assert.equal(CONNECTION_STATUS.pending_nda.label, 'Waiting for both NDAs');
 });
 
 test('the page never prints an email the Worker withheld, even if a name is missing', () => {
   const markup = view({ connections: [{ ...PENDING, counterparty: { name: null, email: null } }] });
-  assert.match(words(markup), /The other founder Waiting for both NDAs/);
+  assert.match(words(markup), /The other founder Status: Waiting for both NDAs/);
   assert.doesNotMatch(markup, /mailto:/);
 });
 
@@ -79,7 +81,7 @@ test('empty, loading and unreadable', () => {
 test('laid out for a 390-wide phone: full-width buttons that shrink on wider screens', () => {
   const markup = view({});
   assert.match(markup, />Unlist me</);
-  assert.match(markup, /class="w-full [^"]*sm:w-auto"[^>]*>Unlist me</);
+  assert.match(markup, /class="[^"]*\bw-full [^"]*sm:w-auto"[^>]*>Unlist me</);
   assert.match(markup, /class="flex flex-col gap-2 sm:flex-row/);
 });
 
@@ -90,7 +92,7 @@ test('the Team page has a cofounders tab that renders the panel', () => {
   const src = codeOnly(readFileSync(new URL('../src/pages/founder/FounderTeamPage.jsx', import.meta.url), 'utf8'));
   // #2355: Browse opens Co-founder Match, the one matcher, now that the
   // Hiring tab no longer embeds the removed /cofounder page.
-  assert.match(src, /\{tab === 'cofounders' && \(\s*<TierGate tier="studio"[^>]*>\s*<CofounderMatchingPanel onBrowse=\{\(\) => navigate\(COFOUNDER_MATCH\)\} \/>/);
+  assert.match(src, /\{tab === 'cofounders' && \(\s*<TierGate tier="studio"[^>]*>\s*<CofounderMatchingPanel onBrowse=\{\(\) => navigate\(COFOUNDER_MATCH\)\} refresh=\{cofounderRefresh\} \/>/);
   assert.match(src, /const COFOUNDER_MATCH = '\/spinout-lab\/cofounder-match';/);
   const panel = codeOnly(readFileSync(new URL('../src/pages/founder/CofounderMatchingPanel.jsx', import.meta.url), 'utf8'));
   assert.match(panel, /client\.cofounderUnlistMe\(\)/);

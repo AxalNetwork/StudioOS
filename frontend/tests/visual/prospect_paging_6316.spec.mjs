@@ -24,9 +24,11 @@ test('all cards remain reachable past 100 and a same-status edit between pages',
  const edited=await request.patch(`/api/grow/prospects/${unseen.uid}/status`,{headers,data:{project,status:'new'}});
  expect(edited.ok()).toBeTruthy();
  await page.setViewportSize({width:390,height:844});
- // The desktop navigation remains open as a phone drawer after resizing.
- const closeMenu=page.getByRole('button',{name:'Close menu',exact:true});
- if(await closeMenu.isVisible())await closeMenu.click();
+ // Crossing below 1024px closes the workspace drawer. Its off-screen Close
+ // button can have a box while inert; await the responsive state itself.
+ const drawer=page.locator('#workspace-menu');
+ await expect(drawer).toHaveAttribute('data-workspace-drawer','closed');
+ await expect(drawer).toHaveAttribute('inert','');
  for(let count=20;count<250;count+=20){await column.getByRole('button',{name:`+${250-count} more`,exact:true}).click();await expect(column.getByTestId('prospect-card')).toHaveCount(Math.min(250,count+20));}
  const names=await column.getByTestId('prospect-card').locator('button').allTextContents();
  expect(new Set(names).size).toBe(250);expect(names.some(name=>name.includes(unseen.name))).toBe(true);

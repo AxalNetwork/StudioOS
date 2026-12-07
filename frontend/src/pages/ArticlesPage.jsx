@@ -8,7 +8,9 @@ import NetworkSubNav from '../components/site/NetworkSubNav';
 import { FilterPills, EmptyNote } from '../components/site/SiteBlocks';
 import { titleCase } from '../lib/absence';
 import { articleFilterOptions, articleMeta, initials, sectorLabel, tintFor } from '../lib/siteResources';
-import { articleListMessage, articleListState, offersShowAll } from '../lib/articleListState';
+import {
+  CHIP_KEYS, articleListHint, articleListMessage, articleListState, filterPhrase, focusAfterChipRemoval, offersShowAll, showsFilters,
+} from '../lib/articleListState';
 import './site/network.css';
 
 /**
@@ -41,37 +43,112 @@ const ROLE_FILTERS = [
 const PAGE_SIZE = 12;
 
 /**
- * D8791 (#8791) — the list's state for one read, drawn with the page's
- * existing note and button styles until the canvas lands (`needs-design`).
- * A zero result under a filter names the filters and offers the full list in
- * one action; a failed read says Unreadable; only an unfiltered, successful,
- * empty read says the publication is empty. The polite status repeats the
- * sentence, with the count, for assistive technology.
+ * D8791 (#8791, canvas WS-11 to WS-17, D8791-p2) — the list's state for one
+ * read. A zero result under a filter names the filters and offers the full
+ * list in one action; a failed read says Unavailable with Try again; only an
+ * unfiltered, successful, empty read says nothing is published. The polite
+ * status repeats the note's first sentence once; loading says nothing.
  */
-export function ArticleListStatus({ state, onShowAll }) {
+export function ArticleListStatus({ state, onShowAll, onRetry }) {
   const message = articleListMessage(state);
+  const hint = articleListHint(state);
+  const phrase = filterPhrase(state.filters);
   return (
     <>
-      <p className="sr-only" role="status" aria-live="polite" data-testid="articles-status">{state.kind === 'loading' ? '' : message}</p>
-      {state.kind !== 'list' && (
-        <EmptyNote>
-          {message}
-          {offersShowAll(state) && onShowAll && (
-            <>
-              {' '}
-              <button type="button" onClick={onShowAll} className="ax-btn ax-btn-sm ax-btn-quiet" data-testid="articles-show-all">
-                Show all articles
-              </button>
-            </>
-          )}
-        </EmptyNote>
+      <p className="sr-only" role="status" aria-live="polite" data-testid="articles-status">{message}</p>
+      {state.kind === 'loading' && (
+        <div className="ax-art-grid" aria-busy="true" data-testid="articles-loading">
+          <span className="sr-only">Loading articles</span>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="ax-card ax-art-card ax-art-skel" aria-hidden="true">
+              <span className="ax-art-skel-l" style={{ width: '30%' }} />
+              <span className="ax-art-skel-l" style={{ width: '78%' }} />
+              <span className="ax-art-skel-l" style={{ width: '46%' }} />
+            </div>
+          ))}
+        </div>
+      )}
+      {state.kind === 'no-match' && (
+        <div className="ax-art-note" data-testid="articles-no-match">
+          <span className="ax-art-note-g" aria-hidden="true">–</span>
+          <div className="ax-art-note-b">
+            <p className="ax-art-note-t">No articles match <b>{phrase}</b>.</p>
+            <p className="ax-art-note-s">{hint}</p>
+            {onShowAll && (
+              <div className="ax-art-note-a">
+                <button type="button" onClick={onShowAll} className="ax-btn ax-btn-md ax-btn-primary" data-testid="articles-show-all">
+                  Show all articles
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {state.kind === 'empty' && (
+        <div className="ax-art-note" data-testid="articles-empty">
+          <span className="ax-art-note-g" aria-hidden="true">–</span>
+          <div className="ax-art-note-b">
+            <p className="ax-art-note-t">{message}</p>
+            <div className="ax-art-note-a">
+              <Link to="/newsletter" className="ax-btn ax-btn-md ax-btn-primary">Get new essays by email →</Link>
+            </div>
+          </div>
+        </div>
+      )}
+      {state.kind === 'unreadable' && (
+        <div className="ax-art-note is-ua" data-testid="articles-unavailable">
+          <span className="ax-art-note-g" aria-hidden="true">⊘</span>
+          <div className="ax-art-note-b">
+            <p className="ax-art-note-t"><b>Unavailable.</b> The articles could not be read.</p>
+            <p className="ax-art-note-s">{hint}</p>
+            <div className="ax-art-note-a">
+              {onRetry && (
+                <button type="button" onClick={onRetry} className="ax-btn ax-btn-md ax-btn-quiet" data-testid="articles-retry">Try again</button>
+              )}
+              {offersShowAll(state) && onShowAll && (
+                <button type="button" onClick={onShowAll} className="ax-art-link" data-testid="articles-show-all">Show all articles</button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
 }
 
+/**
+ * WS-11 and WS-13 — the Filtered by bar: one removable chip per applied
+ * filter, in the order sector, author, search, and Show all articles in the
+ * bar while the filtered read has rows (the note carries it otherwise).
+ */
+export function AppliedFilters({ state, onRemove, onShowAll }) {
+  if (!state.filtered || state.kind === 'empty') return null;
+  return (
+    <div className="ax-art-applied" role="group" aria-label="Applied filters" data-testid="articles-applied">
+      <span className="ax-art-applied-k">Filtered by</span>
+      {state.filters.map((f, i) => (
+        <button
+          key={f.kind}
+          type="button"
+          className="ax-art-chip"
+          data-chip-index={i}
+          aria-label={`Remove filter ${CHIP_KEYS[f.kind]}: ${String(f.label).replace(/[“”]/g, '')}`}
+          onClick={() => onRemove(f.kind, i)}
+        >
+          <span className="ax-art-chip-k">{CHIP_KEYS[f.kind]}</span>
+          <span className="ax-art-chip-v">{f.label}</span>
+          <span className="ax-art-chip-x" aria-hidden="true">×</span>
+        </button>
+      ))}
+      {state.kind === 'list' && onShowAll && (
+        <button type="button" onClick={onShowAll} className="ax-art-link ax-art-applied-all" data-testid="articles-bar-show-all">Show all articles</button>
+      )}
+    </div>
+  );
+}
+
 /** One card: category, date and read time, title, excerpt, author, Read →. */
-export function ArticleCard({ a, category, featured = false }) {
+export function ArticleCard({ a, category, categoryIsKey = false, featured = false }) {
   const meta = articleMeta(a);
   const excerpt = a.excerpt || a.subtitle;
   return (
@@ -79,7 +156,7 @@ export function ArticleCard({ a, category, featured = false }) {
       <div className="ax-art-body">
         <div className="ax-art-top">
           {featured && <span className="ax-chip ax-chip-amber">Featured</span>}
-          {category && <span className="ax-chip">{category}</span>}
+          {category && <span className={`ax-chip${categoryIsKey ? ' ax-art-key' : ''}`}>{category}</span>}
           {meta && <span className="ax-mono ax-art-date">{meta}</span>}
         </div>
         <h3 className="ax-art-t"><Link to={`/articles/${a.slug}`}>{a.title}</Link></h3>
@@ -107,6 +184,10 @@ function BrowseArticles() {
   const [featuredItems, setFeaturedItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [sectors, setSectors] = useState([]);
+  // WS-15D: the sectors read can fail on its own; All stays and the list still works.
+  const [sectorsFailed, setSectorsFailed] = useState(false);
+  // WS-14A: where focus goes once a removed chip's re-render lands.
+  const [pendingFocus, setPendingFocus] = useState(null);
   const [sector, setSector] = useState('');
   const [role, setRole] = useState('');
   const [page, setPage] = useState(0);
@@ -115,6 +196,7 @@ function BrowseArticles() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const pillsRef = useRef(null);
+  const appliedRef = useRef(null);
 
   // Debounce search so we don't fire on every keystroke.
   useEffect(() => {
@@ -159,16 +241,28 @@ function BrowseArticles() {
       .catch(() => setFeaturedItems([]));
   }, [showFeatured]);
 
-  useEffect(() => {
-    api.sectors().then((r) => setSectors(r.sectors || [])).catch(() => {});
+  const loadSectors = useCallback(() => {
+    setSectorsFailed(false);
+    api.sectors()
+      .then((r) => setSectors(r.sectors || []))
+      .catch((e) => { reportError('Articles:sectors', e); setSectorsFailed(true); });
   }, []);
+  useEffect(() => { loadSectors(); }, [loadSectors]);
   useEffect(() => { load(); }, [load]);
 
   const totalPages = useMemo(() => Math.max(1, Math.ceil(total / PAGE_SIZE)), [total]);
   const pills = useMemo(() => articleFilterOptions(sectors), [sectors]);
   const category = (key) => sectorLabel(sectors, key);
+  // WS-15D: a sector key the taxonomy does not list shows the key itself, once the taxonomy has been read.
+  const unknownKey = (key) => Boolean(key) && sectors.length > 0 && !sectors.some((s) => s && s.key === key);
+  const cardCategory = (key) => (unknownKey(key) ? key : category(key));
   const featuredShown = showFeatured && featuredItems.length > 0;
   const listState = articleListState({ loading, failed, items, total, sector, role, q: debouncedQ, sectors, roles: ROLE_FILTERS });
+
+  const focusAll = () => {
+    const all = pillsRef.current?.querySelector('button[aria-pressed]');
+    if (all && typeof all.focus === 'function') all.focus();
+  };
 
   // One action back to the full list: every filter cleared, the search box
   // emptied, page one, and focus kept in the filters on the "All" pill.
@@ -182,44 +276,81 @@ function BrowseArticles() {
     if (all && typeof all.focus === 'function') all.focus();
   };
 
+  // WS-14A: × removes one filter; focus moves to the next chip, else the
+  // previous one, else All, as Show all does.
+  const removeFilter = (kind, index) => {
+    if (kind === 'sector') setSector('');
+    else if (kind === 'author') setRole('');
+    else { setSearch(''); setDebouncedQ(''); }
+    setPage(0);
+    setPendingFocus(focusAfterChipRemoval(listState.filters, index));
+  };
+  useEffect(() => {
+    if (pendingFocus === null) return;
+    if (pendingFocus === 'all') focusAll();
+    else {
+      const chip = appliedRef.current?.querySelector(`[data-chip-index="${pendingFocus}"]`);
+      if (chip && typeof chip.focus === 'function') chip.focus();
+    }
+    setPendingFocus(null);
+  }, [pendingFocus]);
+
+  const filtersShown = showsFilters(listState);
+
   return (
     <>
-      <div className="ax-art-pills" ref={pillsRef}>
-        <FilterPills options={pills} value={sector} onChange={setSector} label="Article categories" />
-      </div>
-      <div className="ax-nw-tools">
-        <div className="ax-nw-search">
-          <Search size={15} aria-hidden="true" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search articles…"
-            aria-label="Search articles"
-            className="ax-nw-input"
-          />
-        </div>
-        <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Author" className="ax-nw-select">
-          {ROLE_FILTERS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-        </select>
-      </div>
+      {filtersShown && (
+        <>
+          <div className="ax-art-pills" ref={pillsRef}>
+            {sectorsFailed ? (
+              <FilterPills options={[{ value: '', label: 'All' }]} value={sector} onChange={setSector} label="Article categories" tick>
+                <span className="ax-art-secua" data-testid="articles-sectors-unavailable">
+                  <span aria-hidden="true">⊘ </span>Sectors unavailable
+                  <button type="button" className="ax-art-link" onClick={loadSectors}>Try again</button>
+                </span>
+              </FilterPills>
+            ) : (
+              <FilterPills options={pills} value={sector} onChange={setSector} label="Article categories" tick />
+            )}
+          </div>
+          <div className="ax-nw-tools">
+            <div className="ax-nw-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search articles…"
+                aria-label="Search articles"
+                className="ax-nw-input"
+              />
+            </div>
+            <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Author" className="ax-nw-select">
+              {ROLE_FILTERS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+            </select>
+          </div>
+          <div ref={appliedRef}>
+            <AppliedFilters state={listState} onRemove={removeFilter} onShowAll={showAll} />
+          </div>
+        </>
+      )}
 
-      {featuredShown && (
+      {featuredShown && filtersShown && (
         <section aria-labelledby="ax-art-featured-h">
           <h2 id="ax-art-featured-h" className="ax-lbl-q ax-nw-panel-k ax-art-k">Featured</h2>
           <div className="ax-art-grid">
-            {featuredItems.map((a) => <ArticleCard key={`f-${a.id}`} a={a} category={category(a.sector)} featured />)}
+            {featuredItems.map((a) => <ArticleCard key={`f-${a.id}`} a={a} category={cardCategory(a.sector)} categoryIsKey={unknownKey(a.sector)} featured />)}
           </div>
         </section>
       )}
 
       <section aria-labelledby={featuredShown ? 'ax-art-latest-h' : undefined}>
         {featuredShown && <h2 id="ax-art-latest-h" className="ax-lbl-q ax-nw-panel-k ax-art-k">Latest</h2>}
-        <ArticleListStatus state={listState} onShowAll={showAll} />
+        <ArticleListStatus state={listState} onShowAll={showAll} onRetry={load} />
         {listState.kind === 'list' && (
           <>
             <div className="ax-art-grid">
-              {items.map((a) => <ArticleCard key={a.id} a={a} category={category(a.sector)} />)}
+              {items.map((a) => <ArticleCard key={a.id} a={a} category={cardCategory(a.sector)} categoryIsKey={unknownKey(a.sector)} />)}
             </div>
             {totalPages > 1 && (
               <div className="ax-nw-pager">

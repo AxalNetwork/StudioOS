@@ -37,6 +37,7 @@ zones: one record each, reached from a zone's list.
 | `CompanyAnalysis.jsx` | `/research/companies/:id`. One saved analysis. A save sends the title and the output, never the candidate set. The landscape read restates the page and Accept appends it to the notes. |
 | `companyAnalysisRead.js` | That page's tiles, inputs row, feature grid and landscape read, in three shapes for a failed read, a failed run and a finished one. D7175: the evidence words, findings with the numbers of the sources they cite, each competitor's source chips and unconfirmed classification, the subject card's states and Revise the search. |
 | `AnalysisSubject.jsx` | D7175 (canvas D7041, RS-13): the subject card on setup, the subject bar on results and while running, the custom-market line and the evidence chip. The subject is read from the company directory; a failed read is Unavailable with Retry and shows only the name from the link. |
+| `CompetitiveContextForm.jsx` | D9759 (canvas D7809-p3, RCE-01): create or edit a saved competitive context in a side sheet (a bottom sheet on a phone) through `researchCompetitiveContextsApi`, and hand the saved context to the parent (`onSaved`). A save names the version it read; a stale save, a refusal or a failed save keeps every typed word and shows the Worker's sentence, with Reload version N or Try again. Criteria are ordered by buttons or by Space and the arrow keys. #7851 mounts it from the setup picker. |
 | `CompanyCandidate.jsx` | `/research/companies/:analysisId/:candidateId`. One competitor. A blank relevance stays blank. The draft restates the summary and the source titles. Back-links to its analysis. |
 | `companyCandidateRead.js` | The readings that page and its tests share. |
 | `CompanyDirectoryZone.jsx` | `/research/companies`. The company directory, searched, filtered, sorted and paged on the Worker (D534); it prints the API's total, coverage and facet counts, never a count of its own. A Saved analyses tab holds the competitor analyses and is where `/build/competitors` lands. |
@@ -63,6 +64,8 @@ zones: one record each, reached from a zone's list.
 | `CompanySelection.jsx` | D7177 (RS-15 A, D): the company directory's selection bar (both limits, Compare disabled with a visible reason, fixed to the bottom on a phone) and Review selection (each pick with its page and Remove). |
 | `comparisonSave.js` | D7177: the selection rules, the generated title, the save outcomes and their words, Check save status, "Saved part-way" and the comparison pager and stepper, pure so the pages and tests share them. |
 | `observations/` | Country figures and the shared observation inspector (D7718). |
+
+`imports/` holds the private Super Admin source import console at `/research/source-imports` (D7753, canvas D7738); its README carries the folder's rules.
 
 The workspace chrome — crumb, zone pills, company chip — lives in
 `frontend/src/workspaces/WorkspaceShell.jsx`, not in these files. A fit score

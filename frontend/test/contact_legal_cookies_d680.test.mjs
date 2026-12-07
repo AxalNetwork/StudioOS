@@ -6,13 +6,13 @@
  * This pins:
  *   - the contact form's intents: the canvas's three, Licence, and the four
  *     owner decision Q1 added (#6987), all always drawn, each one a key the
- *     Worker route accepts; `?topic=` presses its pill, an unknown topic
- *     presses General, and the company field is required only for the Lab;
+ *     Worker route accepts; `?topic=` presses its pill, and no topic or an
+ *     unknown one presses General (WEB-03; the rest of the contact page is
+ *     pinned by contact_page_7014.test.mjs, D7014 part 2);
  *   - no link under frontend/src still sends a circle intent to registration;
  *   - the form posting through the existing `request('/contact')` to the
  *     existing route, with the fields that route reads, its Turnstile and its
- *     honeypot; no sample cohort typed; the canvas's confidentiality line,
- *     printed only while the route keeps submissions off GitHub;
+ *     honeypot; no sample cohort typed; the route keeps submissions off GitHub;
  *   - option A on the legal pages: each page's own text, date and address in
  *     the canvas layout, and none of the canvas's legal text;
  *   - every cookie row is a category the code really gates, every gate has a
@@ -65,7 +65,8 @@ const text = (html) => html
   .replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
   .replace(/\s+/g, ' ')
   .trim();
-const pills = (html) => [...html.matchAll(/<button type="button" class="ax-pill[^"]*" aria-pressed="(true|false)">([^<]+)<\/button>/g)]
+// D7014 part 2 (#7014): the pills are WEB-03's radio group, the selected one ticked.
+const pills = (html) => [...html.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>(?:<span[^>]*>✓<\/span>)?([^<]+)<\/button>/g)]
   .map(([, on, label]) => ({ label: label.replace(/&amp;/g, '&'), on: on === 'true' }));
 
 // The Worker route's own intent table, read from its source.
@@ -77,24 +78,18 @@ const ROUTE_INTENTS = (() => {
 // ---------------------------------------------------------------- Contact
 
 const ALL_PILLS = ['Spin-Out Lab', 'Investing / LP', 'Advising', 'Licence', 'Operating Partners', 'Directory', 'Circle', 'General'];
-const LAB_QUESTION = 'What are you building, and what is the hardest unresolved question in it right now?';
-const NEUTRAL_QUESTION = 'What would you like to ask us?';
 
-test('the form offers the canvas\'s three intents first, then Licence and the four #6987 added, Spin-Out Lab pressed', () => {
-  // The canvas's own list, read from its logic script, leads the pills.
+test('the form offers the canvas\'s three intents first, then Licence and the four #6987 added', () => {
+  // The old canvas's own list, read from its logic script, still leads the pills.
+  // What a bare /contact selects, the fields and the question are WEB-03's now
+  // (D7014 part 2): frontend/test/contact_page_7014.test.mjs pins them.
   const canvasIntents = [...CANVAS.match(/const INTENTS = \[(.*?)\];/)[1].matchAll(/l:'([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(canvasIntents, ['Spin-Out Lab', 'Investing / LP', 'Advising']);
   assert.deepEqual(contact.INTENTS.slice(0, 3).map((i) => i.label), canvasIntents);
   assert.deepEqual(contact.INTENTS.map((i) => i.label), ALL_PILLS);
 
   const html = render(React.createElement(ContactPage), '/contact');
-  assert.deepEqual(pills(html), ALL_PILLS.map((label, i) => ({ label, on: i === 0 })),
-    'eight pills, Licence always among them, and the first pressed');
-  assert.match(html, /Application enquiry/);
-  for (const placeholder of ['Full name', 'Email', 'Company or project name', 'Website, repo, or deck link (optional)', LAB_QUESTION]) {
-    assert.ok(html.includes(`placeholder="${placeholder}"`), `the field "${placeholder}" is missing`);
-  }
-  assert.equal((html.match(/class="ax-contact-input"/g) || []).length, 5, 'five fields');
+  assert.deepEqual(pills(html).map((p) => p.label), ALL_PILLS, 'eight pills, Licence always among them');
   assert.match(html, />Send enquiry →<\/button>/);
 });
 
@@ -109,35 +104,14 @@ test('#6986, #6987: each of the eight ?topic= values presses its own pill; an un
   assert.deepEqual(on('/contact?topic=nonsense'), ['General']);
   assert.deepEqual(shown('/contact?topic=nonsense'), ALL_PILLS);
   assert.equal(contact.initialIntent('constructor'), 'general', 'an inherited property name is not a topic');
-  assert.deepEqual(on('/contact'), ['Spin-Out Lab'], 'no topic keeps the canvas\'s default');
-  assert.equal(contact.initialIntent(null), 'lab');
-  assert.equal(contact.initialIntent(''), 'lab');
+  // WEB-03 (D7014 part 2): no topic selects General too.
+  assert.deepEqual(on('/contact'), ['General'], 'no topic selects General');
+  assert.equal(contact.initialIntent(null), 'general');
+  assert.equal(contact.initialIntent(''), 'general');
 });
 
-test('#6987: the question under the pills comes from the per-topic table, provisional until WEB-03 (#6982)', () => {
-  const field = (path) => {
-    const html = render(React.createElement(ContactPage), path);
-    const tag = html.match(/<textarea id="ax-contact-about"[^>]*>/)[0];
-    const label = html.match(/<label class="ax-vh" for="ax-contact-about">([^<]+)<\/label>/)[1];
-    return { placeholder: tag.match(/placeholder="([^"]*)"/)[1], label };
-  };
-  assert.deepEqual(field('/contact?topic=lab'), { placeholder: LAB_QUESTION, label: 'What you are building' }, 'the Lab keeps today\'s text');
-  for (const { value } of contact.INTENTS.filter((i) => i.value !== 'lab')) {
-    assert.deepEqual(field(`/contact?topic=${value}`), { placeholder: NEUTRAL_QUESTION, label: 'Your question' },
-      `${value} asks the one neutral question until WEB-03 supplies its own`);
-  }
-  assert.match(CONTACT_SRC, /PROVISIONAL until the WEB-03\s+\* canvas \(#6982\)/, 'the table says it is provisional');
-});
-
-test('#6987: the company field is required only for a Spin-Out Lab enquiry', () => {
-  const company = (path) => render(React.createElement(ContactPage), path).match(/<input id="ax-contact-company"[^>]*>/)[0];
-  assert.match(company('/contact?topic=lab'), / required=""/);
-  assert.match(company('/contact?topic=lab'), /placeholder="Company or project name"/);
-  for (const { value } of contact.INTENTS.filter((i) => i.value !== 'lab')) {
-    assert.doesNotMatch(company(`/contact?topic=${value}`), / required=""/, `${value} may be sent without a company`);
-    assert.match(company(`/contact?topic=${value}`), /placeholder="Company or project name \(optional\)"/);
-  }
-});
+// D7014 part 2 (#7014): each topic's question and the optional organisation
+// are WEB-03's, pinned in frontend/test/contact_page_7014.test.mjs.
 
 test('every intent the page can send is one the Worker route accepts, under the same name', () => {
   assert.deepEqual(Object.keys(ROUTE_INTENTS), ['lab', 'invest', 'advise', 'licence', 'partners', 'directory', 'circle', 'general']);
@@ -180,11 +154,12 @@ test('the form posts through the existing request(\'/contact\') to the existing 
 
   const body = contact.contactPayload({
     intent: 'invest',
-    form: { name: 'N', email: 'n@example.com', company: 'C', link: ' https://example.com ', about: 'About the fund', hp: '' },
+    form: { name: 'N', email: 'n@example.com', company: 'C', about: 'About the fund', hp: '' },
     turnstileToken: 'tok',
   });
+  // Option A (D6982, D7014 part 2): no link is sent.
   assert.deepEqual(body, {
-    intent: 'invest', name: 'N', email: 'n@example.com', company: 'C', link: 'https://example.com',
+    intent: 'invest', name: 'N', email: 'n@example.com', company: 'C',
     message: 'About the fund', hp: '', turnstileToken: 'tok',
   });
   for (const key of Object.keys(body)) {
@@ -217,16 +192,7 @@ test('the studio enquiry carries only the selected program and leaves the visito
   }
 });
 
-test('the link check matches the route: empty, or http(s) up to 500 characters', () => {
-  assert.equal(contact.isHttpLink(''), true);
-  assert.equal(contact.isHttpLink('https://example.com/deck'), true);
-  assert.equal(contact.isHttpLink('http://example.com'), true);
-  for (const bad of ['javascript:alert(1)', 'ftp://example.com', 'example.com', 'https://example.com/' + 'a'.repeat(481)]) {
-    assert.equal(contact.isHttpLink(bad), false, bad.slice(0, 40));
-  }
-  assert.match(ROUTE_SRC, /export const MAX_CONTACT_LINK = 500;/);
-  assert.equal(contact.MAX_LINK, 500);
-});
+// D7014 part 2: the link field and its check are gone (owner option A on #6982).
 
 test('the form is the only way in: no mail address is printed, and no canvas cohort is typed', () => {
   // Owner, 2026-10-12: "Remove the emails here, just keep the form." The
@@ -239,22 +205,14 @@ test('the form is the only way in: no mail address is printed, and no canvas coh
   assert.match(ROUTE_SRC, /export const CONTACT_MAILBOX/, 'each intent still reaches its mailbox');
 
   assert.doesNotMatch(codeOnly(CONTACT_SRC), /Cohort 5/, 'the canvas\'s cohort is an example');
-  assert.equal(contact.sentNote('lab', { cohortNum: 9 }),
-    'We reply within five business days. If Cohort 9 is full, we will tell you which cohort you are being held for.');
-  assert.equal(contact.sentNote('lab', null),
-    'We reply within five business days. If the open cohort is full, we will tell you which cohort you are being held for.');
-  assert.equal(contact.sentNote('invest', { cohortNum: 9 }), 'We reply within five business days.',
-    'the cohort sentence is about Lab applications only');
 });
 
-test('the canvas\'s confidentiality line is printed, and the route it describes keeps submissions off GitHub', () => {
-  // The line is true only because the route stores a submission in D1 and
-  // emails the firm's own mailbox (migration 448). It used to file each one as
-  // an issue on AxalNetwork/StudioOS, a public repository; if a GitHub call
-  // comes back, the line is false again and this fails.
-  const html = render(React.createElement(ContactPage), '/contact');
-  assert.ok(text(html).includes('Everything you send is confidential. We do not share applications outside the fund team.'),
-    'the canvas\'s line is missing');
+test('the route keeps submissions off GitHub', () => {
+  // The route stores a submission in D1 and emails the firm's own mailbox
+  // (migration 448). It used to file each one as an issue on
+  // AxalNetwork/StudioOS, a public repository. WEB-03 (D7014 part 2) replaced
+  // the old canvas's confidentiality line with "We read every message.", but a
+  // GitHub call coming back would still fail this.
   const routeCode = ROUTE_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   // No `api.github.` anywhere in the code, so GitHub's API host fails this in
   // any URL or bare string. It is a ban on the text, not a URL check, so it

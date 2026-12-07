@@ -39,6 +39,20 @@ export const releaseAdminApi = {
   release: (scope, manifestUid) => request(`${BASE}/manifests/${enc(manifestUid)}?${q(scope)}`),
   /** Part 24: the company's signed-webhook destinations, for the Publish sheet's external distribution targets. */
   webhooks: (scope) => request(`${BASE}/webhooks?${q(scope)}`),
+  /** Part 27: register (or re-register) a named webhook, from the seq seen for that name (0 for a new one). */
+  registerWebhook: (scope, { name, url, audiences, expectedSeq, idempotencyKey }) => request(`${BASE}/webhooks`, {
+    method: 'POST', body: body(scope, { op: 'register', name, url, audiences, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
+  /** Part 27: disable a webhook, from the seq seen. */
+  disableWebhook: (scope, { name, expectedSeq, idempotencyKey }) => request(`${BASE}/webhooks`, {
+    method: 'POST', body: body(scope, { op: 'disable', name, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
+  /** Part 27: the origins whose browsers may read the company's site records, the list seq, and its history. */
+  siteOrigins: (scope) => request(`${BASE}/site-origins?${q(scope)}`),
+  /** Part 27: allow or remove one origin, from the list seq seen (`stale_site_origins` otherwise). */
+  changeSiteOrigin: (scope, { op, origin, expectedSeq, idempotencyKey }) => request(`${BASE}/site-origins`, {
+    method: 'POST', body: body(scope, { op, origin, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
   /** Publish a release at the digest reviewed, from the pointer expected (`stale_approval` / `stale_revision` otherwise). */
   publish: (scope, manifestUid, { digest, expectedManifestUid, effects, idempotencyKey }) => request(`${BASE}/manifests/${enc(manifestUid)}/publish`, {
     method: 'POST', body: body(scope, { digest, expected_manifest_uid: expectedManifestUid, effects, idempotency_key: idempotencyKey }),
@@ -58,6 +72,21 @@ export const releaseAdminApi = {
   deliveries: (scope, { manifest = null, limit = null } = {}) => request(`${BASE}/deliveries?${q(scope, { manifest, limit })}`),
   /** Part 25: one bounded drain (at most 25 effects) across every company's outbox on this deployment. */
   drain: () => request(`${BASE}/drain`, { method: 'POST', body: JSON.stringify({}) }),
+  /**
+   * Part 26: who holds which release authority in the company now (`holders`), the vocabulary (`authorities`), and with
+   * `history` the grant and revoke events newest first (at most 100).
+   */
+  authorities: (scope, { history = false } = {}) => request(`${BASE}/authorities?${q(scope, { history: history ? 1 : null })}`),
+  /** Part 26: the company's linked people a grant may name, with what each holds and each key's seq. */
+  candidates: (scope) => request(`${BASE}/authorities/candidates?${q(scope)}`),
+  /** Part 26: grant one authority to one linked person, from the seq seen (`stale_revision` with `current` otherwise). */
+  grantAuthority: (scope, { userId, authority, reason, expectedSeq, idempotencyKey }) => request(`${BASE}/authorities/grant`, {
+    method: 'POST', body: body(scope, { user_id: userId, authority, reason, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
+  /** Part 26: revoke one authority from one person, from the seq seen. It takes effect at once. */
+  revokeAuthority: (scope, { userId, authority, reason, expectedSeq, idempotencyKey }) => request(`${BASE}/authorities/revoke`, {
+    method: 'POST', body: body(scope, { user_id: userId, authority, reason, expected_seq: expectedSeq, idempotency_key: idempotencyKey }),
+  }),
   /** Re-pin an earlier published release as a new release, from the head seen (`stale_revision` otherwise). */
   repin: (scope, lineUid, { targetManifestUid, expectedManifestUid, idempotencyKey }) => request(`${BASE}/lines/${enc(lineUid)}/repin`, {
     method: 'POST', body: body(scope, { target_manifest_uid: targetManifestUid, expected_manifest_uid: expectedManifestUid, idempotency_key: idempotencyKey }),

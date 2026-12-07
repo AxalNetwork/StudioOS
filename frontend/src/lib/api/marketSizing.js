@@ -1,4 +1,5 @@
 import { request } from '../api.js';
+import { cycleValidateApi } from './cycleValidate.js';
 
 // D7704 (#7704) — market sizing versions, mounted by the Worker at
 // `/api/market-sizing`. The Worker computes TAM, SAM and SOM (formula
@@ -20,6 +21,12 @@ const body = ({ assumptions, inputLabels, marketFigureSource, scenarios, revenue
 });
 
 export const marketSizingApi = {
+  // D7733: the existing Validate read lists the stored sources for this venture.
+  sources: async (projectId) => {
+    const { sources } = await cycleValidateApi.marketReadiness(projectId);
+    if (!Array.isArray(sources)) throw new Error('The venture market sources could not be read.');
+    return sources;
+  },
   preview: (projectId, opts = {}) => request(`${base(projectId)}/preview`, { method: 'POST', body: body(opts) }),
   saveVersion: (projectId, opts = {}) => request(`${base(projectId)}/versions`, { method: 'POST', body: body(opts) }),
   versions: (projectId) => request(`${base(projectId)}/versions`),

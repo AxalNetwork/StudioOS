@@ -163,7 +163,7 @@ test('without an origin the form (as in Add to research) still calls create exac
 
 test('seven sections in order; a section is built when its file exists, with no other edit', () => {
   assert.deepEqual(STUDY_SECTIONS.map((s) => s.file), ['ScopeAndQuestions', 'CustomersAndDemand', 'SizeAndScenarios', 'CompetitionAndPricing', 'EntryAndRisks', 'EvidenceAndFindings', 'ReportAndMonitoring']);
-  assert.deepEqual(SECTIONS.filter((s) => s.built).map((s) => s.slug), ['scope'], 'the glob finds the one file this issue adds');
+  for (const slug of ['scope', 'size']) assert.ok(SECTIONS.find((s) => s.slug === slug)?.built, 'the glob discovers ' + slug);
   const Fake = () => null;
   // Mutation checked: key the lookup by slug instead of file → `size` stays unbuilt.
   const later = studySections({ './sections/ScopeAndQuestions.jsx': { default: Fake }, './sections/SizeAndScenarios.jsx': { default: Fake } });
@@ -219,20 +219,20 @@ test('a failed study read is Unavailable with Try again, never None', async () =
   } finally { await m.unmount(); restore(); }
 });
 
-test('the six sections not built are drawn as not built', async () => {
+test('the frame offers Size and labels unfinished sections', async () => {
   const study = { product: 'Booking', product_boundary: null, business_model: null, decision: null, horizon_months: null, origin: null, version: 0 };
   const { m, restore } = await mountStudy('/research/projects/p1/study', { study: async () => studyRead({ study }) });
   try {
     await settle(m);
     const nav = textOf(byTid(m, 'study-sections'));
-    assert.match(nav, /1 · Scope and questions2 · Customers and demandNot built yet3 · Size and scenariosNot built yet/);
+    assert.match(nav, /1 · Scope and questions2 · Customers and demandNot built yet3 · Size and scenarios4 · Competition and pricingNot built yet/);
     assert.match(textOf(byTid(m, 'study-home-scope')), /No segment yet/);
     assert.match(textOf(byTid(m, 'study-home-report')), /Not built yet/);
   } finally { await m.unmount(); restore(); }
-  const two = await mountStudy('/research/projects/p1/study/size', { study: async () => studyRead({ study }) });
+  const two = await mountStudy('/research/projects/p1/study/competition', { study: async () => studyRead({ study }) });
   try {
     await settle(two.m);
-    assert.match(textOf(byTid(two.m, 'study-not-built-size')), /Not built yet.*Size and scenarios is not built yet/);
+    assert.match(textOf(byTid(two.m, 'study-not-built-competition')), /Not built yet.*Competition and pricing is not built yet/);
   } finally { await two.m.unmount(); two.restore(); }
 });
 

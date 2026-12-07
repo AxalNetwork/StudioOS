@@ -39,12 +39,12 @@
  *
  * Bound SQL only. Codes in logs, never a title, a note or a prompt.
  */
-import type { Env } from '../../types';
+import type { Env, User } from '../../types';
 import { askedRole, checkRole, reserveShare, roleOf, shareStillFits, taskRoleOf, type HierarchyRole } from '../agentHierarchy';
 import { proposeRail } from '../railProposals';
 import { optionsIn } from './catalogue';
 import { insertTask, taskEvent, type TaskRow } from './tasks';
-import { effectiveBook, scopeOfAgent, type AgentRow, type Scope } from './teams';
+import { closedProjects, effectiveBook, scopeOfAgent, type AgentRow, type Scope } from './teams';
 
 export const HANDOFF_OPTION = 'propose:handoff';
 export const HANDOFF_PAGE = 'Founder · Studio';
@@ -209,6 +209,24 @@ export async function proposeHandoff(env: Env, i: { from: AgentRow; task: TaskRo
   return { status: 'proposed', handoff: (await env.DB.prepare('SELECT * FROM agent_handoffs WHERE uid = ?').bind(uid).first<HandoffRow>())! };
 }
 
+/**
+ * D9602 part 5 (#9602): the project the target's task is about. A handoff carries a run's words about its project
+ * (the title, why and note), so the task it creates in a company is about that project too: a project agent's
+ * project, or for a company agent the project its run was admitted about, else the one its task is about now.
+ * Part 2's rules then close the task, its runs and its proposal to people who cannot open the project, and part 1's
+ * preflight runs it only while the target's sponsor can open it. Null in a project's scope, where every task is the
+ * project's.
+ */
+export async function handoffProject(env: Env, h: Pick<HandoffRow, 'uid' | 'from_task_id'>, from: AgentRow, target: Pick<Scope, 'kind'>): Promise<number | null> {
+  if (target.kind !== 'company') return null;
+  if (from.scope_kind === 'project') return from.project_id ?? null;
+  const row = await env.DB.prepare(
+    `SELECT (SELECT r.context_project_id FROM agent_task_runs r WHERE substr(?, 1, 3) = 'ho-' AND r.uid = substr(?, 4)) AS run_project,
+            (SELECT t.context_project_id FROM scope_tasks t WHERE t.id = ?) AS task_project`,
+  ).bind(h.uid, h.uid, h.from_task_id).first<{ run_project: number | null; task_project: number | null }>();
+  return row?.run_project ?? row?.task_project ?? null;
+}
+
 /** The target's task: in the from task's module when the target works there, else its first module; an option it may propose there. */
 async function workFor(env: Env, target: AgentRow, s: Scope, fromModule: string | null): Promise<{ module: string | null; option: string | null }> {
   const { rules } = await effectiveBook(env, s, target.role_key);
@@ -265,7 +283,7 @@ export async function decideHandoff(env: Env, proposalUid: string, status: strin
   const work = await workFor(env, target, s, fromTask?.module ?? null);
   const task = await insertTask(env, s, {
     title, module: work.module, option: work.option, kind: 'handoff', assignee_kind: 'agent', assignee_agent_id: target.id,
-    status: 'open', source_kind: 'handoff', source_ref: h.uid,
+    status: 'open', source_kind: 'handoff', source_ref: h.uid, context_project_id: await handoffProject(env, h, from, s),
   }, deciderId ?? target.sponsor_user_id);
   // D8081: the child's share is its task's token cap (D8071's task_tokens halts it past that), set with the link
   // in one batch; the tree is checked after, and a step that no longer fits (a second Accept at the same moment)
@@ -297,14 +315,29 @@ export async function handoffBlockFor(env: Env, task: Pick<TaskRow, 'source_kind
 }
 
 /** The handoff chains touching this scope's agents, newest first, for the trail (TM13). */
-export async function chainsOf(env: Env, s: Scope) {
+type ChainRow = HandoffRow & { from_project: number | null; from_task_project: number | null; created_task_project: number | null; run_project: number | null };
+
+export async function chainsOf(env: Env, s: Scope, user: Pick<User, 'id' | 'role' | 'founder_id'>) {
   const [companyId, projectId] = s.kind === 'company' ? [s.id, null] : [null, s.id];
-  const rows = (await env.DB.prepare(
-    `SELECT h.* FROM agent_handoffs h JOIN team_agents a ON a.id = h.from_agent_id
+  // D9602 part 5: each step's projects, read with it: a project agent's own project, its from task's, the task it
+  // created, and the run that asked for it (`ho-<run uid>`).
+  const all = (await env.DB.prepare(
+    `SELECT h.*, CASE WHEN a.scope_kind = 'project' THEN a.project_id END AS from_project,
+            ft.context_project_id AS from_task_project, ct.context_project_id AS created_task_project, r.context_project_id AS run_project
+       FROM agent_handoffs h JOIN team_agents a ON a.id = h.from_agent_id
+       LEFT JOIN scope_tasks ft ON ft.id = h.from_task_id
+       LEFT JOIN scope_tasks ct ON ct.id = h.created_task_id
+       LEFT JOIN agent_task_runs r ON substr(h.uid, 1, 3) = 'ho-' AND r.uid = substr(h.uid, 4)
       WHERE (a.scope_kind = ? AND a.company_id IS ? AND a.project_id IS ?)
          OR h.to_agent_id IN (SELECT id FROM team_agents WHERE scope_kind = ? AND company_id IS ? AND project_id IS ?)
       ORDER BY h.chain_uid, h.depth, h.id LIMIT 300`,
-  ).bind(s.kind, companyId, projectId, s.kind, companyId, projectId).all<HandoffRow>()).results ?? [];
+  ).bind(s.kind, companyId, projectId, s.kind, companyId, projectId).all<ChainRow>()).results ?? [];
+  // A company's chain is left out whole when any step is about a project the caller cannot open: a later step
+  // carries the earlier one's words. A project's chains are its own.
+  const about = (h: ChainRow) => [h.from_project, h.from_task_project, h.created_task_project, h.run_project];
+  const closed = s.kind === 'company' ? await closedProjects(env, user, all.flatMap(about)) : new Set<number>();
+  const shut = new Set(all.filter((h) => about(h).some((p) => p != null && closed.has(Number(p)))).map((h) => h.chain_uid));
+  const rows = shut.size ? all.filter((h) => !shut.has(h.chain_uid)) : all;
   const role = new Map<number, string>();
   const roleOfAgent = async (id: number | null) => {
     if (id == null) return null;

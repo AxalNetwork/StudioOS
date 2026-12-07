@@ -2950,6 +2950,14 @@ None is built yet. People, companies, credits and dates are sample content. Owne
 
 Violet dashed ◇ tags mark values the platform does not record yet (runs now, why the next task is not starting, what live runs have reserved, the per-run ceiling as a team sees it, a request's plan title, teams at the HQ ceiling); the build hides them until the Worker reads them. Every person, agent, team and figure is bracketed sample content. None is built yet.
 
+## Landed 2026-12-03 — Public Site: Firm, Team and Contact (#6982)
+
+**Approved by the owner on 2026-12-03** as drawn (option A), recorded on #6982. Drawn on 2026-11-16 from the #6982 brief; it supersedes the FIRM and CONTACT views of "Axal VC Website" (D677, D680) and reuses the homepage canvas's site kit (#6977). One pair:
+
+- **`Public Site Firm Team and Contact Page.dc.html`**, **`Public Site Firm Team and Contact · Boards.dc.html`**: WEB-01 to WEB-09, Firm, Team, Contact per topic, the newsletter cadence line and the no-link confirm and preferences pages with "Email me a fresh link" (D6982).
+
+◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).

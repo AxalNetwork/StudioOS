@@ -343,12 +343,17 @@ export function doRuntime(env: Env, call: ScopeCaller | null = bindingCaller(env
     async schedule(scope, duty) { if (call) await call(scope, '/schedule', { duty }); },
     async cancelSchedule(scope, dutyId) { if (call) await call(scope, '/cancel-schedule', { dutyId }); },
     async startRun(_scope, runUid): Promise<RunHandle> {
-      if (!env.AGENT_TASK) return { runUid, started: false };
+      // D9589 (#9589): no binding is a failure, not a quiet "not started". The queue's consumer retries a throw, and
+      // the dead-letter queue takes the message when its retries run out; an answer here would be acknowledged.
+      if (!env.AGENT_TASK) throw new Error('agent_task_unbound');
       try {
         await env.AGENT_TASK.create({ id: runUid, params: { run_uid: runUid } });
         return { runUid, started: true };
-      } catch {
-        // An instance with this id exists: a redelivery. Nothing more starts.
+      } catch (e) {
+        // `create` throws for an id already in use and for anything transient alike. Only the first is a redelivery,
+        // and it is proved by reading the instance back by its immutable id (`get` throws for an id that does not
+        // exist). Whatever else went wrong is thrown, so the message goes back to the queue.
+        try { await env.AGENT_TASK.get(runUid); } catch { throw e; }
         return { runUid, started: false };
       }
     },
