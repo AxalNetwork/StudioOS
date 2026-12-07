@@ -332,6 +332,9 @@ export interface Env {
   // Shared secret used to verify inbound GitHub webhook deliveries
   // (X-Hub-Signature-256). Set via the admin GitHub panel or wrangler.
   GITHUB_WEBHOOK_SECRET?: string;
+  // D9191 (#9191): the release check's bearer token for GET /api/health-detail (at least 32 characters; unset turns
+  // that way off, and only a Super Admin reads the flags). Never logged.
+  HEALTH_DETAIL_TOKEN?: string;
   // D655 — the StudioOS GitHub App user-authorization client (Connectors).
   GITHUB_APP_CLIENT_ID?: string;
   GITHUB_APP_CLIENT_SECRET?: string;

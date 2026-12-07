@@ -36,7 +36,6 @@ export const PROJECT_TABS = [
 ];
 
 export const NOT_STORED = {
-  keyQuestions: 'Key questions are not stored yet, so there is nothing to count as answered.',
   tab: 'Not stored yet. This part of the project comes in a later release.',
 };
 
@@ -117,12 +116,27 @@ export function evidenceRows(item) {
 }
 
 /** RS-02 Progress, from what is stored: answerable evidence as a fraction. */
-export function progressFractions(item) {
+export function progressFractions(item, questions) {
   const rows = Array.isArray(item?.evidence) ? item.evidence : [];
   return {
     answerable: { n: rows.filter((d) => d.in_ask === true).length, of: rows.length },
-    keyQuestions: { state: 'not_recorded', reason: NOT_STORED.keyQuestions },
+    keyQuestions: studyQuestionsView(questions),
   };
+}
+
+/** D7730: both project surfaces share the same recorded counts and question rows. */
+export function studyQuestionsView(read) {
+  if (!read || read.status === 'loading') return { state: 'loading' };
+  if (read.status !== 'ok') return { state: 'unavailable' };
+  const { recorded, counts, questions } = read.value ?? {};
+  if (recorded === false) return { state: 'none' };
+  if (recorded !== true || !Array.isArray(questions) ||
+      !['total', 'answered', 'open'].every(key => Number.isInteger(counts?.[key]) && counts[key] >= 0)) {
+    return { state: 'unavailable' };
+  }
+  if (counts.total === 0 && questions.length === 0) return { state: 'none' };
+  return { state: 'value', answered: counts.answered, total: counts.total, open: counts.open,
+    openQuestions: questions.filter(question => question.status === 'open') };
 }
 
 /** Client-side check of a create or edit form; the Worker checks again. */

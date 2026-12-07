@@ -7,7 +7,8 @@
 // admin audit and the route-written activity), to make no outbound request, and to name nothing:
 //   * An investor's watchlist (`/api/watchlist/:uid`, its conversion, and the `anti-portfolio` alias): a role gate
 //     first (an admin, an investor or an Operating Partner; a founder gets the same 403 for a real item and an unknown
-//     one), then the item's owner or an admin. The alias reads the caller's own anti-portfolio only.
+//     one), then the item's owner; an admin reads any item but never edits, converts or deletes it (D4570-p15, the
+//     owner's answer A). The alias reads the caller's own anti-portfolio only.
 //   * Support tickets (`/api/tickets/:id`, its comments, its mapping and its mirror): a ticket is its filer's or an
 //     admin's; the mapping and the mirror are an admin's only, refused before the ticket is read.
 import test, { after, before } from 'node:test';
@@ -193,8 +194,8 @@ test('#4570 slice 15: a watchlist item answers its role gate before any row, the
   assert.deepEqual(outbound.splice(0), []);
 });
 
-test('#4570 slice 15: the item\'s owner and an admin pass every watchlist gate', async () => {
-  for (const who of [INVESTOR, ADMIN, SUPER]) {
+test('#4570 slice 15: the item\'s owner passes every watchlist gate', async () => {
+  for (const who of [INVESTOR]) {
     const f = fixture();
     const read = await f.call(who, 'GET', '/api/watchlist/wl-own');
     assert.equal(read.status, 200, `${WHO[who]} read: ${read.text.slice(0, 160)}`);
@@ -208,6 +209,23 @@ test('#4570 slice 15: the item\'s owner and an admin pass every watchlist gate',
     const drop = await f.call(who, 'DELETE', '/api/watchlist/wl-own');
     assert.equal(drop.status, 200, drop.text);
     assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM watchlist_items WHERE uid = 'wl-own'").get().n, 0);
+  }
+  // An admin reads any item for support but never rewrites, converts or deletes it (the owner's answer A).
+  for (const who of [ADMIN, SUPER]) {
+    const f = fixture();
+    const read = await f.call(who, 'GET', '/api/watchlist/wl-own');
+    assert.equal(read.status, 200, `${WHO[who]} read: ${read.text.slice(0, 160)}`);
+    const before = f.snapshot();
+    for (const [method, path, body] of [
+      ['PUT', '/api/watchlist/wl-own', { thesis: 'Rewritten by an admin' }],
+      ['POST', '/api/watchlist/wl-own/convert', { deal_id: 20 }],
+      ['DELETE', '/api/watchlist/wl-own', undefined],
+    ] as const) {
+      const res = await f.call(who, method, path, body as any);
+      assert.equal(res.status, 403, `${WHO[who]} ${method} ${path}: ${res.text.slice(0, 120)}`);
+      assert.deepEqual(named(res), [], `${WHO[who]} ${method} ${path}: the refusal names the item`);
+    }
+    assert.equal(f.snapshot(), before, `${WHO[who]}: a refused watchlist write changed a row`);
   }
   // The owner's session does not reach another investor's item.
   const f = fixture();

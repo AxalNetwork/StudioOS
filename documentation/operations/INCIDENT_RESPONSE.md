@@ -72,7 +72,9 @@ what the cause is.
    `:rotating_light: SEV-?  by @me  starting now. Investigating <symptom>.`
 3. **Open a war-room thread.** All updates go there — no DMs.
 4. **Triage scope:**
-   - Run `curl https://axal.vc/api/health` — what bindings are missing?
+   - Run `curl https://axal.vc/api/health` — is the API up? Which bindings are missing is
+     `GET /api/health-detail` (D9191): signed in as a Super Admin, or with the release
+     token (`curl -H "Authorization: Bearer $HEALTH_DETAIL_TOKEN" https://axal.vc/api/health-detail`).
    - Open `/status` — is the public page already red?
    - Open Cloudflare dashboard → Workers → studioos → Logs.
    - Open Cloudflare dashboard → D1 → studioos-db → Metrics.

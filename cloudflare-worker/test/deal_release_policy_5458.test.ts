@@ -1,5 +1,5 @@
 /**
- * D5458 part 2 (#5458, ADP-04) — the owner's 2026-11-16 release policy as pure decisions
+ * D5458 parts 2 and 3 (#5458, ADP-04) — the owner's release policy (version 1 of 2026-11-16, version 2 of 2026-12-04) as pure decisions
  * (`services/dealReleasePolicy.ts`), over synthetic actors and revisions only. No database, route, send or grant.
  *
  * What it proves, by the owner's three answers:
@@ -8,13 +8,14 @@
  *   2  invite-without-NDA previews the synthetic teaser, the full package only after the NDA, and the preview reads
  *      the same D5454 projection as the live reader, so restricted filenames and internal notes never appear;
  *   3  publishing notifies nobody, and one logical notice has one durable intent key.
+ * And version 2 (D5458-p3): the revision's author never publishes it, and only a Super Admin ends a release, with a reason.
  * And the revision binding the issue asks for: a stale, superseded, revoked or moved approval cannot publish.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   OWNER_RELEASE_POLICY, RELEASE_POLICY_VERSION, approvalDecision, publishDecision, previewProjection,
-  PREVIEW_AUDIENCES, noticeIntentKey, bindApproval, readerProjection, noticeDecision, recordIntent, validRelease,
+  PREVIEW_AUDIENCES, noticeIntentKey, bindApproval, readerProjection, noticeDecision, endDecision, validRelease,
 } from '../src/services/dealReleasePolicy.ts';
 import { project } from '../src/services/dealPreparation.ts';
 
@@ -33,9 +34,36 @@ const publish = (over: Record<string, unknown> = {}) => publishDecision({
 } as any);
 const refused = (r: { ok: boolean; code?: string }) => (r.ok ? 'ok' : r.code);
 
-test('the owner policy is frozen, version 1, and publishing never notifies', () => {
+test('the owner policy is frozen, version 2, and publishing never notifies', () => {
   assert.equal(Object.isFrozen(OWNER_RELEASE_POLICY), true);
-  assert.deepEqual({ ...OWNER_RELEASE_POLICY }, { version: 1, reviewer: 'distinct_admin', publisher: 'super_admin', publishNotifies: false });
+  assert.deepEqual({ ...OWNER_RELEASE_POLICY }, {
+    version: 2, reviewer: 'distinct_admin', publisher: 'super_admin_not_author', ender: 'super_admin', publishNotifies: false,
+  });
+});
+
+test('version 2: the author never publishes their own revision, even as a Super Admin; an unknown author refuses too', () => {
+  // Mutation checked: the self-publish guard removed → the author's own publish answers ok.
+  const authorSuper = { id: author.id, role: 'admin', is_super_admin: 1 };
+  assert.equal(refused(publish({ actor: authorSuper })), 'self_publish');
+  assert.equal(refused(publish({ approval: { ...approval, author_id: null } })), 'self_publish');
+  assert.equal(refused(publish({ approval: { ...approval, author_id: superAdmin.id } })), 'self_publish', 'the publisher wrote it');
+  assert.equal(refused(publish({ approval: { ...approval, policy_version: 1 } })), 'approval_policy_superseded', 'a version-1 approval cannot publish under version 2');
+});
+
+test('version 2: only a Super Admin withdraws or archives the live release, naming it, with a reason', () => {
+  // Mutations checked: the Super Admin check removed → an admin ends it; the reason check removed → a blank reason
+  // passes; the revision compare removed → a stale end passes.
+  const end = (over: Record<string, unknown> = {}) => endDecision({
+    policy, actor: superAdmin, publicationState: 'published', expectedReleasedRevisionId: 2, releasedRevisionId: 2, reason: ' Terms superseded ', ...over,
+  } as any);
+  assert.deepEqual(end(), { ok: true, reason: 'Terms superseded' });
+  assert.equal(refused(end({ actor: reviewer })), 'not_super_admin');
+  assert.equal(refused(end({ actor: { ...superAdmin, support_session: { id: 1 } } })), 'support_session');
+  assert.equal(refused(end({ policy: null })), 'policy_missing');
+  assert.equal(refused(end({ publicationState: 'withdrawn' })), 'not_published', 'an ended release is never ended again');
+  assert.equal(refused(end({ reason: '   ' })), 'reason_required');
+  assert.equal(refused(end({ reason: 'x'.repeat(2001) })), 'reason_required');
+  assert.equal(refused(end({ expectedReleasedRevisionId: 1 })), 'stale_revision');
 });
 
 test('a different admin approves the submitted revision; the author cannot approve their own', () => {
@@ -46,7 +74,7 @@ test('a different admin approves the submitted revision; the author cannot appro
 
 test('no configured policy refuses approval and publication', () => {
   for (const p of [null, undefined, { ...policy, reviewer: 'anyone' }]) assert.equal(refused(review({ policy: p })), 'policy_missing');
-  for (const p of [null, undefined, { ...policy, publisher: 'admin' }]) assert.equal(refused(publish({ policy: p })), 'policy_missing');
+  for (const p of [null, undefined, { ...policy, publisher: 'admin' }, { ...policy, publisher: 'super_admin' }]) assert.equal(refused(publish({ policy: p })), 'policy_missing');
 });
 
 test('only an admin outside a support session reviews, and only the revision under review', () => {
@@ -146,8 +174,9 @@ test('#9441 carried: each retrieval reads the projection again; only an NDA in f
   assert.equal(r('invited', 'revoked'), 'marketplace_teaser');
 });
 
-test('#9441 carried: Send notice is an admin\'s press on a published release; a replay adds nothing', () => {
-  // Mutations checked: the published check removed; recipients not deduplicated; recordIntent storing a replay.
+test('#9441 carried: Send notice is an admin\'s press on a published release', () => {
+  // Mutations checked: the published check removed; recipients not deduplicated. The durable store (one row per key
+  // and recipient, a replay adds nothing) is D5458-p3's table, proven in deal_release_5458.test.ts.
   const press = (over: Record<string, unknown> = {}) => noticeDecision({
     actor: reviewer, publicationState: 'published', releaseRevisionId: 2, operationKey: 'op_abc12345', recipients: [9, 4, 9, 'x'], ...over,
   } as any);
@@ -159,8 +188,4 @@ test('#9441 carried: Send notice is an admin\'s press on a published release; a 
   assert.equal(refused(press({ publicationState: 'approved' })), 'not_published');
   assert.equal(refused(press({ operationKey: 'bad key' })), 'invalid_key');
   assert.equal(refused(press({ recipients: [] })), 'no_recipients');
-  const store = new Map();
-  assert.equal(recordIntent(store, (ok as any).intent).replayed, false);
-  assert.equal(recordIntent(store, (press() as any).intent).replayed, true, 'the same press again');
-  assert.equal(store.size, 1);
 });

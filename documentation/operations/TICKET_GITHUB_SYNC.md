@@ -73,7 +73,8 @@ GitHub Sync shows the URL the Worker expects), content type
 `application/json`, the secret above, events **Issues** and **Issue
 comments**. Without the secret the webhook answers 503; a bad signature
 answers 401; any other event is acknowledged with a 2xx so GitHub does not
-retry. `GET /api/health` reports `github_sync.token`, `.repo` and
+retry. `GET /api/health-detail` (D9191: a Super Admin or the release token;
+before it, the public `/api/health`) reports `github_sync.token`, `.repo` and
 `.webhook_secret` as presence flags, never values.
 
 Each delivery's `X-GitHub-Delivery` id is recorded in `ticket_sync_events`,

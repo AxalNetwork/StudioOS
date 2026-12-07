@@ -1,19 +1,19 @@
 /**
  * D5454 part 5 (#5454) — the investor projection carries evidence only as the recipient's own
- * `investorManifestView` (D5457), never the revision's raw `evidence_refs`. Real `node:sqlite` over the schema
+ * `investorManifestView` (D5457), never the revision's raw `package_items`. Real `node:sqlite` over the schema
  * baseline plus the data-room, Raise evidence and D5454 migrations; the view is built from real store reads
  * (`resolveManifestSources`, `readRecipientFacts`). Every venture, investor, file and figure is invented.
  *
  * What it proves:
  *   - an investor's projection never contains a withheld item's ref, version, name or count, and never the raw
- *     `evidence_refs` or `audience_manifest`; it shows each delivered item as kind, source word, date and purpose;
+ *     `package_items` or `audience_manifest`; it shows each delivered item as kind, source word, date and purpose;
  *   - two investors with different access see different evidence from the same released revision;
  *   - without a view the projection has no evidence at all, and a view's extra keys are never copied;
  *   - the authoring and review projections are unchanged, and ignore a view;
  *   - a preparation that is not `listed` still projects nothing to an investor.
  *
  * MUTATION CHECKS (`scripts/mutation-check.mjs`; 6 mutations, 6 caught, 0 equivalent):
- *   P1  `evidence_refs` back in `PROJECTIONS.investor`                 → withheld-ref and no-view tests fail
+ *   P1  `package_items` back in `PROJECTIONS.investor`                 → withheld-ref and no-view tests fail
  *   P2  copy the view's `withheld` count into the projection             → withheld-ref test fails
  *   P3  copy each view item whole, without the key allowlist          → extra-keys test fails
  *   P4  attach the view to every projection, not only `investor`      → authoring test fails
@@ -87,7 +87,7 @@ const RELEASED = {
   content: {
     title: 'Harbor Ledger Seed', summary: 'Synthetic seed round', instrument: 'safe', currency: 'EUR',
     internal_notes: 'Synthetic internal note',
-    evidence_refs: [
+    package_items: [
       item('data_room_file', 'f-open', 2), item('data_room_file', 'f-nda'), item('data_room_file', 'f-loose'),
       item('raise_evidence_item', 'e-summary'), item('raise_evidence_item', 'e-nda'), item('pitch_deck', '501', 2),
     ],
@@ -119,7 +119,7 @@ test('investor projection: a withheld item is never named, versioned or counted;
     assert.equal(view.withheld, 3, 'fixture: the scoped investor is refused three of six items');
     const out = project('investor', PREP, RELEASED, view)!;
     const content = out.content as Record<string, any>;
-    assert.ok(!('evidence_refs' in content), 'the raw manifest never reaches an investor');
+    assert.ok(!('package_items' in content), 'the raw manifest never reaches an investor');
     assert.ok(!('audience_manifest' in content));
     assert.ok(!('internal_notes' in content));
     assert.equal(content.evidence.length, 3);
@@ -147,6 +147,8 @@ test('investor projection: each investor sees what their own access delivers fro
 test('investor projection: without a view there is no evidence; a view\'s extra keys are never copied', () => {
   const bare = project('investor', PREP, RELEASED)!.content as Record<string, unknown>;
   assert.deepEqual(Object.keys(bare).sort(), ['currency', 'instrument', 'summary', 'title']);
+  assert.ok(!(PROJECTIONS.investor.content as readonly string[]).includes('package_items'));
+  // ADP-02's field-level evidence is internal authoring material too (D5456 part 3).
   assert.ok(!(PROJECTIONS.investor.content as readonly string[]).includes('evidence_refs'));
   const smuggled = { items: [{ kind: 'data_room_file', category: 'document', as_of: '2026-10-02', purpose: 'claim_support', ref: 'f-nda', version: 9, label: 'Harbor model.xlsx' }], withheld: 5 } as any;
   const out = project('investor', PREP, RELEASED, smuggled)!;
@@ -162,11 +164,11 @@ test('authoring and review projections are unchanged and ignore an investor view
     const authoring = project('authoring', PREP, working, view)!;
     const expected = Object.fromEntries(REVISION_CONTENT_KEYS.filter((k) => k in working.content).map((k) => [k, (working.content as any)[k]]));
     assert.deepEqual(authoring.content, expected, 'every revision key, the raw manifest included, and nothing else');
-    assert.deepEqual((authoring.content as any).evidence_refs, RELEASED.content.evidence_refs);
+    assert.deepEqual((authoring.content as any).package_items, RELEASED.content.package_items);
     assert.ok(!('evidence' in (authoring.content as any)));
     assert.deepEqual(authoring, project('authoring', PREP, working), 'a view changes nothing in the authoring projection');
     const review = project('review', PREP, working, view)!;
-    assert.deepEqual((review.content as any).evidence_refs, RELEASED.content.evidence_refs);
+    assert.deepEqual((review.content as any).package_items, RELEASED.content.package_items);
     assert.ok(!('evidence' in (review.content as any)) && !('internal_notes' in (review.content as any)));
   } finally { db.close(); }
 });

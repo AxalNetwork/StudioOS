@@ -8,7 +8,8 @@
  *   - the signup's every state renders, and the sent state is one sentence
  *     for every address: nothing on the page says whether it is subscribed;
  *   - the token pages handle a confirmed, an expired, a used or bad token and
- *     an unexplained failure, each with its own words;
+ *     an unexplained failure, each with its own words (an expired, used or
+ *     missing one offers a fresh link since D7014 part 2, WEB-05);
  *   - Save sends only what changed; unsubscribing shows the unsubscribed page
  *     and Resubscribe restores what was on;
  *   - the member's switches round-trip through `PUT /api/me/newsletters` and
@@ -195,10 +196,10 @@ test('the confirm page: confirmed, expired, used, unconfigured and an unexplaine
   // D810's POST answers the labels themselves.
   assert.deepEqual(model.confirmView({ ok: true, status: 'confirmed', topics: ['The Axal VC Brief', 'Events'] }, null).topics, ['The Axal VC Brief', 'Events']);
 
+  // D7014 part 2 (WEB-05): an expired or used link offers a fresh one (newsletter_no_link_7014.test.mjs).
   const expired = draw(model.confirmView(null, refusal(410, 'token_expired')));
-  assert.match(expired, /This link has expired\..*Subscribe again/);
-  assert.match(render(React.createElement(ConfirmView, { view: { state: 'expired' } })), /href="\/newsletter"/);
-  assert.match(draw(model.confirmView(null, refusal(410, 'token_invalid'))), /already been used or is not valid/);
+  assert.match(expired, /This link has expired or is incomplete\..*Email me a fresh link →/);
+  assert.match(draw(model.confirmView(null, refusal(410, 'token_invalid'))), /This link has expired or is incomplete\./);
   assert.match(draw(model.confirmView(null, refusal(503, 'newsletter_unconfigured'))), /not open yet/);
   const failed = draw(model.confirmView(null, refusal(500, 'internal')));
   assert.match(failed, /could not be confirmed.*has not been used.*Try again/);
@@ -243,7 +244,7 @@ test('a used link is found by the check, before any confirm', async (t) => {
   const v = await mountContracts(React.createElement(Page), '/newsletter/confirm?token=abcdefghijklmnopqrstuvwxyz');
   t.after(() => v.unmount());
   await v.flush();
-  assert.match(v.text(), /already been used or is not valid/);
+  assert.match(v.text(), /This link has expired or is incomplete\./);
   assert.equal(confirms, 0);
 });
 
@@ -255,7 +256,7 @@ test('a link with no token is a bad link, and nothing is sent', async (t) => {
   t.after(() => v.unmount());
   await v.flush();
   assert.equal(calls, 0);
-  assert.match(v.text(), /already been used or is not valid/);
+  assert.match(v.text(), /This link has expired or is incomplete\./);
 });
 
 // ---------------------------------------------------------------- W3
@@ -319,14 +320,14 @@ test('a link that names a topic offers "Unsubscribe from [topic]"; Resubscribe t
 
 test('a bad or expired preferences token reads as a bad link', async (t) => {
   const bad = await mountPrefs(t, { preferences: async () => { throw refusal(403, 'token_invalid'); } });
-  assert.match(bad.text(), /This link is not valid any more\..*latest email/);
+  assert.match(bad.text(), /This link has expired or is incomplete\..*Email me a fresh link →/);
   assert.equal(model.preferencesFailure(refusal(503, 'newsletter_unconfigured')), 'unconfigured');
 });
 
 test('a link with no token reads as a bad link, and nothing is read', async (t) => {
   let calls = 0;
   const none = await mountPrefs(t, { preferences: async () => { calls += 1; return PREFS; } }, '/newsletter/preferences');
-  assert.match(none.text(), /This link is not valid any more\./);
+  assert.match(none.text(), /This link has expired or is incomplete\./);
   assert.equal(calls, 0);
 });
 
@@ -346,7 +347,7 @@ test('a write refused for its token goes to the bad-link page, not a silent fail
   });
   await v.toggle('Insights');
   await v.click('Save');
-  assert.match(v.text(), /This link is not valid any more\./);
+  assert.match(v.text(), /This link has expired or is incomplete\./);
 });
 
 test('an unsubscribed subscriber opening the link reads that, and saving a topic resubscribes', () => {

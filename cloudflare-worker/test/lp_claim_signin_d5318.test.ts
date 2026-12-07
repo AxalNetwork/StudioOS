@@ -78,6 +78,9 @@ test('claimLpRowsForAddress links a new row only to the one verified, active hol
   assert.deepEqual(await claimLpRowsForAddress(env, 'nobody@example.invalid', 72), { claimed: 0 });
   assert.equal(ownerOf(705), null, 'an address no account holds links nothing');
 
+  // D9044 (#9044): idx_users_email_lower refuses a case pair once the backfill has run; drop it to model a database
+  // from before that migration, where such a pair could still exist.
+  h.db.exec('DROP INDEX IF EXISTS idx_users_email_lower');
   h.db.exec("INSERT INTO users(id, role, name, email, is_active, email_verified) VALUES (8, 'investor', 'Synthetic 8', 'twin@example.invalid', 1, 1), (9, 'investor', 'Synthetic 9', 'TWIN@example.invalid', 1, 1)");
   h.db.exec("INSERT INTO limited_partners(id, fund_id, email, user_id) VALUES (706, 72, 'twin@example.invalid', NULL)");
   assert.deepEqual(await claimLpRowsForAddress(env, 'twin@example.invalid', 72), { claimed: 0 });

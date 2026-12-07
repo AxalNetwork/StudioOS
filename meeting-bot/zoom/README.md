@@ -10,7 +10,7 @@ Install the pinned binding in `requirements.txt` on Linux x86_64 with Python
 B8 owns the image. This folder does not download an SDK or install software at
 runtime. On macOS the native import is unavailable; tests never import it.
 The binding source inspected is `noah-duncan/py-zoom-meeting-sdk`, and PyPI
-0.0.27 is the deployment candidate. Its actual native SDK version and Linux
+0.0.28 is the deployment candidate. Its actual native SDK version and Linux
 image loading still require B8 verification before enabling dispatch.
 
 Node's `ZoomSidecar` starts one Python process per run. It passes a short-lived

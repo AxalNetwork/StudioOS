@@ -10,20 +10,29 @@
  * With no configured policy, approval and publication are refused while drafting stays available. Publishing never
  * notifies anyone: an admin presses a separate notice, and one logical notice has one durable delivery intent.
  * Invite-without-NDA readers see the synthetic teaser; the full package only after the NDA.
+ *
+ * VERSION 2 (the owner, 2026-12-04, D5458-p3): whoever wrote the revision may not publish it either, so a second
+ * Super Admin publishes; and only a Super Admin withdraws or archives a release, with a reason, each one audited.
+ * An approval recorded under version 1 cannot publish under version 2 (`approval_policy_superseded`).
  */
 import { isSuperAdmin } from '../auth';
 import type { ProjectionName } from './dealPreparation';
 import { RELEASE_AUDIENCES, type ReleaseAudience } from './dealPackageManifest';
 
-/** The owner's 2026-11-16 policy. A new answer is a new version; an approval records the version it was given under. */
-export const RELEASE_POLICY_VERSION = 1 as const;
+/**
+ * The owner's policy: version 1 of 2026-11-16, version 2 of 2026-12-04. A new answer is a new version; an approval
+ * records the version it was given under.
+ */
+export const RELEASE_POLICY_VERSION = 2 as const;
 
 export type ReleasePolicy = {
   version: number;
   /** Who approves: an admin other than the revision's author. */
   reviewer: 'distinct_admin';
-  /** Who publishes: a Super Admin. */
-  publisher: 'super_admin';
+  /** Who publishes: a Super Admin who did not write the revision. */
+  publisher: 'super_admin_not_author';
+  /** Who withdraws or archives a release: a Super Admin, with a reason. */
+  ender: 'super_admin';
   /** Whether publishing sends anything by itself. The owner's answer is no. */
   publishNotifies: false;
 };
@@ -31,7 +40,8 @@ export type ReleasePolicy = {
 export const OWNER_RELEASE_POLICY: Readonly<ReleasePolicy> = Object.freeze({
   version: RELEASE_POLICY_VERSION,
   reviewer: 'distinct_admin',
-  publisher: 'super_admin',
+  publisher: 'super_admin_not_author',
+  ender: 'super_admin',
   publishNotifies: false,
 });
 
@@ -41,7 +51,8 @@ export type ApprovalRefusal = 'policy_missing' | 'not_admin' | 'support_session'
 export type PublishRefusal =
   | 'policy_missing' | 'not_super_admin' | 'support_session' | 'no_approval' | 'approval_stale'
   | 'content_changed' | 'manifest_changed' | 'audience_changed'
-  | 'approval_policy_superseded' | 'self_approval' | 'reviewer_revoked' | 'issuer_moved';
+  | 'approval_policy_superseded' | 'self_approval' | 'self_publish' | 'reviewer_revoked' | 'issuer_moved';
+export type EndRefusal = 'policy_missing' | 'not_super_admin' | 'support_session' | 'not_published' | 'reason_required' | 'stale_revision';
 
 const idOf = (v: unknown): number | null => {
   const n = Number(v);
@@ -129,10 +140,13 @@ export function publishDecision(input: {
   issuerDrift: 'same' | 'moved' | 'detached';
 }): { ok: true } | { ok: false; code: PublishRefusal } {
   const { policy, actor, approval, release } = input;
-  if (!policy || policy.publisher !== 'super_admin') return { ok: false, code: 'policy_missing' };
+  if (!policy || policy.publisher !== 'super_admin_not_author') return { ok: false, code: 'policy_missing' };
   if (!actor || !isSuperAdmin(actor as any)) return { ok: false, code: 'not_super_admin' };
   if ((actor as any).support_session) return { ok: false, code: 'support_session' };
   if (!approval || idOf(approval.revision_id) == null) return { ok: false, code: 'no_approval' };
+  // Version 2: the revision's author never publishes it, whoever approved it. An unknown author counts as the actor.
+  const authorId = idOf(approval.author_id);
+  if (authorId == null || authorId === idOf(actor.id)) return { ok: false, code: 'self_publish' };
   // The exact release binding: the same preparation and revision, then the same content, manifest and audience.
   if (!validRelease(release) || idOf(approval.revision_id) !== release.revision_id
     || idOf(approval.deal_preparation_id) !== release.deal_preparation_id) return { ok: false, code: 'approval_stale' };
@@ -223,10 +237,28 @@ export function noticeDecision(input: {
   return { ok: true, intent: { key, release_revision_id: idOf(input.releaseRevisionId)!, pressed_by: idOf(actor.id)!, recipients } };
 }
 
-/** Add an intent to a durable store keyed by `key`: a replay returns the stored intent and adds nothing. */
-export function recordIntent(store: Map<string, NoticeIntent>, intent: NoticeIntent): { intent: NoticeIntent; replayed: boolean } {
-  const existing = store.get(intent.key);
-  if (existing) return { intent: existing, replayed: true };
-  store.set(intent.key, intent);
-  return { intent, replayed: false };
+/**
+ * Whether `actor` may withdraw or archive the live release (policy version 2): a Super Admin outside a support
+ * session, on a published release, naming the released revision they saw, with a reason. Ending a release removes it
+ * from discovery and from further notices; it never deletes a commitment, a signed document or the release itself.
+ * The durable notice store is `deal_release_notice_intents` (migration 202612042035_5458), written by
+ * `dealReleaseStore.pressNotice`, one row per recipient under the key `noticeIntentKey` gives.
+ */
+export function endDecision(input: {
+  policy: ReleasePolicy | null | undefined;
+  actor: Actor;
+  publicationState: unknown;
+  expectedReleasedRevisionId: unknown;
+  releasedRevisionId: unknown;
+  reason: unknown;
+}): { ok: true; reason: string } | { ok: false; code: EndRefusal } {
+  const { policy, actor } = input;
+  if (!policy || policy.ender !== 'super_admin') return { ok: false, code: 'policy_missing' };
+  if (!actor || !isSuperAdmin(actor as any)) return { ok: false, code: 'not_super_admin' };
+  if ((actor as any).support_session) return { ok: false, code: 'support_session' };
+  if (input.publicationState !== 'published' || idOf(input.releasedRevisionId) == null) return { ok: false, code: 'not_published' };
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (!reason || reason.length > 2000) return { ok: false, code: 'reason_required' };
+  if (idOf(input.expectedReleasedRevisionId) !== idOf(input.releasedRevisionId)) return { ok: false, code: 'stale_revision' };
+  return { ok: true, reason };
 }

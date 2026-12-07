@@ -459,6 +459,8 @@ test('a withdrawal clears the summary, the digest and the pending suggestions; d
   const severities = n(f.db, 'SELECT COUNT(*) n FROM interview_pain_severities');
   assert.equal(severities, 1, 'Accept wrote the module row');
   const pendingBefore = n(f.db, "SELECT COUNT(*) n FROM validate_proposals WHERE session_id = ? AND status = 'pending'", id);
+  const segmentsBefore = n(f.db, 'SELECT COUNT(*) n FROM interview_transcript_segments WHERE session_id = ?', id);
+  assert.ok(segmentsBefore > 0, 'there was a transcript to delete');
 
   assert.equal((await call(f.env, 'PATCH', `/sessions/${id}/consent`, { status: 'declined' })).status, 200);
   const s = row(f.db, id);
@@ -470,7 +472,11 @@ test('a withdrawal clears the summary, the digest and the pending suggestions; d
   assert.equal(n(f.db, 'SELECT COUNT(*) n FROM interview_pain_severities'), severities, 'the module row is untouched');
   const log = f.db.prepare("SELECT details FROM activity_logs WHERE action = 'interview_consent_withdrawn'").all();
   assert.equal(log.length, 1);
-  assert.deepEqual(JSON.parse(log[0].details), { session_uid: s.uid, pending_deleted: pendingBefore, decided_unquoted: 1 }, 'counts only, no text');
+  // D9763: the withdrawal deleted the transcript too; the log row counts it, and carries no text.
+  assert.deepEqual(JSON.parse(log[0].details), {
+    session_uid: s.uid, pending_deleted: pendingBefore, decided_unquoted: 1, segments_deleted: segmentsBefore, audio_chunks: 0,
+  }, 'counts only, no text');
+  assert.equal(n(f.db, 'SELECT COUNT(*) n FROM interview_transcript_segments WHERE session_id = ?', id), 0, 'D9763: no transcript is left');
 
   const calls = f.ai.length;
   for (const trigger of ['chat_quiet', 'consent_given'] as const) await runSessionStructureJob(f.env, { session_id: id, user_id: ME, trigger });

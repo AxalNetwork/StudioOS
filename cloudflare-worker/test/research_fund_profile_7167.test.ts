@@ -204,9 +204,11 @@ test('each comparison cell carries the same provenance as the fund read', async 
   await call(f, 'POST', `/projects/${uid}/comparisons`, { kind: 'fund', uids: ['north-opp', 'north-v', 'solo'] });
   const read = await call(f, 'GET', `/projects/${uid}/comparisons`);
   assert.deepEqual(read.body.attributes.fund.map((a: any) => a.key),
-    ['manager', 'size', 'vintage', 'hq', 'focus', 'fund_number', 'stage', 'source_use', 'notable_lps', 'backing']);
-  assert.deepEqual(ATTRIBUTES.fund.slice(0, 8).map((a) => a.label),
-    ['Manager', 'Reported size', 'Vintage', 'Manager HQ', 'Stated focus', 'Label in the list', 'Investment stage', 'Source use']);
+    ['manager', 'size', 'vintage', 'hq', 'focus', 'fund_number', 'stage', 'geography', 'cheque', 'source_use', 'notable_lps', 'backing']);
+  // D7759: FND-P18 puts Investment geography and Initial cheque under Investment stage.
+  // Mutation checked: drop the two entries, or swap them → the key list differs.
+  assert.deepEqual(ATTRIBUTES.fund.slice(0, 10).map((a) => a.label),
+    ['Manager', 'Reported size', 'Vintage', 'Manager HQ', 'Stated focus', 'Label in the list', 'Investment stage', 'Investment geography', 'Initial cheque', 'Source use']);
   const [opp, v, lone] = read.body.comparisons[0].members.map((m: any) => m.values);
   const profile = (await call(f, 'GET', '/fund-directory/north-opp')).body.item.provenance;
   // Mutation checked: drop the provenance from the size cell → undefined.

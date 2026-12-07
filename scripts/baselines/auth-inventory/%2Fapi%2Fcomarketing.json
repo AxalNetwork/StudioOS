@@ -2,16 +2,22 @@
   "GET /api/comarketing/me/pitches/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "The pitching partner (partner_id = the caller's partner) or an admin; another partner gets the unknown pitch's 404; a non-partner gets 403 before any pitch is read; nothing changes; no session 401."
   },
   "PATCH /api/comarketing/me/pitches/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "The pitching partner only; another partner gets the unknown pitch's 404; a non-partner gets 403, and an admin without a partner profile is refused, before any pitch is read; nothing changes; no session 401."
   },
   "POST /api/comarketing/me/pitches/:uid/withdraw": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
+    "note": "The pitching partner only; another partner gets the unknown pitch's 404; a non-partner gets 403, and an admin without a partner profile is refused, before any pitch is read; nothing changes; no session 401."
   }
 }

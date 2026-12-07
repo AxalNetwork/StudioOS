@@ -23,6 +23,8 @@
  * own column or panel Unreadable with a Retry, and never reads as zero or as
  * an empty book. A Worker `detail` never reaches the page.
  */
+import { useAuth } from '../../hooks/useAuthSync';
+import PortfolioSavedViews, { viewCaption } from './PortfolioSavedViews';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw, Search } from 'lucide-react';
@@ -153,7 +155,7 @@ function MarkDateCell({ r, onOpen, requests }) {
   );
 }
 
-function Register({ rows, total, asOf, filter, setFilter, query, setQuery, stage, setStage, onOpen, markHistory, requests }) {
+function Register({ rows, total, asOf, filter, setFilter, query, setQuery, stage, setStage, onOpen, markHistory, requests, savedViews, caption, chooseView }) {
   const shown = filterRegister(rows, { query, keep: (r) => (REGISTER_FILTERS[filter] || REGISTER_FILTERS.all)(r, stage) });
   const stages = [...new Set(rows.map((r) => r.stage).filter(Boolean))].sort();
   const periods = [...new Set(rows.map((r) => r.reporting.period).filter(Boolean))];
@@ -180,10 +182,12 @@ function Register({ rows, total, asOf, filter, setFilter, query, setQuery, stage
             <label className="pf-select"><span className="pf-sr">Stage</span>
               <select value={stage} onChange={(e) => setStage(e.target.value)} data-testid="select-positions-stage">
                 <option value="all">All recorded stages</option>
+                {stage !== 'all' && !stages.includes(stage) && <option value={stage}>{stage} · none now</option>}
                 {stages.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
               </select>
             </label>
           ) : null}
+          {savedViews}
         </div>
       </div>
       <ZoneToolbar
@@ -197,7 +201,7 @@ function Register({ rows, total, asOf, filter, setFilter, query, setQuery, stage
       ) : (
         <div className="pf-table-wrap">
           <table className="pf-table pf-register">
-            <caption>Investment register · gross · {asOf ? `as of ${day(asOf)}` : 'latest recorded marks'} · {shown.length} of {rows.length}</caption>
+            <caption>Investment register · gross · {asOf ? `as of ${day(asOf)}` : 'latest recorded marks'} · {shown.length} of {rows.length}{caption}</caption>
             <thead><tr>
               <th scope="col">Company</th><th scope="col" className="n">Invested</th><th scope="col" className="n">Ownership</th>
               <th scope="col" className="n">Latest FMV</th><th scope="col" className="n">Multiple</th><th scope="col">Mark date</th>
@@ -222,7 +226,7 @@ function Register({ rows, total, asOf, filter, setFilter, query, setQuery, stage
                   <td data-label="Health"><HealthStatus health={r.health} /></td>
                 </tr>
               ))}
-              {shown.length === 0 ? <tr><td colSpan={9} className="pf-note" data-testid="positions-no-match">No position matches these filters. {rows.length} {rows.length === 1 ? 'is' : 'are'} recorded.</td></tr> : null}
+              {shown.length === 0 ? <tr><td colSpan={9} className="pf-note" data-testid="positions-no-match">No position matches these filters. {rows.length} {rows.length === 1 ? 'is' : 'are'} recorded. {caption && <><button type="button" onClick={() => { setStage('all'); setFilter('all'); setQuery(''); }}>Clear filters</button> <button type="button" onClick={chooseView}>Choose another view</button></>}</td></tr> : null}
               {total ? (
                 <tr className="pf-total" data-testid="positions-total">
                   <th scope="row" data-label="Total">Total · {total.count} position{total.count === 1 ? '' : 's'}</th>
@@ -424,10 +428,20 @@ export function MarkHistory({ state, onClose }) {
 }
 
 export default function InvestorPortfolioPositions() {
+  const { user } = useAuth() || {};
+  return <PortfolioTablePage key={[user?.id, user?.uid, user?.impersonated_by].join('/')} />;
+}
+
+function PortfolioTablePage() {
   const [asOf, setAsOf] = useState('');
   const [filter, setFilter] = useState('all');
   const [stage, setStage] = useState('all');
   const [query, setQuery] = useState('');
+  const [active, setActive] = useState(null);
+  const spec = { query, stage, filter, as_of: asOf };
+  const triggerRef = useRef(null);
+  const savedViews = <PortfolioSavedViews triggerRef={triggerRef} page="positions" spec={spec} active={active} setActive={setActive}
+    apply={view => { setQuery(view.query); setFilter(view.filter); setStage(view.stage); setAsOf(view.as_of); }} />;
   const [drawer, setDrawer] = useState(null);
   const [marks, setMarks] = useState(null);
   const { reads, retry, reload } = usePortfolioReads(sourcesFor(asOf));
@@ -523,17 +537,17 @@ export default function InvestorPortfolioPositions() {
       )}
     >
       <AsOfBar asOf={asOf} onApply={setAsOf} compliance={reads.compliance} />
-      {positionsState === 'loading' ? <section className="pf-card"><Skeleton rows={4} /></section> : null}
+      {positionsState === 'loading' ? <section className="pf-card">{savedViews}<Skeleton rows={4} /></section> : null}
       {positionsState === 'unreadable' ? (
         <section className="pf-card" aria-labelledby="pf-register-title">
-          <div className="pf-card-head"><h2 id="pf-register-title">Investment register</h2></div>
+          <div className="pf-card-head"><h2 id="pf-register-title">Investment register</h2>{savedViews}</div>
           <SourceFailure what="Positions" claim="No empty book or zero is shown in its place." onRetry={() => retry('positions')} testid="status-investor-positions-error" retryTestid="button-retry-investor-positions" />
         </section>
       ) : null}
       {positionsState === 'ok' ? (
         <>
           <MarkCounts counts={counts} />
-          <Register rows={rows} total={total} asOf={asOf} filter={filter} setFilter={setFilter} query={query} setQuery={setQuery}
+          <Register savedViews={savedViews} chooseView={() => triggerRef.current?.click()} caption={viewCaption('positions', active, spec)} rows={rows} total={total} asOf={asOf} filter={filter} setFilter={setFilter} query={query} setQuery={setQuery}
             stage={stage} setStage={setStage} onOpen={readDrawer} markHistory={markHistory} requests={requests} />
         </>
       ) : null}

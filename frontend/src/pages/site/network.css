@@ -121,6 +121,49 @@
   .ax-nw .ax-art-card:hover { transform: none; }
 }
 
+/* D8791-p2 (#8791, WS-11 to WS-17): the Filtered by bar, its chips, the
+   no-match, empty-publication and Unavailable notes, the skeletons and the
+   failed sectors read. Light only, as the public site is. */
+.ax-nw .ax-art-applied {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 14px;
+  padding: 12px 14px; border: 1px solid var(--ax-line-2); border-radius: 12px; background: #fff;
+}
+.ax-nw .ax-art-applied-k { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: var(--ax-muted); margin-right: 4px; }
+.ax-nw .ax-art-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 6px 4px 12px;
+  border-radius: 99px; border: 1px solid var(--ax-violet); background: #f6f4fd; color: var(--ax-ink);
+  font: inherit; font-size: 13px; cursor: pointer; max-width: 100%;
+}
+.ax-nw .ax-art-chip-k { font-size: 11px; font-weight: 700; color: var(--ax-violet); }
+.ax-nw .ax-art-chip-v { font-weight: 700; overflow-wrap: anywhere; }
+.ax-nw .ax-art-chip-x {
+  flex: none; width: 24px; height: 24px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; color: var(--ax-violet); font-weight: 700;
+}
+.ax-nw .ax-art-link {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px; border: 0; background: transparent;
+  font: inherit; font-size: 13.5px; font-weight: 700; color: var(--ax-violet); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.ax-nw .ax-art-applied-all { margin-left: auto; }
+.ax-nw .ax-art-secua { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: 6px; font-size: 12.5px; font-weight: 600; color: #92400e; }
+.ax-nw .ax-art-note {
+  display: flex; gap: 18px; align-items: flex-start; margin-top: 26px; padding: 28px 30px; max-width: 760px;
+  border: 1px solid #e8e6ee; border-radius: 15px; background: #fff;
+}
+.ax-nw .ax-art-note.is-ua { border-color: #f3d9a8; border-left: 4px solid #b45309; background: #fffbeb; }
+.ax-nw .ax-art-note-g {
+  flex: none; width: 40px; height: 40px; border-radius: 99px; display: flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid #e8e6ee; font-weight: 700; color: var(--ax-muted);
+}
+.ax-nw .ax-art-note.is-ua .ax-art-note-g { border-color: #f3d9a8; color: #92400e; }
+.ax-nw .ax-art-note-b { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ax-nw .ax-art-note-t { margin: 0; font-size: 17px; font-weight: 700; color: var(--ax-ink); overflow-wrap: anywhere; }
+.ax-nw .ax-art-note-t b { font-weight: 800; }
+.ax-nw .ax-art-note-s { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ax-body); overflow-wrap: anywhere; }
+.ax-nw .ax-art-note-a { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+.ax-nw .ax-art-skel { min-height: 150px; gap: 12px; }
+.ax-nw .ax-art-skel-l { display: block; height: 14px; border-radius: 6px; background: #f0eff3; }
+
 /* ---------- The Directory (DIRECTORY) ---------- */
 .ax-nw .ax-dir-figs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin: 32px 0 0; padding: 0; list-style: none; }
 .ax-nw .ax-dir-fig { border: 1px solid #e8e6ee; border-radius: 14px; padding: 20px 22px; background: #fff; }
@@ -152,6 +195,11 @@
   .ax-nw .ax-res-3, .ax-nw .ax-dir-figs, .ax-nw .ax-dir-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 640px) {
+  /* WS-16: 44px targets on a phone; the note's actions take the full width. */
+  .ax-nw .ax-pill, .ax-nw .ax-art-chip, .ax-nw .ax-art-link { min-height: 44px; }
+  .ax-nw .ax-art-applied-all { margin-left: 0; }
+  .ax-nw .ax-art-note { padding: 22px 18px; gap: 14px; }
+  .ax-nw .ax-art-note-a > * { width: 100%; justify-content: center; text-align: center; }
   .ax-nw { padding-top: 44px; padding-bottom: 64px; }
   .ax-nw.ax-nw-hub { padding-top: 28px; }
   .ax-nw .ax-nw-h1 { font-size: 36px; }
@@ -168,3 +216,5 @@
   .ax-nw .ax-res-member .ax-nw-row-main { flex: 1 1 calc(100% - 50px); }
   .ax-nw .ax-res-member .ax-chip { margin-left: 50px; }
 }
+/* D8791-p2 WS-15D: a sector key the taxonomy does not list is shown as the key. */
+.ax-nw .ax-chip.ax-art-key { background: #fff; color: var(--ax-body); border: 1px dashed var(--ax-faint); font-family: var(--font-mono); text-transform: none; letter-spacing: 0; }
