@@ -12,6 +12,7 @@ import { Pill } from '../../../ui';
 import { input } from './parts';
 import useRecordCrumb from '../useRecordCrumb';
 import PublishDialog, { PublishResult } from './PublishDialog';
+import ConfirmStripSlot from '../../hq/workgraph/drafting/ConfirmStripSlot';
 import { isSuperAdminUser } from '../../../lib/shellRole';
 import DraftPages from './DraftPages';
 import VersionCompare from './VersionCompare';
@@ -415,6 +416,9 @@ export default function TemplateEditor({ slug: openedSlug, isNew: openedNew, row
       {result?.mode === 'publish' && (
         <div className="mt-3">
           <PublishResult publication={result.publication} version={V} usageCount={row?.usage_count} user={user} />
+          {/* D5582 part 7 (WG-15B): a Super Admin's WorkGraph strip under the result; an HQ author sees nothing new. */}
+          <div className="mt-3"><ConfirmStripSlot key={`${result.publication?.template_id}:${result.publication?.version}`} user={user} kind="legal_template"
+            sourceId={result.publication?.template_id} testId="template-workgraph-strip" /></div>
         </div>
       )}
       {err && <div role="alert" className="mt-3 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{err}</div>}

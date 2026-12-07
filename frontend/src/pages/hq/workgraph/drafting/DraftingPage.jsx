@@ -27,8 +27,8 @@ import {
  *
  * Nothing here publishes, signs, merges or picks a variant. A value the Worker does not serve (the asset's name,
  * Current or Changed per listed asset, the approver, history, a pick route, rendered downloads, Eadwyn's explanations)
- * reads Not recorded with its ◇ tag. The domain screens' Confirm strip (WG-15) is not built here: no read finds an
- * asset from a domain screen or serves a saved version's digest (◇ #8833).
+ * reads Not recorded with its ◇ tag. The domain screens' Confirm strip (WG-15) is `ConfirmStrip.jsx` (D5582 part 7),
+ * mounted on the template publication result and the partner's saved quote version.
  */
 export default function DraftingPage() {
   const { asset } = useParams();

@@ -21,6 +21,8 @@ import ZoneToolbar from '../../../workspaces/ZoneToolbar';
 import ZoneDraft from '../../../workspaces/ZoneDraft';
 import HeaderAsk from '../../../ui/HeaderAsk.jsx';
 import { Pill } from '../../../ui';
+import { useAuth } from '../../../hooks/useAuthSync';
+import ConfirmStripSlot from '../../hq/workgraph/drafting/ConfirmStripSlot';
 import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit';
 
 /**
@@ -386,6 +388,9 @@ export default function PartnerProposalsZone() {
   const [drafts, setDrafts] = useState({});
   const formRef = useRef(null);
   const draft = (editId != null && drafts[editId]) || EMPTY_DRAFT;
+  // D5582 part 7 (WG-15C): the quote version just saved, for the Super Admin's WorkGraph strip. The partner sees nothing new.
+  const { user } = useAuth() || {};
+  const [wgSaved, setWgSaved] = useState(null);
   const setDraftField = (field, value) => {
     if (editId == null) return;
     setDrafts((all) => ({ ...all, [editId]: { ...(all[editId] || EMPTY_DRAFT), [field]: value } }));
@@ -692,17 +697,19 @@ export default function PartnerProposalsZone() {
                 const id = editId;
                 const sent = draft;
                 if (priceBad) return;
+                let added = null;
                 const saved = await run(
-                  () => api.addPartnerProposalVersion(id, {
+                  async () => { added = await api.addPartnerProposalVersion(id, {
                     change_summary: sent.change_summary,
                     note: sent.note,
                     // DOLLARS IN THE BOX, CENTS ON THE WIRE. Every new money
                     // column in this bucket is integer cents; the field asks
                     // for the figure a person says out loud.
                     price_cents: price.cents,
-                  }),
+                  }); },
                   'Version recorded.', `version:${id}`,
                 );
+                if (saved) setWgSaved({ quoteId: id, versionId: added?.id ?? null });
                 // Cleared only after the server took it, and only that proposal's.
                 if (saved) setDrafts((all) => { const n = { ...all }; delete n[id]; return n; });
               }}
@@ -710,6 +717,9 @@ export default function PartnerProposalsZone() {
               Add the version
             </button>
             <SaveNote note={editId != null && note?.scope === `version:${editId}` ? note : null} />
+            {wgSaved && wgSaved.quoteId === editId ? (
+              <div className="mt-3"><ConfirmStripSlot key={`${wgSaved.quoteId}:${wgSaved.versionId}`} user={user} kind="offer" sourceId={wgSaved.quoteId} testId="partner-workgraph-strip" /></div>
+            ) : null}
 
             {items.some((r) => r.state === 'Lost') && (
               <div className="mt-5 border-t border-axal-hairline pt-4 dark:border-gray-700">
