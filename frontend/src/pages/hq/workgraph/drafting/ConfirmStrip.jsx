@@ -4,12 +4,12 @@ import { Sheet } from '../../../../ui';
 import { adminWorkgraphDraftingApi as api } from '../../../../lib/api/adminWorkgraphDrafting.js';
 import { BTN, PRIMARY, SMALL, FOCUS, useRead, Uid, Digest, Refusal } from './draftingParts';
 import { assetPath, newKey, refusalOf } from './draftingModel';
-import { STRIP_KINDS, stripState, stripTitle, unreadableWhy, confirmBody, draftingListFor } from './confirmStripModel';
+import { STRIP_KINDS, stripWanted, stripState, stripTitle, unreadableWhy, confirmBody, draftingListFor } from './confirmStripModel';
 
 /**
  * D5582 part 7 (#5582): the Super Admin Confirm publication strip, boards WG-15A to WG-15C and WG-18G of the "WorkGraph
  * Frozen Export and Confirm" canvas (D5580-p6), drawn on the three domain screens beside the unchanged founder, HQ
- * author and partner views. `ConfirmStripSlot.jsx` mounts it only for a Super Admin; the lookup it reads answers
+ * author and partner views. Each screen loads it lazily, only for a Super Admin; the lookup it reads answers
  * `drafting_unavailable` off the HQ preview deployment, and then the strip draws nothing at all.
  *
  * It reads the record's asset and head and the saved version's digest (GET /api/admin/workgraph/drafting-assets/
@@ -19,7 +19,14 @@ import { STRIP_KINDS, stripState, stripTitle, unreadableWhy, confirmBody, drafti
  * route lists them); a template whose clauses need them is refused with `clause_lease_required`, and the strip links
  * the drafting page, where reservations are taken.
  */
-export default function ConfirmStrip({ kind, sourceId, testId = 'workgraph-strip' }) {
+export default function ConfirmStrip({ user, kind, sourceId, testId = 'workgraph-strip' }) {
+  // The domain screens import this lazily, behind their own Super Admin check, so the strip's code and its read stay
+  // out of the founder's, HQ author's and partner's page. This repeats the whole check before anything is read.
+  if (!stripWanted(user, kind, sourceId)) return null;
+  return <LoadedStrip kind={kind} sourceId={String(sourceId)} testId={testId} />;
+}
+
+function LoadedStrip({ kind, sourceId, testId }) {
   const read = useRead(() => api.domain(kind, sourceId), [kind, sourceId]);
   const st = stripState(read.read, read.error);
   const [sheet, setSheet] = useState(false);

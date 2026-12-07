@@ -1,6 +1,6 @@
 import { formatMinor } from '../../../lib/money.js';
 import { amountToCents } from '../../../lib/moneyInput.js';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { readAllPages } from '../../../lib/pagedRead';
@@ -22,8 +22,11 @@ import ZoneDraft from '../../../workspaces/ZoneDraft';
 import HeaderAsk from '../../../ui/HeaderAsk.jsx';
 import { Pill } from '../../../ui';
 import { useAuth } from '../../../hooks/useAuthSync';
-import ConfirmStripSlot from '../../hq/workgraph/drafting/ConfirmStripSlot';
+import { isSuperAdminUser } from '../../../lib/shellRole';
 import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit';
+
+// D5582 part 7 (WG-15C): loaded only for a Super Admin, so the partner's page carries none of it.
+const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/ConfirmStrip'));
 
 /**
  * Pipeline · Proposals — `/pipeline/proposals`.
@@ -717,8 +720,8 @@ export default function PartnerProposalsZone() {
               Add the version
             </button>
             <SaveNote note={editId != null && note?.scope === `version:${editId}` ? note : null} />
-            {wgSaved && wgSaved.quoteId === editId ? (
-              <div className="mt-3"><ConfirmStripSlot key={`${wgSaved.quoteId}:${wgSaved.versionId}`} user={user} kind="offer" sourceId={wgSaved.quoteId} testId="partner-workgraph-strip" /></div>
+            {wgSaved && wgSaved.quoteId === editId && isSuperAdminUser(user) ? (
+              <div className="mt-3"><Suspense fallback={null}><ConfirmStrip key={`${wgSaved.quoteId}:${wgSaved.versionId}`} user={user} kind="offer" sourceId={wgSaved.quoteId} testId="partner-workgraph-strip" /></Suspense></div>
             ) : null}
 
             {items.some((r) => r.state === 'Lost') && (

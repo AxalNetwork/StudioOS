@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Eye, FileText, Loader2, Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { reportError } from '../../../lib/log';
@@ -12,9 +12,11 @@ import { Pill } from '../../../ui';
 import { input } from './parts';
 import useRecordCrumb from '../useRecordCrumb';
 import PublishDialog, { PublishResult } from './PublishDialog';
-import ConfirmStripSlot from '../../hq/workgraph/drafting/ConfirmStripSlot';
 import { isSuperAdminUser } from '../../../lib/shellRole';
 import DraftPages from './DraftPages';
+
+// D5582 part 7 (WG-15B): loaded only for a Super Admin, so an HQ author's page carries none of it.
+const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/ConfirmStrip'));
 import VersionCompare from './VersionCompare';
 
 // D717 (#1852) — the template editor, in place inside the Templates tab (board
@@ -417,8 +419,10 @@ export default function TemplateEditor({ slug: openedSlug, isNew: openedNew, row
         <div className="mt-3">
           <PublishResult publication={result.publication} version={V} usageCount={row?.usage_count} user={user} />
           {/* D5582 part 7 (WG-15B): a Super Admin's WorkGraph strip under the result; an HQ author sees nothing new. */}
-          <div className="mt-3"><ConfirmStripSlot key={`${result.publication?.template_id}:${result.publication?.version}`} user={user} kind="legal_template"
-            sourceId={result.publication?.template_id} testId="template-workgraph-strip" /></div>
+          {isSuperAdminUser(user) ? (
+            <div className="mt-3"><Suspense fallback={null}><ConfirmStrip key={`${result.publication?.template_id}:${result.publication?.version}`} user={user} kind="legal_template"
+              sourceId={result.publication?.template_id} testId="template-workgraph-strip" /></Suspense></div>
+          ) : null}
         </div>
       )}
       {err && <div role="alert" className="mt-3 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{err}</div>}

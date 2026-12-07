@@ -13,8 +13,7 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   STRIP_KINDS, stripWanted, stripState, stripTitle, unreadableWhy, confirmBody, draftingListFor,
 } from '../src/pages/hq/workgraph/drafting/confirmStripModel.js';
-import { StripView, ConfirmSavedSheet } from '../src/pages/hq/workgraph/drafting/ConfirmStrip.jsx';
-import ConfirmStripSlot from '../src/pages/hq/workgraph/drafting/ConfirmStripSlot.jsx';
+import ConfirmStrip, { StripView, ConfirmSavedSheet } from '../src/pages/hq/workgraph/drafting/ConfirmStrip.jsx';
 
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const worker = (p) => readFileSync(new URL(`../../cloudflare-worker/src/${p}`, import.meta.url), 'utf8');
@@ -52,9 +51,9 @@ test('only a Super Admin, for a served kind and a whole-number record, ever asks
   assert.equal(stripWanted(null, 'pitch_deck', 14), false);
   assert.equal(stripWanted(SUPER, 'legal_signed', 14), false, 'a signed record has no strip');
   for (const id of [0, '0', '01', 'x', null, undefined, -3, 1.5]) assert.equal(stripWanted(SUPER, 'pitch_deck', id), false, String(id));
-  // The founder's, HQ author's and partner's screens are unchanged: the slot renders nothing for them.
+  // The founder's, HQ author's and partner's screens are unchanged: the strip renders nothing for them.
   for (const user of [{ role: 'founder' }, { role: 'partner' }, { role: 'admin', is_super_admin: 0 }]) {
-    assert.equal(wrap(React.createElement(ConfirmStripSlot, { user, kind: 'pitch_deck', sourceId: 14 })), '');
+    assert.equal(wrap(React.createElement(ConfirmStrip, { user, kind: 'pitch_deck', sourceId: 14 })), '');
   }
 });
 
@@ -138,15 +137,19 @@ test('the confirm sheet names the saved version, its full digest and the expecte
 
 test('mounted on the template publication result and the partner\'s quote save, each beside the unchanged view', () => {
   const tpl = src('pages/admin/contracts/TemplateEditor.jsx');
-  assert.match(tpl, /<PublishResult [^]*?<ConfirmStripSlot key=\{`\$\{result\.publication\?\.template_id\}:\$\{result\.publication\?\.version\}`\} user=\{user\} kind="legal_template"\s+sourceId=\{result\.publication\?\.template_id\}/);
+  assert.match(tpl, /<PublishResult [^]*?\{isSuperAdminUser\(user\) \? \([^]*?<ConfirmStrip key=\{`\$\{result\.publication\?\.template_id\}:\$\{result\.publication\?\.version\}`\} user=\{user\} kind="legal_template"\s+sourceId=\{result\.publication\?\.template_id\}/);
   const quote = src('pages/partner/pipeline/ProposalsZone.jsx');
   assert.match(quote, /if \(saved\) setWgSaved\(\{ quoteId: id, versionId: added\?\.id \?\? null \}\);/);
-  assert.match(quote, /<ConfirmStripSlot key=\{`\$\{wgSaved\.quoteId\}:\$\{wgSaved\.versionId\}`\} user=\{user\} kind="offer" sourceId=\{wgSaved\.quoteId\}/);
-  // The slot loads the strip lazily, after its Super Admin check, so the domain pages do not carry it.
-  const slot = src('pages/hq/workgraph/drafting/ConfirmStripSlot.jsx');
-  assert.match(slot, /const ConfirmStrip = lazy\(\(\) => import\('\.\/ConfirmStrip'\)\);/);
-  const gate = slot.indexOf('if (!stripWanted(user, kind, sourceId)) return null;');
-  assert.ok(gate > 0 && gate < slot.indexOf('<ConfirmStrip '), 'the Super Admin check comes before the strip');
+  assert.match(quote, /wgSaved\.quoteId === editId && isSuperAdminUser\(user\) \? \([^]*?<ConfirmStrip key=\{`\$\{wgSaved\.quoteId\}:\$\{wgSaved\.versionId\}`\} user=\{user\} kind="offer" sourceId=\{wgSaved\.quoteId\}/);
+  // Each screen loads the strip lazily, after its Super Admin check, so the domain pages do not carry it.
+  for (const page of [tpl, quote]) {
+    assert.match(page, /const ConfirmStrip = lazy\(\(\) => import\('\.\.\/\.\.\/hq\/workgraph\/drafting\/ConfirmStrip'\)\);/);
+    assert.doesNotMatch(page, /^import [^\n]*drafting\/ConfirmStrip/m, 'never imported statically');
+  }
+  // The strip repeats the whole check before it reads anything.
+  const strip0 = src('pages/hq/workgraph/drafting/ConfirmStrip.jsx');
+  const gate = strip0.indexOf('if (!stripWanted(user, kind, sourceId)) return null;');
+  assert.ok(gate > 0 && gate < strip0.indexOf('api.domain('), 'the Super Admin check comes before the read');
   // No embed writer, no staleness change, no variant pick: the strip only reads and confirms.
   const strip = src('pages/hq/workgraph/drafting/ConfirmStrip.jsx');
   assert.doesNotMatch(strip, /workgraph_media|choose|variant|download|api\.(adopt|freeze|propose|register|lease)\(/);
