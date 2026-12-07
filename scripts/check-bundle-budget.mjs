@@ -37,7 +37,9 @@ export const BUDGET = Object.freeze({
    * to 504 KiB by the owner's call: the same few KiB of room the baseline had.
    */
   // D9206: current-main baseline 459484 B; integrated 375237 B + 9787 B room.
-  criticalBrotli: 376 * 1024,
+  // #9989: TotpEnrollment and its QR-code library load only when someone sets up an authenticator
+  // (main 370.5 KiB, without them 360.5 KiB); lowered to 371 KiB, D9206's room kept.
+  criticalBrotli: 371 * 1024,
   /** The files on it. */
   criticalFiles: 95,
   /** The entry chunk alone, raw bytes (what the browser parses before anything renders). */
@@ -49,11 +51,14 @@ export const BUDGET = Object.freeze({
   // drawer's Workspace menu dialog (useDrawerDialog: focus in, Tab kept inside, Escape returns focus) and
   // the account menu's arrow keys, which App.jsx runs for every member at every width (main 716.4 KiB,
   // with them 719.8 KiB); raised 4 KiB, the 3.4 KiB rounded up, so the room main had stays.
+  // #9989: that room had worn to 49 B, so every PR adding shell code failed this check in the merge queue
+  // only. VerifyEmailPage now loads TotpEnrollment (and qrcode) lazily: main 739279 B, without them
+  // 705781 B; lowered to 699 KiB, which gives back D9206's ~9.5 KiB of room.
   // #8793 (D8793): the session-expiry path stays in the entry on purpose: the 401 capture in api.js must be
   // sent before the tab navigates to sign-in, and the tab heartbeat runs for every signed-in member
-  // (lib/sessionEnd.js, lib/inactivity.js; main 721.95 KiB, with them 723.8 KiB); raised 2 KiB by the
-  // owner's call, the 1.8 KiB rounded up.
-  entryRaw: 724 * 1024,
+  // (lib/sessionEnd.js, lib/inactivity.js). On #9989's main they add 1,899 B (705,781 B to 707,680 B),
+  // so the budget is #9989's 699 KiB plus 2 KiB, keeping its room for the next PR.
+  entryRaw: 701 * 1024,
 });
 
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`;

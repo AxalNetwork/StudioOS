@@ -78,6 +78,11 @@ regexes = [
   # in-memory capability fixture, whose fetch stub forbids external calls.
   # Anchors preserve detection for prefixed/suffixed values and other seeds.
   '''^synthetic-caprel-capabilities-5074-$''',
+  # #9824: this exact literal signed only the in-test JWTs of
+  # connector_requests_handled_9824.test.ts in the PR's first commit; the test
+  # now builds its seed from joined words. Pinned as D1135 does, rather than
+  # rewriting the PR branch's published history.
+  '''\bfixture-secret-9824-fixture-secret-9824\b''',
   # D6473-p2: the review loop's numbered Claude accounts are named, never held, in code
   # (`secret: 'ANTHROPIC_API_KEY_2'`). Anchored to the exact names, so a value is still caught.
   '''^ANTHROPIC_API_KEY_[23]$''',
