@@ -87,4 +87,6 @@ test('the matrix refuses addresses, links and token-like values, and prints one 
   assert.deepEqual(unpublishable([{ ...row, evidence: [syntheticEmail('x')] }]), [`Founder: ${syntheticEmail('x')}`]);
   const md = matrixMarkdown({ build: { commit: 'c', app: 'a', worker: 'w' }, mode: 'local', rows: [row] });
   assert.match(md, /\| Founder \| founder \| Company A \| Venture A \| pass \| pass \| pass \| pass \| pass \| not run \| no \| \*\*incomplete\*\* \|/);
+  const escaped = matrixMarkdown({ build: {}, mode: 'local', rows: [{ ...row, workspace: 'A\\|B' }] });
+  assert.ok(escaped.includes(String.raw`A\\\|B`));
 });

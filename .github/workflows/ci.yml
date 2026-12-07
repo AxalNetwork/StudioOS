@@ -706,7 +706,7 @@ jobs:
         id: pip_test
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
       - name: Install pip-audit
-        run: python -m pip install --upgrade pip pip-audit
+        run: python -m pip install --require-hashes -r scripts/security/pip-audit-requirements.txt
         id: pip_install
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
       - name: pip-audit (audit requirements.txt only)
@@ -1222,11 +1222,7 @@ jobs:
           cache: 'pip'
       - name: Install minimum runtime
         run: |
-          python -m pip install --upgrade pip
-          # Dev-only requirements pinned in repo. Ignore failures here only
-          # if the project hasn't published a requirements file yet.
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          if [ -f backend/requirements.txt ]; then pip install -r backend/requirements.txt; fi
+          python -m pip install --require-hashes -r requirements.txt
       - name: Import smoke
         env:
           JWT_SECRET: ci-only-not-a-real-secret-0123456789abcdef0123456789abcdef

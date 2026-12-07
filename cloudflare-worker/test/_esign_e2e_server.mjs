@@ -148,7 +148,8 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
     res.end(readFileSync(file));
   } catch (e) {
-    json(500, { error: String(e?.stack || e) });
+    console.error('E-sign test server request failed', e);
+    json(500, { error: 'Internal server error' });
   }
 });
 server.listen(0, '127.0.0.1', () => process.stdout.write(JSON.stringify({ port: server.address().port }) + '\n'));
