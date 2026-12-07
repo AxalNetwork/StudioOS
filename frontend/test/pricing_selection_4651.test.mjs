@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { waitForAct } from './_waitUntil.mjs';
 import { installDocument } from './_contracts_dom.mjs';
 import { PLAN_CARDS } from '../src/lib/sitePricing.js';
 import { planCards } from '../src/lib/pricingModel.js';
@@ -254,7 +255,11 @@ test('back on Pricing: a different price is said before the sheet; a plan no lon
     const by = (id) => walk(container).find((n) => props(n)['data-testid'] === id);
     try {
       await act(async () => root.render(h(MemoryRouter, { initialEntries: [search] }, h(PricingBody, { user: { role: 'founder', subscription_tier: 'free' } }))));
-      for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      await waitForAct(() => by(expectKind ? `pricing-returned-${expectKind}` : 'checkout-sheet'));
+      if (!expectKind || expectKind === 'price') {
+        // The sheet can mount before its lazy card form finishes loading.
+        await waitForAct(() => by('checkout-card-failed'), { label: 'card form settles without a configured provider' });
+      }
       if (expectKind) {
         assert.ok(by(`pricing-returned-${expectKind}`), `${expectKind} notice`);
         assert.match(text(by(`pricing-returned-${expectKind}`)), expectText);
