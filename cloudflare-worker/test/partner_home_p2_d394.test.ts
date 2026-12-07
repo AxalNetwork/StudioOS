@@ -69,6 +69,14 @@ function freshDb() {
     -- #4673: an engagement's founder_id is a founder profile (founders.id); the client's name is read
     -- from it. This fixture keeps the founder's id equal to the user's on purpose.
     CREATE TABLE founders (id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL, email TEXT);
+    -- D8684 part 3: the board narrows to the active company through the accepted quote (schema_baseline.sql's shape).
+    CREATE TABLE quotes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, need_id INTEGER NOT NULL, rfp_id INTEGER,
+      partner_id INTEGER NOT NULL, price REAL NOT NULL, timeline_weeks INTEGER, deliverables TEXT NOT NULL, notes TEXT,
+      status TEXT NOT NULL DEFAULT 'submitted', decided_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      company_id INTEGER, UNIQUE (need_id, partner_id)
+    );
     CREATE TABLE engagements (
       id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE,
       need_id INTEGER NOT NULL, quote_id INTEGER NOT NULL UNIQUE,

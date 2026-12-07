@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Lightbox from '../../ui/Lightbox.jsx';
 import { Unreadable } from '../../ui/Honesty.jsx';
 import { CountsStrip, ThemeWeightPanel } from './FeedbackLoop.jsx';
+import { NO_NAME } from './feedbackLoopModel.js';
 import FeedbackSheet from './FeedbackSheet.jsx';
 import ThemeHeading, { RenamedNotice } from './FeedbackThemes.jsx';
 import { BELOW_MD_QUERY, usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
@@ -67,11 +68,11 @@ export function addFeedbackAction(data, search) {
 export function FeedbackRow({ f }) {
   const chip = recordChip(f.contact);
   const hidden = !Object.hasOwn(f, 'from_name');
-  const who = hidden ? null : [f.from_name || 'No name recorded', f.from_company].filter(Boolean).join(' · ');
+  const who = hidden ? null : [f.from_name || NO_NAME, f.from_company].filter(Boolean).join(' · ');
   return (
     <li className="flex flex-col gap-2 border-b border-axal-hairline px-4 py-3 last:border-b-0 md:flex-row md:items-start md:justify-between dark:border-gray-800" data-testid="feedback-row">
       <div className="flex min-w-0 flex-col gap-1.5">
-        {f.href ? <Link to={f.href} className="text-[13.5px] font-semibold text-axal-ink hover:underline dark:text-gray-100">“{f.body}”</Link>
+        {f.href ? <Link to={f.href} className="flex min-h-[44px] items-center text-[13.5px] font-semibold sm:block sm:min-h-0 text-axal-ink hover:underline dark:text-gray-100">“{f.body}”</Link>
           : <p className="m-0 text-[13.5px] font-semibold text-axal-ink dark:text-gray-100">“{f.body}”</p>}
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <b className="text-axal-ink dark:text-gray-200">{hidden ? <><span aria-hidden="true">🔒 </span>Name hidden</> : who}</b>
@@ -190,7 +191,7 @@ export function Placements({ projectId, themes, proposals, onApplied }) {
 }
 
 export default function FeedbackTab({
-  data, records, status = 'ready', recordsStatus, rowHref, onRetry, projectId, reload, search = '', api, proposals = null, fillsOn = false, onExport,
+  data, records, status = 'ready', recordsStatus, rowHref, onRetry, projectId, reload, reloadKeep, search = '', api, proposals = null, fillsOn = false, onExport,
 }) {
   const [exporting, setExporting] = useState({ busy: false, error: '' });
   const [params, setParams] = useSearchParams();
@@ -315,7 +316,7 @@ export default function FeedbackTab({
               : <p className={`m-0 px-4 py-3 text-[12.5px] ${MUTED}`}>None of this theme’s items match these filters.</p>}
           </section>
         </div>
-        {writer && theme && theme !== NO_THEME ? <ThemeWeightPanel theme={theme} projectId={projectId} api={api?.grow} reload={reload} /> : null}
+        {writer && theme && theme !== NO_THEME ? <ThemeWeightPanel theme={theme} projectId={projectId} api={api?.grow} reload={reloadKeep ?? reload} /> : null}
         {writer && fillsOn && proposals && projectId && themes.length ? <Placements projectId={projectId} themes={themes} proposals={proposals} onApplied={reload} /> : null}
       </>
     );

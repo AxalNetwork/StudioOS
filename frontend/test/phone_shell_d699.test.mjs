@@ -273,7 +273,8 @@ test('D699 the band: image, pill, Studio, bell and initials, all 44px targets (t
   assert.ok(existsSync(resolve('frontend/public/site/lab-band.webp')), 'the band image is not committed');
   assert.match(html, />Axal VC</);
   assert.match(html, /aria-haspopup="dialog" aria-expanded="false" data-company-switcher="" data-testid="phone-company-pill"/);
-  assert.match(html, /max-w-\[118px\][^>]*><span class="truncate">Juniper Labs<\/span>/);
+  // D8682 (AMN52): the pill is in the row's flow and truncates at 96px; centred absolutely at 118px it overlapped Studio.
+  assert.match(html, /max-w-\[96px\][^>]*><span class="truncate">Juniper Labs<\/span>/);
   assert.match(html, /<a aria-label="Studio"[^>]*href="\/studio"/);
   assert.match(html, /<a aria-label="Studio" class="[^"]*\bh-11\b/);
   assert.match(html, /aria-label="Account"[^>]*>.*?>AQ<\/span>/);
@@ -303,7 +304,8 @@ test('D699 one header is mounted: the band for a founder on a phone, today\'s ot
     assert.doesNotMatch(html, /phone-header/);
   }
   const app = read('frontend/src/App.jsx');
-  const wrap = app.indexOf("<HeaderForWidth founder={shellRole === 'founder'} user={user} onLogout={onLogout} branchFact={branchFact}>");
+  // D8682: the opening tag goes on to pass `narrow` (the narrow header's props) before its `>`.
+  const wrap = app.indexOf("<HeaderForWidth founder={shellRole === 'founder'} user={user} onLogout={onLogout} branchFact={branchFact}");
   const header = app.indexOf('<header className="z-40 h-14 ');
   const close = app.indexOf('</HeaderForWidth>');
   assert.ok(wrap > 0 && wrap < header && header < close, 'today\'s header is not inside HeaderForWidth');
