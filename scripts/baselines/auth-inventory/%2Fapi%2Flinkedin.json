@@ -2,7 +2,9 @@
   "GET /api/linkedin/imports/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "The importer only (owner_user_id = caller); everyone else, an admin included, gets the unknown import's 404; no session 401."
   },
   "GET /api/linkedin/oauth/callback": {
     "review": "no_gate_found",
