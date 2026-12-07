@@ -100,15 +100,14 @@ export function policyFromRow(row: PolicyRow, v: Venture): VenturePolicy | null 
   });
 }
 
-const POLICY_COLUMNS = `tenant_id, company_id, halted, max_concurrent, max_waiting, modalities_json, render_budget_microusd,
-  storage_quota_bytes, render_approval_required`;
-
 /** One venture's policy. `none` carries `closedPolicy`; `unavailable` carries nothing, so no caller can admit on it. */
 export async function readVenturePolicy(env: Partial<Pick<Env, 'DB'>> | undefined, v: Venture): Promise<PolicyRead> {
   if (!env?.DB || !whole(v?.tenant_id, 1) || !whole(v?.company_id, 1)) return { state: 'unavailable' };
   let row: PolicyRow | null;
   try {
-    row = await env.DB.prepare(`SELECT ${POLICY_COLUMNS} FROM swarm_venture_policies WHERE tenant_id = ? AND company_id = ?`)
+    row = await env.DB.prepare(`SELECT tenant_id, company_id, halted, max_concurrent, max_waiting, modalities_json,
+      render_budget_microusd, storage_quota_bytes, render_approval_required
+      FROM swarm_venture_policies WHERE tenant_id = ? AND company_id = ?`)
       .bind(v.tenant_id, v.company_id).first<PolicyRow>();
   } catch {
     return { state: 'unavailable' };
