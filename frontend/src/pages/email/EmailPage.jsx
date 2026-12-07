@@ -13,6 +13,10 @@
  *     switch per record; only the switched-on records go into a draft.
  *   · The composer (`ComposeSheet`), opened from here or from a record's
  *     Email action (`?person=…&compose=1&from=…`, EM4b).
+ *   · D9830 (#9830, EM11 to EM15): each draft is one row with all its
+ *     versions; its ⋯ (and the composer's) offers Delete draft, behind one
+ *     confirm (`DraftDelete.jsx`). After it the drafts are read again here and
+ *     on the page, so a person whose last draft went leaves "Your drafts".
  *
  * A Network match's address is read only from `GET /api/mail/shares`, and
  * only once both have shared (D1342); EM5's cards stand in until then.
@@ -26,9 +30,11 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import Lightbox from '../../ui/Lightbox';
 import { Unreadable } from '../../ui';
 import { mailApi } from '../../lib/api/mail.js';
-import { draftChain, draftRowText, mailboxLine, MODULE_OF_KIND, networkCard, noPeopleState, peoplePane, sentLine, recipientFor, sendingAccount, shareStatus, stateFor } from './emailModel.js';
+import { draftChain, mailboxLine, MODULE_OF_KIND, networkCard, noPeopleState, peoplePane, sentLine, recipientFor, sendingAccount, shareStatus, stateFor } from './emailModel.js';
 import { BODY, BTN, CARD, DANGER, ERROR, EYEBROW, H3, MUTED, PRIMARY, StateCard } from './emailParts.jsx';
 import ComposeSheet from './ComposeSheet.jsx';
+import { DeleteConfirm, DraftMenu, DraftToast, SentProposal } from './DraftDelete.jsx';
+import { draftGroups, groupWith, sentOf, sentProposal, sentRowLine } from './draftDelete.js';
 import ConnectPanel, { ConnectOutcome } from './ConnectPanel.jsx';
 import EmailSettings from './EmailSettings.jsx';
 import { MessagesMovedNotice } from './MessagesRedirect.jsx';
@@ -118,7 +124,7 @@ function EmailHome({ api }) {
       {person ? <Person key={person} refId={person} api={api} account={account} shares={shares} sharesRead={sharesRead} params={params}
         onRetryShares={() => readShares()} onShareChanged={shareChanged}
         onCloseCompose={() => { const p = new URLSearchParams(params); p.delete('compose'); p.delete('from'); setParams(p); }}
-        onSent={() => { load(); navigate(`/email?person=${encodeURIComponent(person)}`); }} />
+        onSent={() => { load(); navigate(`/email?person=${encodeURIComponent(person)}`); }} onDraftsChanged={load} />
         : <div className="lg:col-span-2">{pane.none ? <StateCard state={empty} href={empty.href} testId="email-no-people" />
           : <p className={`${CARD} ${BODY}`} data-testid="email-choose">{pane.prompt ?? 'Choose a person to write to them, or open a record and press Email.'}</p>}</div>}
     </div>
@@ -154,7 +160,7 @@ function People({ pane, selected, onChoose, onRetry }) {
   </aside>;
 }
 
-function Person({ refId, api, account, shares, sharesRead, params, onCloseCompose, onSent, onRetryShares, onShareChanged }) {
+function Person({ refId, api, account, shares, sharesRead, params, onCloseCompose, onSent, onRetryShares, onShareChanged, onDraftsChanged }) {
   const [pack, setPack] = useState(null);
   const [failed, setFailed] = useState(null);
   const [off, setOff] = useState(new Set());
@@ -166,6 +172,15 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
   const [drafts, setDrafts] = useState(null);
   const [composing, setComposing] = useState(params.get('compose') === '1');
   const [resume, setResume] = useState(null);
+  // D9830: the draft being deleted `{ group, unsaved, composer, opener, queue }`, the toast, and Eadwyn's proposal hidden for this visit.
+  const [del, setDel] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [proposalOff, setProposalOff] = useState(false);
+  const writeButton = useRef(null);
+  const clearToast = useCallback(() => setToast(null), []);
+  // After a delete the row is gone, so focus goes to Draft an email. An effect, so it runs after the confirm's own cleanup has handed focus back.
+  const [focusWrite, setFocusWrite] = useState(0);
+  useEffect(() => { if (focusWrite) writeButton.current?.focus?.(); }, [focusWrite]);
 
   // D4662: every refresh supersedes older pages. Cleanup also fences replies after a person/account switch.
   const readSent = useCallback((page = 1) => {
@@ -219,17 +234,53 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
     setComposing(false); setResume(null); onCloseCompose();
     readDrafts();
   };
+  const groups = draftGroups(Array.isArray(drafts) ? drafts : []);
+  const proposal = proposalOff ? null : sentProposal(groups, sentRead, sent);
+  // Open the confirm for a whole draft; `queue` holds the next ones from Eadwyn's "Review in turn".
+  const askDelete = (group, opener, { unsaved = false, composer = false, queue = [] } = {}) => {
+    if (group) setDel({ group, unsaved, composer, opener, queue });
+  };
+  const fromComposer = ({ versions, unsaved, opener }) => {
+    const known = Array.isArray(drafts) ? drafts : [];
+    const fresh = versions.filter((v) => !known.some((d) => d.uid === v.uid));
+    askDelete(groupWith([...known, ...fresh], versions.map((v) => v.uid)), opener, { unsaved, composer: true });
+  };
+  const next = (d) => {
+    const [first, ...rest] = d.queue;
+    setDel(first ? { group: first, unsaved: false, composer: false, opener: d.opener, queue: rest } : null);
+  };
+  const deleted = () => {
+    const d = del;
+    if (!d) return;
+    if (d.composer) { setComposing(false); setResume(null); onCloseCompose(); }
+    next(d);
+    setToast('Draft deleted.');
+    readDrafts(); onDraftsChanged?.();
+    // The row is gone: focus goes to Draft an email, one press from a new draft to the same person.
+    if (!d.queue.length) setFocusWrite((n) => n + 1);
+  };
+  const closedDelete = (outcome) => {
+    const d = del;
+    if (!d) return;
+    if (outcome) {
+      if (d.composer) { setComposing(false); setResume(null); onCloseCompose(); }
+      readDrafts(); onDraftsChanged?.();
+    }
+    next(d);
+  };
 
   return <>
     <section className={`${CARD} flex min-w-0 flex-col gap-3`} data-testid="email-thread">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col"><h2 className="m-0 text-[17px] font-extrabold text-axal-ink dark:text-gray-100">{person.name}</h2>
           <span className={`text-[12.5px] ${MUTED}`} data-testid="thread-address">{to ?? (person.kind === 'member' ? MEMBER_ADDRESS[sharing.state] ?? MEMBER_ADDRESS.none : 'No email address on record')}</span></div>
-        {!blocked && <button type="button" className={PRIMARY} onClick={write} data-testid="write-with-eadwyn">Draft an email</button>}
+        {!blocked && <button ref={writeButton} type="button" className={PRIMARY} onClick={write} data-testid="write-with-eadwyn">Draft an email</button>}
       </div>
       {person.kind === 'member' && <SharingCard sharing={sharing} name={person.name} api={api} onRetry={onRetryShares} onChanged={onShareChanged} />}
       {!to && person.kind !== 'member' && <StateCard state={stateFor('no_address', { name: person.name, module: MODULE_OF_KIND[person.kind] ?? 'their record' })} />}
-      <ThreadRows sent={sent} sentRead={sentRead} drafts={drafts} onOpen={open} onRetry={() => { readSent(); readDrafts(); }} onMore={() => readSent(sent.page + 1)} />
+      <SentProposal proposal={proposal} onDiscard={() => setProposalOff(true)}
+        onReview={(list) => askDelete(list[0], { current: writeButton.current }, { queue: list.slice(1) })} />
+      <ThreadRows sent={sent} sentRead={sentRead} drafts={drafts} groups={groups} onOpen={open} onDelete={askDelete} onRetry={() => { readSent(); readDrafts(); }} onMore={() => readSent(sent.page + 1)} />
       {!account?.can_read && account && <p className={`text-[12px] ${MUTED}`}>Replies arrive in your mailbox, not here.</p>}
     </section>
 
@@ -246,32 +297,63 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
     </aside>
 
     {composing && !blocked && <ComposeSheet key={resume?.versions?.[resume.at]?.uid ?? 'new'} pack={pack} refs={refs} to={to} account={account} from={params.get('from')} api={api} resume={resume}
-      onClose={closeComposer} onSent={() => { setComposing(false); setResume(null); readSent(); readDrafts(); onSent(); }} />}
+      onClose={closeComposer} onSent={() => { setComposing(false); setResume(null); readSent(); readDrafts(); onSent(); }} onDelete={fromComposer} />}
+    {del && <DeleteConfirm key={`delete-${del.group.key}`} group={del.group} sent={sentOf(del.group, sentRead, sent)} api={api} unsaved={del.unsaved}
+      returnFocusTo={del.opener} onDeleted={deleted} onClosed={closedDelete} />}
+    <DraftToast text={toast} onDone={clearToast} />
   </>;
 }
 
-function ThreadRows({ sent, sentRead, drafts, onOpen, onRetry, onMore }) {
+function ThreadRows({ sent, sentRead, drafts, groups, onOpen, onDelete, onRetry, onMore }) {
   const unreadable = sentRead === 'unreadable' || drafts === false;
   return <>
     {unreadable && <Unreadable what="Unreadable: this conversation’s history" claim="Retry to read the full history for this person." onRetry={onRetry} />}
     {sentRead === 'reading' && <p className={MUTED} role="status">Reading your emails…</p>}
-    {sentRead === 'ready' && drafts !== null && drafts !== false && !sent?.items.length && !drafts.length && <p className={BODY}>Nothing written to them yet.</p>}
+    {sentRead === 'ready' && drafts !== null && drafts !== false && !sent?.items.length && !drafts.length && <p className={BODY} data-testid="thread-empty">Nothing written to them yet.</p>}
     <ul className="flex flex-col gap-2">
     {(sent?.items ?? []).map((r) => <li key={r.uid} className="rounded-axal-md border border-axal-hairline p-3 dark:border-gray-700" data-testid="thread-sent">
       <div className="flex justify-between gap-2"><span className="text-[13px] font-semibold text-axal-ink dark:text-gray-100">{r.subject}</span>
         <span className={`font-mono text-[11.5px] ${MUTED}`}>{String(r.sent_at ?? r.created_at ?? '').slice(0, 16).replace('T', ' · ')}</span></div>
       <span className={`text-[12px] ${r.status === 'failed' ? 'text-red-700 dark:text-red-300' : MUTED}`}>{sentLine(r)}</span>
     </li>)}
-    {(Array.isArray(drafts) ? drafts : []).map((d) => { const t = draftRowText(d); return <li key={d.uid} className="rounded-axal-md border border-dashed border-axal-hairline p-3 dark:border-gray-700" data-testid="thread-draft">
-      <span className={EYEBROW}>Draft · {String(d.created_at ?? '').slice(0, 10)}{t.edited ? ' · edited' : ''}</span>
-      <p className="m-0 text-[13px] font-semibold text-axal-ink dark:text-gray-100">{t.subject}</p>
-      <p className={`m-0 line-clamp-3 ${BODY}`}>{t.body}</p>
-      <button type="button" className={`mt-2 ${BTN}`} onClick={() => onOpen?.(d.uid)} data-testid="thread-draft-open">Open draft</button>
-    </li>; })}
+    {drafts === null && <li className="rounded-axal-md border border-dashed border-axal-hairline p-3 dark:border-gray-700" aria-busy="true" data-testid="thread-draft-loading">
+      <span className="block h-2.5 w-24 animate-pulse rounded bg-axal-hairline dark:bg-gray-700" /><span className="mt-2 block h-3 w-56 animate-pulse rounded bg-axal-hairline dark:bg-gray-700" />
+      <span className="sr-only">Reading your drafts…</span></li>}
+    {(groups ?? []).map((g) => <DraftRow key={g.key} group={g} sent={sentOf(g, sentRead, sent)} onOpen={onOpen} onDelete={onDelete} />)}
     </ul>
     {sent && <p className={`text-[12px] ${MUTED}`} data-testid="thread-history-count">Showing {sent.items.length} of {sent.total} recorded sends{sentRead === 'unreadable' ? ' · history could not be refreshed' : ''}.</p>}
     {sent && sent.page * sent.per_page < sent.total && <button type="button" className={BTN} disabled={sentRead === 'reading'} onClick={onMore} data-testid="thread-history-more">Load older emails</button>}
   </>;
+}
+
+/**
+ * D9830 (EM11, EM13B): one draft, all its versions. Its eyebrow counts them and
+ * says when it was written and last edited; its sent line is read from the
+ * sent log on its own, a grey bar while that read is pending, never "not sent".
+ */
+function DraftRow({ group: g, sent, onOpen, onDelete }) {
+  const menuButton = useRef(null);
+  const line = sentRowLine(sent);
+  const versions = `${g.count} ${g.count === 1 ? 'version' : 'versions'}`;
+  return <li className="rounded-axal-md border border-dashed border-axal-hairline p-3 dark:border-gray-700" data-testid="thread-draft" data-sent={sent.state}>
+    <div className="flex items-start justify-between gap-2">
+      <span className={EYEBROW}>Draft · {versions} · Written {g.written ?? 'on a date not recorded'}{g.edited ? ` · edited${g.editedAt ? ` ${g.editedAt}` : ''}` : ''}</span>
+      <DraftMenu label={`Actions for the draft ${g.subject || 'with no subject'}`} testId="thread-draft-actions" buttonRef={menuButton} items={[
+        { key: 'open', label: 'Open', onSelect: () => onOpen?.(g.tip.uid), testId: 'thread-draft-menu-open' },
+        { key: 'delete', label: 'Delete draft', danger: true, onSelect: () => onDelete?.(g, menuButton), testId: 'thread-draft-menu-delete' },
+      ]} />
+    </div>
+    <p className="m-0 text-[13px] font-semibold text-axal-ink dark:text-gray-100">{g.subject}</p>
+    <p className={`m-0 text-[12px] ${MUTED}`} data-testid="thread-draft-to">To: {g.to ?? 'Not recorded'}</p>
+    <p className={`m-0 line-clamp-3 ${BODY}`}>{g.body}</p>
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <button type="button" className={BTN} onClick={() => onOpen?.(g.tip.uid)} data-testid="thread-draft-open">Open draft</button>
+      {sent.state === 'reading'
+        ? <span className="inline-block h-3 w-[70px] animate-pulse rounded bg-axal-hairline dark:bg-gray-700" aria-busy="true" data-testid="thread-draft-sent" data-state="reading"><span className="sr-only">Checking whether it was sent</span></span>
+        : line && <span data-testid="thread-draft-sent" data-state={sent.state}
+          className={`text-[12px] font-semibold ${sent.state === 'sent' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>{sent.state === 'sent' ? '✓ ' : ''}{line}</span>}
+    </div>
+  </li>;
 }
 
 /** D4664 (finding 10): the thread's address line for a Network match, by what the shares read established. */

@@ -26,6 +26,7 @@ import { parseArchetypeSex } from '../archetypePresentation.ts';
 import { normalizeFitAnswer } from './banks/fitShared.ts';
 import { upsertUserSettings } from '../userSettings.ts';
 import { recordCapture } from '../partnerProfileReview';
+import { recordProfileChange } from '../advisorProfileChanges';
 import { marketFigureStatement } from '../marketFigures';
 import { canAccessProject } from '../projectAccess';
 import type { Space } from '../eadwynSpace';
@@ -1370,9 +1371,12 @@ async function routeAnswerInSpace(
     if (!m) return { status: 'noop' };
     const dbValue = m.coerce ? m.coerce(value) : value;
     try {
+      const changedAt = new Date().toISOString();
       await env.DB.prepare(
         `UPDATE advisors SET ${m.col} = ?, updated_at = ? WHERE id = ?`,
-      ).bind(dbValue, new Date().toISOString(), advisor.id).run();
+      ).bind(dbValue, changedAt, advisor.id).run();
+      // D9818: Eadwyn's answer replaced the public profile a draft may be based on.
+      await recordProfileChange(env, advisor.id, changedAt, 'eadwyn');
       return {
         status: 'saved',
         saved_to: { table: 'advisors', column: m.col, id: advisor.id, page_url: '/advisors/me' },

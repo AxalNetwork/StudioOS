@@ -19,6 +19,7 @@ import FundReportsSection from './investor/fund/FundReportsSection';
 import FundOnboardingSection from './investor/fund/FundOnboardingSection';
 import FundWorkspaceNavigation, { FUND_SECTION_HASHES } from './investor/fund/FundWorkspaceNavigation';
 import FundFirstScreen from './investor/fund/FundFirstScreen';
+import FundCohortsSection from './investor/fund/FundCohortsSection';
 import useFirstScreenReads from './investor/fund/useFirstScreenReads';
 import { firstScreenKind, sectionOrder, onboardingFirst } from '../lib/fundFirstScreenModel';
 
@@ -52,9 +53,11 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
   const { hash } = useLocation();
   const workspaceContent = useRef(null);
   useEffect(() => {
-    if (loading || !FUND_SECTION_HASHES.includes(hash)) return undefined;
-    const form = hash === '#apply' ? document.getElementById('lp-application-entry') : null;
-    const target = form || document.getElementById(hash.slice(1));
+    // D9813: `#cohorts/<id>` opens one cohort inside the Cohorts section.
+    const anchor = hash && hash.startsWith('#cohorts/') ? '#cohorts' : hash;
+    if (loading || !FUND_SECTION_HASHES.includes(anchor)) return undefined;
+    const form = anchor === '#apply' ? document.getElementById('lp-application-entry') : null;
+    const target = form || document.getElementById(anchor.slice(1));
     if (!target) return undefined;
     const scroll = () => target.scrollIntoView?.({ block: 'start' });
     scroll();
@@ -383,7 +386,7 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
         </div>
       )}
 
-      <FundWorkspaceNavigation hasPosition={derived.holdings > 0 || (!portal && !!err)} hasHistory={derived.holdings > 0 && !!portal} showReports={state !== 'visitor'} onboardingFirst={onboardingFirst(kind)} />
+      <FundWorkspaceNavigation hasPosition={derived.holdings > 0 || (!portal && !!err)} hasHistory={derived.holdings > 0 && !!portal} showReports={state !== 'visitor'} onboardingFirst={onboardingFirst(kind)} showCohorts={!isAdmin} />
 
       <FundFirstScreen
         kind={kind}
@@ -404,6 +407,10 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
 
       {/* D6130 part 2: the sections follow in the standing's order (sectionOrder). */}
       {sectionOrder(kind).map((key) => <React.Fragment key={key}>{sections[key]}</React.Fragment>)}
+
+      {/* D9813 (VF-19 to VF-25): the investor's cohort grants. Every read refuses while the program is notready
+          (programGrants.js, #5059), and the section says so; an admin, who holds no grant, does not get it. */}
+      {!isAdmin ? <FundCohortsSection /> : null}
 
     </div>
   );

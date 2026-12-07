@@ -326,7 +326,7 @@ test('Reconcile lists the three, says how to resend, and offers no credit button
 test('the page mounts the three cards in place of D750’s line, and Credit rules says where AI tokens are', () => {
   const page = readFileSync('frontend/src/pages/hq/PlatformAllowancesPage.jsx', 'utf8');
   assert.match(page, /<TokenPacksCard status=\{packs\}/);
-  assert.match(page, /<MemberAccountCard \/>/);
+  assert.match(page, /<MemberAccountCard onOpen=\{setMemberOpen\} \/>/); // D9827: an open member widens the card
   assert.match(page, /<ReconcileCard reconcile=\{reconcile\} \/>/);
   assert.doesNotMatch(page, /TopUpReadinessCard/);
   assert.match(page, /tokenPacksApi\.status\(\)/);

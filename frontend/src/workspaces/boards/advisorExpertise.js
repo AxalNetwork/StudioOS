@@ -7,6 +7,13 @@ import { ADVISOR_LICENCE_REQUIRED, LICENCE_SENTENCES } from '../../pages/advisor
 const ExpertiseOverview = lazy(() => import('../../pages/advisor/expertise/ExpertiseOverview.jsx'));
 
 /** A list's full-set total from its page facts (#4689), or null when the answer carries none. */
+const RECOVERY = {
+  profile: { name: 'profile', anchor: 'ex-profile-heading', route: '/api/advisors/me' },
+  services: { name: 'services', anchor: 'ex-services-heading', route: '/api/advisors/me/services' },
+  proof: { name: 'proof', anchor: 'ex-proof-heading', route: '/api/advisors/me/proof' },
+  thinking: { name: 'published thinking', anchor: 'ex-thinking-heading', route: '/api/advisors/me/thinking' },
+  visibility: { name: 'visibility', anchor: 'ex-visibility-heading', route: '/api/advisors/me/visibility' },
+};
 const pageTotal = (page) => (Number.isInteger(page?.total) ? page.total : null);
 
 /*
@@ -43,6 +50,7 @@ export default function advisorExpertiseBoard(role, api) {
     states: 'platform',
     // D7516: drawn above the sections from these same sources; for an admin previewing the role it replaces them.
     lead: ExpertiseOverview,
+    recovery: RECOVERY,
     // #5363: the licence refusal reads as Refused with the zones' own sentence, no Try again.
     refusals: { [ADVISOR_LICENCE_REQUIRED]: LICENCE_SENTENCES.expertise },
     sources: {

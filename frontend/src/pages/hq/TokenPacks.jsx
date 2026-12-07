@@ -377,21 +377,33 @@ export function MemberAccount({ account, memberId, api: packs = tokenPacksApi, o
 }
 
 /** Look a member up by email or ID, then read their whole AI account. */
-export function MemberAccountCard({ api: packs = tokenPacksApi, users = api }) {
+export function MemberAccountCard({ api: packs = tokenPacksApi, users = api, onOpen }) {
   const [text, setText] = useState('');
   const [found, setFound] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   const q = memberQuery(text);
+  // D9827 (U8): the account read is Super Admin only. A 403 still opens the member: the month and its deck
+  // runs are HQ Admin reads, and the account section says it was Refused rather than drawing nothing.
   const read = async (id) => {
-    const account = await packs.member(id);
-    setFound({ id, account });
+    try {
+      const account = await packs.member(id);
+      setFound({ id, account, refused: false });
+    } catch (err) {
+      if (Number(err?.status) !== 403) throw err;
+      setFound({ id, account: null, refused: true });
+    }
+    onOpen?.(true);
+  };
+  const refunded = async () => {
+    if (!found || found.refused) return;
+    try { await read(found.id); } catch (err) { reportError('hq-allowances:member', err); }
   };
   const look = async (e) => {
     e?.preventDefault?.();
     if (!q || busy) return;
-    setBusy(true); setError(null); setDone(null); setFound(null);
+    setBusy(true); setError(null); setDone(null); setFound(null); onOpen?.(false);
     try {
       let id = q.id ?? null;
       if (q.email) {
@@ -420,8 +432,16 @@ export function MemberAccountCard({ api: packs = tokenPacksApi, users = api }) {
       </form>
       <div className="px-4"><Refusal text={error} testId="hq-member-error" /></div>
       {done && <p role="status" className="px-4 pb-2 text-[12px] text-emerald-700 dark:text-emerald-300" data-testid="hq-member-done">{done}</p>}
-      {found && <MemberAccount key={found.id} account={found.account} memberId={found.id} api={packs} onAdjusted={adjusted} />}
-      {found && <MemberSpend key={`spend-${found.id}`} memberId={found.id} />}
+      {found && !found.refused && <MemberAccount key={found.id} account={found.account} memberId={found.id} api={packs} onAdjusted={adjusted} />}
+      {found?.refused && (
+        <Section title="Account" testId="hq-member-account-refused">
+          <div className={ROW}>
+            <p><Pill tone="warn">Refused</Pill> <span className="font-semibold">Balance and ledger: Super Admin only.</span></p>
+            <p className={`mt-1 ${NOTE}`}>Allowance, balance, ledger, purchases and shortfalls are not shown, because the account read was refused (403). That is not a claim that nothing is recorded. The month below is yours to read.</p>
+          </div>
+        </Section>
+      )}
+      {found && <MemberSpend key={`spend-${found.id}`} memberId={found.id} memberLabel={`Member ${found.id}`} onRefunded={refunded} />}
     </Card>
   );
 }

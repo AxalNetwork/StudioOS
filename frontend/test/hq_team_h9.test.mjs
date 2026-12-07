@@ -183,12 +183,13 @@ test('Move is drawn only when another branch exists, never on an HQ-held row', (
     'the page does not say HQ-held rows cannot move');
 });
 
-test('the page composes the three in H9\'s order and keeps the directory', () => {
+test('the page composes the three, the people list first (D8678, ⚑ Q1 A), and keeps the directory', () => {
   const holders = PAGE.indexOf('<SuperAdminHolders');
   const team = PAGE.indexOf('<HqTeamTable');
   // D648 — the directory is the Users console alone, not the whole Admin Console.
   const directory = PAGE.indexOf('<UsersConsole');
-  assert.ok(holders > 0 && team > holders, 'the Team table is not below the holder console');
+  // D8678 (#8678): the Team table leads now; the holder console and the directory follow it.
+  assert.ok(team > 0 && holders > team, 'the Team table no longer leads the page');
   assert.ok(directory > team, 'the Team table replaced the directory instead of sitting above it');
   assert.match(PAGE, /<UsersConsole onImpersonate=\{onImpersonate\} reloadKey=\{keys\.directory\} onChanged=\{\(\) => invalidate\('directory_change'\)\} \/>/, 'the Admin Console users panel was dropped');
 });

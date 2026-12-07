@@ -33,9 +33,10 @@ const records = (rows) => adaptRecords('validate', 'customer-research', { cols: 
 
 test('D690 decision 10: the consent labels each draw their own cell, ending in State', () => {
   const recs = records([ROW]);
+  // D6000 (#6000): the date wraps (0.8) and ICP fit carries the segment note under it (1.3); other columns take the default width.
   assert.deepEqual(recs.cols, [
-    { key: 'interviewee', label: 'Interviewee' }, { key: 'company', label: 'Company' }, { key: 'date', label: 'Date' },
-    { key: 'icp_fit', label: 'ICP fit' }, { key: 'recording_consent', label: 'Recording consent' }, { key: 'consent', label: 'Quotes OK' }, { key: 'state', label: 'State' },
+    { key: 'interviewee', label: 'Interviewee' }, { key: 'company', label: 'Company' }, { key: 'date', label: 'Date', weight: 0.8 },
+    { key: 'icp_fit', label: 'ICP fit', weight: 1.3 }, { key: 'recording_consent', label: 'Recording consent' }, { key: 'consent', label: 'Quotes OK' }, { key: 'state', label: 'State' },
   ]);
   const cells = recs.rows[0].cells;
   const shown = Object.fromEntries(recs.cols.map((c) => [c.label, cellView(cells[c.key]).text]));
