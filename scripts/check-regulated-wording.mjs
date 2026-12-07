@@ -57,6 +57,8 @@ export const SURFACES = [
   ['copy', 'frontend/src/ui/WorkerRail.jsx', 'the workspace AI rail — headings, guardrail, usage meter'],
   ['copy', 'frontend/src/ui/railShell.js', 'the Eadwyn rail\'s states, empty line, switch and trust line (D9834)'],
   ['copy', 'frontend/src/ui/RailShell.jsx', 'the Eadwyn rail\'s proposals, state blocks and settings sheet (D9834)'],
+  ['copy', 'frontend/src/ui/eadwynRun.js', 'the "with Eadwyn" control\'s confirmation, failures and refusals (D9834 part 2)'],
+  ['copy', 'frontend/src/ui/EadwynControls.jsx', 'the "with Eadwyn" control, its run panel and the proposal block (D9834 part 2)'],
   // D698 — the rail's phone panel and the page's own Eadwyn button.
   ['copy', 'frontend/src/ui/EadwynPanel.jsx', 'the Eadwyn AI panel on a phone, and the button that opens it'],
   ['copy', 'frontend/src/components/advisor/PersonalAdvisor.jsx', 'the chatbot UI — header, placeholder, empty states'],
