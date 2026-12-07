@@ -1,9 +1,10 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import useKeyedRead from '../../../hooks/useKeyedRead.js';
 import { EMPTY_REFERENCE, EVIDENCE_FIELDS, fieldError } from './preparationModel.js';
 import { dealPreparations, readPrivate } from './preparationReads.js';
 import { button, control, heading, link, panel, quiet, ReadState } from './preparationUi.jsx';
+import PagedPicker from './PagedPicker.jsx';
 
 function DraftField({ definition, value, onChange, error }) {
   const id = useId();
@@ -122,7 +123,6 @@ export function HistorySection({ uid }) {
 }
 
 const UNAVAILABLE = {
-  parties: ['Parties & authority', 'The draft stores its issuer and project. Party mandates and signatures are recorded in their own workspaces.'],
   audience: ['Audience', 'Audience selection and delivery will be available when reviewed release is supported.'],
   review: ['Review & publish', 'Private revisions can be saved here. Submitting for review and publishing are unavailable.'],
   preview: ['Investor preview', 'The server does not yet serve a preview for this private revision.'],
@@ -135,6 +135,37 @@ export function DeferredSection({ section }) {
       <h2 className={heading}>{title}</h2>
       <p className={quiet + ' mt-2'}>{reason}</p>
       {section === 'review' && <Link className={link + ' mt-3 inline-block'} to="/admin/approvals">Open Approvals</Link>}
+    </section>
+  );
+}
+
+const loadLeads = (options) => dealPreparations.pickLeads(options);
+
+/**
+ * D5456 part 3 — Parties & authority: the pinned issuer (read-only here) and the proposed lead, chosen from the
+ * server-paged lead picker. A lead who can no longer lead (deactivated, or no longer an admin or partner) is shown as
+ * such and kept until someone chooses again; nothing is cleared silently.
+ */
+export function PartiesSection({ issuer, lead, leadId, setValue, error, disabled }) {
+  const [picked, setPicked] = useState(null);
+  const chosen = Number.isSafeInteger(leadId) ? leadId : null;
+  const saved = lead && lead.id === chosen ? lead : picked && picked.id === chosen ? { ...picked, eligible: true } : null;
+  return (
+    <section className={panel} data-testid="preparation-parties">
+      <h2 className={heading}>Parties & authority</h2>
+      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+        <div><dt className={quiet}>Issuer · legal party</dt><dd className="font-semibold">{issuer.company_name || `Company #${issuer.company_id}`}</dd></div>
+        <div><dt className={quiet}>Proposed lead</dt><dd className="font-semibold" data-testid="preparation-lead">
+          {chosen == null ? 'No lead recorded' : saved ? `${saved.name || `User #${saved.id}`}${saved.eligible ? '' : ' · can no longer lead'}` : `User #${chosen}`}
+        </dd></div>
+      </dl>
+      {error && <p className="mt-2 text-sm font-semibold text-red-800 dark:text-red-300" role="alert">{fieldError(error)}</p>}
+      <div className="mt-4">
+        <PagedPicker label="Choose the lead" noun="admins and partners" name="leads" load={loadLeads} selectedId={chosen}
+          disabled={disabled} describe={(person) => person.name || `User #${person.id}`} onSelect={(person) => { setPicked(person); setValue('lead_partner_id', person.id); }} />
+        {chosen != null && <button type="button" className={button + ' mt-3'} disabled={disabled} onClick={() => setValue('lead_partner_id', null)}>Clear the lead</button>}
+      </div>
+      <p className={quiet + ' mt-3'}>Party mandates and signatures are recorded in their own workspaces.</p>
     </section>
   );
 }

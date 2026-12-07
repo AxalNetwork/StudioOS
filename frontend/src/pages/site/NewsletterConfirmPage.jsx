@@ -1,10 +1,104 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import SitePage from '../../components/site/SitePage';
 import { Eyebrow } from '../../components/site/SiteBlocks';
 import { newsletterApi } from '../../lib/api/newsletter';
-import { checkView, confirmView, confirmedTitle } from './newsletterModel';
+import { useTurnstile } from '../../lib/useTurnstile';
+import VerificationUnavailable from '../../components/VerificationUnavailable';
+import {
+  FRESH_LINK_ACTION, FRESH_SENT_NOTE, FRESH_SENT_TITLE, NO_LINK_TITLE,
+  checkView, confirmView, confirmedTitle, freshLinkError, looksLikeEmail,
+} from './newsletterModel';
 import '../../components/site/newsletter.css';
+
+/**
+ * D7014 part 2 (#7014), WEB-05 of the Public Site · Firm, Team and Contact
+ * canvas (D6982): "Email me a fresh link →" on a confirm or preferences page
+ * opened without a valid link. It posts `newsletterApi.freshLink` (Worker
+ * route `routes/newsletter_fresh_link.ts`, D7014) with a Turnstile token and
+ * the honeypot. Idle, Sending (field and button off), Sent and Failed (the
+ * address stays, Try again). Sent is the same fixed words whatever the route
+ * answers, so the page never says whether the address is on the list.
+ */
+export function FreshLinkForm({ turnstileOptions }) {
+  const [email, setEmail] = useState('');
+  const [hp, setHp] = useState('');
+  const [status, setStatus] = useState({ state: 'idle', error: '' });
+  const turnstile = useTurnstile(status.state !== 'sent', turnstileOptions);
+  const fail = (error) => setStatus({ state: 'error', error });
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!looksLikeEmail(email)) { fail('Enter a valid email address.'); return; }
+    // D9176: never ask for a challenge the page could not show.
+    if (turnstile.required && !turnstile.token) { if (!turnstile.failed) fail('Complete the verification challenge.'); return; }
+    setStatus({ state: 'sending', error: '' });
+    try {
+      await newsletterApi.freshLink({ email: email.trim(), turnstileToken: turnstile.token, hp });
+      setStatus({ state: 'sent', error: '' });
+      setEmail('');
+    } catch (err) {
+      fail(freshLinkError(err));
+      if (turnstile.required) turnstile.reset();
+    }
+  }
+
+  if (status.state === 'sent') {
+    return (
+      <div className="ax-nl-fresh-sent" role="status" data-testid="nl-fresh-sent">
+        <span className="ax-nl-fresh-tick" aria-hidden="true">✓</span>
+        <div>
+          <p className="ax-nl-fresh-t">{FRESH_SENT_TITLE}</p>
+          <p className="ax-nl-fresh-d">{FRESH_SENT_NOTE}</p>
+          <button type="button" className="ax-link ax-nl-fresh-again" onClick={() => setStatus({ state: 'idle', error: '' })}>
+            Use another email
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const sending = status.state === 'sending';
+  return (
+    <form className="ax-nl-fresh" onSubmit={submit} noValidate data-testid="nl-fresh-form">
+      <div className="ax-nl-fresh-f">
+        <label htmlFor="ax-nl-fresh-email">Email</label>
+        <input
+          id="ax-nl-fresh-email"
+          className="ax-nl-input"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          maxLength={254}
+          placeholder="you@company.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          disabled={sending}
+        />
+      </div>
+      {/* Honeypot: hidden from people; a bot fills every field. */}
+      <input type="text" name="hp" value={hp} onChange={(e) => setHp(e.target.value)}
+        tabIndex={-1} autoComplete="off" aria-hidden="true" className="ax-nl-hp" />
+      {turnstile.required && <div ref={turnstile.ref} className="ax-nl-turnstile" />}
+      {turnstile.failed && <VerificationUnavailable id="ax-nl-fresh-verify" what="the address you want a link for" subject="Newsletter link" />}
+      {status.state === 'error' && <p className="ax-nl-error" role="alert">{status.error}</p>}
+      <button type="submit" className="ax-btn ax-btn-lg ax-btn-primary ax-nl-fresh-send" disabled={sending || turnstile.failed}
+        aria-describedby={turnstile.failed ? 'ax-nl-fresh-verify' : undefined}>
+        {sending ? 'Sending…' : status.state === 'error' ? 'Try again' : FRESH_LINK_ACTION}
+      </button>
+    </form>
+  );
+}
+
+/** WEB-05: the page a confirm or preferences link opens when it is missing, used, forged or expired. */
+export function NoLinkView({ turnstileOptions }) {
+  return (
+    <div data-testid="nl-no-link">
+      <h1 className="ax-nl-h1">{NO_LINK_TITLE}</h1>
+      <FreshLinkForm turnstileOptions={turnstileOptions} />
+    </div>
+  );
+}
 
 /**
  * `/newsletter/confirm?token=` — D813 (#2259), board W2.
@@ -17,8 +111,11 @@ import '../../components/site/newsletter.css';
  * "You're subscribed to [n] newsletters" and the list come from the POST's
  * `topics` (their labels); an answer without them reads "You're subscribed."
  * and no count is invented.
+ *
+ * D7014 part 2: a missing, used, forged or expired link shows WEB-05's
+ * `NoLinkView` with the fresh-link form, in place of "Subscribe again".
  */
-export function ConfirmView({ view, onConfirm, onRetry }) {
+export function ConfirmView({ view, onConfirm, onRetry, turnstileOptions }) {
   if (view.state === 'loading') return <p className="ax-nl-lede" role="status">Checking your link…</p>;
   if (view.state === 'ready' || view.state === 'confirming') {
     return (
@@ -44,24 +141,8 @@ export function ConfirmView({ view, onConfirm, onRetry }) {
       </div>
     );
   }
-  if (view.state === 'expired') {
-    return (
-      <div data-testid="nl-confirm-expired">
-        <h1 className="ax-nl-h1">This link has expired.</h1>
-        <p className="ax-nl-lede">Confirmation links last a short while. Subscribe again and we&apos;ll send you a new one.</p>
-        <Link to="/newsletter" className="ax-btn ax-btn-md ax-btn-primary ax-nl-action">Subscribe again</Link>
-      </div>
-    );
-  }
-  if (view.state === 'invalid') {
-    return (
-      <div data-testid="nl-confirm-invalid">
-        <h1 className="ax-nl-h1">This link has already been used or is not valid.</h1>
-        <p className="ax-nl-lede">If you have confirmed already, there is nothing more to do. Otherwise, subscribe again for a new link.</p>
-        <Link to="/newsletter" className="ax-btn ax-btn-md ax-btn-primary ax-nl-action">Subscribe again</Link>
-      </div>
-    );
-  }
+  // WEB-05: an expired, used or forged link, or none at all.
+  if (view.state === 'expired' || view.state === 'invalid') return <NoLinkView turnstileOptions={turnstileOptions} />;
   if (view.state === 'unconfigured') {
     return (
       <div data-testid="nl-confirm-unconfigured">
@@ -80,7 +161,7 @@ export function ConfirmView({ view, onConfirm, onRetry }) {
 }
 
 /** The check, the confirm and their state, without the site frame, so a test can mount it. */
-export function ConfirmFlow() {
+export function ConfirmFlow({ turnstileOptions } = {}) {
   const [params] = useSearchParams();
   const token = params.get('token') || '';
   const [view, setView] = useState(() => (token ? { state: 'loading' } : { state: 'invalid' }));
@@ -109,7 +190,7 @@ export function ConfirmFlow() {
     } finally { sent.current = false; }
   }
 
-  return <ConfirmView view={view} onConfirm={confirm} onRetry={() => setAttempt((n) => n + 1)} />;
+  return <ConfirmView view={view} onConfirm={confirm} onRetry={() => setAttempt((n) => n + 1)} turnstileOptions={turnstileOptions} />;
 }
 
 export default function NewsletterConfirmPage() {

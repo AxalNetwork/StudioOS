@@ -1,5 +1,5 @@
 /**
- * Which catalogue OAuth connectors have no client, read off `/api/health`'s
+ * Which catalogue OAuth connectors have no client, read off `/api/health-detail`'s (D9191; before it, `/api/health`'s)
  * `connectors_oauth` block (D751 T9): a false or null key is one WARN line and
  * a run-summary row, a missing or malformed block fails, and strict mode
  * (`SMOKE_CONNECTORS_STRICT=1`) fails on any WARN. Keys only: a value, or a key
@@ -22,7 +22,10 @@
  * Pure: the verdict takes the parsed body, so a test hands it fixtures.
  */
 
-export const CONNECTOR_READINESS_PATH = '/api/health';
+// D9191 (#9191): the flags left the public `/api/health`. The release check reads them from
+// `GET /api/health-detail` with `Authorization: Bearer $SMOKE_HEALTH_DETAIL_TOKEN` (the Worker's HEALTH_DETAIL_TOKEN).
+export const CONNECTOR_READINESS_PATH = '/api/health-detail';
+export const CONNECTOR_TOKEN_ENV = 'SMOKE_HEALTH_DETAIL_TOKEN';
 
 const KEY_RE = /^[a-z0-9_]{1,40}$/;
 
@@ -34,7 +37,7 @@ const KEY_RE = /^[a-z0-9_]{1,40}$/;
 export function connectorReadinessVerdict(body, { strict = false } = {}) {
   const block = body && typeof body === 'object' ? body.connectors_oauth : undefined;
   if (!block || typeof block !== 'object' || Array.isArray(block)) {
-    return { ok: false, unset: [], unreadable: [], reason: 'the `connectors_oauth` block is missing from /api/health' };
+    return { ok: false, unset: [], unreadable: [], reason: 'the `connectors_oauth` block is missing from /api/health-detail' };
   }
   const problems = [];
   const unset = [];
@@ -54,6 +57,24 @@ export function connectorReadinessVerdict(body, { strict = false } = {}) {
   return { ok: true, unset, unreadable, reason: null };
 }
 
+/**
+ * D9191: the verdict when the readiness read cannot be judged from its body.
+ *   - no token in the run: not checked. A WARN, and a failure only in strict mode, so a deploy stays green until the
+ *     owner sets the Actions secret;
+ *   - 401 or 403: the token was refused, so the Worker's HEALTH_DETAIL_TOKEN is unset or different. A failure.
+ * Null when the body should be judged by `connectorReadinessVerdict`.
+ */
+export function connectorReadinessGate({ token, status, strict = false }) {
+  if (!token) {
+    const reason = `not checked: ${CONNECTOR_TOKEN_ENV} is not set`;
+    return strict ? { ok: false, unset: [], unreadable: [], reason: `strict mode: ${reason}` } : { ok: true, skipped: true, unset: [], unreadable: [], reason };
+  }
+  if (status === 401 || status === 403) {
+    return { ok: false, unset: [], unreadable: [], reason: `the release token was refused (HTTP ${status}): the Worker's HEALTH_DETAIL_TOKEN is unset or differs from ${CONNECTOR_TOKEN_ENV}` };
+  }
+  return null;
+}
+
 /** "no client: github, slack; unreadable: zoom", or '' when every client is set. */
 export function listing({ unset, unreadable }) {
   const parts = [];
@@ -64,12 +85,14 @@ export function listing({ unset, unreadable }) {
 
 /** The one WARN line for a host, or null when nothing is unset or unreadable. */
 export function warnLine(url, verdict) {
+  if (verdict.skipped) return `[spa-live] WARN  ${url} — OAuth connectors ${verdict.reason}`;
   const what = listing(verdict);
   return what ? `[spa-live] WARN  ${url} — OAuth connectors ${what}` : null;
 }
 
 /** The `$GITHUB_STEP_SUMMARY` lines for a host: the same list, as Markdown. */
 export function summaryMarkdown(url, verdict) {
+  if (verdict.skipped) return `### OAuth connectors — ${url}\n\nNot checked: \`${CONNECTOR_TOKEN_ENV}\` is not set in this run.\n`;
   if (!verdict.ok && verdict.unset.length + verdict.unreadable.length === 0) {
     return `### OAuth connectors — ${url}\n\nFAIL: ${verdict.reason}\n`;
   }

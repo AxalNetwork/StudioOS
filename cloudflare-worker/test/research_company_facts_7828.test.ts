@@ -39,6 +39,8 @@ const INVESTOR = 782802;
 function fixture() {
   const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
   loadSchema(db);
+  // The migrated schema carries the committed production manifests (#9029); this suite counts the fixture's rows alone.
+  db.exec('DELETE FROM research_company_facts');
   db.exec(`INSERT INTO users(id,email,name,role,is_active) VALUES
     (${FOUNDER},'7828-founder@example.invalid','Synthetic founder','founder',1),
     (${INVESTOR},'7828-investor@example.invalid','Synthetic investor','investor',1)`);

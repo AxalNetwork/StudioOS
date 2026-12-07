@@ -13,6 +13,7 @@ import { Tag } from './CapTableTag';
 import { VESTING_BLANK, VESTING_HELP, VESTING_PRESETS, emptyVesting, vestingBody, vestingPreview } from './poolModel';
 import Sheet from '../../../ui/Sheet.jsx';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
+import { ClassDialog } from './ShareClassDialogs';
 
 /**
  * D1025 (#2862) — the Cap table's dialogs, each in the page (never a browser
@@ -141,8 +142,12 @@ export function RecordDialog({ projectId, record, mode = 'record', admin = false
   const built = grantBody(issuanceBody(form, { currency: code, admin }), form);
   const holders = registerHolders(record);
   const want = new Set(FIELDS[form.kind]);
-  const classes = classesFor(form.kind, record);
-  const pools = poolsOf(record);
+  // D9794 (#9794, RA-52): "Add a class" opens the same sheet as By class and returns here with it chosen.
+  const [added, setAdded] = useState([]);
+  const [adding, setAdding] = useState(null);
+  const withAdded = added.length ? { ...record, classes: { ...(record?.classes || {}), rows: [...(record?.classes?.rows || []), ...added] } } : record;
+  const classes = classesFor(form.kind, withAdded);
+  const pools = poolsOf(withAdded);
   const propose = mode === 'propose';
   const title = propose ? 'Propose an issuance' : 'Record an issuance';
   const go = () => {
@@ -162,6 +167,21 @@ export function RecordDialog({ projectId, record, mode = 'record', admin = false
     }
   };
   if (draft) return <DraftDrawer projectId={projectId} record={record} draft={draft} mode={mode} admin={admin} onClose={() => setDraft(null)} onDone={onDone} />;
+  if (adding) {
+    return (
+      <ClassDialog projectId={projectId} record={record} admin={admin} initial={{ kind: adding }} onClose={() => setAdding(null)}
+        onDone={(c) => {
+          setAdding(null);
+          if (!c?.uid) return;
+          setAdded((a) => [...a, c]);
+          setForm((f) => ({ ...f, [c.kind === 'option_pool' && want.has('pool') ? 'pool_uid' : 'class_uid']: c.uid }));
+        }} />
+    );
+  }
+  const addClass = (kind) => (propose ? null : (
+    <button type="button" className="min-h-[44px] self-start text-[12px] font-semibold normal-case tracking-normal text-axal-violet hover:text-axal-violet-deep sm:min-h-0 dark:text-violet-400 dark:hover:text-violet-300"
+      onClick={(e) => { e.preventDefault(); setAdding(kind); }} data-testid={`captable-record-add-class-${kind}`}>Add a class</button>
+  ));
   return (
     <CapTableDialog title={title} sub={admin ? ADMIN_FOOT : propose ? PROPOSE_FOOT : RECORD_FOOT} onClose={onClose}
       action={propose ? 'Propose' : 'Record'} onAction={go} write={write} testId="captable-record-dialog">
@@ -174,13 +194,15 @@ export function RecordDialog({ projectId, record, mode = 'record', admin = false
       {want.has('from') ? <HolderField label="From" holders={holders} value={form.from} onChange={set('from')} testId="captable-record-from" /> : null}
       {want.has('holder') ? <HolderField label={form.kind === 'transfer' ? 'To' : 'Holder'} holders={holders} value={form.holder} onChange={set('holder')} testId="captable-record-holder" /> : null}
       {want.has('pool') ? (
-        <Field label={form.kind === 'grant' ? 'Class' : 'From the pool'} sub={pools.length ? null : 'No option pool is recorded. Record its class first, on Option pool.'} testId="captable-record-pool">
+        <Field label={form.kind === 'grant' ? 'Class' : 'From the pool'} sub={pools.length ? null : propose ? 'No option pool is recorded. The owner adds its class.' : 'No option pool is recorded. Add its class here.'} testId="captable-record-pool">
           <select className={INPUT} value={form.pool_uid} onChange={set('pool_uid')} aria-label="Pool"><option value="">Choose…</option>{pools.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}</select>
+          {addClass('option_pool')}
         </Field>
       ) : null}
       {want.has('class') ? (
-        <Field label="Class" sub={classes.length ? null : 'No share class is recorded yet.'} testId="captable-record-class">
+        <Field label="Class" sub={classes.length ? null : propose ? 'No share class is recorded yet. The owner adds it.' : 'No share class is recorded yet. Add one here.'} testId="captable-record-class">
           <select className={INPUT} value={form.class_uid} onChange={set('class_uid')} aria-label="Class"><option value="">Choose…</option>{classes.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}</select>
+          {addClass(form.kind === 'grant' ? 'option_pool' : form.kind === 'priced' || form.kind === 'conversion' ? 'preferred' : 'common')}
         </Field>
       ) : null}
       {want.has('shares') ? <Field label={form.kind === 'grant' ? 'Options' : 'Shares'}><input className={INPUT} inputMode="numeric" value={form.shares} onChange={set('shares')} aria-label="Shares" data-testid="captable-record-shares" /></Field> : null}

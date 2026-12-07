@@ -238,23 +238,26 @@ const ROUTES = [
   {
     path: '/about',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
-    heading: 'We are early because that is where the outcome is decided.',
-    summary: 'Axal VC is a Geneva-based venture firm investing at pre-seed in technology companies with durable, systemic problems to solve. We built an operating platform because writing checks earlier only works if you can see more.',
+    // D7013: WEB-01's hero.
+    heading: 'Axal VC is a venture firm that invests at pre-seed and builds StudioOS for founders.',
+    summary: 'Axal VC is based in Geneva. It invests at pre-seed in technology companies, and it built StudioOS, the workspace founders use to test an idea and prepare a raise.',
     primaryLink: { label: 'Meet the team', to: '/team' },
     title: 'Firm',
     description:
-      'Axal VC is a Geneva-based venture firm investing at pre-seed in technology companies with durable, systemic problems to solve.',
+      'Axal VC is a Geneva venture firm that invests at pre-seed in technology companies and built StudioOS for founders.',
     type: 'website',
     section: 'company',
   },
   {
     path: '/team',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
-    heading: 'About',
-    summary: 'The story behind Axal VC.',
+    // D7013: WEB-02's hero.
+    heading: 'Team',
+    summary: 'The people behind Axal VC.',
+    primaryLink: { label: 'Contact the team', to: '/contact?topic=general' },
     title: 'Team',
     description:
-      'Who we are, how the studio operates, and why we build companies alongside the founders we back.',
+      'The people behind Axal VC, the companies that run it, and why the firm invests early.',
     type: 'website',
     section: 'company',
   },
@@ -307,8 +310,9 @@ const ROUTES = [
   {
     path: '/contact',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
-    heading: 'Tell us what you are building.',
-    summary: 'Three sentences is enough. We read everything and reply within five business days — including when the answer is no.',
+    // D7014 part 2 (#7014): WEB-03's heading and reply line.
+    heading: 'Tell us what you need.',
+    summary: 'We read every message.',
     title: 'Contact',
     description: 'Talk to the Axal VC team — founders, investors, advisors, and service partners.',
     type: 'website',

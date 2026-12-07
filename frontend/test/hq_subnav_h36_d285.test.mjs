@@ -27,7 +27,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 const APP = read('frontend/src/App.jsx');
 const CHROME = APP.slice(0, APP.indexOf('<Routes')) + APP.slice(APP.indexOf('</Routes>'));
-const STRIP = codeOnly(read('frontend/src/components/HqSubNavStrip.jsx'));
+const STRIP = codeOnly(read('frontend/src/components/HqSubNavStripReader.jsx'));
+const STRIP_LINK = codeOnly(read('frontend/src/components/HqStripLinks.jsx'));
 const SIDEBAR_NAV = codeOnly(read('frontend/src/ui/SidebarNav.jsx'));
 
 /** path → registered, read off every <Route> line. */
@@ -238,11 +239,11 @@ test('the Admin Console is retired: no tab follows location.search any more (D93
  * ------------------------------------------------------------------ */
 
 test('the strip draws H36\'s states', () => {
-  assert.match(STRIP, /aria-current=\{selected \? 'page' : undefined\}/, 'the selected item carries no aria-current');
-  assert.match(STRIP, /shadow-\[inset_0_-2px_0_#881337\]/, 'the selected item has no 2px oxblood underline');
-  assert.match(STRIP, /text-\[#881337\]/, 'the selected item is not oxblood');
-  assert.match(STRIP, /focus-visible:ring-2 focus-visible:ring-\[#881337\] focus-visible:ring-offset-2/, 'keyboard focus is not a 2px ring at offset 2');
-  assert.match(STRIP, /: 'font-semibold text-gray-600/, 'the default item is not weight 600');
+  assert.match(STRIP_LINK, /aria-current=\{selected \? 'page' : undefined\}/, 'the selected item carries no aria-current');
+  assert.match(STRIP_LINK, /shadow-\[inset_0_-2px_0_#881337\]/, 'the selected item has no 2px oxblood underline');
+  assert.match(STRIP_LINK, /text-\[#881337\]/, 'the selected item is not oxblood');
+  assert.match(STRIP_LINK, /focus-visible:ring-2 focus-visible:ring-\[#881337\] focus-visible:ring-offset-2/, 'keyboard focus is not a 2px ring at offset 2');
+  assert.match(STRIP_LINK, /: 'font-semibold text-gray-600/, 'the default item is not weight 600');
 });
 
 test('the strip\'s own container owns the overflow, and brings the selected item into view itself', () => {
