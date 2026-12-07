@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 import { COMPANY_FACT_ATTRIBUTES, FACT_PASSAGE_MAX, FACT_VALUE_MAX } from '../src/services/researchCompanyFacts.ts';
 import { EVIDENCE_STATES, STATEMENT_TYPES } from '../src/services/researchEvidenceVocabulary.ts';
@@ -60,7 +60,11 @@ test('the table, its columns, unique key, index and trigger exist, and the migra
       'source_field', 'market_country', 'published_at', 'retrieved_at', 'reviewed_at', 'reviewed_by', 'state',
       'conflicts_with_key', 'replaces_key', 'replaced_by_key', 'manifest_name'])
       assert.ok(cols.includes(c), c);
-    assert.equal((d.prepare('SELECT COUNT(*) AS n FROM research_company_facts').get() as any).n, 0);
+    // Rows come only from compiled reviewed manifests (data/research-companies/, #9029), never from the schema migration.
+    const manifests = readdirSync(new URL('../../data/research-companies/', import.meta.url)).filter((f) => f.endsWith('.json'))
+      .map((f) => JSON.parse(readFileSync(new URL(`../../data/research-companies/${f}`, import.meta.url), 'utf8')).name as string);
+    const stray = (d.prepare('SELECT manifest_name FROM research_company_facts').all() as any[]).filter((r) => !manifests.includes(r.manifest_name));
+    assert.deepEqual(stray, []);
     assert.doesNotMatch(MIGRATION.replace(/^\s*--.*$/gm, ''), /\bINSERT\b|\bUPDATE\s+\w+\s+SET\b|\bDELETE\b/i);
     const names = (d.prepare(`SELECT name FROM sqlite_master WHERE tbl_name='research_company_facts'`).all() as any[]).map((r) => r.name);
     assert.ok(names.includes('idx_research_company_facts_company'));

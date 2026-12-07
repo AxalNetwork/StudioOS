@@ -30,6 +30,8 @@ const MIGRATION = resolve(import.meta.dirname, '../sql/migrations/202611241148_7
 function fixture({ recordKind = false } = {}) {
   const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
   loadSchema(db);
+  // D7827's manager migration fills these tables in the migrated schema; this file tests D7826 on its own rows only.
+  for (const t of ['research_organization_relationships', 'research_organization_roles', 'research_organization_record_links', 'research_organizations']) db.exec(`DELETE FROM ${t}`);
   // #7744's fund row kind (`record_kind`) is in the schema now (migration 202611270508_7744); a fixture that needs it sets it below.
   const u = db.prepare('INSERT INTO users (id, role, name, email, is_active) VALUES (?, ?, ?, ?, 1)');
   u.run(ADMIN, 'admin', 'Ada', 'ada@axal.example');

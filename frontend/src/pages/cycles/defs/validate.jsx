@@ -40,6 +40,9 @@ import { lazyStep } from '../lazyStep.jsx';
 import WaitlistBar from '../ValidateWaitlistBar.jsx';
 import { PrepareQuestions } from '../InterviewGuide.jsx';
 import { WaitlistLeads, addLeadButton, moveStageAction } from '../ResearchPipeline.jsx';
+import { retryTranscriptionAction } from '../researchRetry.jsx';
+import ResearchIndex, { researchPhoneRow } from '../ResearchIndex.jsx';
+import { interviewSessionsApi } from '../../../lib/api/interviewSessions';
 import { MODULE_LINK_CLASS, projectSearch } from '../founderToolNavigation.js';
 import SegmentCompare from '../SegmentCompare.jsx';
 import { inCompare, withCompare } from '../segmentCompareModel.js';
@@ -196,6 +199,12 @@ const validate = {
       body: (p) => <VerdictHome {...p} data={data} projectId={ctx.projectId} />,
     }),
   }),
+  // D6000 (#6000, V3): the index's labelled counts and its Needs review, Booked and Failed chips, above the interviews.
+  aboveRecords: toFnMap({
+    'customer-research': (module, { query, onQuery, reload }) => <ResearchIndex module={module} query={query} onQuery={onQuery} reload={reload} />,
+  }),
+  // D6000 (#6000, VA03m): an interview's phone row shows its review state.
+  phoneRows: toFnMap({ 'customer-research': researchPhoneRow }),
   add: toFnMap({
     // D6001 (#6001): Record a session stays first (the zero state's one action); a writer also gets Add a lead.
     'customer-research': (q, open, ctx) => [{ text: 'Record a session', href: `/validate/record${q}`, onOpen: open },
@@ -203,8 +212,10 @@ const validate = {
   }),
   // D6001 (#6001): Move stage on each interview row, the record's `set-stage`, so the move is in its activity.
   rowActions: toFnMap({
-    'customer-research': (row, ctx) => moveStageAction(row, ctx,
-      (projectId, id, body) => cyclesApi.recordAction('validate', projectId, 'customer-research', id, 'set-stage', body)),
+    // D6000 (#6000, V3): a failed transcription's row offers Retry in Move stage's place.
+    'customer-research': (row, ctx) => retryTranscriptionAction(row, ctx, (sessionId) => interviewSessionsApi.process(sessionId))
+      || moveStageAction(row, ctx,
+        (projectId, id, body) => cyclesApi.recordAction('validate', projectId, 'customer-research', id, 'set-stage', body)),
   }),
   // The AI fill bands the Validate desk carried, on the module they fill.
   fills: { 'problem-discovery': 'pain_tag', experiments: 'hypothesis' },

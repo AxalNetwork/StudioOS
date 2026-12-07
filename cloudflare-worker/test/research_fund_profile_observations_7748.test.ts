@@ -289,7 +289,7 @@ test('the comparison: each fund member carries geography and cheque with a sourc
   // Mutation checked: read statements once per fund → 6.
   assert.equal(reads, 1, 'one statement read for the comparison');
   assert.deepEqual(read.body.attributes.fund.map((a: any) => a.key), ATTRIBUTES.fund.map((a) => a.key));
-  assert.equal(read.body.attributes.fund.length, 10);
+  assert.equal(read.body.attributes.fund.length, 12);
   const members = read.body.comparisons[0].members;
   assert.equal(members.length, 6);
   const [p, b, s1] = members.map((m: any) => m.values);

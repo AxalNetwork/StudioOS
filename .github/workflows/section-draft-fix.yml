@@ -1,0 +1,250 @@
+name: Section draft fix
+
+# D5986 (#5986): for one gate-approved, operator-reproduced section defect, prepare ONE draft PR.
+#   plan       read-only. Asks the gate (scripts/lib/sectionDraftGate.mjs, D5985) with the dispatch's fixed fields and
+#              GitHub's state for the issue (claim, open PRs, the draft branch, earlier attempts), and reserves the
+#              attempt before anything runs, so a failed attempt counts against the budget.
+#   reproduce  no secret. Runs the case's own regression test on the base commit; it must fail, or nothing more runs.
+#   draft      the landing bot's model runner (#6473): edits only the case's source file, verified by the regression
+#              test, and returns a patch. No GitHub write.
+#   apply      asks the gate again on fresh state, re-checks the patch with main's code and opens one draft PR on
+#              section-draft/<issue>. Never pushes to main, marks ready, queues, merges, deploys or marks recovery.
+# Every dispatched value reaches a job as an env var and is checked by scripts/lib/sectionDraftFix.mjs; no `${{ }}`
+# sits inside `run:`, and no issue, comment, Slack or report text is read or passed to the model.
+# Only a person's dispatch starts it: there is no push, pull_request or workflow_run trigger, so its own pushes and
+# PR events cannot start it again, and a bot's dispatch is refused by the gate as self-generated.
+# Stop: set the repository variable SECTION_DRAFT_FIX_ENABLED to anything but `true` (README, "Section draft fix").
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: The section-incident issue number
+        type: string
+        required: true
+      case:
+        description: The fixed reproduction case (section-triage's allowlist)
+        type: choice
+        options:
+          - learning-discovery
+          - help-guide-placement
+      base_commit:
+        description: The 40-character commit the defect was reproduced on
+        type: string
+        required: true
+      classification:
+        description: The triage classification
+        type: choice
+        options:
+          - ordinary-ui-regression
+          - security
+          - permissions
+          - financial-record
+          - legal-record
+          - production-credentials
+          - data-migration
+          - deploy
+      touches:
+        description: Excluded areas the fix would touch, comma-separated codes (empty for none)
+        type: string
+        required: false
+        default: ''
+      evidence_source:
+        description: Where the reproduction came from
+        type: choice
+        options:
+          - operator-reproduced
+          - offline-fixture
+      reproduced:
+        description: The operator reproduced the defect
+        type: boolean
+        default: false
+      criteria_met:
+        description: Triage's criteria are met
+        type: boolean
+        default: false
+      duplicate:
+        description: Triage found a duplicate incident
+        type: boolean
+        default: true
+      owner_verified:
+        description: An eligible owner was verified
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: section-draft-fix
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Ask the gate and reserve the attempt
+    if: >-
+      github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main' &&
+      vars.SECTION_DRAFT_FIX_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    outputs:
+      decision: ${{ steps.plan.outputs.decision }}
+      task: ${{ steps.plan.outputs.task }}
+      case_key: ${{ steps.plan.outputs.case_key }}
+      base_commit: ${{ steps.plan.outputs.base_commit }}
+    env:
+      SECTION_DRAFT_FIX_ENABLED: ${{ vars.SECTION_DRAFT_FIX_ENABLED }}
+      SDF_ISSUE: ${{ inputs.issue }}
+      SDF_CASE: ${{ inputs.case }}
+      SDF_BASE_COMMIT: ${{ inputs.base_commit }}
+      SDF_CLASSIFICATION: ${{ inputs.classification }}
+      SDF_TOUCHES: ${{ inputs.touches }}
+      SDF_EVIDENCE_SOURCE: ${{ inputs.evidence_source }}
+      SDF_REPRODUCED: ${{ inputs.reproduced }}
+      SDF_CRITERIA_MET: ${{ inputs.criteria_met }}
+      SDF_DUPLICATE: ${{ inputs.duplicate }}
+      SDF_OWNER_VERIFIED: ${{ inputs.owner_verified }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            merge-control/src/lib
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+      - name: Check the fixed fields and GitHub's state, then ask the gate
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/lib/sectionDraftFix.mjs plan
+      - name: Keep the plan for the apply job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: section-draft-fix-plan
+          path: ${{ runner.temp }}/section-draft-fix/plan.json
+          if-no-files-found: error
+          retention-days: 7
+      # The attempt, recorded before the regression test or the model runs: a failed attempt still counts.
+      - name: Reserve the attempt on this issue
+        if: steps.plan.outputs.decision == 'draft'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.plan.outputs.attempt_artifact }}
+          path: ${{ runner.temp }}/section-draft-fix/plan.json
+          if-no-files-found: error
+          retention-days: 90
+
+  reproduce:
+    name: Confirm the regression test fails on the base commit
+    needs: plan
+    if: needs.plan.outputs.decision == 'draft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      reproduced: ${{ steps.reproduce.outputs.reproduced }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            merge-control/src/lib
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.base_commit }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+      - name: Install the base commit's dependencies without their scripts
+        working-directory: target
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+      - name: Run the case's regression test
+        id: reproduce
+        env:
+          CASE_KEY: ${{ needs.plan.outputs.case_key }}
+          TARGET_DIR: ${{ github.workspace }}/target
+        run: node controller/scripts/lib/sectionDraftFix.mjs reproduce
+
+  draft:
+    name: Prepare a fix with the model runner
+    needs: [plan, reproduce]
+    if: needs.reproduce.outputs.reproduced == 'true'
+    # A called workflow cannot raise what its caller grants: the round's edit job asks for these two.
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/landing-bot-model.yml
+    with:
+      ref: main
+      task: ${{ needs.plan.outputs.task }}
+
+  apply:
+    name: Ask the gate again and open one draft PR
+    needs: [plan, reproduce, draft]
+    if: >-
+      always() && github.repository == 'AxalNetwork/StudioOS' && needs.plan.outputs.decision == 'draft' &&
+      needs.reproduce.outputs.reproduced == 'true' && needs.draft.outputs.outcome == 'passed'
+    environment: landing-bot
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    env:
+      SECTION_DRAFT_FIX_ENABLED: ${{ vars.SECTION_DRAFT_FIX_ENABLED }}
+      REPRODUCED: ${{ needs.reproduce.outputs.reproduced }}
+      MODEL_OUTCOME: ${{ needs.draft.outputs.outcome }}
+      # #8506: the controller commit the model runner's jobs ran; the patch's record must name it and this run.
+      CONTROLLER_SHA: ${{ needs.draft.outputs.controller }}
+      MODEL_HEAD_SHA: ${{ needs.draft.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            merge-control/src/lib
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: section-draft-fix-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: landing-bot-model-patch
+          path: ${{ runner.temp }}/patch
+      - name: Get the landing bot's installation token
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          app-id: ${{ secrets.LANDING_BOT_APP_ID }}
+          private-key: ${{ secrets.LANDING_BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Ask the gate again, check the patch with main's code, open the draft PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECTION_DRAFT_FIX_APP_TOKEN: ${{ steps.app.outputs.token }}
+          PLAN_DIR: ${{ runner.temp }}/plan
+          PATCH_DIR: ${{ runner.temp }}/patch
+        run: node scripts/lib/sectionDraftFix.mjs apply

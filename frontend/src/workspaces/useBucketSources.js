@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { recoveryFailure, recoveryReady, startRecovery } from '../pages/advisor/recoveryRead.js';
 
 /**
  * Fetch a bucket board's sources in parallel, one state per source.
@@ -49,7 +50,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 export const SOURCE_UNREADABLE = 'This section could not be read.';
 const LOADING = { state: 'loading', data: null, error: null };
 
-export default function useBucketSources(sources) {
+export default function useBucketSources(sources, recovery = null) {
+  const retainLastGood = recovery != null;
   const keys = useMemo(() => Object.keys(sources || {}), [sources]);
   const [byKey, setByKey] = useState(() =>
     Object.fromEntries(keys.map((k) => [k, LOADING])));
@@ -62,15 +64,29 @@ export default function useBucketSources(sources) {
   const read = useCallback((key, mine) => {
     const attempt = (attempts.current[key] = (attempts.current[key] || 0) + 1);
     const current = () => run.current === mine && attempts.current[key] === attempt;
-    Promise.resolve()
+    return Promise.resolve()
       .then(() => latest.current[key]())
       .then(
-        (data) => { if (current()) setByKey((prev) => ({ ...prev, [key]: { state: 'ready', data, error: null } })); },
-        // D4828: the refusal's code rides along (never its text), so a board can tell a
-        // refused read (no licence) from a failed one; the sentence stays the fixed one.
-        (e) => { if (current()) setByKey((prev) => ({ ...prev, [key]: { state: 'error', data: null, error: SOURCE_UNREADABLE, code: typeof e?.code === 'string' ? e.code : null } })); },
+        (data) => {
+          if (!current()) return undefined;
+          const now = Date.now();
+          setByKey((prev) => ({ ...prev, [key]: retainLastGood
+            ? { ...recoveryReady(prev[key], data, 'ready', now), error: null }
+            : { state: 'ready', data, error: null } }));
+          return true;
+        },
+        (e) => {
+          if (!current()) return undefined;
+          const now = Date.now();
+          setByKey((prev) => ({ ...prev, [key]: {
+            ...(retainLastGood ? recoveryFailure(prev[key], e, 'error', now)
+              : { state: 'error', data: null, code: typeof e?.code === 'string' ? e.code : null }),
+            error: SOURCE_UNREADABLE,
+          } }));
+          return false;
+        },
       );
-  }, []);
+  }, [retainLastGood]);
 
   useEffect(() => {
     const mine = (run.current += 1);
@@ -84,9 +100,9 @@ export default function useBucketSources(sources) {
   }, [keys.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const retry = useCallback((key) => {
-    setByKey((prev) => ({ ...prev, [key]: LOADING }));
-    read(key, run.current);
-  }, [read]);
+    setByKey((prev) => ({ ...prev, [key]: retainLastGood ? startRecovery(prev[key]) : LOADING }));
+    return read(key, run.current);
+  }, [read, retainLastGood]);
 
-  return useMemo(() => Object.fromEntries(Object.entries(byKey).map(([k, v]) => [k, { ...v, retry: () => retry(k) }])), [byKey, retry]);
+  return useMemo(() => Object.fromEntries(Object.entries(byKey).map(([k, v]) => [k, { ...v, ...(recovery?.[k] ? { recovery: recovery[k] } : {}), retry: () => retry(k) }])), [byKey, recovery, retry]);
 }
