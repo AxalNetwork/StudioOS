@@ -143,9 +143,11 @@ test('mounted on the template publication result and the partner\'s quote save, 
   assert.match(quote, /wgSaved\.quoteId === editId && isSuperAdminUser\(user\) \? \([^]*?<ConfirmStrip key=\{`\$\{wgSaved\.quoteId\}:\$\{wgSaved\.versionId\}`\} user=\{user\} kind="offer" sourceId=\{wgSaved\.quoteId\}/);
   // Each screen loads the strip lazily, after its Super Admin check, so the domain pages do not carry it.
   for (const page of [tpl, quote]) {
-    assert.match(page, /const ConfirmStrip = lazy\(\(\) => import\('\.\.\/\.\.\/hq\/workgraph\/drafting\/ConfirmStrip'\)\);/);
-    assert.doesNotMatch(page, /^import [^\n]*drafting\/ConfirmStrip/m, 'never imported statically');
+    // Through the drafting page's chunk, which the route already loads lazily (see check-bundle-budget).
+    assert.match(page, /const ConfirmStrip = lazy\(\(\) => import\('\.\.\/\.\.\/hq\/workgraph\/drafting\/DraftingPage'\)\.then\(\(m\) => \(\{ default: m\.ConfirmStrip \}\)\)\);/);
+    assert.doesNotMatch(page, /^import [^\n]*hq\/workgraph\/drafting\//m, 'never imported statically');
   }
+  assert.match(src('pages/hq/workgraph/drafting/DraftingPage.jsx'), /^export \{ default as ConfirmStrip \} from '\.\/ConfirmStrip';$/m);
   // The strip repeats the whole check before it reads anything.
   const strip0 = src('pages/hq/workgraph/drafting/ConfirmStrip.jsx');
   const gate = strip0.indexOf('if (!stripWanted(user, kind, sourceId)) return null;');

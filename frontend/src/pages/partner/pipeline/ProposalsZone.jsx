@@ -26,7 +26,7 @@ import { isSuperAdminUser } from '../../../lib/shellRole';
 import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit';
 
 // D5582 part 7 (WG-15C): loaded only for a Super Admin, so the partner's page carries none of it.
-const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/ConfirmStrip'));
+const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/DraftingPage').then((m) => ({ default: m.ConfirmStrip })));
 
 /**
  * Pipeline · Proposals — `/pipeline/proposals`.

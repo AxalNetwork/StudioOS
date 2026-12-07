@@ -16,7 +16,7 @@ import { isSuperAdminUser } from '../../../lib/shellRole';
 import DraftPages from './DraftPages';
 
 // D5582 part 7 (WG-15B): loaded only for a Super Admin, so an HQ author's page carries none of it.
-const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/ConfirmStrip'));
+const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/DraftingPage').then((m) => ({ default: m.ConfirmStrip })));
 import VersionCompare from './VersionCompare';
 
 // D717 (#1852) — the template editor, in place inside the Templates tab (board
