@@ -33,6 +33,10 @@ export const connectorsApi = {
   // D753: one connector's page (description, tools, prompts, trust, details). Descriptive only; no connection.
   page: (key) => request(`/connectors/directory/${enc(key)}`),
   sendRequest: (tool, use) => request('/connectors/requests', { method: 'POST', body: JSON.stringify({ tool, use }) }),
+  // D9822 (#9822): HQ's Requested tools section reads members' requests, Super Admin only (403 `forbidden`
+  // otherwise), 50 a page, newest first: `{ items: [{ id, user_id, company_id, tool, use, created_at }], page,
+  // page_size }`. Ids only and no total.
+  requests: (page = 1) => request(`/connectors/requests${qs({ page })}`),
   connect: (data, opts) => request('/connectors/connect', { method: 'POST', body: JSON.stringify(data), inlinePaywall: true, ...co(opts) }),
   // The company is sealed into the sign-in's state at start, so a Build start sends the project's.
   oauthStart: (provider, params = {}, opts) => request(`/connectors/oauth/${enc(provider)}/start${qs(params)}`, { inlinePaywall: true, ...co(opts) }),
@@ -53,4 +57,8 @@ export const connectorsApi = {
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : { method: 'GET' }), ...co(opts),
   }),
   patchConfig: (uid, patch) => request(`/connectors/${enc(uid)}/config`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  // D9824 (#9824): a Super Admin marks a member's request handled. Idempotent: a retry answers the same handled state
+  // with `changed: false`. `{ ok, id, handled_at, handled_by, changed }`; 403 `forbidden`, 400 `invalid_request`,
+  // 404 `request_not_found`.
+  markRequestHandled: (id) => request(`/connectors/requests/${enc(id)}/handled`, { method: 'POST' }),
 };

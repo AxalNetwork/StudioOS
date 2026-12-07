@@ -72,7 +72,7 @@ const readOf = (v, at) => (v === null ? { state: 'loading' } : v === UNAVAILABLE
 export function SecurityConsole({
   tab = 'overview', onTab = () => {}, data, load, feed, filter, setFilter, loadFeed, sessionList, loadSessions, onSessionAct, readAt = {}, loadMoreSessions = null,
   controls = EMPTY_CONTROLS, setControls = () => {}, loadOlder = () => Promise.reject(new Error('no cursor reader')),
-  mfaPolicy = null, mfaPolicyProps = null,
+  mfaPolicy = null, mfaPolicyProps = null, reportOverview = null,
 }) {
   const feedReady = feed && feed !== UNAVAILABLE;
   const access = feedReady ? feed.data_access : null;
@@ -180,7 +180,7 @@ export function SecurityConsole({
 
   // D4800 — the Overview workspace's findings, clear row, areas and sources,
   // from the two reads above and nothing else.
-  const overviewModel = buildOverview({ overview: readOf(data, readAt.overview), feed: readOf(feed, readAt.feed) });
+  const overviewModel = buildOverview({ overview: readOf(data, readAt.overview), feed: readOf(feed, readAt.feed), reports: reportOverview?.summary });
   const categoryLabel = feedReady && feed.filter && feed.filter !== 'all'
     ? (feed.filters || GOV_FILTERS).find((f) => f.key === feed.filter)?.label || feed.filter
     : null;
@@ -189,7 +189,7 @@ export function SecurityConsole({
   const filterLabel = categoryLabel && narrowedBy
     ? `${categoryLabel} and ${narrowedBy} more`
     : categoryLabel || (narrowedBy ? `${narrowedBy}-filter` : null);
-  const refreshAll = () => { load(); loadFeed(); loadSessions(); };
+  const refreshAll = () => { load(); loadFeed(); loadSessions(); reportOverview?.refresh(); };
   const observed = clockOf(readAt.overview);
   const here = tabOf(tab);
 
@@ -223,7 +223,7 @@ export function SecurityConsole({
     overview: (
       <OverviewWorkspace
         model={overviewModel}
-        onRetry={{ overview: load, feed: loadFeed }}
+        onRetry={{ overview: load, feed: loadFeed, reports: reportOverview?.refresh }}
         filterLabel={filterLabel}
         sourceNotes={sourceNotes}
         mfaPolicy={mfaPolicy}
@@ -320,6 +320,10 @@ export function SecurityConsole({
               {' · '}
               {/* D1079 (#2971): TRU14, the public trust center's content. */}
               <Link to="/admin/security/trust-center" className="font-semibold text-axal-violet-deep hover:underline dark:text-violet-300" data-testid="security-trust-content-link">Trust center content</Link>
+              {mfaPolicyProps?.isSuper && <>
+                {' · '}
+                <Link to="/admin/security/reports" className="font-semibold text-axal-violet-deep hover:underline dark:text-violet-300">Security reports</Link>
+              </>}
             </p>
           </div>
           <div className="flex flex-col items-start gap-2 sm:items-end">

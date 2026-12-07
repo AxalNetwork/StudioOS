@@ -149,7 +149,10 @@ test('by class (CT1c): authorized, issued, outstanding, price to six places, pre
   assert.equal(v.foot, 'Outstanding 9,100,000 = Common 8,100,000 + Series Seed Preferred 1,000,000.');
   assert.equal(perShare(null), 'Not recorded');
   assert.equal(perShare(420000, 'EUR'), '€0.42');
-  assert.equal(byClass(EMPTY).available, false);
+  // D9794 (#9794, RA-52): with nothing recorded the classes are still listed, each count "None recorded".
+  const empty = byClass(EMPTY);
+  assert.equal(empty.counted, false);
+  assert.deepEqual(empty.rows.map((r) => [r.name, r.issued, r.holders]), [['Common', 'None recorded', 'None recorded'], ['Series Seed Preferred', 'None recorded', 'None recorded'], ['Options', 'None recorded', 'None recorded']]);
 });
 
 test('the tiles, the three bars and the instruments; no planned round is a dashed note, never a bar', () => {

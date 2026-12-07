@@ -2,6 +2,8 @@
   "GET /api/events/:id/cover/:filename": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): a published (public and approved, or unlisted) event's cover is public; any other is the unknown id's 404 unless canViewEvent passes (host, admin), then no-store; only a well-formed cover name is looked up."
   }
 }

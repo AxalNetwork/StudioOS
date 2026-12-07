@@ -10,6 +10,8 @@ import { Link } from 'react-router-dom';
 import { HEALTH_WORD, NOT_RATED, modeValue, nextAction, progressText } from './boardAttention';
 import HealthPill from './HealthPill';
 import { BackToFeedLink } from '../FromStudioBack';
+import { useActiveCompany } from '../../../contexts/ActiveCompanyContext';
+import { saveDeliveryReturn, withFromDelivery } from './deliveryReturn';
 
 const monthName = (period) => {
   const m = /^(\d{4})-(\d{2})$/.exec(String(period || ''));
@@ -59,6 +61,7 @@ export function sheetSections(row) {
 // D8733 (#8733, SOP05): opened from the Studio firm feed, the Sheet carries the way back, after Close in tab order.
 export default function EngagementSheet({ row, onClose, backToStudio = false }) {
   const closeRef = useRef(null);
+  const { company } = useActiveCompany();
   const opener = useRef(typeof document !== 'undefined' ? document.activeElement : null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -102,6 +105,18 @@ export default function EngagementSheet({ row, onClose, backToStudio = false }) 
             <p className="mt-0.5 text-[14px] text-[#18181b] dark:text-gray-100">{next?.text}</p>
             {next?.why && <p className="mt-0.5 text-[13px] text-[#92400e] dark:text-amber-300">{next.why}</p>}
           </section>
+          {row.quote_uid ? (
+            <section className="grid grid-cols-[110px_minmax(0,1fr)_auto] items-center gap-3 border-t border-[#ececf1] pt-3 dark:border-gray-800" data-testid="delivery-sheet-proposal">
+              <h3 className="text-[13px] font-bold text-[#18181b] dark:text-gray-100">Proposal</h3>
+              <span className="text-[14px] text-[#18181b] dark:text-gray-200">The accepted proposal this engagement opened from</span>
+              <Link to={withFromDelivery(`/pipeline/proposals?proposal=${encodeURIComponent(row.quote_uid)}`)}
+                onClick={() => saveDeliveryReturn({ companyId: company?.id ?? null, engagement: row.engagement_uid || row.engagement_id, via: 'proposals' })}
+                className="inline-flex min-h-[44px] items-center rounded-lg px-2 text-[13px] font-semibold text-[#7c3aed] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7c3aed] dark:text-[#a78bfa]"
+                data-testid="delivery-sheet-open-proposal">
+                Open the proposal →
+              </Link>
+            </section>
+          ) : null}
           {sheetSections(row).map((s) => (
             <section key={s.key} className="grid grid-cols-[110px_minmax(0,1fr)_auto] items-center gap-3 border-t border-[#ececf1] pt-3 dark:border-gray-800" data-testid={`delivery-sheet-${s.key}`}>
               <h3 className="text-[13px] font-bold text-[#18181b] dark:text-gray-100">{s.title}</h3>

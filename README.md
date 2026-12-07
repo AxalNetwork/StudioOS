@@ -20,9 +20,9 @@ canonical entity map.
 | `meeting-bot/`      | The meeting bot runtime — its own Worker and Container, `studioos-meeting-bot`, canary only (`meeting-bot-deploy.yml`) |
 | `merge-control/`    | Merge Control webhook Worker, `studioos-merge-control` (D5618; `merge-control-deploy.yml`, gated) |
 | `cloudflare-worker-tail/` | Tail consumer `studioos-tail`, archives the Worker's logs to R2; deployed by hand |
-| `cloudflare-archive-observer/` | D5676: disabled archive observer candidate (`archive-observer-deploy.yml`, off) |
-| `agent-compute/`    | D4557: staged compute host, preview only by owner-gated dispatch |
-| `workspace-engine/` | D5566: disabled coding-workspace candidate, never deployed |
+| `cloudflare-archive-observer/` | D5676: disabled archive observer candidate (`archive-observer-deploy.yml`, off), the independent metadata observer for `cloudflare-worker-tail/`; no raw archive body enters notification receipts |
+| `agent-compute/`    | D4557: staged compute host, preview only by owner-gated dispatch; a separate default-off general compute host and bounded Container runtime |
+| `workspace-engine/` | D5566: disabled coding-workspace candidate, never deployed; a separate default-off coding sandbox host (preview-only candidate), its container image and local image evidence |
 | `engineering-notifications/` | D5664: inactive independent GitHub metadata capture and reconciliation proposal. |
 | `engineering-slack/` | D5665: inactive independent Slack batching and durable delivery proposal. |
 | `backend/`          | FastAPI (Python) — **Replit-dev-only**, not deployed to production    |
@@ -67,7 +67,3 @@ subscription, which is disabled at the org level for this account.
 
 Proprietary — platform IP owned by Axal VC Holdings LLC and licensed
 to Axal VC Management LLC for operation.
-| `agent-compute/` | D4557: separate default-off general compute host and bounded Container runtime. |
-| `workspace-engine/` | D5566: separate default-off coding sandbox host (preview-only candidate), its container image and local image evidence. |
-
-D5676: `cloudflare-archive-observer/` is the independent disabled metadata observer for `cloudflare-worker-tail/`; no raw archive body enters notification receipts.
