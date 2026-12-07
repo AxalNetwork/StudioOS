@@ -18,8 +18,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import {
-  SPA_CSP_HEADER, cspHash, executableInlineScripts, hashesInPolicy, inlineEventHandlers, policyForShell,
-  policyInHeaders, shellCspProblems, shellHashes, uncoveredInline, withPolicy,
+  SPA_CSP_HEADER, cspHash, executableInlineScripts, hashesInPolicy, inlineEventHandlers, isCloudflareJsd, policyForShell,
+  policyInHeaders, shellCspProblems, shellHashes, uncoveredInline, withPolicy, withoutEdgeInjections,
 } from '../../scripts/lib/spaCsp.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -75,13 +75,15 @@ test('every executable inline script and handler in every built shell has its ha
   assert.deepEqual(hashesInPolicy(policy).sort(), [...needed].sort(), 'no hash in the policy that no shell needs');
 });
 
-test('the shell rule carries the policy, the standalone pages detach it, and it does not enforce yet', () => {
-  // Mutation checked: the /offline detach removed → fails; the header renamed to the enforcing one → fails;
+test('the shell rule enforces the policy, the standalone pages detach it, and no Report-Only copy is left', () => {
+  // Mutation checked: the /offline detach removed → fails; the header renamed back to Report-Only → fails;
   // #9195: a /verify-email detach put back → fails.
   const rs = rules(built());
+  assert.equal(NAME, 'content-security-policy', 'D9166-p2 (owner answer A): the shell policy is enforced');
   const setters = rs.filter((r) => r.set.has(NAME));
   assert.deepEqual(setters.map((r) => r.pattern), ['/*'], 'one rule sets it, on every path');
-  assert.equal(rs.some((r) => r.set.has('content-security-policy')), false, 'the enforcing switch is its own change (D9166)');
+  assert.equal(rs.some((r) => r.set.has('content-security-policy-report-only') || r.detach.has('content-security-policy-report-only')), false,
+    'no Report-Only rule is left beside the enforced one');
   const at = rs.indexOf(setters[0]);
   for (const page of ['/offline', '/offline.html']) {
     const r = rs.findIndex((x) => x.pattern === page && x.detach.has(NAME));
@@ -108,7 +110,8 @@ test('the committed _headers, the build and the Worker’s record cards send one
   assert.equal(policyInHeaders(read('frontend/public/_headers')), policy, 'frontend/public/_headers is what the PR preview ships');
   assert.equal(policy, policyForShell(readFileSync(path.join(DOCS, 'index.html'), 'utf8')), 'the line is the built shell’s policy');
   const cards = read('cloudflare-worker/src/services/socialCards.ts');
-  const m = /'content-security-policy-report-only':\s*"([^"]+)"/.exec(cards);
+  const m = /'content-security-policy':\s*"([^"]+)"/.exec(cards);
+  assert.doesNotMatch(cards, /'content-security-policy-report-only':/, 'the record cards enforce the same policy, not a Report-Only copy');
   assert.ok(m, 'SHELL_HEADERS sends the shell policy on the Worker-served shells');
   assert.equal(m[1], policy);
   for (const line of read('frontend/public/_headers').split('\n')) assert.ok(line.length <= 2000, 'Workers caps a _headers line at 2,000 characters');
@@ -127,6 +130,9 @@ test('the policy allows only hashes inline, and the third parties the SPA loads'
   }
   assert.ok(dir.get('connect-src').includes('https://api.stripe.com'));
   assert.ok(dir.get('frame-src').includes('https://hooks.stripe.com'));
+  // D9166-p2: Cloudflare's Web Analytics, which the edge injects into every shell (Cloudflare's CSP reference).
+  assert.ok(script.includes('https://static.cloudflareinsights.com'), 'script-src admits the Web Analytics beacon');
+  assert.ok(dir.get('connect-src').includes('https://cloudflareinsights.com'), 'connect-src admits where the beacon reports');
   assert.deepEqual(dir.get('object-src'), ["'none'"]);
   assert.deepEqual(dir.get('base-uri'), ["'self'"]);
   assert.deepEqual(dir.get('frame-ancestors'), ["'none'"], 'X-Frame-Options: DENY, said again');
@@ -166,6 +172,35 @@ test('the scanner: what counts as inline code, and how a stale line is named', (
   assert.match(shellCspProblems(new Headers({ [NAME]: policy.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") }), html).join(), /unsafe-inline/);
   const text = `/*\n  ${SPA_CSP_HEADER}: old\n`;
   assert.equal(policyInHeaders(withPolicy(text, 'new')), 'new');
-  assert.throws(() => withPolicy('/*\n  X-A: b\n', 'new'), /no Content-Security-Policy-Report-Only line/);
+  assert.throws(() => withPolicy('/*\n  X-A: b\n', 'new'), /no Content-Security-Policy line/);
   assert.throws(() => policyInHeaders(`${text}${text}`), /2 times/);
+});
+
+// What Cloudflare's edge appended to every live shell in the 2026-12-06 sweep (ray and token invented here).
+const JSD = (ray, src = '/cdn-cgi/challenge-platform/scripts/jsd/main.js') => `(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'${ray}',t:'MTc5NjU1Mzg4NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){o=''}var u='${src}?ray=${ray}',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');document.body.appendChild(a);c()}})();`;
+
+test('D9166-p2: the live check skips only Cloudflare\u2019s JavaScript Detections script, whose hash changes per request', () => {
+  // Mutation checked: withoutEdgeInjections dropped from shellCspProblems → the first assertion fails;
+  // the jsd/main.js test dropped from isCloudflareJsd → the lookalike passes and fails here.
+  const shell = '<script data-cfasync="false">a()</script>';
+  const policy = policyForShell(shell);
+  const headers = new Headers({ [NAME]: policy });
+  const live = (text) => `${shell}<div id="root"></div><script>${text}</script></body>`;
+  assert.notEqual(cspHash(JSD('a65ab270ac1db680')), cspHash(JSD('a65ab28eef64f53a')), 'each request carries its own ray, so no hash can allow it');
+  for (const ray of ['a65ab270ac1db680', 'a65ab28eef64f53a']) assert.deepEqual(shellCspProblems(headers, live(JSD(ray))), [], `ray ${ray}`);
+  assert.equal(isCloudflareJsd(JSD('a65ab270ac1db680')), true);
+  // Not skipped: a lookalike that loads anything else, the marker in other code, or an unhashed script beside it.
+  for (const text of [
+    JSD('a65ab270ac1db680', '/cdn-cgi/challenge-platform/scripts/other.js'), // loads something else
+    JSD('a65ab270ac1db680').replace(/window\.__CF\$cv\$params=\{[^}]*\};/, ''), // no ray marker
+    `evil();${JSD('a65ab270ac1db680')}`, // other code put before it
+    'window.__CF$cv$params={r:\'1\',t:\'x\'}', 'evil()',
+  ]) {
+    assert.equal(isCloudflareJsd(text), false, text.slice(0, 40));
+    assert.match(shellCspProblems(headers, live(text)).join(), /inline <script> 'sha256-[^']+' has no hash/, text.slice(0, 40));
+  }
+  assert.match(shellCspProblems(headers, live(JSD('a65ab270ac1db680')) + '<script>evil()</script>').join(), /has no hash/, 'the skip is per script, not per page');
+  // The build check over docs/ is untouched: it still names the script if it were ever in the build.
+  assert.match(uncoveredInline(live(JSD('a65ab270ac1db680')), policy).join(), /has no hash/);
+  assert.equal(withoutEdgeInjections(live(JSD('a65ab270ac1db680'))), `${shell}<div id="root"></div></body>`);
 });
