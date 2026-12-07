@@ -78,6 +78,14 @@ function freshDb() {
     -- #4673: an engagement's founder_id is a founder profile (founders.id); the client's name is read
     -- from it. This fixture keeps the founder's id equal to the user's on purpose.
     CREATE TABLE founders (id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL, email TEXT);
+    -- D8684 part 3: the board narrows to the active company through the accepted quote (schema_baseline.sql's shape).
+    CREATE TABLE quotes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, need_id INTEGER NOT NULL, rfp_id INTEGER,
+      partner_id INTEGER NOT NULL, price REAL NOT NULL, timeline_weeks INTEGER, deliverables TEXT NOT NULL, notes TEXT,
+      status TEXT NOT NULL DEFAULT 'submitted', decided_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      company_id INTEGER, UNIQUE (need_id, partner_id)
+    );
     CREATE TABLE engagements (
       id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE,
       need_id INTEGER NOT NULL, quote_id INTEGER NOT NULL UNIQUE,
@@ -128,10 +136,10 @@ async function token(userId: number, role: string) {
     .sign(new TextEncoder().encode(JWT_SECRET));
 }
 
-async function board(db: any, userId: number) {
-  const res = await partnerDelivery.request('/board', {
-    headers: { Authorization: `Bearer ${await token(userId, 'partner')}` },
-  }, { JWT_SECRET, ENVIRONMENT: 'development', DB: makeD1(db) } as any);
+async function board(db: any, userId: number, company: number | null = null) {
+  const headers: Record<string, string> = { Authorization: `Bearer ${await token(userId, 'partner')}` };
+  if (company !== null) headers['X-Company-Id'] = String(company);
+  const res = await partnerDelivery.request('/board', { headers }, { JWT_SECRET, ENVIRONMENT: 'development', DB: makeD1(db) } as any);
   return { status: res.status, body: await res.json().catch(() => null) as any };
 }
 
@@ -223,4 +231,54 @@ test('D4822: a row carries its owner, scope assessment, overdue milestones, open
   assert.ok(!r.body.items.some((i: any) => i.engagement_id === THEIR_ENG));
   db.prepare("UPDATE engagement_status_reports SET state = 'sent', sent_at = '2026-11-02' WHERE uid = 'r1'").run();
   assert.equal((await board(db, OURS)).body.items.find((i: any) => i.engagement_id === OUR_ENG).report_state, 'sent');
+});
+
+// D8684 part 3 (owner answer Q2 A) — Delivery follows the company switcher, as Proposals does (D4693). An engagement
+// belongs to the company its accepted quote was sent under; a quote with no company stays on every company's board.
+test('D8684: the board narrows to the selected company through the accepted quote; a quote with no company stays', async () => {
+  const CO_A = 10, CO_B = 20, NOT_MINE = 30;
+  const db = freshDb();
+  db.exec(`CREATE TABLE company_profiles (id INTEGER PRIMARY KEY, archived_at TEXT);
+           CREATE TABLE user_company_links (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL, user_id INTEGER NOT NULL);`);
+  for (const co of [CO_A, CO_B, NOT_MINE]) db.prepare('INSERT INTO company_profiles (id) VALUES (?)').run(co);
+  for (const co of [CO_A, CO_B]) db.prepare('INSERT INTO user_company_links (company_id, user_id) VALUES (?, ?)').run(co, OURS);
+  const q = db.prepare(`INSERT INTO quotes (id, uid, need_id, partner_id, price, deliverables, status, company_id)
+                        VALUES (?, ?, ?, 1, 1000, 'Scope', 'accepted', ?)`);
+  q.run(601, 'q-601', 501, CO_A);
+  db.prepare('INSERT INTO founder_needs (id, uid, project_id, founder_id, category, title, description) VALUES (?,?,?,?,?,?,?)')
+    .run(503, 'need-3', 9, FOUNDER, 'design', 'Second agency work', 'z');
+  q.run(603, 'q-603', 503, CO_B);
+  db.prepare('INSERT INTO founder_needs (id, uid, project_id, founder_id, category, title, description) VALUES (?,?,?,?,?,?,?)')
+    .run(504, 'need-4', 9, FOUNDER, 'design', 'Before companies', 'w');
+  q.run(604, 'q-604', 504, null);
+  const e = db.prepare(`INSERT INTO engagements (id, uid, need_id, quote_id, partner_id, founder_id, project_id, price)
+                        VALUES (?,?,?,?,?,?,?,?)`);
+  e.run(903, 'e-b', 503, 603, 1, FOUNDER, 9, 5000);
+  e.run(904, 'e-none', 504, 604, 1, FOUNDER, 9, 7000);
+  const ids = async (co: number | null) => (await board(db, OURS, co)).body.items.map((i: any) => i.engagement_id).sort();
+  assert.deepEqual(await ids(CO_A), [OUR_ENG, 904], 'company A: its own engagement and the one with no company');
+  assert.deepEqual(await ids(CO_B), [903, 904], 'company B: its own engagement and the one with no company');
+  assert.deepEqual(await ids(null), [OUR_ENG, 903, 904], 'nothing selected: every company is in');
+  // A company the partner is not linked to is not selected, so the board stays wide rather than trusting the header.
+  assert.deepEqual(await ids(NOT_MINE), [OUR_ENG, 903, 904]);
+  // The tiles describe the narrowed book, not the firm's whole one.
+  const a = (await board(db, OURS, CO_A)).body;
+  assert.equal(a.items.length, 2);
+  assert.ok(!a.items.some((i: any) => i.engagement_id === THEIR_ENG), 'another firm never reaches the board');
+});
+
+// D8684 part 4 (OPO09) — the Sheet links an engagement back to the accepted proposal it opened from, so each row
+// carries that proposal's uid; an engagement whose quote is not on record carries null, never another row's.
+test('D8684: a board row names the accepted proposal it came from, and null when that quote is not on record', async () => {
+  const db = freshDb();
+  db.prepare(`INSERT INTO quotes (id, uid, need_id, partner_id, price, deliverables, status, company_id)
+              VALUES (601, 'q-601', 501, 1, 1000, 'Scope', 'accepted', NULL)`).run();
+  db.prepare('INSERT INTO founder_needs (id, uid, project_id, founder_id, category, title, description) VALUES (?,?,?,?,?,?,?)')
+    .run(505, 'need-5', 9, FOUNDER, 'design', 'No quote kept', 'v');
+  db.prepare(`INSERT INTO engagements (id, uid, need_id, quote_id, partner_id, founder_id, project_id, price)
+              VALUES (905, 'e-noquote', 505, 699, 1, ?, 9, 3000)`).run(FOUNDER);
+  const rows = (await board(db, OURS)).body.items;
+  const by = (id: number) => rows.find((i: any) => i.engagement_id === id);
+  assert.equal(by(OUR_ENG).quote_uid, 'q-601');
+  assert.equal(by(905).quote_uid, null);
 });

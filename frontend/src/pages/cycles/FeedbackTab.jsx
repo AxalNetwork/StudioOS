@@ -4,6 +4,8 @@ import Lightbox from '../../ui/Lightbox.jsx';
 import { Unreadable } from '../../ui/Honesty.jsx';
 import { CountsStrip, ThemeWeightPanel } from './FeedbackLoop.jsx';
 import FeedbackSheet from './FeedbackSheet.jsx';
+import ThemeHeading, { RenamedNotice } from './FeedbackThemes.jsx';
+import { BELOW_MD_QUERY, usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
 import {
   NO_THEME, SORTS, SOURCES, STATUSES, blankValues, feedbackRows, itemsFor, originWord, placementReview, placementsFrom,
   recordChip, splitLine, splitOf, tabState, themesOf,
@@ -33,6 +35,10 @@ import {
  *     themes counted from the rows and the feedback, with names hidden.
  *   - GR-29A: below 768px the themes are a scrolling chip row and the items
  *     cards. GR-30: dark tokens throughout.
+ *   - D6098 (#6098, GR-43 to GR-50, D6099-p3): a writer's selected theme
+ *     heading carries Rename or merge (`FeedbackThemes.jsx`); the new name
+ *     stays selected after the write. `parts.themes` present marks a writer:
+ *     `null` there is an unreadable count read, not a reader.
  */
 const CARD = 'rounded-xl border border-axal-hairline bg-white dark:border-gray-800 dark:bg-gray-900';
 const EYEBROW = 'm-0 text-[11px] font-semibold uppercase tracking-wide text-axal-muted dark:text-gray-400';
@@ -47,11 +53,13 @@ const STATUS_TONE = {
 };
 const word = (list, v) => list.find(([k]) => k === v)?.[1] ?? null;
 const day = (iso) => { const d = new Date(String(iso || '').replace(' ', 'T')); return Number.isNaN(d.getTime()) ? 'Date not recorded' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+/** A writer's read carries `parts.themes` (D6098): an array, or `null` when the counts could not be read. */
+export const writesFeedback = (data) => Boolean(data?.parts) && Object.hasOwn(data.parts, 'themes') && data.parts.can_write !== false;
 const withAdd = (search) => { const p = new URLSearchParams(search || ''); p.set('add', 'feedback'); return `/grow/product-improvement?${p}`; };
 
 /** The header's one primary action: Add feedback, or none while nothing is recorded (the empty state carries it). */
 export function addFeedbackAction(data, search) {
-  if (data?.parts?.can_write === false || !Array.isArray(data?.parts?.themes)) return null;
+  if (!writesFeedback(data)) return null;
   if (Number(data?.parts?.counts?.items) === 0) return null;
   return { label: 'Add feedback', href: withAdd(search) };
 }
@@ -187,17 +195,22 @@ export default function FeedbackTab({
   const [exporting, setExporting] = useState({ busy: false, error: '' });
   const [params, setParams] = useSearchParams();
   const rows = useMemo(() => feedbackRows(records, rowHref), [records, rowHref]);
-  const writer = Array.isArray(data?.parts?.themes) && data?.parts?.can_write !== false;
+  const writer = writesFeedback(data);
   const themes = useMemo(() => themesOf(data?.parts?.themes, rows), [data, rows]);
   const state = tabState({ status, recordsStatus, counts: data?.parts?.counts, rows });
   const unthemed = rows.filter((r) => !String(r.theme || '').trim()).length;
   const [picked, setPicked] = useState(null);
+  // D6098 (GR-44 C, GR-50): the write's answer; its new name stays selected, also while the re-read is on its way.
+  const [renamed, setRenamed] = useState(null);
+  const phone = usePhoneWidth(BELOW_MD_QUERY);
   const [source, setSource] = useState('');
   const [statusF, setStatusF] = useState('');
   const [sort, setSort] = useState('newest');
   const [justSaved, setJustSaved] = useState(false);
   const [options, setOptions] = useState(null);
-  const theme = picked && (picked === NO_THEME || themes.some((t) => t.theme === picked)) ? picked : themes[0]?.theme ?? (unthemed ? NO_THEME : null);
+  const has = (name) => name === NO_THEME || themes.some((t) => t.theme === name);
+  const kept = picked && !has(picked) && renamed?.to === picked && has(renamed.from) ? renamed.from : null;
+  const theme = picked && has(picked) ? picked : kept ?? themes[0]?.theme ?? (unthemed ? NO_THEME : null);
   const items = itemsFor(rows, { theme, source, status: statusF, sort });
   const themeRows = itemsFor(rows, { theme });
   const adding = params.get('add') === 'feedback' && !!projectId;
@@ -266,7 +279,7 @@ export default function FeedbackTab({
                 const s = splitOf(rows.filter((r) => r.theme === t.theme));
                 return (
                   <li key={t.theme} className="shrink-0 md:shrink">
-                    <button type="button" aria-current={on ? 'true' : undefined} onClick={() => setPicked(t.theme)}
+                    <button type="button" aria-current={on ? 'true' : undefined} onClick={() => { setPicked(t.theme); setRenamed(null); }}
                       className={`flex min-h-11 w-full flex-col items-start rounded-lg border px-2.5 py-1.5 text-left md:border-transparent ${on ? 'border-violet-300 bg-violet-50 dark:border-violet-700 dark:bg-violet-950/50' : 'border-axal-hairline hover:bg-axal-ground dark:border-gray-700 dark:hover:bg-gray-800'}`}>
                       <span className={`whitespace-nowrap text-[12.5px] ${on ? 'font-bold text-axal-violet-deep dark:text-violet-200' : 'font-semibold text-axal-ink dark:text-gray-100'}`}>{t.theme} <span className={`font-mono text-[11px] ${MUTED}`}>{t.feedback}</span></span>
                       <span className={`hidden text-[11px] md:block ${MUTED}`}>{s.shipped && s.shipped === Number(t.feedback) ? `Shipped · all ${t.feedback}` : splitLine(s)}</span>
@@ -276,7 +289,7 @@ export default function FeedbackTab({
               })}
               {unthemed ? (
                 <li className="shrink-0 md:shrink">
-                  <button type="button" aria-current={theme === NO_THEME ? 'true' : undefined} onClick={() => setPicked(NO_THEME)}
+                  <button type="button" aria-current={theme === NO_THEME ? 'true' : undefined} onClick={() => { setPicked(NO_THEME); setRenamed(null); }}
                     className={`flex min-h-11 w-full items-center rounded-lg border border-dashed px-2.5 text-left text-[12.5px] ${theme === NO_THEME ? 'border-violet-300 bg-violet-50 font-bold text-axal-violet-deep dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-200' : 'border-axal-hairline text-axal-ink dark:border-gray-700 dark:text-gray-200'}`}>
                     <span className="whitespace-nowrap">No theme yet · {unthemed}</span>
                   </button>
@@ -285,12 +298,19 @@ export default function FeedbackTab({
             </ul>
           </nav>
           <section className={`${CARD} min-w-0`} aria-labelledby="feedback-items-h" data-testid="feedback-items">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-axal-hairline px-4 py-3 dark:border-gray-800">
-              <h2 id="feedback-items-h" className="m-0 text-[13.5px] font-bold text-axal-ink dark:text-gray-100">
-                {theme === NO_THEME ? 'No theme yet' : theme || 'Feedback'} · {themeRows.length} {themeRows.length === 1 ? 'item' : 'items'}
-              </h2>
-              <span className={`text-[12px] ${MUTED}`}>{splitLine(splitOf(themeRows))}</span>
-            </div>
+            {writer && theme && theme !== NO_THEME && !kept ? (
+              <ThemeHeading key={theme} theme={theme} themes={data?.parts?.themes} items={themeRows.length} phone={phone} onReload={reload}
+                onRename={projectId && api?.grow?.feedbackTheme ? (body) => api.grow.feedbackTheme(projectId, body) : undefined}
+                onRenamed={(out) => { setRenamed(out); setPicked(out.to); reload?.(); }} />
+            ) : (
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-axal-hairline px-4 py-3 dark:border-gray-800">
+                <h2 id="feedback-items-h" className="m-0 text-[13.5px] font-bold text-axal-ink dark:text-gray-100">
+                  {theme === NO_THEME ? 'No theme yet' : kept ? renamed.to : theme || 'Feedback'} · {themeRows.length} {themeRows.length === 1 ? 'item' : 'items'}
+                </h2>
+                <span className={`text-[12px] ${MUTED}`}>{splitLine(splitOf(themeRows))}</span>
+              </div>
+            )}
+            {renamed && (renamed.to === theme || kept) ? <RenamedNotice out={renamed} /> : null}
             {items.length ? <ul className="m-0 list-none p-0">{items.map((f) => <FeedbackRow key={f.id} f={f} />)}</ul>
               : <p className={`m-0 px-4 py-3 text-[12.5px] ${MUTED}`}>None of this theme’s items match these filters.</p>}
           </section>

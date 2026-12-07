@@ -165,7 +165,17 @@ export type StoppedRun = { agent: { uid: string; persona: { key: string; name: s
  * coming in and going out, or one project's own moves. `blocked_tasks` counts
  * the old company's tasks the move blocked (`project_left`).
  */
-export async function movesOf(env: Pick<Env, 'DB'>, scope: ScopeRef, limit: number): Promise<MoveRow[]> {
+/** D9602 part 5 (#9602): the projects that moved into or out of this company, for `closedProjects` to ask about. */
+export async function moveProjects(env: Pick<Env, 'DB'>, companyId: number): Promise<number[]> {
+  const rows = (await env.DB.prepare(
+    `SELECT DISTINCT e.project_id FROM company_membership_events e
+      WHERE e.kind = 'project_move' AND (json_extract(e.before_json, '$.company_id') = ? OR json_extract(e.after_json, '$.company_id') = ?)`,
+  ).bind(companyId, companyId).all<{ project_id: number }>()).results ?? [];
+  return rows.map((r) => Number(r.project_id));
+}
+
+/** `hidden`: projects whose moves are left out (D9602 part 5: a project the reader cannot open), bound in SQL so the limit stays exact. */
+export async function movesOf(env: Pick<Env, 'DB'>, scope: ScopeRef, limit: number, hidden: Iterable<number> = []): Promise<MoveRow[]> {
   // One query for both: a project matches its own id; a company matches either side of the move.
   const [projectId, companyId] = scope.kind === 'project' ? [scope.id, null] : [null, scope.id];
   const rows = (await env.DB.prepare(
@@ -185,8 +195,9 @@ export async function movesOf(env: Pick<Env, 'DB'>, scope: ScopeRef, limit: numb
       WHERE e.kind = 'project_move'
         AND ((? IS NOT NULL AND e.project_id = ?)
           OR (? IS NOT NULL AND (json_extract(e.before_json, '$.company_id') = ? OR json_extract(e.after_json, '$.company_id') = ?)))
+        AND NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE j.value = e.project_id)
       ORDER BY e.created_at DESC, e.id DESC LIMIT ?`,
-  ).bind(projectId, projectId, companyId, companyId, companyId, limit).all<any>()).results ?? [];
+  ).bind(projectId, projectId, companyId, companyId, companyId, JSON.stringify([...hidden]), limit).all<any>()).results ?? [];
   const out: MoveRow[] = [];
   for (const r of rows) {
     // A company: did the project come in or go out? A project: did it move into a company, or out of every company?

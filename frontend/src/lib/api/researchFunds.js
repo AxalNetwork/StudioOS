@@ -18,6 +18,14 @@
 // { currencies, worded, none }, facets.cheque_not_comparable, facets_unmapped
 // stage and invests_in, coverage.mandate, and a `mandate` block on every item;
 // a mandate filter over statements that cannot be read is a 503.
+// D7744/D7750 (read by #7758): `list` also takes kind (vehicle, manager,
+// accelerator, resource or none) and sort=reported / -reported, and answers
+// kind, facets.kind, coverage.kinds, record_kind and record_kind_reason on
+// every item, a `reported` block on every item ({ status: dated | undated |
+// unavailable, date }), reported_undated, reported_basis, coverage.hq_regions
+// (where the manager is based, never where funds invest) and
+// coverage.reported_years; a reported sort over statements that cannot be read
+// is a 503.
 // Read by pages/research/FundDirectory.jsx and FundCatalogProfile.jsx.
 import { request } from '../api.js';
 

@@ -323,13 +323,120 @@ export function statusStrip(read) {
   const since = monitored.map((s) => s.records_since).filter((x) => typeof x === 'string').sort()[0] || null;
   const days_ = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
   return {
-    state: 'ready', cells,
+    state: 'ready', cells, since,
+    first: dayWord(cells[0]?.day), last: dayWord(cells[cells.length - 1]?.day),
+    incidents: incidentSpans(read, cells),
     title: cells.some((c) => c.status === 'not_recorded') && dayWord(since) ? `Status · records began on ${dayWord(since)}` : 'Status',
     line: recorded.length ? `Days with no incident reported: ${clear} of ${days_(recorded.length)} recorded` : (dayWord(since) ? `Not recorded yet: records begin on ${dayWord(since)}` : `${NOT_RECORDED} yet`),
     alt: recorded.length
       ? `Incident history: no incident reported on ${clear} of ${days_(recorded.length)} recorded${cells.length > recorded.length ? `; the ${days_(cells.length - recorded.length)} before records began are not recorded` : ''}.`
       : 'Incident history: no day is recorded yet.',
   };
+}
+
+/**
+ * D8794 part 4 (#8794, TRU22 to TRU28) — the incidents behind the strip, each with the days it covers. An incident
+ * runs from the day it began through the day it was resolved (`resolved_at`, returned since #8794); an open incident
+ * runs through the strip's last day; a resolved incident with no recorded end covers only its first day, as the
+ * Worker paints it. `null` when the read carries no incident list (never "none"); only incidents that paint at least
+ * one of the strip's days are kept, newest first.
+ */
+export function incidentSpans(read, cells) {
+  const list = read?.data?.incidents;
+  if (!Array.isArray(list)) return null;
+  const first = cells[0]?.day;
+  const last = cells[cells.length - 1]?.day;
+  const painted = new Set(cells.filter((c) => c.status === 'degraded' || c.status === 'down').map((c) => c.day));
+  const spans = [];
+  for (const inc of list) {
+    const from = typeof inc?.created_at === 'string' ? inc.created_at.slice(0, 10) : null;
+    if (!from || !dayWord(from)) continue;
+    const ended = typeof inc.resolved_at === 'string' && dayWord(inc.resolved_at) ? inc.resolved_at.slice(0, 10) : null;
+    const to = ended || (inc.status === 'resolved' ? from : last);
+    if (!last || to < first || from > last) continue;
+    const covered = cells.filter((c) => c.day >= from && c.day <= to && painted.has(c.day));
+    if (!covered.length) continue;
+    spans.push({
+      title: typeof inc.title === 'string' && inc.title.trim() ? inc.title.trim() : 'Untitled incident',
+      severity: SEVERITY_WORDS[inc.severity] || 'Minor',
+      status: inc.severity === 'critical' ? 'down' : 'degraded',
+      from, to, open: !ended && inc.status !== 'resolved',
+    });
+  }
+  return spans.sort((a, b) => (a.from < b.from ? 1 : a.from > b.from ? -1 : 0));
+}
+const SEVERITY_WORDS = { minor: 'Minor', major: 'Major', critical: 'Critical' };
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Tue 1 Sep 2026" for a YYYY-MM-DD day, or null. */
+export function weekdayWord(day) {
+  const word = dayWord(day);
+  if (!word) return null;
+  const d = new Date(`${String(day).slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? word : `${WEEKDAYS[d.getUTCDay()]} ${word}`;
+}
+
+/** "14–15 Sep 2026", "30 Sep – 2 Oct 2026", or one day. */
+export function spanWord(from, to) {
+  if (from === to) return dayWord(from);
+  const [a, b] = [dayWord(from), dayWord(to)];
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8, 10))}–${b}`;
+  return from.slice(0, 4) === to.slice(0, 4) ? `${a.replace(/ \d{4}$/, '')} – ${b}` : `${a} – ${b}`;
+}
+
+/** The words a day can carry, as in the legend. */
+export const STRIP_WORDS = { no_incident: 'No incident reported', degraded: 'Incident reported', down: 'Outage reported', not_recorded: NOT_RECORDED };
+
+/**
+ * TRU25: what the line under the strip says for the chosen day (`index` into `s.cells`), or null when no day is
+ * chosen. `notes` are the line's second row: before records began, or each incident that covers the day, named
+ * "began this day" on its first day and "began <day>" after it. `valueText` is the slider's aria-valuetext.
+ */
+export function stripDay(s, index) {
+  const cell = s?.cells?.[index];
+  if (!cell) return null;
+  const word = STRIP_WORDS[cell.status] || NOT_RECORDED;
+  const notes = [];
+  if (cell.status === 'not_recorded') {
+    if (dayWord(s.since)) notes.push(`Before records began on ${dayWord(s.since)}.`);
+  } else if (cell.status === 'degraded' || cell.status === 'down') {
+    const covering = (s.incidents || []).filter((x) => cell.day >= x.from && cell.day <= x.to);
+    for (const x of covering) notes.push(x.from === cell.day ? `${x.title} · ${x.severity} · began this day` : `${x.title} · began ${dayWord(x.from)}`);
+    if (!covering.length && s.incidents) notes.push('The incident for this day is not named in the read.');
+  }
+  return { day: cell.day, label: weekdayWord(cell.day) || cell.day, status: cell.status, word, notes, valueText: `${dayWord(cell.day) || cell.day}: ${word}` };
+}
+
+/** Before a day is chosen, the line says how to choose one; `coarse` is a phone or a touch pointer. */
+export const STRIP_HINT = {
+  coarse: 'Tap or drag the history to read one day, or focus it and use the arrow keys.',
+  fine: 'Point at, click or focus the history to read one day; the arrow keys move a day at a time.',
+};
+
+/**
+ * TRU25C's keys: ← → one day (the first press chooses the last day), Page Up / Page Down seven days, Home / End the
+ * first and last day. Returns the new index, or undefined for a key the strip does not take.
+ */
+export function stripKey(key, index, count) {
+  if (!count) return undefined;
+  const lastIndex = count - 1;
+  const clamp = (n) => Math.max(0, Math.min(lastIndex, n));
+  const at = index == null ? null : index;
+  switch (key) {
+    case 'ArrowLeft': case 'ArrowDown': return at == null ? lastIndex : clamp(at - 1);
+    case 'ArrowRight': case 'ArrowUp': return at == null ? lastIndex : clamp(at + 1);
+    case 'PageUp': return at == null ? lastIndex : clamp(at - 7);
+    case 'PageDown': return at == null ? lastIndex : clamp(at + 7);
+    case 'Home': return 0;
+    case 'End': return lastIndex;
+    default: return undefined;
+  }
+}
+
+/** The day under a pointer: the nearest column to `x` across a strip `width` wide holding `count` days. */
+export function stripIndexAt(x, width, count) {
+  if (!count || !(width > 0)) return null;
+  return Math.max(0, Math.min(count - 1, Math.floor((x / width) * count)));
 }
 
 /** TRU6: the three ways to report. The third is a private report filed from the app, signed in (D1075). */

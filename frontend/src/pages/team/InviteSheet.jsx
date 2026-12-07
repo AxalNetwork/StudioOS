@@ -45,10 +45,10 @@ const SECTION = 'flex flex-col gap-1.5';
 const LABEL = 'text-[13px] font-semibold text-axal-ink dark:text-gray-100';
 const OPTIONAL = 'font-normal text-axal-muted dark:text-gray-400';
 
-export default function InviteSheet({ kind, target, pending = null, onClose, onDone }) {
+export default function InviteSheet({ kind, target, pending = null, connection = null, onClose, onDone }) {
   return kind === 'company'
     ? <CompanyInvite company={target} pending={pending} onClose={onClose} onDone={onDone} />
-    : <ProjectInvite project={target} pending={pending} onClose={onClose} onDone={onDone} />;
+    : <ProjectInvite project={target} pending={pending} connection={connection} onClose={onClose} onDone={onDone} />;
 }
 
 /** The invitations already waiting, as the page read them; nothing drawn when they were not read. */
@@ -171,12 +171,21 @@ const METHODS = [
   { key: 'match', label: 'Co-founder match' },
 ];
 
-function ProjectInvite({ project, pending, onClose, onDone }) {
-  const [method, setMethod] = useState('email');
+/**
+ * `connection` (D9801): a co-founder connection's uid, from "Invite … as a co-founder" on Team › Co-founders. The
+ * sheet opens on Co-founder match with it chosen and the role Co-founder; a uid that is not one of the active
+ * matches read here is not kept.
+ */
+function ProjectInvite({ project, pending, connection = null, onClose, onDone }) {
+  const [method, setMethod] = useState(connection ? 'match' : 'email');
   const [role, setRole] = useState('cofounder');
   const [email, setEmail] = useState('');
   const [matches, setMatches] = useState(null);
-  const [pick, setPick] = useState('');
+  const [pick, setPick] = useState(connection || '');
+  useEffect(() => {
+    if (Array.isArray(matches) && pick && !matches.some((c) => c.uid === pick)) setPick('');
+    if (matches === false && pick) setPick('');
+  }, [matches, pick]);
   const [person, setPerson] = useState(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');

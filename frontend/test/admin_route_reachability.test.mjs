@@ -302,7 +302,7 @@ const COMPOSED = new Map([
   ['frontend/src/pages/admin/licences/PricingReviews.jsx', ['frontend/src/pages/admin/licences/PricingShell.jsx']],
   // D5585-p25 (#5585): HQ › Platform › Releases draws one release and the Outbox from the files beside it; one release
   // holds the door to the Outbox, and the Outbox the doors back to each release.
-  ['frontend/src/pages/hq/releases/ReleasesPage.jsx', ['frontend/src/pages/hq/releases/ReleaseView.jsx', 'frontend/src/pages/hq/releases/OutboxView.jsx']],
+  ['frontend/src/pages/hq/releases/ReleasesPage.jsx', ['frontend/src/pages/hq/releases/ReleaseView.jsx', 'frontend/src/pages/hq/releases/OutboxView.jsx', 'frontend/src/pages/hq/releases/AuthoritiesView.jsx', 'frontend/src/pages/hq/releases/DistributionView.jsx']],
   // D1295 (#3391): the Content queue draws Pipeline from contentQueue/, which holds the door to one article.
   ['frontend/src/pages/admin/ArticlesQueuePage.jsx', ['frontend/src/pages/admin/contentQueue/Pipeline.jsx']],
   // D1213 (#2424): Contracts draws its desk from the file beside it, which holds the door to Closings.

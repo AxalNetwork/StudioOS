@@ -186,7 +186,7 @@ export const PRODUCT_PAGES = {
         period: '',
         tagline: 'For studios & accelerators',
         blurb: 'Studios, accelerators and programs supporting many founders.',
-        cta: { label: 'Talk to us', to: '/contact' },
+        cta: { label: 'Talk to us', to: '/contact?topic=lab' },
         features: [
           { text: 'Everything in Pro for every founder in your program' },
           { text: 'Cohort onboarding + Spin-Out Lab sprints' },
@@ -496,7 +496,7 @@ export const PRODUCT_PAGES = {
         period: '',
         tagline: 'For firms & agencies',
         blurb: 'Firms and agencies scaling across the network.',
-        cta: { label: 'Talk to us', to: '/contact' },
+        cta: { label: 'Talk to us', to: '/contact?topic=partners' },
         features: [
           { text: 'Featured marketplace placement' },
           { text: 'Multiple seats + team profiles' },
@@ -565,7 +565,7 @@ export const PRODUCT_PAGES = {
       'Operators, domain experts and seasoned founders who want to advise — whether you think of yourself as an advisor, a mentor, or a fractional expert.',
     problem:
       'The best advisors are matched by word of mouth and end up giving away scattered coffee-chat advice with nothing to show for it. Axal VC matches you to the right founders by expertise and turns each engagement into visible, credible track record.',
-    primaryCta: { label: 'Apply to advise', to: '/contact' },
+    primaryCta: { label: 'Apply to advise', to: '/contact?topic=advise' },
     secondaryCta: { label: 'Create an account', to: '/register' },
     benefits: [
       {
@@ -610,7 +610,7 @@ export const PRODUCT_PAGES = {
         period: 'forever',
         tagline: 'Publish a profile, free',
         blurb: 'Publish a profile and take founder matches.',
-        cta: { label: 'Apply to advise', to: '/contact' },
+        cta: { label: 'Apply to advise', to: '/contact?topic=advise' },
         features: [
           { text: 'Public advisor profile + expertise tags' },
           { text: 'Founder matching' },
@@ -628,7 +628,7 @@ export const PRODUCT_PAGES = {
         tagline: 'More reach, better matches',
         badge: 'Priority matching',
         blurb: 'For advisors who want more reach and better matches.',
-        cta: { label: 'Talk to us', to: '/contact' },
+        cta: { label: 'Talk to us', to: '/contact?topic=advise' },
         features: [
           {
             text: 'Priority founder matching',
@@ -647,7 +647,7 @@ export const PRODUCT_PAGES = {
         period: '',
         tagline: 'For advisory firms',
         blurb: 'Advisory firms and expert networks.',
-        cta: { label: 'Talk to us', to: '/contact' },
+        cta: { label: 'Talk to us', to: '/contact?topic=advise' },
         features: [
           { text: 'Multiple advisor seats + team profiles' },
           { text: 'Programmatic founder matching' },

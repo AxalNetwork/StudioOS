@@ -196,6 +196,7 @@ const EXPECTED: Record<string, string[]> = {
   'services/decks/dataroomExtract.ts': ['AI_SURFACE.raiseDataRoom'], // D1602: owner-approved document extraction
   'routes/data_room_proposals.ts': ['AI_SURFACE.raiseDataRoom'], // D4170 (#4170): Eadwyn's data room proposals, a quoted run over file names
   'routes/mark_request_drafts.ts': ['AI_SURFACE.portfolioPositions'], // D6909 part 4: a mark request's reason draft and HQ's basis proposal, never a value
+  'routes/capacity_proposals.ts': ['AI_SURFACE.hqAgentPolicies', 'AI_SURFACE.teamCapacity'], // D9570: Eadwyn's capacity, recruit and ceiling proposals; they write no setting
   'routes/raise_share_drafts.ts': ['AI_SURFACE.raiseEvidence', 'AI_SURFACE.raiseReadiness'], // D6897 part 3: Eadwyn's pack selection, and the snapshot's covering line
   'routes/founder_validate.ts': ['AI_SURFACE.validate', 'AI_SURFACE.validateInterviews'],
   // D657 — a session's final transcript, on the same page as the interview log.

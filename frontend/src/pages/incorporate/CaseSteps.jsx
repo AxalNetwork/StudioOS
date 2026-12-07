@@ -16,13 +16,13 @@
  * No Ask (Eadwyn) on the options and choice steps, and no model is called
  * there. No legal line is typed here: the notice is the options read's.
  */
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import Pill from '../../ui/Pill.jsx';
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT, FIELD } from '../team/teamUi.jsx';
 import { NOT_RECORDED } from '../../lib/absence.js';
 import {
   CASE_STEPS, CHECKING, MAX_QUESTIONS_ON_SCREEN, NOTHING_SENT, NOT_ALL_COUNTRIES, NOT_SUMMED, QUESTIONS, ROLE_WORDS, SAVED_ON_CASE,
-  SPECIALIST_LINE, WORDING_PENDING, answeredCount, caseStepLine, chargeLine, countryName, feeGroups, pct,
+  PAY_NEXT, SPECIALIST_LINE, WORDING_PENDING, answeredCount, caseStepLine, chargeLine, countryName, feeGroups, pct,
 } from './caseFlowModel.js';
 
 const CARD = 'rounded-axal-lg border border-axal-hairline bg-white px-[18px] py-4 dark:border-gray-700 dark:bg-gray-900';
@@ -30,6 +30,13 @@ const INK = 'text-axal-ink dark:text-gray-100';
 const MUTED = 'text-[12.5px] text-axal-muted dark:text-gray-400';
 const EYEBROW = 'font-mono text-[11px] font-medium uppercase tracking-[.11em] text-axal-muted dark:text-gray-400';
 const LABEL = 'text-[12.5px] font-bold text-axal-ink dark:text-gray-100';
+// INC24 (phone 390): every target is at least 44px below `sm`; the desktop sizes are unchanged.
+export const TAP = 'min-h-[44px] sm:min-h-0';
+const B_TEXT = `${BTN_TEXT} ${TAP}`;
+const B_SECONDARY = `${BTN_SECONDARY} ${TAP}`;
+const B_PRIMARY = `${BTN_PRIMARY} ${TAP}`;
+// INC24: the people table becomes cards on a phone.
+const ROW = 'flex flex-wrap items-center gap-2 rounded-axal-md border border-axal-hairline p-3 dark:border-gray-700 sm:rounded-none sm:border-0 sm:border-t sm:p-0 sm:py-2 sm:first:border-t-0 sm:dark:border-gray-800';
 
 export function Card({ title, aside, children, testId }) {
   return (
@@ -73,7 +80,7 @@ export function CaseRail({ current, phone }) {
 
 function Radio({ name, value, checked, label, onChange }) {
   return (
-    <label className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-axal-md border px-3 py-2 text-[13px] ${checked ? 'border-axal-violet bg-axal-lavender font-semibold dark:border-violet-500 dark:bg-violet-900/30' : 'border-axal-hairline dark:border-gray-700'} ${INK}`}>
+    <label className={`flex min-h-[44px] cursor-pointer items-center sm:min-h-[40px] gap-2 rounded-axal-md border px-3 py-2 text-[13px] ${checked ? 'border-axal-violet bg-axal-lavender font-semibold dark:border-violet-500 dark:bg-violet-900/30' : 'border-axal-hairline dark:border-gray-700'} ${INK}`}>
       <input type="radio" name={name} value={value} checked={checked} onChange={() => onChange(value)} className="accent-violet-600" />
       {label}
     </label>
@@ -120,12 +127,12 @@ export function AnswerStep({ known, founders, choices, setChoice, editing, setEd
                 ) : (
                   <span className={INK}>lives and works in {countryName(f.residence_country) || NOT_RECORDED}</span>
                 )}
-                <button type="button" className={BTN_TEXT} onClick={() => setEditing(editing === f.user_id ? null : f.user_id)}>{editing === f.user_id ? 'Done' : 'Change'}</button>
+                <button type="button" className={B_TEXT} onClick={() => setEditing(editing === f.user_id ? null : f.user_id)}>{editing === f.user_id ? 'Done' : 'Change'}</button>
               </div>
             ))}
             <span className="flex flex-wrap items-center gap-2">
               {choices.lives_confirmed ? <Pill tone="ok">Confirmed</Pill> : <Pill tone="warn">To confirm · pre-filled from your profiles</Pill>}
-              {!choices.lives_confirmed ? <button type="button" className={BTN_SECONDARY} onClick={() => setChoice('lives_confirmed', true)} data-testid="case-confirm-lives">Confirm</button> : null}
+              {!choices.lives_confirmed ? <button type="button" className={B_SECONDARY} onClick={() => setChoice('lives_confirmed', true)} data-testid="case-confirm-lives">Confirm</button> : null}
             </span>
           </Question>
           <Question n={2} text={qs[1].text}>
@@ -199,14 +206,14 @@ export function OptionCard({ card, onChoose }) {
       </div>
       <div><p className={`m-0 mb-1 ${EYEBROW}`}>Fee lines</p><FeeRows fees={card.fees} /></div>
       <p className={`m-0 ${MUTED}`} data-testid={`case-option-${card.key}-files`}>Who files: {card.files}</p>
-      {onChoose ? <button type="button" className={`w-fit ${card.orderable && !card.specialist ? BTN_PRIMARY : BTN_SECONDARY}`} onClick={() => onChoose(card)} data-testid={`case-choose-${card.key}`}>{card.specialist ? 'See the specialist route' : 'Choose this option'}</button> : null}
+      {onChoose ? <button type="button" className={`w-fit ${card.orderable && !card.specialist ? B_PRIMARY : B_SECONDARY}`} onClick={() => onChoose(card)} data-testid={`case-choose-${card.key}`}>{card.specialist ? 'See the specialist route' : 'Choose this option'}</button> : null}
     </article>
   );
 }
 
 export function OptionsStep({ read, cards, notShown, notice, onChoose, onChangeAnswers, showAll, setShowAll, catalogueRows, onOpen, onRetry }) {
   if (read === 'loading') return <Card title="Options to compare"><p className={MUTED}>Reading…</p></Card>;
-  if (read === 'unread') return <Card title="Options to compare" testId="case-options-unread"><p className={`m-0 ${INK}`}>Your options could not be read.</p><button type="button" className={`mt-2 ${BTN_SECONDARY}`} onClick={onRetry}>Try again</button></Card>;
+  if (read === 'unread') return <Card title="Options to compare" testId="case-options-unread"><p className={`m-0 ${INK}`}>Your options could not be read.</p><button type="button" className={`mt-2 ${B_SECONDARY}`} onClick={onRetry}>Try again</button></Card>;
   const all = showAll ? (
     <Card title="All countries · information" aside={<span className={MUTED}>{catalogueRows.length} forms</span>} testId="case-all-countries">
       <p className={`m-0 mb-2 ${MUTED}`}>{NOT_ALL_COUNTRIES}</p>
@@ -216,7 +223,7 @@ export function OptionsStep({ read, cards, notShown, notice, onChoose, onChangeA
             <span className={`min-w-0 flex-1 text-[13px] ${INK}`}>{r.country} · {r.label}</span>
             <Pill tone={r.availability.tone}>{r.availability.label}</Pill>
             <span className={`w-full sm:w-auto ${MUTED}`}>{r.files}</span>
-            <button type="button" className={BTN_TEXT} onClick={() => onOpen(r.key)} data-testid={`case-open-${r.key}`}>Open card</button>
+            <button type="button" className={B_TEXT} onClick={() => onOpen(r.key)} data-testid={`case-open-${r.key}`}>Open card</button>
           </li>
         ))}
       </ul>
@@ -228,8 +235,8 @@ export function OptionsStep({ read, cards, notShown, notice, onChoose, onChangeA
         <Card title="We have no option to compare for your answers yet" testId="case-options-empty">
           <p className={`m-0 text-[13px] ${INK}`}>The playbook has no form that fits these answers. Your answers are saved. You can read every country as information; nothing is ordered.</p>
           <span className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={BTN_SECONDARY} onClick={() => setShowAll(true)} data-testid="case-see-all">See all countries</button>
-            <button type="button" className={BTN_TEXT} onClick={onChangeAnswers}>Change answers</button>
+            <button type="button" className={B_SECONDARY} onClick={() => setShowAll(true)} data-testid="case-see-all">See all countries</button>
+            <button type="button" className={B_TEXT} onClick={onChangeAnswers}>Change answers</button>
           </span>
         </Card>
         {all}
@@ -238,16 +245,16 @@ export function OptionsStep({ read, cards, notShown, notice, onChoose, onChangeA
   }
   return (
     <>
-      <Card title="Options to compare, from the Axal VC playbook" aside={<button type="button" className={BTN_TEXT} onClick={onChangeAnswers}>Change answers</button>} testId="case-options">
+      <Card title="Options to compare, from the Axal VC playbook" aside={<button type="button" className={B_TEXT} onClick={onChangeAnswers}>Change answers</button>} testId="case-options">
         {notice?.text ? <p className={`m-0 ${MUTED}`} data-testid="case-notice">{notice.text}</p> : null}
       </Card>
       <div className="grid gap-3 lg:grid-cols-3">{cards.map((c) => <OptionCard key={c.key} card={c} onChoose={onChoose} />)}</div>
       {notShown.length ? (
         <Card title="Not shown, and why" testId="case-not-shown">
           <ul className="m-0 flex list-none flex-col gap-1 p-0">{notShown.map((n) => <li key={n.form_key} className="text-[12.5px]"><b className={INK}>{n.label || n.form_key}</b> <span className={MUTED}>· {n.reason}</span></li>)}</ul>
-          {!showAll ? <button type="button" className={`mt-2 ${BTN_TEXT}`} onClick={() => setShowAll(true)} data-testid="case-see-all">See all countries</button> : null}
+          {!showAll ? <button type="button" className={`mt-2 ${B_TEXT}`} onClick={() => setShowAll(true)} data-testid="case-see-all">See all countries</button> : null}
         </Card>
-      ) : !showAll ? <button type="button" className={`w-fit ${BTN_TEXT}`} onClick={() => setShowAll(true)} data-testid="case-see-all">See all countries</button> : null}
+      ) : !showAll ? <button type="button" className={`w-fit ${B_TEXT}`} onClick={() => setShowAll(true)} data-testid="case-see-all">See all countries</button> : null}
       {all}
     </>
   );
@@ -268,10 +275,10 @@ export function SpecialistStep({ card, waiver, onBack, onWaiver }) {
         <div className="mt-3 rounded-axal-md border border-axal-hairline px-3 py-2.5 dark:border-gray-700" data-testid="case-waiver">
           <p className={`m-0 mb-1 ${EYEBROW}`}>Counsel-approved waiver</p>
           <p className={`m-0 whitespace-pre-wrap text-[12.5px] ${INK}`}>{waiver.text}</p>
-          <button type="button" className={`mt-2 ${BTN_SECONDARY}`} onClick={() => onWaiver(card)} data-testid="case-waiver-choose">Confirm with this waiver</button>
+          <button type="button" className={`mt-2 ${B_SECONDARY}`} onClick={() => onWaiver(card)} data-testid="case-waiver-choose">Confirm with this waiver</button>
         </div>
       ) : null}
-      <button type="button" className={`mt-3 ${BTN_TEXT}`} onClick={onBack}>‹ Back to options</button>
+      <button type="button" className={`mt-3 ${B_TEXT}`} onClick={onBack}>‹ Back to options</button>
     </Card>
   );
 }
@@ -279,11 +286,15 @@ export function SpecialistStep({ card, waiver, onBack, onWaiver }) {
 // ---------------------------------------------------------------- INC16
 
 export function ChoiceSheet({ card, notShown, record, reason, setReason, busy, error, onConfirm, onBack }) {
+  // INC26 accessibility: focus moves to the sheet's title and Esc closes it.
+  const title = useRef(null);
+  useEffect(() => { title.current?.focus?.(); }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Your choice" className="fixed inset-0 z-30 flex items-end justify-center bg-black/30 sm:items-center" data-testid="case-choice">
+    <div role="dialog" aria-modal="true" aria-labelledby="case-choice-title" className="fixed inset-0 z-30 flex items-end justify-center bg-black/30 sm:items-center" data-testid="case-choice"
+      onKeyDown={(e) => { if (e.key === 'Escape') onBack(); }}>
       <div className={`${CARD} max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-b-none sm:rounded-b-axal-lg`}>
         <p className={`m-0 ${EYEBROW}`}>{notShown ? 'Your choice · from all countries' : 'Your choice'}</p>
-        <h2 className={`m-0 mt-1 text-[17px] font-extrabold ${INK}`}>{card.label}{card.country ? ` · ${card.country}` : ''}</h2>
+        <h2 id="case-choice-title" ref={title} tabIndex={-1} className={`m-0 mt-1 text-[17px] font-extrabold outline-none ${INK}`}>{card.label}{card.country ? ` · ${card.country}` : ''}</h2>
         <span className="mt-2 flex flex-wrap gap-2"><Pill tone={card.availability.tone}>{card.availability.label}</Pill>{notShown ? <Pill tone="neutral">Not among your options</Pill> : null}</span>
         <label className="mt-3 flex flex-col gap-1.5">
           <span className={LABEL}>Why this one?</span>
@@ -296,8 +307,8 @@ export function ChoiceSheet({ card, notShown, record, reason, setReason, busy, e
         <p className={`m-0 text-[12.5px] ${INK}`}>{card.files}</p>
         {error ? <p role="alert" className="m-0 mt-2 text-[12.5px] text-red-700 dark:text-red-300">{error}</p> : null}
         <span className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back to options</button>
-          <button type="button" className={BTN_PRIMARY} disabled={busy || !reason.trim()} onClick={onConfirm} data-testid="case-choice-confirm">{busy ? 'Working…' : 'Confirm my choice'}</button>
+          <button type="button" className={B_SECONDARY} onClick={onBack}>Back to options</button>
+          <button type="button" className={B_PRIMARY} disabled={busy || !reason.trim()} onClick={onConfirm} data-testid="case-choice-confirm">{busy ? 'Working…' : 'Confirm my choice'}</button>
         </span>
         <p className={`m-0 mt-2 ${MUTED}`}>Confirming records your choice. Nothing is ordered or paid.</p>
       </div>
@@ -320,25 +331,25 @@ export function PeopleStep({ requirements, people, toAdd, shares, setShare, onAd
       </Card>
       {message ? <p role="status" className={`${CARD} m-0 text-[13px] ${INK}`}>{message}</p> : null}
       <Card title="People" aside={<span className={MUTED} data-testid="case-ownership">Total {requirements.ownership} of shares{requirements.ownershipComplete ? ' · adds up' : ''}</span>} testId="case-people">
-        <ul className="m-0 flex list-none flex-col p-0">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0 sm:gap-0">
           {people.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-2 border-t border-axal-hairline py-2 first:border-t-0 dark:border-gray-800" data-testid={`case-person-${p.id}`}>
+            <li key={p.id} className={ROW} data-testid={`case-person-${p.id}`}>
               <b className={`min-w-0 flex-1 text-[13px] ${INK}`}>{p.name}</b>
               <span className={MUTED}>{(p.roles || []).map((r) => ROLE_WORDS[r] || r).join(' · ')}</span>
               <span className={MUTED}>{countryName(p.residence_country) || NOT_RECORDED}</span>
               <span className={`font-mono text-[12.5px] ${INK}`}>{pct(p.ownership_bps)}</span>
               <Pill tone="neutral">Identity checked later by the partner</Pill>
-              <button type="button" className={BTN_TEXT} onClick={() => onRemove(p)} disabled={busy}>Remove</button>
+              <button type="button" className={B_TEXT} onClick={() => onRemove(p)} disabled={busy}>Remove</button>
             </li>
           ))}
           {toAdd.map((f) => (
-            <li key={`add-${f.user_id}`} className="flex flex-wrap items-center gap-2 border-t border-axal-hairline py-2 first:border-t-0 dark:border-gray-800" data-testid={`case-add-${f.user_id}`}>
+            <li key={`add-${f.user_id}`} className={ROW} data-testid={`case-add-${f.user_id}`}>
               <b className={`min-w-0 flex-1 text-[13px] ${INK}`}>{f.name} <span className={MUTED}>from your project</span></b>
               <span className={MUTED}>Director · Shareholder · Beneficial owner</span>
               <label className="flex items-center gap-1.5 text-[12.5px]"><span className={MUTED}>Shares %</span>
                 <input inputMode="decimal" aria-label={`Shares for ${f.name}`} className={`${FIELD} w-20`} value={shares[f.user_id] ?? ''} onChange={(e) => setShare(f.user_id, e.target.value)} data-testid={`case-share-${f.user_id}`} />
               </label>
-              <button type="button" className={BTN_SECONDARY} onClick={() => onAddFounder(f)} disabled={busy} data-testid={`case-add-founder-${f.user_id}`}>Add</button>
+              <button type="button" className={B_SECONDARY} onClick={() => onAddFounder(f)} disabled={busy} data-testid={`case-add-founder-${f.user_id}`}>Add</button>
             </li>
           ))}
         </ul>
@@ -363,19 +374,22 @@ export function PeopleStep({ requirements, people, toAdd, shares, setShare, onAd
 
 // ---------------------------------------------------------------- INC18
 
-export function ReviewStep({ recap, quote, read, payable, payment, onPay, onEdit, busy, onRetry }) {
+/** The pay action's words: the charge the quote says Axal VC collects now. */
+export const payLabel = (c, busy) => (busy ? 'Working…' : `Pay ${c?.charge || ''}`.trim());
+
+export function ReviewStep({ recap, quote, read, payable, payment, onPay, onEdit, busy, onRetry, ordered = false, pinned = false }) {
   const groups = read === 'ready' ? feeGroups(quote) : [];
   const c = read === 'ready' ? chargeLine(quote) : null;
   return (
     <>
       <Card title="Your case" testId="case-recap">
         <dl className="m-0 grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-[13px]">
-          {recap.map(([k, v, step]) => <React.Fragment key={k}><dt className={MUTED}>{k}</dt><dd className={`m-0 ${INK}`}>{v}</dd><dd className="m-0">{step != null ? <button type="button" className={BTN_TEXT} onClick={() => onEdit(step)}>Edit</button> : null}</dd></React.Fragment>)}
+          {recap.map(([k, v, step]) => <React.Fragment key={k}><dt className={MUTED}>{k}</dt><dd className={`m-0 ${INK}`}>{v}</dd><dd className="m-0">{step != null ? <button type="button" className={B_TEXT} onClick={() => onEdit(step)}>Edit</button> : null}</dd></React.Fragment>)}
         </dl>
       </Card>
       <Card title="Fee lines" aside={<span className={MUTED}>grouped by who is paid and who collects</span>} testId="case-fees">
         {read === 'loading' ? <p className={MUTED}>Reading…</p> : read !== 'ready' ? (
-          <span className="flex flex-wrap items-center gap-2" data-testid="case-quote-unread"><span className={`text-[13px] ${INK}`}>The fee lines could not be read.</span><button type="button" className={BTN_SECONDARY} onClick={onRetry}>Try again</button></span>
+          <span className="flex flex-wrap items-center gap-2" data-testid="case-quote-unread"><span className={`text-[13px] ${INK}`}>The fee lines could not be read.</span><button type="button" className={B_SECONDARY} onClick={onRetry}>Try again</button></span>
         ) : (
           <>
             {groups.map((g) => (
@@ -398,8 +412,11 @@ export function ReviewStep({ recap, quote, read, payable, payment, onPay, onEdit
           </>
         )}
       </Card>
-      {payable ? (
-        <button type="button" className={`w-fit ${BTN_PRIMARY}`} onClick={onPay} disabled={busy} data-testid="case-pay">{busy ? 'Working…' : `Pay ${c?.charge || ''}`.trim()}</button>
+      {ordered ? null : payable ? (
+        <>
+          <p className={`m-0 ${MUTED}`} data-testid="case-pay-next">{PAY_NEXT}</p>
+          {pinned ? null : <button type="button" className={`w-fit ${B_PRIMARY}`} onClick={onPay} disabled={busy} data-testid="case-pay">{payLabel(c, busy)}</button>}
+        </>
       ) : (
         <p className={`${CARD} m-0 text-[13px] ${INK}`} data-testid="case-no-pay">{payment?.available ? 'This form cannot be paid for yet.' : payment?.reason || 'This form cannot be paid for yet.'} Nothing is ordered or charged.</p>
       )}

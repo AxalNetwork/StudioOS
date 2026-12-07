@@ -207,10 +207,12 @@ r.get('/watchlist/anti-portfolio', async (c) => {
   return r.fetch(new Request(new URL('/antiportfolio?owner=me', c.req.url), c.req.raw), c.env);
 });
 
-async function getOwnedItem(env: Env, uid: string, user: User): Promise<ItemRow | null | { _forbidden: true }> {
+// D4570-p15 (the owner's answer A, 2026-12-03): an admin reads any watchlist item for support, but only its owner
+// edits, converts or deletes it, as the decision journal (D4570-p13). `write` selects the owner-only rule.
+async function getOwnedItem(env: Env, uid: string, user: User, write = false): Promise<ItemRow | null | { _forbidden: true }> {
   const w = await env.DB.prepare('SELECT * FROM watchlist_items WHERE uid = ?').bind(uid).first<ItemRow>();
   if (!w) return null;
-  if (w.owner_user_id !== user.id && !isAdmin(user)) return { _forbidden: true } as any;
+  if (w.owner_user_id !== user.id && (write || !isAdmin(user))) return { _forbidden: true } as any;
   return w;
 }
 
@@ -229,7 +231,7 @@ r.put('/watchlist/:uid', async (c) => {
   try {
     const user = await requireAuth(c);
     if (!canUseWatchlist(user)) return c.json({ detail: 'Forbidden' }, 403);
-    const w = await getOwnedItem(c.env, c.req.param('uid'), user);
+    const w = await getOwnedItem(c.env, c.req.param('uid'), user, true);
     if (!w) return c.json({ detail: 'Not found' }, 404);
     if ((w as any)._forbidden) return c.json({ detail: 'Forbidden' }, 403);
     const item = w as ItemRow;
@@ -289,7 +291,7 @@ r.delete('/watchlist/:uid', async (c) => {
   try {
     const user = await requireAuth(c);
     if (!canUseWatchlist(user)) return c.json({ detail: 'Forbidden' }, 403);
-    const w = await getOwnedItem(c.env, c.req.param('uid'), user);
+    const w = await getOwnedItem(c.env, c.req.param('uid'), user, true);
     if (!w) return c.json({ detail: 'Not found' }, 404);
     if ((w as any)._forbidden) return c.json({ detail: 'Forbidden' }, 403);
     await c.env.DB.prepare('DELETE FROM watchlist_items WHERE id = ?').bind((w as ItemRow).id).run();
@@ -301,7 +303,7 @@ r.post('/watchlist/:uid/convert', async (c) => {
   try {
     const user = await requireAuth(c);
     if (!canUseWatchlist(user)) return c.json({ detail: 'Forbidden' }, 403);
-    const w = await getOwnedItem(c.env, c.req.param('uid'), user);
+    const w = await getOwnedItem(c.env, c.req.param('uid'), user, true);
     if (!w) return c.json({ detail: 'Not found' }, 404);
     if ((w as any)._forbidden) return c.json({ detail: 'Forbidden' }, 403);
     const item = w as ItemRow;

@@ -13,7 +13,7 @@ export const GROUPS = [
 ];
 
 /**
- * The twenty lanes (D1038 §1), in the canvas's order and words.
+ * The twenty lanes (D1038 §1), in the canvas's order and words, and D5458-p3's Deal release reviews (#5458).
  *   glance  the Worker's lane key on the glance, or null for a lane it does not count yet;
  *   door    the page that decides it today, by its name on the canvas;
  *   here    decided on one of this page's lane boards;
@@ -46,6 +46,8 @@ export const LANES = [
   { key: 'articles', group: 'community', label: 'Articles', glance: 'articles', door: 'Content queue', isNew: true },
   { key: 'due_diligence', group: 'deals', label: 'Due diligence', glance: 'due_diligence', door: 'Due diligence' },
   { key: 'score_flags', group: 'deals', label: 'Score sign-off', glance: 'score_flags', door: 'Monitoring', isNew: true, note: 'A flagged score stays hidden from LPs until an admin signs it off.' },
+  // D5458-p3 (#5458): a deal revision waiting for its release review, decided in the deal workspace.
+  { key: 'deal_reviews', group: 'deals', label: 'Deal release reviews', glance: 'deal_reviews', door: 'Deals › Preparations' },
 ];
 
 /** HQ decides (APR9): Super Admin only. The glance counts them as `approvals.hq_decides` for a Super Admin (D1041); part 7 (#2893) draws the counts. */

@@ -145,3 +145,37 @@ export async function notifyCommentReply(
     console.warn('[articleNotify] reply notify failed', (e as Error)?.message);
   }
 }
+
+/**
+ * D9809 (#9809, D9091's ◇ "a notice to the author when an admin replies") — the
+ * other direction of `notifyCommentReply`. An admin answered a review thread
+ * on someone's article, so the article's author is told, in-app only, with a
+ * link to their draft, where the threads are. The reply's text stays out of
+ * the notice. No notice when the admin who replied wrote the article. Any
+ * failure, reading the article or sending, is logged and swallowed: the reply
+ * is already saved and must not fail because the notice did.
+ */
+export async function notifyAdminReply(
+  env: Env,
+  args: { articleId: number; adminId: number; replyId: number; threadId: number },
+): Promise<void> {
+  try {
+    const row = await env.DB.prepare(
+      'SELECT id, slug, title, author_user_id FROM articles WHERE id = ? LIMIT 1',
+    ).bind(args.articleId).first<{ id: number; slug: string; title: string; author_user_id: number | null }>();
+    if (!row || row.author_user_id == null) return;
+    const authorId = Number(row.author_user_id);
+    if (!Number.isInteger(authorId) || authorId <= 0 || authorId === Number(args.adminId)) return;
+    await notify(env, {
+      userId: authorId,
+      type: 'articles_author_comment_reply',
+      title: 'A reviewer replied on your article',
+      body: `On “${row.title}”.`,
+      link: `/articles/edit/${args.articleId}`,
+      payload: { article_id: args.articleId, slug: row.slug, comment_id: args.replyId, parent_id: args.threadId },
+      channels: ['in_app'],
+    });
+  } catch (e) {
+    console.warn('[articleNotify] admin reply notify failed', (e as Error)?.message);
+  }
+}

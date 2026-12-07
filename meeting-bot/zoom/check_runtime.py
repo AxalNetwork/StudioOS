@@ -5,7 +5,7 @@ from importlib.metadata import version
 from gi.repository import GLib
 import zoom_meeting_sdk as sdk
 
-assert version("zoom-meeting-sdk") == "0.0.27"
+assert version("zoom-meeting-sdk") == "0.0.28"
 assert callable(GLib.MainLoop)
 tree = ast.parse(Path(__file__).with_name("native.py").read_text())
 required = {node.attr for node in ast.walk(tree)
