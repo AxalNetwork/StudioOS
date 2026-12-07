@@ -99,15 +99,17 @@ test('one retry: both attempts are kept, a cannot-run is not retried, a throw is
   assert.deepEqual(vague.attempts.map((a) => a.outcome), ['fail', 'fail']);
 });
 
-test('API health: health ok, a D1 binding, and the published sha served', () => {
-  const health = { status: 200, body: JSON.stringify({ status: 'ok', bindings: { db: true } }) };
+test('API health: health ok and the published sha served (D9191: the public body carries no bindings)', () => {
+  const health = { status: 200, body: JSON.stringify({ status: 'ok', app: 'StudioOS API', runtime: 'Cloudflare Workers' }) };
   const version = (sha) => ({ status: 200, body: JSON.stringify({ sha }) });
   assert.equal(apiHealthVerdict({ health, version: version(SHA), sha: SHA }).ok, true);
   assert.match(apiHealthVerdict({ health, version: version(OLD_SHA), sha: SHA }).detail, /served sha bbbbbbbbbbbb is not the deployed sha aaaaaaaaaaaa/);
   assert.match(apiHealthVerdict({ health, version: version(null), sha: SHA }).detail, /no commit sha/);
   assert.match(apiHealthVerdict({ health: { status: 503, body: '{}' }, version: version(SHA), sha: SHA }).detail, /HTTP 503/);
   assert.match(apiHealthVerdict({ health: { status: 200, body: '<html>' }, version: version(SHA), sha: SHA }).detail, /status "ok"/);
-  assert.match(apiHealthVerdict({ health: { status: 200, body: '{"status":"ok","bindings":{"db":false}}' }, version: version(SHA), sha: SHA }).detail, /no D1 binding/);
+  assert.match(apiHealthVerdict({ health: { status: 200, body: '{"status":"down"}' }, version: version(SHA), sha: SHA }).detail, /status "ok"/);
+  // The D1 binding is sign_in_round_trip's to prove (a row written and read through the Worker), not this probe's.
+  assert.ok(PROBES.indexOf('sign_in_round_trip') > PROBES.indexOf('api_health'));
 });
 
 test('shell routes: check-spa-live\'s exit code decides, and its FAIL lines are the detail', () => {

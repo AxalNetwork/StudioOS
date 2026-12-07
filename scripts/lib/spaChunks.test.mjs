@@ -163,7 +163,9 @@ globalThis.fetch=async(input,init={})=>{
  appendFileSync(process.env.REQUEST_LOG, JSON.stringify([u.origin,p])+'\\n');
  const js='application/javascript', imm='public, max-age=31536000, immutable', headers={'strict-transport-security':'max-age=31536000','x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'strict-origin-when-cross-origin','cross-origin-resource-policy':'same-site','content-security-policy-report-only':"default-src 'self'; script-src 'self'"};
  if(p==='/api/auth/google/config') return Response.json({configured:false,popup:false,client_id:null});
- if(p==='/api/health') return Response.json({connectors_oauth:{github:true}});
+ if(p==='/api/health') return Response.json({status:'ok',app:'StudioOS API',runtime:'Cloudflare Workers'});
+ // D9191: the connector flags answer only the release token the smoke was given.
+ if(p==='/api/health-detail') return (init.headers||{}).Authorization==='Bearer '+process.env.SMOKE_HEALTH_DETAIL_TOKEN ? Response.json({connectors_oauth:{github:true}}) : Response.json({error:'unauthorized'},{status:401});
  if(p==='/api/public/version') return Response.json({sha:'a'.repeat(40),version_id:null,built_at:null,missing:['version_id','built_at']});
  if(p.startsWith('/api/')) return Response.json({}, {status:503});
  if(p.startsWith('/assets/')) {
@@ -220,7 +222,7 @@ function smoke(fault = '', stale = false, malformed = false, absent = false, nes
     writeFileSync(join(dir, 'summary.md'), '');
     const result = run('scripts/check-spa-live.mjs', ROOT, {
       SMOKE_HOSTS: 'https://apex.test https://app.test', SMOKE_RETRIES: fault === 'many-retry' ? '3' : fault === 'retry' ? '2' : '1', SMOKE_RETRY_MS: fault === 'retry' ? '7' : '1',
-      SMOKE_TIMEOUT_MS: '100', SKIP_LIVE_SMOKE: '0', SMOKE_BUILD_DIR: dir, SMOKE_PREVIOUS_BUILD: join(dir, 'previous.json'),
+      SMOKE_TIMEOUT_MS: '100', SKIP_LIVE_SMOKE: '0', SMOKE_HEALTH_DETAIL_TOKEN: 'd9191-fixture-release-token', SMOKE_BUILD_DIR: dir, SMOKE_PREVIOUS_BUILD: join(dir, 'previous.json'),
       SMOKE_CURRENT_BUILD: artifact || ['current-input', 'missing-current'].includes(fault) ? join(dir, fault === 'missing-current' ? 'missing.json' : 'current.json') : '',
       SMOKE_API_PROBE: '', SMOKE_API_PROBE_LIMITED: '', SMOKE_CONNECTORS_STRICT: '',
       GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
@@ -301,11 +303,11 @@ test('#3590: unreadable manifests fail without suppressing existing live probes'
   for (const fault of ['', 'capture-failed', 'current-input', 'missing-current']) {
     const result = smoke(fault, false, fault === '');
     assert.deepEqual({ status: result.status,
-      probes: result.requests.filter(([,p]) => ['/hq', '/api/health', '/api/__smoke/rate-limited', '/api/auth/google/config'].includes(p)),
+      probes: result.requests.filter(([,p]) => ['/hq', '/api/health', '/api/health-detail', '/api/__smoke/rate-limited', '/api/auth/google/config'].includes(p)),
       liveGraph: result.requests.filter(([,p]) => p==='/assets/lazy-current.js').length,
       reported: result.stderr.includes('input is unreadable'),
     }, { status: 1,
-      probes: ['https://apex.test','https://app.test'].flatMap(host => ['/api/health', '/api/__smoke/rate-limited', '/api/auth/google/config', '/api/health', '/hq'].map(p => [host,p])),
+      probes: ['https://apex.test','https://app.test'].flatMap(host => ['/api/health', '/api/__smoke/rate-limited', '/api/auth/google/config', '/api/health-detail', '/hq'].map(p => [host,p])),
       liveGraph: 2, reported: true });
   }
 });

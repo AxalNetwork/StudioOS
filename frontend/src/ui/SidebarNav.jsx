@@ -10,7 +10,7 @@ import { useActiveCompany } from '../contexts/ActiveCompanyContext';
 import { settingsActive, settingsEntry, useScopeInView } from '../lib/settingsScope.js';
 import { useActiveProject } from '../lib/activeProject.js';
 import useLicenceNeeds from '../hooks/useLicenceNeeds';
-import { needsCount } from '../lib/licencePage';
+import { needsCount } from '../lib/licenceNeedsCount.js';
 import { SidebarSubpagesContext, subpageRootsKey, visibleSubpageRoots } from '../lib/sidebarSubpages';
 import { ventureQuery } from '../pages/cycles/operatingSystemsModel.js';
 

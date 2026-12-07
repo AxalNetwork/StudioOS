@@ -393,7 +393,8 @@ test('Templates: a Super Admin saves the next version through a dialog; an Admin
   const sa = await desk({ url: '/admin/due-diligence/templates', over: { templates: async () => TEMPLATES(true) } });
   try {
     assert.ok(one(sa.v, 'dd-templates-hq'));
-    assert.match(textOf(one(sa.v, 'dd-template-card-standard')), /^Standardv32 sections · 52 itemsDefault for startups · includes Lite$/);
+    // #8792 (DDL32): the open depth carries a Selected chip after its name.
+    assert.match(textOf(one(sa.v, 'dd-template-card-standard')), /^StandardSelectedv32 sections · 52 itemsDefault for startups · includes Lite$/);
     assert.match(textOf(one(sa.v, 'dd-template-card-deep')), /Built-in/);
     await sa.v.click('Save as new version');
     assert.match(textOf(one(sa.v, 'dd-template-problem')), /Change a weight or a blocking section/);

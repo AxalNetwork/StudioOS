@@ -16,7 +16,8 @@ export function SheetRow({ title, description, right, mark, to, onClick, onClose
     : <button type="button" onClick={onClick} className={cls}>{children}</button>;
 }
 
-export function PhoneSheet({ label, title, onClose, opener, scrimClass = 'bg-[rgba(24,24,27,.42)]', children }) {
+// D8682: `initialFocus` (a ref) names where focus starts, else the sheet's first target.
+export function PhoneSheet({ label, title, onClose, opener, initialFocus = null, scrimClass = 'bg-[rgba(24,24,27,.42)]', children }) {
   const id = useId();
   const layer = useRef(null);
   const box = useRef(null);
@@ -30,9 +31,9 @@ export function PhoneSheet({ label, title, onClose, opener, scrimClass = 'bg-[rg
     // Keep the scrim interactive: inert only the siblings of the whole layer.
     const releaseInert = inertOutside(layer.current);
     const releaseScroll = lockScroll(document.body);
-    (tabbable(node)[0] || node)?.focus?.();
+    (initialFocus?.current || tabbable(node)[0] || node)?.focus?.();
     return () => { releaseInert(); releaseScroll(); opener?.current?.focus?.(); };
-  }, [opener]);
+  }, [opener, initialFocus]);
   useEffect(() => { if (pathname !== routeAtOpen.current) onClose(); }, [pathname, onClose]);
   function onKeyDown(event) {
     if (event.key !== 'Tab') return;

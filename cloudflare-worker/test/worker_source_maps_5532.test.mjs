@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 const toml = readFileSync(resolve(import.meta.dirname, '../../wrangler.toml'), 'utf8');
 const lines = toml.split(/\r?\n/);
@@ -32,6 +33,19 @@ test('D5532: no section of wrangler.toml turns source-map upload back on', () =>
 test('D5532: the installed Wrangler skips source maps only for an explicit false', () => {
   // The behaviour this config depends on, read from the pinned Wrangler itself.
   const cli = readFileSync(resolve(import.meta.dirname, '../node_modules/wrangler/wrangler-dist/cli.js'), 'utf8');
-  assert.match(cli, /const sourceMaps = uploadSourceMaps === false \? void 0 : loadSourceMaps\(/);
-  assert.match(cli, /uploadSourceMaps: config2\.upload_source_maps,/);
+  // Wrangler 4.166 moved this from a local constant to the returned object.
+  // Keep the strict false guard, independent of that packaging/local-name change.
+  const decision = cli.match(/(?:const sourceMaps =|sourceMaps:)\s*(uploadSourceMaps === false \? void 0 : loadSourceMaps)\(/);
+  assert.ok(decision, 'installed Wrangler must retain the explicit-false source-map guard');
+  assert.match(cli, /uploadSourceMaps:\s*config\d*\.upload_source_maps,/);
+  for (const uploadSourceMaps of [false, undefined, true, null, 0, '']) {
+    let calls = 0;
+    const maps = { fixture: 'maps' };
+    const actual = runInNewContext(`${decision[1]}()`, {
+      uploadSourceMaps,
+      loadSourceMaps: () => { calls++; return maps; },
+    });
+    assert.equal(calls, uploadSourceMaps === false ? 0 : 1);
+    assert.equal(actual, uploadSourceMaps === false ? undefined : maps);
+  }
 });

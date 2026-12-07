@@ -151,6 +151,7 @@ const REPORT_ROW = { detail: 'This is a report. Change and send it from Reportin
 // check reads it without importing this route's graph). Re-exported so its callers keep this import.
 export { updateFigures } from '../services/portfolioUpdateFigures';
 import { updateFigures } from '../services/portfolioUpdateFigures';
+import { removedDeliveryNotice } from '../services/inboxRemovals';
 
 async function dto(env: Env, u: UpdateRow): Promise<any> {
   const proj = await env.DB.prepare('SELECT id, uid, name, sector, stage, status FROM projects WHERE id = ? AND deleted_at IS NULL').bind(u.project_id).first<any>();
@@ -707,7 +708,8 @@ function notificationProvider(env: Env, u: ShareRow, projectName: string | null,
       const row = await env.DB.prepare(
         `SELECT id FROM notifications_inbox WHERE user_id = ? AND json_valid(payload) AND json_extract(payload, '$.delivery_uid') = ? ORDER BY id LIMIT 1`,
       ).bind(d.user_id, d.delivery_uid).first<{ id: number }>();
-      return row ? String(row.id) : null;
+      // D9831: a notice the member removed was delivered all the same.
+      return row ? String(row.id) : removedDeliveryNotice(env, 'delivery_uid', Number(d.user_id), d.delivery_uid);
     },
   };
 }
@@ -1050,7 +1052,8 @@ function reminderProvider(env: Env, ask: { uid: string; text: string; update_uid
       const row = await env.DB.prepare(
         `SELECT id FROM notifications_inbox WHERE user_id = ? AND json_valid(payload) AND json_extract(payload, '$.reminder_delivery_uid') = ? ORDER BY id LIMIT 1`,
       ).bind(d.user_id, d.delivery_uid).first<{ id: number }>();
-      return row ? String(row.id) : null;
+      // D9831: a reminder the member removed was delivered all the same.
+      return row ? String(row.id) : removedDeliveryNotice(env, 'reminder_delivery_uid', Number(d.user_id), d.delivery_uid);
     },
   };
 }

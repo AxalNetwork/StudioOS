@@ -2,6 +2,8 @@
   "POST /api/email/invites/:id/remind": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "The sender only; every other account gets 403 and an unknown invite 404; nothing is sent or changed; no session 401."
   }
 }

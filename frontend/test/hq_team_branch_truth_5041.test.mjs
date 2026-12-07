@@ -75,7 +75,8 @@ test('an unreadable branch is "Could not be read" with a retry, and an answering
     branches_coverage: { total: 2, asked: 2, answered: 1, complete: false, unreadable: ['it'], not_deployed: [], not_asked: [] },
   }));
   assert.match(page.text(), /Could not be read/);
-  assert.match(page.text(), /Nothing on this branch matched/);
+  // D8678 (HTM02): the branches that matched nothing share one line under "On branches".
+  assert.match(page.text(), /Nothing matched on es/);
   assert.match(page.text(), /Of 2 branches asked, 1 answered; 1 could not be read/);
   assert.ok(page.nodes().some((n) => n.tagName === 'BUTTON' && /Retry/.test(textOf(n))), 'no retry for a branch that was asked and failed');
   await page.unmount();

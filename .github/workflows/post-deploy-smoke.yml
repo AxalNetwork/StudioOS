@@ -22,13 +22,16 @@ name: post-deploy SPA smoke
 # - schedule: catch a site that goes blank between deploys (cache purge, asset
 #   rot, Worker rollback, etc.).
 #
-# D751 T9 (#1921): each host's /api/health lists every catalogue OAuth
-# connector's readiness. A connector with no client prints one WARN line, and
+# D751 T9 (#1921): each host's /api/health-detail (D9191, read with the
+# HEALTH_DETAIL_TOKEN secret; before D9191, the public /api/health) lists every
+# catalogue OAuth connector's readiness. Without the secret that check is one
+# WARN line. A connector with no client prints one WARN line, and
 # the run summary lists it; the run stays green. The fix is the owner's keys
 # (for GitHub, #1008 item 33). The `connectors_strict` input turns that WARN
 # into a failure; a missing or malformed block always fails.
 #
-# No secrets required — it makes plain public HTTPS requests to the prod hosts.
+# One optional secret, HEALTH_DETAIL_TOKEN (D9191), for the connector flags;
+# everything else is plain public HTTPS requests to the prod hosts.
 
 on:
   workflow_dispatch:
@@ -98,6 +101,8 @@ jobs:
           SMOKE_API_PROBE: ${{ github.event.inputs.api_probe }}
           SMOKE_API_PROBE_LIMITED: ${{ github.event.inputs.api_probe_limited }}
           SMOKE_CONNECTORS_STRICT: ${{ github.event.inputs.connectors_strict == 'true' && '1' || '' }}
+          # D9191: the release token for /api/health-detail's connector flags. Unset, that check is a WARN only.
+          SMOKE_HEALTH_DETAIL_TOKEN: ${{ secrets.HEALTH_DETAIL_TOKEN }}
           SMOKE_BUILD_DIR: ${{ (github.event.inputs.hosts == '' || github.event.inputs.hosts == 'https://axal.vc https://app.axal.vc') && steps.retention.outputs.cache-matched-key != '' && 'docs' || '' }}
           SMOKE_PREVIOUS_BUILD: ${{ (github.event.inputs.hosts == '' || github.event.inputs.hosts == 'https://axal.vc https://app.axal.vc') && format('{0}/spa-smoke-previous.json', runner.temp) || '' }}
           SKIP_LIVE_SMOKE: '0'
