@@ -61,8 +61,6 @@ const KNOWN = [
   { id: 'label-content-name-mismatch', html: 'aria-label="Axal VC home"' },
   // The signed-in phone header's account button: named "Account", shows the member's initials.
   { id: 'label-content-name-mismatch', html: 'aria-label="Account"' },
-  // The same button in the narrow header that replaced it below 1024px (#8682): named "Account menu, <name>", shows the initials.
-  { id: 'label-content-name-mismatch', html: 'aria-label="Account menu, ' },
   // Register's field error: red-600 on red-50, 4.36:1 at 12px.
   { id: 'color-contrast', html: 'id="register-error"' },
   // Grow's "Period" label (text-axal-faint); the phone cycle tabs' inactive labels and More (2.9:1); the signed-in
