@@ -92,6 +92,14 @@ test('a move answer and an open-moves item read the same; a retry that got no an
  * The list a refresh reads                                            *
  * ------------------------------------------------------------------ */
 
+/** Presses the button with this test id and waits for what it started. */
+async function press(page, id) {
+  const node = page.by(id);
+  assert.ok(node, `${id} is not drawn`);
+  await act(async () => { await page.props(node).onClick(); });
+  await page.flush();
+}
+
 test('a refresh finds the partial move: both branches, the records note, Retry invitation, and no Move', async () => {
   hqAccountMovesApi.open = async () => ({ items: [item()] });
   const page = await mountForm(h(OpenAccountMoves, {}));
@@ -116,8 +124,13 @@ test('Retry invitation sends the operation id alone, then says created and not s
   };
   const page = await mountForm(h(OpenAccountMoves, {}));
   await page.flush();
-  await page.click('Retry invitation');
-  await page.flush();
+  // D8678 (HTM07B): Retry invitation first says what it needs and what it does; only its own button sends.
+  await press(page, 'hq-team-move-retry');
+  assert.deepEqual(calls, [], 'opening the explanation sent the retry');
+  assert.match(page.text(), /Before you confirm/);
+  assert.match(page.text(), /HQ recorded that fr closed the account/);
+  assert.match(page.text(), /A retry cannot create a second/);
+  await press(page, 'hq-team-move-retry-send');
   assert.deepEqual(calls, [[UID]], 'the retry sent more than the operation id');
   const text = page.text();
   assert.match(text, /Invitation created on dach/);
@@ -141,8 +154,8 @@ test('a refused retry keeps the card, says the destination\'s reason and leaves 
   };
   const page = await mountForm(h(OpenAccountMoves, {}));
   await page.flush();
-  await page.click('Retry invitation');
-  await page.flush();
+  await press(page, 'hq-team-move-retry');
+  await press(page, 'hq-team-move-retry-send');
   assert.equal(page.props(page.by('hq-team-move-failure'))['data-code'], 'destination_active');
   assert.match(page.text(), /already has an active account/);
   assert.doesNotMatch(page.text(), /Invitation created/);
@@ -182,7 +195,8 @@ test('after a partial move the hit keeps the result with Retry invitation, and M
   await page.click('Move');
   await act(async () => page.props(page.nodes().find((n) => n.tagName === 'TEXTAREA')).onChange({ target: { value: 'Founder relocated to DACH, ticket 902' } }));
   await act(async () => page.props(page.by('hq-team-move')).onSubmit({ preventDefault() {} }));
-  await page.flush();
+  // D8678 (HTM03B): Review move opens the review; only its "Move to dach" sends.
+  await press(page, 'hq-team-move-dialog-confirm');
   assert.ok(page.by('hq-team-move-outcome'), 'the move result is not on screen');
   assert.match(page.text(), /fr → dach/);
   assert.match(page.text(), /stay with fr/);

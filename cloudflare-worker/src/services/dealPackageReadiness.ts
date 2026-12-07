@@ -18,7 +18,7 @@
  * limit. It is never a permission token: the final release (ADP-04) re-runs it in its own transaction.
  *
  * READ-ONLY. `readPackageReadiness` writes nothing, calls no AI or provider and runs at most `READINESS_QUERY_MAX`
- * statements. No route mounts it yet; creation, review and publication stay disabled (`PREPARATION_MUTATIONS_ENABLED`).
+ * statements. `routes/admin_deal_package.ts` mounts it for admins (D5457 part 2); it stays advisory, and ADP-04 re-runs it.
  */
 import type { Env, User } from '../types';
 import {
@@ -349,9 +349,12 @@ export type ReadinessRead =
  * Gathers the facts for one preparation's working or submitted revision and evaluates them. Only a caller holding
  * D5454 `read` on the row's deployment gets an answer; anyone else, and a preparation that does not exist, is
  * `not_found`. The sources list is the authoring/review view: it names items inside the issuer's scope only.
+ * `ctx.dependencies` replaces `UNINTEGRATED_DEPENDENCIES` for a caller that holds those facts: D5458's publish
+ * passes the recorded approval of this candidate and D5456's typed-terms validation of the revision.
  */
 export async function readPackageReadiness(
-  env: Env, user: User | null | undefined, preparationUid: unknown, ctx: CapabilityContext & { pointer?: 'working' | 'submitted'; now?: number },
+  env: Env, user: User | null | undefined, preparationUid: unknown,
+  ctx: CapabilityContext & { pointer?: 'working' | 'submitted'; now?: number; dependencies?: ReadinessInput['dependencies'] },
 ): Promise<ReadinessRead> {
   if (typeof preparationUid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(preparationUid)) return { ok: false, code: 'not_found' };
   // Refuse before any read: the capability needs a platform admin on this deployment, whatever the row says.
@@ -407,7 +410,7 @@ export async function readPackageReadiness(
     preparation: { uid: String(prep.uid), company_id: Number(prep.company_id), project_id: projectId },
     revision: { id: Number(rev.id), content, content_sha256: String(rev.content_sha256), company_id: Number(rev.company_id), project_id: Number(rev.project_id) },
     issuer, current_company: currentCompany, manifest, sources, recipients,
-    dependencies: UNINTEGRATED_DEPENDENCIES,
+    dependencies: ctx.dependencies ?? UNINTEGRATED_DEPENDENCIES,
     candidate_digest: candidate, sources_digest: await sourcesDigest(sources), now,
   });
   const audience = manifest.ok ? manifest.manifest.audience?.audience ?? null : null;

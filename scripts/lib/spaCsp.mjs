@@ -21,8 +21,11 @@
  */
 import { createHash } from 'node:crypto';
 
-/** Shipped as Report-Only first (D9166); the enforcing name is the follow-up. */
-export const SPA_CSP_HEADER = 'Content-Security-Policy-Report-Only';
+/**
+ * Enforced since D9166-p2 (owner answer A, 2026-12-06), after the Report-Only policy ran live on both hosts
+ * and the only violations were Cloudflare's own injections (see `isCloudflareJsd`).
+ */
+export const SPA_CSP_HEADER = 'Content-Security-Policy';
 
 /** `type` values a browser runs as script, so CSP's `script-src` governs them. */
 const EXECUTABLE_TYPES = new Set([
@@ -104,6 +107,8 @@ export const SPA_CSP_DIRECTIVES = Object.freeze({
     'https://www.google.com',
     'https://www.gstatic.com',
     'https://connect.facebook.net',
+    // D9166-p2: Cloudflare Web Analytics, which the edge injects into every shell (Cloudflare's CSP reference).
+    'https://static.cloudflareinsights.com',
   ],
   'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com'],
   'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
@@ -117,6 +122,8 @@ export const SPA_CSP_DIRECTIVES = Object.freeze({
     'https://*.cloudflareaccess.com',
     'https://accounts.google.com',
     'https://www.facebook.com',
+    // D9166-p2: where the Web Analytics beacon reports.
+    'https://cloudflareinsights.com',
   ],
   'frame-src': [
     "'self'", 'blob:',
@@ -177,9 +184,15 @@ export function hashesInPolicy(policy) {
 }
 
 /** Hashes a shell needs that the policy lacks, as readable problems (empty when covered). */
-export function uncoveredInline(html, policy) {
+/**
+ * `skip(text)` leaves out inline scripts the build did not ship (the live check passes `isCloudflareJsd`). It reads
+ * only `executableInlineScripts`, so whichever scanner sits behind that function serves it.
+ */
+export function uncoveredInline(html, policy, { skip } = {}) {
   const have = new Set(hashesInPolicy(policy));
-  const { scripts, handlers } = shellHashes(html);
+  const skipped = new Set(skip ? executableInlineScripts(html).filter(skip).map(cspHash) : []);
+  const { handlers } = shellHashes(html);
+  const scripts = shellHashes(html).scripts.filter((h) => !skipped.has(h));
   const problems = [];
   for (const h of scripts) if (!have.has(h)) problems.push(`inline <script> ${h} has no hash in ${SPA_CSP_HEADER}`);
   for (const h of handlers) if (!have.has(h)) problems.push(`inline event handler ${h} has no hash in ${SPA_CSP_HEADER}`);
@@ -188,9 +201,24 @@ export function uncoveredInline(html, policy) {
 }
 
 /**
+ * Cloudflare Bot Management's JavaScript Detections (D9166-p2). The edge appends one inline `<script>` before
+ * `</body>` that sets `window.__CF$cv$params` with the request's ray id and loads
+ * `/cdn-cgi/challenge-platform/scripts/jsd/main.js`, so its text (and hash) differs on every request and no
+ * hash-based policy can allow it. The owner chose to enforce without it (answer A): the enforced policy blocks it,
+ * and nothing in the app depends on it. Only the live check skips it, and only this exact shape: the build
+ * check (`uncoveredInline` over `docs/`) never sees it, and any other unhashed inline script still fails.
+ */
+export function isCloudflareJsd(text) {
+  const t = String(text);
+  return /^\s*\(function\(\)\{/.test(t)
+    && /window\.__CF\$cv\$params=\{r:'[0-9a-f]+',t:'[A-Za-z0-9+/=]+'\}/.test(t)
+    && t.includes("'/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=");
+}
+
+/**
  * The live check (`../check-spa-live.mjs`, every shell route on both hosts): the response carries the shell
  * policy, its `script-src` keeps `'self'` and no `'unsafe-inline'`, and every inline script and handler in the
- * body that came with it has its hash there. Problems name a "security header" so the run prints its hint.
+ * body that came with it has its hash there, Cloudflare's JavaScript Detections script aside (`isCloudflareJsd`). Problems name a "security header" so the run prints its hint.
  */
 export function shellCspProblems(headers, body) {
   const name = SPA_CSP_HEADER.toLowerCase();
@@ -200,6 +228,6 @@ export function shellCspProblems(headers, body) {
   const problems = [];
   if (!scriptSrc.includes("'self'")) problems.push(`security header ${name} has no 'self' in script-src`);
   if (scriptSrc.includes("'unsafe-inline'")) problems.push(`security header ${name} allows 'unsafe-inline' scripts`);
-  for (const p of uncoveredInline(body, policy)) problems.push(`security header ${name}: ${p}`);
+  for (const p of uncoveredInline(body, policy, { skip: isCloudflareJsd })) problems.push(`security header ${name}: ${p}`);
   return problems;
 }

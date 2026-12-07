@@ -24,6 +24,7 @@ import StatusPage from '../src/pages/StatusPage.jsx';
 import ChangelogPage from '../src/pages/ChangelogPage.jsx';
 import ESignPage from '../src/pages/ESignPage.jsx';
 import CirclesPage from '../src/pages/CirclesPage.jsx';
+import ResourcesPage from '../src/pages/site/ResourcesPage.jsx';
 
 const h = React.createElement;
 const SECRET = 'D1_ERROR: upstream exploded at shard 7';
@@ -82,7 +83,8 @@ async function mount({ url, route, page, api, answer }) {
     text: () => textOf(container),
     hasButton: (label) => walk(container).some((n) => n.tagName === 'BUTTON' && textOf(n) === label),
     async click(label) {
-      const btn = walk(container).find((n) => n.tagName === 'BUTTON' && textOf(n) === label);
+      // A DataState retry is an SVG glyph, a space and the label.
+      const btn = walk(container).find((n) => n.tagName === 'BUTTON' && textOf(n).trim() === label);
       assert.ok(btn, `no ${label} button`);
       await act(async () => { props(btn).onClick(); });
       await settle();
@@ -159,5 +161,55 @@ test('CirclesPage: an empty successful read still says none are published, with 
     assert.ok(m.text().includes('No circles are published yet.'));
     assert.ok(!m.text().includes('could not be read'));
     assert.ok(!m.hasButton('Try again'));
+  } finally { await m.unmount(); }
+});
+
+// D9793 (#9793): the Worker now answers a failed partners read with 503
+// `partners_unreadable`, and 200 `{ partners: [], total: 0 }` only for a read
+// that succeeded with nobody listed. The directory and the Resources hub keep
+// the two apart.
+const DIRECTORY = PAGES.find((p) => p.name === 'PublicDirectoryPage');
+const PARTNERS_REFUSED = () => json({ error: 'partners_unreadable', message: 'Unreadable: the partner directory could not be read.', detail: 'Unreadable: the partner directory could not be read.' }, 503);
+
+test('PublicDirectoryPage: an empty successful read says no one is listed, with no Try again (D9793)', async () => {
+  const m = await mount({ ...DIRECTORY, answer: { current: () => json({ partners: [], total: 0 }) } });
+  try {
+    assert.ok(m.text().includes('No one is listed in the directory yet.'));
+    assert.ok(!m.text().includes(DIRECTORY.words), 'a real empty list is not a failed read');
+    assert.ok(!m.hasButton('Try again'));
+  } finally { await m.unmount(); }
+});
+
+test('PublicDirectoryPage: the Worker’s 503 partners_unreadable says the directory could not be read, never that no one is listed (D9793)', async () => {
+  const m = await mount({ ...DIRECTORY, answer: { current: PARTNERS_REFUSED } });
+  try {
+    assert.ok(m.text().includes(DIRECTORY.words));
+    assert.ok(!m.text().includes('No one is listed in the directory yet.'));
+    assert.ok(m.hasButton('Try again'));
+  } finally { await m.unmount(); }
+});
+
+const HUB = { page: ResourcesPage, url: '/resources', route: '/resources', api: '/api/public/partners' };
+const hubDirectory = (text) => text.slice(text.indexOf('Directory'));
+
+test('ResourcesPage: the members block says Unavailable on the 503, not the empty line, and Try again reads again (D9793)', async () => {
+  const answer = { current: PARTNERS_REFUSED };
+  const m = await mount({ ...HUB, answer });
+  try {
+    const t = m.text();
+    assert.ok(t.includes('We could not load this list.'), `the members block is Unavailable: ${JSON.stringify(t.slice(0, 600))}`);
+    assert.ok(!t.includes('No one is listed in the directory yet.'), 'a failed read is not an empty directory');
+    const before = m.calls.length;
+    answer.current = () => json({ partners: [], total: 0 });
+    await m.click('Try again');
+    assert.ok(m.calls.length > before, 'Try again reads the partners again');
+    assert.ok(hubDirectory(m.text()).includes('No one is listed in the directory yet.'));
+  } finally { await m.unmount(); }
+});
+
+test('ResourcesPage: the members block says no one is listed on an empty 200 (D9793)', async () => {
+  const m = await mount({ ...HUB, answer: { current: () => json({ partners: [], total: 0 }) } });
+  try {
+    assert.ok(m.text().includes('No one is listed in the directory yet.'));
   } finally { await m.unmount(); }
 });

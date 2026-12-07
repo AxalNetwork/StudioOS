@@ -6,7 +6,9 @@ import { capTableRecordApi } from '../../../lib/api/capTableRecord';
 import { Unreadable, actionGhost } from '../../../ui';
 import CapTableDialog, { useWrite } from './CapTableDialog';
 import { Tag } from './CapTableTag';
-import { TABS, harbour, harbourTone, tabHref } from './capTableModel';
+import { TABS, harbour, harbourTone, recordStanding, tabHref } from './capTableModel';
+import { ClassDialog } from './ShareClassDialogs';
+import { classStanding } from './shareClassModel';
 import { isoDay } from './historyModel';
 import {
   CARTA_URL, EVENT_KINDS, GRANT_SORTS, METHODS, TOP_UP_LINE,
@@ -83,7 +85,7 @@ function State({ read, what, claim, onRetry, testId, children }) {
   return children;
 }
 
-function Tiles({ view }) {
+function Tiles({ view, onAddPool = null }) {
   return (
     <div className="flex flex-col gap-2" data-testid="captable-pool-tiles">
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
@@ -96,6 +98,8 @@ function Tiles({ view }) {
         ))}
       </div>
       {view.sourceLine ? <p className={`m-0 text-[11.5px] ${MUTED}`} data-testid="captable-pool-source">{view.sourceLine}</p> : null}
+      {/* D9794 (#9794, RA-52): no pool on the record opens the same Add a class sheet, its kind Option pool. */}
+      {view.source !== 'record' && onAddPool ? <button type="button" className={`${actionGhost} min-h-[44px] self-start sm:min-h-0`} onClick={onAddPool} data-testid="captable-pool-add">Add pool</button> : null}
     </div>
   );
 }
@@ -294,11 +298,14 @@ export default function OptionPoolTab({ projectId, reload, retry, search = '' })
   const compare = useRead(readCompare, projectId, reload);
   const tiles = record.status === 'ready' ? poolTiles(record.data, plan.status === 'ready' ? plan.data : plan.status === 'loading' ? undefined : null) : null;
   const chart = record.status === 'ready' ? burnDown(record.data, compare.status === 'ready' ? compare.data : null, isoDay()) : null;
+  const standing = recordStanding(record);
+  const classWrites = classStanding(standing).writes;
+  const [addPool, setAddPool] = useState(false);
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center gap-2"><Tag kind="record" />{record.status === 'ready' ? <span className={`font-mono text-[11.5px] ${MUTED}`}>As of {isoDay()}</span> : null}</div>
       <State read={record} what="Your option pool" claim="This is not a claim that none is recorded." onRetry={retry} testId="captable-pool-record">
-        {tiles ? <Tiles view={tiles} /> : null}
+        {tiles ? <Tiles view={tiles} onAddPool={classWrites ? () => setAddPool(true) : null} /> : null}
       </State>
       <Block title="Pool by month" tag={<Tag kind="record" />} testId="captable-pool-burn">
         <State read={record} what="The pool by month" claim="This is not a claim that nothing was granted." onRetry={retry} testId="captable-pool-burn">
@@ -320,6 +327,9 @@ export default function OptionPoolTab({ projectId, reload, retry, search = '' })
         <Link className={actionGhost} to={tabHref(TABS.find((t) => t.id === 'scenarios'), search)} data-testid="captable-pool-topup-go">Top up the pool</Link>
       </section>
       <Grants plan={plan} record={record} retry={retry} />
+      {addPool && record.status === 'ready' && classWrites ? (
+        <ClassDialog projectId={projectId} record={record.data} admin={standing.admin} initial={{ kind: 'option_pool' }} onClose={() => setAddPool(false)} onDone={() => { setAddPool(false); retry?.(); }} />
+      ) : null}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { installAppDom, select } from './_appDom.mjs';
+import { waitForAct } from './_waitUntil.mjs';
 import { HQ_STRIPS, stripFor, stripGroupStart, outsidePlatform } from '../src/lib/hqStrips.js';
 import {
   signals, platformHealth, stripStates, consoleState, CONSOLE_GROUPS,
@@ -204,7 +205,7 @@ async function mountStrip({ path, data, label = 'Platform', calls }) {
   const { MemoryRouter } = await import('react-router-dom');
   const { default: HqSubNavStrip, StripLink } = await import('../src/components/HqSubNavStrip.jsx');
   // D9206: HqSubNavStrip lazy-loads its reader. Load that module first so the lazy import resolves from the
-  // module cache inside settle(), not whenever the loader finishes transforming it.
+  // module cache; the readiness wait below still waits for React to commit its links.
   await import('../src/components/HqSubNavStripReader.jsx');
   const host = dom.document.createElement('div');
   dom.document.body.appendChild(host);
@@ -218,7 +219,7 @@ async function mountStrip({ path, data, label = 'Platform', calls }) {
     await act(async () => {
       root.render(React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(HqSubNavStrip, { label }, links)));
     });
-    await settle();
+    await waitForAct(() => host.querySelector('a') !== null, { label: 'the HQ strip reader' });
   } finally {
     console.error = error;
     console.warn = warn;

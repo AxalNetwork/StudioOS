@@ -499,3 +499,22 @@ test('13. keys follow D7326: name key, bare host', () => {
   assert.notEqual(bareHost('https://shared-example.org'), bareHost('https://shared.example.org'), 'similar hosts are not equal');
   assert.equal(bareHost('not a host'), null);
 });
+
+test('D7754: the list and the one-record read return the lists a reviewer chooses from, as the service checks them', async () => {
+  // Mutations checked: vocabulary dropped from the list → undefined; dropped from the record read → undefined; a kind's
+  // allowed decisions widened in the copy sent → differs from KIND_DECISIONS.
+  const { VOCABULARY, KINDS, DECISIONS, KIND_DECISIONS, TARGET_TYPES, GROUNDS, REASON_CODES, OUTCOMES, UNRESOLVED_KINDS } = await import('../src/services/researchSourceMapping.ts');
+  const f = await fixture();
+  const want = {
+    kinds: [...KINDS], decisions: [...DECISIONS], kind_decisions: JSON.parse(JSON.stringify(KIND_DECISIONS)), target_types: [...TARGET_TYPES],
+    grounds: [...GROUNDS], reason_codes: [...REASON_CODES], outcomes: [...OUTCOMES], unresolved: [...UNRESOLVED_KINDS],
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(VOCABULARY)), want);
+  const list = await su(f, 'GET', '/mappings');
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body.vocabulary, want);
+  const one = await su(f, 'POST', '/mappings/record', ref(LA, 'a-lone'));
+  assert.equal(one.status, 200);
+  assert.deepEqual(one.body.vocabulary, want);
+  assert.deepEqual(one.body.vocabulary.kind_decisions.company, ['retain_private', 'reject']);
+});
