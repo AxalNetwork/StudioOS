@@ -9,11 +9,27 @@
  *   cd frontend && npx --no-install playwright test -c tests/visual/playwright.config.mjs research_source_mappings_7753.spec.mjs
  */
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { prepare } from './_editor.mjs';
 test.setTimeout(150_000);
 
 const SOURCES = ['sample_funds', 'sample_rounds'];
 const RUN = '6a0e0d0c-0000-4000-8000-00000000000a';
+
+// D7754: the lists the page offers are the Worker's `vocabulary` on GET /mappings and POST /mappings/record, read
+// here from the service file so the stand-in answers what the Worker would.
+const SVC = readFileSync(resolve(import.meta.dirname, '..', '..', '..', 'cloudflare-worker/src/services/researchSourceMapping.ts'), 'utf8');
+const svcList = (name) => [...(new RegExp(`export const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]`).exec(SVC)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
+const DECISIONS = svcList('DECISIONS');
+const VOCAB = {
+  kinds: svcList('KINDS'), decisions: DECISIONS, target_types: svcList('TARGET_TYPES'), grounds: svcList('GROUNDS'),
+  reason_codes: svcList('REASON_CODES'), outcomes: svcList('OUTCOMES'), unresolved: svcList('UNRESOLVED_KINDS'),
+  kind_decisions: {
+    manager: DECISIONS, vehicle: DECISIONS, accelerator: DECISIONS, resource: DECISIONS,
+    company: ['retain_private', 'reject'], funding_round: ['retain_private', 'reject'], individual: ['retain_private', 'reject'],
+  },
+};
 
 function inventedRecords() {
   const out = [];
@@ -53,7 +69,7 @@ async function answerMappings(page) {
       const q = Object.fromEntries(url.searchParams);
       const rows = records.map(row).filter((r) => (!q.source || r.source_key === q.source) && (!q.outcome || r.outcome === q.outcome || r.unresolved === q.outcome) && (!q.flag || r.flags.includes(q.flag)));
       const start = Number(q.offset || 0);
-      return route.fulfill({ json: { records: rows.slice(start, start + 100), total: rows.length, offset: start, next_offset: null } });
+      return route.fulfill({ json: { records: rows.slice(start, start + 100), total: rows.length, offset: start, next_offset: null, vocabulary: VOCAB } });
     }
     if (path === '/mappings/report') {
       return route.fulfill({ json: {
@@ -82,6 +98,7 @@ async function answerMappings(page) {
           { target_type: 'catalogue_fund', target_id: 'cat-invented-2', target_source_key: null, ground: 'website_host', shared_website: true, retired: false, moved_to: null },
         ],
         history: history.filter((h) => h.record_id === r.record_id),
+        vocabulary: VOCAB,
       } });
     }
     if (path === '/mappings/decide') {

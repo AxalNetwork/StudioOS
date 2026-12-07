@@ -4,7 +4,7 @@
  * 453's summary columns and receipts (every source is now summarised),
  * the queue the engine's job rides (`queue_jobs`), migration 465's
  * `ai_rail_preferences` (the member's Validate mode and model
- * picks), and the member and venture columns the engine's re-scope reads
+ * picks), D9763's summary-partial and consent-withdrawal columns, and the member and venture columns the engine's re-scope reads
  * (`interviewIntake.writableSession`). Call it after `interview_sessions`
  * exists. Every step is skipped when the world already has it, so a fixture
  * that builds part of this itself keeps working.
@@ -37,6 +37,8 @@ export function applyEngineSchema(db) {
   if (!cols('interview_sessions').has('processing_stage')) db.exec(migration('453_interview_processing.sql'));
   if (!cols('interview_sessions').has('processing_failed_stage')) db.exec(migration('760_interview_processing_failed_stage.sql'));
   if (!cols('interview_sessions').has('digest_status')) db.exec(migration('487_interview_session_digest.sql'));
+  // D9763 (#9763): the summary's partial state and the consent withdrawal's time.
+  if (!cols('interview_sessions').has('summary_partial_json')) db.exec(migration('202612052223_9763_interview_summary_partial_and_withdrawal.sql'));
   // enqueueDigest queues the engine's job (session_structure).
   if (!cols('queue_jobs').size) db.exec(tableFromBaseline(BASELINE, 'queue_jobs'));
 }

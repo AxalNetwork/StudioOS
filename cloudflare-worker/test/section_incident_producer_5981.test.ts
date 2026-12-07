@@ -19,15 +19,20 @@ const SECRETS = {
   body: 'body-marker-7f3a', query: 'query-marker-91c2', header: 'header-marker-2b8d',
   email: 'member@example.test', tenant: 'tenant-marker-55e0', exception: 'exception-marker-c4d1', id: 'record-marker-0a9b',
 };
-const outboxSchema = ['202611141540_5979_section_incident_outbox', '202611160958_5984_section_incident_issue']
+const outboxSchema = ['202611141540_5979_section_incident_outbox', '202611160958_5984_section_incident_issue',
+  '202612051032_5987_section_incident_recovery']
   .map(name => readFileSync(new URL(`../sql/migrations/${name}.sql`, import.meta.url), 'utf8')).join('\n');
 // Every column the producer may set. The rest must hold the table's defaults.
-const PRODUCER_FIELDS = new Set(['episode_id', 'fingerprint', 'section_slug', 'impacted_sections', 'occurrence_total']);
+// D5987: the outbox stamps opened_ms and last_seen_ms with the write time; they are checked below.
+const PRODUCER_FIELDS = new Set(['episode_id', 'fingerprint', 'section_slug', 'impacted_sections', 'occurrence_total',
+  'opened_ms', 'last_seen_ms']);
 const DEFAULTS: Record<string, unknown> = {
   checkpoint: 0, version: null, posted_version: null, recovered: 0, recovery_posted: 0, state: 'pending', attempts: 0,
   next_at: 0, lease_until: null, claim_token: null, channel_id: null, message_ts: null, last_reason: null,
   incident_case: null, classification: null, github_state: null, github_issue: null, github_milestone: null,
   github_milestone_pending: null, github_next_at: 0, github_reason: null,
+  is_open: 1, recovered_deployment: null, recovered_version: null, recovered_ms: null, recovery_check: null,
+  github_recovery_noted: 0, github_recovery_pending: null,
 };
 
 const quiet = new WeakSet<TestContext>();
@@ -106,6 +111,8 @@ test('an authenticated server failure becomes one triage episode, with an allowl
       assert.ok(column in DEFAULTS, `unexpected outbox column ${column}`);
       assert.equal(value, DEFAULTS[column], `${column} was written by the producer`);
     }
+    assert.equal(row.opened_ms, NOW.getTime());
+    assert.equal(row.last_seen_ms, NOW.getTime());
     assert.match(String(row.episode_id), /^request-[0-9a-f]{24}-20261127$/);
     assert.match(String(row.fingerprint), /^server_operation-[0-9a-f]{32}$/);
     assert.equal(row.section_slug, TRIAGE);

@@ -8,6 +8,7 @@ import { BTN_TEXT, FIELD } from '../team/teamUi.jsx';
 import { orderCompany } from './incorporateAdapter.js';
 import { timeline } from './incorporateModel.js';
 import BankStep from './BankStep.jsx';
+import CaseTracker from './CaseTracker.jsx';
 
 /**
  * D1414 (#3696, INC3b, INC5c, INC5h3) — the order's status, then two rows
@@ -26,6 +27,10 @@ import BankStep from './BankStep.jsx';
  *   Open a bank account                #4356 (D4356): after Filed, once the
  *                                      company is formed; done only when the
  *                                      founder's Mercury is connected (`BankStep`)
+ *
+ * D6709 (#6709): an order paid through a formation case (`caseUid`) shows the
+ * case tracker instead. Without `caseUid` (every legacy order, the HQ read)
+ * this timeline is drawn exactly as before.
  */
 
 function EinRow({ projectId, readOnly = false }) {
@@ -67,7 +72,8 @@ function EinRow({ projectId, readOnly = false }) {
   );
 }
 
-export default function IncorporationTimeline({ order, projectId, projectName = null, readOnly = false }) {
+export default function IncorporationTimeline({ order, projectId, projectName = null, readOnly = false, caseUid = null }) {
+  if (caseUid) return <CaseTracker caseUid={caseUid} projectId={projectId} paid />;
   const steps = timeline(order);
   const company = orderCompany(order);
   return (

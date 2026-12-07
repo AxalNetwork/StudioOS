@@ -1,0 +1,6 @@
+export const card = 'rounded-xl border border-axal-hairline bg-white dark:border-gray-800 dark:bg-gray-900';
+export const button = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-axal-hairline px-3 text-sm font-semibold hover:bg-axal-ground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800';
+export const primary = 'inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg bg-violet-700 px-3.5 text-sm font-semibold text-white hover:bg-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 disabled:opacity-50 dark:bg-violet-600 dark:hover:bg-violet-700';
+export const link = 'font-semibold text-violet-700 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:text-violet-300';
+export const notice = 'rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100';
+export const problem = 'rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100';
