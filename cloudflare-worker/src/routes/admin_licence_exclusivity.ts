@@ -32,6 +32,7 @@ import { readLicenceTerms } from '../services/licenceTerms';
 import { currentContract, territoryOf } from '../services/licencePricingApply';
 import adminLicences from './admin_licences';
 import type { RouteMount } from '../util/routeRegistry';
+import { readJsonObjectOrNull } from '../util/jsonBody';
 import { clearGuard, decisionGuard, runDecision } from '../services/decisionBatch';
 import {
   ACTIONS, METRICS, ExclusivityError, allRegions, countriesOfScope, currentTerms, getReview, observationsFor, openReviewStatement,
@@ -359,7 +360,7 @@ async function regionInput(env: Env, id: string, body: Record<string, unknown> |
 
 async function editRegion(c: C, id: string, retire: boolean) {
   const admin = await requireSuperAdminWriteBar(c);
-  const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+  const body = await readJsonObjectOrNull<Record<string, unknown>>(c);
   const reason = reasonOf(body);
   if (!reason) return noReason(c);
   const [current] = await adminRegions(c.env, id);
