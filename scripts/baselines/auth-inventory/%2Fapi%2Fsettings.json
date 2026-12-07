@@ -6,17 +6,23 @@
   },
   "GET /api/settings/headshot/:uid": {
     "review": "no_gate_found",
-    "kind": "unclassified",
-    "state": "unreviewed"
+    "kind": "public_content",
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_slots_headshot_email_change_d4570.test.ts",
+    "note": "D4570-p28: public by design: the member photo the public card links to, under the card's rule (owner answer A): an active account only, by uid only. Served only while the member has not hidden it (public_profile.headshot), only from a key under headshots/; a hidden, deactivated or numeric-id request reads as an unknown member. Cached 5 minutes, sets no cookie, writes nothing."
   },
   "POST /api/settings/email-change/confirm": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_slots_headshot_email_change_d4570.test.ts",
+    "note": "D4570-p28: the confirm token is matched by its SHA-256 hash only; unknown, expired, already confirmed or revoked is a 400 that names no address, and an address another account took meanwhile is a 409. It moves only that request row's account, once. A session is neither needed nor consulted."
   },
   "POST /api/settings/email-change/revoke": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_slots_headshot_email_change_d4570.test.ts",
+    "note": "D4570-p28: the revoke token, sent to the old address, is matched by its SHA-256 hash only; unknown, already revoked or past its 24-hour window is a 400 that names no address. It reverts that account's address once and bumps its JWT floor, so every session minted before is signed out; no other account changes."
   }
 }
