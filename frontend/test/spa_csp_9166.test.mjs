@@ -19,7 +19,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import {
   SPA_CSP_HEADER, cspHash, executableInlineScripts, hashesInPolicy, inlineEventHandlers, isCloudflareJsd, policyForShell,
-  policyInHeaders, shellCspProblems, shellHashes, uncoveredInline, withPolicy, withoutEdgeInjections,
+  policyInHeaders, shellCspProblems, shellHashes, uncoveredInline, withPolicy,
 } from '../../scripts/lib/spaCsp.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -180,7 +180,7 @@ test('the scanner: what counts as inline code, and how a stale line is named', (
 const JSD = (ray, src = '/cdn-cgi/challenge-platform/scripts/jsd/main.js') => `(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'${ray}',t:'MTc5NjU1Mzg4NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){o=''}var u='${src}?ray=${ray}',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');document.body.appendChild(a);c()}})();`;
 
 test('D9166-p2: the live check skips only Cloudflare\u2019s JavaScript Detections script, whose hash changes per request', () => {
-  // Mutation checked: withoutEdgeInjections dropped from shellCspProblems → the first assertion fails;
+  // Mutation checked: the skip dropped from shellCspProblems → the first assertion fails;
   // the jsd/main.js test dropped from isCloudflareJsd → the lookalike passes and fails here.
   const shell = '<script data-cfasync="false">a()</script>';
   const policy = policyForShell(shell);
@@ -202,5 +202,6 @@ test('D9166-p2: the live check skips only Cloudflare\u2019s JavaScript Detection
   assert.match(shellCspProblems(headers, live(JSD('a65ab270ac1db680')) + '<script>evil()</script>').join(), /has no hash/, 'the skip is per script, not per page');
   // The build check over docs/ is untouched: it still names the script if it were ever in the build.
   assert.match(uncoveredInline(live(JSD('a65ab270ac1db680')), policy).join(), /has no hash/);
-  assert.equal(withoutEdgeInjections(live(JSD('a65ab270ac1db680'))), `${shell}<div id="root"></div></body>`);
+  assert.deepEqual(uncoveredInline(live(`${JSD('a65ab270ac1db680')}</script><script>b()`), policy, { skip: isCloudflareJsd }),
+    [`inline <script> ${cspHash('b()')} has no hash in ${SPA_CSP_HEADER}`], 'only the edge script is skipped; the one beside it is named');
 });

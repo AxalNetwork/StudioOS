@@ -184,9 +184,15 @@ export function hashesInPolicy(policy) {
 }
 
 /** Hashes a shell needs that the policy lacks, as readable problems (empty when covered). */
-export function uncoveredInline(html, policy) {
+/**
+ * `skip(text)` leaves out inline scripts the build did not ship (the live check passes `isCloudflareJsd`). It reads
+ * only `executableInlineScripts`, so whichever scanner sits behind that function serves it.
+ */
+export function uncoveredInline(html, policy, { skip } = {}) {
   const have = new Set(hashesInPolicy(policy));
-  const { scripts, handlers } = shellHashes(html);
+  const skipped = new Set(skip ? executableInlineScripts(html).filter(skip).map(cspHash) : []);
+  const { handlers } = shellHashes(html);
+  const scripts = shellHashes(html).scripts.filter((h) => !skipped.has(h));
   const problems = [];
   for (const h of scripts) if (!have.has(h)) problems.push(`inline <script> ${h} has no hash in ${SPA_CSP_HEADER}`);
   for (const h of handlers) if (!have.has(h)) problems.push(`inline event handler ${h} has no hash in ${SPA_CSP_HEADER}`);
@@ -209,11 +215,6 @@ export function isCloudflareJsd(text) {
     && t.includes("'/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=");
 }
 
-/** `html` without the inline scripts Cloudflare's edge injects (`isCloudflareJsd`): the body the build shipped. */
-export function withoutEdgeInjections(html) {
-  return String(html).replace(SCRIPT_RE, (whole, attrs, text) => (attr(attrs, 'src') === null && isCloudflareJsd(text) ? '' : whole));
-}
-
 /**
  * The live check (`../check-spa-live.mjs`, every shell route on both hosts): the response carries the shell
  * policy, its `script-src` keeps `'self'` and no `'unsafe-inline'`, and every inline script and handler in the
@@ -227,6 +228,6 @@ export function shellCspProblems(headers, body) {
   const problems = [];
   if (!scriptSrc.includes("'self'")) problems.push(`security header ${name} has no 'self' in script-src`);
   if (scriptSrc.includes("'unsafe-inline'")) problems.push(`security header ${name} allows 'unsafe-inline' scripts`);
-  for (const p of uncoveredInline(withoutEdgeInjections(body), policy)) problems.push(`security header ${name}: ${p}`);
+  for (const p of uncoveredInline(body, policy, { skip: isCloudflareJsd })) problems.push(`security header ${name}: ${p}`);
   return problems;
 }
