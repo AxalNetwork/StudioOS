@@ -59,7 +59,7 @@ import {
 } from '../services/capTableWrites';
 import {
   RecordError, acceptProposal, createClass, dismissProposal, historyPage, historyQuery, propose, proposeImport, readHistory, readHistorySection, readRecord, recordCsv,
-  recordIssuance, setCurrency, updateClass, voidIssuance, type RecordActor,
+  recordIssuance, removeClass, setCurrency, updateClass, voidIssuance, type RecordActor,
 } from '../services/capTableRecord';
 import { proposeFromClose, readClose } from '../services/capTableClose';
 import { DOCUMENT_OPTION, DOCUMENT_PAGE, documentRecord, readDocumentTerms } from '../services/capTableDocumentRead';
@@ -1166,7 +1166,8 @@ captable.get('/live', async (c) => {
  *   POST  /record/:projectId/issuances                    record directly (owner, admin)
  *   POST  /record/:projectId/issuances/:uid/void          void, with a reason (owner, admin)
  *   POST  /record/:projectId/classes                      a share class (owner, admin)
- *   PATCH /record/:projectId/classes/:uid
+ *   PATCH /record/:projectId/classes/:uid                 any field but its kind, naming the updated_at it read (D9795)
+ *   DELETE /record/:projectId/classes/:uid                a class nothing refers to (owner, admin; D9795)
  *   PUT   /record/:projectId/currency                     the venture's ISO code (owner, admin)
  *
  * Reads take the venture's read gate. Every write takes the Raise + Grow plan
@@ -1363,6 +1364,14 @@ captable.patch('/record/:projectId/classes/:uid', async (c) => {
   try {
     const { projectId, actor } = await recordWriter(c, true);
     return c.json({ class: await updateClass(c.env, projectId, actor, c.req.param('uid'), await recordBody(c)) });
+  } catch (e) { return recordError(c, e); }
+});
+
+// D9795: Remove a share class, refused 409 `class_in_use` while any issuance row names it (services/capTableRecord.ts).
+captable.delete('/record/:projectId/classes/:uid', async (c) => {
+  try {
+    const { projectId, actor } = await recordWriter(c, true);
+    return c.json(await removeClass(c.env, projectId, actor, c.req.param('uid'), await recordBody(c)));
   } catch (e) { return recordError(c, e); }
 });
 
