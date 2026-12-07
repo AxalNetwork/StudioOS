@@ -1,4 +1,8 @@
-/** #9811: the built Books screen on invented S07-shaped responses. No model, external network or live write. */
+/**
+ * #9811: the built Books screen on invented S07-shaped responses: desktop and phone, light and dark, axe,
+ * keyboard return, journal balance, period overlap and close refusal, and Worker-returned accrual amounts
+ * including zero. No model, external network or live write.
+ */
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdirSync } from 'node:fs';
