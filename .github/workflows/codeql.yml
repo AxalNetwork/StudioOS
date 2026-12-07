@@ -41,6 +41,9 @@ concurrency:
 # lists the findings in the job summary, because the agents that fix them
 # cannot read the code-scanning API (it answers 403 to their token).
 # Findings never fail the job.
+env:
+  EVIDENCE_5531: outage-cached # EVIDENCE ONLY (#5531): outage-cached | outage-nocopy | outage-recovers
+
 jobs:
   scope:
     name: security scan scope
@@ -160,6 +163,7 @@ jobs:
           echo "installer=$installer/install-scanner.mjs" >> "$GITHUB_OUTPUT"
           node "$installer/install-scanner.mjs" codeql --metadata
       - name: Restore pinned codeql archive
+        if: ${{ env.EVIDENCE_5531 == 'outage-cached' }}
         id: scanner_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -167,7 +171,16 @@ jobs:
           key: ${{ steps.scanner_pins.outputs.key }}
       - name: Acquire verified CodeQL bundle
         id: acquire_tools
-        run: node "${{ steps.scanner_pins.outputs.installer }}" codeql
+        env:
+          # EVIDENCE ONLY (#5531, never merge): the trusted installer is unchanged; its release
+          # transport is cut. outage-recovers lets curl through after two refused calls.
+          EVIDENCE_PHASE: ${{ env.EVIDENCE_5531 }}
+        run: |
+          set -euo pipefail
+          shim="$RUNNER_TEMP/evidence-shim"; mkdir -p "$shim"; real=$(command -v curl)
+          printf '#!/bin/sh\nn=$(cat "%s/calls" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "%s/calls"\nif [ "$EVIDENCE_PHASE" != outage-recovers ] || [ $n -le 2 ]; then echo "curl: (7) release host unreachable (evidence $EVIDENCE_PHASE, call $n)" >&2; exit 7; fi\nexec %s "$@"\n' "$shim" "$shim" "$real" > "$shim/curl"; chmod +x "$shim/curl"
+          PATH="$shim:$PATH" node "${{ steps.scanner_pins.outputs.installer }}" codeql
+          echo "curl calls: $(cat "$shim/calls" 2>/dev/null || echo 0)"
       - name: Save verified codeql archive on main only
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.acquire_tools.outcome == 'success' && steps.scanner_cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
