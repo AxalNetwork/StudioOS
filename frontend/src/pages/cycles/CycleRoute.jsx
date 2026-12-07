@@ -988,7 +988,7 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
     // table, its line is the header's, and its Bands fold the page's Eadwyn bands. Drawn while the read loads too.
     // D6007 (#6007): it is handed the page's search params, so a mode (Compare segments) can own the page.
     // D6865 part 2 (#6891): Grow › Feedback's home also reads the venture's query and whether Eadwyn is on here.
-    const home = fnOf(def.homes, slug)?.(module, { projectId, reload: () => setReload((n) => n + 1), searchParams, search: q, fillsOn: Boolean(fillsOn) }) ?? null;
+    const home = fnOf(def.homes, slug)?.(module, { projectId, reload: () => setReload((n) => n + 1), searchParams, reloadKeep: () => reloadPart({ keepParts: true }), search: q, fillsOn: Boolean(fillsOn) }) ?? null;
     const Bands = home?.Bands || PlainBands;
     body = (
       <ModulePage
@@ -1015,6 +1015,8 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
         onQuery={setQuery}
         // D5081 part 5 (#5081, RA-12): a module that owns its page (`def.homes`) names its own header action, or none.
         action={companyReadOnly ? null : home && Object.hasOwn(home, 'action') ? home.action : action}
+        // #6865 (D6865-p3): on a phone, only a home's own named action is drawn in the header (Feedback's Add feedback).
+        ownAction={phone && !companyReadOnly && home && Object.hasOwn(home, 'action') ? home.action : null}
         // D6001 (#6001): a def's Add may open a dialog of its own (Customer research's Add a lead).
         add={narrativeAdmin || companyReadOnly ? undefined : forms.length && projectId
           ? forms.map((entry, i) => ({ text: entry.button, href: addHref(entry, i), state: { under: `${location.pathname}${location.search}` } })).filter((_, i) => !forms[i].addressOnly)

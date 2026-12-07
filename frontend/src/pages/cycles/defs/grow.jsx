@@ -90,7 +90,7 @@ const grow = {
     'product-improvement': (data, ctx) => ({
       sub: 'What customers, investors and your team ask for, grouped by theme, and who to tell when it ships.',
       action: addFeedbackAction(data, ctx.search),
-      body: (p) => <FeedbackTab {...p} data={data} projectId={ctx.projectId} reload={ctx.reload} fillsOn={ctx.fillsOn}
+      body: (p) => <FeedbackTab {...p} data={data} projectId={ctx.projectId} reload={ctx.reload} reloadKeep={ctx.reloadKeep} fillsOn={ctx.fillsOn}
         api={cyclesWrite} proposals={FEEDBACK_PROPOSALS} />,
     }),
     // D6120 (#6120, GR-21, GR-23, GR-25, GR-26, GR-27): Markets owns its page, ranked by readiness with Compare on it.
