@@ -187,11 +187,16 @@ export default function PhoneModulePage({
     rows: rows.map((r, i) => {
       const base = rowOf(cols, r);
       const href = rowLinks(recs, r) ? recordHref(meta.key, slug, recordId(r), search) : null;
-      const act = !href && typeof rowAction === 'function' ? rowAction(r) : null;
+      // D6000 (#6000, VA03m): a `primary` action (Retry on a failed transcription) takes the row's tap ahead of its record.
+      const own = typeof rowAction === 'function' ? rowAction(r) : null;
+      const act = !href || own?.primary === true ? own : null;
+      const tap = act?.text && typeof act.onClick === 'function' ? { onClick: act.onClick } : null;
       return {
         // D4846 part 2 (#6032, BD14m): a row whose pill is a state draws that state's chip, as the desktop cell does.
         key: r.id ?? i, ...phoneStateRow(base), testid: 'phone-module-row',
-        ...(href ? { to: href } : act?.text && typeof act.onClick === 'function' ? { onClick: act.onClick } : {}),
+        // The action's own word stands where the pill was, so the row says what a tap does.
+        ...(act?.primary === true && tap ? { ...tap, pill: undefined, value: act.text, description: [base.description, base.pill?.label].filter(Boolean).join(' · ') || undefined }
+          : href ? { to: href } : tap || {}),
       };
     }),
   };

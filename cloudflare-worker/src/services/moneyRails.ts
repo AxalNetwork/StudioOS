@@ -179,6 +179,7 @@ export const FUND_MODULES: readonly string[] = Object.freeze([
   'services/fundCallLedger.ts',
   'services/fundCallSplit.ts',
   'services/fundCashSummary.ts',
+  'services/fundDistributionExecutions.ts',
   'services/fundDistributionSplit.ts',
   'services/fundDrafts.ts',
   'services/fundFeeCalc.ts',

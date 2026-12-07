@@ -38,7 +38,7 @@ import { agentFits, insertTask, type TaskRow } from './tasks';
 import { scopeOfAgent, type AgentRow } from './teams';
 import { TEMPLATES, type Duty } from './templates';
 import type { Refusal } from './goals';
-import { sessionSchedule, zonedNext, type SessionRow } from './sessions';
+import { sessionSchedule, sessionTaskProject, zonedNext, type SessionRow } from './sessions';
 
 export const CADENCES = ['daily', 'weekly', 'monthly'] as const;
 export type Cadence = (typeof CADENCES)[number];
@@ -238,6 +238,8 @@ export async function claimDuty(env: Env, d: DutyRow, now: Date, deps: DutyDeps)
   const task = await insertTask(env, s, {
     title: d.title.slice(0, TITLE_MAX), module: d.module, option: d.option, kind: 'duty',
     assignee_kind: 'agent', assignee_agent_id: a.id, status: 'open', source_kind: 'duty', source_ref: d.uid,
+    // D9602 part 6: a session on a project's record makes tasks about that project.
+    context_project_id: session ? await sessionTaskProject(env, session, s) : null,
   }, a.sponsor_user_id);
   await record('task_created');
   try { await deps.tell(env, a, task); } catch { console.warn('[agents] duty_tell_failed'); }

@@ -311,6 +311,9 @@ export const PARTNER_ZONE_ACTIONS = {
   // the label and click beside its count, `view.scoped`); New market research is drawn and disabled:
   // a research project opens for the founder licence only. Re-run stale (D593)
   // stays; Attach to proposal and Export are replaced.
+  'research/geographies': [
+    { label: 'Export', kind: 'export' },
+  ],
   'research/markets': [
     { label: 'Re-run stale', kind: 'handler', handler: 'reRunStale' },
     { label: 'Export view', kind: 'export' },

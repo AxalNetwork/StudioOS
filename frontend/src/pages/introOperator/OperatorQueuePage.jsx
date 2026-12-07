@@ -19,7 +19,13 @@ import { introOperatorApi } from '../../lib/api/introRequestsOperator.js';
 import { reportError } from '../../lib/log';
 import { fourFields, shortUid, stamp, stateWord, targetLine } from '../introRequests/introRequestModel.js';
 import { BTN, BTN_GHOST, Card, Chip, EYE, Frame, Note, PageHeader } from '../introRequests/introKit.jsx';
-import { QUEUE_VIEWS, WRITE_CLOSED_CODES, operatorRefusal, ownerWord, queueView } from './operatorModel.js';
+import { QUEUE_VIEWS, WRITE_CLOSED_CODES, operatorRefusal, ownerWord, personLabel, queueView } from './operatorModel.js';
+
+/** D9069-p2 (#9664): the member's display name when the Worker serves one, else `Member #<id>`. */
+function Who({ name, id }) {
+  const named = personLabel(name, null);
+  return named ? <>{named}</> : <>Member <span className="font-mono">#{id}</span></>;
+}
 
 const CRUMB = [{ label: 'HQ', to: '/hq' }, { label: 'Network' }, { label: 'Introduction requests' }];
 const EYEBROW = 'Axal operations · Introductions service';
@@ -155,7 +161,7 @@ export default function OperatorQueuePage() {
                   return (
                     <tr key={r.uid} className="border-b border-gray-200 align-top dark:border-gray-700">
                       <td className="px-2 py-2.5"><Link to={caseHref(r.uid)} className="font-mono font-semibold text-violet-700 hover:underline dark:text-violet-300">{shortUid(r.uid)}</Link></td>
-                      <td className="px-2 py-2.5 text-gray-900 dark:text-gray-100">Member <span className="font-mono">#{r.requester_user_id}</span></td>
+                      <td className="px-2 py-2.5 text-gray-900 dark:text-gray-100"><Who name={r.requester_name} id={r.requester_user_id} /></td>
                       <td className="px-2 py-2.5"><b className="block text-gray-900 dark:text-gray-100">{x.t.name || 'Not identified yet'}</b><small className="text-gray-600 dark:text-gray-400">{x.t.kind || 'organisation context only'}</small></td>
                       <td className="px-2 py-2.5"><Chip s={stateWord(r.state)} /></td>
                       <td className="px-2 py-2.5"><Chip s={x.f.response} /></td>
@@ -176,7 +182,7 @@ export default function OperatorQueuePage() {
                       <Link to={caseHref(r.uid)} className="min-w-0 font-semibold text-violet-700 hover:underline dark:text-violet-300"><span className="font-mono">{shortUid(r.uid)}</span> · {x.t.name || 'Not identified yet'}</Link>
                       <Chip s={stateWord(r.state)} />
                     </div>
-                    <span className="text-[12.5px] text-gray-600 dark:text-gray-400">Member <span className="font-mono">#{r.requester_user_id}</span> · owner {x.owner.word} · {stamp(r.updated_at)}</span>
+                    <span className="text-[12.5px] text-gray-600 dark:text-gray-400"><Who name={r.requester_name} id={r.requester_user_id} /> · owner {x.owner.word} · {stamp(r.updated_at)}</span>
                     {x.take ? <div className="flex">{x.take}</div> : null}
                   </li>
                 );

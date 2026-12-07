@@ -109,7 +109,7 @@ test('the size filter says how many funds it leaves out, and only while it is on
 test('results first: search, chips, the count beside the unfiltered total, the rows, then the closed disclosure', () => {
   const q = { ...read.EMPTY_QUERY, size_min: '50', eif: true };
   const { html, text } = view({ query: q });
-  assert.match(text, /4 fund vehicles matchof 1,966 in the directory, unfiltered/);
+  assert.match(text, /4 records matchof 1,966 in the directory, unfiltered/);
   assert.match(html, /<h3 id="fd-results"[^>]*aria-live="polite"/);
   assert.match(text, /Active filtersSize: from €50M \(EUR\)×EIF×Clear all/);
   const at = (needle) => html.indexOf(needle);
@@ -134,11 +134,11 @@ test('zero results: removable chips and a hint from the facet counts', () => {
   const q = { ...read.EMPTY_QUERY, size_min: '50', vintage: '2019' };
   const hint = read.zeroHint(q, data.facets);
   assert.deepEqual([hint.key, hint.count], ['size', 7]);
-  assert.equal(hint.text, 'Removing the size filter would show 7 fund vehicles.');
+  assert.equal(hint.text, 'Removing the size filter would show 7 records.');
   assert.equal(read.zeroHint({ ...read.EMPTY_QUERY, hq_country: 'DE' }, data.facets), null, 'HQ counts can overlap, so they give no hint');
   const { text } = view({ query: q, facets: data.facets, result: { loading: false, error: null, data } });
-  assert.match(text, /No fund vehicle matches with these 2 filters\./);
-  assert.match(text, /Removing the size filter would show 7 fund vehicles\. Remove it/);
+  assert.match(text, /No record matches with these 2 filters\./);
+  assert.match(text, /Removing the size filter would show 7 records\. Remove it/);
 });
 
 test('the drawer: Save to shortlist, the vehicle as title, Investment geography Not recorded, Open full profile keeps the list', () => {

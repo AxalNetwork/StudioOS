@@ -36,7 +36,7 @@ export function QuotaLine({ state, onRetry }) {
   if (state.loading && !state.quota) {
     return <span className="text-sm text-gray-500" data-testid="dr-quota">Reading your deal-room quota…</span>;
   }
-  if (state.error || !state.quota) {
+  if (state.error || !state.quota || quotaLine(state.quota) == null) {
     return (
       <span className="text-sm text-red-700 dark:text-red-300" role="alert" data-testid="dr-quota">
         Unreadable. {STATES.pipeline.quotaUnread}{' '}
