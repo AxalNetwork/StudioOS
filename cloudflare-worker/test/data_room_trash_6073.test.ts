@@ -400,6 +400,7 @@ const UNFILTERED: Array<[string, string, string]> = [
   ['routes/data_room.ts', 'UPDATE data_room_files SET r2_key = ?', 'Replace and Make current, after a live-only lookup'],
   ['routes/data_room.ts', 'UPDATE data_room_files SET deck_source = 0', 'deck source off, after a lookup that refuses a file in Trash'],
   ['routes/data_room.ts', 'EXISTS (SELECT 1 FROM data_room_files WHERE id = ? AND r2_key = ?)', 'the Make current swap guard, after a live-only lookup'],
+  ['services/agents/sessions.ts', "SELECT project_id FROM data_room_files WHERE uid = ?", 'D9602 part 6: a file in Trash keeps its session closed to people off its project; scheduling one is refused by targetReadable'],
   ['services/capTableRecord.ts', "const row = await env.DB.prepare('SELECT id FROM data_room_files WHERE id = ? AND project_id = ?')", 'whether a signed copy was filed; Trash does not unsign it'],
   ['services/cycleActivity.ts', 'FROM data_room_files f LEFT JOIN users u', 'who created a record, for the activity history'],
   ['services/cycleFocus.ts', 'EXISTS(SELECT 1 FROM data_room_files WHERE project_id = ?) AS files', 'whether anything was ever recorded'],

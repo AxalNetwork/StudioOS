@@ -58,7 +58,7 @@ test('the directory is read from the Worker, and its rows are added to the priva
   assert.match(directory, /ACTIONS\.save/);
   assert.doesNotMatch(directory, /'Add to my funds'/);
   // D1317: the fund's details open as the shared right-side Sheet; on a phone, a bottom sheet as before.
-  // D7166: titled with the vehicle; D7167: the eyebrow says it is a fund vehicle.
-  assert.match(directory, /<Sheet label=\{`\$\{v\.vehicle\} details`\} eyebrow="Fund vehicle" title=\{v\.vehicle\}[^>]*onClose=\{onClose\} width=\{480\} phone="sheet" testId="fd-drawer-sheet"/);
+  // D7166: titled with the vehicle; D7167: the eyebrow says it is a fund vehicle; D7758: the eyebrow is the record's kind.
+  assert.match(directory, /<Sheet label=\{`\$\{v\.vehicle\} details`\} eyebrow=\{kindOf\(fresh \|\| item\)\.eyebrow\} title=\{v\.vehicle\}[^>]*onClose=\{onClose\} width=\{480\} phone="sheet" testId="fd-drawer-sheet"/);
   assert.doesNotMatch(directory, /<aside id="fd-drawer"/);
 });

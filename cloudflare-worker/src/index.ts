@@ -160,7 +160,6 @@ import fundReporting from './routes/fund_reporting';
 import fundBooklets from './routes/fund_booklets';
 import fundNotices from './routes/fund_notices';
 import fundPerformance from './routes/fund_performance';
-import liquidity from './routes/liquidity';
 import email from './routes/email';
 import pipeline from './routes/pipeline';
 import search, { ensureAcademySchema } from './routes/search';
@@ -171,7 +170,6 @@ import esign from './routes/esign';
 import trust from './routes/trust';
 import { expireDueArtifacts as expireTrustArtifacts, resyncKycKyb, renewalSweep } from './services/trust';
 import integrations from './routes/integrations';
-import { REGISTRY, getProviderImpl, readinessOf } from './integrations/registry';
 import eadwynRoutes from './routes/eadwyn';
 // Task #2 — HubSpot provider. Side-effect import: the module's top-level
 // `registerProvider({ key: 'hubspot', ... })` runs at boot so the route
@@ -695,38 +693,13 @@ for (const path of LEGACY_BUILDER_PATHS) {
   });
 }
 
-/**
- * D751 T9 (#1921): each OAuth connector the catalogue offers (oauth2, an
- * implementation, not coming soon), read from the same REGISTRY, mapped to
- * T1's readiness: true set, false unset, null unreadable. Keys and booleans
- * only: never an env var name, a value or a client id. Never throws.
- */
-async function connectorsOauth(env: Env): Promise<Record<string, boolean | null>> {
-  const offered = REGISTRY.filter((p) => p.auth_type === 'oauth2' && p.status !== 'coming_soon' && getProviderImpl(p.key));
-  const values = await Promise.all(offered.map((p) => readinessOf(env, p).then((r) => r ?? null, () => null)));
-  return Object.fromEntries(offered.map((p, i) => [p.key, values[i]]));
-}
-
-// Quick health probe used by uptime monitors.
-app.get('/api/health', async (c) =>
+// Quick health probe used by uptime monitors. D9191 (#9191): only that the API is up. Which bindings, secrets and
+// connectors are configured is `GET /api/health-detail` (routes/health_detail.ts), for a Super Admin or the release check.
+app.get('/api/health', (c) =>
   c.json({
     status: 'ok',
     app: 'StudioOS API',
     runtime: 'Cloudflare Workers',
-    bindings: {
-      db: !!c.env.DB,
-      kv_tokens: !!c.env.TOKENS,
-      kv_rate_limits: !!c.env.RATE_LIMITS,
-      durable_pipeline: !!(c.env as any).PIPELINE_ROOM,
-      durable_onboarding: !!(c.env as any).ONBOARDING_CHAT,
-    },
-    // Task #9 — ticket↔GitHub sync config presence (flags only, no values).
-    github_sync: {
-      token: !!c.env.GITHUB_ACCESS_TOKEN,
-      repo: !!(c.env.GITHUB_REPO_OWNER && c.env.GITHUB_REPO_NAME),
-      webhook_secret: !!c.env.GITHUB_WEBHOOK_SECRET,
-    },
-    connectors_oauth: await connectorsOauth(c.env),
   }),
 );
 
@@ -1354,7 +1327,6 @@ app.route('/api/fund-booklets', fundBooklets);
 // D716 — fund notices: an Admin previews, the Super Admin issues, the LP reads their own.
 app.route('/api/fund-notices', fundNotices);
 app.route('/api/fund-performance', fundPerformance);
-app.route('/api/liquidity', liquidity);
 app.route('/api/email', email);
 app.route('/api/pipeline', pipeline);
 app.route('/api/search', search);

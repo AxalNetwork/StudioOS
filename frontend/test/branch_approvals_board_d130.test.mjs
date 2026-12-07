@@ -78,7 +78,10 @@ function code(src) {
 
 const PAGE = raw('frontend/src/pages/branch/BranchApprovals.jsx');
 const PAGE_CODE = code(PAGE);
-const APP = raw('frontend/src/App.jsx');
+// App.jsx and the route areas its glob collects (`frontend/src/routes/*.jsx`, #4105): a route registered there is
+// registered, and D5458-p3's Deal release reviews console (`/admin/deals`) lives in `routes/adminDealPreparations.jsx`.
+const APP = [raw('frontend/src/App.jsx'), ...readdirSync(resolve(process.cwd(), 'frontend/src/routes'))
+  .filter((f) => f.endsWith('.jsx')).sort().map((f) => raw(`frontend/src/routes/${f}`))].join('\n');
 const ADMIN_PAGE = adminConsoleSource();
 const API = raw('frontend/src/lib/api.js');
 const ROUTE = raw('cloudflare-worker/src/routes/branch_approvals.ts');

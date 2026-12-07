@@ -69,10 +69,12 @@ test('the editors send their revision, reset from what the server stored, and ha
   assert.match(services, /revision_conflict/);
   assert.match(services, /currency: draft\.currency,/, 'a service is created with its stated currency');
   assert.match(services, /'Price \(minor units\)', 'Currency'/, 'the export carries the currency beside the amount');
+  // D9816 (#9816): the profile saves to its private draft with the DRAFT's revision, resets the
+  // form from what the Worker stored, and a draft moved elsewhere is a conflict, never an overwrite.
   const profile = read('src/pages/advisor/expertise/ProfileZone.jsx');
-  assert.match(profile, /revision: was\.updated_at/);
-  assert.match(profile, /setDraft\(draftOf\(saved\)\)/);
-  assert.match(profile, /revision_conflict/);
+  assert.match(profile, /draftApi\.save\(edits, saved\?\.revision \?\? null\)/);
+  assert.match(profile, /seed\(r\?\.draft\?\.profile \|\| published\)/);
+  assert.match(profile, /kind === 'conflict'/);
 });
 
 test('the inputs\' limits are the Worker\'s limits', () => {

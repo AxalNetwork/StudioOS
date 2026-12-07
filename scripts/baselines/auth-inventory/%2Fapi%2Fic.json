@@ -2,6 +2,8 @@
   "PATCH /api/ic/meetings/:uid/minutes": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "An IC user first (an admin, an investor or an Operating Partner; a founder gets the same 403 for a real meeting and an unknown one), then the organiser or an admin; another IC user gets 403 and an unknown meeting 404; nothing changes; no session 401."
   }
 }

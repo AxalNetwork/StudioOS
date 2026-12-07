@@ -56,6 +56,8 @@ const { deckReports, hqDeckReports } = await import('../src/routes/deck_reports.
 const deckStageNorms = (await import('../src/routes/deck_stage_norms.ts')).default;
 const votes = (await import('../src/routes/votes.ts')).default;
 const deckUpdateReuse = (await import('../src/routes/deck_update_reuse.ts')).default;
+const researchProjects = (await import('../src/routes/research_projects.ts')).default;
+const researchStudyStatus = (await import('../src/routes/research_study_status.ts')).default;
 
 /** The Worker's own app: the instance `route()` was called on most. */
 function workerMounts() {
@@ -136,8 +138,19 @@ test('on the real Worker, the order-sensitive deck routers mount just above `dec
   // descriptor without one, in file-name order, and index.ts's last line sits
   // just above them.
   const registeredRouters = new Set(planned.map((d) => d.router));
-  const slot = planned.filter((d) => !d.before.length);
-  assert.deepEqual(mounts.slice(-slot.length).map((m) => [m.path, m.router]), slot.map((d) => [d.path, d.router]), 'the registry slot is every descriptor without a `before`, in order');
+  // A `before` that names only registered routers (none of them mounted ahead of a
+  // hand-written line) orders the slot and stays in it, the contract in
+  // routeRegistry.ts (D7726's research_study_status names research_projects).
+  const aheadOfHand = (d: (typeof planned)[number], seen = new Set<unknown>()): boolean => d.before.some((r) => {
+    if (!registeredRouters.has(r)) return true;
+    if (seen.has(r)) return false;
+    seen.add(r);
+    return planned.filter((x) => x.router === r).some((x) => aheadOfHand(x, seen));
+  });
+  const slot = planned.filter((d) => !aheadOfHand(d));
+  assert.deepEqual(mounts.slice(-slot.length).map((m) => [m.path, m.router]), slot.map((d) => [d.path, d.router]), 'the registry slot is every descriptor whose `before` names no hand-mounted router, in order');
+  // D7726: a registered `before` holds on the real Worker — the static /study-review-counts answers ahead of GET /:uid.
+  assert.ok(mounts.findIndex((m) => m.router === researchStudyStatus) < mounts.findIndex((m) => m.router === researchProjects));
   assert.equal(registeredRouters.has(mounts[mounts.length - slot.length - 1].router), false, 'the mount above the slot is index.ts\'s last line');
   // votes.ts sorts last, so its two mounts close the slot. deck_update_reuse is in the slot, but a
   // registered file between the two names (#4180's learning_lists) sits between them, so it is not pinned to -3.

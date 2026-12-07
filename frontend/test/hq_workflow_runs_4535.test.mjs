@@ -18,7 +18,7 @@ import { installDocument, mountContracts } from './_contracts_dom.mjs';
 import { adminWorkflowRunsApi } from '../src/lib/api/adminWorkflowRuns.js';
 import { viewFor } from '../src/pages/hq/aiAgents/aiAgentsModel.js';
 import { WorkflowRunDetail, WorkflowRunList } from '../src/pages/hq/aiAgents/WorkflowRuns.jsx';
-import { RUN_STATUS, NODE_STATE, briefState, budgetLine, countsLine, money, whyNot } from '../src/pages/hq/aiAgents/workflowRunModel.js';
+import { RUN_STATUS, NODE_STATE, attemptTimes, briefState, budgetLine, countsLine, money, whyNot } from '../src/pages/hq/aiAgents/workflowRunModel.js';
 
 const h = React.createElement;
 const find = (ui, id) => ui.nodes().filter((n) => ui.props(n)?.['data-testid'] === id);
@@ -126,6 +126,25 @@ test('the run draws its nodes by level, why one has not started, the failure in 
       assert.equal(find(ui, 'workflow-attempt').length, 2);
       assert.match(ui.text(), /Model: Not recorded · Charged: Not recorded/);
       assert.match(ui.text(), /Node cost: Not recorded/);
+    } finally { await ui.unmount(); }
+  });
+});
+
+test('an attempt shows a start only when one was recorded, never its admission time as one', async () => {
+  // Mutation checked: draw `a.started_at ?? a.admitted_at` as the start → the "→" line here.
+  assert.equal(attemptTimes({ admitted_at: '2026-11-27 09:20:00', started_at: null, ended_at: null }), 'Admitted 2026-11-27 09:20:00 · start not recorded · not ended');
+  assert.equal(attemptTimes({ admitted_at: null, started_at: null, ended_at: '2026-11-27 09:21:00' }), 'Admitted Not recorded · start not recorded · ended 2026-11-27 09:21:00');
+  assert.equal(attemptTimes({ admitted_at: '2026-11-27 09:12:00', started_at: '2026-11-27 09:12:08', ended_at: null }), '2026-11-27 09:12:08 → not ended');
+  const fa = DETAIL.nodes.find((n) => n.key === 'financial_analysis');
+  const queued = { uid: 'r4', attempt: 2, status: 'admitted', refusal: null, model: null, charged_microusd: null, admitted_at: '2026-11-27 09:20:00', started_at: null, ended_at: null };
+  const detail = { ...DETAIL, nodes: DETAIL.nodes.map((n) => (n === fa ? { ...n, state: 'running', attempts: [fa.attempts[0], queued] } : n)) };
+  await withApi({ workflowRun: async () => detail }, async () => {
+    const ui = await mountContracts(h(WorkflowRunDetail, { uid: UID }), `/hq/ai-agents/operations/workflow-runs/${UID}`);
+    try {
+      await ui.flush();
+      await ui.click('Financial analysis');
+      const lines = find(ui, 'workflow-attempt-times').map((n) => (n.textContent || '').trim());
+      assert.deepEqual(lines, ['s → e', 'Admitted 2026-11-27 09:20:00 · start not recorded · not ended']);
     } finally { await ui.unmount(); }
   });
 });

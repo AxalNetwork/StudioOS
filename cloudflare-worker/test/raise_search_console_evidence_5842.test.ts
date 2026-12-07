@@ -157,7 +157,10 @@ test('clicks, impressions and weighted CTR come with the exact property, window,
   assert.match(c.snapshot_hash, /^[a-f0-9]{64}$/);
   assert.match(c.summary, /not paying customers, revenue or attributed conversions/);
   // Only the selected aggregate: no top page, no other venture's property or figure, no query.
-  assert.doesNotMatch(clicks.text, /private-landing-page|other\.example|777|9999|"query"|"page"/);
+  // A figure is matched as a whole token: the snapshot hash and the reference are random hex and may contain the digits.
+  assert.doesNotMatch(clicks.text, /private-landing-page|other\.example|(?<![\w.])(?:7777?|9999)(?![\w.])|"query"|"page"/);
+  for (const leak of ['{"clicks":777}', '{"rows":[7777,1]}', '{"value":"9999"}']) assert.match(leak, /(?<![\w.])(?:7777?|9999)(?![\w.])/);
+  assert.doesNotMatch('{"snapshot_hash":"ab7779999cd","uid":"777abc9999"}', /(?<![\w.])(?:7777?|9999)(?![\w.])/);
 
   const impressions = (await preview(w, 'impressions')).body.preview.candidate;
   assert.equal(impressions.value_num, 400);
@@ -185,7 +188,7 @@ test('the second founder sees only their own property; an unselected property, a
   // Mutation checked: drop the `sel.site_url !== selection.site_url` test → venture two's figures are read and this fails.
   const foreign = await preview(w, 'clicks', { site_url: OTHER_SITE });
   assert.equal(foreign.body.preview.state, 'not_selected'); assert.equal(foreign.body.preview.candidate, null);
-  assert.doesNotMatch(foreign.text, /777/);
+  assert.doesNotMatch(foreign.text, /(?<![\w.])7777?(?![\w.])/);
 
   const unstored = await preview(w, 'clicks', { week_start: '2026-11-02' });
   assert.equal(unstored.body.preview.state, 'not_recorded'); assert.equal(unstored.body.preview.candidate, null);

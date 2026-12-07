@@ -106,6 +106,7 @@ function freshDb() {
       notes TEXT, status TEXT NOT NULL DEFAULT 'submitted', decided_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      company_id INTEGER, -- migration 196, as schema_baseline.sql has it; the board narrows on it (D8684 part 3)
       UNIQUE (need_id, partner_id)
     );
     CREATE TABLE engagements (
