@@ -58,6 +58,12 @@ function fixture(cos: Co[] = COS) {
                                jwt_min_iat INTEGER, name TEXT, email TEXT);`);
   db.exec(creates('228_research_company_directory.sql'));
   db.exec(migration('375_research_company_directory_columns.sql'));
+  // D7823: the directory reads go through the served rows, which join the #7819 review ledger.
+  db.exec(migration('202611200052_7819_research_company_review_ledger.sql'));
+  // The two directory columns the served rows project that later migrations add (405 also inserts 3000 rows; #7175
+  // also alters competitor_analyses), added here alone.
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   db.exec(creates('370_company_research_tables.sql'));
   db.exec(migration('229_research_market_directory.sql'));
   db.exec(migration('376_research_taxonomy.sql'));

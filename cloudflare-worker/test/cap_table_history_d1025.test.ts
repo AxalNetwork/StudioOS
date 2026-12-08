@@ -157,11 +157,14 @@ test('Changes to scenarios and access: those rows only, newest first, with their
     (10, ${OWNER}, 'deck_updated', '{}', 'a', '2026-10-11 09:00:00');`);
   const r = await call(f, OWNER, '/record/10/history?section=changes&page_size=3');
   assert.equal(r.status, 200, r.text);
-  assert.equal(r.body.total, 4, 'the record\'s own audit rows (captable.%) and other modules\' rows are not changes');
+  // D9795: the two classes `seeded()` added are changes too (today, so newest); the issuance audit rows
+  // (captable.issuance.%, captable.proposal.%) and other modules' rows are still not.
+  assert.equal(r.body.total, 6, 'the four scenario and access rows and the two class rows; no issuance audit row, no other module\'s');
   assert.deepEqual(r.body.rows.map((x: any) => [x.activity.action, x.activity.user_name]), [
-    ['captable_scenario_updated', 'Ben Cofounder'], ['captable_variant_created', 'Ada Owner'], ['captable_link_created', 'Ada Owner'],
+    ['captable.class.created', 'Ada Owner'], ['captable.class.created', 'Ada Owner'], ['captable_scenario_updated', 'Ben Cofounder'],
   ]);
-  assert.equal((await call(f, OWNER, '/record/10/history?section=changes&page=2&page_size=3')).body.rows[0].activity.action, 'captable_access_granted');
+  assert.deepEqual((await call(f, OWNER, '/record/10/history?section=changes&page=2&page_size=3')).body.rows.map((x: any) => x.activity.action),
+    ['captable_variant_created', 'captable_link_created', 'captable_access_granted']);
 });
 
 test('the gates are the record\'s: an advisor reads, another founder is refused', async () => {

@@ -95,10 +95,12 @@ test('a closed sheet ignores closers, and no unknown event opens it', () => {
 test('a server render draws the panel and no floating button: the portal waits for the client', () => {
   const h = html(WorkerRail, { workspace: 'Build' });
   assert.match(h, /data-testid="worker-rail"/);
-  // The canvas's blocks (D698): the line in place of a switch, the
-  // suggestions with the safety line, and Usage.
-  assert.match(renderedText(h), /Suggested for this page[\s\S]*Eadwyn drafts; you send\.[\s\S]*Usage/, 'the panel lost its blocks');
-  assert.match(h, /data-testid="text-worker-rail-safety"/, 'the panel lost its safety line');
+  // D9834 (ERL-13): outside the shell there is no page key, so nothing is read and the rail says its one
+  // empty line, then the trust line. The switch, the models, the safety line and Usage are in the settings
+  // sheet, closed on a first render.
+  assert.match(renderedText(h), /Nothing from Eadwyn on this page yet\.[\s\S]*Eadwyn drafts; you send\./, 'the panel lost its blocks');
+  assert.match(h, /data-testid="text-worker-rail-trust"/, 'the panel lost its trust line');
+  assert.doesNotMatch(h, /data-testid="worker-rail-settings"/, 'the settings sheet starts open');
   assert.doesNotMatch(h, /button-worker-rail-fab/, 'the button rendered on the server, where there is no document');
   assert.doesNotMatch(h, /worker-rail-sheet/);
 });
