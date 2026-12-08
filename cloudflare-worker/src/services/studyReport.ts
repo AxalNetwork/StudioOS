@@ -174,17 +174,21 @@ async function findingsPart(env: Env, pid: number, viewer: User) {
   const rows = await all<Data>(env.DB.prepare(`SELECT id, uid, kind, text, proposed_text, state, created_at, updated_at
     FROM research_project_findings WHERE project_id = ? AND owner_user_id = ? AND (state IS NULL OR state <> 'discarded') ORDER BY id`).bind(pid, viewer.id));
   if (!rows.length) return notRecorded('No findings recorded');
-  // A granted data-room document (D6869) is cited by title only: its passage never enters the report.
+  // A granted data-room document (D6869) is cited by title only: its passage never enters the report. A cited document
+  // that no longer exists is title only too: removing a room file from the Library deletes its document and its
+  // `research_room_refs` row, so nothing is left to tell an own upload from a granted file, and the copied passage stays.
   const cites = await all<Data>(env.DB.prepare(`SELECT fc.finding_id, fc.n, fc.document_uid, fc.title, fc.page, fc.source_url, fc.retrieved_at,
-      CASE WHEN rr.id IS NULL THEN fc.passage END AS passage, (rr.id IS NOT NULL) AS data_room
+      CASE WHEN rr.id IS NULL AND fc.document_id IS NOT NULL THEN fc.passage END AS passage, (rr.id IS NOT NULL) AS data_room,
+      (fc.document_id IS NULL AND fc.document_uid IS NOT NULL) AS document_removed
     FROM research_project_finding_citations fc JOIN research_project_findings f ON f.id = fc.finding_id
     LEFT JOIN research_room_refs rr ON rr.document_id = fc.document_id
     WHERE f.project_id = ? AND f.owner_user_id = ? ORDER BY fc.finding_id, fc.n`).bind(pid, viewer.id));
   const item = (r: Data) => ({
     uid: r.uid, kind: r.kind, text: r.text, created_at: r.created_at, updated_at: r.updated_at,
     ...(r.kind === 'interpretation' ? { by: EADWYN_LABEL, decision: r.state, ...(r.state === 'edited' ? { eadwyn_words: r.proposed_text ?? null } : {}) } : {}),
-    citations: cites.filter((c) => Number(c.finding_id) === Number(r.id)).map(({ finding_id: _f, data_room, ...c }) => ({
-      ...c, data_room: Number(data_room) === 1, retrieved_at: c.retrieved_at ?? null, page: c.page ?? null })),
+    citations: cites.filter((c) => Number(c.finding_id) === Number(r.id)).map(({ finding_id: _f, data_room, document_removed, ...c }) => ({
+      ...c, data_room: Number(data_room) === 1, retrieved_at: c.retrieved_at ?? null, page: c.page ?? null,
+      ...(Number(document_removed) === 1 ? { document_removed: true } : {}) })),
   });
   return { state: 'recorded', source_facts: rows.filter((r) => r.kind === 'source_fact').map(item),
     interpretations: rows.filter((r) => r.kind === 'interpretation').map(item), conclusions: rows.filter((r) => r.kind === 'conclusion').map(item) };
@@ -413,7 +417,7 @@ export async function exportableSources(env: Env, parts: readonly StoredPart[]):
   const ids = [...new Set((obs ?? []).map((o) => (o.fields as Data | undefined)?.source_id).filter((x) => x != null).map(String))];
   if (!ids.length) return new Map();
   const rows = await all<{ id: string; name: string; export_allowed: number | null }>(env.DB.prepare(
-    'SELECT id, name, export_allowed FROM research_market_sources WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)));
+    'SELECT id, name, export_allowed FROM research_market_sources WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(JSON.stringify(ids)));
   return new Map(rows.map((r) => [String(r.id), { name: r.name, allowed: Number(r.export_allowed) === 1 }]));
 }
 
@@ -513,7 +517,7 @@ export function reportMarkdown(head: ReportHead, parts: readonly StoredPart[], s
         lines.push(`- ${f.by ? `${mdText(f.by)}${f.decision === 'edited' ? ', edited by the author' : ''}: ` : ''}${mdText(f.text)}`);
         if (f.decision === 'edited') lines.push(`  - Eadwyn’s words: ${mdText(f.eadwyn_words)}`);
         for (const c of (f.citations as Data[])) {
-          lines.push(`  - \\[${c.n}\\] ${mdText(c.title)}${c.page != null ? ', page ' + mdText(c.page) : ''}${c.data_room ? ' \\(data\\-room document: title only\\)' : c.passage ? ': “' + mdText(c.passage) + '”' : ''}${c.retrieved_at ? '; retrieved ' + mdText(c.retrieved_at) : ''}`);
+          lines.push(`  - \\[${c.n}\\] ${mdText(c.title)}${c.page != null ? ', page ' + mdText(c.page) : ''}${c.data_room ? ' \\(data\\-room document: title only\\)' : c.document_removed ? ' \\(document removed: title only\\)' : c.passage ? ': “' + mdText(c.passage) + '”' : ''}${c.retrieved_at ? '; retrieved ' + mdText(c.retrieved_at) : ''}`);
         }
       }
       lines.push('');
@@ -545,10 +549,17 @@ export function reportMarkdown(head: ReportHead, parts: readonly StoredPart[], s
     ...(a.prices as Data[]).map((p) => p.state !== 'ok' ? `- Price ${mdText(p.ref_uid)}: ${mdText(String(p.state).replace(/_/g, ' '))}`
       : `- Price: ${mdText(p.amount)} ${mdText((p.terms as Data).currency)} on stated terms ${Object.entries(p.terms as Data).filter(([k]) => k !== 'currency').map(([k, v]) => `${k.replace(/_/g, ' ')} ${mdText(v)}`).join(', ')}; region ${mdText(p.region)}; captured ${mdDate(p.captured_on)} — source: ${mdText(p.source_kind)} ${mdText(p.source_url)}`),
     '']));
-  section('Customer evidence', P.customer_evidence, () => (P.customer_evidence.groups as Data[]).flatMap((g) => [
-    `### ${mdText(g.segment)}`, '', `- Interviews held: ${g.interviews_held}`, `- Experiments with results: ${g.experiments_with_results}`,
-    ...Object.entries(g.stages as Data).map(([k, v]) => `- ${mdText(k.replace(/_/g, ' '))}: ${v}`),
-    ...(g.quotes as Data[]).map((q) => q.state === 'ok' ? `- Quote: “${mdText(q.text)}”` : `- ${mdText(q.text)}`), '']));
+  section('Customer evidence', P.customer_evidence, () => {
+    const ce = P.customer_evidence;
+    // Partial evidence says so: a referenced record that could not be read is counted here, never dropped silently.
+    const unread = Object.entries((ce.withheld as Record<string, number> | undefined) ?? {});
+    return [...(ce.groups as Data[]).flatMap((g) => [
+      `### ${mdText(g.segment)}`, '', `- Interviews held: ${g.interviews_held}`, `- Experiments with results: ${g.experiments_with_results}`,
+      ...Object.entries(g.stages as Data).map(([k, v]) => `- ${mdText(k.replace(/_/g, ' '))}: ${v}`),
+      ...(g.quotes as Data[]).map((q) => q.state === 'ok' ? `- Quote: “${mdText(q.text)}”` : `- ${mdText(q.text)}`), '']),
+    ...(ce.venture_waitlist != null ? [`- Venture waitlist: ${mdText(ce.venture_waitlist)}`] : []),
+    ...(unread.length ? ['', `Not included: ${unread.map(([s, n]) => `${n} ${n === 1 ? 'reference' : 'references'} ${mdText(s.replace(/_/g, ' '))}`).join('; ')}\\.`] : [])];
+  });
   section('Entry plan', P.entry_plan, () => (P.entry_plan.channels as Data[]).map((ch) => {
     if (ch.state !== 'ok') return `- Channel ${mdText(ch.ref_uid)}: ${mdText(String(ch.state).replace(/_/g, ' '))}`;
     const c = ch.current as Data; const pb = ch.payback as Data;
@@ -593,7 +604,8 @@ export function evidenceRows(version: number, parts: readonly StoredPart[], sour
   if (P.questions.state === 'recorded') for (const k of ['answered', 'open', 'set_aside']) for (const q of (P.questions[k] as Data[])) links('questions', q.uid, q.evidence as Data);
   if (P.findings.state === 'recorded') for (const k of ['source_facts', 'interpretations', 'conclusions']) for (const f of (P.findings[k] as Data[])) {
     for (const c of f.citations as Data[]) rows.push(row('findings', f.uid, 'citation', { label: f.by ?? null, title: c.title, page: c.page,
-      passage: c.data_room ? null : c.passage, url: c.source_url, retrieved_at: c.retrieved_at, state: c.data_room ? 'data_room_title_only' : 'ok' }));
+      passage: c.data_room || c.document_removed ? null : c.passage, url: c.source_url, retrieved_at: c.retrieved_at,
+      state: c.data_room ? 'data_room_title_only' : c.document_removed ? 'document_removed_title_only' : 'ok' }));
   }
   if (P.observations.state === 'recorded') for (const o of P.observations.items as Data[]) {
     if (o.state !== 'ok') { rows.push(row('observations', o.ref_uid, o.kind, { state: o.state })); continue; }
@@ -612,8 +624,14 @@ export function evidenceRows(version: number, parts: readonly StoredPart[], sour
       : row('alternatives', a.uid, 'price', { label: `${p.competitor_name} ${p.product} ${p.plan}`, text: `${p.amount} ${(p.terms as Data).currency} ${PRICE_LINE_TERMS.filter((t) => t !== 'currency').map((t) => `${t}=${(p.terms as Data)[t] ?? ''}`).join(' ')}`,
         source: p.source_kind, url: p.source_url, retrieved_at: p.captured_on }));
   }
-  if (P.customer_evidence.state === 'recorded') for (const g of P.customer_evidence.groups as Data[]) for (const q of g.quotes as Data[]) {
-    rows.push(row('customer_evidence', g.segment, 'quote', { state: q.state, text: q.text }));
+  if (P.customer_evidence.state === 'recorded') {
+    for (const g of P.customer_evidence.groups as Data[]) for (const q of g.quotes as Data[]) {
+      rows.push(row('customer_evidence', g.segment, 'quote', { state: q.state, text: q.text }));
+    }
+    // A referenced record that could not be read: one line per state, with how many, so partial evidence shows.
+    for (const [state, n] of Object.entries((P.customer_evidence.withheld as Record<string, number> | undefined) ?? {})) {
+      rows.push(row('customer_evidence', null, 'unread_references', { state, text: String(n) }));
+    }
   }
   return rows;
 }
