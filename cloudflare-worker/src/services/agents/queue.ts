@@ -15,6 +15,13 @@
  *
  * NEVER AN EMAIL, NEVER A NUMERIC USER ID: a person is `{ uid, name }`. A
  * cost or a count that cannot be read is `{ available: false }`, never 0.
+ *
+ * D9602 PART 3. A company agent's proposal from a run of a task about a project
+ * is for the people who can open that project, as the run is (part 2): it is
+ * closed by the project the run was admitted about or the one its task is about
+ * now. Closed means left out of the list and the count, and 404 `not_found` on
+ * a read or a press. A project agent's proposals are not touched: its scope is
+ * the project, and TM1e's include=projects rule stands.
  */
 import type { Env, User } from '../../types';
 import { chargedFor } from './agentRun';
@@ -22,7 +29,7 @@ import { disclaimerKeyForRole } from './disclaimers';
 import { moduleOf } from './catalogue';
 import { personaDto, personaOf } from './personas';
 import { NeverFillRefusal, decideRailAs, type RailDecision, type RailProposal, type RailProposalStatus } from '../railProposals';
-import { canManage, canRead, logEvent, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
+import { canManage, canRead, closedProjects, logEvent, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
 
 export const QUEUE_PAGE = 25;
 export const QUEUE_STATUSES: readonly RailProposalStatus[] = ['proposed', 'accepted', 'edited', 'discarded', 'withdrawn'];
@@ -110,9 +117,49 @@ function scopeBinds(s: Scope, includeProjects: boolean): (string | number)[] {
   return [s.kind, companyId ?? 0, projectId ?? 0, includeProjects && s.kind === 'company' ? 1 : 0, s.kind === 'company' ? s.id : 0];
 }
 
+// D9602 part 3: a proposal names its task (`task_id`) and its run (`run_key` is `agent:<run uid>`) from the moment it
+// is written, so the projects that close it are read through those, never through the run's later `proposal_uid`.
+// Both statements below write that join out in full.
+type ProposalProjects = { task_project: number | null; run_project: number | null };
+
+/**
+ * D9602 part 3: the projects, among those this company's agents' proposals were made about (their run's project or
+ * their task's project now), that `user` cannot open, as a JSON list for `json_each`. A project scope has no company
+ * agents: `[]`.
+ */
+async function closedProposalProjects(env: Env, s: Scope, user: User): Promise<string> {
+  if (s.kind !== 'company') return '[]';
+  const rows = (await env.DB.prepare(
+    `SELECT DISTINCT t.context_project_id AS task_project, r.context_project_id AS run_project
+       FROM ai_rail_proposals p
+       JOIN team_agents a ON a.id = p.agent_id
+       LEFT JOIN scope_tasks t ON t.id = p.task_id
+       LEFT JOIN agent_task_runs r ON substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+      WHERE a.scope_kind = 'company' AND a.company_id = ?
+        AND (t.context_project_id IS NOT NULL OR r.context_project_id IS NOT NULL)`,
+  ).bind(s.id).all<ProposalProjects>()).results ?? [];
+  if (!rows.length) return '[]';
+  return JSON.stringify([...await closedProjects(env, user, rows.flatMap((r) => [r.task_project, r.run_project]))]);
+}
+
+/** D9602 part 3: one proposal is closed to `user` when it is a company agent's and its run's or its task's project is one they cannot open. */
+async function closedProposal(env: Env, r: QueueRow, user: User): Promise<boolean> {
+  if (r.scope_kind !== 'company') return false;
+  const row = await env.DB.prepare(
+    `SELECT t.context_project_id AS task_project, r.context_project_id AS run_project
+       FROM ai_rail_proposals p
+       LEFT JOIN scope_tasks t ON t.id = p.task_id
+       LEFT JOIN agent_task_runs r ON substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+      WHERE p.uid = ?`,
+  ).bind(r.uid).first<ProposalProjects>();
+  if (!row || (row.task_project == null && row.run_project == null)) return false;
+  return (await closedProjects(env, user, [row.task_project, row.run_project])).size > 0;
+}
+
 export async function queueList(env: Env, s: Scope, f: QueueFilter, user: User): Promise<{ items: QueueItem[]; next_cursor: string | null }> {
   const role = f.role || null; const option = f.option || null; const status = f.status || null; const module = f.module || null;
   const cursor = f.cursor ?? null;
+  const closed = await closedProposalProjects(env, s, user);
   const r = await env.DB.prepare(
     `SELECT p.id, p.uid, p.user_id, p.kind, p.rail_option, p.record_ref, p.payload_json, p.decided_payload_json, p.status,
          p.created_at, p.decided_at, p.usage_log_id, p.agent_id,
@@ -134,8 +181,12 @@ export async function queueList(env: Env, s: Scope, f: QueueFilter, user: User):
         AND (? IS NULL OR (SELECT json_extract(e.detail_json, '$.module') FROM team_agent_events e
                             WHERE e.agent_id = p.agent_id AND e.proposal_uid = p.uid AND e.kind = 'run' ORDER BY e.id LIMIT 1) = ?)
         AND (? IS NULL OR p.id < ?)
+        AND (a.scope_kind <> 'company' OR (
+              NOT EXISTS (SELECT 1 FROM scope_tasks t WHERE t.id = p.task_id AND t.context_project_id IN (SELECT value FROM json_each(?)))
+          AND NOT EXISTS (SELECT 1 FROM agent_task_runs r WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+                            AND r.context_project_id IN (SELECT value FROM json_each(?)))))
       ORDER BY p.id DESC LIMIT ?`,
-  ).bind(...scopeBinds(s, !!f.includeProjects), role, role, option, option, status, status, module, module, cursor, cursor, QUEUE_PAGE + 1).all<QueueRow>();
+  ).bind(...scopeBinds(s, !!f.includeProjects), role, role, option, option, status, status, module, module, cursor, cursor, closed, closed, QUEUE_PAGE + 1).all<QueueRow>();
   const rows = r.results ?? [];
   const page = rows.slice(0, QUEUE_PAGE);
   const items: QueueItem[] = [];
@@ -158,9 +209,10 @@ export async function queueList(env: Env, s: Scope, f: QueueFilter, user: User):
 }
 
 /** The "Approvals [n]" badge and the Ask "[n] waiting" chip: the open ones under the same filter. Unreadable is never 0. */
-export async function queueCount(env: Env, s: Scope, f: QueueFilter): Promise<{ available: false } | { available: true; value: number }> {
+export async function queueCount(env: Env, s: Scope, f: QueueFilter, user: User): Promise<{ available: false } | { available: true; value: number }> {
   try {
     const role = f.role || null; const option = f.option || null; const module = f.module || null;
+    const closed = await closedProposalProjects(env, s, user);
     const row = await env.DB.prepare(
       `SELECT COUNT(*) AS n FROM ai_rail_proposals p JOIN team_agents a ON a.id = p.agent_id
         WHERE p.status = 'proposed' AND ((a.scope_kind = ? AND IFNULL(a.company_id, 0) = ? AND IFNULL(a.project_id, 0) = ?)
@@ -168,8 +220,12 @@ export async function queueCount(env: Env, s: Scope, f: QueueFilter): Promise<{ 
           AND (? IS NULL OR a.role_key = ?)
           AND (? IS NULL OR p.rail_option = ?)
           AND (? IS NULL OR (SELECT json_extract(e.detail_json, '$.module') FROM team_agent_events e
-                              WHERE e.agent_id = p.agent_id AND e.proposal_uid = p.uid AND e.kind = 'run' ORDER BY e.id LIMIT 1) = ?)`,
-    ).bind(...scopeBinds(s, !!f.includeProjects), role, role, option, option, module, module).first<{ n: number }>();
+                              WHERE e.agent_id = p.agent_id AND e.proposal_uid = p.uid AND e.kind = 'run' ORDER BY e.id LIMIT 1) = ?)
+          AND (a.scope_kind <> 'company' OR (
+                NOT EXISTS (SELECT 1 FROM scope_tasks t WHERE t.id = p.task_id AND t.context_project_id IN (SELECT value FROM json_each(?)))
+            AND NOT EXISTS (SELECT 1 FROM agent_task_runs r WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+                              AND r.context_project_id IN (SELECT value FROM json_each(?)))))`,
+    ).bind(...scopeBinds(s, !!f.includeProjects), role, role, option, option, module, module, closed, closed).first<{ n: number }>();
     if (!row || row.n == null) return { available: false };
     return { available: true, value: Number(row.n) };
   } catch {
@@ -216,6 +272,7 @@ export async function queueItem(env: Env, user: User, uid: string): Promise<{ ok
   const s = r && await scopeOfAgent(env, agentPart(r));
   if (!r || !s) return missing();
   if (!(await canRead(env, s, user))) return no(403, 'not_member', 'Only the team can see its approvals.');
+  if (await closedProposal(env, r, user)) return missing();
   return { ok: true, item: await toItem(env, r, r.sponsor_user_id === user.id || await canManage(env, s, user)), inputs: inputsOf(r) };
 }
 
@@ -228,6 +285,7 @@ export async function queueDecide(env: Env, user: User, uid: string, decision: R
   const s = r && await scopeOfAgent(env, agentPart(r));
   if (!r || !s) return missing();
   if (!(await canRead(env, s, user))) return no(403, 'not_member', 'Only the team can see its approvals.');
+  if (await closedProposal(env, r, user)) return missing();
   const sponsor = r.sponsor_user_id === user.id;
   if (!sponsor && !(await canManage(env, s, user))) return no(403, 'not_manager', 'Only the team’s editors, or the person who added this agent, can decide its proposals.');
   if (r.status !== 'proposed') return closed(env, r);

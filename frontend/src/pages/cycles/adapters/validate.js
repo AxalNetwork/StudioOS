@@ -350,6 +350,56 @@ export const STATE = {
   logged: 'Logged',
 };
 /**
+ * D6000 (#6000, V3): a row's review state, by the key the Worker sends. "Not
+ * expected yet" is the shared state chip (a lead, a booking, a session still
+ * running or failed); an interview logged by hand has no session to review.
+ */
+export const REVIEW = {
+  needs_review: { text: 'Needs review', tone: 'warn' },
+  reviewed: { text: 'Reviewed', tone: 'ok' },
+  not_expected: 'Not expected yet',
+  no_session: { text: 'No session to review', tone: 'grey' },
+};
+
+/**
+ * D6000 (#6000, V3): the segment the interview is assigned to, a note under its
+ * ICP fit as V3 draws it ("Fits · Mid-size 3PL"). No segment is a fact, not a
+ * gap; a read that sends no segment field adds no note.
+ */
+function segmentNote(r) {
+  if (r.segment === undefined) return null;
+  return r.segment && typeof r.segment.name === 'string' && r.segment.name !== '' ? `Segment: ${r.segment.name}` : 'No segment';
+}
+
+/** The ICP fit pill with the segment under it; an unrecorded fit still says Not recorded. */
+function fitCell(r) {
+  const fit = pill(FIT, r.icp_fit);
+  const note = segmentNote(r);
+  if (!note) return fit;
+  return { ...(fit || { text: 'Not recorded' }), note };
+}
+
+/**
+ * D6000 (#6000, V3): what the interview informed. Each pain theme and each
+ * hypothesis is its own link to its record; the accepted findings are counted
+ * under them. A read with no such fields (an older Worker) is Not recorded.
+ */
+function informedCell(r) {
+  if (!Array.isArray(r.themes) || !Array.isArray(r.hypotheses)) return null;
+  const themes = r.themes.filter((t) => t && t.title).map((t) => ({ text: String(t.title), href: workerId(t.id) ? `/validate/problem-discovery/${workerId(t.id)}` : null }));
+  const hyps = r.hypotheses.filter((h) => h && h.code).map((h) => ({ text: String(h.code), href: workerId(h.id) ? `/validate/experiments/${workerId(h.id)}` : null }));
+  const findings = num(r.findings) && r.findings > 0 ? `${r.findings} ${r.findings === 1 ? 'finding' : 'findings'} accepted` : null;
+  const parts = [
+    themes.length ? `${themes.length} ${themes.length === 1 ? 'theme' : 'themes'}` : null,
+    hyps.length ? `${hyps.length} ${hyps.length === 1 ? 'hypothesis' : 'hypotheses'}` : null,
+  ].filter(Boolean);
+  if (!themes.length && !hyps.length) return { text: findings || 'Nothing yet', tone: findings ? null : 'grey' };
+  // The findings line rides with the links, unlinked, so the desktop cell (which draws links only) keeps it.
+  // `separateLink`: the row opens the interview, and each of these opens its own record above it.
+  return { text: [...parts, findings].filter(Boolean).join(' · '), separateLink: true, links: [...themes, ...hyps, ...(findings ? [{ text: findings, href: null }] : [])] };
+}
+
+/**
  * The channel as words (D685 §5.4.5), over the four the Worker stores
  * (`in_person | video | phone | text`). `manual` is the old "Entered by hand"
  * row. A value this table does not know is shown as the Worker wrote it, never
@@ -448,9 +498,14 @@ export const RECORDS = {
   'customer-research': {
     // #4411 splits recording and quote permissions. Channel stays a
     // filter and a cell (its words are pinned), but no column names it.
-    keys: ['interviewee', 'company', 'date', 'icp_fit', 'recording_consent', 'consent', 'state'],
+    // D6000 (#6000, V3): Review and Informed follow State, as the read lists them; the segment is a note under ICP fit.
+    keys: ['interviewee', 'company', 'date', 'icp_fit', 'recording_consent', 'consent', 'state', 'review', 'informed'],
+    // D6000 (#6000): the fit's state chip and its segment note need the room a date, which wraps, can spare.
+    weights: { date: 0.8, icp_fit: 1.3 },
     // D6001 (#6001): `stage` and `name` are what Move stage reads; neither is a column.
-    row: (r) => ({ id: r.id, recordId: workerId(r.id), stage: typeof r.stage === 'string' ? r.stage : null, name: r.interviewee ?? null, cells: {
+    // D6000 (#6000): `state` and `sessionId` are what Retry reads. The read sends a session id to a writer only.
+    row: (r) => ({ id: r.id, recordId: workerId(r.id), stage: typeof r.stage === 'string' ? r.stage : null, name: r.interviewee ?? null,
+      state: typeof r.state === 'string' ? r.state : null, sessionId: workerId(r.session_id), cells: {
       // D685 §5.11: the interviewee opens the interview's review, Customer
       // research's record (D696 decision 6). A linked row draws it as text.
       // The scoped read carries the project, so no ?project_id= is threaded.
@@ -458,11 +513,13 @@ export const RECORDS = {
         : r.id != null && /^\d+$/.test(String(r.id)) ? { text: r.interviewee, href: `/validate/customer-research/${r.id}` } : r.interviewee,
       company: r.company ?? null,
       date: r.date ?? null,
-      icp_fit: pill(FIT, r.icp_fit),
+      icp_fit: fitCell(r),
       recording_consent: recordingConsentPill(r.recording_consent),
       consent: r.consent ? pill(CONSENT, r.consent) : { text: 'Not asked', tone: 'grey' },
       channel: word(CHANNEL, r.channel),
       state: word(STATE, r.state),
+      review: REVIEW[r.review] ?? null,
+      informed: informedCell(r),
     } }),
     filters: [
       { key: 'icp', label: 'ICP fit', options: [{ value: 'strong', label: 'Strong' }, { value: 'partial', label: 'Partial' }, { value: 'none', label: 'None' }, { value: 'not_recorded', label: 'Not recorded' }] },

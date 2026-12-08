@@ -82,6 +82,7 @@ A row records only that a code path exists and what it sends. It does not establ
 | `www.youtube-nocookie.com`, `player.vimeo.com`, `iframe.videodelivery.net`, `*.cloudflarestream.com` | `learning/learningModel.js`, when a lesson embeds a video | Request metadata and playback signals for the embedded video | No |
 | `calendly.com` | `DemoPage.jsx`, when the demo booking frame is shown | Whatever the visitor types into Calendly's own form | No |
 | `*.cloudflareaccess.com` | The connect list shared with the Worker's CSP, for Cloudflare Access sign-in on operator tools | The operator's Access session | Covered by Cloudflare hosting |
+| `static.cloudflareinsights.com`, `cloudflareinsights.com` | Not loaded by `frontend/src`: Cloudflare's edge injects the Web Analytics beacon into every shell page (the zone's Web Analytics setting). Allowed by the shell CSP since D9166-p2; the 2026-12-06 live sweep found it on every route of both hosts | Page-load metrics for the page viewed (its address, referrer, browser and timings). Cloudflare documents it as cookieless | Covered by Cloudflare hosting |
 <!-- browser-recipients:end -->
 
 **Member connectors.** Each module under `integrations/providers/` is a connection a member makes with their own account or key. Every request carries the member's credential and the query the feature needs. "Read" means data flows into StudioOS only. "Sends" names the StudioOS data that leaves. Disconnect behaviour is in each module's header. No member account was examined for this list.

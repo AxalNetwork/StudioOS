@@ -21,6 +21,11 @@ function database() {
   const base = migrationFile('228_research_company_directory.sql');
   db.exec(base.slice(0, base.indexOf('INSERT OR IGNORE INTO research_company_directory')));
   for (const name of ['370_company_research_tables.sql', '375_research_company_directory_columns.sql', '376_research_taxonomy.sql']) db.exec(migrationFile(name));
+  // D7823: the directory reads go through the served rows, which join the #7819 review ledger and project two columns
+  // later migrations add (405 also inserts 3000 rows; #7175 also alters competitor_analyses).
+  db.exec(migrationFile('202611200052_7819_research_company_review_ledger.sql'));
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   return db;
 }
 function observed(db, existing = []) {

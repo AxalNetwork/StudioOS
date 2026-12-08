@@ -158,3 +158,61 @@ export async function licenceAiPeriod(env: Env, period: { start: string; end: st
     attribution_started_at: started,
   };
 }
+
+// ── D9748: one licence's period as a report line ──────────────────────────────
+
+/** The currency every AI figure is recorded in: provider cost is USD by name, and top-up spend is micro-USD. */
+export const AI_FIGURE_CURRENCY = 'USD';
+
+export type AiLineState = 'complete' | 'incomplete' | 'not_recorded';
+
+/** One licence's AI figures for a period in one currency, in millionths of it. A figure nothing measured is null. */
+export type AiReportLine = {
+  currency: string;
+  runs: number | null;
+  runs_not_recorded: number | null;
+  included_micro: number | null;
+  billed_micro: number | null;
+  cost_micro: number | null;
+  margin_micro: number | null;
+  state: AiLineState;
+  reason: string | null;
+};
+
+/**
+ * D9748 — a licence's `licenceAiPeriod` figures as one line. With no costed run, billed, cost and margin are null:
+ * `licenceAiPeriod` reports 0 for them (its `COALESCE`), and an uncosted licence did not earn 0. `gaps` are the
+ * period's coverage conditions the caller found (unattributed runs, a partial start); any of them, or an uncosted
+ * run, makes the line `incomplete`.
+ */
+export function aiReportLine(l: LicenceAiFigures, gaps: string[]): AiReportLine {
+  const costed = l.runs - l.runs_not_recorded > 0;
+  const base = { currency: AI_FIGURE_CURRENCY, runs: l.runs, runs_not_recorded: l.runs_not_recorded, included_micro: l.included_microusd };
+  if (!costed) {
+    return {
+      ...base, billed_micro: null, cost_micro: null, margin_micro: null, state: 'not_recorded',
+      reason: ['No run of this licence in the period has a usage row to cost it, so billed, cost and margin are not recorded.', ...gaps].join(' '),
+    };
+  }
+  const notes = [...gaps];
+  if (l.runs_not_recorded) notes.push(`${l.runs_not_recorded} runs have no usage row to cost them, so they are outside the cost and margin.`);
+  return {
+    ...base, billed_micro: l.billed_microusd, cost_micro: l.cost_microusd, margin_micro: l.margin_microusd,
+    state: notes.length ? 'incomplete' : 'complete',
+    reason: notes.length ? notes.join(' ') : null,
+  };
+}
+
+/**
+ * D9748 — the period's coverage conditions that leave a licence's line incomplete, as sentences: holds that name no
+ * licence, holds from before attribution began, and a start during the period or one that cannot be read.
+ * `coverage` is `coverageFor`'s state (services/revenueReadModel.ts) for the attribution start.
+ */
+export function aiPeriodGaps(p: Pick<LicenceAiPeriod, 'unattributed_runs' | 'pre_migration_runs'>, coverage: string): string[] {
+  const gaps: string[] = [];
+  if (coverage === 'unknown') gaps.push('When attribution began cannot be read, so runs that name no licence are all counted as unattributed.');
+  if (coverage === 'partial') gaps.push('Runs began naming their licence during this period.');
+  if (p.pre_migration_runs) gaps.push(`${p.pre_migration_runs} runs settled in the period started before that and name no licence.`);
+  if (p.unattributed_runs) gaps.push(`${p.unattributed_runs} runs name no licence.`);
+  return gaps;
+}

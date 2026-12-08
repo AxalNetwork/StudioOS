@@ -14,7 +14,7 @@
  * shell at all. The Worker's `same-origin` on `/api/*` JSON is harmless —
  * COOP only acts on documents.
  *
- * The shell sends a CSP since D9166 (Report-Only first; see the note in
+ * The shell sends a CSP since D9166 (enforced since D9166-p2; see the note in
  * `_headers`). It must admit GIS: the script, its stylesheet, and
  * accounts.google.com for connections and the frame GIS uses. The checker is
  * also exercised on a fixture below, so a broken parse cannot pass vacuously.

@@ -2,11 +2,15 @@
   "GET /api/imports/angellist/template.csv": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: a static CSV header template, the same body for every caller."
   },
   "GET /api/imports/portfolio/template.csv": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: a static CSV header template, the same body for every caller."
   }
 }

@@ -124,11 +124,24 @@ export const D1132_STORES_SQL = `
     status TEXT NOT NULL DEFAULT 'applied', applied_at TEXT NOT NULL DEFAULT (datetime('now')));
 `;
 
-/** Create the seven stores, D1041's eight and D1132's one, on a `node:sqlite` DatabaseSync that already has `users`. */
+/**
+ * D5458-p3 (#5458): the Deal release reviews lane's store, trimmed from migration 202611150148_5454 to the columns
+ * the lane reads, and the issuer name its rows show. `company_profiles` is only created where a fixture has none.
+ */
+export const D5458_STORES_SQL = `
+  CREATE TABLE IF NOT EXISTS deal_preparations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, scope_code TEXT NOT NULL DEFAULT 'hq', company_id INTEGER NOT NULL,
+    preparation_state TEXT NOT NULL DEFAULT 'draft', updated_by_user_id INTEGER,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE TABLE IF NOT EXISTS company_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, company_name TEXT);
+`;
+
+/** Create the seven stores, D1041's eight, D1132's one and D5458's one, on a `node:sqlite` DatabaseSync that already has `users`. */
 export function addS16Stores(d) {
   d.exec(S16_STORES_SQL);
   d.exec(D1041_STORES_SQL);
   d.exec(D1132_STORES_SQL);
+  d.exec(D5458_STORES_SQL);
   addExpertReviewStore(d);
   d.exec(readFileSync(new URL('../sql/migrations/275_partner_profiles_columns.sql', import.meta.url), 'utf8'));
   d.exec(readFileSync(new URL('../sql/migrations/546_events_review_columns.sql', import.meta.url), 'utf8'));

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Users, Search, Loader2 } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
+import { Search, Loader2 } from 'lucide-react';
 import { Card, Unreadable } from '../../ui';
 import { useViewAsBranch } from '../../contexts/ViewAsBranchContext';
 import { TEAM_SEARCH_MAX, searchStatus } from './teamSearchPolicy';
@@ -8,6 +8,7 @@ import OpenAccountMoves from './AccountMoveRecovery';
 import { useHqTeamRoster } from './team/useHqTeamRoster';
 import HqAdminRoster, { rosterRows } from './team/HqAdminRoster';
 import BranchAccountSearch from './team/BranchAccountSearch';
+import { BRANCH_ACTIONS, BRANCH_ACTIONS_FOOT, BRANCH_SEARCH_LINE, NO_BRANCH_LINE } from './team/actionCopy';
 
 // The parts other screens and tests import from here, where they have always been.
 export { MoveHit, branchHitStates } from './team/BranchAccountSearch';
@@ -39,7 +40,73 @@ export { supportNoticeOutcome, SupportNoticeOutcome } from './team/SupportSessio
  *   `teamInvalidation.js`     which of the page's reads each act invalidates
  * Each act reports itself through `onChanged(act)`, and the page re-reads what that act changed.
  * Focus around each action form is `team/actionFocus.js` (D5045).
+ *
+ * D8678 (#8678, canvas HTM01, HTM02, HTM07, HTM20) — THE PEOPLE LIST LEADS. The paragraph that
+ * followed the roster and explained Move, Retry invitation, Support and Unbind on every render is
+ * gone: each action now explains itself where it is pressed (`team/ActionDetail.jsx`,
+ * `team/actionCopy.js`). In its place a small scope summary comes first (HQ-held count, branches,
+ * when it was read). With no branch provisioned it says in one sentence that no branch action
+ * applies, and "How branch actions work" stays closed until asked for. Then Moves to finish (open
+ * work), the search, the branches' answers under "On branches", and the HQ-held table.
  */
+
+/** When this read arrived, as the scope summary states it. The browser's clock: the read carries no time of its own. */
+export function readAtText(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return 'Not recorded';
+  return `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
+/** The scope summary's three facts (HTM01): HQ-held, Branches, Read. */
+export function scopeFacts(data, readAt) {
+  const total = Number(data?.total);
+  const held = Number.isFinite(total)
+    ? `${total} ${total === 1 ? 'administrator' : 'administrators'}${typeof data.active === 'number' ? `, ${data.active} active` : ''}`
+    : 'Not recorded';
+  const line = branchCoverageLine(data);
+  const branches = wholeTeamEstablished(data) ? 'None provisioned'
+    : (line ? line.charAt(0).toUpperCase() + line.slice(1) : 'Not recorded');
+  return [['HQ-held', held], ['Branches', branches], ['Read', readAtText(readAt)]];
+}
+
+function ScopeSummary({ data, readAt }) {
+  const none = wholeTeamEstablished(data);
+  const hasBranches = Array.isArray(data.branches) && data.branches.length > 0;
+  return (
+    <section aria-label="Scope" className="rounded-xl border border-axal-hairline bg-axal-ground px-3.5 py-2.5 dark:bg-gray-900" data-testid="hq-team-scope">
+      <dl className="flex flex-wrap gap-x-6 gap-y-1">
+        {scopeFacts(data, readAt).map(([k, v]) => (
+          <div key={k} className="flex items-baseline gap-1.5 text-[12.5px]">
+            <dt className="text-[10.5px] font-extrabold uppercase tracking-[.08em] text-axal-faint">{k}</dt>
+            <dd className="text-axal-ink dark:text-gray-100">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {none && (
+        <>
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-gray-700 dark:text-gray-200" data-testid="hq-team-scope-line">
+            No branch is provisioned, so every account on the platform is HQ-held and this is the whole team.{' '}
+            <b className="text-axal-ink dark:text-white">{NO_BRANCH_LINE}</b>
+          </p>
+          <details className="mt-1.5 text-[12.5px]" data-testid="hq-team-branch-actions">
+            <summary className="inline-flex min-h-[32px] cursor-pointer items-center font-bold text-axal-violet dark:text-violet-300 max-sm:min-h-[44px]">How branch actions work</summary>
+            <div className="mt-1 grid gap-2 sm:grid-cols-3">
+              {BRANCH_ACTIONS.map(([k, v]) => (
+                <div key={k} className="rounded-lg border border-axal-hairline bg-white px-2.5 py-2 dark:bg-gray-950">
+                  <b className="text-axal-ink dark:text-white">{k}</b>
+                  <p className="mt-0.5 text-gray-700 dark:text-gray-300">{v}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-1.5 text-axal-muted">{BRANCH_ACTIONS_FOOT}</p>
+          </details>
+        </>
+      )}
+      {!none && hasBranches && !data.searched && (
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-gray-700 dark:text-gray-200" data-testid="hq-team-scope-line">{BRANCH_SEARCH_LINE}</p>
+      )}
+    </section>
+  );
+}
 
 export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
   // D153 / H12 frame 2 — the same scope the shell bar names. Under it the
@@ -48,6 +115,8 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
   // table is exactly what H12 says the overlay is not.
   const { branch: viewAs } = useViewAsBranch();
   const { data, error, typed, setTyped, asked, answeredFor, pending, load } = useHqTeamRoster({ reloadKey, viewAs });
+  // D8678: the Read fact. A new answer is a new read.
+  const readAt = useMemo(() => (data ? new Date() : null), [data]);
 
   // D221 — the page's rail reports what THIS table read rather than asking the
   // server a second time: two reads of one roster can disagree, and a rail that
@@ -99,31 +168,41 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
 
   return (
     <Card className="p-5" data-testid="hq-team">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.09em] text-axal-faint">
-            <Users size={13} /> Team
-          </div>
-          <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-axal-muted">
-            Every administrator, the licence each holds, and where each stands on the compliance
-            ladder. Grouped by branch: there is no global accounts table, so HQ holds its own and
-            asks each branch over its private link.
-          </p>
-        </div>
-        <label className="flex items-center gap-1.5 rounded-md border border-axal-hairline px-2 py-1.5">
-          <Search size={13} className="text-axal-faint" />
+      {!viewAs && <ScopeSummary data={data} readAt={readAt} />}
+
+      {viewAs && (
+        <p className="text-[12px] leading-relaxed text-axal-muted" data-testid="hq-team-scoped-note">
+          Reading {viewAs} alone. HQ&rsquo;s own administrator roster is not narrowed here — it is not
+          read: this is one branch&rsquo;s answer to one question, not an HQ table with a filter over it.
+          Nothing here can be acted on, which is why no move, reassign or suspend control is drawn —
+          an action that cannot run from this view is not drawn in it.
+          {/* The column H9 draws that has no source, stated rather than drawn empty: trust is HQ's own
+              service over HQ's own accounts and is not computed per branch, so a branch hit carries no
+              trust field. D129's precedent: a hit carries `role`, not a licence type. */}
+          {' '}A branch hit carries a role, an active state and its KYC, access and Lab state, read-only; it
+          carries no trust score, because trust is computed over HQ&rsquo;s own accounts and is not a
+          per-branch figure.
+        </p>
+      )}
+
+      {!viewAs && <OpenAccountMoves />}
+
+      <div className="mt-4 grid gap-1">
+        <label htmlFor="hq-team-search" className="text-[11.5px] font-bold text-axal-ink dark:text-white">Find a person</label>
+        <div className="flex max-w-md items-center gap-1.5 rounded-md border border-axal-hairline px-2 py-1.5 max-sm:min-h-[44px]">
+          <Search size={13} className="text-axal-faint" aria-hidden="true" />
           <input
+            id="hq-team-search"
             type="search"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder="Filter admins · ask branches"
-            aria-label="Filter administrators and search branches"
+            placeholder="Name or email · filters HQ, asks branches"
             aria-describedby="hq-team-search-status"
             maxLength={TEAM_SEARCH_MAX}
             data-testid="hq-team-search"
-            className="w-56 bg-transparent text-[12.5px] text-axal-ink outline-none"
+            className="w-full bg-transparent text-[12.5px] text-axal-ink outline-none dark:text-gray-100"
           />
-        </label>
+        </div>
       </div>
 
       {/* One polite status region for the branch search (D5042): the hint under the minimum, the search in
@@ -132,22 +211,27 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
         id="hq-team-search-status"
         role="status"
         aria-live="polite"
-        className={status.kind === 'hint' ? 'mt-1 text-right text-[11.5px] text-axal-faint' : 'sr-only'}
+        className={status.kind === 'hint' ? 'mt-1 text-[11.5px] text-axal-faint' : 'sr-only'}
         data-testid="hq-team-search-status"
       >
         {status.text}
       </p>
 
-      {viewAs && (
-        <p className="mt-3 text-[12px] leading-relaxed text-axal-muted" data-testid="hq-team-scoped-note">
-          Reading {viewAs} alone. HQ&rsquo;s own administrator roster is not narrowed here — it is not
-          read: this is one branch&rsquo;s answer to one question, not an HQ table with a filter over it.
-          Nothing here can be acted on, which is why no move, reassign or suspend control is drawn —
-          an action that cannot run from this view is not drawn in it.
+      {!current && asked !== '' && (
+        <p className="mt-4 text-[12px] text-axal-faint" data-testid="hq-team-search-stale">
+          Showing the last answer ({answeredFor ? `for “${answeredFor}”` : 'no search'}) while the branches answer for “{asked}”.
         </p>
       )}
 
-      {!viewAs && <OpenAccountMoves />}
+      <BranchAccountSearch
+        data={data}
+        current={current}
+        hideHits={hideHits}
+        viewAs={viewAs}
+        onRetry={load}
+        onMoved={() => onChanged?.('branch_move')}
+        onUnbound={() => onChanged?.('branch_unbind')}
+      />
 
       {!ladderReadable && !viewAs && (
         <p className="mt-3" data-testid="hq-team-ladder-unreadable">
@@ -156,8 +240,8 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
       )}
 
       {!viewAs && (
-      <div className="mt-4 flex items-baseline gap-2" data-testid="hq-team-group-hq">
-        <span className="text-[11px] font-extrabold uppercase tracking-[.08em] text-axal-ink">Axal VC HQ</span>
+      <div className="mt-5 flex items-baseline gap-2" data-testid="hq-team-group-hq">
+        <h2 className="text-[13px] font-extrabold text-axal-ink dark:text-white">Axal VC HQ</h2>
         <span className="text-[11.5px] text-axal-faint">
           HQ-held · {data.total} {Number(data.total) === 1 ? 'administrator' : 'administrators'}
           {typeof data.active === 'number' ? `, ${data.active} active` : ''}
@@ -169,7 +253,7 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
       {viewAs ? null : rows.length === 0 ? (
         <p className="mt-2 text-[12px] text-axal-faint">
           {needle
-            ? 'No administrator here matches that.'
+            ? `No HQ-held administrator matches “${typed.trim()}”. Clear the search to see all ${data.total}.`
             : 'No account on this database holds the admin role.'}
         </p>
       ) : (
@@ -191,52 +275,6 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
         </div>
       )}
 
-      {!current && asked !== '' && (
-        <p className="mt-4 text-[12px] text-axal-faint" data-testid="hq-team-search-stale">
-          Showing the last answer ({answeredFor ? `for “${answeredFor}”` : 'no search'}) while the branches answer for “{asked}”.
-        </p>
-      )}
-
-      <BranchAccountSearch
-        data={data}
-        current={current}
-        hideHits={hideHits}
-        viewAs={viewAs}
-        onRetry={load}
-        onMoved={() => onChanged?.('branch_move')}
-        onUnbound={() => onChanged?.('branch_unbind')}
-      />
-
-      <p className="mt-4 text-[11px] leading-relaxed text-axal-faint">
-        {viewAs && (
-          <>
-            {/* The column H9 draws that has no source, stated rather than
-                drawn empty: trust is HQ's own service over HQ's own accounts
-                and is not computed per branch, so a branch hit carries no
-                trust field to put in one. D129's precedent on S2 governs the
-                other one — a hit carries `role`, not a licence type, so the
-                heading beside it says Role. */}
-            A branch hit carries a role, an active state and its KYC, access and Lab state, read-only; it
-            carries no trust score, because trust is computed over HQ&rsquo;s own accounts and is not a
-            per-branch figure.
-            {' '}
-          </>
-        )}
-        {wholeTeamEstablished(data)
-          ? 'No branch is provisioned, so every account on the platform is HQ-held and this is the whole team.'
-          : (branchCoverageLine(data) ? `${branchCoverageLine(data)}.` : null)}
-        {' '}
-        Moving an account between branches closes it where it lives and re-invites it where it is
-        going — records stay put. Move appears on a branch hit only when another branch code exists.
-        It needs a step-up and TOTP; a refusal names the reason. HQ-held rows have no source branch,
-        so they are not movable from this table. When the invitation on the destination does not land,
-        the move stays under Moves to finish with Retry invitation, which invites the address the source
-        recorded and nothing typed here. Support opens a session on an active branch account,
-        on that branch&rsquo;s own site, with the same step-up and a reason; the branch sends the person a
-        security notice when the session is authorised, and the Support form shows whether it was stored.
-        An administrator&rsquo;s hit shows Unbind instead of Move: an administrator is unbound, not moved,
-        and Unbind removes the role and deactivates the account on that branch, with the same step-up and a reason.
-      </p>
     </Card>
   );
 }

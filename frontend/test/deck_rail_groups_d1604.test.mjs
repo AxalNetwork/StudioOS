@@ -173,7 +173,7 @@ async function mount(el, { holds = { holds: [{ included_microusd: 60000, topup_m
   const nodes = () => walk(container);
   const by = (id) => nodes().find((n) => pr(n)['data-testid'] === id);
   const txt = (n) => (!n ? '' : n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(txt).join(' ') : n.textContent || '');
-  return {
+  const m = {
     calls, by, pr, nodes,
     text: (n = container) => txt(n).replace(/\s+/g, ' ').trim(),
     buttons: () => nodes().filter((n) => n.tagName === 'BUTTON'),
@@ -184,6 +184,9 @@ async function mount(el, { holds = { holds: [{ included_microusd: 60000, topup_m
       __resetEadwynPanelForTest(); __resetAssistModeForTest(); __resetRailPrefsSyncForTest();
     },
   };
+  // D9834 (ERL-03): the groups, the models and the usage are in the settings sheet; open it.
+  await m.click('button-worker-rail-settings');
+  return m;
 }
 
 test('with groups: one block per group, no model read until a group opens, at most three suggestions, Held now from the holds read', async () => {
@@ -253,7 +256,8 @@ test('with groups the rail has no button that runs a model, takes words or acts 
   const m = await mount(h(WorkerRail, { workspace: 'Raise', groups: deckRail(31) }));
   try {
     for (const g of DECK_RAIL_GROUPS) if (m.by(`button-worker-rail-group-${g.id}`)) await m.click(`button-worker-rail-group-${g.id}`);
-    const allowed = /^(button-worker-rail-(toggle|group-[a-z]+|preset-[a-z]+|all-models|fab|add-tokens)|switch-worker-rail-ai-off|card-worker-rail-group-.+)$/;
+    // D9834: the gear and the sheet's ‹ Back open and close the settings sheet; Retry reads the proposals again.
+    const allowed = /^(button-worker-rail-(toggle|group-[a-z]+|preset-[a-z]+|all-models|fab|add-tokens|settings|settings-back|retry)|switch-worker-rail-ai|card-worker-rail-group-.+)$/;
     for (const b of m.buttons()) {
       const id = String(m.pr(b)['data-testid'] || '');
       assert.match(id, allowed, `a button the rail should not have: ${id || m.text(b)}`);

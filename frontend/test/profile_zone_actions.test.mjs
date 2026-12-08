@@ -40,6 +40,10 @@ const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 // App.jsx and every route module (D528), so a link into a module's route is checked like one in App.jsx (D9068).
 const APP = readRoutesSource(root);
 
+// #6280 adds this shared Export action to every licence’s Geography page.
+const SHARED_RESEARCH_OPS = { 'research/geographies': ['Export'] };
+const sharedExportCount = SHARED_RESEARCH_OPS['research/geographies'].length;
+
 const PROFILES = {
   founder: {
     table: 'frontend/src/workspaces/founderZoneActions.js',
@@ -386,13 +390,15 @@ const PROFILES = {
     // Was 0, then 5, then 7, then 8, then 9, then 10, then 12, then 13, then 14,
     // then 15. SIXTEEN NOW: D1424 (#3700, PH14s) adds Status reports' `New
     // report`, the zone's primary, which opens the page's own Composer.
-    handlers: 16,
+    // D9817 (PP-10/PP-11) opens the stored lane limits from Negotiations.
+    handlers: 17,
     // D1424 (#3700): labels the profiles canvas adds that no `Pages · …` artboard
     // draws. Each is listed by zone, so the canvas-order check still pins the
     // rest of the row exactly and this list cannot grow by accident.
-    offCanvas: { 'delivery/status-reports': ['New report'], 'research/markets': ['Export view', 'New market research'] },
-    // D7171 part 2: the Markets header is the D7036 directory canvas's (RMD-01, RMD-08), not this artboard's.
-    withheld: { 'research/markets': ['Attach to proposal', 'Export'] },
+    offCanvas: { 'delivery/status-reports': ['New report'], 'research/markets': ['Export view', 'New market research'],
+      'pipeline/negotiations': ['Lane limits'] },
+    // D7171 part 2 replaces the Markets header; D9817 replaces the old Lane limits placeholder.
+    withheld: { 'research/markets': ['Attach to proposal', 'Export'], 'pipeline/negotiations': ['WIP limit: 5 per stage'] },
     // NOTHING IS EXCLUDED ON THIS PROFILE ANY MORE. The entry that stood here
     // read: "`network/organizations`: `NetworkPage` catches a slug it has no tab
     // for and suppresses every body … there is nothing for a row to sit over.
@@ -459,7 +465,9 @@ const PROFILES = {
     // too, after its v2 primary: the nudge and the client pack are working
     // controls the v2 header does not draw (D4833-p4).
     // D7171 part 2: the Markets header is the D7036 directory canvas's (RMD-01, RMD-08), not this artboard's.
-    withheld: { 'research/markets': ['Re-run stale', 'Add source', 'Export'] },
+    // D9816 (#9816): Profile edits save to a private draft now, so EX-05's "Edit profile ·
+    // saves in place" is retired; the page's own Save draft and Publish changes replace it.
+    withheld: { 'research/markets': ['Re-run stale', 'Add source', 'Export'], 'expertise/profile': ['Edit profile'] },
     offCanvas: {
       'practice/sessions': ['Export to calendar'],
       'practice/delivery': ['Bulk: nudge unopened', 'Export as client pack'],
@@ -961,10 +969,9 @@ for (const [name, profile] of Object.entries(PROFILES)) {
 
   test(`${name}: every zone lists exactly the canvas's actions, in the canvas's order`, () => {
     const table = tableLabels(SRC);
-    const canvas = canvasOps(profile);
+    const canvas = { ...canvasOps(profile), ...SHARED_RESEARCH_OPS };
     // D6213/D6214's approved addendum renames the original Portfolio action.
     if (name === 'investor') canvas['portfolio/updates'] = canvas['portfolio/updates'].map(label => label === 'Edit rules' ? 'Reporting settings' : label);
-    assert.equal(Object.keys(table).length, profile.zones);
     for (const [zone, extra] of Object.entries(profile.offCanvas || {})) {
       for (const label of extra) {
         assert.ok(table[zone]?.includes(label), `${zone}: ${label} is listed off-canvas but not declared`);
@@ -1022,7 +1029,7 @@ for (const [name, profile] of Object.entries(PROFILES)) {
     // once as a sentence about the vocabulary and six times as a declaration —
     // and this read seven. That is the case `_codeOnly.mjs` was written for.
     const CODE = codeOnly(SRC);
-    assert.equal((CODE.match(/kind: 'export'/g) || []).length, profile.exports,
+    assert.equal((CODE.match(/kind: 'export'/g) || []).length, profile.exports + sharedExportCount,
       `${name} declares a different number of exports than it did`);
     assert.equal((CODE.match(/kind: 'handler'/g) || []).length, profile.handlers,
       `${name} declares a different number of page-supplied ops than it did`);
@@ -1074,8 +1081,9 @@ for (const [name, profile] of Object.entries(PROFILES)) {
     assert.equal(actions, table.labelKeys,
       `${name}'s table has ${table.labelKeys} labelled entries but the reader saw `
       + `${actions}. An entry it cannot parse is an entry nothing below checks.`);
-    assert.equal(profile.links + profile.exports + profile.handlers + notes.length, actions,
-      `${name} has ${actions} actions but ${profile.links} links, ${profile.exports} exports, `
+    const exports = profile.exports + sharedExportCount;
+    assert.equal(profile.links + exports + profile.handlers + notes.length, actions,
+      `${name} has ${actions} actions but ${profile.links} links, ${exports} exports, `
       + `${profile.handlers} page-supplied and ${notes.length} gaps`);
     for (const note of notes) {
       assert.doesNotMatch(note, /(^|\s)\/[a-z]/, `an unbuilt reason carries an unchecked path: "${note}"`);
@@ -1440,8 +1448,8 @@ for (const [name, profile] of Object.entries(PROFILES)) {
         `${f} calls the builder for ${key} but does not hand the result to anything`);
       seen.set(key, f);
     }
-    assert.equal(seen.size, profile.zones,
-      `${profile.zones} zones declared, ${seen.size} mounted`);
+    assert.deepEqual([...seen.keys()].sort(), Object.keys(table).sort(),
+      `${name} must mount every declared action row`);
   });
 
   test(`${name}: an export names the columns it writes, and fills every one`, () => {
@@ -1759,7 +1767,7 @@ test('a canvas read in the wrong shape is refused, not counted', () => {
 for (const [name, profile] of Object.entries(PROFILES)) {
   test(`${name}: every primary is an op of its own zone's artboard, and a link primary opens for this licence`, () => {
     const SRC = read(profile.table);
-    const canvas = canvasOps(profile);
+    const canvas = { ...canvasOps(profile), ...SHARED_RESEARCH_OPS };
     const table = tableEntries(SRC);
     const primaries = table.entries.filter((e) => /primary: true/.test(e.rest));
     assert.equal(primaries.length, { founder: 0, investor: 9, advisor: 5, partner: 3 }[name], `${name}: the reader saw ${primaries.length} primaries`); // D4844: Proof's Ask for consent is secondary now

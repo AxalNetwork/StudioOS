@@ -1,5 +1,5 @@
 # D886 owner ruling: Node core and browser adapters; Python is the Zoom sidecar boundary.
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS base
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS base
 ENV NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/ms-playwright DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/runtime-node
 WORKDIR /app
 # #9209: apt reads one fixed Debian snapshot, the one the base digest above was built from
@@ -11,8 +11,10 @@ WORKDIR /app
 # image's own packages are upgraded from that same snapshot, so the image scan's fixable
 # HIGH/CRITICAL findings in libpam-modules, libzstd1 and librsvg2-2 clear. Moved again the same day for
 # zlib1g's CVE-2026-85091 fix (1:1.2.13.dfsg-1+deb12u1, bookworm-security), which the 22:17Z scan found
-# fixable; snapshot.debian.org serves the latest snapshot at or before this timestamp.
-ARG DEBIAN_SNAPSHOT=20261129T230000Z
+# fixable. Moved to the 2026-12-03 23:23:39Z debian-security snapshot for libtiff6
+# 4.5.0-6+deb12u5 (CVE-2026-12912, CVE-2026-52490). snapshot.debian.org serves the
+# latest snapshot at or before this timestamp.
+ARG DEBIAN_SNAPSHOT=20261203T232339Z
 RUN printf '%s\n' \
       'Types: deb' "URIs: http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}" \
       'Suites: bookworm bookworm-updates' 'Components: main' \

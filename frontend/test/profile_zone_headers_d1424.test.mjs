@@ -158,7 +158,8 @@ test('Investor Home: the thesis band reads, links to Settings, and never guesses
   assert.match(set, /Seed B2B infra/);
   assert.match(set, /Edit in Settings ›/);
   const home = codeOnly(read('frontend/src/pages/investor/InvestorStudioHome.jsx'));
-  assert.match(home, /\{!previewing && <InvestorThesisBand \/>\}/, 'an admin preview withholds investor records');
+  const sample = home.indexOf('if (previewing) return <RolePreviewStudio role="investor"');
+  assert.ok(sample >= 0 && home.indexOf('<InvestorThesisBand />') > sample, 'preview returns before mounting the live thesis');
 });
 
 test('the four bespoke investor zone pages draw ZoneHeader inside a ZonePrimaryScope; the two roots, Positions, Reports and Value-add carry its tools', () => {

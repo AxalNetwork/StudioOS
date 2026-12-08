@@ -2,6 +2,8 @@
   "POST /api/mcp/consent/:id/deny": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "404 while MCP_SERVER_ENABLED is off; then signed in (401) and never a support session (403, the request is not spent). The parked request is keyed by an unguessable 32-hex id held by the browser that started it; a deny spends it once (a second answer 409), an unknown or lapsed id 410, and no other request is touched."
   }
 }

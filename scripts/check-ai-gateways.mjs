@@ -47,8 +47,6 @@ export const ALLOWED = [
     reason: '#4566: preview must not share production\'s advisor gateway (logs, cache, limits); empty until a preview gateway exists. check-preview-isolation refuses the production slug.' },
   { rule: 'drift', table: 'env.preview.vars', key: 'TEAM_AGENTS_ENABLED', value: null,
     reason: 'D886: preview enables each surface explicitly, so /api/teams is off there by default; Stage A sets it to "true" for its own run (scripts/lib/stageARun.mjs).' },
-  { rule: 'price', table: '*', key: 'OPENAI_MODEL', value: 'gpt-5.3-codex',
-    reason: 'D7073-p2: the OpenAI slot is skipped ("no priced model") until the owner sets AGENT_OPENAI_RATES; the comment above the slot says so.' },
 ];
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;

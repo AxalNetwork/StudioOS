@@ -145,11 +145,11 @@ test('the addresses, the tabs, the boards, and the redirect\'s key', () => {
   }
 });
 
-test('the twenty lanes in four groups; nine new; all twenty the glance counts (D1041, D1132); HQ’s read and assign lanes', () => {
-  assert.equal(LANES.length, 20);
+test('the twenty-one lanes in four groups; nine new; all twenty-one the glance counts (D1041, D1132, D5458-p3); HQ’s read and assign lanes', () => {
+  assert.equal(LANES.length, 21);
   assert.deepEqual([...new Set(LANES.map((l) => l.group))], ['people', 'programs', 'community', 'deals']);
   assert.equal(LANES.filter((l) => l.isNew).length, 9);
-  assert.equal(LANES.filter((l) => l.glance).length, 20, 'D1132: every lane is counted');
+  assert.equal(LANES.filter((l) => l.glance).length, 21, 'D1132: every lane is counted');
   assert.deepEqual(LANES.filter((l) => !l.glance).map((l) => l.key), [], 'D1132: Product testers is counted now that its store exists');
   assert.deepEqual(LANES.filter((l) => l.here).map((l) => l.key), ['product_testers', 'wellbeing_experts', 'comarketing']);
   assert.deepEqual(HQ_LANES.map(l => l.key), ['testing_programs', 'learning', 'tickets', 'payouts', 'ai_runs', 'notices', 'support', 'proposals', 'grants', 'formation_cases']);
@@ -644,7 +644,7 @@ test('mounted, Lanes: each group\'s lanes with New pills, Could not be read with
     assert.equal(v.of('approvals-notifies-kyc'), 'The member, by email');
     assert.equal(v.of('approvals-notifies-comarketing'), 'Nobody yet');
     assert.equal(v.of('approvals-notifies-events'), 'Not read here yet', 'a glance without it is not read here, never "Nobody"');
-    assert.match(v.of('approvals-tab-lanes'), /Lanes\s*20/);
+    assert.match(v.of('approvals-tab-lanes'), /Lanes\s*21/);
     // D1041: KYB is counted now (the stub's glance answers 0); D1132: so is Product testers.
     // D4814 part 4 (AP-06): "N waiting", native boards tagged, Reviewed in with →.
     assert.match(v.of('approvals-lane-kyb'), /KYB\s*New\s*0 waiting/);
