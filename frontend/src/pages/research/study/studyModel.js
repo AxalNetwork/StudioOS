@@ -78,6 +78,7 @@ export const STATISTICAL_UNITS = Object.freeze([
 export const INDUSTRY_SCHEMES = Object.freeze([
   { value: 'isic_rev4', label: 'ISIC Rev. 4' },
   { value: 'nace_rev2', label: 'NACE Rev. 2' },
+  { value: 'nace_rev21', label: 'NACE Rev. 2.1' },
   { value: 'naics_2017', label: 'NAICS 2017' },
   { value: 'naics_2022', label: 'NAICS 2022' },
 ]);
