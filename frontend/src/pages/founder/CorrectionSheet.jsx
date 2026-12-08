@@ -88,6 +88,8 @@ export default function CorrectionSheet({ detail, api, onClose, onSaved, onReloa
       label="Correct this update" eyebrow={`Correct this update · version ${next - 1} → version ${next}`} title={`Correct “${detail?.title || 'this update'}”`}
       onClose={() => !busy && onClose()} footer={footer} width={560} phone="sheet" testId="correct-sheet"
     >
+      {/* The Sheet's body carries no padding of its own (ui/Sheet.jsx); the fields keep the header's inset. */}
+      <div className="px-5 py-4" data-testid="correct-sheet-body">
       <Field id={id('title')} label="Title" error={fieldError('title')}>
         <input id={id('title')} className={FIELD} value={form.title} onChange={set('title')} data-testid="correct-title" />
       </Field>
@@ -135,6 +137,7 @@ export default function CorrectionSheet({ detail, api, onClose, onSaved, onReloa
           )}
         </div>
       )}
+      </div>
     </Sheet>
   );
 }
