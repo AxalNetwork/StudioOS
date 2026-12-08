@@ -140,7 +140,7 @@ export default function QuickBooksConnector({ p, back, phone = false, tagline = 
 
       {lastSync?.state === 'incomplete' && <Incomplete result={lastSync} onRetry={() => setSync(true)} />}
 
-      <ConnectionCard st={st} boundName={boundName} projects={projects} onRetry={reload} />
+      <QuickBooksConnectionCard st={st} boundName={boundName} projects={projects} onRetry={reload} />
 
       {elsewhere && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-axal-sm border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/10 dark:text-amber-200" data-testid="qb-other-venture">
@@ -203,7 +203,7 @@ function ManageRow({ title, text, children, hidden = false, phone = false }) {
 }
 
 /** Your connection: the facts of the one connection, each Not recorded with its reason when the read does not hold it. */
-export function ConnectionCard({ st, boundName, projects, onRetry }) {
+export function QuickBooksConnectionCard({ st, boundName, projects, onRetry }) {
   if (st.state === 'loading') {
     return (
       <section className={CARD} aria-busy="true" data-testid="qb-loading">
