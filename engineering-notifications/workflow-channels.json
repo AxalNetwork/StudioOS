@@ -312,6 +312,11 @@
       "channel": "#axalvc-actions-post-deploy-smoke"
     },
     {
+      "id": null,
+      "path": ".github/workflows/pr-lane-shadow.yml",
+      "channel": "#axalvc-actions-pr-lane-shadow"
+    },
+    {
       "id": 415788595,
       "path": ".github/workflows/pr-overlap.yml",
       "channel": "#axalvc-actions-pr-overlap"
