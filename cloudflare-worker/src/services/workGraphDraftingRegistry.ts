@@ -119,6 +119,21 @@ export async function assetForObject(
   ).bind(scope.tenantId, scope.companyId, bootstrapKey(object)).first();
 }
 
+/**
+ * D5582 part 7: the asset registered for the object in this company, found from a domain screen. The tenant is not
+ * named: WorkGraph holds a company under one tenant only (`companyHeldElsewhere` refuses a second), and the read is
+ * bounded to the verified company and the object's derived key.
+ */
+export async function assetUidForObject(
+  env: Pick<Env, 'DB'>, companyId: number, object: DraftingObject,
+): Promise<{ asset_uid: string; head_seq: number } | null> {
+  return env.DB.prepare(
+    `SELECT asset_uid, head_seq FROM work_graph_assets
+      WHERE company_id = ? AND idempotency_key = ? AND kind = ? AND approval_policy = 'human_publication'
+      ORDER BY created_at, asset_uid LIMIT 1`,
+  ).bind(companyId, bootstrapKey(object), object.kind).first();
+}
+
 /** WorkGraph already holds this company under another tenant (its assets or release tables). */
 export async function companyHeldElsewhere(env: Pick<Env, 'DB'>, scope: { tenantId: number; companyId: number }): Promise<boolean> {
   const row = await env.DB.prepare(
