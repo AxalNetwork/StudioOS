@@ -26,7 +26,7 @@ This queues a release of the dispatched `main` SHA. Follow the Actions run for t
 
 ### 1.1 Admission before production writes
 
-For a push or dispatch, the admission job verifies the six required jobs from their expected Actions workflows on the landed `main` SHA. A missing or pending result can wait up to 95 minutes, outside the shared production release lock. Failure or an untrusted result prevents production writes.
+For a push or dispatch, the admission job verifies the six required jobs from their expected Actions workflows on the landed `main` SHA. For the Worker release, a missing or pending result can wait up to 240 minutes (the Meeting bot's `--wait` keeps 95; [D10041](../architecture/decisions/D10041.md); 95 minutes before 2026-12-07), outside the shared production release lock. The waiting job holds a hosted runner the whole time (#7887). Failure or an untrusted result prevents production writes.
 
 The candidate need not be the exact `main` tip ([D8932](../architecture/decisions/D8932.md), changing D5501). Both admission checks also accept an ancestor of the tip, provided it:
 
