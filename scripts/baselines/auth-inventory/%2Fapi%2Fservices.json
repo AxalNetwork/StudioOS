@@ -2,6 +2,8 @@
   "POST /api/services/offerings/:id/engage": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "Any signed-in account but the offering's owner (400), while the offering is active; an inactive and an unknown offering give the same 404; the engagement is written for the caller and the offering's owner from the row, never from the body; no session 401."
   }
 }

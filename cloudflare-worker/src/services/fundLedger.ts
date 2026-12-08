@@ -2,6 +2,17 @@
 import type { Env } from '../types';
 const LEDGER_SENTENCES = [
   "Accounting period not found.",
+  "Choose a valid fund account.",
+  "Record an account name of up to 100 characters.",
+  "Fund account not found.",
+  "This fund account is retired.",
+  "This account has postings in a closed period. Reopen that period before changing the account.",
+  "Choose a valid ledger line.",
+  "Ledger line not found.",
+  "This ledger line is not reconciled.",
+  "This accounting period is closed. Reopen it before undoing a reconciliation.",
+  "Only the fund administrator, the GP of record or an admin can read these Books records.",
+  "Choose active accounts for a new entry.",
   "An entry needs between two and fifty account lines.",
   "Choose a period and its fee expense and payable accounts.",
   "Choose a period and record the entry.",
@@ -72,6 +83,89 @@ async function rows(env: Env, sql: string, binds: (string | number)[]) {
   if (!result.success) throw new Error('Fund ledger read failed');
   return result.results;
 }
+export async function readBooksFeeTerms(env: Env, fundId: number) {
+  return rows(env, `SELECT t.id, t.effective_date, t.annual_bps, t.basis_cents, t.source,
+    u.name AS recorded_by_name, t.created_at
+    FROM fund_fee_terms t LEFT JOIN users u ON u.id = t.recorded_by
+    WHERE t.fund_id = ? ORDER BY t.effective_date DESC, t.id DESC`, [fundId]);
+}
+
+export async function readBooksHistory(env: Env, fundId: number) {
+  return rows(env, `WITH reopen AS (
+      SELECT id, user_id, created_at, CASE WHEN json_valid(details) THEN details ELSE '{}' END AS details
+      FROM activity_logs WHERE action = 'fund_ledger_period_reopened'
+    )
+    SELECT h.id, p.id AS period_id, p.label AS period_label,
+      json_extract(h.details, '$.reason') AS reason, u.name AS reopened_by, h.created_at
+    FROM reopen h
+    JOIN fund_accounting_periods p ON p.id = json_extract(h.details, '$.period_id')
+      AND p.fund_id = json_extract(h.details, '$.fund_id')
+    LEFT JOIN users u ON u.id = h.user_id
+    WHERE p.fund_id = ? ORDER BY h.created_at DESC, h.id DESC`, [fundId]);
+}
+
+export async function changeLedgerAccount(
+  env: Env, actor: { id: number; role: string }, fundId: number, accountId: number,
+  change: { name: string } | { retire: true },
+) {
+  const account = await env.DB.prepare(`SELECT a.id, a.code, a.name, a.category, a.retired_at,
+    EXISTS (SELECT 1 FROM fund_ledger_lines l
+      JOIN fund_ledger_entries e ON e.fund_id = l.fund_id AND e.id = l.entry_id
+      JOIN fund_accounting_periods p ON p.fund_id = e.fund_id AND p.id = e.period_id
+      WHERE l.fund_id = a.fund_id AND l.account_id = a.id AND e.posted = 1 AND p.closed = 1) AS closed_postings
+    FROM fund_ledger_accounts a WHERE a.fund_id = ? AND a.id = ?`).bind(fundId, accountId)
+    .first<{ id: number; code: string; name: string; category: string; retired_at: string | null; closed_postings: number }>();
+  if (!account) throw new LedgerRefusal('Fund account not found.', 404);
+  if (account.closed_postings) throw new LedgerRefusal('This account has postings in a closed period. Reopen that period before changing the account.', 409);
+  if (account.retired_at) throw new LedgerRefusal('This fund account is retired.', 409);
+
+  const name = 'name' in change ? change.name : account.name;
+  const retiredAt = 'retire' in change ? new Date().toISOString() : null;
+  const audit = retiredAt ? 'fund_ledger_account_retired' : 'fund_ledger_account_renamed';
+  await commitLedger(env, [
+    env.DB.prepare(`UPDATE fund_ledger_accounts SET name = ?, retired_at = ?, updated_at = datetime('now')
+      WHERE fund_id = ? AND id = ? AND retired_at IS NULL AND name = ?
+      AND EXISTS (SELECT 1 FROM vc_funds f WHERE f.id = fund_ledger_accounts.fund_id
+        AND (? = 'admin' OR f.fund_admin_user_id = ?))
+      AND NOT EXISTS (SELECT 1 FROM fund_ledger_lines l
+        JOIN fund_ledger_entries e ON e.fund_id = l.fund_id AND e.id = l.entry_id
+        JOIN fund_accounting_periods p ON p.fund_id = e.fund_id AND p.id = e.period_id
+        WHERE l.fund_id = fund_ledger_accounts.fund_id AND l.account_id = fund_ledger_accounts.id
+          AND e.posted = 1 AND p.closed = 1)`)
+      .bind(name, retiredAt, fundId, accountId, account.name, actor.role, actor.id),
+    ledgerAudit(env, actor.id, audit, { fund_id: fundId, account_id: accountId, before_name: account.name, name, retired_at: retiredAt }),
+  ]);
+  return { id: account.id, code: account.code, name, category: account.category, retired_at: retiredAt };
+}
+
+export async function undoLedgerReconciliation(env: Env, actor: { id: number; role: string }, fundId: number, lineId: number) {
+  const line = await env.DB.prepare(`SELECT p.closed, l.reconciled_by, l.reconciled_at, l.statement_reference, l.statement_line_reference
+    FROM fund_ledger_lines l JOIN fund_ledger_entries e ON e.fund_id = l.fund_id AND e.id = l.entry_id
+    JOIN fund_accounting_periods p ON p.fund_id = e.fund_id AND p.id = e.period_id
+    WHERE l.fund_id = ? AND l.id = ? AND e.posted = 1`).bind(fundId, lineId)
+    .first<{ closed: number; reconciled_by: number | null; reconciled_at: string | null;
+      statement_reference: string | null; statement_line_reference: string | null }>();
+  if (!line) throw new LedgerRefusal('Ledger line not found.', 404);
+  if (line.closed) throw new LedgerRefusal('This accounting period is closed. Reopen it before undoing a reconciliation.', 409);
+  if (line.reconciled_by === null) throw new LedgerRefusal('This ledger line is not reconciled.', 409);
+
+  const [updated] = await commitLedger(env, [
+    env.DB.prepare(`UPDATE fund_ledger_lines SET statement_reference = NULL, statement_line_reference = NULL,
+      statement_date = NULL, statement_amount_cents = NULL, reconciled_by = NULL, reconciled_at = NULL, updated_at = datetime('now')
+      WHERE fund_id = ? AND id = ? AND reconciled_by = ? AND reconciled_at = ?
+        AND statement_reference = ? AND statement_line_reference = ?
+      AND EXISTS (SELECT 1 FROM fund_ledger_entries e JOIN fund_accounting_periods p ON p.fund_id = e.fund_id AND p.id = e.period_id
+        JOIN vc_funds f ON f.id = e.fund_id WHERE e.fund_id = fund_ledger_lines.fund_id AND e.id = fund_ledger_lines.entry_id
+          AND e.posted = 1 AND p.closed = 0 AND (? = 'admin' OR f.fund_admin_user_id = ?))`)
+      .bind(fundId, lineId, line.reconciled_by, line.reconciled_at, line.statement_reference, line.statement_line_reference, actor.role, actor.id),
+    ledgerAudit(env, actor.id, 'fund_ledger_line_reconciliation_undone', {
+      fund_id: fundId, line_id: lineId, statement_reference: line.statement_reference,
+      statement_line_reference: line.statement_line_reference, reconciled_by: line.reconciled_by, reconciled_at: line.reconciled_at,
+    }),
+  ]);
+  return { line_id: lineId, updated: updated.meta.changes };
+}
+
 export async function ledgerPeriod(env: Env, fundId: number, periodId: number) {
   const period = await env.DB.prepare(`SELECT * FROM fund_accounting_periods WHERE fund_id=? AND id=?`).bind(fundId,periodId).first<any>();
   if (!period) throw new LedgerRefusal('Accounting period not found.',404);
@@ -94,18 +188,22 @@ export async function postLedgerEntry(env: Env, actor: any, fundId: number, peri
   }
   if (!ledgerCents(debit) || !ledgerCents(credit) || debit !== credit || (debit === 0 && kind !== 'fee_accrual'))
     throw new LedgerRefusal('The entry must balance to the cent, with equal positive debits and credits.');
-  const accounts = await rows(env,`SELECT id,category FROM fund_ledger_accounts WHERE fund_id=?`,[fundId]);
-  if (input.lines.some(line => !accounts.some(a => a.id === line.account_id))) throw new LedgerRefusal('Every account must belong to this fund.');
+  const accounts = await rows(env,`SELECT id,retired_at FROM fund_ledger_accounts WHERE fund_id=?`,[fundId]);
+  const byId = new Map(accounts.map(account => [account.id, account]));
+  if (input.lines.some(line => !byId.has(line.account_id))) throw new LedgerRefusal('Every account must belong to this fund.');
+  if (input.lines.some(line => byId.get(line.account_id)?.retired_at !== null)) throw new LedgerRefusal('Choose active accounts for a new entry.', 409);
   const uid = crypto.randomUUID();
   const statements = [env.DB.prepare(`INSERT INTO fund_ledger_entries
       (uid,fund_id,period_id,entry_date,description,kind,fee_terms_id,recorded_by)
     SELECT ?,p.fund_id,p.id,?,?,?,?,? FROM fund_accounting_periods p JOIN vc_funds f ON f.id=p.fund_id
     WHERE p.fund_id=? AND p.id=? AND p.closed=0 AND p.version=?
       AND (?='admin' OR f.fund_admin_user_id=?)
+      AND NOT EXISTS (SELECT 1 FROM json_each(?) wanted LEFT JOIN fund_ledger_accounts a
+        ON a.fund_id=p.fund_id AND a.id=wanted.value AND a.retired_at IS NULL WHERE a.id IS NULL)
       AND (? IS NULL OR ?=(SELECT t.id FROM fund_fee_terms t WHERE t.fund_id=p.fund_id
         AND t.effective_date<=p.end_date ORDER BY t.effective_date DESC,t.id DESC LIMIT 1))
       AND (?!='fee_accrual' OR NOT EXISTS (SELECT 1 FROM fund_ledger_entries e WHERE e.fund_id=p.fund_id AND e.period_id=p.id AND e.kind='fee_accrual'))`)
-    .bind(uid,input.entry_date,input.description.trim(),kind,termsId,actor.id,fundId,periodId,period.version,actor.role,actor.id,termsId,termsId,kind)];
+    .bind(uid,input.entry_date,input.description.trim(),kind,termsId,actor.id,fundId,periodId,period.version,actor.role,actor.id,JSON.stringify(input.lines.map(line=>line.account_id)),termsId,termsId,kind)];
   for (const line of input.lines) statements.push(env.DB.prepare(`INSERT INTO fund_ledger_lines(fund_id,entry_id,account_id,debit_cents,credit_cents)
     SELECT fund_id,id,?,?,? FROM fund_ledger_entries WHERE uid=? AND posted=0`)
     .bind(line.account_id,line.debit_cents,line.credit_cents,uid));
@@ -143,19 +241,26 @@ export async function accrueFundFee(env: Env, actor: any, fundId: number, period
  * gate the page draws (D6241: the GP of record reads in full but writes nothing).
  */
 export async function readFundLedger(env: Env, fund: any, full: boolean, selectedPeriod?: number, canManage: boolean = full) {
-  const periods = await rows(env,`SELECT id,label,start_date,end_date,closed,version FROM fund_accounting_periods WHERE fund_id=? ORDER BY start_date DESC,id DESC`,[fund.id]);
+  const periods = await rows(env,`SELECT p.id,p.label,p.start_date,p.end_date,p.closed,p.version,u.name AS closed_by,
+    CASE WHEN ?=1 THEN p.closed_at END AS closed_at
+    FROM fund_accounting_periods p LEFT JOIN users u ON ?=1 AND u.id=p.closed_by
+    WHERE p.fund_id=? ORDER BY p.start_date DESC,p.id DESC`,[Number(full),Number(full),fund.id]);
   const period = selectedPeriod ? periods.find(p=>p.id===selectedPeriod) : periods[0];
   if (selectedPeriod && !period) throw new LedgerRefusal('Accounting period not found.',404);
   const base = {id:fund.id,name:fund.name,can_manage:canManage,full_read:full,periods,period:period || null};
   if (!period) return {...base,summary:{entry_count:0,fee_cents:null,expense_cents:null,reconciled_lines:0},journal:[],trial_balance:[],reason:'Not recorded: no accounting period is recorded.'};
-  const entries = await rows(env,`SELECT id,uid,entry_date,description,kind,recorded_by,debit_cents,credit_cents,fee_terms_id
-    FROM fund_ledger_entries WHERE fund_id=? AND period_id=? AND posted=1 ORDER BY entry_date,id`,[fund.id,period.id]);
+  const entries = await rows(env,`SELECT e.id,e.uid,e.entry_date,e.description,e.kind,e.recorded_by,e.debit_cents,e.credit_cents,e.fee_terms_id,
+    e.created_at,u.name AS recorded_by_name FROM fund_ledger_entries e
+    LEFT JOIN users u ON ?=1 AND u.id=e.recorded_by
+    WHERE e.fund_id=? AND e.period_id=? AND e.posted=1 ORDER BY e.entry_date,e.id`,[Number(full),fund.id,period.id]);
   const lines = await rows(env,`SELECT l.id,l.entry_id,l.account_id,a.code,a.name,a.category,l.debit_cents,l.credit_cents,
-    l.statement_reference,l.statement_line_reference,l.statement_date,l.statement_amount_cents,l.reconciled_by,l.reconciled_at
+    l.statement_reference,l.statement_line_reference,l.statement_date,l.statement_amount_cents,l.reconciled_by,l.reconciled_at,
+    l.created_at,u.name AS reconciled_by_name
     FROM fund_ledger_lines l JOIN fund_ledger_entries e ON e.id=l.entry_id AND e.fund_id=l.fund_id
     JOIN fund_ledger_accounts a ON a.id=l.account_id AND a.fund_id=l.fund_id
+    LEFT JOIN users u ON ?=1 AND u.id=l.reconciled_by
     WHERE e.fund_id=? AND e.period_id=? AND e.posted=1
-      AND e.id IN (SELECT value FROM json_each(?)) ORDER BY e.entry_date,e.id,l.id`,[fund.id,period.id,JSON.stringify(entries.map(e=>e.id))]);
+      AND e.id IN (SELECT value FROM json_each(?)) ORDER BY e.entry_date,e.id,l.id`,[Number(full),fund.id,period.id,JSON.stringify(entries.map(e=>e.id))]);
   if (lines.some(l=>!ledgerCents(l.debit_cents) || !ledgerCents(l.credit_cents))) throw new Error('Invalid ledger cents');
   const fees = entries.filter(e=>e.kind==='fee_accrual');
   const expenses = lines.filter(l=>l.category==='expense' && entries.find(e=>e.id===l.entry_id)?.kind!=='fee_accrual');
