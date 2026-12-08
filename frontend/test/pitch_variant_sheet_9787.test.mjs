@@ -54,7 +54,7 @@ async function mount({ variants = [{ variants: [] }], save = (body) => json(SAVE
   };
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
   await act(async () => root.render(h(MemoryRouter, null, h(DecksTile, {
     projectId: 7, versions: [V7], current: V7, cardCount: 12, slides: SLIDES, venture: VENTURE, readOnly: false, ...props,
   }))));
