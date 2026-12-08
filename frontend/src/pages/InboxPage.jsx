@@ -4,6 +4,8 @@ import { CheckCheck, Settings as SettingsIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import NotificationList from '../components/NotificationList';
 import { useInboxTesting } from './testing/member/InboxTesting';
+import { noticeTarget } from './testing/member/testerModel.js';
+import { CleanupProposal, RemoveReviewSheet, useInboxRemove } from './inbox/InboxRemove.jsx';
 
 /**
  * `/inbox` — the notifications the bell shows, at an address (D144).
@@ -25,6 +27,10 @@ import { useInboxTesting } from './testing/member/InboxTesting';
  * Writing them again here is the obvious shortcut and the thing to avoid: two
  * renderings drift, and what they would drift about is what a person believes
  * they were told.
+ *
+ * D9831 (#9831, N3 to N8): Remove, one row after an inline confirm or a
+ * reviewed batch from Eadwyn's proposal, on this page only
+ * (`inbox/InboxRemove.jsx`). The bell passes no `actionFor` and is unchanged.
  */
 export default function InboxPage() {
   const [items, setItems] = useState([]);
@@ -52,14 +58,28 @@ export default function InboxPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const markRead = async (n) => {
+    if (n.read_at) return;
+    try { await api.markNotificationsRead({ ids: [n.id] }); } catch {}
+    setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
+  };
+
   const onItemClick = async (n) => {
-    if (!n.read_at) {
-      try { await api.markNotificationsRead({ ids: [n.id] }); } catch {}
-      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
-    }
+    await markRead(n);
     if (testing.openFor(n)) return;
     if (n.link) navigate(n.link);
   };
+
+  const remover = useInboxRemove({ items, setItems, onOpen: onItemClick, onMarkRead: markRead });
+  const [review, setReview] = useState(null);
+  // Testing's Withdraw (D1337) first, then Remove (D9831), in the one slot.
+  const actionFor = (n) => {
+    const own = testing.actionFor(n);
+    const remove = remover.actionFor(n);
+    return own ? <>{own}{remove}</> : remove;
+  };
+  // A testing notice opens its sheet here, so it opens something without a link.
+  const opens = (n) => !!(n.link || noticeTarget(n));
 
   const markAll = async () => {
     setBusy(true);
@@ -82,6 +102,7 @@ export default function InboxPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {!unreadable && (
           <button
             onClick={markAll}
             disabled={busy || !unread}
@@ -89,6 +110,7 @@ export default function InboxPage() {
           >
             <CheckCheck size={14} /> Mark all read
           </button>
+          )}
           <button
             onClick={() => navigate('/account/notifications')}
             className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
@@ -98,17 +120,28 @@ export default function InboxPage() {
         </div>
       </div>
 
+      <p role="status" aria-live="polite" className="mb-2 min-h-[1.25rem] text-xs text-emerald-700 dark:text-emerald-400" data-testid="inbox-status">
+        {remover.status}
+      </p>
+
+      {!loading && !unreadable && <CleanupProposal items={items} onAccept={setReview} />}
+
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <NotificationList
           items={items}
           loading={loading}
           unreadable={unreadable}
           onItemClick={onItemClick}
-          actionFor={testing.actionFor}
+          actionFor={actionFor}
+          opens={opens}
         />
       </div>
 
       {testing.sheet}
+      {remover.rowSheet}
+      {review && (
+        <RemoveReviewSheet proposal={review} notices={items} removeById={remover.removeById} onClose={() => setReview(null)} />
+      )}
 
       {unreadable && (
         <button

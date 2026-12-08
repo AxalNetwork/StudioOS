@@ -70,17 +70,17 @@ export default function FeedbackSheet({
   return (
     <Sheet title={title} sub={from ? <span className={`text-[12px] ${MUTED}`}>{from}{done ? '' : ' · nothing is written until you save'}</span> : null}
       onClose={onClose} width={480} phone="sheet" footer={footer} testId={testId}>
-      <div className="flex flex-col gap-3" data-testid={`${testId}-body`}>
+      <div className="flex flex-col gap-3 p-5" data-testid={`${testId}-body`}>
         {state.kind === 'saved' ? (
           <div role="status" className={`${BLOCK} border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200`} data-testid={`${testId}-saved`}>
             <b className="text-[13px]">✓ {savedLine(v.status)}</b>
-            {state.uid ? <Link className="text-[12.5px] font-semibold underline" to={itemHref(state.uid)}>Open item</Link> : null}
+            {state.uid ? <Link className="inline-flex min-h-[44px] items-center text-[12.5px] font-semibold underline sm:min-h-0" to={itemHref(state.uid)}>Open item</Link> : null}
           </div>
         ) : null}
         {state.kind === 'already' ? (
           <div role="status" className={`${BLOCK} border-axal-hairline bg-axal-ground text-axal-ink dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100`} data-testid={`${testId}-already`}>
             <b className="text-[13px]">This reply is already saved as feedback.</b>
-            <Link className="text-[12.5px] font-semibold underline" to={itemHref(state.uid)}>Open item</Link>
+            <Link className="inline-flex min-h-[44px] items-center text-[12.5px] font-semibold underline sm:min-h-0" to={itemHref(state.uid)}>Open item</Link>
           </div>
         ) : null}
         {state.kind === 'failed' || state.kind === 'problem' ? (

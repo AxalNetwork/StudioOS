@@ -46,6 +46,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { codeOnly } from './_codeOnly.mjs';
+import { supportConsequences } from '../src/pages/hq/team/actionCopy.js';
 import HqTeamActions, { HQ_ONLY_ACTIONS, ADMIN_ACTIONS, SUPPORT_SESSION_CEILING_HOURS } from '../src/pages/hq/HqTeamActions.jsx';
 import { drawsAccountControls } from '../src/lib/accountControls.js';
 import { UserDetailModal } from '../src/pages/admin/consoles/UsersConsole.jsx';
@@ -271,13 +272,17 @@ test('D507: a branch account is told at authorisation, and the card and the tabl
   // it will show what the branch reports. D530 — re-aimed: HQ's route passes
   // `target_notified` on, and the outcome line (hq_support_told_d530) says
   // Told, Not told or Not recorded from it, never asserting more.
-  assert.match(table, /The branch records the authorisation and sends the person a security notice, in the app and by email, with your name, your reason and that the session lasts 30 minutes once it is opened\. The branch reports whether that notice was stored, and this form shows what it reported once the session is authorised\./,
-    'the Support form does not say what the branch sends and that it shows what was reported');
+  // D8678 — re-aimed again: the Support form and the table footer no longer print paragraphs. The
+  // Support detail says what happens before Begin (`supportConsequences`, `team/actionCopy.js`), and
+  // the footer that explained every action on every render is gone. The property holds: the notice is
+  // described, the form says it will show what the branch reported, and nothing asserts the person was told.
+  const said = supportConsequences({ from: 'fr' }).map((r) => [r.strong, r.rest].filter(Boolean).join(' ')).join(' ');
+  assert.match(said, /fr sends the person a security notice, in the app and by email, with your name, your reason and the 30 minutes\. This form then shows whether the branch stored it\./,
+    'the Support detail does not say what the branch sends and that it shows what was reported');
+  assert.match(said, /The session lasts 30 minutes once it is opened\./);
   assert.doesNotMatch(table, /does not pass it on/, 'the Support form still says HQ\'s route drops the report');
-  assert.doesNotMatch(table, /The person is told/, 'the Support form asserts the person was told, which HQ cannot know');
-  assert.match(table, /the branch sends the person a security notice when the session is authorised, and the Support form shows whether it was stored\./,
-    'the table footer does not describe the notice');
-  assert.doesNotMatch(table, /the person is told/, 'the table footer asserts the person was told');
+  assert.doesNotMatch(said, /The person is told|the person is told/i, 'the Support detail asserts the person was told, which HQ cannot know');
+  assert.doesNotMatch(table, /Moving an account between branches closes it where it lives/, 'the footer paragraph that explained every action is back');
   assert.match(TABLE_RAW, /The branch tells the\s*\* person \(D441, said here since D507\)/, 'the header comment does not say the branch tells the person');
   assert.match(TABLE_RAW, /HQ's\s*\* route passes it on now/, 'the header comment does not record that the route reports it (D530)');
   assert.match(TABLE_RAW, /it never reads a missing value as told\./, 'the header comment no longer records that a missing report is not told');
@@ -572,15 +577,21 @@ test('the transfer offers only an active administrator, because the route refuse
     'the card does not say the successor must be active');
 });
 
-test('the page: H20\'s order, and under the overlay nothing that reads HQ\'s database is drawn', () => {
+test('the page: D8678\'s order (the people list leads, ⚑ Q1 A), and under the overlay nothing that reads HQ\'s database is drawn', () => {
   assert.match(PAGE, />Team<\/h1>/, 'the page is not headed Team');
   const holders = PAGE.indexOf('<SuperAdminHolders');
   const table = PAGE.indexOf('<HqTeamTable');
   const actions = PAGE.indexOf('<HqTeamActions');
   // D648 — the directory is the Users console alone, not the whole Admin Console.
   const directory = PAGE.indexOf('<UsersConsole');
-  assert.ok(holders > 0 && table > holders && actions > table && directory > actions,
-    'the order is not holders → Team table → action cards → directory');
+  // D8678 (#8678, ⚑ Q1 A, owner 2026-12-04): H20's four parts stay, in a new order. The Team table
+  // (scope, search, people) leads; the holder console, the action cards (closed) and the directory
+  // follow under "HQ’s powers and every account".
+  const powers = PAGE.indexOf('data-testid="hq-team-powers"');
+  assert.ok(table > 0 && powers > table && holders > powers && actions > holders && directory > actions,
+    'the order is not Team table → holders → action cards → directory');
+  assert.match(PAGE, /<details[^>]*data-testid="hq-team-powers-reference"[\s\S]*?What each power needs[\s\S]*?<HqTeamActions/,
+    'the action cards are not behind the closed "What each power needs"');
   assert.ok(PAGE.includes('<HqTeamActions viewAs={viewAs} />'), 'the cards are not told whose view this is');
   assert.ok(PAGE.includes('const { branch: viewAs } = useViewAsBranch();'));
 

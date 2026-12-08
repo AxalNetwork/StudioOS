@@ -26,7 +26,7 @@ disagrees with the code, the document is the thing to fix.
 | `AXAL_FIT_METHODOLOGY.md` | Why Axal Fit scores the way it does: rubrics, weights, bands, values, skill axes and red flags, each reproduced from `cloudflare-worker/src/services/axalFit.ts`, which wins if they disagree. Moved here from `attached_assets/`. |
 | `PRODUCTION.md` | What production actually is, and how a deploy works. |
 | `CLOUDFLARE-CUTOVER.md` | **Superseded record (2026-08).** The plan that retired GitHub Pages at the apex — executed, then overtaken: since 2026-09-01 the Worker serves both hosts (`PRODUCTION.md` has the current topology). Kept for the 5xx baseline table and the OAuth re-registration table, which is still live work. |
-| `CLOUDFLARE-PAGES-MIGRATION.md` | **Superseded record (2026-08-31).** How the apex moved to Cloudflare Pages for one day, and what bit — the failure mode that still forbids path-scoped apex routes. Pages is a mirror of `docs/` now, not a host. |
+| `CLOUDFLARE-PAGES-MIGRATION.md` | **Superseded record (2026-08-31).** How the apex moved to Cloudflare Pages for one day, and what bit — the failure mode that still forbids path-scoped apex routes. The Pages mirror was retired on 2026-09-03 (D36): the Worker is the only host. |
 | `MIGRATE_TO_CUSTOM_DOMAIN.md` | **Superseded record (2026-05).** The runbook that made `app.axal.vc` a Workers Custom Domain; its apex rows predate the 2026-09-01 flip that made `axal.vc` one too. |
 | `LEGAL_ENTITIES.md` | The entity set and what each is for. |
 | `SIGNALS.md` | The signals subsystem. |
@@ -51,7 +51,7 @@ from the route map (`route-map/`) and `frontend/src/sidebarConfig.js`. Every
 routing change used to rewrite both, so parallel branches conflicted on them;
 now `.gitignore` lists them. To read them, run `npm run docs:routing`, which
 writes them into this folder, or download the `routing-docs` artifact of any CI
-run's `routing docs (artifact)` job. `node scripts/build-profile-routing.mjs --check` (in
+run, uploaded by a step of its `ci / fast` job. `node scripts/build-profile-routing.mjs --check` (in
 `npm run test:guards`) fails when the projection cannot be built, a canvas
 reaches no workspace, a table is malformed, or either file is committed again.
 Change the sources; never edit or commit the output.

@@ -23,8 +23,22 @@
  * own facet, never a sum), a row's stage, geography and cheque from its
  * `mandate` block, and `coverage.mandate`. Nothing here filters, counts or
  * adds: every number printed is one the answer carries.
+ *
+ * D7758 (#7758, boards RFD-10 to RFD-12): a record is named by the kind the
+ * Worker serves (D7744 `record_kind`), never as a fund vehicle by default. The
+ * count line reads "N records match" with the answer's own kind counts
+ * (`facets.kind`) beside it, and an answer that carries no kind reads
+ * "records". The Kind filter sends `kind` (a served value or `none`); the
+ * reported-date sort is D7750's `reported` / `-reported`; a row prints its
+ * served `reported` date, undated or unavailable state, with no age and no
+ * reading of the browser's clock (D7750's departure: no old-record flag).
+ * Coverage by Manager HQ region, by kind and by reported year prints the
+ * answer's `coverage.hq_regions`, `coverage.kinds` and `coverage.reported_years`
+ * as served, each value its own row. Words for a kind are the profile's
+ * (`KINDS`, D7757); which kinds exist, and how many, is the answer's.
  */
 import { currencyCode, toMajorString } from '../../lib/money.js';
+import { KINDS, day, kindOf } from './fundProfileRead.js';
 
 export const PAGE_SIZES = [25, 50, 100];
 
@@ -35,10 +49,13 @@ export const SORT_OPTIONS = [
   ['size', 'Size, smallest first'],
   ['-vintage', 'Vintage, newest first'],
   ['vintage', 'Vintage, oldest first'],
+  // D7758 (RFD-12): D7750's reported-date sort; undated rows come last either way.
+  ['-reported', 'Reported date, newest first'],
+  ['reported', 'Reported date, oldest first'],
 ];
 
 /** D7166 part 2 (RFD-03A): the sort as the phone's thumb bar names it, "Sort · Size ↓". */
-const SORT_SHORT = { name: 'Name A–Z', '-name': 'Name Z–A', '-size': 'Size ↓', size: 'Size ↑', '-vintage': 'Vintage ↓', vintage: 'Vintage ↑' };
+const SORT_SHORT = { name: 'Name A–Z', '-name': 'Name Z–A', '-size': 'Size ↓', size: 'Size ↑', '-vintage': 'Vintage ↓', vintage: 'Vintage ↑', '-reported': 'Reported ↓', reported: 'Reported ↑' };
 export function sortShort(sort) {
   return SORT_SHORT[sort] || SORT_SHORT.name;
 }
@@ -96,6 +113,8 @@ export const EMPTY_QUERY = Object.freeze({
   // D7756: D7749's keys. `cheque` is a whole amount (sent only with `cheque_currency`), `worded` or `none`;
   // `cheque_currency` alone is the control's chosen currency and is never sent without an amount.
   stage: '', invests_in: '', cheque: '', cheque_currency: '',
+  // D7758: D7744's `kind`, one served kind or `none` (kind not recorded).
+  kind: '',
 });
 
 /** D7756: the address and query keys D7749 reads, as the Worker names them (short enough for a kept sign-in link). */
@@ -151,6 +170,8 @@ export function toParams(query) {
     eifo: query.eifo ? 1 : undefined,
     // D7756: only the mandate keys asked are sent (an undefined key is left out, not sent empty).
     ...Object.fromEntries(Object.entries(mandateParams(query)).filter(([, v]) => v !== undefined)),
+    // D7758: `kind` only when one is asked (left out, not sent empty).
+    ...(query.kind ? { kind: query.kind } : {}),
     sort: query.sort,
     limit: query.limit,
     offset: query.offset,
@@ -158,6 +179,7 @@ export function toParams(query) {
 }
 
 const num = (n) => Number(n).toLocaleString('en-US');
+const records = (n) => `${num(n)} ${n === 1 ? 'record' : 'records'}`;
 
 /** "1–25 of 2,616", from the page the API answered. */
 export function rangeLabel(offset, count, total) {
@@ -250,6 +272,7 @@ export const recorded = has;
 export function activeFilters(query, facets) {
   const label = (list, value) => (list || []).find((x) => x.value === value)?.label || value;
   const out = [...mandateFilters(query, facets)];
+  if (query.kind) out.push({ key: 'kind', label: `Kind: ${query.kind === 'none' ? 'not recorded' : kindWord(query.kind, facets)}` });
   if (query.hq_country) out.push({ key: 'hq_country', label: `HQ: ${label(facets?.hq_country, query.hq_country)}` });
   if (query.focus) out.push({ key: 'focus', label: `Focus: ${label(facets?.focus, query.focus)}` });
   const ccy = query.size_currency || 'EUR';
@@ -317,13 +340,19 @@ export function directoryTabLabel(total) {
 export { num as formatCount };
 
 /**
- * D7166 (RFD-02): the count line, "11 fund vehicles match" beside "of 1,966
- * in the directory, unfiltered", from the API's `total` and `coverage.total`.
+ * D7166 (RFD-02): the count line beside "of 1,966 in the directory,
+ * unfiltered", from the API's `total` and `coverage.total`. D7758 (RFD-10,
+ * #7738 Q7 A): "212 records match: 140 fund vehicles, 58 managers", the kinds
+ * from the answer's `facets.kind` (which leaves the kind filter out, so with
+ * no kind asked its counts are the matches); with a kind asked, that kind
+ * alone. Each kind is listed with its own count, none added together. An
+ * answer with no kind counts reads "N records match".
  */
 export function matchLine(data) {
   const n = Number(data?.total || 0);
+  const parts = kindBreakdown(data);
   return {
-    match: `${num(n)} fund ${n === 1 ? 'vehicle matches' : 'vehicles match'}`,
+    match: `${num(n)} ${n === 1 ? 'record matches' : 'records match'}${parts.length ? `: ${parts.join(', ')}` : ''}`,
     of: `of ${num(data?.coverage?.total || 0)} in the directory, unfiltered`,
   };
 }
@@ -398,10 +427,12 @@ export function zeroHint(query, facets) {
   if (query.vintage) options.push(['vintage', sum(facets.vintage)]);
   if (query.eif) options.push(['eif', backed(facets.eif)]);
   if (query.eifo) options.push(['eifo', backed(facets.eifo)]);
+  // D7758: kinds never overlap (one `record_kind` per row), so the kind facet's sum is the list without it.
+  if (query.kind) options.push(['kind', sum(facets.kind)]);
   const best = options.filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0];
   if (!best) return null;
-  const names = { size: 'the size filter', vintage: 'the vintage filter', eif: 'EIF', eifo: 'EIFO' };
-  return { key: best[0], count: best[1], text: `Removing ${names[best[0]]} would show ${num(best[1])} fund ${best[1] === 1 ? 'vehicle' : 'vehicles'}.` };
+  const names = { size: 'the size filter', vintage: 'the vintage filter', eif: 'EIF', eifo: 'EIFO', kind: 'the kind filter' };
+  return { key: best[0], count: best[1], text: `Removing ${names[best[0]]} would show ${records(best[1])}.` };
 }
 
 /**
@@ -466,7 +497,7 @@ export function citationOf(item) {
  * list. Only values that differ from `EMPTY_QUERY` are written; other
  * parameters (`view`) are kept as they are.
  */
-const TEXT_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'size_min', 'size_max', 'size_currency', 'vintage', 'sort', ...MANDATE_KEYS];
+const TEXT_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'size_min', 'size_max', 'size_currency', 'vintage', 'sort', ...MANDATE_KEYS, 'kind'];
 export function queryFromSearch(params) {
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : null);
   const out = { ...EMPTY_QUERY };
@@ -478,6 +509,8 @@ export function queryFromSearch(params) {
   if (!CURRENCY_RE.test(out.cheque_currency)) out.cheque_currency = '';
   if (CHEQUE_AMOUNT_RE.test(out.cheque) && !out.cheque_currency) out.cheque = '';
   if (out.cheque && !CHEQUE_AMOUNT_RE.test(out.cheque) && !CHEQUE_SIDES.includes(out.cheque)) out.cheque = '';
+  // D7758: a kind is a lower-case word (the Worker names the set and refuses one it does not hold).
+  if (!KIND_RE.test(out.kind)) out.kind = '';
   out.eif = get('eif') === '1';
   out.eifo = get('eifo') === '1';
   const limit = Number(get('limit'));
@@ -551,7 +584,6 @@ function mandateFilters(query, facets) {
   return out;
 }
 
-const records = (n) => `${num(n)} ${n === 1 ? 'record' : 'records'}`;
 
 /**
  * D7756 (RFD-08): under the count, what each mandate filter leaves out, with
@@ -745,4 +777,167 @@ export function mandateCoverageRows(coverage) {
       { key: 'manager', label: 'Stated manager', n: n('manager'), zero: MANAGER_REASON },
     ],
   };
+}
+
+// ---------------------------------------------------------------------------
+// D7758 (#7758, RFD-10 to RFD-12): record kinds, the reported date and coverage by region, kind and year.
+// ---------------------------------------------------------------------------
+
+const KIND_RE = /^[a-z_]{0,40}$/;
+
+/** D7758 (RFD-10B): the search label, naming what D7749's `q` matches: the name, the vehicle label and a stated manager. */
+export const SEARCH_LABEL = 'Search names, vehicle labels and stated managers';
+
+/** D7758 (RFD-12B): the sentence under coverage by region, kind and year. */
+export const INVENTORY_SENTENCE = 'These lists are not a current worldwide inventory of active funds. Each record is what a list said, on the date it gives.';
+
+/** D7758: the Manager HQ region's note, so it is never read as where funds invest. */
+export const HQ_REGION_NOTE = 'Where the manager is based, not where it invests.';
+
+const lowerFirst = (w) => (w ? `${w[0].toLowerCase()}${w.slice(1)}` : w);
+
+/**
+ * D7758: a kind's word, singular ("Fund vehicle", "Manager"). A kind the
+ * profile knows takes its words (`KINDS`, D7757), so a row, its Sheet and its
+ * profile agree; any other served kind reads by the answer's own label; `none`
+ * (or no kind) reads as the answer labels it, else "Kind not recorded".
+ */
+export function kindWord(value, facets) {
+  const entry = facetEntry(facets?.kind, value || 'none');
+  if (!value || value === 'none') return entry?.label || KINDS.unknown.eyebrow;
+  if (KINDS[value] && value !== 'unknown') return KINDS[value].eyebrow;
+  return entry?.label || termWord(value);
+}
+
+/** D7758: whether an answer row says anything of its kind (the Worker always sends `record_kind`, null when not recorded). */
+export const hasKind = (item) => !!item && typeof item === 'object' && Object.prototype.hasOwnProperty.call(item, 'record_kind');
+
+/** "140 fund vehicles", "1 manager", "2 with kind not recorded". */
+export function kindCount(value, n, facets) {
+  if (!value || value === 'none') return `${num(n)} with ${lowerFirst(kindWord('none', facets))}`;
+  const w = lowerFirst(kindWord(value, facets));
+  return `${num(n)} ${n === 1 ? w : `${w}s`}`;
+}
+
+/**
+ * D7758 (RFD-10): the kinds beside the count line. With no kind asked, each
+ * kind of `facets.kind` with a count, as served (that facet leaves only the
+ * kind filter out, so its counts are the matches); with a kind asked, that
+ * kind and the answer's `total`. Empty when the answer carries no kind counts.
+ */
+export function kindBreakdown(data) {
+  const n = Number(data?.total || 0);
+  if (!n) return [];
+  if (data?.kind) return [kindCount(data.kind, n, data.facets)];
+  const list = Array.isArray(data?.facets?.kind) ? data.facets.kind : null;
+  if (!list) return [];
+  return list.filter((x) => Number(x?.count) > 0).map((x) => kindCount(x.value, Number(x.count), data.facets));
+}
+
+/** D7758 (RFD-10): the Kind filter's options, from `facets.kind`: each kind with a count, and the asked one kept. */
+export function kindOptions(facets, asked) {
+  const list = Array.isArray(facets?.kind) ? facets.kind : [];
+  const out = list.filter((x) => Number(x?.count) > 0 || x?.value === asked)
+    .map((x) => ({ value: x.value, label: kindWord(x.value, facets), count: Number(x.count ?? 0) }));
+  if (asked && !out.some((x) => x.value === asked)) out.push({ value: asked, label: kindWord(asked, facets), count: null });
+  return out;
+}
+
+const joinAnd = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0]);
+
+/**
+ * D7758: the intro's subject, the kinds the whole directory holds by
+ * `coverage.kinds` ("fund vehicles and managers"), else "records".
+ */
+export function introSubject(coverage) {
+  const list = Array.isArray(coverage?.kinds) ? coverage.kinds : [];
+  const words = list.filter((x) => x?.value && x.value !== 'none' && Number(x.count) > 0)
+    .map((x) => `${lowerFirst(kindWord(x.value, { kind: list }))}s`);
+  return words.length ? joinAnd(words) : 'records';
+}
+
+/**
+ * D7758 (RFD-10B, RFD-11): a row's size cell. A size in a marked currency
+ * prints; a manager, accelerator or resource with no size reads Not applicable
+ * with the profile's reason (never Not recorded, never 0); a size the Worker
+ * withholds because its currency is not recorded reads "Currency not recorded"
+ * with the Worker's reason (the amount is not served, so it is not shown);
+ * any other row reads Not recorded.
+ */
+export function sizeCellOf(item) {
+  const s = sizeOf(item);
+  if (s.text) return { state: 'sized', ...s };
+  const k = kindOf(item);
+  if (k.notApplicable) return { state: 'na', text: null, currency: null, reason: k.notApplicable };
+  if (s.reason && s.reason !== 'Not recorded') return { state: 'no_currency', text: null, currency: null, reason: s.reason };
+  return { state: 'none', text: null, currency: null, reason: s.reason };
+}
+
+/** D7758 (RFD-10B): vintage, or Not applicable on a kind that is not one vehicle, or Not recorded. */
+export function vintageCellOf(item) {
+  if (item?.fund_year != null) return { state: 'recorded', text: String(item.fund_year) };
+  const k = kindOf(item);
+  return k.notApplicable ? { state: 'na', reason: k.notApplicable } : { state: 'none', reason: null };
+}
+
+/**
+ * D7758 (RFD-12): a row's reported date from D7750's `reported` block:
+ * "Reported 4 Nov 2024" as served (a future date too, read as written), the
+ * undated state with the Worker's reason, or Unavailable when the statements
+ * could not be read. No age, no threshold and no reading of the browser's
+ * clock. Null when the answer carries no block.
+ */
+export function reportedOf(item) {
+  const r = item?.reported;
+  if (!r || typeof r !== 'object') return null;
+  if (r.status === 'dated' && typeof r.date === 'string' && r.date) return { state: 'dated', text: `Reported ${day(r.date)}`, date: r.date };
+  if (r.status === 'undated') return { state: 'undated', text: 'Reported date not recorded', reason: r.reason || null };
+  return { state: 'unavailable', text: 'Reported date unavailable', reason: r.reason || null };
+}
+
+/** True when the list is ordered by reported date. */
+export const reportedSorted = (sort) => sort === 'reported' || sort === '-reported';
+
+/**
+ * D7758 (RFD-12): under a reported-date sort, the order and the undated rows
+ * that come last, "947 of 3,180", from `reported_undated` and `total`. Null
+ * for any other sort, or when the answer does not count them.
+ */
+export function reportedSortLine(query, data) {
+  if (!reportedSorted(query?.sort) || !data || data.reported_undated == null) return null;
+  const u = Number(data.reported_undated);
+  return {
+    title: `Sorted by ${lowerFirst(sortLabel(query.sort))}.`,
+    body: u ? `Rows with no reported date come last: ${num(u)} of ${num(data.total || 0)}.` : 'Every matching row has a reported date.',
+  };
+}
+
+/**
+ * D7758 (RFD-12B): coverage by Manager HQ region, by kind and by reported year,
+ * from `coverage.hq_regions`, `coverage.kinds` and `coverage.reported_years`.
+ * Each value is its own row with its served count; values counting nothing are
+ * left out, and nothing is added. A block the answer marks unavailable reads
+ * Unavailable; a block it does not carry is not drawn.
+ */
+export function ageCoverage(coverage) {
+  const total = Number(coverage?.total || 0);
+  const rows = (values, label = (v) => v.label || v.value) => (Array.isArray(values) ? values : [])
+    .filter((v) => Number(v?.count) > 0).map((v) => ({ key: v.value, label: label(v), n: Number(v.count) }));
+  const boxes = [];
+  const hq = coverage?.hq_regions;
+  if (hq) {
+    boxes.push(hq.status === 'unavailable' || !Array.isArray(hq.values)
+      ? { key: 'hq', title: 'By Manager HQ region', note: HQ_REGION_NOTE, state: 'unavailable' }
+      : { key: 'hq', title: 'By Manager HQ region', note: HQ_REGION_NOTE, state: 'ok', rows: rows(hq.values), basis: hq.basis || null });
+  }
+  if (Array.isArray(coverage?.kinds)) {
+    boxes.push({ key: 'kind', title: 'By kind', state: 'ok', rows: rows(coverage.kinds, (v) => kindWord(v.value, { kind: coverage.kinds })) });
+  }
+  const yr = coverage?.reported_years;
+  if (yr) {
+    boxes.push(yr.status === 'ok' && Array.isArray(yr.values)
+      ? { key: 'year', title: 'By reported year', state: 'ok', rows: rows(yr.values) }
+      : { key: 'year', title: 'By reported year', state: 'unavailable', reason: yr.reason || null });
+  }
+  return { total, boxes };
 }

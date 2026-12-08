@@ -9,11 +9,12 @@ import {
   activeFilters, backingOf, chequeAmount, chequeCurrencyOptions, citationOf, coverageRows, directoryLine, directoryTotalOf, formatCount, listSizeText,
   mandateCoverageRows, mandateExclusions, mandateFilterState, mandateOf, mandateProvenance, matchLine, pageInfo, pageList, swapInForce, swapLine,
   queryFromSearch, recorded, removeFilter, restoredLine, searchFromQuery, showUnsized, showUnsizedLabel, sizeCompareLine, sizeCurrencyOptions,
-  sizeExclusion, sizeOf, sortLabel, sortShort, toParams, unknownCurrencyLine, vehicleLabel, zeroHint,
+  sizeExclusion, sortLabel, sortShort, toParams, unknownCurrencyLine, vehicleLabel, zeroHint,
+  INVENTORY_SENTENCE, SEARCH_LABEL, ageCoverage, hasKind, introSubject, kindOptions, kindWord, reportedOf, reportedSortLine, sizeCellOf, vintageCellOf,
 } from './fundDirectoryRead';
 import { FUNDS_FILTERS_DROPPED, consumeFundsReturn } from '../../lib/pendingNext.js';
 import { canAddToResearch } from './researchComparisons.js';
-import { ACTIONS, UNAVAILABLE, WITHDRAWN, day, reportedSize, rereadBeforeAction, returnTarget } from './fundProfileRead.js';
+import { ACTIONS, UNAVAILABLE, WITHDRAWN, day, kindOf, reportedSize, rereadBeforeAction, returnTarget } from './fundProfileRead.js';
 import { ProposedFields, SourceChip, SourceDatesCard, StateChip } from './FundProvenance.jsx';
 import ResearchActions from './ResearchActions.jsx';
 
@@ -96,6 +97,20 @@ const AddToResearch = lazy(() => import('./AddToResearch.jsx'));
  * phone card carry the stage, geography and cheque of their `mandate` block
  * with one source chip each; coverage reads `coverage.mandate`. The Worker's
  * cheque filter is one amount, so the canvas's From and To is one field.
+ *
+ * D7758 (#7758, boards RFD-10 to RFD-12): every record is named by the kind
+ * the Worker serves. The count line reads "N records match" with the answer's
+ * kind counts beside it; the table heading is Record · kind, each row and
+ * phone card carry the kind word, the Sheet's eyebrow is the record's kind,
+ * and the empty line, the phone's Show button and the intro say records. A
+ * Kind filter (D7744's `kind`) joins the filter row and the phone sheet with
+ * its facet counts, chip and address key. The reported-date sort (D7750) is
+ * offered and kept in the address; a row prints its served reported date, or
+ * says it is undated or unavailable, with no age read from the browser's
+ * clock. Coverage adds the answer's counts by Manager HQ region, kind and
+ * reported year, and says these lists are not a current worldwide inventory.
+ * A manager's size and vintage read Not applicable; a size the Worker withholds
+ * for want of a currency reads Currency not recorded.
  */
 
 const SELECT = 'w-full rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2 text-[12.5px] text-axal-ink dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100';
@@ -128,6 +143,16 @@ export function NotRecorded({ reason }) {
   );
 }
 
+/** D7758 (RFD-10B): "Not applicable", with the reason, for a fact a record of this kind does not have. */
+export function NotApplicable({ reason }) {
+  return (
+    <span className="block" data-testid="fund-not-applicable">
+      <StateChip kind="na" />
+      {reason ? <span className="mt-1 block text-[11.5px] text-axal-faint">{reason}</span> : null}
+    </span>
+  );
+}
+
 function Backing({ item, long = false }) {
   const b = backingOf(item);
   if (b.kind === 'named') {
@@ -153,6 +178,8 @@ function Backing({ item, long = false }) {
  */
 export function FundDetails({ item }) {
   const size = reportedSize(item);
+  // D7758 (RFD-10B): a manager, accelerator or resource is not one vehicle, so a size, vintage or vehicle it lacks is Not applicable.
+  const kind = kindOf(item);
   const website = safeHref(item.website);
   const linkedin = safeHref(item.linkedin);
   const reported = day(item.provenance?.reported_on || item.fund_date);
@@ -165,10 +192,12 @@ export function FundDetails({ item }) {
             ? <><span className="font-mono text-[15px] font-semibold text-axal-ink dark:text-gray-100">{size.text} <span className="text-[11px] text-axal-muted">{size.currency}</span></span>
               <span className="block text-[11.5px] text-axal-faint">{reported ? `Reported ${reported}` : 'Reported date not recorded'}{recorded(item.quarter) ? ` · ${item.quarter}` : ''}</span>
               {item.provenance ? <span className="mt-1 block"><SourceChip provenance={item.provenance} /></span> : null}</>
-            : <NotRecorded reason={size.reason === 'Not recorded' ? 'The list records no size for this vehicle.' : size.reason} />}
+            : kind.notApplicable ? <NotApplicable reason={kind.notApplicable} />
+              : <NotRecorded reason={size.reason === 'Not recorded' ? 'The list records no size for this vehicle.' : size.reason} />}
         </dd>
         <dt className={DT}>Vintage</dt>
-        <dd className="m-0">{item.fund_year != null ? <span className="font-mono">{item.fund_year}</span> : <NotRecorded reason="The list records no vintage for this vehicle." />}</dd>
+        <dd className="m-0">{item.fund_year != null ? <span className="font-mono">{item.fund_year}</span>
+          : kind.notApplicable ? <NotApplicable reason={kind.notApplicable} /> : <NotRecorded reason="The list records no vintage for this vehicle." />}</dd>
         <dt className={DT}>Manager HQ</dt>
         <dd className="m-0">{recorded(item.hq) ? <>{item.hq}<span className="block text-[11.5px] text-axal-faint">Where the manager is based, not where it invests</span></> : <NotRecorded reason="The list records no HQ for this manager." />}</dd>
         <dt className={DT}>Stated focus</dt>
@@ -187,7 +216,8 @@ export function FundDetails({ item }) {
         <dt className={DT}>EIF / EIFO</dt>
         <dd className="m-0"><Backing item={item} long /></dd>
         <dt className={DT}>Vehicle</dt>
-        <dd className="m-0">{recorded(item.fund_number) ? `${vehicleLabel(item).vehicle} · managed by ${item.name}` : <NotRecorded reason="The source names no fund number, so this row is the manager's." />}</dd>
+        <dd className="m-0">{recorded(item.fund_number) ? `${vehicleLabel(item).vehicle} · managed by ${item.name}`
+          : kind.notApplicable ? <NotApplicable reason={kind.notApplicable} /> : <NotRecorded reason="The source names no fund number, so this row is the manager's." />}</dd>
         <dt className={DT}>Label in the list</dt>
         <dd className="m-0">{recorded(item.fund_number) ? item.fund_number : <NotRecorded />}</dd>
         <dt className={DT}>Website</dt>
@@ -376,6 +406,16 @@ function FilterFields({ idp, query, onQuery, facets, data, stacked = false, onRe
   return (
     <>
       <MandateFields idp={idp} query={query} onQuery={onQuery} facets={facets} data={data} stacked={stacked} onRetry={onRetry} />
+      {/* D7758 (RFD-10): Kind, D7744's `kind`, built only once the answer serves its facet (or a kind is asked). */}
+      {(Array.isArray(facets?.kind) || query.kind) && (
+        <div className={box}>
+          <label htmlFor={`${idp}-kind`} className={LABEL}>Kind</label>
+          <select id={`${idp}-kind`} className={`${SELECT}${tall}`} value={query.kind} onChange={(e) => onQuery({ kind: e.target.value })}>
+            <option value="">Any kind</option>
+            {facetOptions(kindOptions(facets, query.kind), '')}
+          </select>
+        </div>
+      )}
       {/* D7756 (RFD-08): Manager HQ says it is where the manager is based, beside Invests in. */}
       {select('hq', <>Manager HQ<span className="font-normal"> · where based</span></>, query.hq_country, 'hq_country', 'All HQs', facets?.hq_country)}
       {select('focus', 'Stated focus', query.focus, 'focus', 'Any focus', facets?.focus)}
@@ -438,7 +478,7 @@ function Filters({ search, onSearch, query, onQuery, facets, data, onRetry }) {
     <Card padding="md">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-[1_1_320px]">
-          <label htmlFor="fd-q" className={LABEL}>Search fund vehicles or managers</label>
+          <label htmlFor="fd-q" className={LABEL}>{SEARCH_LABEL}</label>
           <div className="relative">
             <Search size={14} className="pointer-events-none absolute left-3 top-2.5 text-axal-faint" aria-hidden="true" />
             <input id="fd-q" type="search" placeholder="e.g. Dawn Capital" value={search} onChange={(e) => onSearch(e.target.value)}
@@ -480,16 +520,16 @@ function PhoneBar({ query, active, onSort, onFilters }) {
   );
 }
 
-/** "Show 11 fund vehicles", from the live answer; no number while the read is out or failed. */
+/** "Show 11 records" (D7758, #7738 Q7 A), from the live answer; no number while the read is out or failed. */
 export function showLabel(result) {
   const n = result?.data?.total;
   if (result?.loading || result?.error || typeof n !== 'number') return 'Show results';
-  return `Show ${formatCount(n)} fund ${n === 1 ? 'vehicle' : 'vehicles'}`;
+  return `Show ${formatCount(n)} ${n === 1 ? 'record' : 'records'}`;
 }
 
 /**
  * D7166 part 2 (RFD-03B): the phone's full-height filter sheet. A full-screen page below 640px (`Sheet`'s
- * phone="full"), named "Filters", with Clear all in its head and "Show N fund vehicles" in thumb reach. Filters
+ * phone="full"), named "Filters", with Clear all in its head and "Show N records" in thumb reach. Filters
  * apply as they change, so N is the API's answer; the count is also said politely inside the sheet, since the page
  * behind it is inert. Escape, × or Show close it, and focus returns to the Filters button.
  */
@@ -510,7 +550,7 @@ function FilterSheet({ query, onQuery, facets, result, active, onClear, onClose,
   );
 }
 
-/** D7166 part 2 (RFD-03A): the phone's Sort, a bottom sheet of the six orders. A choice applies at once. */
+/** D7166 part 2 (RFD-03A): the phone's Sort, a bottom sheet of the orders (D7758: eight, with reported date). A choice applies at once. */
 function SortSheet({ query, onQuery, onClose }) {
   return (
     <Sheet title="Sort" onClose={onClose} width={480} phone="sheet" testId="fd-sort-sheet"
@@ -640,6 +680,49 @@ function MandateCoverage({ coverage }) {
   ));
 }
 
+/**
+ * D7758 (RFD-12B): coverage by Manager HQ region (where the manager is based, never where it invests), by kind and
+ * by reported year, each row the answer's own count of the whole directory, and the sentence that these lists are not
+ * a current worldwide inventory. A block the answer marks unavailable says so; it is not zero.
+ */
+function AgeCoverage({ coverage }) {
+  const { total, boxes } = ageCoverage(coverage);
+  if (!boxes.length) return null;
+  return (
+    <div className="mt-4 border-t border-axal-hairline pt-3 dark:border-gray-800" data-testid="fund-directory-age-coverage">
+      <div className="grid gap-x-7 gap-y-4 sm:grid-cols-3">
+        {boxes.map((b) => (
+          <section key={b.key} aria-labelledby={`fd-cov-${b.key}`} data-testid={`fund-directory-coverage-by-${b.key}`} className="min-w-0">
+            <h4 id={`fd-cov-${b.key}`} className="text-[12.5px] font-extrabold text-axal-ink dark:text-gray-100">{b.title}</h4>
+            {b.note ? <p className="text-[11px] text-axal-faint">{b.note}</p> : null}
+            {b.state !== 'ok' ? (
+              <div className="mt-2 space-y-1">
+                <StateChip kind="un" />
+                <p className="text-[11px] text-axal-faint">The fund statements could not be read, so these counts are not shown. They are not zero.</p>
+              </div>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {b.rows.map((r) => (
+                  <li key={r.key}>
+                    <div className="flex justify-between gap-3 text-[12px]">
+                      <span className="min-w-0 break-words text-axal-muted">{r.label}</span>
+                      <span className="font-mono text-axal-ink dark:text-gray-100">{formatCount(r.n)}<span className="text-axal-faint"> / {formatCount(total)}</span></span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded bg-axal-ground dark:bg-gray-800">
+                      <div className="h-full min-w-[2px] rounded bg-violet-600" style={{ width: `${total ? (r.n / total) * 100 : 0}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
+      <p className="mt-3 text-[12px] font-semibold text-axal-muted dark:text-gray-300" data-testid="fund-directory-inventory">{INVENTORY_SENTENCE}</p>
+    </div>
+  );
+}
+
 function CoverageCard({ coverage }) {
   const rows = coverageRows(coverage);
   const total = coverage?.total || 0;
@@ -668,6 +751,7 @@ function CoverageCard({ coverage }) {
         <MandateCoverage coverage={coverage} />
       </div>
       {unknownLine && <p className="mt-3 text-[11.5px] text-axal-muted">{unknownLine}</p>}
+      <AgeCoverage coverage={coverage} />
     </Card>
   );
 }
@@ -710,6 +794,43 @@ function SourcesList({ data }) {
       {data.source_boundary && <p>{data.source_boundary}</p>}
     </div>
   );
+}
+
+/**
+ * D7758 (RFD-10): the line under a row's name, its kind as a word and then its manager ("Manager · Larchmont"). An
+ * answer row that carries no `record_kind` key says nothing of its kind, so the line is its manager alone, as before.
+ */
+function ManagerLine({ item, v, data, className, as: Tag = 'div' }) {
+  const kind = hasKind(item);
+  const manager = v.manager !== v.vehicle;
+  if (!kind && !manager) return null;
+  return <Tag className={className}>{kind ? <KindWord item={item} data={data} /> : null}{kind && manager ? ' · ' : ''}{manager ? v.manager : ''}</Tag>;
+}
+
+/** D7758 (RFD-10): the row's kind as a word; a kind not recorded is the Not recorded chip with the answer's words. */
+function KindWord({ item, data }) {
+  if (!item?.record_kind) return <span data-testid="fund-kind" title={item?.record_kind_reason || undefined}><StateChip kind="nr">{kindWord('none', data?.facets)}</StateChip></span>;
+  return <span data-testid="fund-kind" className="font-semibold text-axal-ink dark:text-gray-200">{kindWord(item.record_kind, data?.facets)}</span>;
+}
+
+/** D7758 (RFD-12): the row's served reported date, undated, or unavailable; never an age. */
+function ReportedLine({ item }) {
+  const r = reportedOf(item);
+  if (!r) return null;
+  return (
+    <div data-testid="fund-reported" data-state={r.state} className="text-[11px] text-axal-faint dark:text-gray-400" title={r.reason || undefined}>
+      {r.state === 'dated' ? <>Reported <span className="font-mono">{day(r.date)}</span></>
+        : r.state === 'undated' ? r.text : <><StateChip kind="un" /> <span>{r.text}</span></>}
+    </div>
+  );
+}
+
+/** D7758 (RFD-10B, RFD-11): a size, Not applicable for a kind that is not one vehicle, Currency not recorded, or Not recorded. */
+function SizeCell({ cell }) {
+  if (cell.state === 'sized') return <span className="font-mono text-axal-ink dark:text-gray-100">{cell.text}<span className="block text-[10.5px] text-axal-faint">{cell.currency}</span></span>;
+  if (cell.state === 'na') return <span title={cell.reason}><StateChip kind="na" /></span>;
+  if (cell.state === 'no_currency') return <span title={cell.reason} data-testid="fund-size-no-currency"><StateChip kind="nr">Currency not recorded</StateChip></span>;
+  return <Unrecorded reason={cell.reason}>Not recorded</Unrecorded>;
 }
 
 function Pager({ data, onQuery }) {
@@ -800,7 +921,7 @@ function Drawer({ item, drawer, onClose, onAdd, busy, isAdded, dossierOf, notice
     </div>
   ) : null;
   return (
-    <Sheet label={`${v.vehicle} details`} eyebrow="Fund vehicle" title={v.vehicle} sub={sub || undefined} onClose={onClose} width={480} phone="sheet" testId="fd-drawer-sheet" footer={footer}>
+    <Sheet label={`${v.vehicle} details`} eyebrow={kindOf(fresh || item).eyebrow} title={v.vehicle} sub={sub || undefined} onClose={onClose} width={480} phone="sheet" testId="fd-drawer-sheet" footer={footer}>
       <div id="fd-drawer" className="px-5 pb-5 pt-1">
         {/* The save's outcome, beside the control that made it. Always in the
             tree, so a screen reader hears the sentence when it arrives. */}
@@ -844,18 +965,21 @@ export function FundDirectoryView({
 }) {
   const { loading, error, data } = result;
   const active = activeFilters(query, facets);
-  const reasons = data ? [...new Set(data.items.map((x) => sizeOf(x)).filter((s) => !s.text).map((s) => s.reason))] : [];
+  // D7758: a Not applicable size is not a missing one, so its reason is not listed with the sizes no source records.
+  const reasons = data ? [...new Set(data.items.map((x) => sizeCellOf(x)).filter((s) => s.state === 'none' || s.state === 'no_currency').map((s) => s.reason))] : [];
   const excluded = sizeExclusion(query, facets);
   const hint = data && data.total === 0 ? zeroHint(query, facets) : null;
   // D7756 (RFD-08): Show them swaps one mandate filter for its other side and keeps every other filter.
   const showMandate = (key, patch) => (onShowMandate ? onShowMandate(key, patch) : onQuery(patch));
   const swap = swapped && swapInForce(swapped, query) && !loading && !error ? swapLine(swapped, data) : null;
+  const sortLine = reportedSortLine(query, data);
   return (
     <section data-testid="fund-directory" className="space-y-4">
       <div>
         <h2 className="text-xl font-extrabold tracking-tight text-axal-ink dark:text-gray-100">Fund directory</h2>
         <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-axal-muted">
-          Find venture fund vehicles, check where each fact came from, and keep a shortlist. HQ, focus and notable LPs are shown as the sources wrote them; what no source holds reads “Not recorded”.
+          {/* D7758: the kinds the directory holds, from the answer's `coverage.kinds`; "records" until it says. */}
+          Find the {introSubject(data?.coverage)} the public fund lists record, check where each fact came from, and keep a shortlist. HQ, focus and notable LPs are shown as the sources wrote them; what no source holds reads “Not recorded”.
         </p>
         {/* D7166 (RFD-01B, RFD-04): how this list was opened. */}
         {/* D7166 part 2 (RFD-04B): arriving signed in at the link the guard kept. The region is in the tree from
@@ -923,8 +1047,8 @@ export function FundDirectoryView({
         <Card padding="md" data-testid="fund-directory-empty">
           <p className="text-[13px] font-semibold">
             {query.q || active.length
-              ? `No fund vehicle matches${query.q ? ` “${query.q}”` : ''}${active.length ? ` with ${active.length === 1 ? 'this filter' : `these ${formatCount(active.length)} filters`}` : ''}.`
-              : 'The fund directory holds no funds.'}
+              ? `No record matches${query.q ? ` “${query.q}”` : ''}${active.length ? ` with ${active.length === 1 ? 'this filter' : `these ${formatCount(active.length)} filters`}` : ''}.`
+              : 'The fund directory holds no records.'}
           </p>
           {hint
             ? <p className="mt-2 text-[12px] text-axal-muted" data-testid="fund-directory-hint">{hint.text}{' '}
@@ -951,6 +1075,13 @@ export function FundDirectoryView({
             </div>
           </div>
           <MandateLines query={query} data={data} onShow={showMandate} />
+          {/* D7758 (RFD-12): under a reported-date sort, the undated rows that come last, from `reported_undated`. */}
+          {sortLine && (
+            <p data-testid="fund-directory-reported-sort" className="text-[12px] text-axal-muted dark:text-gray-400">
+              <span className="font-semibold text-axal-ink dark:text-gray-100">{sortLine.title}</span> {sortLine.body}
+              {data.reported_basis ? <span className="block text-[11px] text-axal-faint">{data.reported_basis}</span> : null}
+            </p>
+          )}
           {/* D7166 part 2 (RFD-02): "Show them" swaps the size filter for its other side, the funds it left out. */}
           {excluded && (
             <p data-testid="fund-directory-excluded" className="text-[12px] text-axal-muted">
@@ -965,7 +1096,8 @@ export function FundDirectoryView({
               {/* D7166 (RFD-03): on a phone the rows are cards; nothing scrolls sideways. */}
               <ul className="divide-y divide-axal-hairline sm:hidden dark:divide-gray-800" aria-labelledby="fd-results" data-testid="fund-directory-cards">
                 {data.items.map((x) => {
-                  const s = sizeOf(x);
+                  const s = sizeCellOf(x);
+                  const yr = vintageCellOf(x);
                   const v = vehicleLabel(x);
                   const on = selected?.uid === x.uid;
                   const marked = on || (!selected && returnedUid === x.uid);
@@ -974,16 +1106,18 @@ export function FundDirectoryView({
                       <button type="button" data-fund-uid={x.uid} className="min-h-[44px] w-full text-left" onClick={() => onSelect(x)}
                         aria-expanded={on ? 'true' : 'false'} aria-controls="fd-drawer">
                         <span className="block text-[14px] font-semibold text-axal-ink dark:text-gray-100">{v.vehicle}</span>
-                        {v.manager !== v.vehicle && <span className="block text-[12px] text-axal-muted">{v.manager}</span>}
+                        <ManagerLine item={x} v={v} data={data} className="block text-[12px] text-axal-muted" as="span" />
                         <span className="mt-1 block text-[12px] text-axal-muted">
-                          {s.text ? <span className="font-mono text-axal-ink dark:text-gray-100">{s.text} {s.currency}</span> : 'Size not recorded'}
-                          {` · ${x.fund_year != null ? x.fund_year : 'vintage not recorded'} · ${recorded(x.hq) ? x.hq : 'HQ not recorded'}`}
+                          {s.text ? <span className="font-mono text-axal-ink dark:text-gray-100">{s.text} {s.currency}</span>
+                            : s.state === 'na' ? 'Size not applicable' : s.state === 'no_currency' ? 'Size currency not recorded' : 'Size not recorded'}
+                          {` · ${yr.text || (yr.state === 'na' ? 'vintage not applicable' : 'vintage not recorded')} · ${recorded(x.hq) ? x.hq : 'HQ not recorded'}`}
                         </span>
                       </button>
                       {/* D7756 (RFD-09P): the stage, invests in and cheque line, each with its source chip. */}
                       <div className="mt-1.5"><MandateFacts item={x} data={data} /></div>
                       {isAdded(x) && <div className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">Saved to shortlist</div>}
                       <SourceLine item={x} />
+                      <ReportedLine item={x} />
                     </li>
                   );
                 })}
@@ -992,7 +1126,7 @@ export function FundDirectoryView({
                 <table className="w-full table-fixed text-left text-[12.5px]" aria-labelledby="fd-results">
                   <thead className="bg-axal-ground dark:bg-gray-950">
                     <tr>
-                      <th scope="col" className={`${TH} w-[22%]`}>Fund vehicle · manager</th>
+                      <th scope="col" className={`${TH} w-[22%]`}>Record · kind</th>
                       <th scope="col" className={`${TH} text-right`}>Reported size</th>
                       <th scope="col" className={`${TH} text-right`}>Vintage</th>
                       <th scope="col" className={TH}>Manager HQ</th>
@@ -1004,7 +1138,8 @@ export function FundDirectoryView({
                   </thead>
                   <tbody className="divide-y divide-axal-hairline dark:divide-gray-800">
                     {data.items.map((x) => {
-                      const s = sizeOf(x);
+                      const s = sizeCellOf(x);
+                      const yr = vintageCellOf(x);
                       const v = vehicleLabel(x);
                       const on = selected?.uid === x.uid;
                       const marked = on || (!selected && returnedUid === x.uid);
@@ -1013,14 +1148,14 @@ export function FundDirectoryView({
                           <td className="px-3 py-2.5 align-top">
                             <button type="button" data-fund-uid={x.uid} className="text-left text-[13px] font-semibold text-axal-ink hover:text-axal-violet hover:underline dark:text-gray-100"
                               onClick={() => onSelect(x)} aria-expanded={on ? 'true' : 'false'} aria-controls="fd-drawer">{v.vehicle}</button>
-                            {v.manager !== v.vehicle && <div className="truncate text-[11.5px] text-axal-muted">{v.manager}</div>}
+                            <ManagerLine item={x} v={v} data={data} className="truncate text-[11.5px] text-axal-muted" />
                             {isAdded(x) && <div className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">Saved to shortlist</div>}
                             <SourceLine item={x} />
+                            <ReportedLine item={x} />
                           </td>
-                          <td className="px-3 py-2.5 text-right align-top">{s.text
-                            ? <span className="font-mono text-axal-ink dark:text-gray-100">{s.text}<span className="block text-[10.5px] text-axal-faint">{s.currency}</span></span>
-                            : <Unrecorded reason={s.reason}>Not recorded</Unrecorded>}</td>
-                          <td className="px-3 py-2.5 text-right align-top">{x.fund_year != null ? <span className="font-mono">{x.fund_year}</span> : <Unrecorded>Not recorded</Unrecorded>}</td>
+                          <td className="px-3 py-2.5 text-right align-top"><SizeCell cell={s} /></td>
+                          <td className="px-3 py-2.5 text-right align-top">{yr.text ? <span className="font-mono">{yr.text}</span>
+                            : yr.state === 'na' ? <span title={yr.reason}><StateChip kind="na" /></span> : <Unrecorded>Not recorded</Unrecorded>}</td>
                           <td className="break-words px-3 py-2.5 align-top text-axal-muted">{recorded(x.hq) ? x.hq : <Unrecorded>Not recorded</Unrecorded>}</td>
                           <td className="px-3 py-2.5 align-top"><MandateFacts item={x} data={data} /></td>
                           <td className="break-words px-3 py-2.5 align-top text-axal-muted">{recorded(x.sector_focus) ? x.sector_focus : <Unrecorded>Not recorded</Unrecorded>}</td>

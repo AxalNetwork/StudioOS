@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Sheet from '../../../ui/Sheet.jsx';
 import { publishApi } from '../../../lib/api/publish.js';
 import {
@@ -9,6 +9,7 @@ import {
 import { publicationDestination } from '../growFromBeehiiv.js';
 import BeehiivPreview from '../GrowBeehiivPreview.jsx';
 import PublishAskIntent from './PublishAskIntent.jsx';
+import { returnState, turnOnHref } from '../../account/publishingModel.js';
 import { ASK_LABEL, ASK_MARK, askMarkShown, askOff } from './publishAskModel.js';
 import {
   BTN_PRIMARY, BTN_SECONDARY, ConfirmSend, EYEBROW, LAV_BOX, LINK, MUTED, SendActions, StatusPill, Tile,
@@ -66,6 +67,8 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
   const chain = useRef(Promise.resolve());
   const seq = useRef(0);
   const keys = useRef({});
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const preselected = useRef(false);
   const destinationRequest = useRef(0);
@@ -258,6 +261,18 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
     );
   }
 
+  // D9796 PUB19: "Turn on" keeps the draft, then opens the connector's
+  // Publishing section on this venture and place; its "Back to Publish to…"
+  // reopens this sheet on the same draft.
+  const turnOn = async (d) => {
+    if (text.trim()) {
+      try { await write({ text, named_consent: consent, team_only_included: teamOnly }); kept.current = true; }
+      catch { setSaved('Not saved. Your edits are kept here. Try again before leaving.'); return; }
+    }
+    navigate(turnOnHref({ providerKey: d.provider_key, projectId, placeUid: d.uid }),
+      { state: returnState({ to: `${location.pathname}${location.search}`, draft: kept.current ? draft.current?.uid ?? null : null, module }) });
+  };
+
   return (
     <Sheet eyebrow={eyebrow} title={beehiivOnly ? "Create a Beehiiv draft" : "Publish to…"} width={560} onClose={close} returnFocusTo={returnFocusTo} testId="publish-sheet"
       footer={(
@@ -268,7 +283,7 @@ export default function PublishSheet({ projectId, module, onClose, api = publish
         </div>
       )}>
       <div className="flex flex-col gap-[18px] px-5 py-[18px]">
-        <Destinations read={read} ticked={ticked} onToggle={toggle} onRetry={load} draftOnly={beehiivOnly} />
+        <Destinations read={read} ticked={ticked} onToggle={toggle} onRetry={load} draftOnly={beehiivOnly} onTurnOn={turnOn} />
         <section className="flex flex-col gap-2" aria-labelledby="publish-draft-h" data-testid="publish-draft">
           <span className="flex items-center justify-between gap-2">
             <span id="publish-draft-h" className={EYEBROW}>Draft</span>
@@ -324,7 +339,7 @@ function PrefillNote({ prefill }) {
   );
 }
 
-function Destinations({ read, ticked, onToggle, onRetry, draftOnly }) {
+function Destinations({ read, ticked, onToggle, onRetry, draftOnly, onTurnOn }) {
   let body;
   if (read.status === 'loading') body = <p className={`m-0 text-[12.5px] ${MUTED}`} aria-busy="true" data-testid="publish-dest-loading">Reading your places…</p>;
   else if (read.status === 'error') body = (
@@ -354,7 +369,7 @@ function Destinations({ read, ticked, onToggle, onRetry, draftOnly }) {
             </label>
             {d.on
               ? d.audience && <span className={`flex-none rounded-full border border-axal-hairline px-2 py-0.5 text-[11.5px] font-semibold ${MUTED} dark:border-gray-700`}>{d.audience.split(':')[0]}</span>
-              : <Link to={d.href} className={LINK}>Turn on</Link>}
+              : <Link to={d.href} className={LINK} onClick={(e) => { if (onTurnOn) { e.preventDefault(); onTurnOn(d); } }} data-testid={`${id}-turn-on`}>Turn on</Link>}
           </li>
         );
       })}

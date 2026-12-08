@@ -579,6 +579,11 @@ export async function recordRenewalFailure(env: Env, invoice: Record<string, unk
     ).bind(userId, invoiceId, attempt).first();
     if (seen) return null;
   } catch { /* the inbox does not exist yet; notify creates it */ }
+  // D9831: a notice the member removed was still delivered. A failed read of
+  // the removals is thrown, so the webhook fails and Stripe redelivers later,
+  // rather than notifying again blind.
+  const { removedRenewalNotice } = await import('./inboxRemovals');
+  if (await removedRenewalNotice(env, userId, invoiceId, attempt)) return null;
   return notify(env, {
     userId,
     type: 'billing.renewal_failed',

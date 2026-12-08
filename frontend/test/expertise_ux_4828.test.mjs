@@ -156,17 +156,32 @@ test('no Expertise input cuts what is typed: the limits are counters, not maxLen
 
 const PROFILE = { uid: 'adv-1', display_name: 'Synthetic Advisor', headline: 'Synthetic headline', bio: null, expertise: [], sectors: [], stages: null, languages: null, country: null, timezone: null, availability_note: null, headshot_url: null, linkedin_url: null, updated_at: '2026-11-01 10:00:00' };
 
-test('Profile: over a limit blocks the save and keeps every character; a save says "Profile updated"; a failure keeps the text', async () => {
+test('Profile: over a limit blocks the save and keeps every character; a save goes to the private draft; a failure keeps the text', async () => {
+  // D9816 (#9816): Save draft writes the draft, never the published profile (`upsertMyAdvisor`).
   // Mutation checked: the `over.length` guard removed from save() → the write is sent;
-  // notSavedKept dropped from the catch → the alert lacks "your text is kept".
+  // the save routed back to upsertMyAdvisor → `published` is written and this fails.
   const writes = [];
+  const published = [];
   let fail = null;
   const mod = await zone('ProfileZone.jsx', {
     async getMyAdvisor() { return PROFILE; },
-    async upsertMyAdvisor(body) { writes.push(body); if (fail) throw fail; return { ...PROFILE, ...body, updated_at: '2026-11-02 10:00:00' }; },
+    async upsertMyAdvisor(body) { published.push(body); return { ...PROFILE, ...body }; },
   });
-  const f = await mountForm(h(mod.default));
+  let draft = null;
+  const draftApi = {
+    async get() { return { draft }; },
+    async save(fields, revision) {
+      writes.push({ fields, revision });
+      if (fail) throw fail;
+      draft = { revision: `r${writes.length}`, base_revision: PROFILE.updated_at, updated_at: '2026-11-02 10:00:00', stale: false, profile: { ...PROFILE, ...(draft?.profile || {}), ...fields } };
+      return { draft };
+    },
+    async publish() { throw new Error('not in this test'); },
+    async discard() { throw new Error('not in this test'); },
+  };
+  const f = await mountForm(h(mod.default, { draftApi }));
   try {
+    await f.flush();
     await f.flush();
     const long = 'x'.repeat(PROFILE_LIMITS.headline + 5);
     await type(f, 'advisor-profile-headline', long);
@@ -181,14 +196,16 @@ test('Profile: over a limit blocks the save and keeps every character; a save sa
     assert.ok(!f.props(f.by('advisor-profile-save')).disabled);
     await f.submit();
     assert.equal(writes.length, 1);
-    assert.equal(textOf(f.by('advisor-profile-note')), 'Profile updated.');
+    assert.deepEqual(writes[0], { fields: { headline: 'A shorter headline' }, revision: null }, 'only the edited field, on the first save with no revision');
+    assert.equal(published.length, 0, 'the published profile is not written');
+    assert.equal(textOf(f.by('advisor-profile-note')), 'Draft saved. Founders still see your published profile.');
     assert.ok(!f.nodes().some((n) => f.props(n).role === 'alert'), 'a save is announced politely');
 
     fail = Object.assign(new Error('D1_ERROR: synthetic'), { status: 500 });
     await type(f, 'advisor-profile-headline', 'Typed and not saved');
     await f.submit();
     const alert = f.nodes().find((n) => f.props(n).role === 'alert');
-    assert.equal(textOf(alert), 'Not saved, your text is kept. The profile could not be saved.');
+    assert.match(textOf(alert), /^Not saved\. Your edits are still here\./);
     assert.equal(f.props(f.by('advisor-profile-headline')).value, 'Typed and not saved', 'the text is kept');
     assert.doesNotMatch(f.text(), /D1_ERROR/);
   } finally { await f.unmount(); }
@@ -246,16 +263,18 @@ test('Overview: a slow source keeps only its section loading, a failed one is Un
     assert.ok(!f.nodes().some((n) => /overflow-x-auto|min-w-\[520px\]/.test(f.props(n).className || '')), 'no horizontal table');
     const failed = section('ex-services');
     assert.match(textOf(failed), /Unavailable/);
-    assert.match(textOf(failed), /This section could not be read\./);
+    assert.match(textOf(failed), /Services could not be read\./);
     assert.doesNotMatch(textOf(failed), /You have listed no service yet|\b0 live\b/, 'failed never looks like empty or 0');
     const refused = section('ex-thinking');
     assert.match(textOf(refused), /Refused\./);
     assert.match(textOf(refused), /Expertise needs the Advisor licence on this account\./);
     assert.doesNotMatch(textOf(refused), /Try again/);
-    const retry = f.nodes().find((n) => n.tagName === 'BUTTON' && textOf(n).trim() === 'Try again');
+    const retries = f.nodes().filter((n) => n.tagName === 'BUTTON' && textOf(n).trim() === 'Retry services');
+    assert.equal(retries.length, 1, 'one owning section retries services');
+    const [retry] = retries;
     await act(async () => f.props(retry).onClick({}));
     await f.flush();
-    assert.equal(servicesCalls, 2, 'Try again reads the failed section again');
+    assert.equal(servicesCalls, 2, 'Retry services reads the failed section again');
     await act(async () => { slow.resolve({ items: [], counts: { attested: 0, self_stated: 0 }, page: { total: 0 } }); });
     await f.flush();
     assert.match(textOf(section('ex-proof')), /No claim is recorded yet\./);

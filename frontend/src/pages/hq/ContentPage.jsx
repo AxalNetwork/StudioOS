@@ -1135,6 +1135,10 @@ export default function ContentPage() {
 
           <Zone title="Advisors & Partners — deck roster" sub="read by the decks HQ builds · a branch keeps its own" testid="hq-content-roster">
             <RosterPanel loading={loading} unreadable={unreadable} roster={roster} />
+            {/* D9070 (#9070): the shared Network directory's import review console, Super Admin only. */}
+            <Link to="/admin/network-sources" className={CONSOLE_LINK} data-testid="hq-content-link-network-sources">
+              <ConsoleLinkBody title="Network sources" note="Review staged organizations and identity, and apply a reviewed organization upload to the shared directory." />
+            </Link>
           </Zone>
 
           <div className="grid gap-4 md:grid-cols-2">
