@@ -130,7 +130,10 @@ npx wrangler d1 info studioos-db-restore --json    # expect "jurisdiction": "eu"
 ### Run it
 
 From the primary backup in R2, or a local export with its
-`.manifest.json` beside it (or named by `DR_MANIFEST_FILE`):
+`.manifest.json` beside it (or named by `DR_MANIFEST_FILE`). Since D7127
+each run writes its own key, `backup-<date>-<run id>-<attempt>.sql`, and
+`heartbeat-d1.json` names the newest verified one; keys from before then
+carry the date alone and still restore:
 
 ```
 scripts/restore-d1.sh r2://studioos-backups/d1/studioos-db/backup-2026-11-09.sql studioos-db-restore

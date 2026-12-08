@@ -30,6 +30,20 @@ unset CLOUDFLARE_API_TOKEN AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
 export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 # The backup workflow verifies the SHA-256 of the complete object on readback.
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+endpoint="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+# D7127: WRITE ONCE. Every run names its own key (backup-d1.yml), so the key
+# must not exist yet. An object already there is someone's backup, perhaps the
+# one the heartbeat advertises: it is never replaced. Only a clear 404 counts
+# as absent; any other answer stops the run before a byte is sent.
+if head=$(aws s3api head-object --bucket "${BACKUP_BUCKET}" --key "${BACKUP_KEY}" \
+     --endpoint-url "${endpoint}" --region auto 2>&1); then
+  echo "${BACKUP_KEY} already exists; a backup is never written over (D7127)." >&2
+  exit 1
+fi
+if ! grep -qE '\(404\)|NoSuchKey|Not Found' <<< "${head}"; then
+  echo "Could not confirm that ${BACKUP_KEY} is absent; nothing was uploaded." >&2
+  exit 1
+fi
 exec aws s3 cp "${file}" "s3://${BACKUP_BUCKET}/${BACKUP_KEY}" \
-  --endpoint-url "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+  --endpoint-url "${endpoint}" \
   --region auto --content-type application/sql --only-show-errors
