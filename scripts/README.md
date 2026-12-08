@@ -8,6 +8,8 @@
 | `npm run deploy` | Applies pending D1 migrations (`migrate-d1.mjs --remote`) and then deploys the worker. The migration step is a `predeploy` hook, which is why deploying by hand ships the worker ahead of its schema. |
 | `lib/shardPlan.mjs` | D5609: deterministic duration packing and exact-once coverage for `test-drift-parts.mjs`; tests in `lib/shardPlan.test.mjs`. |
 | `baselines/` | D5613: split auth-inventory and SQL-prepare ledgers, each directory with its own README. |
+| `security/` | Hash-locked Python 3.11 dependencies for the CI audit tool. Install with `python -m pip install --require-hashes -r scripts/security/pip-audit-requirements.txt`. |
+| `vendor/` | HTML5 parser for the SPA policy check. A clean deployment smoke job imports it without an install. After changing its root dependency pins, run `npm ci` and `node scripts/build-csp-parser.mjs` to rebuild it with the upstream licenses. |
 
 ## The guards
 

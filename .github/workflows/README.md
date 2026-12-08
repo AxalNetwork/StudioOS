@@ -30,7 +30,7 @@ rows for one file. Add the row in the same change that adds the workflow.
 | `backup-d1.yml` | Daily D1 Backup → R2 | — | — | — | — | backup (advisory, conditional) | `workflow_dispatch` · backup (advisory, conditional) | workflow: none (`{}`) |
 | `beta-readiness-reaudit.yml` | Beta Readiness Re-audit Reminder | — | — | — | — | open-tracking-issue (advisory) | `workflow_dispatch` · open-tracking-issue (advisory) | workflow: write: issues |
 | `billing-webhook-contracts.yml` | Billing webhook contracts | Stripe webhook fulfilment (real Worker, local D1) (advisory, conditional) | — | — | — | — | — | workflow: read only |
-| `branch-provision.yml` | Provision a branch | — | — | — | — | — | `workflow_dispatch` · provision ${{ inputs.code }} (advisory) | workflow: write: contents, pull-requests |
+| `branch-provision.yml` | Provision a branch | — | — | — | — | — | `workflow_dispatch` · provision ${{ inputs.code }} (advisory) | workflow: none (`{}`)<br>`provision` write: contents, pull-requests |
 | `build-worker-contracts.yml` | Build Worker contracts | Build connector and mapping contracts (advisory, conditional) | — | — | — | — | — | workflow: read only |
 | `capacity-planner.yml` | Capacity pilot planner | — | — | — | — | — | `workflow_call` · submit (advisory, conditional) | workflow: read only<br>`submit` write: id-token |
 | `changelog-gate.yml` | CHANGELOG gate | CHANGELOG.md untouched (advisory, conditional) | — | — | — | — | — | workflow: read only |
@@ -82,13 +82,13 @@ rows for one file. Add the row in the same change that adds the workflow.
 | `pr-overlap.yml` | Advisory PR overlap | — | — | — | — | report (advisory, conditional) | `workflow_dispatch` · report (advisory, conditional) | workflow: none (`{}`)<br>`report` write: issues, pull-requests |
 | `pr-preview-deploy.yml` | PR preview deploy | — | — | — | — | — | `workflow_run` · resolve the pull request (advisory, conditional)<br>deploy the preview Worker (advisory, conditional)<br>delete the preview Worker (advisory, conditional) | workflow: none (`{}`)<br>`deploy` write: pull-requests |
 | `pr-preview.yml` | PR preview | Delete the merged PR branch (advisory, conditional)<br>build the preview (advisory, conditional)<br>/login Google window (Playwright) (advisory) | — | — | — | — | — | workflow: read only<br>`delete-merged-branch` write: contents |
-| `pr-repair.yml` | Red-PR repair trigger | — | — | — | — | — | `workflow_run` · Recompute the verdict and ask red-PR repair once (advisory, conditional) | workflow: none (`{}`)<br>`trigger` write: actions |
+| `pr-repair.yml` | Red-PR repair trigger | — | — | — | — | — | `workflow_run` · Recompute the repair verdict (advisory, conditional)<br>Dispatch approved repair (advisory, conditional) | workflow: none (`{}`)<br>`dispatch` write: actions |
 | `prompt-eval-gate.yml` | Prompt eval gate | deck prompts match their eval (advisory, conditional) | — | — | — | — | — | workflow: read only |
 | `queue-stalled.yml` | Merge queue stalled | — | — | — | — | — | `workflow_run` · Merge queue stalled (advisory, conditional) | workflow: none (`{}`)<br>`queue-stalled` write: issues |
 | `record-page-contracts.yml` | Record page contracts | D696 record and persona contracts (advisory, conditional) | — | — | — | — | — | workflow: read only |
 | `release-alpha-rename.yml` | Release alpha rename | — | — | — | — | — | `workflow_dispatch` · add the stage suffix to unsuffixed releases (advisory) | workflow: none (`{}`)<br>`rename` write: contents |
 | `release-draft.yml` | Release draft | — | — | — | update the release draft (advisory) | — | `workflow_dispatch` · update the release draft (advisory) | workflow: none (`{}`)<br>`draft` write: contents |
-| `release-published.yml` | Release published | — | — | — | — | — | `release` · redeploy main with the new release (advisory) | workflow: write: actions |
+| `release-published.yml` | Release published | — | — | — | — | — | `release` · redeploy main with the new release (advisory) | workflow: none (`{}`)<br>`redeploy` write: actions |
 | `release-rehearsal.yml` | Isolated Worker release rehearsal | Which rehearsals this change needs (advisory, conditional)<br>Isolated release rehearsal (advisory, conditional)<br>Release window rehearsal (advisory, conditional) | — | — | — | — | — | workflow: read only |
 | `research-import.yml` | Research data import | — | — | — | — | — | `workflow_dispatch` · import (${{ inputs.source &#124;&#124; github.event.client_payload.source }}) (advisory)<br>`repository_dispatch` · import (${{ inputs.source &#124;&#124; github.event.client_payload.source }}) (advisory) | workflow: none (`{}`)<br>`import` write: contents |
 | `round-call-worker-contracts.yml` | Round call Worker contracts | Round call policy and Worker contracts (advisory, conditional) | — | — | — | — | — | workflow: read only |
