@@ -110,10 +110,12 @@ async function report(t, rows, { author = 'someone', changed = rows.length, fail
   const summary = join(dir, 'summary.md');
   writeFileSync(summary, '');
   const root = new URL('../../', import.meta.url).pathname;
+  const plan = join(root, 'suite-plan.json');
+  const before = existsSync(plan) ? readFileSync(plan, 'utf8') : null;
   const run = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8',
     env: { PATH: process.env.PATH, AUTHOR: author, CHANGED_FILES: String(changed), GITHUB_STEP_SUMMARY: summary } });
   rmSync(join(root, 'pr-lane.json'), { force: true });
-  assert.equal(existsSync(join(root, 'suite-plan.json')), false, 'the report leaves no suite-plan.json behind');
+  assert.equal(existsSync(plan) ? readFileSync(plan, 'utf8') : null, before, 'the report leaves suite-plan.json as it found it');
   return { code: run.status, record: JSON.parse(run.stdout), summary: readFileSync(summary, 'utf8') };
 }
 

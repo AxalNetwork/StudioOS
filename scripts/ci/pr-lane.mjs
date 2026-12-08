@@ -19,11 +19,12 @@ try {
   const files = rows.flatMap(row => [row.filename, row.previous_filename].filter(name => name !== undefined));
   const expected = Number(process.env.CHANGED_FILES);
   const classification = classify({ files, author: process.env.AUTHOR, complete: Number.isSafeInteger(expected) && rows.length === expected });
-  // The planner also writes suite-plan.json for the CI artifact; this report leaves no file but its own.
-  const hadPlan = existsSync('suite-plan.json');
+  // The planner also writes suite-plan.json for the CI artifact; this report leaves no file but its own,
+  // and puts back a plan that was already there (the CI suite job writes one before its tests run).
+  const before = existsSync('suite-plan.json') ? readFileSync('suite-plan.json') : null;
   let parts;
   try { parts = JSON.parse(execFileSync(process.execPath, ['scripts/test-drift-parts.mjs', '--plan', '--equal-weights'], { encoding: 'utf8' })); }
-  finally { if (!hadPlan) rmSync('suite-plan.json', { force: true }); }
+  finally { if (before === null) rmSync('suite-plan.json', { force: true }); else writeFileSync('suite-plan.json', before); }
   record = { kind: 'pr-lane-shadow', version: 1, ...classification, files: rows.length, would_run: wouldRun(classification, parts),
     skipped_parts: parts.filter(part => !wouldRun(classification, parts).parts.includes(part)) };
   if (process.argv[3]) record.score = score(classification, parts, JSON.parse(readFileSync(process.argv[3], 'utf8')));
