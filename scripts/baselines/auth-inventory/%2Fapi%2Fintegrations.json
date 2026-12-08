@@ -2,7 +2,9 @@
   "GET /api/integrations/public/calendly/:userId": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: a member's shared Calendly link as {booking_url, event_type_name} from an active connection only; the stored config and credential never appear, and a revoked or absent one is 404."
   },
   "POST /api/integrations/:provider/notify-me": {
     "review": "record_without_ownership_check",
