@@ -31,6 +31,8 @@ import { clientIp } from '../util/clientIp';
 import { filterOptedInUserIds } from '../services/matchingConsent';
 import { logMatchListGeneration } from '../services/matchAudit';
 import { logActorAct } from '../services/actorLog';
+import { notify } from '../services/notify';
+import { renderCofounderNdaPdf } from '../services/cofounderNdaPdf';
 import { refuse } from '../util/refusal';
 import { railFor, refuseRun } from '../util/railContext';
 import { AI_SURFACE } from '../services/aiSurfaces';
@@ -815,12 +817,25 @@ async function serializeConnectionFor(env: Env, c: ConnectionRow, viewer: { id: 
   const mySigned = isA ? c.nda_signed_at_a : c.nda_signed_at_b;
   const theirSigned = isA ? c.nda_signed_at_b : c.nda_signed_at_a;
   const myDoc = isA ? c.nda_doc_a_id : c.nda_doc_b_id;
+  // D9089: the name each party typed when signing, and when and why the connection closed. Both were stored and
+  // never returned; the NDA drawer shows them. A name is returned only for a side that has signed.
+  const myName = isA ? c.nda_signed_name_a : c.nda_signed_name_b;
+  const theirName = isA ? c.nda_signed_name_b : c.nda_signed_name_a;
   return {
     uid: c.uid,
     status: c.status,
     created_at: c.created_at,
+    // D9089: an admin who is neither party is read as side B (loadConnectionOr403 admits them); the drawer
+    // must know, so it offers no sign form and no Close (Q-C A).
+    i_am_party: c.user_a_id === viewer.id || c.user_b_id === viewer.id,
     i_signed_at: mySigned,
     they_signed_at: theirSigned,
+    // D9802: a founder reads the name they typed on their own copy; the other founder's typed name is for an admin's
+    // read (an admin who is neither party is read as side B, so "they" is party A).
+    i_signed_name: mySigned ? (myName || null) : null,
+    they_signed_name: theirSigned && !(c.user_a_id === viewer.id || c.user_b_id === viewer.id) ? (theirName || null) : null,
+    closed_at: c.status === 'closed' ? (c.closed_at || null) : null,
+    closed_reason: c.status === 'closed' ? (c.closed_reason || null) : null,
     my_nda_document_id: myDoc,
     counterparty: {
       user_id: otherId,
@@ -895,19 +910,20 @@ cofounder.post('/connections/:uid/nda/sign', async (c) => {
   if (!already) {
     const now = new Date().toISOString();
     const ip = clientIp(c.req.raw);
-    if (isA) {
-      await c.env.DB.prepare(
+    // D9802: a side is signed once. The guard on the unsigned column makes a second press (or two at once) change
+    // nothing, so the notice below is written once per signature.
+    const signed = isA
+      ? await c.env.DB.prepare(
         `UPDATE cofounder_connections
             SET nda_signed_at_a = ?, nda_signed_name_a = ?, nda_signed_ip_a = ?, updated_at = ?
-          WHERE id = ?`,
-      ).bind(now, signerName.slice(0, 200), ip, now, conn.id).run();
-    } else {
-      await c.env.DB.prepare(
+          WHERE id = ? AND nda_signed_at_a IS NULL`,
+      ).bind(now, signerName.slice(0, 200), ip, now, conn.id).run()
+      : await c.env.DB.prepare(
         `UPDATE cofounder_connections
             SET nda_signed_at_b = ?, nda_signed_name_b = ?, nda_signed_ip_b = ?, updated_at = ?
-          WHERE id = ?`,
+          WHERE id = ? AND nda_signed_at_b IS NULL`,
       ).bind(now, signerName.slice(0, 200), ip, now, conn.id).run();
-    }
+    const firstSignature = Number(signed.meta?.changes ?? 0) === 1;
     // Re-load to determine if both sides have now signed.
     conn = await c.env.DB.prepare('SELECT * FROM cofounder_connections WHERE id = ?')
       .bind(conn.id).first<ConnectionRow>() as ConnectionRow;
@@ -925,9 +941,69 @@ cofounder.post('/connections/:uid/nda/sign', async (c) => {
       // D639 — the signer by uid, never by email.
       ).bind(user.uid ?? null, now, now, docId).run();
     }
-    await logActorAct(c.env, user, 'cofounder_nda_signed', { connection_uid: conn.uid, both_signed: conn.status === 'active' });
+    if (firstSignature) {
+      await logActorAct(c.env, user, 'cofounder_nda_signed', { connection_uid: conn.uid, both_signed: conn.status === 'active' });
+      await notifyNdaSigned(c.env, conn, user);
+    }
   }
   return c.json(await serializeConnectionFor(c.env, conn, user));
+});
+
+/**
+ * D9802: an in-app notice to the other founder that this one signed. It names the signer by their profile name only
+ * when it is a real name (`ndaName`, D639), and carries no email; the email stays behind both signatures (D610).
+ * Best effort: a notice that cannot be written never undoes the signature.
+ */
+async function notifyNdaSigned(env: Env, conn: ConnectionRow, signer: { id: number }) {
+  const otherId = conn.user_a_id === signer.id ? conn.user_b_id : conn.user_a_id;
+  try {
+    const who = await loadUser(env, signer.id);
+    const name = who ? ndaName(who) : null;
+    const both = !!conn.nda_signed_at_a && !!conn.nda_signed_at_b;
+    await notify(env, {
+      userId: otherId,
+      type: 'cofounder_nda_signed',
+      category: 'contract_sign_request',
+      channels: ['in_app'],
+      title: `${name ?? 'Your co-founder match'} signed the NDA`,
+      body: both
+        ? 'You have both signed. You can now see each other’s contact details and download the signed NDA.'
+        : 'Sign it too to see each other’s contact details.',
+      link: '/spinout-lab/cofounder-match',
+      payload: { connection_uid: conn.uid, both_signed: both },
+    });
+  } catch (e) { console.warn('[cofounder] nda notice failed', (e as Error)?.name ?? 'error'); }
+}
+
+// D9802: the signed NDA as a PDF, once both have signed. A party reads their own copy; an admin who is neither party
+// chooses a copy with ?party=a|b (D4570-p17), party B's by default, as GET /nda does.
+cofounder.get('/connections/:uid/nda.pdf', async (c) => {
+  const user = await requireAuth(c);
+  try { gate(user); } catch (e: any) { return c.json({ detail: e.message }, e.status || 403); }
+  const r = await loadConnectionOr403(c.env, c.req.param('uid'), user);
+  if (!r.ok) return r.res;
+  const conn = r.conn;
+  if (!conn.nda_signed_at_a || !conn.nda_signed_at_b) {
+    return refuse(c, 409, { code: 'nda_not_fully_signed', message: 'The signed NDA can be downloaded once both of you have signed it.' });
+  }
+  const isA = conn.user_a_id === user.id;
+  const isParty = isA || conn.user_b_id === user.id;
+  const readA = isParty ? isA : c.req.query('party') === 'a';
+  const docId = readA ? conn.nda_doc_a_id : conn.nda_doc_b_id;
+  const doc = docId ? await c.env.DB.prepare('SELECT title, content FROM documents WHERE id = ?').bind(docId).first<{ title: string; content: string }>() : null;
+  if (!doc) return refuse(c, 404, { code: 'nda_not_found', message: 'This connection’s NDA could not be found.' });
+  const owner = await loadUser(c.env, readA ? conn.user_a_id : conn.user_b_id);
+  const bytes = await renderCofounderNdaPdf({
+    title: doc.title, body: doc.content,
+    // Only this copy's signer's email, on their own line (D639).
+    signer: { name: readA ? conn.nda_signed_name_a : conn.nda_signed_name_b, at: readA ? conn.nda_signed_at_a : conn.nda_signed_at_b, email: owner?.email ?? null },
+    counterparty: { name: readA ? conn.nda_signed_name_b : conn.nda_signed_name_a, at: readA ? conn.nda_signed_at_b : conn.nda_signed_at_a },
+  });
+  await logActorAct(c.env, user, 'cofounder_nda_downloaded', { connection_uid: conn.uid, copy: readA ? 'a' : 'b' });
+  return new Response(bytes, { status: 200, headers: {
+    'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',
+    'Content-Disposition': `attachment; filename="cofounder-nda-${conn.uid}-${readA ? 'a' : 'b'}.pdf"`,
+  } });
 });
 
 cofounder.delete('/connections/:uid', async (c) => {

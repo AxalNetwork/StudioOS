@@ -1,0 +1,60 @@
+/*
+ * D9834 part 2 (#9834, ERL-04, ERL-05, ERL-09 to ERL-11): the "with Eadwyn" control and what it opens in the
+ * card. Colours are tokens defined once for light and once under `.dark`.
+ */
+.ewc-btn, .ewc-block {
+  --ewc-ink: #18181b;
+  --ewc-text: #4a4553;
+  --ewc-muted: #615c6e;
+  --ewc-line: #e4e1ea;
+  --ewc-paper: #fff;
+  --ewc-ground: #f7f5fb;
+  --ewc-accent: #6d28d9;
+  --ewc-accent-soft: #f5efff;
+  --ewc-warn: #b45309;
+  --ewc-stop: #b91c1c;
+}
+.dark .ewc-btn, .dark .ewc-block {
+  --ewc-ink: #f4f3f7;
+  --ewc-text: #cfcbd9;
+  --ewc-muted: #a9a4b8;
+  --ewc-line: #2e2b38;
+  --ewc-paper: #1a1822;
+  --ewc-ground: #24212d;
+  --ewc-accent: #c4b5fd;
+  --ewc-accent-soft: #2a2140;
+  --ewc-warn: #fbbf24;
+  --ewc-stop: #fca5a5;
+}
+
+.ewc-btn {
+  font: inherit; font-size: 12.5px; font-weight: 700; min-height: 32px; padding: 4px 12px; border-radius: 8px;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  border: 1px solid var(--ewc-accent); background: var(--ewc-accent-soft); color: var(--ewc-accent);
+}
+.ewc-btn[aria-disabled="true"] { cursor: not-allowed; border-color: var(--ewc-line); background: var(--ewc-paper); color: var(--ewc-muted); }
+.ewc-btn:focus-visible, .ewc-act:focus-visible { outline: 2px solid var(--ewc-accent); outline-offset: 2px; }
+.ewc-mark { font-size: 13px; }
+
+.ewc-block {
+  display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--ewc-line); background: var(--ewc-ground); color: var(--ewc-text);
+}
+.ewc-confirm, .ewc-proposal { border-color: var(--ewc-accent); background: var(--ewc-paper); }
+.ewc-title { margin: 0; display: flex; gap: 6px; align-items: baseline; font-size: 13px; font-weight: 700; color: var(--ewc-ink); }
+.ewc-title i { font-style: normal; color: var(--ewc-accent); }
+.ewc-failed .ewc-title i { color: var(--ewc-warn); }
+.ewc-refused .ewc-title i, .ewc-error { color: var(--ewc-stop); }
+.ewc-line, .ewc-body { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ewc-text); }
+.ewc-small { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--ewc-muted); }
+.ewc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ewc-act {
+  font: inherit; font-size: 12.5px; font-weight: 700; min-height: 32px; padding: 4px 12px; border-radius: 8px;
+  display: inline-flex; align-items: center; text-decoration: none; cursor: pointer;
+  border: 1px solid var(--ewc-line); background: var(--ewc-paper); color: var(--ewc-ink);
+}
+.ewc-act:disabled { cursor: not-allowed; color: var(--ewc-muted); }
+.ewc-primary { border-color: var(--ewc-accent); background: var(--ewc-accent); color: var(--ewc-paper); }
+@media (max-width: 1023.98px) {
+  .ewc-btn, .ewc-act { min-height: 44px; }
+}

@@ -45,7 +45,7 @@ const FAR = '2099-12-31';
 
 function fixture() {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
-  for (const t of ['users', 'cohort_cycles', 'company_week_status', 'investor_profiles', 'projects', 'activity_logs', 'esign_envelopes']) db.exec(tableFromBaseline(BASELINE, t));
+  for (const t of ['users', 'cohort_cycles', 'company_week_status', 'investor_profiles', 'projects', 'activity_logs', 'esign_envelopes', 'esign_recipients']) db.exec(tableFromBaseline(BASELINE, t));
   db.exec(M564);
   db.exec(MDELIVERY);
   const u = db.prepare('INSERT INTO users (id, role, name, email, is_active, kyc_status, founder_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -96,7 +96,7 @@ const M = '/api/investor-cohorts';
 const give = (db: DatabaseSync, body: Record<string, unknown> = {}) =>
   call(db, ADMIN, 'POST', A, { investor_user_id: INV, cohort_cycle_id: CYCLE, ends_at: FAR, ...body });
 const inbox = (db: DatabaseSync, userId?: number) =>
-  (db.prepare(`SELECT user_id, title, body, payload FROM notifications_inbox ${userId ? 'WHERE user_id = ?' : ''} ORDER BY id`)
+  (db.prepare(`SELECT user_id, title, body, link, payload FROM notifications_inbox ${userId ? 'WHERE user_id = ?' : ''} ORDER BY id`)
     .all(...(userId ? [userId] : [])) as any[]);
 const signNda = (db: DatabaseSync, uid: string) => db.prepare("UPDATE investor_cohort_access SET nda_signed_at = datetime('now') WHERE uid = ?").run(uid);
 
@@ -404,7 +404,68 @@ test('the scope decides what the read holds; /me lists open grants with their st
     me = await call(db, INV, 'GET', `${M}/me`);
     assert.equal(me.body.items[0].state, 'active');
     db.prepare("UPDATE investor_cohort_access SET ends_at = '2020-01-01' WHERE uid = ?").run(uid);
-    assert.deepEqual((await call(db, INV, 'GET', `${M}/me`)).body.items, [], 'a grant past its last day is not listed');
+    const past = (await call(db, INV, 'GET', `${M}/me`)).body;
+    assert.deepEqual(past.items, [], 'a grant past its last day is not in open items');
+    assert.deepEqual(past.ended_grants.map(({ uid, state, ended_at }: any) => [uid, state, ended_at]), [[uid, 'ended', '2020-01-01']]);
+  } finally { db.close(); }
+});
+
+test('9815: NDA details and dates come from the investor’s own open grant and signer', async () => {
+  const db = fixture();
+  try {
+    const own = (await give(db)).body.grant.uid;
+    const other = (await give(db, { investor_user_id: INV2, cohort_cycle_id: CYCLE2 })).body.grant.uid;
+    const token = 'invented-recipient-token-for-cohort-9815';
+    const envelope = db.prepare(
+      `INSERT INTO esign_envelopes (envelope_uuid, user_id, deal_id, document_type, document_title, document_body, body_sha256, created_by)
+       SELECT 'fixture-envelope', investor_user_id, id, 'investor_cohort_nda', 'Fixture NDA', 'Fixture only', 'fixture', 1
+         FROM investor_cohort_access WHERE uid = ?`,
+    ).run(own).lastInsertRowid;
+    db.prepare('INSERT INTO esign_recipients (envelope_id, user_id, recipient_email, signing_token, token_expires_at) VALUES (?, ?, ?, ?, ?)')
+      .run(envelope, INV, 'investor-one@example.invalid', token, '2099-12-30');
+    db.prepare("UPDATE investor_cohort_access SET nda_envelope_uuid = 'fixture-envelope' WHERE uid IN (?, ?)").run(own, other);
+    const read = async (who = INV) => (await call(db, who, 'GET', `${M}/me`)).body.items;
+    let items = await read();
+    assert.deepEqual(items.map((g: any) => [g.uid, g.cohort.start_at, g.cohort.end_at, g.nda_sign_url, g.nda_signed_at, g.venture_count]),
+      [[own, '2026-10-01', '2026-12-31', '/esign/' + token, null, null]]);
+    db.prepare('INSERT INTO esign_recipients (envelope_id, user_id, recipient_email, signing_token, token_expires_at) VALUES (?, ?, ?, ?, ?)')
+      .run(envelope, INV2, 'investor-two@example.invalid', 'invented-second-recipient-token-9815', '2099-12-30');
+    assert.deepEqual((await read(INV2)).map((g: any) => [g.uid, g.nda_sign_url]), [[other, null]]);
+    db.prepare('DELETE FROM esign_recipients WHERE user_id = ?').run(INV2);
+    db.prepare('UPDATE esign_recipients SET user_id = ?').run(INV2);
+    assert.equal((await read())[0].nda_sign_url, null);
+    db.prepare("UPDATE esign_recipients SET user_id = ?, token_expires_at = '2000-01-01'").run(INV);
+    assert.equal((await read())[0].nda_sign_url, null);
+    db.prepare("UPDATE esign_recipients SET token_expires_at = '2099-12-30'").run();
+    db.prepare("UPDATE esign_envelopes SET status = 'void'").run();
+    const [voided] = await read();
+    assert.deepEqual([voided.nda_sign_url, voided.nda_state], [null, 'voided']);
+    db.prepare("UPDATE esign_envelopes SET status = 'sent'").run();
+    db.prepare("UPDATE investor_cohort_access SET nda_signed_at = '2026-10-03 09:00:00' WHERE uid = ?").run(own);
+    items = await read();
+    assert.deepEqual([items[0].nda_signed_at, items[0].nda_sign_url, items[0].venture_count], ['2026-10-03 09:00:00', null, 3]);
+  } finally { db.close(); }
+});
+
+test('9815: ended grants contain only history and cannot be read by either investor', async () => {
+  const db = fixture();
+  try {
+    const own = (await give(db)).body.grant.uid;
+    const other = (await give(db, { investor_user_id: INV2, cohort_cycle_id: CYCLE2 })).body.grant.uid;
+    signNda(db, own);
+    signNda(db, other);
+    const denied = await call(db, INV, 'GET', `${M}/me/${CYCLE2}/ventures`);
+    assert.deepEqual([denied.status, denied.body.error], [403, 'not_assigned']);
+    db.prepare("UPDATE investor_cohort_access SET ended_at = '2026-10-04 09:00:00' WHERE uid = ?").run(own);
+    const read = await call(db, INV, 'GET', `${M}/me`);
+    const history = read.body.ended_grants;
+    assert.deepEqual(read.body.items, []);
+    assert.deepEqual(history, [{ uid: own, cohort: { id: CYCLE, label: 'October 2026 cohort' }, state: 'ended',
+      granted_at: history[0].granted_at, ends_at: FAR, ended_at: '2026-10-04 09:00:00' }]);
+    const otherRead = await call(db, INV2, 'GET', `${M}/me`);
+    assert.deepEqual([otherRead.body.items.map((g: any) => g.uid), otherRead.body.ended_grants], [[other], []]);
+    const ended = await call(db, INV, 'GET', `${M}/me/${CYCLE}/ventures`);
+    assert.deepEqual([ended.status, ended.body.error], [403, 'not_assigned']);
   } finally { db.close(); }
 });
 
@@ -427,7 +488,11 @@ test('a hidden founder is left out and cannot be asked; a second hide keeps the 
       [['2026-10-01 08:00:00', null]], 'hiding again keeps the first hide');
     assert.ok(first);
     r = await call(db, INV, 'GET', `${M}/me/${CYCLE}/ventures`);
-    assert.ok(!r.body.ventures.some((v: any) => v.founder_user_id === F2), 'left out of the read');
+    assert.deepEqual(r.body.ventures.map((v: any) => v.founder_user_id), [F1, F3], 'left out of the read');
+    const me = await call(db, INV, 'GET', `${M}/me`);
+    assert.equal(me.body.items[0].venture_count, 2, 'the count holds only visible ventures');
+    assert.doesNotMatch(JSON.stringify([r.body, me.body]), /Finn Founder|Osprey Works|hidden|opted_out/i);
+    assert.equal((await call(db, F2, 'GET', `${M}/founder/access`)).body.items[0].reason, 'hidden_by_you');
     const ask = await call(db, INV, 'POST', `${M}/me/${CYCLE}/intros`, { founder_user_id: F2 });
     assert.deepEqual([ask.status, ask.body.error], [404, 'founder_not_in_cohort']);
     assert.equal((await call(db, INV, 'POST', `${M}/me/${CYCLE}/intros`, { founder_user_id: OTHER_FOUNDER })).body.error, 'founder_not_in_cohort');
@@ -482,9 +547,12 @@ test('intro requests: the founder is told, decides once, and sees the investor e
     assert.equal(list.body.items[0].investor.email, 'ivy@example.test', 'the founder writes first');
     const told = inbox(db, INV).at(-1);
     assert.match(told.title, /Fay Founder accepted your introduction request/);
+    assert.equal(told.link, '/spinout-lab/investor-workspace#cohorts');
     assert.ok(!JSON.stringify(inbox(db, INV)).includes('fay@example.test'), 'never the founder email');
+    db.prepare("UPDATE investor_cohort_intro_requests SET created_at = '2026-10-05 10:30:00' WHERE uid = ?").run(ask.body.intro.uid);
     const read = await call(db, INV, 'GET', `${M}/me/${CYCLE}/ventures`);
-    assert.deepEqual(read.body.ventures.find((v: any) => v.founder_user_id === F1).intro.state, 'accepted');
+    assert.deepEqual(read.body.ventures.find((v: any) => v.founder_user_id === F1).intro,
+      { uid: ask.body.intro.uid, state: 'accepted', requested_at: '2026-10-05 10:30:00' });
     assert.ok(!JSON.stringify(read.body).includes('@'));
     assert.equal((await call(db, F2, 'POST', `${M}/founder/intros/${ask.body.intro.uid}/decide`, { accepted: true })).status, 404, 'only the founder asked');
     assert.equal((await call(db, INV, 'POST', `${M}/me/${CYCLE}/intros`, { founder_user_id: F2, message: 'x'.repeat(1001) })).body.error, 'message_too_long');
@@ -535,10 +603,18 @@ test('the founder list says who can see them, with the investor and fund', async
     const uid = (await give(db)).body.grant.uid;
     let r = await call(db, F1, 'GET', `${M}/founder/access`);
     assert.deepEqual(r.body.items.map((x: any) => [x.investor_user_id, x.firm, x.cohort_label, x.can_see]), [[INV, 'North Fund', 'October 2026 cohort', false]], 'not before the NDA');
+    assert.deepEqual([r.body.in_cohort, r.body.items[0].reason], [true, 'waits_for_nda']);
     signNda(db, uid);
     r = await call(db, F1, 'GET', `${M}/founder/access`);
-    assert.equal(r.body.items[0].can_see, true);
-    assert.deepEqual((await call(db, OTHER_FOUNDER, 'GET', `${M}/founder/access`)).body.items, [], 'another cohort sees none');
+    assert.deepEqual([r.body.items[0].can_see, r.body.items[0].reason], [true, null]);
+    db.prepare("UPDATE users SET kyc_status = 'pending' WHERE id = ?").run(INV);
+    r = await call(db, F1, 'GET', `${M}/founder/access`);
+    assert.deepEqual([r.body.items[0].can_see, r.body.items[0].reason], [false, 'waits_for_verification']);
+    db.prepare("UPDATE investor_cohort_access SET ended_at = '2026-10-04' WHERE uid = ?").run(uid);
+    r = await call(db, F1, 'GET', `${M}/founder/access`);
+    assert.deepEqual([r.body.items[0].can_see, r.body.items[0].reason], [false, 'ended']);
+    assert.deepEqual((await call(db, OTHER_FOUNDER, 'GET', `${M}/founder/access`)).body, { items: [], in_cohort: true });
+    assert.deepEqual((await call(db, ADMIN, 'GET', `${M}/founder/access`)).body, { items: [], in_cohort: false });
   } finally { db.close(); }
 });
 
