@@ -2,6 +2,8 @@
   "GET /api/health": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: the uptime probe. Presence flags for bindings and config only, never a value; the suite sets marker secrets and finds none. Same body for every caller."
   }
 }

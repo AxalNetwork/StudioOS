@@ -49,6 +49,37 @@ export const FINE_PRINT = "We'll email you to confirm. Unsubscribe in one click 
 export const SENT_TITLE = 'Check your inbox to confirm.';
 export const SENT_NOTE = "If that email is already subscribed, we've sent a link to manage your topics instead.";
 
+/**
+ * D7014 part 2 (#7014), WEB-05 of the Public Site · Firm, Team and Contact
+ * canvas (D6982): the cadence line under /newsletter's lede.
+ */
+export const CADENCE_LINE = 'The Brief is monthly. Other topics are sent when there is something to say.';
+
+/**
+ * WEB-05: the confirm and preferences pages opened without a valid link (no
+ * token, a used, forged or expired one) offer "Email me a fresh link →",
+ * `POST /api/newsletter/fresh-link` (D7014). The route answers the same for
+ * every address, so the sent state is fixed words, never the reply's: it
+ * cannot say whether the address is on the list.
+ */
+export const NO_LINK_TITLE = 'This link has expired or is incomplete.';
+export const FRESH_LINK_ACTION = 'Email me a fresh link →';
+export const FRESH_SENT_TITLE = 'Check your inbox.';
+export const FRESH_SENT_NOTE = 'If that address is on our list, a fresh link is on its way.';
+export const FRESH_FAILED = 'The link could not be sent. Your address is still here.';
+
+const FRESH_REFUSALS = {
+  invalid_email: 'Enter a valid email address.',
+  turnstile_failed: 'Verification failed. Complete the challenge again. Your address is still here.',
+  newsletter_unconfigured: 'Newsletter links are not open yet. Try again later.',
+};
+
+/** A failed fresh-link request as a sentence. None says anything about the address's own state. */
+export function freshLinkError(e) {
+  if (e?.status === 429) return 'Too many attempts. Wait a minute, then try again. Your address is still here.';
+  return FRESH_REFUSALS[e?.code] || FRESH_FAILED;
+}
+
 const SIGNUP_REFUSALS = {
   invalid_email: 'Enter a valid email address.',
   turnstile_failed: 'Verification failed. Complete the challenge again.',

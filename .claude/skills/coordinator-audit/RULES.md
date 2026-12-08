@@ -35,7 +35,7 @@ Coordinator conventions (D6312; not in AGENTS.md, and AGENTS.md wins if they eve
 ## Slots (coordinator conventions, D6312)
 
 - `S01` keeps trackers, owner-only steps, design briefs and owner decisions. No build task stays on S01.
-- A new build task goes to the least-loaded slot among S02 to S37, never `S18` or `S32` (both carry programmes). Ties go to the lower number.
+- A new build task goes to the least-loaded slot among S02 to S39, never `S18` or `S32` (both carry programmes). Ties go to the lower number. This is `slotPicker`'s range (`scripts/lib/coordinator.mjs`, `SLOT_RANGE` and `SLOT_EXCLUDE`) and AGENTS.md § Slots.
 - A held ref protects the task even after expiry. An unreadable ref or an unverified label claim needs human reconciliation. Record an explicit handback before treating a legacy label claim as released. The audit never changes claim refs.
 
 ## Notes

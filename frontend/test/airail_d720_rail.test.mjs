@@ -147,7 +147,8 @@ function fullStorage(seed) {
   };
 }
 
-async function mount(el, { reads, storage = {} } = {}) {
+/** D9834: every block this file tests is in the settings sheet, so a mount opens it unless told not to. */
+async function mount(el, { reads, storage = {}, settings = true } = {}) {
   resetStores();
   const restore = installDocument();
   fullStorage(storage);
@@ -163,12 +164,14 @@ async function mount(el, { reads, storage = {} } = {}) {
   const all = (prefix) => nodes().filter((n) => String(pr(n)['data-testid'] || '').startsWith(prefix));
   const by = (id) => nodes().find((n) => pr(n)['data-testid'] === id);
   const txt = (n) => (!n ? '' : n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(txt).join(' ') : n.textContent || '');
-  return {
+  const m = {
     by, all, pr, stub, nodes,
     text: (n = document.body) => txt(n).replace(/\s+/g, ' ').trim(),
     async click(id) { const n = by(id); if (!n) throw new Error(`Missing ${id}`); await act(async () => { await pr(n).onClick?.({ preventDefault() {} }); }); await settle(); },
     async unmount() { await act(async () => root.unmount()); stub.restore(); restore(); resetStores(); },
   };
+  if (settings) await m.click('button-worker-rail-settings');
+  return m;
 }
 
 const tail = (id) => id.split('/').pop();
@@ -294,22 +297,25 @@ test('the New badge follows the canvas\'s list, less BGE Base EN v1.5 and FLUX.1
 // ── the switch ────────────────────────────────────────────────────────────
 
 test('the switch is drawn on every page; turning AI off hides the suggestions and saves the mode row', async () => {
+  // D9834 (ERL-03): the switch is in the settings sheet, named "Eadwyn on this page", checked while on.
   const m = await mount(h(WorkerRail, { workspace: 'Build' }));
   try {
-    const sw = m.by('switch-worker-rail-ai-off');
+    const sw = m.by('switch-worker-rail-ai');
     assert.ok(sw, 'no switch on a page with no fills');
     assert.equal(m.text(sw), AI_SWITCH_LABEL);
-    assert.equal(AI_SWITCH_LABEL, 'Turn off AI assistance on this page');
-    assert.equal(m.pr(sw)['aria-checked'], false, 'a page starts with AI off');
+    assert.equal(AI_SWITCH_LABEL, 'Eadwyn on this page');
+    assert.equal(m.pr(sw)['aria-checked'], true, 'a page starts with AI off');
     assert.match(m.text(), /Suggested for this page/);
-    await m.click('switch-worker-rail-ai-off');
-    assert.equal(m.pr(m.by('switch-worker-rail-ai-off'))['aria-checked'], true);
+    await m.click('switch-worker-rail-ai');
+    assert.equal(m.pr(m.by('switch-worker-rail-ai'))['aria-checked'], false);
     assert.equal(m.text(m.by('text-worker-rail-mode')), MANUAL_LINE);
     assert.equal(MANUAL_LINE, 'Eadwyn won’t suggest or draft on this page. Your work saves as usual.');
     assert.doesNotMatch(m.text(), /Suggested for this page|All models/);
     assert.equal(m.all('card-worker-rail-model-').length, 0);
     assert.deepEqual(m.stub.setMode, [['build', 'manual']], 'the mode row was not saved');
     assert.equal(JSON.parse(localStorage.getItem('assist_mode:build')), false);
+    // The rail under the sheet says Eadwyn is off for this page (ERL-13).
+    assert.match(m.text(m.by('worker-rail-state-off')), /^– Eadwyn is off on this page\. Turn it on in Eadwyn settings\.$/);
   } finally { await m.unmount(); }
   // The rail no longer says a page has no switch.
   assert.doesNotMatch(codeOnly(read('frontend/src/ui/WorkerRail.jsx')), /NO_SWITCH_LINE|No switch here/);
@@ -318,12 +324,12 @@ test('the switch is drawn on every page; turning AI off hides the suggestions an
 test('AI is on by default on every page, a page with fills included (PR 2, D720 §6); a stored choice wins', async () => {
   const m = await mount(h(WorkerRail, { workspace: 'Validate', fills: true }));
   try {
-    assert.equal(m.pr(m.by('switch-worker-rail-ai-off'))['aria-checked'], false, 'a page with fills starts off');
+    assert.equal(m.pr(m.by('switch-worker-rail-ai'))['aria-checked'], true, 'a page with fills starts off');
     assert.equal(m.pr(m.by('worker-rail-suggestions'))['data-ai'], 'on');
   } finally { await m.unmount(); }
   const off = await mount(h(WorkerRail, { workspace: 'Build' }), { storage: { 'assist_mode:build': false } });
   try {
-    assert.equal(off.pr(off.by('switch-worker-rail-ai-off'))['aria-checked'], true, 'a stored off did not win on a page that defaults on');
+    assert.equal(off.pr(off.by('switch-worker-rail-ai'))['aria-checked'], false, 'a stored off did not win on a page that defaults on');
   } finally { await off.unmount(); }
 });
 

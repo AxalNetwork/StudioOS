@@ -55,6 +55,8 @@ export const SURFACES = [
   // callers means scanning two dozen page files for four prop values, which is
   // a scanner change rather than a list entry.
   ['copy', 'frontend/src/ui/WorkerRail.jsx', 'the workspace AI rail — headings, guardrail, usage meter'],
+  ['copy', 'frontend/src/ui/railShell.js', 'the Eadwyn rail\'s states, empty line, switch and trust line (D9834)'],
+  ['copy', 'frontend/src/ui/RailShell.jsx', 'the Eadwyn rail\'s proposals, state blocks and settings sheet (D9834)'],
   // D698 — the rail's phone panel and the page's own Eadwyn button.
   ['copy', 'frontend/src/ui/EadwynPanel.jsx', 'the Eadwyn AI panel on a phone, and the button that opens it'],
   ['copy', 'frontend/src/components/advisor/PersonalAdvisor.jsx', 'the chatbot UI — header, placeholder, empty states'],
@@ -66,6 +68,7 @@ export const SURFACES = [
   // user where their answers come from. The advisor home is also the human
   // advisor's own page, so its role and practice copy is on record below.
   ['copy', 'frontend/src/components/profile/ProfileFitSection.jsx', 'the profile band: skills, values, archetype, and where the answers come from'],
+  ['copy', 'frontend/src/pages/inbox/InboxRemove.jsx', 'Eadwyn\'s proposal to review old read notices on /inbox (D9831)'],
   ['copy', 'frontend/src/pages/ArchetypeCardPage.jsx', 'the full archetype card and its empty state'],
   ['copy', 'frontend/src/pages/founder/FounderStudioHome.jsx', 'the founder Studio home, around the Eadwyn chat'],
   ['copy', 'frontend/src/pages/founder/FounderStudioBody.jsx', 'the founder Studio zones (D564)'],
@@ -93,12 +96,17 @@ export const SURFACES = [
   ['prompt', 'cloudflare-worker/src/services/verdictSummary.ts', 'the evidence read systemPrompt'],
   ['prompt', 'cloudflare-worker/src/services/agents/skillCompareProposals.ts', 'D8827: the Compare with Axal proposals systemPrompt'],
   ['copy', 'frontend/src/pages/team/SkillProposals.jsx', 'D8827: Eadwyn\'s rail on Compare with Axal — summary, proposals, unavailable state'],
+  ['copy', 'frontend/src/pages/advisor/expertise/ProfileDraftParts.jsx', 'Expertise › Profile: the ◇ Draft with Eadwyn control and its reason (D9816)'],
   ['copy', 'frontend/src/pages/cycles/VerdictEvidencePanel.jsx', 'the Read the evidence task card on Record a decision'],
   ['copy', 'frontend/src/pages/cycles/FeedbackTab.jsx', 'Grow › Feedback: Eadwyn\'s theme placements and their review (D6865 part 2)'],
+  ['copy', 'frontend/src/pages/email/DraftDelete.jsx', 'Email › Drafts: Eadwyn\'s proposal to delete a draft already sent, and the confirm it opens (D9830)'],
+  ['copy', 'frontend/src/pages/email/draftDelete.js', 'the proposal\'s question, reason and foot (D9830)'],
   ['copy', 'frontend/src/pages/cycles/buildWayOutModel.js', 'Build › Overview: Eadwyn\'s next-stage proposal on the way out of Build (D9103)'],
   // D6913 part 4: Eadwyn's proposal of a data room's open files not yet in the investor's Library.
   ['copy', 'frontend/src/pages/research/RoomLibrary.jsx', 'Research › Diligence room: Eadwyn\'s proposal card, its saving and failed states'],
   ['copy', 'frontend/src/pages/research/roomLibraryModel.js', 'the proposal\'s sentence, eyebrow, foot and outcome lines'],
+  ['copy', 'frontend/src/pages/research/FundRemoval.jsx', 'Research › My funds: Eadwyn\'s removal proposal card (D9803)'],
+  ['copy', 'frontend/src/pages/research/fundRemoval.js', 'the removal proposal\'s sentence'],
 ];
 
 /**

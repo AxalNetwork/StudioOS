@@ -1053,7 +1053,7 @@ export default function LoginPage() {
           </button>
         </div>
         <p className="signin-quiet">
-          New to Axal VC? <Link to={context?.registerHref || '/register'}>Create an account</Link>
+          New to Axal VC? <Link to={context?.registerHref || '/register'}>{context?.area.registerLabel || 'Create an account'}</Link>
         </p>
         {showDemoQuickLogin && (
           <div className="mt-4 pt-3 border-t space-y-2" style={{ borderColor: '#e8e6ee' }}>

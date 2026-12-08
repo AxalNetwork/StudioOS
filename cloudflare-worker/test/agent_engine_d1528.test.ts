@@ -40,7 +40,9 @@ import { DISCOVERY_SCAN_MAX, RESEND_MAX, SWEEP_MAX, sweepAgents } from '../src/a
 import { READERS } from '../src/services/agents/reads.ts';
 import { decideRail } from '../src/services/railProposals.ts';
 import { exportAgentData } from '../src/services/agents/memory.ts';
+import { sweepAgentAlerts } from '../src/services/agents/alerts.ts';
 import engineRoutes, { __setEngineRouteDeps } from '../src/routes/agent_engine.ts';
+import teamAgentRoutes from '../src/routes/team_agents.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 test.after(() => removeMigratedDatabases());
@@ -1114,6 +1116,82 @@ test('D9602 part 2a: a run keeps the project it was admitted about, whatever its
   } finally { close(w2); }
 });
 
+async function queueCall(w: World, who: number, method: string, path: string, body?: unknown) {
+  const jwt = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
+    .sign(new TextEncoder().encode(w.env.JWT_SECRET));
+  const a = new Hono();
+  a.onError((e: any, c) => {
+    const status = AUTH_ERROR_STATUSES[e?.message];
+    return status ? c.json({ detail: e.message }, status) : c.json({ detail: 'Internal server error', m: String(e?.message) }, 500);
+  });
+  a.route('/api/teams', teamAgentRoutes);
+  const r = await a.request(`/api/teams${path}`, {
+    method, headers: { Authorization: `Bearer ${jwt}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+  }, w.env);
+  return { status: r.status, body: await r.json() as any };
+}
+
+test('D9602 part 3: a company agent\'s proposal about a project is listed, counted, read and decided only by people who can open that project', async () => {
+  // Mutations checked: the list's closed-project clause dropped → the member lists the proposal about Kestrel; the
+  // count's clause dropped → the member's badge counts it; the single read's check dropped → the member reads it;
+  // the press's check dropped → the editor's press reaches it; the run's project not read (task only) → clearing the
+  // task's project shows it; the task's project not read (run only) → a proposal whose run row is gone shows.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-q1', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-q2', MEMBER, COMPANY, 'Founder'); // MEMBER edits the company
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(200, AGENT, { scope: 'company', contextProject: PROJECT, title: 'About Kestrel' });
+    w.task(201, AGENT, { scope: 'company', title: 'Company only' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const d = loopDeps(w, fakeAgentRun(w).fn);
+    const proposeFor = async (taskId: number) => {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      for (const step of [load, context, runStep, propose]) { const out = await step(d, a.run.uid); assert.ok(out.go, `${step.name}: ${JSON.stringify(out)}`); }
+      return { run: a.run.uid as string, proposal: (w.db.prepare('SELECT uid FROM ai_rail_proposals WHERE run_key = ?').get(`agent:${a.run.uid}`) as any).uid as string };
+    };
+    const about = await proposeFor(200);
+    const plain = await proposeFor(201);
+    const queue = async (who: number) => {
+      const r = await queueCall(w, who, 'GET', '/company/co-1/queue');
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return { uids: r.body.items.map((i: any) => i.uid).sort(), count: r.body.counts.proposed };
+    };
+    const both = [about.proposal, plain.proposal].sort();
+    assert.deepEqual(await queue(SPONSOR), { uids: both, count: { available: true, value: 2 } });
+    assert.deepEqual(await queue(MEMBER), { uids: [plain.proposal], count: { available: true, value: 1 } },
+      'a proposal about a project reached a company editor who cannot open it');
+    assert.deepEqual(await queue(ADMIN), { uids: both, count: { available: true, value: 2 } });
+    const read = await queueCall(w, MEMBER, 'GET', `/queue/${about.proposal}`);
+    assert.deepEqual([read.status, read.body.error], [404, 'not_found']);
+    const press = await queueCall(w, MEMBER, 'POST', `/queue/${about.proposal}/decide`, { decision: 'accept' });
+    assert.deepEqual([press.status, press.body.error], [404, 'not_found']);
+    const status = () => (w.db.prepare('SELECT status FROM ai_rail_proposals WHERE uid = ?').get(about.proposal) as any).status;
+    assert.equal(status(), 'proposed', 'the editor\'s press reached a proposal they cannot see');
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${plain.proposal}`)).status, 200);
+
+    // Closed from the moment it is written: the run's own proposal_uid is not what closes it.
+    w.db.prepare('UPDATE agent_task_runs SET proposal_uid = NULL WHERE uid = ?').run(about.run);
+    assert.deepEqual((await queue(MEMBER)).uids, [plain.proposal]);
+    // The task's project cleared: the run was admitted about Kestrel, so its proposal stays Kestrel's.
+    w.db.prepare('UPDATE scope_tasks SET context_project_id = NULL WHERE id = 200').run();
+    assert.deepEqual((await queue(MEMBER)).uids, [plain.proposal], 'clearing the task\'s project showed the proposal its run made about Kestrel');
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${about.proposal}`)).status, 404);
+    // The run row gone, the task about Kestrel again: the task's project alone closes it.
+    w.db.prepare('UPDATE scope_tasks SET context_project_id = ? WHERE id = 200').run(PROJECT);
+    w.db.prepare('UPDATE agent_task_runs SET context_project_id = NULL WHERE uid = ?').run(about.run);
+    assert.deepEqual((await queue(MEMBER)).uids, [plain.proposal], 'a proposal whose task is about Kestrel reached a member who cannot open it');
+
+    // On Kestrel, the editor sees, reads and decides it.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER);
+    assert.deepEqual(await queue(MEMBER), { uids: both, count: { available: true, value: 2 } });
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${about.proposal}`)).status, 200);
+    assert.equal((await queueCall(w, MEMBER, 'POST', `/queue/${about.proposal}/decide`, { decision: 'discard' })).status, 200);
+    assert.equal(status(), 'discarded');
+  } finally { close(w); }
+});
+
 test('D9602 part 4: a company agent\'s memory of a project is read by its runs about that project and listed, forgotten and exported only by people who can open it', async () => {
   // Mutations checked: the context's project clause dropped → a run about no project is given the note about Kestrel;
   // the clause's task branch dropped → a note whose task moved to Kestrel reaches that run; the page's clause dropped →
@@ -1194,6 +1272,116 @@ test('D9602 part 4: a company agent\'s memory of a project is read by its runs a
     const all = await call(w, MEMBER, 'DELETE', `/agents/${AG}/memory`);
     assert.deepEqual([all.status, all.body.forgotten], [200, 1]);
     assert.deepEqual(await listed(SPONSOR), [kestrelNote, plainNote].sort());
+  } finally { close(w); }
+});
+
+test('D9602 part 5: a company\'s moves, evaluation board and suggested roles leave out work about a project the reader cannot open', async () => {
+  // Mutations checked: the moves filter dropped → the member lists Kestrel's move; the board's proposal clause dropped →
+  // the member's board counts the decision about Kestrel; a clause's run branch dropped → work whose task is cleared
+  // still counts; a clause's task branch dropped → work whose task moved to Kestrel still counts; the suggested-team
+  // filter dropped → the task about Kestrel suggests a role to the editor.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-p5a', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-p5b', MEMBER, COMPANY, 'Founder'); // MEMBER edits the company
+    const CO = '/company/co-1';
+
+    // Moves: Kestrel left the company; a second project, which the member owns, came in.
+    w.db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (8, 'p8', 'Osprey', 101, ?)").run(COMPANY);
+    const move = w.db.prepare("INSERT INTO company_membership_events (company_id, project_id, actor_user_id, kind, before_json, after_json, created_at) VALUES (?, ?, ?, 'project_move', ?, ?, ?)");
+    move.run(COMPANY, PROJECT, SPONSOR, JSON.stringify({ company_id: COMPANY }), JSON.stringify({ company_id: null }), '2026-12-01 09:00:00');
+    move.run(COMPANY, 8, MEMBER, JSON.stringify({ company_id: null }), JSON.stringify({ company_id: COMPANY }), '2026-12-01 08:00:00');
+    const moved = async (who: number) => (await call(w, who, 'GET', `${CO}/moves?limit=1`)).body.moves.map((m: any) => m.project.name);
+    assert.deepEqual(await moved(SPONSOR), ['Kestrel']);
+    assert.deepEqual(await moved(MEMBER), ['Osprey'], 'a move of a project the reader cannot open was listed, or crowded out the one they can');
+    w.db.prepare('UPDATE projects SET company_id = ? WHERE id = ?').run(COMPANY, PROJECT);
+
+    // The evaluation board: one decision about Kestrel, one about no project.
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(200, AGENT, { scope: 'company', contextProject: PROJECT, title: 'About Kestrel' });
+    w.task(201, AGENT, { scope: 'company', title: 'Company only' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const d = loopDeps(w, fakeAgentRun(w).fn);
+    for (const taskId of [200, 201]) {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      for (const f of [load, context, runStep, propose]) { const out = await f(d, a.run.uid); assert.ok(out.go, `${f.name}: ${JSON.stringify(out)}`); }
+      assert.equal((await decideRail(w.env, SPONSOR, runRow(w, a.run.uid).proposal_uid, 'accept'))?.status, 'accepted');
+    }
+    const board = async (who: number) => {
+      const r = await call(w, who, 'GET', `${CO}/evaluation`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const ceo = r.body.roles.find((x: any) => x.role_key === 'ceo');
+      return [ceo?.decided, ceo?.expired];
+    };
+    const setProject = (taskId: number, project: number | null) => w.db.prepare('UPDATE scope_tasks SET context_project_id = ? WHERE id = ?').run(project, taskId);
+    // Both runs counted as expired, so the board's run rows show too.
+    w.db.prepare("UPDATE agent_task_runs SET refusal = 'decision_expired' WHERE agent_id = ?").run(AGENT);
+    assert.deepEqual(await board(SPONSOR), [2, 2]);
+    assert.deepEqual(await board(MEMBER), [1, 1], 'the board counted a decision or run about a project the reader cannot open');
+    // Cleared from the task, the proposal and run are still about the project the run was admitted about.
+    setProject(200, null);
+    assert.deepEqual(await board(MEMBER), [1, 1], 'work whose task was cleared was counted though its run is about Kestrel');
+    setProject(200, PROJECT);
+    // A run admitted about no project, whose task is pointed at Kestrel afterwards, follows its task.
+    setProject(201, PROJECT);
+    assert.deepEqual(await board(MEMBER), [0, 0], 'work whose task moved to Kestrel was counted');
+    setProject(201, null);
+
+    // Suggested roles: an open task in the roadmap module suggests a role, only to those who can see the task.
+    w.db.prepare("UPDATE scope_tasks SET status = 'cancelled' WHERE id = 201").run();
+    w.db.prepare("UPDATE scope_tasks SET status = 'open' WHERE id = 200").run();
+    const fromTasks = async (who: number) => {
+      const r = await call(w, who, 'GET', `${CO}/suggested-team`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body.suggestions.filter((x: any) => /open task/.test(x.why)).map((x: any) => x.role_key);
+    };
+    assert.ok((await fromTasks(SPONSOR)).length > 0, 'the fixture\'s module suggests no role');
+    assert.deepEqual(await fromTasks(MEMBER), [], 'a task about a project the editor cannot open suggested a role');
+  } finally { close(w); }
+});
+
+test('D9602 part 7: a notice that quotes a company task about a project reaches only the team members who can open it', async () => {
+  // Mutations checked: tellTeam unfiltered → the editor off Kestrel is told the proposal's and the blocked task's titles;
+  // the loop's notice without `about` → the same for the proposal; the blocked alert reading only its task's project →
+  // a task cleared after a run about Kestrel names it to the editor.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-n1', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-n2', MEMBER, COMPANY, 'Founder'); // both on the company's team
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(200, AGENT, { scope: 'company', contextProject: PROJECT, title: 'Kestrel pricing secret' });
+    w.task(201, AGENT, { scope: 'company', title: 'Company newsletter' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const d = loopDeps(w, fakeAgentRun(w).fn);
+    const told = (who: number, type: string) => (w.db.prepare('SELECT body FROM notifications_inbox WHERE user_id = ? AND type = ?').all(who, type) as any[]).map((r) => String(r.body));
+    for (const taskId of [200, 201]) {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      for (const f of [load, context, runStep, propose]) { const out = await f(d, a.run.uid); assert.ok(out.go, `${f.name}: ${JSON.stringify(out)}`); }
+    }
+    assert.equal(told(SPONSOR, 'agent_proposal').filter((b) => /Kestrel pricing secret/.test(b)).length, 1);
+    assert.equal(told(MEMBER, 'agent_proposal').filter((b) => /Kestrel pricing secret/.test(b)).length, 0, 'the proposal notice named a task about Kestrel to an editor off it');
+    assert.equal(told(MEMBER, 'agent_proposal').filter((b) => /Company newsletter/.test(b)).length, 1, 'a task about no project is the team\'s, as before');
+
+    // The blocked-task alert: by the task's project, and by its last run's after the task is cleared.
+    w.task(202, AGENT, { scope: 'company', contextProject: PROJECT, title: 'Kestrel churn numbers' });
+    w.db.prepare("INSERT INTO agent_task_runs (uid, agent_id, task_id, attempt, status, admitted_company_id) VALUES ('run-9602-n', ?, 202, 1, 'refused', ?)").run(AGENT, COMPANY);
+    w.db.prepare("UPDATE scope_tasks SET context_project_id = NULL WHERE id = 202").run();
+    w.db.prepare("UPDATE scope_tasks SET status = 'blocked', blocked_reason = 'needs_person', attempts = 3 WHERE id IN (200, 201, 202)").run();
+    await sweepAgentAlerts(w.env, new Date());
+    const blocked = (who: number) => told(who, 'agent_task_blocked').join(' | ');
+    assert.match(blocked(SPONSOR), /Kestrel pricing secret/);
+    assert.match(blocked(SPONSOR), /Kestrel churn numbers/);
+    assert.doesNotMatch(blocked(MEMBER), /Kestrel pricing secret/, 'the blocked alert named a task about Kestrel to an editor off it');
+    assert.doesNotMatch(blocked(MEMBER), /Kestrel churn numbers/, 'a task cleared after a run about Kestrel was named to an editor off it');
+    assert.match(blocked(MEMBER), /Company newsletter/);
+    // On Kestrel, the editor hears the next one.
+    w.db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (?, ?, 'cofounder', 'accepted')").run(PROJECT, MEMBER);
+    w.task(203, AGENT, { scope: 'company', contextProject: PROJECT, title: 'Kestrel board pack' });
+    w.db.prepare("UPDATE scope_tasks SET status = 'blocked', blocked_reason = 'needs_person', attempts = 3 WHERE id = 203").run();
+    await sweepAgentAlerts(w.env, new Date());
+    assert.match(blocked(MEMBER), /Kestrel board pack/);
   } finally { close(w); }
 });
 

@@ -6,16 +6,12 @@
  * which a Node test cannot import (see `components/advisor/eadwynPhone.jsx`). The two things this
  * issue changes live here so a test can render the one and call the other.
  *
- * SAFE BY ORDER. `renderMarkdown` (`lib/articleMarkdown.js`) HTML-escapes the
- * whole text before it adds a single tag, and the only tags it adds are its own
- * (p, strong, em, code, ul/ol/li, h1-6, blockquote, pre, a, img with http(s) or
- * root-relative URLs only). A `<script>` the model writes reaches the page as
- * the text `&lt;script&gt;`. No raw HTML is ever passed through.
+ * The renderer accepts Markdown text and emits a limited set of React elements.
  */
 import React from 'react';
-import { renderMarkdown } from './articleMarkdown.js';
+import ReactMarkdown from 'react-markdown';
 
-// Block spacing and list markers for the few tags renderMarkdown emits; the
+// Block spacing and list markers for the supported elements; the
 // bubble's own colours carry through (no colour is set here but the link's).
 const MD_CLASS = [
   'whitespace-normal break-words',
@@ -26,10 +22,19 @@ const MD_CLASS = [
   '[&_a]:underline [&_a]:text-violet-700 dark:[&_a]:text-violet-300',
 ].join(' ');
 
-/** Eadwyn's (assistant or tutor) text as escaped Markdown. */
+const elements = ['p', 'strong', 'em', 'code', 'pre', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'a', 'img'];
+const safeUrl = (url) => /^https?:\/\//i.test(url) || /^\/(?![\/\\])/.test(url) ? url : '';
+const components = {
+  a: ({ href, children }) => href ? <a href={href} target="_blank" rel="noopener nofollow">{children}</a> : children,
+  img: ({ src, alt }) => src ? <img src={src} alt={alt || ''} loading="lazy" /> : null,
+};
+
 export function EadwynMarkdown({ text, className = '' }) {
-  const html = renderMarkdown(String(text ?? ''));
-  return <div className={`${MD_CLASS} ${className}`.trim()} dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <div className={`${MD_CLASS} ${className}`.trim()}>
+      <ReactMarkdown allowedElements={elements} unwrapDisallowed components={components} urlTransform={safeUrl}>{String(text ?? '')}</ReactMarkdown>
+    </div>
+  );
 }
 
 /**

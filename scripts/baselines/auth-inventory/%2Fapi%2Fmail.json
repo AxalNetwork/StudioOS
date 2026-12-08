@@ -2,11 +2,15 @@
   "DELETE /api/mail/shares/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "One of the share's two members only; every other account, an admin included, gets the unknown share's 404 and nothing changes; a member revokes only their own sharing; no session 401."
   },
   "GET /api/mail/accounts/oauth/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (the provider's redirect carries no session); a one-use state, stored as its hash, is the authority and is spent atomically first. A missing, guessed, too short, too long or replayed state redirects to mail=expired before the provider is asked; nothing changes. A good state binds the mailbox to the member who started it; a session and a query user_id are ignored."
   }
 }

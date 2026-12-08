@@ -605,14 +605,15 @@ test('STOP after consent withdraws it: nothing new is kept, quotes go off, Struc
   await waHook(env, waText(PNID, 'wamid.LATER', 'Later.'));
   await waHook(env, waVoice('wamid.VLATER', 'MEDIA-L'));
   assert.equal(pendingCount(db, uid), 0);
-  assert.equal(segs(db, sid).length, 4);
+  // D9763 (owner decision 3A): the withdrawal deleted the chat's transcript, and nothing new arrived.
+  assert.equal(segs(db, sid).length, 0);
   for (const path of [`/sessions/${sid}/structure`, `/sessions/${sid}/ask`]) {
     assert.equal((await vcall(env, 'POST', path, { question: 'Why?' })).status, 409, path);
   }
   db.prepare(`INSERT INTO interview_session_chunks (session_id, seq, r2_key, mime, size_bytes) VALUES (?, 0, 'validate-audio/2/sessions/x/000000.webm', 'audio/webm', 10)`).run(sid);
   assert.equal((await vcall(env, 'GET', `/sessions/${sid}/audio`)).status, 409, 'no playback');
   db.prepare('DELETE FROM interview_session_chunks WHERE session_id = ?').run(sid);
-  // Discard removes the segments and the consent row.
+  // Discard removes the consent row (the segments went with the withdrawal).
   const del = await vcall(env, 'DELETE', `/sessions/${sid}`);
   assert.equal(del.status, 200, JSON.stringify(del.body));
   assert.equal(segs(db, sid).length, 0);

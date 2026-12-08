@@ -109,6 +109,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['agent_skill_workflow_runs', 'pc', 'refuses'],
   ['agent_skill_workflows', 'c', 'company'],
   ['agent_skills', 'c', 'company'],
+  ['ai_rail_quotes', 'pc', 'cascade'], // D9835: a ✦ control's quote; its project_id is ON DELETE CASCADE
   ['ai_score_drafts', 'p', 'cascade'],
   ['api_usage_events', 'c', 'company'],
   ['beehiiv_grow_facts', 'p', 'cascade'],
@@ -372,6 +373,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_study_decisions', 'p', 'left'],
   ['research_study_links', 'p', 'left'],
   ['research_study_questions', 'p', 'left'],
+  ['research_study_ref_reviews', 'p', 'left'],
   ['research_study_refs', 'p', 'left'],
   ['research_study_segments', 'p', 'left'],
   ['revenue_entries', 'p', 'cascade'],
@@ -514,6 +516,8 @@ const MOVE: Record<string, Answer> = {
   advisor_conversations: FOLLOWS,
   // D9281: a room names one project or one company, never both, so a project's room follows the venture.
   team_rooms: FOLLOWS,
+  // D9835: a ✦ control's quote names one project or one company, never both, so a project's quote follows it.
+  ai_rail_quotes: FOLLOWS,
 };
 
 function d1Store([name, keyed, hard]: readonly [string, Keyed, HardDelete]): Store {

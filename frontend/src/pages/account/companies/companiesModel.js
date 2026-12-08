@@ -565,7 +565,9 @@ export function formationEntry(row, kind = 'company') {
     href: allowed && Number.isSafeInteger(row.formation_order_id) && row.formation_order_id > 0
       ? `/incorporate/success?incorporation_id=${row.formation_order_id}` : null,
   };
-  if (state === 'not_incorporated') return {
+  // D6708: an open, unpaid v2 case. The same address reopens it: `POST /api/formation/cases` returns the
+  // subject's open case rather than starting another.
+  if (state === 'not_incorporated' || state === 'draft_case') return {
     state, allowed, href: allowed ? incorporatePath(kind === 'company' ? row.uid : row.id, kind) : null,
   };
   return { state: 'unreadable', allowed: false, href: null };

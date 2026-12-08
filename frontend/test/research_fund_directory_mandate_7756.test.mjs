@@ -125,7 +125,7 @@ test('each option prints the count the answer gave; the count line prints the an
   assert.match(html, /<optgroup label="Regions"><option value="Europe" selected="">Europe \(23\)<\/option><\/optgroup>/);
   assert.match(html, /<optgroup label="Countries"><option value="ZZ">Zedland \(6\)<\/option><\/optgroup>/);
   assert.match(html, /<option value="USD" selected="">USD \(12\)<\/option>/);
-  assert.match(text, /3 fund vehicles match/);
+  assert.match(text, /3 records match/);
   assert.match(html, />Manager HQ<span[^>]*> · where based<\/span>/, 'Manager HQ says it is where the manager is based');
   assert.match(html, /aria-label="Cheque you need, in USD"/);
   // No currency chosen: the amount is off, with no default currency.

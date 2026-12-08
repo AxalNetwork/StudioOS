@@ -2,11 +2,15 @@
   "GET /api/refer-earn/submissions/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "The referrer only (getByUid scoped to referrer_user_id); every other account, an admin included, gets the unknown referral's 404; no session 401."
   },
   "POST /api/refer-earn/submissions/:uid/context": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_person_records_d4570.test.ts",
+    "note": "The referrer only; every other account, an admin included, gets the unknown referral's 404 and nothing changes; no session 401."
   }
 }

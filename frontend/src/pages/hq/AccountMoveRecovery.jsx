@@ -10,13 +10,22 @@
  * After a retry the card says three things apart (`accountMoveModel.js`): whether the invitation was
  * created, whether the destination's mailer sent it, and the manual next step when it did not. It
  * never says the person was contacted.
+ *
+ * D8678 (#8678, HTM07 to HTM07D, HTM10H) — Retry invitation explains itself before it sends: the
+ * button opens the shared detail surface (what it needs, what the retry does), and only that
+ * detail's Retry invitation asks the destination. It keeps one press after its explanation (no
+ * Review step: it cannot create a second invitation). Cancel gives focus back to the button; an
+ * answer moves it to this card, which now says what happened.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, RotateCw } from 'lucide-react';
 import { hqAccountMovesApi } from '../../lib/api/hqAccountMoves.js';
 import { reportError } from '../../lib/log';
 import { Unreadable } from '../../ui';
 import { applyRetry, applyRetryError, failureLine, invitationLines, moveView } from './accountMoveModel';
+import ActionDetail from './team/ActionDetail';
+import { closedLine, retryConsequences, retryPrereqs, rowActionLabel } from './team/actionCopy';
+import { useFocusRequest, useFocusTargets } from './team/actionFocus';
 
 const LINE_TONE = {
   created: 'text-axal-ink dark:text-gray-100',
@@ -33,6 +42,11 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
   // and a retry's answer is not overwritten by the parent re-rendering.
   const [current, setCurrent] = useState(view);
   const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState(false);
+  const [said, setSaid] = useState('');
+  const refs = { opener: useRef(null), card: useRef(null) };
+  const [focusReq, askFocus] = useFocusRequest();
+  useFocusTargets(focusReq, refs);
   if (!current) return null;
 
   const failure = failureLine(current);
@@ -44,17 +58,21 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
     try {
       const res = await hqAccountMovesApi.retryInvitation(current.uid);
       setCurrent((v) => applyRetry(v, res));
+      setSaid('');
       onRetried?.(res);
     } catch (ex) {
       reportError('hq-team-move-retry', ex);
       setCurrent((v) => applyRetryError(v, ex));
     } finally {
       setBusy(false);
+      setDetail(false);
+      askFocus('card');
     }
   };
+  const cancel = () => { if (busy) return; setDetail(false); setSaid(closedLine('Retry invitation')); askFocus('opener'); };
 
   return (
-    <div className="grid gap-1.5 rounded-lg border border-axal-hairline bg-axal-ground p-2.5 text-[12px]" data-testid="hq-team-move-outcome" data-move={current.uid || ''}>
+    <div ref={refs.card} tabIndex={-1} className="grid gap-1.5 rounded-lg border border-axal-hairline bg-axal-ground p-2.5 text-[12px] outline-none dark:bg-gray-900" data-testid="hq-team-move-outcome" data-move={current.uid || ''}>
       <p className="font-semibold text-axal-ink dark:text-white">
         {current.who}: {current.from} → {current.to}
       </p>
@@ -90,25 +108,47 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
           Search for the account on {current.from} before doing anything else.
         </p>
       )}
-      {canRetry && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-[11.5px] text-axal-muted">
-            Retry invitation asks {current.to} again to invite {current.email || current.who}
-            {current.role ? ` as ${current.role}` : ''}, as {current.from} recorded them when it closed the account.
-            It needs your authenticator and a fresh step-up.
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={retry}
-            data-testid="hq-team-move-retry"
-            className="inline-flex items-center gap-1 rounded-md bg-axal-violet px-3 py-1 text-[11.5px] font-bold text-white disabled:opacity-50"
-          >
-            {busy ? <Loader2 size={12} className="animate-spin" /> : <RotateCw size={12} />}
-            {busy ? 'Retrying…' : 'Retry invitation'}
-          </button>
-        </div>
+      {canRetry && !detail && (
+        <button
+          type="button"
+          ref={refs.opener}
+          onClick={() => { setSaid(''); setDetail(true); }}
+          aria-label={rowActionLabel('retry', current.who, current.to)}
+          aria-expanded={false}
+          data-testid="hq-team-move-retry"
+          className="inline-flex min-h-[36px] items-center gap-1 justify-self-start rounded-md bg-axal-violet px-3 text-[12px] font-bold text-white max-sm:min-h-[44px]"
+        >
+          <RotateCw size={12} aria-hidden="true" /> Retry invitation
+        </button>
       )}
+      {canRetry && detail && (
+        <ActionDetail
+          title={`Retry the invitation for ${current.who} on ${current.to}`}
+          sub={`Move from ${current.from} to ${current.to}${current.attempts ? ` · attempt ${current.attempts + 1}` : ''}`}
+          back={current.who}
+          prereqs={retryPrereqs(current)}
+          consTitle="What the retry does"
+          cons={retryConsequences(current)}
+          busy={busy}
+          onClose={cancel}
+          testId="hq-team-move-retry-detail"
+        >
+          <div className="flex flex-wrap items-center gap-2" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } }}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={retry}
+              data-testid="hq-team-move-retry-send"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-md bg-axal-violet px-3.5 text-[12.5px] font-bold text-white disabled:opacity-50 max-sm:min-h-[44px] max-sm:flex-1"
+            >
+              {busy ? <Loader2 size={12} className="animate-spin" /> : <RotateCw size={12} />}
+              {busy ? 'Retrying…' : 'Retry invitation'}
+            </button>
+            <button type="button" onClick={cancel} disabled={busy} className="min-h-[36px] rounded-md px-3 text-[12.5px] font-semibold text-axal-muted hover:text-axal-ink dark:hover:text-gray-100">Cancel</button>
+          </div>
+        </ActionDetail>
+      )}
+      <p className="sr-only" role="status" aria-live="polite">{said}</p>
     </div>
   );
 }
@@ -147,7 +187,10 @@ export default function OpenAccountMoves({ reloadKey = 0 }) {
   }
   return (
     <section className="mt-4 grid gap-2" data-testid="hq-team-moves">
-      <div className="text-[11px] font-extrabold uppercase tracking-[.08em] text-axal-ink">Moves to finish</div>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 className="text-[13px] font-extrabold text-axal-ink dark:text-white">Moves to finish</h2>
+        <span className="text-[11.5px] text-axal-faint">{items.length} open</span>
+      </div>
       <p className="text-[11.5px] text-axal-faint">
         Each account below was closed on its branch and its invitation on the destination did not land,
         or landed without its email. The records stay where they were.

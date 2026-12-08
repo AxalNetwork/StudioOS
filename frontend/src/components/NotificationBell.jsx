@@ -3,6 +3,7 @@ import { Bell, CheckCheck, Settings as SettingsIcon, BellRing, BellOff } from 'l
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import NotificationList from './NotificationList';
+import { NOTIFICATION_REMOVED_EVENT } from '../lib/notificationEvents.js';
 import {
   isPushSupported,
   getPushState,
@@ -10,6 +11,7 @@ import {
   disablePush,
   sendPushTest,
 } from '../lib/pwa';
+import { bellLabel } from '../ui/phone/narrowHeaderModel.js';
 
 // Phase 0.2 — Notification bell (top-bar surface).
 // Polls /unread-count every 30s and lazy-loads the dropdown list on open.
@@ -22,11 +24,15 @@ import {
  */
 const BELL_TONES = {
   band: 'relative inline-flex h-11 w-11 items-center justify-center rounded-lg text-white hover:bg-white/10',
+  // D8682 (#8682): the narrow header's 44px target, with the ring drawn inside it.
+  narrow: 'relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-600 dark:focus-visible:outline-violet-400',
 };
 const BELL_DEFAULT = 'relative p-2 rounded-lg hover:bg-gray-100 text-gray-600';
 
 export default function NotificationBell({ userId, tone }) {
   const [count, setCount] = useState(0);
+  // D8682 (AMN60): the unread count could not be read. That is not "no unread", so it is never shown as 0.
+  const [countUnread, setCountUnread] = useState(false);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -67,7 +73,10 @@ export default function NotificationBell({ userId, tone }) {
     try {
       const r = await api.notificationsUnreadCount();
       setCount(r?.count || 0);
-    } catch {}
+      setCountUnread(false);
+    } catch {
+      setCountUnread(true);
+    }
   }, []);
 
   const loadList = useCallback(async () => {
@@ -85,6 +94,19 @@ export default function NotificationBell({ userId, tone }) {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // D9831: a notification removed on /inbox. The badge drops by one for an
+  // unread row, once per removal; a read row leaves it alone. The poll below
+  // keeps it honest either way.
+  useEffect(() => {
+    const onRemoved = (e) => {
+      const { id, unread } = e?.detail || {};
+      if (unread) setCount((c) => Math.max(0, c - 1));
+      setItems((prev) => prev.filter((x) => x.id !== id));
+    };
+    window.addEventListener(NOTIFICATION_REMOVED_EVENT, onRemoved);
+    return () => window.removeEventListener(NOTIFICATION_REMOVED_EVENT, onRemoved);
   }, []);
 
   // Poll every 30s as a robust fallback.
@@ -172,12 +194,18 @@ export default function NotificationBell({ userId, tone }) {
     <div className="relative" ref={popRef}>
       <button
         onClick={toggle}
-        aria-label="Notifications"
+        aria-label={bellLabel(countUnread ? null : count)}
         className={BELL_TONES[tone] || BELL_DEFAULT}
+        aria-expanded={open}
+        data-testid="notification-bell"
+        data-count-state={countUnread ? 'unreadable' : 'read'}
       >
-        <Bell size={18} />
-        {count > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-semibold flex items-center justify-center">
+        <Bell size={18} aria-hidden="true" />
+        {countUnread ? (
+          <span aria-hidden="true" title="Unread count unavailable"
+            className="absolute -top-0.5 -right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-violet-600 bg-white text-[10px] font-extrabold text-violet-700 dark:bg-gray-900 dark:text-violet-300">!</span>
+        ) : count > 0 && (
+          <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-semibold flex items-center justify-center">
             {count > 99 ? '99+' : count}
           </span>
         )}

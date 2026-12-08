@@ -1,12 +1,14 @@
 /**
  * D7149 (#7149): a fake staging for `stagingQualification.test.mjs` — the
  * release file #7148 would write, an in-memory `magic_link_tokens` table, the
- * Worker's health, version, magic-link and `/me` answers, and the three child
- * scripts' outputs. Synthetic, not a recording: each answer copies the shape
- * the real route or script produces (`routes/auth.ts`, `index.ts`'s
- * `/api/health`, `check-spa-live.mjs`, `check-baseline-drift.mjs`,
- * `migrate-d1.mjs`). Every knob breaks one thing, so a test can show the probe
- * that catches it.
+ * Worker's health, version, magic-link and `/me` answers, the headshot write
+ * and read over an in-memory R2 bucket, the Last Active stamp over an in-memory
+ * KV namespace and `users` table (D7149-p2), and the three child scripts'
+ * outputs. Synthetic, not a recording: each answer copies the shape the real
+ * route, middleware or script produces (`routes/auth.ts`, `routes/settings.ts`,
+ * `middleware/csrf.ts`, `middleware/lastActive.ts`, `index.ts`'s `/api/health`,
+ * `check-spa-live.mjs`, `check-baseline-drift.mjs`, `migrate-d1.mjs`). Every
+ * knob breaks one thing, so a test can show the probe that catches it.
  */
 import { createHash } from 'node:crypto';
 
@@ -40,6 +42,10 @@ function response(status, body = '', headers = {}, setCookies = []) {
     status,
     headers: { get: (n) => h.get(n.toLowerCase()) ?? null, getSetCookie: () => setCookies },
     text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+    arrayBuffer: async () => {
+      const bytes = body instanceof Uint8Array ? body : new TextEncoder().encode(typeof body === 'string' ? body : JSON.stringify(body));
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    },
   };
 }
 
@@ -61,21 +67,87 @@ const dryRun = (pending) => `\n[migrate-d1] preview: 903 migration(s), ${903 - p
  *   spa, drift, dry { status, stdout } for the three child scripts
  *   pending         migrations the dry run reports
  *   d1Down          the D1 API refuses (a missing permission)
+ *   csrfCookie      false: /magic/verify sets the session cookie but no CSRF cookie
+ *   r2PutStatus     the headshot write's status (503: storage not configured)
+ *   r2Corrupt       true: the headshot read answers other bytes than were written
+ *   r2GetStatus     the headshot read's status
+ *   kvLosesWrites   true: KV accepts the Last Active key and keeps nothing
+ *   kvReadThrows    true: every KV read throws (the middleware falls through to the stamp)
+ *   stampDelayReads D1 reads of last_active_at that still see null after the stamp (waitUntil lag)
+ *   noStamp         true: the middleware never stamps
+ *   settingsStatus  GET /api/settings's status
  */
 export function fakeStaging(knobs = {}) {
-  const k = { servedSha: SHA, healthStatus: [], startStatus: 202, writeRow: true, meEmail: null, verifyLocation: '/onboarding/chat?magic=ok', verifyCookies: true, pending: 0, d1Down: false, ...knobs };
+  const k = {
+    servedSha: SHA, healthStatus: [], startStatus: 202, writeRow: true, meEmail: null, verifyLocation: '/onboarding/chat?magic=ok',
+    verifyCookies: true, pending: 0, d1Down: false, csrfCookie: true, r2PutStatus: 200, r2Corrupt: false, r2GetStatus: 200,
+    kvLosesWrites: false, kvReadThrows: false, stampDelayReads: 0, noStamp: false, settingsStatus: 200, ...knobs,
+  };
   const tokens = [];
   const sessions = new Map();
   const calls = { fetch: [], d1: [], run: [] };
   let nextId = 41;
+  // The Worker's own state behind the routes: R2's FILES, KV's RATE_LIMITS, D1's users.
+  const r2 = new Map();
+  const kv = new Map();
+  const users = new Map(); // email → { id, uid, headshot_r2_key, last_active_at }
+  let delayReads = 0;
+  const userOf = (email) => {
+    if (!users.has(email)) users.set(email, { id: 700 + users.size, uid: `u${users.size}abc`, email, headshot_r2_key: null, last_active_at: null });
+    return users.get(email);
+  };
+  const sessionUser = (init) => {
+    const jwt = /axal_auth=([^;]+)/.exec(init.headers?.cookie || '')?.[1];
+    const email = sessions.get(jwt);
+    return email ? userOf(email) : null;
+  };
+  // middleware/lastActive.ts, after an authenticated, rate-limited /api/* request.
+  const lastActive = (user) => {
+    const key = `last_active:${user.id}`;
+    let seen = null;
+    try { if (k.kvReadThrows) throw new Error('kv down'); seen = kv.get(key) ?? null; } catch { /* falls through */ }
+    if (seen) return;
+    if (k.noStamp) return;
+    user.last_active_at = `2026-12-01 10:00:${String(users.size).padStart(2, '0')}`;
+    delayReads = k.stampDelayReads;
+    if (!k.kvLosesWrites) kv.set(key, '1');
+  };
 
   async function fetch(url, init = {}) {
     calls.fetch.push(url);
     const u = new URL(url);
     if (u.origin !== BASE) throw new Error(`fake staging: a request left staging: ${u.origin}`);
+    if (u.pathname === '/api/settings/headshot' && init.method === 'POST') {
+      const user = sessionUser(init);
+      if (!user) return response(401, { error: 'Not authenticated' });
+      const csrf = /axal_csrf=([^;]+)/.exec(init.headers?.cookie || '')?.[1];
+      if (!csrf || init.headers?.['x-csrf-token'] !== csrf) return response(403, { error: 'CSRF token missing or invalid', code: 'csrf_failed' });
+      if (k.r2PutStatus !== 200) { lastActive(user); return response(k.r2PutStatus, { error: 'Headshot storage not configured in this environment' }); }
+      const dataUri = JSON.parse(init.body).data_uri;
+      const bytes = Uint8Array.from(Buffer.from(dataUri.slice(dataUri.indexOf(',') + 1), 'base64'));
+      const key = `headshots/${user.id}/${r2.size}.png`;
+      r2.set(key, bytes);
+      user.headshot_r2_key = key;
+      lastActive(user);
+      return response(200, { ok: true, headshot_url: `/api/settings/headshot/${user.uid}` });
+    }
+    if (u.pathname.startsWith('/api/settings/headshot/')) {
+      const uid = u.pathname.split('/').pop();
+      const user = [...users.values()].find((x) => x.uid === uid);
+      if (!user?.headshot_r2_key) return response(404, { error: 'Not found' });
+      if (k.r2GetStatus !== 200) return response(k.r2GetStatus, { error: 'Storage unavailable' });
+      const bytes = r2.get(user.headshot_r2_key);
+      return response(200, k.r2Corrupt ? Uint8Array.from([...bytes].reverse()) : bytes, { 'content-type': 'image/png' });
+    }
+    if (u.pathname === '/api/settings') {
+      const user = sessionUser(init);
+      if (!user) return response(401, { error: 'Not authenticated' });
+      lastActive(user);
+      return response(k.settingsStatus, { email: user.email });
+    }
     if (u.pathname === '/api/health') {
       const status = k.healthStatus.length ? k.healthStatus.shift() : 200;
-      return response(status, status === 200 ? { status: 'ok', app: 'StudioOS API', bindings: { db: true, kv_tokens: true } } : { error: 'down' });
+      return response(status, status === 200 ? { status: 'ok', app: 'StudioOS API', runtime: 'Cloudflare Workers' } : { error: 'down' });
     }
     if (u.pathname === '/api/public/version') return response(200, { sha: k.servedSha });
     if (u.pathname === '/api/auth/magic/start' && init.method === 'POST') {
@@ -94,7 +166,7 @@ export function fakeStaging(knobs = {}) {
       sessions.set(jwt, row.email);
       return response(302, '', { location: `${BASE}${k.verifyLocation}` }, k.verifyCookies === false ? [] : [
         `axal_auth=${jwt}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`,
-        'axal_csrf=c1; Secure; SameSite=Lax; Path=/; Max-Age=604800',
+        ...(k.csrfCookie ? ['axal_csrf=c1; Secure; SameSite=Lax; Path=/; Max-Age=604800'] : []),
       ]);
     }
     if (u.pathname === '/api/auth/me') {
@@ -120,6 +192,19 @@ export function fakeStaging(knobs = {}) {
       for (const t of hit) t.token_hash = hash;
       return { ok: true, rows: [], changes: hit.length };
     }
+    if (/^SELECT last_active_at FROM users WHERE email = \?$/.test(sql)) {
+      const user = users.get(params[0]);
+      if (!user) return { ok: true, rows: [], changes: 0 };
+      if (delayReads > 0) { delayReads -= 1; return { ok: true, rows: [{ last_active_at: null }], changes: 0 }; }
+      return { ok: true, rows: [{ last_active_at: user.last_active_at }], changes: 0 };
+    }
+    if (/^UPDATE users SET last_active_at = \? WHERE email = \? AND last_active_at IS NOT NULL$/.test(sql)) {
+      const [value, email] = params;
+      const user = users.get(email);
+      if (!user || user.last_active_at == null) return { ok: true, rows: [], changes: 0 };
+      user.last_active_at = value;
+      return { ok: true, rows: [], changes: 1 };
+    }
     return { ok: false, why: `fake staging: unexpected SQL ${sql}` };
   }
 
@@ -139,7 +224,7 @@ export function fakeStaging(knobs = {}) {
     now: () => (clock += 25),
     sleep: async () => {},
   };
-  return { effects, calls, tokens };
+  return { effects, calls, tokens, r2, kv, users };
 }
 
 export const outputs = { SPA_PASS, SPA_FAIL, DRIFT_PASS, DRIFT_FAIL, dryRun };

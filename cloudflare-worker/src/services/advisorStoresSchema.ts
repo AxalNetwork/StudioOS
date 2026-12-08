@@ -267,6 +267,13 @@ const TABLES = [
      updated_at           TEXT NOT NULL,
      publish_requested_at TEXT
    )`,
+  // D9818: the surface that wrote each version of the public profile.
+  `CREATE TABLE IF NOT EXISTS advisor_profile_changes (
+     advisor_id INTEGER NOT NULL REFERENCES advisors(id) ON DELETE CASCADE,
+     changed_at TEXT NOT NULL,
+     source     TEXT NOT NULL CHECK (source IN ('profile_editor', 'mentor_profile', 'admin_support', 'eadwyn')),
+     PRIMARY KEY (advisor_id, changed_at)
+   )`,
 ];
 
 /** 202611062216 (D4670) — the claim a confirmation was asked about. */

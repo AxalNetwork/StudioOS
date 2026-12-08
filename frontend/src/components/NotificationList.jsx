@@ -36,10 +36,17 @@ export function timeAgo(iso) {
 
 /**
  * `actionFor(n)` (D1337, the Inbox only): a control drawn beside one row, such
- * as Product testing's Withdraw; the bell passes none. The row itself is the
- * same either way.
+ * as Product testing's Withdraw or Remove (D9831); the bell passes none. The
+ * row itself is the same either way. A control that needs the row's full width
+ * (Remove's inline confirm) takes `basis-full` and wraps under the row.
+ *
+ * `opens(n)` (D9831): whether pressing the row opens anything. A row that opens
+ * nothing says "Nothing to open" in its kind line, in the bell and on the page
+ * alike; by default a row opens when it has a link.
  */
-export default function NotificationList({ items, loading, onItemClick, unreadable = false, actionFor = null }) {
+const hasLink = (n) => !!(n?.link || n?.cta_url);
+
+export default function NotificationList({ items, loading, onItemClick, unreadable = false, actionFor = null, opens = hasLink }) {
   if (loading) {
     return <div className="px-4 py-6 text-sm text-gray-500 text-center dark:text-gray-400">Loading…</div>;
   }
@@ -66,22 +73,24 @@ export default function NotificationList({ items, loading, onItemClick, unreadab
         const row = (
         <button
           key={n.id}
+          data-notification-id={n.id}
           onClick={() => onItemClick(n)}
           className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800 ${n.read_at ? '' : 'bg-violet-50/40 dark:bg-violet-950/20'}`}
         >
           <div className="flex items-start gap-2">
-            {!n.read_at && <span className="mt-1.5 w-2 h-2 rounded-full bg-violet-600 flex-shrink-0" />}
+            {!n.read_at && <span className="mt-1.5 w-2 h-2 rounded-full bg-violet-600 flex-shrink-0" aria-hidden="true" />}
+            {!n.read_at && <span className="sr-only">Unread</span>}
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium text-gray-900 truncate dark:text-gray-100">{n.title}</div>
               {n.body && <div className="text-xs text-gray-600 mt-0.5 line-clamp-2 dark:text-gray-400">{n.body}</div>}
               <div className="text-[10px] text-gray-400 mt-1 uppercase tracking-wide dark:text-gray-500">
-                {labelForType(n.type)} · {timeAgo(n.created_at)} ago
+                {labelForType(n.type)} · {timeAgo(n.created_at)} ago{opens(n) ? '' : ' · Nothing to open'}
               </div>
             </div>
           </div>
         </button>
         );
-        return action ? <div key={n.id} className="flex items-center border-b border-gray-50 dark:border-gray-800 [&>button:first-child]:border-b-0">{row}{action}</div> : row;
+        return action ? <div key={n.id} className={`flex flex-wrap items-center ${n.read_at ? '' : 'bg-violet-50/40 dark:bg-violet-950/20 '}border-b border-gray-50 dark:border-gray-800 [&>button:first-child]:border-b-0 [&>button:first-child]:w-auto [&>button:first-child]:min-w-0 [&>button:first-child]:flex-1 [&>button:first-child]:bg-transparent [&>button:first-child:hover]:bg-gray-50/70 dark:[&>button:first-child:hover]:bg-gray-800/60`}>{row}{action}</div> : row;
       })}
     </>
   );
