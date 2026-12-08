@@ -19,7 +19,8 @@ concurrency:
 jobs:
   lane:
     name: lane (shadow)
-    if: github.repository == 'AxalNetwork/StudioOS'
+    # Drafts are skipped like every pull_request job here (#6461); ready_for_review reports it then.
+    if: github.repository == 'AxalNetwork/StudioOS' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
