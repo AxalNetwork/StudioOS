@@ -59,7 +59,7 @@ async function mount(props, user, answers) {
   };
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
   await act(async () => root.render(h(MemoryRouter, null, h(AuthProvider, null, h(MyTasks, { testId: 'mt', ...props })))));
   await settle();
   const propsOf = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
