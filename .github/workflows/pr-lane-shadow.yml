@@ -1,0 +1,65 @@
+name: PR lane (shadow)
+
+# D10059 (#10059): name the CI lanes a pull request touches (docs, side Worker, frontend, Worker, agents,
+# full) and what those lanes would run. SHADOW ONLY: it writes a job summary and one artifact, is not a
+# required check, skips nothing and cannot fail a pull request. The classifier is read from the base
+# commit, never from the pull request, and no pull-request code is checked out or run.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-lane-shadow-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lane:
+    name: lane (shadow)
+    if: github.repository == 'AxalNetwork/StudioOS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: Check out the trusted classifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+      - name: Report the lane
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          # First introduction: the base has no classifier yet, so there is nothing trusted to run.
+          if [[ ! -f scripts/ci/pr-lane.mjs ]]; then
+            echo '::notice::the base carries no lane classifier yet; nothing to report'
+            exit 0
+          fi
+          # The files API serves 100 a page and at most 3000; a short list classifies as full.
+          echo '[]' > "$RUNNER_TEMP/files.json"
+          for page in $(seq 1 30); do
+            gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=$page" > "$RUNNER_TEMP/page.json" || break
+            count=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1])).length" "$RUNNER_TEMP/page.json")
+            node -e "const fs=require('fs');const [a,b]=process.argv.slice(1);fs.writeFileSync(a,JSON.stringify(JSON.parse(fs.readFileSync(a)).concat(JSON.parse(fs.readFileSync(b)))))" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/page.json"
+            if [[ "$count" -lt 100 ]]; then break; fi
+          done
+          node scripts/ci/pr-lane.mjs "$RUNNER_TEMP/files.json" || true
+      - name: Keep one shadow record
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-lane-shadow-${{ github.run_id }}
+          path: pr-lane.json
+          if-no-files-found: ignore
+          retention-days: 30
