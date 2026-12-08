@@ -9,6 +9,7 @@
 //   Discard   the version's own order (0, 1, 2, …), sent as `slide_order`:
 //             the Lead marks drop.
 // Until one is chosen the suggestion is a proposal and nothing is sent.
+import { isSentence } from '../../../lib/raiseErrors.js';
 import { tailorPlan } from './variantRule.js';
 
 export const ORDER_MODES = Object.freeze(['proposed', 'accepted', 'edited', 'discarded']);
@@ -114,7 +115,8 @@ export const keptLine = (order, count, version) => `Every card of ${version} is 
 export function saveRefusal(e) {
   const status = e?.status ?? e?.response?.status ?? null;
   const code = e?.code || e?.data?.code || e?.data?.error || null;
-  const said = typeof e?.data?.message === 'string' ? e.data.message : (typeof e?.data?.detail === 'string' ? e.data.detail : null);
+  // The Worker's sentence, shown only once isSentence passes it (D5070): never a code or an internal.
+  const said = [e?.data?.message, e?.data?.detail].find(isSentence)?.trim() ?? null;
   if (status === 401 || status === 403) return { kind: 'refused', title: VARIANT_COPY.founders, note: null };
   const next = {
     name_missing: null,

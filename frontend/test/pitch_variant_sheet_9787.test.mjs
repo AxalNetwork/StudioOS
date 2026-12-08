@@ -112,6 +112,11 @@ test('the model: Accept sends no order, Edit and Discard send one, and nothing i
     { kind: 'refused', code: 'order_invalid', title: 'The order must list this version\'s own cards, each once.', note: 'Your order is kept; Reset to the version’s order.' });
   assert.equal(saveRefusal({ status: 403 }).title, 'Only the venture’s founders can do this.');
   assert.equal(saveRefusal({ status: 503 }).kind, 'failed');
+  // D5070: a refusal code whose text is an internal, not a sentence, never reaches the page.
+  assert.deepEqual(saveRefusal({ status: 400, data: { error: 'order_invalid', message: 'D1_ERROR: constraint failed: deck_variants.slide_order' } }),
+    { kind: 'failed', title: 'The variant was not saved.', note: saveRefusal({ status: 503 }).note });
+  assert.equal(saveRefusal({ status: 404, data: { error: 'prospect_not_found', message: 'prospect_not_found', detail: 'That investor is not one of this venture\'s.' } }).title,
+    'That investor is not one of this venture\'s.', 'the first field that is a sentence is the one shown');
 });
 
 test('Accept saves with no explicit order, shows the Lead marks it keeps, and the variant appears on the Decks tile', async () => {
