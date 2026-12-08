@@ -303,6 +303,11 @@ export async function signInRoundTrip({ base, address, fetch, d1, sha256Hex, ran
 
 /** What the storage probe writes over the probe user's `users.last_active_at` (D7149-p2). */
 export const LAST_ACTIVE_SENTINEL = '2000-01-01 00:00:00';
+/**
+ * What it writes there before its first request, so only a stamp this run's request caused can replace it: a
+ * timestamp left by an earlier run of the same commit is never read as this run's KV write (D7149-p2).
+ */
+export const LAST_ACTIVE_BEFORE = '1999-01-01 00:00:00';
 
 const PNG_SIGNATURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // A 1x1 8-bit greyscale image: IHDR's body, and IDAT's zlib stream for one white pixel.
@@ -352,8 +357,15 @@ const HEADSHOT_PATH_RE = /^\/api\/settings\/headshot\/[A-Za-z0-9_-]{1,64}$/;
  * runs after every authenticated, rate-limited `/api/*` request. It reads
  * `last_active:<user>` from KV; on a miss it stamps `users.last_active_at` in
  * D1 and writes the key for five minutes; on a hit it does nothing.
+ *   0. Before step 1 of its first attempt the probe writes
+ *      `LAST_ACTIVE_BEFORE` over the probe user's `last_active_at` (one row),
+ *      so a stamp an earlier run left there cannot stand in for this run's.
  *   3. Step 1 was such a request, so `last_active_at` gets stamped (polled
- *      from staging D1 for up to `stampWaitMs`) and the key gets written.
+ *      from staging D1 for up to `stampWaitMs`) and the key gets written. Only
+ *      a value other than `LAST_ACTIVE_BEFORE` counts, which only this run
+ *      can have written. With none, the KV half
+ *      is not established and the probe cannot run: a key an earlier request
+ *      left (five-minute TTL) and a middleware that did not run look the same.
  *   4. The probe overwrites `last_active_at` with `LAST_ACTIVE_SENTINEL`
  *      (one row, the probe address).
  *   5. `GET /api/settings` with the session answers 200. After `settleMs`
@@ -371,6 +383,23 @@ export async function storageReachability({
   const cookie = session?.cookie;
   if (!cookie) return { cannotRun: true, detail: 'no session: sign_in_round_trip did not pass' };
   if (!session.csrf) return { ok: false, detail: 'the sign-in session set no CSRF cookie, so no write can be signed' };
+
+  const readStamp = async () => {
+    const r = await d1('SELECT last_active_at FROM users WHERE email = ?', [address]);
+    if (!r.ok) return r;
+    if (!r.rows?.length) return { ok: false, why: 'no users row for the probe address' };
+    return { ok: true, value: r.rows[0].last_active_at ?? null };
+  };
+  const d1Fail = (step, r) => (r.cannotRun ? { cannotRun: true, detail: `${step}: ${r.why}` } : { ok: false, detail: `${step}: ${r.why}` });
+
+  // The run's first attempt sets the baseline. A retry keeps it: the first attempt's request already wrote the
+  // throttle key (it lives five minutes), so the retry's own request cannot stamp, and the stamp the first attempt
+  // caused, after this run's baseline, is the evidence the retry reads the key against.
+  if (attempt === 1) {
+    const before = await d1('UPDATE users SET last_active_at = ? WHERE email = ?', [LAST_ACTIVE_BEFORE, address]);
+    if (!before.ok) return d1Fail('D1 write', before);
+    if (before.changes !== 1) return { ok: false, detail: `the Last Active baseline write changed ${before.changes} row(s), not 1` };
+  }
 
   const png = probePng(sha, attempt);
   const put = await fetch(`${base}/api/settings/headshot`, {
@@ -393,22 +422,23 @@ export async function storageReachability({
     return { ok: false, detail: `R2 read: ${back.length} bytes came back, not the ${png.length} written` };
   }
 
-  const readStamp = async () => {
-    const r = await d1('SELECT last_active_at FROM users WHERE email = ?', [address]);
-    if (!r.ok) return r;
-    if (!r.rows?.length) return { ok: false, why: 'no users row for the probe address' };
-    return { ok: true, value: r.rows[0].last_active_at ?? null };
-  };
-  const d1Fail = (step, r) => (r.cannotRun ? { cannotRun: true, detail: `${step}: ${r.why}` } : { ok: false, detail: `${step}: ${r.why}` });
-
+  // Anything but the baseline was written after this run's baseline: the Worker's stamp, or the sentinel an earlier
+  // attempt of this run wrote once it had seen that stamp.
+  const fresh = (v) => v != null && v !== LAST_ACTIVE_BEFORE;
   const deadline = now() + stampWaitMs;
   let stamp = await readStamp();
-  while (stamp.ok && stamp.value == null && now() < deadline) {
+  while (stamp.ok && !fresh(stamp.value) && now() < deadline) {
     await sleep(pollMs);
     stamp = await readStamp();
   }
   if (!stamp.ok) return d1Fail('D1 read', stamp);
-  if (stamp.value == null) return { ok: false, detail: `KV write: no Last Active stamp within ${stampWaitMs} ms of an authenticated request` };
+  if (!fresh(stamp.value)) {
+    return {
+      cannotRun: true,
+      detail: `KV not established: no fresh Last Active stamp within ${stampWaitMs} ms of this run's request `
+        + '(a throttle key an earlier request left, or a Last Active middleware that did not run); R2 passed',
+    };
+  }
 
   const set = await d1('UPDATE users SET last_active_at = ? WHERE email = ? AND last_active_at IS NOT NULL', [LAST_ACTIVE_SENTINEL, address]);
   if (!set.ok) return d1Fail('D1 write', set);

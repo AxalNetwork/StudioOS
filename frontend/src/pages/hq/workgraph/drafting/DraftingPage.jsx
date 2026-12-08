@@ -7,6 +7,11 @@ import { adminWorkgraphDraftingApi as api } from '../../../../lib/api/adminWorkg
 import { releaseAdminApi } from '../../../../lib/api/releaseAdmin.js';
 import AdminBoardFrame from '../../../admin/AdminBoardFrame';
 import DraftingAsset from './DraftingAsset';
+
+// D5582 part 7 (WG-15): the domain screens' Confirm strip ships in this page's chunk, which the route already loads
+// lazily. A screen that imported ConfirmStrip.jsx directly would make it (and the parts it shares with this page)
+// chunks of their own, each named in the entry chunk's preload lists, which check-bundle-budget holds at 722 KiB.
+export { default as ConfirmStrip } from './ConfirmStrip';
 import {
   CARD, HEAD, CELL, SMALL, MONO, FOCUS, BTN, PRIMARY, INPUT, useRead, Skeleton, Uid, Digest, Crumbs, ScopeChips, Pending,
   NotServed, NoneMark, KindMark, AccessMark, Off, Refused, NoCompany, Refusal,
@@ -27,8 +32,8 @@ import {
  *
  * Nothing here publishes, signs, merges or picks a variant. A value the Worker does not serve (the asset's name,
  * Current or Changed per listed asset, the approver, history, a pick route, rendered downloads, Eadwyn's explanations)
- * reads Not recorded with its ◇ tag. The domain screens' Confirm strip (WG-15) is not built here: no read finds an
- * asset from a domain screen or serves a saved version's digest (◇ #8833).
+ * reads Not recorded with its ◇ tag. The domain screens' Confirm strip (WG-15) is `ConfirmStrip.jsx` (D5582 part 7),
+ * mounted on the template publication result and the partner's saved quote version.
  */
 export default function DraftingPage() {
   const { asset } = useParams();

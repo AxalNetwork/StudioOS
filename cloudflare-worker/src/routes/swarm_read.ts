@@ -38,6 +38,7 @@ import { readSwarmAdmissionEvents } from '../services/agents/swarmAudit';
 import { capacityReadModel, readBottlenecks } from '../services/agents/swarmCapacity';
 import { SWARM_RETENTION_MS } from '../services/agents/swarmRetention';
 import { readImageModelCapacity, readRegisteredAgents } from '../services/agents/swarmRecorders';
+import { readVenturePolicy } from '../services/agents/swarmPolicyRecord';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -91,18 +92,23 @@ r.get('/capacity', async (c) => {
   const sinceIso = new Date(Math.max(sinceMs, now - SWARM_READ_WINDOW.maxMs)).toISOString();
   const venture = { tenant_id: scope.tenantId, company_id: scope.companyId };
 
-  const [snapshot, bottlenecks, registered, image] = await Promise.all([
+  const [snapshot, bottlenecks, registered, image, policyRead] = await Promise.all([
     swarmSnapshotFor(c.env, scope),
     readBottlenecks(c.env, { scope }, scope, sinceIso, now).catch(() => null),
     readRegisteredAgents(c.env, scope),
     readImageModelCapacity(c.env, scope, sinceIso),
+    readVenturePolicy(c.env, venture),
   ]);
+  // D5586-p6: the venture's policy record. Only a recorded one feeds the read model; with no row (which admits nothing)
+  // or one that does not read, its concurrency, budget and storage stay `not_recorded` rather than a 0.
+  const recorded = policyRead.state === 'recorded' ? policyRead.policy : null;
   const signals = bottlenecks && bottlenecks.ok ? { ...bottlenecks.bottlenecks, image_model_capacity: image } : null;
   const agents = typeof registered === 'object' ? registered.registered : null;
   let capacity: unknown = 'unavailable';
   let retention: unknown = 'unavailable';
   if (snapshot.ok) {
-    const model = capacityReadModel({ swarm: snapshot.value, now, halted: false, scope: venture, ventures: {}, registeredAgents: agents, bottlenecks: signals });
+    const ventures = recorded ? { [ventureKey(venture)]: { policy: recorded, storage_used_bytes: null } } : {};
+    const model = capacityReadModel({ swarm: snapshot.value, now, halted: false, scope: venture, ventures, registeredAgents: agents, bottlenecks: signals });
     // An agent count that could not be read is `unavailable`, not the read model's `not_recorded`.
     capacity = { ...model, registered_agents: typeof registered === 'object' ? registered.registered : registered };
     const key = ventureKey(venture), retired = snapshot.value.retired;
@@ -115,8 +121,9 @@ r.get('/capacity', async (c) => {
     bottlenecks: signals ?? 'unavailable',
     registered_agents: registered,
     retention,
-    // The policy (concurrency, budget, storage quota) has no broker record yet, so budget and storage are not_recorded.
-    not_recorded: SWARM_NOT_RECORDED,
+    // `recorded`, `none` (no row: the venture admits nothing) or `unavailable` (the row did not read whole, or D1 failed).
+    policy: recorded ? { state: 'recorded', ...recorded } : { state: policyRead.state },
+    not_recorded: recorded ? SWARM_NOT_RECORDED.filter(n => n !== 'venture_policy') : SWARM_NOT_RECORDED,
   });
 });
 
