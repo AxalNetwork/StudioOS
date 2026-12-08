@@ -57,7 +57,12 @@ export function adaptRecords(cycle, slug, records) {
   if (!def) return { ...records, cols: [], rows: [] };
   // The read lists its labels in the canvas's order; the adapter names the
   // key each label's cell is filled from, in the same order.
-  const cols = labels.map((label, i) => ({ key: def.keys[i] ?? `col${i}`, label: String(label) }));
+  // D6000 (#6000): `def.weights` widens or narrows a column (its share of the row, 1 by default).
+  const cols = labels.map((label, i) => {
+    const key = def.keys[i] ?? `col${i}`;
+    const weight = def.weights?.[key];
+    return { key, label: String(label), ...(typeof weight === 'number' && weight > 0 ? { weight } : {}) };
+  });
   const rows = (Array.isArray(records.rows) ? records.rows : []).map((r, i) => def.row(r || {}, i));
   return {
     ...records,

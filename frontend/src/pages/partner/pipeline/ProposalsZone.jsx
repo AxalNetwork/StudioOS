@@ -1,7 +1,7 @@
 import { formatMinor } from '../../../lib/money.js';
 import { amountToCents } from '../../../lib/moneyInput.js';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { readAllPages } from '../../../lib/pagedRead';
 import PartialRead, { PipelineReadStatus } from './PartialRead';
@@ -13,7 +13,7 @@ import {
 import { usePipelineZone } from './usePipelineZone';
 import OpportunitySheet, { OPEN_OPPORTUNITY_CLASS } from './OpportunitySheet';
 import {
-  TAB_LABEL, activityOf, lastActivity, nextAction, proposalStrip, sentPhrase, sheetTabs, stateOf,
+  TAB_LABEL, activityOf, engagementHref, lastActivity, nextAction, proposalStrip, sentPhrase, sheetTabs, stateOf,
 } from './proposalsFollowUp';
 import { partnerZoneActions } from '../../../workspaces/partnerZoneActions';
 import { partnerZoneFilters } from '../../../workspaces/partnerZoneFilters';
@@ -21,7 +21,12 @@ import ZoneToolbar from '../../../workspaces/ZoneToolbar';
 import ZoneDraft from '../../../workspaces/ZoneDraft';
 import HeaderAsk from '../../../ui/HeaderAsk.jsx';
 import { Pill } from '../../../ui';
+import { useAuth } from '../../../hooks/useAuthSync';
+import { isSuperAdminUser } from '../../../lib/shellRole';
 import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit';
+
+// D5582 part 7 (WG-15C): loaded only for a Super Admin, so the partner's page carries none of it.
+const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/DraftingPage').then((m) => ({ default: m.ConfirmStrip })));
 
 /**
  * Pipeline · Proposals — `/pipeline/proposals`.
@@ -350,7 +355,7 @@ function ProposalSheet({ row, tab, onTab, onClose, onRecordVersion, onOpenOpport
                 </Field>
               )}
               {row.state === 'Won' && row.engagement_id ? (
-                <Link to="/delivery/board" className="text-[13px] font-semibold text-amber-700 underline">The engagement is on Delivery</Link>
+                <Link to={engagementHref(row)} className="text-[13px] font-semibold text-amber-700 underline">The engagement is on Delivery</Link>
               ) : null}
               {canWithdraw(row) && (
                 <div>
@@ -386,6 +391,9 @@ export default function PartnerProposalsZone() {
   const [drafts, setDrafts] = useState({});
   const formRef = useRef(null);
   const draft = (editId != null && drafts[editId]) || EMPTY_DRAFT;
+  // D5582 part 7 (WG-15C): the quote version just saved, for the Super Admin's WorkGraph strip. The partner sees nothing new.
+  const { user } = useAuth() || {};
+  const [wgSaved, setWgSaved] = useState(null);
   const setDraftField = (field, value) => {
     if (editId == null) return;
     setDrafts((all) => ({ ...all, [editId]: { ...(all[editId] || EMPTY_DRAFT), [field]: value } }));
@@ -419,6 +427,19 @@ export default function PartnerProposalsZone() {
   })();
 
   const sheetRow = sheet ? items.find((r) => r.quote_id === sheet?.id) : null;
+
+  // D8684 part 4 (OPO05, OPO09): `?proposal=<uid>` — from Delivery's "Open the proposal" or an engagement's Sheet —
+  // opens that proposal's sheet once the list is read. A uid not on this firm's list opens nothing and says so.
+  const [params] = useSearchParams();
+  const askedUid = params.get('proposal');
+  const deepLinked = useRef(false);
+  const [askedMissing, setAskedMissing] = useState(false);
+  useEffect(() => {
+    if (!askedUid || deepLinked.current || state.loading || !d) return;
+    deepLinked.current = true;
+    const row = items.find((r) => String(r.uid) === askedUid);
+    if (row) openSheet(row.quote_id); else setAskedMissing(true);
+  }, [askedUid, state.loading, d, items, openSheet]);
   const price = amountToCents(draft.price);
   const priceBad = Boolean(price.error);
 
@@ -450,6 +471,11 @@ export default function PartnerProposalsZone() {
           <MoreMenu actions={rowActions} />
         </div>
       </div>
+      {askedMissing && (
+        <p role="status" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[14px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100" data-testid="proposal-not-found">
+          That proposal is not on this firm’s list, so nothing was opened. It may have been withdrawn, or it was sent under another company.
+        </p>
+      )}
       <ZoneBody
         what="Proposals"
         loading={state.loading}
@@ -674,17 +700,19 @@ export default function PartnerProposalsZone() {
                 const id = editId;
                 const sent = draft;
                 if (priceBad) return;
+                let added = null;
                 const saved = await run(
-                  () => api.addPartnerProposalVersion(id, {
+                  async () => { added = await api.addPartnerProposalVersion(id, {
                     change_summary: sent.change_summary,
                     note: sent.note,
                     // DOLLARS IN THE BOX, CENTS ON THE WIRE. Every new money
                     // column in this bucket is integer cents; the field asks
                     // for the figure a person says out loud.
                     price_cents: price.cents,
-                  }),
+                  }); },
                   'Version recorded.', `version:${id}`,
                 );
+                if (saved) setWgSaved({ quoteId: id, versionId: added?.id ?? null });
                 // Cleared only after the server took it, and only that proposal's.
                 if (saved) setDrafts((all) => { const n = { ...all }; delete n[id]; return n; });
               }}
@@ -692,6 +720,9 @@ export default function PartnerProposalsZone() {
               Add the version
             </button>
             <SaveNote note={editId != null && note?.scope === `version:${editId}` ? note : null} />
+            {wgSaved?.quoteId === editId && isSuperAdminUser(user) ? (
+              <div className="mt-3"><Suspense fallback={null}><ConfirmStrip key={`${wgSaved?.quoteId}:${wgSaved?.versionId}`} user={user} kind="offer" sourceId={wgSaved?.quoteId} testId="partner-workgraph-strip" /></Suspense></div>
+            ) : null}
 
             {items.some((r) => r.state === 'Lost') && (
               <div className="mt-5 border-t border-axal-hairline pt-4 dark:border-gray-700">

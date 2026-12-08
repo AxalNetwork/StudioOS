@@ -400,7 +400,7 @@ export default function InterviewRecord({
   function summaryOf() {
     return detail !== undefined && detail !== null ? (
       <SessionSummary summary={detail.summary || null} segments={segments} canSummarise={reviewable && hasFinal && !RUNNING.has(detail.processing?.stage)}
-        busy={summarising.busy} error={summarising.error} onSummarise={summarise} />
+        busy={summarising.busy} error={summarising.error} onSummarise={summarise} withdrawn={detail.withdrawal?.text ?? null} />
     ) : null;
   }
   const placementsCard = (section) => (

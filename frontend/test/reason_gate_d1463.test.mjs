@@ -190,10 +190,11 @@ test('RR03 (Q1 A): on a founder\'s record the rail keeps where, says Eadwyn is o
   const off = renderToStaticMarkup(h(WorkerRail, { workspace: 'Raise', readOnlyFor: 'founder-record' }));
   assert.match(off, /data-testid="text-worker-rail-founder-record"/);
   assert.ok(off.includes(FOUNDER_RECORD_OFF.replace('’', '&#x27;')) || off.includes(FOUNDER_RECORD_OFF));
-  for (const gone of ['switch-worker-rail-ai-off', 'worker-rail-usage', 'worker-rail-suggestions']) assert.doesNotMatch(off, new RegExp(gone), gone);
+  // D9834: the switch, the usage and the models are in the settings sheet; a founder's record has no gear.
+  for (const gone of ['switch-worker-rail-ai', 'button-worker-rail-settings', 'worker-rail-usage', 'worker-rail-suggestions', 'worker-rail-proposals']) assert.doesNotMatch(off, new RegExp(gone), gone);
   assert.match(off, /data-founder-record="true"/);
   const on = renderToStaticMarkup(h(WorkerRail, { workspace: 'Raise' }));
-  assert.match(on, /switch-worker-rail-ai-off/, 'every other page keeps its switch');
+  assert.match(on, /data-testid="button-worker-rail-settings"/, 'every other page keeps its switch, behind the gear');
   assert.doesNotMatch(on, /text-worker-rail-founder-record/);
   const route = cycleRouteText();
   // D1464 (#4021): a per-open read of the Data room or Capital relationships turns it off too.

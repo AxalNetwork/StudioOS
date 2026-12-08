@@ -195,13 +195,12 @@ DECK_GEN_RUNTIME = "do"
 AGENT_AI_GATEWAY = "agents"
 # D7073-p2 (#7073): the model accounts on the `agents` gateway, in order. The keys are stored there by
 # agent-gateway-keys.yml under these aliases; the Worker holds none. No Run token (secret
-# AGENT_AI_GATEWAY_TOKEN), no account run. OPENAI_MODEL is used only once AGENT_OPENAI_RATES prices it.
+# AGENT_AI_GATEWAY_TOKEN), no account run. The OpenAI slot (AGENT_OPENAI_ALIAS, OPENAI_MODEL) is not
+# configured: its model has no price, so it is left out until one exists (owner, #9399 option B).
 AGENT_CLAUDE_ALIAS_1 = "claude-primary"
 AGENT_CLAUDE_ALIAS_2 = "claude-2"
 AGENT_CLAUDE_ALIAS_3 = "claude-3"
-AGENT_OPENAI_ALIAS = "openai-codex"
 AGENT_CLAUDE_MODEL = "anthropic/claude-sonnet-5-5"
-OPENAI_MODEL = "gpt-5.3-codex"
 # D886 B9: meeting bot rollout; B1 enforces Super-Admin-only canary.
 MEETING_BOT = "canary"
 # D1451 (#5297): Teams joins stay off until the bot's Teams page driver is measured; only "on" lets the bot take a Teams link.
@@ -775,13 +774,12 @@ AGENT_RUNTIME = "do"
 AGENT_AI_GATEWAY = "agents"
 # D7073-p2 (#7073): the model accounts on the `agents` gateway, in order. The keys are stored there by
 # agent-gateway-keys.yml under these aliases; the Worker holds none. No Run token (secret
-# AGENT_AI_GATEWAY_TOKEN), no account run. OPENAI_MODEL is used only once AGENT_OPENAI_RATES prices it.
+# AGENT_AI_GATEWAY_TOKEN), no account run. The OpenAI slot (AGENT_OPENAI_ALIAS, OPENAI_MODEL) is not
+# configured: its model has no price, so it is left out until one exists (owner, #9399 option B).
 AGENT_CLAUDE_ALIAS_1 = "claude-primary"
 AGENT_CLAUDE_ALIAS_2 = "claude-2"
 AGENT_CLAUDE_ALIAS_3 = "claude-3"
-AGENT_OPENAI_ALIAS = "openai-codex"
 AGENT_CLAUDE_MODEL = "anthropic/claude-sonnet-5-5"
-OPENAI_MODEL = "gpt-5.3-codex"
 # D1536 (#3785): the deck generation runtime. "do" (the default): each deck's DeckGenRoom drives its runs and the Queue fallback takes a run of more than 18 variant steps; "queue": JOB_QUEUE drives every run.
 DECK_GEN_RUNTIME = "do"
 # D886 B9: vars do not inherit into named environments.
@@ -1163,13 +1161,12 @@ AGENT_RUNTIME = "do"
 AGENT_AI_GATEWAY = "agents"
 # D7073-p2 (#7073): the model accounts on the `agents` gateway, in order. The keys are stored there by
 # agent-gateway-keys.yml under these aliases; the Worker holds none. No Run token (secret
-# AGENT_AI_GATEWAY_TOKEN), no account run. OPENAI_MODEL is used only once AGENT_OPENAI_RATES prices it.
+# AGENT_AI_GATEWAY_TOKEN), no account run. The OpenAI slot (AGENT_OPENAI_ALIAS, OPENAI_MODEL) is not
+# configured: its model has no price, so it is left out until one exists (owner, #9399 option B).
 AGENT_CLAUDE_ALIAS_1 = "claude-primary"
 AGENT_CLAUDE_ALIAS_2 = "claude-2"
 AGENT_CLAUDE_ALIAS_3 = "claude-3"
-AGENT_OPENAI_ALIAS = "openai-codex"
 AGENT_CLAUDE_MODEL = "anthropic/claude-sonnet-5-5"
-OPENAI_MODEL = "gpt-5.3-codex"
 # D1536 (#3785): the deck generation runtime. "do" (the default): each deck's DeckGenRoom drives its runs and the Queue fallback takes a run of more than 18 variant steps; "queue": JOB_QUEUE drives every run.
 DECK_GEN_RUNTIME = "do"
 # D867: private captures require explicit enablement in each environment.

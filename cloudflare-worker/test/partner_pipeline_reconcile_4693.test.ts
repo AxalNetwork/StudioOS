@@ -166,6 +166,7 @@ function freshDb() {
 
   db.exec(migration('208_partner_delivery_stores'));
   db.exec(migration('202611141535_5944_negotiation_wip_limits'));
+  db.exec(migration('202612051351_9819_negotiation_wip_limit_changes'));
   db.exec(migration('209_partner_offers_stores'));
   db.exec(migration('229_fit_rule_signal'));
   db.exec(migration('233_partner_lead_passes'));
@@ -475,4 +476,18 @@ test('POST /pipeline/metrics/snapshot: invalid metrics are refused and stored no
   assert.equal(stored[0].traction_formula_version, 2);
   assert.deepEqual(JSON.parse(stored[0].key_metrics), { users: 999, engagement: 50, [FORMULA_KEY]: 2 });
   assert.equal(formulaVersionOf(JSON.parse(stored[0].key_metrics)), 2);
+});
+
+// D8684 part 3 — a won proposal names its engagement by uid, so Pipeline can open it on Delivery
+// (`/delivery/board?engagement=<uid>`) instead of the whole board; a proposal no founder accepted names none.
+test('D8684: a won proposal carries its engagement uid; an open or lost one carries null', async () => {
+  const e = env(freshDb());
+  const items = (await get(e, '/api/partner/pipeline/proposals', null)).body.items;
+  const by = (id: number) => items.find((q: any) => q.quote_id === id);
+  assert.deepEqual([by(501).engagement_id, by(501).engagement_uid], [601, 'e-601']);
+  assert.deepEqual([by(505).engagement_id, by(505).engagement_uid], [604, 'e-604']);
+  for (const open of [502, 504, 506]) assert.equal(by(open).engagement_uid, null, `quote ${open} has no engagement`);
+  // Under a company, only that company's won proposals name an engagement.
+  const a = (await get(e, '/api/partner/pipeline/proposals', CO_A)).body.items;
+  assert.ok(!a.some((q: any) => q.engagement_uid === 'e-604'), 'company B\'s engagement under company A');
 });

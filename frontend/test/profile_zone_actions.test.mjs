@@ -390,13 +390,15 @@ const PROFILES = {
     // Was 0, then 5, then 7, then 8, then 9, then 10, then 12, then 13, then 14,
     // then 15. SIXTEEN NOW: D1424 (#3700, PH14s) adds Status reports' `New
     // report`, the zone's primary, which opens the page's own Composer.
-    handlers: 16,
+    // D9817 (PP-10/PP-11) opens the stored lane limits from Negotiations.
+    handlers: 17,
     // D1424 (#3700): labels the profiles canvas adds that no `Pages · …` artboard
     // draws. Each is listed by zone, so the canvas-order check still pins the
     // rest of the row exactly and this list cannot grow by accident.
-    offCanvas: { 'delivery/status-reports': ['New report'], 'research/markets': ['Export view', 'New market research'] },
-    // D7171 part 2: the Markets header is the D7036 directory canvas's (RMD-01, RMD-08), not this artboard's.
-    withheld: { 'research/markets': ['Attach to proposal', 'Export'] },
+    offCanvas: { 'delivery/status-reports': ['New report'], 'research/markets': ['Export view', 'New market research'],
+      'pipeline/negotiations': ['Lane limits'] },
+    // D7171 part 2 replaces the Markets header; D9817 replaces the old Lane limits placeholder.
+    withheld: { 'research/markets': ['Attach to proposal', 'Export'], 'pipeline/negotiations': ['WIP limit: 5 per stage'] },
     // NOTHING IS EXCLUDED ON THIS PROFILE ANY MORE. The entry that stood here
     // read: "`network/organizations`: `NetworkPage` catches a slug it has no tab
     // for and suppresses every body … there is nothing for a row to sit over.
@@ -463,7 +465,9 @@ const PROFILES = {
     // too, after its v2 primary: the nudge and the client pack are working
     // controls the v2 header does not draw (D4833-p4).
     // D7171 part 2: the Markets header is the D7036 directory canvas's (RMD-01, RMD-08), not this artboard's.
-    withheld: { 'research/markets': ['Re-run stale', 'Add source', 'Export'] },
+    // D9816 (#9816): Profile edits save to a private draft now, so EX-05's "Edit profile ·
+    // saves in place" is retired; the page's own Save draft and Publish changes replace it.
+    withheld: { 'research/markets': ['Re-run stale', 'Add source', 'Export'], 'expertise/profile': ['Edit profile'] },
     offCanvas: {
       'practice/sessions': ['Export to calendar'],
       'practice/delivery': ['Bulk: nudge unopened', 'Export as client pack'],

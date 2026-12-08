@@ -10,7 +10,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import directory from '../src/routes/network_directory.ts';
 import { readiness } from '../src/services/networkDirectory.ts';
-import { APPLY_CONTRACT, APPLY_LIMITS, APPLY_SCHEMA, D1_QUERIES_PER_INVOCATION, PRODUCTION_APPLY_HELD, recordsDigest, replan } from '../src/services/networkDirectoryApply.ts';
+import { APPLY_CONTRACT, APPLY_LIMITS, APPLY_SCHEMA, D1_QUERIES_PER_INVOCATION, HELD_APPLY_ENVIRONMENTS, recordsDigest, replan } from '../src/services/networkDirectoryApply.ts';
 import { VERSION, buildDirectoryPlan, canonical } from '../../scripts/lib/networkDirectoryPlan.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -113,7 +113,7 @@ test('a reviewed organisation upload is re-planned, applied, read back and left 
 });
 
 test('production: with the hold lifted (D7674-p5) a reviewed production upload applies through the same gates and stays staged', async () => {
-  assert.equal(PRODUCTION_APPLY_HELD, false, 'lifted once #8232 closed; putting it back is a reviewed one-line change');
+  assert.equal(HELD_APPLY_ENVIRONMENTS.includes('production'), false, 'lifted once #8232 closed; putting it back is a reviewed one-line change');
   const prod = fixture('production');
   const r = await prod.call(PATH, 'POST', 9, await upload(THREE, THREE_MANIFEST, { target_environment: 'production' }));
   assert.equal(r.status, 200, JSON.stringify(r.body));

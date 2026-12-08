@@ -19,10 +19,14 @@
  * frames and API), because the shell runs the whole app and the Worker's
  * HTML pages run almost none of it.
  */
+import { parse } from '../vendor/csp-html-parser.mjs';
 import { createHash } from 'node:crypto';
 
-/** Shipped as Report-Only first (D9166); the enforcing name is the follow-up. */
-export const SPA_CSP_HEADER = 'Content-Security-Policy-Report-Only';
+/**
+ * Enforced since D9166-p2 (owner answer A, 2026-12-06), after the Report-Only policy ran live on both hosts
+ * and the only violations were Cloudflare's own injections (see `isCloudflareJsd`).
+ */
+export const SPA_CSP_HEADER = 'Content-Security-Policy';
 
 /** `type` values a browser runs as script, so CSP's `script-src` governs them. */
 const EXECUTABLE_TYPES = new Set([
@@ -33,47 +37,27 @@ const EXECUTABLE_TYPES = new Set([
   'text/javascript1.4', 'text/javascript1.5',
 ]);
 
-const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-const COMMENT_RE = /<!--[\s\S]*?-->/g;
-
-function attr(attrs, name) {
-  const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(attrs);
-  if (!m) return null;
-  return m[1] ?? m[2] ?? m[3] ?? '';
-}
-
-function decodeEntities(s) {
-  return s
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
-}
-
-/** The text of every inline `<script>` a browser executes: no `src`, and a JavaScript type (or none). */
-export function executableInlineScripts(html) {
-  const out = [];
-  for (const m of String(html).replace(COMMENT_RE, '').matchAll(SCRIPT_RE)) {
-    const attrs = m[1];
-    if (attr(attrs, 'src') !== null) continue;
-    const type = (attr(attrs, 'type') ?? '').trim().toLowerCase().split(';')[0].trim();
-    if (!EXECUTABLE_TYPES.has(type)) continue;
-    out.push(m[2]);
-  }
-  return out;
-}
-
-/** The value of every inline event-handler attribute (`onload="…"`) outside a script, decoded as the browser hashes it. */
-export function inlineEventHandlers(html) {
-  const out = [];
-  const markup = String(html).replace(COMMENT_RE, '').replace(SCRIPT_RE, '<script></script>');
-  for (const tag of markup.matchAll(/<[a-z][^\s/>]*((?:\s+[^\s=>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/gi)) {
-    for (const a of tag[1].matchAll(/\s(on[a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
-      out.push(decodeEntities(a[2] ?? a[3] ?? a[4] ?? ''));
+/** Parse the document as HTML. Comments, raw text and inert template contents
+ * do not become active elements. Attribute values are already entity-decoded. */
+function inlineCode(html) {
+  const scripts = [], handlers = [];
+  const pending = [parse(String(html))];
+  while (pending.length) {
+    const node = pending.pop();
+    const attrs = node.attrs || [];
+    for (const { name, value } of attrs) if (/^on[a-z]+$/.test(name)) handlers.push(value);
+    if (node.tagName === 'script' && !attrs.some(({ name }) => name === 'src')) {
+      const type = (attrs.find(({ name }) => name === 'type')?.value || '').split(';')[0].trim().toLowerCase();
+      if (EXECUTABLE_TYPES.has(type)) scripts.push(node.childNodes.map(child => child.value || '').join(''));
     }
+    const children = node.childNodes || [];
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
   }
-  return out;
+  return { scripts, handlers };
 }
+
+export const executableInlineScripts = (html) => inlineCode(html).scripts;
+export const inlineEventHandlers = (html) => inlineCode(html).handlers;
 
 /** A CSP hash source for `text`: `'sha256-<base64>'`. */
 export function cspHash(text) {
@@ -82,10 +66,11 @@ export function cspHash(text) {
 
 /** The hash sources a shell needs, in document order, each once. */
 export function shellHashes(html) {
+  const { scripts, handlers } = inlineCode(html);
   const uniq = (xs) => [...new Set(xs)];
   return {
-    scripts: uniq(executableInlineScripts(html).map(cspHash)),
-    handlers: uniq(inlineEventHandlers(html).map(cspHash)),
+    scripts: uniq(scripts.map(cspHash)),
+    handlers: uniq(handlers.map(cspHash)),
   };
 }
 
@@ -104,6 +89,8 @@ export const SPA_CSP_DIRECTIVES = Object.freeze({
     'https://www.google.com',
     'https://www.gstatic.com',
     'https://connect.facebook.net',
+    // D9166-p2: Cloudflare Web Analytics, which the edge injects into every shell (Cloudflare's CSP reference).
+    'https://static.cloudflareinsights.com',
   ],
   'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com'],
   'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
@@ -117,6 +104,8 @@ export const SPA_CSP_DIRECTIVES = Object.freeze({
     'https://*.cloudflareaccess.com',
     'https://accounts.google.com',
     'https://www.facebook.com',
+    // D9166-p2: where the Web Analytics beacon reports.
+    'https://cloudflareinsights.com',
   ],
   'frame-src': [
     "'self'", 'blob:',
@@ -177,9 +166,15 @@ export function hashesInPolicy(policy) {
 }
 
 /** Hashes a shell needs that the policy lacks, as readable problems (empty when covered). */
-export function uncoveredInline(html, policy) {
+/**
+ * `skip(text)` leaves out inline scripts the build did not ship (the live check passes `isCloudflareJsd`). It reads
+ * only `executableInlineScripts`, so whichever scanner sits behind that function serves it.
+ */
+export function uncoveredInline(html, policy, { skip } = {}) {
   const have = new Set(hashesInPolicy(policy));
-  const { scripts, handlers } = shellHashes(html);
+  const skipped = new Set(skip ? executableInlineScripts(html).filter(skip).map(cspHash) : []);
+  const { handlers } = shellHashes(html);
+  const scripts = shellHashes(html).scripts.filter((h) => !skipped.has(h));
   const problems = [];
   for (const h of scripts) if (!have.has(h)) problems.push(`inline <script> ${h} has no hash in ${SPA_CSP_HEADER}`);
   for (const h of handlers) if (!have.has(h)) problems.push(`inline event handler ${h} has no hash in ${SPA_CSP_HEADER}`);
@@ -188,9 +183,24 @@ export function uncoveredInline(html, policy) {
 }
 
 /**
+ * Cloudflare Bot Management's JavaScript Detections (D9166-p2). The edge appends one inline `<script>` before
+ * `</body>` that sets `window.__CF$cv$params` with the request's ray id and loads
+ * `/cdn-cgi/challenge-platform/scripts/jsd/main.js`, so its text (and hash) differs on every request and no
+ * hash-based policy can allow it. The owner chose to enforce without it (answer A): the enforced policy blocks it,
+ * and nothing in the app depends on it. Only the live check skips it, and only this exact shape: the build
+ * check (`uncoveredInline` over `docs/`) never sees it, and any other unhashed inline script still fails.
+ */
+export function isCloudflareJsd(text) {
+  const t = String(text);
+  return /^\s*\(function\(\)\{/.test(t)
+    && /window\.__CF\$cv\$params=\{r:'[0-9a-f]+',t:'[A-Za-z0-9+/=]+'\}/.test(t)
+    && t.includes("'/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=");
+}
+
+/**
  * The live check (`../check-spa-live.mjs`, every shell route on both hosts): the response carries the shell
  * policy, its `script-src` keeps `'self'` and no `'unsafe-inline'`, and every inline script and handler in the
- * body that came with it has its hash there. Problems name a "security header" so the run prints its hint.
+ * body that came with it has its hash there, Cloudflare's JavaScript Detections script aside (`isCloudflareJsd`). Problems name a "security header" so the run prints its hint.
  */
 export function shellCspProblems(headers, body) {
   const name = SPA_CSP_HEADER.toLowerCase();
@@ -200,6 +210,6 @@ export function shellCspProblems(headers, body) {
   const problems = [];
   if (!scriptSrc.includes("'self'")) problems.push(`security header ${name} has no 'self' in script-src`);
   if (scriptSrc.includes("'unsafe-inline'")) problems.push(`security header ${name} allows 'unsafe-inline' scripts`);
-  for (const p of uncoveredInline(body, policy)) problems.push(`security header ${name}: ${p}`);
+  for (const p of uncoveredInline(body, policy, { skip: isCloudflareJsd })) problems.push(`security header ${name}: ${p}`);
   return problems;
 }

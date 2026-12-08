@@ -2,36 +2,50 @@
   "DELETE /api/metrics/snapshot/:id": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): relays to the /api/progress metrics handler, which gates it (requireAuth, project scope, view or edit check); the same answer and the same writes for every caller, except that a refusal the target throws reaches the caller as a bare 500 (hardening)."
   },
   "GET /api/metrics/:projectId": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): relays to the /api/progress metrics handler, which gates it (requireAuth, project scope, view or edit check); the same answer and the same writes for every caller, except that a refusal the target throws reaches the caller as a bare 500 (hardening)."
   },
   "GET /api/metrics/:projectId/series": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): relays to the /api/progress metrics handler, which gates it (requireAuth, project scope, view or edit check); the same answer and the same writes for every caller, except that a refusal the target throws reaches the caller as a bare 500 (hardening)."
   },
   "GET /api/metrics/:projectId/summary": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): relays to the /api/progress metrics handler, which gates it (requireAuth, project scope, view or edit check); the same answer and the same writes for every caller, except that a refusal the target throws reaches the caller as a bare 500 (hardening)."
   },
   "POST /api/metrics/:projectId": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): relays to the /api/progress metrics handler, which gates it (requireAuth, project scope, view or edit check); the same answer and the same writes for every caller, except that a refusal the target throws reaches the caller as a bare 500 (hardening)."
   },
   "POST /api/metrics/:projectId/import-stripe": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): relays to the /api/progress metrics handler, which gates it (requireAuth, project scope, view or edit check); the same answer and the same writes for every caller, except that a refusal the target throws reaches the caller as a bare 500 (hardening)."
   },
   "PUT /api/metrics/snapshot/:id": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): relays to the /api/progress metrics handler, which gates it (requireAuth, project scope, view or edit check); the same answer and the same writes for every caller, except that a refusal the target throws reaches the caller as a bare 500 (hardening)."
   }
 }

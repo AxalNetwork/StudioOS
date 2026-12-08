@@ -129,12 +129,6 @@ aside.fwr > .fwr-body { padding: 0; border-top: 0; }
 .fwr-body { gap: 14px; margin-top: 14px; }
 
 .fwr-who { display: flex; flex-direction: column; gap: 6px; }
-.fwr-pill {
-  align-self: flex-start;
-  font-size: 10.5px; font-weight: 700; border-radius: 99px; padding: 2px 8px;
-  color: var(--fwr-pill-ink-light); background: var(--fwr-pill-bg-light);
-  border: 1px solid var(--fwr-pill-line-light);
-}
 .fwr-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12.5px; line-height: 1.4; }
 .fwr-crumb { font-weight: 500; color: var(--d698-muted); }
 .fwr-crumb[data-last="true"] { font-weight: 700; color: var(--d698-ink); }
@@ -231,24 +225,6 @@ button.fwr-chip:focus-visible { outline: 2px solid var(--fwr-accent); outline-of
 .fwr-chip[data-selected="true"] { background: var(--fwr-accent-soft); color: var(--fwr-accent); }
 p.fwr-safety { margin: 0; font-size: 11px; line-height: 1.45; color: var(--d698-faint); }
 
-/* D5077 (#5077, BD21 A): the page's asks first; models, safety and usage folded into AI settings. */
-.fwr-asks { display: flex; flex-direction: column; gap: 6px; }
-.fwr-ask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
-.fwr-ask {
-  font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.4; text-align: left; width: 100%;
-  min-height: 36px; padding: 7px 10px; border-radius: 9px; cursor: pointer;
-  border: 1px solid var(--d698-line); background: var(--d698-paper); color: var(--d698-ink);
-}
-.fwr-ask:hover { border-color: var(--fwr-accent); color: var(--fwr-accent); }
-.fwr-ask:focus-visible { outline: 2px solid var(--fwr-accent); outline-offset: 2px; }
-.fwr-settings { border-top: 1px solid var(--d698-line); padding-top: 8px; }
-.fwr-settings-summary {
-  font-size: 12px; font-weight: 700; min-height: 32px; display: flex; align-items: center;
-  cursor: pointer; color: var(--d698-muted);
-}
-.fwr-settings-summary:focus-visible { outline: 2px solid var(--fwr-accent); outline-offset: 2px; }
-.fwr-settings-body { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
-
 .fwr-usage {
   display: flex; flex-direction: column; gap: 9px;
   border: 1px solid var(--d698-line); border-radius: 12px; padding: 12px;
@@ -327,7 +303,6 @@ button.fwr-add-tokens:disabled { cursor: not-allowed; opacity: .55; }
   --d698-dot: #4a4655;
 }
 .dark .fwr-title .fwr-title-text { color: var(--d698-ink); }
-.dark .fwr-pill { color: var(--fwr-pill-ink-dark); background: var(--fwr-pill-bg-dark); border-color: var(--fwr-pill-line-dark); }
 .dark .fwr-crumb { color: var(--d698-muted); }
 .dark .fwr-crumb[data-last="true"] { color: var(--d698-ink); }
 .dark .fwr-crumb-sep { color: var(--d698-sep); }
@@ -359,10 +334,6 @@ button.fwr-add-tokens:disabled { cursor: not-allowed; opacity: .55; }
 .dark .fwr-row-price { color: var(--d698-muted); }
 .dark .fwr-new { color: var(--fwr-accent); background: var(--fwr-accent-soft); }
 .dark p.fwr-safety { color: var(--d698-faint); }
-.dark .fwr-ask { border-color: var(--d698-line); background: var(--d698-paper); color: var(--d698-ink); }
-.dark .fwr-ask:hover { border-color: var(--fwr-accent); color: var(--fwr-accent); }
-.dark .fwr-settings { border-color: var(--d698-line); }
-.dark .fwr-settings-summary { color: var(--d698-muted); }
 .dark .fwr-usage { border-color: var(--d698-line); }
 .dark .fwr-usage-line span { color: var(--d698-text); }
 .dark .fwr-usage-line b { color: var(--d698-ink); }
@@ -380,6 +351,66 @@ button.fwr-add-tokens:disabled { cursor: not-allowed; opacity: .55; }
 .dark .ead-open { border-color: #2e2b38; background: #1a1822; }
 .dark .ead-open:focus-visible { outline-color: #a78bfa; }
 /* end D698 */
+
+/*
+ * D9834 (#9834 part 1, ERL-03, ERL-04, ERL-12, ERL-13): the working rail and its settings sheet.
+ * Every colour is a --d698 token, which `.dark .fwr` redefines, so dark needs no second rule.
+ */
+aside.fwr { position: relative; }
+.fwr-title-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fwr-title .fwr-title-stack .fwr-title-text { flex: none; }
+.fwr-title .fwr-reads, .fwr-reads {
+  font-size: 11.5px; line-height: 1.35; font-weight: 500; letter-spacing: normal; text-transform: none;
+  color: var(--d698-muted); overflow-wrap: anywhere;
+}
+.fwr-gear[data-on="true"] { color: var(--fwr-accent); background: var(--fwr-accent-soft); }
+.fwr-rb { display: flex; flex-direction: column; gap: 14px; }
+.fwr-sec { display: flex; flex-direction: column; gap: 6px; }
+.fwr-sec > h2 { margin: 0; }
+.fwr-count { font-style: normal; color: var(--fwr-accent); }
+.fwr-none { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--d698-muted); }
+.fwr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fwr-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid var(--d698-line); background: var(--d698-paper);
+}
+.fwr-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fwr-row-text b { font-size: 12.5px; color: var(--d698-ink); overflow-wrap: anywhere; }
+.fwr-row-text small { font-size: 11px; color: var(--d698-muted); }
+.fwr-btn {
+  font: inherit; font-size: 12.5px; font-weight: 700; min-height: 32px; padding: 4px 12px; border-radius: 8px;
+  border: 1px solid var(--d698-line); background: var(--d698-paper); color: var(--d698-ink); cursor: pointer; flex: none;
+}
+.fwr-btn:hover { border-color: var(--fwr-accent); color: var(--fwr-accent); }
+.fwr-btn[aria-disabled="true"] { cursor: not-allowed; color: var(--d698-faint); border-color: var(--d698-line); }
+.fwr-btn:focus-visible, .fwr-link:focus-visible { outline: 2px solid var(--fwr-accent); outline-offset: 2px; }
+.fwr-btn-sm { min-height: 30px; padding: 3px 10px; font-size: 12px; }
+.fwr-state {
+  display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--d698-line); background: var(--d698-ground);
+}
+.fwr-state-title { margin: 0; display: flex; gap: 6px; align-items: baseline; font-size: 13px; font-weight: 700; color: var(--d698-ink); }
+.fwr-state-title i { font-style: normal; color: var(--d698-muted); }
+.fwr-state[data-state="unavailable"] .fwr-state-title i { color: #b45309; }
+.dark .fwr-state[data-state="unavailable"] .fwr-state-title i { color: #fbbf24; }
+.fwr-state-body { margin: 0; font-size: 12px; line-height: 1.45; color: var(--d698-text); }
+.fwr-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--d698-line); }
+.fwr-trust { margin: 0; display: flex; gap: 6px; font-size: 11.5px; line-height: 1.45; color: var(--d698-muted); }
+.fwr-trust i { font-style: normal; color: var(--fwr-accent); }
+.fwr-link {
+  font: inherit; font-size: 12.5px; font-weight: 600; min-height: 32px; padding: 0 4px;
+  border: 0; background: none; color: var(--fwr-accent); cursor: pointer;
+}
+.fwr-sheet-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fwr-settings-sheet {
+  position: absolute; inset: 0; z-index: 5; overflow-y: auto; display: flex; flex-direction: column;
+  padding: 14px 16px 20px; background: var(--d698-paper); border-left: 1px solid var(--d698-line);
+}
+.fwr-sheet .fwr-settings-sheet { position: static; border-left: 0; padding: 0; }
+.fwr-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.fwr-settings-head b { font-size: 14px; color: var(--d698-ink); }
+.fwr-settings-body { display: flex; flex-direction: column; gap: 14px; }
+
 
 .fwr-run {
   font: inherit; font-size: 11px; font-weight: 800;
@@ -447,6 +478,9 @@ button.fwr-add-tokens:disabled { cursor: not-allowed; opacity: .55; }
     letter-spacing: .12em; white-space: nowrap; overflow: hidden;
     max-height: calc(100% - 40px); text-overflow: ellipsis;
   }
+  /* D9834 (ERL-06): the spine's own word, "Eadwyn", replaces the turned title; a founder's record has no
+     spine and keeps it. */
+  aside.fwr[data-collapsed="true"]:not([data-founder-record]) .fwr-title-stack { display: none; }
 }
 
 .dark .fwr {
@@ -530,31 +564,25 @@ button.fwr-add-tokens:disabled { cursor: not-allowed; opacity: .55; }
 .dark .fwr-sheet-grab { background: #4a4655; }
 
 /*
- * D406 — the collapsed spine's status dot and vertical spend. Desktop only,
- * like the spine itself: below 1024px the rail is the phone button (D405).
- * The four spend states are styled apart so none of the three that are not a
- * figure can be read as one.
+ * D406, D9834 (ERL-06 to ERL-08) — the collapsed spine: "Eadwyn" turned up the column and the number of
+ * proposals waiting as a badge. Desktop only, like the spine itself: below 1024px the rail is the phone
+ * button (D405).
  */
 .fwr-spine { display: none; }
 @media (min-width: 1024px) {
   aside.fwr[data-collapsed="true"] .fwr-spine {
     display: flex; flex-direction: column; align-items: center; gap: 10px;
   }
-  .fwr-spine-dot { width: 8px; height: 8px; border-radius: 999px; background: #a8a4b4; }
-  .fwr-spine-dot[data-state="on"] { background: #10b981; }
-  .fwr-spine-spend {
+  .fwr-spine-word {
     writing-mode: vertical-rl; transform: rotate(180deg);
-    font-size: 9px; letter-spacing: .05em; white-space: nowrap;
-    font-variant-numeric: tabular-nums; color: var(--fwr-muted);
+    font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--d698-muted);
   }
-  .fwr-spine-spend[data-state="figure"] { color: var(--fwr-ink); font-weight: 700; }
-  .fwr-spine-spend[data-state="loading"] { color: var(--fwr-faint); }
-  .fwr-spine-spend[data-state="not_recorded"] { color: var(--fwr-muted); font-style: italic; }
-  .fwr-spine-spend[data-state="unreadable"] { color: #b91c1c; font-weight: 700; }
+  .fwr-spine-badge {
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: inline-flex; align-items: center;
+    justify-content: center; font-size: 10.5px; font-weight: 800; font-variant-numeric: tabular-nums;
+    color: #fff; background: var(--fwr-accent);
+  }
 }
-.dark .fwr-spine-dot { background: #6f6a80; }
-.dark .fwr-spine-dot[data-state="on"] { background: #34d399; }
-.dark .fwr-spine-spend[data-state="unreadable"] { color: #f87171; }
 
 /*
  * D556 — THE FRAME (ui/RailFrame.jsx). The founder desks' panel, written once

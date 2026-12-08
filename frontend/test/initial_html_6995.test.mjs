@@ -13,6 +13,7 @@ import { DOORS } from '../src/lib/siteDoors.js';
 import { HERO } from '../src/lib/sitePricing.js';
 import { CIRCLES_COPY, EVENTS_COPY, JOBS_COPY } from '../src/lib/siteNetwork2.js';
 import { INDEX_LEDE, INDEX_TITLE } from '../src/pages/programs/ProgramsIndexPage.jsx';
+import { FIRM_HERO, TEAM_HERO } from '../src/lib/siteFirm.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -108,12 +109,19 @@ test('inlined page words match the page constants that plain Node cannot load', 
     assert.deepEqual([staticBodyFor(path).heading, staticBodyFor(path).summary], [copy.title, copy.lede], path);
   }
   assert.deepEqual([staticBodyFor('/programs').heading, staticBodyFor('/programs').summary], [INDEX_TITLE, INDEX_LEDE]);
+  // D7013: the Firm and Team heroes are siteFirm.js constants the pages render.
+  assert.deepEqual([staticBodyFor('/about').heading, staticBodyFor('/about').summary], [FIRM_HERO.title, FIRM_HERO.copy]);
+  assert.deepEqual([staticBodyFor('/team').heading, staticBodyFor('/team').summary], [TEAM_HERO.title, TEAM_HERO.copy]);
+  for (const [path, file, hero] of [['/about', 'frontend/src/pages/site/FirmPage.jsx', 'FIRM_HERO'], ['/team', 'frontend/src/pages/TeamPage.jsx', 'TEAM_HERO']]) {
+    const src = squash(read(file));
+    assert.ok(src.includes(`{${hero}.title}`) && src.includes(`{${hero}.copy}`), `${path}: ${file} renders ${hero}`);
+    assert.ok(src.includes(OG_ROUTES.find((r) => r.path === path).primaryLink.label), `${path}: the action is in ${file}`);
+  }
 });
 
 test('every other written heading and offer is the page\'s own text', () => {
   const PAGES = {
-    '/demo': 'frontend/src/pages/DemoPage.jsx', '/about': 'frontend/src/pages/site/FirmPage.jsx',
-    '/team': 'frontend/src/pages/TeamPage.jsx', '/methodology': 'frontend/src/pages/site/MethodologyPage.jsx',
+    '/demo': 'frontend/src/pages/DemoPage.jsx', '/methodology': 'frontend/src/pages/site/MethodologyPage.jsx',
     '/platform': 'frontend/src/pages/site/PlatformPage.jsx', '/administrators': 'frontend/src/pages/site/AdministratorsPage.jsx',
     '/intelligence': 'frontend/src/pages/site/IntelligencePage.jsx', '/contact': 'frontend/src/pages/ContactPage.jsx',
     '/newsletter': 'frontend/src/pages/site/NewsletterPage.jsx', '/articles': 'frontend/src/pages/ArticlesPage.jsx',

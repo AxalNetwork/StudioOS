@@ -10,6 +10,8 @@
  *   4. Audit: D1's copy of the venture only, plus the coordinator's entries not yet copied.
  *   5. Recorders: registered agents and image-model calls counted exactly from `team_agents` and `ai_usage_logs`,
  *      bound to the company; a failing statement is `unavailable`; a rate over no calls is `not_recorded`.
+ *   6. D5586-p6: the venture's recorded policy feeds the read model; no row is `none`, a row that does not read whole
+ *      is `unavailable`, and neither is shown as 0.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/swarm_read_route_5586_p4.test.ts
@@ -157,6 +159,7 @@ test('3. capacity: the caller\'s venture only; unknowns are not_recorded, an unr
   assert.equal(b.bottlenecks.d1_conflicts.conflict_rate, 'not_recorded', 'no attempts is not 0%');
   assert.deepEqual(b.retention, { retention_ms: 30 * 86_400_000, retired_tickets: 2, retired_charged_microusd: 1500 });
   assert.deepEqual(b.not_recorded, [...SWARM_NOT_RECORDED]);
+  assert.deepEqual(b.policy, { state: 'none' }, 'D5586-p6: no policy row');
   assert.equal(b.since, new Date(NOW - 7 * 86_400_000).toISOString());
 
   // No coordinator: the snapshot sections are unavailable; D1's signals still read.
@@ -235,4 +238,29 @@ test('5. recorders: exact counts from team_agents and ai_usage_logs, bound to th
   w.db.exec('DROP TABLE team_agents');
   const r3 = (await get(envOf(w, { WORKSPACE_ADMISSION: coordinator(SNAP).ns }), `/capacity?${Q}`)).body;
   assert.deepEqual([r3.registered_agents, r3.capacity.registered_agents], ['unavailable', 'unavailable']);
+});
+
+test('6. D5586-p6: a recorded venture policy feeds the read model; one that does not read is unavailable, never 0', async () => {
+  const w = fresh();
+  const c = coordinator(SNAP);
+  const env = envOf(w, { WORKSPACE_ADMISSION: c.ns });
+  w.db.prepare(`INSERT INTO swarm_venture_policies (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes)
+    VALUES (7, 70, 3, 9, ?, 5000, 100000)`).run(JSON.stringify({ document: { max_concurrent: 2, providers: ['cloudflare'], models: ['m'] } }));
+  // Another venture's row is never read for this one.
+  w.db.prepare("INSERT INTO swarm_venture_policies (tenant_id, company_id, max_concurrent, max_waiting) VALUES (8, 80, 50, 50)").run();
+  const b = (await get(env, `/capacity?${Q}`)).body;
+  assert.equal(b.policy.state, 'recorded');
+  assert.deepEqual([b.policy.tenant_id, b.policy.company_id, b.policy.max_concurrent, b.policy.max_waiting, b.policy.render_budget_microusd,
+    b.policy.storage_quota_bytes, b.policy.render_approval_required, b.policy.halted], [7, 70, 3, 9, 5000, 100000, true, false]);
+  assert.deepEqual(Object.keys(b.policy.modalities), ['document']);
+  const v = b.capacity.by_venture['t7:c70'];
+  assert.equal(v.max_concurrent, 3, 'the recorded concurrency, not not_recorded');
+  assert.ok(!b.not_recorded.includes('venture_policy'), 'the policy is recorded');
+  assert.deepEqual(b.not_recorded, SWARM_NOT_RECORDED.filter(n => n !== 'venture_policy'));
+  // A row whose modality list does not read is unavailable as a whole, and the model goes back to not_recorded.
+  w.db.prepare("UPDATE swarm_venture_policies SET modalities_json = ? WHERE tenant_id = 7").run(JSON.stringify({ document: { max_concurrent: 2, providers: ['moon'], models: ['m'] } }));
+  const bad = (await get(env, `/capacity?${Q}`)).body;
+  assert.deepEqual(bad.policy, { state: 'unavailable' });
+  assert.equal(bad.capacity.by_venture['t7:c70'].max_concurrent, 'not_recorded');
+  assert.deepEqual(bad.not_recorded, [...SWARM_NOT_RECORDED]);
 });

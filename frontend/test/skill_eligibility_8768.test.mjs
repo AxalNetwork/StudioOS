@@ -29,7 +29,6 @@ const card = (n, eligibility, over = {}) => ({
   roles: [], tags: [{ slug: 'budgeting', label: 'Budgeting', category: 'finance_ops', level: 'working' }], used_by: 1, can_write: false,
   inputs: null, eligibility: { state: 'eligible', code: null, tool: null, fit: false, ...eligibility }, ...over,
 });
-const LEGAL = { slug: 'contracts', label: 'Contracts', category: 'legal_compliance', level: 'working' };
 const AREAS_READ = [
   { area: 'finance_ops', listed: 3, published: 3, eligible: 2, attached: 0, blocked: 1, unreadable: 0, drafts: 0 },
   { area: 'legal_compliance', listed: 20, published: 0, eligible: 0, attached: 0, blocked: 0, unreadable: 0, drafts: 20 },

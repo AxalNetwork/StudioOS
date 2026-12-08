@@ -63,6 +63,15 @@ export const OUTCOMES = Object.freeze(['created', 'linked', 'retained_private', 
 export type Outcome = typeof OUTCOMES[number];
 export const UNRESOLVED_KINDS = Object.freeze(['no_decision', 'awaiting_promotion'] as const);
 
+/**
+ * D7754 (#7754): the lists a reviewer chooses from, as this file checks them. `GET /mappings` and `POST
+ * /mappings/record` return them, so the console offers only what the Worker accepts and keeps no copy of its own.
+ */
+export const VOCABULARY = Object.freeze({
+  kinds: KINDS, decisions: DECISIONS, kind_decisions: KIND_DECISIONS, target_types: TARGET_TYPES, grounds: GROUNDS,
+  reason_codes: REASON_CODES, outcomes: OUTCOMES, unresolved: UNRESOLVED_KINDS,
+});
+
 /** The flag this file computes. Flags supplied with the package (#7742's store) are listed beside it as supplied. */
 export const SHARED_WEBSITE = 'shared_website';
 
@@ -667,6 +676,7 @@ export async function listRecords(db: D1Database, f: ListFilters) {
   return {
     records: rows.slice(start, start + MAPPING_LIMITS.PAGE), total: rows.length, offset: start,
     next_offset: start + MAPPING_LIMITS.PAGE < rows.length ? start + MAPPING_LIMITS.PAGE : null,
+    vocabulary: VOCABULARY,
   };
 }
 
@@ -703,6 +713,7 @@ export async function readRecord(db: D1Database, env: Env, actorId: number, body
     decision: link ? { ...link, note: note?.note ?? null } : null,
     candidates: candidatesFor(state, s).slice(0, MAPPING_LIMITS.CANDIDATES),
     history: history.results ?? [],
+    vocabulary: VOCABULARY,
   };
 }
 

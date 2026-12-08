@@ -70,11 +70,13 @@ const PLAN_LABEL = { free: 'Free', plus: 'Plus', professional: 'Professional', i
 
 /**
  * The quota line: "3 of 5 deal rooms", or "Unlimited". Null for a quota that
- * was not read — the caller draws "Unreadable", never a zero.
+ * was not read, or whose answer lacks a used or cap figure (#8926: `{}` once
+ * read "undefined of undefined") — the caller draws "Unreadable", never a zero.
  */
 export function quotaLine(q) {
   if (!q) return null;
   if (q.unlimited) return 'Unlimited deal rooms';
+  if (!Number.isFinite(q.used) || !Number.isFinite(q.cap)) return null;
   return `${q.used} of ${q.cap} deal room${q.cap === 1 ? '' : 's'}`;
 }
 

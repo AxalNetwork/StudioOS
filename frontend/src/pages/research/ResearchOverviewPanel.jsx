@@ -83,14 +83,14 @@ function Totals({ totals }) {
   const lists = t.fund_sources;
   const tracked = t.sectors_tracked || {};
   return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="research-overview-totals">
-    <Tile testId="tile-overview-companies" label="Companies" total={t.companies} line="in the company directory" foot={`research_company_directory · Wikidata${asOf(t.companies)}`} />
+    <Tile testId="tile-overview-companies" label="Companies" total={t.companies} line="in the company directory" foot={`${companyLabel(t.companies)}${asOf(t.companies)}`} />
     <Tile testId="tile-overview-markets" label="Markets" total={t.markets}
       line={<>holding <Figure total={supplied} /> companies, as the taxonomy source counts them</>}
       foot={`research_market_directory · Axal sector taxonomy${asOf(t.markets)}`} />
     <Tile testId="tile-overview-funds" label="Funds" total={t.funds}
       line={lists?.value != null ? `from ${fmt(lists.value)} public fund list${lists.value === 1 ? '' : 's'}` : <>fund lists <Figure total={lists} /></>}
       foot={`research_fund_directory${asOf(t.funds)}`} />
-    <Tile testId="tile-overview-countries" label="Countries" total={t.countries} line="where directory companies are based" foot={`research_company_directory${asOf(t.countries)}`} />
+    <Tile testId="tile-overview-countries" label="Countries" total={t.countries} line="where directory companies are based" foot={`${companyLabel(t.companies)}${asOf(t.countries)}`} />
     <Tile testId="tile-overview-sectors" label="Sectors tracked" total={tracked} line="each read on six dimensions"
       foot={tracked.reason === 'Unreadable' ? 'market_intel_indexes · last computed: Unreadable'
         : `market_intel_indexes · last computed ${tracked.as_of ? String(tracked.as_of).slice(0, 16) : NOT_RECORDED.toLowerCase()}`} />
@@ -208,9 +208,17 @@ function Missing({ n }) {
   return <><Unrecorded>{NOT_RECORDED}</Unrecorded>{count === NOT_RECORDED ? null : <> {count}</>}</>;
 }
 
+/**
+ * D7823 (#7823): the company lines' provenance is the server's label for the served company rows ('company records
+ * from N publishers: …'), never one fixed publisher. Without an answer it says only that these are company records.
+ */
+export function companyLabel(section) {
+  return typeof section?.source === 'string' && section.source.trim() ? section.source : 'company records';
+}
+
 function Competition({ c }) {
   return <section className="mt-6" data-testid="research-overview-competition">
-    <Head title="Who is already building" sub="The company directory by sector and by country. Sector labels are Wikidata's own words." />
+    <Head title="Who is already building" sub={`The company directory by sector and by country: ${companyLabel(c)}. Sector labels are each publisher's own words.`} />
     {!isOk(c) ? <SectionState section={c} what="The company directory" /> : <div className="grid gap-3 md:grid-cols-2">
       <Bars testId="bars-overview-sectors" title="Companies per sector label" sub={`Top ${(c.by_sector || []).length} labels by number of companies`}
         rows={(c.by_sector || []).map((r) => ({ label: r.label, n: r.companies }))}

@@ -104,7 +104,7 @@ test('the first view offers Email, Apple, Google in that order, and a contextual
   const a = first.indexOf("'Continue with Apple'");
   const g = first.indexOf('data-testid="login-google"');
   assert.ok(e > 0 && a > e && g > a, 'the order is Email, Apple, Google');
-  assert.match(first, /<Link to=\{context\?\.registerHref \|\| '\/register'\}>Create an account<\/Link>/);
+  assert.match(first, /<Link to=\{context\?\.registerHref \|\| '\/register'\}>\{context\?\.area\.registerLabel \|\| 'Create an account'\}<\/Link>/);
   assert.match(first, /\{heading\(context \? `Sign in to continue to \$\{context\.area\.name\}` : 'Sign in to Axal VC'\)\}/);
   // Nothing that asks for a credential or a challenge is on the first view.
   for (const banned of ['TurnstileBox', 'login-email"', 'login-totp', 'sendMagicLink', 'signInWithPasskey']) {

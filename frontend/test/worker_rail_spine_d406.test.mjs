@@ -1,10 +1,10 @@
 /**
- * D406 — the collapsed rail's spine: the status dot and the vertical spend
- * (Founder Workspaces canvas, "Collapsed spine").
+ * D406, D9834 (#9834 part 1, ERL-06 to ERL-08) — the collapsed rail's spine: the word "Eadwyn" turned up
+ * the 44px column and, as a badge, the number of proposals waiting on this page. It replaced D406's
+ * status dot and vertical spend: the month's spend is in the settings sheet with the rest of the usage.
  *
- * Every state is rendered with react-dom/server and read as markup. The spend
- * has four states, and the three that are not a figure must never read as
- * one; Manual hides it altogether, as the canvas says.
+ * Every state is rendered with react-dom/server and read as markup. A count that is unknown (the read has
+ * not answered, or failed) draws no badge: it is never shown as 0.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/worker_rail_spine_d406.test.mjs
  */
@@ -15,89 +15,46 @@ import { resolve } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { renderedText } from './_renderedText.mjs';
-import { RailSpine, spineSpend } from '../src/ui/WorkerRail.jsx';
+import { RailSpine } from '../src/ui/WorkerRail.jsx';
+import { spineLabel, waitingCount } from '../src/ui/railShell.js';
 
 const html = (props) => renderToStaticMarkup(React.createElement(RailSpine, props));
 const CSS = readFileSync(resolve(process.cwd(), 'frontend/src/ui/workerRail.css'), 'utf8');
-const SPEND = { recorded: true, month: { spend_usd: 14.2, cap_usd: 40, calls: 9 } };
+const RAIL = readFileSync(resolve(process.cwd(), 'frontend/src/ui/WorkerRail.jsx'), 'utf8');
+const row = (uid, status = 'proposed') => ({ uid, status, kind: 'draft', rail_option: 'draft:x', created_at: '2026-12-01 10:00:00' });
 
-// ─────────────────────────────────────────────────────────────── the dot ──
-
-test('the dot is green and says so when the advisor is on, grey and says Manual when it is not', () => {
-  const on = html({ aiOn: true, spendState: spineSpend({ spend: SPEND }) });
-  assert.match(on, /class="fwr-spine-dot" data-state="on"/);
-  assert.match(on, /aria-label="Eadwyn on"/);
-  const off = html({ aiOn: false, spendState: spineSpend({ spend: SPEND }) });
-  assert.match(off, /class="fwr-spine-dot" data-state="off"/);
-  assert.match(off, /aria-label="Manual"/);
+test('the spine reads "Eadwyn" and badges the proposals waiting', () => {
+  const two = html({ count: 2 });
+  assert.match(two, /<span class="fwr-spine-word" aria-hidden="true">Eadwyn<\/span>/);
+  assert.match(two, /data-testid="badge-worker-rail-spine">2<\/span>/);
+  assert.equal(renderedText(html({ count: 1 })).includes('Open Eadwyn: 1 proposal waiting'), true);
+  assert.match(renderedText(two), /Open Eadwyn: 2 proposals waiting/);
 });
 
-// ───────────────────────────────────────────────────────────── the spend ──
-
-test('the figure: the month to date, from aiSpend', () => {
-  const h = html({ aiOn: true, spendState: spineSpend({ spend: SPEND }) });
-  assert.match(h, /data-state="figure"/);
-  assert.match(renderedText(h), /\$14\.20/);
-});
-
-test('loading is an ellipsis, never a zero', () => {
-  const s = spineSpend({ spend: null, loading: true });
-  assert.deepEqual([s.state, s.text], ['loading', '…']);
-  const h = html({ aiOn: true, spendState: s });
-  assert.match(h, /data-state="loading"/);
-  assert.doesNotMatch(renderedText(h), /\$|0\.00/);
-});
-
-test('a failed request, or a usage log that could not be read, is Unreadable', () => {
-  for (const args of [{ spend: null, spendError: new Error('x') }, { spend: { recorded: false } }]) {
-    const s = spineSpend(args);
-    assert.equal(s.state, 'unreadable');
-    const h = html({ aiOn: true, spendState: s });
-    assert.match(renderedText(h), /Unreadable/);
-    assert.doesNotMatch(renderedText(h), /\$|Not recorded/, 'a failed read rendered as a figure or as an empty store');
+test('none waiting, or a count not yet known, draws no badge and never a 0', () => {
+  for (const count of [0, null, undefined]) {
+    const h = html({ count });
+    assert.doesNotMatch(h, /badge-worker-rail-spine/, String(count));
+    assert.doesNotMatch(renderedText(h), /\b0\b/, String(count));
+    assert.match(renderedText(h), /Open Eadwyn$/);
   }
+  assert.equal(spineLabel(0), 'Open Eadwyn');
 });
 
-test('a log read with no month figure is Not recorded, never $0.00', () => {
-  for (const spend of [{ recorded: true, month: {} }, { recorded: true }]) {
-    const s = spineSpend({ spend });
-    assert.equal(s.state, 'not_recorded');
-    const h = html({ aiOn: true, spendState: s });
-    assert.match(renderedText(h), /Not recorded/);
-    assert.doesNotMatch(renderedText(h), /\$/);
-  }
-  // A real zero is a figure, and is drawn as one.
-  const zero = spineSpend({ spend: { recorded: true, month: { spend_usd: 0 } } });
-  assert.equal(zero.state, 'figure');
-  assert.equal(zero.text, '$0.00');
+test('the count is the read\'s rows still proposed; a pending or failed read is unknown', () => {
+  assert.equal(waitingCount({ loading: false, error: false, list: [row('a'), row('b'), row('c', 'accepted')] }), 2);
+  assert.equal(waitingCount({ loading: true, list: [] }), null);
+  assert.equal(waitingCount({ loading: false, error: true, list: [] }), null);
+  assert.equal(waitingCount({ loading: false, error: false, list: [] }), 0);
+  // The rail passes the same count to the spine and to the toggle's name.
+  assert.match(RAIL, /<RailSpine count=\{waiting\} \/>/);
+  assert.match(RAIL, /title=\{collapsed \? spineLabel\(waiting\) : 'Collapse Eadwyn'\}/);
 });
 
-test('the four states never share a look: each carries its own data-state and style', () => {
-  const states = [
-    spineSpend({ loading: true }),
-    spineSpend({ spendError: true }),
-    spineSpend({ spend: { recorded: true } }),
-    spineSpend({ spend: SPEND }),
-  ].map((s) => s.state);
-  assert.deepEqual(states, ['loading', 'unreadable', 'not_recorded', 'figure']);
-  // Read inside the spine's own desktop block, so a dark-mode override alone
-  // cannot stand in for the light rule.
-  const at = CSS.indexOf('aside.fwr[data-collapsed="true"] .fwr-spine {');
-  const block = CSS.slice(CSS.lastIndexOf('@media (min-width: 1024px)', at), CSS.indexOf('\n}\n', at));
-  for (const st of states) {
-    assert.match(block, new RegExp(`\\.fwr-spine-spend\\[data-state="${st}"\\] \\{`), `${st} has no style of its own`);
-  }
-});
-
-test('Manual hides the spend: a quiet strip, not a nag', () => {
-  const h = html({ aiOn: false, spendState: spineSpend({ spend: SPEND }) });
-  assert.doesNotMatch(h, /fwr-spine-spend/);
-  assert.doesNotMatch(renderedText(h), /\$14\.20/);
-});
-
-test('the spine names no model and no price', () => {
-  const h = html({ aiOn: true, spendState: spineSpend({ spend: SPEND }) });
-  assert.doesNotMatch(h, /@cf\/|llama|\/ M in|per million/i);
+test('the spine names no model, no price and no spend', () => {
+  const h = html({ count: 3 });
+  assert.doesNotMatch(h, /@cf\/|llama|\/ M in|per million|\$/i);
+  assert.doesNotMatch(RAIL, /spineSpend|useAiSpend|fwr-spine-dot/);
 });
 
 test('the spine draws only on the collapsed desktop rail', () => {

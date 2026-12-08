@@ -755,7 +755,7 @@ async function readProposals(env: Env, partnerId: number, companyId: number | nu
     `SELECT q.id, q.uid, q.need_id, q.price, q.timeline_weeks, q.deliverables,
             q.status, q.decided_at, q.loss_reason, q.created_at, q.updated_at,
             n.title AS need_title, f.name AS client,
-            e.id AS engagement_id, r.shape AS retainer_shape
+            e.id AS engagement_id, e.uid AS engagement_uid, r.shape AS retainer_shape
        FROM quotes q
        LEFT JOIN founder_needs n ON n.id = q.need_id
        LEFT JOIN founders f ON f.id = n.founder_id
@@ -834,6 +834,8 @@ async function readProposals(env: Env, partnerId: number, companyId: number | nu
         ? `Decided ${q.decided_at ? String(q.decided_at).slice(0, 10) : ''}`.trim()
         : `Sent · silent ${daysBetween(q.created_at) ?? 0} days`,
       engagement_id: q.engagement_id ? Number(q.engagement_id) : null,
+      // D8684 part 3: a won proposal opens its engagement on Delivery (`/delivery/board?engagement=<uid>`).
+      engagement_uid: q.engagement_uid ?? null,
     };
   });
   const last = page.rows[page.rows.length - 1];
@@ -1027,6 +1029,22 @@ async function readNegotiationWipLimits(env: Env, partnerId: number) {
   const stored = new Map(results.map(({ stage, wip_limit }) => [stage, wip_limit]));
   return Object.fromEntries(WIP_STAGES.map(stage => [stage, stored.get(stage) ?? null]));
 }
+
+/**
+ * D9819: who last set or cleared each lane's limit, and when. `null` for a lane means no change is recorded (never
+ * set, or set before #9819). `set_by_name` is null when the editor's account is gone. Read beside `wip_limits`, so
+ * that map keeps its D5944 shape.
+ */
+async function readNegotiationWipLimitChanges(env: Env, partnerId: number) {
+  const { results } = await env.DB.prepare(
+    `SELECT ch.stage, ch.set_at, u.name AS set_by_name
+       FROM partner_negotiation_wip_limit_changes ch
+       LEFT JOIN users u ON u.id = ch.set_by_user_id
+      WHERE ch.partner_id = ?`,
+  ).bind(partnerId).all<{ stage: string; set_at: string; set_by_name: string | null }>();
+  const stored = new Map(results.map(r => [r.stage, { set_by_name: r.set_by_name ?? null, set_at: r.set_at }]));
+  return Object.fromEntries(WIP_STAGES.map(stage => [stage, stored.get(stage) ?? null]));
+}
 const BALLS = ['us', 'them'];
 const TERM_STATES = ['open', 'agreed', 'conceded', 'refused'];
 
@@ -1127,6 +1145,7 @@ partnerPipeline.get('/negotiations', async (c) => {
     );
     return c.json({
       wip_limits: await readNegotiationWipLimits(c.env, partnerId),
+      wip_limit_changes: await readNegotiationWipLimitChanges(c.env, partnerId),
       items,
       next_cursor: pageRead.next,
       has_more: pageRead.next !== null,
@@ -1153,25 +1172,32 @@ partnerPipeline.get('/negotiations', async (c) => {
 
 partnerPipeline.put('/negotiations/wip-limits/:stage', async (c) => {
   try {
-    const { partnerId } = await actingPartner(c);
+    const { user, partnerId } = await actingPartner(c);
     const stage = c.req.param('stage');
     if (!WIP_STAGES.includes(stage)) return c.json({ detail: 'Unknown negotiation lane' }, 400);
     const limit: unknown = (await body<{ limit?: unknown } | null>(c))?.limit;
     if (limit !== null && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)) {
       return c.json({ detail: 'Limit must be a non-negative whole number or null' }, 400);
     }
-    if (limit === null) {
-      await c.env.DB.prepare(
+    // D9819: the limit and who changed it, with the time, in one batch, so neither lands without the other.
+    const setAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const write = limit === null
+      ? c.env.DB.prepare(
         'DELETE FROM partner_negotiation_wip_limits WHERE partner_id = ? AND stage = ?',
-      ).bind(partnerId, stage).run();
-    } else {
-      await c.env.DB.prepare(
+      ).bind(partnerId, stage)
+      : c.env.DB.prepare(
         `INSERT INTO partner_negotiation_wip_limits (partner_id, stage, wip_limit)
          VALUES (?, ?, ?)
          ON CONFLICT (partner_id, stage) DO UPDATE SET wip_limit = excluded.wip_limit`,
-      ).bind(partnerId, stage, limit).run();
-    }
-    return c.json({ stage, limit });
+      ).bind(partnerId, stage, limit);
+    const attribution = c.env.DB.prepare(
+      `INSERT INTO partner_negotiation_wip_limit_changes (partner_id, stage, set_by_user_id, set_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (partner_id, stage) DO UPDATE SET set_by_user_id = excluded.set_by_user_id, set_at = excluded.set_at`,
+    ).bind(partnerId, stage, Number(user.id), setAt);
+    await c.env.DB.batch([write, attribution]);
+    const change = (await readNegotiationWipLimitChanges(c.env, partnerId))[stage];
+    return c.json({ stage, limit, set_by_name: change?.set_by_name ?? null, set_at: change?.set_at ?? setAt });
   } catch (e) { return mapError(c, e); }
 });
 

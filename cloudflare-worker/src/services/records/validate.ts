@@ -42,6 +42,7 @@ import { lovablePart, type LovablePart } from '../lovableAppLinks';
 import type { FindingKind } from '../interviewFindings';
 import { suffixAmount } from '../../../../frontend/src/lib/money.js';
 import { likeNeedle } from '../../util/likeSearch';
+import { COUNTED_COMPANIES } from '../researchCompanyRead';
 
 type Any = Record<string, any>;
 type Body = Record<string, unknown> | FormData;
@@ -1238,7 +1239,8 @@ const market: ModuleSpec = {
     if (q) {
       const like = likeNeedle(q, 1);
       const res = await ctx.env.DB.prepare(
-        `SELECT uid, name, website, country FROM research_company_directory
+        // D7823 (#7823): the picker searches the served company rows (COUNTED_COMPANIES): no held, excluded or withdrawn record.
+        `SELECT uid, name, website, country FROM ${COUNTED_COMPANIES} c
           WHERE lower(name) LIKE ? ESCAPE '\\' OR lower(COALESCE(website, '')) LIKE ? ESCAPE '\\'
           ORDER BY lower(name), uid LIMIT 40`,
       ).bind(like, like).all<Any>();
