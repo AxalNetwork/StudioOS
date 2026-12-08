@@ -10,6 +10,9 @@
  * it to `quoted` with the review's own quote and orders it with `case_uid`
  * (D9663), and the existing payment step (INC3, `IncorporatePayment.jsx`)
  * confirms it. A form that is not orderable draws no pay action.
+ *
+ * D6709 (#6709): a case at a stage after payment opens on the case tracker
+ * (`CaseTracker.jsx`), and a case paid on this screen shows it too.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
@@ -19,13 +22,15 @@ import { BTN_PRIMARY, BTN_TEXT } from '../team/teamUi.jsx';
 import { casePayment } from './incorporateAdapter.js';
 import PaymentCard from './IncorporatePayment.jsx';
 import IncorporationTimeline from './IncorporationTimeline.jsx';
+import CaseTracker from './CaseTracker.jsx';
+import { isTrackerStage } from './caseTrackerModel.js';
 import { useIncorporationStatus } from '../../hooks/useIncorporationStatus';
 import { caseSubject, choose, defaultClient, migrateDraft, openCase, readOptions, saveAnswers, stateOf, toDetails } from './caseFlowApi.js';
 import {
   CASE_STEPS, CHECKING, DEFAULT_ROLES, LEGACY_DESK, allCountries, answeredCount, answeredFounders, bpsOf, canPay, choiceBody, choiceRecord,
   chargeLine as chargeOf, foundersToAdd, knownRows, optionCard, pct, requirementState,
 } from './caseFlowModel.js';
-import { ActingParty, AnswerStep, CaseRail, ChoiceSheet, OptionsStep, PeopleStep, ReviewStep, SpecialistStep, payLabel } from './CaseSteps.jsx';
+import { ActingParty, AnswerStep, CaseRail, ChoiceSheet, OptionsStep, PeopleStep, ReviewStep, SpecialistStep, TAP, payLabel } from './CaseSteps.jsx';
 
 const INK = 'text-axal-ink dark:text-gray-100';
 const MUTED = 'text-[12.5px] text-axal-muted dark:text-gray-400';
@@ -121,7 +126,7 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
     setOptions({ read: 'ready', value: r.value });
     return r.value;
   }, [client, state?.uid]);
-  useEffect(() => { if (step === 1 && options.read === 'idle') loadOptions(); }, [step, options.read, loadOptions]);
+  useEffect(() => { if (step === 1 && options.read === 'idle' && !isTrackerStage(state?.view?.case?.stage)) loadOptions(); }, [step, options.read, loadOptions, state?.view?.case?.stage]);
 
   const formOf = (key) => (catalogue.forms || []).find((f) => f.key === key) || null;
   const cards = options.read === 'ready' ? (options.value.options || []).map((o) => optionCard(o, formOf(o.form_key), legacyIds)) : [];
@@ -196,6 +201,9 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
   if (failed) return <div role="alert" className={`mx-4 mt-6 rounded-axal-lg border border-axal-hairline bg-white px-4 py-3 text-[13px] dark:border-gray-700 dark:bg-gray-900 ${INK}`} data-testid="case-open-failed">{failed} <button type="button" className={BTN_TEXT} onClick={() => setTick((n) => n + 1)}>Try again</button></div>;
   if (!state) return <div className="mx-4 mt-6" aria-busy="true"><p className={MUTED}>Reading your formation case…</p></div>;
 
+  // D6709: after payment the case is followed on the tracker, not the four steps.
+  if (isTrackerStage(state.view?.case?.stage)) return <CaseTracker caseUid={state.uid} projectId={projectId} client={given?.tracker || null} onReviewOptions={() => setTick((n) => n + 1)} />;
+
   const reqs = requirementState(people.value);
   const formKey = quote.value?.form_key || chosen?.key || null;
   const form = formOf(formKey);
@@ -265,7 +273,7 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
 
       {step === 3 ? (
         paid ? (
-          <IncorporationTimeline order={status || { ...(order || {}), status: order?.status || 'paid' }} projectId={projectId} projectName={state.view?.prefill?.values?.project?.name || null} />
+          <IncorporationTimeline order={status || { ...(order || {}), status: order?.status || 'paid' }} projectId={projectId} projectName={state.view?.prefill?.values?.project?.name || null} caseUid={state.uid} />
         ) : (
           <>
             <ReviewStep recap={recap} quote={quote.value} read={quote.read} payment={payment} busy={busy} onRetry={loadQuote} onEdit={(s) => { if (!order) setStep(s); }}
@@ -275,9 +283,9 @@ export default function CaseFlow({ projectId = null, companyUid = null, user = n
         )
       ) : null}
 
-      {step > 0 && !order ? <button type="button" className={`w-fit ${BTN_TEXT}`} onClick={() => { setSheet(null); setStep(step - 1); }} data-testid="case-back">‹ Back</button> : null}
+      {step > 0 && !order ? <button type="button" className={`w-fit ${TAP} ${BTN_TEXT}`} onClick={() => { setSheet(null); setStep(step - 1); }} data-testid="case-back">‹ Back</button> : null}
       {phone && primary ? (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-axal-hairline bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
+        <div style={{ bottom: 'var(--mobile-tabbar-h, 0px)' }} className="fixed inset-x-0 z-20 border-t border-axal-hairline bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
           <button type="button" className={`${BTN_PRIMARY} h-12 w-full`} onClick={primary.go} disabled={primary.disabled} data-testid={primary.pay ? 'case-pay-bottom' : 'case-primary-bottom'}>{busy ? 'Working…' : primary.label}</button>
         </div>
       ) : null}

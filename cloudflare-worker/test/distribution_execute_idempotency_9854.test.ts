@@ -42,6 +42,8 @@ const JTI: Record<string, string> = {
   [`${SUPER}:sms`]: 'sms-super',
   [`${FROZEN}`]: 'totp-frozen',
   [`${COOL}`]: 'totp-cool',
+  [`${GP}`]: 'totp-gp',
+  [`${OTHER_GP}`]: 'totp-other',
 };
 
 const TABLES = ['users', 'super_admins', 'user_sessions', 'vc_funds', 'limited_partners', 'capital_calls', 'projects',
@@ -59,6 +61,8 @@ const SCHEMA = [
   read('../sql/migrations/473_fund_management_fees.sql'),
   // D6238 (#6238): the call list reads each call as corrected.
   read('../sql/migrations/202611152336_6238_capital_call_amendments.sql'),
+  // D9757: the execution receipt, written in the same batch as the event and the job.
+  read('../sql/migrations/202612041901_9757_fund_distribution_executions.sql'),
   // D9854: the placeholder event's request key.
   read('../sql/migrations/202612042348_9854_liquidity_event_request_key.sql'),
   // D6870: issuing a period freezes the fund's NAV, which reads valuations, bank accounts and packs.
@@ -83,7 +87,9 @@ INSERT INTO user_sessions (user_id, jti, factor, created_at) VALUES
   (${SUPER}, 'totp-super-stale', 'totp', datetime('now', '-2 days')),
   (${SUPER}, 'sms-super', 'sms', datetime('now')),
   (${FROZEN}, 'totp-frozen', 'totp', datetime('now')),
-  (${COOL}, 'totp-cool', 'totp', datetime('now'));
+  (${COOL}, 'totp-cool', 'totp', datetime('now')),
+  (${GP}, 'totp-gp', 'totp', datetime('now')),
+  (${OTHER_GP}, 'totp-other', 'totp', datetime('now'));
 INSERT INTO admin_notices (uid, user_id, kind, subject, body, respond_by, status)
   VALUES ('notice-1', ${FROZEN}, 'fees', 'Fees overdue', 'Answer this notice.', datetime('now', '-1 day'), 'overdue');
 INSERT INTO user_recovery_state (user_id, cooling_off_until) VALUES (${COOL}, datetime('now', '+1 day'));
@@ -153,7 +159,7 @@ test('the same Execute sent twice with one key names one event and writes one li
   assert.equal(a.body.replayed, false);
   assert.equal(b.body.replayed, true);
   assert.equal(events(env).length, 1);
-  assert.equal(events(env)[0].request_key, `distribution:1:${KEY['Idempotency-Key']}`);
+  assert.equal(one(env, 'SELECT idempotency_key FROM fund_distribution_executions').idempotency_key, KEY['Idempotency-Key']);
   await processQueueBatch(env, 10);
   const lines = linesPerLp(env);
   assert.equal(lines.length, 2, 'the distribution ran');
@@ -171,7 +177,7 @@ test('a repeat after the job has written its lines enqueues nothing', async () =
   const b = await call(env, GP, 'POST', EXECUTE, req, KEY);
   assert.equal(b.status, 200, JSON.stringify(b.body));
   assert.equal(b.body.replayed, true);
-  assert.equal(b.body.enqueued_job, null);
+  assert.equal(b.body.enqueued_job?.id, one(env, "SELECT id FROM queue_jobs WHERE job_type = 'returns_distribution'").id);
   assert.equal(one(env, "SELECT COUNT(*) AS n FROM queue_jobs WHERE job_type = 'returns_distribution'").n, jobs);
   assert.deepEqual(linesPerLp(env).map((l) => l.n), [1, 1]);
 });
@@ -187,21 +193,25 @@ test('a retry after the enqueue failed enqueues the job then, and the LPs are pa
   const req = { fund_id: 1, proceeds_cents: 1_000_000 };
   const a = await call(env, GP, 'POST', EXECUTE, req, KEY).catch((e: Error) => ({ status: 500, body: { error: e.message } }));
   assert.equal(a.status, 500, 'the first press fails at the enqueue');
-  assert.equal(events(env).length, 1, 'its event is stored under the key');
+  assert.equal(events(env).length, 0, 'the batch rolls back, so the failed press stores no event');
   const b = await call(env, GP, 'POST', EXECUTE, req, KEY);
   assert.equal(b.status, 200, JSON.stringify(b.body));
-  assert.equal(b.body.replayed, true);
-  assert.ok(b.body.enqueued_job, 'the retry enqueues the job the first press lost');
+  assert.equal(b.body.replayed, false);
+  assert.ok(b.body.enqueued_job, 'the retry records the execution and its job');
   await processQueueBatch(env, 10);
   assert.deepEqual(linesPerLp(env).map((l) => l.n), [1, 1]);
 });
 
 test('an Execute with no liquidity event and no usable key is refused and writes nothing', async () => {
-  for (const headers of [{}, { 'Idempotency-Key': 'short' }, { 'Idempotency-Key': 'has spaces in it' }]) {
+  for (const [headers, code] of [
+    [{}, 'idempotency_key_required'],
+    [{ 'Idempotency-Key': 'short' }, 'invalid_idempotency_key'],
+    [{ 'Idempotency-Key': 'has spaces in it' }, 'invalid_idempotency_key'],
+  ] as const) {
     const env = makeEnv();
     const r = await call(env, GP, 'POST', EXECUTE, { fund_id: 1, proceeds_cents: 10_000 }, headers);
     assert.equal(r.status, 400, JSON.stringify(r.body));
-    assert.equal(r.body?.error, 'idempotency_key_required');
+    assert.equal(r.body?.error, code);
     assert.equal(events(env).length, 0);
     assert.equal(one(env, 'SELECT COUNT(*) AS n FROM queue_jobs').n, 0);
   }
@@ -244,8 +254,9 @@ test('an Execute naming its liquidity event needs no key, and a repeat adds no l
   const env = makeEnv();
   env.__db.exec("INSERT INTO liquidity_events (id, event_type, status, valuation_cents) VALUES (55, 'm&a_exit', 'executed', 10000)");
   const req = { fund_id: 1, liquidity_event_id: 55, proceeds_cents: 10_000 };
-  assert.equal((await call(env, GP, 'POST', EXECUTE, req)).status, 200);
-  assert.equal((await call(env, GP, 'POST', EXECUTE, req)).status, 200);
+  // A Super Admin may execute without a key. Two jobs for the named event still write one line per LP.
+  assert.equal((await call(env, SUPER, 'POST', EXECUTE, req)).status, 200);
+  assert.equal((await call(env, SUPER, 'POST', EXECUTE, req)).status, 200);
   await processQueueBatch(env, 10);
   assert.deepEqual(linesPerLp(env).map((l) => l.n), [1, 1]);
 });

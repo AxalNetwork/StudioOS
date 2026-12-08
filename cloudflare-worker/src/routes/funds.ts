@@ -20,6 +20,7 @@ import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { requireFundGp, requireFundCreator, fundManageScope } from '../services/fundGpAccess';
 import { assertFundAct, assertAdminAct, auditFundAct, type FundActKey } from '../services/fundAdminAccess';
 import { DISTRIBUTION_LPS_SQL, splitDistribution } from '../services/fundDistributionSplit';
+import { IDEMPOTENCY_KEY_RE, receiptOf, recordExecution } from '../services/fundDistributionExecutions';
 import { Funds, LPs } from '../models/funds';
 import { Jobs } from '../models/jobs';
 import { enqueueJob } from '../services/queue';
@@ -1654,8 +1655,6 @@ funds.post('/:id/capital-calls/lines/:lineId/receipts', async (c) => {
 });
 
 // ---------- Distributions ----------
-/** D9854: an Execute's Idempotency-Key, 8 to 120 of these characters. */
-const DISTRIBUTION_KEY = /^[A-Za-z0-9._:-]{8,120}$/;
 funds.post('/distributions/execute', async (c) => {
   // Money movement: this fans cash out to a fund's LPs. The fund's own GP may
   // run it for their own fund; nobody may run it for anyone else's.
@@ -1667,11 +1666,18 @@ funds.post('/distributions/execute', async (c) => {
   //
   // fund_id stays REQUIRED for the original reason too: the worker refuses to
   // fan out across funds.
+  //
+  // D9757 (#9757): the Authenticate step and a safe retry. A GP of record who
+  // is not an admin passes `assertFundAct` only with a fresh step-up
+  // (`GP_STEP_UP_ACTS`), and must send `idempotency_key`; the execution, its
+  // liquidity event and its job are one batch (`recordExecution`), so a retry
+  // with the same key answers the first receipt and writes nothing.
   const body = await c.req.json<{
     fund_id: number;
     liquidity_event_id?: number;
     proceeds_cents: number;
     subsidiary_id?: number;
+    idempotency_key?: string;
   }>();
   if (!body?.proceeds_cents || body.proceeds_cents <= 0) {
     return c.json({ error: 'proceeds_cents must be > 0' }, 400);
@@ -1682,71 +1688,61 @@ funds.post('/distributions/execute', async (c) => {
   const gp = await requireFundGp(c, Number(body.fund_id));
   const { user } = gp;
   // D714: a Super Admin act, still asserted after the body read for the reason above.
+  // D9757: a non-admin GP of record is asked for a fresh step-up here.
   await assertFundAct(c, gp, 'distribution.execute');
-  // For manual runs without a real liquidity event, create a placeholder one
-  // so source_liquidity_event_id is always non-null and distributions are auditable.
-  //
-  // D9854 (#9854): the placeholder is stored under the request's
-  // Idempotency-Key. Without it, the same Execute sent twice (a double click,
-  // a retry after a timeout) made two events, and the job's (event, fund, LP)
-  // guard could not fold them: every LP got two lines for one exit. Now a
-  // repeat of the key names the first event. An explicit liquidity_event_id
-  // needs no key: the job already writes one line per LP for an event.
-  let evtId = body.liquidity_event_id;
-  let replayed = false;
-  if (!evtId) {
-    const key = String(c.req.header('Idempotency-Key') ?? '').trim();
-    if (!DISTRIBUTION_KEY.test(key)) {
-      return refuse(c, 400, {
-        code: 'idempotency_key_required',
-        message: 'Send an Idempotency-Key of 8 to 120 letters, digits or . _ : - with this distribution, the same one on every retry.',
-      });
-    }
-    const requestKey = `distribution:${Number(body.fund_id)}:${key}`;
-    const subsidiaryId = body.subsidiary_id ?? null;
-    const evt = await c.env.DB.prepare(
-      `INSERT INTO liquidity_events (subsidiary_id, event_type, status, valuation_cents, shares_offered, executed_price_cents, executed_at, request_key)
-       VALUES (?, 'distribution', 'executed', ?, 0, ?, datetime('now'), ?)
-       ON CONFLICT DO NOTHING RETURNING id`
-    ).bind(subsidiaryId, body.proceeds_cents, body.proceeds_cents, requestKey).first<{ id: number }>();
-    if (evt) {
-      evtId = evt.id;
-    } else {
-      const same = await c.env.DB.prepare(
-        'SELECT id, subsidiary_id, valuation_cents FROM liquidity_events WHERE request_key = ?'
-      ).bind(requestKey).first<{ id: number; subsidiary_id: number | null; valuation_cents: number }>();
-      if (!same || Number(same.valuation_cents) !== Number(body.proceeds_cents)
-        || (same.subsidiary_id ?? null) !== (subsidiaryId == null ? null : Number(subsidiaryId))) {
-        return refuse(c, 409, {
-          code: 'idempotency_key_reused',
-          message: 'That Idempotency-Key belongs to a different distribution. Nothing was written.',
-        });
-      }
-      evtId = same.id;
-      replayed = true;
-    }
+  const fundId = Number(gp.fund.id);
+  const proceeds = Number(body.proceeds_cents);
+  if (!Number.isSafeInteger(proceeds)) {
+    return refuse(c, 400, { code: 'invalid_amount', message: 'A distribution needs proceeds above zero, in whole cents.' });
   }
-  // A repeat re-enqueues only while the event has no line yet (its first job
-  // may have failed to enqueue, or not run): the job writes one line per LP
-  // for an event, so a second job adds nothing then.
-  const written = replayed
-    ? await c.env.DB.prepare('SELECT 1 FROM fund_distributions WHERE source_liquidity_event_id = ? AND fund_id = ? LIMIT 1')
-      .bind(evtId, Number(body.fund_id)).first()
-    : null;
-  const job = written ? null : await Jobs.enqueue(c.env, 'returns_distribution', {
-    liquidity_event_id: evtId,
-    fund_id: body.fund_id,
-    proceeds_cents: body.proceeds_cents,
-    subsidiary_id: body.subsidiary_id,
+  const optionalId = (v: unknown): number | null | false => {
+    if (v === undefined || v === null || v === '' || v === 0) return null;
+    const n = Number(v);
+    return Number.isSafeInteger(n) && n > 0 ? n : false;
+  };
+  const eventId = optionalId(body.liquidity_event_id);
+  const subsidiaryId = optionalId(body.subsidiary_id);
+  if (eventId === false || subsidiaryId === false) {
+    return refuse(c, 400, { code: 'invalid_reference', message: 'A liquidity event or subsidiary is named by its id, a whole number above zero.' });
+  }
+  // D9854: the Execute dialog sends the same key as an Idempotency-Key header on every press.
+  // The body field is the same key when the caller puts it there (D9757).
+  const headerKey = c.req.header('Idempotency-Key');
+  const rawKey = body.idempotency_key != null && body.idempotency_key !== '' ? body.idempotency_key : headerKey;
+  const key = typeof rawKey === 'string' && rawKey.trim() ? rawKey.trim() : null;
+  if (rawKey !== undefined && rawKey !== null && (key === null || !IDEMPOTENCY_KEY_RE.test(key))) {
+    return refuse(c, 400, { code: 'invalid_idempotency_key', message: 'The confirmation key must be 16 to 128 letters, digits, hyphens or underscores.' });
+  }
+  if (!key && !gp.viaAdmin) {
+    return refuse(c, 400, { code: 'idempotency_key_required', message: 'Confirm the distribution again: the request carried no confirmation key, so nothing was recorded.' });
+  }
+
+  const outcome = await recordExecution(c.env, {
+    fundId, proceedsCents: proceeds, liquidityEventId: eventId, subsidiaryId,
+    actorId: Number(user.id), idempotencyKey: key,
   });
-  await logActivity(c.env, user.id, 'distribution_triggered', {
-    entityType: 'fund', entityId: body.fund_id ?? 0,
-    metadata: { proceeds_cents: body.proceeds_cents, liquidity_event_id: evtId, replayed },
-  }).catch(() => {});
-  await auditFundAct(c.env, user, 'distribution.execute', {
-    fund_id: Number(body.fund_id), proceeds_cents: body.proceeds_cents, liquidity_event_id: evtId ?? null, replayed,
+  if (outcome.kind === 'key_reused') {
+    return refuse(c, 409, {
+      code: 'idempotency_key_reused',
+      message: 'That confirmation key was already used for a different distribution, so nothing was recorded. Start a new confirmation.',
+    });
+  }
+  const receipt = receiptOf(outcome.row);
+  const job = receipt.job_id == null ? null
+    : await c.env.DB.prepare(`SELECT * FROM queue_jobs WHERE id = ?`).bind(receipt.job_id).first();
+  if (outcome.kind === 'recorded') {
+    await logActivity(c.env, user.id, 'distribution_triggered', {
+      entityType: 'fund', entityId: fundId,
+      metadata: { proceeds_cents: proceeds, liquidity_event_id: receipt.liquidity_event_id, execution_uid: receipt.uid },
+    }).catch(() => {});
+    await auditFundAct(c.env, user, 'distribution.execute', {
+      fund_id: fundId, proceeds_cents: proceeds, liquidity_event_id: receipt.liquidity_event_id, execution_uid: receipt.uid,
+    });
+  }
+  return c.json({
+    ok: true, enqueued_job: job, liquidity_event_id: receipt.liquidity_event_id,
+    receipt, replayed: outcome.kind === 'replay',
   });
-  return c.json({ ok: true, enqueued_job: job, liquidity_event_id: evtId, replayed });
 });
 
 /**

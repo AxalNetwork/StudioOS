@@ -13,7 +13,8 @@ const root = '1794000000.000001';
 const time = (minutes: number) => new Date(Date.UTC(2026, 10, 14) + minutes * 60_000);
 
 function fixture(t: TestContext) {
-  const { DB, db } = makeD1(readFileSync(new URL('../sql/migrations/202611141540_5979_section_incident_outbox.sql', import.meta.url), 'utf8'));
+  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql']
+    .map(name => readFileSync(new URL(`../sql/migrations/${name}`, import.meta.url), 'utf8')).join('\n'));
   t.after(() => db.close());
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,
     AXAL_SECTION_SLACK_CHANNELS: JSON.stringify({ [section]: channel, [impacted]: 'CTEST00002' }) } as unknown as Env;
@@ -44,7 +45,7 @@ function fixture(t: TestContext) {
     rows: () => db.prepare('SELECT * FROM section_incident_outbox').all() };
 }
 
-test('one root, deduplicated observations, and threaded recurrence, version and recovery', async t => {
+test('one root, deduplicated observations, and threaded recurrence and version; a recovery observation posts nothing', async t => {
   const f = fixture(t);
   await Promise.all([f.enqueue({ kind: 'occurrence', eventId: 'a' }), f.enqueue({ kind: 'occurrence', eventId: 'a' })]);
   await Promise.all([f.drain(0), f.drain(0)]);
@@ -52,14 +53,17 @@ test('one root, deduplicated observations, and threaded recurrence, version and 
   assert.equal(f.rows()[0].checkpoint, 1);
   assert.equal(f.posts.length, 1);
   assert.match(f.posts[0].text, /axalvc-admin-programs/);
+  // D5987: a producer's recovery observation is recorded but recovers nothing (sectionIncidentRecovery.ts does).
   await f.enqueue({ kind: 'recovery', eventId: 'delayed-recovery' });
   await f.enqueue({ kind: 'occurrence', eventId: 'b' });
   await f.enqueue({ kind: 'version', eventId: 'v1', version: 'v1' });
   for (const minute of [15, 30, 45, 60]) await f.drain(minute);
-  assert.deepEqual(f.posts.map(p => [p.channel, p.thread_ts]), [[channel, undefined], [channel, root], [channel, root], [channel, root]]);
+  assert.deepEqual(f.posts.map(p => [p.channel, p.thread_ts]), [[channel, undefined], [channel, root], [channel, root]]);
   assert.deepEqual(f.posts.slice(1).map(p => p.text), [
-    'Incident recurred. Recorded occurrences: 2.', 'Version: v1.', 'Incident recovered.',
+    'Incident recurred. Recorded occurrences: 2.', 'Version: v1.',
   ]);
+  assert.equal(f.rows()[0].recovered, 0);
+  assert.equal(f.rows()[0].is_open, 1);
   assert.equal(f.rows()[0].state, 'delivered');
   assert.equal(f.rows()[0].occurrence_total, 2);
 });

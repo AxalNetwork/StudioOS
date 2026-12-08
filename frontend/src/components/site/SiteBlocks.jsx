@@ -90,9 +90,10 @@ export function CtaBand({ title, copy, image = '/site/door-founders.webp', actio
 
 /**
  * Filter pills. `options` is a list of `{ value, label }` (or plain strings);
- * the one matching `value` is pressed.
+ * the one matching `value` is pressed. `tick` marks it with ✓ as well
+ * (D8791-p2, WS-11); `children` follow the pills inside the same group.
  */
-export function FilterPills({ options, value, onChange, label = 'Filter' }) {
+export function FilterPills({ options, value, onChange, label = 'Filter', tick = false, children }) {
   return (
     <div className="ax-pills" role="group" aria-label={label}>
       {options.map((o) => {
@@ -100,10 +101,12 @@ export function FilterPills({ options, value, onChange, label = 'Filter' }) {
         const on = opt.value === value;
         return (
           <button key={opt.value} type="button" className={`ax-pill${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => onChange(opt.value)}>
+            {tick && on ? <span aria-hidden="true">✓ </span> : null}
             {opt.label}
           </button>
         );
       })}
+      {children}
     </div>
   );
 }

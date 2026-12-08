@@ -24,6 +24,8 @@
  *                        the last 30 days (D4559 part 2)
  *   POST /capacity/alerts/:id/mute  mute an open episode for up to a week,
  *                        with a reason, audited (D4559 part 2)
+ *   POST /capacity/alerts/:id/unmute  lift that mute: Super Admin with the
+ *                        write bar (TOTP and a fresh step-up), audited (D9792)
  *   GET  /advisory-refunds-due  advisory charges owed back, open first (D4703)
  *   POST /advisory-refunds-due/:id/resolve  record that one was refunded, with
  *                        a reason, audited; moves no money (#5305)
@@ -113,9 +115,10 @@ import { describeTopology } from '../services/topology';
 import { readPlatformStorage } from '../services/storageHq';
 import { d1Policy, readPlatformCapacity } from '../services/platformCapacity';
 import {
-  HISTORY_DAYS_DEFAULT, HISTORY_DAYS_MAX, MUTE_MAX_HOURS, muteCapacityAlert, readCapacityAlerts, readCapacityHistory,
+  HISTORY_DAYS_DEFAULT, HISTORY_DAYS_MAX, MUTE_MAX_HOURS, muteCapacityAlert, readCapacityAlerts, readCapacityHistory, unmuteStatement,
 } from '../services/platformCapacityHistory';
 import { branchOf } from '../util/branch';
+import { refuse } from '../util/refusal';
 import { readPlatformSummary } from '../services/platformSummary';
 import { listScopes, readScope, ScopeRefused } from '../services/platformScope';
 
@@ -741,6 +744,53 @@ r.post('/capacity/alerts/:id/mute', async (c) => {
   if (!result.changed) return c.json({ detail: 'Alert not found, or it has already cleared.' }, 404);
   await logAdminAction(c.env, actor.id, actor.email, 'platform_capacity_alert_muted', { alert_id: id, hours, reason });
   return c.json({ ok: true, muted_until: result.muted_until });
+});
+
+/**
+ * D9792 (#9792) — lift the mute on one OPEN episode, so its next transition
+ * notifies again. The same bar as the mute: Super Admin, TOTP and a step-up in
+ * the last 15 minutes, checked before anything is read. No reason is asked:
+ * unmuting returns the alert to its default. The clear and its one
+ * `admin_audit_log` row are one batch, and the row records the mute it lifted.
+ * Unknown or cleared is 404; open but not muted (or its mute ran out, or another
+ * unmute won the race) is 409; either way nothing is written.
+ */
+r.post('/capacity/alerts/:id/unmute', async (c) => {
+  const actor = await requireSuperAdminWriteBar(c);
+  const id = Number(c.req.param('id'));
+  const notFound = () => refuse(c, 404, { code: 'alert_not_found', message: 'No open capacity alert has that id. Nothing changed.' });
+  const notMuted = () => refuse(c, 409, { code: 'alert_not_muted', message: 'This alert is not muted. Nothing changed.' });
+  if (!Number.isSafeInteger(id) || id <= 0) return notFound();
+  const unavailable = (raw: unknown) => refuse(c, 503, {
+    code: 'store_unavailable', message: 'The alert could not be unmuted with its audit record, so nothing changed.', raw,
+  });
+  const now = new Date();
+  let prior: { state: string; muted_until: string | null; muted_by: number | null; mute_reason: string | null } | null;
+  try {
+    prior = await c.env.DB.prepare(
+      'SELECT state, muted_until, muted_by, mute_reason FROM platform_capacity_alerts WHERE id = ?',
+    ).bind(id).first<{ state: string; muted_until: string | null; muted_by: number | null; mute_reason: string | null }>();
+  } catch (e) {
+    return unavailable(e);
+  }
+  if (!prior || prior.state !== 'open') return notFound();
+  if (!prior.muted_until || !(Date.parse(prior.muted_until) > now.getTime())) return notMuted();
+  let changed = 0;
+  try {
+    await ensureAdminAuditLogTable(c.env);
+    const out = await c.env.DB.batch([
+      unmuteStatement(c.env, id, now),
+      adminAuditStatement(c.env, actor.id, 'platform_capacity_alert_unmuted', {
+        alert_id: id, was_muted_until: prior.muted_until, was_muted_by: prior.muted_by, was_reason: prior.mute_reason,
+      }, { onlyIfChanged: true }),
+    ]);
+    changed = Number((out?.[0] as any)?.meta?.changes ?? 0);
+  } catch (e) {
+    return unavailable(e);
+  }
+  if (!changed) return notMuted();
+  await logAdminAction(c.env, actor.id, actor.email, 'platform_capacity_alert_unmuted', { alert_id: id }, { adminAuditAlreadyRecorded: true });
+  return c.json({ ok: true, id, muted: false });
 });
 
 export default r;

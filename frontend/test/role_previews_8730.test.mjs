@@ -218,7 +218,7 @@ test('Back to HQ returns focus to the trigger and says the preview ended, polite
   assert.match(sw, /ref=\{triggerRef\}/);
   assert.match(sw, /role="status" aria-live="polite"/);
   assert.match(sw, /`Preview ended\. You are back in \$\{home\.label\}\.`/);
-  assert.match(sw, /className="min-h-11 [^"]*sm:min-h-0/);
+  assert.match(sw, /className="min-h-11 [^"]*lg:min-h-0/);
 });
 
 test('Fit agrees with Completion when profiling does not apply', () => {

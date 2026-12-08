@@ -49,8 +49,13 @@ const OLD_WEEK = '2026-07-06';
 const PAGE = 'https://example.test/private-landing-page';
 const BASE = '/api/cycles/raise/evidence/search-console';
 const FOUNDER = 1, COFOUNDER = 2, ADMIN = 3, SECOND = 4, INVESTOR = 5, MEMBER = 6;
-/** Nothing an investor reads may name the property, a page or the other venture's property. */
-const NEVER_SHARED = /example\.test|private-landing-page|fixture-|search-console:web|777/;
+/**
+ * Nothing an investor reads may name the property, a page or the other venture's property, or carry the other
+ * venture's figures (777 and 7777 clicks). A figure is matched as a whole token: a selection or item uid is 32 random
+ * hex characters and may contain "777" (about one uid in a hundred does), which is not a leak and once failed a merge
+ * candidate.
+ */
+const NEVER_SHARED = /example\.test|private-landing-page|fixture-|search-console:web|(?<![\w.])7777?(?![\w.])/;
 
 function world() {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true }); for (const sql of DDL) db.exec(sql);
@@ -264,6 +269,37 @@ test('organic search never backs paying customers, revenue, conversions or tract
   // Mutation checked: drop the `organic_search_clicks` measure → `not_backed` and this fails.
   assert.equal(organic?.state, 'backed', JSON.stringify(after.surfaces));
   assert.ok(!after.claims.some(c => c.claim_kind === 'paying_customers' && c.state === 'backed'));
+});
+
+test('the investor-view privacy check passes an opaque uid that contains 777 and still fails a private figure or URL', async () => {
+  // Every uid minted here contains "777", at its start, its middle and its end.
+  const real = crypto.randomUUID.bind(crypto);
+  let n = 0;
+  (crypto as any).randomUUID = () => { n += 1; return `777${real().replaceAll('-', '').slice(3, 14)}777${String(n).padStart(4, '0')}${real().replaceAll('-', '').slice(21, 29)}777`.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'); };
+  try {
+    const w = standard();
+    audience(w);
+    const s = await pin(w, 'ctr', 'claim-ctr');
+    assert.match(s.uid, /^777.*777.*777$/); assert.match(s.item.uid, /^777.*777.*777$/);
+    assert.equal((await share(w, s.item.uid, 'after_nda')).status, 200);
+    const view: any = await investorEvidence(w.env, 1, INVESTOR);
+    const text = JSON.stringify(view);
+    assert.ok(scRows(view).length === 1 && text.includes(s.item.uid), 'the shared view carries the 777 uid');
+    assert.doesNotMatch(text, NEVER_SHARED);
+    const wd = await call(w, FOUNDER, 'POST', `${BASE}/selections/${s.uid}/withdraw`, {});
+    assert.equal(wd.status, 200, wd.text);
+    assert.doesNotMatch(JSON.stringify(await investorEvidence(w.env, 1, INVESTOR)), NEVER_SHARED);
+    // The same view with one private thing let in is still refused, whichever form it takes.
+    const leaked = (extra: unknown) => JSON.stringify({ ...view, extra });
+    for (const extra of [{ value_num: 777 }, { clicks: [777, 7777] }, { stated_value: '777' }, { value: 7777 }, { note: 'clicks 777 last week' },
+      { page: PAGE }, { site_url: SITE }, { site_url: OTHER_SITE }, { source_ref: 'search-console:web:1' }]) {
+      assert.match(leaked(extra), NEVER_SHARED, JSON.stringify(extra));
+    }
+    // A figure that merely contains the digits is not the private one.
+    for (const extra of [{ value_num: 0.777 }, { value_num: 1777 }, { at: '2026-11-15T10:00:00.777Z' }, { uid: 'ab777cd' }]) {
+      assert.doesNotMatch(leaked(extra), NEVER_SHARED, JSON.stringify(extra));
+    }
+  } finally { (crypto as any).randomUUID = real; }
 });
 
 test('sharing is separate: only the aggregate and its context reach the investor; Summary carries no figure; sharing off removes it', async () => {

@@ -50,6 +50,8 @@ const JTI: Record<string, string> = {
   [`${SUPER}:sms`]: 'sms-super',
   [`${FROZEN}`]: 'totp-frozen',
   [`${COOL}`]: 'totp-cool',
+  // D9757: the GP of record's Authenticate step reads a fresh session.
+  [`${GP}`]: 'totp-gp',
 };
 
 const TABLES = ['users', 'super_admins', 'user_sessions', 'vc_funds', 'limited_partners', 'capital_calls', 'projects',
@@ -63,10 +65,13 @@ const SCHEMA = [
   stripForeignKeys(read('../sql/migrations/264_admin_notices.sql')),
   read('../sql/migrations/312_fund_call_ledger.sql'),
   read('../sql/migrations/418_fund_ledger.sql'),
+  read('../sql/migrations/202612052238_9812_fund_ledger_retired_account.sql'),
   // D709 (#1774): a receipt also settles a fee line linked to its call line.
   read('../sql/migrations/473_fund_management_fees.sql'),
   // D6238 (#6238): the call list reads each call as corrected.
   read('../sql/migrations/202611152336_6238_capital_call_amendments.sql'),
+  // D9757 (#9757): execute records its receipt in the same batch as its job.
+  read('../sql/migrations/202612041901_9757_fund_distribution_executions.sql'),
   // D9854: the placeholder event's request key.
   read('../sql/migrations/202612042348_9854_liquidity_event_request_key.sql'),
   // D6870: issuing a period freezes the fund's NAV, which reads valuations, bank accounts and packs.
@@ -91,7 +96,8 @@ INSERT INTO user_sessions (user_id, jti, factor, created_at) VALUES
   (${SUPER}, 'totp-super-stale', 'totp', datetime('now', '-2 days')),
   (${SUPER}, 'sms-super', 'sms', datetime('now')),
   (${FROZEN}, 'totp-frozen', 'totp', datetime('now')),
-  (${COOL}, 'totp-cool', 'totp', datetime('now'));
+  (${COOL}, 'totp-cool', 'totp', datetime('now')),
+  (${GP}, 'totp-gp', 'totp', datetime('now'));
 INSERT INTO admin_notices (uid, user_id, kind, subject, body, respond_by, status)
   VALUES ('notice-1', ${FROZEN}, 'fees', 'Fees overdue', 'Answer this notice.', datetime('now', '-1 day'), 'overdue');
 INSERT INTO user_recovery_state (user_id, cooling_off_until) VALUES (${COOL}, datetime('now', '+1 day'));
@@ -288,7 +294,9 @@ test('a support session is refused every act key, as an admin and as the GP of r
 test('an institutional GP of record issues, executes and issues a report on their own fund as today, and cannot change its GP of record', async () => {
   const env = makeEnv();
   assert.equal((await call(env, GP, 'POST', '/api/funds/1/capital-call', { amount_cents: 100_000 })).status, 201);
-  assert.equal((await call(env, GP, 'POST', '/api/funds/distributions/execute', { fund_id: 1, proceeds_cents: 10_000 })).status, 200);
+  // D9757: in a freshly authenticated session, with the confirmation key the Authenticate step sends.
+  assert.equal((await call(env, GP, 'POST', '/api/funds/distributions/execute',
+    { fund_id: 1, proceeds_cents: 10_000, idempotency_key: 'gp-confirm-0123456789abcdef' })).status, 200);
   const report = await call(env, GP, 'POST', '/api/funds/1/report-periods',
     { period: 'Q2 2026', period_start: '2026-04-01', period_end: '2026-06-30', narrative: { letter: ['L.'] }, issue: true });
   assert.equal(report.status, 201, JSON.stringify(report.body));

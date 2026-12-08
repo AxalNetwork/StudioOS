@@ -41,10 +41,14 @@ export type PreparationCapability = typeof PREPARATION_CAPABILITIES[number];
  * Each mutation is off until its owning package enables it (ADP-02 create/edit/submit; ADP-04 review/publish/
  * withdraw). Enabling one is a code change reviewed against the reader inventory in D5454.md, never a setting.
  * `create` and `edit` were enabled by D5456-p2 (#5456) once D5454 §7's conditions were checked: the readers guard
- * passes and the CHECKs `dp_private_owns_no_deal` / `dp_release_has_deal` stand. `submit` waits for ADP-04 (#5458).
+ * passes and the CHECKs `dp_private_owns_no_deal` / `dp_release_has_deal` stand. `submit`, `review`, `publish` and
+ * `withdraw` were enabled by D5458-p3 (#5458) with their store (`dealReleaseStore.ts`) and its tests
+ * (`deal_release_5458.test.ts`): the capability is only the first gate; the owner's release policy (version 2,
+ * `dealReleasePolicy.ts`) still decides who reviews (another admin), who publishes (a Super Admin who did not write
+ * the revision) and who withdraws or archives (a Super Admin).
  */
 export const PREPARATION_MUTATIONS_ENABLED: Readonly<Record<Exclude<PreparationCapability, 'read'>, boolean>> = Object.freeze({
-  create: true, edit: true, submit: false, review: false, publish: false, withdraw: false,
+  create: true, edit: true, submit: true, review: true, publish: true, withdraw: true,
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -284,6 +288,9 @@ export const REVISION_CONTENT_KEYS = [
   'brief_executive_summary', 'brief_investment_thesis', 'brief_problem_product', 'brief_market', 'brief_team',
   'brief_traction', 'brief_use_of_funds', 'brief_risks_mitigations', 'brief_open_questions',
   'discount_pct', 'pro_rata', 'information_rights', 'information_rights_note', 'board_seat', 'board_seat_count',
+  // D5456 part 3 (owner, 2026-12-04): the D5457 package manifest's items, apart from ADP-02's field evidence in
+  // `evidence_refs`, and the deal's proposed lead (an active admin or partner, checked on save).
+  'package_items', 'lead_partner_id',
 ] as const;
 
 const RELEASED_TERM_KEYS = ['discount_pct', 'pro_rata', 'information_rights', 'board_seat'] as const;

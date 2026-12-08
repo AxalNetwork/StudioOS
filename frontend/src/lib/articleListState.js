@@ -9,8 +9,9 @@
  * and it names the filters a zero result came from, so a visitor can return
  * to the full list in one action.
  *
- * Pure: no React, no fetch. The layout of the states waits on the canvas
- * (`needs-design`); the copy here is the interim wording until it lands.
+ * Pure: no React, no fetch. The copy is the canvas's copy deck (D8791-p2,
+ * board WS-14B, "Public Site Network and Articles Filters"), approved by the
+ * owner on 2026-12-04 with every question answered A.
  */
 
 /** The filter values a cleared list starts from. */
@@ -67,15 +68,15 @@ export function filterPhrase(filters) {
 }
 
 /**
- * The sentence for a state, used both as the visible note and as the polite
- * status announcement. Interim wording until the canvas supplies its copy.
+ * The sentence for a state: the visible note's first line and the polite
+ * status announcement, the same words once (WS-14B). Loading says nothing.
  */
 export function articleListMessage(state) {
   switch (state?.kind) {
-    case 'loading': return 'Loading…';
-    case 'unreadable': return 'Unreadable: the articles could not be read, so this is not a claim that there are none.';
+    case 'loading': return '';
+    case 'unreadable': return 'Unavailable. The articles could not be read.';
     case 'no-match': return `No articles match ${filterPhrase(state.filters)}.`;
-    case 'empty': return 'No articles yet. Be the first to publish.';
+    case 'empty': return 'No articles are published yet.';
     case 'list': {
       const n = state.count;
       const noun = n === 1 ? 'article' : 'articles';
@@ -83,6 +84,45 @@ export function articleListMessage(state) {
     }
     default: return '';
   }
+}
+
+/**
+ * The note's second line (WS-12, WS-13, WS-15): what a visitor can do about a
+ * zero result, or why an unreadable list is no claim. Empty for other states.
+ */
+export function articleListHint(state) {
+  if (state?.kind === 'no-match') {
+    const f = state.filters || [];
+    if (f.length > 1) return 'Remove a filter, or show every article.';
+    if (f[0]?.kind === 'search') return 'Try other words, or show every article.';
+    if (f[0]?.kind === 'author') return 'Try another author group, or show every article.';
+    return 'Try another sector, or show every article.';
+  }
+  if (state?.kind === 'unreadable') {
+    const p = filterPhrase(state.filters);
+    return `This is not a statement that there are none${p ? ` for ${p}` : ''}.`;
+  }
+  return '';
+}
+
+/** The word a removable chip leads with (WS-11B): Sector, Author or Search. */
+export const CHIP_KEYS = Object.freeze({ sector: 'Sector', author: 'Author', search: 'Search' });
+
+/**
+ * Where focus goes after the chip at `index` is removed (WS-14A): the next
+ * chip, else the previous one, else the All pill. Returns the index the
+ * target chip will have once the list re-renders, or 'all'.
+ */
+export function focusAfterChipRemoval(filters, index) {
+  const n = Array.isArray(filters) ? filters.length : 0;
+  if (n <= 1) return 'all';
+  if (index < n - 1) return index; // the next chip slides into this index
+  return index - 1;
+}
+
+/** Whether the filters, search and author controls show for a state: the empty publication hides them (WS-15A). */
+export function showsFilters(state) {
+  return state?.kind !== 'empty';
 }
 
 /** Whether the one-action return to the full list is offered for a state. */

@@ -245,7 +245,7 @@ test('every destructive HQ Team action is on the shared model, and none reports 
   for (const name of ['SignOutAccountAction.jsx', 'SupportSessionAction.jsx', 'MoveAccountAction.jsx', 'UnbindAdminAction.jsx']) {
     const src = codeOnly(teamFile(name));
     assert.match(src, /useGovernedAction\(/, `${name} is not on the shared action model`);
-    assert.match(src, /<ActionNotice action=\{\w+\} prefix="[\w-]+" \/>/, `${name} does not draw refused and unknown`);
+    assert.match(src, /<ActionNotice action=\{\w+\} prefix="[\w-]+"[^>]*\/>/, `${name} does not draw refused and unknown`);
     assert.ok(!/useState\(false\);\s*\/\/ busy|setBusy\(|setErr\(/.test(src), `${name} keeps its own busy or error state`);
   }
   const holders = codeOnly(read('frontend/src/pages/hq/SuperAdminHolders.jsx'));

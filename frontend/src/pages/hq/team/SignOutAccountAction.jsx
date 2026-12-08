@@ -12,21 +12,23 @@
  *
  * ONE FORM, NOT ONE PER ROW. The reason and the acknowledgement belong to the act, not to the
  * table, so the selected row expands and everything else stays a button.
+ *
+ * D8678 (#8678, HTM01C): the form explains itself in the shared detail surface, Before you confirm
+ * and What it does, so Sign out says what it ends and what it leaves alone before the reason.
  */
 import React, { useState } from 'react';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useGovernedAction } from './governedAction';
 import ActionNotice from './ActionNotice';
-import { escapeCloses, useFocusOnMount } from './actionFocus';
-
-export const SIGN_OUT_REASON_MIN = 8;
-
+import ActionDetail from './ActionDetail';
+import { escapeCloses } from './actionFocus';
 // The same translation the bulk control makes: a bare "TOTP required" is the server's word for a
 // session minted the wrong way, and it reads as a fault rather than as the one thing to do about it.
-const totpSentence = (ex) => (String(ex?.message || '') === 'TOTP required'
-  ? 'This needs a session signed in with your authenticator app. Sign out and back in with a code, then try again.'
-  : null);
+// D8678: it lives in `actionCopy.js` now, so every HQ Team action says it the same way.
+import { signOutConsequences, signOutPrereqs, totpSentence } from './actionCopy';
+
+export const SIGN_OUT_REASON_MIN = 8;
 
 export default function SignOutAccountAction({ row, onDone, onCancel }) {
   const [reason, setReason] = useState('');
@@ -37,7 +39,6 @@ export default function SignOutAccountAction({ row, onDone, onCancel }) {
     { fallback: 'Request failed', translate: totpSentence, tag: 'hq-team:revoke', initial: 'open' },
   );
   const busy = signOut.busy;
-  const firstField = useFocusOnMount();
 
   const submit = async (e) => {
     e.preventDefault();
@@ -46,11 +47,19 @@ export default function SignOutAccountAction({ row, onDone, onCancel }) {
   };
 
   return (
+    <ActionDetail
+      title={`Sign ${who} out everywhere`}
+      back={who}
+      prereqs={signOutPrereqs({ reasonOk: reason.trim().length >= SIGN_OUT_REASON_MIN, ack, min: SIGN_OUT_REASON_MIN })}
+      cons={signOutConsequences(who)}
+      busy={busy}
+      onClose={onCancel}
+      testId="hq-team-revoke-detail"
+    >
     <form onSubmit={submit} onKeyDown={escapeCloses(busy, onCancel)} className="space-y-2 py-2" data-testid="hq-team-revoke-form" data-state={signOut.state}>
       <label className="block text-[11px] font-semibold text-axal-muted">
         Reason · required, stored with the action
         <input
-          ref={firstField}
           value={reason}
           disabled={busy}
           onChange={(e) => setReason(e.target.value)}
@@ -84,5 +93,6 @@ export default function SignOutAccountAction({ row, onDone, onCancel }) {
         </button>
       </div>
     </form>
+    </ActionDetail>
   );
 }
