@@ -105,6 +105,8 @@ export const SURFACES = [
   ['copy', 'frontend/src/pages/research/roomLibraryModel.js', 'the proposal\'s sentence, eyebrow, foot and outcome lines'],
   ['copy', 'frontend/src/pages/research/MarketRemoval.jsx', 'Research › Markets: Eadwyn\'s proposal to review a reading for removal (D9804)'],
   ['copy', 'frontend/src/pages/research/marketRemoval.js', 'that proposal\'s lead and foot, and the removal confirms\' words (D9804)'],
+  ['copy', 'frontend/src/pages/research/FundRemoval.jsx', 'Research › My funds: Eadwyn\'s removal proposal card (D9803)'],
+  ['copy', 'frontend/src/pages/research/fundRemoval.js', 'the removal proposal\'s sentence'],
 ];
 
 /**
