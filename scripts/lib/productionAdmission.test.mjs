@@ -433,11 +433,9 @@ test('D9253 part 3: the version read sends the smoke request, names a failed rea
 test('D10041: only --wait-for-decision waits 240 minutes, inside the admission job limit; --wait keeps 95', () => {
   assert.deepEqual([ADMISSION_WAIT_MS, CHECK_WAIT_MS], [240 * 60_000, 95 * 60_000]);
   assert.deepEqual(['--wait-for-decision', '--wait', '--once'].map(waitFor), [ADMISSION_WAIT_MS, CHECK_WAIT_MS, 0]);
-  const limitOf = (text, job) => Number((text.match(new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)\\n    steps:`))?.[1] ?? '')
-    .match(/^    timeout-minutes: (\d+)$/m)?.[1]);
   const deploy = workflow('cloudflare-worker-deploy'), bot = workflow('meeting-bot-deploy');
   // Setup, the shadow step (5 minutes at most) and one polling round come out of the margin.
-  const limit = limitOf(deploy, 'admission');
+  const limit = Number((deploy.match(/\n  admission:\n([\s\S]*?)\n    steps:/)?.[1] ?? '').match(/^    timeout-minutes: (\d+)$/m)?.[1]);
   assert.ok(limit * 60_000 >= ADMISSION_WAIT_MS + 15 * 60_000, `admission job limit ${limit} min must leave 15 minutes above the wait`);
   assert.ok(limit <= 360, 'a hosted job cannot run longer than 360 minutes');
   // Each workflow's waiting call site, by mode: the long wait belongs to the Worker release alone.
