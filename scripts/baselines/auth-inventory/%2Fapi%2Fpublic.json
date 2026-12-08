@@ -2,77 +2,107 @@
   "GET /api/public/ai-models": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (D678): the logged-out Intelligence page's model registry, only feature, model, name and provider, from the bundle; no D1, no session reads."
   },
   "GET /api/public/ai/models": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (D786): the Pricing page's Models tab, the public fields of services/ai/publicModels.ts, the same for every caller, behind the public_ai_models per-IP bucket."
   },
   "GET /api/public/authors/:userId": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design: an author's byline page, served only when the author has a published article and only from published rows; a drafts-only author and an unknown id are the same 404. No email or account field."
   },
   "GET /api/public/changelog": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design: the public changelog, read from the repository's release feed filtered to public-changelog releases; an unreadable feed is an empty list. No D1, no session."
   },
   "GET /api/public/circles": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (circles_public.ts): the public /circles page reads only published = 1 rows; an unpublished circle never appears."
   },
   "GET /api/public/events": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (events_public.ts, design §1.3): the feed is visibility public, status published and admin_published only; a virtual event's join link is never public; the count matches the rows a visitor may see."
   },
   "GET /api/public/events.ics": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public calendar feed (D4570-p27): only public, admin-approved, published events from yesterday on, drawn through the same public shape as the listing, so a virtual event carries no join link; the same file for no session and every role; reads only."
   },
   "GET /api/public/events/:slug": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (events_public.ts): a published public-and-approved or unlisted event by slug; an unapproved, private or draft event is the unknown slug's 404 to every caller; no review note or virtual join link."
   },
   "GET /api/public/events/:slug/ics": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "One event's calendar file (D4570-p27): the public detail's own predicate (published, and public and approved, or unlisted by link); an unapproved, private or draft event is the unknown slug's 404 to every caller, admins included; no join link; reads only."
   },
   "GET /api/public/handle/:handle": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "An influencer's public page (D4570-p27): a live handle shows its public fields only, a paused or ended one the neutral `unavailable`, an old handle `moved` for its window, a taken-down or lapsed one the unknown 404; no-store; a visit is recorded, hashed, only with the consent header; the same answer to every session."
   },
   "GET /api/public/handle/:handle/:channel": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "As the handle page (D4570-p27); an unknown or archived channel is the handle itself, and a visit names only a live channel."
   },
   "GET /api/public/invite/:token": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The event invitation token (a random UUID, 122 bits, as hex) loads its own invitation and that invitation's event and agenda only. Unknown 404, revoked 409 naming nothing of the private event. Respond changes that invitation only (decline), and accept on an unpublished event is the route's own 400 with no seat claimed. No session is needed; an admin's session reaches nothing more."
   },
   "GET /api/public/jobs": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (jobs_public.ts): the feed is status published and admin_published = 1 only; shapeJobPosting's public projection, no review notes."
   },
   "GET /api/public/jobs/:slug": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (jobs_public.ts): a published, approved posting by slug; an unapproved or draft one is the unknown slug's 404 to every caller; no review notes, approval flag or approval date."
   },
   "GET /api/public/network/:id/photo": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Photo proxy (D4570-p27): only an active network profile, and only a key under `network/`; an inactive or repointed row is the unknown id's 404 to every caller; the bucket stays private."
   },
   "GET /api/public/p/:partner_slug": {
     "review": "optional_auth",
@@ -84,12 +114,16 @@
   "GET /api/public/partners": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (the public /directory page): only active partners an admin listed (DIRECTORY_LISTED_WHERE); no email, referral code or row id in the answer."
   },
   "GET /api/public/plans-and-packs": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (D755, D816, D5318): what /pricing shows, from the D1 catalogue mirror; the same bytes for every caller, behind the public_plans per-IP bucket."
   },
   "GET /api/public/release-sites/:tenant/:company/:site": {
     "review": "no_gate_found",
@@ -100,62 +134,86 @@
   "GET /api/public/startup/:handle": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): a rejected, intake or deleted venture is the unknown handle's 404 to every caller; a session adds only the viewer's own Hidden founder card (D702) and changes nothing else; no contact, data-room or founder id field."
   },
   "GET /api/public/stats": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design: the home page's seven counts and nothing else; the same for every caller."
   },
   "GET /api/public/status": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Status page (D4570-p27): service probes and the last 90 days of incidents and their updates, with no author field; the same incidents to every caller; reads only."
   },
   "GET /api/public/team": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_reads_d4570.test.ts",
+    "note": "D4570-p24: public by design (team_public.ts): the /team and /about roster, published = 1 members only; the email shown is the member's published social contact, not an account email."
   },
   "GET /api/public/team/:slug/photo": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Photo proxy (D4570-p27): only a published team member, and only a key under `team/`; an unpublished or repointed row is the unknown slug's 404 to every caller."
   },
   "GET /api/public/trust": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Trust center (D4570-p27): published blocks, the public subprocessor list and the latest changes; never a subscriber; the same to every caller."
   },
   "GET /api/public/trust/changes": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Trust change log (D4570-p27): public by design, capped; the same to every caller; reads only."
   },
   "GET /api/public/trust/matrix": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "What we check and for whom (D4570-p27): a fixed matrix from code; reads nothing stored."
   },
   "GET /api/public/trust/subprocessors/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Token link (D4570-p27): reads only (mail scanners open links); a hashed, unexpired token names one pending row; an expired, unknown or malformed token is 410; never names the address."
   },
   "GET /api/public/trust/subprocessors/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "Answers {ok:true,status:'pending'} (or the confirm page, the token echoed escaped) for any token and writes nothing; the write is the POST route. No session is needed."
   },
   "GET /api/public/u/:handle": {
     "review": "optional_auth",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Optional session (D4570-p27): D702 visibility — Hidden only to its member, Members only to a signed-in caller, otherwise the unknown handle's 404; a Public card is the same to every caller; no email; a rejected or intake venture is not listed."
   },
   "GET /api/public/verify/:token": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The public certificate token is the only key and returns only that certificate's public_* fields, status and revocation (no user, project or token). A certificate whose holder turned sharing off answers exactly as an unknown token (404); a revoked one reads verified:false. No session is needed, and the read writes nothing."
   },
   "GET /api/public/version": {
     "review": "no_gate_found",
@@ -166,12 +224,16 @@
   "POST /api/public/analytics/pageview": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public counter (D4570-p27): counts only an allowlisted path or redirect key, query and hash stripped; stores day, path and a count, no identity; 204 for everything."
   },
   "POST /api/public/demo-request": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public write (D4570-p27): stores the topic, name, email, company and message sent, nothing from the session or body ids; validates each; answers the new id only; never filed to the public repository."
   },
   "POST /api/public/events/:slug/register": {
     "review": "no_gate_found",
@@ -181,26 +243,27 @@
   "POST /api/public/invite/:token/respond": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The event invitation token (a random UUID, 122 bits, as hex) loads its own invitation and that invitation's event and agenda only. Unknown 404, revoked 409 naming nothing of the private event. Respond changes that invitation only (decline), and accept on an unpublished event is the route's own 400 with no seat claimed. No session is needed; an admin's session reaches nothing more."
   },
   "POST /api/public/jobs/:slug/apply": {
     "review": "no_gate_found",
     "kind": "public_content",
     "state": "unreviewed"
   },
-  "POST /api/public/status/incidents/:id/updates": {
-    "review": "record_without_ownership_check",
-    "kind": "public_content",
-    "state": "unreviewed"
-  },
   "POST /api/public/trust/subprocessors/confirm": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Token link (D4570-p27): confirms only the row whose hash the token matches, once (the hash is cleared in the same statement); expired, unknown or used is 410 and changes nothing."
   },
   "POST /api/public/trust/subprocessors/subscribe": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Public write (D4570-p27): Turnstile first (403, nothing stored); a honeypot, a new and a repeat address get one answer; stores a pending row with the address encrypted and only hashed for lookup; reads nothing back."
   }
 }

@@ -170,7 +170,9 @@ test('without the consent its kind needs an answer is withheld by scope; unanswe
   assert.equal(byTitle(list, 'Still open').answer, null);
   assert.equal(byTitle(list, 'Trade name').asked_by_me, true);
   const raw = JSON.stringify(list);
-  for (const s of ['Attached.', 'Passport checked', '601']) assert.equal(raw.includes(s), false, `withheld answer leaks ${s}`);
+  for (const s of ['Attached.', 'Passport checked']) assert.equal(raw.includes(s), false, `withheld answer leaks ${s}`);
+  // The document id as a value, not as three digits inside a random uid or timestamp elsewhere in the list.
+  assert.doesNotMatch(raw, /\b601\b/, 'withheld answer leaks its document id 601');
   assert.deepEqual(db.prepare('SELECT what FROM formation_case_access_log WHERE case_id = 1 ORDER BY id').all().map((r: any) => r.what), ['answers']);
 
   // Nothing answered yet on a fresh fixture: nothing is logged.

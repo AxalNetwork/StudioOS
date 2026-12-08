@@ -20,7 +20,7 @@
  * against fakes.
  *
  * THE SHELL'S CSP MUST LET IT THROUGH. Since D9166 the SPA's HTML carries a
- * Content-Security-Policy (Report-Only first; `frontend/public/_headers`,
+ * Content-Security-Policy (enforced since D9166-p2; `frontend/public/_headers`,
  * built by `scripts/lib/spaCsp.mjs`). It allows `https://connect.facebook.net`
  * (script) and `https://www.facebook.com` (frame and connections), which
  * /account/connectors/* (the hub and WhatsApp's own page, D753 C1) and the

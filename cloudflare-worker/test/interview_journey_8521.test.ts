@@ -10,12 +10,14 @@
  * or a field the founder's read returns, never on wording the model chose.
  *
  *   1. a complete interview reaches a summary that quotes only what was said;
- *   2. an interviewee who declines consent leaves no answers and no summary
- *      (and one who withdraws afterwards leaves no summary);
- *   3. an interview abandoned half way carries its marker and is not complete;
- *   4. an answer with an email address or a phone number: TODAY the product
- *      does not redact it, and the founder's summary carries it verbatim. The
- *      test pins that, so a later redaction is a deliberate change (D8521).
+ *   2. an interviewee who declines consent leaves no answers and no summary,
+ *      and one who withdraws afterwards leaves no answers, no transcript and
+ *      no summary, only the record that consent was withdrawn (D9763, 3A);
+ *   3. an interview abandoned half way, or stopped before every question was
+ *      asked, is summarised with a Partial flag and its reason (D9763, 2A);
+ *   4. an answer with an email address or a phone number: the transcript
+ *      keeps both, and nothing in the founder's summary carries either
+ *      (D9763, 1A).
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/interview_journey_8521.test.ts
@@ -27,6 +29,8 @@ import {
   call, openSession, putChunk, scriptedSummary, world,
 } from './_interview_journey_8521.mjs';
 import { runInterviewProcessJob, NO_CONSENT_SENTENCE } from '../src/services/interviewProcessing.ts';
+import { EMAIL_PLACEHOLDER, PHONE_PLACEHOLDER, redactContacts } from '../src/services/contactRedaction.ts';
+import { WITHDRAWN_TEXT } from '../src/routes/founder_validate_sessions.ts';
 import { missingLine, sweepInterviewSessions, SILENT_MINUTES, UPLOAD_MINUTES } from '../src/services/sessionSweeper.ts';
 
 const VERBAL = { status: 'given', method: 'verbal' } as const;
@@ -115,6 +119,8 @@ test('a complete interview reaches a summary that quotes only what was said', as
   assert.ok(!everything.includes(INVENTED_QUOTE), 'a quote nobody said is dropped');
   assert.ok(!everything.includes(INVENTED_CLAIM), 'a sentence that cites nothing said is dropped');
   assert.equal(r.body.summary.sentences.length, 1);
+  assert.equal(r.body.summary.partial, null, 'D9763: every part arrived and every question was asked, so it is not partial');
+  assert.equal(s.summary_partial_json, null);
 
   // Nothing leaked to the other invitee or another venture's founder.
   assert.equal(interviewStage(w, INTERVIEWEES.sasha.id), 'invited');
@@ -153,6 +159,7 @@ test('an interviewee who declines consent leaves no answers and no summary', asy
   assert.equal(s.summary, null);
   assert.equal(s.digest_json, null);
   assert.equal(s.processing_stage, null);
+  assert.equal(s.consent_withdrawn_at, null, 'declined at setup is not a withdrawal');
   assert.equal(one(w, 'SELECT COUNT(*) AS n FROM interview_summary_receipts WHERE session_id = ?', sid).n, 0);
   assert.equal(one(w, 'SELECT transcript FROM discovery_interviews WHERE id = ?', sasha.id).transcript, null);
   assert.equal(interviewStage(w, sasha.id), 'booked', 'the interview is not marked held');
@@ -160,9 +167,10 @@ test('an interviewee who declines consent leaves no answers and no summary', asy
   assert.equal(r.body.summary, null);
   assert.equal(r.body.digest, null);
   assert.deepEqual(r.body.segments, []);
+  assert.equal(r.body.withdrawal, null);
 });
 
-test('an interviewee who withdraws consent after the answers loses the summary; today the transcript stays', async () => {
+test('an interviewee who withdraws consent after the answers: answers, transcript and summary go; the consent record stays', async () => {
   const rowan = INTERVIEWEES.rowan;
   const w = world();
   w.script.said.push(...rowan.answers);
@@ -173,6 +181,9 @@ test('an interviewee who withdraws consent after the answers loses the summary; 
   await call(w.env, FOUNDER, 'POST', `/sessions/${sid}/finish`, { last_seq: 2, auto: true });
   assert.equal(await job(w, sid), 'done');
   assert.ok(sessionRow(w, sid).summary, 'there was a summary to lose');
+  assert.ok(one(w, 'SELECT transcript FROM discovery_interviews WHERE id = ?', rowan.id).transcript, 'and a plain transcript');
+  assert.ok(one(w, 'SELECT COUNT(*) AS n FROM interview_chunk_transcripts WHERE session_id = ?', sid).n > 0, 'and staged transcript parts');
+  assert.ok(w.objects.size > 0, 'and the recording');
   const callsBefore = w.calls.length;
 
   const withdrawn = await call(w.env, FOUNDER, 'PATCH', `/sessions/${sid}/consent`, { status: 'declined' });
@@ -182,15 +193,33 @@ test('an interviewee who withdraws consent after the answers loses the summary; 
   assert.equal(s.summary, null);
   assert.equal(s.digest_json, null);
   assert.equal(s.summary_citations_json, null);
+  // D9763 (3A): the answers and the transcript are deleted with it.
+  assert.equal(hasAnswers(w, sid), 0, 'no answers or transcript segments remain');
+  assert.equal(one(w, 'SELECT COUNT(*) AS n FROM interview_chunk_transcripts WHERE session_id = ?', sid).n, 0, 'no transcript parts remain');
+  assert.equal(one(w, 'SELECT transcript FROM discovery_interviews WHERE id = ?', rowan.id).transcript, null, 'the plain transcript is gone');
+  assert.equal(one(w, 'SELECT COUNT(*) AS n FROM interview_session_chunks WHERE session_id = ?', sid).n, 0, 'no recording parts remain');
+  assert.equal(w.objects.size, 0, 'the recording\'s files were erased');
+  assert.equal(one(w, "SELECT COUNT(*) AS n FROM record_suppression_ledger WHERE reason = 'erasure_request'").n, 3, 'through the audited erasure path (D6651)');
+  // The consent record stays: declined, when, and one log row of counts only.
+  assert.ok(s.consent_withdrawn_at, 'the withdrawal is recorded');
+  assert.equal(sessionRow(w, sid).consent_status, 'declined');
+  const log = all(w, "SELECT details FROM activity_logs WHERE action = 'interview_consent_withdrawn'");
+  assert.equal(log.length, 1);
+  const details = JSON.parse(log[0].details);
+  assert.equal(details.segments_deleted, 3);
+  assert.equal(details.audio_chunks, 3);
+  for (const a of rowan.answers) assert.ok(!log[0].details.includes(a), 'the log row carries no answer text');
   const r = await read(w, sid);
   assert.equal(r.body.summary, null);
   assert.equal(r.body.digest, null);
-  // Today's behaviour, for the owner (D8521): the transcript is kept until the founder deletes the session.
-  assert.deepEqual(finalTexts(w, sid), rowan.answers);
+  assert.deepEqual(r.body.segments, []);
+  assert.deepEqual(r.body.withdrawal, { withdrawn_at: s.consent_withdrawn_at, text: WITHDRAWN_TEXT }, 'the read says consent was withdrawn');
   // And nothing runs again on it.
-  const again = await call(w.env, FOUNDER, 'POST', `/sessions/${sid}/summarise`);
-  assert.equal(again.status, 409);
-  assert.equal(again.body.error, 'consent_not_recorded');
+  for (const path of ['summarise', 'process']) {
+    const again = await call(w.env, FOUNDER, 'POST', `/sessions/${sid}/${path}`);
+    assert.equal(again.status, 409, path);
+    assert.equal(again.body.error ?? again.body.detail, 'consent_not_recorded', path);
+  }
   assert.equal(w.calls.length, callsBefore, 'no model ran after the withdrawal');
 });
 
@@ -210,11 +239,15 @@ test('consent withdrawn before the job runs: the job fails with the consent sent
   assert.equal(w.calls.length, 0, 'no model ran');
   assert.equal(hasAnswers(w, sid), 0, 'no answers were written');
   assert.equal(s.summary, null);
+  // D9763: withdrawn after the recording, before any transcript: the withdrawal is recorded and the audio is erased.
+  assert.ok(s.consent_withdrawn_at, 'the withdrawal is recorded');
+  assert.equal(w.objects.size, 0, 'the recorded part was erased');
+  assert.equal(one(w, 'SELECT COUNT(*) AS n FROM interview_session_chunks WHERE session_id = ?', sid).n, 0);
 });
 
 // ── 3. Abandoned half way ────────────────────────────────────────────────────
 
-test('an interview whose last part never arrives is summarised with its missing-parts marker, not as complete', async () => {
+test('an interview whose last part never arrives is summarised as Partial, with the missing part and the questions not reached', async () => {
   const rowan = INTERVIEWEES.rowan;
   const w = world();
   w.script.said.push(...rowan.answers.slice(0, 2));
@@ -250,6 +283,27 @@ test('an interview whose last part never arrives is summarised with its missing-
   const shown = JSON.stringify([quotesShown(r.body), r.body.summary, r.body.digest]);
   assert.ok(!shown.includes(rowan.answers[2]), 'the unanswered part is not in the summary');
   assert.ok(!shown.includes(INVENTED_QUOTE));
+  // D9763 (2A): the summary says it is partial, and why.
+  assert.deepEqual(r.body.summary.partial, { reasons: ['missing_part', 'questions_not_reached'], missing_parts: [3], asked: 2, planned: 3 });
+  assert.deepEqual(JSON.parse(s.summary_partial_json), r.body.summary.partial, 'stored beside the summary');
+});
+
+test('an interview the founder stopped early: every part arrived, fewer questions asked, and the summary is Partial', async () => {
+  const rowan = INTERVIEWEES.rowan;
+  const w = world();
+  w.script.said.push(...rowan.answers);
+  w.script.summary = scriptedSummary({ quoteReal: rowan.answers[0] });
+  const { sid, points } = await open(w, rowan);
+  await conduct(w, sid, points, { asked: 1, chunks: [0, 1, 2] });
+  assert.equal((await stop(w, sid)).status, 200);
+  const fin = await call(w.env, FOUNDER, 'POST', `/sessions/${sid}/finish`, { last_seq: 2, auto: true });
+  assert.equal(fin.body.queued, true, 'every part is in');
+  assert.equal(await job(w, sid), 'done');
+  const s = sessionRow(w, sid);
+  assert.equal(s.processing_error, null, 'no part is missing, so there is no processing marker');
+  const r = await read(w, sid);
+  assert.equal(r.body.points_covered, 1);
+  assert.deepEqual(r.body.summary.partial, { reasons: ['questions_not_reached'], missing_parts: [], asked: 1, planned: 3 });
 });
 
 test('an interview left recording and never stopped has no summary, and is not marked held', async () => {
@@ -282,7 +336,7 @@ test('an interview left recording and never stopped has no summary, and is not m
 
 // ── 4. An answer with contact details ────────────────────────────────────────
 
-test('an answer with an email address and a phone number: TODAY it reaches the founder\'s summary verbatim (no redaction)', async () => {
+test('an answer with an email address and a phone number: the transcript keeps both, the summary carries neither', async () => {
   const sasha = INTERVIEWEES.sasha;
   const contactLine = sasha.answers[1];
   assert.ok(contactLine.includes(CONTACT_EMAIL) && contactLine.includes(CONTACT_PHONE));
@@ -295,15 +349,31 @@ test('an answer with an email address and a phone number: TODAY it reaches the f
   await call(w.env, FOUNDER, 'POST', `/sessions/${sid}/finish`, { last_seq: 2, auto: true });
   assert.equal(await job(w, sid), 'done');
 
-  // Recorded as it is today (owner decision, D8521): nothing between the transcript and the summary removes them.
+  // D9763 (1A): the transcript keeps the original.
   const r = await read(w, sid);
   assert.ok(r.body.segments.some((x: any) => x.text.includes(CONTACT_EMAIL) && x.text.includes(CONTACT_PHONE)), 'the transcript has them');
-  assert.ok(r.body.digest.key_quotes.some((k: any) => k.quote.includes(CONTACT_EMAIL) && k.quote.includes(CONTACT_PHONE)), 'the key quote has them');
-  assert.ok(r.body.digest.overview.some((o: any) => o.cite.quote.includes(CONTACT_EMAIL)), 'the overview citation has the email');
-  assert.ok(r.body.summary.sentences.some((s: any) => s.cites.some((c: any) => c.quote.includes(CONTACT_PHONE))), 'the summary citation has the phone number');
-  const s = sessionRow(w, sid);
-  assert.ok(String(s.digest_json).includes(CONTACT_EMAIL) && String(s.summary_citations_json).includes(CONTACT_PHONE), 'and so do the stored rows');
   assert.equal(one(w, 'SELECT transcript FROM discovery_interviews WHERE id = ?', sasha.id).transcript.includes(CONTACT_EMAIL), true, 'and the interview\'s plain transcript');
+  assert.ok(finalTexts(w, sid).includes(contactLine), 'the stored answer is as said');
+  // The summary, its quotes, its citations and the digest carry neither, read or stored.
+  const s = sessionRow(w, sid);
+  const summaryPath = JSON.stringify({
+    summary: r.body.summary, digest: r.body.digest, row: [s.summary, s.summary_citations_json, s.digest_json],
+  });
+  for (const secret of [CONTACT_EMAIL, CONTACT_PHONE, 'sasha.example', '010-0142']) {
+    assert.ok(!summaryPath.includes(secret), `the summary path does not carry ${secret}`);
+  }
+  // What was said is still quoted, with the placeholders where the details were.
+  const redactedLine = redactContacts(contactLine);
+  assert.equal(redactedLine, `Email the report to ${EMAIL_PLACEHOLDER} or ring me on ${PHONE_PLACEHOLDER} if it is late.`);
+  assert.deepEqual(r.body.digest.key_quotes.map((k: any) => k.quote), [redactedLine], 'the key quote is kept, redacted');
+  assert.ok(r.body.digest.overview.some((o: any) => o.cite.quote.includes(EMAIL_PLACEHOLDER)), 'the overview citation is redacted');
+  assert.ok(r.body.summary.sentences.some((x: any) => x.cites.some((c: any) => c.quote.includes(PHONE_PLACEHOLDER))), 'the summary citation is redacted');
+  // Every quote shown is a substring of the transcript once the same redaction is applied to it.
+  const said = redactContacts(sasha.answers.join(' '));
+  for (const q of quotesShown(r.body)) assert.ok(said.includes(q), `quoted text is in the redacted transcript: ${q}`);
+  // The citation still points into the unredacted transcript.
+  const cite = r.body.summary.sentences[0].cites[0];
+  assert.deepEqual([cite.from, cite.to], [10_000, 12_500]);
   assert.equal(one(w, 'SELECT COUNT(*) AS n FROM interview_summary_receipts WHERE session_id = ? AND outcome = \'ok\'', sid).n, 1);
   // Still only what was said: the invented quote is gone here too.
   assert.ok(!JSON.stringify(r.body).includes(INVENTED_QUOTE));

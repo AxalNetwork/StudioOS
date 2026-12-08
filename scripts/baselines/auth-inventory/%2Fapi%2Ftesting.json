@@ -2,16 +2,22 @@
   "GET /api/testing/programmes/:uid/logo": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "Any signed-in member once the programme is open, testing or closed; before that, its own partner firm or the Super Admin; everyone else gets the unknown programme's 404; no session 401."
   },
   "POST /api/testing/applications/:uid/withdraw": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "The applicant only (user_id = caller); everyone else, an admin included, gets the unknown application's 404 and nothing changes; no session 401."
   },
   "POST /api/testing/programmes/:uid/apply": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "An active Product tester (not_active_tester otherwise) whose role the programme takes (not_eligible otherwise), while it is open; the application is the caller's; a refusal writes nothing; no session 401."
   }
 }
