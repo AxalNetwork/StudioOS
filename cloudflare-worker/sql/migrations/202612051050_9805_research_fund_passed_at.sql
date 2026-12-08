@@ -11,6 +11,11 @@
 -- NULL IS NOT RECORDED. An entry already Passed before this migration has no time: nobody recorded when it moved,
 -- and the read says so rather than inventing one. The time is ISO 8601 UTC with milliseconds, the shape `nowIso()`
 -- writes `updated_at` in.
+--
+-- The column is additive. A rolled-back Worker never names it; these triggers keep stamping it. The forward fix
+-- puts the three triggers back if a hand recovery dropped them.
+--
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612051050_9805_research_fund_passed_at.fix.sql
 ALTER TABLE research_funds ADD COLUMN passed_at TEXT;
 
 CREATE TRIGGER IF NOT EXISTS research_funds_passed_at_insert
