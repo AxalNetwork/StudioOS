@@ -153,6 +153,11 @@ export function timelineRow(entry, record) {
 }
 
 const LEVEL = { none: 'None', own_position: 'Own position', summary: 'Summary', investor: 'Investor', full: 'Full' };
+const KIND_WORD = { common: 'common', preferred: 'preferred', option_pool: 'option pool' };
+const CLASS_FIELD_WORD = {
+  name: 'name', authorized_shares: 'authorized shares', price_per_share_micros: 'price per share',
+  liquidation_multiple_bps: 'liquidation preference', participating: 'participation', conversion_ratio: 'conversion ratio',
+};
 const CHANGE = {
   captable_scenario_updated: () => 'changed a scenario',
   captable_scenario_deleted: () => 'deleted a scenario',
@@ -161,6 +166,10 @@ const CHANGE = {
   captable_access_revoked: () => 'removed someone’s access',
   captable_link_created: (d) => (LEVEL[d?.level] ? `shared a ${LEVEL[d.level]} link` : 'shared a link'),
   captable_link_revoked: () => 'revoked a share link',
+  'captable.class.created': (d) => (KIND_WORD[d?.kind] ? `added ${d.kind === 'option_pool' ? 'an' : 'a'} ${KIND_WORD[d.kind]} share class` : 'added a share class'),
+  'captable.class.updated': (d) => (Array.isArray(d?.fields) && d.fields.length ? `edited a share class (${d.fields.map((f) => CLASS_FIELD_WORD[f] || f).join(', ')})` : 'edited a share class'),
+  'captable.class.removed': (d) => (KIND_WORD[d?.kind] ? `removed ${d.kind === 'option_pool' ? 'an' : 'a'} ${KIND_WORD[d.kind]} share class` : 'removed a share class'),
+  'captable.currency.set': (d) => (/^[A-Z]{3}$/.test(d?.currency || '') ? `set the record’s currency to ${d.currency}` : 'set the record’s currency'),
 };
 
 /** One row of "Changes to scenarios and access": who did what, and when. */

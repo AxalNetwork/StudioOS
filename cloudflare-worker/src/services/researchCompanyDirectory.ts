@@ -32,6 +32,9 @@
 import type { Env } from '../types';
 import { loadOverrides, mapCompanyCountry, mapCompanySector, type Overrides } from './researchTaxonomy';
 import { likeNeedleLower } from '../util/likeSearch';
+// D7823 (#7823): every read goes through the served rows. COUNTED leaves out held, excluded and withdrawn records
+// (lists, counts, facets, peers); REACHABLE keeps held ones with their reason (one profile, one evidence part).
+import { COUNTED_COMPANIES, REACHABLE_COMPANIES } from './researchCompanyRead';
 
 /** A bad query value. `reason` is a sentence this file wrote, safe for a refusal body (D278). */
 export class CompanyQueryError extends Error {
@@ -129,7 +132,7 @@ const LIST_COLUMNS = `uid, name, website, country, founded_year, sector, source_
 /** The distinct raw `country` strings the crosswalk maps to `code`. */
 async function countriesMappingTo(env: Env, code: string, ov: Overrides): Promise<string[]> {
   const rows = await env.DB.prepare(
-    `SELECT DISTINCT country AS v FROM research_company_directory WHERE TRIM(COALESCE(country, '')) <> ''`,
+    `SELECT DISTINCT country AS v FROM ${COUNTED_COMPANIES} c WHERE TRIM(COALESCE(country, '')) <> ''`,
   ).all<{ v: string }>();
   return (rows.results || []).map((r) => r.v).filter((v) => mapCompanyCountry(v, ov).targets[0] === code);
 }
@@ -154,13 +157,13 @@ async function directoryShape(env: Env, ov: Overrides) {
   // Every expression is a literal of this file.
   const sums = Object.entries(COVERAGE_FIELDS).map(([k, expr]) => `SUM(CASE WHEN ${expr} THEN 1 ELSE 0 END) AS ${k}`).join(', ');
   const [cov, sectors, countries] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS total, ${sums} FROM research_company_directory`).first<Record<string, number>>(),
+    env.DB.prepare(`SELECT COUNT(*) AS total, ${sums} FROM ${COUNTED_COMPANIES} c`).first<Record<string, number>>(),
     env.DB.prepare(
-      `SELECT TRIM(sector) AS label, COUNT(*) AS n FROM research_company_directory
+      `SELECT TRIM(sector) AS label, COUNT(*) AS n FROM ${COUNTED_COMPANIES} c
         WHERE TRIM(COALESCE(sector, '')) <> '' GROUP BY 1 ORDER BY n DESC, label COLLATE NOCASE`,
     ).all<{ label: string; n: number }>(),
     env.DB.prepare(
-      `SELECT country, COUNT(*) AS n FROM research_company_directory
+      `SELECT country, COUNT(*) AS n FROM ${COUNTED_COMPANIES} c
         WHERE TRIM(COALESCE(country, '')) <> '' GROUP BY 1 ORDER BY country COLLATE NOCASE`,
     ).all<{ country: string; n: number }>(),
   ]);
@@ -206,8 +209,8 @@ export async function listCompanies(env: Env, q: CompanyQuery) {
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   // `clause` and the ORDER BY are built from literals of this file; every value is in `binds`.
   const [count, page, shape] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM research_company_directory ${clause}`).bind(...binds).first<{ n: number }>(),
-    env.DB.prepare(`SELECT ${LIST_COLUMNS} FROM research_company_directory ${clause} ORDER BY ${SORTS[q.sort]} LIMIT ? OFFSET ?`)
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c ${clause}`).bind(...binds).first<{ n: number }>(),
+    env.DB.prepare(`SELECT ${LIST_COLUMNS} FROM ${COUNTED_COMPANIES} c ${clause} ORDER BY ${SORTS[q.sort]} LIMIT ? OFFSET ?`)
       .bind(...binds, q.limit, q.offset).all(),
     directoryShape(env, ov),
   ]);
@@ -366,7 +369,7 @@ export const EVIDENCE_PARTS = Object.keys(EVIDENCE_SQL);
  * Retry does not re-read the company. Null when no company has this uid.
  */
 export async function getCompanyPart(env: Env, uid: string, part: string) {
-  const row = await env.DB.prepare(`SELECT id, uid FROM research_company_directory WHERE uid = ?`).bind(uid).first<Row>();
+  const row = await env.DB.prepare(`SELECT id, uid FROM ${REACHABLE_COMPANIES} c WHERE uid = ?`).bind(uid).first<Row>();
   if (!row) return null;
   return { uid: row.uid, part, [part]: await evidence(env, EVIDENCE_SQL[part], row.id) };
 }
@@ -399,7 +402,7 @@ async function trackedSector(env: Env, row: Row) {
  * companies in the same sector, same country first, then by name, capped.
  */
 export async function getCompany(env: Env, uid: string) {
-  const row = await env.DB.prepare(`SELECT * FROM research_company_directory WHERE uid = ?`).bind(uid).first<Row>();
+  const row = await env.DB.prepare(`SELECT * FROM ${REACHABLE_COMPANIES} c WHERE uid = ?`).bind(uid).first<Row>();
   if (!row) return null;
   const [financials, employment, sources, fundingRounds] = await Promise.all(
     ['financials', 'employment', 'sources', 'funding_rounds'].map((k) => evidence(env, EVIDENCE_SQL[k], row.id)),
@@ -417,13 +420,13 @@ export async function getCompany(env: Env, uid: string) {
                   last_funding_date, last_funding_type, employee_count, employee_growth_pct,
                   -- Two blanks are not one country: both must be recorded to match.
                   (TRIM(COALESCE(country, '')) <> '' AND TRIM(country) = TRIM(COALESCE(?, ''))) AS same_country
-             FROM research_company_directory
+             FROM ${COUNTED_COMPANIES} c
             WHERE LOWER(TRIM(sector)) = LOWER(?) AND uid <> ?
             ORDER BY same_country DESC, name COLLATE NOCASE, uid
             LIMIT ?`,
         ).bind(row.country ?? null, sector, row.uid, PEER_LIMIT).all(),
         env.DB.prepare(
-          `SELECT COUNT(*) AS n FROM research_company_directory WHERE LOWER(TRIM(sector)) = LOWER(?) AND uid <> ?`,
+          `SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c WHERE LOWER(TRIM(sector)) = LOWER(?) AND uid <> ?`,
         ).bind(sector, row.uid).first<{ n: number }>(),
       ]);
       peers = { status: 'ok', rows: r.results || [], total: Number(n?.n ?? 0), rule: peerRule(sector, row.country) };
@@ -437,6 +440,9 @@ export async function getCompany(env: Env, uid: string) {
     'competitor_status', 'diligence_status', 'website_verified_at']) item[k] = row[k] ?? null;
   // D7175: the recorded website's own state, in words the subject card prints.
   item.website_status = !String(item.website ?? '').trim() ? 'not_recorded' : item.website_verified_at ? 'verified' : 'not_verified';
+  // D7823: the review status the served rows report, under one field name ('not_recorded', 'admitted' or 'held').
+  item.review_status = row.review_status ?? 'not_recorded';
+  item.review_reason = row.reason ?? null;
   return {
     item,
     tracked_sector: await trackedSector(env, row),

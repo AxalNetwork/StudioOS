@@ -197,7 +197,7 @@ test('SAV00, SAV01: each booked row is one link to its drawer with its accessibl
   assert.equal(spec.openLabel, 'Open calendar');
   assert.equal(spec.note, '2 sessions · 1 open slot');
   const html = draw(spec.body);
-  const attr = (tag, name) => (tag.match(new RegExp(`${name}="([^"]*)"`)) || [])[1];
+const attr = (tag, name) => [...tag.matchAll(/\s([^\s=]+)="([^"]*)"/g)].find(([, key]) => key === name)?.[2];
   const links = [...html.matchAll(/<a [^>]*data-today-focus[^>]*>/g)].map(([tag]) => [attr(tag, 'href'), attr(tag, 'aria-label'), attr(tag, 'data-today-focus')]);
   assert.deepEqual(links, [
     ['/calendar/item/advisor_booking/41', 'Open session: 10:00 to 10:45, Maya Ruiz, Founder clinic, Confirmed', 'today-row-41'],

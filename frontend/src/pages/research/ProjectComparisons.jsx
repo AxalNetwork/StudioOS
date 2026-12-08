@@ -535,7 +535,7 @@ function Subjects({ projectUid, view, archived, onChanged }) {
                     <label className="flex min-h-[44px] min-w-0 items-center gap-2 sm:min-h-[28px]">
                       {!archived ? <input type="checkbox" checked={picked.kind === kind && picked.uids.includes(s.uid)} disabled={locked} onChange={() => toggle(kind, s.uid)} aria-label={`Select ${s.name} to compare`} data-testid={`pick-${s.kind}-${s.uid}`} /> : null}
                       <Link to={subjectHref(s.kind, s.uid)} className={`truncate font-semibold ${LINK}`}>{s.name}</Link>
-                      {s.state !== 'listed' ? <span className="text-[11px] text-amber-800 dark:text-amber-300">{s.state === 'unreadable' ? 'Unreadable' : s.state === 'withdrawn' ? 'List taken down' : 'No longer in the directory'}</span> : null}
+                      {s.state !== 'listed' ? <span className="text-[11px] text-amber-800 dark:text-amber-300">{s.state === 'unreadable' ? 'Unreadable' : s.state === 'held' ? 'Held for review' : s.state === 'withdrawn' ? (s.kind === 'company' ? 'Withdrawn from the directory' : 'List taken down') : 'No longer in the directory'}</span> : null}
                       {s.comparisons ? <span className={FAINT}>in {s.comparisons} {s.comparisons === 1 ? 'comparison' : 'comparisons'}</span> : null}
                     </label>
                     {!archived ? (removing === `${s.kind}:${s.uid}` ? (

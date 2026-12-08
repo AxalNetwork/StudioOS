@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   trigger:
-    name: Recompute the verdict and ask red-PR repair once
+    name: Recompute the repair verdict
     if: >-
       github.repository == 'AxalNetwork/StudioOS' &&
       github.event.workflow_run.event == 'pull_request' &&
@@ -42,7 +42,12 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: write
+      actions: read
+    outputs:
+      dispatch: ${{ steps.trigger.outputs.dispatch }}
+      pr: ${{ steps.trigger.outputs.pr }}
+      head_sha: ${{ steps.trigger.outputs.head_sha }}
+      run: ${{ steps.trigger.outputs.run }}
     env:
       LANDING_BOT_ENABLED: ${{ vars.LANDING_BOT_ENABLED }}
       LANDING_BOT_RED_PR_MAX_FILES: ${{ vars.LANDING_BOT_RED_PR_MAX_FILES }}
@@ -65,11 +70,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/landing-bot/redPr.mjs trigger
+
+  dispatch:
+    name: Dispatch approved repair
+    needs: trigger
+    if: needs.trigger.outputs.dispatch == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
       - name: Ask red-PR repair for this pull request
-        if: steps.trigger.outputs.dispatch == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ steps.trigger.outputs.pr }}
-          HEAD_SHA: ${{ steps.trigger.outputs.head_sha }}
-          RUN: ${{ steps.trigger.outputs.run }}
+          PR: ${{ needs.trigger.outputs.pr }}
+          HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
+          RUN: ${{ needs.trigger.outputs.run }}
         run: gh workflow run landing-bot-red-pr.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f head_sha="$HEAD_SHA" -f run="$RUN"

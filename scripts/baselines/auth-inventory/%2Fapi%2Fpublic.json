@@ -79,7 +79,9 @@
   "GET /api/public/invite/:token": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The event invitation token (a random UUID, 122 bits, as hex) loads its own invitation and that invitation's event and agenda only. Unknown 404, revoked 409 naming nothing of the private event. Respond changes that invitation only (decline), and accept on an unpublished event is the route's own 400 with no seat claimed. No session is needed; an admin's session reaches nothing more."
   },
   "GET /api/public/jobs": {
     "review": "no_gate_found",
@@ -195,7 +197,9 @@
   "GET /api/public/trust/subprocessors/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "Answers {ok:true,status:'pending'} (or the confirm page, the token echoed escaped) for any token and writes nothing; the write is the POST route. No session is needed."
   },
   "GET /api/public/u/:handle": {
     "review": "optional_auth",
@@ -207,7 +211,9 @@
   "GET /api/public/verify/:token": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The public certificate token is the only key and returns only that certificate's public_* fields, status and revocation (no user, project or token). A certificate whose holder turned sharing off answers exactly as an unknown token (404); a revoked one reads verified:false. No session is needed, and the read writes nothing."
   },
   "GET /api/public/version": {
     "review": "no_gate_found",
@@ -237,7 +243,9 @@
   "POST /api/public/invite/:token/respond": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The event invitation token (a random UUID, 122 bits, as hex) loads its own invitation and that invitation's event and agenda only. Unknown 404, revoked 409 naming nothing of the private event. Respond changes that invitation only (decline), and accept on an unpublished event is the route's own 400 with no seat claimed. No session is needed; an admin's session reaches nothing more."
   },
   "POST /api/public/jobs/:slug/apply": {
     "review": "no_gate_found",

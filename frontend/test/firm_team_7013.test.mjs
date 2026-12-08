@@ -107,6 +107,19 @@ test('/team: every published member is drawn from the record, before any essay t
   } finally { await v.close(); }
 });
 
+test('/team: a published row with no name draws no card, and the named members still show', async () => {
+  const NAMELESS = { slug: 'ghost', name: '   ', title: 'Ghost Title', short_bio: 'Ghost biography.', photo_url: null, socials: { linkedin: null } };
+  const v = await mountTeam(() => json({ members: [NAMELESS, ADA] }));
+  try {
+    const cards = v.nodes().filter((n) => v.props(n)['data-testid'] === 'team-member');
+    assert.equal(cards.length, 1, 'only the named member is drawn');
+    assert.match(v.text(), /Ada Lovelace/);
+    assert.doesNotMatch(v.text(), /Ghost Title|Ghost biography/, 'nothing of the nameless row shows');
+  } finally { await v.close(); }
+  assert.equal(site.teamMember(NAMELESS).name, null, 'a blank name is null, which the page filters out');
+  assert.equal(site.teamMember({ name: 'A' }).key, 'A', 'with no slug the key is the name');
+});
+
 test('/team: a blank title, biography or LinkedIn reads Not recorded, never empty', async () => {
   const v = await mountTeam(() => json({ members: [BLANK] }));
   try {

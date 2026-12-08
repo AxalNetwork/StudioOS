@@ -121,13 +121,15 @@ for (const width of [1440, 390]) {
       const roster = await asA(A.context, j, 'GET', `/api/projects/${soloId}/members`);
       expect(roster.members.filter((m) => Number(m.user_id) === Number(j.b.user.id)).length, 'exactly one seat').toBe(1);
       await open.click();
-      await expect(B.page).toHaveURL(new RegExp(`/projects/${soloId}(?:$|[/?#])`));
+      const projectPaths = [`/projects/${soloId}`, `/account/portfolio/projects/${soloId}`];
+      const landing = ({ pathname }) => projectPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+      await expect(B.page).toHaveURL(landing);
 
       // B opens the right project's settings; a reload keeps B in the same place.
       await B.page.goto(`/projects/${soloId}/settings`);
       await expect(B.page.getByTestId('project-settings-general')).toContainText(`Journey Solo ${width}`, { timeout: 60_000 });
       await B.page.reload();
-      await expect(B.page).toHaveURL(new RegExp(`/projects/${soloId}/settings`));
+      await expect(B.page).toHaveURL((url) => url.pathname === `/projects/${soloId}/settings`);
       await expect(B.page.getByTestId('project-settings-general')).toContainText(`Journey Solo ${width}`, { timeout: 60_000 });
 
       // 4. A changes the project's address and moves it into the company; B's old link resolves to the new address.
@@ -135,7 +137,7 @@ for (const width of [1440, 390]) {
       const oldSlug = `journey-solo-${width}`;
       await asA(A.context, j, 'PUT', `/api/projects/${soloId}/slug`, { slug: oldSlug });
       await B.page.goto(`/p/${oldSlug}`);
-      await expect(B.page).toHaveURL(new RegExp(`/projects/${soloId}(?:$|[/?#])`), { timeout: 60_000 });
+      await expect(B.page).toHaveURL(landing, { timeout: 60_000 });
       const before = await asA(A.context, j, 'GET', `/api/projects/${soloId}`);
       expect(before.slug).toBe(oldSlug);
       const renamed = await asA(A.context, j, 'PUT', `/api/projects/${soloId}/slug`, { slug: `journey-renamed-${width}` });
@@ -145,7 +147,6 @@ for (const width of [1440, 390]) {
       // venture as the new one, now that it has another slug and sits in the company.
       const after = await asA(A.context, j, 'GET', `/api/projects/${soloId}`);
       expect(Number(after.company_id), 'moved into the company').toBe(companyId);
-      const landing = new RegExp(`/projects/${soloId}(?:$|[/?#])`);
       await B.page.goto(renamed.path);
       await expect(B.page).toHaveURL(landing, { timeout: 60_000 });
       await B.page.goto(`/p/${oldSlug}`);

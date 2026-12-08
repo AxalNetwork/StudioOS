@@ -279,6 +279,16 @@ const DESTINATION_AREAS = Object.freeze([
     what: 'Funds is the Research fund directory and your shortlist of funds.',
     who: () => 'You need a founder account.',
   },
+  {
+    // D8676 (#8676, RGR-06): LP sign in keeps its destination into sign-up. `/lp-portal` redirects to the LP
+    // workspace (App.jsx), guarded to investors and admins; the sign-up it offers is the LP lane's own form.
+    prefix: '/lp-portal',
+    name: 'the LP workspace',
+    what: 'The LP workspace is where an LP in an Axal VC fund follows their commitment, capital calls and distributions.',
+    who: () => 'You need an LP account.',
+    lane: 'lp',
+    registerLabel: 'Create an LP account',
+  },
 ]);
 
 /**
@@ -290,7 +300,10 @@ export function destinationArea(next) {
   if (!p) return null;
   const pathname = pathOf(p);
   const area = DESTINATION_AREAS.find((a) => underPrefix(pathname, a.prefix));
-  return area ? { name: area.name, what: area.what, who: area.who(pathname), ready: area.ready === true } : null;
+  if (!area) return null;
+  // D8676: only an area with its own sign-up (the LP workspace) carries a lane and a link label.
+  return { name: area.name, what: area.what, who: area.who(pathname), ready: area.ready === true,
+    ...(area.lane ? { lane: area.lane, registerLabel: area.registerLabel } : {}) };
 }
 
 /**
@@ -303,7 +316,9 @@ export function signInContextFor(next, search = '') {
   // D7178: `ended=1` is set by a 401 on a protected page (`sessionEndedRedirectFor`); the page then says why.
   let ended = null;
   try { ended = new URLSearchParams(search || '').get('ended') === '1' ? sessionEndedLine(area) : null; } catch { ended = null; }
-  return { area, registerHref: `/register?next=${encodeURIComponent(sanitizeNextPath(next))}`, ended };
+  // D8676: an area with its own lane opens that role's form, so a remembered role never heads it.
+  const lane = area.lane ? `lane=${encodeURIComponent(area.lane)}&` : '';
+  return { area, registerHref: `/register?${lane}next=${encodeURIComponent(sanitizeNextPath(next))}`, ended };
 }
 
 /**

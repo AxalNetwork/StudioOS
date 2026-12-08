@@ -35,6 +35,7 @@ import type { AnalysisInputs } from './competitorAnalysis';
 import { FINDING_KINDS, isFindingKind } from './interviewFindings';
 import { assertStorageRoom, noteStorageLanded, type StorageTicket } from './storageRoom';
 import { putRecordOrThrow } from './recordStore';
+import { REACHABLE_COMPANIES } from './researchCompanyRead';
 
 /**
  * A refusal a route can return as-is. `sentence` is always one this file
@@ -1242,7 +1243,8 @@ export async function addCompetitor(
   } else if (input.directory_uid != null && input.directory_uid !== '') {
     const uid = String(input.directory_uid);
     const row = /^[A-Za-z0-9_-]{1,64}$/.test(uid)
-      ? await env.DB.prepare('SELECT name, website FROM research_company_directory WHERE uid = ?').bind(uid).first<{ name: string; website: string }>()
+      // D7823 (#7823): one named record, from the served company rows (REACHABLE_COMPANIES); excluded and withdrawn answer 404.
+      ? await env.DB.prepare(`SELECT name, website FROM ${REACHABLE_COMPANIES} c WHERE uid = ?`).bind(uid).first<{ name: string; website: string }>()
       : null;
     if (!row) throw new WriterError(404, 'Company not found in Research');
     name = trimOrNull(row.name, 120);

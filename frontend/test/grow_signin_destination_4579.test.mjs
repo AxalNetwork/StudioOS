@@ -75,7 +75,7 @@ test('the sign-in page says where it leads for Grow, keeps Grow on its sign-up l
   // D8793-p4 (#8793, SXP-02): an interrupted arrival outside a named area reads "Sign in again to continue".
   assert.match(login, /heading\(\s*context \? `Sign in to continue to \$\{context\.area\.name\}` : \(ended && ended\.kind !== 'signed_out' \? SESSION_ENDED_HEADING : 'Sign in to Axal VC'\),/);
   assert.match(login, /\{context\.area\.what\} \{context\.area\.who\}/);
-  assert.match(login, /<Link to=\{context\?\.registerHref \|\| '\/register'\}>Create an account<\/Link>/);
+  assert.match(login, /<Link to=\{context\?\.registerHref \|\| '\/register'\}>\{context\?\.area\.registerLabel \|\| 'Create an account'\}<\/Link>/);
   // D7178: the second argument is the page's own query, read only for `ended=1` (a session that ended).
   assert.match(login, /return signInContextFor\(safeNextPath\(\), window\.location\.search\);/, 'the page reads next some other way than its validated one');
 });

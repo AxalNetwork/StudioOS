@@ -16,12 +16,16 @@
   "GET /api/articles/:id/revisions": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "A support session is refused first (403 support_session_refused); then the author or an admin (loadOwned); any other account gets the unknown article's 404, naming nothing; no session 401."
   },
   "GET /api/articles/:id/revisions/:rev": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "A support session is refused first (403 support_session_refused); then the author or an admin (loadOwned); any other account gets the unknown article's 404, naming nothing; no session 401."
   },
   "GET /api/articles/:slug": {
     "review": "no_gate_found",
@@ -47,7 +51,9 @@
   "GET /api/articles/draft/:id": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin; any other account gets 403 forbidden and a missing article 404 (D4570-p20 hardening note); nothing changes; no session 401."
   },
   "GET /api/articles/sectors": {
     "review": "no_gate_found",
@@ -59,11 +65,15 @@
   "POST /api/articles/:id/cover": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin (loadOwned), before the body is read; any other account gets the unknown article's 404 and nothing is stored or changed; no session 401."
   },
   "POST /api/articles/:id/image": {
     "review": "record_without_ownership_check",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_author_drafts_d4570.test.ts",
+    "note": "The author or an admin (loadOwned), before the body is read; any other account gets the unknown article's 404 and nothing is stored; no session 401."
   }
 }

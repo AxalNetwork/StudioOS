@@ -169,7 +169,10 @@ test('a plain admin and a Super Admin each get the rail of their tier on a conso
         if (!rail) { assert.equal(rails.length, 0, `${url}: a page that is no board draws a rail`); continue; }
         assert.equal(rails.length, 1, `${url}: ${rails.length} rails`);
         assert.equal(v.props(rails[0])['data-testid'], rail, `${url}: the rail is not the viewer's tier`);
-        assert.equal(v.props(rails[0])['aria-label'], `Eadwyn AI · ${name}`, `${url}: the rail is not named for its board`);
+        // D9834 (ERL-41): the aside is "Eadwyn AI"; the board is named in the header's Reads line.
+        assert.equal(v.props(rails[0])['aria-label'], 'Eadwyn AI', `${url}: the rail is not named Eadwyn AI`);
+        const reads = v.nodes().find((n) => v.props(n)?.['data-testid'] === 'text-worker-rail-reads');
+        assert.ok(reads && reads.textContent.includes(name), `${url}: the rail is not named for its board`);
       } finally { await v.unmount(); }
     }
   } finally { globalThis.fetch = fetchWas; }

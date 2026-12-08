@@ -57,6 +57,11 @@ test('all committed rows carry identity, mapped industry, entity citation, CC0 a
 test('actual 403 reaches the directory counts, coverage, facets, country filter and non-overlapping pages', async () => {
   const db = database();
   db.exec(read('376_research_taxonomy.sql'));
+  // D7823: the directory reads go through the served rows, which join the #7819 review ledger and project two columns
+  // later migrations add (405 also inserts 3000 rows; #7175 also alters competitor_analyses), added here alone.
+  db.exec(read('202611200052_7819_research_company_review_ledger.sql'));
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT NOT NULL,is_active INTEGER DEFAULT 1,jwt_min_iat INTEGER,name TEXT,email TEXT)');
   db.prepare('INSERT INTO users(id,role,name,email)VALUES(?,?,?,?)').run(11, 'founder', 'Fixture founder', 'fixture@example.test');
   const secret = 'd537-committed-data-local-signing-fixture';
