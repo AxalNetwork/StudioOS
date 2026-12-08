@@ -9,6 +9,8 @@
   "GET /api/decks/share/:token/nda": {
     "review": "record_without_ownership_check",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "A token link: the signed token must name a deck whose stored, unrevoked, unexpired link row it matches (verifyShareToken). A revoked, crossed, unstored, foreign-key or malformed token is 401 and names nothing. The live link answers that deck's own venture and NDA, filled from the reader's own account when signed in."
   }
 }

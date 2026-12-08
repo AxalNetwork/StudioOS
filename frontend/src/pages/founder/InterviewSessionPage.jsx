@@ -551,8 +551,8 @@ export default function InterviewSessionPage({ api = interviewSessionsApi }) {
       <h2 className="text-[16px] font-bold">Review</h2>
       <EngineLine session={session} />
       {data.digest
-        ? <DigestView digest={data.digest} writer segments={segments} session={session} busy={digestBusy} error={digestError} onKeep={keep} onEdit={editDigest} />
-        : <SessionSummary summary={data.summary || null} segments={segments} canSummarise={!engine?.busy} busy={digestBusy} error={digestError} onSummarise={summarise} />}
+        ? <DigestView digest={data.digest} writer segments={segments} session={session} busy={digestBusy} error={digestError} onKeep={keep} onEdit={editDigest} partial={data.summary?.partial ?? null} />
+        : <SessionSummary summary={data.summary || null} segments={segments} canSummarise={!engine?.busy} busy={digestBusy} error={digestError} onSummarise={summarise} withdrawn={data.withdrawal?.text ?? null} />}
       <ReviewStep api={api} sessionId={session.id} theme={theme} receiptItems={receipt === null ? null : receipt?.items} onSpent={loadReceipt}
         grouped={{ segments, interviewee: intervieweeName, thread: isThread(session) }} />
     </section>
@@ -623,7 +623,7 @@ export default function InterviewSessionPage({ api = interviewSessionsApi }) {
             )}
             {/* D668: a session an assistant submitted opens on the review step, above its transcript. */}
             {reviewFirst && review}
-            <TranscriptReview segments={segments} intervieweeName={intervieweeName} onAssign={assign} empty={failure ? 'No transcript: this session stopped before one was written. Try again above.' : 'No transcript was written for this session.'} />
+            <TranscriptReview segments={segments} intervieweeName={intervieweeName} onAssign={assign} empty={data.withdrawal?.text || (failure ? 'No transcript: this session stopped before one was written. Try again above.' : 'No transcript was written for this session.')} />
             {!reviewFirst && review}
             {marks.length > 0 && (
               <ul className="text-[12px] text-axal-muted">{marks.map((m) => <li key={m.id}>Marked at {Math.floor(m.offset_ms / 60000)}:{String(Math.floor((m.offset_ms % 60000) / 1000)).padStart(2, '0')}{m.label ? ` · ${m.label}` : ''}</li>)}</ul>
