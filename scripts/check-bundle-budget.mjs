@@ -54,10 +54,13 @@ export const BUDGET = Object.freeze({
   // #9989: that room had worn to 49 B, so every PR adding shell code failed this check in the merge queue
   // only. VerifyEmailPage now loads TotpEnrollment (and qrcode) lazily: main 739279 B, without them
   // 705781 B; lowered to 699 KiB, which gives back D9206's ~9.5 KiB of room.
+  // #8793 (D8793): the session-expiry path stays in the entry on purpose: the 401 capture in api.js must be
+  // sent before the tab navigates to sign-in, and the tab heartbeat runs for every signed-in member
+  // (lib/sessionEnd.js, lib/inactivity.js). On #9989's main they add 1,899 B (705,781 B to 707,680 B).
   // D8676 (#8676): the register page's role choice (RegisterRole and its copy) rides in the entry
   // because auth pages must not load lazily (auth_pages_eager.test.mjs). On #9989's main it adds 8,364 B
-  // (705,781 B to 714,145 B), so the budget is #9989's 699 KiB plus 9 KiB, keeping its room for the next PR.
-  entryRaw: 708 * 1024,
+  // (705,781 B to 714,145 B). Together: #9989's 699 KiB plus 2 KiB plus 9 KiB, keeping its room for the next PR.
+  entryRaw: 710 * 1024,
 });
 
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`;

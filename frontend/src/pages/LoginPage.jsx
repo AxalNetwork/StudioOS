@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { googleSignInApi } from '../lib/api/googleSignIn.js';
 import { appleSignInApi } from '../lib/api/appleSignIn.js';
 import { track } from '../lib/funnel';
-import { sessionEndedNotice, signInContextFor, storePendingNext, sameOriginNextPath } from '../lib/pendingNext';
+import { SESSION_ENDED_HEADING, sessionNoticeFor, signInContextFor, storePendingNext, sameOriginNextPath } from '../lib/pendingNext';
 import useForcedLightTheme from '../hooks/useForcedLightTheme';
 import { loadTurnstile } from '../lib/turnstile';
 import {
@@ -148,13 +148,17 @@ function signInContext() {
 }
 
 /**
- * D8793 (#8793): why this sign-in was asked for, when a session was interrupted (`ended=1` after a 401, `ended=idle`
- * after the inactivity sign-out) — for every kept page, not only the named areas. Null on an ordinary visit and after
- * a chosen sign-out. Never names the page, project or account.
+ * D8793 (#8793, SXP-02 to SXP-05, SXP-09): how this sign-in was reached — `{ kind, word, text }` when a session was
+ * interrupted (`ended=1` after a 401, `ended=idle` after the inactivity sign-out) or chosen to end (`signed_out=1`
+ * here, `signed_out=other` in another tab); null on an ordinary visit or an unknown flag. Never names the page, the
+ * project or the account.
  */
 function endedNotice() {
-  try { return sessionEndedNotice(safeNextPath(), window.location.search); } catch { return null; }
+  try { return sessionNoticeFor(safeNextPath(), window.location.search); } catch { return null; }
 }
+
+/** The notice's id: the h1 is described by it, so focus on the h1 reads both (SXP-12). */
+const NOTICE_ID = 'sxp-nt';
 
 /** The step this load opens: a magic-link return opens its retry view. */
 function initialStep() {
@@ -249,6 +253,9 @@ export default function LoginPage() {
   const phone = usePhoneLayout();
   const [context] = useState(signInContext);
   const [ended] = useState(endedNotice);
+  // D8793 (SXP-12): an interrupted or chosen sign-out moves focus to the h1, which is described by the notice, so the
+  // reason is read first. An ordinary visit takes no focus, as before.
+  useEffect(() => { if (ended) document.getElementById(TITLE_ID)?.focus?.(); }, [ended]);
   const [step, setStep] = useState(initialStep);
   const [email, setEmail] = useState('');
   const [totpCode, setTotpCode] = useState('');
@@ -810,7 +817,7 @@ export default function LoginPage() {
   const onEscape = () => (step !== 'first' ? back() : false);
 
   // ---- pieces shared by the steps ----
-  const heading = (text) => <h1 id={TITLE_ID} tabIndex={-1} className="signin-h1">{text}</h1>;
+  const heading = (text, describedBy) => <h1 id={TITLE_ID} tabIndex={-1} className="signin-h1" aria-describedby={describedBy}>{text}</h1>;
   const backButton = (
     <button type="button" className="signin-back" onClick={back}>
       <BackIcon />Back
@@ -1014,15 +1021,18 @@ export default function LoginPage() {
   } else {
     body = (
       <>
-        {heading(context ? `Sign in to continue to ${context.area.name}` : 'Sign in to Axal VC')}
+        {heading(
+          context ? `Sign in to continue to ${context.area.name}` : (ended && ended.kind !== 'signed_out' ? SESSION_ENDED_HEADING : 'Sign in to Axal VC'),
+          ended ? NOTICE_ID : undefined,
+        )}
         {context && (
           <p className="signin-sub" data-testid="login-destination">
             {context.area.what} {context.area.who}
           </p>
         )}
         {ended && (
-          <p role="status" className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[13px] leading-relaxed text-sky-900" data-testid="login-session-ended">
-            {ended}
+          <p role="status" id={NOTICE_ID} data-kind={ended.kind} className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[13px] leading-relaxed text-sky-900" data-testid="login-session-ended">
+            <b className="font-bold">{ended.word}</b>{' · '}{ended.text}
           </p>
         )}
         {banners}
