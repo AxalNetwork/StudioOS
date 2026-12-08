@@ -129,7 +129,9 @@ for (const width of [1440, 390]) {
 
 test('the bell opens the mounted inbox and a plain Admin cannot read reports', async ({ page, browser }) => {
   await openInbox(page, { fromBell: true });
-  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  // The fixture answers one unread notification, and the bell's name carries the count once it is read
+  // (bellLabel, D8682). Waiting for that name makes the click follow the count read instead of racing it.
+  await page.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click();
   await page.getByText('A security report came in', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Security reports', exact: true })).toBeVisible();
   const separate = await browser.newPage({ baseURL: new URL(page.url()).origin });

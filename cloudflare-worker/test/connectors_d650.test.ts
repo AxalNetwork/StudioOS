@@ -23,7 +23,7 @@ function fixture() {
     CREATE TABLE super_admins(user_id INTEGER PRIMARY KEY);
     CREATE TABLE mi_pro_subscriptions(user_id INTEGER PRIMARY KEY, status TEXT, subscription_id TEXT, plan TEXT, period_end TEXT, stripe_customer_id TEXT);
     CREATE TABLE user_recovery_state(user_id INTEGER PRIMARY KEY, cooling_off_until TEXT, step_up_due_at TEXT);
-    CREATE TABLE company_profiles(id INTEGER PRIMARY KEY, archived_at TEXT);
+    CREATE TABLE company_profiles(id INTEGER PRIMARY KEY, archived_at TEXT, company_name TEXT);
     CREATE TABLE user_company_links(user_id INTEGER, company_id INTEGER);
     CREATE TABLE projects(id INTEGER PRIMARY KEY, company_id INTEGER, deleted_at TEXT);
     CREATE TABLE project_metrics(id INTEGER PRIMARY KEY, project_id INTEGER);
@@ -44,6 +44,8 @@ function fixture() {
     INSERT INTO user_company_links VALUES (1, 10), (1, 20), (2, 10), (3, 10);
     INSERT INTO projects VALUES (100, 10, NULL), (200, 20, NULL);`);
   db.exec(migration);
+  // D9824: the handled state on connector_requests.
+  db.exec(readFileSync('cloudflare-worker/sql/migrations/202612051257_9824_connector_requests_handled.sql', 'utf8'));
   const env = { DB: d1Over(db), JWT_SECRET, ENVIRONMENT: 'development' } as any;
   return { db, env };
 }
