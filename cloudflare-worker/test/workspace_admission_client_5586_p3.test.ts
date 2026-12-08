@@ -53,16 +53,24 @@ test('a call naming another venture is refused wrong_tenant before any stub call
   const req = (t: { tenant_id: number; company_id: number }) => ({ ticket_uid: 'run_x', ...t } as any);
   const outs = await Promise.all([
     c.swarm.snapshotFor(v8), c.swarm.snapshotFor(v7other),
-    c.swarm.request(req(v8), { ...v7 } as any, {} as any), c.swarm.request(req(v7), { ...v7other } as any, {} as any),
+    c.swarm.request(req(v8), {} as any), c.swarm.request(req(v7other), {} as any),
     c.swarm.withdraw('run_x', v8), c.swarm.revoke(v7other, 9),
-    c.swarm.promote({ 't8:c80': { policy: { ...v8 } as any, storage_used_bytes: 0 } }),
-    c.swarm.promote({ 't7:c70': { policy: { ...v8 } as any, storage_used_bytes: 0 } }),
     c.admission.request({ run_uid: 'run_x', tenant_id: 8 } as any),
   ]);
   for (const o of outs) assert.deepEqual([o.ok, (o as any).code, (o as any).status, (o as any).reasons], [false, 'wrong_tenant', 403, ['wrong_tenant']]);
   assert.equal(f.bodies.length, 0, 'no stub call');
+  // D5586-p7: promote names only the caller's own venture and its storage reading; no policy travels.
+  assert.equal(scopeRefusal('swarm.promote', SEVEN, [{ 't8:c80': { storage_used_bytes: 0 } }])?.code, 'wrong_tenant');
+  assert.equal(scopeRefusal('swarm.promote', SEVEN, [{ 't7:c70': { storage_used_bytes: 0 }, 't8:c80': { storage_used_bytes: 0 } }])?.code, 'wrong_tenant');
+  for (const bad of [{}, { 't7:c70': { policy: { ...v7 } } }, { 't7:c70': { storage_used_bytes: -1 } }, { 't7:c70': { storage_used_bytes: 1.5 } }, { 't7:c70': null }])
+    assert.equal(scopeRefusal('swarm.promote', SEVEN, [bad])?.code, 'invalid_admission_call', JSON.stringify(bad));
+  assert.equal(scopeRefusal('swarm.request', SEVEN, [{ ...v7 }, { ...v7 }, {}])?.code, 'invalid_admission_call', 'the part 6 shape, with a policy, is refused');
   // The same venture passes the check and reaches the stub.
-  assert.equal(scopeRefusal('swarm.promote', SEVEN, [{ 't7:c70': { policy: { ...v7 } } }]), null);
+  assert.equal(scopeRefusal('swarm.promote', SEVEN, [{ 't7:c70': { storage_used_bytes: 0 } }]), null);
+  assert.equal(scopeRefusal('swarm.promote', SEVEN, [{ 't7:c70': { storage_used_bytes: null } }]), null);
+  assert.equal(scopeRefusal('swarm.request', SEVEN, [{ ...v7 }, {}]), null);
+  await c.swarm.promote(null);
+  assert.deepEqual(f.bodies, [{ op: 'swarm.promote', caller: SEVEN, args: [{ 't7:c70': { storage_used_bytes: null } }] }], 'the client keys its own venture');
   assert.equal(scopeRefusal('swarm.withdraw', SEVEN, ['run_x', v7]), null);
   assert.equal(scopeRefusal('admission.settle', SEVEN, ['run_x', 1, 2]), null);
   assert.equal(scopeRefusal('nope', SEVEN, [])?.code, 'invalid_admission_call');

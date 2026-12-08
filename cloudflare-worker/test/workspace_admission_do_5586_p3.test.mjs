@@ -3,7 +3,9 @@
  * (`workspaceAdmissionClient.ts`), on #5570's real SQLite Durable Object harness in Miniflare with a real D1 holding
  * `swarm_admission_events`. It round-trips #5570's admission and the swarm through the binding, survives a restart,
  * refuses another venture's arguments before any stub call and another venture's uids in the object, answers
- * `admission_unbound` without a binding, and still copies the swarm audit to D1.
+ * `admission_unbound` without a binding, and still copies the swarm audit to D1. D5586 part 7: the object applies the
+ * venture's policy from D1's `swarm_venture_policies`; a venture with no row admits nothing, a caller cannot send a policy,
+ * and a row that does not read is `policy_unavailable`.
  *
  *   node --test cloudflare-worker/test/workspace_admission_do_5586_p3.test.mjs
  *
@@ -26,8 +28,10 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 // Instance labels in Miniflare (fixture labels).
 const DO_LABEL = 'workspace-admission-5586-p3';
 const root = process.cwd();
-// The table as D5586-p2 created it, then D5585-p15's rebuild with the render approval codes, applied in order on D1.
-const MIGRATION = ['202611252031_5586_swarm_admission_events.sql', '202611260840_5585_swarm_admission_events_render_codes.sql']
+// The table as D5586-p2 created it, then D5585-p15's rebuild with the render approval codes, then D5586-p6's caps and
+// venture policies (their `updated_by` names `users`, stubbed here), applied in order on D1.
+const MIGRATION = 'CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY);\n' + ['202611252031_5586_swarm_admission_events.sql',
+  '202611260840_5585_swarm_admission_events_render_codes.sql', '202612071414_5586_swarm_caps_policies.sql']
   .map((f) => readFileSync(new URL(`../sql/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
 /** The migration's statements, one per `prepare`: a trigger ends at its `END;`, anything else at a line ending `;`. */
@@ -85,9 +89,11 @@ export default { async fetch(req, env) {
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const SEVEN = { tenantId: 7, companyId: 70 }, EIGHT = { tenantId: 8, companyId: 80 };
 const v7 = { tenant_id: 7, company_id: 70 };
-const policy = (tenant_id, company_id) => ({ tenant_id, company_id, halted: false, max_concurrent: 4, max_waiting: 10,
-  modalities: { document: { max_concurrent: 4, providers: ['cloudflare'], models: [MODEL] }, code: { max_concurrent: 2, providers: ['cloudflare'], models: [MODEL] } },
-  render_budget_microusd: 1_000_000, storage_quota_bytes: 1_000_000 });
+const MODALITIES = { document: { max_concurrent: 4, providers: ['cloudflare'], models: [MODEL] }, code: { max_concurrent: 2, providers: ['cloudflare'], models: [MODEL] } };
+/** D5586-p7: a venture's policy is a D1 row the coordinator reads; no caller sends one. */
+const recordPolicy = (DB, tenant, company, modalities = JSON.stringify(MODALITIES)) => DB.prepare(`INSERT OR REPLACE INTO swarm_venture_policies
+  (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes) VALUES (?, ?, 4, 10, ?, 1000000, 1000000)`)
+  .bind(tenant, company, modalities).run();
 const facts = { agent: 'active', head_revision_uid: null, storage_used_bytes: 0 };
 const ticket = (ticket_uid, tenant_id, company_id, modality = 'document') => ({ ticket_uid, tenant_id, company_id, team_id: null, agent_id: 9, modality,
   provider: 'cloudflare', model: MODEL, region: 'weur', asset_uid: `asset_${ticket_uid}`, base_revision_uid: null,
@@ -101,6 +107,7 @@ async function withRuntime(fn) {
   try {
     box.r = await runtime(dir);
     for (const s of statements(MIGRATION)) await box.r.DB.prepare(s).run();
+    await recordPolicy(box.r.DB, 7, 70);
     await fn(box, dir);
   } finally {
     await box.r?.close();
@@ -110,9 +117,9 @@ async function withRuntime(fn) {
 
 test('the client round-trips #5570 admission and the swarm through the binding, across a restart, and the audit reaches D1', () => withRuntime(async (box, dir) => {
   let { r } = box;
-  const doc = await r.call('swarm.request', SEVEN, [ticket('run_7a', 7, 70), policy(7, 70), facts]);
+  const doc = await r.call('swarm.request', SEVEN, [ticket('run_7a', 7, 70), facts]);
   assert.deepEqual([doc.stubCalls, doc.value.ok, doc.value.value?.state], [1, true, 'admitted'], JSON.stringify(doc));
-  const code = await r.call('swarm.request', SEVEN, [ticket('run_7c', 7, 70, 'code'), policy(7, 70), facts]);
+  const code = await r.call('swarm.request', SEVEN, [ticket('run_7c', 7, 70, 'code'), facts]);
   assert.equal(code.value.value.lease.ok, true, 'a code ticket takes #5570 lease in the same object');
 
   const lease = await r.call('admission.request', SEVEN, [run('run_7r', 7)]);
@@ -135,7 +142,7 @@ test('the client round-trips #5570 admission and the swarm through the binding, 
     'an admitted run that is cancelled reconciles and keeps its slot; nothing is billed');
   const revoked = await r.call('swarm.revoke', SEVEN, [v7, 9]);
   assert.deepEqual(revoked.value, { ok: true, value: { withdrawn: [], still_running: ['run_7c'] } });
-  assert.deepEqual((await r.call('swarm.promote', SEVEN, [{ 't7:c70': { policy: policy(7, 70), storage_used_bytes: 0 } }])).value, { ok: true, value: [] });
+  assert.deepEqual((await r.call('swarm.promote', SEVEN, [0])).value, { ok: true, value: [] });
 
   const snap = await r.call('swarmSnapshotFor', SEVEN);
   assert.equal(snap.value.ok, true);
@@ -150,13 +157,11 @@ test('the client round-trips #5570 admission and the swarm through the binding, 
 }));
 
 test('another venture is refused: its arguments before any stub call, its uids inside the object', () => withRuntime(async ({ r }) => {
-  await r.call('swarm.request', SEVEN, [ticket('run_7a', 7, 70), policy(7, 70), facts]);
+  await r.call('swarm.request', SEVEN, [ticket('run_7a', 7, 70), facts]);
   await r.call('admission.request', SEVEN, [run('run_7r', 7)]);
-  const key7 = { 't7:c70': { policy: policy(7, 70), storage_used_bytes: 0 } };
   for (const [fn, args] of [
-    ['swarm.snapshotFor', [v7]], ['swarm.request', [ticket('run_8x', 7, 70), policy(7, 70), facts]],
-    ['swarm.request', [ticket('run_8x', 8, 80), policy(7, 70), facts]], ['admission.request', [run('run_8r', 7)]],
-    ['swarm.withdraw', ['run_7a', v7]], ['swarm.revoke', [v7, 9]], ['swarm.promote', [key7]],
+    ['swarm.snapshotFor', [v7]], ['swarm.request', [ticket('run_8x', 7, 70), facts]], ['admission.request', [run('run_8r', 7)]],
+    ['swarm.withdraw', ['run_7a', v7]], ['swarm.revoke', [v7, 9]],
   ]) {
     const out = await r.call(fn, EIGHT, args);
     assert.deepEqual([out.stubCalls, out.value.ok, out.value.code, out.value.status], [0, false, 'wrong_tenant', 403], `${fn} ${JSON.stringify(args)}`);
@@ -169,6 +174,7 @@ test('another venture is refused: its arguments before any stub call, its uids i
   }
   // The object applies the venture check itself, and answers only to its one name.
   assert.equal((await r.raw({ op: 'swarm.snapshotFor', caller: EIGHT, args: [v7] })).code, 'wrong_tenant');
+  assert.equal((await r.raw({ op: 'swarm.promote', caller: EIGHT, args: [{ 't7:c70': { storage_used_bytes: 0 } }] })).code, 'wrong_tenant');
   assert.equal((await r.raw({ op: 'swarm.snapshotFor', caller: EIGHT, args: [{ tenant_id: 8, company_id: 80 }] }, 'tenant-8')).code, 'wrong_coordinator');
   const eight = await r.call('swarmSnapshotFor', EIGHT);
   assert.deepEqual([Object.keys(eight.value.value.tickets), eight.value.value.audit], [[], []], 'nothing of venture 7');
@@ -178,11 +184,36 @@ test('another venture is refused: its arguments before any stub call, its uids i
 
 test('without a binding every call answers admission_unbound; the real class admits no compute lease without caps', () => withRuntime(async ({ r }) => {
   for (const [fn, args] of [['admission.request', [run('run_7r', 7)]], ['admission.settle', ['run_7r', 1, 1]], ['admission.withdraw', ['run_7r', 1]],
-    ['swarm.request', [ticket('run_7a', 7, 70), policy(7, 70), facts]], ['swarm.promote', [{}]], ['swarm.settle', ['run_7a', 1]],
+    ['swarm.request', [ticket('run_7a', 7, 70), facts]], ['swarm.promote', [0]], ['swarm.settle', ['run_7a', 1]],
     ['swarm.withdraw', ['run_7a', v7]], ['swarm.revoke', [v7, 9]], ['swarm.snapshotFor', [v7]], ['swarmSnapshotFor', []]]) {
     const out = await r.call(fn, SEVEN, args, 'NONE');
     assert.deepEqual(out.value, { ok: false, status: 503, code: 'admission_unbound', message: out.value.message, reasons: ['admission_unbound'] }, fn);
   }
   const real = await r.call('admission.request', SEVEN, [run('run_7r', 7)], 'REAL');
   assert.deepEqual([real.value.ok, real.value.value.state, real.value.value.generation], [true, 'waiting', 0]);
+}));
+
+test('D5586-p7: the coordinator applies the venture\'s D1 policy; a caller can neither send one nor admit without one', () => withRuntime(async ({ r }) => {
+  // Venture 8 has no row: the closed policy, so its request is refused and nothing is held.
+  const none = await r.call('swarm.request', EIGHT, [ticket('run_8a', 8, 80), facts]);
+  assert.deepEqual([none.stubCalls, none.value.ok, none.value.code], [1, false, 'modality_not_allowed'], JSON.stringify(none.value));
+  // The wire shape of part 6 (a policy between the request and the facts) is refused before the object reads it.
+  const generous = { tenant_id: 8, company_id: 80, halted: false, max_concurrent: 9, max_waiting: 9, modalities: MODALITIES,
+    render_budget_microusd: 9_000_000, storage_quota_bytes: 9_000_000 };
+  const legacy = await r.raw({ op: 'swarm.request', caller: EIGHT, args: [ticket('run_8b', 8, 80), generous, facts] });
+  assert.deepEqual([legacy.ok, legacy.code], [false, 'invalid_admission_call']);
+  const smuggled = await r.raw({ op: 'swarm.promote', caller: EIGHT, args: [{ 't8:c80': { policy: generous } }] });
+  assert.deepEqual([smuggled.ok, smuggled.code], [false, 'invalid_admission_call'], 'promote carries only the storage reading');
+  // Once venture 8's row is recorded its request is admitted under it.
+  await recordPolicy(r.DB, 8, 80);
+  const admitted = await r.call('swarm.request', EIGHT, [ticket('run_8c', 8, 80), facts]);
+  assert.equal(admitted.value.value.state, 'admitted');
+  // A row that does not read whole is refused `policy_unavailable`, never read in part or assumed.
+  await recordPolicy(r.DB, 8, 80, JSON.stringify({ document: { max_concurrent: 1, providers: ['moon'], models: [MODEL] } }));
+  for (const [fn, args] of [['swarm.request', [ticket('run_8d', 8, 80), facts]], ['swarm.promote', [0]]]) {
+    const out = await r.call(fn, EIGHT, args);
+    assert.deepEqual([out.value.ok, out.value.code, out.value.status], [false, 'policy_unavailable', 503], fn);
+  }
+  const eight = await r.call('swarmSnapshotFor', EIGHT);
+  assert.deepEqual(Object.keys(eight.value.value.tickets).sort(), ['run_8c'], 'only the request made under the recorded row holds a ticket');
 }));
