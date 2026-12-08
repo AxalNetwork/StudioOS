@@ -19,6 +19,7 @@
 //
 //   RELEASE_ROLLBACK_MODE  off (unset) | report | act
 //   FIRST_SMOKE            the spa-smoke job's result
+//   FIRST_SMOKE_STEP       the outcome of its smoke step (a setup failure leaves it skipped or empty)
 //   SMOKE_HOSTS, SMOKE_CURRENT_BUILD, SMOKE_PREVIOUS_BUILD   as spa-smoke passes them
 //   GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 //
@@ -96,6 +97,7 @@ async function decide(evidence) {
     record,
     commit,
     firstSmoke: process.env.FIRST_SMOKE || null,
+    smokeStep: process.env.FIRST_SMOKE_STEP || null,
     published: publishedVersion(read(path.join(evidence, 'outcome.md'))),
     smoke: async (kind) => smoke(kind, record),
     priorRollback: async () => priorRollback(commit),
