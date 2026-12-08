@@ -363,3 +363,45 @@ for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) for (const dar
     expect(w.log).toEqual(['PATCH draft']);
   });
 }
+
+
+for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) for (const dark of [false, true]) {
+  const tag = `${label}-${dark ? 'dark' : 'light'}`;
+  test(`EX-20 replacement ${tag}: a failed Reload keeps the typed text and conflict, and Try again adopts the replacement once both reads succeed`, async ({ page, request }) => {
+    // S39 (#9816): the published read succeeding while the draft read failed used to put the published profile over the typed text.
+    const w = world(); await open(page, request, w, { viewport, dark });
+    await page.getByTestId('advisor-profile-headline').fill('[My edit before replacement]');
+    w.published = { ...w.published, headline: '[Published somewhere else]', updated_at: '2026-11-29T11:00:00Z' };
+    w.draft = { ...w.draft, stale: true };
+    let replace = true;
+    await page.route(/\/api\/(?:advisors|mentors)\/me\/profile-draft$/, (route) => {
+      if (route.request().method() === 'GET' && replace) {
+        replace = false; w.draft = { ...w.draft, revision: 'rev-replacement', stale: false, profile: { ...w.draft.profile, headline: '[Replacement private text]' } };
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ draft: w.draft }) });
+      }
+      return route.fallback();
+    });
+    await page.getByTestId('advisor-profile-save').click();
+    const conflict = page.getByTestId('profile-conflict');
+    await expect(conflict).toBeVisible();
+    w.draftReadFailed = true;
+    const reload = conflict.getByRole('button', { name: 'Reload draft' });
+    await reload.focus(); await page.keyboard.press('Enter');
+    const unreadable = page.getByTestId('profile-conflict-reload-unreadable');
+    await expect(unreadable).toBeVisible();
+    await expect(page.getByTestId('advisor-profile-headline')).toHaveValue('[My edit before replacement]');
+    await expect(page.getByTestId('profile-conflict-kept')).toContainText('[My edit before replacement]');
+    await expect(page.getByTestId('advisor-profile-save')).toBeDisabled();
+    await expect(page.getByTestId('profile-publish')).toBeDisabled();
+    await conflict.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await liveStateA11y(page, 'profile-conflict');
+    await shot(page, `stale-live-reload-failed-${tag}`);
+    w.draftReadFailed = false;
+    const retry = unreadable.getByRole('button', { name: 'Try again' });
+    await retry.focus(); await expect(retry).toBeFocused(); await page.keyboard.press('Enter');
+    await expect(page.getByTestId('advisor-profile-headline')).toHaveValue('[Replacement private text]');
+    await expect(conflict).toHaveCount(0);
+    await expect(page.getByTestId('profile-founder-headline')).toHaveText('[Published somewhere else]');
+    expect(w.log).toEqual(['PATCH draft']);
+  });
+}
