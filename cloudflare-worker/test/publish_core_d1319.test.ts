@@ -30,7 +30,7 @@ import { PUBLISH_MODULES, PUBLISH_SOURCES } from '../src/integrations/publishSou
 import { automaticSendAllowed, validateConnectorSettings } from '../src/integrations/connectorRules.ts';
 import { publishLint, scanSecrets } from '../src/services/publishLint.ts';
 import { lintForSend } from '../src/services/telegramRedactCheck.ts';
-import { STRANDED_MINUTES } from '../src/services/publishCore.ts';
+import { SENDS_TODAY_WHERE, STRANDED_MINUTES } from '../src/services/publishCore.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 test.after(() => removeMigratedDatabases());
@@ -326,4 +326,81 @@ test('the raw-SQL budget: no new interpolated SQL in the publish files', () => {
     const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     for (const m of text.matchAll(/prepare\(\s*`([^`]*)`/g)) assert.doesNotMatch(m[1], /\$\{/, `${file}: ${m[1].slice(0, 60)}`);
   }
+});
+
+// D9798 (#9798) — the Publishing section's figures: who turned a place on and when, posts today against the cap, and
+// when the connection's places were last refreshed. Each is the owner's, and an absent one reads null, never 0.
+const placesOf = async (f: ReturnType<typeof fixture>, who = FOUNDER, integration = 'int-own') =>
+  (await f.call(who, 'GET', `/api/publish/destinations?project=${P}`)).body.connections.find((x: any) => x.uid === integration);
+
+test('D9798: who turned a place on and when; a place never turned on reads null', async () => {
+  reset(); const f = fixture();
+  assert.equal((await f.call(FOUNDER, 'POST', '/api/publish/destinations/refresh/int-own', { project: P })).status, 200);
+  let conn = await placesOf(f);
+  assert.deepEqual(conn.destinations.map((d: any) => [d.enabled_by, d.enabled_at]), [[null, null], [null, null]]);
+  assert.equal((await f.call(FOUNDER, 'PUT', `/api/publish/destinations/${conn.destinations[0].uid}?project=${P}`, { enabled: true })).status, 200);
+  conn = await placesOf(f);
+  assert.equal(conn.destinations[0].enabled_by, 'Founder');
+  assert.match(conn.destinations[0].enabled_at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  assert.deepEqual([conn.destinations[1].enabled_by, conn.destinations[1].enabled_at], [null, null]);
+  // Turned off, the place keeps who last turned it on (the switch is what changes).
+  await f.call(FOUNDER, 'PUT', `/api/publish/destinations/${conn.destinations[0].uid}?project=${P}`, { enabled: false });
+  assert.equal((await placesOf(f)).destinations[0].enabled_by, 'Founder');
+  // A person with no name reads null, and no email leaves the read.
+  f.db.prepare("UPDATE users SET name = '  ' WHERE id = 1").run();
+  const res = await f.call(FOUNDER, 'GET', `/api/publish/destinations?project=${P}`);
+  assert.equal(res.body.connections.find((x: any) => x.uid === 'int-own').destinations[0].enabled_by, null);
+  assert.doesNotMatch(JSON.stringify(res.body), /@example\.test/);
+  // Only the connection's owner reads its places: the co-founder's read lists their own connection, not this one.
+  assert.equal((await placesOf(f, COFOUNDER)), undefined);
+});
+
+test('D9798: posts today counts what the cap counts, by UTC day, and the cap refuses at that figure', async () => {
+  reset(); const f = fixture();
+  const { dest, draft, preview } = await ready(f);
+  assert.equal((await placesOf(f)).destinations[0].posts_today, 0, 'a place with nothing sent today reads 0: it was read');
+  assert.equal((await confirm(f, draft, dest, preview.envelope_hash, 'key-today001')).status, 201);
+  assert.equal((await placesOf(f)).destinations[0].posts_today, 1);
+  // A post sent yesterday is not today's.
+  f.db.prepare("UPDATE publish_sends SET sent_at = datetime('now', 'start of day', '-1 minute')").run();
+  assert.equal((await placesOf(f)).destinations[0].posts_today, 0, 'yesterday (UTC) is not counted');
+  f.db.prepare("UPDATE publish_sends SET sent_at = datetime('now')").run();
+  // With a cap of 1 and one post today, the figure says 1 of 1 and the next send is refused.
+  await f.call(FOUNDER, 'PUT', `/api/publish/destinations/${dest.uid}?project=${P}`, { enabled: true, daily_cap: 1 });
+  const place = (await placesOf(f)).destinations[0];
+  assert.deepEqual([place.posts_today, place.daily_cap], [1, 1]);
+  await f.call(FOUNDER, 'PUT', `/api/publish/drafts/${draft.uid}`, { text: 'A second post the same day.' });
+  const p2 = (await f.call(FOUNDER, 'POST', `/api/publish/drafts/${draft.uid}/preview`, { destination_uids: [dest.uid] })).body.previews[0];
+  assert.equal((await confirm(f, draft, dest, p2.envelope_hash, 'key-today002')).body.error, 'daily_cap_reached');
+});
+
+test('D9798: the count and the cap carry the same predicate, written out in each query', () => {
+  for (const file of ['src/routes/publish.ts', 'src/services/publishCore.ts']) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const queries = [...text.matchAll(/prepare\(\s*`([^`]*)`/g)].map((m) => m[1]).filter((q) => /FROM publish_sends s WHERE s\.destination_id/.test(q));
+    assert.ok(queries.length >= 1, `${file} counts a place's sends`);
+    for (const q of queries) assert.ok(q.includes(SENDS_TODAY_WHERE), `${file}: a count of a place's sends that is not today's predicate`);
+  }
+});
+
+test('D9798: a connection says when its places were last refreshed, even when the refresh listed none', async () => {
+  reset(); const f = fixture();
+  assert.deepEqual([(await placesOf(f)).refreshed_at, (await placesOf(f)).refreshed_listed], [null, null], 'never refreshed reads null');
+  assert.equal((await f.call(FOUNDER, 'POST', '/api/publish/destinations/refresh/int-own', { project: P })).status, 200);
+  const first = await placesOf(f);
+  assert.match(first.refreshed_at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  assert.equal(first.refreshed_listed, 2);
+  // A later refresh that lists nothing still moves the time, and says it listed 0.
+  f.db.prepare("UPDATE publish_destination_refreshes SET refreshed_at = '2020-01-01 00:00:00'").run();
+  const list = fake.impl.listDestinations;
+  (fake.impl as any).listDestinations = async () => [];
+  try { assert.equal((await f.call(FOUNDER, 'POST', '/api/publish/destinations/refresh/int-own', { project: P })).status, 200); }
+  finally { (fake.impl as any).listDestinations = list; }
+  const empty = await placesOf(f);
+  assert.notEqual(empty.refreshed_at, '2020-01-01 00:00:00');
+  assert.equal(empty.refreshed_listed, 0);
+  assert.equal(empty.destinations.length, 2, 'the places it listed before stay');
+  assert.equal(Number((f.db.prepare('SELECT refreshed_by FROM publish_destination_refreshes').get() as any).refreshed_by), FOUNDER);
+  // The other connection was never refreshed.
+  assert.equal((await placesOf(f, FOUNDER, 'int-draft')).refreshed_at, null);
 });
