@@ -98,10 +98,51 @@ decided one at a time, on another ground.
 **Not to be sent anywhere:** a note, a field value or a mapping list in a path, a query, an issue, a PR, a log or a
 chat. Ids, codes and counts may appear in a log or an audit row.
 
+## Columns, serving and quality flags (D7747)
+
+Under `/api/research-source-imports/rules`, same gate as the import: a Super Admin, the write bar for a change, never a
+support session. Nothing here writes the catalogue or decides a record.
+
+1. **Read a source** (`GET /rules?source=<key>`): each column's class, treatment (`stored` or `withheld`), role,
+   destination and serve, why an unserved column could not be served (`serve_blocked_by`), and how many of its cells
+   are not eligible to serve; the columns held privately; flag counts per code, supplied and computed apart; and the
+   staged records whose kind this source may not promote (`not_promotable`). Counts and column names only.
+   `GET /rules/vocabulary` lists the destinations, roles, kinds and computed flag codes.
+2. **Name the list and the kinds** (`POST /rules/source` with `source_key` and `source_name` and/or `allowed_kinds`).
+   The list name must have a terms review row (`research_fund_sources`). The kinds default to manager and vehicle;
+   widening them records #7740's answer in the audit row. A change that would take the permission away from a column
+   that is served is refused (`served_columns_not_permitted`): stop serving it first.
+3. **Set a column** (`POST /rules/column` with `source_key`, `column` and any of `role`, `destination`, `serve`).
+   - The destination is a directory field a promotion may fill (`directory:name`, `directory:website`,
+     `directory:linkedin_page`, `directory:hq`, `directory:sector_focus`, `directory:fund_size`), one of the fact kinds
+     (`fact:initial_cheque`, `fact:stated_fund_capital`, `fact:manager_aum` and `fact:revenue_threshold` are four
+     different ones), or `none`, held privately.
+   - A class never changes here (`class_fixed`): remove the source and apply it again.
+   - Serve: a contact column, never. A fact column only when the source's list has a review of `cite only` or
+     `republish allowed`; a prose column only under `republish allowed`. No list name or no review row means no serve,
+     which is stricter than the directory's own gate. A column held privately is not served.
+   - A role set here must be sent unchanged by the next run's column classes, which are compared with the stored rule.
+4. **Recompute flags** (`POST /rules/flags/recompute`, optional `source_key`). It reads each record's current version
+   and writes flags under the `computed:` prefix and one rule version (`computed-7747.1`). Running it again writes
+   nothing, and it never changes a stored value. The rules read the columns their roles mark:
+   - `computed:shared_website`: one website (role `website`) on more than one record, across sources;
+   - `computed:period_month_conflict`: a `period` that contradicts the record's `month`;
+   - `computed:checkbox_conflict`: a `checkbox_yes` and `checkbox_no` pair both ticked;
+   - `computed:repeated_tag`: a tag named twice in an `ordered_tags` column;
+   - `computed:two_units`, `computed:symbol_heading_conflict`, `computed:trailing_question_mark`: a `money` column, or
+     one whose destination is a money fact, read by #7743's rules with the column name as its heading;
+   - `computed:contact_shaped`: a value shaped like an email address or a phone number in a column not classed
+     contact. That cell is never eligible to serve, whatever its column's rule.
+
+   A flag's detail names the record id and column names, never the value. A supplied flag may not use the `computed:`
+   prefix: such a record is refused at the chunk with `reserved_flag_code`. Supplied and computed flags are counted
+   apart.
+
 ## What may appear in a log or an audit row
 
 Codes, source keys, column names, record ids, counts, digests and an error's name. Never a field value. The audit log
-holds one row per run opened, sealed and reconciled and per removal. A chunk's own record is the run's receipt.
+holds one row per run opened, sealed and reconciled, per removal, per column rule or publication change, and per
+flag recompute that wrote a flag. A chunk's own record is the run's receipt.
 
 ## Which digest proves what
 
