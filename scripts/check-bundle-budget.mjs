@@ -2,7 +2,7 @@
 /**
  * The frontend shell growing past its budget (#4573): the critical path every
  * first visit fetches (entry, modulepreloads, stylesheets, the entry's static
- * imports) over 376 KiB brotli or 95 files, or the entry chunk over 732 KiB
+ * imports) over 371 KiB brotli or 95 files, or the entry chunk over 708 KiB
  * raw. The budgets are the 2026-11-06 baseline plus a little room; a PR that
  * moves code into the shell on purpose raises them and says why. Reads `docs/`
  * only; never builds.
