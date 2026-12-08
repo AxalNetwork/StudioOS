@@ -44,7 +44,7 @@ export function shippedManifests(dockerfilePath, src) {
   return [...found];
 }
 
-const norm = (d) => `/${String(d).replace(/^\/+|\/+$/g, '')}`.replace(/^\/$/, '/');
+const norm = (d) => `/${String(d).replace(/^\/+|\/+$/g, '')}`;
 function watched(config) {
   const by = {};
   for (const u of config.updates || []) {

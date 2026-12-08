@@ -68,7 +68,8 @@ test('the rail draws the switch on every page, and `fills` no longer decides any
   const rail = codeOnly(read(RAIL));
   assert.doesNotMatch(rail, /fills = false,|\bfills\b(?!')/, 'the rail reads `fills` again');
   assert.match(rail, /RETIRED_RAIL_PROPS = \[[^\]]*'fills'\]/, '`fills` is a retired prop');
-  assert.match(rail, /data-testid="switch-worker-rail-ai-off"/);
+  // D9834 (ERL-03): the switch is "Eadwyn on this page", in the settings sheet.
+  assert.match(rail, /data-testid="switch-worker-rail-ai"/);
 });
 
 /**

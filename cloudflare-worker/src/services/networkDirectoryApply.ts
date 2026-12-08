@@ -44,7 +44,7 @@ export const APPLY_LIMITS = Object.freeze({ MAX_BODY_BYTES: 4 * 1024 * 1024, MAX
  * 2026-11-25 and the owner's field answers on #7674 are in (D7674-p5), so the hold is lifted. Putting it back is the
  * same reviewed one-line change, never a request field; the refusal below stays so that change needs no other edit.
  */
-export const PRODUCTION_APPLY_HELD = false;
+export const HELD_APPLY_ENVIRONMENTS: readonly string[] = Object.freeze([]);
 
 /**
  * The organisation fields each source may upload, from D7672's mapping table. A source with no entry has no
@@ -65,7 +65,7 @@ export const ROW_KEYS = new Set(['source', 'source_record_id', 'entity_kind', 'd
 export const PERSON_ROW_KEYS = new Set(['affiliation_disposition', 'title', 'title_disposition']);
 export const CONTACT_FIELD = /e-?mail|phone|mobile|\btel\b|whats\s?app|telegram|twitter|contact|address|\bcell\b/i;
 export const EMAIL_VALUE = /[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i;
-const PERSONAL_PROFILE = /linkedin\.com\/in\//i;
+const PERSONAL_PROFILE = 'linkedin.com/in/';
 /** The eight #7672 tables the plan writes, spelled out so the schema probe binds nothing. */
 const SCHEMA_PROBE = `SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN (
   'network_directory_sources', 'network_directory_import_runs', 'network_directory_entries', 'network_directory_source_records',
@@ -97,7 +97,7 @@ export function strings(value: unknown, out: string[] = []): string[] {
 function contactScan(where: unknown) {
   for (const s of strings(where)) {
     if (EMAIL_VALUE.test(s)) throw refuse(422, 'contact_field_refused', 'The upload carries an email address. Contact values are never uploaded (owner decision #7739 Q3 B). Nothing was written.');
-    if (PERSONAL_PROFILE.test(s)) throw refuse(422, 'personal_profile_refused', 'The upload carries a personal LinkedIn profile link. Links to people are never uploaded (#7739 Q3 B). Nothing was written.');
+    if (s.toLowerCase().includes(PERSONAL_PROFILE)) throw refuse(422, 'personal_profile_refused', 'The upload carries a personal LinkedIn profile link. Links to people are never uploaded (#7739 Q3 B). Nothing was written.');
   }
 }
 
@@ -114,7 +114,7 @@ export function envelopeBase(body: Record<string, unknown>, env: Pick<Env, 'ENVI
   if (!env.ENVIRONMENT || target !== env.ENVIRONMENT) {
     throw refuse(409, 'wrong_target_environment', 'This upload was reviewed for another environment than the one it was sent to. Nothing was written.');
   }
-  if (env.ENVIRONMENT === 'production' && PRODUCTION_APPLY_HELD) {
+  if (HELD_APPLY_ENVIRONMENTS.includes(target)) {
     throw refuse(409, 'production_apply_held', 'A production apply is held while the queue alert is open (owner decision #7739 Q4 A). Nothing was written.');
   }
   if (body.schema !== APPLY_SCHEMA) throw refuse(409, 'schema_version_mismatch', `This route applies plans for schema ${APPLY_SCHEMA}. Re-plan against it.`);

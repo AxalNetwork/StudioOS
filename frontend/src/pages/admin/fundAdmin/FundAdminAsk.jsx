@@ -8,6 +8,7 @@ import { FUND_ADMIN_ASK_CHIPS } from '../../../lib/railOptions/admin.js';
 import { useRegisterAskPageBody } from '../../../ui/askPageBody.js';
 
 const NOTE = 'Eadwyn prepares, explains and navigates. It never issues, records or moves money.';
+const NO_PROPOSALS = Object.freeze([]);
 const safeAnswer = (value, prompt) => value?.prompt === prompt && value.no_model === true
   && ['ok', 'not_recorded', 'unreadable'].includes(value.state)
   && (value.as_of === null || typeof value.as_of === 'string')
@@ -15,7 +16,7 @@ const safeAnswer = (value, prompt) => value?.prompt === prompt && value.no_model
   && typeof value.navigation?.label === 'string'
   && /^\/admin\/fund-admin(?:\/|\?|$)/.test(value.navigation?.to || '');
 
-export function FundAdminAskAnswers({ api, fundId, scopeLabel, onNavigate, onClose }) {
+export function FundAdminAskAnswers({ api, fundId, scopeLabel, onNavigate, onClose, proposals = NO_PROPOSALS }) {
   const [reply, setReply] = useState(null);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -49,6 +50,7 @@ export function FundAdminAskAnswers({ api, fundId, scopeLabel, onNavigate, onClo
   };
   return <section className="flex flex-col gap-3" aria-label="Fund Admin recorded answers" data-testid="fund-admin-ask">
     <p className="ead-ask-eyebrow m-0">{scopeLabel}</p>
+    {proposals.length > 0 && <section aria-label="Proposals waiting" data-testid="fund-admin-books-proposals"><h3 className="ead-ask-eyebrow">Proposals waiting</h3>{proposals.map((item) => <div key={item.key} className="flex flex-wrap items-center justify-between gap-2"><span>{item.label}</span><button type="button" className="ead-ask-btn" style={{ minHeight: 44 }} onClick={() => { item.onReview(); onClose?.('review'); }}>Review</button></div>)}</section>}
     <div className="ead-ask-chips">
       <span className="ead-ask-eyebrow">Suggested for this page</span>
       <div className="ead-ask-chip-row">
@@ -69,14 +71,14 @@ export function FundAdminAskAnswers({ api, fundId, scopeLabel, onNavigate, onClo
 }
 
 /** The console provides its actual scope; no second panel or page-data cache. */
-export default function FundAdminAsk({ user, api, fundId, scopeLabel }) {
+export default function FundAdminAsk({ user, api, fundId, scopeLabel, proposals = NO_PROPOSALS }) {
   const location = useLocation();
   const rail = useRailPage();
   const page = rail?.page ?? pageKeyFor(location.pathname, shellRoleFor(user?.role, user, readHqView()));
   const body = useMemo(() => ({
     scope: String(fundId ?? 'all'),
-    render: props => <FundAdminAskAnswers {...props} api={api} fundId={fundId} scopeLabel={scopeLabel} />,
-  }), [api, fundId, scopeLabel]);
+    render: props => <FundAdminAskAnswers {...props} api={api} fundId={fundId} scopeLabel={scopeLabel} proposals={proposals} />,
+  }), [api, fundId, scopeLabel, proposals]);
   useRegisterAskPageBody(page, body);
   return null;
 }

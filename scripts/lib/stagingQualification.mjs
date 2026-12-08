@@ -2,20 +2,25 @@
  * D7149 (#7149): the staging qualification probes' decisions — what the
  * staging release (#7148) hands over, which targets the probes refuse, one
  * retry per probe with both attempts kept, each probe's verdict, the sign-in
- * round trip over staging's own D1, and the one `staging qualification`
- * result with its rows. Every effect (fetch, D1, a child process, the clock)
- * is passed in, so `stagingQualification.test.mjs` drives it from fixtures
- * and makes no live call. `../staging-qualification.mjs` is the CLI that
- * wires the real ones. No workflow runs it yet.
+ * round trip over staging's own D1, storage reachability through that
+ * session (D7149-p2), and the one `staging qualification` result with its
+ * rows. Every effect (fetch, D1, a child process, the clock) is passed in, so
+ * `stagingQualification.test.mjs` drives it from fixtures and makes no live
+ * call. `../staging-qualification.mjs` is the CLI that wires the real ones. No
+ * workflow runs it yet.
  */
+import { crc32 } from 'node:zlib';
 import { versionVerdict, VERSION_PATH } from './deployProvenance.mjs';
 import { SYNTHETIC_DOMAIN, runId } from './agentSyntheticFixtures.mjs';
 
 /** The one result name the release reads (issue 6 of #7144 gates on it). */
 export const RESULT_NAME = 'staging qualification';
 
-/** The probes, in the order they run. Storage reachability is not here yet (D7149). */
-export const PROBES = Object.freeze(['api_health', 'shell_routes', 'sign_in_round_trip', 'schema_parity']);
+/**
+ * The probes, in the order they run. `storage_reachability` follows the sign-in
+ * round trip because it signs in with that probe's session (D7149-p2).
+ */
+export const PROBES = Object.freeze(['api_health', 'shell_routes', 'sign_in_round_trip', 'storage_reachability', 'schema_parity']);
 
 /** Staging is the `[env.preview]` Worker and its database (D7147 decision B1). */
 export const STAGING_WORKER = 'studioos-preview';
@@ -209,6 +214,21 @@ export function cookieHeader(setCookies = []) {
 }
 
 /**
+ * The CSRF token to mirror into `X-CSRF-Token` on a cookie-authenticated write:
+ * the value of the session's CSRF cookie (`studioos_csrf`, or a branch's
+ * `studioos_csrf_<code>`), as the SPA's api.js mirrors it. `null` when the
+ * session set none.
+ */
+export function csrfToken(setCookies = []) {
+  for (const c of setCookies) {
+    const pair = String(c).split(';')[0].trim();
+    const eq = pair.indexOf('=');
+    if (eq > 0 && /csrf/i.test(pair.slice(0, eq)) && pair.slice(eq + 1)) return pair.slice(eq + 1);
+  }
+  return null;
+}
+
+/**
  * The sign-in round trip, over staging's own D1, with no mail and no new route.
  *
  *   1. `POST /api/auth/magic/start` for the probe address answers 202. Staging
@@ -229,6 +249,10 @@ export function cookieHeader(setCookies = []) {
  * effects: `fetch(url, init)` → `{ status, headers: { get, getSetCookie }, text() }`;
  * `d1(sql, params)` → `{ ok, rows, changes } | { ok: false, cannotRun, why }`;
  * `sha256Hex(s)`; `randomToken()`.
+ *
+ * A pass also returns `session: { cookie, csrf }`, which the storage probe
+ * signs its requests with. `withOneRetry` keeps only `detail`, so the session
+ * never reaches the evidence rows.
  */
 export async function signInRoundTrip({ base, address, fetch, d1, sha256Hex, randomToken }) {
   const start = await fetch(`${base}/api/auth/magic/start`, {
@@ -270,7 +294,135 @@ export async function signInRoundTrip({ base, address, fetch, d1, sha256Hex, ran
   let who = null;
   try { who = JSON.parse(await me.text()); } catch { /* below */ }
   if (String(who?.email ?? '').toLowerCase() !== address) return { ok: false, detail: '/api/auth/me answered a different account' };
-  return { ok: true, detail: `signed in as the probe address through ${landed.pathname}` };
+  return {
+    ok: true,
+    detail: `signed in as the probe address through ${landed.pathname}`,
+    session: { cookie, csrf: csrfToken(verify.headers.getSetCookie?.() ?? []) },
+  };
+}
+
+/** What the storage probe writes over the probe user's `users.last_active_at` (D7149-p2). */
+export const LAST_ACTIVE_SENTINEL = '2000-01-01 00:00:00';
+
+const PNG_SIGNATURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+// A 1x1 8-bit greyscale image: IHDR's body, and IDAT's zlib stream for one white pixel.
+const IHDR_BODY = Uint8Array.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]);
+const IDAT_BODY = Uint8Array.from([0x78, 0x9c, 0x63, 0xf8, 0x0f, 0x00, 0x01, 0x01, 0x01, 0x00]);
+
+function pngChunk(type, body) {
+  const typed = new Uint8Array(4 + body.length);
+  typed.set(new TextEncoder().encode(type), 0);
+  typed.set(body, 4);
+  const out = new Uint8Array(8 + body.length + 4);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, body.length);
+  out.set(typed, 4);
+  view.setUint32(8 + body.length, crc32(typed) >>> 0);
+  return out;
+}
+
+/**
+ * The image the storage probe uploads: a valid 1x1 PNG whose `tEXt` chunk names
+ * the commit and the attempt, so the bytes read back can only be this write's.
+ */
+export function probePng(sha, attempt = 1) {
+  const text = new TextEncoder().encode(`Comment\0studioos staging qualification ${String(sha).slice(0, 40)} attempt ${attempt}`);
+  const parts = [PNG_SIGNATURE, pngChunk('IHDR', IHDR_BODY), pngChunk('tEXt', text), pngChunk('IDAT', IDAT_BODY), pngChunk('IEND', new Uint8Array(0))];
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+const HEADSHOT_PATH_RE = /^\/api\/settings\/headshot\/[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Storage reachability: one write and one read of staging's R2 bucket and of
+ * its KV namespace, through routes the Worker already serves, signed in with
+ * the sign-in probe's session (the owner's answer A, 2026-12-04). No route,
+ * header or flag is added for it (D7149-p2).
+ *
+ * R2 (`FILES`, `studioos-files-preview`):
+ *   1. `POST /api/settings/headshot` with a probe PNG answers 200 and names the
+ *      read path. The route puts the bytes in R2 (services/r2.ts).
+ *   2. `GET` that path answers 200 with the same bytes (SHA-256 equal), read
+ *      back from R2 by the route.
+ *
+ * KV (`RATE_LIMITS`): the Last Active middleware (middleware/lastActive.ts)
+ * runs after every authenticated, rate-limited `/api/*` request. It reads
+ * `last_active:<user>` from KV; on a miss it stamps `users.last_active_at` in
+ * D1 and writes the key for five minutes; on a hit it does nothing.
+ *   3. Step 1 was such a request, so `last_active_at` gets stamped (polled
+ *      from staging D1 for up to `stampWaitMs`) and the key gets written.
+ *   4. The probe overwrites `last_active_at` with `LAST_ACTIVE_SENTINEL`
+ *      (one row, the probe address).
+ *   5. `GET /api/settings` with the session answers 200. After `settleMs`
+ *      `last_active_at` still holds the sentinel: the middleware read the key
+ *      step 1 wrote. Had the write or the read failed, it would have stamped
+ *      again (it catches its KV errors and falls through to the stamp).
+ *
+ * effects: as `signInRoundTrip`, plus `sleep(ms)` and `now()`; responses also
+ * need `arrayBuffer()`; `sha256Hex` takes bytes.
+ */
+export async function storageReachability({
+  base, address, session, sha, attempt = 1, fetch, d1, sha256Hex, sleep, now,
+  stampWaitMs = 15_000, settleMs = 5_000, pollMs = 1_000,
+}) {
+  const cookie = session?.cookie;
+  if (!cookie) return { cannotRun: true, detail: 'no session: sign_in_round_trip did not pass' };
+  if (!session.csrf) return { ok: false, detail: 'the sign-in session set no CSRF cookie, so no write can be signed' };
+
+  const png = probePng(sha, attempt);
+  const put = await fetch(`${base}/api/settings/headshot`, {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json', 'x-csrf-token': session.csrf },
+    body: JSON.stringify({ data_uri: `data:image/png;base64,${Buffer.from(png).toString('base64')}` }),
+  });
+  let putBody = null;
+  try { putBody = JSON.parse(await put.text()); } catch { /* below */ }
+  if (put.status !== 200 || putBody?.ok !== true) {
+    return { ok: false, detail: `R2 write: POST /api/settings/headshot answered HTTP ${put.status}${putBody?.code ? ` ${putBody.code}` : ''}` };
+  }
+  const readPath = String(putBody.headshot_url ?? '');
+  if (!HEADSHOT_PATH_RE.test(readPath)) return { ok: false, detail: 'R2 write: the route named no headshot read path' };
+
+  const got = await fetch(`${base}${readPath}`);
+  if (got.status !== 200) return { ok: false, detail: `R2 read: GET /api/settings/headshot/:uid answered HTTP ${got.status}` };
+  const back = new Uint8Array(await got.arrayBuffer());
+  if (await sha256Hex(back) !== await sha256Hex(png)) {
+    return { ok: false, detail: `R2 read: ${back.length} bytes came back, not the ${png.length} written` };
+  }
+
+  const readStamp = async () => {
+    const r = await d1('SELECT last_active_at FROM users WHERE email = ?', [address]);
+    if (!r.ok) return r;
+    if (!r.rows?.length) return { ok: false, why: 'no users row for the probe address' };
+    return { ok: true, value: r.rows[0].last_active_at ?? null };
+  };
+  const d1Fail = (step, r) => (r.cannotRun ? { cannotRun: true, detail: `${step}: ${r.why}` } : { ok: false, detail: `${step}: ${r.why}` });
+
+  const deadline = now() + stampWaitMs;
+  let stamp = await readStamp();
+  while (stamp.ok && stamp.value == null && now() < deadline) {
+    await sleep(pollMs);
+    stamp = await readStamp();
+  }
+  if (!stamp.ok) return d1Fail('D1 read', stamp);
+  if (stamp.value == null) return { ok: false, detail: `KV write: no Last Active stamp within ${stampWaitMs} ms of an authenticated request` };
+
+  const set = await d1('UPDATE users SET last_active_at = ? WHERE email = ? AND last_active_at IS NOT NULL', [LAST_ACTIVE_SENTINEL, address]);
+  if (!set.ok) return d1Fail('D1 write', set);
+  if (set.changes !== 1) return { ok: false, detail: `the Last Active sentinel write changed ${set.changes} row(s), not 1` };
+
+  const again = await fetch(`${base}/api/settings`, { headers: { cookie } });
+  if (again.status !== 200) return { ok: false, detail: `KV read: GET /api/settings with the session answered HTTP ${again.status}` };
+  await sleep(settleMs);
+  const after = await readStamp();
+  if (!after.ok) return d1Fail('D1 read', after);
+  if (after.value !== LAST_ACTIVE_SENTINEL) {
+    return { ok: false, detail: 'KV read: the Worker stamped Last Active again, so the throttle key written one request earlier was not read back' };
+  }
+  return { ok: true, detail: `R2: ${png.length} bytes written and read back; KV: throttle key written and read back` };
 }
 
 /**
@@ -284,8 +436,9 @@ export async function signInRoundTrip({ base, address, fetch, d1, sha256Hex, ran
  *   now(), sleep(ms)            the clock
  *
  * The target is checked first: a refused target runs no probe and is exit 2.
+ * `storage` overrides the storage probe's waits (the tests pass zeros).
  */
-export async function runQualification({ release, production = {}, effects, retryMs = 5000 }) {
+export async function runQualification({ release, production = {}, effects, retryMs = 5000, storage = {} }) {
   const { fetch, d1, run, sha256Hex, randomToken, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = effects;
   const startedAt = new Date(now()).toISOString();
   const refused = targetProblems(release, production);
@@ -303,9 +456,18 @@ export async function runQualification({ release, production = {}, effects, retr
     await run('scripts/check-spa-live.mjs', [base], { SMOKE_EXPECT_SHA: release.sha, SMOKE_RETRIES: '1', SMOKE_HOSTS: '', GITHUB_STEP_SUMMARY: '' }),
   ), opts));
 
+  const address = probeAddress(release.fixture_run, release.sha);
+  let session = null;
   rows.push(await withOneRetry('sign_in_round_trip', async () => {
     if (!d1) return { cannotRun: true, detail: 'no staging D1 credential (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)' };
-    return signInRoundTrip({ base, address: probeAddress(release.fixture_run, release.sha), fetch, d1, sha256Hex, randomToken });
+    const out = await signInRoundTrip({ base, address, fetch, d1, sha256Hex, randomToken });
+    if (out?.ok === true) session = out.session;
+    return out;
+  }, opts));
+
+  rows.push(await withOneRetry('storage_reachability', async (attempt) => {
+    if (!d1) return { cannotRun: true, detail: 'no staging D1 credential (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)' };
+    return storageReachability({ base, address, session, sha: release.sha, attempt, fetch, d1, sha256Hex, sleep, now, ...storage });
   }, opts));
 
   rows.push(await withOneRetry('schema_parity', async () => schemaParityVerdict(

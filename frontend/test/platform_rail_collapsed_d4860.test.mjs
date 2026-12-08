@@ -111,7 +111,8 @@ test('Platform opens on the spine, whatever the shared preference says', async (
     assert.equal(r.one('rail').getAttribute('data-operations'), 'true');
     assert.equal(r.root(), 'collapsed', 'the frame narrows its track to the spine');
     assert.equal(r.one('checkbox-worker-rail-pin'), null, 'the pin is offered only on the open rail');
-    assert.equal(r.one('button-worker-rail-toggle').getAttribute('title'), 'Open Eadwyn: Ask about Platform');
+    // D9834 (ERL-06): the spine's control opens Eadwyn, with the waiting count once the read answers.
+    assert.equal(r.one('button-worker-rail-toggle').getAttribute('title'), 'Open Eadwyn');
   } finally { await r.close(); }
 });
 

@@ -2,6 +2,8 @@
   "GET /api/grow/ads": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: A venture's own read: no session 401, a non-member 403 naming nothing (canAccessProject), another venture's campaign under this venture's id 404, the venture's founder 200 without the internal campaign id."
   }
 }

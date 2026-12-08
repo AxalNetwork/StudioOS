@@ -55,6 +55,10 @@ export const SURFACES = [
   // callers means scanning two dozen page files for four prop values, which is
   // a scanner change rather than a list entry.
   ['copy', 'frontend/src/ui/WorkerRail.jsx', 'the workspace AI rail — headings, guardrail, usage meter'],
+  ['copy', 'frontend/src/ui/railShell.js', 'the Eadwyn rail\'s states, empty line, switch and trust line (D9834)'],
+  ['copy', 'frontend/src/ui/RailShell.jsx', 'the Eadwyn rail\'s proposals, state blocks and settings sheet (D9834)'],
+  ['copy', 'frontend/src/ui/eadwynRun.js', 'the "with Eadwyn" control\'s confirmation, failures and refusals (D9834 part 2)'],
+  ['copy', 'frontend/src/ui/EadwynControls.jsx', 'the "with Eadwyn" control, its run panel and the proposal block (D9834 part 2)'],
   // D698 — the rail's phone panel and the page's own Eadwyn button.
   ['copy', 'frontend/src/ui/EadwynPanel.jsx', 'the Eadwyn AI panel on a phone, and the button that opens it'],
   ['copy', 'frontend/src/components/advisor/PersonalAdvisor.jsx', 'the chatbot UI — header, placeholder, empty states'],
@@ -103,6 +107,8 @@ export const SURFACES = [
   // D6913 part 4: Eadwyn's proposal of a data room's open files not yet in the investor's Library.
   ['copy', 'frontend/src/pages/research/RoomLibrary.jsx', 'Research › Diligence room: Eadwyn\'s proposal card, its saving and failed states'],
   ['copy', 'frontend/src/pages/research/roomLibraryModel.js', 'the proposal\'s sentence, eyebrow, foot and outcome lines'],
+  ['copy', 'frontend/src/pages/research/FundRemoval.jsx', 'Research › My funds: Eadwyn\'s removal proposal card (D9803)'],
+  ['copy', 'frontend/src/pages/research/fundRemoval.js', 'the removal proposal\'s sentence'],
 ];
 
 /**
