@@ -4,7 +4,9 @@
  * and the canonical digest a revision and an operation key are compared by. Pure: no database, no clock of its own.
  *
  * THE KEYS are D5454's `REVISION_CONTENT_KEYS` (services/dealPreparation.ts); an unknown key is a field error, never
- * stored. `audience_manifest` belongs to release (ADP-04) and is refused here.
+ * stored. `audience_manifest` is saved here too (D5458-p4, #5458): its shape is D5457's own parser's, so a draft never
+ * holds an audience readiness would refuse. Who may receive is not decided here: readiness, publication and every
+ * retrieval read each recipient again.
  *
  * TWO KINDS OF EVIDENCE (D5456 part 3, owner 2026-12-04). `evidence_refs` is the field-level record of where a value
  * came from (`{field, kind: typed|quoted, source, url}`). `package_items` is the D5457 manifest, the canonical shape
@@ -165,7 +167,10 @@ export function validateChanges(input: unknown): { values: Content; errors: Fiel
     if (!(REVISION_CONTENT_KEYS as readonly string[]).includes(key)) { errors[key] = 'unknown_field'; continue; }
     const k = key as ContentKey;
     if (k === 'audience_manifest') {
-      if (raw != null) errors[k] = 'not_editable_here';
+      // D5458-p4: `{ audience, recipients }` by `parseManifest`, recipients kept in the order given; null clears it.
+      if (raw === null) { values[k] = null; continue; }
+      const m = parseManifest({ audience_manifest: raw });
+      if (!m.ok) errors[k] = m.code; else values[k] = m.manifest.audience;
       continue;
     }
     if (blank(raw)) { values[k] = null; continue; }

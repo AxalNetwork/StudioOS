@@ -139,7 +139,7 @@ test('T4 · currency, instrument, dates, URLs, unknown keys, the audience and ev
     [{ website: `https://example.test/${'a'.repeat(300)}` }, 'website', 'too_long'], [{ website: 'not a url' }, 'website', 'invalid_url'],
     [{ website: 'https://user:pw@example.test' }, 'website', 'invalid_url'],
     [{ title: 'x'.repeat(201) }, 'title', 'too_long'], [{ title: 42 }, 'title', 'not_text'],
-    [{ amount: 5 }, 'amount', 'unknown_field'], [{ audience_manifest: { investors: [1] } }, 'audience_manifest', 'not_editable_here'],
+    [{ amount: 5 }, 'amount', 'unknown_field'], [{ audience_manifest: { investors: [1] } }, 'audience_manifest', 'audience_unknown_field'],
     [{ evidence_refs: [{ field: 'target_raise', kind: 'quoted' }] }, 'evidence_refs', 'quoted_reference_needs_source'],
     [{ evidence_refs: [{ field: 'internal_notes', kind: 'typed' }] }, 'evidence_refs', 'invalid_reference_field'],
     [{ evidence_refs: [{ kind: 'rumour' }] }, 'evidence_refs', 'invalid_reference_kind'],
