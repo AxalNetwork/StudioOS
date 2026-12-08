@@ -8,10 +8,15 @@
  * incomplete and classifies as `full`. `failed.json`, an array of failed job names, adds the shadow score.
  * Writes pr-lane.json, and a table to GITHUB_STEP_SUMMARY when it is set. Always exits 0.
  */
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { classify, score, wouldRun } from '../lib/prLane.mjs';
 
+// One read, no separate existence check: a file that is absent reads as null.
+const readIfPresent = path => {
+  try { return readFileSync(path); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+};
 const full = reason => ({ lanes: ['full'], full: true, dependency: false, reason });
 let record;
 try {
@@ -21,7 +26,7 @@ try {
   const classification = classify({ files, author: process.env.AUTHOR, complete: Number.isSafeInteger(expected) && rows.length === expected });
   // The planner also writes suite-plan.json for the CI artifact; this report leaves no file but its own,
   // and puts back a plan that was already there (the CI suite job writes one before its tests run).
-  const before = existsSync('suite-plan.json') ? readFileSync('suite-plan.json') : null;
+  const before = readIfPresent('suite-plan.json');
   let parts;
   try { parts = JSON.parse(execFileSync(process.execPath, ['scripts/test-drift-parts.mjs', '--plan', '--equal-weights'], { encoding: 'utf8' })); }
   finally { if (before === null) rmSync('suite-plan.json', { force: true }); else writeFileSync('suite-plan.json', before); }
