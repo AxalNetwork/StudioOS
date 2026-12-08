@@ -12,9 +12,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADMISSION_WAIT_MS, MAX_BEHIND_COMMITS, MAX_BEHIND_MS, PRE_VERSION_ROUTE, VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT,
+import { ADMISSION_WAIT_MS, CHECK_WAIT_MS, MAX_BEHIND_COMMITS, MAX_BEHIND_MS, PRE_VERSION_ROUTE, VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT,
   VERSION_ROUTE_COMMIT,
-  servesNoVersionRoute, verifyCandidate }
+  servesNoVersionRoute, verifyCandidate, waitFor }
   from '../verify-production-candidate.mjs';
 import { checkProductionQueues } from '../check-production-queues.mjs';
 import { classifyStartup } from '../check-worker-startup.mjs';
@@ -428,16 +428,25 @@ test('D9253 part 3: the version read sends the smoke request, names a failed rea
   assert.deepEqual([JSON.parse(thrown.stdout).status, JSON.parse(thrown.stdout).deployed], ['verified', PRE_VERSION_ROUTE]);
 });
 
-// D10041: admission waits 240 minutes for pending checks, and its job limit stays above that wait,
-// so a backlog ends in the script's own `waiting` report, never in a job cancelled mid-poll.
-test('D10041: the admission wait is 240 minutes and fits inside the admission job limit', () => {
-  assert.equal(ADMISSION_WAIT_MS, 240 * 60_000);
-  const deploy = workflow('cloudflare-worker-deploy');
-  const job = deploy.match(/\n  admission:\n([\s\S]*?)\n  [a-z-]+:\n/)?.[1] ?? '';
-  const limit = Number(job.match(/^    timeout-minutes: (\d+)$/m)?.[1]);
-  assert.ok(limit * 60_000 > ADMISSION_WAIT_MS + 60_000, `admission job limit ${limit} min must exceed the wait plus one poll`);
+// D10041: the Worker release's admission waits 240 minutes for pending checks and its job limit leaves a
+// margin above that wait. `--wait` (the Meeting bot, inside a 125-minute whole deploy job) keeps 95 minutes.
+test('D10041: only --wait-for-decision waits 240 minutes, inside the admission job limit; --wait keeps 95', () => {
+  assert.deepEqual([ADMISSION_WAIT_MS, CHECK_WAIT_MS], [240 * 60_000, 95 * 60_000]);
+  assert.deepEqual(['--wait-for-decision', '--wait', '--once'].map(waitFor), [ADMISSION_WAIT_MS, CHECK_WAIT_MS, 0]);
+  const limitOf = (text, job) => Number((text.match(new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)\\n    steps:`))?.[1] ?? '')
+    .match(/^    timeout-minutes: (\d+)$/m)?.[1]);
+  const deploy = workflow('cloudflare-worker-deploy'), bot = workflow('meeting-bot-deploy');
+  // Setup, the shadow step (5 minutes at most) and one polling round come out of the margin.
+  const limit = limitOf(deploy, 'admission');
+  assert.ok(limit * 60_000 >= ADMISSION_WAIT_MS + 15 * 60_000, `admission job limit ${limit} min must leave 15 minutes above the wait`);
   assert.ok(limit <= 360, 'a hosted job cannot run longer than 360 minutes');
-  // The polling loop's deadline is this constant, not a second literal beside it.
+  // Each workflow's waiting call site, by mode: the long wait belongs to the Worker release alone.
+  const modes = text => [...text.matchAll(/verify-production-candidate\.mjs "\$GITHUB_SHA" (--[a-z-]+)/g)].map(m => m[1]);
+  assert.deepEqual(modes(deploy).filter(mode => mode !== '--once'), ['--wait-for-decision']);
+  assert.deepEqual(modes(bot).filter(mode => mode !== '--once'), ['--wait']);
+  const botLimit = Number(bot.match(/^    timeout-minutes: (\d+)$/m)?.[1]);
+  assert.ok(botLimit * 60_000 >= CHECK_WAIT_MS + 30 * 60_000, `the bot's ${botLimit}-minute job must keep 30 minutes after its wait`);
+  // The polling loop's deadline is the per-mode wait, not a literal beside it.
   const script = readFileSync(new URL('../verify-production-candidate.mjs', import.meta.url), 'utf8');
-  assert.match(script, /const deadline = Date\.now\(\) \+ \(mode === '--once' \? 0 : ADMISSION_WAIT_MS\);/);
+  assert.match(script, /const deadline = Date\.now\(\) \+ waitFor\(mode\);/);
 });

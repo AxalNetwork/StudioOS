@@ -23,10 +23,14 @@ const apiRoot = `/repos/${repo}`;
 // D8932: how far a verified candidate may trail the main tip and still ship.
 export const MAX_BEHIND_COMMITS = 30;
 export const MAX_BEHIND_MS = 6 * 60 * 60_000;
-// D10041 (#10041): how long admission waits for a missing or pending check (was 95 minutes, D5501). Under a
-// hosted-runner backlog main's CI can start more than 95 minutes after the push, so every candidate timed out
-// and production stopped moving. The admission job's timeout-minutes (245) stays above this.
+// D10041 (#10041): how long the Worker release's `--wait-for-decision` waits for a missing or pending check (95
+// minutes before, D5501). Under a hosted-runner backlog main's CI can start more than 95 minutes after the push, so
+// every candidate timed out and production stopped moving. The admission job's timeout-minutes (255) leaves a
+// nominal 15 minutes for setup, the shadow provenance step and a polling round that is in flight at the deadline.
 export const ADMISSION_WAIT_MS = 240 * 60_000;
+// `--wait` keeps D5501's 95 minutes: the Meeting bot runs it inside its 125-minute whole deploy job.
+export const CHECK_WAIT_MS = 95 * 60_000;
+export const waitFor = mode => mode === '--wait-for-decision' ? ADMISSION_WAIT_MS : mode === '--wait' ? CHECK_WAIT_MS : 0;
 // D8932: the Worker production serves, as GET /api/public/version names it (D8073).
 const DEPLOYED_VERSION_URL = `https://axal.vc${VERSION_PATH}`;
 // D9253: GET /api/public/version arrived with this main commit (#8094, D8073). A Worker that answers
@@ -195,7 +199,7 @@ async function main(candidate, mode) {
       await delay(VERSION_READ_RETRY_MS);
     }
   }
-  const deadline = Date.now() + (mode === '--once' ? 0 : ADMISSION_WAIT_MS);
+  const deadline = Date.now() + waitFor(mode);
   let report;
   do {
     try { report = await verifyCandidate(candidate, get, readDeployed); }
