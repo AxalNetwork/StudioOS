@@ -292,7 +292,9 @@ export function FacilitatorGroupSessionsPage() {
           onScheduled={(s) => { setJustScheduled(s); setTab('upcoming'); load(); }}
         />
       )}
-      {phone && state !== 'no_profile' && !scheduling && <div className={STICKY}>{scheduleButton}</div>}
+      {/* #8989: the bar stays mounted while the sheet is open, only hidden, so Escape or Cancel returns focus to this
+          same Schedule button. Unmounting it left the dialog nothing to return focus to at phone width. */}
+      {phone && state !== 'no_profile' && <div className={scheduling ? 'hidden' : STICKY} hidden={!!scheduling} data-testid="group-sessions-sticky">{scheduleButton}</div>}
     </main>
   );
 }
