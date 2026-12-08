@@ -19,7 +19,7 @@ import {
   RETURN_TASK, connectionState, editableVentures, fromRaise, ledgerHref, moveWarning, revocationFailed, signInParams,
   signInReturn, statementRows, ventureName, ventureParam,
 } from '../src/pages/account/quickbooksConnectorModel.js';
-import { ConnectPanel, ConnectionCard, DisconnectFlow, StatementsCard } from '../src/pages/account/QuickBooksConnector.jsx';
+import { ConnectPanel, QuickBooksConnectionCard, DisconnectFlow, StatementsCard } from '../src/pages/account/QuickBooksConnector.jsx';
 import { LedgerPart } from '../src/pages/raise/useoffunds/FromYourLedger.jsx';
 
 const read = (f) => readFileSync(resolve(process.cwd(), f), 'utf8');
@@ -88,24 +88,24 @@ test('D5836 p3 RA-39, RA-47: the address — venture, from Raise, and the sign-i
 });
 
 test('D5836 p3 RA-38: Your connection draws every fact, each Not recorded with its reason when missing', () => {
-  const t = text(html(h(ConnectionCard, { st: connectionState({ connection: CONN }), boundName: 'Venture One', projects: PROJECTS, onRetry: noop })));
+  const t = text(html(h(QuickBooksConnectionCard, { st: connectionState({ connection: CONN }), boundName: 'Venture One', projects: PROJECTS, onRetry: noop })));
   for (const s of ['Active', 'A QuickBooks company is connected', 'Venture One', 'Sandbox', '12 Nov 2026', 'first connect; reconnecting keeps it', '26 Nov 2026, 09:14', 'None']) assert.ok(t.includes(s), s);
-  const bare = text(html(h(ConnectionCard, { st: connectionState({ connection: { ...CONN, environment: null, last_complete_sync_at: null } }), boundName: 'Venture One', projects: PROJECTS, onRetry: noop })));
+  const bare = text(html(h(QuickBooksConnectionCard, { st: connectionState({ connection: { ...CONN, environment: null, last_complete_sync_at: null } }), boundName: 'Venture One', projects: PROJECTS, onRetry: noop })));
   assert.ok(bare.includes('Needs attention'));
   assert.ok(bare.includes('An older connection does not say whether it reads the sandbox or production.'));
   assert.ok(bare.includes('Not synced yet'));
-  const revoked = text(html(h(ConnectionCard, { st: connectionState({ connection: { ...CONN, last_error: 'quickbooks_grant_revoked', last_error_message: 'Sign in to QuickBooks again.' } }), boundName: 'Venture One', projects: PROJECTS, onRetry: noop })));
+  const revoked = text(html(h(QuickBooksConnectionCard, { st: connectionState({ connection: { ...CONN, last_error: 'quickbooks_grant_revoked', last_error_message: 'Sign in to QuickBooks again.' } }), boundName: 'Venture One', projects: PROJECTS, onRetry: noop })));
   assert.ok(revoked.includes('Needs reconnect'));
   assert.ok(revoked.includes('Sign in to QuickBooks again.'), 'the Worker\'s sentence for the code');
   assert.ok(revoked.includes('quickbooks_grant_revoked'));
-  const noVenture = text(html(h(ConnectionCard, { st: connectionState({ connection: { ...CONN, project_id: null } }), boundName: null, projects: PROJECTS, onRetry: noop })));
+  const noVenture = text(html(h(QuickBooksConnectionCard, { st: connectionState({ connection: { ...CONN, project_id: null } }), boundName: null, projects: PROJECTS, onRetry: noop })));
   assert.ok(noVenture.includes('Not connected to a venture'));
-  const unreadable = html(h(ConnectionCard, { st: connectionState({ error: { status: 503 } }), onRetry: noop }));
+  const unreadable = html(h(QuickBooksConnectionCard, { st: connectionState({ error: { status: 503 } }), onRetry: noop }));
   assert.match(unreadable, /role="alert"/);
   assert.ok(text(unreadable).includes('It is not “not connected”.'));
   assert.match(unreadable, /data-testid="qb-retry"/);
-  assert.match(html(h(ConnectionCard, { st: connectionState(undefined) })), /aria-busy="true"/);
-  assert.equal(html(h(ConnectionCard, { st: connectionState({ connection: null }) })), '', 'no connection: the connect panel says it, not this card');
+  assert.match(html(h(QuickBooksConnectionCard, { st: connectionState(undefined) })), /aria-busy="true"/);
+  assert.equal(html(h(QuickBooksConnectionCard, { st: connectionState({ connection: null }) })), '', 'no connection: the connect panel says it, not this card');
 });
 
 test('D5836 p3 RA-38: Statements read — the latest of each, Corrected, and a failed read is never "no statements"', () => {
