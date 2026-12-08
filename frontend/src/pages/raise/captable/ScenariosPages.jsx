@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { capTableScenariosApi } from '../../../lib/api/capTableScenarios';
 import { Unreadable } from '../../../ui';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
+import { PhoneCardList, PhoneTableSwitch } from '../../../ui/phone/PhoneCardList';
 import { ChartTable, Columns, ExitSteps, Legend, WeekLines } from '../../../ui/Charts';
 import CapTableDialog, { useWrite } from './CapTableDialog';
 import { Tag } from './CapTableTag';
@@ -337,7 +338,34 @@ function TodayEditor({ draft, setDraft, instruments, currency }) {
   );
 }
 
+/** D5075 part 3 (#5075): Before and after on a phone, one holder or group a card: the label, then the start, after and change, in the table's order. */
+export function ScenarioResultCards({ rows, beforeWord, afterWord }) {
+  return (
+    <PhoneCardList label="Before and after" testId="captable-scenario-result-cards" cards={rows.map((r) => ({
+      key: r.key,
+      title: r.group ? r.label : <span className="font-semibold">{r.label}</span>,
+      lines: [
+        [beforeWord, <>{r.before}{r.note ? <span className="block font-sans text-[11px]">{r.note}</span> : null}</>, { mono: true }],
+        [afterWord, r.after, { mono: true }],
+        ['Change', r.change, { mono: true }],
+      ],
+    }))} />
+  );
+}
+
+/** D5075 part 3 (#5075): the exit waterfall on a phone, one holder a card: the holder, then Group, Preference, the choice and Payout. */
+export function WaterfallCards({ rows }) {
+  return (
+    <PhoneCardList label="Exit waterfall" testId="captable-waterfall-cards" cards={rows.map((r) => ({
+      key: r.holder,
+      title: r.holder,
+      lines: [['Group', r.group], ['Preference', r.preference, { mono: true }], ['Takes the preference or converts', r.takes, { wide: true }], ['Payout', r.payout, { mono: true }]],
+    }))} />
+  );
+}
+
 function ResultsBlocks({ run, onRecord, today, currency }) {
+  const phone = usePhoneWidth();
   if (run.status === 'idle') return null;
   if (run.status === 'invalid' || run.status === 'refused') {
     return (
@@ -352,14 +380,18 @@ function ResultsBlocks({ run, onRecord, today, currency }) {
   const rows = beforeAfter(result, todayPrice(today, onRecord, currency), currency);
   const events = roundEvents(result, currency);
   const notes = [...engineNotes(result), ...notModelled(run.data)];
+  const beforeWord = onRecord ? 'Today' : 'Start';
+  const afterWord = `After ${result.rounds?.length ? result.rounds[result.rounds.length - 1].name : 'the rounds'}`;
+  const resultCards = <ScenarioResultCards rows={rows} beforeWord={beforeWord} afterWord={afterWord} />;
   return (
     <>
       <Block title="Before and after" tags={<>{onRecord ? <Tag kind="record" /> : null}<Tag kind="modelled" /></>} testId="captable-scenario-results"
         foot={onRecord ? 'Today is on record. Everything after the round is Modelled.' : 'The start is your typed model, not the record. Everything here is Modelled.'}>
+        <PhoneTableSwitch phone={phone} testId="captable-scenario-results" cards={resultCards}>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse" data-testid="captable-scenario-results-table">
             <thead><tr className="border-b border-axal-hairline dark:border-gray-700">
-              {['Holder or group', onRecord ? 'Today' : 'Start', `After ${result.rounds?.length ? result.rounds[result.rounds.length - 1].name : 'the rounds'}`, 'Change'].map((c) => <th key={c} className={TH}>{c}</th>)}
+              {['Holder or group', beforeWord, afterWord, 'Change'].map((c) => <th key={c} className={TH}>{c}</th>)}
             </tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -373,6 +405,7 @@ function ResultsBlocks({ run, onRecord, today, currency }) {
             </tbody>
           </table>
         </div>
+        </PhoneTableSwitch>
       </Block>
       <Block title="What happens in each round" tags={<Tag kind="modelled" />} testId="captable-scenario-events">
         {events.length === 0
@@ -393,6 +426,7 @@ function ResultsBlocks({ run, onRecord, today, currency }) {
 function WaterfallBlocks({ result, assumptions, attached, canAttach, onAttach, currency }) {
   const list = waterfallsOf(result);
   const [at, setAt] = useState(0);
+  const phone = usePhoneWidth();
   if (!list.length) {
     return <Block title="Exit waterfall" tags={<Tag kind="modelled" />} testId="captable-waterfall"><p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="captable-waterfall-none">No exit value is set, so no waterfall is drawn. Add one in the inputs.</p></Block>;
   }
@@ -415,6 +449,7 @@ function WaterfallBlocks({ result, assumptions, attached, canAttach, onAttach, c
         {!table
           ? <p className={AMBER} data-testid="captable-waterfall-not-calculated">This exit is not calculated. {engineNotes(result).join(' ')}</p>
           : (
+            <PhoneTableSwitch phone={phone} testId="captable-waterfall" cards={<WaterfallCards rows={table.rows} />}>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse" data-testid="captable-waterfall-table">
                 <thead><tr className="border-b border-axal-hairline dark:border-gray-700">{['Holder', 'Group', 'Preference', 'Takes the preference or converts', 'Payout'].map((c) => <th key={c} className={TH}>{c}</th>)}</tr></thead>
@@ -431,6 +466,7 @@ function WaterfallBlocks({ result, assumptions, attached, canAttach, onAttach, c
                 </tbody>
               </table>
             </div>
+            </PhoneTableSwitch>
           )}
       </Block>
       <ChartBlock title="Share of the exit, by group" testId="captable-steps"
