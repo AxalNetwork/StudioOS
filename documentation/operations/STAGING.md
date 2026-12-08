@@ -489,9 +489,10 @@ works, and reports one result, `staging qualification`, with a row per probe:
 
 | Probe | What it runs, pointed at staging | Passes when |
 | --- | --- | --- |
-| `api_health` | `GET /api/health` and `GET /api/public/version` | health is `ok` with a D1 binding, and the served sha is the published commit |
+| `api_health` | `GET /api/health` and `GET /api/public/version` | health is `ok`, and the served sha is the published commit (D9191: the D1 binding is `sign_in_round_trip`'s to prove) |
 | `shell_routes` | `scripts/check-spa-live.mjs <staging host>`, unchanged, with `SMOKE_EXPECT_SHA` | it exits 0: every shell route, the entry module, the assets and the security headers |
 | `sign_in_round_trip` | `/magic/start` for `syn-<run>-qual<sha8>@synthetic.invalid`, the token row swapped in staging D1, `/magic/verify`, `/api/auth/me` | the link signs in and `/me` answers the probe address |
+| `storage_reachability` | with the sign-in session: `POST /api/settings/headshot` and `GET /api/settings/headshot/:uid` (R2 `FILES`); the Last Active throttle key in `RATE_LIMITS`, observed through `users.last_active_at` in staging D1 around a `GET /api/settings` | the photo's bytes come back unchanged, and the second request reads the KV key the first one wrote (D7149-p2) |
 | `schema_parity` | `scripts/check-baseline-drift.mjs` with `DRIFT_D1_NAME=studioos-db-preview`, then `migrate-d1.mjs --preview --dry-run` | the fresh build matches staging D1 and 0 migrations are pending |
 
 - **One retry per probe.** Both attempts are recorded. A pass on the retry
@@ -537,8 +538,14 @@ evidence archive:
 
 The job summary gets the same rows as a table.
 
-**Not yet a probe: storage reachability** (R2 and KV through the Worker).
-D7149 § "Not decided here" gives the two ways to add it.
+**Storage reachability** (D7149-p2, the owner's answer A) uses only routes the
+Worker already serves, signed in as the probe address. It needs no credential
+beyond the D1 one. What it does not cover:
+
+- the other buckets and namespaces (`PUBLICATIONS`, `COMPANY_LOGOS`, `TOKENS`,
+  `OAUTH_KV`);
+- clean-up of its own photo. Each release leaves one photo of about 170 bytes
+  in `studioos-files-preview`, which the fixtures' cleanup does not delete yet.
 
 ## Open questions for the owner
 

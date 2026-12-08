@@ -20,7 +20,7 @@ import {
   EXPLORING_EXAMPLE_STATES, FOUNDER_FIGURES, PREVIEW_COPY, examplesOf, exampleStateOf, pageName, viewAsPath,
 } from '../src/components/rolePreviewModel.js';
 import {
-  AVAILABLE_NOW, OPENS_WITH_MEMBERSHIP, PROFILING_NA, discoveryOf, exploringStateOf, nextStepFor, trackOf, welcomeLine,
+  AVAILABLE_NOW, OPENS_WITH_MEMBERSHIP, discoveryOf, exploringStateOf, nextStepFor, trackOf, welcomeLine,
 } from '../src/pages/exploringModel.js';
 import { SIDEBAR_GROUPS } from '../src/sidebarConfig.js';
 import ViewModeContext from '../src/contexts/ViewModeContext.js';
@@ -218,7 +218,7 @@ test('Back to HQ returns focus to the trigger and says the preview ended, polite
   assert.match(sw, /ref=\{triggerRef\}/);
   assert.match(sw, /role="status" aria-live="polite"/);
   assert.match(sw, /`Preview ended\. You are back in \$\{home\.label\}\.`/);
-  assert.match(sw, /className="min-h-11 [^"]*sm:min-h-0/);
+  assert.match(sw, /className="min-h-11 [^"]*lg:min-h-0/);
 });
 
 test('Fit agrees with Completion when profiling does not apply', () => {

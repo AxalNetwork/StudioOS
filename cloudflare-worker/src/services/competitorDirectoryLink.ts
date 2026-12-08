@@ -17,6 +17,7 @@
  * plain text, which is what the canvas draws. Nothing is written: the link is
  * not stored, so a directory row that changes moves the link with it.
  */
+import { REACHABLE_COMPANIES } from './researchCompanyRead';
 
 type CandidateLike = { id?: unknown; name?: unknown; domain?: unknown; url?: unknown };
 type DirectoryRow = { uid?: unknown; name?: unknown; website?: unknown };
@@ -75,8 +76,11 @@ export function matchDirectory(candidates: CandidateLike[], rows: DirectoryRow[]
  * The directory rows that could match these candidates: an exact name, or a
  * website containing one of their hosts (the host test proper is
  * `matchDirectory`'s). Both lists are bound as JSON arrays, never interpolated.
+ *
+ * D7823 (#7823): the rows come from the served company rows (REACHABLE_COMPANIES), so an excluded or withdrawn
+ * record never links and a held one still does, as its profile still opens.
  */
-export const DIRECTORY_CANDIDATE_ROWS_SQL = `SELECT uid, name, website FROM research_company_directory
+export const DIRECTORY_CANDIDATE_ROWS_SQL = `SELECT uid, name, website FROM ${REACHABLE_COMPANIES} c
   WHERE lower(trim(name)) IN (SELECT value FROM json_each(?))
      OR EXISTS (SELECT 1 FROM json_each(?) AS h WHERE instr(lower(website), h.value) > 0)`;
 

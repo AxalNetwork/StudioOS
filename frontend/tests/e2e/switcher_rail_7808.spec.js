@@ -174,6 +174,9 @@ test.describe('The Worker rail\'s absent line passes colour contrast (D7662)', (
       const { writes } = await visit(page, '/expertise', { theme });
       const rail = page.locator('aside.fwr');
       await expect(rail).toHaveCount(1);
+      // D9834 (ERL-03): the models, and their Not recorded line, are in the settings sheet the gear opens.
+      await rail.getByRole('button', { name: 'Eadwyn settings' }).click();
+      await expect(rail.getByRole('dialog', { name: 'Eadwyn settings' })).toBeVisible();
       const absent = rail.getByTestId('text-worker-rail-model-none');
       await expect(absent).toBeVisible();
       await expect(absent).toHaveClass(/(^|\s)fwr-absent(\s|$)/);

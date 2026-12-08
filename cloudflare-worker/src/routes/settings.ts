@@ -484,7 +484,7 @@ settings.post('/headshot', async (c) => {
   if (oldKey && oldKey !== meta.file_key) {
     try { await c.env.FILES.delete(oldKey); await missingMemberFileStatement(c.env,oldKey,user.id).run(); } catch {}
   }
-  return c.json({ ok: true, headshot_url: `/api/settings/headshot/${prev[0]?.uid || user.id}` });
+  return c.json({ ok: true, headshot_url: `/api/settings/headshot/${prev[0]?.uid || user.uid}` });
 });
 
 // --- GET /api/settings/headshot/:uid (public) -------------------------------
@@ -494,9 +494,9 @@ settings.get('/headshot/:uid', async (c) => {
   const uid = c.req.param('uid');
   if (!uid) return c.json({ error: 'uid required' }, 400);
   const sql = getSQL(c.env);
-  // Accept either the user uid or the numeric id. D1 is SQLite, so use CAST
-  // (Postgres-style `::text` would parse-error here).
-  const rows = await sql`SELECT headshot_r2_key, privacy_prefs FROM users WHERE uid = ${uid} OR CAST(id AS TEXT) = ${uid}`;
+  // D4570-p28 (owner answer A): the same rule as the public card. Only an active account's photo is served, and
+  // only by its uid: a numeric id no longer resolves, and a deactivated member reads as an unknown one.
+  const rows = await sql`SELECT headshot_r2_key, privacy_prefs FROM users WHERE uid = ${uid} AND is_active = 1`;
   await sql.end();
   if (!rows.length || !rows[0].headshot_r2_key) return c.json({ error: 'Not found' }, 404);
   const privacy = safeJson<any>(rows[0].privacy_prefs, { public_profile: { headshot: true } });

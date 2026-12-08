@@ -26,6 +26,13 @@
  *   8. a template the example covers none of opens on its blank structure,
  *      with Example unavailable.
  *
+ * Low data and missing media in the browser (PTP12, PTP15; the step-down rules are
+ * D8770-p2's `seriesPanel` and `withMedia`):
+ *   9. a traction chart fed 2 points, 1 point and none draws "2 points · shown as
+ *      figures", one figure with its month, and "Not recorded" with where the
+ *      figures come from, never a line through two points; a screenshot with no
+ *      picture is a labelled frame; nothing runs past its area, at 1440 and 390.
+ *
  * Screenshots are written next to the run's results for a person to compare
  * with the PTP boards (the visual snapshots); the overflow check is the gate.
  */
@@ -232,3 +239,49 @@ test('a template the example covers none of opens on its blank structure, with E
   await expect(aside.locator('[data-view="example"]')).toHaveCount(0);
   await expect(aside).not.toContainText('Larder Lane');
 });
+
+for (const width of [1440, 390]) {
+  test(`low data and missing media: a chart steps down and a missing screenshot is a labelled frame, at ${width}px`, async ({ page, request }, testInfo) => {
+    const m = await prepare(page, request);
+    await page.setViewportSize({ width, height: 900 });
+    let shot = null;
+    await page.route(`**/api/decks/templates/${KT}`, async (route) => {
+      const json = await (await route.fetch()).json();
+      const chart = json.cards[2].blocks.find((b) => b.kind === 'chart');
+      // Synthetic, low: two months of one series, one of another, none of a third.
+      chart.series = [
+        { label: '[MRR]', unit: 'usd', points: [{ x: '2026-10', y: 4200 }, { x: '2026-11', y: 5100 }] },
+        { label: '[Paying customers]', unit: 'count', points: [{ x: '2026-11', y: 41 }] },
+        { label: '[Churn]', binding: { source_key: 'grow.churn' } },
+      ];
+      const i = json.cards.findIndex((c) => c.blocks.some((b) => b.kind === 'image'));
+      shot = i < 0 ? null : { index: i, id: json.cards[i].blocks.find((b) => b.kind === 'image').id };
+      for (const b of json.cards[i]?.blocks ?? []) if (b.kind === 'image') { b.image_url = null; b.tag = 'screenshot'; }
+      await route.fulfill({ json });
+    });
+    await page.goto(`/raise/pitch/templates?project_id=${m.oneClick.projectId}`);
+    await page.getByTestId(`pitch-templates-tile-${KT}`).click();
+    await (width < 1024 ? page.getByTestId('pitch-templates-sheet') : page.getByTestId('pitch-templates-preview')).getByTestId('pitch-templates-all').click();
+    const dialog = page.getByTestId('pitch-templates-all-dialog');
+    await dialog.getByTestId('pitch-templates-all-view-blank').click();
+
+    const traction = dialog.getByTestId('pitch-templates-all-2');
+    const svg = traction.locator('[data-plan="panels"]');
+    await expect(svg).toHaveCount(1);
+    expect(await svg.locator('g[data-state]').evaluateAll((gs) => gs.map((g) => g.getAttribute('data-state')))).toEqual(['figures', 'figure', 'none']);
+    await expect(svg).toHaveAttribute('aria-label', '[MRR]: $4.2k Oct → $5.1k Nov; [Paying customers]: 41; [Churn]: Not recorded');
+    await expect(svg).toContainText('2 points · shown as figures');
+    await expect(svg).toContainText('Nov 2026');
+    await expect(svg).toContainText('Your figures from Grow');
+    await expect(svg.locator('g[data-state="figures"] polyline, g[data-state="figures"] path')).toHaveCount(0);
+
+    expect(shot, 'Kitchen Table has an image block').not.toBeNull();
+    const media = dialog.getByTestId(`pitch-templates-all-${shot.index}`).locator('img[src^="data:image/svg+xml"]').first();
+    await expect(media).toHaveCount(1);
+    expect(decodeURIComponent(await media.getAttribute('src'))).toContain('Screenshot · not added yet');
+
+    expect(await overflowing(dialog)).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath(`kitchen-table-low-data-${width}.png`), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

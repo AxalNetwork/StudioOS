@@ -8,7 +8,7 @@
  *                        nodes: { not_started, pending, running, … } | null, plan_unreadable }], next_cursor }
  *     ?cursor=<next_cursor>   the next page, newest first
  *   GET /:uid        → { run, budget, levels, nodes: [{ key, title, depends_on, skill, agent, policy, state, reason,
- *                        readiness, output, attempts: [{ uid, attempt, status, refusal, model, charged_microusd, … }] | null }],
+ *                        readiness, output, attempts: [{ uid, attempt, status, refusal, admitted_at, started_at | null, model, charged_microusd, … }] | null }],
  *                        attempts_unreadable, brief: { assembled, proposal_uid, notice, sections }, cost_totals: null }
  *                      404 not_found for no such run (or a uid that is not one)
  *

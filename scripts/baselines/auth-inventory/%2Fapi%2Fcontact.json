@@ -2,6 +2,8 @@
   "POST /api/contact": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: A public write. Stores only the typed fields under a server-chosen uid and ip hash, with no account; a body uid, user_id, kind or stamp is ignored, a session changes nothing, and the answer is {ok, reference} with no address. A honeypot stores nothing. No dedicated rate-limit bucket (hardening note)."
   }
 }

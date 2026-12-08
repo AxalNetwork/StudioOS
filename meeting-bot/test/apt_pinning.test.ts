@@ -48,10 +48,12 @@ function snapshotDate(): string | undefined {
 
 /** A command that replaces the apt source with the snapshot for the fixed date. */
 function writesSnapshotSource(command: string, date: string): boolean {
-  const stamp = `(?:\\$\\{DEBIAN_SNAPSHOT\\}|${date})`;
-  return new RegExp(`URIs: http://snapshot\\.debian\\.org/archive/debian/${stamp}["' ]`).test(command)
-    && new RegExp(`URIs: http://snapshot\\.debian\\.org/archive/debian-security/${stamp}["' ]`).test(command)
-    && !/deb\.debian\.org/.test(command)
+  const fields = [...command.matchAll(/\bURIs:\s+([^'"]+)/g)];
+  const uris = fields.flatMap(([, field]) => field.trim().split(/\s+/));
+  const pinned = (archive: string, uri: string) => [date, '${DEBIAN_SNAPSHOT}'].some((stamp) =>
+    uri === `http://snapshot.debian.org/archive/${archive}/${stamp}`);
+  return ['debian', 'debian-security'].every(archive => uris.some(uri => pinned(archive, uri)))
+    && uris.every(uri => pinned('debian', uri) || pinned('debian-security', uri))
     && />\s*\/etc\/apt\/sources\.list\.d\/debian\.sources$/.test(command);
 }
 
@@ -92,6 +94,18 @@ function installs(date: string): Install[] {
   }
   return found;
 }
+
+test('both snapshot archives are required and every URI must be pinned', () => {
+  const date = '20261101T000000Z';
+  const archive = 'http://snapshot.debian.org/archive/';
+  const source = (debian: string, security: string) =>
+    `printf '%s\\n' 'URIs: ${debian}' 'URIs: ${security}' > /etc/apt/sources.list.d/debian.sources`;
+  const debian = archive + 'debian/' + date;
+  const security = archive + 'debian-security/' + date;
+  assert.ok(writesSnapshotSource(source(debian, security), date));
+  assert.equal(writesSnapshotSource(source(debian, debian), date), false);
+  assert.equal(writesSnapshotSource(source(debian + ' https://mirror.example/debian', security), date), false);
+});
 
 test('the snapshot date is a fixed timestamp, not a moving suite', () => {
   const date = snapshotDate();

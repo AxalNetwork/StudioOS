@@ -52,7 +52,7 @@
 .ax-nl-switch:disabled { opacity: .5; cursor: not-allowed; }
 
 /* The three pages. */
-.ax-nl-page { padding: 64px 0 80px; }
+.ax-nl-page { padding-top: 64px; padding-bottom: 80px; }
 .ax-nl-page-in { max-width: 620px; }
 .ax-nl-h1 { font-size: 40px; letter-spacing: -0.02em; color: var(--ax-ink); }
 .ax-nl-lede { margin: 12px 0 24px; font-size: 16px; line-height: 1.6; color: var(--ax-body); }
@@ -63,14 +63,40 @@
 .ax-nl-danger { background: none; border: 0; padding: 0; font-size: 13px; font-weight: 700; color: #b91c1c; cursor: pointer; }
 .ax-nl-email { margin: 0 0 12px; font-size: 13px; color: var(--ax-muted); }
 
+/* D7014 part 2 (#7014), WEB-05: the cadence line and the fresh-link form. */
+.ax-nl-cad { margin: -12px 0 24px; font-size: 15px; font-weight: 600; line-height: 1.55; color: var(--ax-ink); }
+.ax-nl-fresh { margin-top: 28px; display: flex; flex-direction: column; gap: 14px; max-width: 520px; }
+.ax-nl-fresh-f { display: flex; flex-direction: column; gap: 6px; }
+.ax-nl-fresh-f label { font-size: 13px; font-weight: 700; color: var(--ax-ink); }
+.ax-nl-fresh .ax-nl-input { min-height: 44px; font-size: 14px; }
+.ax-nl-fresh .ax-nl-input:disabled { background: #f7f6fa; color: var(--ax-muted); }
+.ax-site .ax-nl-fresh-send { align-self: flex-start; }
+.ax-site .ax-nl-fresh-send:disabled { opacity: .6; cursor: not-allowed; }
+.ax-site .ax-nl-fresh-send:focus-visible, .ax-nl-fresh-again:focus-visible { outline: 2px solid var(--ax-violet); outline-offset: 3px; }
+.ax-nl-fresh-sent {
+  margin-top: 28px; display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; max-width: 520px;
+  border: 1px solid var(--ax-line-3); border-radius: 12px; background: #fff;
+}
+.ax-nl-fresh-tick {
+  width: 36px; height: 36px; border-radius: 99px; background: rgba(109,40,217,.1); color: var(--ax-violet);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none;
+}
+.ax-site .ax-nl-fresh-t { margin: 0; font-size: 16px; font-weight: 800; color: var(--ax-ink); }
+.ax-nl-fresh-d { margin: 4px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--ax-body); }
+.ax-nl-fresh-again {
+  background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; font-size: 13.5px;
+  min-height: 44px; display: inline-flex; align-items: center;
+}
+
 @media (max-width: 760px) {
   .ax-nl-block { padding: 32px 0; }
   .ax-nl-block-in { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ax-nl-row { flex-direction: column; }
   .ax-site .ax-nl-send, .ax-site .ax-nl-action { width: 100%; min-height: 44px; }
   .ax-nl-input { min-height: 44px; }
-  .ax-nl-page { padding: 40px 0 56px; }
+  .ax-nl-page { padding-top: 40px; padding-bottom: 56px; }
   .ax-nl-h1 { font-size: 30px; }
   .ax-nl-topic { min-height: 44px; }
   .ax-nl-actions { flex-direction: column; align-items: stretch; }
+  .ax-site .ax-nl-fresh-send { align-self: stretch; width: 100%; min-height: 44px; }
 }

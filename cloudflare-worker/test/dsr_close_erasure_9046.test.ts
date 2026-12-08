@@ -21,7 +21,7 @@ import { readAdminSecurity } from './_admin_security_source.mjs';
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 const MIGRATION = read('cloudflare-worker/sql/migrations/272_dsr_requests.sql');
 const KEYS_MIGRATION = read('cloudflare-worker/sql/migrations/202611072219_dsr_close_key.sql');
-const SUBJECT = 1, HQ = 2, OTHER = 3;
+const SUBJECT = 1, HQ = 2;
 const STAMP = '2026-11-02 09:15:00';
 
 const coerce = (a: any[]) => a.map((v) => (v === undefined ? null : v === true ? 1 : v === false ? 0 : v));

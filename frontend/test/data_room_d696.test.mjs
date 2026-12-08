@@ -145,14 +145,14 @@ test('12. a record adds its title to the rail\'s crumbs, and leaving it drops th
     : u.includes('/records/f-1/activity') ? { items: [], total: 0 }
       : u.includes('/records/f-1') ? record()
         : u.includes('/cycles/raise/modules/data-room') ? moduleRead('/raise/data-room?mode=workspace') : {}));
-  const crumbs = () => view.by('text-worker-rail-crumbs').map((n) => view.text(n)).join(' | ');
+  // D9834 (ERL-04): the crumbs are the header's "Reads …" line.
+  const crumbs = () => view.by('text-worker-rail-reads').map((n) => view.text(n)).join(' | ');
   try {
-    await waitForRendered(() => crumbs() === 'Raise›Data room›Example deck.pdf');
-    // The rail draws its separators between the crumbs without spaces.
-    assert.equal(crumbs(), 'Raise›Data room›Example deck.pdf');
+    await waitForRendered(() => crumbs() === 'Reads Raise › Data room › Example deck.pdf');
+    assert.equal(crumbs(), 'Reads Raise › Data room › Example deck.pdf');
     await view.go('/raise/data-room?project_id=3');
-    await waitForRendered(() => crumbs() === 'Raise›Data room');
-    assert.equal(crumbs(), 'Raise›Data room', 'the module page drops the record');
+    await waitForRendered(() => crumbs() === 'Reads Raise › Data room');
+    assert.equal(crumbs(), 'Reads Raise › Data room', 'the module page drops the record');
   } finally { await view.close(); }
 });
 

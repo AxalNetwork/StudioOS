@@ -58,6 +58,10 @@ function world() {
   db.exec(sql('migrations/202611021724_team_agents_persona.sql')); // D4117: persona_key
   // #3846: migration 727's task_id and run_key, which an agent's proposal names.
   db.exec(stripForeignKeys(sql('migrations/727_scope_goals_and_tasks.sql')));
+  // D9602 part 3: the queue closes a company agent's proposal by the project its run was admitted about (728's runs,
+  // with part 2a's context_project_id) or the one its task is about now.
+  db.exec(stripForeignKeys(sql('migrations/728_agent_engine.sql')));
+  db.exec(sql('migrations/202612010140_9602_run_context_project.sql'));
   const user = db.prepare("INSERT INTO users (id, uid, email, name, role, founder_id, subscription_tier, subscription_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')");
   user.run(ADMIN, 'u-admin', 'admin@example.test', 'Ada Admin', 'admin', null, 'free');
   user.run(EDITOR, 'u-editor', 'editor@example.test', 'Eve Editor', 'founder', 100, 'growth');

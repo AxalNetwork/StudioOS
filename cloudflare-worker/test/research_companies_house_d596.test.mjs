@@ -118,6 +118,10 @@ function emptyDirectory() {
   const db = new DatabaseSync(':memory:');
   db.exec(read('cloudflare-worker/sql/migrations/228_research_company_directory.sql').split(/\nINSERT OR IGNORE/)[0]);
   db.exec(read('cloudflare-worker/sql/migrations/375_research_company_directory_columns.sql'));
+  // D7823: the directory reads go through the served rows, which join the #7819 review ledger.
+  db.exec(read('cloudflare-worker/sql/migrations/202611200052_7819_research_company_review_ledger.sql'));
+  // #7175 adds website_verified_at (it also alters competitor_analyses); the served rows project it.
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   return db;
 }
 const count = (db, where = '1 = 1') => db.prepare(`SELECT COUNT(*) AS n FROM research_company_directory WHERE ${where}`).get().n;
@@ -196,10 +200,15 @@ test('D596: the directory\'s facets and country filter count the Companies House
   db.prepare(`INSERT INTO users (id, role, name, email) VALUES (11, 'founder', 'Fin', 'fin@axal.example')`).run();
   db.exec(read('cloudflare-worker/sql/migrations/376_research_taxonomy.sql'));
   db.exec(read('cloudflare-worker/sql/migrations/228_research_company_directory.sql'));
+  // D7823: the served rows read sic_codes, which the 405 file below adds. Production has it before any read, so add
+  // it here first and apply the file's rows without its ALTER.
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
   const before = await directory(db, '/company-directory?limit=1');
   const ukBefore = before.body.facets.countries.find((f) => f.code === 'GB')?.count ?? 0;
 
-  db.exec(fixture().sql);
+  const sql = fixture().sql;
+  assert.match(sql, /^ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT;$/m);
+  db.exec(sql.replace(/^ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT;$/m, ''));
   const after = await directory(db, '/company-directory?limit=100&country_code=GB');
   assert.equal(after.status, 200, JSON.stringify(after.body));
   assert.equal(after.body.coverage.of, count(db));

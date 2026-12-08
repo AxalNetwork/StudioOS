@@ -2,6 +2,8 @@
   "GET /api/follows/status": {
     "review": "optional_auth",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: the follower count of a user or project. A session adds only whether the caller follows; no follower is named."
   }
 }

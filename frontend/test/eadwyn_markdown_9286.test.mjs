@@ -17,7 +17,7 @@ const html = (text) => renderToStaticMarkup(React.createElement(EadwynMarkdown, 
 test('D9286: **Daily** renders bold and "- " lines render as a list, as the audit saw them printed raw', () => {
   const out = html('Pick one:\n\n- **Daily** — every morning\n- **Weekly**\n- Off');
   assert.match(out, /<strong>Daily<\/strong>/);
-  assert.match(out, /<ul><li><strong>Daily<\/strong> — every morning<\/li><li><strong>Weekly<\/strong><\/li><li>Off<\/li><\/ul>/);
+  assert.match(out, /<ul>\s*<li><strong>Daily<\/strong> — every morning<\/li>\s*<li><strong>Weekly<\/strong><\/li>\s*<li>Off<\/li>\s*<\/ul>/);
   assert.doesNotMatch(out, /\*\*/, 'a Markdown marker reached the page as text');
 });
 
@@ -59,5 +59,5 @@ test('D9286: the Studio sends that body, and renders assistant and tutor text th
   // The only HTML the Studio injects is the renderer's own.
   assert.doesNotMatch(ADVISOR, /dangerouslySetInnerHTML/);
   const mod = readFileSync(new URL('../src/lib/eadwynMarkdown.jsx', import.meta.url), 'utf8');
-  assert.match(mod, /dangerouslySetInnerHTML=\{\{ __html: renderMarkdown\(|const html = renderMarkdown\(String\(text \?\? ''\)\);[\s\S]*__html: html/);
+  assert.doesNotMatch(mod, /dangerouslySetInnerHTML|rehype-raw/);
 });

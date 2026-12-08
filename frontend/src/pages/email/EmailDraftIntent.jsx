@@ -11,8 +11,9 @@
  *             else was read.", its versions (‹ ›), Regenerate and Shorter.
  *   Accept    hands the subject and body to the Sheet's form (`onAccept`), which
  *             marks the Body "Not saved". Nothing is sent: only the Sheet's own
- *             Send, behind its confirmation, sends. Discard closes the intent and
- *             leaves the form as it was.
+ *             Send, behind its confirmation, sends. Close (D9830, #9830: it was
+ *             "Discard", which read as deleting) closes the intent, deletes
+ *             nothing and leaves the form as it was.
  *
  * It reads and writes nothing else: the draft runs through D1344's
  * `/api/mail/drafts` (`api.draft`, `api.revise`), as the composer did.
@@ -68,7 +69,7 @@ export default function EmailDraftIntent({ person, refs = [], project = null, on
   const footer = draft
     ? <span className="flex flex-wrap items-center gap-2">
         <button type="button" className={PRIMARY} disabled={busy} onClick={() => onAccept?.({ ...draft, intent: draft.intent ?? null })} data-testid="email-intent-accept">Accept</button>
-        <button type="button" className={BTN} disabled={busy} onClick={onClose} data-testid="email-intent-discard">Discard</button>
+        <button type="button" className={BTN} disabled={busy} onClick={onClose} data-testid="email-intent-discard">Close</button>
         <span className={`text-[12px] ${MUTED}`}>Accept places it in the Body. Nothing is sent until you press Send.</span>
       </span>
     : <span className="flex flex-col gap-1.5">

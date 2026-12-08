@@ -8,6 +8,7 @@ import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CircleMinus } from 'lucide-react';
 import { feedReturnHref, readFeedReturn } from './feedReturn';
+import { BACK_TO_DELIVERY, deliveryReturnHref } from './delivery/deliveryReturn';
 
 /** True when this page was opened from the Studio firm feed. */
 export function useFromStudio() {
@@ -26,9 +27,31 @@ export function BackToFeedLink({ className = '' }) {
   );
 }
 
-/** The bar over a zone opened from the feed. Nothing when the page was opened any other way. */
+/**
+ * D8684 part 4 (OPO02, OPO09) — "Back to Delivery", over a page opened from Delivery's next step or from an
+ * engagement's proposal (`?from=delivery`). It goes to the board with the engagement that was open, from the kept
+ * return record; with no record it still lands on Delivery.
+ */
+export function BackToDeliveryLink({ className = '' }) {
+  return (
+    <Link to={deliveryReturnHref()} className={`inline-flex min-h-[44px] items-center gap-1 text-[13px] font-semibold text-[#7c3aed] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7c3aed] dark:text-[#a78bfa] ${className}`} data-testid="link-back-to-delivery">
+      <ArrowLeft size={14} aria-hidden="true" />{BACK_TO_DELIVERY}
+    </Link>
+  );
+}
+
+/** The bar over a zone opened from the feed or from Delivery. Nothing when the page was opened any other way. */
 export function FromStudioBack() {
-  if (!useFromStudio()) return null;
+  const [params] = useSearchParams();
+  if (params.get('from') === 'delivery') {
+    return (
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="from-delivery-back">
+        <BackToDeliveryLink />
+        <span className="text-[13px] text-[#6b6577] dark:text-gray-400">You opened this from Delivery.</span>
+      </div>
+    );
+  }
+  if (params.get('from') !== 'studio') return null;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="from-studio-back">
       <BackToFeedLink />

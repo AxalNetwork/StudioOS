@@ -171,9 +171,10 @@ test.describe('the phone Inbox and item (AP-14, AP-15)', () => {
 });
 
 test.describe('the rail', () => {
-  test('the collapsed rail\'s "Not recorded" passes contrast', async ({ page, request }) => {
+  // D9834 (ERL-06): the collapsed spine reads "Eadwyn" with the waiting count; it replaced the month spend.
+  test('the collapsed rail\'s spine passes contrast', async ({ page, request }) => {
     await open(page, request, '/admin/approvals');
-    const r = await new AxeBuilder({ page }).withRules(['color-contrast']).include('[data-testid="worker-rail-spine-spend"]').analyze();
+    const r = await new AxeBuilder({ page }).withRules(['color-contrast']).include('[data-testid="worker-rail-spine"]').analyze();
     expect(r.violations).toEqual([]);
   });
 });

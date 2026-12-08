@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
 import { removeMigratedDatabases } from './_storage_schema.ts';
-import { AGENT, COMPANY, SPONSOR, STRANGER, fakeAgentRun, loopDeps, world, type World } from './_agent_engine_fixture.ts';
+import { AGENT, COMPANY, MEMBER, PROJECT, SPONSOR, STRANGER, fakeAgentRun, loopDeps, world, type World } from './_agent_engine_fixture.ts';
 import { buildContext } from '../src/agents/loop.ts';
 import { claimDuty, sweepDuties, type DutyDeps, type DutyRow } from '../src/services/agents/duties.ts';
 import { sessionEvents, zonedInstant, zonedNext } from '../src/services/agents/sessions.ts';
@@ -260,6 +260,76 @@ test('the sheet\'s routes: schedulable agents, estimate, pause, reschedule, canc
     for (const [m, p] of [['GET', '/sessions/agents'], ['GET', `/sessions/${s}`], ['POST', `/sessions/${s}/run`]]) {
       assert.equal((await call(w, SPONSOR, m, p)).status, 404, `${m} ${p} behind the flag`);
     }
+  } finally { __setEngineRouteDeps(null); w.close(); }
+});
+
+test('D9602 part 6: a company session on a project\'s deck is set up, seen and run only where that project can be opened, and its tasks are about it', async () => {
+  // Mutations checked: the caller check dropped → the editor off Kestrel schedules a session on its deck; the sponsor check
+  // dropped → an agent whose sponsor is off Kestrel is given it; visibleSession unfiltered → the editor reads, pauses and
+  // runs it; the calendar unfiltered → it is on the editor's calendar; Run now unstamped and the sweep unstamped → their
+  // tasks are about no project.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-s1', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-s2', MEMBER, COMPANY, 'Founder'); // MEMBER edits the company, off Kestrel
+    const OTHER = AGENT + 1;
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.agent(OTHER, 'cfo', { scope: 'company', sponsor: MEMBER });
+    w.db.exec(`
+      INSERT INTO agent_skills (id, uid, scope, slug, name, purpose, output_kind, status, current_version, created_by)
+        VALUES (1, 'sk-runway', 'hq', 'runway-note', 'Runway note', 'Draft the runway note.', 'draft', 'published', 2, ${SPONSOR});
+      INSERT INTO agent_skill_versions (skill_id, version, skill_md, name, purpose, steps_json, allowed_tools_json, output_kind, taxonomy_json, roles_json, published_by)
+        VALUES (1, 2, '# Runway', 'Runway note', 'Draft the runway note.', '["Read the deck","Write the note"]', '[]', 'draft', '[]', '["ceo"]', ${SPONSOR});
+      INSERT INTO agent_skill_links (agent_id, skill_id, version, linked_by) VALUES (${AGENT}, 1, 2, ${SPONSOR}), (${OTHER}, 1, 2, ${MEMBER});
+      INSERT INTO pitch_decks (id, project_id, version, slides, title, is_current, created_by) VALUES (50, ${PROJECT}, 1, '[]', 'Kestrel raise deck', 1, ${SPONSOR});
+    `);
+    const uidOf = (id: number) => (w.db.prepare('SELECT uid FROM team_agents WHERE id = ?').get(id) as any).uid;
+    const body = { skill_id: 'sk-runway', cadence: 'once', run_at: inDays(3).toISOString(), zone: 'UTC', target_kind: 'deck', target_id: '50' };
+
+    // Set up: the person must be able to open Kestrel, and so must the agent's sponsor.
+    const mine = await call(w, MEMBER, 'POST', `/agents/${uidOf(AGENT)}/duties`, body);
+    assert.deepEqual([mine.status, mine.body.error], [422, 'target_not_readable'], 'an editor off Kestrel scheduled a session on its deck');
+    const theirs = await call(w, SPONSOR, 'POST', `/agents/${uidOf(OTHER)}/duties`, body);
+    assert.deepEqual([theirs.status, theirs.body.error], [422, 'target_not_readable'], 'an agent whose sponsor is off Kestrel was given its deck');
+    const made = await call(w, SPONSOR, 'POST', `/agents/${uidOf(AGENT)}/duties`, body);
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const S = made.body.session.uid;
+    // A session on no project's record is the company's, as before.
+    const plain = await call(w, SPONSOR, 'POST', `/agents/${uidOf(AGENT)}/duties`, { ...body, target_kind: undefined, target_id: undefined });
+    assert.equal(plain.status, 201, JSON.stringify(plain.body));
+
+    // Seen: 404 to the editor on every route; their calendar leaves it out.
+    for (const [m, path, b] of [['GET', `/sessions/${S}`], ['PATCH', `/sessions/${S}`, { status: 'paused' }], ['POST', `/sessions/${S}/run`], ['DELETE', `/sessions/${S}`]] as const) {
+      const r = await call(w, MEMBER, m, path, b);
+      assert.deepEqual([r.status, r.body.error], [404, 'not_found'], `${m} ${path}`);
+    }
+    assert.equal(row(w, S).status, 'active', 'the editor changed a session they cannot see');
+    assert.equal((await call(w, MEMBER, 'GET', `/sessions/${plain.body.session.uid}`)).status, 200);
+    const from = new Date(NOW.getTime() - 86_400_000).toISOString(), to = inDays(10).toISOString();
+    const onCalendar = async (who: number) => new Set((await sessionEvents(w.env, who, from, to)).map((e: any) => e.source_uid));
+    assert.ok((await onCalendar(SPONSOR)).has(S));
+    const theirsCal = await onCalendar(MEMBER);
+    assert.ok(!theirsCal.has(S), 'the session on Kestrel\'s deck is on the editor\'s calendar');
+    assert.ok(theirsCal.has(plain.body.session.uid));
+
+    // Run now and the sweep: the tasks are about Kestrel, so parts 1 to 5 close their runs and proposals.
+    const ran = await call(w, SPONSOR, 'POST', `/sessions/${S}/run`);
+    assert.equal(ran.status, 202, JSON.stringify(ran.body));
+    assert.equal(tasksFrom(w, S)[0].context_project_id, PROJECT, 'Run now made a task about no project');
+    assert.equal((await call(w, SPONSOR, 'POST', `/runs/${ran.body.run.uid}/cancel`)).status, 200);
+    const claimed = await claimDuty(w.env, row(w, S) as DutyRow, new Date(new Date(body.run_at).getTime() + 60_000), deps());
+    assert.equal(claimed.outcome, 'task_created');
+    assert.equal(claimed.task?.context_project_id, PROJECT, 'the sweep made a task about no project');
+    assert.equal(tasksFrom(w, plain.body.session.uid).length, 0);
+
+    // A data-room file of Kestrel is Kestrel's record too.
+    const DOC = 'd'.repeat(32);
+    w.db.prepare("INSERT INTO data_room_files (id, uid, project_id, name, r2_key, updated_at) VALUES (81, ?, ?, 'Synthetic SAFE.pdf', 'data-room/p7/safe', '2026-11-01 09:00:00')").run(DOC, PROJECT);
+    const doc = { ...body, target_kind: 'document', target_id: DOC };
+    assert.equal((await call(w, MEMBER, 'POST', `/agents/${uidOf(AGENT)}/duties`, doc)).body.error, 'target_not_readable');
+    const onDoc = await call(w, SPONSOR, 'POST', `/agents/${uidOf(AGENT)}/duties`, doc);
+    assert.equal(onDoc.status, 201, JSON.stringify(onDoc.body));
+    assert.equal((await call(w, MEMBER, 'GET', `/sessions/${onDoc.body.session.uid}`)).status, 404, 'a session on Kestrel\'s file reached the editor');
   } finally { __setEngineRouteDeps(null); w.close(); }
 });
 
