@@ -87,6 +87,7 @@ export const SURFACES = [
   // D701 (#1663) — Studio on a phone: the chat's phone pieces and the page's
   // URL model (tab, ticket type, project_id).
   ['copy', 'frontend/src/components/advisor/eadwynPhone.jsx', 'the Eadwyn chat\'s phone pieces (D701)'],
+  ['copy', 'frontend/src/lib/advisor/eadwynAvailability.js', 'the Studio conversation\'s availability banner, kept draft and link names (D9834 part 3)'],
   ['copy', 'frontend/src/pages/founder/studioPhoneModel.js', 'the founder Studio\'s tab, ticket route and venture in the URL (D701)'],
   ['copy', 'frontend/src/pages/founder/StudioPhone.jsx', 'the founder Studio on a phone: the Eadwyn bar and the Conversations list (D701)'],
   ['copy', 'frontend/src/pages/founder/EadwynMenu.jsx', 'the Eadwyn menu drawer (D701)'],
