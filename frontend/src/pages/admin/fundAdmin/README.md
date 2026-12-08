@@ -83,3 +83,5 @@ for what still needs the owner's live check and other parts' final content.
 D6397 adds the `new=1` navigation handoff on Calls: after the preview act is verified, the existing New capital call dialog opens for the chosen fund with blank inputs and consumes the flag.
 
 | `FundAdminAsk.jsx` | D6397: page-owned shared Ask content, five recorded prompts, actual fund scope, Retry and navigation only; no model or financial act. |
+
+D9811 adds Books controls over S07's ledger client. `BooksActionDialog.jsx` owns Prepare/Review/Receipt and refusal retention; `booksModel.js` validates exact cents, dates, balance, overlap and act scope; `BooksProposals.jsx` prepares count/source-based fee and starter-chart proposals. `BooksTab.jsx` owns Books-local views and scoped reads; `FundAdminAsk.jsx` accepts optional Review-only proposal links. The standalone ledger is unchanged.
