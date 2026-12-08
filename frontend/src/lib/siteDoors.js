@@ -298,16 +298,16 @@ export const DOORS = {
     plansSub: 'Browse for free. Professional opens the full deal flow, and Institutional adds what a fund needs. AI use beyond your allowance is paid in tokens.',
     plans: [
       { name: 'Free', desc: 'Browse the public deal index and watch the companies you follow.', tier: 'free', cta: 'Start free' },
-      { name: 'Professional', desc: 'Work deals: full deal flow, warm introductions every quarter, deal rooms, and founder reference checks.', tier: 'professional', cta: 'Start trial', highlight: true, tag: 'Recommended' },
+      { name: 'Professional', desc: 'Work deals: full deal flow, warm introductions every quarter, deal rooms, and founder reference checks.', tier: 'professional', cta: 'Choose Professional →', highlight: true, tag: 'Recommended' },
       // #6983 (X1): priced by agreement, as /pricing says (`sitePricing.js`, custom: true); never "Price not read".
       { name: 'Institutional', desc: 'Run a fund: more introductions, unlimited deal rooms, co-investing, LP reporting, and seats for your team.', tier: 'institutional', custom: { note: 'Pricing agreed with Axal VC', cta: 'Contact Axal VC', to: '/contact?topic=invest' } },
     ],
-    planNote: 'Every account can start a 14-day Professional trial with no card.',
+    // #7003, owner's L1 (2026-11-16): no trial is confirmed, so no trial is promised; Pricing promises none either.
     tokens: AI_TOKENS,
     faq: [
       { q: 'Where do companies come from?', a: 'From the Axal workspace: founders building in the Spin-Out Lab or bringing an existing company, each with a venture-readiness record. Nothing arrives as cold inbound.' },
       { q: 'I am an LP, not a GP. Do I belong here?', a: 'Yes. LPs can see portfolio reporting today. A dedicated LP data room and capital-account portal is coming soon.' },
-      { q: 'Can I try before paying?', a: 'Yes. Every account can start a 14-day Professional trial with no card. The Free plan stays free.' },
+      { q: 'Can I try before paying?', a: 'The Free plan stays free. Paid plans are listed on Pricing.' },
       { q: 'What are tokens?', a: 'Tokens pay for AI use, apart from your plan. Every plan includes an AI allowance each day and each month; if you use it up, you add tokens, and each dollar you add is a dollar of AI use. Tokens you buy never expire.' },
       { q: 'Do I still need a separate CRM?', a: 'No. Pipeline, relationships, and notes live in one place. Deal flow is the CRM.' },
     ],
