@@ -152,6 +152,37 @@ test('priceLines: two prices alone are not comparable on a differing term; a lon
   assert.deepEqual(charge.not_comparable.map((n: any) => n.differs_on), [['charge_type'], ['charge_type']]);
 });
 
+test('priceLines: a term the source did not state matches nothing; one observation linked twice is one price', () => {
+  const p = (over: Record<string, unknown>) => ({ charge_type: 'subscription', pricing_unit: 'per_seat', unit_quantity: null, unit_label: null,
+    billing_period: 'monthly', contract_term: 'no_commitment', currency: 'USD', amount: '10', ...over });
+  // Two prices whose contract term neither source stated are not on the same terms, however alike they look.
+  const term = priceLines([
+    { alternative_uid: 'x', ref_uid: 'r1', price: p({ contract_term: 'not_stated' }) },
+    { alternative_uid: 'y', ref_uid: 'r2', price: p({ contract_term: 'not_stated', amount: '99' }) },
+  ]);
+  assert.equal(term.lines.length, 0);
+  assert.deepEqual(term.not_comparable.map((n: any) => [n.reason, n.differs_on]), [['term_not_stated', ['contract_term']], ['term_not_stated', ['contract_term']]]);
+  // Two quotes with no stated billing period: the same.
+  const quote = priceLines([
+    { alternative_uid: 'x', ref_uid: 'q1', price: p({ charge_type: 'quote', amount: null, billing_period: 'not_stated', contract_term: 'not_stated' }) },
+    { alternative_uid: 'y', ref_uid: 'q2', price: p({ charge_type: 'quote', amount: '5000', billing_period: 'not_stated', contract_term: 'not_stated' }) },
+  ]);
+  assert.equal(quote.lines.length, 0);
+  assert.deepEqual(quote.not_comparable[0].differs_on, ['billing_period', 'contract_term']);
+  // A stated price still finds its line beside a not-stated one.
+  const mixed = priceLines([
+    { alternative_uid: 'x', ref_uid: 'r1', price: p({}) }, { alternative_uid: 'y', ref_uid: 'r2', price: p({ amount: '12' }) },
+    { alternative_uid: 'z', ref_uid: 'r3', price: p({ contract_term: 'not_stated' }) },
+  ]);
+  assert.deepEqual([mixed.lines.length, mixed.lines[0].prices.map((e: any) => e.ref_uid), mixed.not_comparable.map((n: any) => n.ref_uid)], [1, ['r1', 'r2'], ['r3']]);
+  // One observation linked to two alternatives is one price, not a line of two.
+  const twice = priceLines([
+    { alternative_uid: 'x', ref_uid: 'r1', price: p({}) }, { alternative_uid: 'y', ref_uid: 'r1', price: p({}) },
+  ]);
+  assert.deepEqual([twice.lines.length, twice.not_comparable.length, twice.not_comparable[0].alternative_uids, twice.not_comparable[0].reason],
+    [0, 1, ['x', 'y'], 'no_other_price']);
+});
+
 test('a status-quo alternative has no company and no price; an unlinked field is unsupported; a price comes only through a link', async () => {
   const f = fixture();
   const sq = await addAlt(f, { kind: 'status_quo', name: 'Spreadsheets and email', target_customer: 'Finance leads at small firms' });
