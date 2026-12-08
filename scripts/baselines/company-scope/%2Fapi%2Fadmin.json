@@ -2,6 +2,9 @@
   "GET /api/admin/workgraph/drafting-assets": {
     "kind": "filter"
   },
+  "GET /api/admin/workgraph/drafting-assets/domain/:kind/:sourceId": {
+    "kind": "target"
+  },
   "GET /api/admin/workgraph/drafting/:assetUid": {
     "kind": "target"
   },

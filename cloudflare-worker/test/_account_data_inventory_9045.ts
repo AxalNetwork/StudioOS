@@ -881,6 +881,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['subsidiary_statements', 'paid_by_user_id drawn_by_user_id', 'personal'],
   ['super_admins', 'user_id granted_by_user_id', 'access'],
   ['support_handoff_codes', 'target_user_id', 'access'],
+  ['swarm_provider_caps', 'updated_by', 'personal'],
+  ['swarm_venture_policies', 'updated_by', 'workspace'],
   ['syndicate_members', 'user_id', 'records'],
   ['task_comments', 'author_user_id', 'communications'],
   ['task_labels', 'created_by_user_id', 'workspace'],
