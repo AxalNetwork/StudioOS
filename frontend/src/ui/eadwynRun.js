@@ -24,6 +24,7 @@
  * task and each surface's issue); these pieces own only the states and the words.
  */
 import { tokenRefusal } from '../lib/aiTokens.js';
+import { formatMicro } from '../lib/money.js';
 
 export const RUN_COPY = Object.freeze({
   quoting: 'Checking the price…',
@@ -75,16 +76,12 @@ export function validQuote(q) {
 }
 
 /**
- * The most a run can charge, in the canvas's units: four decimal places under a cent, else two, so a hold of
- * 4,000 micro-dollars prints "$0.004" and never rounds to "$0.00". Under a cent it rounds up, never down: the
- * figure is a ceiling, so 30 micro-dollars prints "$0.0001".
+ * The most a run can charge, exactly, through `lib/money.js`'s micro-unit formatter (D5373): a hold of 4,000
+ * micro-dollars prints "$0.004" and 30 prints "$0.00003", never "$0.00"; a whole-cent amount prints to the cent.
  */
 export function holdMoney(microusd) {
   if (!Number.isSafeInteger(microusd) || microusd < 0) return null;
-  const usd = microusd / 1e6;
-  if (usd === 0) return '$0.00';
-  if (usd < 0.01) return `$${String(Math.ceil(microusd / 100) / 1e4)}`;
-  return `$${usd.toFixed(2)}`;
+  return formatMicro(microusd, 'USD', { locale: 'en-US' });
 }
 
 /**

@@ -82,10 +82,11 @@ test('the model: the steps run in order, and a late or stray event changes nothi
 
 test('the words: the hold never rounds to zero, the allowance left is known or not named', () => {
   assert.equal(holdMoney(4000), '$0.004');
-  assert.equal(holdMoney(30), '$0.0001', 'a ceiling under a cent rounds up');
-  assert.equal(holdMoney(4001), '$0.0041');
+  assert.equal(holdMoney(30), '$0.00003', 'a hold under a cent prints exactly, never as zero');
+  assert.equal(holdMoney(4001), '$0.004001');
   assert.equal(holdMoney(0), '$0.00');
-  assert.equal(holdMoney(1_234_567), '$1.23');
+  assert.equal(holdMoney(1_234_567), '$1.234567');
+  assert.equal(holdMoney(13_800_000), '$13.80');
   assert.equal(holdMoney(-1), null);
   assert.equal(allowanceLeft(BUDGET), 13_800_000);
   assert.equal(allowanceLeft({ ...BUDGET, unlimited: true }), null);
