@@ -450,6 +450,47 @@ test('RMP-19 (Q4 A): a grant that ends after the brief loaded ends the notes too
   await expect(page.getByTestId('brief-note-menu')).toHaveCount(0);
 });
 
+// ---- RMP-20: phone targets ------------------------------------------------------
+
+/** Every visible menu item and button inside `scope`, with a height under 44px, as "testid-or-label: Npx". */
+async function smallTargets(page, scope) {
+  return page.locator(scope).evaluateAll((roots) => roots.flatMap((root) => [...root.querySelectorAll('button, [role="menuitem"]')]
+    .filter((el) => el.offsetParent !== null || el.getClientRects().length)
+    .map((el) => [el.dataset.testid || el.textContent.trim(), el.getBoundingClientRect().height])
+    .filter(([, h]) => h > 0 && h < 44)
+    .map(([name, h]) => `${name}: ${h}px`)));
+}
+
+for (const dark of [false, true]) {
+  test(`RMP-20 390-${dark ? 'dark' : 'light'}: every menu item and button this build adds is at least 44px tall`, async ({ page, request }) => {
+    const db = store();
+    let fail = true;
+    await open(page, request, readingPage(RET), db, { viewport: PHONE, dark, del: () => (fail ? 500 : 200) });
+    expect(await smallTargets(page, '[data-testid="market-reading-menu"]')).toEqual([]);
+    await page.getByTestId('market-reading-menu').click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(await smallTargets(page, '[role="menu"]')).toEqual([]);
+    await page.getByTestId('market-reading-remove-item').click();
+    const dlg = page.getByTestId('reading-remove-confirm');
+    expect(await smallTargets(page, '[data-testid="reading-remove-confirm"]')).toEqual([]);
+    await dlg.getByTestId('reading-remove-confirm-submit').click();
+    await expect(dlg.getByTestId('reading-remove-confirm-failed')).toBeVisible();
+    expect(await smallTargets(page, '[data-testid="reading-remove-confirm"]')).toEqual([]);
+    fail = false;
+    await page.keyboard.press('Escape');
+
+    await page.goto(readingPage(INTRO));
+    await expect(page.getByTestId('reading-removal-proposal')).toBeVisible();
+    expect(await smallTargets(page, '[data-testid="reading-removal-proposal"]')).toEqual([]);
+
+    await page.goto(prep);
+    await page.locator('[data-note-menu="bn-pricing-01"] button').first().click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(await smallTargets(page, '[role="menu"]')).toEqual([]);
+    expect(db.log.filter((l) => !l.startsWith('DELETE reading'))).toEqual([]);
+  });
+}
+
 // ---- RMP-20, RMP-21: phone and dark --------------------------------------------
 
 for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) {
