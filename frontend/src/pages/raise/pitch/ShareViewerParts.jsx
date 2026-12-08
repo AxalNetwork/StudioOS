@@ -8,6 +8,7 @@ import {
 import { VOICE_LABEL, sharedVoice } from './voiceModel';
 import { ndaFailure } from './pitchSafeErrors.js';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
+import { ProofPill, ProofSheet } from './ShareProof.jsx';
 
 /**
  * D902 (#2681) — the parts of the investor's viewer (PD20, PD22) that a link's
@@ -140,9 +141,13 @@ export function EmailGate({ token, gate, onPassed }) {
   );
 }
 
-/** PD20 B: each figure on the shared version with a small source chip under it. */
-export function FigureSources({ slides }) {
+/**
+ * PD20 B: each figure on the shared version with a small source chip under it. D9786 (PS-14): a figure the
+ * share read sent with a data-room citation also carries "See the proof", which opens its proof sheet.
+ */
+export function FigureSources({ slides, token = null, venture = null }) {
   const rows = figureChips(slides);
+  const [proof, setProof] = useState(null);
   if (!rows.length) return null;
   return (
     <section className="deck-print-cta mx-auto my-6 flex max-w-4xl flex-col gap-2 px-4" data-testid="share-figure-sources" aria-label="Figures and their sources">
@@ -152,9 +157,11 @@ export function FigureSources({ slides }) {
           <div key={`${r.card}-${i}`} className="flex flex-col rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
             <span className="text-[12.5px] font-semibold text-gray-900 dark:text-slate-100">{r.label} · {r.value}</span>
             <span className="mt-1 self-start rounded-full bg-gray-100 px-2 py-0.5 font-mono text-[10px] text-gray-600 dark:bg-slate-800 dark:text-slate-400">Card {r.card} · {r.chip}</span>
+            {token && r.proofRef ? <ProofPill fig={r} onOpen={(fig, el) => setProof({ fig, opener: { current: el } })} /> : null}
           </div>
         ))}
       </div>
+      {proof ? <ProofSheet token={token} fig={proof.fig} venture={venture} returnFocusTo={proof.opener} onClose={() => setProof(null)} /> : null}
     </section>
   );
 }
