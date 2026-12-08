@@ -45,6 +45,24 @@ export function peopleLine(w) {
   return `${plural(people, 'person', 'people')} asked${unnamed ? ` · ${plural(unnamed, 'item names', 'items name')} nobody` : ''}`;
 }
 
+/** D6865-p3: the one word for a person with no name, on the item rows and in Close the loop alike. */
+export const NO_NAME = 'No name recorded';
+
+/**
+ * D6865-p3: what a failed Mark told shows, in the Platform States words (ST-00).
+ * A 4xx is the server's answer (no write access, an item it will not mark): Refused, with its
+ * own sentence and no retry. Anything else (5xx, offline, a timeout) is Unavailable with Try again.
+ * Either way nothing was changed.
+ */
+export function markToldError(e) {
+  const status = Number(e?.status) || 0;
+  const said = typeof e?.message === 'string' && e.message.trim() ? e.message.trim() : '';
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+    return { state: 'refused', claim: `${said || 'Mark told was refused.'} Nothing was changed.`, access: status === 401 || status === 403 };
+  }
+  return { state: 'unavailable', claim: 'Mark told could not be saved. Nothing was changed.' };
+}
+
 const VIA = { email: 'email', call: 'call', message: 'message', in_person: 'in person' };
 
 /** One Close the loop row: its told state in words, and whether it can be chosen. */
