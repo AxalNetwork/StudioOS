@@ -26,7 +26,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import integrations from '../src/routes/integrations.ts';
-import quickbooks, { QUICKBOOKS_SENTENCES } from '../src/routes/quickbooks.ts';
+import quickbooks, { QUICKBOOKS_FALLBACK_SENTENCE, QUICKBOOKS_SENTENCES, quickbooksSentence } from '../src/routes/quickbooks.ts';
 import { quickbooksAccessToken, quickbooksEnvironment } from '../src/integrations/providers/quickbooks.ts';
 import { CONNECTOR_METADATA, getDescriptor, getProviderImpl } from '../src/integrations/registry.ts';
 import { writesProjectData } from '../src/integrations/companyScope.ts';
@@ -261,7 +261,7 @@ test('5. the route: the read hides the realm; a sync writes; refusals keep their
   assert.equal(read.status, 200);
   assert.deepEqual(read.body.connection, {
     id: r.id, status: 'active', realm_bound: true, project_id: 1, environment: 'sandbox',
-    last_complete_sync_at: null, last_error: null, connected_at: r.created_at,
+    last_complete_sync_at: null, last_error: null, last_error_message: null, connected_at: r.created_at,
   });
   leak(read.text);
   assert.deepEqual((await req(t, 12, '/api/quickbooks/connection')).body, { connection: null });
@@ -344,4 +344,42 @@ test('7. the flag is checked again at the callback; a fresh token needs no lease
   const before = u.qb.calls.length;
   assert.equal(await quickbooksAccessToken(u.env, r, u.qb.fetch), 'qb-access-other');
   assert.equal(u.qb.calls.length, before, 'no second refresh');
+});
+
+test('8. D9670: the connection read adds one fixed sentence for the stored code, never the stored text', async (ctx) => {
+  clock(ctx);
+  const t = await setup();
+  const r = await connected(t);
+  const FALLBACK = 'The QuickBooks request could not be completed.';
+  assert.equal(QUICKBOOKS_FALLBACK_SENTENCE, FALLBACK);
+  const readWith = async (stored: string | null) => {
+    t.db.prepare('UPDATE integrations SET last_error = ? WHERE id = ?').run(stored, r.id);
+    const before = { calls: t.qb.calls.length, row: JSON.stringify(row(t)) };
+    const read = await req(t, 10, '/api/quickbooks/connection');
+    assert.equal(read.status, 200);
+    leak(read.text);
+    assert.deepEqual([t.qb.calls.length, JSON.stringify(row(t))], [before.calls, before.row], 'a read calls no provider, refreshes no token, writes nothing');
+    return read.body.connection;
+  };
+  const known = await readWith('quickbooks_grant_revoked');
+  assert.deepEqual([known.last_error, known.last_error_message], ['quickbooks_grant_revoked', QUICKBOOKS_SENTENCES.quickbooks_grant_revoked]);
+  assert.equal((await readWith('quickbooks_rate_limited')).last_error_message, QUICKBOOKS_SENTENCES.quickbooks_rate_limited);
+  assert.equal((await readWith('some_new_code')).last_error_message, FALLBACK);
+  // Stored text that is not a code: the message is the fixed fallback, nothing of the text.
+  const hostile = 'Intuit said <b>an arbitrary provider payload</b> at 12:00';
+  const odd = await readWith(hostile);
+  assert.equal(odd.last_error_message, FALLBACK);
+  assert.ok(!odd.last_error_message.includes('Intuit said'));
+  for (const inherited of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
+    assert.equal((await readWith(inherited)).last_error_message, FALLBACK, inherited);
+    assert.equal(quickbooksSentence(inherited), FALLBACK, inherited);
+  }
+  assert.equal(quickbooksSentence(undefined), FALLBACK);
+  assert.equal(quickbooksSentence(42), FALLBACK);
+  for (const none of [null, '']) assert.equal((await readWith(none)).last_error_message, null, String(none));
+  const keys = Object.keys(await readWith('quickbooks_unavailable'));
+  assert.deepEqual(keys, ['id', 'status', 'realm_bound', 'project_id', 'environment', 'last_complete_sync_at', 'last_error', 'last_error_message', 'connected_at'],
+    'only realm_bound about the realm; no identifier, token or config');
+  // Another caller still sees only their own (absent) connection.
+  assert.deepEqual((await req(t, 12, '/api/quickbooks/connection')).body, { connection: null });
 });

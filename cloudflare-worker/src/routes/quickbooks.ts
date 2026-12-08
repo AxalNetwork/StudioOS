@@ -53,7 +53,20 @@ export const QUICKBOOKS_SENTENCES: Record<string, string> = {
   sync_failed: 'The statement could not be saved. The ones before it are kept; try again.',
 };
 
-const sentence = (code: string) => QUICKBOOKS_SENTENCES[code] ?? 'The QuickBooks request could not be completed.';
+/** The one sentence for a code that is not in the map. */
+export const QUICKBOOKS_FALLBACK_SENTENCE = 'The QuickBooks request could not be completed.';
+
+/**
+ * D9670 (#9670): a code's sentence, or the fallback. Only the map's own string
+ * entries count, so a stored `constructor` or `__proto__` never becomes a
+ * message, and the code itself is never echoed into the text.
+ */
+export function quickbooksSentence(code: unknown): string {
+  if (typeof code !== 'string' || !Object.hasOwn(QUICKBOOKS_SENTENCES, code)) return QUICKBOOKS_FALLBACK_SENTENCE;
+  const text = QUICKBOOKS_SENTENCES[code];
+  return typeof text === 'string' ? text : QUICKBOOKS_FALLBACK_SENTENCE;
+}
+const sentence = quickbooksSentence;
 
 r.get('/connection', async (c) => {
   const user = await requireAuth(c);
@@ -75,6 +88,8 @@ r.get('/connection', async (c) => {
       environment: config.environment === 'production' || config.environment === 'sandbox' ? config.environment : null,
       last_complete_sync_at: row.last_synced_at,
       last_error: row.last_error,
+      // D9670: the stored code's fixed sentence, never the stored text itself; null when nothing failed.
+      last_error_message: row.last_error == null || row.last_error === '' ? null : quickbooksSentence(row.last_error),
       connected_at: row.created_at,
     },
   });
