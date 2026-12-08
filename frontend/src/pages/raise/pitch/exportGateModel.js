@@ -113,3 +113,91 @@ export function confirmedLine(row) {
   const n = row?.warnings_confirmed;
   return Number.isInteger(n) && n > 0 ? `Exported with ${plural(n, 'warning', 'warnings')} confirmed` : null;
 }
+
+// ── Part 4 (PTF06, PTF07): the save dialog's check and the links still on an older version ──
+
+/**
+ * PTF06: what the save dialog says about the draft's own check (`usePreflight` on the working deck). It only reports
+ * that check: a result for an earlier state of the draft is "not checked since your last edit", never a pass.
+ * `clock` formats the check's time (`deckAutosave.js` `clockOf`); a time it cannot read is left out, never 00:00.
+ * Returns `{ tone: 'ok' | 'warn' | 'muted', title }`.
+ */
+export function saveCheckSummary({ groups = null, current = false, running = null, at = null } = {}, clock = () => null) {
+  if (running) return { tone: 'muted', title: `Your draft is being checked · slide ${Math.min(running.done + 1, running.total)} of ${running.total}` };
+  if (!groups) return { tone: 'muted', title: 'Your draft has not been checked' };
+  if (!current) return { tone: 'muted', title: 'Your draft has not been checked since your last edit' };
+  const time = clock(at);
+  const fix = groups.fix?.length || 0; const look = groups.look?.length || 0; const unchecked = groups.unchecked?.length || 0;
+  if (!fix && !look && !unchecked) return { tone: 'ok', title: `Your draft passed every check${time ? ` at ${time}` : ''}` };
+  const parts = [fix ? `${fix} to fix` : null, look ? `${look} to look at` : null, unchecked ? `${unchecked} couldn’t check` : null].filter(Boolean);
+  return { tone: fix ? 'warn' : 'muted', title: `Your draft’s check${time ? ` at ${time}` : ''}: ${parts.join(' · ')}` };
+}
+
+/** PTF06's second line: the version saved is checked again when it is sent, because a version is what goes out. */
+export const SAVE_RECHECK = 'Export and Share check the new version again as saved, because a version is what they send.';
+
+/**
+ * PTF06's "Repairs": the findings of the saved version's check that the draft's check no longer has, by `findingKey`.
+ * Null (the row is left out) unless both checks are current: a repair is never claimed from a check that is out of
+ * date or missing. `saved` and `draft` are `usePreflight` results; `savedSlides` and `draftSlides` the cards each read.
+ */
+export function repairsSince({ saved, draft, savedSlides, draftSlides }) {
+  if (!saved?.groups || !saved.current || saved.running || !draft?.groups || !draft.current || draft.running) return null;
+  const rowsOf = (g) => [...(g.fix || []), ...(g.look || [])];
+  const inDraftCheck = new Set(rowsOf(draft.groups).map((r) => findingKey(r, draftSlides)));
+  return rowsOf(saved.groups).filter((r) => !inDraftCheck.has(findingKey(r, savedSlides))).map((r) => r.where);
+}
+export const repairsLine = (wheres) => (wheres.length ? list(wheres) : 'None since the saved version’s check');
+
+/**
+ * An investor-links read (`deckV2Adapter.investorLinks`, D1565) as the live links it counts. A link is pinned to its
+ * version's row (migration 463), so these are the links that send that version. `{ state: 'ok', live }`, or
+ * `{ state: 'unread' }` when the read failed or is not available: never a count of 0.
+ */
+export function liveLinks(read) {
+  if (!read || read.available !== true || !Array.isArray(read.value?.links)) return { state: 'unread' };
+  return { state: 'ok', live: read.value.links.filter((l) => l?.status === 'live').length };
+}
+
+/** PTF06's "Links on v7": how many investor links stay on the saved version. Null while loading or with none. */
+export function linksStayLine(version, links) {
+  if (!links) return null;
+  if (links.state !== 'ok') return `Investor links on ${vName(version)} could not be read.`;
+  if (!links.live) return null;
+  return `${plural(links.live, 'investor link stays', 'investor links stay')} on ${vName(version)} until you move them.`;
+}
+
+/** How many older versions Export reads the links of; any older ones are named as not read. */
+export const OLDER_LINK_READS = 10;
+
+/**
+ * PTF07: which versions' links Export reads when the picked version is the newest saved one — the older versions,
+ * newest first, at most `OLDER_LINK_READS`. Empty when the picked version is not the newest: the line is about links
+ * left behind by a newer version, so it says nothing while an older one is picked.
+ */
+export function olderVersionsToRead(versions, picked) {
+  const known = (Array.isArray(versions) ? versions : []).filter((v) => v?.id != null && Number.isFinite(Number(v.version)))
+    .sort((a, b) => Number(b.version) - Number(a.version));
+  if (!picked || !known.length || String(known[0].id) !== String(picked.id)) return { read: [], unread: 0 };
+  const older = known.slice(1);
+  return { read: older.slice(0, OLDER_LINK_READS), unread: Math.max(0, older.length - OLDER_LINK_READS) };
+}
+
+/**
+ * PTF07's line under Export's check: "2 investor links still send v7. Move them in Share › Investor links."
+ * `reads` is `[{ version, links }]` (from `liveLinks`), newest first; null while any is loading.
+ */
+export function stillSendLine(reads, unread = 0) {
+  if (!Array.isArray(reads) || !reads.length || reads.some((r) => !r.links)) return null;
+  const live = reads.filter((r) => r.links.state === 'ok' && r.links.live > 0);
+  const failed = reads.filter((r) => r.links.state !== 'ok').map((r) => vName(r.version));
+  const parts = [];
+  if (live.length) {
+    const total = live.reduce((n, r) => n + r.links.live, 0);
+    const where = live.length === 1 ? vName(live[0].version) : `older versions (${live.map((r) => `${r.links.live} on ${vName(r.version)}`).join(', ')})`;
+    parts.push(`${plural(total, 'investor link still sends', 'investor links still send')} ${where}. Move them in Share › Investor links.`);
+  }
+  if (failed.length) parts.push(`Investor links on ${list(failed)} could not be read.`);
+  if (unread) parts.push(`Versions older than ${vName(reads[reads.length - 1].version)} were not read.`);
+  return parts.length ? parts.join(' ') : null;
+}
