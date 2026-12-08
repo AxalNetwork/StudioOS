@@ -747,6 +747,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['promo_ceiling_reservations', 'user_id', 'records'],
   ['promo_redemptions', 'user_id', 'records'],
   ['provider_oauth_keys', 'created_by_user_id updated_by_user_id', 'access'],
+  ['publish_destination_refreshes', 'refreshed_by', 'workspace'],
   ['publish_destinations', 'enabled_by', 'workspace'],
   ['publish_drafts', 'author_user_id', 'workspace'],
   ['publish_sends', 'retracted_by confirmed_by', 'workspace'],
