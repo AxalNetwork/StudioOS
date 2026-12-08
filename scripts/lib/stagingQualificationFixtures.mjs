@@ -75,13 +75,16 @@ const dryRun = (pending) => `\n[migrate-d1] preview: 903 migration(s), ${903 - p
  *   kvReadThrows    true: every KV read throws (the middleware falls through to the stamp)
  *   stampDelayReads D1 reads of last_active_at that still see null after the stamp (waitUntil lag)
  *   noStamp         true: the middleware never stamps
+ *   priorStamp      a Last Active stamp the probe user already carries (an earlier run of the same commit)
+ *   kvPrimed        true: the throttle key is already in KV (an earlier request within its five minutes)
  *   settingsStatus  GET /api/settings's status
  */
 export function fakeStaging(knobs = {}) {
   const k = {
     servedSha: SHA, healthStatus: [], startStatus: 202, writeRow: true, meEmail: null, verifyLocation: '/onboarding/chat?magic=ok',
     verifyCookies: true, pending: 0, d1Down: false, csrfCookie: true, r2PutStatus: 200, r2Corrupt: false, r2GetStatus: 200,
-    kvLosesWrites: false, kvReadThrows: false, stampDelayReads: 0, noStamp: false, settingsStatus: 200, ...knobs,
+    kvLosesWrites: false, kvReadThrows: false, stampDelayReads: 0, noStamp: false, priorStamp: null, kvPrimed: false,
+    settingsStatus: 200, ...knobs,
   };
   const tokens = [];
   const sessions = new Map();
@@ -93,7 +96,11 @@ export function fakeStaging(knobs = {}) {
   const users = new Map(); // email → { id, uid, headshot_r2_key, last_active_at }
   let delayReads = 0;
   const userOf = (email) => {
-    if (!users.has(email)) users.set(email, { id: 700 + users.size, uid: `u${users.size}abc`, email, headshot_r2_key: null, last_active_at: null });
+    if (!users.has(email)) {
+      const id = 700 + users.size;
+      users.set(email, { id, uid: `u${users.size}abc`, email, headshot_r2_key: null, last_active_at: k.priorStamp });
+      if (k.kvPrimed) kv.set(`last_active:${id}`, '1');
+    }
     return users.get(email);
   };
   const sessionUser = (init) => {
@@ -164,6 +171,7 @@ export function fakeStaging(knobs = {}) {
       row.used_at = 'now';
       const jwt = `jwt-${row.id}`;
       sessions.set(jwt, row.email);
+      userOf(row.email); // the redeemed link signs the account in: its users row exists from here on
       return response(302, '', { location: `${BASE}${k.verifyLocation}` }, k.verifyCookies === false ? [] : [
         `axal_auth=${jwt}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`,
         ...(k.csrfCookie ? ['axal_csrf=c1; Secure; SameSite=Lax; Path=/; Max-Age=604800'] : []),
@@ -197,6 +205,13 @@ export function fakeStaging(knobs = {}) {
       if (!user) return { ok: true, rows: [], changes: 0 };
       if (delayReads > 0) { delayReads -= 1; return { ok: true, rows: [{ last_active_at: null }], changes: 0 }; }
       return { ok: true, rows: [{ last_active_at: user.last_active_at }], changes: 0 };
+    }
+    if (/^UPDATE users SET last_active_at = \? WHERE email = \?$/.test(sql)) {
+      const [value, email] = params;
+      const user = users.get(email);
+      if (!user) return { ok: true, rows: [], changes: 0 };
+      user.last_active_at = value;
+      return { ok: true, rows: [], changes: 1 };
     }
     if (/^UPDATE users SET last_active_at = \? WHERE email = \? AND last_active_at IS NOT NULL$/.test(sql)) {
       const [value, email] = params;
