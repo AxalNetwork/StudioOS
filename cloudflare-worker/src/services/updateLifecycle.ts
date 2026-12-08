@@ -138,7 +138,9 @@ export async function readVersion(env: Env, updateId: number, version: number): 
  * content, and is never returned. A JSON field that does not parse reads null, never an empty list.
  *
  * `reader` (D9798): a reader who is not the update's author sees only the versions delivered to them
- * (`update_recipients.version_id`, their own `user_id`), and `received` names the newest of those. With no delivery
+ * (`update_recipients.version_id`, their own `user_id`, `delivery_state = 'delivered'`), and `received` names the newest
+ * of those. A delivery that is reserved, attempting, declined, undeliverable, failed or ambiguous did not reach them, so
+ * its version is not listed: a saved or sent-but-undelivered correction stays with the author. With no delivery
  * row naming a version, from before versions or through an audience-wide grant, nothing is listed and `received` is
  * null (Not recorded). It is never guessed from the current version.
  */
@@ -149,7 +151,7 @@ export async function listVersions(env: Env, updateId: number, reader: { userId:
             v.published_by_user_id, u.name AS published_by_name
        FROM portfolio_update_versions v LEFT JOIN users u ON u.id = v.published_by_user_id
       WHERE v.update_id = ?
-        AND (? IS NULL OR v.id IN (SELECT ur.version_id FROM update_recipients ur WHERE ur.update_id = v.update_id AND ur.user_id = ?))
+        AND (? IS NULL OR v.id IN (SELECT ur.version_id FROM update_recipients ur WHERE ur.update_id = v.update_id AND ur.user_id = ? AND ur.delivery_state = 'delivered'))
       ORDER BY v.version`,
   ).bind(updateId, reader?.userId ?? null, reader?.userId ?? null).all<any>();
   const json = (raw: string | null) => { if (raw == null) return null; try { return JSON.parse(raw); } catch { return null; } };

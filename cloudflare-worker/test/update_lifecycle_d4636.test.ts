@@ -379,3 +379,21 @@ test('D9798: a reader with no delivery row naming a version reads none, and rece
   db.prepare(`UPDATE portfolio_update_versions SET highlights_json = '{oops' WHERE version = 1`).run();
   assert.equal((await call(db, FOUNDER, 'GET', `/${uid}/versions`)).body.items[0].content.highlights, null);
 });
+
+test('D9798: a correction whose delivery to a reader did not land is not theirs to read, whatever state it stopped in', async () => {
+  const { db } = await fixture();
+  db.prepare(`INSERT INTO investor_introductions (uid, investor_user_id, project_id, quarter) VALUES ('intro-9798', ?, 7, '2026-Q4')`).run(INVESTOR);
+  const uid = await draft(db, FOUNDER, { investors: true, team: false, network: false });
+  assert.equal((await call(db, FOUNDER, 'POST', `/${uid}/send`)).body.version, 1);
+  assert.equal((await call(db, FOUNDER, 'PUT', `/${uid}`, { title: 'October (restated)', body: 'Corrected words', correction_reason: 'MRR excluded a refund' })).status, 200);
+  assert.equal((await call(db, FOUNDER, 'POST', `/${uid}/send`)).body.version, 2);
+  for (const state of ['reserved', 'attempting', 'declined', 'undeliverable', 'failed', 'ambiguous']) {
+    db.prepare(`UPDATE update_recipients SET delivery_state = ? WHERE user_id = ? AND version_id = (SELECT id FROM portfolio_update_versions WHERE version = 2)`).run(state, INVESTOR);
+    const r = await call(db, INVESTOR, 'GET', `/${uid}/versions`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.items.map((v: any) => v.version), r.body.received_version], [[1], 1], `a ${state} delivery listed version 2`);
+    assert.ok(!JSON.stringify(r.body).includes('Corrected words'), `a ${state} delivery reached the reader`);
+  }
+  // The author still reads both.
+  assert.deepEqual((await call(db, FOUNDER, 'GET', `/${uid}/versions`)).body.items.map((v: any) => v.version), [1, 2]);
+});
