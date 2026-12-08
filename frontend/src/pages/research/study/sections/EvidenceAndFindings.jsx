@@ -19,7 +19,7 @@
  * changed. The Evidence and Findings tabs are linked, not rebuilt. An archived
  * project is read-only.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Sheet from '../../../../ui/Sheet.jsx';
 import { DataState, StateChip } from '../../../../ui/Honesty.jsx';
@@ -27,6 +27,7 @@ import { researchObservationsApi } from '../../../../lib/api/researchObservation
 import { researchStudyRefsApi } from '../../../../lib/api/researchStudyRefs.js';
 import { researchStudyQuestionsApi } from '../../../../lib/api/researchStudyQuestions.js';
 import { researchProjectFindingsApi } from '../../../../lib/api/researchProjectFindings.js';
+import { researchStudyStatusApi } from '../../../../lib/api/researchStudyStatus.js';
 import ObservationInspector from '../../observations/ObservationInspector.jsx';
 import { reading } from '../../observations/observationRead.js';
 import { eligibleFindings } from '../StudyQuestions.jsx';
@@ -34,7 +35,7 @@ import { CARD, DD, DT, H2, INPUT, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from '..
 import { studyHref } from '../studyModel.js';
 import {
   DIRECTIONS, FIGURE_KINDS, attachBody, countsWords, figureOf, figureWords, groupRefs, linkBody, linksByRef,
-  missingPart, nothingHeld, questionEvidence, refKindWord, refStateView, scopeGaps, searchFilters, searchableSegments,
+  missingPart, nothingHeld, wideTotal, reviewByRef, reviewWords, questionEvidence, refKindWord, refStateView, scopeGaps, searchFilters, searchableSegments,
 } from '../studyEvidenceRead.js';
 
 const TOPICS = {
@@ -99,26 +100,37 @@ function FindObservation({ projectUid, data, attachedIds, archived, onInspect, o
   const [code, setCode] = useState('');
   const [year, setYear] = useState('');
   const [search, setSearch] = useState({ status: 'idle' });
-  useEffect(() => { setCountry(segment?.countries[0] ?? ''); setCode(segment?.codes[0] ?? ''); }, [segment?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every search and every change of scope takes a new number; a reply for an older number is dropped, so results
+  // and the "nothing held" sentence only ever describe the segment, country, code and year now selected.
+  const seq = useRef(0);
+  const reset = () => { seq.current += 1; setSearch({ status: 'idle' }); };
+  useEffect(() => { reset(); setCountry(segment?.countries[0] ?? ''); setCode(segment?.codes[0] ?? ''); }, [segment?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const change = (set) => (e) => { reset(); set(e.target.value); };
 
   const gaps = scopeGaps(segment);
   const run = async () => {
     const filters = searchFilters({ country, code, year });
     if (!filters) return;
+    const mine = ++seq.current;
+    const live = () => seq.current === mine;
     if (filters.error) { setSearch({ status: 'invalid', message: filters.error }); return; }
     setSearch({ status: 'loading' });
     try {
       const page = await researchObservationsApi.list(filters);
+      if (!live()) return;
       if (!Array.isArray(page?.items) || !Number.isInteger(page?.total)) throw new Error('The observation search could not be read.');
-      if (page.items.length) { setSearch({ status: 'ok', items: page.items, total: page.total, asked: { country, code, year } }); return; }
-      const wide = (f) => researchObservationsApi.list({ ...f, limit: 1 }).then((p) => (Number.isInteger(p?.total) ? p.total : 0));
+      if (page.items.length) { setSearch({ status: 'ok', items: page.items, total: page.total }); return; }
+      // What is missing is named only from wider reads the Worker answered; an unreadable one is Unavailable, never 0.
+      const wide = (f) => researchObservationsApi.list({ ...f, limit: 1 }).then(wideTotal);
       const { period_from: _f, period_to: _t, ...noPeriod } = filters;
       const { industry_code: _c, ...noCode } = noPeriod;
       const withoutPeriod = year ? await wide(noPeriod) : 0;
+      if (!live()) return;
       const withoutCode = withoutPeriod > 0 ? 0 : await wide(noCode);
+      if (!live()) return;
       setSearch({ status: 'empty', words: nothingHeld({ country, code, year, missing: missingPart({ year, withoutPeriod, withoutCode }) }) });
     } catch (error) {
-      setSearch({ status: 'failed', error });
+      if (live()) setSearch({ status: 'failed', error });
     }
   };
 
@@ -138,22 +150,22 @@ function FindObservation({ projectUid, data, attachedIds, archived, onInspect, o
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
             <label className="grid gap-1 text-[12px] font-semibold text-axal-ink dark:text-gray-200">Segment
-              <select className={INPUT} value={segment.uid} onChange={(e) => { setSegUid(e.target.value); setSearch({ status: 'idle' }); }} data-testid="select-evidence-segment">
+              <select className={INPUT} value={segment.uid} onChange={change(setSegUid)} data-testid="select-evidence-segment">
                 {segments.map((s) => <option key={s.uid} value={s.uid}>{s.name}</option>)}
               </select>
             </label>
             <label className="grid gap-1 text-[12px] font-semibold text-axal-ink dark:text-gray-200">Customer country
-              <select className={INPUT} value={country} disabled={!segment.countries.length} onChange={(e) => setCountry(e.target.value)} data-testid="select-evidence-country">
+              <select className={INPUT} value={country} disabled={!segment.countries.length} onChange={change(setCountry)} data-testid="select-evidence-country">
                 {segment.countries.length ? segment.countries.map((c) => <option key={c} value={c}>{c}</option>) : <option value="">None recorded</option>}
               </select>
             </label>
             <label className="grid gap-1 text-[12px] font-semibold text-axal-ink dark:text-gray-200">Industry code{segment.scheme ? ` · ${segment.scheme}` : ''}
-              <select className={INPUT} value={code} disabled={!segment.codes.length} onChange={(e) => setCode(e.target.value)} data-testid="select-evidence-code">
+              <select className={INPUT} value={code} disabled={!segment.codes.length} onChange={change(setCode)} data-testid="select-evidence-code">
                 {segment.codes.length ? segment.codes.map((c) => <option key={c} value={c}>{c}</option>) : <option value="">None recorded</option>}
               </select>
             </label>
             <label className="grid gap-1 text-[12px] font-semibold text-axal-ink dark:text-gray-200">Period
-              <input className={INPUT} value={year} inputMode="numeric" maxLength={4} placeholder="Any year" onChange={(e) => setYear(e.target.value)} data-testid="input-evidence-year" />
+              <input className={INPUT} value={year} inputMode="numeric" maxLength={4} placeholder="Any year" onChange={change(setYear)} data-testid="input-evidence-year" />
             </label>
             <button type="button" className={PRIMARY} disabled={gaps.length > 0 || search.status === 'loading'} onClick={run} data-testid="button-evidence-find">Find</button>
           </div>
@@ -286,7 +298,21 @@ function InspectObservation({ id, onClose }) {
 
 // ---- RST-08 B and D: the attached references ---------------------------------------------
 
-function RefCard({ ref, caveat, links, archived, busy, onRemove, onInspect, onMark }) {
+/** What the Worker's needs-review read says of one reference, and Acknowledge when it allows it. */
+function ReviewNote({ flag, archived, busy, onAcknowledge }) {
+  if (!flag) return null;
+  return (
+    <div className="flex flex-col items-start gap-1 rounded-md border border-dashed border-amber-400 p-2 dark:border-amber-500/60" data-testid={`evidence-review-${flag.ref_uid}`}>
+      <StateChip kind="stale" label="Needs review" />
+      {reviewWords(flag).map((w) => <span key={w} className="text-[12px] text-axal-ink dark:text-gray-200">{w}</span>)}
+      {flag.can_acknowledge && !archived
+        ? <button type="button" className={TEXT_BTN} disabled={busy} onClick={() => onAcknowledge(flag)} data-testid={`button-acknowledge-${flag.ref_uid}`}>Acknowledge</button>
+        : null}
+    </div>
+  );
+}
+
+function RefCard({ ref, caveat, links, review, archived, busy, onRemove, onInspect, onMark, onAcknowledge }) {
   const p = ref.pinned || {};
   const isObs = ref.kind === 'market_observation';
   const sub = isObs
@@ -301,7 +327,8 @@ function RefCard({ ref, caveat, links, archived, busy, onRemove, onInspect, onMa
         </div>
         {archived ? null : <button type="button" className={SECONDARY} disabled={busy} onClick={() => onRemove(ref)} data-testid={`button-remove-ref-${ref.uid}`}>Remove</button>}
       </div>
-      {ref.is_current === false ? <StateChip kind="stale" label={`A newer version exists: ${ref.current_version ?? 'not recorded'}`} className="self-start" /> : null}
+      {ref.is_current === false && !review ? <StateChip kind="stale" label={`A newer version exists: ${ref.current_version ?? 'not recorded'}`} className="self-start" /> : null}
+      <ReviewNote flag={review} archived={archived} busy={busy} onAcknowledge={onAcknowledge} />
       <Caveat>{caveat}</Caveat>
       {ref.note ? <span className="text-[12px] text-axal-ink dark:text-gray-200"><b>Note:</b> {ref.note}</span> : null}
       {links?.length ? (
@@ -332,7 +359,7 @@ function RefStateCard({ ref, archived, busy, onRemove, retry }) {
   );
 }
 
-function AttachedRefs({ refs, links, archived, busy, onRemove, onInspect, onMark, retry }) {
+function AttachedRefs({ refs, links, reviews, reviewRead, archived, busy, onRemove, onInspect, onMark, onAcknowledge, retry }) {
   const { groups, other, states } = groupRefs(refs);
   return (
     <section className={CARD} aria-labelledby="evidence-attached-h" data-testid="evidence-attached">
@@ -340,20 +367,21 @@ function AttachedRefs({ refs, links, archived, busy, onRemove, onInspect, onMark
         <h3 id="evidence-attached-h" className={H2}>Attached references</h3>
         <p className={MUTED}>Five kinds of figure, each with its word. A modelled figure is never shown as an observation.</p>
       </div>
+      {reviewRead.error ? <Problem error={reviewRead.error} what="What needs review" retry={reviewRead.retry} /> : null}
       {!refs.length ? <DataState state="none" size="block">No reference attached.</DataState> : null}
       <div className="grid gap-3 lg:grid-cols-2">
         {FIGURE_KINDS.map((k) => (
           <div key={k.key} className="flex min-w-0 flex-col gap-2" data-testid={`evidence-group-${k.key}`}>
             <h4 className="flex items-center gap-2"><KindTag kind={k.key} /><span className={MUTED}>{groups[k.key].length}</span></h4>
             {groups[k.key].length ? groups[k.key].map(({ ref, caveat }) => (
-              <RefCard key={ref.uid} ref={ref} caveat={caveat} links={links.get(ref.uid)} archived={archived} busy={busy} onRemove={onRemove} onInspect={onInspect} onMark={onMark} />
+              <RefCard key={ref.uid} ref={ref} caveat={caveat} links={links.get(ref.uid)} review={reviews.get(ref.uid)} archived={archived} busy={busy} onRemove={onRemove} onInspect={onInspect} onMark={onMark} onAcknowledge={onAcknowledge} />
             )) : <DataState state="none">None attached</DataState>}
           </div>
         ))}
         {other.length ? (
           <div className="flex min-w-0 flex-col gap-2" data-testid="evidence-group-other">
             <h4 className={DT}>Other references · {other.length}</h4>
-            {other.map((ref) => <RefCard key={ref.uid} ref={ref} links={links.get(ref.uid)} archived={archived} busy={busy} onRemove={onRemove} onInspect={onInspect} onMark={onMark} />)}
+            {other.map((ref) => <RefCard key={ref.uid} ref={ref} links={links.get(ref.uid)} review={reviews.get(ref.uid)} archived={archived} busy={busy} onRemove={onRemove} onInspect={onInspect} onMark={onMark} onAcknowledge={onAcknowledge} />)}
           </div>
         ) : null}
       </div>
@@ -366,6 +394,34 @@ function AttachedRefs({ refs, links, archived, busy, onRemove, onInspect, onMark
         </div>
       ) : null}
     </section>
+  );
+}
+
+function AcknowledgeSheet({ flag, onClose, onSave }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const save = async (e) => {
+    e.preventDefault();
+    if (!note.trim()) return;
+    setBusy(true); setError(null);
+    try { await onSave(flag, note.trim()); } catch (err) { setError(err); setBusy(false); }
+  };
+  return (
+    <Sheet title="Acknowledge the change" onClose={busy ? undefined : onClose}>
+      <form className="grid gap-3 p-1" onSubmit={save} data-testid="evidence-acknowledge-sheet">
+        {reviewWords(flag).map((w) => <p key={w} className={DD}>{w}</p>)}
+        <p className={MUTED}>{flag.reasons?.includes('newer_version') ? 'The reference is re-pinned to the current version. ' : 'The pin stays; your note records what you saw. '}The questions and decisions it supports keep their links.</p>
+        <label className="grid gap-1 text-[12px] font-semibold">Your note (required)
+          <textarea className={INPUT} rows={3} maxLength={2000} required value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        {error ? <p role="alert" className="text-[12.5px] text-rose-800 dark:text-rose-300">{error.message || 'The acknowledgement could not be saved.'}</p> : null}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={SECONDARY} disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="submit" className={PRIMARY} disabled={busy || !note.trim()} data-testid="button-acknowledge-save">{busy ? 'Saving…' : 'Acknowledge'}</button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
 
@@ -469,6 +525,8 @@ export default function EvidenceAndFindings({ projectUid, data, archived }) {
   const refsRead = useRead(allRefs, hasStudy ? projectUid : null);
   const questionsRead = useRead(researchStudyQuestionsApi.list, hasStudy ? projectUid : null);
   const findingsRead = useRead(researchProjectFindingsApi.list, hasStudy ? projectUid : null);
+  const reviewRead = useRead(researchStudyStatusApi.needsReview, hasStudy ? projectUid : null);
+  const [ack, setAck] = useState(null);
   const [inspect, setInspect] = useState(null);
   const [attach, setAttach] = useState(null);
   const [mark, setMark] = useState(undefined);
@@ -481,6 +539,7 @@ export default function EvidenceAndFindings({ projectUid, data, archived }) {
   const links = useMemo(() => linksByRef(questions), [questions]);
   const attachedIds = useMemo(() => new Set(refs.filter((r) => r.kind === 'market_observation').map((r) => String(r.pinned_version))), [refs]);
   const segments = useMemo(() => searchableSegments(data), [data]);
+  const reviews = useMemo(() => reviewByRef(reviewRead.value), [reviewRead.value]);
 
   if (!hasStudy) {
     return (
@@ -495,7 +554,7 @@ export default function EvidenceAndFindings({ projectUid, data, archived }) {
   const write = async (fn) => {
     setBusy(true); setFailure(null);
     try { await fn(); } catch (error) { setFailure(error); }
-    finally { setBusy(false); refsRead.retry(); questionsRead.retry(); }
+    finally { setBusy(false); refsRead.retry(); questionsRead.retry(); reviewRead.retry(); }
   };
   const remove = (ref) => write(() => researchStudyRefsApi.remove(projectUid, ref.uid));
   const unlink = (q, link) => write(() => researchStudyQuestionsApi.removeLink(projectUid, q.uid, link.uid, q.version));
@@ -513,7 +572,7 @@ export default function EvidenceAndFindings({ projectUid, data, archived }) {
       ) : refsRead.value === undefined ? (
         <section className={CARD}><DataState state="loading" size="block" /></section>
       ) : (
-        <AttachedRefs refs={refs} links={links} archived={archived} busy={busy} onRemove={remove} onInspect={setInspect} onMark={setMark} retry={refsRead.retry} />
+        <AttachedRefs refs={refs} links={links} reviews={reviews} reviewRead={reviewRead} archived={archived} busy={busy} onRemove={remove} onInspect={setInspect} onMark={setMark} onAcknowledge={setAck} retry={refsRead.retry} />
       )}
       {questionsRead.error ? (
         <section className={CARD}><Problem error={questionsRead.error} what="The study questions" retry={questionsRead.retry} /></section>
@@ -536,7 +595,11 @@ export default function EvidenceAndFindings({ projectUid, data, archived }) {
       {inspect ? <InspectObservation id={inspect} onClose={() => setInspect(null)} /> : null}
       {attach ? (
         <AttachSheet observation={attach} segments={segments} onClose={() => setAttach(null)}
-          onSave={async (body) => { await researchStudyRefsApi.add(projectUid, body); setAttach(null); refsRead.retry(); questionsRead.retry(); }} />
+          onSave={async (body) => { await researchStudyRefsApi.add(projectUid, body); setAttach(null); refsRead.retry(); questionsRead.retry(); reviewRead.retry(); }} />
+      ) : null}
+      {ack ? (
+        <AcknowledgeSheet flag={ack} onClose={() => setAck(null)}
+          onSave={async (flag, note) => { await researchStudyStatusApi.acknowledge(projectUid, flag.ref_uid, note); setAck(null); refsRead.retry(); questionsRead.retry(); reviewRead.retry(); }} />
       ) : null}
       {mark !== undefined ? (
         <MarkSheet target={mark} refs={refs} findings={findings} questions={questions} onClose={() => setMark(undefined)}

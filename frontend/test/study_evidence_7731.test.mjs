@@ -12,6 +12,7 @@ import { researchObservationsApi } from '../src/lib/api/researchObservations.js'
 import { researchStudyRefsApi } from '../src/lib/api/researchStudyRefs.js';
 import { researchStudyQuestionsApi } from '../src/lib/api/researchStudyQuestions.js';
 import { researchProjectFindingsApi } from '../src/lib/api/researchProjectFindings.js';
+import { researchStudyStatusApi } from '../src/lib/api/researchStudyStatus.js';
 import {
   FIGURE_KINDS, REVENUE_CAVEAT, figureOf, missingPart, nothingHeld, questionEvidence, refStateView, searchFilters,
 } from '../src/pages/research/study/studyEvidenceRead.js';
@@ -43,7 +44,7 @@ const data = {
 const question = (links = [], extra = {}) => ({ uid: 'q-size', topic: 'size', text: 'How many practices?', status: 'open', version: 7, links, ...extra });
 
 async function mount(t, options = {}) {
-  const calls = { list: [], add: [], remove: [], addLink: [], removeLink: [], one: [] };
+  const calls = { list: [], add: [], remove: [], addLink: [], removeLink: [], one: [], acknowledge: [] };
   let refs = options.refs ?? [];
   let questions = options.questions ?? [question()];
   t.mock.method(researchStudyRefsApi, 'list', async () => (options.refsError ? Promise.reject(options.refsError) : { refs, total: refs.length }));
@@ -58,6 +59,8 @@ async function mount(t, options = {}) {
   t.mock.method(researchStudyQuestionsApi, 'addLink', async (uid, qUid, body) => { calls.addLink.push([uid, qUid, body]); return {}; });
   t.mock.method(researchStudyQuestionsApi, 'removeLink', async (...args) => { calls.removeLink.push(args); return {}; });
   t.mock.method(researchProjectFindingsApi, 'list', async () => ({ items: options.findings ?? [], proposals: [] }));
+  t.mock.method(researchStudyStatusApi, 'needsReview', async () => (options.review ? options.review() : { recorded: true, references: [], findings_question_changed: [] }));
+  t.mock.method(researchStudyStatusApi, 'acknowledge', async (uid, refUid, note) => { calls.acknowledge.push([uid, refUid, note]); return { review: {} }; });
   t.mock.method(researchObservationsApi, 'one', async (id) => {
     calls.one.push(id);
     if (options.one) return options.one(id);
@@ -252,4 +255,84 @@ test('an attached observation opens the inspector on its pinned id; a failed rea
   assert.ok(box);
   assert.match(txt(box), /Unavailable/);
   assert.doesNotMatch(txt(box), /Not recorded/);
+});
+
+test('a reply for an earlier scope is dropped: switching segment mid-search shows no stale row', async (t) => {
+  const two = { ...data, segments: [data.segments[0], { uid: 'seg-fr', name: 'French practices', customer_countries: ['FR'], industry_codes: ['86.23'] }] };
+  let release;
+  const { ui, calls, byTest } = await mount(t, { data: two, search: () => new Promise((r) => { release = r; }) });
+  await ui.click('Find');
+  assert.equal(calls.list[0].geography, 'DE');
+  await act(async () => { ui.props(byTest('select-evidence-segment')).onChange({ target: { value: 'seg-fr' } }); });
+  await act(async () => { release({ items: [enterprises], total: 1, limit: 50, offset: 0 }); });
+  await ui.flush();
+  assert.equal(byTest('evidence-result-501'), undefined, 'the DE row never shows under FR');
+  assert.equal(byTest('evidence-nothing-held'), undefined);
+  assert.equal(ui.props(byTest('select-evidence-country')).value, 'FR');
+});
+
+test('a late wider read is dropped too, and a year change clears the shown results', async (t) => {
+  let release;
+  const { ui, byTest } = await mount(t, {
+    search: (f) => (f.limit === 1 ? new Promise((r) => { release = r; }) : { items: [], total: 0, limit: 50, offset: 0 }),
+  });
+  await ui.fill('Period', '2024');
+  await ui.click('Find');
+  await ui.fill('Period', '2023');
+  await act(async () => { release({ items: [], total: 5, limit: 1, offset: 0 }); });
+  await ui.flush();
+  assert.equal(byTest('evidence-nothing-held'), undefined, 'no sentence about 2024 under 2023');
+});
+
+test('an unreadable wider read is Unavailable with Retry, never a measured absence', async (t) => {
+  const { ui, byTest } = await mount(t, {
+    search: (f) => (f.limit === 1 ? { items: [] } : { items: [], total: 0, limit: 50, offset: 0 }),
+  });
+  await ui.click('Find');
+  await ui.flush();
+  assert.equal(byTest('evidence-nothing-held'), undefined);
+  assert.doesNotMatch(ui.text(), /Missing: the geography/);
+  assert.match(ui.text(), /Unavailable/);
+  assert.match(ui.text(), /Retry/);
+});
+
+test('a reference that needs review says why in the Worker reasons, and Acknowledge needs a note', async (t) => {
+  const flag = { ref_uid: 'ref-siz', kind: 'sizing_version', state: 'ok', reasons: ['newer_version', 'inputs_superseded'], pinned_version: '3', current_version: '4',
+    superseded_inputs: [{ scenario: 'base', input_key: 'population', estimate_no: 1, used: true, observation_id: 501, newest_observation_id: 777, newest_period: '2024' }],
+    questions: [], decisions: [], can_acknowledge: true, can_remove: true };
+  const { ui, calls, byTest, submit } = await mount(t, { refs: FIVE, review: () => ({ recorded: true, references: [flag], findings_question_changed: [] }) });
+  const box = byTest('evidence-review-ref-siz');
+  assert.ok(box);
+  assert.match(txt(box), /Needs review/);
+  assert.match(txt(box), /A newer version exists: 4\. This study relies on 3\./);
+  assert.match(txt(box), /Input population \(base, estimate 1, used\) cites observation 501; a newer one is held: 777, period 2024\./);
+  assert.equal(byTest('evidence-review-ref-ent'), undefined, 'only what the Worker flags');
+  await act(async () => { ui.props(byTest('button-acknowledge-ref-siz')).onClick(); });
+  assert.equal(ui.props(byTest('button-acknowledge-save')).disabled, true, 'no note, no acknowledgement');
+  await submit('evidence-acknowledge-sheet');
+  assert.deepEqual(calls.acknowledge, []);
+  await ui.fill('Your note', 'Version 4 keeps the same practice count.');
+  await submit('evidence-acknowledge-sheet');
+  assert.deepEqual(calls.acknowledge, [['proj-1', 'ref-siz', 'Version 4 keeps the same practice count.']]);
+});
+
+test('a reference the Worker will not let be acknowledged says why and offers no Acknowledge', async (t) => {
+  const flag = { ref_uid: 'ref-siz', kind: 'sizing_version', state: 'ok', reasons: ['replaced'], pinned_version: '3', current_version: null,
+    superseded_inputs: [], questions: [], decisions: [], can_acknowledge: false, can_remove: true };
+  const { byTest } = await mount(t, { refs: FIVE, review: () => ({ recorded: true, references: [flag] }) });
+  assert.match(txt(byTest('evidence-review-ref-siz')), /no current version is kept/);
+  assert.equal(byTest('button-acknowledge-ref-siz'), undefined);
+});
+
+test('an archived project offers no Acknowledge', async (t) => {
+  const flag = { ref_uid: 'ref-siz', kind: 'sizing_version', state: 'ok', reasons: ['newer_version'], pinned_version: '3', current_version: '4',
+    superseded_inputs: [], questions: [], decisions: [], can_acknowledge: true, can_remove: true };
+  const { byTest } = await mount(t, { refs: FIVE, archived: true, review: () => ({ recorded: true, references: [flag] }) });
+  assert.ok(byTest('evidence-review-ref-siz'));
+  assert.equal(byTest('button-acknowledge-ref-siz'), undefined);
+});
+
+test('a failed needs-review read is Unavailable, never no review needed', async (t) => {
+  const { byTest } = await mount(t, { refs: FIVE, review: () => Promise.reject(Object.assign(new Error('Busy'), { status: 503 })) });
+  assert.match(txt(byTest('evidence-attached')), /Unavailable/);
 });

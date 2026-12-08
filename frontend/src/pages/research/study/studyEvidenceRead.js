@@ -173,6 +173,15 @@ export function missingPart({ year, withoutPeriod, withoutCode }) {
   return 'geography';
 }
 
+/**
+ * The total of a wider search, or a throw when the Worker's answer cannot be read: what is missing is never worked
+ * out from an answer that has no whole-number total.
+ */
+export function wideTotal(page) {
+  if (!page || !Number.isInteger(page.total) || page.total < 0) throw new Error('What is missing could not be read.');
+  return page.total;
+}
+
 /** The sentence for an empty search: what was searched and what is missing. Never a number. */
 export function nothingHeld({ country, code, year, missing }) {
   const where = `${country} and ${code}${year ? ` in ${year}` : ''}`;
@@ -244,4 +253,33 @@ export function attachBody(observationId, { topic, segment_uid, note, quality_ra
     note: String(note ?? '').trim() || null,
     quality_rationale: String(quality_rationale ?? '').trim() || null,
   };
+}
+
+/** The Worker's needs-review read (D7726), keyed by reference uid; an unrecorded or unread one flags nothing. */
+export function reviewByRef(read) {
+  const out = new Map();
+  if (!read || read.recorded !== true || !Array.isArray(read.references)) return out;
+  for (const f of read.references) if (f?.ref_uid) out.set(f.ref_uid, f);
+  return out;
+}
+
+/**
+ * The reasons a reference needs another look, in words, from the Worker's reasons only. A sizing version's superseded
+ * inputs are named one by one with the newer observation's period, as the Worker returns them.
+ */
+export function reviewWords(flag) {
+  const words = [];
+  for (const r of flag?.reasons ?? []) {
+    if (r === 'newer_version') words.push(`A newer version exists: ${flag.current_version ?? 'not recorded'}. This study relies on ${flag.pinned_version ?? 'an earlier one'}.`);
+    else if (r === 'replaced') words.push('The pinned version was replaced and no current version is kept. It can be removed.');
+    else if (r === 'gone') words.push('The record was deleted. It can be removed.');
+    else if (r === 'refused') words.push('You can no longer read this record. It can be removed.');
+    else if (r === 'unreadable') words.push('The record could not be read just now.');
+    else if (r === 'inputs_superseded') {
+      for (const i of flag.superseded_inputs ?? []) {
+        words.push(`Input ${i.input_key} (${i.scenario}, estimate ${i.estimate_no}${i.used ? ', used' : ''}) cites observation ${i.observation_id}; a newer one is held${i.newest_observation_id != null ? `: ${i.newest_observation_id}` : ''}${i.newest_period ? `, period ${i.newest_period}` : ''}.`);
+      }
+    }
+  }
+  return words;
 }
