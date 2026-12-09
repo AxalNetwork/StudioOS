@@ -3467,16 +3467,15 @@ const studioos = {
             if (r.scanned) console.info(`[cron] mi hourly scanned=${r.scanned} ok=${r.ok} failed=${r.failed} inserted=${r.inserted}`);
           }
           // Task #5 (AK) — every 6h (00:05/06:05/12:05/18:05 UTC), run
-          // ALL free connectors regardless of their declared cadence.
-          // The hourly slot above already pulls free hourly sources at
-          // :00, and nothing prevents the repeat: every run of a live
-          // source appends its rows again, unchanged figures included,
-          // and the quota ledger (market_intel_quota) only counts calls
-          // against a daily cap and backs off for an hour after a 429; it
-          // stops no duplicate write (D7707; storing an unchanged
-          // observation once is #7711).
-          // This satisfies the spec contract that free sources refresh
-          // every 6h end-to-end.
+          // the free connectors of every declared cadence. Since D7711 a
+          // source flagged live is fetched only when its cadence is due
+          // (no good run yet in its current UTC hour, day or week, read
+          // from market_intel_source_runs), so this slot fetches a weekly
+          // source once a week and a daily one once a day, and a failed or
+          // empty run is retried at the next slot. A fetch that finds a
+          // figure unchanged adds no row and moves only its retrieval date
+          // (D7711). The quota ledger (market_intel_quota) still counts
+          // calls against a daily cap and backs off for an hour after a 429.
           if (hqCadences && [0, 6, 12, 18].includes(now.getUTCHours()) && now.getUTCMinutes() === 5) {
             for (const cad of ['hourly', 'daily', 'weekly'] as const) {
               const r = await runFreeConnectors(env, cad);

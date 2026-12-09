@@ -64,6 +64,8 @@ function fixture() {
   db.exec(readFileSync(resolve(here, '../sql/migrations/202611191833_7707_market_intel_row_dates_runs.sql'), 'utf8'));
   // D7708 — the window and mix an index point stores.
   db.exec(readFileSync(resolve(here, '../sql/migrations/202611220337_7708_market_intel_index_window.sql'), 'utf8'));
+  // D7711 — the identity an observation is stored under, and the revision link.
+  db.exec(readFileSync(resolve(here, '../sql/migrations/202612091256_7711_market_intel_row_identity.sql'), 'utf8'));
   db.prepare(`INSERT INTO users (id, role, name, email) VALUES (?, 'admin', 'Ada', 'ada@axal.example')`).run(ADMIN);
   return db;
 }
