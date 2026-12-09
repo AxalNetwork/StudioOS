@@ -141,3 +141,65 @@ test('a merged-away organisation asked for by its old uid is left out, never cou
   assert.equal(r.body.counts['org-alpha'].people, 2);
   assert.doesNotMatch(JSON.stringify(r.body), /Ada|person-|PLANTED/);
 });
+
+/** Every page of the member directory for `kind`, `limit` at a time: the uids in order and the total each page reported. */
+const walk = async (f: ReturnType<typeof fixture>, kind: string, limit: number) => {
+  const uids: string[] = [];
+  const totals = new Set<number>();
+  const pages: string[][] = [];
+  let cursor: string | null = null;
+  do {
+    const r = await f.call(`/entries?kind=${kind}&limit=${limit}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const page = r.body.entries.map((e: any) => e.uid);
+    pages.push(page);
+    uids.push(...page);
+    totals.add(r.body.total);
+    cursor = r.body.next_cursor;
+  } while (cursor);
+  return { uids, pages, total: [...totals] };
+};
+
+test('merged-person counts reconcile with the paged directory: each page counts what its pages list, and no merged-away entry is listed or counted', async () => {
+  const f = fixture();
+  publish(f, 'org-delta');
+  f.db.exec(`INSERT INTO network_directory_affiliations(uid,person_uid,organization_uid,source_record_uid,title,is_current,observed_at) VALUES
+    ('aff-4','person-ada-dup','org-delta','rec-6','Partner',1,'2026-11-19T12:00:00.000Z'),
+    ('aff-5','person-ada','org-delta','rec-5','Partner',0,'2026-11-19T12:00:00.000Z')`);
+  const check = async (why: string, people: number, orgs: number) => {
+    for (const limit of [1, 2, 50]) {
+      const o = await walk(f, 'organization', limit);
+      const p = await walk(f, 'person', limit);
+      assert.deepEqual(o.total, [orgs], `${why}: every organization page (limit ${limit}) reports the same total`);
+      assert.deepEqual(p.total, [people], `${why}: every person page (limit ${limit}) reports the same total`);
+      assert.equal(new Set(o.uids).size, orgs, `${why}: the organization pages (limit ${limit}) list each of the ${orgs} once`);
+      assert.equal(new Set(p.uids).size, people, `${why}: the person pages (limit ${limit}) list each of the ${people} once`);
+      const listedPeople = new Set(p.uids);
+      for (const page of o.pages) {
+        // The directory asks for the counts of the organizations on the page it shows (usePeopleCounts).
+        const c = await counts(f, page.join(','));
+        assert.deepEqual(Object.keys(c).sort(), [...page].sort(), `${why}: the counts answer exactly the organizations on the page`);
+        for (const uid of page) {
+          const at = await listed(f, uid);
+          assert.equal(c[uid].people, at.length, `${why}: ${uid} counts the ${at.length} people its page lists (${at.join(', ')})`);
+          assert.equal(c[uid].current + c[uid].former + c[uid].unknown, c[uid].people, `${why}: ${uid}'s statuses add up`);
+          for (const person of at) assert.ok(listedPeople.has(person), `${why}: ${person}, counted at ${uid}, is on the person pages`);
+        }
+      }
+    }
+  };
+  await check('before any merge', 2, 3);
+  assert.equal((await f.call('/admin/entries/person-ada-dup/merge', 'POST', 9, merge('person-ada', 'people'))).status, 201);
+  await check('after the person merge', 1, 3);
+  // Delta held Ada twice (former as person-ada, current as person-ada-dup): one person, current.
+  assert.deepEqual((await counts(f, 'org-delta'))['org-delta'], { people: 1, current: 1, former: 0, unknown: 0 });
+  publish(f, 'org-alpha-dup');
+  await check('with the duplicate organization published', 1, 4);
+  assert.equal((await f.call('/admin/entries/org-alpha-dup/merge', 'POST', 9, merge('org-alpha', 'orgs'))).status, 201);
+  await check('after the organization merge too', 1, 3);
+  assert.deepEqual((await counts(f, 'org-alpha,org-gamma,org-delta')), {
+    'org-alpha': { people: 1, current: 0, former: 0, unknown: 1 },
+    'org-gamma': { people: 1, current: 0, former: 0, unknown: 1 },
+    'org-delta': { people: 1, current: 1, former: 0, unknown: 0 },
+  });
+});
