@@ -317,6 +317,23 @@ test('a data-room file removed from the Library leaves its passage out of the li
   assert.match(csv, /document_removed_title_only/);
 });
 
+test('an own upload deleted after version 1: that version reads and exports its citation title only from then on', async (t) => {
+  const f = fixture(t);
+  assert.equal((await f.take()).status, 201);
+  const own = (r: any) => r.body.parts.findings.source_facts[0].citations.find((c: any) => c.title === 'Own upload');
+  assert.equal(own(await f.call('report/versions/1')).passage, 'OWN_PASSAGE_MARK', 'frozen while the upload exists');
+  // The Library delete removes the document and nulls the citation's document_id; the copied passage stays in v1's row.
+  f.db.exec(`DELETE FROM research_documents WHERE id = 31; UPDATE research_project_finding_citations SET document_id = NULL WHERE document_uid = 'doc-own'`);
+  assert.ok(JSON.stringify(f.db.prepare('SELECT body_json FROM research_study_report_parts').all()).includes('OWN_PASSAGE_MARK'), 'the row is immutable');
+  const read = own(await f.call('report/versions/1'));
+  assert.deepEqual([read.passage, read.document_removed], [null, true]);
+  const md = (await f.call('report/versions/1/export.md')).text;
+  const csv = (await f.call('report/versions/1/evidence.csv')).text;
+  for (const s of [md, csv]) assert.ok(!s.includes('OWN_PASSAGE_MARK') && !s.includes('OWN\\_PASSAGE\\_MARK'));
+  assert.match(md, /Own upload, page 3 \\\(document removed: title only\\\)/);
+  assert.match(csv, /document_removed_title_only/);
+});
+
 test('a revoked grant keeps the citation title only, in the live read and in an older version', async (t) => {
   const f = fixture(t);
   await f.take();

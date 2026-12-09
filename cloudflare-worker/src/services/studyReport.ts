@@ -17,7 +17,8 @@
  *     the entry plan only while the reader passes `canAccessProject`; otherwise the part is withheld with its reason;
  *   - each quote is read again through the interview resolver (consent applied in SQL, D7722) and printed only when
  *     the interview still gives those words with consent; otherwise the withheld sentence;
- *   - a citation of a document that is now a data-room reference loses its passage.
+ *   - a citation of a document that is now a data-room reference loses its passage, and so does a citation of a
+ *     document that no longer exists (an own upload deleted after the version was taken): it reads title only.
  * `exportableSources` reads #7716's typed `export_allowed` field when a file is written; a source that bars export
  * has its values left out of both files and is listed as withheld, named.
  */
@@ -403,10 +404,15 @@ async function withoutRoomPassages(env: Env, body: Data): Promise<Data> {
   const uids = kinds.flatMap((k) => ((body[k] as Data[] | undefined) ?? []).flatMap((f) => (f.citations as Data[]).map((c) => c.document_uid)))
     .filter((u): u is string => typeof u === 'string');
   if (!uids.length) return body;
-  const room = new Set((await all<{ uid: string }>(env.DB.prepare(`SELECT d.uid FROM research_documents d JOIN research_room_refs r ON r.document_id = d.id
-    WHERE d.uid IN (SELECT value FROM json_each(?))`).bind(JSON.stringify([...new Set(uids)])))).map((r) => r.uid));
-  if (!room.size) return body;
-  const strip = (c: Data) => (room.has(String(c.document_uid)) ? { ...c, passage: null, data_room: true } : c);
+  // One read: the cited documents that still exist, and which of them are data-room references now.
+  const rows = await all<{ uid: string; room: number }>(env.DB.prepare(`SELECT d.uid, EXISTS (SELECT 1 FROM research_room_refs r WHERE r.document_id = d.id) AS room
+    FROM research_documents d WHERE d.uid IN (SELECT value FROM json_each(?))`).bind(JSON.stringify([...new Set(uids)])));
+  const room = new Set(rows.filter((r) => Number(r.room) === 1).map((r) => r.uid));
+  const present = new Set(rows.map((r) => r.uid));
+  // A document deleted since the version was taken (an own upload the author removed) is title only, as in the live read.
+  const strip = (c: Data) => (typeof c.document_uid !== 'string' ? c
+    : room.has(c.document_uid) ? { ...c, passage: null, data_room: true }
+      : !present.has(c.document_uid) && c.passage != null ? { ...c, passage: null, document_removed: true } : c);
   return { ...body, ...Object.fromEntries(kinds.filter((k) => Array.isArray(body[k])).map((k) => [k, (body[k] as Data[]).map((f) => ({
     ...f, citations: (f.citations as Data[]).map(strip) }))])) };
 }
