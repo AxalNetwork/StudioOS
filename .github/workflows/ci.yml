@@ -1032,9 +1032,66 @@ jobs:
         run: npm ci
       - name: Build the SPA
         run: npm run build
-      - name: Visual regression and axe on the editor
+      # #10130: the visual config runs in two shards (Playwright --shard, one worker each); this job runs the first
+      # and part 2 below runs the second. Before #10130 one job ran all 750 tests, 1,550 to 1,680 s, and sat at its cap.
+      - name: Visual regression and axe on the editor (shard 1 of 2)
         working-directory: frontend
-        run: npx --no-install playwright test -c tests/visual/playwright.config.mjs
+        run: npx --no-install playwright test -c tests/visual/playwright.config.mjs --shard=1/2
+      # #9038 (D9038): every workspace route of four licences rendered from the docs/ built above with /api/* stubbed:
+      # no crash, one h1, one rail, the zone asked for, the shell padding, no sideways scroll. PW_CHROMIUM_PATH is the
+      # pinned browser; with CI set a browser that cannot launch fails the step, it never reports SKIPPED.
+      - name: Workspace frames (built SPA, stubbed API)
+        run: node scripts/check-workspace-frames.mjs
+      # #9038 (D9038): the same routes with every read answered 500: each states the failure, no skeleton left up and no
+      # claim of "no records".
+      - name: Workspace frames with failed reads (built SPA, stubbed API)
+        run: node scripts/check-workspace-frames.mjs --fail-reads
+      # #9038 (D9038): a storm of service-worker controllerchange events reloads the page a bounded number of times.
+      - name: Service-worker reload loop is bounded (built SPA)
+        run: node scripts/check-reload-loop.mjs
+      - name: Keep the report and the diffs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editor-visual-report
+          path: |
+            frontend/tests/visual/playwright-report
+            frontend/tests/visual/test-results
+            frontend/test-results
+          retention-days: 14
+
+
+  visual-2:
+    name: editor visual regression and axe (part 2)
+    if: github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    # #10130: the second shard of the visual config and the fixture specs; same container, pinned browser and limit.
+    timeout-minutes: 45
+    container:
+      image: mcr.microsoft.com/playwright@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a # v1.56.1-noble
+      options: --user 1001
+    env:
+      PW_CHROMIUM_PATH: /ms-playwright/chromium-1194/chrome-linux/chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+      - name: The pinned browser is the one the baselines were drawn with
+        run: test -x "$PW_CHROMIUM_PATH" && "$PW_CHROMIUM_PATH" --version | grep -F '141.0.7390.37'
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+      - name: Install worker deps
+        working-directory: cloudflare-worker
+        run: npm ci
+      - name: Install root deps
+        run: npm ci
+      - name: Build the SPA
+        run: npm run build
+      - name: Visual regression and axe on the editor (shard 2 of 2)
+        working-directory: frontend
+        run: npx --no-install playwright test -c tests/visual/playwright.config.mjs --shard=2/2
       # #5933 (D4819-p5933): the Licences console at 390px and 1280px. The spec
       # serves the docs/ built above itself and answers every /api/* call with
       # invented fixtures, so it needs no preview and no account.
@@ -1091,18 +1148,6 @@ jobs:
       - name: Public routes axe gate (local Worker, no preview)
         working-directory: frontend
         run: npx --no-install playwright test -c playwright.config.js tests/e2e/axe-top-routes.spec.js --retries=0 --trace off
-      # #9038 (D9038): every workspace route of four licences rendered from the docs/ built above with /api/* stubbed:
-      # no crash, one h1, one rail, the zone asked for, the shell padding, no sideways scroll. PW_CHROMIUM_PATH is the
-      # pinned browser; with CI set a browser that cannot launch fails the step, it never reports SKIPPED.
-      - name: Workspace frames (built SPA, stubbed API)
-        run: node scripts/check-workspace-frames.mjs
-      # #9038 (D9038): the same routes with every read answered 500: each states the failure, no skeleton left up and no
-      # claim of "no records".
-      - name: Workspace frames with failed reads (built SPA, stubbed API)
-        run: node scripts/check-workspace-frames.mjs --fail-reads
-      # #9038 (D9038): a storm of service-worker controllerchange events reloads the page a bounded number of times.
-      - name: Service-worker reload loop is bounded (built SPA)
-        run: node scripts/check-reload-loop.mjs
       # #9039: Help guides into the Introductions desk (#4639). The local Worker serves the docs/ built above;
       # every /api/* answer is the spec's own synthetic fixture and the service worker is blocked. No preview, no account.
       - name: Help introductions journey (local Worker, fixtures, no preview)
@@ -1137,7 +1182,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: editor-visual-report
+          name: editor-visual-report-2
           path: |
             frontend/tests/visual/playwright-report
             frontend/tests/visual/test-results
