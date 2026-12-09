@@ -59,6 +59,7 @@ import { markCited, referenceCheck } from '../services/researchCitations';
 import { CompanyQueryError, EVIDENCE_PARTS, getCompany, getCompanyPart, listCompanies, parseCompanyQuery } from '../services/researchCompanyDirectory';
 import { admitsCompanies, refuseCompanies } from '../services/researchCompaniesAccess';
 import { DirectoryQueryError, citeSource, getFund, listDirectory, parseDirectoryQuery } from '../services/researchFundDirectory';
+import { viewerOf } from '../services/researchOrganizations';
 import { SOURCE_WITHHELD_NOT_REVIEWED } from '../services/researchFundTermsGate';
 import { SOURCE_WITHDRAWN_MESSAGE, withheldSourceOf } from '../services/researchFundProfile';
 import { scopedDecisions } from './ic';
@@ -4265,7 +4266,7 @@ const fundDirectorySource = (sources: Array<{ name: string }>) =>
 const FUND_DIRECTORY_BOUNDARY = 'Reported fund-size snapshots and discovery metadata only; no NAV, IRR, TVPI, or performance is inferred.';
 
 research.get('/fund-directory', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   let query;
   try {
     query = parseDirectoryQuery((k) => c.req.query(k));
@@ -4274,7 +4275,8 @@ research.get('/fund-directory', async (c) => {
     throw e;
   }
   try {
-    const page = await listDirectory(c.env, query);
+    // D10112: the caller's own access decision (D7826), so a company-linked organisation shows to an admitted viewer only.
+    const page = await listDirectory(c.env, query, viewerOf(user));
     return c.json({ ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY });
   } catch {
     // A failed read says so; it is never an empty directory.
@@ -4283,10 +4285,10 @@ research.get('/fund-directory', async (c) => {
 });
 
 research.get('/fund-directory/:uid', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   let fund;
   try {
-    fund = await getFund(c.env, c.req.param('uid'));
+    fund = await getFund(c.env, c.req.param('uid'), null, viewerOf(user));
   } catch {
     return c.json({ detail: 'Unreadable', reason: 'The fund could not be read' }, 503);
   }
