@@ -9,7 +9,7 @@
  *
  * SourceHealth: `{ key, display_name, flag: 'live' | 'off', cadence, status,
  * runs: [{ started_at, finished_at, outcome, reason, error_class, rows_seen,
- * rows_inserted, rows_unchanged }], runs_reason, live_rows, newest_period,
+ * rows_inserted, rows_unchanged }], runs_reason, live_rows, current_rows, newest_period,
  * newest_period_end, newest_retrieved_at, due, next_due_at }`.
  *
  * A source with no run on record has `runs: []` and `runs_reason` saying so;
@@ -18,6 +18,12 @@
  * `newest_period_reason` when no stored row records its period (every row
  * written before D7707). `newest_retrieved_at` is `COALESCE(retrieved_at, ts)`.
  * A read that fails answers 503 `market_intel_health_unreadable`, never zeros.
+ *
+ * D7711 — `live_rows` counts every stored row: each period or day the source
+ * measured, and each revision a later reading superseded, so a source whose
+ * window rolls daily (OpenAlex, Crossref, arXiv) adds a row per sector per
+ * day. `current_rows` is what the source holds now: the sectors, geos and
+ * metrics with a current (not superseded) reading, each counted once.
  *
  * D7711 — `next_due_at` is when a source flagged live is next fetched: the
  * start of the UTC hour, day or week after its last good run (the provider
@@ -52,7 +58,7 @@ const health = new Hono<{ Bindings: Env }>();
 health.get('/', async (c) => {
   await requireHqAdmin(c);
   c.header('Cache-Control', 'private, no-store');
-  let runs: RunRow[], held: Array<{ source_key: string; live_rows: number; newest_retrieved_at: string | null }>,
+  let runs: RunRow[], held: Array<{ source_key: string; live_rows: number; newest_retrieved_at: string | null; current_rows: number }>,
     periods: Array<{ source_key: string; observed_period: string; observed_period_end: string }>,
     good: Map<string, string>;
   try {
@@ -64,10 +70,15 @@ health.get('/', async (c) => {
           WHERE rn <= ?
           ORDER BY source_key, started_at DESC, id DESC`
       ).bind(RUNS_PER_SOURCE).all<RunRow>().then((r) => r.results || []),
+      // D7711: `live_rows` is every stored row (each period or day measured,
+      // and each revision a later reading superseded); `current_rows` is one
+      // per sector, geo and metric that has a current (not superseded) reading.
       c.env.DB.prepare(
-        `SELECT source_key, COUNT(*) AS live_rows, MAX(${retrievedAtSql()}) AS newest_retrieved_at
+        `SELECT source_key, COUNT(*) AS live_rows, MAX(${retrievedAtSql()}) AS newest_retrieved_at,
+                COUNT(DISTINCT CASE WHEN superseded_at IS NULL
+                                    THEN sector || '|' || COALESCE(geo, 'global') || '|' || metric_key END) AS current_rows
            FROM market_intel_rows WHERE ${liveRowSql()} GROUP BY source_key`
-      ).all<{ source_key: string; live_rows: number; newest_retrieved_at: string | null }>().then((r) => r.results || []),
+      ).all<{ source_key: string; live_rows: number; newest_retrieved_at: string | null; current_rows: number }>().then((r) => r.results || []),
       c.env.DB.prepare(
         `SELECT source_key, observed_period, observed_period_end
            FROM (SELECT source_key, observed_period, observed_period_end,
@@ -108,6 +119,7 @@ health.get('/', async (c) => {
         runs: mine,
         ...(mine.length ? {} : { runs_reason: NO_RUN_REASON }),
         live_rows: Number(h?.live_rows ?? 0),
+        current_rows: Number(h?.current_rows ?? 0),
         newest_period: p?.observed_period ?? null,
         newest_period_end: p?.observed_period_end ?? null,
         ...(p ? {} : { newest_period_reason: NO_PERIOD_REASON }),

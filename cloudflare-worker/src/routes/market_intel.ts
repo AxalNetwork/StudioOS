@@ -128,6 +128,10 @@ interface CitationRow {
   metric_value: number; ts: string; ingested_at?: string;
   /** D7711 — when the row was last fetched or confirmed unchanged. */
   retrieved_at?: string;
+  /** D7707 — the period the figure measures, when the provider says; a rolling window is `<from>/<to>`. */
+  observed_period?: string | null;
+  /** D7711 — when a later reading of the same observation replaced this one; null while it is current. */
+  superseded_at?: string | null;
   citation_url: string | null;
 }
 /**
@@ -379,20 +383,22 @@ marketIntel.get('/citations', async (c) => {
   // retrieval sorts first, then the newest observation time; `ingested_at`
   // (`created_at`) still says when the row was first stored, and
   // `retrieved_at` when it was last confirmed. Rows a revision superseded
-  // stay listed: they were cited for the window they were current in.
+  // stay listed: they were cited for the window they were current in, and
+  // carry `superseded_at` so a reader can tell them from the current figure;
+  // `observed_period` tells one day's rolling window from the next.
   // Both sides go through `datetime(...)`: `created_at` is
   // `YYYY-MM-DD HH:MM:SS` while ISO stamps carry `T`, milliseconds and `Z`,
   // and a lexical TEXT compare across the two formats is unsafe.
   const rows = sector
     ? (await c.env.DB.prepare(
         `SELECT source_key, sector, metric_key, metric_value, ts, created_at AS ingested_at,
-                ${retrievedAtSql()} AS retrieved_at, citation_url
+                ${retrievedAtSql()} AS retrieved_at, citation_url, observed_period, superseded_at
            FROM market_intel_rows WHERE datetime(${retrievedAtSql()}) >= datetime(?) AND sector = ? AND ${liveRowSql()}
            ORDER BY datetime(${retrievedAtSql()}) DESC, datetime(ts) DESC LIMIT ?`
       ).bind(cutoff, sector, limit).all<CitationRow>()).results
     : (await c.env.DB.prepare(
         `SELECT source_key, sector, metric_key, metric_value, ts, created_at AS ingested_at,
-                ${retrievedAtSql()} AS retrieved_at, citation_url
+                ${retrievedAtSql()} AS retrieved_at, citation_url, observed_period, superseded_at
            FROM market_intel_rows WHERE datetime(${retrievedAtSql()}) >= datetime(?) AND ${liveRowSql()}
            ORDER BY datetime(${retrievedAtSql()}) DESC, datetime(ts) DESC LIMIT ?`
       ).bind(cutoff, limit).all<CitationRow>()).results;

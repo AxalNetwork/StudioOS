@@ -725,3 +725,57 @@ test('the migration loads on a fresh schema, and schema.ts reaches the same shap
     db.prepare(`INSERT INTO market_intel_rows (source_key, sector, metric_key, metric_value, ts, observation_key) VALUES ('k', 's', 'm', 3, 't', NULL)`).run();
   }
 });
+
+/* ------------------------------------------------------------------ */
+/* 12. Two days: every stored row against what is held now             */
+/* ------------------------------------------------------------------ */
+
+test('two days: health and citations tell every stored row from the current reading per sector', async () => {
+  const db = fixture();
+  const env = envFor(db);
+  const D2 = T0 + DAY;
+  // A rolling 30-day window, as OpenAlex, Crossref and arXiv record it (windowPeriod).
+  const windowRow = (when: number, from: string, to: string) => reading({
+    when, metric_key: 'capital_window', metric_value: 0.3, raw_value: 15, scope: 'sector',
+    observed_period: `${from}/${to}`, observed_period_end: to, citation_url: 'https://stats.example.test/window',
+  });
+  at(T0);
+  await persistRows(env, [
+    reading({ when: T0 }), reading({ when: T0, sector: S1, metric_value: 0.4, raw_value: 20 }),
+    windowRow(T0, '2026-10-24', '2026-11-23'),
+  ]);
+  at(D2);
+  const r = await persistRows(env, [
+    reading({ when: D2, metric_value: 0.55, raw_value: 27.5 }), // S0's 2025 figure, revised
+    reading({ when: D2, sector: S1, metric_value: 0.4, raw_value: 20 }), // S1's, unchanged
+    windowRow(D2, '2026-10-25', '2026-11-24'), // the window rolled a day
+  ]);
+  assert.deepEqual([r.inserted, r.unchanged, r.revised], [2, 1, 1]);
+
+  // Health: five rows stored, three held now (S0 capital revised, S1 capital, S0's newest window).
+  const h = (await callHealth(env)).body.sources.find((s: any) => s.key === 'fixture_stats');
+  assert.equal(h.live_rows, 5, 'every period, day and revision stored');
+  assert.equal(h.current_rows, 3, 'each sector, geo and metric with a current reading, once');
+
+  // Citations: all five listed as before, and each says whether it is current and which window it measured.
+  const app = new Hono<any>().route('/market-intel', marketIntel);
+  const token = await new SignJWT({ user_id: ADMIN, role: 'admin' }).setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  const body = await (await app.request('/market-intel/citations', { headers: { Authorization: `Bearer ${token}` } }, env)).json() as any;
+  const cited = body.rows.filter((x: any) => x.source_key === 'fixture_stats')
+    .map((x: any) => [x.sector, x.metric_key, x.observed_period, x.metric_value, x.superseded_at])
+    .sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  assert.deepEqual(cited, [
+    [S0, 'capital', '2025', 0.5, iso(D2)],
+    [S0, 'capital', '2025', 0.55, null],
+    [S0, 'capital_window', '2026-10-24/2026-11-23', 0.3, null],
+    [S0, 'capital_window', '2026-10-25/2026-11-24', 0.3, null],
+    [S1, 'capital', '2025', 0.4, null],
+  ].sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+
+  // The scorer reads S0's capital once, at its revised value; both windows were retrieved in the score window.
+  const flags = { MI_FLAG_FIXTURE_STATS: 'live' };
+  await recomputeIndexes(envFor(db, flags));
+  const mix = JSON.parse((db.prepare(`SELECT source_mix_json FROM market_intel_indexes WHERE sector = ? AND dimension = 'capital'`).get(S0) as any).source_mix_json);
+  assert.equal(mix.entries.find((e: any) => e.source_key === 'fixture_stats').observations, 3, 'the 2025 figure once, and each day\'s window');
+});
