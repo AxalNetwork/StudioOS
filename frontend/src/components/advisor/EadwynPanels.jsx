@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, ListChecks, RefreshCw, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { communityTasksApi } from '../../lib/api/communityTasks.js';
 import { reportError } from '../../lib/log';
@@ -11,6 +11,9 @@ import {
   balanceLine, bountyRatesNote, panelTickets, suggestNote, suggestionLine, taskLine,
 } from '../../lib/eadwynTickets';
 import { dayText, storedDate } from '../../pages/founder/studioPhoneModel.js';
+import { teamRoomsApi } from '../../lib/api/teamRooms.js';
+import { Unreadable } from '../../ui/Honesty.jsx';
+import { aloneOnTeam, emptyTeamSentence, roomListState, roomRead, roomRowLine, roomTitle } from './teamsModel.js';
 
 /**
  * D606 (#1108) — the Eadwyn chat's panel, the Eadwyn Tickets canvas's T2 and
@@ -32,11 +35,27 @@ import { dayText, storedDate } from '../../pages/founder/studioPhoneModel.js';
  * three states, are the same.
  */
 
+/**
+ * D9282 (#9282) — the panel reads Teams · Tasks · My tickets (D9274's TEAM1). "Conversation" was two things: the
+ * interview's rail beside the chat, and the chat itself on a phone. They are apart now:
+ *
+ *   · `PANEL_TABS` is the panel beside the chat. Teams lists "Only you" first (the Eadwyn chat, and the interview,
+ *     whose queue opens under its row), then the team rooms.
+ *   · `PHONE_PANEL_TABS` is the one strip where the chat is not on screen beside the panel: Chat comes first, and
+ *     choosing it returns to the chat with its unsent text as it was.
+ *
+ * The URL's tab stays `conversation` for the chat (D701), so `deskTab` reads it as Teams beside the chat.
+ */
 export const PANEL_TABS = [
-  { id: 'conversation', label: 'Conversation' },
+  { id: 'teams', label: 'Teams' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'tickets', label: 'My tickets' },
 ];
+
+export const PHONE_PANEL_TABS = [{ id: 'conversation', label: 'Chat' }, ...PANEL_TABS];
+
+/** The panel tab beside the chat for the URL's tab: the chat's own (`conversation`) and anything unknown read as Teams. */
+export const deskTab = (tab) => (PANEL_TABS.some((t) => t.id === tab) ? tab : 'teams');
 
 /**
  * D9289 (#9289) — the strip follows the WAI-ARIA tab pattern, and every rule
@@ -544,4 +563,125 @@ export function TicketsPanel({ variant } = {}) {
   const [balance] = useRead(() => api.perksMine());
   const [rewards] = useRead(() => communityTasksApi.rewards());
   return <TicketsPanelView tickets={tickets} balance={balance} rewards={rewards} onRetry={reload} variant={variant} />;
+}
+
+/**
+ * D9282 (#9282) — the Teams tab (D9274 TEAM1, TEAM1B; TEAM3B on a phone). "Only you" first: the Eadwyn chat and the
+ * Studio interview, whose queue (`interview`) opens under its row so it stays one press away. Then the rooms of the
+ * open project and its company (`spaces`, from `teamsModel.teamSpaces`), each read from #9281:
+ *
+ *   · loading is a skeleton; a read that failed is "could not be read" with Try again, never an empty list;
+ *   · a room the member is not on (404, a former member included) is not listed;
+ *   · a space whose room is not open yet, where the member is the only person and there is no agent, names that
+ *     and links to Team instead of offering an empty room.
+ *
+ * `openRoom` is the open room's space key; `chatShown` marks the chat row current when no room is open.
+ */
+const ROW = 'flex w-full min-h-[44px] items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500';
+const ROW_OFF = 'border-axal-hairline bg-white hover:bg-violet-50/60 dark:border-gray-800 dark:bg-gray-900 dark:hover:bg-violet-950/30';
+const ROW_ON = 'border-violet-300 bg-violet-50 dark:border-violet-700 dark:bg-violet-950/40';
+
+function TeamsRow({ icon, title, line, current = false, onClick, testid, expanded }) {
+  return (
+    <button type="button" onClick={onClick} aria-current={current ? 'true' : undefined}
+      aria-expanded={expanded === undefined ? undefined : (expanded ? 'true' : 'false')}
+      data-testid={testid} className={`${ROW} ${current ? ROW_ON : ROW_OFF}`}>
+      {icon}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <b className="truncate text-[13px] text-gray-900 dark:text-gray-100">{title}</b>
+        <span className="truncate text-[12px] text-gray-600 dark:text-gray-400">{line}</span>
+      </span>
+      {expanded === undefined ? null : (expanded
+        ? <ChevronDown size={15} aria-hidden="true" className="text-gray-500 dark:text-gray-400" />
+        : <ChevronRight size={15} aria-hidden="true" className="text-gray-500 dark:text-gray-400" />)}
+    </button>
+  );
+}
+
+const ROOM_ICON = <span aria-hidden="true" className="inline-grid h-[30px] w-[30px] flex-shrink-0 place-items-center rounded-lg bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"><Users size={15} /></span>;
+
+/** The room section of the Teams list, as drawn from `roomListState`. */
+export function TeamRoomsList({ list, openRoom = null, onOpenRoom, onRetry }) {
+  if (list.state === 'nospace') {
+    return <p className="m-0 text-[12.5px] text-gray-600 dark:text-gray-400" data-testid="teams-nospace">Open a company or a project in the switcher to see its team room.</p>;
+  }
+  if (list.state === 'loading') {
+    return (
+      <div data-testid="teams-loading">
+        {[0, 1].map((i) => (
+          <div key={i} aria-hidden="true" className="mb-2 flex items-center gap-2.5 rounded-[10px] border border-axal-hairline px-3 py-2 dark:border-gray-800">
+            <span className="h-[30px] w-[30px] animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
+            <span className="flex flex-1 flex-col gap-1.5"><span className="h-3 w-3/4 animate-pulse rounded bg-gray-100 dark:bg-gray-800" /><span className="h-2.5 w-2/5 animate-pulse rounded bg-gray-100 dark:bg-gray-800" /></span>
+          </div>
+        ))}
+        <span className="sr-only" role="status">Loading team rooms</span>
+      </div>
+    );
+  }
+  if (list.state === 'unreadable') {
+    return <Unreadable what="Team rooms" claim="This is not a sign that your teams have none." onRetry={onRetry} size="block" />;
+  }
+  if (list.state === 'none') {
+    return <p className="m-0 text-[12.5px] text-gray-600 dark:text-gray-400" data-testid="teams-none">You are not on the team of the company or project open now, so no room is listed.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2" data-testid="teams-rooms">
+      {list.rooms.map((r) => (!r.room && aloneOnTeam(r.audience) ? (
+        <div key={r.space.key} className="flex flex-col gap-1 rounded-[10px] bg-gray-50 p-3 dark:bg-gray-800/60" data-testid="teams-room-empty" data-space={r.space.key}>
+          <b className="text-[13px] text-gray-900 dark:text-gray-100">No team room yet for {r.space.name || (r.space.scope === 'company' ? 'this company' : 'this project')}</b>
+          <span className="text-[12px] text-gray-600 dark:text-gray-400">{emptyTeamSentence(r.space, r.audience)}</span>
+          <Link to="/team" className="self-start py-1 text-[13px] font-semibold text-axal-violet-deep underline-offset-2 hover:underline dark:text-violet-300">Open Team ›</Link>
+        </div>
+      ) : (
+        <TeamsRow key={r.space.key} icon={ROOM_ICON} title={roomTitle(r.space, r.room)}
+          line={`${roomRowLine(r.audience, r.space.scope)}${r.room ? '' : ' · no messages yet'}`}
+          current={openRoom === r.space.key} onClick={() => onOpenRoom?.(r.space.key)} testid={`teams-room-${r.space.key}`} />
+      )))}
+    </div>
+  );
+}
+
+export function TeamsPanel({
+  spaces = [], openRoom = null, onOpenRoom, chatShown = true, onOpenChat, interview = null, interviewLine = null,
+  variant, chatLine = 'Only you',
+}) {
+  const phone = variant === 'phone';
+  const [reads, setReads] = useState(null);
+  const [interviewOpen, setInterviewOpen] = useState(false);
+  const [n, setN] = useState(0);
+  const keys = spaces.map((s) => s.key).join(',');
+  useEffect(() => {
+    if (!spaces.length) { setReads({}); return undefined; }
+    let live = true;
+    setReads(null);
+    Promise.allSettled(spaces.map((s) => teamRoomsApi.room({ scope: s.scope, id: s.id }))).then((outcomes) => {
+      if (!live) return;
+      const next = {};
+      spaces.forEach((s, i) => {
+        next[s.key] = roomRead(outcomes[i]);
+        if (next[s.key].state === 'unreadable') reportError('TeamsPanel:room', outcomes[i].reason);
+      });
+      setReads(next);
+    });
+    return () => { live = false; };
+  }, [keys, n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = roomListState(spaces, reads);
+  const chatIcon = <img src="/eadwyn-ai.png" alt="" aria-hidden="true" className="h-[30px] w-[30px] flex-shrink-0 object-contain" />;
+  const queueIcon = <span aria-hidden="true" className="inline-grid h-[30px] w-[30px] flex-shrink-0 place-items-center rounded-lg bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200"><ListChecks size={15} /></span>;
+  return (
+    <div className={`flex flex-col gap-2 ${phone ? 'py-3' : 'p-4'}`} data-testid="teams-panel">
+      <span className={SECTION}>Only you</span>
+      <TeamsRow icon={chatIcon} title="Eadwyn chat" line={chatLine} current={!openRoom && chatShown} onClick={onOpenChat} testid="teams-chat" />
+      {interview ? (
+        <>
+          <TeamsRow icon={queueIcon} title="Studio interview" line={interviewLine || 'Only you · the questions waiting for you'}
+            expanded={interviewOpen} onClick={() => setInterviewOpen((v) => !v)} testid="teams-interview" />
+          {interviewOpen ? <div className="pl-1" data-testid="teams-interview-queue">{interview}</div> : null}
+        </>
+      ) : null}
+      <span className={`${SECTION} mt-2`}>Team rooms</span>
+      <TeamRoomsList list={list} openRoom={openRoom} onOpenRoom={onOpenRoom} onRetry={() => setN((x) => x + 1)} />
+      <p className="m-0 mt-1 text-[12px] text-gray-600 dark:text-gray-400">A room is open to the people and agents already on that team. Your Eadwyn chat and interview are never shown in a room.</p>
+    </div>
+  );
 }

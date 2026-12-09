@@ -122,7 +122,8 @@ test('10. ?tab= picks the panel tab at every width, and a change replaces it kee
 
   const tabs = renderToStaticMarkup(h(PanelTabs, { tab: 'tasks', onTab() {} }));
   assert.match(tabs, /aria-selected="true"[^>]*data-testid="eadwyn-tab-tasks"/);
-  assert.match(tabs, /aria-selected="false"[^>]*data-testid="eadwyn-tab-conversation"/);
+  // D9282: beside the chat the first tab is Teams; the chat's own tab is on the phone strip.
+  assert.match(tabs, /aria-selected="false"[^>]*data-testid="eadwyn-tab-teams"/);
 
   // The founder's home passes the URL's tab, and writes a change with a replace.
   assert.match(HOME, /const tab = studioTabOf\(search\);/);
@@ -206,7 +207,9 @@ test('12. below 1024px the founder\'s /studio is the phone page: the bar, its ow
   const page = (props) => withWindow({ matchMedia: mediaAt(900) }, () => inRouter(h(StudioPhone, props, h('div', null, 'STUB CHAT'))));
   const conv = page({});
   assert.match(conv, /Eadwyn AI/);
-  assert.match(conv, /data-testid="studio-phone-tab">Conversations</);
+  // D9282 (#9282): the chat's tab is labelled Chat, the way back to it from Teams, Tasks or My tickets.
+  assert.match(conv, /data-testid="studio-phone-tab">Chat</);
+  assert.match(page({ tab: 'teams' }), /data-testid="studio-phone-tab">Teams</);
   assert.match(conv, /aria-label="Open the Eadwyn menu"/);
   assert.match(conv, /src="\/eadwyn-ai.png"[^>]*width="34"/);
   assert.match(conv, /STUB CHAT/);
@@ -247,20 +250,20 @@ test('13. the drawer: a dialog of the routes that work, keeping project_id, mark
   const five = menu('/studio', { profileRowsLive: false });
   assert.match(five, /role="dialog" aria-modal="true" aria-label="Eadwyn menu"/);
   assert.match(five, /z-50/);
-  assert.deepEqual(hrefs(five), ['/studio/tickets/new', '/studio', '/studio?tab=tasks', '/studio?tab=tickets', '/studio/archetype']);
+  assert.deepEqual(hrefs(five), ['/studio/tickets/new', '/studio', '/studio?tab=teams', '/studio?tab=tasks', '/studio?tab=tickets', '/studio/archetype']);
   assert.ok(!hrefs(five).some((x) => x.startsWith('/profile')));
-  assert.match(textOf(five), /Eadwyn .*Open a ticket .*Conversations .*Tasks .*My tickets .*Your profile .*Archetype card/);
+  assert.match(textOf(five), /Eadwyn .*Open a ticket .*Chat Back to your chat · your unsent text is kept .*Teams .*Tasks .*My tickets .*Your profile .*Archetype card/);
 
   const nine = menu('/studio');
-  assert.deepEqual(hrefs(nine), ['/studio/tickets/new', '/studio', '/studio?tab=tasks', '/studio?tab=tickets',
+  assert.deepEqual(hrefs(nine), ['/studio/tickets/new', '/studio', '/studio?tab=teams', '/studio?tab=tasks', '/studio?tab=tickets',
     '/profile', '/profile/venture', '/studio/archetype', '/profile/preview', '/profile/visibility']);
   assert.deepEqual(EADWYN_MENU.flatMap((g) => g.rows.map((r) => r.route)), hrefs(nine));
 
   const kept = hrefs(menu('/studio?project_id=7&tab=tasks', { profileRowsLive: false }));
-  assert.deepEqual(kept, ['/studio/tickets/new?project_id=7', '/studio?project_id=7', '/studio?tab=tasks&project_id=7',
+  assert.deepEqual(kept, ['/studio/tickets/new?project_id=7', '/studio?project_id=7', '/studio?tab=teams&project_id=7', '/studio?tab=tasks&project_id=7',
     '/studio?tab=tickets&project_id=7', '/studio/archetype']);
   const keptLive = hrefs(menu('/studio?project_id=7&tab=tasks'));
-  assert.deepEqual(keptLive.slice(4), ['/profile', '/profile/venture?project_id=7', '/studio/archetype',
+  assert.deepEqual(keptLive.slice(5), ['/profile', '/profile/venture?project_id=7', '/studio/archetype',
     '/profile/preview?project_id=7', '/profile/visibility?project_id=7']);
 
   const current = menu('/studio?project_id=7&tab=tasks', { active: '/studio?tab=tasks' });
