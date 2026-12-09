@@ -143,3 +143,87 @@ test('the capacity reads still pass no viewer, so they read as not admitted', ()
   const calls = src.match(/listDirectory\([^)]*\)/g) || [];
   assert.deepEqual(calls, ['listDirectory(env, q)']);
 });
+
+/* ----------------------------------------------- the states #7844 left open: a missing viewer, a denied one, counts */
+
+import { getFund, listDirectory, parseDirectoryQuery } from '../src/services/researchFundDirectory.ts';
+
+const SUSPENDED_FOUNDER = 813; const PARTNER = 814; const INVESTOR_ADVISOR = 815;
+function withAccounts(f: F) {
+  f.db.exec(`INSERT INTO users (id,email,name,role) VALUES (${SUSPENDED_FOUNDER},'suspended@example.test','Suspended','founder'),
+    (${PARTNER},'partner@example.test','Partner','partner'), (${INVESTOR_ADVISOR},'inv-adv@example.test','Investor Advisor','investor')`);
+  // A founder whose primary licence is not in force (D5058): it is left out of the held licences.
+  f.db.exec(`INSERT INTO licences (uid, licence_ref, licence_family, licence_type, holder_type, holder_id, status, created_at)
+    VALUES ('lic-813', 'SYN-813', 'user', 'founder', 'user', '${SUSPENDED_FOUNDER}', 'suspended', '2026-11-01')`);
+  // An investor granted Advisor as a second licence: admitted through the grant, not the primary role.
+  f.db.exec(`INSERT INTO account_licences (user_id, licence, source) VALUES (${INVESTOR_ADVISOR}, 'investor', 'synthetic'),
+    (${INVESTOR_ADVISOR}, 'advisor', 'synthetic')`);
+  return f;
+}
+const facetOf = (body: any) => Object.fromEntries((body.facets.org_type as Array<{ value: string; count: number }>).map((x) => [x.value, x.count]));
+
+test('a missing viewer: no token or an unknown account is refused before any read; a caller that passes no viewer reads as not admitted', async () => {
+  const f = fixture();
+  for (const path of ['/fund-directory', '/fund-directory?org_type=fund_manager', '/fund-directory/heron-mgr']) {
+    const res = await app.request(`/api/research${path}`, {}, f.env);
+    assert.equal(res.status, 401, `${path} with no token`);
+    assert.doesNotMatch(await res.text(), /heron|sorrel/i, `${path}: no fund in a refusal`);
+    assert.equal((await get(f, 999, 'founder', path)).status, 401, `${path} for an account that does not exist`);
+  }
+  // In-process callers (capRelReads, record identity, my funds): no viewer is the not-admitted answer, never admitted.
+  const q = parseDirectoryQuery((k) => (k === 'org_type' ? 'fund_manager' : null));
+  const asInvestor = await listDirectory(f.env, q, { admitted: false });
+  for (const viewer of [undefined, null] as const) {
+    const page = await listDirectory(f.env, q, viewer as any);
+    assert.deepEqual(page.items.map((r: any) => r.uid).sort(), ['sorrel-mgr'], `viewer ${viewer}`);
+    assert.equal(page.total, asInvestor.total);
+    assert.deepEqual(page.facets.org_type, asInvestor.facets.org_type);
+    const fund = await getFund(f.env, 'heron-mgr', null, viewer as any) as any;
+    assert.equal(fund.history.vehicles_status, 'not_recorded', `viewer ${viewer}: no list through a hidden manager`);
+    assert.doesNotMatch(JSON.stringify(fund), COMPANY_DERIVED);
+  }
+});
+
+test('a denied viewer: a suspended founder licence and a partner read as not admitted; an advisor grant on an investor is admitted', async () => {
+  const f = withAccounts(fixture());
+  const managers = async (id: number, role: string) => uids((await get(f, id, role, '/fund-directory?org_type=fund_manager')).body);
+  assert.deepEqual(await managers(SUSPENDED_FOUNDER, 'founder'), ['sorrel-mgr'], 'a founder licence not in force admits nothing');
+  assert.deepEqual(await managers(PARTNER, 'partner'), ['sorrel-mgr']);
+  assert.deepEqual(await managers(INVESTOR_ADVISOR, 'investor'), ['heron-mgr', 'sorrel-mgr'], 'the Advisor grant admits');
+  for (const [id, role] of [[SUSPENDED_FOUNDER, 'founder'], [PARTNER, 'partner']] as const) {
+    const h = (await get(f, id, role, '/fund-directory/heron-mgr')).body;
+    assert.equal(h.history.vehicles_status, 'not_recorded');
+    assert.doesNotMatch(JSON.stringify(h), COMPANY_DERIVED);
+  }
+});
+
+test('filter counts: each org_type count leaves its own filter out, applies the others, and moves the hidden organisation to none', async () => {
+  const f = fixture();
+  // No filter: every fund has one visible organisation for the admitted account; the investor's heron-mgr has none.
+  // D9758: the facet always ends with `none`, at 0 when no row lacks a visible organisation.
+  assert.deepEqual(facetOf((await founder(f, '/fund-directory')).body), { fund_manager: 2, fund_vehicle: 2, none: 0 });
+  assert.deepEqual(facetOf((await investor(f, '/fund-directory')).body), { fund_manager: 1, fund_vehicle: 2, none: 1 });
+  // Its own filter left out: the counts under org_type=fund_vehicle are the unfiltered counts, the total is the filter's.
+  const fv = { a: (await founder(f, '/fund-directory?org_type=fund_vehicle')).body, k: (await investor(f, '/fund-directory?org_type=fund_vehicle')).body };
+  assert.equal(fv.a.total, 2); assert.equal(fv.k.total, 2);
+  assert.deepEqual(facetOf(fv.a), { fund_manager: 2, fund_vehicle: 2, none: 0 });
+  assert.deepEqual(facetOf(fv.k), { fund_manager: 1, fund_vehicle: 2, none: 1 });
+  // Another filter applied: kind=manager narrows the counts to the two manager rows, for both.
+  assert.deepEqual(facetOf((await founder(f, '/fund-directory?kind=manager')).body), { fund_manager: 2, none: 0 });
+  assert.deepEqual(facetOf((await investor(f, '/fund-directory?kind=manager')).body), { fund_manager: 1, none: 1 });
+  // A name search through a hidden organisation's name finds nothing for the investor, and the founder finds the manager.
+  const viaOrgName = { a: (await founder(f, '/fund-directory?q=management')).body, k: (await investor(f, '/fund-directory?q=management')).body };
+  assert.deepEqual(uids(viaOrgName.a), ['heron-mgr']); assert.equal(viaOrgName.a.total, 1);
+  assert.deepEqual(uids(viaOrgName.k), []); assert.equal(viaOrgName.k.total, 0);
+  assert.deepEqual(facetOf(viaOrgName.a), { fund_manager: 1, none: 0 });
+  assert.deepEqual(facetOf(viaOrgName.k), { none: 0 }, 'no count names the hidden organisation\'s role');
+  // Both together: the totals are the item counts, page for page.
+  for (const path of ['/fund-directory?q=heron&org_type=fund_manager', '/fund-directory?q=heron&org_type=none']) {
+    for (const who of [founder, investor]) {
+      const b = (await who(f, path)).body;
+      assert.equal(b.total, b.items.length, `${path}: total is what is listed`);
+    }
+  }
+  assert.deepEqual(uids((await investor(f, '/fund-directory?q=heron&org_type=none')).body), ['heron-mgr']);
+  assert.deepEqual(uids((await founder(f, '/fund-directory?q=heron&org_type=none')).body), []);
+});
