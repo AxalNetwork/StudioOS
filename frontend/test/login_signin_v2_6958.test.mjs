@@ -143,14 +143,19 @@ test('choosing Email asks for nothing and sends nothing', () => {
 });
 
 test('Turnstile mounts only with the link and code forms', () => {
-  const uses = [...LOGIN.matchAll(/<TurnstileBox /g)].map((m) => m.index);
+  // D8687: the widget is built once, in readinessBlock, which only the link and code steps call.
+  assert.equal([...LOGIN.matchAll(/<TurnstileBox /g)].length, 1);
+  const block = LOGIN.indexOf('const readinessBlock = (kind) =>');
+  const widget = LOGIN.indexOf('<TurnstileBox ');
+  assert.ok(block > 0 && widget > block && widget < LOGIN.indexOf('const emailField = ('), 'the widget lives in readinessBlock');
+  const uses = [...LOGIN.matchAll(/readinessBlock\('(link|code)'\)/g)].map((m) => [m[1], m.index]);
   assert.equal(uses.length, 2);
   const link = LOGIN.indexOf("(step === 'link') {");
   const sent = LOGIN.indexOf("(step === 'sent') {");
   const code = LOGIN.indexOf("(step === 'code') {");
   const pk = LOGIN.indexOf("(step === 'passkey') {");
-  assert.ok(uses[0] > link && uses[0] < sent, 'the first widget is in the link step');
-  assert.ok(uses[1] > code && uses[1] < pk, 'the second widget is in the code step');
+  assert.ok(uses[0][0] === 'link' && uses[0][1] > link && uses[0][1] < sent, 'the first widget is in the link step');
+  assert.ok(uses[1][0] === 'code' && uses[1][1] > code && uses[1][1] < pk, 'the second widget is in the code step');
   assert.match(LOGIN, /appearance: 'interaction-only'/);
   // Removed with its form, and its token with it.
   const box = LOGIN.slice(LOGIN.indexOf('function TurnstileBox'), LOGIN.indexOf('export default function LoginPage'));

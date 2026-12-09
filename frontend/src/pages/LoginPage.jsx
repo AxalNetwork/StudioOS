@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { googleSignInApi } from '../lib/api/googleSignIn.js';
@@ -7,6 +7,10 @@ import { track } from '../lib/funnel';
 import { SESSION_ENDED_HEADING, sessionNoticeFor, signInContextFor, storePendingNext, sameOriginNextPath } from '../lib/pendingNext';
 import useForcedLightTheme from '../hooks/useForcedLightTheme';
 import { loadTurnstile } from '../lib/turnstile';
+import {
+  OFF, CHECKING, AGAIN, ASK, READY, VERIFIED, UNAVAILABLE, NOLOAD, RUNNING, STALL_MS, SLOW_MS, SAY,
+  nextReadiness, canSend, readinessLine,
+} from '../lib/signInReadiness';
 import {
   loadGis, gisReady, whenIdle, newPopupState,
   writePopupStateCookie, clearPopupStateCookie, openCodePopup,
@@ -206,8 +210,10 @@ const Spin = () => <span className="signin-spin" aria-hidden="true" />;
  * it, in `interaction-only` mode, so Cloudflare shows a challenge only when it
  * wants one. `onFailed` fires when the script never arrives (~10s), so the
  * step can explain itself instead of leaving a dead button.
+ * D8687: every other callback is a readiness signal (`onSignal`, see
+ * lib/signInReadiness.js), so the step can say who has to act.
  */
-function TurnstileBox({ onToken, onFailed }) {
+function TurnstileBox({ onToken, onFailed, onSignal = () => {} }) {
   const ref = useRef(null);
   const widget = useRef(null);
   useEffect(() => {
@@ -216,10 +222,18 @@ function TurnstileBox({ onToken, onFailed }) {
     const render = () => {
       if (!ref.current || typeof window.turnstile === 'undefined') return;
       if (widget.current !== null) { try { window.turnstile.remove(widget.current); } catch {} }
+      onSignal('render');
+      // An error is handled here (returning true), so Turnstile does not throw it as well.
+      const failed = () => { onToken(''); onSignal('error'); return true; };
       widget.current = window.turnstile.render(ref.current, {
         sitekey: TURNSTILE_SITE_KEY,
-        callback: (token) => onToken(token),
-        'expired-callback': () => onToken(''),
+        callback: (token) => { onToken(token); onSignal('token'); },
+        'expired-callback': () => { onToken(''); onSignal('expired'); },
+        'before-interactive-callback': () => onSignal('before'),
+        'after-interactive-callback': () => onSignal('after'),
+        'error-callback': failed,
+        'timeout-callback': failed,
+        'unsupported-callback': failed,
         appearance: 'interaction-only',
         theme: 'light',
       });
@@ -260,7 +274,14 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
-  const [turnstileFailed, setTurnstileFailed] = useState(false);
+  // D8687: what the step's Turnstile check is doing, and so whether Send may send (lib/signInReadiness.js).
+  const [readiness, setReadiness] = useState(TURNSTILE_SITE_KEY ? CHECKING : OFF);
+  const turnstileFailed = readiness === NOLOAD;
+  // `held`: Send was pressed while the check ran, so the line says so and the pass is announced.
+  const [held, setHeld] = useState(false);
+  const heldRef = useRef(false);
+  const checkStartedRef = useRef(Date.now());
+  const onSignal = useCallback((signal) => setReadiness((state) => nextReadiness(state, signal)), []);
   // Bumped to remount a step's Turnstile after a refused try (a token is single-use).
   const [turnstileKey, setTurnstileKey] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -383,8 +404,69 @@ export default function LoginPage() {
     if (step !== 'code') { setTotpCode(''); setTotpMissing(false); }
     // Each step mounts its own Turnstile; a token never outlives its widget.
     setTurnstileToken('');
-    setTurnstileFailed(false);
+    setReadiness(TURNSTILE_SITE_KEY ? CHECKING : OFF);
+    heldRef.current = false;
+    setHeld(false);
   }, [step]);
+
+  // D8687 (EML-00): a check that has not answered STALL_MS after it started is Unavailable, never an endless wait.
+  // It restarts with each running state and each remount, and stops while the visitor is the one acting.
+  useEffect(() => {
+    if (!RUNNING.includes(readiness)) return undefined;
+    const t = setTimeout(() => onSignal('stall'), STALL_MS);
+    return () => clearTimeout(t);
+  }, [readiness, turnstileKey, step, onSignal]);
+
+  // D8687 (EML-09 B): each change says one sentence in the polite region and moves focus only where the canvas says.
+  const prevReadinessRef = useRef(readiness);
+  useEffect(() => {
+    const prev = prevReadinessRef.current;
+    prevReadinessRef.current = readiness;
+    if (prev === readiness) return;
+    const pressed = heldRef.current;
+    const sendId = step === 'code' ? 'signin-code-submit' : 'signin-send';
+    const onSend = document.activeElement?.id === sendId;
+    if (readiness === CHECKING || readiness === AGAIN) checkStartedRef.current = Date.now();
+    if (readiness === READY) {
+      if (pressed || Date.now() - checkStartedRef.current > SLOW_MS) setStatus(SAY.ready);
+    } else if (readiness === VERIFIED) {
+      setStatus(SAY.verified);
+      document.getElementById(sendId)?.focus();
+    } else if (readiness === ASK) {
+      setStatus(SAY.ask);
+      if (pressed || onSend) document.getElementById('signin-check')?.focus();
+    } else if (readiness === UNAVAILABLE) {
+      // The step's own alert says it; only one alert is in the card at a time.
+      setError('');
+      setStatus('');
+      if (pressed) setTimeout(() => document.getElementById('signin-check-retry')?.focus(), 0);
+    } else if (readiness === AGAIN) {
+      setStatus(SAY.expired);
+    }
+    if (readiness !== CHECKING && readiness !== AGAIN) { heldRef.current = false; setHeld(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readiness]);
+
+  // Try the check again: a fresh widget (a token is single-use), the address kept, focus back on Send (EML-07 B).
+  const retryCheck = () => {
+    setTurnstileToken('');
+    setReadiness(CHECKING);
+    setTurnstileKey((k) => k + 1);
+    setStatus(SAY.retry);
+    const sendId = step === 'code' ? 'signin-code-submit' : 'signin-send';
+    setTimeout(() => document.getElementById(sendId)?.focus(), 0);
+  };
+
+  // A press while Send is off sends nothing and says why, or takes the visitor to what needs them (EML-06, Q1 A).
+  const refuseEarly = () => {
+    heldRef.current = true;
+    if (readiness === ASK) { setStatus(SAY.ask); document.getElementById('signin-check')?.focus(); return; }
+    if (readiness === UNAVAILABLE) { setStatus(SAY.unavailable); document.getElementById('signin-check-retry')?.focus(); return; }
+    setHeld(true);
+    // The same sentence twice in a row is not re-read, so clear it first.
+    setStatus('');
+    setTimeout(() => setStatus(SAY.early), 0);
+  };
 
   useEffect(() => {
     if (magicCooldown <= 0) return;
@@ -722,10 +804,8 @@ export default function LoginPage() {
       setError("Human verification couldn't load, so codes can't be checked. Use a sign-in link instead.");
       return;
     }
-    if (TURNSTILE_SITE_KEY && !turnstileToken) {
-      setError('Please complete the verification challenge.');
-      return;
-    }
+    // D8687: until the check passes the press sends nothing and the readiness line says who has to act.
+    if (TURNSTILE_SITE_KEY && (!canSend(readiness, 'code') || !turnstileToken)) { refuseEarly(); return; }
     if (!codeReady(totpCode)) { setErrorField('totp'); setError('Enter the 6-digit code from your authenticator, or a recovery code.'); return; }
     setLoading(true); clearMessages();
     setStatus('Signing you in…');
@@ -757,6 +837,7 @@ export default function LoginPage() {
       setTotpCode('');
       // The widget is single-use: remount it for the next try.
       setTurnstileToken('');
+      if (TURNSTILE_SITE_KEY) setReadiness(CHECKING);
       setTurnstileKey((k) => k + 1);
     } finally { setLoading(false); }
   };
@@ -780,8 +861,9 @@ export default function LoginPage() {
     // failed to load, the magic link is deliberately the recovery path
     // (the endpoint has its own per-IP + per-email rate limits server-side).
     // #6959: only the link form has a widget; Resend on "Check your email" has none, so it is not gated on one.
-    if (TURNSTILE_SITE_KEY && step === 'link' && !turnstileFailed && !turnstileToken) {
-      setError('Please complete the verification challenge first.');
+    // D8687 (Q1 A, Q2 A): an early press, a challenge waiting or a failed check sends nothing, and says why.
+    if (TURNSTILE_SITE_KEY && step === 'link' && !(turnstileFailed || (canSend(readiness, 'link') && turnstileToken))) {
+      refuseEarly();
       return;
     }
     if (magicBusy || magicCooldown > 0) return;
@@ -839,6 +921,68 @@ export default function LoginPage() {
       <button type="button" className="signin-linkbtn" onClick={() => (PARENT[step] === 'email' ? back() : go('email'))}>Use a different method</button>
     </p>
   );
+  // D8687: the readiness line under the address, the check's group and the recovery, for the link and code steps.
+  // The line is Send's description, not a live region, so it is never read twice (EML-09 B).
+  const readinessBlock = (kind) => {
+    if (!TURNSTILE_SITE_KEY) return null;
+    const line = readinessLine(readiness, { held });
+    const box = <TurnstileBox key={`${kind}-${turnstileKey}`} onToken={setTurnstileToken} onFailed={() => onSignal('noload')} onSignal={onSignal} />;
+    if (turnstileFailed) {
+      return (
+        <>
+          {box}
+          {kind === 'link' ? (
+            <div role="status" className="signin-bn warn" id="signin-readiness">
+              Human verification couldn’t load. You can still send a sign-in link.{' '}
+              <button type="button" className="signin-linkbtn" onClick={retryCheck}>Try loading it again</button>
+            </div>
+          ) : (
+            <div role="status" className="signin-bn warn" id="signin-readiness">
+              Human verification couldn’t load, so codes can’t be checked.{' '}
+              <button type="button" className="signin-linkbtn" onClick={() => go('link')}>Use a sign-in link instead</button>
+            </div>
+          )}
+        </>
+      );
+    }
+    const glyph = readiness === READY || readiness === VERIFIED ? 'ok' : readiness === ASK ? 'ask' : readiness === UNAVAILABLE ? 'un' : 'chk';
+    return (
+      <>
+        {line && readiness !== ASK && readiness !== UNAVAILABLE && (
+          <p className={`signin-rd ${glyph}`} id="signin-readiness" data-state={readiness}>
+            {glyph === 'chk' ? <Spin /> : <span className="signin-rd-g" data-g="✓" aria-hidden="true" />}
+            <b>{line.word}</b> · {line.text}
+          </p>
+        )}
+        {readiness === UNAVAILABLE && (
+          <div className="signin-rd un" id="signin-readiness" data-state={readiness}>
+            <p className="signin-rd-t"><span className="signin-rd-g" data-g="!" aria-hidden="true" /><b>{line.word}</b> · {line.text}</p>
+            <p className="signin-rd-s">Your email is kept. Try the check again, or sign in another way.</p>
+            <p role="alert" className="signin-sr">{SAY.unavailable}</p>
+            <div className="signin-rd-act">
+              <button type="button" id="signin-check-retry" className="signin-b sec" onClick={retryCheck}>Try the check again</button>
+              <button type="button" className="signin-linkbtn" onClick={() => (PARENT[step] === 'email' ? back() : go('email'))}>Use a different method</button>
+            </div>
+          </div>
+        )}
+        <div
+          id="signin-check"
+          className={`signin-check${readiness === ASK ? ' ask' : ''}`}
+          {...(readiness === ASK ? { role: 'group', 'aria-labelledby': 'signin-readiness', tabIndex: -1 } : {})}
+        >
+          {readiness === ASK && (
+            <p className="signin-rd ask" id="signin-readiness" data-state={readiness}>
+              <span className="signin-rd-g" data-g="i" aria-hidden="true" /><b>{line.word}</b> · {line.text}
+            </p>
+          )}
+          {box}
+        </div>
+      </>
+    );
+  };
+  // Send is off until the check passes: aria-disabled keeps it in the tab order so a press can be answered (Q1 A).
+  const gateOff = (kind) => Boolean(TURNSTILE_SITE_KEY) && !(turnstileFailed && kind === 'link') && !(canSend(readiness, kind) && turnstileToken);
+  const LockGlyph = () => <span className="signin-lockg" aria-hidden="true"><LockIcon /></span>;
   const emailField = (
     <div>
       <label htmlFor="login-email" className="signin-lbl">Email</label>
@@ -905,15 +1049,19 @@ export default function LoginPage() {
         {banners}
         <form className="signin-form" noValidate onSubmit={(e) => { e.preventDefault(); sendMagicLink(); }}>
           {emailField}
-          <TurnstileBox key={`link-${turnstileKey}`} onToken={setTurnstileToken} onFailed={() => setTurnstileFailed(true)} />
-          {TURNSTILE_SITE_KEY && turnstileFailed && (
-            <div role="status" className="signin-bn warn">Human verification couldn’t load. You can still send a sign-in link.</div>
-          )}
-          <button type="submit" id="signin-send" className="signin-b pri" disabled={magicBusy}>
-            {magicBusy ? <><Spin />Sending link…</> : 'Send sign-in link'}
+          {readinessBlock('link')}
+          <button
+            type="submit"
+            id="signin-send"
+            className={`signin-b pri${gateOff('link') ? ' is-off' : ''}`}
+            disabled={magicBusy}
+            aria-disabled={gateOff('link') || undefined}
+            aria-describedby={TURNSTILE_SITE_KEY ? 'signin-readiness' : undefined}
+          >
+            {magicBusy ? <><Spin />Sending link…</> : <>{gateOff('link') && <LockGlyph />}Send sign-in link</>}
           </button>
         </form>
-        {otherMethod}
+        {readiness !== UNAVAILABLE && otherMethod}
       </>
     );
   } else if (step === 'sent') {
@@ -980,19 +1128,16 @@ export default function LoginPage() {
             </div>
             <p id="login-totp-help" className="signin-help">Paste works. A recovery code works here too.</p>
           </div>
-          <TurnstileBox key={`code-${turnstileKey}`} onToken={setTurnstileToken} onFailed={() => setTurnstileFailed(true)} />
-          {TURNSTILE_SITE_KEY && turnstileFailed && (
-            <div role="status" className="signin-bn warn">
-              Human verification couldn’t load, so codes can’t be checked.{' '}
-              <button type="button" className="signin-linkbtn" onClick={() => go('link')}>Use a sign-in link instead</button>
-            </div>
-          )}
+          {readinessBlock('code')}
           <button
             type="submit"
-            className="signin-b pri"
-            disabled={loading || (TURNSTILE_SITE_KEY && (turnstileFailed || !turnstileToken)) || !codeReady(totpCode)}
+            id="signin-code-submit"
+            className={`signin-b pri${gateOff('code') ? ' is-off' : ''}`}
+            disabled={loading || !codeReady(totpCode)}
+            aria-disabled={gateOff('code') || undefined}
+            aria-describedby={TURNSTILE_SITE_KEY ? 'signin-readiness' : undefined}
           >
-            {loading ? <><Spin />Signing in…</> : 'Sign in'}
+            {loading ? <><Spin />Signing in…</> : <>{gateOff('code') && <LockGlyph />}Sign in</>}
           </button>
         </form>
         <p className="signin-links"><Link to="/auth/recover" className="signin-lk">Lost your authenticator? Account recovery</Link></p>
