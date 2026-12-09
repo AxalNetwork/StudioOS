@@ -10,8 +10,10 @@
  *   - the investor page's order: Investor Basic, Investor Plus, Investor Pro,
  *     Institutional;
  *   - the partner and advisor asides, word for word, and their Pricing links;
- *   - no Pricing feature bullet copied onto a page, and "Payouts through
- *     Stripe Connect" and "Verification badges" off the partner page (D676);
+ *   - each card's feature list exactly the catalogue's (`data/pricing.js`), as
+ *     on main, and "Payouts through Stripe Connect" and "Verification badges"
+ *     off the partner page (D676);
+ *   - the highlighted card being Pricing's;
  *   - the phrases this change removed staying out.
  *
  * Run with:
@@ -102,29 +104,42 @@ test('the partner and advisor asides send the visitor to Pricing for the price',
   assert.equal(DOORS.advisors.aside.to, '/contact?topic=advise');
 });
 
-test("no page copies Pricing's feature bullets; the partner page claims no Stripe Connect payouts or badges", () => {
-  let checked = 0;
-  const paywall = new Set([...FOUNDER_TIERS, ...INVESTOR_TIERS].flatMap((t) => t.features));
+test("each card lists exactly the catalogue's features; the partner page claims no Stripe Connect payouts or badges", () => {
+  // What renders today (D6985 leaves the choice to the owner): a card lists the features `data/pricing.js` has for its
+  // tier, as on main, and a card that catalogue lacks lists none. A list that drifts from the catalogue fails here.
+  const CATALOGUE_TIERS = { founder: FOUNDER_TIERS, investor: INVESTOR_TIERS };
+  const bare = (li) => text(li.replace(/<span[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/span>/g, '')).trim();
+  let listed = 0;
   for (const k of DOOR_ORDER) {
-    // The plan cards only: a chapter may say what a plan includes in its own words.
-    const plans = PAGES[k].slice(PAGES[k].indexOf('id="door-pricing"'), PAGES[k].indexOf('id="ax-door-tokens-h"'));
-    assert.ok(plans.length > 0, `${k}: has a plans section`);
-    const items = new Set([...plans.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1].replace(/<span[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/span>/g, '')).trim()));
     for (const c of PLAN_CARDS[TAB[k]]) {
-      for (const f of c.feats || []) {
-        const line = typeof f === 'string' ? f : f.t;
-        if (!line || paywall.has(line)) continue;
-        checked += 1;
-        assert.ok(!items.has(line), `${k}: copies Pricing's bullet "${line}"`);
-      }
+      const card = PAGES[k].slice(PAGES[k].indexOf(`data-tier="${c.id}"`));
+      const one = card.slice(0, card.indexOf('ax-door-plan-cta'));
+      const ul = /<ul class="ax-door-plan-feats">([\s\S]*?)<\/ul>/.exec(one);
+      const drawn = ul ? [...ul[1].matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => bare(m[1])) : [];
+      const want = CATALOGUE_TIERS[TAB[k]]?.find((t) => t.id === c.id)?.features || [];
+      assert.deepEqual(drawn, want, `${k} ${c.id}: the card lists the catalogue's features, no more, no fewer`);
+      listed += drawn.length;
     }
   }
-  assert.ok(checked > 10, 'the bullets were compared');
-  // The founder cards keep the paywall's list, so the comparison sees real items.
-  assert.ok(text(PAGES.founders).includes(FOUNDER_TIERS[0].features[0]));
+  assert.ok(listed > 10, 'the lists were compared');
+  for (const k of ['partners', 'advisors']) assert.doesNotMatch(PAGES[k], /ax-door-plan-feats/, `${k}: no card carries a list`);
   assert.doesNotMatch(text(PAGES.partners), /Payouts through Stripe Connect/);
   assert.doesNotMatch(text(PAGES.partners), /Verification badges/i);
   assert.doesNotMatch(DOORS_SRC.replace(/\/\/.*$/gm, ''), /Stripe Connect|Verification badges/);
+});
+
+test("the highlighted card is Pricing's", () => {
+  const hi = (k) => [...PAGES[k].matchAll(/class="ax-door-plan is-hi" data-tier="([a-z-]+)"/g)].map((m) => m[1]);
+  for (const k of DOOR_ORDER) {
+    assert.deepEqual(hi(k), PLAN_CARDS[TAB[k]].filter((c) => c.highlight).map((c) => c.id), `${k}: Pricing's highlight`);
+  }
+  assert.deepEqual(DOOR_ORDER.map((k) => hi(k)), [['growth'], ['professional'], ['pro'], ['pro']]);
+  // Where Pricing's card says nothing, the door's own words decide.
+  const quiet = { advisor: [{ id: 'pro', name: 'Advisor Pro', priceMonthly: null }] };
+  assert.equal(resolvePlans({ ...DOORS.advisors, plans: [{ id: 'pro', highlight: true }] }, quiet)[0].highlight, true);
+  assert.equal(resolvePlans(DOORS.advisors, quiet)[0].highlight, false);
+  // Where it says, it wins.
+  assert.equal(resolvePlans({ ...DOORS.advisors, plans: [{ id: 'pro', highlight: true }] }, { advisor: [{ ...quiet.advisor[0], highlight: false }] })[0].highlight, false);
 });
 
 test('the removed phrases stay out', () => {

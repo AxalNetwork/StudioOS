@@ -29,9 +29,11 @@ import './doors.css';
  * in `lib/sitePricing.js`, the list `/pricing` draws): which plans, what each
  * is called and in what order. The price is the plans read's
  * (`GET /api/public/plans-and-packs`, D1050), found by the card's `match`
- * licence key as Pricing finds it, never typed. Pricing's feature bullets are
- * not copied: a card lists the paywall's features (`data/pricing.js`) where
- * that catalogue has the tier, and otherwise only says what the plan is for.
+ * licence key as Pricing finds it, never typed; only the monthly price is
+ * read. A card lists the catalogue's features (`data/pricing.js`, as on main)
+ * where that catalogue has the tier, and otherwise only says what the plan is
+ * for (D6985 leaves which cards carry a list to the owner). The highlighted
+ * card is Pricing's, or the door's where Pricing's card does not say.
  * The door owns its words for a plan (`desc`, `cta`, a custom plan's
  * contact); a door plan Pricing does not sell cannot render, and a Pricing
  * card the door has no words for still does.
@@ -49,6 +51,8 @@ function tierOfCard(tab, spec) {
   return {
     id: spec.id, name: spec.name, tag: spec.tag, match: spec.match || null, lane: spec.lane || null, cta: spec.cta || null,
     free: !!spec.free, custom: !!spec.custom, planKey: planKeyOfSpec(spec), tab,
+    // Pricing's highlighted card; a card that does not say leaves it to the door's words.
+    highlight: typeof spec.highlight === 'boolean' ? spec.highlight : undefined,
     priceMonthly: spec.free ? 0 : null, features: featuresOf(tab, spec.id),
   };
 }
@@ -94,7 +98,7 @@ export function resolvePlans(door, catalogue = CATALOGUE) {
   return (catalogue[door.pricingTab] || []).map((tier) => {
     const own = words.get(tier.id) || {};
     const plan = {
-      tier: tier.id, name: tier.name || tier.id, desc: own.desc || tier.tag || '', highlight: !!own.highlight, tag: own.tag,
+      tier: tier.id, name: tier.name || tier.id, desc: own.desc || tier.tag || '', highlight: typeof tier.highlight === 'boolean' ? tier.highlight : !!own.highlight, tag: own.tag,
       features: (tier.features || []).slice(), cta: own.cta || tier.cta || 'Get started',
     };
     // #6983 (X1): a plan priced by agreement says so, and never prints "Price not read".
