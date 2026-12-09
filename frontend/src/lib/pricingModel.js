@@ -12,6 +12,7 @@
 import { useViewMode } from '../contexts/ViewModeContext';
 import { planKeyOfSpec, registerPathFor } from './planIntent';
 import { LICENCE_PRICE_UNIT } from './pricingEntitlements.js';
+import { priceOf } from './planPrice.js';
 
 /** The switch's tabs, in the canvas's order: `key` is `?for=`, `family` the plans' family (`aiCredits.planOf`). */
 export const PRICING_TABS = Object.freeze([
@@ -105,20 +106,8 @@ export function usd(cents) {
   return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })}`;
 }
 
-/**
- * A plan's price for one interval (`month` | `year`), or null. D816 (#2262)
- * gives each plan `monthly` and `yearly` (null when the catalogue has none);
- * a read from before it is searched in `prices` for one charged every 1.
- */
-export function priceOf(plan, interval) {
-  const key = interval === 'month' ? 'monthly' : interval === 'year' ? 'yearly' : null;
-  if (key && plan && key in plan) {
-    const own = plan[key];
-    return own && Number.isSafeInteger(own.unit_amount) ? { ...own, interval, interval_count: 1 } : null;
-  }
-  const prices = Array.isArray(plan?.prices) ? plan.prices : [];
-  return prices.find((p) => p && p.interval === interval && (p.interval_count ?? 1) === 1 && Number.isSafeInteger(p.unit_amount)) ?? null;
-}
+// D6985: `priceOf` lives in `planPrice.js` so the audience pages can price a card without this module.
+export { priceOf };
 
 /** D4652: disclose both billing intervals from the same catalogue record.
  * Missing price/allowance data is unknown, not zero. Never synthesize a price.
