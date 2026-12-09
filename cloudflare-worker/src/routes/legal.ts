@@ -37,7 +37,7 @@ import {
 import { refuse } from '../util/refusal';
 import { incorporationKey } from '../util/stripeKey';
 import { canEdit } from '../services/companyAccess';
-import { caseOrder, failOrderStatement, linkOrderStatement, type CaseOrder } from '../services/formationCasePay';
+import { caseOrder, failOrderStatement, linkOrderStatement, screenBeforeCharge, type CaseOrder } from '../services/formationCasePay';
 import { listPositions, recordParties, recordPosition } from '../services/cofounderAgreementParties';
 
 const legal = new Hono<{ Bindings: Env }>();
@@ -451,6 +451,9 @@ async function orderCase(c: any, user: any, body: { case_uid?: unknown; project_
   const order = await caseOrder(c.env, user, body.case_uid);
   if (!order.ok) return { kase: null, refused: refuse(c, order.status, { code: order.code, message: order.message }) };
   if (body.jurisdiction_id != null && body.jurisdiction_id !== order.formKey) return { kase: null, refused: refuse(c, 409, { code: 'formation_case_form_mismatch', message: 'The case chose another company form. Reload it before paying.' }) };
+  // D9772: screened before the charge; a held case is refused here and waits in HQ's screening queue.
+  const screened = await screenBeforeCharge(c.env, user, order);
+  if (!screened.ok) return { kase: null, refused: refuse(c, screened.status, { code: screened.code, message: screened.message }) };
   return { kase: order, refused: null };
 }
 const caseMoved = (c: any) => refuse(c, 409, { code: 'formation_case_moved', message: 'The case changed before it was paid. Nothing was charged; reload it and try again.' });
