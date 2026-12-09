@@ -16,7 +16,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
-import { ORGANISATION_CONTRACT, applyOutcome, applyRefusal, preflightUpload, reviewTouchesPerson } from '../src/pages/admin/networkSourcesModel.js';
+import { ORGANISATION_CONTRACT, applyOutcome, applyRefusal, preflightUpload, reviewTouchesPerson, runView } from '../src/pages/admin/networkSourcesModel.js';
 import NetworkSourcesPage, { tabOf } from '../src/pages/admin/NetworkSourcesPage.jsx';
 
 const h = React.createElement;
@@ -125,7 +125,7 @@ const REVIEWS = {
   total: 2, next_after: null,
 };
 
-function worker({ fail = [], apply } = {}) {
+function worker({ fail = [], apply, runs } = {}) {
   const seen = [];
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   globalThis.fetch = async (url, init = {}) => {
@@ -140,6 +140,11 @@ function worker({ fail = [], apply } = {}) {
       return json({ entries: [ORG, PERSON], total: 1, next_cursor: null });
     }
     if (p === '/api/network/directory/admin/reviews') return json(REVIEWS);
+    if (p === '/api/network/directory/admin/import-runs') {
+      if (fail.includes('runs')) return json({ error: 'import_runs_unavailable', message: 'Import runs cannot be read right now.' }, 503);
+      if (fail.includes('runs403')) return json({ error: 'forbidden', message: 'Super Admin only.' }, 403);
+      return json(runs || { runs: [], total: 0, next_after: null });
+    }
     return json({});
   };
   return seen;
@@ -239,12 +244,82 @@ test('mounted apply: a partial apply names its counts and offers the resume; the
   } finally { await held.unmount(); }
 });
 
-test('mounted coverage: boards with no read say Not recorded with their reason, never a figure', async () => {
+test('mounted coverage: boards with no read say Not recorded with their reason, never a figure; only the runs are read', async () => {
   const m = await mount('/admin/network-sources/coverage');
   try {
     const t = m.of('nsrc-coverage');
     assert.match(t, /Not recorded/);
     assert.match(t, /#7681/);
-    assert.ok(!m.seen.length, 'the coverage tab reads nothing');
+    assert.deepEqual(m.seen, ['GET /api/network/directory/admin/import-runs?limit=25'], 'the coverage tab reads the import runs and nothing else');
   } finally { await m.unmount(); }
+});
+
+// ─────────────────────────────────────────────── D10090: the runs board on the import-run read
+
+const RUN_DONE = {
+  uid: 'run_test_done', status: 'complete', mapping_version: 'v-test-3', input_hash: 'sha256:x', started_at: '2026-12-01 10:00:00', completed_at: '2026-12-01 10:05:00',
+  planned: { input: 4, accepted: 2, review: 1, skipped: 1 }, applied: { rows: 4, accepted: 2, review: 1, skipped: 1 },
+  sources: [{ uid: 'src_a', name: 'Example list A', rows: 2 }, { uid: 'src_b', name: 'Example list B', rows: 2 }], snapshot_version: null, not_recorded: ['snapshot_version'],
+};
+const RUN_PARTIAL = {
+  uid: 'run_test_partial', status: 'planned', mapping_version: 'v-test-3', input_hash: 'sha256:y', started_at: '2026-12-02 09:00:00', completed_at: null,
+  planned: { input: 5, accepted: 3, review: 0, skipped: 2 }, applied: { rows: 2, accepted: 2, review: 0, skipped: 0 },
+  sources: [{ uid: 'src_a', name: 'Example list A', rows: 2 }], snapshot_version: null, not_recorded: ['snapshot_version', 'completed_at'],
+};
+const RUN_FRESH = {
+  uid: 'run_test_fresh', status: 'planned', mapping_version: 'v-test-3', input_hash: 'sha256:z', started_at: '2026-12-03 09:00:00', completed_at: null,
+  planned: { input: 3, accepted: 3, review: 0, skipped: 0 }, applied: { rows: 0, accepted: 0, review: 0, skipped: 0 },
+  sources: null, snapshot_version: null, not_recorded: ['snapshot_version', 'completed_at', 'sources'],
+};
+
+test('runView: unstored fields are null, so a board says Not recorded, and a part-written run is partial', () => {
+  const fresh = runView(RUN_FRESH);
+  assert.equal(fresh.sources, null);
+  assert.equal(fresh.completed, null);
+  assert.equal(fresh.snapshot, null);
+  assert.equal(fresh.actor, null);
+  assert.equal(fresh.partial, false, 'nothing written yet is not partial');
+  assert.equal(runView(RUN_PARTIAL).partial, true);
+  assert.equal(runView(RUN_DONE).partial, false);
+  assert.deepEqual(runView(RUN_DONE).sources, ['Example list A', 'Example list B']);
+  assert.equal(runView(RUN_DONE).completed, '2026-12-01 10:05:00');
+  // A completed_at the Worker names as unrecorded is never shown, whatever the payload holds.
+  assert.equal(runView({ ...RUN_DONE, not_recorded: ['completed_at'] }).completed, null);
+  assert.equal(runView({}).statusWord, 'Not recorded');
+});
+
+test('mounted runs: each run shows its sources, plan and checkpoint counts; a partial run names both counts; unstored fields say Not recorded', async () => {
+  const m = await mount('/admin/network-sources/coverage', { runs: { runs: [RUN_FRESH, RUN_PARTIAL, RUN_DONE], total: 3, next_after: null } });
+  try {
+    const t = m.of('nsrc-runs');
+    assert.match(t, /3 of 3 · newest first/);
+    assert.match(t, /Example list A · Example list B/);
+    assert.match(t, /4 planned: 2 accepted, 1 for review, 1 skipped/);
+    assert.match(t, /2 of 5 rows checkpointed so far/);
+    assert.match(t, /Complete and read back/);
+    assert.match(t, /Sources not recorded/);
+    assert.match(t, /snapshot not recorded · actor not recorded/);
+    assert.ok(!m.has('nsrc-runs-none'));
+  } finally { await m.unmount(); }
+});
+
+test('mounted runs: no run is an empty state; a failed read is Unavailable and a refused read is Refused, never an empty list', async () => {
+  const none = await mount('/admin/network-sources/coverage');
+  try { assert.ok(none.has('nsrc-runs-none')); } finally { await none.unmount(); }
+  const down = await mount('/admin/network-sources/coverage', { fail: ['runs'] });
+  try {
+    assert.match(down.of('nsrc-runs'), /Unavailable/);
+    assert.ok(!down.has('nsrc-runs-none'));
+    assert.ok(down.has('nsrc-coverage'), 'the named gaps still render');
+  } finally { await down.unmount(); }
+  const refused = await mount('/admin/network-sources/coverage', { fail: ['runs403'] });
+  try {
+    assert.ok(refused.has('nsrc-refused'));
+    assert.ok(!refused.has('nsrc-runs-none'));
+  } finally { await refused.unmount(); }
+});
+
+test('the client module reads import runs from the mounted Worker route', () => {
+  assert.match(read('frontend/src/lib/api/networkDirectoryAdmin.js'), /`\/network\/directory\/admin\/import-runs\$\{adminQuery\(params\)\}`/);
+  assert.match(read('cloudflare-worker/src/routes/network_directory.ts'), /directory\.get\('\/admin\/import-runs'/);
 });
