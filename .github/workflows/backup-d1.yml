@@ -3,8 +3,9 @@ name: Daily D1 Backup → R2
 # Task #5 (IE) — Daily backup cron.
 # Exports the production D1 database via `wrangler d1 export`, uploads
 # the resulting .sql file to R2 bucket `studioos-backups` under key
-# `d1/<database>/backup-YYYY-MM-DD.sql` (flat `d1/backup-…` before
-# 2026-09-15; both shapes are read by scripts/dr-drill.sh), and writes a
+# `d1/<database>/backup-YYYY-MM-DD-<run id>-<attempt>.sql` (D7127; the
+# date alone before then, and flat `d1/backup-…` before 2026-09-15; every
+# shape is read by scripts/dr-drill.sh and scripts/restore-d1.sh), and writes a
 # heartbeat marker so
 # /api/admin/backup-status can show "last successful backup at …".
 #
@@ -18,7 +19,7 @@ name: Daily D1 Backup → R2
 # See documentation/operations/INCIDENT_RESPONSE.md § Backups for the dashboard checklist.
 #
 # D4558 — EACH BACKUP HAS A MANIFEST, KEPT BESIDE IT, NOT IN IT:
-# `d1/<database>/backup-YYYY-MM-DD.manifest.json` (scripts/d1-backup-manifest.mjs):
+# `<backup key minus .sql>.manifest.json` (scripts/d1-backup-manifest.mjs):
 # sha256, size, the export's start time (the recovery point), the Time Travel
 # bookmark taken just before, every table's row count and the last applied
 # migration. The upload is read back and its sha256 compared before the
@@ -105,13 +106,26 @@ jobs:
         id: name
         run: |
           DATE=$(date -u +%F)
-          echo "filename=backup-${DATE}.sql" >> "$GITHUB_OUTPUT"
+          # D7127: ONE KEY PER RUN. The key used to be the date alone, so a
+          # second run that day (a retry, a manual dispatch) replaced the
+          # object today's manifest and heartbeat already advertised, before
+          # its own readback ran: a readback, digest or manifest failure then
+          # left the advertised point unrestorable. The run id and attempt make
+          # every run write a new object; the heartbeat moves to it only after
+          # readback and the manifest succeed, so the last verified point is
+          # never touched.
+          RUN="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ ! "${RUN}" =~ ^[0-9]{1,20}-[0-9]{1,4}$ ]]; then
+            echo "::error::The run id or attempt is missing; refusing to name a backup key."
+            exit 1
+          fi
+          echo "filename=backup-${DATE}-${RUN}.sql" >> "$GITHUB_OUTPUT"
           # KEYED BY DATABASE. `target_db` has been an input since this
           # workflow was written, but the key was not: running it for a
           # second database wrote over the first one's backup for that
           # day, and the heartbeat would still read "last successful
           # backup at …". One prefix per database keeps them apart.
-          echo "key=d1/${TARGET_DB}/backup-${DATE}.sql" >> "$GITHUB_OUTPUT"
+          echo "key=d1/${TARGET_DB}/backup-${DATE}-${RUN}.sql" >> "$GITHUB_OUTPUT"
 
       - name: Record the Time Travel bookmark before the export
         id: bookmark

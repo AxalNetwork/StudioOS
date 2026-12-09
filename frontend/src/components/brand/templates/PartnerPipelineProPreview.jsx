@@ -60,9 +60,9 @@ export default function PartnerPipelineProPreview({ data = {} }) {
       {/* Hero: italic-em brand headline + glance card */}
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 26, padding: '36px 28px', borderBottom: hairline, alignItems: 'start' }}>
         <div>
-          <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 30, lineHeight: 1.04, letterSpacing: '-0.02em', margin: '0 0 12px' }}>
+          <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 30, lineHeight: 1.04, letterSpacing: '-0.02em', margin: '0 0 12px' }}>
             The <em style={{ fontStyle: 'italic', color: paletteAccent }}>{brandName}</em> distribution case, modelled — not asserted.
-          </h1>
+          </p>
           <p style={{ margin: '0 0 14px', fontSize: 11.5, opacity: 0.78 }}>{subheadline}</p>
           <span style={btn}>{ctaText}</span>
         </div>

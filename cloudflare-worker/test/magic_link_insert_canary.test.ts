@@ -34,8 +34,20 @@ function fixture() {
   return { db, env, queued, receipt };
 }
 
-test('concurrent and repeated ticks produce one canary request and its two exact rows through worker.fetch', async () => {
+test('concurrent and repeated ticks produce one canary request and its two exact rows through worker.fetch', async t => {
+  // A still clock: every timed step of the start reads exactly 0 ms, so a step's figure is its own lap and no more.
+  t.mock.timers.enable({ apis: ['Date'], now: slot + 20_000 });
   const { db, env, queued, receipt } = fixture();
+  // Each D1 answer moves that clock by 1 ms, so a step's figure is how many D1 calls it waited on, not a running total.
+  const d1 = env.DB;
+  const tick = <T>(v: T) => { t.mock.timers.tick(1); return v; };
+  env.DB = { ...d1, batch: async (s: any) => tick(await d1.batch(s)), prepare: (sql: string) => {
+    const st = d1.prepare(sql);
+    const wrap: any = { bind: (...a: unknown[]) => { st.bind(...a); return wrap; },
+      run: async () => tick(await st.run()), all: async () => tick(await st.all()), first: async (c?: string) => tick(await st.first(c)),
+      runSync: () => st.runSync() };
+    return wrap;
+  } };
   const waits: Promise<unknown>[] = [];
   const ctx = { waitUntil: (work: Promise<unknown>) => waits.push(work), passThroughOnException() {} } as any;
   const post = async (req: Request) => {
@@ -57,9 +69,14 @@ test('concurrent and repeated ticks produce one canary request and its two exact
   assert.equal(tokenIds.length, 2);
   assert.equal(sendIds.length, 2);
   assert.deepEqual(queued, [address, address]);
-  assert.deepEqual(receipt(), {
+  const { phases, ...rest } = receipt();
+  assert.deepEqual(rest, {
     slot, state: 'complete', startedAt: slot + 20_000, startMs: 0, startStatus: 202, tokenId: tokenIds[0].id, sendId: sendIds[0].id,
   });
+  // #8755: the canary's own start is timed step by step, in order, as whole milliseconds and nothing else.
+  assert.deepEqual(Object.keys(phases), ['schema', 'rate_ip', 'rate_email', 'token_insert', 'name_read', 'send', 'retire']);
+  // The cold schema check, two KV rate limits, one token insert, one name read, the send log and queue, one retire.
+  assert.deepEqual(Object.values(phases), [8, 0, 0, 1, 1, 6, 1]);
   db.close();
 });
 

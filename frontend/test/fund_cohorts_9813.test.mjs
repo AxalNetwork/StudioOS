@@ -30,7 +30,8 @@ const words = (markup) => {
     if (ch === '<') { inTag = true; out += ' '; } else if (ch === '>' && inTag) inTag = false;
     else if (!inTag) out += ch;
   }
-  return out.replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+  const htmlEntities = { '&#x27;': "'", '&#39;': "'", '&amp;': '&', '&quot;': '"' };
+  return out.replace(/&#x27;|&#39;|&amp;|&quot;/g, (entity) => htmlEntities[entity]).replace(/\s+/g, ' ').trim();
 };
 const src = (p) => codeOnly(readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8'));
 const err = (status, code) => Object.assign(new Error(code || 'x'), { status, code, data: { error: code } });

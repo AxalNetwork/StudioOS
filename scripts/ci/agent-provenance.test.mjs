@@ -89,6 +89,58 @@ test('the trailer block is the last paragraph, never the subject, and only when 
   assert.deepEqual(parseTrailers('fix: a\n\nAgent-Slot: S08\nAgent-Slot: S09').get('Agent-Slot'), ['S08', 'S09']);
 });
 
+// D10098: #9911's 29ff5c8724 and 3cd3d3fc82, in shape. The session wrote the whole chain, and the tool then
+// appended its attribution after a blank line. Both paragraphs are trailers, so both count.
+test('a trailer block split by a blank line is still one block; prose after it, or a repeat across it, still fails', () => {
+  const attribution = 'Co-Authored-By: Example <a@example.invalid>\nClaude-Session: https://claude.ai/code/session_01Example';
+  const split = commit(`fix: a\n\nbody\n\n${CHAIN}\n\n${attribution}\n`, { committedAt: '2026-12-05T10:00:00Z' });
+  const row = checkCommit(split);
+  assert.deepEqual(row.problems, []);
+  assert.deepEqual([row.slot, row.task, row.run, row.sessionTrailer], ['S08', '#8068', 'manual', 'Agent-Session']);
+  assert.deepEqual([...parseTrailers(`fix: a\n\n${CHAIN}\n\n${attribution}`).keys()],
+    [...Object.keys(TRAILERS), 'Co-Authored-By', 'Claude-Session']);
+  // Unchanged: prose after the trailers voids them, the subject never counts, and a key given in both
+  // paragraphs is given twice.
+  assert.equal(parseTrailers(`fix: a\n\n${CHAIN}\n\n${attribution}\n\nlater prose`).size, 0);
+  assert.equal(parseTrailers(`${CHAIN}\n\n${attribution}`).has('Agent-Slot'), false, 'the subject paragraph is never a trailer');
+  assert.deepEqual(checkCommit(commit(`fix: a\n\n${CHAIN}\n\nAgent-Slot: S08`)).problems, ['Agent-Slot given 2 times']);
+  // #9887's c9d5732cce and #9866's merges, in shape: a co-author alone is not a chain.
+  assert.deepEqual(checkCommit(commit('Name the fix\n\nbody\n\nCo-authored-by: Someone <s@example.invalid>')).problems,
+    Object.keys(TRAILERS).map((k) => `missing ${k}`));
+});
+
+// D10098: the message shapes found in 4,835 real commits (main and every agent/** branch since 2026-10-01). Against
+// the last-paragraph parser, none went from pass to fail. 271 went from fail to pass: 264 GitHub squashes on main and
+// 7 branch commits, each carrying a whole chain split by an attribution paragraph.
+test('real historical shapes read as they should, and malformed or partial chains still fail', () => {
+  const at = { committedAt: '2026-12-05T10:00:00Z' };
+  // GitHub's squash: the PR's chain, then GitHub's own Co-authored-by paragraph.
+  const squash = checkCommit(commit(`feat: x (#9282) (#9911)\n\n* part one\n\n${CHAIN}\n\nCo-authored-by: Claude <noreply@anthropic.com>`, at));
+  assert.deepEqual([squash.problems, squash.slot], [[], 'S08']);
+  // 006b50d4e2's shape: a lone Claude-Session and a co-author name a session but no slot, task or run.
+  assert.deepEqual(checkCommit(commit('D4624: stop (#4947)\n\nClaude-Session: https://claude.ai/code/session_01Old\n\nCo-authored-by: Claude <noreply@anthropic.com>')).problems,
+    ['missing Agent-Slot', 'missing Agent-Task', 'missing Agent-Run']);
+  // A one-line body paragraph that happens to read Key: value joins the block; it adds a key and supplies none of the four.
+  assert.deepEqual(checkCommit(commit(`fix: a\n\nRecord: D8728 part 3\n\n${CHAIN}`)).problems, []);
+  assert.deepEqual(checkCommit(commit('fix: a\n\nRecord: D8728 part 3\n\nCo-authored-by: A <a@example.invalid>')).problems,
+    Object.keys(TRAILERS).map((k) => `missing ${k}`));
+  // 11d4989d59's shape: a session given as a bare id is malformed, split or not.
+  const bare = CHAIN.replace('https://claude.ai/code/session_01Fixture', 'session_01Fixture');
+  assert.deepEqual(checkCommit(commit(`fix: a\n\n${bare}\n\nCo-Authored-By: A <a@example.invalid>`, at)).problems, ['Agent-Session "session_01Fixture" is malformed']);
+  // Prose between the chain and the attribution: only the attribution is the block.
+  assert.deepEqual(checkCommit(commit(`fix: a\n\n${CHAIN}\n\nA note.\n\nCo-Authored-By: A <a@example.invalid>`, at)).problems,
+    Object.keys(TRAILERS).map((k) => `missing ${k}`));
+  // The subject never joins the block, even when it reads Key: value.
+  assert.deepEqual(checkCommit(commit(`Agent-Slot: S08\n\n${CHAIN.split('\n').slice(1).join('\n')}`)).problems, ['missing Agent-Slot']);
+  // A blank separator that holds spaces or a tab still separates; CRLF reads the same.
+  assert.deepEqual(checkCommit(commit(`fix: a\n\n${CHAIN}\n \t\nCo-Authored-By: A <a@example.invalid>`)).problems, []);
+  assert.deepEqual(checkCommit(commit(`fix: a\r\n\r\n${CHAIN.replace(/\n/g, '\r\n')}\r\n\r\nCo-Authored-By: A <a@example.invalid>`)).problems, []);
+  // An empty value, a key with a space, or a line with no colon voids its paragraph.
+  assert.equal(parseTrailers(`fix: a\n\n${CHAIN}\nAgent-Note:`).size, 0);
+  assert.equal(parseTrailers(`fix: a\n\n${CHAIN}\nAgent Note: x`).size, 0);
+  assert.deepEqual([...parseTrailers(`fix: a\n\n${CHAIN}\n\nnot a trailer\nCo-Authored-By: A <a@example.invalid>`).keys()], []);
+});
+
 test('a commit passes with the full chain, and each missing, repeated or malformed trailer fails it', () => {
   const good = checkCommit(commit(`fix: a\n\n${CHAIN}\nCo-Authored-By: Example <a@example.invalid>`));
   assert.deepEqual(good.problems, []);
@@ -127,17 +179,20 @@ test('only a merge that adds nothing of its own is exempt', () => {
 });
 
 test('#8606: a pull request GitHub merged into the branch is exempt only when the list names it', () => {
-  // GitHub's squash: the merged PR's trailers, then its own Co-authored-by paragraph, so no block parses.
+  // GitHub's squash: the merged PR's trailers, then its own Co-authored-by paragraph. Since D10098 both
+  // paragraphs are the trailer block, so the squash reads as the merged PR's own chain, S22 and #8253.
   const squash = commit(`feat: x (#8253) (#8270)\n\n${CHAIN.replace('S08', 'S22').replace('#8068', '#8253')}\n\nCo-authored-by: A <a@example.invalid>`, { sha: 'e'.repeat(40) });
   assert.equal(checkCommit(squash).exempt, false, 'unlisted, it is an authored commit like any other');
-  assert.equal(checkCommit(squash).problems.length, 4);
+  assert.deepEqual([checkCommit(squash).slot, checkCommit(squash).task], ['S22', '#8253']);
   const row = checkCommit({ ...squash, prMerge: true });
   assert.deepEqual([row.exempt, row.prMerge, row.problems], [true, true, []]);
   const own = commit(`fix: a\n\n${CHAIN}`);
   const doc = checkRange({ commits: [own, squash], branch: 'agent/claude/8068-identity-chain', prMerges: new Set([squash.sha]) });
   assert.equal(doc.verdict, 'pass', doc.problems.join('; '));
   assert.deepEqual([doc.slot, doc.task], ['S08', '#8068'], 'the merged PR\'s slot and task do not join the branch\'s');
-  assert.equal(checkRange({ commits: [own, squash], branch: 'agent/claude/8068-identity-chain' }).verdict, 'fail', 'without the list the range fails as before');
+  const unlisted = checkRange({ commits: [own, squash], branch: 'agent/claude/8068-identity-chain' });
+  assert.equal(unlisted.verdict, 'fail', 'without the list the range fails as before');
+  assert.ok(unlisted.problems.includes('the range names 2 slots: S08, S22'), unlisted.problems.join('; '));
   const bare = commit('fix: no trailers', { sha: 'f'.repeat(40) });
   assert.equal(checkRange({ commits: [own, squash, bare], prMerges: new Set([squash.sha]) }).verdict, 'fail', 'the branch\'s own commits still need the chain');
   assert.deepEqual(checkRange({ commits: [squash], prMerges: new Set([squash.sha]) }).problems, ['every commit is a clean or pull-request merge; no commit carries the chain']);

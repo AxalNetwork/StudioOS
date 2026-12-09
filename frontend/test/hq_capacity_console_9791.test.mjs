@@ -327,7 +327,7 @@ test('each refused mute keeps the sheet open with what was typed', async () => {
       await openSheet(m, { hours: '4' });
       await m.press(m.by('cap-mute-save'));
       assert.equal(posts(m).length, 1, `${status}: sent once`);
-      assert.match(m.text(m.by(where)), new RegExp(words.replace(/[.()]/g, '\\$&')), `${status}: ${words}`);
+      assert.ok(m.text(m.by(where)).includes(words), String(status) + ': ' + words);
       keptOpen(m, 4, `${status} ${where}`);
       assert.equal(m.props(m.by('cap-mute-save')).disabled, status === 404, `${status}: Mute is ${status === 404 ? 'off: nothing to mute' : 'still offered'}`);
     } finally { await m.unmount(); }
