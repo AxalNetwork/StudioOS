@@ -120,7 +120,7 @@ export function OverflowMenu({ label, items, testid, buttonRef, align = 'end', d
         data-testid={testid}
         disabled={disabled}
         onClick={toggle}
-        className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border text-[16px] font-bold leading-none sm:h-9 sm:w-9 ${open
+        className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border text-[16px] font-bold leading-none lg:h-9 lg:w-9 ${open
           ? 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-200'
           : 'border-transparent text-gray-600 hover:border-gray-200 hover:bg-gray-50 dark:text-gray-300 dark:hover:border-gray-700 dark:hover:bg-gray-800'} focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 disabled:opacity-50`}
       >

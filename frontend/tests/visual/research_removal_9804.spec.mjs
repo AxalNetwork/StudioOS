@@ -450,22 +450,30 @@ test('RMP-19 (Q4 A): a grant that ends after the brief loaded ends the notes too
   await expect(page.getByTestId('brief-note-menu')).toHaveCount(0);
 });
 
-// ---- RMP-20: phone targets ------------------------------------------------------
+// ---- RMP-22: touch targets below 1024px ----------------------------------------
 
-/** Every visible menu item and button inside `scope`, with a height under 44px, as "testid-or-label: Npx". */
+const TABLET = { width: 768, height: 1024 };
+const TARGET = 'button, [role="menuitem"]';
+
+/**
+ * Every visible menu item and button in `scope`, the scope element itself included (querySelectorAll searches only
+ * descendants, so a trigger used as its own scope was never measured), with a height under 44px.
+ */
 async function smallTargets(page, scope) {
-  return page.locator(scope).evaluateAll((roots) => roots.flatMap((root) => [...root.querySelectorAll('button, [role="menuitem"]')]
+  await expect(page.locator(scope).first()).toBeVisible(); // a scope that matches nothing would pass vacuously
+  return page.locator(scope).evaluateAll((roots, sel) => roots.flatMap((root) => [root, ...root.querySelectorAll(sel)]
+    .filter((el) => el.matches(sel))
     .filter((el) => el.offsetParent !== null || el.getClientRects().length)
     .map((el) => [el.dataset.testid || el.textContent.trim(), el.getBoundingClientRect().height])
     .filter(([, h]) => h > 0 && h < 44)
-    .map(([name, h]) => `${name}: ${h}px`)));
+    .map(([name, h]) => `${name}: ${h}px`)), TARGET);
 }
 
-for (const dark of [false, true]) {
-  test(`RMP-20 390-${dark ? 'dark' : 'light'}: every menu item and button this build adds is at least 44px tall`, async ({ page, request }) => {
+for (const [size, viewport] of [['390', PHONE], ['768', TABLET]]) for (const dark of [false, true]) {
+  test(`RMP-22 ${size}-${dark ? 'dark' : 'light'}: every menu trigger, menu item and button this build adds is at least 44px tall`, async ({ page, request }) => {
     const db = store();
     let fail = true;
-    await open(page, request, readingPage(RET), db, { viewport: PHONE, dark, del: () => (fail ? 500 : 200) });
+    await open(page, request, readingPage(RET), db, { viewport, dark, del: () => (fail ? 500 : 200) });
     expect(await smallTargets(page, '[data-testid="market-reading-menu"]')).toEqual([]);
     await page.getByTestId('market-reading-menu').click();
     await expect(page.getByRole('menu')).toBeVisible();
@@ -484,6 +492,7 @@ for (const dark of [false, true]) {
     expect(await smallTargets(page, '[data-testid="reading-removal-proposal"]')).toEqual([]);
 
     await page.goto(prep);
+    expect(await smallTargets(page, '[data-note-menu="bn-pricing-01"]')).toEqual([]);
     await page.locator('[data-note-menu="bn-pricing-01"] button').first().click();
     await expect(page.getByRole('menu')).toBeVisible();
     expect(await smallTargets(page, '[role="menu"]')).toEqual([]);
