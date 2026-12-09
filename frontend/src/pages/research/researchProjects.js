@@ -10,6 +10,7 @@
  */
 import { NOT_RECORDED, answerabilityOf, indexStateOf } from './researchStates.js';
 import { readMarketQuery } from './marketDirectoryQuery.js';
+import { SOURCE_GONE, dayWords, roomOf } from './roomLibraryModel.js';
 
 /** The Worker's CHECK limits, mirrored for the form's own messages. */
 export const LIMITS = { title: 160, question: 1000, objective: 2000, scope: 1000, exclusions: 1000 };
@@ -97,22 +98,51 @@ export function evidenceOrigin(d) {
   return parts.join(' · ') || NOT_RECORDED;
 }
 
+/**
+ * D6913 part 5 (RS-15 B): the Origin column. An upload reads "Uploaded by you"; a data-room reference reads
+ * "Data room (granted)" with its room and the grant's end ("Available until …", or "No expiry set" when the founder set
+ * none). A reference whose grant no longer reaches the file stays, reading "Source no longer available" and its reason in
+ * the RS-16 words; a lapsed NDA file has no name and goes back to the room. The Worker decides each of these (`room`).
+ */
+export const ROOM_ORIGIN = 'Data room (granted)';
+export const UPLOADED = 'Uploaded by you';
+export const ROOM_NOTE = 'Data room (granted) sources stay while your grant is live. The expiry shown is the grant’s, or “No expiry set” when the founder set none.';
+export function evidenceProvenance(d) {
+  const r = roomOf(d);
+  if (!r) return { origin: UPLOADED, room: false };
+  const name = d?.room?.project_name || null;
+  const base = { origin: ROOM_ORIGIN, room: true, chip: r.chip };
+  if (r.lost) {
+    return {
+      ...base, lost: true, nameless: r.nameless, gone: SOURCE_GONE, reason: r.reasonWords,
+      title: r.nameless ? `A file behind an NDA with ${name || 'this founder'}` : null,
+    };
+  }
+  const access = d?.room?.access;
+  const until = access ? dayWords(access.until) : null;
+  return { ...base, lost: false, access: !access ? NOT_RECORDED : until ? `Available until ${until}` : 'No expiry set' };
+}
+
 /** The Evidence tab's rows, each with the Library's two states kept apart. */
 export function evidenceRows(item) {
   const list = Array.isArray(item?.evidence) ? item.evidence : [];
-  return list.map((d, i) => ({
-    n: i + 1,
-    uid: d.uid,
-    title: d.title || 'Untitled document',
-    origin: evidenceOrigin(d),
-    direct: Boolean(d.direct),
-    year: d.source_year ?? null,
-    kind: d.kind || null,
-    index: indexStateOf(d),
-    answer: answerabilityOf(d),
-    note: d.index_state === 'failed' || d.index_state === 'unsupported' ? (d.index_note || null) : null,
-    passages: Number.isFinite(Number(d.passages_used)) ? Number(d.passages_used) : null,
-  }));
+  return list.map((d, i) => {
+    const provenance = evidenceProvenance(d);
+    return {
+      n: i + 1,
+      uid: d.uid,
+      title: provenance.title || d.title || 'Untitled document',
+      origin: evidenceOrigin(d),
+      provenance,
+      direct: Boolean(d.direct),
+      year: d.source_year ?? null,
+      kind: d.kind || null,
+      index: indexStateOf(d),
+      answer: answerabilityOf(d),
+      note: d.index_state === 'failed' || d.index_state === 'unsupported' ? (d.index_note || null) : null,
+      passages: Number.isFinite(Number(d.passages_used)) ? Number(d.passages_used) : null,
+    };
+  });
 }
 
 /** RS-02 Progress, from what is stored: answerable evidence as a fraction. */
