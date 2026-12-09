@@ -635,3 +635,49 @@ test('EX-20 live details: failed Discard ends cancelled checking and offers a re
     assert.ok(s.draft);
   } finally { await f.unmount(); }
 });
+
+test('EX-20 live details: a refused Reload says Refused, offers no read retry, keeps the text and only reads', async () => {
+  for (const status of [401, 403]) {
+    const s = liveStore(); const f = await mount(s);
+    try {
+      await toReplacement(s, f, { plain: true });
+      s.fail.get = { err: refusal(status, 'forbidden'), times: 1 };
+      const before = s.calls.length;
+      await f.click('Reload draft');
+      await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), `${status}: the refusal is shown`);
+      assert.ok(!textOf(tid(f, 'profile-conflict-reload-unreadable')).includes('Try again'), `${status}: a refusal is not retried as a read`);
+      assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]', `${status}: the typed text stays`);
+      assert.match(textOf(tid(f, 'profile-conflict-kept')), /My kept edit/);
+      assert.deepEqual(s.calls.slice(before), ['getMyAdvisor', 'get'], `${status}: only the two reads`);
+    } finally { await f.unmount(); }
+  }
+});
+
+test('EX-20 live details: a Reload after the draft was published elsewhere adopts the published profile and offers no Publish', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    // Another tab publishes the replacement: the draft is gone and the published row carries its text.
+    s.published = { ...s.draft.profile, updated_at: '2026-11-28T08:00:00Z' }; s.draft = null;
+    const before = s.calls.length;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the conflict clears');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Replacement private text]');
+    assert.ok(!tid(f, 'profile-publish'), 'no draft, so nothing to publish');
+    assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true, 'nothing typed since the Reload, so nothing to save');
+    assert.deepEqual(s.calls.slice(before), ['getMyAdvisor', 'get']);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 live details: a Reload after the advisor row is gone reads no draft and writes nothing', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.published = null; s.draft = null;
+    const before = s.calls.length;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the conflict clears');
+    assert.deepEqual(s.calls.slice(before), ['getMyAdvisor'], 'no advisor row, so no draft route is asked, as in the first load');
+    assert.ok(!tid(f, 'profile-publish'));
+  } finally { await f.unmount(); }
+});
