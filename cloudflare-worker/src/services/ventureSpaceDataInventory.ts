@@ -109,6 +109,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['agent_skill_workflow_runs', 'pc', 'refuses'],
   ['agent_skill_workflows', 'c', 'company'],
   ['agent_skills', 'c', 'company'],
+  ['ai_rail_quotes', 'pc', 'cascade'], // D9835: a ✦ control's quote; its project_id is ON DELETE CASCADE
   ['ai_score_drafts', 'p', 'cascade'],
   ['api_usage_events', 'c', 'company'],
   ['beehiiv_grow_facts', 'p', 'cascade'],
@@ -327,6 +328,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['project_metrics', 'p', 'cleanup'],
   ['project_move_followups', 'p', 'left'], // D8525: the move's owed follow-up step; no reference, nothing deletes it
   ['project_rituals', 'p', 'left'],
+  ['publish_destination_refreshes', 'c', 'company'],
   ['publish_destinations', 'c', 'company'],
   ['publish_drafts', 'pc', 'cascade'],
   ['publish_sends', 'p', 'left'],
@@ -372,6 +374,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_study_decisions', 'p', 'left'],
   ['research_study_links', 'p', 'left'],
   ['research_study_questions', 'p', 'left'],
+  ['research_study_reports', 'p', 'left'],
   ['research_study_ref_reviews', 'p', 'left'],
   ['research_study_refs', 'p', 'left'],
   ['research_study_segments', 'p', 'left'],
@@ -409,6 +412,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['spinout_lab_enrollments', 'p', 'left'],
   ['stage_norms', 'p', 'cascade'],
   ['swarm_admission_events', 'c', 'company'],
+  ['swarm_venture_policies', 'c', 'company'],
   ['task_comments', 'p', 'refuses'],
   ['task_labels', 'p', 'refuses'],
   ['task_milestones', 'p', 'refuses'],
@@ -515,6 +519,8 @@ const MOVE: Record<string, Answer> = {
   advisor_conversations: FOLLOWS,
   // D9281: a room names one project or one company, never both, so a project's room follows the venture.
   team_rooms: FOLLOWS,
+  // D9835: a ✦ control's quote names one project or one company, never both, so a project's quote follows it.
+  ai_rail_quotes: FOLLOWS,
 };
 
 function d1Store([name, keyed, hard]: readonly [string, Keyed, HardDelete]): Store {

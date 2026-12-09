@@ -13,6 +13,8 @@ import {
   forecastGap, forecastSeries, forecastTiles, fundedBySection, makeBaseView, movedNotice, scenarioBody, scenarioCard, sensitivityRows,
 } from './scenariosForecastModel';
 import Sheet from '../../../ui/Sheet.jsx';
+import { PhoneCardList, PhoneTableSwitch } from '../../../ui/phone/PhoneCardList';
+import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 import { CapTableLinkDialog } from './CapTableLink';
 
@@ -420,7 +422,23 @@ function MultiLine({ paths, label, testId }) {
   );
 }
 
+/**
+ * D5075 part 3 (#5075): Scenarios compared on a phone, one column a card, as the Cap table's compare page
+ * draws one scenario a card (D1028, CT23c): Today · no raise (the record) first, then each scenario
+ * (Modelled), every row of the table a labelled line in its order, with its ◇ tag or its reason.
+ */
+export function CompareCards({ t }) {
+  const cell = (c) => <>{c.text}{c.tag ? <span className="block font-sans text-[11px] text-axal-muted dark:text-gray-400">◇ {c.tag}</span> : null}{c.missing && c.reason ? <span className="block font-sans text-[11px]">{c.reason}</span> : null}</>;
+  return (
+    <PhoneCardList label="Today and each scenario" testId="uof-compare-cards" cards={[
+      { key: 'today', title: 'Today · no raise', badge: <Pill tone="violet">Record</Pill>, lines: t.rows.map((r) => [r.label, r.today.text, { mono: true }]) },
+      ...t.cols.map((col, i) => ({ key: col.id, title: col.name, badge: <Pill tone="neutral">Modelled</Pill>, lines: t.rows.map((r) => [r.label, cell(r.cells[i]), { mono: true }]) })),
+    ]} />
+  );
+}
+
 export function Compare({ projectId, search = '', api = useOfFundsApi }) {
+  const phone = usePhoneWidth();
   const ids = compareIds(search);
   const read = useRead(() => api.compare(projectId, ids), projectId && ids.length ? `compare:${projectId}:${ids.join(',')}` : null);
   const [view, setView] = useState('chart');
@@ -450,6 +468,7 @@ export function Compare({ projectId, search = '', api = useOfFundsApi }) {
       {read.status === 'unreadable' ? <BlockError text="The comparison could not be read. A scenario may have been deleted; pick them again on Scenarios." onRetry={read.reload} testId="uof-compare-unreadable" /> : null}
       {t ? (
         <Card title="Today and each scenario" meta={<Source source="Modelled" detail="the scenario columns" />} testId="uof-compare-table">
+          <PhoneTableSwitch phone={phone} testId="uof-compare" cards={<CompareCards t={t} />}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-left text-[12.5px]">
               <thead><tr className="border-b border-axal-hairline dark:border-gray-800"><th className={`px-2 py-2 ${EYEBROW}`} />
@@ -464,6 +483,7 @@ export function Compare({ projectId, search = '', api = useOfFundsApi }) {
               ))}</tbody>
             </table>
           </div>
+          </PhoneTableSwitch>
           <p className={`m-0 text-[11.5px] ${MUTED}`}>Today, edged dotted, is the record: {t.today.value ? `runway today from ${sourceText(t.today.source || 'Recorded')}` : 'runway today is not recorded'}, and no raise. The scenario columns are Modelled.</p>
         </Card>
       ) : null}

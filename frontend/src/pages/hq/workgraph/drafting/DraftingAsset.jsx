@@ -649,7 +649,7 @@ function ConfirmSheet({ assetUid, kind, name, head, headSeq, fences, candidateDi
           {candidateDigest
             ? <button type="button" className={BTN} onClick={() => setDigest(candidateDigest)} data-testid="drafting-use-candidate">Use the candidate digest you reviewed here</button>
             : <span className={SMALL}>No candidate was proposed on this page.</span>}
-          <span className="inline-flex items-center gap-1"><NotServed reason="no read serves a saved version’s digest" pending="saved version digest" /></span>
+          <span className={SMALL}>A saved version’s digest is shown on its own screen’s WorkGraph strip (WG-15), where it is confirmed.</span>
         </div>
         <p className={SMALL}>Asks for your two-step code if your last check has lapsed. Expected head: {headSeq ? `${headSeq} ` : ''}<Uid>{head.uid}</Uid>{kind === 'legal_template' ? ` · ${countWords(Object.keys(fences).length, 'clause reservation', 'clause reservations')} of yours go with the request` : ''}.</p>
         {(publishedId || digest) && problem && <p className="text-[11px] text-red-800 dark:text-red-300">{problem}</p>}

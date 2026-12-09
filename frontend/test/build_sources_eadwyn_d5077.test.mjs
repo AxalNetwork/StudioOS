@@ -24,7 +24,7 @@ import { BUILD_PARTS } from '../src/pages/cycles/buildParts.jsx';
 import FromLovable from '../src/pages/cycles/FromLovable.jsx';
 import { MODULES } from '../src/pages/cycles/modules.js';
 import { BUILD_ASKS, BUILD_RAIL_NOTES, asksCountLabel, moduleAsks, moduleRailNote } from '../src/pages/cycles/buildEadwyn.js';
-import WorkerRail, { RailAsks } from '../src/ui/WorkerRail.jsx';
+import WorkerRail from '../src/ui/WorkerRail.jsx';
 import AskPanel from '../src/ui/AskPanel.jsx';
 import { __resetEadwynPanelForTest, useAskPanel, useAskRail } from '../src/ui/eadwynPanel.js';
 import { mountForm, propsOf, textOf } from './_form_d695.mjs';
@@ -148,20 +148,15 @@ test('BD24 A: on the phone, zero folds Ask into one row and Sources into one lin
   assert.doesNotMatch(few, /data-testid="phone-module-ask"/, 'past zero, Ask is the bar\'s Eadwyn button');
 });
 
-test('BD21 A: with foldSettings the rail\'s models, safety line and usage sit inside one closed AI settings; without it, nothing moves', () => {
-  const folded = renderToStaticMarkup(h(WorkerRail, { workspace: 'Build', prompts: BUILD_ASKS['solution-design'], foldSettings: true }));
-  const fold = folded.indexOf('data-testid="worker-rail-ai-settings"');
-  assert.ok(fold > 0, 'the fold is drawn');
-  assert.match(folded, /<details class="fwr-settings" data-testid="worker-rail-ai-settings"><summary class="fwr-settings-summary">AI settings<\/summary>/);
-  assert.doesNotMatch(folded, /<details class="fwr-settings"[^>]* open/);
-  assert.ok(folded.indexOf('data-testid="worker-rail-suggestions"') > fold, 'the model block is inside the fold');
-  assert.ok(folded.indexOf('data-testid="worker-rail-usage"') > fold, 'the usage is inside the fold');
-  assert.ok(folded.indexOf('data-testid="text-worker-rail-safety"') > fold, 'the safety line is inside the fold');
-  assert.ok(folded.indexOf('switch-worker-rail-ai-off') < fold, 'the AI switch stays at the top');
-
-  const plain = renderToStaticMarkup(h(WorkerRail, { workspace: 'Build', prompts: BUILD_ASKS['solution-design'] }));
-  assert.doesNotMatch(plain, /worker-rail-ai-settings|worker-rail-asks/);
-  assert.match(plain, /data-testid="worker-rail-usage"/);
+test('D9834 retires BD21 A in the rail: it lists no asks and folds nothing; the settings sheet holds the models, safety and usage on every page', () => {
+  // The owner's 29 Nov answer (D652 amendment): the rail has no chips and no Ask field. The page's own asks
+  // stay on the page (ModuleAsk) and in Ask's composer; the rail's settings are the sheet the gear opens.
+  for (const props of [{ prompts: BUILD_ASKS['solution-design'], foldSettings: true }, { prompts: BUILD_ASKS['solution-design'] }, {}]) {
+    const html = renderToStaticMarkup(h(WorkerRail, { workspace: 'Build', ...props }));
+    assert.doesNotMatch(html, /worker-rail-asks|button-worker-rail-ask|worker-rail-ai-settings|<details/);
+    assert.doesNotMatch(html, /data-testid="(worker-rail-suggestions|worker-rail-usage|text-worker-rail-safety)"/, 'a settings block is drawn in the rail');
+    assert.match(html, /data-testid="button-worker-rail-settings"/);
+  }
 });
 
 function Rail({ out, page = 'Founder · Build · Solution design', label = 'Build · Solution design' }) {
@@ -170,18 +165,16 @@ function Rail({ out, page = 'Founder · Build · Solution design', label = 'Buil
   return null;
 }
 
-test('an ask opens the one Ask panel with its words in the composer, and sends nothing; the rail lists the same asks first', async () => {
+test('an ask opens the one Ask panel with its words in the composer, and sends nothing', async () => {
   __resetEadwynPanelForTest();
   const out = {};
   const asks = BUILD_ASKS['solution-design'];
-  const m = await mountForm(h('div', null, h(Rail, { out }), h(ModuleAsk, { asks }), h(RailAsks, { prompts: asks, label: 'Build · Solution design' })));
+  const m = await mountForm(h('div', null, h(Rail, { out }), h(ModuleAsk, { asks })));
   try {
     assert.equal(out.ask.available, true);
     assert.equal(out.ask.open, false);
     const chips = m.nodes().filter((n) => propsOf(n)['data-testid'] === 'module-ask-chip');
     assert.deepEqual(chips.map(textOf), [...asks]);
-    const railAsks = m.nodes().filter((n) => propsOf(n)['data-testid'] === 'button-worker-rail-ask');
-    assert.deepEqual(railAsks.map(textOf), [...asks], 'the rail and the page offer the same asks');
 
     await m.click(asks[1]);
     assert.equal(out.ask.open, true);
@@ -190,11 +183,6 @@ test('an ask opens the one Ask panel with its words in the composer, and sends n
     await m.click('Ask about this module…');
     assert.equal(out.ask.open, true);
     assert.equal(out.ask.draft, null, 'the box opens Ask empty');
-
-    const first = m.nodes().find((n) => propsOf(n)['data-testid'] === 'button-worker-rail-ask');
-    await act(async () => propsOf(first).onClick());
-    assert.equal(out.ask.draft?.text, asks[0]);
-    assert.equal(out.ask.label, 'Build · Solution design');
   } finally {
     await m.unmount();
     __resetEadwynPanelForTest();
@@ -219,10 +207,11 @@ test('the Ask panel puts an opened ask in its composer and sends nothing', async
   }
 });
 
-test('CycleRoute wires it: the asks reach the rail with its settings folded, and Build\'s parts go to Sources, not children', () => {
+test('CycleRoute wires it: the asks reach Ask through the rail (no fold, D9834), and Build\'s parts go to Sources, not children', () => {
   const src = codeOnly(readFileSync(new URL('../src/pages/cycles/CycleRoute.jsx', import.meta.url), 'utf8'));
   assert.match(src, /const moduleAsks = slug && !narrativeAdmin && def\.asks && Object\.hasOwn\(def\.asks, slug\) \? def\.asks\[slug\] : null;/);
-  assert.match(src, /<WorkerRail[\s\S]*?\{\.\.\.\(moduleNote !== undefined \? \{ note: moduleNote \} : \{\}\)\}\s*prompts=\{moduleAsks\}\s*foldSettings=\{Boolean\(moduleAsks\)\}/);
+  assert.match(src, /<WorkerRail[\s\S]*?\{\.\.\.\(moduleNote !== undefined \? \{ note: moduleNote \} : \{\}\)\}\s*prompts=\{moduleAsks\}\s*\/?>?/);
+  assert.doesNotMatch(src, /foldSettings/, 'the retired fold is passed again');
   assert.match(src, /const moduleSources = def\.sourcesRegion \? parts : null;/);
   assert.match(src, /sources=\{moduleSources\}\s*sourcesAction=\{def\.sourcesRegion && def\.action \? def\.action\(q, openAction\) : null\}\s*asks=\{moduleAsks\}/);
   assert.match(src, /\{def\.sourcesRegion \? null : parts\}/, 'other cycles keep their parts as children');

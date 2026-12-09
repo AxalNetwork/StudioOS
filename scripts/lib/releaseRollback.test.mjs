@@ -57,7 +57,7 @@ function fake({ smokes = {}, live = BAD, prior = false, rollbackFails = false } 
 }
 const FAIL = { ok: false, rows: ROWS };
 const PASS = { ok: true, rows: [] };
-const run = (mode, rec, f, firstSmoke = 'failure') => runRollbackDecision({ mode, record: rec, commit: SHA, firstSmoke, published: BAD, ...f.deps });
+const run = (mode, rec, f, firstSmoke = 'failure', smokeStep = firstSmoke) => runRollbackDecision({ mode, record: rec, commit: SHA, firstSmoke, smokeStep, published: BAD, ...f.deps });
 
 // ── the mode ───────────────────────────────────────────────────────────────
 
@@ -163,8 +163,35 @@ test('a single failure that passes on its retry is flaky: no rollback, in either
     assert.equal(d.smoke, 'flaky');
     assert.deepEqual(f.calls, ['smoke:retry']);
   }
-  assert.equal(decideRollback({ mode: 'act', record: record('auto'), firstSmoke: 'failure', retry: null, published: BAD, live: BAD }).action, 'none',
+  assert.equal(decideRollback({ mode: 'act', record: record('auto'), firstSmoke: 'failure', smokeStep: 'failure', retry: null, published: BAD, live: BAD }).action, 'none',
     'a first failure with no retry never rolls back');
+});
+
+// ── the smoke step's own evidence (S39's gap) ──────────────────────────────────
+
+test('a smoke job that failed before its smoke step ran is incomplete evidence: nothing decided, no retry, in either mode', async () => {
+  // The job's aggregate result is `failure` when checkout or setup-node fails, but the step that runs
+  // check-spa-live never ran: its outcome is `skipped`, or empty when the job ended without outputs.
+  for (const mode of ['report', 'act']) {
+    for (const step of ['skipped', 'cancelled', '', null, undefined, 'success']) {
+      const f = fake({ smokes: { retry: FAIL } });
+      const d = await runRollbackDecision({ mode, record: record('auto'), commit: SHA, firstSmoke: 'failure', smokeStep: step, published: BAD, ...f.deps });
+      assert.equal(d.action, 'none', `${mode}/${step}`);
+      assert.equal(d.smoke, 'incomplete', `${mode}/${step}`);
+      assert.match(d.why, /not smoke evidence/, `${mode}/${step}`);
+      assert.deepEqual(f.calls, [], `${mode}/${step}: no retry, no version read, no rollback`);
+      assert.match(renderDecision(d), /Post-deploy smoke: incomplete/);
+    }
+  }
+});
+
+test('a failure of the smoke step itself is still the first failure, and an executed retry failure proposes the rollback', async () => {
+  const f = fake({ smokes: { retry: FAIL } });
+  const d = await run('report', record('auto'), f, 'failure', 'failure');
+  assert.equal(d.action, 'would-roll-back');
+  assert.deepEqual(f.calls, ['smoke:retry', 'prior', 'live']);
+  assert.equal(decideRollback({ mode: 'report', record: record('auto'), firstSmoke: 'failure', retry: FAIL, published: BAD, live: BAD }).action, 'none',
+    'absent step evidence is incomplete even when the caller supplies a failed retry');
 });
 
 // ── a failed verification or rollback ──────────────────────────────────────────
@@ -193,7 +220,7 @@ test('a failed wrangler rollback pages and skips the verification', async () => 
 });
 
 test('afterRollback leaves a decision that was not a rollback alone', () => {
-  const d = decideRollback({ mode: 'report', record: record('auto'), firstSmoke: 'failure', retry: FAIL, published: BAD, live: BAD });
+  const d = decideRollback({ mode: 'report', record: record('auto'), firstSmoke: 'failure', smokeStep: 'failure', retry: FAIL, published: BAD, live: BAD });
   assert.equal(afterRollback(d, { rolledBack: true, verify: PASS }), d);
 });
 
@@ -222,13 +249,13 @@ test('the live version is no longer this release\'s, or unreadable: nothing to u
     assert.ok(!f.calls.some((c) => c.startsWith('rollback')));
   }
   const f = fake({ smokes: { retry: FAIL }, live: PREV });
-  assert.equal((await runRollbackDecision({ mode: 'act', record: record('auto'), commit: SHA, firstSmoke: 'failure', published: PREV, ...f.deps })).action, 'none',
+  assert.equal((await runRollbackDecision({ mode: 'act', record: record('auto'), commit: SHA, firstSmoke: 'failure', smokeStep: 'failure', published: PREV, ...f.deps })).action, 'none',
     'already on the recorded version');
 });
 
 test('a safe class with no usable recorded version alerts', () => {
   for (const id of [null, 'not-a-uuid']) {
-    const d = decideRollback({ mode: 'act', record: record('auto', { previousVersionId: id }), firstSmoke: 'failure', retry: FAIL, published: BAD, live: BAD });
+    const d = decideRollback({ mode: 'act', record: record('auto', { previousVersionId: id }), firstSmoke: 'failure', smokeStep: 'failure', retry: FAIL, published: BAD, live: BAD });
     assert.equal(d.action, 'alert');
   }
 });
@@ -323,6 +350,34 @@ test('the command with the mode unset records "off", runs no smoke and exits 0',
   }
 });
 
+test('the command in report mode reads the smoke step: a skipped step decides nothing, a failed step runs the retry', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'release-rollback-'));
+  try {
+    writeFileSync(path.join(dir, 'outcome.md'), `Current Version ID: ${BAD}\n`);
+    // Any smoke this command runs goes to a closed local port and fails fast: never the public hosts.
+    const base = { RELEASE_ROLLBACK_MODE: 'report', FIRST_SMOKE: 'failure', GITHUB_SHA: SHA,
+      SMOKE_HOSTS: 'http://127.0.0.1:9', SMOKE_RETRIES: '1', SMOKE_RETRY_MS: '0', SMOKE_TIMEOUT_MS: '500' };
+    // A setup-only failure: the job failed, its smoke step was skipped. No smoke runs, nothing is decided.
+    writeFileSync(path.join(dir, 'rollback-class.json'), JSON.stringify(record('auto')));
+    let r = cli(['decide', dir], { ...base, FIRST_SMOKE_STEP: 'skipped' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.doesNotMatch(r.stdout, /running the post-deploy smoke/);
+    let d = JSON.parse(readFileSync(path.join(dir, 'rollback-decision.json'), 'utf8'));
+    assert.equal(d.action, 'none');
+    assert.equal(d.smoke, 'incomplete');
+    // The smoke step itself failed: the one retry runs (here against a closed local port, so it fails
+    // offline). A manual class then stops at an alert, before any version read or rollback.
+    writeFileSync(path.join(dir, 'rollback-class.json'), JSON.stringify(MANUAL));
+    r = cli(['decide', dir], { ...base, FIRST_SMOKE_STEP: 'failure' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    d = JSON.parse(readFileSync(path.join(dir, 'rollback-decision.json'), 'utf8'));
+    assert.equal(d.smoke, 'failed', r.stdout);
+    assert.equal(d.action, 'alert');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the gate command passes unless act; the ledger command rewrites the file', () => {
   for (const mode of ['', 'report']) {
     const r = cli(['gate'], { RELEASE_ROLLBACK_MODE: mode, GITHUB_SHA: SHA });
@@ -366,8 +421,18 @@ test('the rollback job is skipped unless the mode is report or act, and runs in 
   assert.ok(decide, 'no decide step');
   assert.match(decide, /\n {8}continue-on-error: \$\{\{ vars\.RELEASE_ROLLBACK_MODE != 'act' \}\}\n/, 'report never turns a release red');
   assert.match(decide, /FIRST_SMOKE: \$\{\{ needs\.spa-smoke\.result \}\}/);
+  assert.match(decide, /FIRST_SMOKE_STEP: \$\{\{ needs\.spa-smoke\.outputs\.smoke_step \}\}/, 'the decision reads the smoke step itself, not only the job');
   assert.match(decide, /run: node scripts\/release-rollback\.mjs decide "\$RUNNER_TEMP\/release-evidence"\n/);
   assert.doesNotMatch(WORKFLOW, /RELEASE_ROLLBACK_MODE: ['"]?(?:report|act)/, 'the workflow never sets the mode; the owner does');
+});
+
+test('spa-smoke publishes its smoke step\'s own outcome, which a setup failure leaves skipped (#7152)', () => {
+  const SMOKE = job('spa-smoke', 'rollback');
+  assert.match(SMOKE, /\n {4}outputs:\n {6}smoke_step: \$\{\{ steps\.smoke\.outcome \}\}\n/);
+  const s = steps(SMOKE).find((x) => x.startsWith('Check current and previous lazy chunks on both hosts'));
+  assert.ok(s, 'no smoke step');
+  assert.match(s, /\n {8}id: smoke\n/);
+  assert.match(s, /run: node scripts\/check-spa-live\.mjs/);
 });
 
 test('only an actual rollback rewrites the retention ledger and marks the commit', () => {

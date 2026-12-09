@@ -107,7 +107,17 @@ export type SkillVersionFact = {
   roles: string[]; tools: string[]; output_kind: 'draft' | 'record_change' | 'brief';
   /** The version's own content identity (e.g. #4532's draftHash), when the caller has one. */
   content_hash: string | null;
+  /**
+   * #4535 part 5: released on qualified evidence (D4533's manifest 1 for this exact version, a second Super Admin's
+   * approval and the pass bar met). Fail-closed: anything but `true`, a missing field included, is unqualified.
+   */
+  qualified: boolean;
+  /** Why it is not qualified, when the caller knows; null when it is. Names only, never evidence content. */
+  qualification_gap?: QualificationGap | null;
 };
+/** Why a version is not qualified (#4535 part 5). */
+export const QUALIFICATION_GAPS = ['no_manifest', 'manifest_mismatch', 'no_approval', 'below_bar'] as const;
+export type QualificationGap = (typeof QUALIFICATION_GAPS)[number];
 export type SkillFact = {
   uid: string; slug: string; scope: 'hq' | 'company'; company_id: number | null;
   status: 'draft' | 'published' | 'retired';
@@ -139,6 +149,7 @@ export const REFUSAL_CODES = [
   'definition_invalid', 'condition_unsupported', 'grant_inheritance', 'workflow_out_of_scope',
   'node_duplicate', 'node_missing', 'cycle',
   'skill_not_found', 'skill_unpublished', 'skill_retired', 'version_unpinned', 'version_not_published', 'skill_suspended',
+  'version_unqualified',
   'role_mismatch', 'agent_unavailable', 'tool_outside_skill', 'tool_not_granted',
   'mapping_target_unknown', 'input_unknown', 'mapping_not_upstream', 'output_undeclared', 'mapping_type_mismatch', 'input_unmapped',
   'section_unmapped', 'continue_unsafe', 'fallback_widens_grants', 'approval_missing',
@@ -350,7 +361,8 @@ type SkillCheck = { ok: true; version: SkillVersionFact; agent: AgentFact } | { 
 
 /**
  * One skill reference, in `attachCheck`'s order: found and readable in this scope; published; not retired; a
- * version pinned and published; not suspended; its roles include the node's; an agent runs that role here; the
+ * version pinned and published; not suspended; qualified (#4535 part 5, after the attach checks: attaching does
+ * not require it, a workflow node does); its roles include the node's; an agent runs that role here; the
  * node's tools within the version's allow-list; the version's tools all granted to that agent now.
  */
 function checkSkill(ctx: ValidationContext, ref: { skill_uid: string; version: VersionPin; role_key: string; tools: string[] }, path: string, node: string): SkillCheck {
@@ -368,6 +380,9 @@ function checkSkill(ctx: ValidationContext, ref: { skill_uid: string; version: V
   const v = s.versions.find((x) => x.version === version);
   if (!v || !v.published) return no('version_not_published', { version });
   if (v.suspended) return no('skill_suspended', { version });
+  // #4535 part 5: published is not enough; the exact version must have been released on qualified evidence.
+  // Fail-closed: only `true` passes, so a context that never said refuses.
+  if (v.qualified !== true) return no('version_unqualified', { version, gap: v.qualification_gap ?? 'no_manifest' });
   if (!v.roles.includes(ref.role_key)) return no('role_mismatch', { role_key: ref.role_key });
   if (!agent || agent.status !== 'active' || agent.role_key !== ref.role_key || agent.company_id !== ctx.scope.company_id) return no('agent_unavailable', { role_key: ref.role_key });
   const outside = ref.tools.find((t) => !v.tools.includes(t));

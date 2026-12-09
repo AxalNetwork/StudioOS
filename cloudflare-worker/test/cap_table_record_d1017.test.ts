@@ -132,7 +132,7 @@ test('an empty record says nothing is recorded, never 0', async () => {
       assert.equal(r.body[k].reason, 'nothing_recorded', k);
       assert.equal('shares' in r.body[k], false, `${k} carries no number`);
     }
-    assert.deepEqual(r.body.currency, { code: 'USD', source: 'default' });
+    assert.deepEqual(r.body.currency, { code: 'USD', source: 'default', set_by: null, updated_at: null });
     assert.deepEqual(r.body.instruments.rows, []);
   } finally { f.db.close(); }
 });
@@ -168,11 +168,13 @@ test('a pool with no size recorded, or overgranted, leaves fully diluted unavail
     const c = await classes(f);
     await record(f, { kind: 'founding', holder_id: 101, class_uid: c.common.uid, shares: 100, issued_on: '2026-01-01' });
     await record(f, { kind: 'grant', holder_name: 'Cy', class_uid: c.pool.uid, shares: 900, issued_on: '2026-01-02' });
-    assert.equal((await call(f, OWNER, `/record/10/classes/${c.pool.uid}`, 'PATCH', { authorized_shares: 800 })).status, 200);
+    // D9795: an edit names the updated_at it read.
+    const e1 = await call(f, OWNER, `/record/10/classes/${c.pool.uid}`, 'PATCH', { authorized_shares: 800, updated_at: c.pool.updated_at });
+    assert.equal(e1.status, 200, e1.text);
     let r = (await call(f, OWNER, '/record/10')).body;
     assert.equal(r.outstanding.shares, 100);
     assert.deepEqual([r.fully_diluted.available, r.fully_diluted.reason], [false, 'pool_overgranted']);
-    assert.equal((await call(f, OWNER, `/record/10/classes/${c.pool.uid}`, 'PATCH', { authorized_shares: null })).status, 200);
+    assert.equal((await call(f, OWNER, `/record/10/classes/${c.pool.uid}`, 'PATCH', { authorized_shares: null, updated_at: e1.body.class.updated_at })).status, 200);
     r = (await call(f, OWNER, '/record/10')).body;
     assert.deepEqual([r.fully_diluted.available, r.fully_diluted.reason], [false, 'pool_size_not_recorded']);
     assert.equal('shares' in r.fully_diluted, false);
@@ -428,7 +430,9 @@ test('a currency per venture: USD by default, set by the owner, and a recorded a
     assert.equal(audits(f, 'captable.currency.set'), 1);
     await record(f, { kind: 'safe', holder_name: 'Euro Angel', amount_cents: 200 });
     const r = (await call(f, OWNER, '/record/10')).body;
-    assert.deepEqual(r.currency, { code: 'EUR', source: 'set' });
+    // D9795: the read names who set it and when.
+    assert.deepEqual([r.currency.code, r.currency.source, r.currency.set_by], ['EUR', 'set', 'Person 4']);
+    assert.match(r.currency.updated_at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     assert.deepEqual(r.instruments.rows.map((i: any) => [i.holder.name, i.currency]), [['Dollar Angel', 'USD'], ['Euro Angel', 'EUR']]);
     assert.deepEqual((await call(f, OWNER, '/record/20')).status, 404, 'another venture’s is not read, nor confirmed to exist (D8526)');
   } finally { f.db.close(); }

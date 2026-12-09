@@ -921,7 +921,6 @@ sleep frontend/test/venture_scorecard_panel_d1257.test.mjs
 sleep frontend/test/vercel_company_d1099.test.mjs
 sleep frontend/test/vercel_hosting_d1097.test.mjs
 sleep frontend/test/vercel_projects_d1096.test.mjs
-sleep frontend/test/verdict_module_d693.test.mjs
 sleep frontend/test/whatsapp_page_d754.test.mjs
 sleep frontend/test/whatsapp_way_b_d754.test.mjs
 sleep frontend/test/whatsapp_way_b_part2_d754.test.mjs

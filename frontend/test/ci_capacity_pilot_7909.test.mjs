@@ -80,7 +80,7 @@ test('D7909 inventory has a separate bounded read-only credential and repo App c
  const calls=[],read=capacityInventoryClient({REPOSITORY:REPO,CAPACITY_INVENTORY_TOKEN:'fixture-inventory'},async(url,init)=>{calls.push({url:String(url),init});return Response.json({ok:true});});
  const base='/orgs/AxalNetwork/actions/runner-groups/5';
  for(const path of [base,base+'/repositories?per_page=100&page=1',base+'/runners?per_page=100&page=3'])await read('GET',path);
- assert.equal(calls.length,3);assert.equal(calls.every(c=>c.init.headers.Authorization==='Bearer fixture-inventory'&&c.init.signal instanceof AbortSignal),true);
+ assert.equal(calls.length,3);assert.equal(calls.every(c=>c.init.headers.Authorization === 'Bearer fixture-inventory' && c.init.signal instanceof AbortSignal),true);
  for(const [method,path] of [['POST',base],['GET',base+'/runners?per_page=100&page=4'],['GET',base.replace('/5','/6')],['GET',PREFIX+'/actions/runs/12']]){
   await assert.rejects(read(method,path),/scope/);
  }
@@ -312,7 +312,7 @@ const BASE_JOB_DIGESTS={
   "verified":'3566bb89558bcaa1', // D5500 (#5500): named for what it does; the lookup moved to scripts/ci/queue-run-lookup.mjs (same query and decision).
   "suite":'ed1af766388ae3b8', // D8626: needs capacity-route, and a job env telling test-drift-parts.mjs a Worker part was routed.
   "test-deps":'584ab84cbc836df0',
-  "fast":'066a8e32945222c9',
+  "fast":'dc44a1278f756b83', // Hash-locked pip-audit installation.
   "landing":'bea23ba6bac95c0c',
   "gate":'a0da00b955654e3e', // D8626: refuses a routed candidate while main does not require ci-capacity/full-suite.
   "selection-shadow":'e8bedf3c1ab7b9d6', // D5610-p3 (#5610): needs classify; exact-name trace lookup at or before the base; this attempt's classified record.
@@ -320,7 +320,7 @@ const BASE_JOB_DIGESTS={
   "visual":'6d44af672af192e8', // #9278 (D9278): the Eadwyn command picker and Actions step; #8682 (D8682): the narrow signed-in header step; #6250 (D6250-p2): the fund report print step; #8537 (D8537): the public journey step; #7808 (D7808): the switcher and rail step; #8524 (D8524-p2): the eSign signer journey step; #8729 (D8729-p3): the Founder Studio first-screen step; #4580 (D4580-p2): the Grow return step. #9037: the public routes axe gate. #9038: workspace frames, failed-read frames, reload loop and the 45-minute limit. #9039: Help introductions, Help workflow guides and pipeline keyboard. #9042: the former preview specs step (local Worker), with the Legal Engine case kept from raise_workspaces (review of #9775).
   "drift":'d870bd539b8eced2',
   "og-tags":'e7c2cfaf81226e04',
-  "dev-backend":'82b39cdcaa1e275a',
+  "dev-backend":'0da57319b60f5be5', // Enforce the runtime requirements hashes.
   "digest":'bca3f4d9522fd6c1'
 };
 const jobDigest=job=>createHash('sha256').update(JSON.stringify(job)).digest('hex').slice(0,16);

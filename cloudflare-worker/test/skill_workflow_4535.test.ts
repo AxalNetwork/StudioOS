@@ -23,8 +23,8 @@ function skillFact(node: StartupNode, over: Partial<SkillFact> = {}): SkillFact 
   return {
     uid: UIDS[node], slug: s.slug, scope: 'hq', company_id: null, status: 'published', readable: true,
     versions: [
-      { version: 1, published: true, suspended: false, roles: [s.role_key, 'ceo'], tools: [...s.tools], output_kind: 'brief', content_hash: `h-${node}-1` },
-      { version: 2, published: true, suspended: false, roles: [s.role_key, 'ceo'], tools: [...s.tools], output_kind: 'brief', content_hash: `h-${node}-2` },
+      { version: 1, published: true, suspended: false, roles: [s.role_key, 'ceo'], tools: [...s.tools], output_kind: 'brief', content_hash: `h-${node}-1`, qualified: true },
+      { version: 2, published: true, suspended: false, roles: [s.role_key, 'ceo'], tools: [...s.tools], output_kind: 'brief', content_hash: `h-${node}-2`, qualified: true },
     ],
     ...over,
   };
@@ -92,6 +92,35 @@ test('a missing skill, a missing version, an unpinned version and an unknown pol
   const unpublishedVersion = skillFact('market_research');
   unpublishedVersion.versions[1].published = false;
   assert.deepEqual(codes(validateWorkflow(def({ market_research: 2 }), ctx({ skills: { [UIDS.market_research]: unpublishedVersion } }))), ['version_not_published']);
+});
+
+test('#4535 part 5: an unqualified version is refused, fail-closed, on an exact pin and on the agent\'s pin', () => {
+  // qualified false, with the reader's gap.
+  const unq = skillFact('market_research');
+  unq.versions[0] = { ...unq.versions[0], qualified: false, qualification_gap: 'below_bar' };
+  const r = validateWorkflow(def(), ctx({ skills: { [UIDS.market_research]: unq } }));
+  assert.deepEqual(codes(r), ['version_unqualified']);
+  assert.deepEqual(refusal(r, 'version_unqualified')?.detail, { version: 1, gap: 'below_bar' });
+  // A context that never said (the field missing, or not a boolean) refuses: only `true` passes.
+  // Mutation checked: `v.qualified === false` in place of `!== true` → both pass.
+  for (const odd of [undefined, 1, 'true', null]) {
+    const s = skillFact('market_research');
+    s.versions[0] = { ...s.versions[0], qualified: odd as any };
+    delete (s.versions[0] as any).qualification_gap;
+    const x = validateWorkflow(def(), ctx({ skills: { [UIDS.market_research]: s } }));
+    assert.deepEqual(refusal(x, 'version_unqualified')?.detail, { version: 1, gap: 'no_manifest' }, String(odd));
+  }
+  // The documented policy resolves to the agent's pin; an unqualified pinned version is refused the same way.
+  const byPin = skillFact('financial_analysis');
+  byPin.versions[1] = { ...byPin.versions[1], qualified: false, qualification_gap: 'no_manifest' };
+  const pinned = edit((d) => { d.nodes[nodeIx(d, 'financial_analysis')].version = { pin: 'policy', policy: 'agent_pin_at_plan' }; });
+  const cfo = STARTUP_ASSESSMENT_SKILLS.financial_analysis.role_key;
+  const agent2 = { ...agentFact('financial_analysis'), pins: { [UIDS.financial_analysis]: 2 } };
+  assert.deepEqual(codes(validateWorkflow(pinned, ctx({ skills: { [UIDS.financial_analysis]: byPin }, agents: { [cfo]: agent2 } }))), ['version_unqualified']);
+  // A suspended version answers suspended first: the moderation stop is the more specific reason.
+  const both = skillFact('market_research');
+  both.versions[0] = { ...both.versions[0], suspended: true, qualified: false };
+  assert.deepEqual(codes(validateWorkflow(def(), ctx({ skills: { [UIDS.market_research]: both } }))), ['skill_suspended']);
 });
 
 test('the documented policy resolves to the agent\'s pin, and refuses when the agent has none', () => {

@@ -43,7 +43,7 @@
  *   GET  /advisor/progress     → { total, answered, skipped, percent, complete, conversation_id }
  *   GET  /advisor/conversations/:id → { messages, answers, progress }
  */
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import { safeExternalUrl } from '../../lib/url';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -80,6 +80,7 @@ import { startPrompt } from '../../lib/eadwynTickets';
 import { TICKET_TYPES } from '../../lib/ticketScreens';
 import { EadwynMarkdown, explainRequestBody } from '../../lib/eadwynMarkdown';
 import { advisorOpenSpace } from '../../lib/api/advisor.js';
+import { AVAIL, AVAIL_COPY, availabilityReducer, bannerFor, conversationText, initialAvailability, isUnreachable, serviceActionName, serviceReady } from '../../lib/advisor/eadwynAvailability.js';
 
 // D778 part 12: the file the inventories name the Studio presses at, as `railOptionFor` reads it.
 const STUDIO_FILE = 'components/advisor/PersonalAdvisor.jsx';
@@ -198,6 +199,12 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // the dashboard doesn't surface a scary "Not found" panel — the
   // The assistant is genuinely unavailable in those environments.
   const [unavailable, setUnavailable] = useState(false);
+  // D9834 part 3 (ERL-28 to ERL-30): whether Eadwyn answers. Explain and Send need it; the history, Skip and
+  // Copy conversation do not. Each service call's outcome moves it (`eadwynAvailability.js`).
+  const [avail, dispatchAvail] = useReducer(availabilityReducer, initialAvailability);
+  const availRef = useRef(avail);
+  availRef.current = avail;
+  const [copyNote, setCopyNote] = useState(null);
 
   // Task #9 — inline "Open a ticket" affordance. When open, a small
   // ticket form renders under the advisor header; filing posts via the
@@ -306,6 +313,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     setLoadError(null);
     try {
       const r = await api.advisor.start();
+      dispatchAvail({ type: 'answered' });
       availabilityRef.current?.(true);
       setConversationId(r.conversation_id || r.conversation_uid || null);
       setPersona(r.persona || null);
@@ -394,6 +402,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         availabilityRef.current?.(false);
         return;
       }
+      dispatchAvail({ type: isUnreachable(e) ? 'unreachable' : 'answered' });
       availabilityRef.current?.(true);
       setLoadError(e?.message || 'Could not load the assistant');
     }
@@ -485,6 +494,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     const { sent, rec: kept, ledger } = await sendAnswerLine(unsentRef.current, rec, (...args) => api.advisor.answer(...args));
     keepLedger(ledger);
     if (sent.kind === 'unsent') {
+      if (isUnreachable(sent.error)) dispatchAvail({ type: 'unreachable' });
       // D9287: a refusal or no answer at all. The text stays in the box, the line is marked unsent with its own
       // key, and its Retry resends that line (none when the outcome is unknown: Send then makes a new message).
       setAnsweredIds((ids) => ids.filter((x) => x !== qid));
@@ -495,6 +505,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       setAsking(false);
       return;
     }
+    dispatchAvail({ type: 'sent' });
     // The server answered: the line is sent, and the box is cleared when it holds this line's text (a Retry of an
     // older line keeps whatever the member has typed since).
     setMessages((m) => m.map((x) => (x.client_key === clientKey ? { ...x, sending: false, unsent: false, unsent_reason: null, unsent_uncertain: false } : x)));
@@ -692,7 +703,9 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       });
       if (!res.ok || !res.body) {
         const errBody = await res.text().catch(() => '');
-        throw new Error(`explain ${res.status}${errBody ? ': ' + errBody.slice(0, 160) : ''}`);
+        const err = new Error(`explain ${res.status}${errBody ? ': ' + errBody.slice(0, 160) : ''}`);
+        err.status = res.status;
+        throw err;
       }
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = '';
@@ -734,7 +747,11 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         }
       }
       setTutor((t) => (t ? { ...t, streaming: false } : t));
+      dispatchAvail({ type: 'answered' });
     } catch (e) {
+      // D9834 part 3: no response (a fetch TypeError) or a not-taking-work status is Eadwyn down; an error the
+      // stream itself sent is an answer.
+      if (e.name !== 'AbortError') dispatchAvail({ type: (e.status != null ? isUnreachable(e) : e instanceof TypeError) ? 'unreachable' : 'answered' });
       if (e.name !== 'AbortError') {
         setTutor((t) => (t ? { ...t, text: t.text || `Couldn't explain: ${e?.message || 'stream error'}`, streaming: false } : t));
       }
@@ -765,7 +782,9 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       keepLedger(dropUnsent(unsentRef.current, lineKey));
       setInput((cur) => (!retryOf || String(cur || '').trim() === raw ? '' : cur));
       setMessages((m) => m.map((x) => (x.client_key === lineKey ? { ...x, sending: false, unsent: false, unsent_reason: null } : x)));
+      dispatchAvail({ type: 'sent' });
     } catch (e) {
+      if (isUnreachable(e)) dispatchAvail({ type: 'unreachable' });
       const reason = unsentReason(e);
       keepLedger(keepUnsent(unsentRef.current, { kind: 'tool', key: lineKey, text: raw, conversationId, reason }));
       setInput(raw);
@@ -782,6 +801,8 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // command, which sends nothing, keeps its text in the box and leaves the
   // question, the ring and `pendingEvidence` as they were; the rest answers.
   const handleSend = useCallback(() => {
+    // D9834 part 3: while Eadwyn is checking or down, Send does nothing and the draft stays in the box.
+    if (!serviceReady(availRef.current)) return;
     routeComposerSend(input, { question, pendingEvidence }, {
       explain: (topic) => {
         openTutor(topic);
@@ -794,6 +815,28 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       answer: submit,
     });
   }, [input, openTutor, submit, submitToolAuto, question, pendingEvidence]);
+
+  // D9834 part 3 (ERL-28, ERL-30): the banner's Retry reads again. With no conversation yet it runs the start again;
+  // otherwise it reads progress, which answers without running the model.
+  const retryAvailability = useCallback(async () => {
+    dispatchAvail({ type: 'retry' });
+    if (!conversationId) { setBootRun((n) => n + 1); return; }
+    try {
+      await api.advisor.progress();
+      dispatchAvail({ type: 'answered' });
+    } catch (e) {
+      dispatchAvail({ type: isUnreachable(e) ? 'unreachable' : 'answered' });
+    }
+  }, [conversationId]);
+  // Copy conversation works whatever Eadwyn's state: it reads only what is on screen.
+  const copyConversation = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(conversationText(messages));
+      setCopyNote(AVAIL_COPY.copied);
+    } catch {
+      setCopyNote(AVAIL_COPY.copyFailed);
+    }
+  }, [messages]);
 
   // D9287, #9397 review B and C — Retry on one unsent line (`key`): that line's own text, and for an answer its own
   // conversation, question, value, evidence, space and key. A line from another conversation, or one whose outcome is
@@ -901,7 +944,11 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     onPause: pauseQuestion,
     onResume: resumeQuestion,
     commands,
-  }), [composerLabel, retryUnsent, busy, pausedQuestion, pauseQuestion, resumeQuestion, commands]);
+    avail,
+    onRetryAvailability: retryAvailability,
+    onCopy: messages.length > 0 ? copyConversation : null,
+    copyNote,
+  }), [composerLabel, retryUnsent, busy, pausedQuestion, pauseQuestion, resumeQuestion, commands, avail, retryAvailability, messages.length, copyConversation, copyNote]);
 
   const closeTutor = useCallback(() => {
     if (tutorAbortRef.current) tutorAbortRef.current.abort();
@@ -1810,6 +1857,9 @@ function AdvisorTicketPanel({ onFiled, onClose, initialType = null }) {
 function CurrentQuestion({ q, onExplain }) {
   // D9287: the question can be held aside while a topic or an action takes the composer (Resume is in <Composer>).
   const ctx = React.useContext(ComposerCtx);
+  const state = ctx?.avail ?? AVAIL.UP;
+  const explainReady = serviceReady(state);
+  const explainName = serviceActionName('Explain', state);
   return (
     <div className="px-4 py-2 border-t border-gray-100 dark:border-gray-800 bg-violet-50/30 dark:bg-violet-950/10 flex items-start gap-2">
       {/* D9289: two lines, then an ellipsis (never one cut line); the full prompt is the transcript's last line. */}
@@ -1828,12 +1878,17 @@ function CurrentQuestion({ q, onExplain }) {
           Pause
         </button>
       )}
+      {/* D9834 part 3 (ERL-29, ERL-32): while Eadwyn is checking or down, Explain stays focusable, aria-disabled,
+          with the reason in its name, so the reason is heard. */}
       <button
-        onClick={onExplain}
-        className="flex items-center gap-1 text-[11px] text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-100"
+        type="button"
+        onClick={explainReady ? onExplain : undefined}
+        aria-disabled={explainReady ? undefined : 'true'}
+        className={`flex items-center gap-1 text-[11px] ${explainReady ? 'text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-100' : 'text-gray-500 dark:text-gray-400 cursor-not-allowed'}`}
         title="Explain this question"
+        data-testid="eadwyn-explain"
       >
-        <HelpCircle size={12} /> Explain
+        <HelpCircle size={12} aria-hidden="true" /> {explainName}
       </button>
     </div>
   );
@@ -2070,6 +2125,11 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
   const ctx = React.useContext(ComposerCtx);
   const label = ctx?.label || null;
   const paused = ctx?.pausedQuestion || null;
+  // D9834 part 3: Send and the option chips need Eadwyn; Skip, the field and Copy conversation do not.
+  const state = ctx?.avail ?? AVAIL.UP;
+  const ready = serviceReady(state);
+  const sendName = serviceActionName('Send', state);
+  const draftKept = state === AVAIL.DOWN && Boolean(input && input.trim());
   // Render the option chips for select/multiselect kinds.
   const showOptions = !paused && Array.isArray(options) && options.length > 0 && (inputKind === 'select' || inputKind === 'choice');
   const pickerEl = pickerOpen ? (
@@ -2092,6 +2152,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
   return (
     <div className="relative border-t border-gray-100 dark:border-gray-800 px-3 py-2 bg-white dark:bg-gray-900">
       {pickerEl}
+      <AvailabilityBanner state={state} hasDraft={Boolean(input && input.trim())} onRetry={ctx?.onRetryAvailability || null} />
       {paused && (
         <div className="mb-1.5 flex items-center gap-2 text-[11px] text-gray-600 dark:text-gray-400" data-testid="eadwyn-question-paused">
           <span className="min-w-0 flex-1 truncate" title={paused.prompt}>
@@ -2118,7 +2179,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
             <button
               key={opt}
               onClick={() => onPickOption(opt)}
-              disabled={busy || disabled}
+              disabled={busy || disabled || !ready}
               className="text-xs px-2.5 py-1 rounded-full border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40 disabled:opacity-50"
             >
               {opt}
@@ -2174,14 +2235,65 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
           </button>
         )}
         <button
-          onClick={onSend}
+          type="button"
+          onClick={ready ? onSend : undefined}
           disabled={busy || disabled || !input.trim() || slash}
-          className="p-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50"
-          title="Send"
+          aria-disabled={ready ? undefined : 'true'}
+          aria-label={sendName}
+          className={`p-2 rounded-lg text-white disabled:opacity-50 ${ready ? 'bg-violet-600 hover:bg-violet-700 dark:hover:bg-violet-700' : 'bg-gray-400 dark:bg-gray-600 cursor-not-allowed'}`}
+          title={sendName}
+          data-testid="eadwyn-send"
         >
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
         </button>
       </div>
+      {(draftKept || ctx?.onCopy) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          {/* ERL-28, ERL-33: the typed answer stays in the box while Eadwyn is down. */}
+          {draftKept && (
+            <span role="status" className="text-amber-800 dark:text-amber-300" data-testid="eadwyn-draft-kept">
+              <span aria-hidden="true">! </span>{AVAIL_COPY.notSent}
+            </span>
+          )}
+          {ctx?.onCopy && (
+            <button type="button" onClick={ctx.onCopy} className="ml-auto text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100" data-testid="eadwyn-copy">
+              Copy conversation
+            </button>
+          )}
+          <span role="status" className="text-gray-600 dark:text-gray-400" data-testid="eadwyn-copy-note">{ctx?.copyNote || ''}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * D9834 part 3 (ERL-28 to ERL-30): the line that says whether Eadwyn answers, as a polite live region announced
+ * once per change, with a word and a glyph for each state (colour never carries it alone). Nothing is drawn while
+ * Eadwyn answers.
+ */
+function AvailabilityBanner({ state, hasDraft, onRetry }) {
+  const b = bannerFor(state, { hasDraft });
+  const tone = {
+    down: 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200',
+    checking: 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 text-gray-800 dark:text-gray-200',
+    back: 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200',
+  };
+  return (
+    <div role="status" aria-live="polite" data-testid="eadwyn-availability" data-state={state}>
+      {b && (
+        <div className={`mb-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${tone[b.tone]}`}>
+          <span aria-hidden="true" className="font-bold">{b.glyph}</span>
+          <div className="min-w-0 flex-1">
+            <b>{b.title}</b>{b.body ? ` ${b.body}` : ''}
+          </div>
+          {b.retry && onRetry && (
+            <button type="button" onClick={onRetry} className="flex-shrink-0 font-semibold underline" data-testid="eadwyn-availability-retry">
+              Retry
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

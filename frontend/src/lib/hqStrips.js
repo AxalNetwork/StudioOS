@@ -48,6 +48,8 @@ export const HQ_STRIPS = {
     ['Topology', '/admin/platform/topology', 'Infrastructure'],
     // D1172 (#3085, STG20): what members store, totals only.
     ['Storage', '/admin/platform/storage', 'Infrastructure'],
+    // D9791 (#9791): the capacity console (PL-13 to PL-16), beside Storage.
+    ['Capacity', '/admin/platform/capacity', 'Infrastructure'],
     // #3588: the meeting-bot runs and Diagnose Eadwyn AI had no strip link, only a card the owner could not find.
     ['Meeting bots', '/admin/platform/meeting-bots', 'Infrastructure'],
     // D5580 part 5 (#5580): the WorkGraph, at the owner's route A outside /admin/platform.

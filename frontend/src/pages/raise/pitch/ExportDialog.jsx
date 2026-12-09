@@ -17,7 +17,14 @@ import {
   DEFAULT_PRESET, PRESETS, ackNeeded, copyAnnouncement, exportingLine, ledgerSettings, parseReport, planOf, presetOf, recordedLine, reportLines,
 } from './exportDisclosureModel';
 import { CopyPicker, ExportCompleted, ExportHistory, ExportPreview, NotesAck } from './ExportDisclosure';
-import { SHOW_IN_DRAFT, confirmWords, confirmedIds, confirmedLine, draftDiffers, findingKey, inDraft, scopeLine, showInDraftLabel } from './exportGateModel';
+import {
+  SHOW_IN_DRAFT, confirmWords, confirmedIds, confirmedLine, draftDiffers, findingKey, inDraft, liveLinks, olderVersionsToRead, scopeLine, showInDraftLabel, stillSendLine,
+} from './exportGateModel';
+import { deckInvestorLinksApi } from '../../../lib/api/deckInvestorLinks';
+
+/** D8772 part 4: one version's investor links, in the shape `liveLinks` reads; a refused read is `available: false`. */
+const readInvestorLinks = (deckId) => Promise.resolve(deckInvestorLinksApi.investorLinks(deckId))
+  .then((value) => ({ available: true, value }), (e) => { reportError('ExportDialog:investor-links', e); return { available: false }; });
 import { cardUid } from './editorModel';
 
 /**
@@ -95,7 +102,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function ExportDialog({ versions, current, kit = null, refresh = null, draft = null, onShowInDraft = null, onClose }) {
+export default function ExportDialog({ versions, current, kit = null, refresh = null, draft = null, onShowInDraft = null, onClose, readLinks = readInvestorLinks }) {
   const rows = versionRows(versions);
   const [format, setFormat] = useState('pdf');
   const [versionId, setVersionId] = useState(current?.id ?? rows[0]?.id ?? null);
@@ -140,6 +147,24 @@ export default function ExportDialog({ versions, current, kit = null, refresh = 
   const cards = useMemo(() => (content ? exportableCards(content.slides) : null), [content]);
   const eDeck = useMemo(() => effectiveDeck(version?.id, version?.version, cards, content?.theme), [version?.id, version?.version, cards, content?.theme]);
   const send = useSendCheck({ kind: 'export', deck: eDeck, kit, refresh });
+
+  // D8772 part 4 (PTF07): with the newest version picked, the investor links older versions still send, read once
+  // per version (a link is pinned to its version's row). A read that fails is named, never counted as none.
+  const older = useMemo(() => olderVersionsToRead(versions, version), [versions, version]);
+  const [linkReads, setLinkReads] = useState({});
+  const linksAsked = useRef(new Set());
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    for (const v of older.read) {
+      if (linksAsked.current.has(v.id)) continue;
+      linksAsked.current.add(v.id);
+      Promise.resolve(readLinks(v.id)).then((r) => r, () => null).then((r) => {
+        if (mounted.current) setLinkReads((m) => ({ ...m, [v.id]: liveLinks(r) }));
+      });
+    }
+  }, [older, readLinks]);
+  const stillSends = older.read.length ? stillSendLine(older.read.map((v) => ({ version: v.version, links: linkReads[v.id] ?? null })), older.unread) : null;
 
   const readLedger = useCallback(() => {
     if (!versionId) return;
@@ -338,6 +363,8 @@ export default function ExportDialog({ versions, current, kit = null, refresh = 
         {differs ? (
           <p className="m-0 rounded-[10px] border border-violet-200 bg-violet-50 px-3 py-2 text-[12px] leading-[1.45] text-axal-ink dark:border-violet-900 dark:bg-violet-950/40 dark:text-gray-100" data-testid="pitch-export-draft-differs">{differs}</p>
         ) : null}
+        {/* D8772 part 4 (PTF07): investor links that still send an older version than the one exported. */}
+        {stillSends ? <p className={`m-0 ${MUTED}`} data-testid="pitch-export-links-still-send">{stillSends}</p> : null}
         <div className="flex flex-col gap-2 text-[12.5px]">
           <label className={`flex items-center gap-2 ${apply ? INK : 'text-axal-muted dark:text-gray-500'}`}>
             <input ref={notesRef} type="checkbox" checked={notes} disabled={!apply || busy} onChange={(e) => setNotes(e.target.checked)} data-testid="pitch-export-notes" /> Include speaker notes

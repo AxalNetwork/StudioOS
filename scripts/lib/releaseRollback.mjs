@@ -69,6 +69,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  *   record          rollback-class.json (D7151) or null if unreadable
  *   commit          the release's commit
  *   firstSmoke      the spa-smoke job's result: 'success', 'failure', 'cancelled', 'skipped'
+ *   smokeStep       the outcome of that job's smoke step itself (`steps.smoke.outcome`). A job
+ *                   can fail before the step runs (checkout, setup-node): only `failure` here is
+ *                   a smoke that ran and failed; anything else, or nothing, is incomplete evidence
  *   retry           { ok, rows } of the one retry, or null when none ran
  *   priorRollback   true when this commit was already rolled back automatically,
  *                   null when that could not be read
@@ -78,7 +81,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  * Returns { mode, action, target, smoke, reasons, page, ledger } where action is one of
  * 'none' | 'alert' | 'page' | 'would-roll-back' | 'roll-back'.
  */
-export function decideRollback({ mode, record, commit = null, firstSmoke, retry = null, priorRollback = false, published = null, live = null }) {
+export function decideRollback({ mode, record, commit = null, firstSmoke, smokeStep = null, retry = null, priorRollback = false, published = null, live = null }) {
   const cls = record?.class ?? null;
   const target = record?.previousVersionId ?? null;
   const out = (action, why, extra = {}) => ({
@@ -91,6 +94,9 @@ export function decideRollback({ mode, record, commit = null, firstSmoke, retry 
   if (mode !== 'report' && mode !== 'act') return out('none', 'automatic rollback is off');
   if (firstSmoke === 'success') return out('none', 'the post-deploy smoke passed');
   if (firstSmoke !== 'failure') return out('none', `the post-deploy smoke did not finish (${firstSmoke ?? 'no result'}); nothing is decided on a smoke that did not run`);
+  if (smokeStep !== 'failure') {
+    return out('none', `the smoke job failed, but its smoke step ${smokeStep ? `ended \`${smokeStep}\`` : 'left no outcome'}: a failure before the smoke ran is not smoke evidence, so nothing is decided`, { smoke: 'incomplete' });
+  }
   if (!retry) return out('none', 'the smoke failed once and its retry did not run; a single failure never rolls back');
   if (retry.ok) return out('none', 'the smoke failed once and passed on its retry (flaky); a single failure never rolls back');
 
@@ -209,10 +215,10 @@ export function renderDecision(d) {
  *
  * Nothing is called while the mode is off or the first smoke passed.
  */
-export async function runRollbackDecision({ mode, record, commit, firstSmoke, published, smoke, priorRollback, liveVersion, rollback }) {
-  const base = { mode, record, commit, firstSmoke, published };
+export async function runRollbackDecision({ mode, record, commit, firstSmoke, smokeStep = null, published, smoke, priorRollback, liveVersion, rollback }) {
+  const base = { mode, record, commit, firstSmoke, smokeStep, published };
   const pre = decideRollback(base);
-  if (pre.action === 'none' && (mode === 'off' || firstSmoke !== 'failure')) return pre;
+  if (pre.action === 'none' && (mode === 'off' || firstSmoke !== 'failure' || smokeStep !== 'failure')) return pre;
   const retry = await smoke('retry');
   let d = decideRollback({ ...base, retry });
   if (d.smoke !== 'failed' || !SAFE_CLASSES.includes(record?.class)) return d;

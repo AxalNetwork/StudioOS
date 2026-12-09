@@ -26,7 +26,7 @@ This queues a release of the dispatched `main` SHA. Follow the Actions run for t
 
 ### 1.1 Admission before production writes
 
-For a push or dispatch, the admission job verifies the six required jobs from their expected Actions workflows on the landed `main` SHA. A missing or pending result can wait up to 95 minutes, outside the shared production release lock. Failure or an untrusted result prevents production writes.
+For a push or dispatch, the admission job verifies the six required jobs from their expected Actions workflows on the landed `main` SHA. For the Worker release, a missing or pending result can wait up to 240 minutes (the Meeting bot's `--wait` keeps 95; [D10041](../architecture/decisions/D10041.md); 95 minutes before 2026-12-07), outside the shared production release lock. The waiting job holds a hosted runner the whole time (#7887). Failure or an untrusted result prevents production writes.
 
 The candidate need not be the exact `main` tip ([D8932](../architecture/decisions/D8932.md), changing D5501). Both admission checks also accept an ancestor of the tip, provided it:
 
@@ -443,9 +443,12 @@ release needs the compatibility check above before any rollback.
 `studioos-production-rollback` group (§1.1.1: never while another run's
 deploy is running) and the `production` environment:
 
-- If `spa-smoke` passed, or did not finish, nothing is decided. If it failed,
-  the job runs the same smoke once more. A failure followed by a pass is
-  flaky and never rolls back.
+- If `spa-smoke` passed, or did not finish, nothing is decided. A failure
+  counts only when the smoke step itself ran and failed (the job's
+  `smoke_step` output, #7152): a job that failed in checkout or setup-node
+  has no smoke evidence, so it is recorded as `incomplete` and nothing is
+  decided. If the smoke step failed, the job runs the same smoke once more. A
+  failure followed by a pass is flaky and never rolls back.
 - Two failures on a release classed `manual` (or whose class is unreadable)
   never roll back: the job summary and an error annotation carry the class's
   reasons and the fix-forward line — check compatibility as above, or land a

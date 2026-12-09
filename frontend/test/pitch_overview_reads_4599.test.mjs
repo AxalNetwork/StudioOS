@@ -124,6 +124,10 @@ test('Overview with a deck: no read for a null deck, one usage and one presets r
   try {
     assert.ok(m.by('pitch-overview'), 'the Overview drew its deck');
     assert.equal(m.count(/\/decks\/null\//), 0, 'nothing is read for a deck that is not known yet');
+    // D9834 (ERL-03): the deck rail's groups, usage rows and presets are in the settings sheet, read when it opens.
+    assert.equal(m.count(/GET \/api\/decks\/31\/usage$/), 0, 'the usage is read before the settings sheet opens');
+    await m.press(m.by('button-worker-rail-settings'));
+    assert.equal(m.count(/\/decks\/null\//), 0, 'nothing is read for a deck that is not known yet');
     assert.equal(m.count(/GET \/api\/decks\/31\/usage$/), 1, 'the rail\'s three usage rows share one read');
     assert.equal(m.count(/GET \/api\/decks\/31\/model-presets$/), 1, 'presets and HQ locks share one read');
     assert.equal(m.count(/\/cycles\/raise\/modules\/pitch-deck/), 0, 'the Overview draws nothing from the module read');

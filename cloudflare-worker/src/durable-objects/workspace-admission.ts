@@ -14,13 +14,28 @@
  * a lease or ticket that belongs to another venture (`lease_not_found` / `ticket_not_found`, as if it did not exist).
  * A #5570 call on a swarm ticket's lease is refused `swarm_ticket`: that lease settles through the swarm.
  *
- * LIMITS. No broker record holds the coordinator's caps yet, so `COORDINATOR_LIMITS` gives no provider a cap: a
- * compute lease waits (bounded) and is never admitted. Inline swarm tickets are admitted by the venture policy the
- * caller read. Reading the caps from a record is a remaining part (D5586-p3.md §5).
+ * LIMITS (D5586 part 6). The provider and `provider:region` caps come from D1's `swarm_provider_caps`, read on each
+ * call over `COORDINATOR_LIMITS` (`readSwarmCaps`). No row, or a read that fails, leaves a provider with no cap, so a
+ * compute lease waits (bounded) and is never admitted.
+ *
+ * VENTURE POLICY (D5586 part 7, the owner's answer D1). The coordinator reads each venture's policy from D1's
+ * `swarm_venture_policies` itself (`readVenturePolicy`) for `swarm.request` and `swarm.promote`, exactly as its alarm
+ * does; a caller sends no policy and cannot widen one. No row is the closed policy, so nothing is admitted; a row or
+ * read that does not read whole is refused `policy_unavailable`, never assumed.
+ *
+ * PROVIDER READER (D5586 part 6). `reconcile` reads Cloudflare through the `AGENT_TASK` Workflow binding
+ * (`cloudflareProviderReader`); every other provider reads `unknown`, and its slot keeps its place.
+ *
+ * ALARM (D5586 part 6, the owner's answer F1). While the state holds work (`hasAdmissionWork`: a lease waiting, held or
+ * reconciling, or a swarm ticket waiting) an alarm runs one pass every `ADMISSION_TICK_MS`: reconcile, then promote
+ * every waiting venture under its D1 policy (`readPromotePolicies`), then admit. With no work the alarm is deleted, so
+ * an idle coordinator costs nothing. A call that leaves work sets it if none is set; arming never changes an answer.
  */
 import type { Env } from '../types';
 import { DurableWorkspaceAdmissionStore } from '../services/agents/workspaceAdmissionStore';
-import { createAdmissionControl, type AdmissionLimits, type ProviderStateReader } from '../services/agents/workspaceAdmission';
+import { createAdmissionControl, holds, type AdmissionLimits, type AdmissionState, type ProviderStateReader } from '../services/agents/workspaceAdmission';
+import { readPromotePolicies, readSwarmCaps, readVenturePolicy } from '../services/agents/swarmPolicyRecord';
+import { cloudflareProviderReader } from '../services/agents/workspaceProviderReader';
 import { swarmOf, ticketOwnerKey, ventureKey } from '../services/agents/swarmAdmission';
 import { workspaceReference } from '../services/agents/workspaceSpec';
 import { planningLease, workspacePlanning } from '../services/agents/workspacePlanning';
@@ -32,8 +47,12 @@ export const COORDINATOR_LIMITS: AdmissionLimits = Object.freeze({
   halted: false, lease_ms: 60_000, per_tenant_running: 1, per_tenant_waiting: 10, max_waiting: 100,
   per_provider_running: Object.freeze({}), per_region_running: Object.freeze({}),
 });
-/** No provider reader exists yet: every reconciling lease reads `unknown` and keeps its slot. */
-const UNREAD: ProviderStateReader = async () => ({ state: 'unknown', measured_microusd: 'unavailable' });
+
+/** D5586-p6: the alarm's interval while there is work. */
+export const ADMISSION_TICK_MS = 30_000;
+/** Work an alarm pass can move: a lease waiting, held (it can expire) or reconciling, or a swarm ticket waiting. */
+export const hasAdmissionWork = (s: AdmissionState): boolean =>
+  Object.values(s.slots).some(x => x.state === 'waiting' || holds(x)) || Object.values(swarmOf(s).tickets).some(t => t.state === 'waiting');
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 
@@ -42,10 +61,11 @@ export class WorkspaceAdmission implements DurableObject {
   protected readonly env: Env;
   constructor(state: DurableObjectState, env: Env) { this.state = state; this.env = env; }
 
-  /** The coordinator's caps (see the header). */
-  protected limits(): AdmissionLimits { return COORDINATOR_LIMITS; }
+  /** The coordinator's caps: D1's cap rows over `COORDINATOR_LIMITS` (see the header). */
+  protected async limits(): Promise<AdmissionLimits> { return (await readSwarmCaps(this.env, COORDINATOR_LIMITS)).limits; }
   protected clock(): number { return Date.now(); }
-  protected observe(): ProviderStateReader { return UNREAD; }
+  /** What a provider actually runs for a lease: Cloudflare through `AGENT_TASK`, every other provider `unknown`. */
+  protected observe(): ProviderStateReader { return cloudflareProviderReader(this.env); }
 
   async fetch(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname;
@@ -58,11 +78,51 @@ export class WorkspaceAdmission implements DurableObject {
     if (typeof name === 'string' && name !== WORKSPACE_ADMISSION_OBJECT) return json(clientRefusal('wrong_coordinator', 403));
     const refused = scopeRefusal(String(body?.op), body?.caller, body?.args);
     if (refused) return json(refused);
+    let answer: unknown;
     try {
-      return json(await this.apply(body.op as WorkspaceAdmissionOp, body.caller as { tenantId: number; companyId: number }, body.args as unknown[]));
+      answer = await this.apply(body.op as WorkspaceAdmissionOp, body.caller as { tenantId: number; companyId: number }, body.args as unknown[]);
     } catch {
       return json(clientRefusal('admission_unavailable', 503), 500);
     }
+    await this.arm(false);
+    return json(answer);
+  }
+
+  /**
+   * Set the alarm while there is work and delete it when there is none. `due` (the alarm's own pass) sets the next tick;
+   * a call sets one only when none is set, so it never pushes an alarm back. A failure is swallowed: arming never
+   * changes an answer, and the next call or pass arms again.
+   */
+  protected async arm(due: boolean): Promise<void> {
+    try {
+      const storage = this.state.storage;
+      const work = hasAdmissionWork(await new DurableWorkspaceAdmissionStore(storage).readSnapshot());
+      const at = await storage.getAlarm();
+      if (!work) { if (at !== null || due) await storage.deleteAlarm(); return; }
+      if (due || at === null) await storage.setAlarm(this.clock() + ADMISSION_TICK_MS);
+    } catch { /* see above */ }
+  }
+
+  /**
+   * One pass (F1): reconcile what the providers say, promote each waiting venture under its D1 policy (a venture whose
+   * policy is not recorded or does not read admits nothing), then admit waiting leases under the D1 caps. Only the
+   * coordinator's own name runs it. A pass that fails rolls its transaction back and the next tick tries again.
+   */
+  async alarm(): Promise<void> {
+    const name = (this.state.id as { name?: unknown })?.name;
+    if (typeof name === 'string' && name !== WORKSPACE_ADMISSION_OBJECT) { try { await this.state.storage.deleteAlarm(); } catch { /* nothing to do */ } return; }
+    try {
+      const store = new DurableWorkspaceAdmissionStore(this.state.storage);
+      const clock = () => this.clock();
+      const admission = createAdmissionControl({ store, clock, limits: await this.limits(), observe: this.observe() });
+      const swarm = createAuditedSwarmAdmission({ store, clock, admission, db: this.env.DB });
+      await admission.reconcile();
+      const waiting = Object.values(swarmOf(await store.readSnapshot()).tickets).filter(t => t.state === 'waiting')
+        .map(t => ({ tenant_id: t.tenant_id, company_id: t.company_id }));
+      if (waiting.length) await swarm.promote(await readPromotePolicies(this.env, waiting));
+      await admission.admit();
+    } catch { /* the next tick tries again */ }
+    await this.arm(true);
   }
 
   private async planning(path: string): Promise<Response> {
@@ -75,7 +135,7 @@ export class WorkspaceAdmission implements DurableObject {
     }
     try {
       const snapshot = await new DurableWorkspaceAdmissionStore(this.state.storage).readSnapshot();
-      if (uid === null) return json({ value: workspacePlanning(snapshot, this.limits()) });
+      if (uid === null) return json({ value: workspacePlanning(snapshot, await this.limits()) });
       return Object.hasOwn(snapshot.slots, uid)
         ? json({ value: planningLease(snapshot.slots[uid]) })
         : json({ error: 'lease_not_found' }, 404);
@@ -101,7 +161,7 @@ export class WorkspaceAdmission implements DurableObject {
   private async apply(op: WorkspaceAdmissionOp, caller: { tenantId: number; companyId: number }, args: unknown[]): Promise<unknown> {
     const store = new DurableWorkspaceAdmissionStore(this.state.storage);
     const clock = () => this.clock();
-    const admission = createAdmissionControl({ store, clock, limits: this.limits(), observe: this.observe() });
+    const admission = createAdmissionControl({ store, clock, limits: await this.limits(), observe: this.observe() });
     const swarm = createAuditedSwarmAdmission({ store, clock, admission, db: this.env.DB });
     const venture = { tenant_id: caller.tenantId, company_id: caller.companyId };
     const own = ventureKey(venture);
@@ -129,8 +189,18 @@ export class WorkspaceAdmission implements DurableObject {
         if (o.ticket) return clientRefusal('swarm_ticket');
         return op === 'admission.settle' ? admission.release(a, b, c) : admission.cancel(a, b);
       }
-      case 'swarm.request': return swarm.request(a, b, c);
-      case 'swarm.promote': return { ok: true, value: await swarm.promote(a) };
+      // D5586-p7: the policy is D1's, read here for the caller's own venture; the caller sends only its facts.
+      case 'swarm.request': {
+        const read = await readVenturePolicy(this.env, venture);
+        if (read.state === 'unavailable') return clientRefusal('policy_unavailable', 503);
+        return swarm.request(a, read.policy, b);
+      }
+      case 'swarm.promote': {
+        const read = await readVenturePolicy(this.env, venture);
+        if (read.state === 'unavailable') return clientRefusal('policy_unavailable', 503);
+        const used = (a as Record<string, { storage_used_bytes: number | null }>)[own].storage_used_bytes;
+        return { ok: true, value: await swarm.promote({ [own]: { policy: read.policy, storage_used_bytes: used } }) };
+      }
       case 'swarm.settle': {
         if ((await ownerOf(a)).ticket !== own) return clientRefusal('ticket_not_found', 403);
         return swarm.settle(a, b, c);

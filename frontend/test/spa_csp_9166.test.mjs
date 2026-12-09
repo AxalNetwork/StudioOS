@@ -13,6 +13,8 @@
  *
  * Run: node --import ./frontend/test/_deck-loader.mjs --test frontend/test/spa_csp_9166.test.mjs
  */
+import { GIS_SRC } from '../src/lib/googlePopup.js';
+import { SDK_URL } from '../src/pages/account/whatsappSignup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -124,26 +126,29 @@ test('the policy allows only hashes inline, and the third parties the SPA loads'
   const script = dir.get('script-src');
   assert.equal(script[0], "'self'");
   for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "'strict-dynamic'", 'https:', '*']) assert.ok(!script.includes(bad), `script-src has ${bad}`);
+  const frames = new Set(dir.get('frame-src'));
+  const scripts = new Set(script);
+  const connections = new Set(dir.get('connect-src'));
   for (const origin of ['https://js.stripe.com', 'https://challenges.cloudflare.com']) {
-    assert.ok(script.includes(origin), `script-src admits ${origin}`);
-    assert.ok(dir.get('frame-src').includes(origin), `frame-src admits ${origin}`);
+    assert.ok(scripts.has(origin), 'script-src admits ' + origin);
+    assert.ok(frames.has(origin), 'frame-src admits ' + origin);
   }
-  assert.ok(dir.get('connect-src').includes('https://api.stripe.com'));
-  assert.ok(dir.get('frame-src').includes('https://hooks.stripe.com'));
-  // D9166-p2: Cloudflare's Web Analytics, which the edge injects into every shell (Cloudflare's CSP reference).
-  assert.ok(script.includes('https://static.cloudflareinsights.com'), 'script-src admits the Web Analytics beacon');
-  assert.ok(dir.get('connect-src').includes('https://cloudflareinsights.com'), 'connect-src admits where the beacon reports');
+  assert.ok(connections.has('https://api.stripe.com'));
+  assert.ok(frames.has('https://hooks.stripe.com'));
+  // D9166-p2: Cloudflare injects the Web Analytics beacon into every shell.
+  assert.ok(scripts.has('https://static.cloudflareinsights.com'), 'script-src admits the Web Analytics beacon');
+  assert.ok(connections.has('https://cloudflareinsights.com'), 'connect-src admits where the beacon reports');
   assert.deepEqual(dir.get('object-src'), ["'none'"]);
   assert.deepEqual(dir.get('base-uri'), ["'self'"]);
   assert.deepEqual(dir.get('frame-ancestors'), ["'none'"], 'X-Frame-Options: DENY, said again');
   // Each origin the policy names for a script is one the source actually loads.
   const src = (f) => read(f);
-  assert.match(src('frontend/src/lib/turnstile.js'), /https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/);
+  assert.ok(src('frontend/src/lib/turnstile.js').includes('https://challenges.cloudflare.com/turnstile/v0/api.js'));
   assert.match(src('frontend/src/lib/stripe.js'), /loadStripe/);
-  assert.match(src('frontend/src/lib/googlePopup.js'), /https:\/\/accounts\.google\.com\/gsi\/client/);
-  assert.match(src('frontend/src/lib/googleWorkspacePicker.js'), /https:\/\/apis\.google\.com\/js\/api\.js/);
-  assert.match(src('frontend/src/lib/recaptcha.js'), /https:\/\/www\.google\.com\/recaptcha\/api\.js/);
-  assert.match(src('frontend/src/pages/account/whatsappSignup.js'), /https:\/\/connect\.facebook\.net\//);
+  assert.equal(GIS_SRC, 'https://accounts.google.com/gsi/client');
+  assert.ok(src('frontend/src/lib/googleWorkspacePicker.js').includes('https://apis.google.com/js/api.js'));
+  assert.ok(src('frontend/src/lib/recaptcha.js').includes('https://www.google.com/recaptcha/api.js'));
+  assert.equal(SDK_URL, 'https://connect.facebook.net/en_US/sdk.js');
 });
 
 test('the scanner: what counts as inline code, and how a stale line is named', () => {
@@ -161,12 +166,18 @@ test('the scanner: what counts as inline code, and how a stale line is named', (
   assert.deepEqual(inlineEventHandlers(html), ["this.media='all'"]);
   // sha256("a()") from `printf 'a()' | openssl dgst -sha256 -binary | base64`, not from the module.
   assert.equal(cspHash('a()'), "'sha256-qVpDBgj7bpq5hMAcGp3AOc79J3Y1Z4HvySTwKrWDoy4='");
+  const shell = '<template><script>sample()</script></template><script data-label="a > b">init()</script>';
+  assert.deepEqual(executableInlineScripts(shell), ['init()']);
+  assert.deepEqual(inlineEventHandlers('<link onload="ready(&quot;theme&quot;)">'), ['ready("theme")']);
   const policy = policyForShell(html);
   assert.match(policy, /script-src 'self' 'sha256-[^']+' 'sha256-[^']+' 'unsafe-hashes' 'sha256-[^']+' /);
   assert.deepEqual(uncoveredInline(html, policy), []);
   const without = policy.replace(cspHash("this.media='all'"), '');
   assert.match(uncoveredInline(html, without).join(), /inline event handler/);
-  assert.match(uncoveredInline(html + '<script>c()</script>', policy).join(), /inline <script> 'sha256-/);
+  const missingScriptHash = cspHash('b()');
+  const missingScript = uncoveredInline(html, policy.replace(missingScriptHash, ''));
+  assert.equal(missingScript.length, 1);
+  assert.ok(missingScript[0].includes(missingScriptHash));
   assert.deepEqual(shellCspProblems(new Headers({ [NAME]: policy }), html), []);
   assert.match(shellCspProblems(new Headers(), html).join(), /missing security header/);
   assert.match(shellCspProblems(new Headers({ [NAME]: policy.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") }), html).join(), /unsafe-inline/);
