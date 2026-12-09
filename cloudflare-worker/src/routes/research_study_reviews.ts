@@ -120,16 +120,28 @@ async function shareableVenture(c: Ctx, user: User, projectId: number): Promise<
   return venture;
 }
 
-async function reviewerBoard(env: Env, reportId: number) {
+/** Whether each named person can open the version today: the grant is live and they are still a teammate of the venture the study links to. */
+async function readersNow(env: Env, projectId: number, ids: number[]): Promise<Set<number>> {
+  const venture = await studyVenture(env, projectId);
+  const out = new Set<number>();
+  if (!venture) return out;
+  for (const id of new Set(ids)) if (await teammate(env, venture, id)) out.add(id);
+  return out;
+}
+
+async function reviewerBoard(env: Env, projectId: number, reportId: number) {
   const shares = (await env.DB.prepare(`SELECT s.uid, s.reviewer_user_id, r.name AS reviewer_name, g.name AS named_by, s.granted_at, s.revoked_at
       FROM research_study_report_shares s JOIN users r ON r.id = s.reviewer_user_id LEFT JOIN users g ON g.id = s.granted_by
      WHERE s.report_id = ? ORDER BY s.id DESC`).bind(reportId).all<Record<string, unknown>>()).results ?? [];
   const reviews = (await env.DB.prepare(`SELECT v.uid, s.uid AS share_uid, v.reviewer_user_id, r.name AS reviewer_name, v.verdict, v.note, v.recorded_at
       FROM research_study_report_reviews v JOIN research_study_report_shares s ON s.id = v.share_id JOIN users r ON r.id = v.reviewer_user_id
      WHERE v.report_id = ? ORDER BY v.id DESC`).bind(reportId).all<Record<string, unknown>>()).results ?? [];
+  const readers = await readersNow(env, projectId, shares.filter((s) => s.revoked_at == null).map((s) => Number(s.reviewer_user_id)));
   return {
+    // `live` is the grant; `can_read` is whether that person can open the version today (a departed teammate cannot).
     shares: shares.map((s) => ({ uid: s.uid, reviewer_user_id: Number(s.reviewer_user_id), reviewer_name: s.reviewer_name || `User ${s.reviewer_user_id}`,
-      named_by: s.named_by ?? null, named_at: s.granted_at, removed_at: s.revoked_at ?? null, live: s.revoked_at == null })),
+      named_by: s.named_by ?? null, named_at: s.granted_at, removed_at: s.revoked_at ?? null, live: s.revoked_at == null,
+      can_read: s.revoked_at == null && readers.has(Number(s.reviewer_user_id)) })),
     reviews: reviews.map((v) => ({ uid: v.uid, share_uid: v.share_uid, reviewer_user_id: Number(v.reviewer_user_id),
       reviewer_name: v.reviewer_name || `User ${v.reviewer_user_id}`, verdict: v.verdict, note: v.note ?? null, recorded_at: v.recorded_at })),
   };
@@ -150,7 +162,7 @@ owner.get(`${base}/candidates`, async (c) => {
 owner.get(base, async (c) => {
   const s = await ownerScope(c);
   if ('refused' in s) return s.refused;
-  return c.json({ version: s.head.version, limit: MAX_REVIEWERS_PER_VERSION, ...(await reviewerBoard(c.env, s.head.id)) });
+  return c.json({ version: s.head.version, limit: MAX_REVIEWERS_PER_VERSION, ...(await reviewerBoard(c.env, s.project.id, s.head.id)) });
 });
 
 owner.post(base, async (c) => {
@@ -168,7 +180,7 @@ owner.post(base, async (c) => {
   }
   const live = await c.env.DB.prepare('SELECT COUNT(*) AS n, SUM(reviewer_user_id = ?) AS mine FROM research_study_report_shares WHERE report_id = ? AND revoked_at IS NULL')
     .bind(id, s.head.id).first<{ n: number; mine: number | null }>();
-  if (Number(live?.mine ?? 0) > 0) return c.json({ version: s.head.version, ...(await reviewerBoard(c.env, s.head.id)) });
+  if (Number(live?.mine ?? 0) > 0) return c.json({ version: s.head.version, ...(await reviewerBoard(c.env, s.project.id, s.head.id)) });
   if (Number(live?.n ?? 0) >= MAX_REVIEWERS_PER_VERSION) {
     return refuse(c, 409, { code: 'reviewer_limit', message: `A version can have at most ${MAX_REVIEWERS_PER_VERSION} reviewers. Remove one first.` });
   }
@@ -182,7 +194,7 @@ owner.post(base, async (c) => {
   if (!r.meta.changes) return studyError(c, 'study_changed', 409);
   await logAdminAction(c.env, s.user.id, s.user.email, 'research_study_report_reviewer_named',
     { project_uid: s.project.uid, report_uid: s.head.uid, version: s.head.version, share_uid: uid, reviewer_user_id: id, named_by: s.user.id });
-  return c.json({ version: s.head.version, ...(await reviewerBoard(c.env, s.head.id)) }, 201);
+  return c.json({ version: s.head.version, ...(await reviewerBoard(c.env, s.project.id, s.head.id)) }, 201);
 });
 
 owner.post(`${base}/:share/remove`, async (c) => {
@@ -194,11 +206,13 @@ owner.post(`${base}/:share/remove`, async (c) => {
     .bind(share, s.head.id).first<{ id: number; reviewer_user_id: number; revoked_at: string | null }>() : null;
   if (!row) return refuse(c, 404, { code: 'reviewer_not_found', message: 'That person is not named on this version.' });
   if (row.revoked_at) return refuse(c, 409, { code: 'reviewer_removed', message: 'That person was already removed from this version.' });
-  await c.env.DB.prepare("UPDATE research_study_report_shares SET revoked_at = datetime('now'), revoked_by = ? WHERE id = ? AND revoked_at IS NULL")
+  const r = await c.env.DB.prepare("UPDATE research_study_report_shares SET revoked_at = datetime('now'), revoked_by = ? WHERE id = ? AND revoked_at IS NULL")
     .bind(s.user.id, row.id).run();
+  // A concurrent remove got there first: the same answer as above, and no second receipt.
+  if (!r.meta.changes) return refuse(c, 409, { code: 'reviewer_removed', message: 'That person was already removed from this version.' });
   await logAdminAction(c.env, s.user.id, s.user.email, 'research_study_report_reviewer_removed',
     { project_uid: s.project.uid, report_uid: s.head.uid, version: s.head.version, share_uid: share, reviewer_user_id: Number(row.reviewer_user_id), removed_by: s.user.id });
-  return c.json({ version: s.head.version, ...(await reviewerBoard(c.env, s.head.id)) });
+  return c.json({ version: s.head.version, ...(await reviewerBoard(c.env, s.project.id, s.head.id)) });
 });
 
 /* ------------------------------------------------------------------ the reviewer */
@@ -256,6 +270,14 @@ reviewer.get('/', async (c) => {
   return c.json({ reviews: out });
 });
 
+/** The reviewer cannot open the owner's Library, so no citation in their read names a Library document (D7728). */
+function withoutLibraryIds(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutLibraryIds);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+    .map(([k, v]) => [k, k === 'document_uid' ? null : withoutLibraryIds(v)]));
+}
+
 reviewer.get('/:share', async (c) => {
   const user = await requireAuth(c);
   const row = await myShare(c.env, user, c.req.param('share'));
@@ -277,7 +299,7 @@ reviewer.get('/:share', async (c) => {
   return c.json({
     share: row.uid, study_title: row.title, version: Number(row.version), taken_at: row.taken_at, taken_by: row.taken_by_name,
     named_by: row.named_by, named_at: row.granted_at, later_version_exists: !!later, can_record: row.status !== 'archived' && !user.support_session,
-    parts: Object.fromEntries(parts.map((p) => [p.part, p.body])), verdicts: await myVerdicts(c.env, row.id),
+    parts: Object.fromEntries(parts.map((p) => [p.part, withoutLibraryIds(p.body)])), verdicts: await myVerdicts(c.env, row.id),
   });
 });
 

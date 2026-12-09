@@ -69,7 +69,7 @@ function fixture(t: any) {
     const r = await req(`${study()}/refs`, { body: { kind: 'discovery_interview', source_key: '81:1', topic: 'demand' } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
   };
-  return { db, req, study, reviewers, take, name, shareOf, seedInterview };
+  return { db, env, req, study, reviewers, take, name, shareOf, seedInterview };
 }
 
 test('a named co-founder lists the version, reads it and records a verdict, which the owner then reads', async (t) => {
@@ -155,8 +155,12 @@ test('removed, departed, unshared and missing all get the same answer; nothing e
   const notMine = await f.req(`/api/research/reviews/${f2Share}`, { who: CO });
   assert.deepEqual(notMine.body, missing.body);
   assert.equal(notMine.status, 404);
+  const readable = async () => Object.fromEntries((await f.req(f.reviewers())).body.shares.map((s: any) => [s.reviewer_user_id, [s.live, s.can_read]]));
+  assert.deepEqual(await readable(), { [CO]: [true, true], [FOUNDER2]: [true, true] });
   // The co-founder leaves the venture: refused at once, with the same body, and the list drops it.
   f.db.exec(`UPDATE project_members SET status = 'removed' WHERE project_id = 81 AND user_id = 703`);
+  // The owner's board keeps the grant but says that person cannot open it now.
+  assert.deepEqual(await readable(), { [CO]: [true, false], [FOUNDER2]: [true, true] });
   const departed = await f.req(`/api/research/reviews/${coShare}`, { who: CO });
   assert.deepEqual([departed.status, departed.body], [404, missing.body]);
   assert.equal((await f.req(`/api/research/reviews/${coShare}/verdict`, { who: CO, body: { verdict: 'approved' } })).status, 404);
@@ -166,6 +170,7 @@ test('removed, departed, unshared and missing all get the same answer; nothing e
   assert.equal(removed.status, 200);
   assert.equal(removed.body.shares.find((s: any) => s.uid === f2Share).live, false);
   assert.equal((await f.req(`${f.reviewers()}/${f2Share}/remove`, { method: 'POST' })).body.error, 'reviewer_removed');
+  assert.deepEqual((await readable())[FOUNDER2], [false, false]);
   const revoked = await f.req(`/api/research/reviews/${f2Share}`, { who: FOUNDER2 });
   assert.deepEqual([revoked.status, revoked.body], [404, missing.body]);
   // A reviewer never reaches the live project, its documents, another version or either file.
@@ -175,6 +180,9 @@ test('removed, departed, unshared and missing all get the same answer; nothing e
   // Naming again after a removal writes a new row; the old one is kept.
   assert.equal((await f.name(FOUNDER2)).status, 201);
   assert.equal((f.db.prepare('SELECT COUNT(*) AS n FROM research_study_report_shares WHERE reviewer_user_id = ?').get(FOUNDER2) as any).n, 2);
+  // Only the new grant reads as openable; the removed one stays removed.
+  const rows = (await f.req(f.reviewers())).body.shares.filter((s: any) => s.reviewer_user_id === FOUNDER2);
+  assert.deepEqual(rows.map((s: any) => [s.uid === f2Share, s.live, s.can_read]), [[false, true, true], [true, false, false]]);
 });
 
 test('a later version is announced and never shown; a verdict belongs to its own version', async (t) => {
@@ -382,4 +390,46 @@ test('one journey: frozen version, reviewer, verdict, changed evidence, needs-re
   assert.deepEqual((await f.req(f.reviewers(1))).body.reviews.map((r: any) => r.verdict), ['changes_requested']);
   assert.deepEqual((await f.req('/api/research/reviews', { who: CO })).body.reviews.map((r: any) => [r.version, r.my_verdict?.verdict]),
     [[2, 'approved'], [1, 'changes_requested']]);
+});
+
+test("a reviewer reads each citation's title, page and passage, never the owner's Library document id", async (t) => {
+  const f = fixture(t);
+  f.db.exec(`INSERT INTO research_project_findings(id,uid,project_id,owner_user_id,kind,text,state,decided_by,created_by)
+      VALUES(1,'f-support',9,701,'source_fact','SUPPORT_MARK',NULL,701,701);
+    INSERT INTO research_project_finding_citations(finding_id,n,document_id,document_uid,title,passage,page)
+      VALUES(1,1,31,'doc-own','Own upload','OWN_PASSAGE_MARK',3);`);
+  await f.take();
+  await f.name(CO);
+  // The owner's own read keeps the id, so their screen can open the Library.
+  const own = (await f.req(`${f.study()}/report/versions/1`)).body.parts.findings.source_facts[0].citations;
+  assert.equal(own[0].document_uid, 'doc-own');
+  const read = await f.req(`/api/research/reviews/${f.shareOf(CO)}`, { who: CO });
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  const cites = read.body.parts.findings.source_facts[0].citations;
+  assert.deepEqual(cites.map((c: any) => [c.title, c.page, c.passage, c.document_uid]), [['Own upload', 3, 'OWN_PASSAGE_MARK', null]]);
+  assert.ok(!read.text.includes('doc-own'), 'no Library document id anywhere in the reviewer read');
+});
+
+test('removing a reviewer is idempotent: a remove that lost the race answers reviewer_removed and logs nothing twice', async (t) => {
+  const f = fixture(t);
+  await f.take();
+  await f.name(CO);
+  const share = f.shareOf(CO);
+  // Another remove lands between this request's read and its write.
+  const prepare = f.env.DB.prepare.bind(f.env.DB);
+  f.env.DB.prepare = (sql: string) => {
+    if (sql.startsWith('UPDATE research_study_report_shares SET revoked_at')) {
+      f.db.exec(`UPDATE research_study_report_shares SET revoked_at = datetime('now'), revoked_by = 701 WHERE uid = '${share}'`);
+    }
+    return prepare(sql);
+  };
+  const lost = await f.req(`${f.reviewers()}/${share}/remove`, { method: 'POST' });
+  f.env.DB.prepare = prepare;
+  assert.deepEqual([lost.status, lost.body.error], [409, 'reviewer_removed']);
+  const logged = () => (f.db.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE action = 'research_study_report_reviewer_removed'").get() as any).n;
+  assert.equal(logged(), 0);
+  // A plain repeat is the same answer, and the one revoked row is unchanged.
+  assert.deepEqual((await f.req(`${f.reviewers()}/${share}/remove`, { method: 'POST' })).body.error, 'reviewer_removed');
+  assert.equal(logged(), 0);
+  assert.equal((f.db.prepare('SELECT COUNT(*) AS n FROM research_study_report_shares WHERE revoked_at IS NOT NULL').get() as any).n, 1);
 });
