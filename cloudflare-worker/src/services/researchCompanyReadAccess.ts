@@ -147,6 +147,7 @@ export interface CompanyProjection {
 /** Every projection of a directory company record. A route that lands later adds its own line here. */
 export const COMPANY_PROJECTIONS: readonly CompanyProjection[] = Object.freeze([
   { key: 'directory_list', rule: 'companies', file: 'routes/research.ts', routes: ['GET /api/research/company-directory'] },
+  { key: 'directory_summary', rule: 'companies', file: 'routes/research_company_summary.ts', routes: ['GET /api/research/company-summary (the coverage part of the directory list, D7829)'] },
   { key: 'profile', rule: 'companies', file: 'routes/research.ts', routes: ['GET /api/research/company-directory/:uid', 'GET /api/research/company-directory/:uid?part='] },
   { key: 'publishers', rule: 'companies', file: 'routes/research_company_publishers.ts', routes: ['GET /api/research/company-publishers'] },
   { key: 'record_identity', rule: 'companies', file: 'routes/research_record_identity.ts', routes: ['GET /api/research/record-identity/:kind/:uid (company kind)'] },
@@ -173,6 +174,7 @@ export const NOT_PROJECTIONS: Readonly<Record<string, string>> = Object.freeze({
   'routes/research_markets.ts#listed': 'The Listed companies read returns no directory company record.',
   'routes/research_company_mapping.ts': 'Admin writes (requireAdmin): recompute and sector overrides; no member read.',
   'routes/research_company_reviews.ts': 'Admin writes to the review ledger (requireAdmin); no member read.',
+  'routes/research_company_summary.ts#recompute': 'POST /api/research/company-summary/recompute: admin only (requireAdmin); answers when and from what the summary was computed, no company record (D7829).',
   'services/researchFundOrgRole.ts': 'Imported by no route on main. Its own viewer rule (D7826: a company-linked organisation only for an account the Companies rule admits) applies when a fund org-role read lands, which registers itself here.',
   'routes/research_project_findings.ts': 'Reads the analysis copies attachments already stored; the subject was decided when the copy was made (analysis_copy).',
 });

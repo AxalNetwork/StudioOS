@@ -30,11 +30,13 @@
  * funding-rounds table is empty), counted on 4 October without reading a row.
  */
 import type { Env } from '../types';
-import { loadOverrides, mapCompanyCountry, mapCompanySector, type Overrides } from './researchTaxonomy';
+import { loadOverrides, mapCompanyCountry, mapCompanySector } from './researchTaxonomy';
 import { likeNeedleLower } from '../util/likeSearch';
 // D7823 (#7823): every read goes through the served rows. COUNTED leaves out held, excluded and withdrawn records
 // (lists, counts, facets, peers); REACHABLE keeps held ones with their reason (one profile, one evidence part).
 import { COUNTED_COMPANIES, REACHABLE_COMPANIES } from './researchCompanyRead';
+// D7829 (#7829): coverage, facets, the unfiltered total and the country-code lookup come from the stored summary.
+import { CATALOGUE_BASIS, countriesMappingTo, listShape, loadCompanySummary } from './researchCompanySummary';
 
 /** A bad query value. `reason` is a sentence this file wrote, safe for a refusal body (D278). */
 export class CompanyQueryError extends Error {
@@ -129,18 +131,12 @@ const LIST_COLUMNS = `uid, name, website, country, founded_year, sector, source_
   last_funding_currency, last_funding_date, last_funding_type, employee_count, employee_growth_pct,
   employee_as_of`;
 
-/** The distinct raw `country` strings the crosswalk maps to `code`. */
-async function countriesMappingTo(env: Env, code: string, ov: Overrides): Promise<string[]> {
-  const rows = await env.DB.prepare(
-    `SELECT DISTINCT country AS v FROM ${COUNTED_COMPANIES} c WHERE TRIM(COALESCE(country, '')) <> ''`,
-  ).all<{ v: string }>();
-  return (rows.results || []).map((r) => r.v).filter((v) => mapCompanyCountry(v, ov).targets[0] === code);
-}
-
 /**
  * What the whole directory records, before any filter: how many rows carry
  * each field (`coverage`), and the filter options with their counts
- * (`facets`). The page prints these, never a number of its own.
+ * (`facets`). The page prints these, never a number of its own. D7829: they
+ * are read from the stored summary (researchCompanySummary.ts), which counts
+ * each of these expressions once, not on every list call.
  */
 export const COVERAGE_FIELDS: Readonly<Record<string, string>> = {
   website: `TRIM(COALESCE(website, '')) <> ''`,
@@ -153,36 +149,6 @@ export const COVERAGE_FIELDS: Readonly<Record<string, string>> = {
   headcount: HAS.headcount,
 };
 
-async function directoryShape(env: Env, ov: Overrides) {
-  // Every expression is a literal of this file.
-  const sums = Object.entries(COVERAGE_FIELDS).map(([k, expr]) => `SUM(CASE WHEN ${expr} THEN 1 ELSE 0 END) AS ${k}`).join(', ');
-  const [cov, sectors, countries] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS total, ${sums} FROM ${COUNTED_COMPANIES} c`).first<Record<string, number>>(),
-    env.DB.prepare(
-      `SELECT TRIM(sector) AS label, COUNT(*) AS n FROM ${COUNTED_COMPANIES} c
-        WHERE TRIM(COALESCE(sector, '')) <> '' GROUP BY 1 ORDER BY n DESC, label COLLATE NOCASE`,
-    ).all<{ label: string; n: number }>(),
-    env.DB.prepare(
-      `SELECT country, COUNT(*) AS n FROM ${COUNTED_COMPANIES} c
-        WHERE TRIM(COALESCE(country, '')) <> '' GROUP BY 1 ORDER BY country COLLATE NOCASE`,
-    ).all<{ country: string; n: number }>(),
-  ]);
-  const total = Number(cov?.total ?? 0);
-  const coverage: Record<string, number> = {};
-  for (const k of Object.keys(COVERAGE_FIELDS)) coverage[k] = Number(cov?.[k] ?? 0);
-  return {
-    coverage: { of: total, fields: coverage },
-    facets: {
-      sector_labels: (sectors.results || []).map((r) => ({ label: r.label, count: Number(r.n) })),
-      sector_none: total - coverage.sector,
-      countries: (countries.results || []).map((r) => ({
-        country: r.country, code: mapCompanyCountry(r.country, ov).targets[0] ?? null, count: Number(r.n),
-      })),
-      has: { funding: coverage.funding, revenue: coverage.revenue, headcount: coverage.headcount },
-    },
-  };
-}
-
 export async function listCompanies(env: Env, q: CompanyQuery) {
   const where: string[] = [];
   const binds: unknown[] = [];
@@ -192,10 +158,11 @@ export async function listCompanies(env: Env, q: CompanyQuery) {
     binds.push(like, like);
   }
   if (q.country) { where.push('country = ?'); binds.push(q.country); }
-  const ov = await loadOverrides(env);
+  // D7829: the overrides and the stored summary, each one keyed read; the country-code lookup reads the summary.
+  const [ov, loaded] = await Promise.all([loadOverrides(env), loadCompanySummary(env)]);
   if (q.country_code) {
     where.push('country IN (SELECT value FROM json_each(?))');
-    binds.push(JSON.stringify(await countriesMappingTo(env, q.country_code, ov)));
+    binds.push(JSON.stringify(countriesMappingTo(loaded.summary, q.country_code, ov)));
   }
   if (q.sector_label != null) { where.push('TRIM(sector) = ?'); binds.push(q.sector_label); }
   if (q.sector_none) where.push(`TRIM(COALESCE(sector, '')) = ''`);
@@ -208,16 +175,25 @@ export async function listCompanies(env: Env, q: CompanyQuery) {
   for (const h of q.has) where.push(HAS[h]);
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   // `clause` and the ORDER BY are built from literals of this file; every value is in `binds`.
-  const [count, page, shape] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c ${clause}`).bind(...binds).first<{ n: number }>(),
+  // D7829: with no filter the total is the summary's; a filtered total is one bound count over the served rows.
+  const [count, page] = await Promise.all([
+    clause
+      ? env.DB.prepare(`SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c ${clause}`).bind(...binds).first<{ n: number }>()
+      : Promise.resolve({ n: loaded.summary.counted }),
     env.DB.prepare(`SELECT ${LIST_COLUMNS} FROM ${COUNTED_COMPANIES} c ${clause} ORDER BY ${SORTS[q.sort]} LIMIT ? OFFSET ?`)
       .bind(...binds, q.limit, q.offset).all(),
-    directoryShape(env, ov),
   ]);
   return {
     items: page.results || [],
     total: Number(count?.n ?? 0),
-    ...shape,
+    ...listShape(loaded.summary, ov),
+    // D7829 (additive): when the counts were computed, the latest data date, and what a count is.
+    summary: {
+      status: loaded.status,
+      computed_at: loaded.computed_at,
+      latest_data_on: loaded.summary.latest_as_of,
+      basis: CATALOGUE_BASIS,
+    },
     limit: q.limit,
     offset: q.offset,
     sort: q.sort,
