@@ -334,7 +334,11 @@ export function CommandForm({ row, dest, openedIn, getSpace, draft = null, onDon
       throw e;
     }
   };
+  // D4630 for every way out: while a Save is out the form stays open and the receipt waits for its answer. Below
+  // 1024px the phone layer's own Escape and Back call this directly, past FormLightbox's pending-Save hold, so the
+  // check is here; otherwise Escape mid-save posted Cancelled while the record still landed (#9904 review, B1).
   const finish = () => {
+    if (inflight.current) return;
     if (saved.current) end('saved', saved.current);
     else if (failed.current) end('failed', { error: failed.current, draft: sent.current });
     else end('cancelled', {});

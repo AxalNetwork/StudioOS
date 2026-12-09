@@ -240,6 +240,26 @@ test('Save writes through the module\'s writer to the shown project, once, and t
   await ui.close();
 });
 
+test('#9904 review B1: closing while a Save is out (the phone layer\'s Escape) waits for the answer, never says Cancelled', async () => {
+  const calls = [];
+  let release;
+  const form = segmentForm((w, projectId) => { calls.push(projectId); return new Promise((r) => { release = r; }); });
+  const done = [];
+  const { seen, Sheet } = harness();
+  const ui = await mount(h(CommandForm, { row: row(SEGMENT), dest: { id: '41', name: 'Synthetic Atlas' }, openedIn: PROJECT, getSpace: () => PROJECT, onDone: (s) => done.push(s), form, Sheet, writes: {} }));
+  let out;
+  await act(async () => { out = seen.onSubmit({ name: 'Synthetic segment' }, {}); });
+  await act(async () => { seen.onClose(); });
+  assert.deepEqual(done, [], 'Escape during the Save ends nothing: no Cancelled receipt while the write may land');
+  await act(async () => { release({ id: 5, name: 'Synthetic segment', created: true }); const result = await out; seen.onSaved(result); seen.onClose(); });
+  assert.deepEqual(calls, ['41']);
+  assert.deepEqual(done, ['saved'], 'the receipt is the Save\'s own answer');
+  await ui.close();
+  // The phone layer closes through the same guarded `finish`.
+  const src = readFileSync('frontend/src/components/advisor/CommandPicker.jsx', 'utf8');
+  assert.match(src, /<PhoneFormLayer label=\{base\.title\} onClose=\{finish\}>/);
+});
+
 test('switching projects before confirming: Save holds once naming the destination, writes nothing, then saves there', async () => {
   const calls = [];
   const form = segmentForm(async (w, projectId) => { calls.push(projectId); return { id: 3, name: 'Synthetic segment', created: true }; });
