@@ -43,6 +43,7 @@ import type { FindingKind } from '../interviewFindings';
 import { suffixAmount } from '../../../../frontend/src/lib/money.js';
 import { likeNeedle } from '../../util/likeSearch';
 import { COUNTED_COMPANIES } from '../researchCompanyRead';
+import { admitsCompanies } from '../researchCompanyReadAccess';
 
 type Any = Record<string, any>;
 type Body = Record<string, unknown> | FormData;
@@ -1134,6 +1135,9 @@ const market: ModuleSpec = {
       key: 'research', title: 'Research › Companies', side: true,
       read: async (ctx, id) => {
         const { c } = await loadCompetitor(ctx, id);
+        // D7824 (validate_competitor_picker): the profile link is for an account the Companies rule admits; anyone else
+        // is told why it is not shown, never that there is no profile.
+        if (!admitsCompanies(ctx.user as any)) return { rows: [], withheld: ['profile'], empty: 'Companies is open to Founder and Advisor licences.' };
         const link = await linkCandidatesToDirectory(ctx.env.DB, [{ id: c.id, name: c.name, domain: c.domain, url: c.url }]);
         const uid = link.byId.get(String(c.id)) ?? null;
         if (link.status === 'unreadable') return { rows: [{ a: 'Unreadable', b: 'Research › Companies could not be read', tone: 'grey' }] };
@@ -1236,6 +1240,9 @@ const market: ModuleSpec = {
     }).map((c) => ({ value: String(c.id), label: String(c.name), website: c.url ?? c.domain ?? null }));
     const q = String(query.q ?? '').trim().slice(0, 120).toLowerCase();
     let directory: Array<{ value: string; label: string; website: string | null; country: string | null }> | undefined;
+    // D7824 (validate_competitor_picker, Q2 A): the directory list is searched only for an account the Companies rule
+    // admits; for anyone else it is withheld and named, and the picker offers their own candidates only.
+    if (q && !admitsCompanies(ctx.user as any)) return { candidates, withheld: ['directory'] };
     if (q) {
       const like = likeNeedle(q, 1);
       const res = await ctx.env.DB.prepare(

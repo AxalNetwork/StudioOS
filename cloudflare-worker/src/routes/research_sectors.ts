@@ -16,6 +16,7 @@ import { getSource } from '../services/market_intel/registry';
 import '../services/market_intel/sources/index';
 import { listCountries, listMarketSectors, mapCompanyCountry, mapFundFocus, mapSignalTags } from '../services/researchTaxonomy';
 import { companyGroups, companyPage, type CompanyGroup } from '../services/researchDirectoryReads';
+import { admitsCompanies, SECTOR_RECORD_FIELDS } from '../services/researchCompanyReadAccess';
 import { directoryColumns, presentFund, SERVED_FUNDS, type DirectoryRow } from '../services/researchFundDirectory';
 
 const researchSectors = new Hono<{ Bindings: Env }>();
@@ -143,7 +144,11 @@ researchSectors.get('/sectors', async (c) => {
 });
 
 researchSectors.get('/sectors/:slug', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
+  // D7824 (sector_pages, Q5 A): counts, names and countries for every signed-in account; a company's record-level
+  // fields and source link only for an account the Companies rule admits. For anyone else they are left out of each
+  // row and named in `withheld`, never drawn as Not recorded.
+  const admitted = admitsCompanies(user);
   const sector = sectors.find((s) => s.slug === c.req.param('slug'));
   if (!sector) return c.json({ error: 'Sector not found' }, 404);
   try {
@@ -176,8 +181,10 @@ researchSectors.get('/sectors/:slug', async (c) => {
       source_mix_basis: SOURCE_MIX_BASIS,
       company_count: members.companies.count,
       companies: page.rows.map(({ uid, name, country, sector, founded_year, employee_count, as_of, source_url }) => ({
-        uid, name, country, sector, founded_year, employee_count, as_of, source_url,
+        ...(admitted ? { uid } : {}), name, country,
+        ...(admitted ? { sector, founded_year, employee_count, as_of, source_url } : {}),
         country_code: mapCompanyCountry(country, data.overrides).targets[0] ?? null })),
+      ...(admitted ? {} : { withheld: SECTOR_RECORD_FIELDS.map((f) => `companies[].${f}`) }),
       companies_by_country: [...counts].map(([code, count]) => ({ code: code || null, name: countryNames.get(code) ?? null, count }))
         .sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name))),
       fund_count: funds.length, funds: funds.slice(0, 50),

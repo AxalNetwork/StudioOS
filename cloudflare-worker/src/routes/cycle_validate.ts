@@ -75,6 +75,7 @@ import { WorkspaceError } from '../services/google/workspace';
 import { IntakeError } from '../services/interviewIntake';
 import { logCycleWriteStatement } from '../services/cycleActivity';
 import { overviewParts } from '../services/validateOverviewParts';
+import { admitsCompanies, refuseCompanies } from '../services/researchCompanyReadAccess';
 import { objectiveOf } from '../services/validateObjective';
 import {
   MODULE_SLUG, acceptEvidenceProposal, deleteValidateFact, dismissProposal, previewFormMapping, syncValidateFromGoogle,
@@ -609,6 +610,9 @@ cycleValidate.post('/competitors', async (c) => {
   const s = await scope(c, canWrite);
   if (s instanceof Response) return s;
   const b = await body(c);
+  // D7824 (validate_competitor_writer, Q2 A): a company picked from Research is for an account the Companies rule
+  // admits, decided before the record is read; anyone else names the competitor, or picks one of their candidates.
+  if (b.directory_uid != null && b.directory_uid !== '' && !admitsCompanies(s.user as any)) return refuseCompanies(c);
   try {
     const out = await addCompetitor(c.env, {
       projectId: s.projectId, userId: Number(s.user.id), name: b.name, company_ref: b.company_ref, directory_uid: b.directory_uid,
