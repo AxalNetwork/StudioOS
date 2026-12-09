@@ -13,7 +13,9 @@
  *     (`services/records/grow.ts`). Each currency is summed apart. An asker
  *     with no company, or whose company has no such revenue, is listed under
  *     Not recorded with the reason: never as $0;
- *   - the roadmap items that answer the theme.
+ *   - the roadmap items that answer the theme: each with its Build column and
+ *     how many of the theme's items it carries, plus the theme's open items
+ *     that no roadmap item carries yet (D6865-p4).
  * No impact, rank or value number is computed (D6099).
  *
  * Mark told for several (GR-26) applies only to rows that can be told:
@@ -28,6 +30,20 @@ type Row = Record<string, unknown>;
 
 export const WEIGHT_WINDOW_DAYS = 60;
 const MAX_TOLD = 100;
+
+/** D6865-p4: a roadmap item's Build column, in Build's words (`records/build.ts` COLUMN_LABEL). */
+const COLUMN_LABEL: Record<string, string> = { now: 'Now', next: 'Next', later: 'Later', done: 'Done' };
+
+/**
+ * The Write email draft for one feedback row: the founder's own mail, pre-filled; Axal sends nothing.
+ * Mark told's result and Close the loop's Due rows (D6865-p4) carry the same draft.
+ */
+export function toldMailto(f: Row): string | null {
+  if (!f.from_email) return null;
+  const what = f.roadmap_item_label ? `"${f.roadmap_item_label}"` : 'what you asked for';
+  return `mailto:${encodeURIComponent(String(f.from_email))}?subject=${encodeURIComponent('It shipped')}&body=${encodeURIComponent(
+    `Hi${f.from_name ? ` ${f.from_name}` : ''},\n\nYou told us: "${String(f.body).slice(0, 300)}"\n\n${what} has shipped. Thank you for asking for it.\n`)}`;
+}
 
 /** The tab's three counts, each over every item of the venture (no period: they count the store as it is now). */
 export async function feedbackCounts(env: Env, pid: number) {
@@ -62,8 +78,8 @@ export async function themeWeight(env: Env, pid: number, rawTheme: unknown, now 
   const theme = typeof rawTheme === 'string' ? rawTheme.trim().slice(0, 80) : '';
   if (!theme) throw new Refused(400, 'Name the theme to weigh', 'theme');
   const items = ((await env.DB.prepare(
-    `SELECT f.uid, f.status, f.from_name, f.from_email, f.from_company, f.contact_uid, f.notify_on_ship, f.told_at, f.told_via, f.shipped_on,
-            c.name AS contact_name, c.audience AS contact_audience, c.status AS contact_status
+    `SELECT f.uid, f.body, f.status, f.from_name, f.from_email, f.from_company, f.contact_uid, f.notify_on_ship, f.told_at, f.told_via, f.shipped_on,
+            f.roadmap_item_ref, f.roadmap_item_label, c.name AS contact_name, c.audience AS contact_audience, c.status AS contact_status
        FROM product_feedback f LEFT JOIN contacts c ON c.uid = f.contact_uid AND c.project_id = f.project_id
       WHERE f.project_id = ? AND f.theme = ? ORDER BY f.created_at, f.id`,
   ).bind(pid, theme).all<Row>()).results || []);
@@ -115,16 +131,33 @@ export async function themeWeight(env: Env, pid: number, rawTheme: unknown, now 
   });
   for (const list of paid.values()) for (const m of list) totals.set(m.currency, (totals.get(m.currency) ?? 0) + m.cents);
 
+  // D6865-p4 (GR-23): the roadmap items it led to — those Build named for the theme and those its items point at —
+  // each with its column and how many of the theme's items it carries; then the open items none carries.
+  const carried = new Map<string, number>();
+  for (const f of items) if (f.roadmap_item_ref != null && f.roadmap_item_ref !== '') carried.set(String(f.roadmap_item_ref), (carried.get(String(f.roadmap_item_ref)) ?? 0) + 1);
+  const refs = [...carried.keys()];
   const roadmap = ((await env.DB.prepare(
-    'SELECT id, objective FROM roadmap_okrs WHERE project_id = ? AND feedback_theme = ? ORDER BY id',
-  ).bind(pid, theme).all<Row>()).results || []).map((o) => ({ id: Number(o.id), label: String(o.objective) }));
-
-  // GR-26: everyone who gave feedback on the theme, with whether they can be told now and, if not, why.
-  const loop = items.map((f) => ({
-    uid: f.uid, name: f.from_name ?? null, has_email: !!f.from_email, status: f.status,
-    shipped_on: f.shipped_on ?? null, told_at: f.told_at ?? null, told_via: f.told_via ?? null,
-    state: f.told_at ? 'told' : why(f) ? 'cannot' : 'due', reason: f.told_at ? null : why(f),
+    `SELECT id, objective, kanban_status FROM roadmap_okrs WHERE project_id = ?
+        AND (feedback_theme = ?${refs.length ? ` OR CAST(id AS TEXT) IN (${refs.map(() => '?').join(', ')})` : ''}) ORDER BY id`,
+  ).bind(pid, theme, ...refs).all<Row>()).results || []).map((o) => ({
+    id: Number(o.id), label: String(o.objective),
+    state: COLUMN_LABEL[String(o.kanban_status)] ?? null,
+    items: carried.get(String(o.id)) ?? 0,
+    href: `/build/product-roadmap/${Number(o.id)}?project=${pid}`,
   }));
+  const openUnlinked = items.filter((f) => f.status === 'open' && (f.roadmap_item_ref == null || f.roadmap_item_ref === '')).length;
+
+  // GR-26: everyone who gave feedback on the theme, with whether they can be told now and, if not, why. D6865-p4:
+  // their email and company (this read is a writer's), whether they asked to be told, and a Due row's draft.
+  const loop = items.map((f) => {
+    const state = f.told_at ? 'told' : why(f) ? 'cannot' : 'due';
+    return {
+      uid: f.uid, name: f.from_name ?? null, email: f.from_email ?? null, company: f.from_company ?? null, has_email: !!f.from_email,
+      asked: Number(f.notify_on_ship) === 1, status: f.status,
+      shipped_on: f.shipped_on ?? null, told_at: f.told_at ?? null, told_via: f.told_via ?? null,
+      state, reason: f.told_at ? null : why(f), mailto: state === 'due' ? toldMailto(f) : null,
+    };
+  });
 
   return {
     theme,
@@ -141,9 +174,13 @@ export async function themeWeight(env: Env, pid: number, rawTheme: unknown, now 
       by_currency: [...totals.entries()].map(([currency, cents]) => ({ currency, cents })).sort((a, b) => a.currency.localeCompare(b.currency)),
       companies_with_revenue: paid.size,
       companies_named: companies.length,
+      // D6865-p4: each asker's company with ledger revenue, its currencies apart, by name.
+      by_company: [...paid.entries()].map(([company, amounts]) => ({ company, amounts: [...amounts].sort((a, b) => a.currency.localeCompare(b.currency)) }))
+        .sort((a, b) => a.company.localeCompare(b.company)),
       not_recorded: notRecorded,
     },
     roadmap_items: roadmap,
+    open_not_on_roadmap: openUnlinked,
   };
 }
 
@@ -173,13 +210,7 @@ export async function markFeedbackToldMany(env: Env, pid: number, user: User, b:
     if (!f) { refused.push({ uid, name: null, reason: 'Not found' }); continue; }
     const reason = why(f);
     if (reason) { refused.push({ uid, name: f.from_name ?? null, reason }); continue; }
-    const what = f.roadmap_item_label ? `"${f.roadmap_item_label}"` : 'what you asked for';
-    told.push({
-      uid, id: f.id, name: f.from_name ?? null,
-      mailto: f.from_email ? `mailto:${encodeURIComponent(String(f.from_email))}?subject=${encodeURIComponent('It shipped')}&body=${encodeURIComponent(
-        `Hi${f.from_name ? ` ${f.from_name}` : ''},\n\nYou told us: "${String(f.body).slice(0, 300)}"\n\n${what} has shipped. Thank you for asking for it.\n`)}` : null,
-      no_email: !f.from_email,
-    });
+    told.push({ uid, id: f.id, name: f.from_name ?? null, mailto: toldMailto(f), no_email: !f.from_email });
   }
   if (told.length) {
     // Guarded again in SQL, so a row told by another tab between the read and the write is not told twice.

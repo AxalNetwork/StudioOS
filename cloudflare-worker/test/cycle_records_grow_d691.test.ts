@@ -188,8 +188,12 @@ test('6: each of the seven reads is in the canvas shape', async () => {
   const fb = await rec(db, 'product-improvement', 'fba1');
   assert.equal(fb.body.title, '"Exports are slow"');
   assert.equal(fb.body.sub, 'Customer · Rui Tomas · 1 Sep');
-  assert.deepEqual(sectionOf(fb, 'theme').rows[0], { a: 'Speed', b: '2 items', c: 'Planned', tone: 'vio', action: 'add-to-roadmap' });
-  assert.deepEqual(sectionOf(fb, 'customer').rows.map((r: any) => [r.a, r.b]), [['Rui Tomas · Harbour Mill', 'Customers →'], ['Record', 'Not linked'], ['Plan', 'Paid']]); // D6865: the linked record, or Not linked
+  // D6865-p4 (GR-22): the theme counted by status, then Open theme.
+  assert.deepEqual(sectionOf(fb, 'theme').rows[0], { a: 'Speed', b: '2 items · 1 open · 0 planned · 1 shipped', c: 'Planned', tone: 'vio', action: 'add-to-roadmap' });
+  assert.deepEqual(sectionOf(fb, 'customer').rows.map((r: any) => [r.a, r.b, r.c ?? '']), [
+    ['Rui Tomas · Harbour Mill', 'Customers →', ''], ['Record', 'Not linked to a customer record', 'Not linked'],
+    ['Plan', 'Recurring revenue · last 60 days · ledger', 'Paid'],
+  ]); // D6865: the linked record, or Not linked
   assert.equal(sectionOf(fb, 'closing-the-loop').rows[0].c, 'Due');
   const partner = await rec(db, 'partner-network', 'pta1');
   assert.equal(partner.body.facts[2].value, 'Rev-share 20%');
@@ -714,7 +718,7 @@ test('D6097: Add to roadmap links Build\'s Add item with the theme, for writers 
   assert.equal(new URL(add.href, 'https://axal.test').searchParams.get('feedback_theme'), 'Speed & scale');
   assert.equal(sectionOf(fb, 'theme').rows[0].action, 'add-to-roadmap', 'the Theme row draws it');
   // An Open or Planned theme row is the record's next (`nextFor`); it now carries the step it names.
-  assert.deepEqual(fb.body.next, { text: 'Speed & scale · 2 items', action: 'add-to-roadmap' });
+  assert.deepEqual(fb.body.next, { text: 'Speed & scale · 2 items · 1 open · 0 planned · 1 shipped', action: 'add-to-roadmap' });
   // The action answers with the address, as every link action does.
   const run = await act(db, 'product-improvement', 'fba1', 'add-to-roadmap');
   assert.equal(run.status, 200);
@@ -725,7 +729,7 @@ test('D6097: Add to roadmap links Build\'s Add item with the theme, for writers 
   const adv = await rec(db, 'product-improvement', 'fba1', { who: ADVISOR });
   assert.equal(actionKeys(adv).includes('add-to-roadmap'), false);
   assert.equal(sectionOf(adv, 'theme').rows[0].action, undefined);
-  assert.deepEqual(adv.body.next, { text: 'Speed & scale · 2 items', action: null });
+  assert.deepEqual(adv.body.next, { text: 'Speed & scale · 2 items · 1 open · 0 planned · 1 shipped', action: null });
   assert.equal((await act(db, 'product-improvement', 'fba1', 'add-to-roadmap', {}, { who: ADVISOR })).status, 403);
   // A row with no theme has none, and the Theme section says why.
   const none = await rec(db, 'product-improvement', 'fba3');
@@ -756,4 +760,47 @@ test('D6097: saving the Add item it opens shows the item on the theme\'s open, u
   const fact = (r: any) => r.body.facts.find((f: any) => f.label === 'Roadmap item');
   assert.equal(fact(await rec(db, 'product-improvement', 'fba2')).value, 'Faster exports');
   assert.equal(fact(await rec(db, 'product-improvement', 'fba1')).value, null);
+});
+
+// ---------------------------------------------------------------------------
+// D6865-p4 (#6865, GR-22): the record view's Theme counts and Open theme, the linked record's company, the Plan's
+// source, Link to a customer or prospect, and the Closing the loop footnote. Invented names only.
+// ---------------------------------------------------------------------------
+
+test('D6865-p4: Open theme selects the theme on the Feedback tab; the Plan names its source; the loop says why it shows', async () => {
+  const db = fixture();
+  db.exec("UPDATE product_feedback SET theme = 'Speed & scale' WHERE uid IN ('fba1', 'fba2')");
+  const fb = await rec(db, 'product-improvement', 'fba1');
+  const open = sectionOf(fb, 'theme').rows[1];
+  assert.deepEqual(open, { a: 'Open theme →', b: '', c: '', href: `/grow/product-improvement?project_id=${A}&theme=Speed%20%26%20scale` });
+  assert.equal(new URL(open.href, 'https://axal.test').searchParams.get('theme'), 'Speed & scale');
+  assert.equal(sectionOf(fb, 'closing-the-loop').note, 'Shown because they asked to be told. Axal sends nothing; Mark told records that you told them.');
+  const plan = sectionOf(fb, 'customer').rows.find((r: any) => r.a === 'Plan');
+  assert.deepEqual(plan, { a: 'Plan', b: 'Recurring revenue · last 60 days · ledger', c: 'Paid', tone: 'ok' });
+  // A reader still reads the theme and Open theme, and no Customer panel.
+  const adv = await rec(db, 'product-improvement', 'fba1', { who: ADVISOR });
+  assert.equal(sectionOf(adv, 'theme').rows[1].href, open.href);
+  assert.equal(JSON.stringify(adv.body).includes('Harbour Mill'), false);
+});
+
+test('D6865-p4: a linked record names its company; Not linked offers Link to a customer or prospect, which links only', async () => {
+  const db = fixture();
+  db.exec("UPDATE contacts SET organization = 'Quill Yard', status = 'active' WHERE uid = 'ct1'");
+  const before = await rec(db, 'product-improvement', 'fba1');
+  const recordRow = sectionOf(before, 'customer').rows.find((r: any) => r.a === 'Record');
+  assert.equal(recordRow.action, 'link-customer', 'Not linked carries the link action');
+  const link = before.body.actions.find((a: any) => a.key === 'link-customer');
+  assert.equal(link.label, 'Link to a customer or prospect');
+  assert.equal(link.row_only, true, 'no header button: it runs from the Record row');
+  assert.deepEqual(link.form.fields.map((f: any) => f.key), ['contact_uid']);
+  assert.ok(link.form.fields[0].options.some((o: any) => o.value === 'ct1'), 'the venture\'s own contacts, as Edit lists them');
+  assert.equal((await act(db, 'product-improvement', 'fba1', 'link-customer', { contact_uid: '' })).status, 400);
+  assert.equal((await act(db, 'product-improvement', 'fba1', 'link-customer', { contact_uid: 'ct1', body: 'Changed' })).status, 200);
+  const row = db.prepare("SELECT contact_uid, body, from_name FROM product_feedback WHERE uid = 'fba1'").get() as any;
+  assert.deepEqual({ ...row }, { contact_uid: 'ct1', body: 'Exports are slow', from_name: 'Rui Tomas' }, 'it writes the link only');
+  const after = await rec(db, 'product-improvement', 'fba1');
+  assert.deepEqual(sectionOf(after, 'customer').rows.find((r: any) => r.a === 'Record'),
+    { a: 'Record', b: 'Ines Reyes · Quill Yard · Customer · Active', tone: 'ok' });
+  assert.equal(actionKeys(after).includes('link-customer'), false, 'a linked item has no Link action');
+  assert.equal((await act(db, 'product-improvement', 'fba2', 'link-customer', { contact_uid: 'ct1' }, { who: ADVISOR })).status, 403);
 });
