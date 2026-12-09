@@ -423,6 +423,46 @@ test('contact: two operators\' tabs settling the same uncertain attempt at once 
   }
 });
 
+test('contact: across repeated attempts, six racing settles of mixed outcomes each leave exactly one event that matches the attempt', async () => {
+  // #7673 exactly-once: whatever wins a race (delivered or failed, from either operator tab), the one event records
+  // the outcome and reference the attempt kept, every loser answers 409 attempt_settled, and nothing is resent.
+  const f = fixture();
+  try {
+    const me = ROLES.founder;
+    await makeReady(f, me);
+    const d = await draft(f, me);
+    await call(f, 'POST', `/${d.uid}/submit`, { expected_revision: d.revision });
+    await call(f, 'POST', `/operator/requests/${d.uid}/assign`, { expected_revision: stateOf(f, d.uid).revision }, OPERATOR);
+    await call(f, 'POST', `/operator/requests/${d.uid}/move`, { expected_revision: stateOf(f, d.uid).revision, to: 'outreach_ready' }, OPERATOR);
+    let sends = 0;
+    const lost = { send: async () => { sends++; throw new Error('synthetic timeout'); } };
+    const events = () => (f.db.prepare(`SELECT detail_json FROM network_intro_events WHERE request_uid = ? AND event_type = 'contact_reconciled' ORDER BY id`).all(d.uid) as any[]).map((e) => JSON.parse(e.detail_json));
+    const uids: string[] = [];
+    for (let round = 0; round < 4; round++) {
+      const a = await recordContactAttempt(f.env.DB, OPERATOR, d.uid, { idempotency_key: `attempt-mixed-${round}`, channel: 'email', expected_revision: stateOf(f, d.uid).revision }, lost);
+      assert.equal(a.attempt.delivery_state, 'uncertain');
+      uids.push(a.attempt.uid);
+      const outcomes = ['delivered', 'failed', 'delivered', 'failed', 'delivered', 'failed'];
+      // Called directly so all six read the attempt before any writes (through the route, auth spaces them out).
+      const answers = await Promise.allSettled(outcomes.map((delivery_state, i) =>
+        reconcileAttempt(f.env.DB, OPERATOR, a.attempt.uid, { delivery_state, provider_ref: `fake-ref-${round}-${i}` })));
+      assert.equal(answers.filter((r) => r.status === 'fulfilled').length, 1, `round ${round}: one settle wins`);
+      assert.ok(answers.every((r) => r.status === 'fulfilled' || r.reason.code === 'attempt_settled'), 'every loser is refused attempt_settled');
+      const winner = answers.findIndex((r) => r.status === 'fulfilled');
+      const attempt = f.db.prepare('SELECT delivery_state, provider_ref FROM network_intro_contact_attempts WHERE uid = ?').get(a.attempt.uid) as any;
+      assert.deepEqual({ ...attempt }, { delivery_state: outcomes[winner], provider_ref: `fake-ref-${round}-${winner}` }, `round ${round}: the attempt keeps the winner`);
+      const mine = events().filter((e) => e.attempt_uid === a.attempt.uid);
+      assert.deepEqual(mine, [{ attempt_uid: a.attempt.uid, from: 'uncertain', delivery_state: outcomes[winner] }], `round ${round}: one event, the winner's`);
+      // Repeating the winning request later is refused and records nothing.
+      assert.equal((await call(f, 'POST', `/operator/contact-attempts/${a.attempt.uid}/reconcile`, { delivery_state: outcomes[winner], provider_ref: `fake-ref-${round}-${winner}` }, OPERATOR)).body.error, 'attempt_settled');
+    }
+    assert.deepEqual(events().map((e) => e.attempt_uid), uids, 'one event per attempt, in order');
+    assert.equal(sends, 4, 'settling never resends');
+  } finally {
+    f.db.close();
+  }
+});
+
 test('visibility: each projection carries only its own fields, and no one reads another member\'s request', async () => {
   const f = fixture();
   try {
