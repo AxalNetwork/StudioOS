@@ -12,7 +12,7 @@ import {
   REQUEST_STATES,
   notificationFor,
   readinessGaps,
-  recordContactAttempt,
+  recordContactAttempt, reconcileAttempt,
   submitRequest,
 } from '../src/services/introductionRequests.ts';
 
@@ -371,7 +371,10 @@ test('contact: a replay sends nothing again, a lost response is uncertain until 
     assert.equal(sends, 1);
     assert.equal((await call(f, 'POST', `/operator/contact-attempts/${first.attempt.uid}/reconcile`, { delivery_state: 'delivered', provider_ref: 'fake-ref-0' }, OPERATOR_2)).body.error, 'not_assigned_operator');
     assert.equal((await call(f, 'POST', `/operator/contact-attempts/${first.attempt.uid}/reconcile`, { delivery_state: 'delivered', provider_ref: 'fake-ref-0' }, OPERATOR)).status, 200);
+    const reconciled = () => (f.db.prepare(`SELECT detail_json FROM network_intro_events WHERE request_uid = ? AND event_type = 'contact_reconciled'`).all(d.uid) as any[]).map((e) => JSON.parse(e.detail_json));
+    assert.deepEqual(reconciled(), [{ attempt_uid: first.attempt.uid, from: 'uncertain', delivery_state: 'delivered' }], 'the settle records its event');
     assert.equal((await call(f, 'POST', `/operator/contact-attempts/${first.attempt.uid}/reconcile`, { delivery_state: 'failed' }, OPERATOR)).body.error, 'attempt_settled');
+    assert.equal(reconciled().length, 1, 'a refused settle records nothing');
     const second = await recordContactAttempt(f.env.DB, OPERATOR, d.uid, { idempotency_key: 'attempt-new-02', channel: 'email', expected_revision: stateOf(f, d.uid).revision }, ok);
     assert.equal(second.attempt.delivery_state, 'delivered');
     assert.equal(sends, 2);
@@ -382,6 +385,39 @@ test('contact: a replay sends nothing again, a lost response is uncertain until 
     assert.equal((f.db.prepare('SELECT COUNT(*) AS n FROM network_intro_contact_attempts WHERE request_uid=?').get(d.uid) as any).n, 2);
     assert.equal((f.db.prepare('SELECT COUNT(*) AS n FROM network_intro_events WHERE request_uid=?').get(d.uid) as any).n, before + 1);
     assert.equal(w.body.request.events.at(-1).detail.after_contact, true);
+  } finally {
+    f.db.close();
+  }
+});
+
+test('contact: two operators\' tabs settling the same uncertain attempt at once record one reconciliation event', async () => {
+  // #7673: the second settle's UPDATE matches nothing, so its event must not land either (it once did, because the
+  // event's guard re-read the state the first settle had just written).
+  const f = fixture();
+  try {
+    const me = ROLES.founder;
+    await makeReady(f, me);
+    const d = await draft(f, me);
+    await call(f, 'POST', `/${d.uid}/submit`, { expected_revision: d.revision });
+    await call(f, 'POST', `/operator/requests/${d.uid}/assign`, { expected_revision: stateOf(f, d.uid).revision }, OPERATOR);
+    await call(f, 'POST', `/operator/requests/${d.uid}/move`, { expected_revision: stateOf(f, d.uid).revision, to: 'outreach_ready' }, OPERATOR);
+    const lost = { send: async () => { throw new Error('synthetic timeout'); } };
+    const a = await recordContactAttempt(f.env.DB, OPERATOR, d.uid, { idempotency_key: 'attempt-race-1', channel: 'email', expected_revision: stateOf(f, d.uid).revision }, lost);
+    assert.equal(a.attempt.delivery_state, 'uncertain');
+    const settled = await Promise.allSettled([
+      reconcileAttempt(f.env.DB, OPERATOR, a.attempt.uid, { delivery_state: 'delivered', provider_ref: 'fake-ref-a' }),
+      reconcileAttempt(f.env.DB, OPERATOR, a.attempt.uid, { delivery_state: 'delivered', provider_ref: 'fake-ref-b' }),
+    ]);
+    assert.deepEqual(settled.map((s) => s.status).sort(), ['fulfilled', 'rejected']);
+    assert.equal((settled.find((s) => s.status === 'rejected') as PromiseRejectedResult).reason.code, 'attempt_settled');
+    const events = f.db.prepare(`SELECT detail_json FROM network_intro_events WHERE request_uid = ? AND event_type = 'contact_reconciled'`).all(d.uid) as any[];
+    assert.equal(events.length, 1, 'exactly one reconciliation event');
+    const attempt = f.db.prepare('SELECT delivery_state, provider_ref FROM network_intro_contact_attempts WHERE uid = ?').get(a.attempt.uid) as any;
+    assert.equal(attempt.delivery_state, 'delivered');
+    assert.ok(['fake-ref-a', 'fake-ref-b'].includes(attempt.provider_ref), 'the attempt keeps the winning settle\'s reference');
+    // A different outcome racing in later is refused the same way and writes nothing.
+    await assert.rejects(reconcileAttempt(f.env.DB, OPERATOR, a.attempt.uid, { delivery_state: 'failed' }), { code: 'attempt_settled' });
+    assert.equal((f.db.prepare(`SELECT COUNT(*) AS n FROM network_intro_events WHERE request_uid = ? AND event_type = 'contact_reconciled'`).get(d.uid) as any).n, 1);
   } finally {
     f.db.close();
   }
