@@ -21,7 +21,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { codeOnly } from './_codeOnly.mjs';
 import {
-  aloneOnTeam, audienceBesideSend, authorView, currentSpaceKey, emptyTeamSentence, initials, messageTime, openRoomOf,
+  aloneOnTeam, audienceBesideSend, authorView, currentSpaceKey, draftAfterPost, emptyTeamSentence, initials, messageTime, openRoomOf,
   roomListState, roomRead, roomRowLine, roomTitle, teamSpaces, threadOrder, agentStatusLine,
 } from '../src/components/advisor/teamsModel.js';
 import { PANEL_TABS, PHONE_PANEL_TABS, TeamRoomsList, deskTab } from '../src/components/advisor/EadwynPanels.jsx';
@@ -64,7 +64,8 @@ test('2. a room opened is kept under the space the chat is in, and comes back af
   // Drafts are kept per room by the chat (roomDrafts[room key]); the chat's own `input` is never a room's.
   assert.match(ADVISOR, /const \[roomDrafts, setRoomDrafts\] = useState\(\{\}\);/);
   assert.match(ADVISOR, /draft=\{roomDrafts\[openRoomSpace\.key\] \|\| ''\}/);
-  assert.match(ADVISOR, /onDraft=\{\(text\) => setRoomDrafts\(\(d\) => \(\{ \.\.\.d, \[openRoomSpace\.key\]: text \}\)\)\}/);
+  // onDraft takes a string (typing) or an updater (a post that landed), both against that room's own key.
+  assert.match(ADVISOR, /onDraft=\{\(next\) => setRoomDrafts\(\(d\) => \(\{ \.\.\.d, \[openRoomSpace\.key\]: typeof next === 'function' \? next\(d\[openRoomSpace\.key\] \|\| ''\) : next \}\)\)\}/);
   assert.doesNotMatch(ADVISOR.slice(ADVISOR.indexOf('const roomNode ='), ADVISOR.indexOf('const backToChat =')), /setInput/, 'a room never writes the chat\'s draft');
 });
 
@@ -227,4 +228,19 @@ test('8. the chat\'s wiring: a room takes the chat column, Teams leads the rail,
   assert.match(ADVISOR, /\{room \|\| \(<>\n\s+<Transcript/);
   // The interview queue stays reachable from Teams.
   assert.ok((ADVISOR.match(/teamsNode\(\{ interview: \(/g) || []).length >= 2, 'the interview queue under Teams in the card and fullscreen');
+});
+
+test('#9911 review 1: a post that lands after the room closed still clears that room\'s draft, and only the sent text', () => {
+  assert.equal(draftAfterPost('Ship it', 'Ship it'), '', 'the box still holds what was sent: cleared');
+  assert.equal(draftAfterPost('Ship it and more', 'Ship it'), 'Ship it and more', 'typed while sending: kept');
+  assert.equal(draftAfterPost('', 'Ship it'), '', 'already empty stays empty');
+  assert.equal(draftAfterPost(undefined, 'Ship it'), '');
+  assert.equal(draftAfterPost('  Ship it ', '  Ship it '), '', 'compared as sent, untrimmed');
+  // TeamRoom clears through the updater before it checks whether it is still mounted.
+  const room = codeOnly(readFileSync('frontend/src/components/advisor/TeamRoom.jsx', 'utf8'));
+  const send = room.slice(room.indexOf('const onSend = useCallback'), room.indexOf('const onOlder = useCallback'));
+  const clear = send.indexOf('onDraft?.((cur) => draftAfterPost(cur, sent));');
+  assert.ok(clear > send.indexOf('await teamRoomsApi.post('), 'cleared only after the post landed');
+  assert.ok(clear < send.indexOf('if (!alive.current) return;'), 'cleared before the unmount check');
+  assert.doesNotMatch(send, /onDraft\?\.\(''\)/, 'no unconditional clear');
 });

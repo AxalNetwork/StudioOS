@@ -142,6 +142,13 @@ export function threadOrder(pages) {
 }
 
 /** The open room of the space the chat is in, if it is still one the list offers. */
+/**
+ * The room's draft once a post has landed (#9911 review, finding 1). The post clears the box only while it still
+ * holds the text that was sent, so a post that lands after the room closed still clears that room's draft, and
+ * anything typed while it was sending stays.
+ */
+export const draftAfterPost = (current, sent) => (String(current ?? '') === String(sent ?? '') ? '' : String(current ?? ''));
+
 export function openRoomOf(openBySpace, spaceKey, spaces) {
   const key = spaceKey ? openBySpace?.[spaceKey] : null;
   return key && spaces.some((s) => s.key === key) ? key : null;

@@ -1002,7 +1002,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       key={openRoomSpace.key}
       space={openRoomSpace}
       draft={roomDrafts[openRoomSpace.key] || ''}
-      onDraft={(text) => setRoomDrafts((d) => ({ ...d, [openRoomSpace.key]: text }))}
+      onDraft={(next) => setRoomDrafts((d) => ({ ...d, [openRoomSpace.key]: typeof next === 'function' ? next(d[openRoomSpace.key] || '') : next }))}
       onBack={closeRoom}
       backLabel={backTo}
       phone={inPhone}

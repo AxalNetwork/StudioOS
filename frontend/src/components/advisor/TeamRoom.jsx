@@ -8,8 +8,8 @@ import { Unreadable } from '../../ui/Honesty.jsx';
 import { agentName, pauseWords } from '../../pages/team/teamModel.js';
 import { storedDate } from '../../pages/founder/studioPhoneModel.js';
 import {
-  agentStatusLine, aloneOnTeam, audienceBesideSend, authorView, emptyTeamSentence, messageTime, roomRowLine,
-  roomTitle, threadOrder,
+  agentStatusLine, aloneOnTeam, audienceBesideSend, authorView, draftAfterPost, emptyTeamSentence, messageTime,
+  roomRowLine, roomTitle, threadOrder,
 } from './teamsModel.js';
 
 /**
@@ -270,7 +270,8 @@ export default function TeamRoom({ space, draft = '', onDraft, onBack, backLabel
   }, [scope, sid]);
 
   const onSend = useCallback(async () => {
-    const text = String(draft || '').trim();
+    const sent = String(draft || '');
+    const text = sent.trim();
     if (!text || !scope || !sid) return;
     setSending(true);
     setSendError(null);
@@ -281,10 +282,12 @@ export default function TeamRoom({ space, draft = '', onDraft, onBack, backLabel
         room = opened?.room || null;
       }
       const r = await teamRoomsApi.post(room.uid, text);
+      // Cleared before the unmount check: the draft is the chat's, kept per room, so a post that lands after Back or a
+      // project switch still empties that room's box (else Send there posts it twice). Text typed meanwhile is kept.
+      onDraft?.((cur) => draftAfterPost(cur, sent));
       if (!alive.current) return;
       setPages((p) => [[r.message, ...(p[0] || [])], ...p.slice(1)]);
       setRead((cur) => ({ ...cur, room, audience: r?.audience || cur.audience }));
-      onDraft?.('');
     } catch (e) {
       if (!alive.current) return;
       if (e?.status === 404) { setRead({ state: 'gone' }); return; }
