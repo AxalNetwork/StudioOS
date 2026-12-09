@@ -5,10 +5,11 @@ import { ButtonLink } from '../../components/site/SiteBlocks';
 import { DOORS } from '../../lib/siteDoors';
 import { PRODUCT_PAGES } from '../../data/productPages';
 import { FOUNDER_TIERS, INVESTOR_TIERS } from '../../data/pricing';
-import { pricedTier } from '../../lib/plansPricing';
-import { PRICE_READING, PRICE_UNREAD, usePlansRead } from '../../lib/planPrices';
-import { registerPathFor, specFor } from '../../lib/planIntent';
-import { majorToMinor } from '../../lib/money';
+import { PLAN_CARDS } from '../../lib/sitePricing';
+import { priceOf } from '../../lib/pricingModel';
+import { PRICE_READING, PRICE_UNREAD, planOfKey, usePlansRead } from '../../lib/planPrices';
+import { planKeyOfSpec, registerPathFor } from '../../lib/planIntent';
+import { majorToMinor, toMajorString } from '../../lib/money';
 import NotFoundPage from '../NotFoundPage';
 import './doors.css';
 
@@ -24,62 +25,96 @@ import './doors.css';
  * (owner, 2026-10-13); the aside (when the door has one); questions; the
  * closing band.
  *
- * Plans are read from the catalogue `/pricing` reads (`data/pricing.js`): the
- * tiers and their feature lists. D1050 (#2901): the price is the plans read's
- * (`GET /api/public/plans-and-packs`), put on each tier by `pricedTier`, never
- * typed. A canvas plan names its tier; one the catalogue does not have does
- * not render, and a door left with none shows no plans section, as the
- * canvas's own `hasPlans` would.
+ * D6985 (#6985): a door's plans are Pricing's cards for its tab (`PLAN_CARDS`
+ * in `lib/sitePricing.js`, the list `/pricing` draws): which plans, what each
+ * is called and in what order. The price is the plans read's
+ * (`GET /api/public/plans-and-packs`, D1050), found by the card's `match`
+ * licence key as Pricing finds it, never typed. Pricing's feature bullets are
+ * not copied: a card lists the paywall's features (`data/pricing.js`) where
+ * that catalogue has the tier, and otherwise only says what the plan is for.
+ * The door owns its words for a plan (`desc`, `cta`, a custom plan's
+ * contact); a door plan Pricing does not sell cannot render, and a Pricing
+ * card the door has no words for still does.
  */
 
-/** The catalogue `/pricing` reads, by audience, before any price is read. */
-export const CATALOGUE = { founder: FOUNDER_TIERS, investor: INVESTOR_TIERS };
+/** Pricing's tabs (`PLAN_CARDS` keys, `/pricing?for=`) that a door can name as its `pricingTab`. */
+export const PRICING_TABS = Object.freeze(['founder', 'investor', 'advisor', 'operating-partner']);
 
-/** The catalogue with each tier priced from the plans read; a tier it could not price stays unpriced. */
-export function pricedCatalogue(read) {
+/** The paywall's feature list for a tier, where `data/pricing.js` has one (founder and investor only). */
+const PAYWALL_TIERS = { founder: FOUNDER_TIERS, investor: INVESTOR_TIERS };
+const featuresOf = (tab, id) => (PAYWALL_TIERS[tab]?.find((t) => t.id === id)?.features || []).slice();
+
+/** One Pricing card as a door tier, before any price is read: a free card is free, a paid one unpriced. */
+function tierOfCard(tab, spec) {
   return {
-    founder: FOUNDER_TIERS.map((t) => pricedTier(t, 'founder', read)),
-    investor: INVESTOR_TIERS.map((t) => pricedTier(t, 'investor', read)),
-    reading: !read || read.status === 'loading',
+    id: spec.id, name: spec.name, tag: spec.tag, match: spec.match || null, lane: spec.lane || null, cta: spec.cta || null,
+    free: !!spec.free, custom: !!spec.custom, planKey: planKeyOfSpec(spec), tab,
+    priceMonthly: spec.free ? 0 : null, features: featuresOf(tab, spec.id),
   };
+}
+
+/** Pricing's cards, by tab, before any price is read. */
+export const CATALOGUE = Object.freeze(Object.fromEntries(
+  PRICING_TABS.map((tab) => [tab, (PLAN_CARDS[tab] || []).map((spec) => tierOfCard(tab, spec))]),
+));
+
+/** The catalogue with each paid card priced from the plans read, as Pricing prices it; a card it could not price stays unpriced. */
+export function pricedCatalogue(read) {
+  const data = read?.status === 'ready' ? read.data : null;
+  const priced = Object.fromEntries(Object.entries(CATALOGUE).map(([tab, tiers]) => [tab, tiers.map((t) => {
+    if (t.free || t.custom || !data || !t.match) return { ...t };
+    const month = priceOf(planOfKey(data, t.match), 'month');
+    const usd = month && String(month.currency || 'usd').toLowerCase() === 'usd';
+    const major = usd ? toMajorString(month.unit_amount, 'USD') : null;
+    return { ...t, priceMonthly: major === null ? null : Number(major) };
+  })]));
+  return { ...priced, reading: !read || read.status === 'loading' };
 }
 
 /** A catalogue tier's monthly price, as the page prints it: the read's, or why there is none. */
 export function formatPrice(tier, reading = false) {
   if (typeof tier?.priceMonthly !== 'number' || !Number.isFinite(tier.priceMonthly)) return reading ? PRICE_READING : PRICE_UNREAD;
-  return `$${tier.priceMonthly.toLocaleString('en-US')}`;
+  const cents = Math.round(tier.priceMonthly * 100) % 100 !== 0;
+  return `$${tier.priceMonthly.toLocaleString('en-US', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 
 function tierFor(door, id, catalogue) {
-  if (!id || !door.catalogue) return null;
-  return (catalogue[door.catalogue] || []).find((t) => t.id === id) || null;
+  if (!id || !door.pricingTab) return null;
+  return (catalogue[door.pricingTab] || []).find((t) => t.id === id) || null;
 }
 
 /**
- * The plans that render: each canvas plan whose tier the catalogue has, with
- * the catalogue's price and features. The rest are left out.
+ * The plans that render: Pricing's cards for the door's tab, in Pricing's
+ * order, under Pricing's names and at the read's prices, each with the door's
+ * own words for it.
  */
 export function resolvePlans(door, catalogue = CATALOGUE) {
-  return (door.plans || []).flatMap((p) => {
-    const tier = tierFor(door, p.tier, catalogue);
-    if (!tier) return [];
-    // D1050: the plan is called what /pricing calls it, the catalogue tier's name.
+  if (!door.pricingTab) return [];
+  const words = new Map((door.plans || []).map((p) => [p.id, p]));
+  return (catalogue[door.pricingTab] || []).map((tier) => {
+    const own = words.get(tier.id) || {};
+    const plan = {
+      tier: tier.id, name: tier.name || tier.id, desc: own.desc || tier.tag || '', highlight: !!own.highlight, tag: own.tag,
+      features: (tier.features || []).slice(), cta: own.cta || tier.cta || 'Get started',
+    };
     // #6983 (X1): a plan priced by agreement says so, and never prints "Price not read".
-    if (p.custom) return [{ ...p, name: tier.name || p.name, price: 'Custom', period: p.custom.note, cta: p.custom.cta, to: p.custom.to, features: tier.features.slice() }];
-    return [{ ...p, name: tier.name || p.name, price: formatPrice(tier, catalogue.reading), period: '/ month', features: tier.features.slice(), to: planRegisterPath(door, tier) }];
+    if (tier.custom) {
+      const contact = own.custom || { note: 'Pricing agreed with Axal VC', cta: 'Contact Axal VC', to: '/contact?topic=invest' };
+      return { ...plan, price: 'Custom', period: contact.note, cta: contact.cta, to: contact.to };
+    }
+    return { ...plan, price: formatPrice(tier, catalogue.reading), period: '/ month', to: planRegisterPath(door, tier) };
   });
 }
 
 /**
  * #6984 (X2): a paid plan's button opens registration with that plan, as Pricing's cards do (`registerPathFor`):
  * `plan`, `interval` (the door shows the monthly price, so monthly) and the Pricing return as `next`, with `seen`
- * when a price was read. A tier with no paid card (the free plan) keeps the door's lane link.
+ * when a price was read. A free card keeps the door's lane link.
  */
 export function planRegisterPath(door, tier) {
-  const found = door.catalogue && tier?.id ? specFor(`${door.catalogue}:${tier.id}`) : null;
-  if (!found) return undefined;
+  if (!tier?.planKey) return undefined;
   const seen = typeof tier.priceMonthly === 'number' && tier.priceMonthly > 0 ? majorToMinor(tier.priceMonthly, 'USD') : null;
-  return registerPathFor({ lane: found.spec.lane, tab: found.tab, planKey: found.spec.storage, interval: 'monthly', seen });
+  return registerPathFor({ lane: tier.lane, tab: tier.tab, planKey: tier.planKey, interval: 'monthly', seen });
 }
 
 /** A chapter's list, with any `{price}` filled from the catalogue (or the line left out). */
@@ -146,9 +181,11 @@ function PlanCard({ p, to }) {
         <div className="ax-display ax-door-plan-amt">{p.price}</div>
         <div className="ax-door-plan-per">{p.period}</div>
       </div>
-      <ul className="ax-door-plan-feats">
-        {p.features.map((f) => <li key={f}><span className="ax-door-tick" aria-hidden="true">✓</span>{f}</li>)}
-      </ul>
+      {p.features.length > 0 && (
+        <ul className="ax-door-plan-feats">
+          {p.features.map((f) => <li key={f}><span className="ax-door-tick" aria-hidden="true">✓</span>{f}</li>)}
+        </ul>
+      )}
       <Link to={p.to || to} className="ax-btn ax-door-plan-cta">{p.cta}</Link>
     </div>
   );
@@ -286,7 +323,11 @@ export default function DoorPage({ door: key }) {
             <div className="ax-door-aside-box">
               <div>
                 <h2 id="ax-door-aside-h" className="ax-door-h2-sm ax-door-aside-t">{door.aside.t}</h2>
-                <p className="ax-door-note">{door.aside.d}</p>
+                <p className="ax-door-note">
+                  {door.aside.d}
+                  {door.aside.link && ' '}
+                  {door.aside.link && <Link to={door.aside.link.to} data-testid="door-aside-pricing">{door.aside.link.t}</Link>}
+                </p>
                 <div className="ax-door-aside-cta">
                   <ButtonLink to={door.aside.to} variant="primary">{door.aside.cta}</ButtonLink>
                 </div>
