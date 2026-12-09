@@ -171,4 +171,66 @@ test('D9802: a copy\'s Signed line carries only its own signer\'s email; the oth
   assert.deepEqual(lines, ['Signed: Ada Lovelace, 2026-12-01 (ada@example.test)', 'Countersigned: Ben Okafor, 2026-12-02']);
   assert.deepEqual(signedLines({ signer: { name: null, at: null }, counterparty: { name: null, at: null } }),
     ['Signed: Not recorded, Not recorded', 'Countersigned: Not recorded, Not recorded']);
+  // A party's own copy: the other founder countersigned, and when, without the name they typed.
+  assert.deepEqual(signedLines({ signer: { name: 'Ada Lovelace', at: '2026-12-01T10:00:00.000Z', email: 'ada@example.test' },
+    counterparty: { name: 'Ben Okafor', nameWithheld: true, at: '2026-12-02T09:00:00.000Z' } }),
+  ['Signed: Ada Lovelace, 2026-12-01 (ada@example.test)', 'Countersigned by the other founder, 2026-12-02']);
+});
+
+/** The text a PDF draws: every Flate stream inflated, then its hex and literal strings decoded (pdf-lib writes both). */
+async function pdfText(bytes: Uint8Array): Promise<string> {
+  const { inflateSync } = await import('node:zlib');
+  const raw = Buffer.from(bytes);
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    const s = raw.indexOf('stream', at);
+    if (s < 0) break;
+    const start = s + (raw[s + 6] === 0x0d ? 8 : 7);
+    const end = raw.indexOf('endstream', start);
+    if (end < 0) break;
+    try { out.push(inflateSync(raw.subarray(start, end)).toString('latin1')); } catch { out.push(raw.subarray(start, end).toString('latin1')); }
+    at = end + 9;
+  }
+  const text = out.join('\n');
+  const hex = [...text.matchAll(/<([0-9A-Fa-f]+)>/g)].map((m) => Buffer.from(m[1], 'hex').toString('latin1'));
+  const lit = [...text.matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map((m) => m[1]);
+  return [...hex, ...lit].join('\n');
+}
+
+test('D9802: a founder\'s own PDF never carries the other founder\'s typed name; an admin\'s read carries both', async () => {
+  const db = freshDb(); withDocs(db);
+  await call(db, 2, 'POST', '/connections/c-open/nda/sign', { accepted: true, signer_name: 'Ben Okafor' });
+  await call(db, 1, 'POST', '/connections/c-open/nda/sign', { accepted: true, signer_name: 'Ada Lovelace' });
+  const ada = await pdfText((await pdf(db, 1, '/connections/c-open/nda.pdf')).bytes);
+  assert.match(ada, /Signed: Ada Lovelace, \d{4}-\d{2}-\d{2} \(ada@example\.test\)/);
+  assert.match(ada, /Countersigned by the other founder, \d{4}-\d{2}-\d{2}/);
+  assert.ok(!ada.includes('Ben Okafor'), 'Ada read the name Ben typed');
+  assert.ok(!ada.includes('ben@example.test'), 'Ada read Ben\'s email on her copy');
+  // Asking for the other copy changes nothing for a party.
+  const ben = await pdfText((await pdf(db, 2, '/connections/c-open/nda.pdf?party=a')).bytes);
+  assert.match(ben, /Signed: Ben Okafor/);
+  assert.ok(!ben.includes('Ada Lovelace'), 'Ben read the name Ada typed');
+  // The admin's read is the separate projection that may carry both typed names.
+  const admin = await pdfText((await pdf(db, 9, '/connections/c-open/nda.pdf?party=a')).bytes);
+  assert.match(admin, /Signed: Ada Lovelace/);
+  assert.match(admin, /Countersigned: Ben Okafor, \d{4}-\d{2}-\d{2}/);
+});
+
+test('D9802: a founder whose co-founder access was taken away gets neither the PDF nor a signature', async () => {
+  const db = freshDb(); withDocs(db);
+  await call(db, 2, 'POST', '/connections/c-open/nda/sign', { accepted: true, signer_name: 'Ben Okafor' });
+  await call(db, 1, 'POST', '/connections/c-open/nda/sign', { accepted: true, signer_name: 'Ada Lovelace' });
+  const was = ROLE[3];
+  try {
+    db.prepare(`UPDATE users SET role = 'investor' WHERE id = 3`).run();
+    ROLE[3] = 'investor';
+    // Cy holds one signature on c-half; with founder access gone, the PDF and a second signature are both refused.
+    const half = await pdf(db, 3, '/connections/c-half/nda.pdf');
+    assert.equal(half.status, 403);
+    const sign = await call(db, 3, 'POST', '/connections/c-half/nda/sign', { accepted: true, signer_name: 'Cy Ng' });
+    assert.equal(sign.status, 403);
+    assert.equal((db.prepare(`SELECT nda_signed_at_b FROM cofounder_connections WHERE uid = 'c-half'`).get() as any).nda_signed_at_b, null);
+    assert.equal(notices(db, 1).filter((n) => JSON.parse(n.payload).connection_uid === 'c-half').length, 0, 'a refused signature sent a notice');
+  } finally { ROLE[3] = was; }
 });

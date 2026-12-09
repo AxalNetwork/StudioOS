@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { latestCanarySlot, observeCanary } from '../../scripts/check-magic-link-canary.mjs';
+import { latestCanarySlot, observeCanary, startSteps } from '../../scripts/check-magic-link-canary.mjs';
 
 const address = 'canary@example.invalid';
 const slot = Date.UTC(2026, 10, 17, 3, 45);
@@ -153,4 +153,20 @@ test('the scheduled CLI sends read queries only and reports its coverage in the 
     assert.match(report, /Public-edge access, inbox delivery, and sign-in remain unverified/);
     assert.match(report, state === 'complete' ? /Application checks passed/ : /Incomplete observation/);
   }
+});
+
+test('#8755: a slow start names each step the Worker timed, and only known steps as whole milliseconds', async (t) => {
+  const { write, observe } = fixture(t);
+  const phases = { schema: 4, rate_ip: 30, rate_email: 28, token_insert: 61, name_read: 5902, send: 140, retire: 35 };
+  write(JSON.stringify({ ...receipt, startMs: 6200, phases }));
+  const slow = await observe();
+  assert.equal(slow.code, 1);
+  assert.match(slow.detail, /start_latency took 6200 ms \(budget 5000 ms\) \(steps in ms: schema 4, rate_ip 30, rate_email 28, token_insert 61, name_read 5902, send 140, retire 35\)/);
+  write(JSON.stringify({ ...receipt, phases }));
+  assert.match((await observe()).detail, /HTTP 202 in 123 ms \(steps in ms: schema 4,.* retire 35\)\. The token row/);
+  write(JSON.stringify({ ...receipt, startMs: 6200 }));
+  assert.match((await observe()).detail, /budget 5000 ms\)\./, 'a receipt from before #8755 reads as before');
+  assert.equal(startSteps({ schema: -1, rate_ip: 1.5, send: '9', other: 7, retire: 2 }), ' (steps in ms: retire 2)');
+  assert.equal(startSteps(null), '');
+  assert.equal(startSteps({}), '');
 });

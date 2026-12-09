@@ -97,7 +97,6 @@ async function shot(page, name, el = null) {
   if (el) await el.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
 }
-const activeName = (page) => page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim() || '');
 const focusInside = (page, sel) => page.evaluate((s) => Boolean(document.activeElement?.closest(s)), sel);
 async function search(page, q) {
   await page.getByLabel('Find a person').fill(q);

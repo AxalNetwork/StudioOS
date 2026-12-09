@@ -20,7 +20,12 @@ const RUN = '6a0e0d0c-0000-4000-8000-00000000000a';
 // D7754: the lists the page offers are the Worker's `vocabulary` on GET /mappings and POST /mappings/record, read
 // here from the service file so the stand-in answers what the Worker would.
 const SVC = readFileSync(resolve(import.meta.dirname, '..', '..', '..', 'cloudflare-worker/src/services/researchSourceMapping.ts'), 'utf8');
-const svcList = (name) => [...(new RegExp(`export const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]`).exec(SVC)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
+const svcList = (name) => {
+  const declarations = SVC.matchAll(/export const ([A-Z_]+) = Object\.freeze\(\[([\s\S]*?)\]/g);
+  const declaration = Array.from(declarations).find(([, exportedName]) => exportedName === name);
+  if (!declaration) throw new Error(name + ' is not exported by the Worker');
+  return [...declaration[2].matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+};
 const DECISIONS = svcList('DECISIONS');
 const VOCAB = {
   kinds: svcList('KINDS'), decisions: DECISIONS, target_types: svcList('TARGET_TYPES'), grounds: svcList('GROUNDS'),

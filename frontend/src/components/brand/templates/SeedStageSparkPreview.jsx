@@ -70,7 +70,7 @@ export default function SeedStageSparkPreview({ data = {} }) {
         backgroundSize: '36px 36px',
       }}>
         <div style={{ ...mono, display: 'flex', alignItems: 'center', gap: 6 }}>{dot} Seed memo · raising now</div>
-        <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 34, lineHeight: 1.05, margin: '12px 0 0', maxWidth: 520 }}>{headline}</h1>
+        <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 34, lineHeight: 1.05, margin: '12px 0 0', maxWidth: 520 }}>{headline}</p>
         <p style={{ marginTop: 12, maxWidth: 460, fontSize: 11, lineHeight: 1.6, color: muted }}>{subheadline}</p>
         <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ background: paletteAccent, color: paletteBg, padding: '7px 14px', fontFamily: MONO, fontSize: 10, fontWeight: 600, borderRadius: 2 }}>{ctaText} ↗</span>

@@ -3,20 +3,21 @@
  *
  * It draws one party's copy: the document both founders were shown (`documents.content`, rendered by
  * `renderNda` with that copy's signer's name and email), then the Signed lines. Only this copy's own signer's
- * email appears, on their own Signed line (D639). The other founder is named by the name they typed, with no
- * email, as their copy would name this one. Nothing here reads a database or decides who may read; the route does.
+ * email appears, on their own Signed line (D639). The other founder's line carries no email. It carries their
+ * typed name only on an admin's read: a founder never reads the name the other founder typed (D9802, the issue's
+ * rule), so on a party's own copy the line says the other founder countersigned, and when. Nothing here reads a database or decides who may read; the route does.
  * Helvetica is WinAnsi only, so text passes through `winAnsiSafe`, as the legal paper's fallback does (services/pdf.ts).
  */
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { winAnsiSafe } from './legalDocFormat';
 
-export interface NdaSignature { name: string | null; at: string | null; email?: string | null }
+export interface NdaSignature { name: string | null; at: string | null; email?: string | null; nameWithheld?: boolean }
 export interface NdaPdfInput {
   title: string;
   body: string;
   /** This copy's signer, with their own email. */
   signer: NdaSignature;
-  /** The other founder: a typed name and a time, never an email. */
+  /** The other founder: a time, never an email; their typed name only when `nameWithheld` is not set (an admin's read). */
   counterparty: NdaSignature;
 }
 
@@ -26,7 +27,9 @@ const day = (iso: string | null) => (iso ? String(iso).slice(0, 10) : 'Not recor
 export function signedLines(input: Pick<NdaPdfInput, 'signer' | 'counterparty'>): [string, string] {
   const s = input.signer; const o = input.counterparty;
   const own = `Signed: ${s.name || 'Not recorded'}, ${day(s.at)}${s.email ? ` (${s.email})` : ''}`;
-  const other = `Countersigned: ${o.name || 'Not recorded'}, ${day(o.at)}`;
+  const other = o.nameWithheld
+    ? `Countersigned by the other founder, ${day(o.at)}`
+    : `Countersigned: ${o.name || 'Not recorded'}, ${day(o.at)}`;
   return [own, other];
 }
 

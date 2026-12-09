@@ -19,7 +19,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BrandProvider } from '../DeckBase';
+import { BrandProvider, DeckH1 } from '../DeckBase';
 
 /* ───────────────────────────── tokens ───────────────────────────── */
 
@@ -212,12 +212,12 @@ const Eyebrow: React.FC<{ children: React.ReactNode; color?: string }> = ({ chil
 );
 
 const Display: React.FC<{ children: React.ReactNode; size?: number; color?: string }> = ({ children, size = 80, color = C.ink }) => (
-  <h1
+  <DeckH1
     className="leading-[0.98] tracking-[-0.025em]"
     style={{ fontFamily: fontDisplay, fontWeight: 600, fontSize: `${size}px`, color }}
   >
     {children}
-  </h1>
+  </DeckH1>
 );
 
 const Body: React.FC<{ children: React.ReactNode; color?: string; size?: number }> = ({ children, color = C.textSoft, size = 17 }) => (
@@ -468,9 +468,9 @@ const S1Opening: React.FC<{ d: NarrativeData; e: Edit; step: number; total: numb
       <Eyebrow color="#F7E2B5">
         <Editable value={d.opening.eyebrow} path={['opening', 'eyebrow']} onEdit={e} />
       </Eyebrow>
-      <h1 className="leading-[0.96] tracking-[-0.02em]" style={{ fontFamily: fontDisplay, fontWeight: 600, fontSize: 88, color: '#fff', maxWidth: 980 }}>
+      <DeckH1 className="leading-[0.96] tracking-[-0.02em]" style={{ fontFamily: fontDisplay, fontWeight: 600, fontSize: 88, color: '#fff', maxWidth: 980 }}>
         <Editable value={d.opening.headline} path={['opening', 'headline']} onEdit={e} multiline />
-      </h1>
+      </DeckH1>
       <div className="mt-6 text-[18px]" style={{ fontFamily: fontEditorial, color: '#C9C4B8', fontStyle: 'italic', maxWidth: 720 }}>
         <Editable value={d.opening.whisper} path={['opening', 'whisper']} onEdit={e} multiline />
       </div>
