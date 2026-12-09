@@ -390,12 +390,8 @@ async function enrichWithCrawl(
       if (/pric|plan/i.test(page.url) && page.pricingHints.length) {
         signals.push({ id: uid(), candidate_id: cand.id, signal_type: 'pricing', label: 'Public pricing', detail: page.pricingHints.slice(0, 4).join(', ') });
       }
-      if (/career|job/i.test(page.url)) {
-        signals.push({ id: uid(), candidate_id: cand.id, signal_type: 'hiring', label: 'Careers page live', detail: page.title || page.url });
-      }
-      if (/blog|news|press/i.test(page.url)) {
-        signals.push({ id: uid(), candidate_id: cand.id, signal_type: 'content', label: 'Active content/press', detail: page.headings[0] || page.title || page.url });
-      }
+      // D9668 (#9668): a careers, jobs, blog, news or press page that answers proves only that it was fetched. It
+      // stays a captured source above; it is no hiring or content signal, and so no activity on the run.
     } else if (failed && failedRead(url === targets[0], page)) {
       failed.push(failedSource(cand.id, url, page));
     }
@@ -760,7 +756,8 @@ export async function runCompetitorAnalysis(
   output.run_steps = steps;
   if (inputs.subject) output.excluded = [{ name: inputs.subject.name, domain: inputs.subject.domain, uid: inputs.subject.uid, reason: 'subject' }];
   sources.push(...failed);
-  // Fold discovered activity signals into the output for the UI.
+  // Fold discovered activity signals into the output for the UI. D9668: the crawl no longer emits `hiring` or
+  // `content` from a page's URL alone, so a new run's list is empty until a signal reads real activity.
   output.activity_signals = signals
     .filter((s) => s.signal_type === 'hiring' || s.signal_type === 'content')
     .map((s) => {

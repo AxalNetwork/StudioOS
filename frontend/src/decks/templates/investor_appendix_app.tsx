@@ -15,7 +15,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BrandProvider } from '../DeckBase';
+import { BrandProvider, DeckH1 } from '../DeckBase';
 import {
   AreaChart,
   Area,
@@ -322,9 +322,9 @@ const SectionLabel: React.FC<{ children: React.ReactNode; color?: string }> = ({
 );
 
 const Title: React.FC<{ children: React.ReactNode; size?: number }> = ({ children, size = 36 }) => (
-  <h1 className="leading-[1.06] tracking-[-0.015em]" style={{ fontFamily: fontSerif, fontWeight: 600, fontSize: `${size}px`, color: C.ink }}>
+  <DeckH1 className="leading-[1.06] tracking-[-0.015em]" style={{ fontFamily: fontSerif, fontWeight: 600, fontSize: `${size}px`, color: C.ink }}>
     {children}
-  </h1>
+  </DeckH1>
 );
 
 const Sub: React.FC<{ children: React.ReactNode }> = ({ children }) => (

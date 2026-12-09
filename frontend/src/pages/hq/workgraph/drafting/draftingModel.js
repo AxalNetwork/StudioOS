@@ -252,7 +252,10 @@ export function refusalWords(r) {
 
 /** One idempotency key per opened sheet, so a retry of the same submission replays rather than acting twice. */
 export function newKey(prefix) {
-  const rand = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const webCrypto = globalThis.crypto;
+  const rand = typeof webCrypto.randomUUID === 'function'
+    ? webCrypto.randomUUID()
+    : Array.from(webCrypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
   return `${prefix}:${rand}`.slice(0, 150);
 }
 

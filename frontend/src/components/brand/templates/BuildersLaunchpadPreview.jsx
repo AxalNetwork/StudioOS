@@ -53,7 +53,7 @@ export default function BuildersLaunchpadPreview({ data = {} }) {
       {/* Hero + facts grid */}
       <div style={{ padding: '30px 28px 28px', borderBottom: `1px solid ${paletteSecondary}` }}>
         <p style={{ ...um, ...muted, margin: '0 0 10px' }}>Hiring · Technical co-founder · SF preferred, remote OK</p>
-        <h1 style={{ fontSize: 28, fontWeight: 500, lineHeight: 1.1, letterSpacing: '-.01em', margin: 0, maxWidth: 560 }}>{headline}</h1>
+        <p style={{ fontSize: 28, fontWeight: 500, lineHeight: 1.1, letterSpacing: '-.01em', margin: 0, maxWidth: 560 }}>{headline}</p>
         <p style={{ ...body, marginTop: 12, maxWidth: 480 }}>{subheadline}</p>
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
           <span style={{ background: paletteAccent, color: '#090e11', fontSize: 10, fontWeight: 600, padding: '8px 14px' }}>{ctaText} →</span>
