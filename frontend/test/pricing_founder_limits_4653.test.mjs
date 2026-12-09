@@ -30,7 +30,7 @@ const KINDS = [
   ['startups', /\bstartups?\b/],
   ['interviews and OKRs', /interviews.*OKRs/],
   ['introductions a month', /introductions a month/],
-  ['AI allowance', /AI tokens/],
+  ['AI allowance', /AI tokens|AI allowance/],
 ];
 
 test('every founder card carries its four limits, apart from its other lines', () => {
@@ -44,8 +44,8 @@ test('every founder card carries its four limits, apart from its other lines', (
   }
   const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
   assert.deepEqual(byId.free.limits, ['1 active startup', 'Validate: 5 customer interviews and 3 OKRs', 'Accept up to 3 introductions a month', 'AI runs from AI tokens you top up']);
-  assert.deepEqual(byId.growth.limits, ['Unlimited startups', 'Unlimited interviews and OKRs', 'Accept up to 10 introductions a month', '$19.75 of AI tokens a month']);
-  assert.deepEqual(byId.studio.limits, ['Unlimited startups', 'Unlimited interviews and OKRs', 'Accept up to 25 introductions a month', '$62.25 of AI tokens a month']);
+  assert.deepEqual(byId.growth.limits, ['Unlimited startups', 'Unlimited interviews and OKRs', 'Accept up to 10 introductions a month', '$19.75 monthly AI allowance']);
+  assert.deepEqual(byId.studio.limits, ['Unlimited startups', 'Unlimited interviews and OKRs', 'Accept up to 25 introductions a month', '$62.25 monthly AI allowance']);
 });
 
 test('a founder limit is a catalogue line: the spec names lines its feats already hold', () => {

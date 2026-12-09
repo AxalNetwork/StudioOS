@@ -38,6 +38,7 @@
  * `data/productPages.js`, which holds its title and description.
  */
 import { TOKEN_PACKS_PATH } from './aiTokens.js';
+import { FREE_FUNDING, PAID_FUNDING } from './aiFunding.js';
 
 export const DOOR_ORDER = ['founders', 'investors', 'partners', 'advisors'];
 
@@ -61,8 +62,8 @@ export const AI_TOKENS = {
   t: 'The plan pays for the workspace. Tokens pay for the AI.',
   d: 'Eadwyn and the AI tools run on tokens, billed apart from your plan, so past your allowance you pay only for the AI you use.',
   points: [
-    'Every plan, Free included, comes with an AI allowance that resets each day and each month.',
-    'AI work draws on that allowance first.',
+    FREE_FUNDING,
+    `${PAID_FUNDING} It resets on the 1st of each month.`,
     'When it runs out, add tokens: each dollar you add is a dollar of AI use.',
     'Tokens you buy never expire.',
     'Your allowance, what you have used, and your token balance are shown in the product.',
@@ -210,7 +211,7 @@ export const DOORS = {
     tokens: AI_TOKENS,
     faq: [
       { q: 'Do I pay to start?', a: 'No. The Free plan lets you start validating one idea, apply to the Spin-Out Lab, and be found by investors, and it stays free. Validate + Build and Raise + Grow are monthly plans for the cycles you are in.' },
-      { q: 'What are tokens?', a: 'Tokens pay for AI use, apart from your plan. Every plan includes an AI allowance each day and each month; if you use it up, you add tokens, and each dollar you add is a dollar of AI use. Tokens you buy never expire.' },
+      { q: 'What are tokens?', a: 'Tokens pay for AI use, apart from your plan. Free includes no AI allowance, so AI runs there use tokens you buy. An eligible paid plan includes a monthly AI allowance, used first; past it you add tokens, and each dollar you add is a dollar of AI use. Tokens you buy never expire.' },
       { q: 'How do introductions work?', a: 'They are earned through your venture-readiness record. When an investor wants to meet, the introduction proceeds under a three-way NDA once you accept.' },
       { q: 'Can I bring an existing startup?', a: 'Yes. Import your company and start in Validate, Build, Raise, or Grow. You do not have to take the Lab.' },
       // Cut: "and is labelled as such in the product" (no such label exists).
@@ -308,7 +309,7 @@ export const DOORS = {
       { q: 'Where do companies come from?', a: 'From the Axal workspace: founders building in the Spin-Out Lab or bringing an existing company, each with a venture-readiness record. Nothing arrives as cold inbound.' },
       { q: 'I am an LP, not a GP. Do I belong here?', a: 'Yes. LPs can see portfolio reporting today. A dedicated LP data room and capital-account portal is coming soon.' },
       { q: 'Can I try before paying?', a: 'Yes. Every account can start a 14-day Professional trial with no card. The Free plan stays free.' },
-      { q: 'What are tokens?', a: 'Tokens pay for AI use, apart from your plan. Every plan includes an AI allowance each day and each month; if you use it up, you add tokens, and each dollar you add is a dollar of AI use. Tokens you buy never expire.' },
+      { q: 'What are tokens?', a: 'Tokens pay for AI use, apart from your plan. Free includes no AI allowance, so AI runs there use tokens you buy. An eligible paid plan includes a monthly AI allowance, used first; past it you add tokens, and each dollar you add is a dollar of AI use. Tokens you buy never expire.' },
       { q: 'Do I still need a separate CRM?', a: 'No. Pipeline, relationships, and notes live in one place. Deal flow is the CRM.' },
     ],
     closing: 'Spend your time on the deals that matter.',
