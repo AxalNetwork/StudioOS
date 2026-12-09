@@ -1067,6 +1067,12 @@ jobs:
       - name: Narrow signed-in header (fixtures, no preview)
         working-directory: frontend
         run: npx --no-install playwright test -c playwright.config.js tests/e2e/narrow_header_8682.spec.js --retries=0 --trace off
+      # #9278 (D9278): Eadwyn's "/" picker, the Actions button, a module's form from the composer, its receipt and
+      # Choose project at 1440 and 390, light and dark. Synthetic fixtures only, same docs/ pattern as the step above;
+      # no trace is recorded.
+      - name: Eadwyn command picker and Actions (fixtures, no preview)
+        working-directory: frontend
+        run: npx --no-install playwright test -c playwright.config.js tests/e2e/command_picker_9278.spec.js --retries=0 --trace off
       # #8537 (D8537): the public journey at 1440 and 390 — Pricing to sign-up and back to the plan's checkout, a Grow
       # action through sign-in and back, a session that ended back in by the email link. The local Worker in
       # tests/e2e/_helpers.js serves the docs/ built above and keeps the sign-in links in an outbox; no email, no account.
