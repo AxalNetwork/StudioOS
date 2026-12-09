@@ -5,6 +5,10 @@
  *                                                          marked on both sides, each attribute's answer
  *   GET /api/research/company-directory/:uid/completeness  lookup, competitor research, partner
  *                                                          discovery and investment-firm discovery
+ *   GET /api/research/company-facts/search                  D7859 (#7859): capability search by one
+ *                                                          attribute and an optional whole term, with
+ *                                                          matches, recorded-not-supporting and
+ *                                                          needs-research counts over served companies
  *
  * The Companies rule (researchCompaniesAccess.ts, D7178) is checked before the record is read, so a
  * refusal never says whether the company exists. The record is read through researchCompanyRead
@@ -18,7 +22,15 @@ import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { admitsCompanies, refuseCompanies } from '../services/researchCompaniesAccess';
 import { readCompanyByUid } from '../services/researchCompanyRead';
-import { companyCompleteness, companyFacts, readCompanyFactRows } from '../services/researchCompanyFacts';
+import {
+  CapabilitySearchQueryError,
+  capabilitySearch,
+  companyCompleteness,
+  companyFacts,
+  parseCapabilitySearch,
+  readCapabilitySearchRows,
+  readCompanyFactRows,
+} from '../services/researchCompanyFacts';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import clientPrep from './research_client_prep';
@@ -62,6 +74,28 @@ router.get('/company-directory/:uid/completeness', async (c) => {
   const got = await load(c);
   if ('response' in got) return got.response;
   return c.json(companyCompleteness(got.record, got.facts));
+});
+
+// D7859 (#7859): the Companies rule is checked before anything is read, as on the two reads above. The
+// served rows are researchCompanyRead's COUNTED_COMPANIES, so a record they do not serve is never returned.
+router.get('/company-facts/search', async (c) => {
+  if (!admitsCompanies(await requireAuth(c))) return refuseCompanies(c);
+  let query;
+  try {
+    query = parseCapabilitySearch((k) => c.req.query(k));
+  } catch (error) {
+    if (!(error instanceof CapabilitySearchQueryError)) throw error;
+    return refuse(c, 400, { code: error.code, message: error.sentence, extra: { field: error.field } });
+  }
+  try {
+    return c.json(capabilitySearch(query, await readCapabilitySearchRows(c.env, query.attribute)));
+  } catch (error) {
+    return refuse(c, 503, {
+      code: 'capability_search_unreadable',
+      message: 'The capability search could not be read. Please retry.',
+      raw: error,
+    });
+  }
 });
 
 export const mount: RouteMount = { path: '/api/research', router: router, before: [clientPrep] };
