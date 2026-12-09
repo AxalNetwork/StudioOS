@@ -6,6 +6,8 @@ import { researchStudyQuestionsApi as api } from '../src/lib/api/researchStudyQu
 import { useProjectRead } from '../src/pages/research/MyResearch.jsx';
 import StudyQuestions, { StudyQuestionsContext } from '../src/pages/research/study/StudyQuestions.jsx';
 import StudyDecision from '../src/pages/research/study/StudyDecision.jsx';
+import StudyCompleteness, { completenessView, COMPLETENESS_TOPICS } from '../src/pages/research/study/StudyCompleteness.jsx';
+import { researchStudyStatusApi as statusApi } from '../src/lib/api/researchStudyStatus.js';
 import { mountContracts } from './_contracts_dom.mjs';
 
 const h = React.createElement;
@@ -187,4 +189,115 @@ test('a newer question revision keeps the edit draft and requires an explicit re
     await submit(m);
     assert.deepEqual(attempts, [['Keep my revised question', 1], ['Keep my revised question', 2]]);
   } finally { await m.unmount(); }
+});
+
+// ── Completeness (RST-07 A, #7726's read) ──────────────────────────────────────
+
+const facts = (o = {}) => ({ own_fields: {}, references: {}, questions: { open: 0, answered: 0, set_aside: 0 },
+  links: { supporting: 0, contradicting: 0, context: 0 }, ...o });
+const topic = (key, state = 'nothing_recorded', f = facts(), notAvailable = []) => ({ topic: key, state, facts: f, kinds_not_available: notAvailable });
+function completenessRead(over = {}) {
+  const topics = COMPLETENESS_TOPICS.map(([key]) => over[key] ?? topic(key));
+  return { recorded: true, topics };
+}
+const ok = (value) => ({ status: 'ok', value });
+
+test('completeness reads the seven topics in order with their counts in words, and never draws a guessed state', () => {
+  const v = completenessView(ok(completenessRead({
+    customer_definition: topic('customer_definition', 'in_progress', facts({ own_fields: { 'study.product': true, 'study.product_boundary': false,
+      'segments.live': 2, 'segments.beachhead': 1 } })),
+    demand: topic('demand', 'contradicting_evidence', facts({ references: { discovery_interview: 3, validate_segment: 0 },
+      questions: { open: 0, answered: 2, set_aside: 1 }, links: { supporting: 3, contradicting: 1, context: 2 } })),
+    pricing: topic('pricing', 'addressed', facts({ questions: { open: 0, answered: 1, set_aside: 0 }, links: { supporting: 1, contradicting: 0, context: 0 } }),
+      ['price_observation']),
+  })), true);
+  assert.equal(v.state, 'value');
+  assert.deepEqual(v.rows.map((r) => [r.label, r.words]), [['Customer definition', 'In progress'], ['Demand', 'Contradicting evidence'],
+    ['Size', 'Nothing recorded'], ['Competition', 'Nothing recorded'], ['Pricing', 'Addressed'], ['Channels', 'Nothing recorded'], ['Risks', 'Nothing recorded']]);
+  assert.deepEqual(v.rows[1].lines, ['3 references (Interview 3)', '0 open questions · 2 answered · 1 set aside', '3 supporting · 1 contradicting · 2 context']);
+  assert.deepEqual(v.rows[0].own.map((o) => `${o.words}: ${o.value}`),
+    ['Product: Recorded', 'Product boundary: Not recorded', 'Segments: 2', 'Beachhead segment: 1']);
+  assert.deepEqual(v.rows[4].notAvailable, ['Price observation']);
+  assert.equal(v.rows[2].lines[0], '0 references');
+  assert.equal(v.rows[6].lines[1], '0 open questions · 0 answered · 0 set aside');
+  // Nothing anywhere reads as a score or a percentage.
+  assert.doesNotMatch(JSON.stringify(v), /%|score/i);
+
+  // No study: None, and the read is not consulted.
+  assert.deepEqual(completenessView(ok(completenessRead()), false), { state: 'none' });
+  assert.deepEqual(completenessView(ok({ recorded: false, topics: null }), true), { state: 'none' });
+  assert.deepEqual(completenessView({ status: 'loading', value: null }, true), { state: 'loading' });
+  assert.deepEqual(completenessView({ status: 'failed', value: null }, true), { state: 'unavailable' });
+  // A shape this screen does not know is Unavailable, never a row of zeros.
+  const bad = [
+    { recorded: true, topics: completenessRead().topics.slice(0, 6) },
+    { recorded: true, topics: [...completenessRead().topics, topic('regulation')] },
+    { recorded: true, topics: [...completenessRead().topics].reverse() },
+    completenessRead({ size: topic('size', 'scored') }),
+    completenessRead({ size: topic('size', 'in_progress', facts({ questions: { open: 1, answered: null, set_aside: 0 } })) }),
+    completenessRead({ size: topic('size', 'in_progress', facts({ references: { market_observation: -1 } })) }),
+    completenessRead({ size: topic('size', 'in_progress', facts({ own_fields: { 'study.horizon_months': 'twelve' } })) }),
+    completenessRead({ size: { topic: 'size', state: 'in_progress' } }),
+    { topics: completenessRead().topics },
+  ];
+  for (const value of bad) assert.deepEqual(completenessView(ok(value), true), { state: 'unavailable' }, JSON.stringify(value).slice(0, 120));
+});
+
+function CompletenessHarness({ hasStudy = true }) {
+  const [questions, retryQuestions] = useProjectRead(() => api.list('p1'), 'p1');
+  return h(StudyQuestionsContext.Provider, { value: { questions, retryQuestions, findings } },
+    h(StudyQuestions, { projectUid: 'p1', archived: false, hasStudy }),
+    h(StudyCompleteness, { projectUid: 'p1', hasStudy, studyVersion: 4 }));
+}
+
+test('completeness on screen: None with no request when there is no study; Unavailable with Retry, then the topics; re-read after a question is added', async t => {
+  let calls = 0;
+  let fail = true;
+  let rows = [];
+  stub(t, { list: async () => read(rows), create: async (uid, body) => { rows = [{ ...openQuestion, ...body }]; return { uid: 'q1', ...read(rows) }; } });
+  t.mock.method(statusApi, 'completeness', async () => {
+    calls += 1;
+    if (fail) throw Object.assign(new Error('down'), { status: 503 });
+    return completenessRead(rows.length ? { pricing: topic('pricing', 'in_progress', facts({ questions: { open: 1, answered: 0, set_aside: 0 } })) } : {});
+  });
+
+  let m = await mountContracts(h(CompletenessHarness, { hasStudy: false }), '/research/projects/p1/study/scope', { role: 'founder' });
+  try {
+    assert.match(text(section(m, 'study-completeness')), /None\. This project has no study/);
+    assert.equal(calls, 0, 'no study: no completeness request');
+  } finally { await m.unmount(); }
+
+  m = await mountContracts(h(CompletenessHarness), '/research/projects/p1/study/scope', { role: 'founder' });
+  try {
+    await m.flush();
+    const failed = text(section(m, 'study-completeness'));
+    assert.match(failed, /Unavailable.*Study completeness could not be read/);
+    assert.doesNotMatch(failed, /Nothing recorded|In progress|Addressed|0 open/);
+    fail = false;
+    // The questions read succeeded, so the only Retry on screen is completeness's.
+    const retry = m.nodes().find((n) => n.tagName === 'BUTTON' && /Retry/.test(text(n)));
+    await act(async () => m.props(retry).onClick());
+    await m.flush();
+    const shown = text(section(m, 'study-completeness'));
+    assert.match(shown, /Customer definition.*Nothing recorded.*Pricing.*Nothing recorded.*Risks/);
+    assert.match(shown, /No score, no percentage/);
+    assert.match(shown, /Evidence coverage.*says nothing about completeness/);
+    const before = calls;
+    await click(m, 'Add question');
+    await change(m, 'Question', 'TEXTAREA', openQuestion.text);
+    await change(m, 'Topic', 'SELECT', 'pricing');
+    await submit(m);
+    await m.flush();
+    assert.ok(calls > before, 'a question write reads completeness again');
+    assert.match(text(section(m, 'study-completeness')), /Pricing.*In progress.*1 open question · 0 answered/);
+  } finally { await m.unmount(); }
+});
+
+
+test('Scope and questions mounts completeness between the questions and the decisions, for a project with or without a study', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/pages/research/study/sections/ScopeAndQuestions.jsx', import.meta.url), 'utf8');
+  const at = (s) => src.indexOf(s);
+  assert.ok(at('<StudyQuestions ') > 0 && at('<StudyQuestions ') < at('<StudyCompleteness ') && at('<StudyCompleteness ') < at('<StudyDecision '));
+  assert.match(src, /<StudyCompleteness [^>]*hasStudy=\{!!study\}[^>]*studyVersion=\{study\?\.version\}/);
 });
