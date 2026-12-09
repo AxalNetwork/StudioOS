@@ -449,7 +449,7 @@ export function presentStatementFields(st: FundStatements | null, reviews: Map<s
  * read; it failing makes those parts Unavailable, and the row's own facts are
  * still served. `today` is the Worker's date, which every Old flag is measured from.
  */
-export async function fundProfile(env: Env, row: DirectoryRow, reviews: Map<string, FundSourceRow>, today: Date = new Date()) {
+export async function fundProfile(env: Env, row: DirectoryRow, reviews: Map<string, FundSourceRow>, today: Date = new Date(), viewer?: OrgViewer | null) {
   let statements: FundStatements | null;
   try {
     statements = (await readFundStatements(env, [row.uid])).get(row.uid) ?? { current: [], past: [] };
@@ -460,7 +460,7 @@ export async function fundProfile(env: Env, row: DirectoryRow, reviews: Map<stri
   return {
     provenance: rowProvenance(row, reviews),
     proposed,
-    history: await vehicleHistory(env, row, proposed.manager_name as ProposedValue, reviews),
+    history: await vehicleHistory(env, row, proposed.manager_name as ProposedValue, reviews, viewer),
   };
 }
 
