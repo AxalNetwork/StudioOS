@@ -71,6 +71,8 @@ test('investor Network zones match Pages · Investor Network (IN1–IN3)', () =>
 test('investor Research zones match Pages · Investor Research (IR1–IR5)', () => {
   const research = investor.rows.find((r) => r.label === 'Research');
   assert.deepEqual(research.zones.map((z) => [z.slug, archetypeLabel(z)]), [
+    // D9744 (#9744): My Research first, as the founder's, for RS-15 B (#6913: "Shell and route change (D5157)").
+    ['projects', 'COLLECTION'],
     ['ask', 'FEED'],
     ['diligence', 'COLLECTION'],
     ['benchmarking', 'ANALYTICS'],
