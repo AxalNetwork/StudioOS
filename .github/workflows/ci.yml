@@ -961,7 +961,7 @@ jobs:
 
   classify:
     name: why CI failed (D5398)
-    needs: [frontend, worker, verified, plan, suite, fast, landing, visual, drift, og-tags, dev-backend]
+    needs: [frontend, worker, verified, plan, suite, fast, landing, visual, visual-2, drift, og-tags, dev-backend]
     if: failure()
     runs-on: ubuntu-latest
     timeout-minutes: 5
