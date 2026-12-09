@@ -5,29 +5,41 @@
  * The static list is `frontend/public/sitemap.xml`, built into `docs/` and read here through the ASSETS binding,
  * so the registry routes keep one source (the frontend tests pin what it holds and leave out). The records are
  * read in two queries, at the gates their own pages use: an article is listed when `/articles/<slug>` renders its
- * card (`services/socialCards.ts`, status `published`), an author when `/authors/<slug>` does (an active account
- * with a published article, at the slug `authorSlugs` gives it, the address the author page settles on). A page
- * whose card resolves is not `noindex`, so nothing listed here is.
+ * card (`services/socialCards.ts`: status `published` and a non-empty title), an author when `/authors/<slug>`
+ * does (an active account with a published article, at the slug `authorSlugs` gives it, the address the author
+ * page settles on, and a card name `COALESCE(display_name, name)` that is not blank). A page whose card resolves
+ * is not `noindex`, so nothing listed here is.
  *
  * Left out: drafts, submitted, approved (what unpublish writes), rejected and scheduled articles; an article whose
  * `canonical_url` names another address (cross-posted: its own page points search engines there); the sign-in
  * page, the two v2 legal drafts and every one-use link, even if the static file ever named them.
  *
- * Read only: no schema set-up, no article body, no view count. A source that cannot be read answers 503, never
- * a shorter list. The answer is public and cached for five minutes, so an unpublished article leaves the
- * sitemap within five minutes of the change.
+ * Read only: no schema set-up, no article body, no view count. A source that cannot be read, or a list longer
+ * than one sitemap file may hold (50,000 URLs), answers 503 with `no-store`, never a shorter list. A 200 is kept
+ * in `caches.default` under the apex URL for the same five minutes its `cache-control` names, so D1 is read at
+ * most once per five minutes per data centre, and an unpublished article leaves the sitemap within five minutes
+ * of the change. A 503 is never stored. HEAD is answered from the stored GET.
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { authorSlugs } from './public';
-import { PRIVATE_LINK_GLOBS, matchSocialPath } from '../services/socialCards';
+import { PRIVATE_LINK_GLOBS, matchSocialPath, oneLine } from '../services/socialCards';
 
 export const SITE_ORIGIN = 'https://axal.vc';
-export const SITEMAP_CACHE = 'public, max-age=300';
-/** The sitemap protocol's limit is 50,000 URLs; the records stop well short of it. */
-const MAX_RECORDS = 45_000;
+export const SITEMAP_TTL_SECONDS = 300;
+export const SITEMAP_CACHE = `public, max-age=${SITEMAP_TTL_SECONDS}`;
+/** The edge-cache key: one sitemap for both hosts, whatever URL the request came in on. */
+const CACHE_KEY = `${SITE_ORIGIN}/sitemap.xml`;
+/**
+ * One sitemap file holds at most 50,000 URLs (sitemaps.org). Past it the answer is 503, never a shorter list; a
+ * sitemap index is not built. An object so a test can lower it without writing 50,000 rows.
+ */
+export const SITEMAP_LIMITS = { maxUrls: 50_000 };
+
+/** Thrown when the list would not fit in one file; the handler turns it into the 503. */
+export class SitemapTooLarge extends Error {}
 
 /** Paths that are never listed, whatever the static file says: a way in, the unadopted legal drafts. */
 const NEVER = new Set(['/login', '/terms/v2-draft', '/privacy/v2-draft']);
@@ -78,19 +90,22 @@ function recordPath(prefix: '/articles/' | '/authors/', key: string): string | n
 interface ArticleRow { slug: string; author_user_id: number; canonical_url: string | null; updated_at: string | null; published_at: string | null }
 interface AuthorRow { id: number; name: string | null; display_name: string | null }
 
-/** The records, in two read-only queries. Throws when D1 cannot answer. */
+/** The records, in two read-only queries. Throws when D1 cannot answer, `SitemapTooLarge` past the cap. */
 export async function sitemapRecords(env: Env): Promise<Array<{ path: string; lastmod: string | null }>> {
+  const cap = SITEMAP_LIMITS.maxUrls;
   const [articles, authors] = await Promise.all([
+    // The article card's gate: published, with a title (`!r?.title` is null there, so '' is noindex).
     env.DB.prepare(
       `SELECT slug, author_user_id, canonical_url, updated_at, published_at FROM articles
-        WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT ?`,
-    ).bind(MAX_RECORDS).all(),
+        WHERE status = 'published' AND title <> '' ORDER BY published_at DESC, id DESC LIMIT ?`,
+    ).bind(cap + 1).all(),
     env.DB.prepare(
       `SELECT DISTINCT u.id, u.name, u.display_name
          FROM users u JOIN articles a ON a.author_user_id = u.id
         WHERE a.status = 'published' AND u.is_active = 1`,
     ).all(),
   ]);
+  if ((articles.results || []).length > cap) throw new SitemapTooLarge(`more than ${cap} published articles`);
   const out: Array<{ path: string; lastmod: string | null }> = [];
   // An author's date is their latest published article's real date (a text MAX would rank a malformed stamp first).
   const authorDate = new Map<number, string>();
@@ -106,13 +121,17 @@ export async function sitemapRecords(env: Env): Promise<Array<{ path: string; la
     if (path) out.push({ path, lastmod: lastmodOf(r.updated_at, r.published_at) });
   }
   const rows = (authors.results || []) as unknown as AuthorRow[];
+  // Slugs over every published author, as the card computes them, so a clash suffix lands where the page has it.
   const slugs = authorSlugs(rows);
   for (const r of [...rows].sort((a, b) => a.id - b.id)) {
+    // The author card's name is `COALESCE(display_name, name)`: an empty display name is not skipped there, so a
+    // blank one makes the page noindex even though the slug comes from `name`.
+    if (!oneLine(r.display_name ?? r.name)) continue;
     const slug = slugs.get(r.id);
     const path = slug ? recordPath('/authors/', slug) : null;
     if (path) out.push({ path, lastmod: authorDate.get(r.id) ?? null });
   }
-  return out.slice(0, MAX_RECORDS);
+  return out;
 }
 
 /** The static list's `<url>` blocks, those whose path may be listed, or null when it is not a sitemap. */
@@ -131,8 +150,20 @@ export function staticEntries(xml: string): string[] | null {
 
 const sitemap = new Hono<{ Bindings: Env }>();
 
+function edgeCache(): Cache | null {
+  try { return (caches as unknown as { default?: Cache }).default ?? null; } catch { return null; }
+}
+
 // Hono answers HEAD from this GET route with the same headers and no body.
 sitemap.get('/', async (c) => {
+  const head = c.req.method === 'HEAD';
+  const key = new Request(CACHE_KEY, { method: 'GET' });
+  const cache = edgeCache();
+  if (cache) {
+    let hit: Response | undefined;
+    try { hit = await cache.match(key); } catch { hit = undefined; }
+    if (hit && hit.status === 200) return new Response(head ? null : hit.body, { status: 200, headers: new Headers(hit.headers) });
+  }
   const unavailable = (raw: unknown) => {
     const res = refuse(c, 503, { code: 'sitemap_unavailable', message: 'The sitemap could not be read just now. Please try again shortly.', raw });
     res.headers.set('cache-control', 'no-store');
@@ -156,11 +187,15 @@ sitemap.get('/', async (c) => {
   }
   const seen = new Set(base.map((b) => /<loc>\s*([^<]+?)\s*<\/loc>/.exec(b)?.[1]));
   const added = records.filter((r) => !seen.has(SITE_ORIGIN + r.path)).map((r) => urlEntry(r.path, r.lastmod));
+  const count = base.length + added.length;
+  if (count > SITEMAP_LIMITS.maxUrls) return unavailable(`sitemap would hold ${count} URLs, over ${SITEMAP_LIMITS.maxUrls}`);
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...base, ...added].join('\n')}\n</urlset>\n`;
-  return new Response(c.req.method === 'HEAD' ? null : body, {
-    status: 200,
-    headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': SITEMAP_CACHE },
-  });
+  const headers = { 'content-type': 'application/xml; charset=utf-8', 'cache-control': SITEMAP_CACHE };
+  if (cache) {
+    const put = cache.put(key, new Response(body, { status: 200, headers })).catch(() => {});
+    try { c.executionCtx.waitUntil(put); } catch { await put; }
+  }
+  return new Response(head ? null : body, { status: 200, headers });
 });
 
 export const mount: RouteMount = { path: '/sitemap.xml', router: sitemap };

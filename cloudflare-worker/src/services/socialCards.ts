@@ -177,7 +177,8 @@ export function privateTags(): CardTags {
 }
 
 const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
-const oneLine = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+/** Collapsed to one line and trimmed; what a card title is judged by (`routes/sitemap.ts` reuses it). */
+export const oneLine = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const https = (v: unknown) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(v.trim()) ? v.trim() : null);
 
 function familyImage(kind: CardKind): string {
