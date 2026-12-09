@@ -126,6 +126,7 @@ const REVIEWS = {
 };
 
 function worker({ fail = [], apply, runs } = {}) {
+  let runReads = 0;
   const seen = [];
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   globalThis.fetch = async (url, init = {}) => {
@@ -143,7 +144,9 @@ function worker({ fail = [], apply, runs } = {}) {
     if (p === '/api/network/directory/admin/import-runs') {
       if (fail.includes('runs')) return json({ error: 'import_runs_unavailable', message: 'Import runs cannot be read right now.' }, 503);
       if (fail.includes('runs403')) return json({ error: 'forbidden', message: 'Super Admin only.' }, 403);
-      return json(runs || { runs: [], total: 0, next_after: null });
+      runReads += 1;
+      // A list of answers is read in turn: the second read sees what another tab applied meanwhile.
+      return json((Array.isArray(runs) ? runs[Math.min(runReads, runs.length) - 1] : runs) || { runs: [], total: 0, next_after: null });
     }
     return json({});
   };
@@ -317,6 +320,18 @@ test('mounted runs: no run is an empty state; a failed read is Unavailable and a
     assert.ok(refused.has('nsrc-refused'));
     assert.ok(!refused.has('nsrc-runs-none'));
   } finally { await refused.unmount(); }
+});
+
+test('mounted runs: Refresh reads the runs again, so a run applied from another tab appears without leaving the page', async () => {
+  const m = await mount('/admin/network-sources/coverage', { runs: [{ runs: [RUN_DONE], total: 1, next_after: null }, { runs: [RUN_FRESH, RUN_DONE], total: 2, next_after: null }] });
+  try {
+    assert.match(m.of('nsrc-runs-count'), /1 of 1/);
+    assert.doesNotMatch(m.of('nsrc-runs'), /run_test_fresh/);
+    await m.click('nsrc-runs-refresh');
+    assert.equal(m.seen.filter((s) => s.startsWith('GET /api/network/directory/admin/import-runs')).length, 2, 'one more read, on request');
+    assert.match(m.of('nsrc-runs-count'), /2 of 2/);
+    assert.match(m.of('nsrc-runs'), /run_test_fresh/);
+  } finally { await m.unmount(); }
 });
 
 test('the client module reads import runs from the mounted Worker route', () => {

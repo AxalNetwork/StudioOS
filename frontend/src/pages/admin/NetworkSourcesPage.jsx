@@ -493,7 +493,11 @@ function RunsBoard({ tick }) {
     <section className={`${CARD} flex flex-col gap-3`} aria-labelledby="nsrc-runs-h" data-testid="nsrc-runs">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="nsrc-runs-h" className={H2}>Runs</h2>
-        {read.status === 'ready' ? <span className={SUB} data-testid="nsrc-runs-count">{runs.length} of {read.data.total} · newest first</span> : <span className="font-mono text-[11px] text-axal-muted dark:text-gray-400">NSI-01</span>}
+        <div className="flex flex-wrap items-center gap-2">
+          {read.status === 'ready' ? <span className={SUB} data-testid="nsrc-runs-count">{runs.length} of {read.data.total} · newest first</span> : <span className="font-mono text-[11px] text-axal-muted dark:text-gray-400">NSI-01</span>}
+          {/* Another tab or Super Admin can apply while this one is open; nothing polls, so the read is redone on request. */}
+          {read.status === 'ready' ? <button type="button" className={BTN} onClick={read.reload} data-testid="nsrc-runs-refresh">Refresh</button> : null}
+        </div>
       </div>
       {read.status !== 'ready' ? <ReadState read={read} what="Import runs" claim="This is not a claim that no run is recorded." /> : !runs.length ? (
         <DataState state="none" size="block" data-testid="nsrc-runs-none">No import run is recorded yet. A run appears once a reviewed apply has planned it.</DataState>
