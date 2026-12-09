@@ -201,7 +201,30 @@ test('storage: a Last Active stamp that lands after the request is waited for, w
   assert.equal((await probe()).ok, true);
   const late = await signedIn({ stampDelayReads: 1000 });
   let t = 0;
-  assert.deepEqual(await late.probe({ now: () => (t += 400) }), { ok: false, detail: 'KV write: no Last Active stamp within 1000 ms of an authenticated request' });
+  assert.deepEqual(await late.probe({ now: () => (t += 400) }), { cannotRun: true, detail: NOT_ESTABLISHED });
+});
+
+const NOT_ESTABLISHED = "KV not established: no fresh Last Active stamp within 1000 ms of this run's request "
+  + '(a throttle key an earlier request left, or a Last Active middleware that did not run); R2 passed';
+
+test('storage: only a stamp this run caused counts; an earlier run\'s stamp or throttle key never passes KV (S39 review)', async () => {
+  // The review's case: the probe user carries a stamp from an earlier run of the same commit, and nothing stamps now.
+  // Before the baseline write this passed on the old stamp with KV empty; now the KV half is not established.
+  const stale = await signedIn({ priorStamp: '2026-12-01 09:00:00', noStamp: true });
+  assert.deepEqual(await stale.probe(), { cannotRun: true, detail: NOT_ESTABLISHED });
+  assert.equal(stale.s.kv.size, 0, 'KV stayed empty');
+  // Its control: no earlier stamp and no middleware is the same answer, not a pass.
+  assert.deepEqual(await (await signedIn({ noStamp: true })).probe(), { cannotRun: true, detail: NOT_ESTABLISHED });
+  // An earlier request's throttle key still in KV: this run's request cannot stamp, so KV is not established either.
+  const primed = await signedIn({ priorStamp: '2026-12-01 09:00:00', kvPrimed: true });
+  assert.deepEqual(await primed.probe(), { cannotRun: true, detail: NOT_ESTABLISHED });
+  // An earlier stamp with a working middleware and no live key: the baseline is overwritten, this run stamps, it passes.
+  const fine = await signedIn({ priorStamp: '2026-12-01 09:00:00' });
+  assert.equal((await fine.probe()).ok, true);
+  assert.equal(fine.s.users.get(fine.address).last_active_at, LAST_ACTIVE_SENTINEL);
+  // The baseline must land on exactly the probe user's row.
+  const none = async (sql, p) => (/^UPDATE users SET last_active_at = \? WHERE email = \?$/.test(sql) ? { ok: true, rows: [], changes: 0 } : fine.s.effects.d1(sql, p));
+  assert.deepEqual(await fine.probe({ d1: none }), { ok: false, detail: 'the Last Active baseline write changed 0 row(s), not 1' });
 });
 
 test('storage: each broken store or step is caught and named (deliberate failures)', async () => {
@@ -216,7 +239,6 @@ test('storage: each broken store or step is caught and named (deliberate failure
   await fails({ r2Corrupt: true }, /^R2 read: \d+ bytes came back, not the \d+ written$/);
   await fails({ kvLosesWrites: true }, /^KV read: the Worker stamped Last Active again/);
   await fails({ kvReadThrows: true }, /^KV read: the Worker stamped Last Active again/);
-  await fails({ noStamp: true }, /^KV write: no Last Active stamp within 1000 ms/);
   await fails({ settingsStatus: 500 }, /^KV read: GET \/api\/settings with the session answered HTTP 500$/);
   await fails({ csrfCookie: false }, /set no CSRF cookie/);
 });
@@ -226,9 +248,13 @@ test('storage: no session is a cannot-run, a refused CSRF and a D1 outage are na
   assert.deepEqual(await probe({ session: null }), { cannotRun: true, detail: 'no session: sign_in_round_trip did not pass' });
   assert.match((await probe({ session: { ...sign.session, csrf: 'wrong' } })).detail, /^R2 write: .* HTTP 403 csrf_failed$/);
   const down = async () => ({ ok: false, cannotRun: true, why: 'HTTP 403' });
-  assert.deepEqual(await probe({ d1: down }), { cannotRun: true, detail: 'D1 read: HTTP 403' });
-  const zero = async (sql, p) => (/^UPDATE users/.test(sql) ? { ok: true, rows: [], changes: 0 } : s.effects.d1(sql, p));
-  assert.match((await probe({ d1: zero })).detail, /sentinel write changed 0 row\(s\), not 1/);
+  assert.deepEqual(await probe({ d1: down }), { cannotRun: true, detail: 'D1 write: HTTP 403' });
+  const readDown = async (sql, p) => (/^SELECT last_active_at/.test(sql) ? down() : s.effects.d1(sql, p));
+  assert.deepEqual(await probe({ d1: readDown }), { cannotRun: true, detail: 'D1 read: HTTP 403' });
+  // A fresh fixture: the probes above left this run's throttle key in KV, so a further probe here cannot stamp.
+  const z = await signedIn();
+  const zero = async (sql, p) => (/^UPDATE users.*IS NOT NULL/.test(sql) ? { ok: true, rows: [], changes: 0 } : z.s.effects.d1(sql, p));
+  assert.match((await z.probe({ d1: zero })).detail, /sentinel write changed 0 row\(s\), not 1/);
   const gone = async (sql, p) => (/^SELECT last_active_at/.test(sql) ? { ok: true, rows: [], changes: 0 } : s.effects.d1(sql, p));
   assert.deepEqual(await probe({ d1: gone }), { ok: false, detail: 'D1 read: no users row for the probe address' });
   assert.ok(s.users.has(address));

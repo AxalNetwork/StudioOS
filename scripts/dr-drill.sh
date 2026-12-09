@@ -79,6 +79,30 @@
 # result), and recovery counts as proven only when the D1 restore and the
 # file drill both passed in the same run; otherwise the verdict says
 # "D1 only: not proven" or why not.
+#
+# D8531 part 2 — PROOF WAITS FOR THE CLEANUP, AND AN INTERRUPTED RUN STAYS
+# INCOMPLETE. S39's review (2026-12-08) found that a correct restore with a
+# passed file drill published `recovery_proven: true` even when deleting this
+# run's throwaway database failed: the delete only logged a warning. Now the
+# EXIT trap records `cleanup` (`confirmed`, `failed`, `unconfirmed` or
+# `not_needed`) before the marker is written, and only a `confirmed` cleanup
+# can stand behind a proof. A correct restore whose cleanup failed exits 4
+# (`cleanup_failed`): correctness stays `passed`, RPO and RTO stay as
+# measured, and the verdict says the deletion was not confirmed. SIGINT and
+# SIGTERM (GitHub's cancel and step timeout) end the run as `incomplete`,
+# never `failed` and never proven, after the same cleanup. Just before it
+# creates a database, the drill publishes a provisional marker (exit_code 5,
+# `no_terminal_result`), so a run killed outright cannot leave an earlier
+# run's "proven" standing as the latest word. The exact-run fallback in the
+# workflow (scripts/dr-drill-cleanup.sh, D7917) still retries the delete; it
+# never upgrades this run's marker.
+#
+# Exit codes 4 and 5 (D8531 part 2):
+#   4  the restore was correct, but this run's throwaway database was not
+#      confirmed deleted
+#   5  no terminal result recorded (the provisional marker only; the script
+#      itself never exits 5)
+#   130 / 143  interrupted by SIGINT / SIGTERM; the marker says `incomplete`
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -95,6 +119,13 @@ STARTED_EPOCH=$(date -u +%s)
 STARTED_AT=$(date -u +%FT%TZ)
 LATEST_KEY=""
 DB_CREATED=0
+# D8531 part 2: create started (its outcome unknown until DB_CREATED=1), the
+# cleanup's result, a preview worker left behind, and the signal that ended
+# the run, if one did.
+DB_CREATE_STARTED=0
+CLEANUP="not_needed"
+PREVIEW_LEFT=0
+INTERRUPTED=""
 SOURCE="${DR_SOURCE:-primary}"
 [[ "${SOURCE}" == "primary" || "${SOURCE}" == "independent" ]] || { echo "[dr-drill] FATAL: DR_SOURCE is primary or independent" >&2; exit 1; }
 # An owner choosing an older recovery point of the independent copy is not a stale backup.
@@ -165,9 +196,14 @@ page() {
 # D263 — the marker. Built with `jq -n` so no value is interpolated into
 # JSON by hand, and written the way backup-d1.yml writes its heartbeat. A
 # failed write is logged and never changes the drill's exit code.
+#
+# D8531 part 2: `rc` is the exit code; `restore_rc` is the drill's own result
+# before any cleanup changed it, which is what correctness reads. The third
+# argument `provisional` writes the pre-create marker: only drill-d1.json, no
+# history and no summary, and it says no terminal result is recorded yet.
 write_marker() {
-  local rc="$1" outcome="failed" marker
-  [[ "$rc" -eq 0 ]] && outcome="passed"
+  local rc="$1" restore_rc="${2:-$1}" mode="${3:-final}" outcome="failed" marker
+  [[ "$rc" -eq 0 && "$mode" == "final" ]] && outcome="passed"
   marker="$(mktemp "${TMPDIR:-/tmp}/drill-marker.XXXXXXXX")" || return
   if jq -n \
       --arg at "${STARTED_AT}" \
@@ -189,11 +225,21 @@ write_marker() {
       --argjson rto_target_s "${RTO_TARGET_S}" \
       --argjson table_set "${TABLE_SET}" \
       --arg file_drill "${FILE_DRILL}" \
+      --argjson restore_rc "${restore_rc}" \
+      --arg mode "${mode}" \
+      --arg cleanup "${CLEANUP}" \
+      --arg database "$([[ "${DB_CREATE_STARTED}" -eq 1 ]] && printf '%s' "${TARGET_DB}")" \
+      --arg interrupted "${INTERRUPTED}" \
       '($recovery_point != "") as $has_point
       | (if $has_point then ($started - ($recovery_point | fromdateiso8601)) else null end) as $age
-      | ($exit_code == 0) as $correct
-      | (if $correct then null elif $reason != "" then $reason else "exit_\($exit_code)_at_\($step)" end) as $code
-      | ($correct and $file_drill == "passed") as $proven
+      | ($mode == "provisional" or $interrupted != "") as $incomplete
+      | (($incomplete | not) and $restore_rc == 0) as $correct
+      | (if $correct then "passed" elif $incomplete then "incomplete" else "failed" end) as $result
+      | (if $correct then null
+         elif $mode == "provisional" then "no_terminal_result"
+         elif $interrupted != "" then "interrupted_\($interrupted | ascii_downcase)_at_\($step)"
+         elif $reason != "" then $reason else "exit_\($restore_rc)_at_\($step)" end) as $code
+      | ($correct and $file_drill == "passed" and $cleanup == "confirmed") as $proven
       | {schema_version: 1, at: $at, outcome: $outcome, duration_s: $duration_s, source: $source, step: $step,
         exit_code: $exit_code,
         backup_key: (if $backup_key == "" then null else $backup_key end),
@@ -206,17 +252,28 @@ write_marker() {
         reason: (if $reason == "" then null else $reason end),
         copy: $copy, rpo_target_s: $rpo_target_s, rto_target_s: $rto_target_s,
         rpo_met: (if $recovery_point == "" then null else (($started - ($recovery_point | fromdateiso8601)) <= $rpo_target_s) end),
-        rto_met: ($duration_s <= $rto_target_s),
-        correctness: {result: (if $correct then "passed" else "failed" end), code: $code, step: $step, table_set: $table_set},
+        rto_met: (if $correct then ($duration_s <= $rto_target_s) else null end),
+        correctness: {result: $result, code: $code, step: $step, table_set: $table_set},
         recovery_point_age: {age_s: $age, target_s: $rpo_target_s, met: (if $has_point then ($age <= $rpo_target_s) else null end)},
         recovery_time: {duration_s: (if $correct then $duration_s else null end), target_s: $rto_target_s,
           met: (if $correct then ($duration_s <= $rto_target_s) else null end)},
+        cleanup: {result: (if $mode == "provisional" then "pending" else $cleanup end),
+          database: (if $database == "" then null else $database end)},
         file_drill: $file_drill,
         recovery_proven: $proven,
-        verdict: (if ($correct | not) then "not proven: the D1 restore failed (\($code))"
+        verdict: (if $mode == "provisional" then "incomplete: this run has recorded no terminal result; nothing is proven"
+          elif $interrupted != "" then "incomplete: the drill was interrupted at \($step) (\($interrupted)); nothing is proven"
+          elif ($correct | not) then "not proven: the D1 restore failed (\($code))"
+          elif $cleanup != "confirmed" then "not proven: this run’s throwaway database was not confirmed deleted (cleanup \($cleanup))"
           elif $proven then "proven: the D1 restore and the file drill both passed"
           elif $file_drill == "failed" then "not proven: the file drill failed"
           else "D1 only: not proven" end)}' > "${marker}"; then
+    if [[ "$mode" == "provisional" ]]; then
+      wrangler r2 object put "${BUCKET}/drill-d1.json" --file "${marker}" --content-type application/json --remote \
+        || log "WARN: could not write the provisional drill marker (r2://${BUCKET}/drill-d1.json)"
+      rm -f "${marker}" || true
+      return 0
+    fi
     write_summary "${marker}"
     wrangler r2 object put "${BUCKET}/drill-d1.json" --file "${marker}" --content-type application/json --remote \
       || log "WARN: could not write the drill marker (r2://${BUCKET}/drill-d1.json)"
@@ -240,6 +297,7 @@ write_summary() {
     "| Restore correctness | \(.correctness.result)\(if .correctness.code then " (`\(.correctness.code)`)" else "" end) |",
     "| Recovery point age (RPO) | \(.recovery_point_age.age_s | or_na) s, target \(.recovery_point_age.target_s) s: \(.recovery_point_age.met | met) |",
     "| Recovery time (RTO) | \(.recovery_time.duration_s | or_na) s, target \(.recovery_time.target_s) s: \(.recovery_time.met | met) |",
+    "| Throwaway database cleanup | \(.cleanup.result) |",
     "| File drill | \(.file_drill) |",
     "| Verdict | **\(.verdict)** |",
     (.correctness.table_set | to_entries[] | select(.value | length > 0) | "\n**\(.key)**: \(.value | join(", "))")
@@ -252,19 +310,38 @@ write_summary() {
 # throwaway database are created later and may not exist at trap time.
 TMP=""
 on_exit() {
-  local rc=$?
+  local rc=$? restore_rc
+  # D8531 part 2: a second signal must not cut the cleanup or the marker short.
+  trap '' INT TERM
   set +e
-  if [[ "${DB_CREATED}" -eq 1 ]]; then
+  restore_rc=$rc
+  if [[ "${DB_CREATE_STARTED}" -eq 1 ]]; then
+    # A create that was interrupted may still have made the database, so the
+    # delete is tried either way; only a delete that succeeds confirms it.
     if wrangler d1 delete "${TARGET_DB}" --skip-confirmation; then
+      CLEANUP="confirmed"
       [[ -z "${DR_DRILL_DB_FILE:-}" ]] || rm -f "${DR_DRILL_DB_FILE}"
+    elif [[ "${DB_CREATED}" -eq 1 ]]; then
+      CLEANUP="failed"
+      log "WARN: could not delete throwaway DB ${TARGET_DB}; the exact-run cleanup step retries it"
     else
-      log "WARN: could not delete throwaway DB ${TARGET_DB}; clean up manually"
+      CLEANUP="unconfirmed"
+      log "WARN: the create of ${TARGET_DB} was interrupted and its delete did not succeed; the exact-run cleanup step retries it"
     fi
+  fi
+  if [[ "${PREVIEW_LEFT}" -eq 1 ]]; then
+    CLEANUP="failed"
   fi
   if [[ -n "${TMP}" && -d "${TMP}" ]]; then
     rm -rf "${TMP}" || log "WARN: tmp cleanup failed (${TMP})"
   fi
-  write_marker "$rc"
+  # D8531 part 2: a correct restore whose cleanup was not confirmed is not a
+  # passing run. Correctness, RPO and RTO keep the restore's own result.
+  if [[ $restore_rc -eq 0 && "${CLEANUP}" != "confirmed" && "${CLEANUP}" != "not_needed" ]]; then
+    rc=4
+    FAIL_REASON="cleanup_failed"
+  fi
+  write_marker "$rc" "$restore_rc"
   # D4558: a passing run that missed a target still pages; the marker says which.
   if [[ $rc -eq 0 ]]; then
     local now_s age_s recovery_s
@@ -282,6 +359,10 @@ on_exit() {
   exit $rc
 }
 trap on_exit EXIT
+# D8531 part 2: GitHub's cancel and a step timeout send SIGINT/SIGTERM. The
+# run ends `incomplete` through the same EXIT trap, so its cleanup still runs.
+trap 'INTERRUPTED=INT; exit 130' INT
+trap 'INTERRUPTED=TERM; exit 143' TERM
 
 # ---------- 1. Find the latest backup -------------------------------
 STEP="find_backup"
@@ -304,7 +385,7 @@ if [[ "${SOURCE}" == "primary" ]]; then
     log "FATAL: the heartbeat names no backup key"
     exit 1
   fi
-  if ! [[ "${LATEST_KEY}" =~ ^d1/(studioos-db/)?backup-[0-9]{4}-[0-9]{2}-[0-9]{2}\.sql$ ]]; then
+  if ! [[ "${LATEST_KEY}" =~ ^d1/(studioos-db/)?backup-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{1,20}-[0-9]{1,4})?\.sql$ ]]; then
     log "FATAL: the heartbeat's key is not a D1 backup key: ${LATEST_KEY}"
     LATEST_KEY=""
     exit 1
@@ -362,6 +443,10 @@ log "creating throwaway DB ${TARGET_DB}"
 if [[ -n "${DR_DRILL_DB_FILE:-}" ]]; then
   (umask 077; printf '%s\n' "${TARGET_DB}" > "${DR_DRILL_DB_FILE}")
 fi
+# D8531 part 2: from here a kill leaves this run's provisional marker, never
+# an earlier run's proof, as the latest word.
+write_marker 5 5 provisional
+DB_CREATE_STARTED=1
 wrangler d1 create "${TARGET_DB}" --jurisdiction eu >/dev/null
 DB_CREATED=1
 
@@ -479,7 +564,7 @@ if [[ "${DR_DRILL_PREVIEW:-0}" == "1" ]]; then
   STEP="preview_teardown"
   log "tearing down preview worker ${PREVIEW_NAME}"
   ( cd "${REPO_ROOT}/cloudflare-worker" && wrangler delete --env preview --name "${PREVIEW_NAME}" 2>/dev/null ) \
-    || log "WARN: preview worker delete failed; clean up manually"
+    || { PREVIEW_LEFT=1; log "WARN: preview worker delete failed; clean up manually"; }
   cp "${TOML_BAK}" "${TOML}"
 
   if [[ "${HTTP_OK}" -ne 1 ]]; then

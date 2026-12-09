@@ -125,6 +125,25 @@ test('the provider\'s reported cost is what is charged; above the hold it goes t
   } finally { f.db.close(); }
 });
 
+test('a run already cancelled before it starts arms no timeout: nothing rejects later, unheard', async () => {
+  // deal_prep_assist_5461 A5 failed at random in CI with "Metered run timed out" after the test had ended: when the
+  // signal was already aborted by the time the run reached its guard, the guard armed the timeout and then returned the
+  // cancellation early, so the timer was never cleared and its rejection had no listener.
+  // Mutation checked: arm the timer before the aborted check again → the unheard rejection is caught here.
+  const f = fixture();
+  const unheard: unknown[] = [];
+  const listen = (e: unknown) => { unheard.push(e); };
+  process.on('unhandledRejection', listen);
+  try {
+    const ac = new AbortController();
+    ac.abort();
+    await assert.rejects(() => meteredCall(f.env, input({ executionId: 'pre-cancelled', signal: ac.signal, timeoutMs: 30 }), () => new Promise(() => {})),
+      (e: any) => e.reason === 'cancelled');
+    await new Promise((r) => setTimeout(r, 80));
+    assert.deepEqual(unheard.map((e: any) => e?.message ?? String(e)), [], 'a timeout rejected after the run had already stopped');
+  } finally { process.off('unhandledRejection', listen); f.db.close(); }
+});
+
 test('a throw, a timeout and a cancel each release the hold (refunded), and nothing is charged', async () => {
   // Mutation checked: drop the release in meteredCall's catch → the hold stays pending and 300000 stays held.
   const f = fixture();

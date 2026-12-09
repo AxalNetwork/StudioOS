@@ -26,6 +26,7 @@ import { reportError } from '../../lib/log';
 import { TICKET_PRIORITIES, TICKET_TYPES } from '../../lib/ticketScreens';
 import { dayText, sameDay, storedDate } from '../../pages/founder/studioPhoneModel.js';
 import { openCheckout, planKeyOfTier } from '../checkout/checkoutEntry';
+import { learnLinkLabel } from '../../lib/advisor/eadwynAvailability.js';
 
 /**
  * One breakpoint (D701 decision 2, epic D-l): the shell's `PHONE_QUERY`,
@@ -163,7 +164,7 @@ function PhoneCard({ card }) {
         <div className="flex min-h-[32px] items-center justify-end gap-4">
           {card.learn && (
             <Link to={card.learn} className="flex items-center gap-1.5 text-[13px] text-[#615c6e] dark:text-gray-400">
-              <BookOpen size={14} aria-hidden="true" />Learn
+              <BookOpen size={14} aria-hidden="true" />{learnLinkLabel(card.title) || 'Learn'}
             </Link>
           )}
           {card.link && <Link to={card.link.to} className="text-[13px] font-semibold text-violet-700 dark:text-violet-300">{card.link.label} →</Link>}

@@ -83,10 +83,15 @@ export function TwoColumns({ rows, a, b, testId }) {
         <span><i className={`mr-1 inline-block h-2 w-2 rounded-sm ${a.cls}`} />{a.legend}</span>
         <span><i className={`mr-1 inline-block h-2 w-2 rounded-sm ${b.cls}`} />{b.legend}</span>
       </div>
-      <table className="sr-only">
-        <thead><tr><th>When</th><th>{a.legend}</th><th>{b.legend}</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.key}><td>{r.label}</td><td>{r[a.key]}</td><td>{r[b.key]}</td></tr>)}</tbody>
-      </table>
+      {/* D9860 (#9860): `sr-only` sits on a wrapper, not the table: a table
+          lays out at its content's width whatever its own width says, so a
+          hidden table on the element still made a 390px page 546px wide. */}
+      <div className="sr-only" data-testid={`${testId}-table`}>
+        <table>
+          <thead><tr><th>When</th><th>{a.legend}</th><th>{b.legend}</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.key}><td>{r.label}</td><td>{r[a.key]}</td><td>{r[b.key]}</td></tr>)}</tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -55,7 +55,7 @@ export default function CoFounderQuestPreview({ data = {} }) {
       {/* Hero — deliberately no stats strip */}
       <div style={{ padding: '20px 32px 34px', maxWidth: 560 }}>
         <p style={{ ...label, margin: 0 }}>Co-founder search</p>
-        <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 33, lineHeight: 1.08, letterSpacing: '-.01em', margin: '10px 0 12px' }}>{headline}</h1>
+        <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 33, lineHeight: 1.08, letterSpacing: '-.01em', margin: '10px 0 12px' }}>{headline}</p>
         <p style={{ ...body, fontSize: 12, maxWidth: 460 }}>{subheadline}</p>
         <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
           <span style={{ ...btn, background: paletteInk, color: paletteBg }}>Read the full brief</span>

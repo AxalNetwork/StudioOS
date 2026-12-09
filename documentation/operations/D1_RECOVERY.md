@@ -130,7 +130,10 @@ npx wrangler d1 info studioos-db-restore --json    # expect "jurisdiction": "eu"
 ### Run it
 
 From the primary backup in R2, or a local export with its
-`.manifest.json` beside it (or named by `DR_MANIFEST_FILE`):
+`.manifest.json` beside it (or named by `DR_MANIFEST_FILE`). Since D7127
+each run writes its own key, `backup-<date>-<run id>-<attempt>.sql`, and
+`heartbeat-d1.json` names the newest verified one; keys from before then
+carry the date alone and still restore:
 
 ```
 scripts/restore-d1.sh r2://studioos-backups/d1/studioos-db/backup-2026-11-09.sql studioos-db-restore
@@ -310,15 +313,28 @@ and the job summary record apart:
 
 | Field | What it says |
 | --- | --- |
-| `correctness` | `passed` or `failed`, with its `code` (the failing reason) and the `table_set` (missing, extra, unreadable, mismatched: names only) |
+| `correctness` | `passed`, `failed` or `incomplete`, with its `code` (the failing reason) and the `table_set` (missing, extra, unreadable, mismatched: names only) |
 | `recovery_point_age` | the RPO: the restored point's age in seconds, the 24 h target, met or missed |
 | `recovery_time` | the RTO: the run's duration, the 4 h target, met or missed; not measured when the restore failed |
+| `cleanup` | `confirmed`, `failed`, `unconfirmed` or `not_needed`, and the throwaway database's name: whether this run deleted what it created (D8531 part 2) |
 | `file_drill` | `passed`, `failed` or `not run`: the `independent-file-drill` job of the same run |
-| `recovery_proven`, `verdict` | proven only when the D1 restore and the file drill both passed; a run with the file drill skipped says "D1 only: not proven" |
+| `recovery_proven`, `verdict` | proven only when the D1 restore and the file drill both passed and the cleanup is `confirmed`; a run with the file drill skipped says "D1 only: not proven" |
 
 A met timing target never turns a failed correctness check into a pass. The
 file drill runs only with `FILE_DR_PREVIEW_ENABLED=true` (an owner decision),
 so until then every passing run says "D1 only: not proven".
+
+**Cleanup before proof, and an interrupted run stays incomplete (D8531 part
+2).** A correct restore whose throwaway database could not be deleted exits 4
+(`cleanup_failed`): correctness stays `passed` and RPO and RTO stay as
+measured, but the run is `failed` on HQ and not proven. A cancel (SIGINT) or a
+step timeout (SIGTERM) runs the same cleanup and writes `incomplete`, exit 130
+or 143; RTO is not measured. Just before it creates the database, the drill
+writes a provisional marker (exit code 5, `no_terminal_result`), so a runner
+lost outright leaves "incomplete: no terminal result", never an earlier run's
+proof. While a drill is running, HQ therefore reads the last run as failed;
+that is the provisional marker, and it is replaced when the run ends. A
+`failed` or `unconfirmed` cleanup is the operator's cue for the next section.
 
 It also does not exercise Time Travel at all — Time Travel needs no backup
 file and cannot be drilled against a throwaway database, because it only ever

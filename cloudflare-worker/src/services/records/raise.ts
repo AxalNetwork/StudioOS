@@ -118,10 +118,19 @@ async function projectUid(rc: RecordContext): Promise<{ id: number; uid: string 
   return { id: rc.projectId, uid: String(p!.uid) };
 }
 
-/** The venture's prospects, for a link's investor or a holder's (names reach a form, never an id). */
+/**
+ * The venture's prospects, for a link's investor or a holder's (names reach a form, never an id).
+ * D9786: `email_recorded` says whether the prospect has an email on record, never the address: the
+ * Share dialog's "Proof from the data room" is off for a prospect without one, because the proof
+ * route refuses every request on such a link (`routes/deck_proof.ts`, `not_the_investor`).
+ */
 async function prospectOptions(rc: RecordContext) {
+  const withEmail = new Set(((await rc.env.DB.prepare(
+    "SELECT id FROM raise_prospects WHERE project_id = ? AND email IS NOT NULL AND TRIM(email) <> ''",
+  ).bind(rc.projectId).all<{ id: number }>()).results ?? []).map((r) => Number(r.id)));
   return (await loadProspects(rc.env, rc.projectId)).map((x) => ({
     value: String(x.id), label: [x.name, x.firm].filter(Boolean).join(' · ') || `Investor ${x.id}`,
+    email_recorded: withEmail.has(Number(x.id)),
   }));
 }
 

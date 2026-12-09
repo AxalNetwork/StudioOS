@@ -118,8 +118,7 @@ const server = createServer(async (req, res) => {
       // An external signer: no account, so the link alone is the credential.
       const sent = await viaRouter({ url: '/api/legal/esign/send', method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await jwt(FOUNDER)}` } },
         Buffer.from(JSON.stringify({ document_type: 'founder_nda_v1', recipient_email: 'counsel@example.test', recipient_name: 'Cass Counsel', provider: 'native' })));
-      const out = await sent.json();
-      if (sent.status >= 300) return json(500, { sent: sent.status, out });
+      if (!sent.ok) return json(500, { sent: sent.status });
       const r = one('SELECT r.signing_token, e.envelope_uuid FROM esign_recipients r JOIN esign_envelopes e ON e.id = r.envelope_id ORDER BY r.id DESC LIMIT 1');
       return json(200, { token: r.signing_token, envelope_uuid: r.envelope_uuid });
     }
@@ -127,8 +126,8 @@ const server = createServer(async (req, res) => {
       const made = await viaRouter({ url: '/api/legal/esign/staged', method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await jwt(FOUNDER)}` } },
         Buffer.from(JSON.stringify({ deal_id: DEAL, commitment_id: LINE, document_type: 'spv_joinder', fields: { closing_date: '2026-11-30' },
           signers: [{ role: 'company', user_id: FOUNDER }, { role: 'investor', user_id: INVESTOR }] })));
+      if (!made.ok) return json(500, { made: made.status });
       const out = await made.json();
-      if (made.status >= 300) return json(500, { made: made.status, out });
       return json(200, { uid: out.uid, first: tokenAt(1) });
     }
     if (url.pathname === '/api/auth/me') {

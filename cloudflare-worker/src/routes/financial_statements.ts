@@ -18,6 +18,11 @@
  *
  * Every amount stays the store's exact text and minor units, and a line keeps
  * its state (value, zero, absent, unreadable): nothing is summed or rounded.
+ *
+ * D9670 (#9670): each statement item on the latest and exact-revision reads
+ * also carries `figures` — `cash_balance`, `revenue` and `profit`, each the
+ * contract's own `supportedFigure` of THAT item, unchanged. An old revision's
+ * figures are the old revision's; nothing is derived across items.
  * Pinning (a write) and sharing stay #5837's.
  */
 import { Hono, type Context } from 'hono';
@@ -26,7 +31,7 @@ import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { canAccessProject } from '../services/projectAccess';
-import { REPORTS, StatementRefusal, type Report } from '../services/financialStatements/contract';
+import { REPORTS, StatementRefusal, supportedFigure, type Figure, type Report } from '../services/financialStatements/contract';
 import { readLatest, readPins, readRevision } from '../services/financialStatements/store';
 
 type Ctx = Context<{ Bindings: Env }>;
@@ -49,6 +54,12 @@ async function venture(c: Ctx) {
   return { user, projectId: id };
 }
 
+/** D9670: the three figures, always these keys, each exactly what `supportedFigure` says of this item. */
+const FIGURES: readonly Figure[] = ['cash_balance', 'revenue', 'profit'];
+function withFigures<T extends Parameters<typeof supportedFigure>[0]>(item: T) {
+  return { ...item, figures: Object.fromEntries(FIGURES.map(f => [f, supportedFigure(item, f)])) as Record<Figure, ReturnType<typeof supportedFigure>> };
+}
+
 function fail(c: Ctx, e: unknown) {
   if (e instanceof StatementRefusal) {
     return refuse(c, e.status, { code: e.code, message: MESSAGES[e.code] || 'That statement could not be read.' });
@@ -66,7 +77,7 @@ r.get('/:projectId', async (c) => {
   c.header('Cache-Control', 'private, no-store');
   try {
     const items = await readLatest(c.env, { user: v.user, projectId: v.projectId }, report ? { report: report as Report } : {});
-    return c.json({ items, read_at: new Date().toISOString() });
+    return c.json({ items: items.map(withFigures), read_at: new Date().toISOString() });
   } catch (e) { return fail(c, e); }
 });
 
@@ -77,7 +88,7 @@ r.get('/:projectId/revisions/:uid', async (c) => {
   if (!UID.test(uid)) return refuse(c, 404, { code: 'snapshot_not_found', message: MESSAGES.snapshot_not_found });
   c.header('Cache-Control', 'private, no-store');
   try {
-    return c.json({ item: await readRevision(c.env, { user: v.user, projectId: v.projectId }, uid) });
+    return c.json({ item: withFigures(await readRevision(c.env, { user: v.user, projectId: v.projectId }, uid)) });
   } catch (e) { return fail(c, e); }
 });
 

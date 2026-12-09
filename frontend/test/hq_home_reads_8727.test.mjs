@@ -25,6 +25,7 @@ import { mountForm, mutationCheck, propsOf, sourceModule, textOf } from './_form
 import { api } from '../src/lib/api.js';
 import { workApi } from '../src/lib/api/work.js';
 import * as model from '../src/pages/hq/hqHomeModel.js';
+import { TASKS_OFF } from '../src/pages/work/myTasksModel.js';
 
 const h = React.createElement;
 const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
@@ -137,7 +138,7 @@ function verifyModel(m) {
   assert.equal(m.ESCALATIONS_SLOW_MS, 8000);
   assert.equal(m.ESCALATIONS_DEADLINE_MS, 20000);
   // Client copy names no ticket, migration or table.
-  for (const line of [...Object.values(m.ANNOUNCE), m.HQ_WORK_OFF]) assert.doesNotMatch(line, /#\d|migration|table/i, line);
+  for (const line of [...Object.values(m.ANNOUNCE), TASKS_OFF]) assert.doesNotMatch(line, /#\d|migration|table/i, line);
 }
 
 test('the model: a failed or unavailable read is never the all-clear, and the words are the canvas\'s', async () => {
@@ -423,8 +424,9 @@ async function verifyOrder(mod) {
     assert.ok(at('H2 Subsidiary health') < at('H2 Licensing events'));
     assert.equal(hs.at(-1).startsWith('H2 My tasks'), true, 'My tasks is not last');
     // Work is off: one sentence, no Show or Due, no issue number anywhere a person reads.
+    // D9266 (⚑ Q3 A): HQ says what every home says.
     const tasks = t.page.by('hq-my-tasks');
-    assert.match(textOf(tasks), new RegExp(model.HQ_WORK_OFF.replace(/[.]/g, '\\.')));
+    assert.ok(textOf(tasks).includes(TASKS_OFF), textOf(tasks));
     assert.ok(!t.page.by('hq-my-tasks-state') && !t.page.by('hq-my-tasks-due'), 'Show and Due are drawn while Work is off');
     assert.doesNotMatch(t.page.text(), /#\d{3,}/, 'client copy cites a ticket');
   } finally { await t.done(); }
@@ -433,41 +435,37 @@ async function verifyOrder(mod) {
 test('the first heading names HQ, escalations come before Platform, and My tasks is last with no filters while Work is off', async () => {
   await mutationCheck(read(HOME), HOME, verifyOrder, [
     ['>HQ home</h1>', '>Platform</h1>'],
-    ['offReason={HQ_WORK_OFF} hideControlsWhenOff', ''],
+    ['<MyTasks licence="admin" testId="hq-my-tasks" />', '<p>Work is not switched on yet (#3969).</p>'],
   ]);
 });
 
 async function verifyTasks(mod) {
   const MyTasks = mod.default;
-  for (const [work, drawn] of [['off', false], ['on', true]]) {
-    const s = stub({ work });
-    const page = await mountForm(h(MyTasks, { licence: 'admin', testId: 'mt', offReason: model.HQ_WORK_OFF, hideControlsWhenOff: true }));
-    try {
-      await settle();
-      assert.equal(Boolean(page.by('mt-state')), drawn, `Show drawn: ${!drawn} with Work ${work}`);
-      assert.equal(Boolean(page.by('mt-due')), drawn, `Due drawn: ${!drawn} with Work ${work}`);
-      if (work === 'off') {
-        assert.match(textOf(page.by('mt-off')), /Not switched on/);
-        assert.doesNotMatch(page.text(), /#3969/);
-        assert.notEqual(propsOf(page.by('mt-off')).role, 'status', 'a second live region');
-      }
-    } finally { s.restore(); await page.unmount(); }
+  // D9266: every home, not one page that asks, draws Show and Due only over a returned list.
+  for (const licence of ['admin', 'founder', 'investor']) {
+    for (const [work, drawn] of [['off', false], ['on', true]]) {
+      const s = stub({ work });
+      const page = await mountForm(h(MyTasks, { licence, testId: 'mt' }));
+      try {
+        await settle();
+        assert.equal(Boolean(page.by('mt-state')), drawn, `${licence}: Show drawn: ${!drawn} with Work ${work}`);
+        assert.equal(Boolean(page.by('mt-due')), drawn, `${licence}: Due drawn: ${!drawn} with Work ${work}`);
+        if (work === 'off') {
+          assert.ok(textOf(page.by('mt-off')).includes(TASKS_OFF));
+          assert.match(textOf(page.by('mt-chip')), /Not switched on/);
+          assert.doesNotMatch(page.text(), /#\d{3,}|Worker part|burn-up/, 'a client reads an issue number or release words');
+          assert.notEqual(propsOf(page.by('mt-off')).role, 'status', 'a second live region');
+        }
+      } finally { s.restore(); await page.unmount(); }
+    }
   }
-  // Without the props, every other workspace keeps today's behaviour.
-  const s = stub({ work: 'off' });
-  const page = await mountForm(h(MyTasks, { licence: 'founder', testId: 'mt' }));
-  try {
-    await settle();
-    assert.ok(page.by('mt-state') && page.by('mt-due'));
-    assert.match(textOf(page.by('mt-off')), /#3969/);
-  } finally { s.restore(); await page.unmount(); }
 }
 
-test('My tasks draws Show and Due only when they can change the result, for the page that asks', async () => {
+test('My tasks draws Show and Due only when they can change the result, on every home', async () => {
   await mutationCheck(read(TASKS), TASKS, verifyTasks, [
-    ['const controls = !hideControlsWhenOff || engineOn;', 'const controls = true;'],
-    ['const controls = !hideControlsWhenOff || engineOn;', 'const controls = !engineOn;'],
-    ["reason: offReason || r.reason", 'reason: r.reason'],
+    ["const filters = listed && status !== 'off';", 'const filters = true;'],
+    ["const filters = listed && status !== 'off';", "const filters = status === 'off';"],
+    ['<p className="text-[13px] leading-normal text-axal-ink dark:text-gray-200">{TASKS_OFF}</p>', '<p>Work is not switched on yet. Its board, backlog and burn-up arrive with the Worker part (#3969).</p>'],
   ]);
 });
 

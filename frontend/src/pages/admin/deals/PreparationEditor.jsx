@@ -6,7 +6,8 @@ import { BRIEF, TERMS, WARNING_TEXT, PREPARATION_STATES, PUBLICATION_STATES, cha
   failureText, fieldError, formAfterSave, issuerKey, labelOf, needsOutcomeRetry } from './preparationModel.js';
 import { dealPreparations, readDraft, readPrivate } from './preparationReads.js';
 import { Breadcrumb, button, heading, LeaveNotice, link, panel, primary, quiet, ReadState, useDraftLeaveGuard, warning } from './preparationUi.jsx';
-import { DeferredSection, DraftFields, EvidenceSection, HistorySection, PartiesSection } from './PreparationSections.jsx';
+import { DraftFields, EvidenceSection, HistorySection, PartiesSection } from './PreparationSections.jsx';
+import { AudienceSection, PreviewSection, ReviewSection } from './ReleaseSections.jsx';
 import { PackageSection, ReadinessPanel } from './PackageReadiness.jsx';
 import useDraftFlight from './useDraftFlight.js';
 
@@ -111,6 +112,19 @@ function Editor({ uid, initial, actor }) {
     });
   }
 
+  // After a release action the preparation's state and lock moved on the server: read it again. Local edits are kept
+  // (the action is offered only with nothing unsaved), and a read that fails leaves the screen as it was.
+  function refresh() {
+    void run(async (isCurrent) => {
+      try {
+        const latest = await readDraft(uid);
+        if (!isCurrent() || issuerKey(latest.issuer) !== issuerKey(detail.issuer)) return;
+        setDetail(latest);
+        setForm((current) => (Object.keys(changesFrom(current, baseline)).length ? current : latest.preparation.content));
+      } catch { /* the review record shows the outcome; the header refreshes on the next read */ }
+    });
+  }
+
   function setValue(key, value) {
     setForm((previous) => ({ ...previous, [key]: value }));
     if (problem?.code === 'invalid_fields') setProblem(null);
@@ -149,7 +163,10 @@ function Editor({ uid, initial, actor }) {
       </div>
         : section === 'parties' ? <PartiesSection issuer={detail.issuer} lead={detail.lead} leadId={form.lead_partner_id} setValue={setValue}
           error={errors.lead_partner_id} disabled={!writable || (busy && conflict)} />
-          : section === 'history' ? <HistorySection uid={uid} /> : <DeferredSection section={section} />;
+          : section === 'history' ? <HistorySection uid={uid} />
+            : section === 'audience' ? <AudienceSection content={form} />
+              : section === 'review' ? <ReviewSection uid={uid} detail={detail} actor={actor} dirty={dirty || !!pending.current} onChanged={refresh} />
+                : <PreviewSection uid={uid} revision={detail.revision} />;
   const showSave = section !== 'preview' && writable && !conflict;
 
   return (

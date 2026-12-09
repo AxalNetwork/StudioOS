@@ -84,6 +84,7 @@ const WIDE_ON_PURPOSE = {
   'founder_risk.ts': "keys its payload on founder_id — a risk profile belongs to the person, not to one of their companies; the projects join is only a lookup from a deal to its owner",
   'public.ts': 'the unauthenticated public profile facade — there is no active company to scope by, and the profile is the person\'s',
   'market_sizing.ts': "D7704: reads and writes ONE named venture, gated by canEditProjectData as PUT /api/projects/:id is; `user.founder_id` only tells an admin's own venture from another person's for the admin log, and no list of the founder's ventures is read",
+  'research_study_reviews.ts': "D7728: names reviewers on ONE study's linked venture, gated to the study's owner by checkProjectOwner and to a readable venture by canAccessProject; `founder_id = ?` only finds the people on that venture's founder record, and no list of the caller's ventures is read",
   'project_lifecycle.ts': 'D1137: a write to ONE named venture, gated to its owner by isProjectManager; `founder_id = ?` only finds the owner\'s account, and a move must reach a company other than the active one',
 };
 

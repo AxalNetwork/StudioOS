@@ -179,7 +179,7 @@ enforced rather than remembered:
   to adopt; the workflow fails the run rather than doing something plausible.
 
 Backups follow the same split: `backup-d1.yml` takes a `target_db` and now
-writes to `d1/<database>/backup-<date>.sql`, so a branch backup cannot
+writes to `d1/<database>/backup-<date>-<run id>-<attempt>.sql` (D7127), so a branch backup cannot
 overwrite production's restore point. `scripts/dr-drill.sh` reads both that
 shape and the flat `d1/backup-<date>.sql` used before 2026-09-15, because
 object lock keeps those for 365 days and they are the restore points for most
@@ -443,9 +443,12 @@ release needs the compatibility check above before any rollback.
 `studioos-production-rollback` group (§1.1.1: never while another run's
 deploy is running) and the `production` environment:
 
-- If `spa-smoke` passed, or did not finish, nothing is decided. If it failed,
-  the job runs the same smoke once more. A failure followed by a pass is
-  flaky and never rolls back.
+- If `spa-smoke` passed, or did not finish, nothing is decided. A failure
+  counts only when the smoke step itself ran and failed (the job's
+  `smoke_step` output, #7152): a job that failed in checkout or setup-node
+  has no smoke evidence, so it is recorded as `incomplete` and nothing is
+  decided. If the smoke step failed, the job runs the same smoke once more. A
+  failure followed by a pass is flaky and never rolls back.
 - Two failures on a release classed `manual` (or whose class is unreadable)
   never roll back: the job summary and an error annotation carry the class's
   reasons and the fix-forward line — check compatibility as above, or land a

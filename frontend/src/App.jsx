@@ -9,7 +9,7 @@ import { preserveReloadGuards } from './lib/reloadGuard';
 import {
   clearDestinationAfterSetup, clearSessionEnded, consumePendingNextOnce, destinationAfterSetup, destinationArea, destinationNeedsSetup,
   keepThroughSetup, withLinkFailure, markPendingNextRedirected, markRestoredArrival, markSessionEnded, pendingNextRedirected,
-  SESSION_ENDED_IDLE, sessionEndedRedirectFor, signedOutRedirectFor,
+  SESSION_ENDED_IDLE, chosenSignOutPath, isRestoredArrival, markSignedOut, sessionEndedRedirectFor, signedOutRedirectFor,
 } from './lib/pendingNext';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import SidebarNav from './ui/SidebarNav';
@@ -547,6 +547,17 @@ const AdvisorAdvisoryWorkspace = lazy(() => import('./pages/advisor/advisory/Adv
 // hitting the landing page never downloads them. Each render site below is
 // wrapped in its own <Suspense fallback> so fetching a chunk can't blank the app.
 const InactivityWarningModal = lazy(() => import('./components/InactivityWarningModal'));
+// D8793 (#8793, SXP-06, SXP-07): what a signed-in tab says about the page sign-in returned it to.
+// App.jsx is a frozen hub (D5615): they load through GrowBoundary's module, as D7178's screens do.
+const SessionArrival = lazy(() => import('./pages/founder/GrowBoundary').then((m) => ({ default: m.SessionArrival })));
+function SessionNotice(props) {
+  // An ordinary protected page never needs to fetch the arrival screens.
+  const [show] = useState(() => props.kind !== 'restored' || isRestoredArrival(props.path));
+  return show ? <Suspense><SessionArrival {...props} /></Suspense> : null;
+}
+function sessionNotAvailable(path, home) {
+  return <SessionNotice kind="not_available" path={path} home={home} />;
+}
 const RecordLivePage = lazy(() => import('./pages/founder/RecordLivePage'));
 const RecordChannelPage = lazy(() => import('./pages/founder/RecordChannelPage'));
 const NotificationBell = lazy(() => import('./components/NotificationBell'));
@@ -1183,6 +1194,11 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
     document.documentElement.classList.add('app-type');
     return () => document.documentElement.classList.remove('app-type');
   }, []);
+  // D8793 (#8793): signed in again, so the "ended" or "signed out" marker from before has been answered, and a later
+  // 401 or sign-out in this browser is not read as that one.
+  useEffect(clearSessionEnded, []);
+  // D8793 (SXP-06 B): the account read failed before it was confirmed in this page load.
+  const { identityUnread, refresh: refreshIdentity } = useAuth();
   // Active-company context state — owned here so descendants (CompanySwitcher,
   // CompanySettingsPage, etc.) share the same reference without prop drilling.
   const [activeCompany, setActiveCompany] = useState(null);
@@ -1345,6 +1361,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
           <StripLink to="/admin/platform/topology">Topology</StripLink>
           <StripLink to="/admin/platform/storage">Storage</StripLink>
           <StripLink to="/admin/platform/capacity">Capacity</StripLink>
+          <StripLink to="/admin/platform/incidents">Incidents</StripLink>
           <StripLink to="/admin/platform/meeting-bots">Meeting bots</StripLink>
           <StripLink to="/admin/workgraph/in-flight">WorkGraph</StripLink>
           <StripLink to="/admin/platform/releases">Releases</StripLink>
@@ -1719,6 +1736,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
             <RailPageProvider role={shellRole}>
             <RailStripSlot.Provider value={railStrip}>
               <div key={activeCompany?.id ?? savedCompanyId ?? 'none'} data-app-main className={`${flushSurface ? 'p-0 edge-to-edge-surface' : 'p-4 md:p-6'} ${fullWidthSurface ? '' : 'max-w-7xl mx-auto w-full'}${onboardingCanvas ? ' flex w-full min-h-full flex-1 flex-col' : ''}`}>
+                {identityUnread && <SessionNotice kind="unreadable" refresh={refreshIdentity} />}
                 {children}
               </div>
             </RailStripSlot.Provider>
@@ -2195,7 +2213,8 @@ const ROUTE_BOUNDARIES = [
 ];
 
 function RoleGuard({ user, allowedRoles, children, viewMode, realUser, isImpersonating, impersonationTargetRef }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const path = pathname + search;
   const effectiveRole = isImpersonating ? user?.role : ((realUser || user)?.role === 'admin' ? viewMode : user?.role);
   // D4473 (#4473): a route is allowed when the role browsed as OR any licence held is in its list, so a founder
   // who also holds Investor reaches /deals. `effectiveRole` keeps its meaning for the redirect and the boundary.
@@ -2220,9 +2239,31 @@ function RoleGuard({ user, allowedRoles, children, viewMode, realUser, isImperso
       if (/^\/admin\/programs\/spinout-lab(\/|$)/.test(pathname)) return <LabOnlyNotice home={ROLE_DEFAULT_PATH[effectiveRole] || '/studio'} />;
       return <AdminOnlyNotice home={ROLE_DEFAULT_PATH[effectiveRole] || '/studio'} />;
     }
+    // D8793 (#8793, SXP-07, Q3 A): the page sign-in returned to is closed to this account. It says so, instead of the
+    // silent redirect home; any other refused visit is redirected as before.
+    if (!pendingTarget && isRestoredArrival(path)) {
+      return sessionNotAvailable(path, defaultPath);
+    }
     return <Navigate to={defaultPath} replace />;
   }
-  return children;
+  // D8793 (SXP-06): every kept page says it was restored, once. Companies draws its own (D7178's filters line).
+  if (/^\/research\/companies(\/|$)/.test(pathname)) return children;
+  return (
+    <>
+      <SessionNotice kind="restored" path={path} />
+      {children}
+    </>
+  );
+}
+
+/**
+ * D8793 (#8793, SXP-07): a kept page that no longer exists reads exactly like one closed to this account, so the panel
+ * never says which. Any other unknown address is the ordinary 404.
+ */
+function NotFoundOrNotAvailable({ user }) {
+  const { pathname, search } = useLocation();
+  const path = pathname + search;
+  return user && isRestoredArrival(path) ? sessionNotAvailable(path, ROLE_DEFAULT_PATH[user.role] || '/studio') : <NotFoundPage />;
 }
 
 // Task #49 — wrapper for the public auth screens (/register, /login). When an
@@ -2574,10 +2615,12 @@ function AppInner() {
 
   const logout = useCallback(async (opts) => {
     // D8793 (#8793): the 20-minute inactivity sign-out (`useInactivityTimeout`) is not a chosen one. It keeps this
-    // page and says why, and leaves the marker other tabs read; a chosen sign-out clears it, so they get the plain page.
+    // page and says why. A chosen sign-out says "You signed out." here (SXP-09, Q5 A); both leave the marker the
+    // other tabs read, so they say "… in another tab." or "Signed out · no activity" too (Q4 A).
     const idle = opts?.reason === 'inactivity';
-    const to = idle ? sessionEndedRedirectFor(window.location, SESSION_ENDED_IDLE) : '/login';
-    if (idle) markSessionEnded(SESSION_ENDED_IDLE); else clearSessionEnded();
+    const to = idle ? sessionEndedRedirectFor(window.location, SESSION_ENDED_IDLE) : chosenSignOutPath();
+    // The capture (SXP-13): the timer reports `idle` itself; a chosen sign-out is reported as it is marked.
+    if (idle) markSessionEnded(SESSION_ENDED_IDLE); else markSignedOut();
     await clearSession();
     // Full-document navigation to the sign-in screen (NOT client-side routing):
     // a fresh load fetches the current index.html + chunks rather than relying
@@ -4403,7 +4446,7 @@ function AppInner() {
       {/* ── end route modules ── */}
       {/* Task #11 — Catch-all 404. Must stay LAST so it only matches when no
           other route (public, alias, or guarded) does. */}
-      <Route path="*" element={<NotFoundPage />} />
+      <Route path="*" element={<NotFoundOrNotAvailable user={user} />} />
     </Routes>
 </RouteErrorBoundary>
 </Suspense>

@@ -289,3 +289,42 @@ test('the facilitator’s read says what the schedule form may offer: the kinds 
   assert.deepEqual(oz.body.schedule_options.timezones, []);
   assert.deepEqual(oz.body.schedule_options.support_types.map((t: any) => t.key), ['nutrition']);
 });
+
+// #8989 journey checks (part 4): the bounds and gates the facilitator and HQ screens rely on.
+test('a group holds 2 to 50 seats: 50 is scheduled, 0, 1 and 51 are refused, and nothing is written for a refusal', async () => {
+  const db = setup(); const e = envOf(db);
+  for (const capacity of [0, 1, 51]) {
+    const r = await call(facilitator, e, 'POST', '/', FAC, draft({ capacity }));
+    assert.deepEqual([r.status, r.body.error], [400, 'invalid_capacity'], `capacity ${capacity}`);
+  }
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_group_sessions').get() as any).n, 0, 'a refused draft wrote a session');
+  const uid = await schedule(e, FAC, { capacity: 50 });
+  assert.equal(row(db, uid).status, 'scheduled');
+});
+
+test('HQ cannot schedule for a facilitator: an admin with no expert profile is refused and nothing is written', async () => {
+  const db = setup(); const e = envOf(db);
+  const r = await call(facilitator, e, 'POST', '/', ADMIN, draft());
+  assert.deepEqual([r.status, r.body.error], [404, 'not_an_expert']);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_group_sessions').get() as any).n, 0);
+});
+
+test('a cancel needs a reason a member can read: blank or whitespace is refused and the session stays scheduled', async () => {
+  const db = setup(); const e = envOf(db);
+  const uid = await schedule(e);
+  for (const reason of ['', '   ', undefined]) {
+    const r = await call(groupSessions, e, 'POST', `/${uid}/cancel`, FAC, reason === undefined ? {} : { reason });
+    assert.deepEqual([r.status, r.body.error], [400, 'reason_required'], JSON.stringify(reason));
+  }
+  assert.equal(row(db, uid).status, 'scheduled');
+});
+
+test('a member, or another facilitator, cannot cancel a session that is not theirs: it reads as not found and stays scheduled', async () => {
+  const db = setup(); const e = envOf(db);
+  const uid = await schedule(e);
+  for (const who of [MIA, OTHER_FAC]) {
+    const r = await call(groupSessions, e, 'POST', `/${uid}/cancel`, who, { reason: 'Not mine to cancel.' });
+    assert.equal(r.status, 404, `${who} got ${r.status}`);
+  }
+  assert.equal(row(db, uid).status, 'scheduled');
+});
