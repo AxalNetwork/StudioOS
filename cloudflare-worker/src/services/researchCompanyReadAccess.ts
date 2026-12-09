@@ -151,7 +151,7 @@ export const COMPANY_PROJECTIONS: readonly CompanyProjection[] = Object.freeze([
   { key: 'publishers', rule: 'companies', file: 'routes/research_company_publishers.ts', routes: ['GET /api/research/company-publishers'] },
   { key: 'record_identity', rule: 'companies', file: 'routes/research_record_identity.ts', routes: ['GET /api/research/record-identity/:kind/:uid (company kind)'] },
   { key: 'business_facts', rule: 'companies', file: 'routes/research_company_facts.ts', routes: ['GET /api/research/company-directory/:uid/facts', 'GET /api/research/company-directory/:uid/completeness'] },
-  { key: 'organizations', rule: 'companies', file: 'routes/research_organizations.ts', routes: ['GET /api/research/organizations/record/:type/:uid (company type)'] },
+  { key: 'organizations', rule: 'companies', file: 'routes/research_organizations.ts', routes: ['GET /api/research/organizations/record/:type/:uid (company type)', 'GET /api/research/organizations/:uid (an organization derived from a company record, D7826)'] },
   { key: 'competitive_context', rule: 'own_rule', file: 'routes/research_competitive_contexts.ts', routes: ['/api/research/competitive-contexts (a directory company named in a context: its name only while served to an admitted caller, else not_available)'], decided: 'D7835' },
   { key: 'analysis', rule: 'companies_fields', file: 'routes/competitors.ts', routes: ['POST /api/competitors/analyze', 'GET /api/competitors', 'GET /api/competitors/:id', 'GET /api/competitors/:id/export'] },
   { key: 'analysis_copy', rule: 'companies_fields', file: 'routes/research_project_attachments.ts', routes: ['POST /api/research/projects/:uid/attachments (an analysis copy names its subject)'] },
