@@ -20,6 +20,7 @@ import type { Context } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { actsForAdvisor } from '../services/advisorAccess';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { mapError } from './_t13t14t15_helpers';
@@ -127,7 +128,8 @@ preparation.put('/bookings/:id/preparation', async (c) => {
     if (!(OPEN_STATUSES as readonly string[]).includes(party.b.status)) {
       return refuse(c, 409, { code: 'booking_closed', message: 'This session is no longer open, so its preparation cannot change.' });
     }
-    const body = await c.req.json().catch(() => null);
+    const body = await readJsonObject(c);
+    if (body instanceof Response) return body;
     const revision = body?.revision;
     if (!Number.isSafeInteger(revision) || revision < 0) {
       return refuse(c, 400, { code: 'preparation_revision_required', message: 'Reload the preparation before saving it.' });
