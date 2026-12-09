@@ -25,7 +25,7 @@
 import type { Env } from '../types';
 import { adminAuditStatement } from './adminAudit';
 import { OBSERVATION_FACTS, MONEY_FACTS, readAmount, type MoneyFact } from './researchFundObservations';
-import { KINDS, bareHost, type Kind } from './researchSourceMapping';
+import { KINDS, KIND_DECISIONS, bareHost, type Kind } from './researchSourceMapping';
 
 /* ------------------------------------------------------------------ the lists */
 
@@ -67,6 +67,14 @@ const MONEY_REVIEW = Object.freeze({
 } as Record<string, string>);
 
 export const DEFAULT_KINDS: readonly Kind[] = Object.freeze(['manager', 'vehicle']);
+/**
+ * The kinds a source may be allowed: those #7746's `KIND_DECISIONS` lets be created or linked. A company, a funding
+ * round and an individual are only kept privately or rejected, so allowing them would promise a promotion #7751
+ * refuses (S07's finding 5).
+ */
+export const PROMOTABLE_KINDS: readonly Kind[] = Object.freeze(KINDS.filter((k) => KIND_DECISIONS[k].includes('create') || KIND_DECISIONS[k].includes('link')));
+/** A directory field whose text is money: read as #7743's stated fund capital (S07's finding 4). */
+export const DIRECTORY_MONEY: Readonly<Record<string, MoneyFact>> = Object.freeze({ 'directory:fund_size': 'stated_fund_capital' });
 /** Terms verdicts (`research_fund_sources.verdict`) under which each class may be served. */
 export const SERVE_VERDICTS = Object.freeze({ fact: ['cite only', 'republish allowed'], prose: ['republish allowed'] } as const);
 
@@ -89,6 +97,9 @@ export class RuleRefusal extends Error {
 }
 
 /* ------------------------------------------------------------------ SQL */
+
+const CURRENT_ONLY = `AND r.id = (SELECT MAX(r2.id) FROM research_source_records r2 WHERE r2.source_key = r.source_key
+      AND r2.provider_record_id = r.provider_record_id)`;
 
 export const SQL = Object.freeze({
   rules: `SELECT column_name, column_order, class, contact_handling, role, destination, serve
@@ -120,10 +131,23 @@ export const SQL = Object.freeze({
   insertFlags: `INSERT OR IGNORE INTO research_source_flags (record_id, column_name, flag_code, detail, rule_version)
     SELECT json_extract(f.value, '$.r'), json_extract(f.value, '$.c'), json_extract(f.value, '$.k'), json_extract(f.value, '$.d'), ?2
     FROM json_each(?1) f`,
+  // Counts read each record's current version only, as SQL.current does: a superseded version's flags no longer
+  // describe the record (S07's finding 2).
   flagCounts: `SELECT f.flag_code, COUNT(*) AS n FROM research_source_flags f JOIN research_source_records r ON r.id = f.record_id
-    WHERE r.source_key = ?1 GROUP BY f.flag_code ORDER BY f.flag_code`,
+    WHERE r.source_key = ?1 ${CURRENT_ONLY} GROUP BY f.flag_code ORDER BY f.flag_code`,
   notServable: `SELECT f.column_name, COUNT(*) AS n FROM research_source_flags f JOIN research_source_records r ON r.id = f.record_id
-    WHERE r.source_key = ?1 AND f.flag_code = ?2 AND f.column_name IS NOT NULL GROUP BY f.column_name`,
+    WHERE r.source_key = ?1 AND f.flag_code = ?2 AND f.column_name IS NOT NULL ${CURRENT_ONLY} GROUP BY f.column_name`,
+  // The last flag pass per source: the newest record id it read, under which rule version. A current version above
+  // it, or any current version when the pass ran under another version, has not been checked (S07's finding 3).
+  setPass: `INSERT INTO research_source_flag_passes (source_key, rule_version, through_record_id, computed_at)
+    SELECT json_extract(p.value, '$.s'), ?2, json_extract(p.value, '$.t'), ?3 FROM json_each(?1) p WHERE true
+    ON CONFLICT (source_key) DO UPDATE SET rule_version = excluded.rule_version, through_record_id = excluded.through_record_id,
+      computed_at = excluded.computed_at
+    WHERE research_source_flag_passes.rule_version <> excluded.rule_version
+      OR research_source_flag_passes.through_record_id < excluded.through_record_id`,
+  stale: `SELECT COUNT(*) AS n, (SELECT through_record_id FROM research_source_flag_passes WHERE source_key = ?1 AND rule_version = ?2) AS through
+    FROM research_source_records r WHERE r.source_key = ?1 ${CURRENT_ONLY}
+      AND r.id > COALESCE((SELECT through_record_id FROM research_source_flag_passes WHERE source_key = ?1 AND rule_version = ?2), 0)`,
   kinds: `SELECT kind, decision, COUNT(*) AS n FROM research_source_record_links WHERE source_key = ?1 GROUP BY kind, decision`,
 });
 
@@ -149,7 +173,7 @@ async function rulesOf(db: D1Database, sourceKey: string): Promise<RuleRow[]> {
 const kindsOf = (json: string | null | undefined): Kind[] => {
   try {
     const v = JSON.parse(String(json ?? ''));
-    return Array.isArray(v) ? v.filter((k): k is Kind => (KINDS as readonly string[]).includes(k)) : [...DEFAULT_KINDS];
+    return Array.isArray(v) ? v.filter((k): k is Kind => (PROMOTABLE_KINDS as readonly string[]).includes(k)) : [...DEFAULT_KINDS];
   } catch { return [...DEFAULT_KINDS]; }
 };
 
@@ -250,7 +274,9 @@ export async function setPublication(env: Env, actorId: number, body: Record<str
       || !k.every((x) => (KINDS as readonly unknown[]).includes(x))) {
       throw new RuleRefusal(400, 'kinds_invalid');
     }
-    kinds = KINDS.filter((x) => k.includes(x));
+    const never = k.filter((x) => !(PROMOTABLE_KINDS as readonly unknown[]).includes(x));
+    if (never.length) throw new RuleRefusal(400, 'kinds_invalid', { kinds: never });
+    kinds = PROMOTABLE_KINDS.filter((x) => k.includes(x));
   }
 
   // A served column keeps its permission or the change is refused, naming the columns.
@@ -362,11 +388,12 @@ export function recordFlags(recordId: number, cells: Cells, rules: readonly Rule
   // Money text, by #7743's pure reader, the column name as its heading.
   for (const r of rules) {
     if (r.class === 'contact') continue;
-    const fact = r.destination.startsWith('fact:') ? r.destination.slice(5) : null;
-    const isMoney = r.role === 'money' || (fact !== null && (MONEY_FACTS as readonly string[]).includes(fact));
+    const named = r.destination.startsWith('fact:') ? r.destination.slice(5) : null;
+    const fact = named !== null && (MONEY_FACTS as readonly string[]).includes(named) ? named as MoneyFact : DIRECTORY_MONEY[r.destination] ?? null;
+    const isMoney = r.role === 'money' || fact !== null;
     const v = cells.get(r.column_name);
     if (!isMoney || typeof v !== 'string' || !v.trim()) continue;
-    const reading = readAmount((fact && (MONEY_FACTS as readonly string[]).includes(fact) ? fact : MONEY_FACTS[0]) as MoneyFact, v, r.column_name);
+    const reading = readAmount(fact ?? MONEY_FACTS[0], v, r.column_name);
     for (const code of reading.review_flags ?? []) if (MONEY_REVIEW[code]) add(r.column_name, MONEY_REVIEW[code]);
   }
   // A value shaped like an email address or a phone number, in a column not classed contact.
@@ -392,7 +419,7 @@ const cellsOf = (body: string): Map<string, unknown> => {
  * reads every source, since a website shared across sources is still shared. Idempotent: INSERT OR IGNORE under
  * RULE_VERSION, so a second run inserts nothing. One audit row only when a flag was written.
  */
-export async function recomputeFlags(env: Env, actorId: number, body: Record<string, unknown>) {
+export async function recomputeFlags(env: Env, actorId: number, body: Record<string, unknown>, now: Date) {
   const db = env.DB;
   const only = body.source_key === undefined || body.source_key === null ? null : sourceKeyOf(body.source_key);
   if (only) await rulesOf(db, only);
@@ -406,6 +433,8 @@ export async function recomputeFlags(env: Env, actorId: number, body: Record<str
     rulesBy.get(r.source_key)!.push(r);
   }
   const flags: ComputedFlag[] = [];
+  const through = new Map<string, number>();
+  for (const key of rulesBy.keys()) if (!only || key === only) through.set(key, 0);
   const hosts = new Map<string, Array<{ id: number; column: string; source: string }>>();
   for (const rec of records.results ?? []) {
     const sourceRules = rulesBy.get(rec.source_key) ?? [];
@@ -417,6 +446,7 @@ export async function recomputeFlags(env: Env, actorId: number, body: Record<str
       hosts.get(host)!.push({ id: rec.id, column: w.column_name, source: rec.source_key });
     }
     if (only && rec.source_key !== only) continue;
+    if (through.has(rec.source_key)) through.set(rec.source_key, Math.max(through.get(rec.source_key)!, rec.id));
     flags.push(...recordFlags(rec.id, cells, sourceRules));
   }
   for (const group of hosts.values()) {
@@ -436,6 +466,9 @@ export async function recomputeFlags(env: Env, actorId: number, body: Record<str
     const res = await db.prepare(SQL.insertFlags).bind(JSON.stringify(page), RULE_VERSION).run();
     inserted += Number(res?.meta?.changes ?? 0);
   }
+  // The pass is recorded after its flags, so a read never reports a record checked before its flags are stored.
+  const passes = [...through].map(([s, t]) => ({ s, t }));
+  if (passes.length) await db.prepare(SQL.setPass).bind(JSON.stringify(passes), RULE_VERSION, now.toISOString()).run();
   const byCode: Record<string, number> = {};
   for (const f of flags) byCode[f.code] = (byCode[f.code] ?? 0) + 1;
   if (inserted > 0) {
@@ -451,11 +484,12 @@ export async function readSource(env: Env, sourceKeyIn: unknown) {
   const db = env.DB;
   const sourceKey = sourceKeyOf(sourceKeyIn);
   const rules = await rulesOf(db, sourceKey);
-  const [publication, counts, unservable, kinds] = await Promise.all([
+  const [publication, counts, unservable, kinds, stale] = await Promise.all([
     publicationOf(db, sourceKey),
     db.prepare(SQL.flagCounts).bind(sourceKey).all<{ flag_code: string; n: number }>(),
     db.prepare(SQL.notServable).bind(sourceKey, NOT_SERVABLE_FLAG).all<{ column_name: string; n: number }>(),
     db.prepare(SQL.kinds).bind(sourceKey).all<{ kind: string; decision: string; n: number }>(),
+    db.prepare(SQL.stale).bind(sourceKey, RULE_VERSION).first<{ n: number; through: number | null }>(),
   ]);
   const notServable = new Map((unservable.results ?? []).map((r) => [r.column_name, Number(r.n)]));
   const supplied: Record<string, number> = {};
@@ -470,7 +504,12 @@ export async function readSource(env: Env, sourceKeyIn: unknown) {
   return {
     source_key: sourceKey,
     publication,
-    columns: rules.map((r) => ({
+    columns: rules.map((r) => {
+      // The blocker is computed for every column, served or not: a served column whose list was withdrawn or
+      // re-reviewed after serve was set keeps `serve: true` as stored, and reads `serve_now: false` with the reason
+      // (S07's finding 1). #7751 and #7755 read serve_now, never serve alone.
+      const blocker = serveBlocker(r.class, publication);
+      return {
       column: r.column_name,
       order: r.column_order,
       class: r.class,
@@ -478,17 +517,20 @@ export async function readSource(env: Env, sourceKeyIn: unknown) {
       role: r.role,
       destination: r.destination,
       serve: r.serve === 1,
-      serve_blocked_by: r.serve === 1 ? null : serveBlocker(r.class, publication),
+      serve_now: r.serve === 1 && blocker === null,
+      serve_blocked_by: blocker,
       cells_not_eligible_to_serve: notServable.get(r.column_name) ?? 0,
-    })),
+    }; }),
     held_privately: rules.filter((r) => r.destination === HELD_PRIVATELY).map((r) => r.column_name),
-    flags: { supplied, computed, rule_version: RULE_VERSION },
+    // stale_records: current versions no flag pass under RULE_VERSION has read. While it is above 0 the counts above
+    // do not cover every record, and a promotion re-checks the cell itself (D7747, the contract with #7751).
+    flags: { supplied, computed, rule_version: RULE_VERSION, computed_through_record_id: stale?.through ?? null, stale_records: Number(stale?.n ?? 0) },
     not_promotable: notPromotable,
   };
 }
 
 /** The lists a client offers. */
 export const RULES_VOCABULARY = Object.freeze({
-  destinations: DESTINATIONS, roles: [...ROLES, 'checkbox_yes', 'checkbox_no'], kinds: KINDS, default_kinds: DEFAULT_KINDS,
+  destinations: DESTINATIONS, roles: [...ROLES, 'checkbox_yes', 'checkbox_no'], kinds: PROMOTABLE_KINDS, default_kinds: DEFAULT_KINDS,
   computed_flags: Object.values(COMPUTED_FLAGS), rule_version: RULE_VERSION, serve_verdicts: SERVE_VERDICTS,
 });

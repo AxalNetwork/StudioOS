@@ -325,3 +325,89 @@ test('the pure rules: periods, checkboxes, tag lists and contact shapes', () => 
   assert.deepEqual([contactShaped('mail a@example.com'), contactShaped('+44 20 7946 0000'), contactShaped('555-010-0199'),
     contactShaped('$1,000,000'), contactShaped('2019 2020 2021'), contactShaped('Series A')], [true, true, true, false, false, false]);
 });
+
+/* ----------------------------------------------------------- S07's handoff findings (issuecomment-7551825013) */
+
+/** Stage a new version of some of LA's records through #7742's own store, as a later import would. */
+async function stageVersions(f: F, rows: Array<Record<string, unknown>>, tag: string) {
+  const records = rows.map((r) => ({ ...recordOf(LA, r), stated_row_hash: `h-${r.id}-${tag}` }));
+  const manifest = { sources: [{ source_key: LA, columns: COLUMNS_A, expected_records: records.length,
+    expected_cells: records.length * COLUMNS_A.length, digest: await membershipDigest(records) }] };
+  const run = await openRun(f.DB, { idempotencyKey: `synthetic-7747-${tag}-${n}`, actorUserId: SUPER, payloadSha256: 'd'.repeat(64), hashRecipeId: null,
+    manifest: manifest as any, columnClasses: { [LA]: classes[LA] } as any, now: NOW });
+  const chunk = await writeChunk(f.DB, { JWT_SECRET, ENVIRONMENT: 'test' } as any, { runUid: run.run_uid, chunkIndex: 0, records, now: NOW } as any);
+  assert.equal(chunk.refused.length, 0, JSON.stringify(chunk.refused));
+  await sealRun(f.DB, run.run_uid, NOW);
+}
+const colOf = (body: any, name: string) => body.columns.find((c: any) => c.column === name);
+
+test('finding 1: a served column whose list is withdrawn reads serve_now false with the reason; the stored serve is unchanged', async () => {
+  const f = await fixture();
+  await source(f, { source_key: LA, source_name: 'Invented open 7747' });
+  assert.equal((await column(f, { source_key: LA, column: 'summary', destination: 'fact:initial_cheque', serve: true })).status, 200);
+  let summary = colOf(await read(f), 'summary');
+  assert.deepEqual([summary.serve, summary.serve_now, summary.serve_blocked_by], [true, true, null]);
+  // The list is re-reviewed to not allowed after serve was set (#7751's withdraw does the same).
+  f.db.prepare(`UPDATE research_fund_sources SET verdict = 'not allowed' WHERE source_name = 'Invented open 7747'`).run();
+  const body = await read(f);
+  summary = colOf(body, 'summary');
+  assert.deepEqual([summary.serve, summary.serve_now, summary.serve_blocked_by], [true, false, 'verdict_not_allowed']);
+  assert.deepEqual([colOf(body, 'name').serve_now, colOf(body, 'name').serve_blocked_by], [false, 'verdict_not_allowed']);
+  assert.deepEqual([colOf(body, 'email').serve_now, colOf(body, 'email').serve_blocked_by], [false, 'contact_column']);
+  assert.equal(ruleOf(f, LA, 'summary').serve, 1, 'the read changes nothing');
+  // A review back to cite only still withholds prose.
+  f.db.prepare(`UPDATE research_fund_sources SET verdict = 'cite only' WHERE source_name = 'Invented open 7747'`).run();
+  assert.deepEqual([colOf(await read(f), 'summary').serve_now, colOf(await read(f), 'name').serve_now], [false, false]);
+});
+
+test('findings 2 and 3: counts read current versions only; a version staged after the last pass reads as stale until recomputed', async () => {
+  const f = await fixture();
+  assert.equal((await read(f)).flags.stale_records, 4, 'before any pass every current LA record is unchecked');
+  await su(f, 'POST', '/rules/flags/recompute', {});
+  let body = await read(f);
+  assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records], [2, 0]);
+  assert.equal(body.flags.computed[COMPUTED_FLAGS.repeatedTag], 1);
+  // r1's v2 is clean; r2's v2 now carries an email in prose.
+  await stageVersions(f, [
+    { ...A[0], stages: 'Seed, Series A', summary: `Clean prose ${MARK}`, period: '2026-04' },
+    { ...A[1], summary: `Write to desk-${MARK}@example.com` },
+  ], 'v2');
+  body = await read(f);
+  assert.equal(colOf(body, 'summary').cells_not_eligible_to_serve, 1, "r1's superseded email no longer counts; r2's v2 is not flagged yet");
+  assert.equal(body.flags.computed[COMPUTED_FLAGS.repeatedTag], undefined, "r1's superseded repeated tag no longer counts");
+  assert.equal(body.flags.stale_records, 2, 'two current versions no pass has read');
+  await su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
+  body = await read(f);
+  assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records], [2, 0], 'r2 v2 and r3');
+  const through = (f.db.prepare(`SELECT MAX(id) AS m FROM research_source_records WHERE source_key = ?`).get(LA) as any).m;
+  assert.equal(body.flags.computed_through_record_id, through);
+  // A pass under another rule version leaves every current version stale.
+  f.db.prepare(`UPDATE research_source_flag_passes SET rule_version = 'computed-older' WHERE source_key = ?`).run(LA);
+  assert.equal((await read(f)).flags.stale_records, 4);
+});
+
+test('finding 4: a column sent to directory:fund_size is read as stated fund capital money text', async () => {
+  const f = await fixture();
+  assert.equal((await column(f, { source_key: LA, column: 'Cheque (USD)', role: null, destination: 'directory:name' })).status, 200);
+  await su(f, 'POST', '/rules/flags/recompute', {});
+  assert.deepEqual(flagsOf(f).filter((x) => x.col === 'Cheque (USD)'), [], 'a name field is not money');
+  assert.equal((await column(f, { source_key: LA, column: 'Cheque (USD)', destination: 'directory:fund_size' })).status, 200);
+  await su(f, 'POST', '/rules/flags/recompute', {});
+  const money = flagsOf(f).filter((x) => x.col === 'Cheque (USD)').map((x) => `${x.rec}|${x.code}`);
+  assert.ok(money.includes(`r4|${COMPUTED_FLAGS.twoUnits}`), money.join(','));
+  assert.ok(money.includes(`r3|${COMPUTED_FLAGS.trailingQuestion}`), money.join(','));
+});
+
+test('finding 5: allowed kinds refuse a kind that can never be created or linked, naming it', async () => {
+  const f = await fixture();
+  for (const never of ['company', 'funding_round', 'individual']) {
+    const r = await source(f, { source_key: LA, allowed_kinds: ['manager', never] });
+    assert.deepEqual([r.status, r.body.error, r.body.names?.kinds], [400, 'kinds_invalid', [never]], never);
+  }
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM research_source_publication').get().n, 0, 'nothing written');
+  assert.equal(audits(f, AUDIT_ACTIONS.publication).length, 0);
+  const vocab = await su(f, 'GET', '/rules/vocabulary');
+  assert.deepEqual(vocab.body.kinds, ['manager', 'vehicle', 'accelerator', 'resource']);
+  assert.equal((await source(f, { source_key: LA, allowed_kinds: ['resource', 'manager'] })).status, 200);
+  assert.deepEqual((await read(f)).publication.allowed_kinds, ['manager', 'resource']);
+});

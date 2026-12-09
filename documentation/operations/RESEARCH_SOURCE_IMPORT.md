@@ -104,13 +104,16 @@ Under `/api/research-source-imports/rules`, same gate as the import: a Super Adm
 support session. Nothing here writes the catalogue or decides a record.
 
 1. **Read a source** (`GET /rules?source=<key>`): each column's class, treatment (`stored` or `withheld`), role,
-   destination and serve, why an unserved column could not be served (`serve_blocked_by`), and how many of its cells
-   are not eligible to serve; the columns held privately; flag counts per code, supplied and computed apart; and the
-   staged records whose kind this source may not promote (`not_promotable`). Counts and column names only.
-   `GET /rules/vocabulary` lists the destinations, roles, kinds and computed flag codes.
+   destination and stored serve, whether it may be served now (`serve_now`) and if not why (`serve_blocked_by`, for
+   every column: a list withdrawn or re-reviewed after serve was set shows here), and how many of its cells are not
+   eligible to serve; the columns held privately; flag counts per code over each record's current version, supplied
+   and computed apart; how many current versions no flag pass has read yet (`flags.stale_records`); and the staged
+   records whose kind this source may not promote (`not_promotable`). Counts and column names only.
+   `GET /rules/vocabulary` lists the destinations, roles, the kinds a source may allow and computed flag codes.
 2. **Name the list and the kinds** (`POST /rules/source` with `source_key` and `source_name` and/or `allowed_kinds`).
    The list name must have a terms review row (`research_fund_sources`). The kinds default to manager and vehicle;
-   widening them records #7740's answer in the audit row. A change that would take the permission away from a column
+   widening them records #7740's answer in the audit row. A company, a funding round or an individual is refused
+   (`kinds_invalid`, naming it): those are only kept privately or rejected, never promoted. A change that would take the permission away from a column
    that is served is refused (`served_columns_not_permitted`): stop serving it first.
 3. **Set a column** (`POST /rules/column` with `source_key`, `column` and any of `role`, `destination`, `serve`).
    - The destination is a directory field a promotion may fill (`directory:name`, `directory:website`,
@@ -124,13 +127,15 @@ support session. Nothing here writes the catalogue or decides a record.
    - A role set here must be sent unchanged by the next run's column classes, which are compared with the stored rule.
 4. **Recompute flags** (`POST /rules/flags/recompute`, optional `source_key`). It reads each record's current version
    and writes flags under the `computed:` prefix and one rule version (`computed-7747.1`). Running it again writes
-   nothing, and it never changes a stored value. The rules read the columns their roles mark:
+   nothing, and it never changes a stored value. It records the newest record id it read per source; a version
+   staged after that reads as stale until the next recompute. The rules read the columns their roles mark:
    - `computed:shared_website`: one website (role `website`) on more than one record, across sources;
    - `computed:period_month_conflict`: a `period` that contradicts the record's `month`;
    - `computed:checkbox_conflict`: a `checkbox_yes` and `checkbox_no` pair both ticked;
    - `computed:repeated_tag`: a tag named twice in an `ordered_tags` column;
-   - `computed:two_units`, `computed:symbol_heading_conflict`, `computed:trailing_question_mark`: a `money` column, or
-     one whose destination is a money fact, read by #7743's rules with the column name as its heading;
+   - `computed:two_units`, `computed:symbol_heading_conflict`, `computed:trailing_question_mark`: a `money` column,
+     one whose destination is a money fact, or one sent to `directory:fund_size` (read as stated fund capital), by
+     #7743's rules with the column name as its heading;
    - `computed:contact_shaped`: a value shaped like an email address or a phone number in a column not classed
      contact. That cell is never eligible to serve, whatever its column's rule.
 

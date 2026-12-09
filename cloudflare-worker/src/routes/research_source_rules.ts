@@ -49,7 +49,7 @@ export const REFUSAL_SENTENCES: Readonly<Record<string, string>> = Object.freeze
   serve_not_permitted: 'This source\'s terms do not allow this column to be served. The refusal names the reason.',
   source_name_invalid: 'Give the list name as text, or null.',
   source_name_unknown: 'That list name has no terms review row.',
-  kinds_invalid: 'Allowed kinds are a list of the kinds this import knows, each once.',
+  kinds_invalid: 'Allowed kinds are a list of the kinds this import can create or link, each once. A company, a funding round and an individual are only kept privately or rejected.',
   served_columns_not_permitted: 'Served columns would lose their permission under this change. Stop serving them first. Nothing was written.',
   state_changed: 'The source changed while this was being done. Read again. Nothing was written.',
   storage_unavailable: 'The store could not be reached, so nothing was changed. Try again.',
@@ -117,7 +117,7 @@ r.post('/rules/flags/recompute', async (c) => {
   if (user instanceof Response) return user;
   try {
     await ensureAdminAuditLogTable(c.env);
-    return c.json(await recomputeFlags(c.env, actorOf(user), await jsonBody(c)));
+    return c.json(await recomputeFlags(c.env, actorOf(user), await jsonBody(c), new Date()));
   } catch (e) { return refused(c, e); }
 });
 
