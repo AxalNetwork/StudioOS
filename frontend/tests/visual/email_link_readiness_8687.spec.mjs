@@ -206,6 +206,87 @@ for (const layout of LAYOUTS) {
       expect(sends).toEqual([{ email: EMAIL }]);
     });
 
+    test('slow verification: a pass after more than 3 s is announced, though nobody pressed Send (EML-03)', async ({ page }) => {
+      await page.clock.install();
+      const { sends } = await wire(page);
+      await openLink(page);
+      await page.clock.runFor(4_000);
+      await fire(page, 'callback', 'synthetic-token');
+      await expect(polite(page)).toHaveText('Ready. You can send the sign-in link.');
+      await expect(send(page)).not.toHaveAttribute('aria-disabled', 'true');
+      expect(sends).toEqual([]);
+    });
+
+    for (const callback of ['timeout-callback', 'unsupported-callback']) {
+      test(`${callback} is Unavailable, as an error is, and the link stays gated (Q2 A)`, async ({ page }) => {
+        const { sends } = await wire(page);
+        await openLink(page);
+        await fire(page, callback);
+        await expect(surface(page).getByRole('alert')).toHaveText('The automatic check didn’t finish. Try it again, or use a different method.');
+        await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
+        await pressOff(page);
+        await expect(surface(page).getByRole('button', { name: 'Try the check again' })).toBeFocused();
+        expect(sends).toEqual([]);
+      });
+    }
+
+    test('recovery after a stall: Try the check again renders a fresh widget, and its pass sends exactly once', async ({ page }) => {
+      await page.clock.install();
+      const { sends } = await wire(page);
+      await openLink(page);
+      await page.clock.runFor(15_500);
+      await expect(surface(page).getByRole('alert')).toHaveCount(1);
+      await surface(page).getByRole('button', { name: 'Try the check again' }).click();
+      await expect.poll(() => page.evaluate(() => window.__ts.renders)).toBe(2);
+      await expect(surface(page).getByRole('alert')).toHaveCount(0);
+      // The fresh check gets its own 15 s: it is not Unavailable at once.
+      await page.clock.runFor(10_000);
+      await expect(line(page)).toHaveText('Checking · An automatic check is running. Nothing for you to do.');
+      await fire(page, 'callback', 'synthetic-token');
+      await send(page).click();
+      await expect(heading(page)).toHaveText('Check your email');
+      expect(sends).toEqual([{ email: EMAIL }]);
+    });
+
+    test('an error while it is your turn is Unavailable, and a retry returns to an automatic check', async ({ page }) => {
+      const { sends } = await wire(page);
+      await openLink(page);
+      await fire(page, 'before-interactive-callback');
+      await expect(surface(page).getByRole('group', { name: /Your turn/ })).toBeVisible();
+      await fire(page, 'error-callback', '600010');
+      await expect(surface(page).getByRole('group', { name: /Your turn/ })).toHaveCount(0);
+      await expect(surface(page).getByRole('alert')).toHaveCount(1);
+      await surface(page).getByRole('button', { name: 'Try the check again' }).click();
+      await expect(line(page)).toHaveText('Checking · An automatic check is running. Nothing for you to do.');
+      await fire(page, 'callback', 'synthetic-token');
+      await send(page).click();
+      expect(sends).toEqual([{ email: EMAIL }]);
+    });
+
+    test('the code step shares the gate: an early Sign in sends nothing, and the passed check sends the token', async ({ page }) => {
+      const { sends } = await wire(page);
+      const logins = [];
+      await page.route('**/api/auth/login', (route) => { logins.push(route.request().postDataJSON()); return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Invalid TOTP code"}' }); });
+      await page.goto('/login?step=code');
+      await expect(heading(page)).toHaveText('Use an authenticator code');
+      await surface(page).getByLabel('Email', { exact: true }).fill(EMAIL);
+      await surface(page).getByLabel('6-digit code').fill('482913');
+      const signIn = surface(page).getByRole('button', { name: 'Sign in' });
+      await expect(signIn).toHaveAttribute('aria-disabled', 'true');
+      await signIn.focus();
+      await page.keyboard.press('Enter');
+      await expect(polite(page)).toHaveText('Still checking this browser. You can send in a moment.');
+      expect(logins).toEqual([]);
+      await fire(page, 'callback', 'synthetic-token');
+      await signIn.click();
+      await expect.poll(() => logins.length).toBe(1);
+      expect(logins[0]).toMatchObject({ email: EMAIL, totp_code: '482913', turnstileToken: 'synthetic-token' });
+      // A refused code remounts the single-use widget and gates Sign in again until the new token.
+      await expect.poll(() => page.evaluate(() => window.__ts.renders)).toBe(2);
+      await expect(signIn).toHaveAttribute('aria-disabled', 'true');
+      expect(sends).toEqual([]);
+    });
+
     test('no page is wider than the viewport in any state', async ({ page }) => {
       await wire(page);
       await openLink(page);
