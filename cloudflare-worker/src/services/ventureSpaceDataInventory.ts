@@ -374,7 +374,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_study_decisions', 'p', 'left'],
   ['research_study_links', 'p', 'left'],
   ['research_study_questions', 'p', 'left'],
-  ['research_study_report_shares', 'p', 'left'],
+  ['research_study_report_shares', 'p', 'left'], // D7728: project_id is the research project (CASCADE); a venture delete nulls research_studies.venture_project_id, so the share stops being readable
   ['research_study_reports', 'p', 'left'],
   ['research_study_ref_reviews', 'p', 'left'],
   ['research_study_refs', 'p', 'left'],

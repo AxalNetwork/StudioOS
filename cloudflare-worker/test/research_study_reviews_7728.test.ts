@@ -7,9 +7,12 @@ import { openSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import refs from '../src/routes/research_study_refs.ts';
 import reports from '../src/routes/research_study_reports.ts';
+import questions from '../src/routes/research_study_questions.ts';
+import status from '../src/routes/research_study_status.ts';
 import { MAX_REVIEWERS_PER_VERSION, studyReviewOwnerRouter, studyReviewerRouter } from '../src/routes/research_study_reviews.ts';
 
-const app = new Hono().route('/api/research/projects', refs).route('/api/research/projects', reports)
+const app = new Hono().route('/api/research/projects', status).route('/api/research/projects', refs).route('/api/research/projects', questions)
+  .route('/api/research/projects', reports)
   .route('/api/research/projects', studyReviewOwnerRouter).route('/api/research/reviews', studyReviewerRouter);
 app.onError((e, c) => c.json({ error: e.message }, e.message === 'Unauthorized' ? 401 : 500));
 const SECRET = 'unit-test-7728-synthetic-signing-key';
@@ -283,4 +286,100 @@ test('receipts hold ids and codes, never report text or the verdict note; a read
     'research_study_report_reviewer_removed', 'research_study_report_verdict_recorded']);
   const text = JSON.stringify(rows);
   for (const m of ['REVIEW_NOTE_MARK', 'V1_ANSWER_MARK', 'CONSENTED_QUOTE_MARK', 'Sample study', 'Ledger tool', 'INTERVIEWEE_NAME_MARK']) assert.ok(!text.includes(m), m);
+});
+
+test('cross-venture: a share follows the venture the study links to now, and nobody outside it is named', async (t) => {
+  const f = fixture(t);
+  // A second venture's accepted co-founder is never a candidate for a study linked to the first.
+  f.db.exec(`INSERT INTO users(id,email,name,role,founder_id,is_active) VALUES(712,'l@example.test','[Other cofounder]','founder',6,1);
+    INSERT INTO project_members(project_id,user_id,role,status) VALUES(82,712,'cofounder','accepted')`);
+  await f.take();
+  assert.ok(!(await f.req(`${f.reviewers()}/candidates`)).body.candidates.some((c: any) => c.user_id === 712));
+  assert.deepEqual([(await f.name(712)).status, (await f.name(712)).body.error], [403, 'not_a_teammate']);
+  await f.name(CO);
+  const share = f.shareOf(CO);
+  const missing = (await f.req('/api/research/reviews/' + 'e'.repeat(32), { who: CO })).body;
+  assert.equal((await f.req(`/api/research/reviews/${share}`, { who: CO })).status, 200);
+  // The study is re-linked to the other venture: the first venture's co-founder is refused with the one answer,
+  // the other venture's co-founder holds no share, and the owner (who cannot read venture 82) names nobody there.
+  f.db.exec('UPDATE research_studies SET venture_project_id = 82 WHERE project_id = 9');
+  const moved = await f.req(`/api/research/reviews/${share}`, { who: CO });
+  assert.deepEqual([moved.status, moved.body], [404, missing]);
+  assert.equal((await f.req(`/api/research/reviews/${share}/verdict`, { who: CO, body: { verdict: 'approved' } })).status, 404);
+  assert.deepEqual((await f.req('/api/research/reviews', { who: CO })).body.reviews, []);
+  assert.equal((await f.req(`/api/research/reviews/${share}`, { who: 712 })).status, 404);
+  assert.deepEqual((await f.req('/api/research/reviews', { who: 712 })).body.reviews, []);
+  assert.deepEqual([(await f.name(712)).status, (await f.name(712)).body.error], [403, 'venture_not_readable']);
+  // Linked back, the same share reads again; the venture deleted (its link set to NULL by the foreign key) refuses it.
+  f.db.exec('UPDATE research_studies SET venture_project_id = 81 WHERE project_id = 9');
+  assert.equal((await f.req(`/api/research/reviews/${share}`, { who: CO })).status, 200);
+  // The venture's other founder account is named too, and lists the version while the venture exists.
+  assert.equal((await f.name(FOUNDER2)).status, 201);
+  assert.equal((await f.req('/api/research/reviews', { who: FOUNDER2 })).body.reviews.length, 1);
+  // In the trash (soft-deleted), the venture refuses the share the same way.
+  f.db.exec(`UPDATE projects SET deleted_at = datetime('now') WHERE id = 81`);
+  assert.deepEqual([(await f.req(`/api/research/reviews/${share}`, { who: CO })).status, (await f.req(`/api/research/reviews/${share}`, { who: CO })).body], [404, missing]);
+  f.db.exec('UPDATE projects SET deleted_at = NULL WHERE id = 81');
+  assert.equal((await f.req(`/api/research/reviews/${share}`, { who: CO })).status, 200);
+  f.db.exec('PRAGMA foreign_keys = ON');
+  f.db.exec(`DELETE FROM project_members WHERE project_id = 81; DELETE FROM customer_segments WHERE project_id = 81;
+    DELETE FROM discovery_interviews WHERE project_id = 81; DELETE FROM projects WHERE id = 81`);
+  assert.equal((f.db.prepare('SELECT venture_project_id AS v FROM research_studies WHERE project_id = 9').get() as any).v, null);
+  const gone = await f.req(`/api/research/reviews/${share}`, { who: CO });
+  assert.deepEqual([gone.status, gone.body], [404, missing]);
+  assert.equal((await f.req('/api/research/reviews', { who: FOUNDER2 })).body.reviews.length, 0);
+  // The share row itself is kept for the owner's history, as D8530 lists it (`left`).
+  assert.equal((f.db.prepare('SELECT COUNT(*) AS n FROM research_study_report_shares').get() as any).n, 2);
+});
+
+test('one journey: frozen version, reviewer, verdict, changed evidence, needs-review, and a new version the old verdict does not cover', async (t) => {
+  const f = fixture(t);
+  f.db.exec(`INSERT INTO research_market_observations (id,source_id,metric_key,metric_label,geography_type,geography_code,period,value,unit,
+    observation_status,retrieved_at,source_observation_key,vintage,supersedes_observation_id) VALUES
+    (1,'world-bank','population','Population','country','FRA','2024',68000000,'people','actual','2026-10-01T00:00:00Z','pop-fra-2024','v1',NULL)`);
+  const ref = await f.req(`${f.study()}/refs`, { body: { kind: 'market_observation', source_key: '1', topic: 'demand' } });
+  assert.equal(ref.status, 201, JSON.stringify(ref.body));
+  const qv = Number((f.db.prepare('SELECT version FROM research_study_questions WHERE id = 1').get() as any).version);
+  const linked = await f.req(`${f.study()}/questions/question-one/links`, { body: { target_kind: 'reference', ref_uid: ref.body.ref.uid, direction: 'supports', version: qv } });
+  assert.equal(linked.status, 201, JSON.stringify(linked.body));
+  // 1. The owner freezes version 1 and names the co-founder; the co-founder asks for changes.
+  assert.equal(await f.take(), 1);
+  await f.name(CO);
+  const share1 = f.shareOf(CO, 1);
+  const v1 = await f.req(`/api/research/reviews/${share1}`, { who: CO });
+  assert.match(JSON.stringify(v1.body.parts), /68000000/);
+  assert.equal((await f.req(`/api/research/reviews/${share1}/verdict`, { who: CO, body: { verdict: 'changes_requested', note: NOTE } })).status, 201);
+  assert.deepEqual((await f.req(f.reviewers(1))).body.reviews.map((r: any) => [r.reviewer_user_id, r.verdict]), [[CO, 'changes_requested']]);
+  // 2. The evidence changes: a newer row supersedes the pinned observation, and needs-review names the question.
+  f.db.exec(`INSERT INTO research_market_observations (id,source_id,metric_key,metric_label,geography_type,geography_code,period,value,unit,
+    observation_status,retrieved_at,source_observation_key,vintage,supersedes_observation_id) VALUES
+    (2,'world-bank','population','Population','country','FRA','2024',68400000,'people','actual','2026-11-20T00:00:00Z','pop-fra-2024','v2',1)`);
+  const needs = await f.req(`${f.study()}/needs-review`);
+  assert.equal(needs.status, 200, JSON.stringify(needs.body));
+  assert.deepEqual(needs.body.references.map((e: any) => [e.ref_uid, e.reasons, e.questions.map((q: any) => q.uid)]),
+    [[ref.body.ref.uid, ['newer_version'], ['question-one']]]);
+  // The frozen version and its verdict do not move.
+  assert.doesNotMatch(JSON.stringify((await f.req(`/api/research/reviews/${share1}`, { who: CO })).body.parts), /68400000/);
+  // 3. The owner acknowledges (re-pins) and freezes version 2 with the new figure.
+  assert.equal((await f.req(`${f.study()}/refs/${ref.body.ref.uid}/acknowledge`, { body: { note: 'checked' } })).status, 201);
+  assert.equal(await f.take(), 2);
+  // 4. The version-1 review no longer covers the report: version 2 has no reviewer and no verdict, and the reviewer
+  //    sees that a later version exists without seeing it.
+  const board2 = await f.req(f.reviewers(2));
+  assert.deepEqual([board2.body.shares, board2.body.reviews], [[], []]);
+  const stale = await f.req(`/api/research/reviews/${share1}`, { who: CO });
+  assert.equal(stale.body.later_version_exists, true);
+  assert.match(JSON.stringify(stale.body.parts), /68000000/);
+  assert.doesNotMatch(JSON.stringify(stale.body), /68400000/);
+  assert.deepEqual(stale.body.verdicts.map((v: any) => v.verdict), ['changes_requested']);
+  // 5. Named again on version 2, the co-founder reads the new figure and approves; version 1 keeps its own history.
+  await f.name(CO, { version: 2 });
+  const share2 = f.shareOf(CO, 2);
+  assert.notEqual(share2, share1);
+  assert.match(JSON.stringify((await f.req(`/api/research/reviews/${share2}`, { who: CO })).body.parts), /68400000/);
+  assert.equal((await f.req(`/api/research/reviews/${share2}/verdict`, { who: CO, body: { verdict: 'approved' } })).status, 201);
+  assert.deepEqual((await f.req(f.reviewers(2))).body.reviews.map((r: any) => r.verdict), ['approved']);
+  assert.deepEqual((await f.req(f.reviewers(1))).body.reviews.map((r: any) => r.verdict), ['changes_requested']);
+  assert.deepEqual((await f.req('/api/research/reviews', { who: CO })).body.reviews.map((r: any) => [r.version, r.my_verdict?.verdict]),
+    [[2, 'approved'], [1, 'changes_requested']]);
 });
