@@ -29,9 +29,10 @@ const Name = ({ row }) => (row.gone
 const CardCell = ({ row }) => (row.card
   ? <span className={MUTED}>{row.card}</span>
   : <StateChip kind="not_recorded" label={CARD_NOT_RECORDED} />);
-const Count = ({ value, testId }) => (
-  <span className={`font-mono ${value === 0 ? 'font-extrabold' : ''} ${INK}`} data-testid={testId}>{value}</span>
-);
+const Count = ({ value, testId }) => (value == null
+  ? <span className="text-[12px] text-axal-muted dark:text-gray-400" data-testid={testId}
+      title="The read lists the 200 most-pressed buttons; this one is not among them.">Not recorded</span>
+  : <span className={`font-mono ${value === 0 ? 'font-extrabold' : ''} ${INK}`} data-testid={testId}>{value}</span>);
 
 /** The table at 640px and up; cards on a phone (PS-21 D). */
 export function ButtonRows({ rows }) {

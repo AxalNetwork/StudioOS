@@ -41,6 +41,9 @@ function cardOf(slides, cardUid) {
   return i < 0 ? null : `Card ${i + 1} · ${cardTitle(list[i], i)}`;
 }
 
+/** `LIMIT 200` in `GET /api/decks/:id/button-clicks` (`routes/deck_media.ts`): the most buttons one answer lists. */
+export const CLICKS_CAP = 200;
+
 /**
  * The rows: each button of the version (0 where nothing was pressed, a measured zero) and each stored press whose
  * button is no longer on a card (`gone`), sorted by presses, then in card order. `clicks` is the Worker's
@@ -49,7 +52,11 @@ function cardOf(slides, cardUid) {
 export function buttonRows(slides, clicks) {
   const buttons = buttonsOf(slides);
   const seen = new Map();
-  for (const r of Array.isArray(clicks?.buttons) ? clicks.buttons : []) {
+  const answered = Array.isArray(clicks?.buttons) ? clicks.buttons : [];
+  // The route answers at most CLICKS_CAP buttons, the most pressed first. A full answer may have left a pressed button
+  // out, so a button missing from it is Not recorded (null), never a measured 0.
+  const absent = answered.length >= CLICKS_CAP ? null : 0;
+  for (const r of answered) {
     const key = `${r?.card_uid ?? ''}:${r?.block_id ?? ''}`;
     const prev = seen.get(key) || { presses: 0, visits: 0, cardUid: r?.card_uid ?? null };
     seen.set(key, { ...prev, presses: prev.presses + n(r?.clicks), visits: prev.visits + n(r?.viewers) });
@@ -57,13 +64,13 @@ export function buttonRows(slides, clicks) {
   const rows = buttons.map((b, order) => {
     const got = seen.get(b.key);
     seen.delete(b.key);
-    return { key: b.key, label: b.label, card: b.card, presses: got?.presses ?? 0, visits: got?.visits ?? 0, gone: false, order };
+    return { key: b.key, label: b.label, card: b.card, presses: got?.presses ?? absent, visits: got?.visits ?? absent, gone: false, order };
   });
   let order = rows.length;
   for (const [key, got] of seen) {
     rows.push({ key, label: null, card: cardOf(slides, got.cardUid), presses: got.presses, visits: got.visits, gone: true, order: order++ });
   }
-  return rows.sort((a, b) => b.presses - a.presses || a.order - b.order);
+  return rows.sort((a, b) => (b.presses ?? -1) - (a.presses ?? -1) || a.order - b.order);
 }
 
 /** The Worker's answer inside the adapter's `{ available, value }`. */

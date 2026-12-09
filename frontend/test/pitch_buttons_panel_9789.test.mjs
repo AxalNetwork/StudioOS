@@ -118,3 +118,22 @@ test('the studio mounts the panel under the share board, and the panel reads thr
   assert.match(panel, /buttonClicks\(deckId\)/);
   assert.doesNotMatch(panel, /fetch\(/);
 });
+
+test('a full answer (the route lists at most 200 buttons) leaves an unlisted button Not recorded, never 0', () => {
+  assert.equal(m.CLICKS_CAP, 200);
+  assert.match(readFileSync(resolve(process.cwd(), 'cloudflare-worker/src/routes/deck_media.ts'), 'utf8'), /GROUP BY ref_id ORDER BY clicks DESC LIMIT 200/,
+    'the cap mirrors the route');
+  const full = Array.from({ length: 200 }, (_, i) => ({ card_uid: 'c-old', block_id: `gone${i}`, clicks: 300 - i, viewers: 1 }));
+  full[0] = { card_uid: 'c-ask', block_id: 'b2', clicks: 400, viewers: 3 };
+  const rows = m.buttonRows(SLIDES, { buttons: full });
+  const product = rows.find((r) => r.key === 'c-product:b1');
+  assert.deepEqual([product.presses, product.visits], [null, null]);
+  assert.equal(rows[0].key, 'c-ask:b2');
+  assert.equal(rows.at(-1).key, 'c-product:b1', 'Not recorded sorts after every count');
+  const v = view({ clicks: clicks(full), deck: deck() });
+  assert.match(v.html, /data-state="rows"/);
+  assert.match(v.html, /data-testid="buttons-presses"[^>]*>Not recorded</);
+  // One short of the cap: the answer is complete, so an unlisted button is a measured 0.
+  const short = m.buttonRows(SLIDES, { buttons: full.slice(0, 199) });
+  assert.equal(short.find((r) => r.key === 'c-product:b1').presses, 0);
+});
