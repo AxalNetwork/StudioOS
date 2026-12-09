@@ -225,14 +225,14 @@ test('the frame offers Size and labels unfinished sections', async () => {
   try {
     await settle(m);
     const nav = textOf(byTid(m, 'study-sections'));
-    assert.match(nav, /1 · Scope and questions2 · Customers and demand3 · Size and scenarios4 · Competition and pricing5 · Entry strategy and risks6 · Evidence and findingsNot built yet/);
+    assert.match(nav, /1 · Scope and questions2 · Customers and demand3 · Size and scenarios4 · Competition and pricing5 · Entry strategy and risks6 · Evidence and findings7 · Report and monitoringNot built yet/);
     assert.match(textOf(byTid(m, 'study-home-scope')), /No segment yet/);
     assert.match(textOf(byTid(m, 'study-home-report')), /Not built yet/);
   } finally { await m.unmount(); restore(); }
-  const two = await mountStudy('/research/projects/p1/study/evidence', { study: async () => studyRead({ study }) });
+  const two = await mountStudy('/research/projects/p1/study/report', { study: async () => studyRead({ study }) });
   try {
     await settle(two.m);
-    assert.match(textOf(byTid(two.m, 'study-not-built-evidence')), /Not built yet.*Evidence and findings is not built yet/);
+    assert.match(textOf(byTid(two.m, 'study-not-built-report')), /Not built yet.*Report and monitoring is not built yet/);
   } finally { await two.m.unmount(); two.restore(); }
 });
 

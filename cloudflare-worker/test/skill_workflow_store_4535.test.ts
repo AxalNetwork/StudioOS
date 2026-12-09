@@ -40,7 +40,7 @@ function ctx(): ValidationContext {
   const skills: Record<string, SkillFact> = Object.fromEntries(nodes.map((n) => {
     const s = STARTUP_ASSESSMENT_SKILLS[n];
     return [UIDS[n], { uid: UIDS[n], slug: s.slug, scope: 'hq', company_id: null, status: 'published', readable: true,
-      versions: [{ version: 1, published: true, suspended: false, roles: [s.role_key], tools: [...s.tools], output_kind: 'brief', content_hash: `h-${n}` }] }];
+      versions: [{ version: 1, published: true, suspended: false, roles: [s.role_key], tools: [...s.tools], output_kind: 'brief', content_hash: `h-${n}`, qualified: true }] }];
   }));
   const agents: Record<string, AgentFact> = Object.fromEntries(nodes.map((n) => {
     const s = STARTUP_ASSESSMENT_SKILLS[n];
