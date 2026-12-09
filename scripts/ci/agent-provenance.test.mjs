@@ -89,6 +89,26 @@ test('the trailer block is the last paragraph, never the subject, and only when 
   assert.deepEqual(parseTrailers('fix: a\n\nAgent-Slot: S08\nAgent-Slot: S09').get('Agent-Slot'), ['S08', 'S09']);
 });
 
+// D10098: #9911's 29ff5c8724 and 3cd3d3fc82, in shape. The session wrote the whole chain, and the tool then
+// appended its attribution after a blank line. Both paragraphs are trailers, so both count.
+test('a trailer block split by a blank line is still one block; prose after it, or a repeat across it, still fails', () => {
+  const attribution = 'Co-Authored-By: Example <a@example.invalid>\nClaude-Session: https://claude.ai/code/session_01Example';
+  const split = commit(`fix: a\n\nbody\n\n${CHAIN}\n\n${attribution}\n`, { committedAt: '2026-12-05T10:00:00Z' });
+  const row = checkCommit(split);
+  assert.deepEqual(row.problems, []);
+  assert.deepEqual([row.slot, row.task, row.run, row.sessionTrailer], ['S08', '#8068', 'manual', 'Agent-Session']);
+  assert.deepEqual([...parseTrailers(`fix: a\n\n${CHAIN}\n\n${attribution}`).keys()],
+    [...Object.keys(TRAILERS), 'Co-Authored-By', 'Claude-Session']);
+  // Unchanged: prose after the trailers voids them, the subject never counts, and a key given in both
+  // paragraphs is given twice.
+  assert.equal(parseTrailers(`fix: a\n\n${CHAIN}\n\n${attribution}\n\nlater prose`).size, 0);
+  assert.equal(parseTrailers(`${CHAIN}\n\n${attribution}`).has('Agent-Slot'), false, 'the subject paragraph is never a trailer');
+  assert.deepEqual(checkCommit(commit(`fix: a\n\n${CHAIN}\n\nAgent-Slot: S08`)).problems, ['Agent-Slot given 2 times']);
+  // #9887's c9d5732cce and #9866's merges, in shape: a co-author alone is not a chain.
+  assert.deepEqual(checkCommit(commit('Name the fix\n\nbody\n\nCo-authored-by: Someone <s@example.invalid>')).problems,
+    Object.keys(TRAILERS).map((k) => `missing ${k}`));
+});
+
 test('a commit passes with the full chain, and each missing, repeated or malformed trailer fails it', () => {
   const good = checkCommit(commit(`fix: a\n\n${CHAIN}\nCo-Authored-By: Example <a@example.invalid>`));
   assert.deepEqual(good.problems, []);
@@ -127,17 +147,20 @@ test('only a merge that adds nothing of its own is exempt', () => {
 });
 
 test('#8606: a pull request GitHub merged into the branch is exempt only when the list names it', () => {
-  // GitHub's squash: the merged PR's trailers, then its own Co-authored-by paragraph, so no block parses.
+  // GitHub's squash: the merged PR's trailers, then its own Co-authored-by paragraph. Since D10098 both
+  // paragraphs are the trailer block, so the squash reads as the merged PR's own chain, S22 and #8253.
   const squash = commit(`feat: x (#8253) (#8270)\n\n${CHAIN.replace('S08', 'S22').replace('#8068', '#8253')}\n\nCo-authored-by: A <a@example.invalid>`, { sha: 'e'.repeat(40) });
   assert.equal(checkCommit(squash).exempt, false, 'unlisted, it is an authored commit like any other');
-  assert.equal(checkCommit(squash).problems.length, 4);
+  assert.deepEqual([checkCommit(squash).slot, checkCommit(squash).task], ['S22', '#8253']);
   const row = checkCommit({ ...squash, prMerge: true });
   assert.deepEqual([row.exempt, row.prMerge, row.problems], [true, true, []]);
   const own = commit(`fix: a\n\n${CHAIN}`);
   const doc = checkRange({ commits: [own, squash], branch: 'agent/claude/8068-identity-chain', prMerges: new Set([squash.sha]) });
   assert.equal(doc.verdict, 'pass', doc.problems.join('; '));
   assert.deepEqual([doc.slot, doc.task], ['S08', '#8068'], 'the merged PR\'s slot and task do not join the branch\'s');
-  assert.equal(checkRange({ commits: [own, squash], branch: 'agent/claude/8068-identity-chain' }).verdict, 'fail', 'without the list the range fails as before');
+  const unlisted = checkRange({ commits: [own, squash], branch: 'agent/claude/8068-identity-chain' });
+  assert.equal(unlisted.verdict, 'fail', 'without the list the range fails as before');
+  assert.ok(unlisted.problems.includes('the range names 2 slots: S08, S22'), unlisted.problems.join('; '));
   const bare = commit('fix: no trailers', { sha: 'f'.repeat(40) });
   assert.equal(checkRange({ commits: [own, squash, bare], prMerges: new Set([squash.sha]) }).verdict, 'fail', 'the branch\'s own commits still need the chain');
   assert.deepEqual(checkRange({ commits: [squash], prMerges: new Set([squash.sha]) }).problems, ['every commit is a clean or pull-request merge; no commit carries the chain']);
