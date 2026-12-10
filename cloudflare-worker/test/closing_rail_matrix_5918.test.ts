@@ -254,3 +254,26 @@ test('M4 · a kept paper summary is retained on the rail (D5918 option B): a rer
     assert.equal(w.n('SELECT COUNT(*) AS n FROM deal_notes'), 0, 'deal_notes, the investor firm\'s own, is never written');
   } finally { w.db.close(); }
 });
+
+test('M5 · a keep touches only its own item, and dates stay calendar dates (no timezone) end to end', async () => {
+  const w = world(() => ownerDue(LEAD, '2026-12-31'));
+  try {
+    const others = () => w.db.prepare("SELECT uid, owner_user_id, owner_label, due_date, state FROM deal_closing_checklist_items WHERE uid <> 'it-11' ORDER BY uid").all().map((r: any) => ({ ...r }));
+    const before = others();
+    const uid = await proposed(w);
+    const r = await decide(w, uid, 'accept');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(others(), before, 'it-12 on this deal and it-21 on another deal are unchanged');
+    assert.equal(r.body.item.due_date, '2026-12-31', 'the response carries the calendar date as proposed');
+    assert.match(String(w.item('it-11').due_date), /^\d{4}-\d{2}-\d{2}$/, 'stored as YYYY-MM-DD, with no time or offset');
+    const ev = w.db.prepare("SELECT due_date, at FROM deal_closing_checklist_events ORDER BY id DESC LIMIT 1").get() as any;
+    assert.equal(ev.due_date, '2026-12-31');
+    assert.ok(!Number.isNaN(Date.parse(ev.at)) && /Z$/.test(ev.at), 'the event time is an ISO instant in UTC');
+    // An edit with a time or an offset is refused, as the item PATCH refuses it.
+    const uid2 = await proposed(w, LEAD, 'it-12');
+    for (const due_date of ['2026-12-31T00:00:00Z', '2026-12-31+02:00', '31/12/2026']) {
+      const e = await w.call(LEAD, `/closing/proposals/${uid2}`, { decision: 'edit', edited: { owner_user_id: LEAD, due_date } });
+      assert.deepEqual([e.status, e.body.code], [400, 'checklist_due_date_invalid'], due_date);
+    }
+  } finally { w.db.close(); }
+});
