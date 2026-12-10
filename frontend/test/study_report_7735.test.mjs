@@ -414,3 +414,50 @@ test('a download that answers after another version is opened says nothing about
   assert.match(m.text('report-export'), /^Export version 1/);
   assert.match(m.text('report-download-md'), /Download report/);
 });
+
+// ── Transitions: unavailable ↔ value, across downloads and versions ───────────────────
+
+test('versions unreadable, then Retry: the Export card goes from no download to version 2 with its scope', async (t) => {
+  const m = await mount(t, { versions: (n) => { if (n === 1) throw refused(503, null, 'read failed'); return VERSIONS; } });
+  assert.equal(m.byTid('report-download-md'), null);
+  assert.equal(m.byTid('report-export-scope'), null);
+  await m.retry('report-versions');
+  assert.match(m.text('report-export'), /^Export version 2/);
+  assert.match(m.text('report-export-scope'), /These files are version 2, the latest/);
+  assert.equal(m.text('report-take'), 'Take version 3');
+});
+
+test('a take whose re-read of the list fails: the new version stays on screen and downloads, with no guessed number or "older" claim', async (t) => {
+  const m = await mount(t, { versions: (n) => { if (n === 2) throw refused(503, null, 'read failed'); return VERSIONS; } });
+  await m.press('report-take');
+  assert.match(m.text('report-taken'), /Version 3 taken/);
+  assert.deepEqual(m.calls.version, [3]);
+  assert.match(m.text('report-versions'), /could not be read/);
+  assert.equal(m.text('report-take'), 'Take version');
+  assert.match(m.text('report-export'), /^Export version 3/);
+  assert.equal(m.byTid('report-export-scope'), null, 'the list is unread, so "not the latest" is not claimed');
+  await m.press('report-download-csv');
+  assert.deepEqual(m.calls.csv, [['study-one', 3]]);
+});
+
+test('an older version whose read fails: Unavailable with Retry, its files still offered as that version; Retry shows it frozen', async (t) => {
+  const m = await mount(t, { version: (n, k) => { if (k === 1) throw refused(503, null, 'read failed'); return versionRead(n); } });
+  await m.press('report-open-1');
+  assert.match(m.text('study-report'), /Version 1 could not be read/);
+  assert.equal(m.byTid('report-parts'), null);
+  assert.match(m.text('report-export-scope'), /Version 1 is not the latest \(2\)/);
+  await m.retry('study-report');
+  assert.match(m.text('report-eyebrow'), /Version 1 · frozen/);
+  assert.deepEqual(m.calls.version, [1, 1]);
+});
+
+test('a failed download is cleared when another version is opened, and Retry is not offered for it there', async (t) => {
+  const m = await mount(t, { md: (n) => { if (n === 2) throw refused(503, null, 'The file could not be prepared.'); return { filename: `study-report-study-one-v${n}.md` }; } });
+  await m.press('report-download-md');
+  assert.ok(m.byTid('report-download-retry'));
+  await m.press('report-open-1');
+  assert.equal(m.byTid('report-download-failed'), null);
+  assert.equal(m.byTid('report-download-retry'), null);
+  await m.press('report-download-md');
+  assert.match(m.text('report-download-saved'), /study-report-study-one-v1\.md/);
+});
