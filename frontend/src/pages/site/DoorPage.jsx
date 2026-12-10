@@ -6,7 +6,7 @@ import { DOORS } from '../../lib/siteDoors';
 import { PRODUCT_PAGES } from '../../data/productPages';
 import { FOUNDER_TIERS, INVESTOR_TIERS } from '../../data/pricing';
 import { PLAN_CARDS } from '../../lib/sitePricing';
-import { priceOf } from '../../lib/planPrice';
+import { priceOf } from '../../lib/pricingModel';
 import { PRICE_READING, PRICE_UNREAD, planOfKey, usePlansRead } from '../../lib/planPrices';
 import { planKeyOfSpec, registerPathFor } from '../../lib/planIntent';
 import { majorToMinor, toMajorString } from '../../lib/money';
