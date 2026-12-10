@@ -4,7 +4,10 @@
  *
  *   closing:paper-summary  DX17. One draft per deal: what is still unsigned on the deal's envelopes and whose
  *                          signature it waits on. A proposal the member keeps, edits or discards on the rail. Where a
- *                          kept summary is written is an open owner question (D5918), so nothing writes it.
+ *                          kept summary stays on the rail (owner, 10 Dec, D5918), so nothing else writes it.
+ *   closing:condition-note A draft per IC condition on the deal: what the closing records show as evidence for it. It
+ *                          stays on the rail like the summary (owner, 10 Dec): `ic_conditions` is never written, and
+ *                          whether a condition is met or waived stays the member's own decision.
  *   closing:owner-due      DX21. One proposal per checklist item: an owner and a due date. Kept only by its own route
  *                          (`routes/closing_rail_run.ts`), which writes the item and its audit event in one batch,
  *                          and only while the item still holds the owner and due date the proposal was made from.
@@ -20,10 +23,13 @@ import { UNTRUSTED_RULE, untrustedBlock } from './ai/untrusted';
 export const CLOSING_PAGE = 'Investor · Deals · Closing';
 export const PAPER_OPTION = 'closing:paper-summary';
 export const OWNER_DUE_OPTION = 'closing:owner-due';
-export const CLOSING_OPTIONS = [PAPER_OPTION, OWNER_DUE_OPTION] as const;
+export const CONDITION_OPTION = 'closing:condition-note';
+export const CLOSING_OPTIONS = [PAPER_OPTION, OWNER_DUE_OPTION, CONDITION_OPTION] as const;
 export type ClosingOption = typeof CLOSING_OPTIONS[number];
 
 const SUMMARY_MAX = 4000;
+const CONDITION_NOTE_MAX = 2000;
+const EVIDENCE_ITEMS_MAX = 50;
 const ENVELOPES_MAX = 50;
 const CANDIDATES_MAX = 25;
 const UID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -40,9 +46,9 @@ export class ClosingRunRefusal extends Error {
   }
 }
 
-export type ClosingInput = { option: ClosingOption; deal_id: number; item_uid: string | null };
+export type ClosingInput = { option: ClosingOption; deal_id: number; item_uid: string | null; condition_uid?: string | null };
 
-/** The run's own body: an option, a deal, and for owner/due one checklist item. */
+/** The run's own body: an option, a deal, for owner/due one checklist item, and for a condition note one condition. */
 export function closingInput(body: any): ClosingInput {
   const option = body?.option;
   if (!(CLOSING_OPTIONS as readonly string[]).includes(option)) throw new ClosingRunRefusal(400, 'closing_input_invalid', 'Choose a supported Closing option.');
@@ -53,6 +59,10 @@ export function closingInput(body: any): ClosingInput {
     if (typeof body?.item_uid !== 'string' || !UID_RE.test(body.item_uid)) throw new ClosingRunRefusal(400, 'closing_input_invalid', 'Choose one checklist item.');
     item = body.item_uid;
   }
+  if (option === CONDITION_OPTION) {
+    if (typeof body?.condition_uid !== 'string' || !UID_RE.test(body.condition_uid)) throw new ClosingRunRefusal(400, 'closing_input_invalid', 'Choose one condition.');
+    return { option, deal_id: deal, item_uid: null, condition_uid: body.condition_uid };
+  }
   return { option, deal_id: deal, item_uid: item };
 }
 
@@ -62,7 +72,11 @@ export type ItemContext = {
   kind: 'item'; deal_id: number; item: { uid: string; label: string; state: string; note: string | null };
   basis: OwnerDue; candidates: Array<{ id: number; name: string }>;
 };
-export type ClosingContext = PaperContext | ItemContext;
+export type ConditionContext = {
+  kind: 'condition'; deal_id: number; condition: { uid: string; body: string; status: string };
+  items: Array<{ label: string; state: string; note: string | null }>;
+};
+export type ClosingContext = PaperContext | ItemContext | ConditionContext;
 
 /**
  * The deal's lead (or null), and whether the deal exists for this route. A deal a private preparation manages is
@@ -108,6 +122,24 @@ export async function closingContext(env: Env, input: ClosingInput): Promise<Clo
     }
     return { kind: 'paper', deal_id: input.deal_id, envelopes };
   }
+  if (input.option === CONDITION_OPTION) {
+    // Scoped to this deal through its IC decision; a condition on another deal is not found.
+    const cond = await env.DB.prepare(
+      `SELECT c.uid, c.body, c.status FROM ic_conditions c JOIN ic_decisions d ON d.id = c.ic_decision_id
+        WHERE c.uid = ? AND d.deal_id = ?`,
+    ).bind(input.condition_uid, input.deal_id).first<any>();
+    if (!cond) throw new ClosingRunRefusal(404, 'closing_condition_not_found', 'That condition is not on this deal.');
+    const { results } = await env.DB.prepare(
+      `SELECT i.label, i.state, i.note FROM deal_closing_checklist_items i
+         JOIN deal_closing_checklists l ON l.id = i.checklist_id
+        WHERE l.deal_id = ? ORDER BY l.id, i.sort, i.id LIMIT ?`,
+    ).bind(input.deal_id, EVIDENCE_ITEMS_MAX).all<any>();
+    return {
+      kind: 'condition', deal_id: input.deal_id,
+      condition: { uid: String(cond.uid), body: String(cond.body), status: String(cond.status) },
+      items: (results ?? []).map((r) => ({ label: String(r.label), state: String(r.state), note: r.note ?? null })),
+    };
+  }
   const row = await readItem(env, input.deal_id, input.item_uid as string);
   if (!row) throw new ClosingRunRefusal(404, 'closing_item_not_found', 'That checklist item is not on this deal.');
   // Candidates: the round's lead and the active admins. Eadwyn may only name one of them, or write a label.
@@ -132,9 +164,14 @@ export function closingMessages(ctx: ClosingContext) {
     + 'Use only the records given. These are proposals only. Return JSON only.';
   const ask = ctx.kind === 'paper'
     ? 'Summarise, in at most five short sentences, which envelopes are not fully signed and whose signature each waits on. Name an envelope by its title. Return {"text": string}.'
+    : ctx.kind === 'condition'
+    ? 'Draft a short evidence note, at most five sentences, for this investment-committee condition: which closing checklist items bear on it and their state. '
+      + 'Do not say the condition is met or waived; that is the member\'s decision. Return {"text": string}.'
     : 'Propose one owner and one due date for this checklist item. The owner is one of the candidates by id, or null with a short owner_label when none fits. '
       + 'The due date is a calendar date YYYY-MM-DD, or null. Return {"owner_user_id": number|null, "owner_label": string|null, "due_date": string|null, "reason": string}.';
-  const data = untrustedBlock('record_text', JSON.stringify(ctx.kind === 'paper' ? { envelopes: ctx.envelopes } : { item: ctx.item, current: ctx.basis, candidates: ctx.candidates }));
+  const data = untrustedBlock('record_text', JSON.stringify(ctx.kind === 'paper' ? { envelopes: ctx.envelopes }
+    : ctx.kind === 'condition' ? { condition: ctx.condition, checklist: ctx.items }
+    : { item: ctx.item, current: ctx.basis, candidates: ctx.candidates }));
   return {
     messages: [{ role: 'system' as const, content: `${rules} ${ask} ${UNTRUSTED_RULE}` }, { role: 'user' as const, content: data }],
     guardText: data,
@@ -159,6 +196,11 @@ export function closingDraft(output: unknown, ctx: ClosingContext, today: string
     const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
     if (!text || text.length > SUMMARY_MAX) return null;
     return { deal_id: ctx.deal_id, text, envelopes: ctx.envelopes.map((e) => e.uid) };
+  }
+  if (ctx.kind === 'condition') {
+    const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
+    if (!text || text.length > CONDITION_NOTE_MAX) return null;
+    return { deal_id: ctx.deal_id, condition_uid: ctx.condition.uid, text };
   }
   const owner = parsed.owner_user_id == null ? null : Number(parsed.owner_user_id);
   if (owner != null && !ctx.candidates.some((c) => c.id === owner)) return null;

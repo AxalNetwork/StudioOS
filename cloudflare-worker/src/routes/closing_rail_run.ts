@@ -9,14 +9,15 @@ import { canMoveRound, NOT_YOUR_ROUND } from '../services/dealStudioLens';
 import { runRefusalView } from '../util/railContext';
 import { readJsonObjectOrNull } from '../util/jsonBody';
 import {
-  CLOSING_OPTIONS, CLOSING_PAGE, OWNER_DUE_OPTION, ClosingRunRefusal, basisOf, closingContext, closingDraft, closingInput,
+  CLOSING_OPTIONS, CLOSING_PAGE, CONDITION_OPTION, OWNER_DUE_OPTION, ClosingRunRefusal, basisOf, closingContext, closingDraft, closingInput,
   closingMessages, contextKey, dealLead, keptOwnerDue, readItem,
 } from '../services/closingRail';
 
 const newUid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 24);
 const today = () => new Date().toISOString().slice(0, 10);
-const recordOf = (input: { option: string; deal_id: number; item_uid: string | null }) =>
-  input.option === OWNER_DUE_OPTION ? `closing-item:${input.item_uid}` : `deal:${input.deal_id}`;
+const recordOf = (input: { option: string; deal_id: number; item_uid: string | null; condition_uid?: string | null }) =>
+  input.option === OWNER_DUE_OPTION ? `closing-item:${input.item_uid}`
+    : input.option === CONDITION_OPTION ? `ic-condition:${input.condition_uid}` : `deal:${input.deal_id}`;
 
 /** The closing checklist's writers: an admin, or the partner who leads this round (as the item PATCH). */
 async function closingWriter(c: any, dealId: number) {

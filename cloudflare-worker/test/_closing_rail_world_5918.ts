@@ -43,6 +43,10 @@ export function world(output: () => unknown = () => ({}), hook: () => void = () 
     INSERT INTO deal_closing_checklist_items (id, uid, checklist_id, label, state, sort) VALUES
       (11, 'it-11', 5, '[Board consent]', 'pending', 1), (12, 'it-12', 5, '[KYC on all investors]', 'blocked', 2),
       (21, 'it-21', 6, '[OTHER DEAL ITEM]', 'pending', 1);
+    INSERT INTO ic_decisions (id, uid, project_id, deal_id, title, status, created_by) VALUES
+      (70, 'icd-70', 9, 40, '[IC decision]', 'decided', 1), (71, 'icd-71', 8, 41, '[OTHER IC decision]', 'decided', 1);
+    INSERT INTO ic_conditions (id, uid, ic_decision_id, body, status, created_by) VALUES
+      (81, 'cond-81', 70, '[KYC complete for every investor]', 'open', 1), (82, 'cond-82', 71, '[OTHER DEAL CONDITION]', 'open', 1);
   `);
   for (const id of [1, 2, 3, 4, 5]) db.prepare('INSERT INTO ai_topup_accounts (user_id, balance_microusd) VALUES (?, 5000000)').run(id);
   const seen: any[] = [];
