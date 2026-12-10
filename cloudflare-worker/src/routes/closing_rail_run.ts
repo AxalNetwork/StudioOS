@@ -108,8 +108,15 @@ export function closingRailRoutes(deps: { run?: Runner; quote?: Quoter; today?: 
       const item = await readItem(c.env, dealId, String(proposal.payload.item_uid));
       if (!item) throw new ClosingRunRefusal(404, 'closing_item_not_found', 'That checklist item is no longer on this deal.');
       const basis = proposal.payload.basis as any;
+      // Stale only while the proposal is still open: a keep that lost a race to another keep, a discard or a rerun is
+      // told it was decided, never to discard what can no longer be discarded.
+      const staleOrDecided = async () => {
+        const again = await getRail(c.env, Number(user.id), uid);
+        if (again && again.status !== 'proposed') return new ClosingRunRefusal(409, 'proposal_decided', 'That proposal was already decided.');
+        return new ClosingRunRefusal(409, 'closing_proposal_stale', 'The item’s owner or due date changed after Eadwyn proposed this. Nothing was saved; discard it and run again.');
+      };
       const stale = JSON.stringify(basisOf(item)) !== JSON.stringify(basisOf(basis));
-      if (stale) throw new ClosingRunRefusal(409, 'closing_proposal_stale', 'The item’s owner or due date changed after Eadwyn proposed this. Nothing was saved; discard it and run again.');
+      if (stale) throw await staleOrDecided();
       const kept = await keptOwnerDue(c.env, proposal.payload, decision === 'edit' ? (body?.edited ?? {}) : null);
       if ('refuse' in kept) throw new ClosingRunRefusal(400, kept.refuse, 'That owner or due date cannot be saved. Nothing was saved.');
       const nonce = newUid();
@@ -135,11 +142,7 @@ export function closingRailRoutes(deps: { run?: Runner; quote?: Quoter; today?: 
               AND EXISTS (SELECT 1 FROM ai_rail_proposals WHERE uid = ? AND json_extract(decided_payload_json, '$.keep') = ?)`,
         ).bind(kept.owner_user_id, kept.owner_label, kept.due_date, item.id, b.owner_user_id, b.owner_label, b.due_date, uid, nonce),
       ]);
-      if (!(results as any[])[2]?.meta?.changes) {
-        const again = await getRail(c.env, Number(user.id), uid);
-        if (again && again.status !== 'proposed') throw new ClosingRunRefusal(409, 'proposal_decided', 'That proposal was already decided.');
-        throw new ClosingRunRefusal(409, 'closing_proposal_stale', 'The item’s owner or due date changed after Eadwyn proposed this. Nothing was saved; discard it and run again.');
-      }
+      if (!(results as any[])[2]?.meta?.changes) throw await staleOrDecided();
       return c.json({ proposal: { uid, status }, item: { uid: item.uid, ...kept } });
     } catch (error) { return refusal(c, error); }
   });
