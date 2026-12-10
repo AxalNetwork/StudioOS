@@ -328,3 +328,16 @@ test('a door that sells plans says how AI use is paid: tokens, under the plans',
   assert.doesNotMatch(all, /\$\d|\d+ tokens/, 'no amount is typed');
 });
 
+
+test('#7003 (owner L1): the investor page promises no trial, as Pricing promises none', async () => {
+  const { PLAN_CARDS, COMPARE } = await import('../src/lib/sitePricing.js');
+  const inv = DOORS.investors;
+  assert.doesNotMatch(code(DOORS_SRC), /14-day|Start trial/, 'siteDoors.js still offers the trial');
+  assert.doesNotMatch(PAGES.investors, /\btrial\b/i, 'the investor page still says trial');
+  assert.doesNotMatch(JSON.stringify([PLAN_CARDS.investor, COMPARE.investor]), /\btrial\b/i, 'Pricing now offers a trial: decide the copy again (#7003)');
+  assert.equal(inv.planNote, undefined);
+  assert.equal(inv.plans.find((p) => p.id === 'professional').cta, 'Choose Professional →');
+  assert.equal(inv.faq.find((f) => f.q === 'Can I try before paying?').a, 'The Free plan stays free. Paid plans are listed on Pricing.');
+  assert.match(PAGES.investors, /Choose Professional →/);
+  assert.match(PAGES.investors, /The Free plan stays free\. Paid plans are listed on Pricing\./);
+});

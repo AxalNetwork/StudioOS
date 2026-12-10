@@ -349,7 +349,10 @@ export const SQL = Object.freeze({
     FROM research_source_run_records rr LEFT JOIN research_source_records r ON r.source_key = rr.source_key
       AND r.provider_record_id = rr.provider_record_id AND r.stated_row_hash = rr.stated_row_hash
     WHERE rr.run_uid = ?1 ORDER BY rr.source_key, rr.provider_record_id LIMIT ?2 OFFSET ?3`,
-  setStatus: `UPDATE research_source_runs SET status = ?2, verified_at = ?3 WHERE uid = ?1`,
+  // A seal writes only over a run that is still open: a close (`failed`) or another seal that committed after the
+  // seal read the run is never overwritten (D10111). The caller reads `changes()` and refuses on 0.
+  setStatus: `UPDATE research_source_runs SET status = ?2, verified_at = ?3
+    WHERE uid = ?1 AND status IN ('running', 'uncertain', 'partial')`,
   countRecordPrivate: `SELECT COUNT(*) AS n FROM research_source_private_fields WHERE record_id IN
     (SELECT id FROM research_source_records WHERE source_key = ?1 AND provider_record_id = ?2)`,
   countRecord: `SELECT
@@ -589,6 +592,8 @@ export async function sealRun(db: D1Database, runUid: string, now: Date): Promis
   }
   const pending = (JSON.parse(run.uncertain_chunks_json) as unknown[]).length > 0;
   const status: SealResult['status'] = pending || run.status === 'uncertain' ? 'uncertain' : complete ? 'complete' : 'partial';
+  // Writes only while the run is open: a run closed or sealed elsewhere keeps its status, and this still returns
+  // the read-back it computed (tests compare it with the route's seal).
   await sealStatusStatement(db, runUid, status, now).run();
   return { status, sources };
 }
@@ -596,7 +601,8 @@ export async function sealRun(db: D1Database, runUid: string, now: Date): Promis
 /**
  * The seal's write, returned rather than run (D7745-p3): the run's status, and its verified time unless it is
  * uncertain. A caller that reads back on its own terms (#7745 names ids against an expected list) writes the status
- * it reached through this, with its `admin_audit_log` row in the same `DB.batch`.
+ * it reached through this, with its `admin_audit_log` row in the same `DB.batch` (`onlyIfChanged`). It changes no row
+ * when the run stopped being open after it was read; the caller refuses then.
  */
 export function sealStatusStatement(db: D1Database, runUid: string, status: SealResult['status'], now: Date): D1PreparedStatement {
   return db.prepare(SQL.setStatus).bind(runUid, status, status === 'uncertain' ? null : now.toISOString());

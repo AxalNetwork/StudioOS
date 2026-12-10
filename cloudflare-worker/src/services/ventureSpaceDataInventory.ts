@@ -63,22 +63,26 @@ export type Store = {
   kind: StoreKind;
   /** The table, the key template (`{project_id}`, `{project_uid}`, `{company_uid}`), or what the binding holds. */
   name: string;
-  /** What names the venture in it: its project, its company, or both. */
-  keyed_by: 'project' | 'company' | 'project_and_company';
+  /** What names the venture in it: its project, its company, or both; or a research project, which is not a venture. */
+  keyed_by: 'project' | 'company' | 'project_and_company' | 'research_project';
   answers: Record<LifecycleEvent, Answer>;
 };
 
 const FOLLOWS: Answer = { is: 'follows' };
 const COMPANY_DATA: Answer = { is: 'not_applicable', reason: 'keyed to a company, not a venture: a venture event leaves it' };
 const unspecified = (question: QuestionId, today: Today): Answer => ({ is: 'unspecified', question, today });
+const RESEARCH_REASON = 'keyed to a research project (research_projects), not a venture: a venture event leaves it; '
+  + 'it is deleted with its research project (D8530 part 2)';
+const RESEARCH_DATA: Answer = { is: 'not_applicable', reason: RESEARCH_REASON };
 
 /** What the hard delete does to a D1 table (see `hardDeleteOf`). */
-type HardDelete = 'cleanup' | 'cascade' | 'kept_audit' | 'kept_receipts' | 'kept_private' | 'set_null' | 'refuses' | 'left' | 'company';
-type Keyed = 'p' | 'c' | 'pc';
+type HardDelete = 'cleanup' | 'cascade' | 'kept_audit' | 'kept_receipts' | 'kept_private' | 'set_null' | 'refuses' | 'left' | 'company' | 'research';
+type Keyed = 'p' | 'c' | 'pc' | 'r';
 
 /**
  * Every D1 table with a `project_id` or `company_id` column, but `projects` itself (below): its name, what it is
- * keyed by (p = project_id, c = company_id, pc = both) and what the hard delete does to it.
+ * keyed by (p = project_id, c = company_id, pc = both, r = a `project_id` that is a research project's, not a
+ * venture's) and what the hard delete does to it.
  *   cleanup        `hardDeleteProject` deletes its rows by name (its CHILD_TABLES and deck statements, or
  *                  `eraseAgentData`).
  *   cascade        `DELETE FROM projects` removes them: its project_id is `REFERENCES projects(id) ON DELETE CASCADE`.
@@ -91,6 +95,11 @@ type Keyed = 'p' | 'c' | 'pc';
  *                  fails while a row exists (Q4).
  *   left           nothing deletes it and nothing references projects: the row stays, naming a gone venture (Q3).
  *   company        keyed to a company only: not applicable.
+ *   research       D8530 part 2 (#10113): its `project_id` references `research_projects(id)` or
+ *                  `research_studies(project_id)`, so it names a research project, never a venture. Research project 81
+ *                  and venture 81 are unrelated rows, so no venture event selects it by `project_id`; it is deleted
+ *                  with its research project (ON DELETE CASCADE). `venturespace_research_parents_8530` fails when
+ *                  a table keyed `r` has any other parent, or a table with a research parent is keyed otherwise.
  */
 const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['activity_logs', 'p', 'kept_audit'],
@@ -358,27 +367,27 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['reporting_reminder_settings', 'p', 'refuses'],
   ['research_brief_notes', 'p', 'cascade'],
   ['research_funds', 'p', 'set_null'],
-  ['research_project_answers', 'p', 'left'],
-  ['research_project_attachments', 'p', 'left'],
-  ['research_project_briefs', 'p', 'left'],
-  ['research_project_collections', 'p', 'left'],
-  ['research_project_comparisons', 'p', 'left'],
-  ['research_project_documents', 'p', 'left'],
-  ['research_project_findings', 'p', 'left'],
-  ['research_project_sessions', 'p', 'left'],
-  ['research_project_subjects', 'p', 'left'],
+  ['research_project_answers', 'r', 'research'],
+  ['research_project_attachments', 'r', 'research'],
+  ['research_project_briefs', 'r', 'research'],
+  ['research_project_collections', 'r', 'research'],
+  ['research_project_comparisons', 'r', 'research'],
+  ['research_project_documents', 'r', 'research'],
+  ['research_project_findings', 'r', 'research'],
+  ['research_project_sessions', 'r', 'research'],
+  ['research_project_subjects', 'r', 'research'],
   ['research_room_refs', 'p', 'refuses'],
-  ['research_studies', 'p', 'left'],
-  ['research_study_alternative_links', 'p', 'left'],
-  ['research_study_alternatives', 'p', 'left'],
-  ['research_study_decisions', 'p', 'left'],
-  ['research_study_links', 'p', 'left'],
-  ['research_study_questions', 'p', 'left'],
-  ['research_study_report_shares', 'p', 'left'], // D7728: project_id is the research project (CASCADE); a venture delete nulls research_studies.venture_project_id, so the share stops being readable
-  ['research_study_reports', 'p', 'left'],
-  ['research_study_ref_reviews', 'p', 'left'],
-  ['research_study_refs', 'p', 'left'],
-  ['research_study_segments', 'p', 'left'],
+  ['research_studies', 'r', 'research'], // its venture_project_id is ON DELETE SET NULL: a study linked to a deleted venture stays, unlinked
+  ['research_study_alternative_links', 'r', 'research'],
+  ['research_study_alternatives', 'r', 'research'],
+  ['research_study_decisions', 'r', 'research'],
+  ['research_study_links', 'r', 'research'],
+  ['research_study_questions', 'r', 'research'],
+  ['research_study_report_shares', 'r', 'research'],
+  ['research_study_reports', 'r', 'research'],
+  ['research_study_ref_reviews', 'r', 'research'],
+  ['research_study_refs', 'r', 'research'],
+  ['research_study_segments', 'r', 'research'],
   ['revenue_entries', 'p', 'cascade'],
   ['revenue_movements', 'p', 'cascade'],
   ['ritual_runs', 'p', 'left'],
@@ -499,6 +508,7 @@ const HARD_DELETE: Record<HardDelete, Answer> = {
   refuses: unspecified('Q4', 'refuses'),
   left: unspecified('Q3', 'untouched'),
   company: COMPANY_DATA,
+  research: RESEARCH_DATA,
 };
 
 /** Account erasure: the agent memory is the only venture data `eraseAccountAgents` touches. */
@@ -525,6 +535,12 @@ const MOVE: Record<string, Answer> = {
 };
 
 function d1Store([name, keyed, hard]: readonly [string, Keyed, HardDelete]): Store {
+  if (keyed === 'r') {
+    // Research data: no venture event selects it. Erasing a person is still Q1, as for every store.
+    return { id: `d1:${name}`, kind: 'd1_table', name, keyed_by: 'research_project',
+      answers: { move: RESEARCH_DATA, archive: RESEARCH_DATA, restore: RESEARCH_DATA, hard_delete: HARD_DELETE[hard],
+        account_erasure: ERASURE[name] ?? unspecified('Q1', 'untouched') } };
+  }
   const venture = keyed !== 'c';
   return {
     id: `d1:${name}`,
@@ -622,6 +638,9 @@ export const NOT_STORES: Readonly<Record<string, string>> = Object.freeze({
   'refused/': 'a key name recorded on a refused draw; no object is written under it',
   'projects/': 'a Google Cloud resource name (projects/{gcp project}/locations/…/jobs/…) the Cloud Run Jobs adapter builds from operator config (D5571 part 2); not a storage key, and its project is a GCP project, not a venture',
 });
+
+/** The D1 tables keyed to a research project (D8530 part 2): no venture-keyed delete may select them. */
+export const RESEARCH_TABLES: readonly string[] = Object.freeze(D1_TABLES.filter(([, k]) => k === 'r').map(([t]) => t));
 
 /** The D1 tables a schema says must be listed (a `project_id` or `company_id` column) that the inventory lacks. */
 export function unlistedTables(schema: ReadonlyArray<{ name: string; columns: readonly string[] }>, stores: readonly Store[] = VENTURE_SPACE_STORES): string[] {

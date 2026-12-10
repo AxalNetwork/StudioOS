@@ -22,7 +22,7 @@ import { requireAuth } from '../auth';
 import type { RouteMount } from '../util/routeRegistry';
 import deals, { closingChecklistForDeal } from './deals';
 import { openConditionsOnDeal } from './ic';
-import { readableWorkspaceDealIds } from '../services/dealAccess';
+import { dealAudiences, readableWorkspaceDealIds } from '../services/dealAccess';
 import { hiddenDealIds } from '../services/dealPreparation';
 import { esignEnvelopeScope } from '../services/tenancyScope';
 import { listClosings, readClosing } from '../services/closings';
@@ -101,11 +101,24 @@ async function envelopesByDeal(env: Env, user: User, dealIds: number[]) {
   return out;
 }
 
-async function transfersByDeal(env: Env, dealIds: number[]) {
-  const res = await env.DB.prepare(
-    `SELECT deal_id, COUNT(*) AS n FROM deal_transfers
-      WHERE deal_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) GROUP BY deal_id`,
-  ).bind(JSON.stringify(dealIds)).all<{ deal_id: number; n: number }>();
+/**
+ * Transfers per deal. `investorId` set: only the transfers recorded against that investor's own closing line
+ * (D6866-p3, owner 2026-12-10: an investor reads only the transfers they are party to).
+ */
+async function transfersByDeal(env: Env, dealIds: number[], investorId: number | null = null) {
+  if (!dealIds.length) return new Map<number, number>();
+  const res = await (investorId == null
+    ? env.DB.prepare(
+      `SELECT deal_id, COUNT(*) AS n FROM deal_transfers
+        WHERE deal_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) GROUP BY deal_id`,
+    ).bind(JSON.stringify(dealIds))
+    : env.DB.prepare(
+      `SELECT deal_id, COUNT(*) AS n FROM deal_transfers
+        WHERE deal_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
+          AND closing_line_uid IN (SELECT uid FROM closing_lines WHERE investor_user_id = ?)
+        GROUP BY deal_id`,
+    ).bind(JSON.stringify(dealIds), investorId)
+  ).all<{ deal_id: number; n: number }>();
   return new Map((res.results || []).map((t) => [Number(t.deal_id), Number(t.n) || 0]));
 }
 
@@ -127,10 +140,10 @@ async function closingPart(env: Env, user: User, closings: any[], dealId: number
 r.get('/closing-overview', async (c) => {
   const user = await requireAuth(c);
   // The deal record is the list itself: without it there are no rows to draw, so it alone fails the read.
-  let rows: Array<{ id: number; project_id: number; name: string | null; currency: string | null; capital_committed: number }>;
+  let rows: Array<{ id: number; project_id: number; name: string | null; founder_id: number | null; currency: string | null; capital_committed: number }>;
   try {
     const funded = await c.env.DB.prepare(
-      `SELECT d.id, d.project_id, p.name AS name, d.currency,
+      `SELECT d.id, d.project_id, p.name AS name, p.founder_id AS founder_id, d.currency,
               (SELECT COALESCE(SUM(cm.amount), 0) FROM commitments cm WHERE cm.deal_id = d.id AND cm.status = 'confirmed') AS capital_committed
          FROM deals d JOIN projects p ON p.id = d.project_id
         WHERE d.status = 'funded' AND p.deleted_at IS NULL
@@ -149,7 +162,16 @@ r.get('/closing-overview', async (c) => {
 
   // The batched reads: one failure costs that part on every row, and nothing else.
   const envelopes = await envelopesByDeal(c.env, user, ids).catch(() => null);
-  const transfers = await transfersByDeal(c.env, ids).catch(() => null);
+  // D6866-p3: a deal the caller reads as one of its investors counts only that investor's own transfers.
+  const transfers = await (async () => {
+    const audiences = await dealAudiences(c.env, user, rows.map((d) => ({ id: Number(d.id), founder_id: d.founder_id })));
+    const own = ids.filter((id) => audiences.get(id) === 'investor');
+    const [all, mine] = await Promise.all([
+      transfersByDeal(c.env, ids.filter((id) => audiences.get(id) !== 'investor')),
+      transfersByDeal(c.env, own, Number(user.id)),
+    ]);
+    return new Map([...all, ...mine]);
+  })().catch(() => null);
   const closings = await listClosings(c.env, user).catch(() => null);
 
   const out = [];

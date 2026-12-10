@@ -18,7 +18,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, readdirSync } from 'node:fs';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import deckTemplates, { __resetSeedForTest } from '../src/routes/deck_templates.ts';
@@ -28,13 +27,9 @@ import { HQ_TEMPLATES } from '../src/services/decks/templateSeeds.ts';
 import { DECK_SOURCES, readSources } from '../src/services/decks/sources.ts';
 import { numberIn } from '../src/services/decks/newDeck.ts';
 import { d1Over } from './_d1_sqlite.mjs';
-import { BASELINE_CUTOFF, migrationNumber, compareMigrations } from '../../scripts/lib/migrationPlan.mjs';
+import { openSchema } from './_schema_once.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
-const root = new URL('../sql/', import.meta.url);
-const baseline = readFileSync(new URL('schema_baseline.sql', root), 'utf8');
-const migrations = readdirSync(new URL('migrations/', root)).filter((n) => /^\d+_.*\.sql$/.test(n) && migrationNumber(n) > BASELINE_CUTOFF).sort(compareMigrations)
-  .map((n) => readFileSync(new URL('migrations/' + n, root), 'utf8'));
 const JWT_SECRET = 'test-test-test-test-test-test-test-test';
 
 const byN = (n: string) => LIBRARY.find((t) => t.provenance.prompt_id === `TPL-${n}`)!;
@@ -98,8 +93,9 @@ test('1. every new tile is bound to a slot that reads Not recorded, never a valu
 
 async function world() {
   __resetSeedForTest();
-  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
-  db.exec(baseline); for (const sql of migrations) db.exec(sql);
+  // #8437: the run's cached build of the baseline and every later migration (the same files, the same options), as a
+  // private copy (D5503), instead of replaying them here for each world.
+  const db = openSchema({}, { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   db.prepare("INSERT INTO users(id, role, founder_id, name, email, is_active, subscription_tier) VALUES (2, 'founder', 100, 'Synthetic founder', 'f@example.invalid', 1, 'studio')").run();
   const env: any = { DB: d1Over(db), JWT_SECRET, ENVIRONMENT: 'development' };
   const app = new Hono<any>().route('/api/decks', deckTemplates);
