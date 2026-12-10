@@ -26,6 +26,10 @@
  *     visibility      twice and miss the lifted one) while `total` moves; one read after the change is exact. A row
  *                     inserted with no marker moved is served at once (on #7829 the unfiltered `total` does not see it).
  *   cap edge          directories of 99, 100 and 101 rows walk to exactly that many.
+ *   selection policy  a selected uid outside the current filter still opens; one removed after the table loaded is
+ *                     counted missing; uids from different pages open by uid, written in the order picked.
+ *   projection        rows carry review status and reason, never the review's internal fields; the list serves every
+ *                     column but Review status (profile only) and Tracked market (#7830).
  *
  * The world, the selections, the filter cases and the walks are the fixture pack `_company_export_fixture_7831.ts`,
  * which imports no router; this file brings the research router, as the export route's own test will.
@@ -38,8 +42,8 @@ import { Hono } from 'hono';
 import research from '../src/routes/research.ts';
 import { SORTS } from '../src/services/researchCompanyDirectory.ts';
 import {
-  DIRECTORY, FILTER_CASES, LISTED, LISTED_UIDS, MISSING, REVIEWED, SELECTIONS, caller, capCases, expectedMatches,
-  exportWorld, partitionSelection, sizedWorld, walk as walkPages, walkWithChange,
+  DIRECTORY, EXPORT_COLUMNS, FILTER_CASES, INTERNAL_REVIEW_FIELDS, LISTED, LISTED_UIDS, MISSING, REVIEWED, SELECTIONS,
+  caller, capCases, expectedMatches, exportWorld, partitionSelection, sizedWorld, walk as walkPages, walkWithChange,
 } from './_company_export_fixture_7831.ts';
 
 // The test brings the router; the fixture pack (`_company_export_fixture_7831.ts`) imports none.
@@ -230,6 +234,72 @@ test('cap edge: a directory of cap - 1, cap and cap + 1 rows walks to exactly th
   }
 });
 
+test('selection vs filter: a selected company outside the current filter is still read by its uid', async () => {
+  // #7831 names two scopes: "a selection of uids, or every match of the current criteria". A selection is read by
+  // uid (RCT-04 re-checks it against the directory, not the filter), so a filter applied later does not drop it.
+  const env = fixture();
+  const { uids } = await walk(env, 'q=twin', 10);
+  assert.ok(!uids.includes('exp-l05'), 'exp-l05 does not match q=twin');
+  const r = await call(env, `${DIRECTORY}/exp-l05`, 'Founder');
+  assert.equal(r.status, 200, 'but it opens by uid');
+  assert.deepEqual(partitionSelection(['exp-l35', 'exp-l05']).written, ['exp-l35', 'exp-l05'], 'and the selection writes both');
+});
+
+test('selection: a uid removed from the directory after the table loaded is counted as missing, never written', async () => {
+  const world = exportWorld();
+  const picked = ['exp-l01', 'exp-l02', 'exp-l03'];
+  for (const u of picked) assert.equal((await call(world.env, `${DIRECTORY}/${u}`, 'Founder')).status, 200, `${u} at load`);
+  world.remove('exp-l02');
+  const read: string[] = [];
+  for (const u of picked) if ((await call(world.env, `${DIRECTORY}/${u}`, 'Founder')).status === 200) read.push(u);
+  const p = partitionSelection(picked, REVIEWED, (u) => world.listed().has(u));
+  assert.deepEqual(read, p.written);
+  assert.deepEqual(p.written, ['exp-l01', 'exp-l03']);
+  assert.deepEqual(p.leftOut.missing, ['exp-l02']);
+});
+
+test('selection: uids picked on different pages are read by uid, with no page of the list involved', async () => {
+  // The browser holds one page; a selection kept across pages names uids on pages it no longer holds.
+  const env = fixture();
+  const p1 = (await call(env, `${DIRECTORY}?sort=name&limit=10&offset=0`, 'Founder')).body.items.map((i: any) => i.uid);
+  const p4 = (await call(env, `${DIRECTORY}?sort=name&limit=10&offset=30`, 'Founder')).body.items.map((i: any) => i.uid);
+  const picked = [p4[0], p1[0], p4.at(-1)];
+  for (const u of picked) assert.equal((await call(env, `${DIRECTORY}/${u}`, 'Founder')).status, 200, u);
+  assert.deepEqual(partitionSelection(picked).written, picked, 'written in the order picked, not in list order');
+});
+
+test('ordering: all matches follow the sort with ties on uid; a selection follows the order picked', async () => {
+  const env = fixture();
+  const { uids } = await walk(env, 'sort=name', 100);
+  const twins = uids.filter((u) => ['exp-l35', 'exp-l36', 'exp-l37'].includes(u));
+  assert.deepEqual(twins, ['exp-l35', 'exp-l36', 'exp-l37'], 'names equal but for case end on uid');
+  const reversed = ['exp-l37', 'exp-l36', 'exp-l35'];
+  assert.deepEqual(partitionSelection(reversed).written, reversed);
+});
+
+test('projection: rows carry the review status and reason, never the review\'s internal fields', async () => {
+  const env = fixture();
+  for (const who of ['Founder', 'admin']) {
+    const held = (await call(env, `${DIRECTORY}/exp-h0`, who)).body.item;
+    assert.equal(held.review_status, 'held', who);
+    for (const f of INTERNAL_REVIEW_FIELDS) assert.equal(held[f], undefined, `${who}: ${f} is not served`);
+    const list = (await call(env, `${DIRECTORY}?limit=100`, who)).body.items;
+    for (const f of INTERNAL_REVIEW_FIELDS) assert.ok(list.every((i: any) => i[f] === undefined), `${who}: ${f} not on the list`);
+  }
+});
+
+test('columns: every column served by the list is on each list item; review status is on the profile only', async () => {
+  const env = fixture();
+  const items = (await call(env, `${DIRECTORY}?limit=100`, 'Founder')).body.items;
+  for (const c of EXPORT_COLUMNS.filter((c) => c.served === 'list')) {
+    assert.ok(items.every((i: any) => Object.hasOwn(i, c.field!)), `${c.heading} (${c.field})`);
+  }
+  // So an all-matches export cannot write Review status from the list rows alone; a listed record can still be
+  // 'admitted' (or have no review). Raised with S16 (#7830) and S13.
+  assert.ok(items.every((i: any) => !Object.hasOwn(i, 'review_status')), 'the list does not serve review_status');
+  assert.ok(items.every((i: any) => i.as_of === null || /^\d{4}-\d{2}-\d{2}$/.test(i.as_of)), 'source date is a calendar day');
+});
+
 // The export route (#7831), once #7830 exports the criteria builder. Each todo is #7831's acceptance, word for word
 // where the issue gives the words.
 test.todo('export: scope=selection writes the selected uids only; a held one carries its status; withdrawn, excluded and missing ones are counted in a response header, never written');
@@ -241,4 +311,7 @@ test.todo('export: over the row cap (one named constant) the route refuses with 
 test.todo('export: scope=all with no filter counts its own rows for the cap and the total header; a row inserted after the stored summary (no marker moved) is counted and written');
 test.todo('export: the header row is line 1; scope, row count and date are in the file name; scope, criteria and total are in response headers');
 test.todo('export: "=Formula Start" (exp-l38) is written formula-safe by #7811\'s helper; no cell is blank (Not recorded or the named state)');
+test.todo('export: an empty selection (no uids) is refused with its code and writes no file; RCT-03 does not draw it (asked of S09, #7848)');
+test.todo('export: the request carries its own criteria and scope, echoed in the response headers, so a filter changed while the file is prepared does not change what it holds');
+test.todo('export: a selection longer than the row cap is refused as scope=all is, stating the cap and the count');
 test.todo('export: the refused account gets the same 403 as the list, and the route has its decision in #7824\'s enumeration test and its row in the access matrix');

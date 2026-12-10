@@ -95,6 +95,8 @@ export type World = {
   unreview: (uid: string) => void;
   /** Insert a listed record directly, as a batch import would: no review history, mapping or ledger row moves. */
   insertBehindSummary: (rec: Rec) => void;
+  /** Delete a directory row, as a re-import that drops it would (its review, if any, stays: D7819). */
+  remove: (uid: string) => void;
 };
 
 function build(listed: Rec[], reviewed: Record<string, ReviewState>): World {
@@ -128,6 +130,10 @@ function build(listed: Rec[], reviewed: Record<string, ReviewState>): World {
     insertBehindSummary(rec) {
       put(rec);
       all.add(rec.uid);
+    },
+    remove(uid) {
+      db.prepare('DELETE FROM research_company_directory WHERE uid = ?').run(uid);
+      all.delete(uid);
     },
   };
 }
@@ -258,4 +264,71 @@ export async function walkWithChange(call: Caller, env: any, query: string, limi
     if (r.body.items.length < limit) break;
   }
   return { uids, totals };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The file: words, columns and cells. Sources: #7831's body ("Scope words", "Columns", "Unknowns") and the canvas
+// `Research Companies Trust and Coverage`, board RCT-03 (`expMenu`).
+
+/** The three scope words (#7831, decided there; RCT-03 draws them). `n` is the count shown before the click. */
+export const SCOPE_WORDS = {
+  page: (n: number) => `Export this page · ${n} rows`,
+  selection: (n: number) => `Export selection · ${n} ${n === 1 ? 'company' : 'companies'}`,
+  filtered: (n: number) => `Export filtered companies · ${n} rows`,
+} as const;
+
+/** RCT-03's file name for every match: `companies-filtered-183-rows-2026-11-21.csv`. The selection's is not drawn. */
+export const filteredFileName = (rows: number, day: string) => `companies-filtered-${rows}-rows-${day}.csv`;
+
+/** An unknown is written in words, never blank (#7831 "Unknowns", RCT-03). */
+export const NOT_RECORDED = 'Not recorded';
+
+/**
+ * #7831's twelve columns, each with the field that serves it today (`list`: on every list item; `profile`: on the
+ * profile item only; null: not served yet) and who serves the missing ones. RCT-03 draws Legal name and no uid; #7831
+ * lists uid and no legal name (see `CANVAS_ONLY`).
+ */
+export const EXPORT_COLUMNS: Array<{ heading: string; field: string | null; served: 'list' | 'profile' | null; owner?: string }> = [
+  { heading: 'Record uid', field: 'uid', served: 'list' },
+  { heading: 'Name', field: 'name', served: 'list' },
+  { heading: 'Country', field: 'country', served: 'list' },
+  { heading: 'Founded', field: 'founded_year', served: 'list' },
+  { heading: 'Website', field: 'website', served: 'list' },
+  { heading: 'Sector label', field: 'sector', served: 'list' },
+  { heading: 'Tracked market', field: null, served: null, owner: '#7830' },
+  { heading: 'Review status', field: 'review_status', served: 'profile', owner: '#7830 (criteria rows) or #7831 (its own read)' },
+  { heading: 'Publisher', field: 'source_name', served: 'list' },
+  { heading: 'Licence', field: 'source_license', served: 'list' },
+  { heading: 'Source link', field: 'source_url', served: 'list' },
+  { heading: 'Source date', field: 'as_of', served: 'list' },
+];
+export const CANVAS_ONLY = ['Legal name', 'Website state'];
+
+/** Review fields no export row may carry: only the status and its reason are served (D7823). */
+export const INTERNAL_REVIEW_FIELDS = ['admin_note', 'proof_url', 'reviewer', 'reviewed_on', 'next_action', 'next_review_on', 'withdrawn_on', 'run_reference'];
+
+/** What a cell must read once written: the value, or `NOT_RECORDED` for null and empty. */
+export const expectedCell = (v: unknown) => (v == null || v === '' ? NOT_RECORDED : String(v));
+
+/** RFC 4180 reader (CRLF, LF or bare CR ends a record; quoted fields keep "" and line breaks), for round trips. */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\r' && text[i + 1] === '\n') { /* the \n ends the record */ }
+    // A bare CR outside quotes ends a record too, as spreadsheet readers take it (services/csv.ts, its header).
+    else if (ch === '\n' || ch === '\r') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
 }
