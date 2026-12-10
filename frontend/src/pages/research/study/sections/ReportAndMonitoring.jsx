@@ -46,9 +46,19 @@ function useRead() {
 }
 
 function Versions({ view, selected, onOpen, onLive, onRetry }) {
+  // "Open" and "Show the report as assembled now" are both replaced by what they asked for, so the focused button
+  // leaves the page. Keyboard focus moves to the row now on screen, or to this card's heading, never to the page top.
+  const headRef = useRef(null);
+  const rowRef = useRef(null);
+  const moved = useRef(null);
+  useEffect(() => {
+    const to = moved.current === 'open' ? rowRef.current : moved.current === 'live' ? headRef.current : null;
+    moved.current = null;
+    to?.focus?.();
+  }, [selected]);
   return (
     <section className={CARD} aria-labelledby="report-versions-h" data-testid="report-versions">
-      <h3 id="report-versions-h" className={H2}>Report versions</h3>
+      <h3 id="report-versions-h" ref={headRef} tabIndex={-1} className={H2}>Report versions</h3>
       {view.state === 'loading' ? <DataState state="loading" size="block" /> : null}
       {view.state === 'unavailable' ? <DataState state="unavailable" size="block" what="Report versions" onRetry={onRetry} /> : null}
       {view.state === 'none' ? <DataState state="none" size="block">No version taken yet. Take one to freeze the report.</DataState> : null}
@@ -58,6 +68,7 @@ function Versions({ view, selected, onOpen, onLive, onRetry }) {
             const on = selected === r.version;
             return (
               <li key={r.uid ?? r.version} data-testid={`report-version-${r.version}`} aria-current={on ? 'true' : undefined}
+                ref={on ? rowRef : undefined} tabIndex={on ? -1 : undefined}
                 className={`flex items-center gap-3 rounded-lg px-2 py-1.5 ${on ? 'bg-violet-50 dark:bg-violet-950/40' : ''}`}>
                 <b className="w-8 text-[13px] text-axal-ink dark:text-white">{r.version}</b>
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -65,13 +76,13 @@ function Versions({ view, selected, onOpen, onLive, onRetry }) {
                   <small className={MUTED}>{r.author ?? 'Author not recorded'}</small>
                 </span>
                 {on ? <span className={MUTED}>On screen</span>
-                  : <button type="button" className={SECONDARY} onClick={() => onOpen(r.version)} data-testid={`report-open-${r.version}`}>Open</button>}
+                  : <button type="button" className={SECONDARY} onClick={() => { moved.current = 'open'; onOpen(r.version); }} data-testid={`report-open-${r.version}`}>Open</button>}
               </li>
             );
           })}
         </ol>
       ) : null}
-      {selected != null ? <button type="button" className={`${TEXT_BTN} self-start`} onClick={onLive} data-testid="report-show-live">Show the report as assembled now</button> : null}
+      {selected != null ? <button type="button" className={`${TEXT_BTN} self-start`} onClick={() => { moved.current = 'live'; onLive(); }} data-testid="report-show-live">Show the report as assembled now</button> : null}
       <span className={MUTED}>A version is frozen: never changed, never deleted.</span>
     </section>
   );

@@ -461,3 +461,29 @@ test('a failed download is cleared when another version is opened, and Retry is 
   await m.press('report-download-md');
   assert.match(m.text('report-download-saved'), /study-report-study-one-v1\.md/);
 });
+
+test('keyboard: Open moves focus to the row now on screen, and Show the report as assembled now to the versions heading', async (t) => {
+  const m = await mount(t);
+  // Open and Show-live are replaced by what they asked for. Every node records focus here, so the test reads where it went.
+  let focused = null;
+  const give = (n) => Object.defineProperty(n, 'focus', { configurable: true, writable: true, value() { focused = this; } });
+  m.ui.nodes().forEach(give);
+  const doc = document;
+  const make = doc.createElement;
+  doc.createElement = (tag) => give(make.call(doc, tag));
+  t.after(() => { doc.createElement = make; });
+  await m.press('report-open-1');
+  assert.equal(focused, m.byTid('report-version-1'), 'focus is on the row now on screen');
+  assert.equal(m.ui.props(focused).tabIndex, -1);
+  assert.equal(m.ui.props(focused)['aria-current'], 'true');
+  await m.press('report-open-2');
+  assert.equal(focused, m.byTid('report-version-2'));
+  await m.press('report-show-live');
+  const heading = m.ui.nodes().find((n) => n.tagName === 'H3' && textOf(n) === 'Report versions');
+  assert.equal(focused, heading, 'focus is on the versions heading once the live assembly is back');
+  assert.equal(m.ui.props(heading).tabIndex, -1);
+  // A take opens its new version without moving focus: that was not a choice made in this list.
+  focused = null;
+  await m.press('report-take');
+  assert.equal(focused, null);
+});
