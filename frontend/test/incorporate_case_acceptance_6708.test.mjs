@@ -11,6 +11,9 @@
  *   4. a pre-filled residence stays editable and the edit is what is saved;
  *   5. no promised duration and no tax figure on any step;
  *   6. the choice sheet closes on Escape.
+ *   7. a failed save says so, keeps every answer and stays on step 1;
+ *   8. a choice refused because the answers changed asks to compare again;
+ *   9. a payment that cannot start says so, holds no order, and Pay stays.
  *
  * Every company, person, case and email here is invented.
  *
@@ -399,5 +402,81 @@ test('#6708 acceptance: the choice sheet closes on Escape and only on Escape', a
     assert.equal(page.has('case-choice'), false, 'Escape closes the sheet');
     assert.ok(page.has('case-option-zz_private'), 'back on the options');
     assert.equal(w.calls.some((c) => c[0] === 'choose'), false, 'closing records no choice');
+  } finally { await page.unmount(); }
+});
+
+// ---------------------------------------------------------------- 7. a draft with skipped answers, a failed save
+
+const checked = (page, name) => page.nodes().filter((n) => n.tagName === 'INPUT' && propsOf(n).name === name && propsOf(n).checked).map((n) => propsOf(n).value);
+
+test('#6708 acceptance: a save that fails says so, keeps every answer on screen and stays on step 1', async () => {
+  const w = caseWorker();
+  const real = w.client.cases.saveAnswers;
+  let fail = 1;
+  w.client.cases.saveAnswers = async (...a) => { if (fail) { fail -= 1; throw Object.assign(new Error('Your answers could not be saved. Try again.'), { status: 503, code: 'formation_answers_unsaved' }); } return real(...a); };
+  const page = await mountCase(w);
+  try {
+    await answerFive(page);
+    await page.click('case-primary');
+    assert.equal(page.step(), 'answer', 'a failed save does not move the case on');
+    assert.match(page.textOf('case-error'), /Your answers could not be saved/);
+    assert.equal(w.calls.some((c) => c[0] === 'options'), false, 'no options are read for unsaved answers');
+    for (const [name, value] of [['case-runs', '11'], ['case-funding', 'own'], ['case-investor', 'no'], ['case-activity', 'none'], ['case-exists', 'nothing']])
+      assert.deepEqual(checked(page, name), [value], `${name} kept`);
+    await page.click('case-primary');
+    await page.until(() => page.has('case-option-zz_private'), 'the options after the second try');
+    assert.equal(page.has('case-error'), false, 'the error clears');
+  } finally { await page.unmount(); }
+});
+
+// ---------------------------------------------------------------- 8. answers that changed under a choice
+
+test('#6708 acceptance: a choice refused because the answers changed asks to compare again and reads the options again', async () => {
+  const w = caseWorker({ answers: { questions: ANSWERED } });
+  w.client.cases.choose = async (uid, body) => { w.calls.push(['choose', uid, body]); throw Object.assign(new Error('changed'), { status: 409, code: 'choice_evidence_changed' }); };
+  const page = await mountCase(w);
+  try {
+    await page.until(() => page.has('case-choose-zz_private'), 'the options');
+    await page.click('case-choose-zz_private');
+    await page.type('case-choice-reason', 'Odalys lives where it is filed');
+    await page.click('case-choice-confirm');
+    await page.until(() => page.has('case-option-zz_private'), 'the options read again');
+    assert.match(page.textOf('case-error'), /Your answers changed\. Compare the options again\./);
+    assert.equal(page.step(), 'options', 'still choosing');
+    const order = w.calls.map((c) => c[0]);
+    assert.ok(order.lastIndexOf('options') > order.indexOf('choose'), 'the options are read again after the refusal');
+    assert.equal(w.calls.some((c) => c[0] === 'details'), false, 'nothing moved to details');
+  } finally { await page.unmount(); }
+});
+
+// ---------------------------------------------------------------- 9. a payment that fails
+
+test('#6708 acceptance: a payment that cannot start says so, records no order, and Pay stays to try again', async () => {
+  const w = caseWorker();
+  const order = w.client.order;
+  let fail = 1;
+  let tries = 0;
+  w.client.order = async (body) => { tries += 1; if (fail) { fail -= 1; throw Object.assign(new Error('[synthetic card network failure]'), { status: 502 }); } await order(body); return { incorporation_id: 501 }; }; // no client_secret: no checkout mounts
+  const page = await mountCase(w);
+  try {
+    await answerFive(page);
+    await page.click('case-primary');
+    await page.until(() => page.has('case-option-zz_private'), 'the options');
+    await page.click('case-choose-zz_private');
+    await page.type('case-choice-reason', 'Odalys lives where it is filed');
+    await page.click('case-choice-confirm');
+    await page.until(() => page.has('case-people'), 'the people step');
+    await page.type('case-company-name', 'Quillfern Labs Lda');
+    await page.click('case-primary');
+    await page.until(() => page.has('case-pay'), 'the pay action');
+    await page.click('case-pay');
+    assert.equal(page.textOf('case-error'), 'The payment could not be started. Try again in a moment.');
+    assert.doesNotMatch(page.text(), /synthetic card network failure/, 'the raw failure is never shown');
+    assert.equal(page.step(), 'review');
+    assert.ok(page.has('case-pay'), 'Pay is still offered');
+    assert.ok(page.has('case-back'), 'no order is held, so Back is still there');
+    await page.click('case-pay');
+    assert.equal(tries, 2, 'one failed order, one recorded');
+    assert.equal(page.has('case-back'), false, 'the second try records the order');
   } finally { await page.unmount(); }
 });
