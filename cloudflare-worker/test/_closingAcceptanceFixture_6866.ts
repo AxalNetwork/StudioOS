@@ -110,8 +110,17 @@ export const NAME: Record<number, string> = {
 
 const email = (id: number) => `${NAME[id].toLowerCase().replace(/[^a-z]+/g, '.')}@closing-6866.invalid`;
 
-/** A fresh in-memory database holding the room. */
-export function seedClosingRoom(): DatabaseSync {
+/**
+ * The rail's own tables (#5918, S12): proposals, AI balances and the Eadwyn persona, for a test that mounts the
+ * Closing-drafts router through `closingAcceptanceApp(extra)`. Off by default, so #6866's own reads are unchanged.
+ */
+export const RAIL_MIGRATIONS = [
+  '419_ai_caps_topups.sql', '486_ai_credits_token_packs.sql', '506_ai_rail_proposals.sql',
+  '694_ai_rail_proposals_page_index.sql', '712_team_agents.sql', '202611021724_team_agents_persona.sql',
+] as const;
+
+/** A fresh in-memory database holding the room; `rail` adds the rail's tables and two AI balances (#5918). */
+export function seedClosingRoom(opts: { rail?: boolean } = {}): DatabaseSync {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   db.exec(read('cloudflare-worker/sql/schema_baseline.sql'));
   for (const f of [
@@ -200,6 +209,11 @@ export function seedClosingRoom(): DatabaseSync {
   db.prepare(`INSERT INTO closing_events (closing_id, line_id, actor_user_id, event, created_at)
               VALUES (?, (SELECT id FROM closing_lines WHERE uid = ?), ?, 'route_set', '2026-11-19 09:00:00')`)
     .run(CX.CLOSING_ID, CX.LINE_INVESTOR, CX.ADMIN);
+  if (opts.rail) {
+    for (const f of RAIL_MIGRATIONS) db.exec(MIG(f));
+    const bal = db.prepare('INSERT INTO ai_topup_accounts (user_id, balance_microusd) VALUES (?, 5000000)');
+    for (const id of [CX.ADMIN, CX.LEAD]) bal.run(id);
+  }
   return db;
 }
 

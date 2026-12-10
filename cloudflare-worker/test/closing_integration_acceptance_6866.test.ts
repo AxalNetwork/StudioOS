@@ -374,3 +374,15 @@ test('the fixture: one room, synthetic people on .invalid addresses, the seed th
   assert.deepEqual(rows(db, 'SELECT status FROM ic_conditions ORDER BY id').map((r) => r.status), ['open', 'met', 'waived']);
   assert.equal(rows(db, 'SELECT lead_partner_id FROM deals WHERE id = ?', D)[0].lead_partner_id, CX.LEAD);
 });
+
+test('the fixture: the rail opt-in (#5918) adds the rail tables and two balances, and the default room has neither', () => {
+  const tables = (d: ReturnType<typeof seedClosingRoom>) =>
+    new Set(rows(d, "SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name));
+  const plain = seedClosingRoom();
+  assert.equal(tables(plain).has('ai_rail_proposals'), false, 'the default room carries no rail table');
+  const rail = seedClosingRoom({ rail: true });
+  assert.ok(tables(rail).has('ai_rail_proposals'), 'the opt-in adds the proposals table');
+  assert.deepEqual(rows(rail, 'SELECT user_id FROM ai_topup_accounts ORDER BY user_id').map((r) => r.user_id),
+    [CX.ADMIN, CX.LEAD].sort((a, b) => a - b), 'only the admin and the lead hold a balance');
+  plain.close(); rail.close();
+});
