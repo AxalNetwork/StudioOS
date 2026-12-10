@@ -1710,7 +1710,12 @@ funds.post('/distributions/execute', async (c) => {
   if (rawKey !== undefined && rawKey !== null && (key === null || !IDEMPOTENCY_KEY_RE.test(key))) {
     return refuse(c, 400, { code: 'invalid_idempotency_key', message: 'The confirmation key must be 16 to 128 letters, digits, hyphens or underscores.' });
   }
-  if (!key && !gp.viaAdmin) {
+  // D9854 (#9854, owner answer A): with no liquidity event named, the Worker
+  // writes a placeholder event per request, so two keyless requests would be
+  // two events and every LP would be paid twice. The key is then required from
+  // every caller, admins included; with a named event, the per-LP guard in
+  // `Distributions.insertMany` folds a repeat, and only a GP of record needs it.
+  if (!key && (!gp.viaAdmin || eventId === null)) {
     return refuse(c, 400, { code: 'idempotency_key_required', message: 'Confirm the distribution again: the request carried no confirmation key, so nothing was recorded.' });
   }
 
