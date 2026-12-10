@@ -18,6 +18,51 @@ export const SCAN_LIMIT = 250;
 // The deployed version unreadable at the tip: scan the candidate's own D8932 window (MAX_BEHIND_COMMITS + 1).
 export const TIP_WINDOW = 31;
 
+// The two revert forms main carries: `git revert` ("This reverts commit <sha>.") and GitHub's revert button,
+// whose squash names the pull request it reverts ("Reverts AxalNetwork/StudioOS#<n>").
+const REVERTS_SHA = /^This reverts commit ([0-9a-f]{40})\.?[ \t]*$/;
+const REVERTS_PR = /^Reverts AxalNetwork\/StudioOS#([1-9][0-9]{0,6})[ \t]*$/i;
+// A squash merge's subject ends with its pull request: "title (#901)".
+const SUBJECT_PR = /\(#([1-9][0-9]{0,6})\)[ \t]*$/;
+
+const lines = c => String(c?.commit?.message ?? '').replace(/\r\n?/g, '\n').split('\n');
+
+/**
+ * Which changes the range ends up reverting, in order: a revert of a revert restores its target.
+ * Returns `reverted(sha, pr)`, true when the commit `sha` or the pull request `pr` stands reverted at the
+ * candidate. Only reverts inside the range count; one already in production is in the deployed build.
+ */
+export function revertState(commits) {
+  const targets = new Map(); // revert commit sha -> { sha, pr } it reverts
+  for (const c of commits) {
+    for (const line of lines(c)) {
+      const bySha = REVERTS_SHA.exec(line), byPr = REVERTS_PR.exec(line);
+      if (bySha) targets.set(c.sha, { sha: bySha[1], pr: null });
+      else if (byPr) targets.set(c.sha, { sha: null, pr: Number(byPr[1]) });
+    }
+  }
+  const prOf = new Map(commits.map(c => [c.sha, Number(SUBJECT_PR.exec(lines(c)[0])?.[1]) || null]));
+  const order = commits.map(c => c.sha);
+  const memo = new Map();
+  // A commit is in effect unless a later commit in effect reverts it (by its sha or its pull request).
+  const active = (sha, pr = prOf.get(sha) ?? null) => {
+    const key = `${sha}|${pr}`;
+    if (memo.has(key)) return memo.get(key);
+    memo.set(key, true);
+    const from = order.indexOf(sha);
+    let on = true;
+    for (const [by, t] of targets) {
+      if (order.indexOf(by) <= from) continue;
+      if ((t.sha && t.sha === sha) || (t.pr && pr && t.pr === pr)) {
+        if (active(by)) on = !on;
+      }
+    }
+    memo.set(key, on);
+    return on;
+  };
+  return (sha, pr) => !active(sha, pr);
+}
+
 /** Every record in the commits, in order, and every keyed line whose value is not `#<n>`. */
 export function readPrerequisites(commits) {
   const records = [], problems = [];
@@ -52,7 +97,8 @@ async function unshipped(candidate, deployed, get) {
 /**
  * `{ state: 'clear', satisfied }`, `{ state: 'held', missing, satisfied }` or `{ state: 'unreadable', reason }`.
  * A record is satisfied only when its pull request merged and the merge commit is the candidate or an ancestor.
- * Otherwise it is missing, with reason `not_merged`, `closed_unmerged` or `newer_than_candidate` (S13: M1, C1, M2).
+ * Otherwise it is missing, with reason `not_merged`, `closed_unmerged` or `newer_than_candidate` (S13: M1, C1, M2),
+ * or `reverted` when the range reverts the merged prerequisite. A dependent the range reverts is `lifted`, not held.
  */
 export async function prerequisiteVerdict(candidate, deployed, get) {
   if (!fullSha.test(candidate ?? '')) return { state: 'unreadable', reason: 'candidate' };
@@ -61,8 +107,11 @@ export async function prerequisiteVerdict(candidate, deployed, get) {
     if (!commits) return { state: 'unreadable', reason: deployed && fullSha.test(deployed) ? 'range' : 'window' };
     const { records, problems } = readPrerequisites(commits);
     if (problems.length) return { state: 'unreadable', reason: 'record', detail: problems[0] };
-    const missing = [], satisfied = [];
+    const reverted = revertState(commits);
+    const missing = [], satisfied = [], lifted = [];
     for (const { by, pr } of records) {
+      // A dependent reverted inside the range no longer ships, so its record no longer holds (S13's C1, option B).
+      if (reverted(by)) { lifted.push({ by, pr }); continue; }
       const pull = await get(`${apiRoot}/pulls/${pr}`);
       if (pull?.number !== pr) return { state: 'unreadable', reason: 'pull', detail: `#${pr}` };
       if (!pull.merged_at) {
@@ -72,11 +121,16 @@ export async function prerequisiteVerdict(candidate, deployed, get) {
       if (!fullSha.test(pull.merge_commit_sha ?? '')) return { state: 'unreadable', reason: 'pull', detail: `#${pr}` };
       const into = pull.merge_commit_sha === candidate ? { status: 'identical' }
         : await get(`${apiRoot}/compare/${pull.merge_commit_sha}...${candidate}`);
-      if (['ahead', 'identical'].includes(into?.status)) satisfied.push({ by, pr });
+      if (['ahead', 'identical'].includes(into?.status)) {
+        // A prerequisite reverted after it merged is no longer in the candidate's code.
+        if (reverted(pull.merge_commit_sha, pr)) missing.push({ by, pr, reason: 'reverted' });
+        else satisfied.push({ by, pr });
+      }
       else if (['behind', 'diverged'].includes(into?.status)) missing.push({ by, pr, reason: 'newer_than_candidate' });
       else return { state: 'unreadable', reason: 'compare', detail: `#${pr}` };
     }
-    return missing.length ? { state: 'held', missing, satisfied } : { state: 'clear', satisfied };
+    const out = missing.length ? { state: 'held', missing, satisfied } : { state: 'clear', satisfied };
+    return lifted.length ? { ...out, lifted } : out;
   } catch {
     return { state: 'unreadable', reason: 'read' };
   }
@@ -89,8 +143,9 @@ export async function prerequisiteVerdict(candidate, deployed, get) {
 export function fold(report, verdict) {
   if (['superseded', 'stale', 'untrusted', 'blocked'].includes(report.status)) return report;
   if (verdict.state === 'unreadable') return { ...report, status: 'unreadable', reason: `prerequisites ${verdict.reason}` };
-  if (verdict.state === 'held') return { ...report, status: 'held', prerequisites: verdict.missing };
-  return { ...report, prerequisites_satisfied: verdict.satisfied };
+  const lifted = verdict.lifted ? { prerequisites_lifted: verdict.lifted } : {};
+  if (verdict.state === 'held') return { ...report, status: 'held', prerequisites: verdict.missing, ...lifted };
+  return { ...report, prerequisites_satisfied: verdict.satisfied, ...lifted };
 }
 
 // The statuses after which the admission stops polling and the release job is skipped.

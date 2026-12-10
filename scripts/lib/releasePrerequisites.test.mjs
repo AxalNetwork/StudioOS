@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SCAN_LIMIT, SKIP_STATUSES, TIP_WINDOW, fold, prerequisiteVerdict, readPrerequisites } from './releasePrerequisites.mjs';
 import { D, MATRIX, P, Q, R, github, sha } from './releasePrerequisitesFixtures.mjs';
+import { MAX_BEHIND_COMMITS, verifyCandidate } from '../verify-production-candidate.mjs';
 
 const upTo = n => MATRIX.slice(0, n);
 
@@ -139,4 +140,84 @@ test('a failed or mismatched read fails closed', async () => {
   const odd = async p => (p.includes(`/compare/${Q}...`) ? { status: 'unknown' } : get(p));
   assert.equal((await prerequisiteVerdict(R, D, odd)).state, 'unreadable');
   assert.equal((await prerequisiteVerdict('a1', D, get)).state, 'unreadable');
+});
+
+/* ------------------------------------------------------------------ */
+/* Reverts, supersession and queue resume, through the current verifier */
+/* ------------------------------------------------------------------ */
+
+
+// One admission as D10139 plans it: the current verifier unchanged, then the prerequisite verdict folded in.
+async function admit(gh, candidate, deployed) {
+  const report = await verifyCandidate(candidate, gh.get, async () => deployed);
+  return fold(report, await prerequisiteVerdict(candidate, deployed, gh.get));
+}
+const revertOf = (target, how) => (how === 'sha' ? `Revert "synthetic"\n\nThis reverts commit ${target}.`
+  : `Revert "synthetic (#901)" (#905)\n\nReverts AxalNetwork/StudioOS#${target}`);
+
+test('RV1 reverting the dependent lifts its hold (git revert and the GitHub revert button)', async () => {
+  for (const how of ['sha', 'pr']) {
+    const steps = [...upTo(2), { id: 'e5', pr: 905, message: revertOf(how === 'sha' ? P : 901, how) }];
+    const gh = github(steps, { pulls: { 902: { state: 'open' } } });
+    const v = await prerequisiteVerdict(sha('e5'), D, gh.get);
+    assert.deepEqual(v, { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }] }, how);
+    assert.ok(!gh.reads.some(p => p.includes('/pulls/')), 'a lifted record reads no pull request');
+  }
+});
+
+test('RV2 a revert of that revert brings the dependent, and its hold, back', async () => {
+  const steps = [...upTo(2), { id: 'e5', pr: 905, message: revertOf(P, 'sha') },
+    { id: 'f6', pr: 906, message: revertOf(sha('e5'), 'sha') }];
+  const gh = github(steps, { pulls: { 902: { state: 'open' } } });
+  assert.equal((await prerequisiteVerdict(sha('f6'), D, gh.get)).state, 'held');
+});
+
+test('RV3 a prerequisite reverted after it merged holds again, reason reverted', async () => {
+  // #902 shipped first; P (needs #902) and a revert of #902 are both unshipped.
+  const steps = [{ id: 'd0', pr: 900 }, { id: 'b2', pr: 902 }, { id: 'a1', pr: 901, requires: [902] },
+    { id: 'e5', pr: 905, message: revertOf(Q, 'sha') }];
+  const gh = github(steps);
+  assert.deepEqual(await prerequisiteVerdict(sha('e5'), Q, gh.get),
+    { state: 'held', missing: [{ by: P, pr: 902, reason: 'reverted' }], satisfied: [] });
+  // Before the revert lands, the same record is satisfied by the shipped #902.
+  assert.deepEqual(await prerequisiteVerdict(P, Q, gh.get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
+});
+
+test('verifier: the tip P is verified by the six checks, then held by its prerequisite', async () => {
+  const gh = github(upTo(2), { pulls: { 902: { state: 'open' } } });
+  const r = await admit(gh, P, D);
+  assert.equal(r.status, 'held');
+  assert.equal(r.checks.length, 3, 'the six checks ran unchanged before the fold');
+  assert.deepEqual(r.prerequisites, [{ by: P, pr: 902, reason: 'not_merged' }]);
+});
+
+test('verifier: queue resume, P is held while Q is queued, then Q ships both; nothing is retried', async () => {
+  const gh = github(upTo(3), { main: 'a1', pulls: {} });
+  // P's run is admitted while P is still the tip, but #902's merge (Q) lands before the decision.
+  gh.advance('b2');
+  const first = await admit(gh, P, D);
+  assert.deepEqual([first.status, first.prerequisites], ['held', [{ by: P, pr: 902, reason: 'newer_than_candidate' }]]);
+  const second = await admit(gh, Q, D);
+  assert.deepEqual([second.status, second.prerequisites_satisfied], ['verified', [{ by: P, pr: 902 }]]);
+});
+
+test('verifier: D8932 decides first, a superseded or stale candidate is never re-labelled held', async () => {
+  const filler = Array.from({ length: MAX_BEHIND_COMMITS + 1 }, (_, i) => ({ id: `f${i.toString(16).padStart(2, '0')}`, pr: 950 + i }));
+  const gh = github([...upTo(2), ...filler], { pulls: { 902: { state: 'open' } } });
+  assert.equal((await admit(gh, P, D)).status, 'superseded');
+  const stale = github(upTo(3), { pulls: {} });
+  assert.equal((await admit(stale, P, Q)).status, 'stale', 'production already serves a newer commit');
+});
+
+test('verifier: checks still running and a hold: held at once, not waiting', async () => {
+  const gh = github(upTo(2), { pulls: { 902: { state: 'open' } }, checks: 'pending' });
+  assert.equal((await verifyCandidate(P, gh.get, async () => D)).status, 'waiting');
+  assert.equal((await admit(gh, P, D)).status, 'held');
+});
+
+test('verifier: a revert queued behind the held dependent ships without the companion', async () => {
+  const steps = [...upTo(2), { id: 'e5', pr: 905, message: revertOf(P, 'sha') }];
+  const gh = github(steps, { pulls: { 902: { state: 'open' } } });
+  const r = await admit(gh, sha('e5'), D);
+  assert.deepEqual([r.status, r.prerequisites_lifted, r.prerequisites_satisfied], ['verified', [{ by: P, pr: 902 }], []]);
 });
