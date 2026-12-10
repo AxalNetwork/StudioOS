@@ -18,7 +18,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toSafeCsv } from '../src/services/csv.ts';
 import {
-  CANVAS_ONLY, EXPORT_COLUMNS, NOT_RECORDED, SCOPE_WORDS, expectedCell, filteredFileName, parseCsv,
+  EXPORT_COLUMNS, NOT_RECORDED, SCOPE_WORDS, expectedCell, filteredFileName, parseCsv,
 } from './_company_export_fixture_7831.ts';
 
 const HEAD = EXPORT_COLUMNS.map((c) => c.heading);
@@ -63,11 +63,12 @@ test('words: the three scopes, singular and plural, zero included, and the filte
   assert.equal(filteredFileName(183, '2026-11-21'), 'companies-filtered-183-rows-2026-11-21.csv');
 });
 
-test('columns: twelve headings, one per field; two wait on #7830 or the export\'s own read', () => {
-  assert.equal(EXPORT_COLUMNS.length, 12);
-  assert.equal(new Set(HEAD).size, 12);
+test('columns: fourteen headings (#7831\'s twelve plus RCT-03\'s two, owner 2a), one per field; four not on list rows', () => {
+  assert.equal(EXPORT_COLUMNS.length, 14);
+  assert.equal(new Set(HEAD).size, 14);
+  assert.equal(HEAD[0], 'Record uid', 'the uid stays first so rows can be matched');
+  for (const h of ['Legal name', 'Website state']) assert.ok(HEAD.includes(h), `${h} is exported`);
   const fields = EXPORT_COLUMNS.map((c) => c.field).filter(Boolean);
   assert.equal(new Set(fields).size, fields.length, 'no field twice');
-  assert.deepEqual(EXPORT_COLUMNS.filter((c) => c.served !== 'list').map((c) => c.heading), ['Tracked market', 'Review status']);
-  assert.deepEqual(CANVAS_ONLY, ['Legal name', 'Website state'], 'RCT-03 draws these; #7831 does not list them');
+  assert.deepEqual(EXPORT_COLUMNS.filter((c) => c.served !== 'list').map((c) => c.heading), ['Legal name', 'Website state', 'Tracked market', 'Review status']);
 });

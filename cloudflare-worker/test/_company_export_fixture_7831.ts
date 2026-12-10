@@ -284,16 +284,19 @@ export const filteredFileName = (rows: number, day: string) => `companies-filter
 export const NOT_RECORDED = 'Not recorded';
 
 /**
- * #7831's twelve columns, each with the field that serves it today (`list`: on every list item; `profile`: on the
- * profile item only; null: not served yet) and who serves the missing ones. RCT-03 draws Legal name and no uid; #7831
- * lists uid and no legal name (see `CANVAS_ONLY`).
+ * The export's fourteen columns, each with the field that serves it today (`list`: on every list item; `profile`: on
+ * the profile item only; null: not served yet) and who serves the missing ones. #7831 lists twelve with the uid; RCT-03
+ * draws Legal name and Website state and no uid. The owner chose both (2026-12-10, answer "2a"): the uid stays so a
+ * re-import or a diff can match rows, and the board's two columns are added.
  */
 export const EXPORT_COLUMNS: Array<{ heading: string; field: string | null; served: 'list' | 'profile' | null; owner?: string }> = [
   { heading: 'Record uid', field: 'uid', served: 'list' },
   { heading: 'Name', field: 'name', served: 'list' },
+  { heading: 'Legal name', field: null, served: null, owner: 'not stored yet: RCT-03 draws it, no table has it' },
   { heading: 'Country', field: 'country', served: 'list' },
   { heading: 'Founded', field: 'founded_year', served: 'list' },
   { heading: 'Website', field: 'website', served: 'list' },
+  { heading: 'Website state', field: 'website_status', served: 'profile', owner: '#7831 (its own read; derived at researchCompanyDirectory.ts:442)' },
   { heading: 'Sector label', field: 'sector', served: 'list' },
   { heading: 'Tracked market', field: null, served: null, owner: '#7830' },
   { heading: 'Review status', field: 'review_status', served: 'profile', owner: '#7830 (criteria rows) or #7831 (its own read)' },
@@ -302,7 +305,6 @@ export const EXPORT_COLUMNS: Array<{ heading: string; field: string | null; serv
   { heading: 'Source link', field: 'source_url', served: 'list' },
   { heading: 'Source date', field: 'as_of', served: 'list' },
 ];
-export const CANVAS_ONLY = ['Legal name', 'Website state'];
 
 /** Review fields no export row may carry: only the status and its reason are served (D7823). */
 export const INTERNAL_REVIEW_FIELDS = ['admin_note', 'proof_url', 'reviewer', 'reviewed_on', 'next_action', 'next_review_on', 'withdrawn_on', 'run_reference'];
