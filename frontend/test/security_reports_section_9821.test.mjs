@@ -259,3 +259,61 @@ test('wiring: the section reads the Discard record from this browser and the rul
   assert.match(src, /safeWriteJSON\(FOLLOW_UP_DISMISSED_KEY, withDismissal\(/);
   assert.doesNotMatch(src, /fetch\(|securityReportsApi\.(?!mine)/, 'part 2 adds no request: Eadwyn sends nothing');
 });
+
+// ─────────────────────────────────────────────── continuation (11 Dec): HC17/HC18 acceptance gaps
+
+test('Closed and Fixed stay two different words, with two different sentences, on the row and in the drawer', () => {
+  assert.notEqual(memberStatus('resolved').word, memberStatus('closed').word);
+  assert.notEqual(memberStatus('resolved').line, memberStatus('closed').line);
+  const rows = view(sectionFromRead({ items: [FIXED, CLOSED_STRAIGHT], submitted_last_24h: 0, submission_limit: 5 }));
+  const wordOf = (uid) => rows.match(new RegExp(`<tr data-report="${uid}"[^]*?</tr>`))[0].match(/>(Fixed|Closed)</)[1];
+  assert.deepEqual([wordOf(FIXED.uid), wordOf(CLOSED_STRAIGHT.uid)], ['Fixed', 'Closed']);
+  const fixed = draw(h(ReportDrawer, { report: FIXED, onClose() {} }));
+  const closed = draw(h(ReportDrawer, { report: CLOSED_STRAIGHT, onClose() {} }));
+  assert.ok(fixed.includes(memberStatus('resolved').line) && !fixed.includes(memberStatus('closed').line));
+  assert.ok(closed.includes('Closed without a fix, for example not a security issue.') && !closed.includes(memberStatus('resolved').line));
+  assert.doesNotMatch(closed, />Fixed</);
+});
+
+test('a report that crossed midnight shows the recorded day of each step, in any reader time zone', () => {
+  const late = row({ created_at: '2026-11-27 23:59:00', updated_at: '2026-11-28 00:01:00', status: 'acknowledged', acknowledged_at: '2026-11-28 00:01:00' });
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ['UTC', 'America/Los_Angeles', 'Asia/Tokyo']) {
+      process.env.TZ = tz;
+      assert.deepEqual(timeline(late).map((s) => s.date), ['27 Nov 2026', '28 Nov 2026', null, '28 Nov 2026'], tz);
+      assert.equal(lastChanged(late), '28 Nov 2026', tz);
+      const html = draw(h(ReportDrawer, { report: late, onClose() {} }));
+      assert.match(html, /27 Nov 2026[^]*28 Nov 2026/, `${tz}: filed before last changed`);
+    }
+  } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
+});
+
+test('a Discard is kept by report reference, so another member on the same browser is not held by it', () => {
+  const now = FILED + 5 * DAY;
+  const mine = withDismissal({}, RECEIVED.uid, now - HOUR, [RECEIVED.uid]);
+  const theirs = row({ uid: 'sec_ffffffffffffffffffff', created_at: '2026-11-20 08:00:00' });
+  assert.equal(followUpFor([theirs], now, mine)?.uid, theirs.uid, 'their report is still proposed');
+  assert.equal(followUpFor([RECEIVED], now, mine), null, 'mine stays held');
+  // Their Discard, written from their list, keeps only their references.
+  assert.deepEqual(Object.keys(withDismissal(mine, theirs.uid, now, [theirs.uid])), [theirs.uid]);
+});
+
+test('browser storage that throws: the proposal and the drawer still work, and nothing is kept', async () => {
+  const { safeReadJSON, safeWriteJSON } = await import('../src/lib/storage.js');
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { return { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('QuotaExceededError'); }, removeItem() { throw new Error('SecurityError'); } }; },
+  });
+  try {
+    const dismissed = safeReadJSON(FOLLOW_UP_DISMISSED_KEY, {});
+    assert.deepEqual(dismissed, {}, 'a read that throws is no record');
+    assert.doesNotThrow(() => safeWriteJSON(FOLLOW_UP_DISMISSED_KEY, withDismissal(dismissed, RECEIVED.uid, FILED, [RECEIVED.uid])));
+    assert.equal(followUpFor([RECEIVED], FILED + 3 * DAY, dismissed)?.uid, RECEIVED.uid, 'the proposal is still made');
+    assert.match(view(sectionFromRead(MINE), { followUp: h(FollowUpProposal, { report: RECEIVED, onSettled() {}, openMail() {} }) }), /data-testid="sr-fup"/);
+    assert.match(draw(h(ReportDrawer, { report: RECEIVED, onClose() {} })), /role="dialog"/);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'localStorage', saved); else delete globalThis.localStorage;
+  }
+});

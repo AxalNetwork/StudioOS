@@ -220,3 +220,63 @@ test('Accept opens the mail app with the draft as written: reference, affected a
   expect(body).toBe('Hello, I sent report sec_aaaaaaaaaaaaaaaaaaaa about [Sample page: Invite link] on 27 Nov 2026. It still reads Received. Could you confirm it reached you?');
   expect(sentByClicks(calls)).toEqual([]);
 });
+
+// ─────────────────────────────────────────────── continuation (11 Dec): thresholds, actions at 390, storage
+
+test('a return visit: nothing one second before 3 days in Received, the proposal from the first eligible instant', async ({ page, request }) => {
+  // Filed 27 Nov 09:14:00 UTC (D1's text has no zone and is UTC).
+  const calls = [];
+  const section = await open(page, request, { width: 1440, dark: false, now: '2026-11-30T09:13:59Z', calls });
+  await expect(section.locator('[data-report="sec_aaaaaaaaaaaaaaaaaaaa"]').first()).toBeAttached();
+  await expect(section.getByTestId('sr-fup')).toHaveCount(0);
+  await page.clock.setFixedTime(new Date('2026-11-30T09:14:00Z'));
+  await page.reload();
+  await expect(section.getByTestId('sr-fup')).toBeVisible();
+  await expect(section.getByTestId('sr-fup')).toContainText('Received since 27 Nov 2026');
+  expect(sentByClicks(calls)).toEqual([]);
+});
+
+for (const dark of [false, true]) {
+  test(`at 390 ${dark ? 'dark' : 'light'}: Open a ticket stays the primary action, Report another issue secondary, no sideways scroll`, async ({ page, request }) => {
+    const section = await open(page, request, { width: 390, dark });
+    const ticket = page.getByRole('link', { name: 'Open a ticket' }).first();
+    const report = section.getByRole('button', { name: 'Report another issue' });
+    await expect(ticket).toBeVisible();
+    await expect(report).toBeVisible();
+    const look = (l) => l.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, weight: Number(getComputedStyle(el).fontWeight), top: el.getBoundingClientRect().top, h: el.getBoundingClientRect().height }));
+    const [t, r] = [await look(ticket), await look(report)];
+    const VIOLET_600 = /^(oklch\(0\.541 0\.281 293\.009\)|rgb\(124, 58, 237\))$/; // the page's one filled action
+    expect(t.bg).toMatch(VIOLET_600);
+    expect(r.bg).not.toMatch(VIOLET_600);
+    expect(t.weight).toBeGreaterThan(r.weight);
+    expect(t.top).toBeLessThan(r.top);
+    expect(r.h).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+test('browser storage that throws: the proposal, Discard and the report drawer still work; nothing is kept', async ({ page, request }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
+    Storage.prototype.getItem = function (k) { if (String(k).startsWith('axal.securityReports.')) throw new DOMException('denied', 'SecurityError'); return get.call(this, k); };
+    Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('axal.securityReports.')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+  });
+  const calls = [];
+  const section = await open(page, request, { width: 1440, dark: false, calls });
+  await expect(section.getByTestId('sr-fup')).toBeVisible();
+  await section.getByTestId('sr-fup').getByRole('button', { name: 'Discard' }).click();
+  await expect(section.getByTestId('sr-fup-dismissed')).toContainText('Proposal dismissed.');
+  await visibleOpen(page, 'sec_bbbbbbbbbbbbbbbbbbbb').click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText('Being looked at');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  // Nothing could be kept, so the next visit proposes it again.
+  await page.reload();
+  await expect(section.getByTestId('sr-fup')).toBeVisible();
+  expect(errors).toEqual([]);
+  expect(sentByClicks(calls)).toEqual([]);
+});
