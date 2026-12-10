@@ -111,3 +111,76 @@ export function exportTarget(selected, versions) {
   if (Number.isFinite(selected)) return selected;
   return versions?.state === 'value' ? versions.latest : null;
 }
+
+// ── Needs review (RST-28, #7726's read) ─────────────────────────────────────────────────────────
+
+/** The Worker's review reasons (`studyStatus.ts` ReviewReason), in words. An unknown reason is shown as itself. */
+export const REVIEW_REASONS = Object.freeze({
+  newer_version: 'A later version exists',
+  inputs_superseded: 'An input of this sizing version has a newer figure',
+  replaced: 'Replaced at its source; no current version is kept',
+  gone: 'No longer available',
+  refused: 'Refused under its source’s rule',
+  unreadable: 'Could not be read at its source',
+});
+export const reasonWords = (r) => REVIEW_REASONS[r] ?? String(r).replace(/_/g, ' ');
+
+const KIND_WORDS = Object.freeze({
+  market_observation: 'Observation', sizing_version: 'Sizing version', directory_market: 'Directory market',
+  price_observation: 'Price', discovery_interview: 'Interview', channel_reading: 'Channel reading',
+});
+export const kindWords = (k) => KIND_WORDS[k] ?? (k ? String(k).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Reference');
+const directionWords = (d) => ({ supports: 'supports', contradicts: 'contradicts', context: 'context' }[d] ?? (d ? String(d) : 'linked'));
+
+/** One flagged reference as the page draws it. A refused one carries nothing its source holds, so it has no label. */
+export function reviewRef(e) {
+  const versions = e.pinned_version != null && e.current_version != null && e.current_version !== e.pinned_version
+    ? `pinned ${e.pinned_version} · now ${e.current_version}` : e.pinned_version != null ? `pinned ${e.pinned_version}` : null;
+  return {
+    uid: e.ref_uid,
+    kind: kindWords(e.kind),
+    label: e.state === 'refused' ? null : (e.label ?? null),
+    reasons: (e.reasons ?? []).map(reasonWords),
+    versions,
+    inputs: (e.superseded_inputs ?? []).map((s) => `${s.input_key} (${s.scenario})${s.newest_vintage ? ` · newer figure ${s.newest_vintage}` : ''}${s.newest_period ? `, ${s.newest_period}` : ''}`),
+    questions: (e.questions ?? []).map((q) => ({ uid: q.uid, text: q.text, topic: q.topic, direction: directionWords(q.direction) })),
+    decisions: (e.decisions ?? []).map((d) => ({ uid: d.uid, outcome: d.outcome ?? 'Decision', direction: directionWords(d.direction) })),
+    canAck: e.can_acknowledge === true,
+    canRemove: e.can_remove === true,
+  };
+}
+
+/** The needs-review read: loading, unavailable, none (no study), or the references and the changed-question findings. */
+export function needsReviewView(read) {
+  if (!read || read.status === 'loading') return { state: 'loading' };
+  const v = read.value;
+  if (read.status !== 'ok' || !v || typeof v !== 'object') return { state: 'unavailable' };
+  if (v.recorded !== true) return { state: 'none' };
+  if (!Array.isArray(v.references) || !Array.isArray(v.findings_question_changed)) return { state: 'unavailable' };
+  const refs = v.references.map(reviewRef);
+  const findings = v.findings_question_changed.map((x) => ({
+    uid: x.link_uid, kind: x.finding_kind, removed: x.finding_removed === true, direction: directionWords(x.direction),
+    question: x.question_text, topic: x.question_topic,
+  }));
+  return { state: 'value', refs, findings, count: refs.length + findings.length };
+}
+
+/** The review history: the acknowledgements, newest first, each with what was pinned before. */
+export function historyView(read) {
+  if (!read || read.status === 'loading') return { state: 'loading' };
+  if (read.status !== 'ok' || !Array.isArray(read.value?.reviews)) return { state: 'unavailable' };
+  const rows = read.value.reviews.map((h) => ({
+    uid: h.uid,
+    date: takenDate(h.reviewed_at),
+    kind: kindWords(h.kind),
+    earlier: h.earlier?.state === 'ok' ? (h.earlier.label ?? null) : null,
+    earlierState: h.earlier?.state ?? 'unreadable',
+    change: h.earlier_version !== h.new_version ? `re-pinned from version ${h.earlier_version} to ${h.new_version}`
+      : `kept version ${h.new_version}${h.inputs_seen ? `, ${h.inputs_seen} newer ${h.inputs_seen === 1 ? 'input' : 'inputs'} seen` : ''}`,
+    note: h.note ?? null,
+    removed: h.ref_removed === true,
+  }));
+  return { state: rows.length ? 'value' : 'none', rows, total: Number.isFinite(read.value.total) ? read.value.total : rows.length };
+}
+
+export const REVIEW_NOTE_MAX = 2000;

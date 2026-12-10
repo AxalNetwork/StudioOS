@@ -10,8 +10,11 @@ import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import ReportAndMonitoring from '../src/pages/research/study/sections/ReportAndMonitoring.jsx';
 import { researchStudyReportsApi } from '../src/lib/api/researchStudyReports.js';
+import { researchStudyStatusApi } from '../src/lib/api/researchStudyStatus.js';
+import { researchStudyRefsApi } from '../src/lib/api/researchStudyRefs.js';
 import {
-  REPORT_PARTS, exportTarget, partRow, reportView, takeLabel, takenDate, versionsView, withheldReason,
+  REPORT_PARTS, exportTarget, historyView, needsReviewView, partRow, reasonWords, reportView, reviewRef, takeLabel, takenDate,
+  versionsView, withheldReason,
 } from '../src/pages/research/study/studyReportRead.js';
 import { mountContracts } from './_contracts_dom.mjs';
 
@@ -38,6 +41,25 @@ const VERSIONS = { versions: [
 ] };
 const versionRead = (n, latest = 2) => ({ uid: `v${n}uid`, version: n, part_count: 12, bytes: 8532, taken_at: '2026-11-02 09:00:00',
   taken_by: '[Owner]', later_version_exists: latest > n, latest_version: latest, parts: PARTS });
+// Needs review, shaped as #7726's read returned it (captured on main 6bb787cf28).
+const NR_EMPTY = { recorded: true, references: [], findings_question_changed: [] };
+const REF_NEWER = { ref_uid: 'ref-obs', kind: 'market_observation', state: 'ok', reasons: ['newer_version'], topic: 'size',
+  label: 'Population · FRA · 2024', pinned_version: '1', current_version: '2', superseded_inputs: [],
+  questions: [{ uid: 'q1', topic: 'size', status: 'open', text: 'What about size?', direction: 'supports' }],
+  decisions: [{ uid: 'd1', outcome: 'Test further', direction: 'context' }], can_acknowledge: true, can_remove: true };
+const REF_SIZING = { ref_uid: 'ref-size', kind: 'sizing_version', state: 'ok', reasons: ['inputs_superseded'], label: 'Sizing version 1',
+  pinned_version: '1', current_version: '1', superseded_inputs: [{ scenario: 'base', input_key: 'population', estimate_no: 1, used: true,
+    observation_id: 3, newest_observation_id: 4, newest_vintage: 'v2', newest_period: '2027' }], questions: [], decisions: [], can_acknowledge: true, can_remove: true };
+const REF_REFUSED = { ref_uid: 'ref-refused', kind: 'sizing_version', state: 'refused', reasons: ['refused'], superseded_inputs: [],
+  questions: [{ uid: 'q2', topic: 'size', status: 'open', text: 'Q2', direction: 'supports' }], decisions: [], can_acknowledge: false, can_remove: true };
+const REF_GONE = { ref_uid: 'ref-gone', kind: 'channel_reading', state: 'gone', reasons: ['gone'], label: 'Search ads, 2026-09',
+  pinned_version: '2026-09', current_version: null, superseded_inputs: [], questions: [], decisions: [], can_acknowledge: false, can_remove: true };
+const FINDING = { link_uid: 'link-1', finding_uid: 'finding-one', finding_kind: 'conclusion', direction: 'supports', question_uid: 'q3',
+  question_topic: 'demand', question_text: 'Who pays, and how often?', finding_removed: false };
+const HISTORY = { reviews: [{ uid: 'rv1', ref_uid: 'ref-obs', kind: 'market_observation', ref_removed: false, earlier_version: '1', new_version: '2',
+  inputs_seen: 0, note: 'Checked v2; the decision holds.', reviewed_at: '2026-12-10 00:41:25', earlier: { state: 'ok', label: 'Population · FRA · 2024' } }],
+  total: 1, limit: 20, offset: 0 };
+
 const refused = (status, code, message) => Object.assign(new Error(message), { status, code });
 
 // ── The pure reading ──────────────────────────────────────────────────────────────────
@@ -106,8 +128,12 @@ test('a frozen version names itself and a newer one; the newest does not', () =>
 // ── Mounted ───────────────────────────────────────────────────────────────────────────
 
 async function mount(t, over = {}, props = {}) {
-  const calls = { versions: 0, live: 0, version: [], take: 0, md: [], csv: [] };
+  const calls = { versions: 0, live: 0, version: [], take: 0, md: [], csv: [], review: 0, history: 0, ack: [], remove: [] };
   const fn = (name, impl) => t.mock.method(researchStudyReportsApi, name, impl);
+  t.mock.method(researchStudyStatusApi, 'needsReview', async () => { calls.review += 1; return over.review ? over.review(calls.review) : NR_EMPTY; });
+  t.mock.method(researchStudyStatusApi, 'reviewHistory', async () => { calls.history += 1; return over.history ? over.history(calls.history) : { reviews: [], total: 0, limit: 20, offset: 0 }; });
+  t.mock.method(researchStudyStatusApi, 'acknowledge', async (uid, ref, note) => { calls.ack.push([uid, ref, note]); return over.ack ? over.ack() : { review: { uid: 'rv1' } }; });
+  t.mock.method(researchStudyRefsApi, 'remove', async (uid, ref) => { calls.remove.push([uid, ref]); return over.remove ? over.remove() : { removed: true }; });
   fn('versions', async (uid) => { calls.versions += 1; assert.equal(uid, 'study-one'); return over.versions ? over.versions(calls.versions) : VERSIONS; });
   fn('live', async () => { calls.live += 1; return over.live ? over.live(calls.live) : { version: null, parts: PARTS }; });
   fn('version', async (uid, n) => { calls.version.push(n); return over.version ? over.version(n, calls.version.length) : versionRead(n); });
@@ -241,6 +267,98 @@ test('switching versions quickly never lets an older answer land over the newer 
   // Mutation checked: dropping the sequence check in useRead lets version 1 land last.
   assert.match(m.text('report-eyebrow'), /Version 2 · frozen/);
   assert.equal(m.byTid('report-version-2').getAttribute?.('aria-current') ?? m.ui.props(m.byTid('report-version-2'))['aria-current'], 'true');
+});
+
+// ── Needs review (RST-28) ─────────────────────────────────────────────────────────────
+
+test('needs review reads the Worker’s reasons, versions and dependants; a refused reference shows nothing its source holds', () => {
+  const v = needsReviewView(ok({ recorded: true, references: [REF_NEWER, REF_SIZING, REF_REFUSED, REF_GONE], findings_question_changed: [FINDING] }));
+  assert.equal(v.state, 'value');
+  assert.equal(v.count, 5);
+  const [newer, sizing, refusedRef, gone] = v.refs;
+  assert.deepEqual([newer.kind, newer.label, newer.reasons, newer.versions, newer.canAck], ['Observation', 'Population · FRA · 2024', ['A later version exists'], 'pinned 1 · now 2', true]);
+  assert.deepEqual(newer.questions.map((q) => [q.text, q.direction]), [['What about size?', 'supports']]);
+  assert.deepEqual(newer.decisions.map((d) => d.outcome), ['Test further']);
+  assert.deepEqual(sizing.inputs, ['population (base) · newer figure v2, 2027']);
+  assert.equal(sizing.versions, 'pinned 1');
+  assert.deepEqual([refusedRef.label, refusedRef.versions, refusedRef.canAck, refusedRef.canRemove], [null, null, false, true]);
+  assert.deepEqual([gone.reasons, gone.canAck], [['No longer available'], false]);
+  assert.equal(reasonWords('brand_new_reason'), 'brand new reason');
+  assert.deepEqual(v.findings.map((f) => [f.question, f.direction, f.removed]), [['Who pays, and how often?', 'supports', false]]);
+  // Mutation checked: a refused entry that kept a stray label would draw it; the reading drops it.
+  assert.equal(reviewRef({ ...REF_REFUSED, label: 'leaked' }).label, null);
+});
+
+test('needs review: failed or shapeless is Unavailable, no study is None, a recorded empty read is a real zero', () => {
+  assert.equal(needsReviewView({ status: 'failed' }).state, 'unavailable');
+  assert.equal(needsReviewView(ok({ recorded: true })).state, 'unavailable');
+  assert.equal(needsReviewView(ok({ recorded: false })).state, 'none');
+  assert.deepEqual([needsReviewView(ok(NR_EMPTY)).state, needsReviewView(ok(NR_EMPTY)).count], ['value', 0]);
+  const h = historyView(ok(HISTORY));
+  assert.deepEqual(h.rows.map((r) => [r.date, r.kind, r.earlier, r.change, r.note]),
+    [['10 Dec 2026', 'Observation', 'Population · FRA · 2024', 're-pinned from version 1 to 2', 'Checked v2; the decision holds.']]);
+  assert.equal(historyView(ok({ reviews: [{ ...HISTORY.reviews[0], new_version: '1', earlier_version: '1', inputs_seen: 1 }] })).rows[0].change, 'kept version 1, 1 newer input seen');
+  assert.equal(historyView({ status: 'failed' }).state, 'unavailable');
+  assert.equal(historyView(ok({ reviews: [] })).state, 'none');
+});
+
+test('on screen: acknowledge needs a note, sends it, then the entry leaves the list and appears in the history', async (t) => {
+  let acked = false;
+  const m = await mount(t, {
+    review: () => (acked ? NR_EMPTY : { recorded: true, references: [REF_NEWER], findings_question_changed: [] }),
+    history: () => (acked ? HISTORY : { reviews: [], total: 0 }),
+    ack: () => { acked = true; return { review: { uid: 'rv1' } }; },
+  });
+  assert.equal(m.text('report-view-review'), 'Needs review · 1');
+  assert.match(m.text('review-ref-ref-obs'), /Observation · Population · FRA · 2024.*pinned 1 · now 2.*A later version exists/);
+  assert.match(m.text('review-ref-ref-obs'), /What depends on it.*What about size\?.*supports.*Test further/);
+  const ack = m.byTid('review-ack-ref-obs');
+  assert.equal(m.ui.props(ack).disabled, true, 'no note, no acknowledgement');
+  await act(async () => { m.ui.props(m.byTid('review-note-ref-obs')).onChange({ target: { value: '  Checked v2; the decision holds.  ' } }); });
+  await m.press('review-ack-ref-obs');
+  assert.deepEqual(m.calls.ack, [['study-one', 'ref-obs', 'Checked v2; the decision holds.']]);
+  assert.equal(m.byTid('review-ref-ref-obs'), null);
+  assert.match(m.text('study-needs-review'), /Nothing needs review/);
+  assert.match(m.text('review-history-rv1'), /10 Dec 2026 · Observation · Population · FRA · 2024: re-pinned from version 1 to 2.*Checked v2/);
+  assert.equal(m.text('report-view-review'), 'Needs review · 0');
+});
+
+test('on screen: a gone or refused reference offers Remove only, with a confirmation; a refused acknowledgement shows the Worker’s sentence', async (t) => {
+  let removed = false;
+  const m = await mount(t, {
+    review: () => ({ recorded: true, references: removed ? [REF_SIZING] : [REF_SIZING, REF_REFUSED], findings_question_changed: [FINDING] }),
+    remove: () => { removed = true; return { removed: true }; },
+    ack: () => { throw refused(409, 'ref_already_current', 'This reference is already pinned to the current version and nothing under it changed.'); },
+  });
+  assert.equal(m.byTid('review-ack-ref-refused'), null);
+  assert.equal(m.byTid('review-note-ref-refused'), null);
+  assert.match(m.text('review-ref-ref-refused'), /Its source allows nothing more to be shown.*Refused under its source’s rule.*removed from the study, not acknowledged/);
+  await m.press('review-remove-ref-refused');
+  assert.deepEqual(m.calls.remove, [], 'a confirmation comes first');
+  await m.press('review-remove-confirm-ref-refused');
+  assert.deepEqual(m.calls.remove, [['study-one', 'ref-refused']]);
+  assert.equal(m.byTid('review-ref-ref-refused'), null);
+  assert.match(m.text('review-findings'), /question now reads “Who pays, and how often\?”.*Link the finding to the question again/);
+  assert.match(m.text('review-inputs-ref-size'), /Input population \(base\) · newer figure v2, 2027/);
+  await act(async () => { m.ui.props(m.byTid('review-note-ref-size')).onChange({ target: { value: 'Seen' } }); });
+  await m.press('review-ack-ref-size');
+  assert.match(m.text('review-error-ref-size'), /already pinned to the current version/);
+  assert.ok(m.byTid('review-ref-ref-size'), 'a refused acknowledgement leaves the entry');
+});
+
+test('on screen: needs review failed is Unavailable with Retry and no count; archived offers no write', async (t) => {
+  const m = await mount(t, { review: (n) => { if (n === 1) throw refused(503, null, 'x'); return { recorded: true, references: [REF_NEWER], findings_question_changed: [] }; } });
+  assert.match(m.text('study-needs-review'), /Needs review could not be read/);
+  assert.equal(m.text('report-view-review'), 'Needs review', 'no guessed count');
+  await m.retry('study-needs-review');
+  assert.equal(m.text('report-view-review'), 'Needs review · 1');
+});
+
+test('on screen: an archived project reads needs review but cannot acknowledge or remove', async (t) => {
+  const m = await mount(t, { review: () => ({ recorded: true, references: [REF_NEWER, REF_GONE], findings_question_changed: [] }) }, { archived: true });
+  assert.ok(m.byTid('review-ref-ref-obs'));
+  assert.equal(m.byTid('review-ack-ref-obs'), null);
+  assert.equal(m.byTid('review-remove-ref-gone'), null);
 });
 
 test('the section adds no /api method and rebuilds no file in the browser', () => {

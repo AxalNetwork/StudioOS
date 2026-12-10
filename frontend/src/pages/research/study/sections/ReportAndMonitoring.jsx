@@ -11,13 +11,16 @@
  * - An archived project reads only; a refused take (support session, archived, a part over the limit, a version taken
  *   at the same moment) shows the Worker's sentence.
  *
- * Not in this slice (the rest of #7735): the part bodies in full, Needs review, the My Research card count and the
- * reviewers (RST-26, held for the owner's answers on #7703).
+ * Needs review (RST-28) is the section's second view, `StudyNeedsReview.jsx`.
+ *
+ * Not built yet (the rest of #7735): the part bodies in full, the My Research card count and the reviewers (RST-26,
+ * held for the owner's answers on #7703).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { researchStudyReportsApi } from '../../../../lib/api/researchStudyReports.js';
 import { DataState } from '../../../../ui/Honesty';
 import StudyReportView from '../StudyReportView.jsx';
+import StudyNeedsReview from '../StudyNeedsReview.jsx';
 import { CARD, H2, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from '../StudyParts.jsx';
 import { exportTarget, takeLabel, versionsView } from '../studyReportRead.js';
 
@@ -109,6 +112,8 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
   const [reportRead, runReport] = useRead();
   const [selected, setSelected] = useState(null);
   const [take, setTake] = useState(null);
+  const [view, setView] = useState('report');
+  const [reviewCount, setReviewCount] = useState(null);
 
   const readVersions = useCallback(() => runVersions(() => researchStudyReportsApi.versions(projectUid)), [projectUid, runVersions]);
   const readReport = useCallback(() => runReport(() => (selected == null
@@ -148,7 +153,16 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
       </div>
       {take?.taken != null ? <p role="status" className={MUTED} data-testid="report-taken">Version {take.taken} taken and frozen.</p> : null}
       {take?.failed ? <p role="alert" className="text-[12.5px] text-red-700 dark:text-red-300" data-testid="report-take-failed">{take.failed}</p> : null}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div role="tablist" aria-label="Report and monitoring" className="flex gap-1 border-b border-axal-hairline dark:border-gray-700">
+        {[['report', 'The report'], ['review', reviewCount == null ? 'Needs review' : `Needs review · ${reviewCount}`]].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} data-testid={`report-view-${k}`}
+            className={`-mb-px min-h-[44px] border-b-2 px-3 text-[13px] font-bold sm:min-h-[36px] ${view === k ? 'border-violet-700 text-violet-700 dark:border-violet-300 dark:text-violet-300' : 'border-transparent text-axal-muted dark:text-gray-400'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div hidden={view !== 'review'}><StudyNeedsReview projectUid={projectUid} archived={archived} onCount={setReviewCount} /></div>
+      <div hidden={view !== 'report'} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <StudyReportView read={reportRead} onRetry={readReport} what={selected == null ? 'The report' : `Version ${selected}`} />
         <aside className="flex flex-col gap-3">
           <Versions view={versions} selected={selected} onOpen={setSelected} onLive={() => setSelected(null)} onRetry={readVersions} />
