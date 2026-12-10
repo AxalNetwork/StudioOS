@@ -24,6 +24,9 @@ import ArticleImageSheet from './articles/ArticleImageSheet';
 import ArticlePublishSheet from './articles/ArticlePublishSheet';
 import ArticleReviewSheet from './articles/ArticleReviewSheet';
 import { buildThreads, entryCount, whoOf } from './articles/reviewThreads.js';
+import { articleAuthoringApi } from '../lib/api/articleAuthoring.js';
+import { railProposalsApi } from '../lib/api/railProposals.js';
+import { railPressHeaders } from '../lib/railPage';
 import { usePhoneWidth, BELOW_MD_QUERY } from '../ui/phone/usePhoneWidth.js';
 import {
   FORMAT_BUTTONS, LIBRARY_TABS, SLASH_BLOCKS, draftAudience, formatMarkdown, imageMarkdown, placeText, proposalMarkdown, tabOf,
@@ -1399,6 +1402,12 @@ export default function ArticleAuthorPage() {
           onSendForReview={() => { setReviewOpen(false); setPublishOpen(true); }}
           sentIds={sentIds}
           phone={phoneSheet}
+          // AR7C (#9806 part 2): only the author drafts, and never on a published article (article_assist.ts).
+          draftWith={article.status !== 'published' && Number(article.author_user_id) === Number(user?.id) ? {
+            quote: (cid) => articleAuthoringApi.quoteReply(article.id, cid),
+            draft: (cid) => articleAuthoringApi.draftReply(article.id, cid, railPressHeaders('draft:article-reply')),
+            decide: (uid, decision) => railProposalsApi.decide(uid, decision),
+          } : null}
         />
       )}
       {imageSheet && article && (

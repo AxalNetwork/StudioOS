@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, MessageSquare, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, MessageSquare, Wand2, X } from 'lucide-react';
 import { useEscapeClose } from '../../components/useEscapeClose.js';
 import {
-  answeredCount, buildThreads, counterAnnouncement, day, filterThreads, isMine,
-  passageOf, replyCheck, seenLine, sendRefusal, stamp, threadCounts, whoOf,
+  answeredCount, buildThreads, counterAnnouncement, day, draftRefusal, filterThreads, isMine,
+  passageOf, placeDraft, replyCheck, seenLine, sendRefusal, stamp, threadCounts, whoOf,
 } from './reviewThreads.js';
+import { chargedLine } from './articleCanvas.js';
 
 // ---------------------------------------------------------------------------
 // D9806 (#9806): the Review comments sheet, built to the Article Authoring
@@ -18,7 +19,9 @@ import {
 //   AR9   loading, Not recorded, refresh failed, each refusal keeping the text,
 //         Sending…, a failed send, over 5,000; an admin reads, never replies;
 //   AR10  phone: a bottom sheet, 44px targets; AR11 dark.
-// ◇ Draft a reply with Eadwyn (AR7C) is not in this part: #9806 part 2.
+//   AR7C  (part 2) Draft a reply with Eadwyn, from the reply box's own control:
+//         the proposal lands in the box's form with Accept, Edit and Discard;
+//         only Send posts, and Eadwyn never sends a reply.
 // ---------------------------------------------------------------------------
 
 const readDraft = (k) => { try { return window.sessionStorage.getItem(k) || ''; } catch { return ''; } };
@@ -73,14 +76,37 @@ export function CommentRow({ row, authorId, reply, sent }) {
   );
 }
 
+/** AR7C: Eadwyn's proposed reply, decided in the box's form. Nothing is posted from here. */
+export function EadwynProposal({ n, to, text, cost, hold, busy, onAccept, onEdit, onDiscard }) {
+  return (
+    <section role="group" aria-label={`Proposal from Eadwyn: a reply to comment ${n}`} className="rounded-xl border border-violet-200 dark:border-violet-700 bg-violet-50 dark:bg-violet-900/20 px-3.5 py-3 flex flex-col gap-2" data-testid="review-eadwyn-proposal">
+      <span className="font-mono text-[10.5px] font-bold tracking-widest uppercase text-violet-800 dark:text-violet-200">From Eadwyn · proposal</span>
+      <span className="text-xs text-slate-600 dark:text-slate-300 truncate">To “{to}”</span>
+      <div className="px-3 py-2.5 rounded-lg bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-700 text-[13.5px] leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words">{text}</div>
+      <div className="flex gap-1.5 flex-wrap">
+        <button type="button" onClick={onAccept} disabled={busy} className={btnPrimary} data-testid="review-eadwyn-accept">Accept into the reply box</button>
+        <button type="button" onClick={onEdit} disabled={busy} className={btnSecondary}>Edit in the box</button>
+        <button type="button" onClick={onDiscard} disabled={busy} className={btnGhost} data-testid="review-eadwyn-discard">Discard</button>
+      </div>
+      <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300">{chargedLine(cost?.charged_microusd ?? null, hold)}</span>
+      <span className="text-xs text-slate-600 dark:text-slate-300">Accept puts the text in the reply box. Nothing is posted until you press Send there. Eadwyn never sends a reply.</span>
+    </section>
+  );
+}
+
 /** AR7's reply box, with every AR9 refusal keeping the typed text. */
-export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref }) {
+export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref, eadwyn, n, commentBody }) {
   const [text, setText] = useState(() => readDraft(draftKey));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
   const areaRef = useRef(null);
   const actionRef = useRef(null);
+  const sendRef = useRef(null);
+  const eadRef = useRef(null);
+  // AR7C: null, { running }, or { proposal, cost, hold, busy }.
+  const [ead, setEad] = useState(null);
+  const [eadError, setEadError] = useState(null);
   const ids = useId();
   const check = replyCheck(text);
   const dead = error && (error.kind === 'comment_gone' || error.kind === 'article_gone' || error.kind === 'not_yours');
@@ -104,6 +130,45 @@ export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref
       setSending(false);
     }
   };
+  const runEadwyn = async () => {
+    setEadError(null);
+    setEad({ running: true });
+    try {
+      const q = await eadwyn.quote();
+      if (q && q.ai === false) { setEad(null); setEadError({ text: q.message || 'Eadwyn cannot run here right now.' }); return; }
+      const r = await eadwyn.draft();
+      setEad({ proposal: r.proposal, cost: r.cost, hold: q?.hold_microusd });
+    } catch (e) {
+      setEad(null);
+      setEadError(draftRefusal(e));
+    }
+  };
+  // A proposal decided elsewhere (409) is gone either way.
+  const decideEadwyn = async (decision) => {
+    setEad((x) => ({ ...x, busy: true }));
+    try {
+      await eadwyn.decide(ead.proposal.uid, decision);
+    } catch (e) {
+      if (e?.status !== 409) { setEad((x) => ({ ...x, busy: false })); setEadError(draftRefusal(e)); return false; }
+    }
+    return true;
+  };
+  const takeEadwyn = async (focusSend) => {
+    const body = ead?.proposal?.payload?.body;
+    if (!(await decideEadwyn('accept'))) return;
+    setText((t) => placeDraft(t, body));
+    setEad(null);
+    requestAnimationFrame(() => {
+      const ta = areaRef.current;
+      if (focusSend && sendRef.current && !sendRef.current.disabled) sendRef.current.focus();
+      else if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    });
+  };
+  const dropEadwyn = async () => {
+    if (!(await decideEadwyn('discard'))) return;
+    setEad(null);
+    requestAnimationFrame(() => eadRef.current?.focus());
+  };
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied(true); } catch { areaRef.current?.select(); }
   };
@@ -111,6 +176,10 @@ export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref
   return (
     <div className="flex flex-col gap-2" data-testid="review-reply-box">
       {label && <span className="font-mono text-[10.5px] font-bold tracking-widest uppercase text-slate-500 dark:text-slate-400">{label}</span>}
+      {ead && ead.proposal && (
+        <EadwynProposal n={n} to={commentBody} text={ead.proposal.payload?.body || ''} cost={ead.cost} hold={ead.hold} busy={ead.busy}
+          onAccept={() => takeEadwyn(true)} onEdit={() => takeEadwyn(false)} onDiscard={dropEadwyn} />
+      )}
       <textarea
         ref={areaRef}
         value={text}
@@ -140,11 +209,24 @@ export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref
           {error.kind === 'signed_out' && <a ref={actionRef} href={signInHref} className={btnSecondary}>Sign in</a>}
         </div>
       )}
+      {eadError && (
+        <div role="alert" className="flex gap-2 items-start px-3 py-2 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-[12.5px] leading-normal text-slate-900 dark:text-slate-100" data-testid="review-eadwyn-error">
+          <AlertTriangle aria-hidden="true" className="w-4 h-4 mt-px text-red-600 dark:text-red-400 flex-none" />
+          <span className="flex-1">{eadError.text}</span>
+        </div>
+      )}
+      <span className="sr-only" aria-live="polite">{ead && ead.running ? 'Eadwyn is drafting a reply…' : ''}</span>
       <div className="flex items-center gap-2 flex-wrap">
+        {eadwyn && !dead && (
+          <button ref={eadRef} type="button" onClick={runEadwyn} disabled={!!ead || sending} className={btnSecondary} data-testid="review-eadwyn-draft">
+            {ead && ead.running ? <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" /> : <Wand2 aria-hidden="true" className="w-4 h-4" />}
+            {ead && ead.running ? 'Drafting…' : 'Draft a reply with Eadwyn'}
+          </button>
+        )}
         {!canSend && why && <span id={`${ids}-why`} className="text-xs text-slate-500 dark:text-slate-400">{why}</span>}
         <span className="ml-auto flex gap-1.5 items-center">
           {!dead && <button type="button" onClick={onCancel} disabled={sending} className={btnGhost}>Cancel</button>}
-          <button type="button" onClick={send} disabled={!canSend} aria-describedby={!canSend && why ? `${ids}-why` : undefined} className={btnPrimary} data-testid="review-reply-send">
+          <button ref={sendRef} type="button" onClick={send} disabled={!canSend} aria-describedby={!canSend && why ? `${ids}-why` : undefined} className={btnPrimary} data-testid="review-reply-send">
             {sending ? <><Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />Sending…</> : 'Send'}
           </button>
         </span>
@@ -224,7 +306,7 @@ function Thread({ thread, ctx }) {
  */
 export default function ArticleReviewSheet({
   article, comments, viewer, loading, refreshFailed, onRetryRefresh, onReply,
-  onJump, onClose, onSendForReview, sentIds, phone,
+  onJump, onClose, onSendForReview, sentIds, phone, draftWith,
 }) {
   const headRef = useRef(null);
   const [show, setShow] = useState({ open: true, resolved: true });
@@ -254,6 +336,9 @@ export default function ArticleReviewSheet({
         signInHref={`/login?next=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname : '/articles')}`}
         onSend={async (text) => { await onReply(thread.id, text); setReplyTo(null); refocus(); }}
         onCancel={() => { setReplyTo(null); refocus(); }}
+        n={thread.n}
+        commentBody={thread.comment.body}
+        eadwyn={draftWith ? { quote: () => draftWith.quote(thread.id), draft: () => draftWith.draft(thread.id), decide: draftWith.decide } : null}
       />
     );
   };

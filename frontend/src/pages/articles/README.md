@@ -15,8 +15,8 @@ the autosave, the submit and the D1292 publish chain.
 | `ArticleWritingIntent.jsx` | AR3: Eadwyn's writing actions (D1409's options) as a page intent in the docked Ask panel (D1443's `AskIntent`; D4353, #4353), with each action's hold quoted before it runs. It replaced the old writing side panel. `ArticleAsk` is the editor's one Ask, which opens it. Tested by `frontend/test/ask_leftovers_d4353.test.mjs`. |
 | `ArticleImageSheet.jsx` | AR4: "Generate an image" (D1409 part 2), for the cover or the body. |
 | `ArticlePublishSheet.jsx` | AR5: Publish… — address, search title and description, the search preview, sector, tags, canonical address, Send for review. |
-| `ArticleReviewSheet.jsx` | D9806 (#9806), canvas D9091 AR7–AR11: the Review comments sheet — the sent-back note, Open · Resolved, threads by `parent_id`, the reply box and every refusal keeping the text; read-only for an admin on someone else's article. |
-| `reviewThreads.js` | The sheet's model, pure: threads, counts, "answered", the passage check, Seen by from #9808's keys, the 5,000 check and the refusal words. Tested by `frontend/test/article_review_replies_9806.test.mjs`. |
+| `ArticleReviewSheet.jsx` | D9806 (#9806), canvas D9091 AR7–AR11: the Review comments sheet — the sent-back note, Open · Resolved, threads by `parent_id`, the reply box and every refusal keeping the text, Eadwyn's proposed reply (AR7C) decided in the box; read-only for an admin on someone else's article. |
+| `reviewThreads.js` | The sheet's model, pure: threads, counts, "answered", the passage check, Seen by from #9808's keys, the 5,000 check, the refusal words and where Eadwyn's draft is placed. Tested by `frontend/test/article_review_replies_9806.test.mjs`. |
 
 ## Rules
 

@@ -3,6 +3,8 @@
 // refusals of POST /api/articles/:id/comments/:cid/replies, and says what the
 // sheet draws. No request, no React.
 
+import { refusalMessage } from './articleCanvas.js';
+
 export const REPLY_MAX = 5000;
 // AR7 a11y: the counter is announced at 4,800 and at 5,000.
 export const REPLY_WARN = 4800;
@@ -150,4 +152,27 @@ export function entryCount({ loading, threads }) {
   if (loading || !threads) return '…';
   if (!threads.length) return '0 comments';
   return `${threadCounts(threads).open} open`;
+}
+
+/**
+ * AR7C (#9806 part 2): what a refused "Draft a reply with Eadwyn" says. The
+ * reply option's own refusals first (article_assist.ts), then D1409's.
+ */
+export function draftRefusal(e) {
+  const code = e?.data?.error || e?.data?.code || e?.code || '';
+  if (code === 'comment_not_found') return { code, text: 'That comment was removed. Nothing was drafted or charged.' };
+  if (code === 'not_found_or_forbidden') return { code, text: 'Only the article’s author can draft a reply here.' };
+  if (code === 'support_session_refused') return { code, text: 'A support session cannot run Eadwyn on a member’s article.' };
+  return refusalMessage(e);
+}
+
+/**
+ * Accept puts Eadwyn's text in the box. Text already typed is kept: the
+ * proposal goes after it, never over it.
+ */
+export function placeDraft(current, draft) {
+  const d = String(draft || '').trim();
+  const c = String(current || '');
+  if (!c.trim()) return d;
+  return d ? `${c.replace(/\s+$/, '')}\n\n${d}` : c;
 }

@@ -15,9 +15,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
   REPLY_MAX, buildThreads, threadCounts, filterThreads, answeredCount, passageOf, seenLine, whoOf,
-  replyCheck, counterAnnouncement, sendRefusal, stamp, entryCount,
+  replyCheck, counterAnnouncement, sendRefusal, stamp, entryCount, draftRefusal, placeDraft,
 } from '../src/pages/articles/reviewThreads.js';
-import ArticleReviewSheet, { ReplyBox, CommentRow } from '../src/pages/articles/ArticleReviewSheet.jsx';
+import ArticleReviewSheet, { ReplyBox, CommentRow, EadwynProposal } from '../src/pages/articles/ArticleReviewSheet.jsx';
 
 const AUTHOR = 7;
 const BODY = '[Intro paragraph.]\n\n[Most first hires fail within a year, one study says.]\n\n[Closing section.]';
@@ -182,4 +182,29 @@ test('the article page shows the sheet and drops the newest-comment banner and t
   assert.match(src, /<ArticleReviewSheet/);
   assert.match(src, /Reviewer asked for changes\.<\/b> Reply on the review comments\./);
   assert.match(src, /Reply sent\. \$\{whoOf\(parent\)\.name\} gets a notice; your text stays here\./);
+});
+
+test('AR7C: Eadwyn proposes into the box; Accept keeps typed text, and only Send posts', () => {
+  assert.equal(placeDraft('', '  [Draft text.]  '), '[Draft text.]');
+  assert.equal(placeDraft('[Mine first.]\n', '[Draft text.]'), '[Mine first.]\n\n[Draft text.]', 'typed text is kept, never replaced');
+  assert.equal(placeDraft('[Mine.]', ''), '[Mine.]');
+  assert.equal(draftRefusal({ status: 404, code: 'comment_not_found' }).text, 'That comment was removed. Nothing was drafted or charged.');
+  assert.equal(draftRefusal({ status: 404, code: 'not_found_or_forbidden' }).text, 'Only the article’s author can draft a reply here.');
+  assert.equal(draftRefusal({ status: 402, code: 'budget_exhausted' }).topUp, true, 'D1409’s refusals still apply');
+  const card = renderToStaticMarkup(h(EadwynProposal, { n: 1, to: C1.body, text: '[It is the Sample Labour Survey 2025.]', cost: { charged_microusd: 2000 }, hold: 4000, onAccept() {}, onEdit() {}, onDiscard() {} }));
+  assert.match(card, /aria-label="Proposal from Eadwyn: a reply to comment 1"/);
+  assert.match(card, /Accept into the reply box/);
+  assert.match(card, /Edit in the box/);
+  assert.match(card, />Discard</);
+  assert.match(card, /Charged \$0\.002 of \$0\.004 held · the rest is released/);
+  assert.match(card, /Nothing is posted until you press Send there\. Eadwyn never sends a reply\./);
+  assert.doesNotMatch(card, />Send</, 'the proposal has no Send of its own');
+  const noCharge = renderToStaticMarkup(h(EadwynProposal, { n: 1, to: '', text: 'x', cost: { charged_microusd: null }, hold: 4000, onAccept() {}, onEdit() {}, onDiscard() {} }));
+  assert.match(noCharge, /Charge not recorded yet/, 'an unread charge is never $0');
+  const props = { toName: '[Rae Reviewer]', draftKey: 'k', onSend: async () => {}, onCancel() {}, signInHref: '/login' };
+  assert.match(renderToStaticMarkup(h(ReplyBox, { ...props, eadwyn: { quote() {}, draft() {}, decide() {} } })), /Draft a reply with Eadwyn/);
+  assert.doesNotMatch(renderToStaticMarkup(h(ReplyBox, props)), /Draft a reply with Eadwyn/, 'no control without the author’s draft route');
+  const src = readFileSync(resolve('frontend/src/pages/ArticleAuthorPage.jsx'), 'utf8');
+  assert.match(src, /draftWith=\{article\.status !== 'published' && Number\(article\.author_user_id\) === Number\(user\?\.id\)/);
+  assert.match(src, /articleAuthoringApi\.draftReply\(article\.id, cid, railPressHeaders\('draft:article-reply'\)\)/);
 });

@@ -25,7 +25,7 @@ const COMMENTS = [
 ];
 const REPLY = '[It is the Sample Labour Survey 2025, table 4.]';
 
-async function open(page, request, { width, dark, comments = COMMENTS, reply = 'ok', admin = false }) {
+async function open(page, request, { width, dark, comments = COMMENTS, reply = 'ok', admin = false, calls = [] }) {
   const m = await prepare(page, request, { as: 'security' });
   const me = m.security.user;
   const user = { ...me, role: admin ? 'admin' : 'founder', is_superadmin: false, name: admin ? '[Rae Reviewer]' : '[Ada Example]' };
@@ -49,7 +49,15 @@ async function open(page, request, { width, dark, comments = COMMENTS, reply = '
     if (p === '/api/articles/sectors') return route.fulfill({ json: { sectors: [] } });
     if (p === '/api/articles/mine') return route.fulfill({ json: { items: [article] } });
     if (p === '/api/articles/draft/41') return route.fulfill({ json: { article, comments: rows } });
+    // AR7C: the quote, the run and the decision; no model is called.
+    if (p === '/api/articles/41/assist/quote') { calls.push('quote'); return route.fulfill({ json: { option: 'draft:article-reply', ai: true, hold_microusd: 4000, model: '[Model A]' } }); }
+    if (p === '/api/articles/41/assist') {
+      calls.push(`assist:${JSON.stringify(req.postDataJSON())}`);
+      return route.fulfill({ json: { proposal: { uid: 'prop-1', payload: { comment_id: 101, body: REPLY } }, option: 'draft:article-reply', cost: { charged_microusd: 2000, usage_log_id: 9 } } });
+    }
+    if (p === '/api/ai/rail/proposals/prop-1/decide') { calls.push(`decide:${req.postDataJSON().decision}`); return route.fulfill({ json: { ok: true } }); }
     if (p === '/api/articles/41/comments/101/replies' && req.method() === 'POST') {
+      calls.push('reply');
       if (reply === 'comment_not_found') return route.fulfill({ status: 404, json: { error: 'comment_not_found' } });
       const { body } = req.postDataJSON();
       rows = [...rows, cmt({ id: 110, parent_id: 101, author_id: me.id, author_name: user.name, author_role: user.role, body, created_at: '2026-12-10 09:00:00' })];
@@ -163,4 +171,51 @@ test('AR8: no comments says so, with Send for review, at 390 dark', async ({ pag
   await expect(sheet.getByRole('button', { name: 'Send for review' })).toBeVisible();
   await noSideScroll(page, 390);
   await page.screenshot({ path: info.outputPath('ar8-390-dark.png') });
+});
+
+for (const width of [1440, 390]) {
+  test(`AR7C: Eadwyn drafts into the box by keyboard; Accept places it, Discard drops it, only Send posts, at ${width}`, async ({ page, request }, info) => {
+    const calls = [];
+    const entry = await open(page, request, { width, dark: width < 500, calls });
+    await entry.click();
+    const sheet = page.getByRole('dialog', { name: 'Review comments' });
+    const first = sheet.getByRole('article', { name: 'Comment 1, open' });
+    await first.getByTestId('review-reply-open').click();
+    const area = width < 500 ? sheet.getByTestId('review-phone-box') : first;
+    await area.getByTestId('review-reply-text').fill('[Thanks.]');
+    const draft = area.getByTestId('review-eadwyn-draft');
+    if (width < 500) expect((await draft.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await draft.focus();
+    await page.keyboard.press('Enter');
+    const card = area.getByRole('group', { name: 'Proposal from Eadwyn: a reply to comment 1' });
+    await expect(card).toContainText(REPLY);
+    await expect(card).toContainText('Charged $0.002 of $0.004 held · the rest is released');
+    expect(calls).toEqual(['quote', 'assist:{"option":"draft:article-reply","input":{"comment_id":101}}']);
+    await page.screenshot({ path: info.outputPath(`ar7c-${width}.png`) });
+    const axe = await new AxeBuilder({ page }).include('#review-sheet').analyze();
+    expect(axe.violations.flatMap((v) => v.nodes.map((x) => `${v.id}: ${x.target.join(' ')}`))).toEqual([]);
+
+    // Discard: nothing placed, focus back on the control.
+    await card.getByTestId('review-eadwyn-discard').click();
+    await expect(card).toBeHidden();
+    await expect(draft).toBeFocused();
+    await expect(area.getByTestId('review-reply-text')).toHaveValue('[Thanks.]');
+
+    // Again, then Accept: placed after the typed text, Send focused, nothing posted yet.
+    await page.keyboard.press('Enter');
+    await card.getByTestId('review-eadwyn-accept').click();
+    await expect(area.getByTestId('review-reply-text')).toHaveValue(`[Thanks.]\n\n${REPLY}`);
+    await expect(area.getByTestId('review-reply-send')).toBeFocused();
+    expect(calls.filter((c) => c === 'reply')).toEqual([]);
+    expect(calls.filter((c) => c.startsWith('decide:'))).toEqual(['decide:discard', 'decide:accept']);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Reply sent. [Rae Reviewer] gets a notice; your text stays here.')).toBeVisible();
+    expect(calls.filter((c) => c === 'reply')).toEqual(['reply']);
+  });
+}
+
+test('AR7C: an admin on someone else’s article has no Eadwyn control (no reply box at all)', async ({ page, request }) => {
+  const entry = await open(page, request, { width: 1440, dark: false, admin: true });
+  await entry.click();
+  await expect(page.getByTestId('review-eadwyn-draft')).toHaveCount(0);
 });
