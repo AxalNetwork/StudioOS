@@ -236,7 +236,7 @@ test('mapping shares: a counted company with no mapping row is not yet considere
   const { env } = fixture();
   const before: any = await readCompanySummary(env);
   assert.deepEqual(before.mapping.states, { no_mapping_row: 3 }, 'nothing mapped yet: every counted company lacks a row');
-  assert.deepEqual(before.mapping.shares, { mapped: 0, outside_tracked_markets: 0, not_yet_considered: 1 });
+  assert.deepEqual(before.mapping.shares, { mapped: 0, outside_tracked_markets: 0, not_yet_considered: 1, no_label: 0, pinned_unmapped_by_hand: 0 });
   assert.equal(before.information_types.tracked_market_state, 0, 'a company with no row has no tracked-market state');
   await recomputeCompanyClassifications(env, '', 100);
   const after: any = await readCompanySummary(env);
@@ -246,7 +246,21 @@ test('mapping shares: a counted company with no mapping row is not yet considere
     mapped: (st.mapped ?? 0) / 3,
     outside_tracked_markets: (st.outside_tracked_markets ?? 0) / 3,
     not_yet_considered: ((st.not_yet_considered ?? 0) + (st.no_mapping_row ?? 0)) / 3,
+    no_label: (st.no_label ?? 0) / 3,
+    pinned_unmapped_by_hand: (st.pinned_unmapped_by_hand ?? 0) / 3,
   });
+});
+
+test('mapping shares cover every counted company: a company with no label or code has its own share (D7821 no_label)', async () => {
+  const { env, db } = fixture();
+  db.exec(`INSERT INTO research_company_directory (uid, name, website, country, as_of, source_name, source_url)
+           VALUES ('co-unlabelled', 'Synthetic Unlabelled GmbH', '', 'Germany', '2026-10-01', 'Synthetic Registry', 'https://example.invalid/u')`);
+  await recomputeCompanyClassifications(env, '', 100);
+  const s: any = await readCompanySummary(env);
+  assert.equal(s.mapping.states.no_label, 1, 'the fixture holds one counted company with no label or code');
+  assert.equal(s.mapping.shares.no_label, 1 / s.counted);
+  const total = Object.values(s.mapping.shares as Record<string, number>).reduce((n, v) => n + v, 0);
+  assert.ok(Math.abs(total - 1) < 1e-9, `the shares cover every counted company (sum ${total})`);
 });
 
 test('freshness: the list and the breakdown give the same computed date, data date and status, recorded or not', async () => {

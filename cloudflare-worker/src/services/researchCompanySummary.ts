@@ -252,6 +252,9 @@ export function presentCompanySummary(loaded: LoadedSummary, ov: Overrides) {
           mapped: share(mapped.states.mapped ?? 0, of),
           outside_tracked_markets: share(mapped.states.outside_tracked_markets ?? 0, of),
           not_yet_considered: share(notYet, of),
+          // D7821's two other states each keep their own share, so the five shares cover every counted company.
+          no_label: share(mapped.states.no_label ?? 0, of),
+          pinned_unmapped_by_hand: share(mapped.states.pinned_unmapped_by_hand ?? 0, of),
         },
       }
       : NOT_RECORDED('This database keeps no stored mapping.'),
