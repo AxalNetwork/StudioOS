@@ -484,6 +484,24 @@ async function toReplacement(s, f, { plain = false } = {}) {
   await observed(f, () => Boolean(tid(f, 'profile-conflict')), 'the replacement is a conflict');
 }
 
+test('EX-20 A (owner, 10 Dec): on a plain conflict the kept line follows later typing, including after a failed Reload', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[My kept edit\]/);
+    await type(f, 'advisor-profile-headline', '[Typed after the conflict]');
+    assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[Typed after the conflict\]/);
+    assert.doesNotMatch(textOf(tid(f, 'profile-conflict-kept')), /My kept edit/, 'the line is the live text, not the snapshot');
+    const before = s.calls.length;
+    s.fail.get = { err: refusal(503, 'unavailable'), times: 1 };
+    await f.click('Reload draft');
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), 'a failed Reload says so');
+    await type(f, 'advisor-profile-headline', '[Typed after a failed Reload]');
+    assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[Typed after a failed Reload\]/);
+    assert.ok(!s.calls.slice(before).some((c) => ['save', 'publish', 'discard', 'upsertMyAdvisor'].includes(c)), 'typing and a failed Reload write nothing');
+  } finally { await f.unmount(); }
+});
+
 test('EX-20 live details: a failed explicit Reload keeps the typed text, basis and conflict, and Retry only reads', async () => {
   // S39 (#9816): the published read succeeding while the draft read fails used to seed the published profile over the text.
   for (const [failing, plain] of [['get', false], ['getMyAdvisor', false], ['get', true]]) {

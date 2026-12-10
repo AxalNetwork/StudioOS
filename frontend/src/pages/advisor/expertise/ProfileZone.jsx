@@ -429,7 +429,8 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
                 data-testid="profile-conflict-reload">Reload draft</button>}>
               Reload the draft to see the latest. Your edits here are kept below so you can copy them.
               <span className="mt-1 block font-mono text-[11.5px]" data-testid="profile-conflict-kept">
-                {Object.keys(notice?.kept || {}).map((k) => `${LABELS[k]}: ${shownValue(notice?.kept, k)}`).join(' · ') || 'No unsaved edits.'}
+                {/* EX-20 A (owner, 10 Dec): the kept line follows later typing, so it is the live edits, not the snapshot. */}
+                {Object.keys(edits).map((k) => `${LABELS[k]}: ${shownValue(edits, k)}`).join(' · ') || 'No unsaved edits.'}
               </span>
               {reloadRead?.phase === 'loading' ? <span role="status" className="block" data-testid="profile-conflict-reloading">Reloading the draft…</span>
                 : reloadRead?.phase === 'error' || reloadRead?.phase === 'refused' ? (
