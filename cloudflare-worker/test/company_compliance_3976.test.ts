@@ -481,3 +481,54 @@ test('D9602 part 10: a task about a project reaches only people who can open the
     assert.deepEqual(await listed(MEMBER2), [companyWide]);
   } finally { f.close(); }
 });
+
+// D9602 part 10, two projects of one company (S21 queue items 22–29, 2026-12-11): who may set, own and prepare a
+// project's task follows that project, and an agent acts as its sponsor, read when it acts. Synthetic accounts only.
+test('D9602 part 10: two projects of one company; setter, owner and agent sponsor each follow the task\'s project', async () => {
+  const f = fixture();
+  try {
+    f.db.exec(`INSERT INTO users(id,uid,role,name,email,founder_id,is_active) VALUES (7,'u-admin2','founder','Abe Admin','abe@example.test',107,1);
+      INSERT INTO user_company_links(uid,company_id,user_id,role_in_company,is_primary_admin) VALUES ('l8',50,7,'Admin',0);
+      INSERT INTO projects(id,name,founder_id,company_id) VALUES (11,'Second app',102,50);
+      INSERT INTO project_members(project_id,user_id,role,status) VALUES (11,7,'member','accepted');
+      INSERT INTO team_agents(id,uid,scope_kind,company_id,role_key,first_name,model_id,sponsor_user_id,monthly_cap_microusd,created_by) VALUES
+        (71,'ag-c','company',50,'finance','Fin','m',7,1000000,7);`);
+    const ADMIN2 = 7;
+    const s = await companyOf(f.env, 'co-a');
+    // A setter is offered only the projects they can open, and makes a task on one of them only (item 23).
+    assert.deepEqual((await f.call('GET', '/company/co-a/compliance', ADMIN2)).body.projects, [{ id: 11, name: 'Second app' }]);
+    const t11 = await f.call('POST', '/company/co-a/compliance', ADMIN2, { title: 'Second app licence', due: '2027-05-01', type: 'renewal', jurisdiction: 'US-DE', project_id: 11 });
+    assert.equal(t11.status, 201);
+    const on11 = t11.body.task.uid;
+    assert.equal((await f.call('POST', '/company/co-a/compliance', ADMIN2, { title: 'Pilot app licence', due: '2027-05-02', type: 'renewal', jurisdiction: 'US-DE', project_id: 10 })).status, 404);
+    const on10 = (await newTask(f, { title: 'Pilot app filing', project_id: 10 })).body.task.uid;
+    const wide = (await newTask(f, { title: 'Company annual report' })).body.task.uid;
+    // A task's project is not changed after setting, so eligibility stays with the project it was set on (item 24).
+    const moved = await f.call('PATCH', `/company/co-a/compliance/${on11}`, ADMIN2, { project_id: 10 });
+    assert.equal(moved.status, 400);
+    assert.equal((await f.call('GET', `/company/co-a/compliance/${on11}`, MEMBER)).body.task.project.id, 11);
+    // Each task reaches its own project's people; the company-wide one reaches every seat (items 28, 29).
+    const listed = async (who: number) => ((await f.call('GET', '/company/co-a/compliance', who)).body?.tasks ?? []).map((t: any) => t.uid).sort();
+    assert.deepEqual(await listed(ADMIN), [on10, wide].sort(), 'the founder of Pilot app');
+    assert.deepEqual(await listed(MEMBER), [on11, wide].sort(), 'the founder of Second app');
+    assert.deepEqual(await listed(ADMIN2), [on11, wide].sort(), 'a member of Second app');
+    assert.deepEqual(await listed(MEMBER2), [wide], 'an investor-only seat');
+    assert.deepEqual(await listed(HQ), [on10, on11, wide].sort());
+    // An owner must open the task's project: a person, or an agent through its sponsor (item 25).
+    const assign = (who: number, uid: string, to: unknown) => f.call('PUT', `/company/co-a/compliance/${uid}/assignee`, who, { assignee: to });
+    assert.equal((await assign(ADMIN2, on11, { kind: 'agent', uid: 'ag-a' })).body.error, 'assignee_cannot_open', 'ag-a\'s sponsor is off Second app');
+    assert.equal((await assign(ADMIN2, on11, { kind: 'person', uid: 'u-member2' })).body.error, 'assignee_cannot_open');
+    assert.equal((await assign(ADMIN2, on11, { kind: 'agent', uid: 'ag-c' })).status, 200);
+    assert.equal((await assign(ADMIN, wide, { kind: 'agent', uid: 'ag-a' })).status, 200, 'a company-wide task takes any company agent');
+    // At run time the agent acts as its sponsor: ag-c prepares Second app's task while Abe is on it ...
+    assert.equal((await readyForReview(f.env, s, { agentId: 71 }, on11)).review_state, 'ready_for_review');
+    await assert.rejects(readyForReview(f.env, s, { agentId: 70 }, on11), (e: any) => e.status === 404 && e.code === 'not_found');
+    // ... and not once Abe is removed from the project between setup and execution (item 26),
+    f.db.exec('DELETE FROM project_members WHERE project_id = 11 AND user_id = 7');
+    await assert.rejects(commentOn(f.env, s, { agentId: 71 }, on11, 'Filed.'), (e: any) => e.status === 404 && e.code === 'not_found');
+    // nor when the sponsor's account is no longer active, while the company-wide task still takes its comment.
+    f.db.exec('INSERT INTO project_members(project_id,user_id,role,status) VALUES (11,7,\'member\',\'accepted\'); UPDATE users SET is_active = 0 WHERE id = 7');
+    await assert.rejects(commentOn(f.env, s, { agentId: 71 }, on11, 'Filed.'), (e: any) => e.status === 404);
+    assert.deepEqual(await commentOn(f.env, s, { agentId: 70 }, wide, 'Drafted.'), { ok: true });
+  } finally { f.close(); }
+});

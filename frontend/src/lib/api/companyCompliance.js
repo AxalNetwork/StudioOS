@@ -15,7 +15,9 @@
 //   POST   /company/:uid/compliance/:task/reopen     → { task }
 //   POST   /company/:uid/compliance/:task/work       { project_id, title? } → { item }
 // Refusals carry `error`: not_member, read_only_admin, not_company_admin,
-// assignee_not_member, agent_cannot_close, company_mismatch,
+// assignee_not_member, assignee_cannot_open (D9602 part 10: the owner, or an agent's
+// sponsor, cannot open the task's project), not_found (also a task about a project the
+// caller cannot open), agent_cannot_close, company_mismatch,
 // standalone_project, invalid_task. No email is in any reply.
 import { request } from '../api.js';
 

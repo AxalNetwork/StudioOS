@@ -88,8 +88,8 @@ async function gate(env: Env, s: Company, user: User, need: 'read' | 'seat' | 'm
 }
 
 async function agentOfCompany(env: Env, s: Company, agentId: number) {
-  const a = await env.DB.prepare(`SELECT id, uid FROM team_agents WHERE id = ? AND scope_kind = 'company' AND company_id = ? AND status = 'active'`)
-    .bind(agentId, s.id).first<{ id: number; uid: string }>();
+  const a = await env.DB.prepare(`SELECT id, uid, sponsor_user_id FROM team_agents WHERE id = ? AND scope_kind = 'company' AND company_id = ? AND status = 'active'`)
+    .bind(agentId, s.id).first<{ id: number; uid: string; sponsor_user_id: number | null }>();
   return a ?? null;
 }
 
@@ -165,10 +165,12 @@ async function linksOf(env: Env, ids: number[]): Promise<Map<number, ReadLink[]>
 
 /**
  * D9602 part 10 (#9602, rule 4, the owner's option 1 of 2026-12-10): a compliance task about a project is the
- * project's, so a person who cannot open that project neither lists, reads nor acts on it. `null` is an agent of the
- * company (its reach is its sponsor's to decide, D9602 rule 2) or the system.
+ * project's, so a person who cannot open that project neither lists, reads nor acts on it. An agent acts as its
+ * sponsor (D9602 rule 2), read when it acts; `false` is an agent whose sponsor is gone, which opens no project.
+ * `null` is the platform itself (a row it has just written).
  */
-async function rowOf(env: Env, s: Company, taskUid: string, viewer: User | null): Promise<Row> {
+type Viewer = User | null | false;
+async function rowOf(env: Env, s: Company, taskUid: string, viewer: Viewer): Promise<Row> {
   const r = await env.DB.prepare(`SELECT e.id, e.uid, e.project_id, e.company_id, e.jurisdiction, e.event_type, e.title, e.description, e.due_date,
     e.completion_status, e.completed_at, e.recurrence, e.source, e.assignee_kind, e.assignee_user_id, e.assignee_agent_id,
     e.review_state, e.needs_reassignment, e.created_at, e.updated_at,
@@ -179,7 +181,8 @@ async function rowOf(env: Env, s: Company, taskUid: string, viewer: User | null)
   LEFT JOIN team_agents a ON a.id = e.assignee_agent_id AND e.assignee_kind = 'agent'
   LEFT JOIN projects p ON p.id = e.project_id WHERE e.uid = ? AND e.company_id = ?`).bind(taskUid, s.id).first<Row>();
   if (!r) refuse(404, 'not_found', 'There is no such compliance task on this company.');
-  if (viewer && r!.project_id !== null && !(await openable(env, viewer, [{ id: r!.project_id, founder_id: r!.project_founder_id }])).has(r!.project_id)) {
+  if (viewer !== null && r!.project_id !== null
+    && (viewer === false || !(await openable(env, viewer, [{ id: r!.project_id, founder_id: r!.project_founder_id }])).has(r!.project_id))) {
     refuse(404, 'not_found', 'There is no such compliance task on this company.');
   }
   return r as Row;
@@ -378,6 +381,14 @@ export async function assignable(env: Env, s: Company, user: User) {
   };
 }
 
+/** D9602 part 10: a project's task is owned only by someone who can open the project (an agent, through its sponsor). */
+async function ownerOpens(env: Env, row: Row, owner: User | null) {
+  if (row.project_id === null) return;
+  if (!owner || !(await openable(env, owner, [{ id: row.project_id, founder_id: row.project_founder_id }])).has(row.project_id)) {
+    refuse(422, 'assignee_cannot_open', 'That owner cannot open this task’s project.');
+  }
+}
+
 /** Assign or unassign (company admins). `{ kind: 'person' | 'agent', uid }`, or null to clear. */
 export async function assignTask(env: Env, s: Company, user: User, taskUid: string, to: unknown) {
   await gate(env, s, user, 'manage');
@@ -387,14 +398,17 @@ export async function assignTask(env: Env, s: Company, user: User, taskUid: stri
     const t = to as { kind?: unknown; uid?: unknown };
     if (!t || typeof t !== 'object' || typeof t.uid !== 'string' || (t.kind !== 'person' && t.kind !== 'agent')) invalid('Assign to { kind: person or agent, uid }, or null.');
     if (t.kind === 'person') {
-      const p = await env.DB.prepare('SELECT u.id FROM users u JOIN user_company_links l ON l.user_id = u.id AND l.company_id = ? WHERE u.uid = ?')
-        .bind(s.id, t.uid).first<{ id: number }>();
+      const p = await env.DB.prepare('SELECT u.* FROM users u JOIN user_company_links l ON l.user_id = u.id AND l.company_id = ? WHERE u.uid = ?')
+        .bind(s.id, t.uid).first<User>();
       if (!p) refuse(422, 'assignee_not_member', 'Only someone with a seat on this company can own its compliance tasks.');
+      await ownerOpens(env, row, p!);
       kind = 'person'; personId = p!.id;
     } else {
-      const a = await env.DB.prepare(`SELECT id FROM team_agents WHERE uid = ? AND scope_kind = 'company' AND company_id = ? AND status = 'active'`)
-        .bind(t.uid, s.id).first<{ id: number }>();
+      const a = await env.DB.prepare(`SELECT id, sponsor_user_id FROM team_agents WHERE uid = ? AND scope_kind = 'company' AND company_id = ? AND status = 'active'`)
+        .bind(t.uid, s.id).first<{ id: number; sponsor_user_id: number | null }>();
       if (!a) refuse(422, 'assignee_not_member', 'Only this company’s own active agents can own its compliance tasks.');
+      const sponsor = a!.sponsor_user_id ? await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(a!.sponsor_user_id).first<User>() : null;
+      await ownerOpens(env, row, sponsor);
       kind = 'agent'; agentId = a!.id;
     }
   }
@@ -406,15 +420,22 @@ export async function assignTask(env: Env, s: Company, user: User, taskUid: stri
   return taskFor(env, s, user, taskUid);
 }
 
-async function preparer(env: Env, s: Company, actor: ComplianceActor) {
-  if (actor.user) { await gate(env, s, actor.user, 'seat'); return; }
-  if (!(await agentOfCompany(env, s, actor.agentId))) refuse(403, 'not_member', 'Only this company’s own active agents work on its compliance tasks.');
+/** Who the actor reads as: a seat holder as themself, an agent as its active sponsor now, or `false` with none. */
+async function preparer(env: Env, s: Company, actor: ComplianceActor): Promise<User | false> {
+  if (actor.user) { await gate(env, s, actor.user, 'seat'); return actor.user; }
+  const a = await agentOfCompany(env, s, actor.agentId);
+  if (!a) refuse(403, 'not_member', 'Only this company’s own active agents work on its compliance tasks.');
+  // D9602 part 10 (rule 2): a project's task is the agent's only while its sponsor can open that project, at the time it acts.
+  const sponsor = a!.sponsor_user_id
+    ? await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(a!.sponsor_user_id).first<User>()
+    : null;
+  return sponsor ?? false;
 }
 
 /** A comment, by a seat holder or one of the company's agents (an agent's carries its cost). */
 export async function commentOn(env: Env, s: Company, actor: ComplianceActor, taskUid: string, body: unknown) {
-  await preparer(env, s, actor);
-  const row = await rowOf(env, s, taskUid, actor.user ?? null);
+  const as = await preparer(env, s, actor);
+  const row = await rowOf(env, s, taskUid, as);
   const said = text(body, 10000, 'A comment', true);
   await eventStmt(env, row.id, 'comment', actor, { body: said }).run();
   return { ok: true as const };
@@ -422,8 +443,8 @@ export async function commentOn(env: Env, s: Company, actor: ComplianceActor, ta
 
 /** "Ready for review": prepared, for a company admin to check and mark done. */
 export async function readyForReview(env: Env, s: Company, actor: ComplianceActor, taskUid: string) {
-  await preparer(env, s, actor);
-  const row = await rowOf(env, s, taskUid, actor.user ?? null);
+  const as = await preparer(env, s, actor);
+  const row = await rowOf(env, s, taskUid, as);
   if (row.completion_status === 'completed') refuse(409, 'already_done', 'This task is already done.');
   await env.DB.batch([
     env.DB.prepare(`UPDATE compliance_events SET review_state = 'ready_for_review', updated_at = datetime('now') WHERE id = ?`).bind(row.id),
