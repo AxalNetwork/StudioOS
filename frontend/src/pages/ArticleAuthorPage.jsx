@@ -22,6 +22,9 @@ import ArticleLibrary from './articles/ArticleLibrary';
 import ArticleWritingIntent, { ArticleAsk } from './articles/ArticleWritingIntent';
 import ArticleImageSheet from './articles/ArticleImageSheet';
 import ArticlePublishSheet from './articles/ArticlePublishSheet';
+import ArticleReviewSheet from './articles/ArticleReviewSheet';
+import { buildThreads, entryCount, whoOf } from './articles/reviewThreads.js';
+import { usePhoneWidth, BELOW_MD_QUERY } from '../ui/phone/usePhoneWidth.js';
 import {
   FORMAT_BUTTONS, LIBRARY_TABS, SLASH_BLOCKS, draftAudience, formatMarkdown, imageMarkdown, placeText, proposalMarkdown, tabOf,
 } from './articles/articleCanvas';
@@ -345,6 +348,26 @@ export default function ArticleAuthorPage() {
   const [selectedId, setSelectedIdState] = useState(routeId ? Number(routeId) : null);
   const [article, setArticle] = useState(null);
   const [comments, setComments] = useState([]);
+  // D9806 (#9806): the Review comments sheet (AR7 to AR11). `reviewLoading` is a
+  // re-read after a send; the first read comes with the article (AR9A).
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(null);
+  const [sentIds, setSentIds] = useState(() => new Set());
+  const reviewOpenerRef = useRef(null);
+  const phoneSheet = usePhoneWidth(BELOW_MD_QUERY);
+  // The desktop sheet (520px) covers the Eadwyn rail's column; the editor gives up only the rest.
+  const [sheetPad, setSheetPad] = useState(0);
+  useEffect(() => {
+    if (!reviewOpen || phoneSheet) { setSheetPad(0); return undefined; }
+    const fit = () => {
+      const rail = document.querySelector('[data-testid="worker-rail-frame"]');
+      setSheetPad(Math.max(0, 520 - (rail ? rail.getBoundingClientRect().width : 0)));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [reviewOpen, phoneSheet]);
   const [editing, setEditing] = useState({ title: '', subtitle: '', body_markdown: '', sector: '', tags: [], excerpt: '', seo_title: '', canonical_url: '', slug: '' });
   const [slugTouched, setSlugTouched] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -446,6 +469,9 @@ export default function ArticleAuthorPage() {
   }, []);
 
   const loadOne = useCallback(async (id) => {
+    setReviewOpen(false);
+    setRefreshFailed(null);
+    setSentIds(new Set());
     setCoverPreview(null);
     setCoverError(null);
     setImageError(null);
@@ -856,14 +882,56 @@ export default function ArticleAuthorPage() {
     const { words, minutes } = wordsAndMinutes(editing.body_markdown || '');
     return { words, minutes };
   }, [editing.body_markdown]);
-  let reviewerNote = '';
-  if (article && article.status === 'changes_requested') {
-    const adminCmts = [...comments].reverse().filter((c) => c.author_role === 'admin');
-    const adminCmt = adminCmts.find((c) => !c.resolved_at) || adminCmts[0];
-    reviewerNote = (adminCmt && adminCmt.body)
-      || (comments.length ? comments[comments.length - 1].body : '')
-      || article.rejection_reason || '';
-  }
+  // D9806 (#9806): the banner points to the threads (owner Q1 A); the sent-back
+  // note is shown in the sheet, never the newest comment in its place.
+  const reviewThreads = useMemo(() => buildThreads(comments), [comments]);
+  const openReview = () => {
+    reviewOpenerRef.current = typeof document !== 'undefined' ? document.activeElement : null;
+    setReviewOpen(true);
+  };
+  const closeReview = () => {
+    setReviewOpen(false);
+    const back = reviewOpenerRef.current;
+    requestAnimationFrame(() => { if (back && back.isConnected) back.focus(); });
+  };
+  const refreshComments = async (cid) => {
+    if (!article) return;
+    setReviewLoading(true);
+    setRefreshFailed(null);
+    try {
+      const r = await api.draft(article.id);
+      setComments(r.comments || []);
+    } catch (e) {
+      reportError('ArticleAuthor:reviewRefresh', e);
+      setRefreshFailed(cid ?? null);
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+  // POST …/comments/:cid/replies → 201 { id, parent_id, ok }. The reply shows as
+  // Sent at once, so a failed re-read (AR9D) never hides what was posted.
+  const sendReply = async (cid, text) => {
+    const r = await api.replyToComment(article.id, cid, text);
+    const parent = comments.find((c) => Number(c.id) === Number(cid));
+    setComments((cs) => [...cs, {
+      id: r.id, parent_id: r.parent_id ?? cid, author_id: user?.id ?? null,
+      author_name: user?.name || null, author_role: user?.role || null,
+      body: text, anchor: null, resolved_at: null, edited_at: null,
+      created_at: new Date().toISOString(),
+    }]);
+    setSentIds((s) => new Set(s).add(Number(r.id)));
+    toast.success(`Reply sent. ${whoOf(parent).name} gets a notice; your text stays here.`);
+    refreshComments(cid);
+  };
+  const jumpToPassage = (text) => {
+    const ta = bodyRef.current;
+    if (phoneSheet) setReviewOpen(false);
+    if (!ta || !text) return;
+    const at = ta.value.indexOf(text);
+    if (at < 0) return;
+    ta.focus();
+    ta.setSelectionRange(at, at + text.length);
+  };
   // D1408 — what the writing intent is working on: the selection, the text
   // before the caret, and the heading of the section the caret is in.
   const getContext = useCallback(() => {
@@ -979,8 +1047,8 @@ export default function ArticleAuthorPage() {
 
   return (
     <RailFrame rail={rail} data-testid="article-author-page">
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      <ToastMessage toast={current} onDismiss={dismissToast} />
+      {/* D9806: the open review sheet sits beside the editor (AR7), never over its toolbar. */}
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100" style={sheetPad ? { paddingRight: sheetPad } : undefined}>
       {overrideAsk && <OverrideDialog onCancel={() => setOverrideAsk(false)} onConfirm={(r) => { setOverrideAsk(false); adminPublish(r); }} />}
 
       {!selectedId ? (
@@ -1046,6 +1114,9 @@ export default function ArticleAuthorPage() {
                         {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />} Publish now
                       </button>
                     )}
+                    <button type="button" onClick={openReview} aria-expanded={reviewOpen} aria-controls="review-sheet" className={`text-sm px-3 py-1.5 min-h-[44px] md:min-h-0 border rounded flex items-center gap-1 ${reviewOpen ? 'border-violet-300 dark:border-violet-600 bg-violet-50 dark:bg-violet-900/30 text-violet-800 dark:text-violet-200' : 'border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'}`} data-testid="article-review-open">
+                      <MessageSquare className="w-4 h-4" /> Review comments · <span className="font-mono text-xs">{entryCount({ loading: false, threads: reviewThreads })}</span>
+                    </button>
                     {article.status === 'published' ? (
                       <a href={publicArticleUrl(article.slug)} target="_blank" rel="noopener noreferrer" className="text-sm px-3 py-1.5 bg-violet-600 text-white rounded hover:bg-violet-700 flex items-center gap-1">
                         <ExternalLink className="w-4 h-4" /> View live
@@ -1094,10 +1165,10 @@ export default function ArticleAuthorPage() {
                     onClose={() => { setAsking(false); setAskRun(null); }}
                   />
                 )}
-                {article.status === 'changes_requested' && reviewerNote && (
-                  <div className="mb-4 px-4 py-3 border border-orange-200 dark:border-orange-900/50 bg-orange-50 dark:bg-orange-900/20 text-sm rounded-lg">
-                    <div className="font-semibold text-orange-800 dark:text-orange-200 flex items-center gap-1.5"><MessageSquare className="w-3.5 h-3.5" /> Reviewer asked for changes</div>
-                    <div className="text-orange-700 dark:text-orange-300 mt-1 whitespace-pre-wrap">{reviewerNote}</div>
+                {article.status === 'changes_requested' && (
+                  <div className="mb-4 px-4 py-3 border border-orange-200 dark:border-orange-900/50 bg-orange-50 dark:bg-orange-900/20 text-sm rounded-lg flex flex-wrap items-center gap-2" data-testid="article-review-banner">
+                    <span className="flex-1 min-w-0 text-orange-900 dark:text-orange-100"><b className="inline-flex items-center gap-1.5"><MessageSquare className="w-3.5 h-3.5" /> Reviewer asked for changes.</b> Reply on the review comments.</span>
+                    <button type="button" onClick={openReview} aria-expanded={reviewOpen} aria-controls="review-sheet" className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg border border-orange-300 dark:border-orange-700 bg-white dark:bg-slate-900 text-orange-900 dark:text-orange-100 text-sm font-semibold hover:bg-orange-100 dark:hover:bg-orange-900/40">Open review comments</button>
                   </div>
                 )}
                 {article.status === 'published' && article.slug && (
@@ -1286,23 +1357,6 @@ export default function ArticleAuthorPage() {
                 </div>
               )}
 
-              {comments.length > 0 && (
-                <div className="mt-8">
-                  <h3 className="font-semibold mb-3 flex items-center gap-2"><MessageSquare className="w-4 h-4" /> Review comments</h3>
-                  <ul className="space-y-2">
-                    {comments.map((c) => (
-                      <li key={c.id} className={`p-3 border rounded ${c.resolved_at ? 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-900/10' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'}`}>
-                        <div className="text-xs text-slate-500 mb-1 flex justify-between">
-                          <span>{c.author_name || 'Reviewer'} {c.author_role === 'admin' && '(admin)'}</span>
-                          <span>{new Date(c.created_at).toLocaleString()}</span>
-                        </div>
-                        <div className="text-sm whitespace-pre-wrap">{c.body}</div>
-                        {c.resolved_at && <div className="text-xs text-emerald-700 dark:text-emerald-300 mt-1 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Resolved</div>}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
           </main>
         </div>
@@ -1331,9 +1385,27 @@ export default function ArticleAuthorPage() {
           scheduling={scheduling}
         />
       )}
+      {reviewOpen && article && (
+        <ArticleReviewSheet
+          article={{ ...article, body_markdown: editing.body_markdown }}
+          comments={comments}
+          viewer={{ readOnly: article.author_user_id == null || Number(article.author_user_id) !== Number(user?.id) }}
+          loading={reviewLoading}
+          refreshFailed={refreshFailed}
+          onRetryRefresh={() => refreshComments(refreshFailed)}
+          onReply={sendReply}
+          onJump={jumpToPassage}
+          onClose={closeReview}
+          onSendForReview={() => { setReviewOpen(false); setPublishOpen(true); }}
+          sentIds={sentIds}
+          phone={phoneSheet}
+        />
+      )}
       {imageSheet && article && (
         <ArticleImageSheet articleId={article.id} target={imageSheet} onClose={() => setImageSheet(null)} onPlaced={onImagePlaced} />
       )}
+      {/* After the review sheet, so "Reply sent." shows above it (both z-[60]). */}
+      <ToastMessage toast={current} onDismiss={dismissToast} />
       </div>
     </RailFrame>
   );

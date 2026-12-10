@@ -1,0 +1,166 @@
+/**
+ * D9806 (#9806, AR7 to AR11): the Review comments sheet on /articles/edit/:id in a browser, at 1440 and 390, light
+ * and dark. The keyboard opens the sheet, opens a reply box, sends, and Escape returns focus to the button that
+ * opened it; a refusal keeps the typed text; an admin on someone else's article reads and never replies. The draft
+ * read and the reply answer have the shapes main's routes return (articles.ts); every name and sentence is bracketed
+ * sample content. Captures go to the test's output folder; nothing here is a committed baseline.
+ *
+ *   npm run build   (repo root)
+ *   cd frontend && npx playwright test -c tests/visual/playwright.config.mjs article_review_replies_9806
+ */
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { prepare } from './_editor.mjs';
+
+const BODY = '## [Hiring your first operator]\n\n[Most first hires fail within a year, one study says. The rest of this paragraph is sample text that runs long enough to fill the editor at desktop width.]\n\n[The closing section stops here.]';
+const cmt = (over) => ({
+  id: 0, author_id: 3, body: '', anchor: null, resolved_at: null, created_at: '2026-10-21 14:05:00',
+  parent_id: null, edited_at: null, author_name: '[Rae Reviewer]', author_role: 'admin', resolved_by_name: null, ...over,
+});
+const COMMENTS = [
+  cmt({ id: 101, body: '[Which study is this from?]', anchor: '[Most first hires fail within a year' }),
+  cmt({ id: 102, body: '[The closing section stops short. Add one paragraph on what you would do differently.]', created_at: '2026-10-21 14:09:00', edited_at: '2026-10-21 14:20:00' }),
+  cmt({ id: 104, parent_id: 102, author_id: 4, author_name: '[Tom Becker]', body: '[Agree. One short paragraph is enough.]', created_at: '2026-10-22 09:30:00' }),
+  cmt({ id: 103, body: '[Spell out “ops” the first time it appears.]', anchor: '[our ops lead owned payroll', created_at: '2026-10-21 14:11:00', resolved_at: '2026-10-22 08:00:00', resolved_by_name: '[Rae Reviewer]' }),
+];
+const REPLY = '[It is the Sample Labour Survey 2025, table 4.]';
+
+async function open(page, request, { width, dark, comments = COMMENTS, reply = 'ok', admin = false }) {
+  const m = await prepare(page, request, { as: 'security' });
+  const me = m.security.user;
+  const user = { ...me, role: admin ? 'admin' : 'founder', is_superadmin: false, name: admin ? '[Rae Reviewer]' : '[Ada Example]' };
+  const article = {
+    id: 41, slug: 'hiring-your-first-operator', title: '[Hiring your first operator]', subtitle: null, excerpt: null,
+    seo_title: null, canonical_url: null, body_markdown: BODY, sector: null, tags: [], status: 'changes_requested',
+    author_user_id: admin ? Number(me.id) + 1000 : me.id, cover_url: null, submitted_at: '2026-11-03 09:00:00',
+    reviewed_at: '2026-11-04 10:00:00', approved_at: null, published_at: null, rejected_at: '2026-11-04 10:00:00',
+    rejection_reason: '[Tighten the sources before this goes out.]', publish_at: null, publish_at_set_by: null,
+    word_count: 42, read_minutes: 1, views: 0,
+  };
+  let rows = [...comments];
+  await page.addInitScript((u) => { localStorage.setItem('user', JSON.stringify(u)); }, user);
+  await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
+  await page.route('**/api/**', async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
+    if (p === '/api/auth/me') return route.fulfill({ json: user });
+    if (p === '/api/onboarding/progress') return route.fulfill({ json: { flow: 'founder', completed_at: '2026-10-01' } });
+    if (p === '/api/settings/appearance') return route.fulfill({ json: { theme: dark ? 'dark' : 'light' } });
+    if (p === '/api/articles/sectors') return route.fulfill({ json: { sectors: [] } });
+    if (p === '/api/articles/mine') return route.fulfill({ json: { items: [article] } });
+    if (p === '/api/articles/draft/41') return route.fulfill({ json: { article, comments: rows } });
+    if (p === '/api/articles/41/comments/101/replies' && req.method() === 'POST') {
+      if (reply === 'comment_not_found') return route.fulfill({ status: 404, json: { error: 'comment_not_found' } });
+      const { body } = req.postDataJSON();
+      rows = [...rows, cmt({ id: 110, parent_id: 101, author_id: me.id, author_name: user.name, author_role: user.role, body, created_at: '2026-12-10 09:00:00' })];
+      return route.fulfill({ status: 201, json: { id: 110, parent_id: 101, ok: true } });
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/articles/edit/41');
+  if (dark) await expect(page.locator('html')).toHaveClass(/dark/);
+  const entry = page.getByTestId('article-review-open');
+  await expect(entry).toBeVisible();
+  return entry;
+}
+
+const noSideScroll = async (page, width) => {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+};
+
+for (const width of [1440, 390]) {
+  for (const dark of [false, true]) {
+    const name = `${width}-${dark ? 'dark' : 'light'}`;
+
+    test(`AR7 to AR7B by keyboard: open, reply, send, close, at ${name}`, async ({ page, request }, info) => {
+      const entry = await open(page, request, { width, dark });
+      await expect(entry).toContainText('Review comments · 2 open');
+      await entry.focus();
+      await page.keyboard.press('Enter');
+      const sheet = page.getByRole('dialog', { name: 'Review comments' });
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByRole('heading', { name: 'Review comments', level: 2 })).toBeFocused();
+      await expect(sheet.getByTestId('review-note')).toContainText('The note is not a comment, so it has no reply box.');
+      await expect(sheet.getByTestId('review-filter-open')).toContainText('Open (2)');
+      await expect(sheet.getByTestId('review-filter-resolved')).toContainText('Resolved (1)');
+      await expect(sheet.getByRole('article', { name: 'Comment 2, open' })).toContainText('General comment');
+      await expect(sheet.getByTestId('review-footer')).toContainText('0 of 2 open comments answered');
+      if (width < 500) {
+        for (const id of ['review-reply-open', 'review-filter-open', 'review-close']) {
+          expect((await sheet.getByTestId(id).first().boundingBox()).height, id).toBeGreaterThanOrEqual(44);
+        }
+        expect((await sheet.boundingBox()).width).toBeLessThanOrEqual(width);
+        await noSideScroll(page, width);
+      }
+      await page.screenshot({ path: info.outputPath(`ar7-${name}.png`) });
+      const axe = await new AxeBuilder({ page }).include('#review-sheet').analyze();
+      expect(axe.violations.map((v) => v.id)).toEqual([]);
+
+      const first = sheet.getByRole('article', { name: 'Comment 1, open' });
+      await first.getByTestId('review-reply-open').focus();
+      await page.keyboard.press('Enter');
+      // AR10B: on a phone the box is pinned at the sheet's foot, Send in view; on desktop it is in the thread.
+      const area = width < 500 ? sheet.getByTestId('review-phone-box') : first;
+      const box = area.getByTestId('review-reply-text');
+      await expect(box).toBeFocused();
+      await expect(area.getByTestId('review-reply-send')).toBeDisabled();
+      await expect(area).toContainText('You can’t edit or delete a reply after you send it.');
+      await page.keyboard.type(REPLY);
+      await expect(area.getByTestId('review-reply-counter')).toHaveText(`${REPLY.length} / 5,000`);
+      const send = area.getByTestId('review-reply-send');
+      await expect(send).toBeInViewport();
+      if (width < 500) expect((await send.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await page.screenshot({ path: info.outputPath(`ar7-box-${name}.png`) });
+      await send.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText('Reply sent. [Rae Reviewer] gets a notice; your text stays here.')).toBeVisible();
+      await expect(first.getByTestId('review-reply').filter({ hasText: REPLY })).toContainText('you');
+      await expect(first).toContainText('Sent · just now');
+      await expect(first.getByTestId('review-reply-open')).toBeFocused();
+      await expect(sheet.getByTestId('review-footer')).toContainText('1 of 2 open comments answered');
+      await page.screenshot({ path: info.outputPath(`ar7b-${name}.png`) });
+
+      await sheet.getByRole('heading', { name: 'Review comments', level: 2 }).focus();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(entry).toBeFocused();
+    });
+  }
+}
+
+test('AR9G: a removed comment keeps the typed text, says nothing was posted and focuses Copy your text', async ({ page, request }, info) => {
+  const entry = await open(page, request, { width: 390, dark: false, reply: 'comment_not_found' });
+  await entry.click();
+  const first = page.getByRole('article', { name: 'Comment 1, open' });
+  await first.getByTestId('review-reply-open').click();
+  const area = page.getByTestId('review-phone-box');
+  await area.getByTestId('review-reply-text').fill(REPLY);
+  await area.getByTestId('review-reply-send').click();
+  await expect(area.getByRole('alert')).toContainText('That comment was removed. Nothing was posted.');
+  await expect(area.getByTestId('review-reply-text')).toHaveValue(REPLY);
+  await expect(area.getByRole('button', { name: 'Copy your text' })).toBeFocused();
+  await expect(area.getByTestId('review-reply-send')).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('ar9g-390-light.png') });
+});
+
+test('AR9E: an admin on someone else’s article reads every thread and gets no reply control', async ({ page, request }, info) => {
+  const entry = await open(page, request, { width: 1440, dark: false, admin: true });
+  await entry.click();
+  const sheet = page.getByRole('dialog', { name: 'Review comments' });
+  await expect(sheet.getByTestId('review-read-only')).toContainText('Admins reply in the review panel');
+  await expect(sheet.getByRole('link', { name: 'Open review panel' })).toHaveAttribute('href', '/admin/articles/41');
+  await expect(sheet.getByTestId('review-thread')).toHaveCount(3);
+  await expect(sheet.getByTestId('review-reply-open')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('ar9e-1440-light.png') });
+});
+
+test('AR8: no comments says so, with Send for review, at 390 dark', async ({ page, request }, info) => {
+  const entry = await open(page, request, { width: 390, dark: true, comments: [] });
+  await expect(entry).toContainText('Review comments · 0 comments');
+  await entry.click();
+  const sheet = page.getByRole('dialog', { name: 'Review comments' });
+  await expect(sheet.getByTestId('review-empty')).toContainText('No review comments on this article');
+  await expect(sheet.getByRole('button', { name: 'Send for review' })).toBeVisible();
+  await noSideScroll(page, 390);
+  await page.screenshot({ path: info.outputPath('ar8-390-dark.png') });
+});
