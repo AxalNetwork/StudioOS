@@ -492,8 +492,9 @@ export async function insertPaidFreeOrder(
 /**
  * Fulfil a paid order idempotently. Safe to call from both the webhook and the
  * /confirm belt-and-suspenders path, and safe to re-call (no-op once paid).
- *   1. Mark orders.status='paid', paid_at=now (no-op if already paid).
- *   2. Insert user_products rows (one per line, carrying quantity).
+ *   1. Mark orders.status='paid', paid_at=now (no-op if already paid), and
+ *   2. insert user_products rows (one per line, carrying quantity), both in
+ *      one batch, so a failed grant leaves the order pending (#9855).
  *   3. Record promo redemption if a promo was used.
  *   4. Render + store the PDF invoice (invoice_number).
  *   5. Send the branded confirmation email.
@@ -512,32 +513,34 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
     }
   })();
 
-  // Step 1 — mark paid. The UPDATE only mutates a still-pending row, so a
-  // concurrent/re-delivered fulfilment sees changes=0 and treats the order as
-  // already fulfilled (returns the existing view without re-granting).
-  const upd = await env.DB.prepare(
-    `UPDATE orders SET status = 'paid', paid_at = datetime('now')
-       WHERE order_ref = ? AND status != 'paid'`,
-  )
-    .bind(orderRef)
-    .run();
-  const wasPending = (upd.meta?.changes ?? 0) === 1;
-
-  if (wasPending) {
-    // Step 2 — grant user_products (one row per line). Deterministic id per
-    // (order_ref + price_id) so a defensive re-run can't duplicate.
-    // D755 §6: a token pack is a balance, not a licence, so its line grants no
-    // row; the payment webhook alone credits it.
-    const { isTokenPackPrice } = await import('./aiCredits');
+  // Steps 1 and 2 — mark paid and grant, in one D1 batch (#9855). D1 runs a
+  // batch as one transaction, so a grant that fails rolls the status back as
+  // well: the order stays pending, the delivery fails (the webhook answers
+  // 503) and the next delivery, or /confirm, runs the whole fulfilment once.
+  // Before #9855 the status committed alone, and a retry that saw it paid
+  // skipped the grant for good.
+  //
+  // The UPDATE only mutates a still-pending row, so a concurrent or
+  // re-delivered fulfilment sees changes=0 and treats the order as already
+  // fulfilled. Its grant rows carry the same deterministic id per
+  // (order_ref + price_id), so INSERT OR IGNORE adds nothing. An order already
+  // read as paid runs no batch at all, so a redelivery never re-grants a row
+  // that was since removed.
+  // D755 §6: a token pack is a balance, not a licence, so its line grants no
+  // row; the payment webhook alone credits it.
+  const { isTokenPackPrice } = await import('./aiCredits');
+  let wasPending = false;
+  if (row.status !== 'paid') {
+    const grants: D1PreparedStatement[] = [];
     for (const line of items) {
       if (await isTokenPackPrice(env, line.price_id)) continue;
       const upId = await sha1Hex(`${orderRef}:${line.price_id}`);
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO user_products
-           (id, user_id, order_ref, product_id, price_id, kind, label, quantity)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(
+      grants.push(
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO user_products
+             (id, user_id, order_ref, product_id, price_id, kind, label, quantity)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
           upId,
           row.user_id,
           orderRef,
@@ -546,10 +549,20 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
           line.kind,
           line.name,
           line.quantity,
-        )
-        .run();
+        ),
+      );
     }
+    const [upd] = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE orders SET status = 'paid', paid_at = datetime('now')
+           WHERE order_ref = ? AND status != 'paid'`,
+      ).bind(orderRef),
+      ...grants,
+    ]);
+    wasPending = (upd?.meta?.changes ?? 0) === 1;
+  }
 
+  if (wasPending) {
     // Step 3 — promo redemption (idempotent on the PI id / synthetic ref).
     if (row.promo_code) {
       try {
