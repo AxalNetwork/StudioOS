@@ -19,7 +19,7 @@ import adminAiAgents from '../src/routes/admin_ai_agents.ts';
 import { auditCsv, auditProblem, recordAiAdminAction } from '../src/services/agents/adminAudit.ts';
 import { outcomeOf, redactEmails, runStatusOf } from '../src/services/agents/adminReads.ts';
 import { d1Over } from './_d1_sqlite.mjs';
-import { loadSchema } from './_schema_once.mjs';
+import { openSchema } from './_schema_once.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 const JWT_SECRET = 'synthetic-d4163-only-not-a-real-credential'.repeat(2);
@@ -32,8 +32,7 @@ const daysAgo = (n: number) => sql(new Date(now.getTime() - n * 86_400_000));
 const thisMonth = () => sql(new Date(Math.max(new Date(`${now.toISOString().slice(0, 7)}-01T00:00:00Z`).getTime() + 60_000, now.getTime() - 3_600_000)));
 
 function fixture({ unrecorded = false } = {}) {
-  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
-  loadSchema(db);
+  const db: DatabaseSync = openSchema({}, { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   const user = db.prepare('INSERT INTO users (id, email, name, role, is_active) VALUES (?, ?, ?, ?, 1)');
   user.run(SUPER, EMAILS[0], 'Ada Super', 'admin');
   user.run(FOUNDER, EMAILS[1], 'Femi Founder', 'founder');
