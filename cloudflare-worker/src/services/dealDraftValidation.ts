@@ -167,10 +167,14 @@ export function validateChanges(input: unknown): { values: Content; errors: Fiel
     if (!(REVISION_CONTENT_KEYS as readonly string[]).includes(key)) { errors[key] = 'unknown_field'; continue; }
     const k = key as ContentKey;
     if (k === 'audience_manifest') {
-      // D5458-p4: `{ audience, recipients }` by `parseManifest`, recipients kept in the order given; null clears it.
+      // D5458-p4: `{ audience, recipients }` by `parseManifest`; null clears it. Recipients are stored in ascending id
+      // order (owner, 2026-12-10): the order does not count, so a save that only reorders is no change and writes no
+      // revision, and an approved audience is not invalidated by it.
       if (raw === null) { values[k] = null; continue; }
       const m = parseManifest({ audience_manifest: raw });
-      if (!m.ok) errors[k] = m.code; else values[k] = m.manifest.audience;
+      if (!m.ok) { errors[k] = m.code; continue; }
+      const audience = m.manifest.audience;
+      values[k] = audience ? { ...audience, recipients: [...audience.recipients].sort((a, b) => a - b) } : audience;
       continue;
     }
     if (blank(raw)) { values[k] = null; continue; }

@@ -107,13 +107,14 @@ test('S1 · a saved invited audience reads back, then submit, approval and publi
     const saved = await saveAudience(db, AUTHOR, uid, { audience: 'invited_nda', recipients: [IAN, IVY] });
     assert.equal(saved.status, 200, saved.text);
     const detail = await call(db, AUTHOR, `/${uid}`);
-    assert.deepEqual(detail.body.preparation.content.audience_manifest, { audience: 'invited_nda', recipients: [IAN, IVY] });
+    // Owner, 2026-12-10: recipient order does not count, so the saved list is in ascending id order (D5458-p4).
+    assert.deepEqual(detail.body.preparation.content.audience_manifest, { audience: 'invited_nda', recipients: [IVY, IAN] });
     assert.equal((await submit(db, uid)).status, 200);
     assert.equal((await approve(db, uid)).status, 200);
     const pub = await publish(db, uid);
     assert.equal(pub.status, 201, pub.text);
     const release = row(db, 'SELECT r.content_json AS c FROM deal_preparation_releases x JOIN deal_preparation_revisions r ON r.id = x.revision_id');
-    assert.deepEqual(JSON.parse(release.c).audience_manifest, { audience: 'invited_nda', recipients: [IAN, IVY] }, 'the release is the saved audience');
+    assert.deepEqual(JSON.parse(release.c).audience_manifest, { audience: 'invited_nda', recipients: [IVY, IAN] }, 'the release is the saved audience');
   } finally { db.close(); }
 });
 
@@ -220,5 +221,39 @@ test('S6 · the admin who saved the audience cannot approve it, and an inactive 
     const blocked = await publish(db, uid);
     assert.deepEqual([blocked.status, blocked.body.error], [409, 'release_not_ready'], blocked.text);
     assert.equal(releases(db), 0);
+  } finally { db.close(); }
+});
+
+test('S7 · the same recipients in another order are no change: no revision, a replay under the same key, and an approval that still publishes', async () => {
+  const db = freshDb();
+  try {
+    const uid = await draft(db);
+    assert.equal((await saveAudience(db, AUTHOR, uid, { audience: 'invited', recipients: [IAN, IVY] })).status, 200);
+    const n = revisions(db); const v = lock(db, uid); const w = working(db, uid);
+    const reordered = await saveAudience(db, AUTHOR, uid, { audience: 'invited', recipients: [IVY, IAN] });
+    assert.equal(reordered.status, 200, reordered.text);
+    assert.deepEqual([revisions(db), lock(db, uid), working(db, uid)], [n, v, w], 'a reorder writes no revision');
+    // One operation key sent twice, the second time with the recipients reversed, is a replay, not a reuse.
+    const op = key('a');
+    const body = (recipients: number[]) => ({ expected_revision: lock(db, uid), operation_key: op, changes: { audience_manifest: { audience: 'invited', recipients: [...recipients, UNA] } } });
+    const first = await call(db, AUTHOR, `/${uid}`, { method: 'PATCH', body: body([IVY, IAN]) });
+    assert.equal(first.status, 200, first.text);
+    const m = revisions(db);
+    const again = await call(db, AUTHOR, `/${uid}`, { method: 'PATCH', body: { ...body([IAN, IVY]), expected_revision: v } });
+    assert.equal(again.status, 200, again.text);
+    assert.equal(revisions(db), m, 'the replay writes nothing');
+    // After approval the state rule is unchanged (any save needs a reopen), and the approval still publishes.
+    await submit(db, uid);
+    const approved = working(db, uid);
+    assert.equal((await approve(db, uid)).status, 200);
+    const late = await saveAudience(db, AUTHOR, uid, { audience: 'invited', recipients: [UNA, IAN, IVY] });
+    assert.deepEqual([late.status, late.body.error], [409, 'preparation_not_editable'], late.text);
+    assert.equal(working(db, uid), approved, 'the approved revision is still the working one');
+    const pub = await publish(db, uid, approved);
+    assert.equal(pub.status, 201, pub.text);
+    // The order is numeric, not textual: 100 sorts after 9.
+    const other = await draft(db);
+    assert.equal((await saveAudience(db, AUTHOR, other, { audience: 'invited', recipients: [100, 9] })).status, 200);
+    assert.deepEqual((await call(db, AUTHOR, `/${other}`)).body.preparation.content.audience_manifest.recipients, [9, 100]);
   } finally { db.close(); }
 });
