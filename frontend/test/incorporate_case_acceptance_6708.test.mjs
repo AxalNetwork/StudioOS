@@ -11,7 +11,8 @@
  *   4. a pre-filled residence stays editable and the edit is what is saved;
  *   5. no promised duration and no tax figure on any step;
  *   6. the choice sheet closes on Escape.
- *   7. a failed save says so, keeps every answer and stays on step 1;
+ *   7. a case saved with skipped questions reopens on step 1 (owner A); a failed
+ *      save says so, keeps every answer and stays on step 1;
  *   8. a choice refused because the answers changed asks to compare again;
  *   9. a payment that cannot start says so, holds no order, and Pay stays.
  *
@@ -408,6 +409,32 @@ test('#6708 acceptance: the choice sheet closes on Escape and only on Escape', a
 // ---------------------------------------------------------------- 7. a draft with skipped answers, a failed save
 
 const checked = (page, name) => page.nodes().filter((n) => n.tagName === 'INPUT' && propsOf(n).name === name && propsOf(n).checked).map((n) => propsOf(n).value);
+
+test('#6708 acceptance: a case saved with skipped questions reopens with those answers and the others still open', async () => {
+  const w = caseWorker();
+  const first = await mountCase(w);
+  try {
+    await first.radio('case-funding', 'own');
+    await first.radio('case-investor', 'no');
+    assert.equal(propsOf(first.byId('case-primary')).disabled, true, 'Show my options waits for all five answers');
+    // Changing a residence saves the case as it stands, two answers given and three skipped.
+    const change = first.nodes().filter((n) => n.tagName === 'BUTTON' && textOf(n).trim() === 'Change');
+    await first.call(change[0], 'onClick');
+    await first.type('case-lives-11', 'ES');
+    await first.clickText('Done');
+    assert.equal(w.calls.filter((c) => c[0] === 'saveAnswers').length, 1, 'the partial case is saved once');
+    assert.equal(first.has('case-error'), false);
+  } finally { await first.unmount(); }
+  const again = await mountCase(w);
+  try {
+    assert.equal(again.step(), 'answer', 'a case with skipped questions reopens on step 1');
+    assert.deepEqual(checked(again, 'case-funding'), ['own']);
+    assert.deepEqual(checked(again, 'case-investor'), ['no']);
+    for (const name of ['case-runs', 'case-activity', 'case-exists']) assert.deepEqual(checked(again, name), [], `${name} still unanswered`);
+    assert.match(again.text(), /Odalys Brennick:lives and works in Spain/);
+    assert.equal(propsOf(again.byId('case-primary')).disabled, true);
+  } finally { await again.unmount(); }
+});
 
 test('#6708 acceptance: a save that fails says so, keeps every answer on screen and stays on step 1', async () => {
   const w = caseWorker();
