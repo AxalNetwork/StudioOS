@@ -152,7 +152,9 @@ test('wrangler still skips only its three defaults, and only refuses _worker.js 
   const body = cli.slice(start, cli.indexOf('\n}\n', start));
   const defaults = [...body.matchAll(/`\/\$\{(\w+)\}`/g)].map((m) => `/${consts[m[1]]}`);
   assert.deepEqual(defaults, WRANGLER_DEFAULTS, recheck);
-  assert.match(body, /\.split\("\\n"\)/, recheck);
+  // One pattern per line: 4.166 split on "\n", 4.169 on /\r?\n/ (it also takes CRLF). The build writes LF, so both
+  // read docs/.assetsignore the same way.
+  assert.match(body, /\.split\((?:"\\n"|\/\\r\?\\n\/)\)/, recheck);
 
   // The presence of the file is what switches the _worker.js refusal off —
   // which is why the list carries /_worker.js.
