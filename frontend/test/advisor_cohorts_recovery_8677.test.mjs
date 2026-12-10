@@ -31,7 +31,7 @@ const ASSIGNED = [
   { cohort_cycle_id: 9, cohort: { year: 2026, month: 10, start_at: '2026-10-01T04:00:00Z', end_at: '2026-10-29T04:00:00Z', status: 'completed' } },
 ];
 const DAY = 86_400_000;
-const iso = (days) => new Date(Date.now() + days * DAY).toISOString();
+const iso = (days) => new Date(Date.now() + days * DAY).toISOString(); // clock-ok: relative
 const weeksFor = (names) => ({
   available: true, windows_recorded: true, current_week: 2,
   weeks: [1, 2, 3, 4].map((n) => ({ week_number: n, unlock_at: iso((n - 2) * 7 - 1), deadline_at: iso((n - 2) * 7 + 6) })),
