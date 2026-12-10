@@ -81,7 +81,7 @@ async function mount(props) {
   globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {}; globalThis.dispatchEvent = () => true;
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+  const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r)); });
   await act(async () => { root.render(h(MemoryRouter, null, h(DistributionsDesk, { fund: FUND, ...props }))); });
   await settle();
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
