@@ -18,6 +18,8 @@ export const researchStudyReportsApi = {
   /** `{ uid, version, parts }`; 403 `support_read_only`, 409 `project_archived`, 413 `report_part_too_large` with `part`. */
   takeVersion: (uid) => request(`${reportPath(uid)}/versions`, { method: 'POST', body: '{}' }),
   version: (uid, version) => request(versionPath(uid, version)),
-  downloadMarkdown: (uid, version) => api._downloadCsv(`${versionPath(uid, version)}/export.md`, `study-report-v${version}.md`),
-  downloadEvidenceCsv: (uid, version) => api._downloadCsv(`${versionPath(uid, version)}/evidence.csv`, `study-report-v${version}-evidence.csv`),
+  // The Worker names each file `study-report-<project uid>-v<n>`; the fallback, for a response without that header,
+  // keeps the same name so two studies' files never collide. `opts.signal` aborts the fetch and saves nothing.
+  downloadMarkdown: (uid, version, opts) => api._downloadCsv(`${versionPath(uid, version)}/export.md`, `study-report-${uid}-v${version}.md`, opts),
+  downloadEvidenceCsv: (uid, version, opts) => api._downloadCsv(`${versionPath(uid, version)}/evidence.csv`, `study-report-${uid}-v${version}-evidence.csv`, opts),
 };

@@ -1703,16 +1703,19 @@ export const api = {
   // A plain `<a href>` cannot do this: the API authenticates on the
   // Authorization header and a link click sets no headers, which is the same
   // reason `downloadDataRoom` fetches the blob rather than linking to it.
-  _downloadCsv: async (path, fallbackName) => {
+  // `signal` (optional) aborts the fetch; a caller that has moved on gets no file saved behind its back.
+  _downloadCsv: async (path, fallbackName, { signal } = {}) => {
     const token = localStorage.getItem('token');
     const res = await fetch(`/api${path}`, {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
+      ...(signal ? { signal } : {}),
     });
     // The worker answers a refusal as JSON, so a 403 reads as its sentence
     // rather than as a downloaded file containing the word.
     if (!res.ok) throw await refusalError(res, 'Export failed');
     const blob = await res.blob();
+    if (signal?.aborted) throw new DOMException('The download was cancelled.', 'AbortError');
     const filename = (res.headers.get('Content-Disposition') || '')
       .match(/filename="?([^"]+)"?/)?.[1] || fallbackName;
     const url = URL.createObjectURL(blob);
