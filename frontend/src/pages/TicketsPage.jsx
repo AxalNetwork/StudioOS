@@ -11,6 +11,8 @@ import { guideHref, readingMinutes } from './docs/helpCenter';
 import BountyBadge from '../components/tickets/BountyBadge';
 import { bountyLine } from '../components/tickets/BountyBadge';
 import ReviewBadge from '../components/tickets/ReviewBadge';
+import SecurityReportsSection from './docs/v2/SecurityReportsSection';
+import HelpTicketSheet from './docs/v2/HelpTicketSheet';
 import {
   TONE, TICKET_TYPES, TICKET_PRIORITIES, TICKET_STATUSES, STATUS_TABS, NO_FILTERS, EMPTY_FORM,
   typeChip, priorityChip, statusChip, categoryChip, categoryLabel, slaChip, tierLine,
@@ -996,5 +998,23 @@ export default function TicketsPage() {
     return <TicketDetail key={selectedTicketId} ticketId={selectedTicketId} isAdmin={isAdmin} user={user} outcome={location.state?.outcome || null} />;
   }
   if (showForm) return <TicketForm isAdmin={isAdmin} role={user.role} />;
-  return <TicketList isAdmin={isAdmin} />;
+  return <TicketsAndReports isAdmin={isAdmin} />;
+}
+
+// D9821 (#9821): "Your security reports" sits below the tickets (HC17), read on its own so a failure in either list
+// never hides the other. "Report another issue" opens the Help sheet's private security form (HC7) in place; when it
+// closes after a send, the section reads again so the new report is there.
+function TicketsAndReports({ isAdmin }) {
+  const [sheet, setSheet] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const closeSheet = useCallback(() => { setSheet(null); setReloadKey((k) => k + 1); }, []);
+  return (
+    <>
+      <TicketList isAdmin={isAdmin} />
+      <div className="mx-auto mt-6 max-w-6xl">
+        <SecurityReportsSection reloadKey={reloadKey} onReport={() => setSheet({ kind: 'security', from: null })} />
+      </div>
+      {sheet && <HelpTicketSheet initial={sheet} onClose={closeSheet} />}
+    </>
+  );
 }
