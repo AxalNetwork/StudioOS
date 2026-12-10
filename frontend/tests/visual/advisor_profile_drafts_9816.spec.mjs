@@ -405,3 +405,58 @@ for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) for (const dar
     expect(w.log).toEqual(['PATCH draft']);
   });
 }
+
+
+/** The replacement conflict both cases below start from: typed text, a stale save, and a draft replaced elsewhere. */
+async function toReplacement(page, w) {
+  await page.getByTestId('advisor-profile-headline').fill('[My edit before replacement]');
+  w.published = { ...w.published, headline: '[Published somewhere else]', updated_at: '2026-11-29T11:00:00Z' };
+  w.draft = { ...w.draft, stale: true };
+  let replace = true;
+  await page.route(/\/api\/(?:advisors|mentors)\/me\/profile-draft$/, (route) => {
+    if (route.request().method() === 'GET' && replace) {
+      replace = false; w.draft = { ...w.draft, revision: 'rev-replacement', stale: false, profile: { ...w.draft.profile, headline: '[Replacement private text]' } };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ draft: w.draft }) });
+    }
+    if (route.request().method() === 'GET' && w.draftReadRefused) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'advisor_licence_required' }) });
+    return route.fallback();
+  });
+  await page.getByTestId('advisor-profile-save').click();
+  await expect(page.getByTestId('profile-conflict')).toBeVisible();
+}
+
+for (const [label, viewport] of [['1440', DESK], ['390', PHONE]]) for (const dark of [false, true]) {
+  const tag = `${label}-${dark ? 'dark' : 'light'}`;
+  test(`EX-20 replacement ${tag}: a refused Reload says Refused, offers no Try again, keeps the text and writes nothing`, async ({ page, request }) => {
+    const w = world(); await open(page, request, w, { viewport, dark });
+    await toReplacement(page, w);
+    w.draftReadRefused = true;
+    const conflict = page.getByTestId('profile-conflict');
+    const reload = conflict.getByRole('button', { name: 'Reload draft' });
+    await reload.focus(); await page.keyboard.press('Enter');
+    const refused = page.getByTestId('profile-conflict-reload-unreadable');
+    await expect(refused).toBeVisible();
+    await expect(refused.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(page.getByTestId('advisor-profile-headline')).toHaveValue('[My edit before replacement]');
+    await expect(page.getByTestId('profile-conflict-kept')).toContainText('[My edit before replacement]');
+    await conflict.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await liveStateA11y(page, 'profile-conflict');
+    await shot(page, `stale-live-reload-refused-${tag}`);
+    expect(w.log).toEqual(['PATCH draft']);
+  });
+
+  test(`EX-20 replacement ${tag}: after a Reload, the next Save lands on the reloaded draft and nothing is published`, async ({ page, request }) => {
+    const w = world(); await open(page, request, w, { viewport, dark });
+    await toReplacement(page, w);
+    const reload = page.getByTestId('profile-conflict').getByRole('button', { name: 'Reload draft' });
+    await reload.focus(); await page.keyboard.press('Enter');
+    await expect(page.getByTestId('advisor-profile-headline')).toHaveValue('[Replacement private text]');
+    await page.getByTestId('advisor-profile-headline').fill('[After the reload]');
+    await page.getByTestId('advisor-profile-save').click();
+    await expect(page.getByTestId('profile-conflict')).toHaveCount(0);
+    await expect.poll(() => w.draft?.profile?.headline).toBe('[After the reload]');
+    await expect(page.getByTestId('profile-founder-headline')).toHaveText('[Published somewhere else]');
+    expect(w.log).toEqual(['PATCH draft', 'PATCH draft']);
+    expect(w.log).not.toContain('POST publish');
+  });
+}
