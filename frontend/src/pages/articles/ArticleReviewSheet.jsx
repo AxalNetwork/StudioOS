@@ -125,7 +125,6 @@ export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref
       writeDraft(draftKey, '');
     } catch (e) {
       const r = sendRefusal(e);
-      if (r.kind === 'signed_out') writeDraft(draftKey, text);
       setError(r);
       setSending(false);
     }
@@ -156,7 +155,7 @@ export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref
   const takeEadwyn = async (focusSend) => {
     const body = ead?.proposal?.payload?.body;
     if (!(await decideEadwyn('accept'))) return;
-    setText((t) => placeDraft(t, body));
+    setText((t) => { const next = placeDraft(t, body); writeDraft(draftKey, next); return next; });
     setEad(null);
     requestAnimationFrame(() => {
       const ta = areaRef.current;
@@ -184,7 +183,7 @@ export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref
         ref={areaRef}
         value={text}
         readOnly={sending}
-        onChange={(e) => { setText(e.target.value); if (error && error.kind === 'empty') setError(null); }}
+        onChange={(e) => { setText(e.target.value); writeDraft(draftKey, e.target.value); if (error && error.kind === 'empty') setError(null); }}
         aria-label={`Reply to ${toName}`}
         aria-describedby={`${ids}-rules`}
         placeholder={`Reply to ${toName}`}
@@ -225,7 +224,7 @@ export function ReplyBox({ toName, label, draftKey, onSend, onCancel, signInHref
         )}
         {!canSend && why && <span id={`${ids}-why`} className="text-xs text-slate-500 dark:text-slate-400">{why}</span>}
         <span className="ml-auto flex gap-1.5 items-center">
-          {!dead && <button type="button" onClick={onCancel} disabled={sending} className={btnGhost}>Cancel</button>}
+          {!dead && <button type="button" onClick={() => { writeDraft(draftKey, ''); onCancel(); }} disabled={sending} className={btnGhost}>Cancel</button>}
           <button ref={sendRef} type="button" onClick={send} disabled={!canSend} aria-describedby={!canSend && why ? `${ids}-why` : undefined} className={btnPrimary} data-testid="review-reply-send">
             {sending ? <><Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />Sending…</> : 'Send'}
           </button>

@@ -208,3 +208,11 @@ test('AR7C: Eadwyn proposes into the box; Accept keeps typed text, and only Send
   assert.match(src, /draftWith=\{article\.status !== 'published' && Number\(article\.author_user_id\) === Number\(user\?\.id\)/);
   assert.match(src, /articleAuthoringApi\.draftReply\(article\.id, cid, railPressHeaders\('draft:article-reply'\)\)/);
 });
+
+test('043: the box counts as the Worker cuts (UTF-16 units, slice(0, 5000)); it refuses rather than cut', () => {
+  const astral = '😀'.repeat(2500); // 5,000 UTF-16 units: exactly what the Worker keeps
+  assert.equal(replyCheck(astral).len, 5000);
+  assert.equal(replyCheck(astral).canSend, true);
+  assert.equal(replyCheck(astral + 'a').canSend, false, 'one unit more would be cut by the Worker, so Send is off');
+  assert.equal(replyCheck('a'.repeat(4999) + ' ').canSend, true);
+});

@@ -25,7 +25,7 @@ const COMMENTS = [
 ];
 const REPLY = '[It is the Sample Labour Survey 2025, table 4.]';
 
-async function open(page, request, { width, dark, comments = COMMENTS, reply = 'ok', admin = false, calls = [] }) {
+async function open(page, request, { width, dark, comments = COMMENTS, reply = 'ok', admin = false, calls = [], status = 'changes_requested' }) {
   const m = await prepare(page, request, { as: 'security' });
   const me = m.security.user;
   const user = { ...me, role: admin ? 'admin' : 'founder', is_superadmin: false, name: admin ? '[Rae Reviewer]' : '[Ada Example]' };
@@ -37,6 +37,7 @@ async function open(page, request, { width, dark, comments = COMMENTS, reply = '
     rejection_reason: '[Tighten the sources before this goes out.]', publish_at: null, publish_at_set_by: null,
     word_count: 42, read_minutes: 1, views: 0,
   };
+  article.status = status;
   let rows = [...comments];
   await page.addInitScript((u) => { localStorage.setItem('user', JSON.stringify(u)); }, user);
   await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
@@ -59,10 +60,12 @@ async function open(page, request, { width, dark, comments = COMMENTS, reply = '
     if (p === '/api/articles/41/comments/101/replies' && req.method() === 'POST') {
       calls.push('reply');
       if (reply === 'comment_not_found') return route.fulfill({ status: 404, json: { error: 'comment_not_found' } });
+      if (reply === 'network_once') { reply = 'ok'; return route.abort('failed'); }
       const { body } = req.postDataJSON();
       rows = [...rows, cmt({ id: 110, parent_id: 101, author_id: me.id, author_name: user.name, author_role: user.role, body, created_at: '2026-12-10 09:00:00' })];
       return route.fulfill({ status: 201, json: { id: 110, parent_id: 101, ok: true } });
     }
+    if (req.method() !== 'GET') calls.push(`${req.method()} ${p}`);
     return route.fulfill({ json: {} });
   });
   await page.goto('/articles/edit/41');
@@ -218,4 +221,54 @@ test('AR7C: an admin on someone else’s article has no Eadwyn control (no reply
   const entry = await open(page, request, { width: 1440, dark: false, admin: true });
   await entry.click();
   await expect(page.getByTestId('review-eadwyn-draft')).toHaveCount(0);
+});
+
+test('042: an unsent reply survives closing the sheet and comes back in that thread; Cancel clears it', async ({ page, request }) => {
+  const entry = await open(page, request, { width: 1440, dark: false });
+  await entry.click();
+  let first = page.getByRole('article', { name: 'Comment 1, open' });
+  await first.getByTestId('review-reply-open').click();
+  await first.getByTestId('review-reply-text').fill('[Half a reply]');
+  await page.getByTestId('review-close').click();
+  await expect(page.getByTestId('review-sheet')).toBeHidden();
+  await entry.click();
+  first = page.getByRole('article', { name: 'Comment 1, open' });
+  await first.getByTestId('review-reply-open').click();
+  await expect(first.getByTestId('review-reply-text')).toHaveValue('[Half a reply]');
+  await expect(page.getByRole('article', { name: 'Comment 2, open' }).getByTestId('review-reply-text')).toHaveCount(0);
+  await first.getByRole('button', { name: 'Cancel' }).click();
+  await first.getByTestId('review-reply-open').click();
+  await expect(first.getByTestId('review-reply-text')).toHaveValue('');
+});
+
+test('048: a network failure shows no success, keeps the text, and Try again sends it once', async ({ page, request }) => {
+  const calls = [];
+  const entry = await open(page, request, { width: 1440, dark: false, reply: 'network_once', calls });
+  await entry.click();
+  const first = page.getByRole('article', { name: 'Comment 1, open' });
+  await first.getByTestId('review-reply-open').click();
+  await first.getByTestId('review-reply-text').fill(REPLY);
+  await first.getByTestId('review-reply-send').click();
+  await expect(first.getByRole('alert')).toContainText('Couldn’t send. Nothing was posted.');
+  await expect(first.getByTestId('review-reply-text')).toHaveValue(REPLY);
+  await expect(page.getByText('Reply sent.', { exact: false })).toHaveCount(0);
+  await expect(first).not.toContainText('Sent · just now');
+  await first.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Reply sent. [Rae Reviewer] gets a notice; your text stays here.')).toBeVisible();
+  expect(calls.filter((c) => c === 'reply')).toEqual(['reply', 'reply']);
+  await expect(first.getByTestId('review-reply').filter({ hasText: REPLY })).toHaveCount(1);
+});
+
+test('050: Send for review again opens Publish… and the article stays Changes requested', async ({ page, request }) => {
+  const calls = [];
+  const entry = await open(page, request, { width: 1440, dark: false, calls });
+  await entry.click();
+  await page.getByTestId('review-send-again').click();
+  await expect(page.getByTestId('review-sheet')).toBeHidden();
+  const publish = page.getByRole('dialog', { name: 'Publish…' });
+  await expect(publish).toBeVisible();
+  await expect(publish.getByRole('button', { name: 'Send again' })).toBeVisible();
+  // Opening Publish… sends nothing: the author still chooses Send again there.
+  await expect(page.getByText('changes requested').first()).toBeVisible();
+  expect(calls.filter((c) => /submit|status|publish/.test(c))).toEqual([]);
 });
