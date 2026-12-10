@@ -10,6 +10,10 @@
  *   P6  picked ids save through the draft save and readiness passes; a stale save of other picks conflicts, names
  *       the field and changes nothing
  *   P7  the bounds stay the parser's: a 26th pick, a duplicate and picks on a teaser are refused field by field
+ *   P8  limit and cursor are validated: 0, junk and over-cap limits fall back or clamp; a junk cursor is the first page
+ *   P9  name ties page by id: two investors with one name never repeat or skip across pages
+ *   P10 scope: any platform admin with `read` lists (Super Admin or not); a disabled investor reads as absent (200
+ *       and an empty page), which is not the same answer as an unavailable read (503)
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/deal_investor_picker_10167.test.ts
@@ -199,5 +203,51 @@ test('P7 · the bounds stay the parser’s: a 26th pick, a duplicate and picks o
       assert.equal(res.body.error, 'invalid_fields');
       assert.match(JSON.stringify(res.body.fields), new RegExp(code));
     }
+  } finally { db.close(); }
+});
+
+test('P8 · limit and cursor are validated: bad limits fall back or clamp, a junk cursor is the first page', async () => {
+  const db = freshDb();
+  try {
+    const ins = db.prepare("INSERT INTO users (id, role, name, email, is_active) VALUES (?, 'investor', ?, ?, 1)");
+    for (let k = 0; k < 60; k += 1) ins.run(100 + k, `Synthetic Investor ${k}`, `si${k}@example.test`);
+    assert.equal((await pick(db, AUTHOR, '?limit=0')).body.items.length, 20, 'limit 0 falls back to 20');
+    assert.equal((await pick(db, AUTHOR, '?limit=abc')).body.items.length, 20, 'a non-number falls back to 20');
+    assert.equal((await pick(db, AUTHOR, '?limit=999')).body.items.length, 50, 'the cap is 50');
+    const first = (await pick(db, AUTHOR, '?limit=5')).body.items.map((x: any) => x.id);
+    for (const junk of ['x', '-3', '1e3', '0']) {
+      assert.deepEqual((await pick(db, AUTHOR, `?limit=5&cursor=${junk}`)).body.items.map((x: any) => x.id), first, `cursor ${junk}`);
+    }
+  } finally { db.close(); }
+});
+
+test('P9 · name ties page by id: every investor appears once across pages', async () => {
+  const db = freshDb();
+  try {
+    const ins = db.prepare("INSERT INTO users (id, role, name, email, is_active) VALUES (?, 'investor', 'Same Name', ?, 1)");
+    for (const id of [205, 201, 203, 202, 204]) ins.run(id, `same${id}@example.test`);
+    const seen: number[] = [];
+    let cursor = '';
+    for (let guard = 0; guard < 10; guard += 1) {
+      const page = (await pick(db, AUTHOR, `?q=Same&limit=2${cursor ? `&cursor=${cursor}` : ''}`)).body;
+      seen.push(...page.items.map((x: any) => x.id));
+      if (!page.next_cursor) break;
+      cursor = page.next_cursor;
+    }
+    assert.deepEqual(seen, [201, 202, 203, 204, 205]);
+  } finally { db.close(); }
+});
+
+test('P10 · any platform admin lists; a disabled investor reads as absent (200, empty), not as unavailable (503)', async () => {
+  const db = freshDb();
+  try {
+    assert.equal((await pick(db, REVIEWER)).status, 200, 'a non-Super admin with read');
+    assert.equal((await pick(db, SUPER)).status, 200, 'a Super Admin');
+    db.exec("UPDATE users SET is_active = 0 WHERE role = 'investor'");
+    const disabled = await pick(db, AUTHOR);
+    assert.deepEqual([disabled.status, disabled.body], [200, { items: [], next_cursor: null }]);
+    const down = await pick(db, AUTHOR, '', true);
+    assert.equal(down.status, 503);
+    assert.notDeepEqual(down.body, disabled.body);
   } finally { db.close(); }
 });
