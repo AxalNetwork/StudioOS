@@ -727,10 +727,11 @@ test('the migration loads on a fresh schema, and schema.ts reaches the same shap
 });
 
 /* ------------------------------------------------------------------ */
-/* 12. Two days: every stored row against what is held now             */
+/* 13. Two days: the historical count and the latest-per-sector count  */
 /* ------------------------------------------------------------------ */
 
-test('two days: health and citations tell every stored row from the current reading per sector', async () => {
+// Day 1: two annual figures and a rolling window. Day 2: one figure revised, one confirmed, the window rolled.
+async function twoDays() {
   const db = fixture();
   const env = envFor(db);
   const D2 = T0 + DAY;
@@ -751,11 +752,13 @@ test('two days: health and citations tell every stored row from the current read
     windowRow(D2, '2026-10-25', '2026-11-24'), // the window rolled a day
   ]);
   assert.deepEqual([r.inserted, r.unchanged, r.revised], [2, 1, 1]);
+  const health = (await callHealth(env)).body.sources.find((s: any) => s.key === 'fixture_stats');
+  return { db, env, D2, health };
+}
 
-  // Health: five rows stored, three held now (S0 capital revised, S1 capital, S0's newest window).
-  const h = (await callHealth(env)).body.sources.find((s: any) => s.key === 'fixture_stats');
-  assert.equal(h.live_rows, 5, 'every period, day and revision stored');
-  assert.equal(h.current_rows, 3, 'each sector, geo and metric with a current reading, once');
+test('historical count contract: live_rows and the citations read count every stored period, day and revision', async () => {
+  const { env, D2, health } = await twoDays();
+  assert.equal(health.live_rows, 5, 'every period, day and revision stored');
 
   // Citations: all five listed as before, and each says whether it is current and which window it measured.
   const app = new Hono<any>().route('/market-intel', marketIntel);
@@ -772,6 +775,13 @@ test('two days: health and citations tell every stored row from the current read
     [S0, 'capital_window', '2026-10-25/2026-11-24', 0.3, null],
     [S1, 'capital', '2025', 0.4, null],
   ].sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+});
+
+test('current contract: current_rows counts each sector, geo and metric once; the scorer reads each observation once, at its newest value', async () => {
+  const { db, health } = await twoDays();
+  // S0 capital (revised), S1 capital, S0's capital_window: a rolled window replaces nothing but is one metric.
+  assert.equal(health.current_rows, 3, 'each sector, geo and metric with a current reading, once');
+  assert.ok(health.current_rows < health.live_rows, 'the two contracts differ once a value is revised or a window rolls');
 
   // The scorer reads S0's capital once, at its revised value; both windows were retrieved in the score window.
   const flags = { MI_FLAG_FIXTURE_STATS: 'live' };
