@@ -411,3 +411,64 @@ test('finding 5: allowed kinds refuse a kind that can never be created or linked
   assert.equal((await source(f, { source_key: LA, allowed_kinds: ['resource', 'manager'] })).status, 200);
   assert.deepEqual((await read(f)).publication.allowed_kinds, ['manager', 'resource']);
 });
+
+/* Paused publication and retry (S07/S08 review of #10143). The same cases, with #10122's sealed-run refusal, were
+ * run on main + #10143 + #10122 in a scratch tree; the refusal itself is #10122's to test. */
+const LATER = new Date('2026-12-10T02:00:00Z');
+
+test('retry: a recompute retried after it ran writes nothing and keeps its pass; a re-sent identical record adds no version and nothing goes stale', async () => {
+  const f = await fixture();
+  const first = await su(f, 'POST', '/rules/flags/recompute', {});
+  const pass = () => f.db.prepare('SELECT source_key, rule_version, through_record_id, computed_at FROM research_source_flag_passes ORDER BY source_key').all();
+  const before = JSON.stringify([pass(), flagsOf(f), audits(f, AUDIT_ACTIONS.flags)]);
+  const again = await su(f, 'POST', '/rules/flags/recompute', {});
+  assert.deepEqual([again.status, again.body.inserted, again.body.found], [200, 0, first.body.found]);
+  assert.equal(JSON.stringify([pass(), flagsOf(f), audits(f, AUDIT_ACTIONS.flags)]), before, 'retry: no flag, no pass move, no audit row');
+  // The same rows sent again under a new run, same stated hashes: `unchanged`, no new version.
+  const versions = () => (f.db.prepare('SELECT COUNT(*) AS n FROM research_source_records WHERE source_key = ?').get(LA) as any).n;
+  const n0 = versions();
+  const records = A.map((r) => recordOf(LA, r));
+  const manifest = { sources: [{ source_key: LA, columns: COLUMNS_A, expected_records: records.length, expected_cells: records.length * COLUMNS_A.length, digest: await membershipDigest(records) }] };
+  const run = await openRun(f.DB, { idempotencyKey: `synthetic-7747-resend-${n}`, actorUserId: SUPER, payloadSha256: 'f'.repeat(64), hashRecipeId: null, manifest: manifest as any, columnClasses: { [LA]: classes[LA] } as any, now: LATER });
+  const chunk = await writeChunk(f.DB, { JWT_SECRET, ENVIRONMENT: 'test' } as any, { runUid: run.run_uid, chunkIndex: 0, records, now: LATER } as any);
+  assert.equal(chunk.refused.length, 0);
+  assert.equal(versions(), n0, 'no new version');
+  assert.equal((await sealRun(f.DB, run.run_uid, LATER)).status, 'complete');
+  assert.equal((await read(f)).flags.stale_records, 0, 'an unchanged record is not a new version, so nothing reads stale');
+});
+
+test('paused publication: removing the list name is refused while a column is served; once unserved, every column reads no_list_name, and resuming does not re-serve by itself', async () => {
+  const f = await fixture();
+  await source(f, { source_key: LA, source_name: 'Invented open 7747' });
+  assert.equal((await column(f, { source_key: LA, column: 'name', destination: 'directory:name', serve: true })).status, 200);
+  assert.equal((await column(f, { source_key: LA, column: 'summary', destination: 'fact:description', serve: true })).status, 200);
+  const pause = await source(f, { source_key: LA, source_name: null });
+  assert.deepEqual([pause.status, pause.body.error, pause.body.names.columns], [409, 'served_columns_not_permitted', ['name', 'summary']]);
+  assert.equal(f.db.prepare('SELECT source_name FROM research_source_publication WHERE source_key = ?').get(LA).source_name, 'Invented open 7747', 'nothing changed');
+  for (const col of ['name', 'summary']) assert.equal((await column(f, { source_key: LA, column: col, serve: false })).status, 200);
+  assert.equal((await source(f, { source_key: LA, source_name: null })).status, 200);
+  let body = await read(f);
+  assert.deepEqual(body.columns.map((c: any) => [c.column, c.serve, c.serve_now, c.serve_blocked_by]).filter(([c]: any) => ['name', 'summary', 'email'].includes(c)),
+    [['name', false, false, 'no_list_name'], ['summary', false, false, 'no_list_name'], ['email', false, false, 'contact_column']]);
+  assert.equal((await column(f, { source_key: LA, column: 'name', serve: true })).body.names.reason, 'no_list_name', 'paused: serve is refused');
+  // Resume: the list comes back; nothing is served until a person serves it again.
+  assert.equal((await source(f, { source_key: LA, source_name: 'Invented open 7747' })).status, 200);
+  body = await read(f);
+  assert.deepEqual([colOf(body, 'name').serve, colOf(body, 'name').serve_now, colOf(body, 'name').serve_blocked_by], [false, false, null]);
+  assert.equal((await column(f, { source_key: LA, column: 'name', serve: true })).status, 200);
+  assert.equal(colOf(await read(f), 'name').serve_now, true);
+});
+
+test('paused by review: a verdict paused to not allowed and restored flips serve_now back with no rule write', async () => {
+  const f = await fixture();
+  await source(f, { source_key: LA, source_name: 'Invented open 7747' });
+  await column(f, { source_key: LA, column: 'summary', destination: 'fact:description', serve: true });
+  const rules = () => JSON.stringify(f.db.prepare('SELECT * FROM research_source_column_rules WHERE source_key = ? ORDER BY column_order').all(LA));
+  const auditN = () => audits(f, AUDIT_ACTIONS.column).length + audits(f, AUDIT_ACTIONS.publication).length;
+  const r0 = rules(); const a0 = auditN();
+  f.db.prepare(`UPDATE research_fund_sources SET verdict = 'not allowed' WHERE source_name = 'Invented open 7747'`).run();
+  assert.deepEqual([colOf(await read(f), 'summary').serve_now, colOf(await read(f), 'summary').serve_blocked_by], [false, 'verdict_not_allowed']);
+  f.db.prepare(`UPDATE research_fund_sources SET verdict = 'republish allowed' WHERE source_name = 'Invented open 7747'`).run();
+  assert.deepEqual([colOf(await read(f), 'summary').serve_now, colOf(await read(f), 'summary').serve_blocked_by], [true, null]);
+  assert.equal(rules(), r0); assert.equal(auditN(), a0, 'the read writes nothing, pause and resume included');
+});
