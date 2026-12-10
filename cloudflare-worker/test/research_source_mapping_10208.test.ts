@@ -474,3 +474,28 @@ test('11. a link on an independent ground counts normally, even when the record\
   assert.equal(rep.summary.totals.links_on_shared_website_only, 0);
   assert.equal(lineOf(rep, LA, 'a-shared').unresolved, 'awaiting_promotion', 'it waits on the a-gamma create like any link');
 });
+
+/* ----------------------------------------------------------- 5. kinds apart from decisions (tasks 33–35) */
+
+test('12. kinds are counted apart from decisions, and an entry with no kind yet is found by the list and the report', async () => {
+  // Mutation checked: a record with no decision given the kind `manager` in the report → kinds.unclassified disappears.
+  const f = await fixture();
+  await decideAll(f);
+  const rep = await report(f);
+  const a = sourceOf(rep, LA); const b = sourceOf(rep, LB);
+  // Each kind has its own five outcomes; the kinds sum to the source's records.
+  const sumKinds = (s: any) => Object.values(s.kinds).reduce((n: number, t: any) => n + t.staged, 0);
+  assert.equal(sumKinds(a), a.records.staged);
+  assert.equal(sumKinds(b), b.records.staged);
+  assert.deepEqual(Object.keys(a.kinds), ['company', 'funding_round', 'individual', 'manager', 'vehicle']);
+  assert.deepEqual([a.kinds.company.retained_private, a.kinds.funding_round.retained_private, a.kinds.individual.retained_private], [1, 1, 1],
+    'company, round and individual on their own lines');
+  // A manager can be any decision: the kind says what it is, the decision what happens to it.
+  assert.deepEqual([a.kinds.manager.staged, a.kinds.manager.rejected, a.kinds.manager.unresolved], [6, 1, 4]);
+  // No kind recorded yet: B's two undecided records read as `unclassified`, in the report and the list filter alike.
+  assert.equal(b.kinds.unclassified.staged, 2);
+  const unclassified = await su(f, 'GET', `/mappings?source=${LB}&kind=unclassified`);
+  assert.deepEqual(unclassified.body.records.map((r: any) => r.provider_record_id).sort(), ['b-plat', 'b-shared']);
+  assert.equal(b.decisions.none, b.kinds.unclassified.staged, 'with no decision there is no kind either');
+  assert.equal(rep.summary.totals.decisions.none, 2, 'the operator\'s "every entry has a kind" check reads 0 here only once B is decided');
+});
