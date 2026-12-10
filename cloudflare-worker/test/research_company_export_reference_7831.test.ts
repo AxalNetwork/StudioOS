@@ -3,8 +3,8 @@
  * `_company_export_fixture_7831.ts`). The route's own test will hand its reply to the same checker, so what a correct
  * file is gets fixed once, here. No router, no database.
  *
- *   columns     Record uid first, Legal name right after Company, Website state right after Website (owner "2a");
- *               the page export's ten headings (D7813) in the same names and order.
+ *   columns     Record uid first, Legal name right after Company (from #7825's identity store), Website state right
+ *               after Website (owner "2a"); the page export's ten headings (D7813) in the same names and order.
  *   scopes      one criteria set: the page, a selection and every match write identical cells for the same record.
  *   held        a selected held record carries its status; every-match leaves held records out and counts them; the
  *               checker catches a held row that lost its status, and a held row left in the every-match file.
@@ -38,8 +38,11 @@ test('columns: uid first, Legal name after Company, Website state after Website;
   assert.deepEqual(shared, [...COMPANY_CSV_HEADER]);
   // Website state comes only from served data: the profile's website_status, never derived here.
   assert.equal(EXPORT_COLUMNS[at('Website state')].field, 'website_status');
-  assert.equal(EXPORT_COLUMNS[at('Legal name')].field, null, 'no source yet: every row reads Not recorded until one is named');
-  assert.ok(ROWS.every((r) => exportCells(r)[at('Legal name')] === NOT_RECORDED));
+  // Legal name comes from #7825's identity store; a record with no legal-name row reads Not recorded.
+  assert.deepEqual([EXPORT_COLUMNS[at('Legal name')].field, EXPORT_COLUMNS[at('Legal name')].served], ['legal_name', 'identity']);
+  const named = ROWS.filter((r) => r.legal_name);
+  assert.ok(named.length > 0 && named.length < ROWS.length, 'the world has both');
+  for (const r of ROWS) assert.equal(exportCells(r)[at('Legal name')], r.legal_name ?? NOT_RECORDED, r.uid);
 });
 
 test('scopes: on one criteria set, the page, a selection and every match write the same cells for the same record', () => {

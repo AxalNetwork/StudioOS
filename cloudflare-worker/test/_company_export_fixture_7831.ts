@@ -286,15 +286,17 @@ export const NOT_RECORDED = 'Not recorded';
 
 /**
  * The export's fourteen columns, each with the field that serves it today (`list`: on every list item; `profile`: on
- * the profile item only; null: not served yet) and who serves the missing ones. #7831 lists twelve with the uid; RCT-03
+ * the profile item only; `identity`: #7825's identity store; null: not served yet) and who serves the missing ones. #7831 lists twelve with the uid; RCT-03
  * draws Legal name and Website state and no uid. The owner chose both (2026-12-10, answer "2a"): the uid stays so a
  * re-import or a diff can match rows, and the board's two columns are added. The ten the page export already writes
  * (`COMPANY_CSV_HEADER`, D7813) keep its headings and its order, so the three scopes read alike.
  */
-export const EXPORT_COLUMNS: Array<{ heading: string; field: string | null; served: 'list' | 'profile' | null; owner?: string }> = [
+export const EXPORT_COLUMNS: Array<{ heading: string; field: string | null; served: 'list' | 'profile' | 'identity' | null; owner?: string }> = [
   { heading: 'Record uid', field: 'uid', served: 'list' },
   { heading: 'Company', field: 'name', served: 'list' },
-  { heading: 'Legal name', field: null, served: null, owner: 'not stored yet: RCT-03 draws it, no table has it' },
+  // #7825 (landed): `research_record_names` rows with name_type 'legal', each with its source; read through
+  // services/researchRecordIdentity.ts. A record with no such row reads "Not recorded", as that read already words it.
+  { heading: 'Legal name', field: 'legal_name', served: 'identity', owner: '#7831 (its own read of #7825\'s store); #7833 (S22) joins the same rows for search' },
   { heading: 'Country', field: 'country', served: 'list' },
   { heading: 'Founded', field: 'founded_year', served: 'list' },
   { heading: 'Website', field: 'website', served: 'list' },
@@ -367,6 +369,8 @@ export function servedRows(recs: Rec[] = LISTED, reviewed: Record<string, Review
     website_status: i % 2 ? 'not_verified' : 'not_recorded', sector: i % 3 ? 'Sample sector' : null,
     source_name: 'Sample register', source_url: 'https://register.example.test/list', source_license: 'Sample licence',
     as_of: '2026-09-30', review_status: null,
+    // Register imports write a legal name for some records only (#7825's header); the rest read Not recorded.
+    legal_name: i % 4 === 1 ? `${r.name} Limited` : null,
   }));
   for (const [uid, state] of Object.entries(reviewed)) {
     rows.push({ uid, name: 'Sample Co A', country: 'Germany', founded_year: 2001, website: null, website_status: 'not_recorded',
