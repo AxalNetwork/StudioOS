@@ -232,6 +232,23 @@ test('the breakdown: coverage by country, publisher and information type, the la
   assert.equal(s.held.total, 1);
 });
 
+test('mapping shares: a counted company with no mapping row is not yet considered (the #7834 grouped read agrees)', async () => {
+  const { env } = fixture();
+  const before: any = await readCompanySummary(env);
+  assert.deepEqual(before.mapping.states, { no_mapping_row: 3 }, 'nothing mapped yet: every counted company lacks a row');
+  assert.deepEqual(before.mapping.shares, { mapped: 0, outside_tracked_markets: 0, not_yet_considered: 1 });
+  assert.equal(before.information_types.tracked_market_state, 0, 'a company with no row has no tracked-market state');
+  await recomputeCompanyClassifications(env, '', 100);
+  const after: any = await readCompanySummary(env);
+  const st = after.mapping.states;
+  assert.equal(st.no_mapping_row ?? 0, 0);
+  assert.deepEqual(after.mapping.shares, {
+    mapped: (st.mapped ?? 0) / 3,
+    outside_tracked_markets: (st.outside_tracked_markets ?? 0) / 3,
+    not_yet_considered: ((st.not_yet_considered ?? 0) + (st.no_mapping_row ?? 0)) / 3,
+  });
+});
+
 test('case 5, export parity: the exported read is the route’s answer, field for field', async () => {
   const { env } = fixture();
   await readCompanySummary(env);
