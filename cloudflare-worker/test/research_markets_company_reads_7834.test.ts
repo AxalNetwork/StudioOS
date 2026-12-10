@@ -173,6 +173,28 @@ test('#7834 coverage: every counted company not in a market is reported by its s
   assert.deepEqual(got, { mapped: 5, not_yet_considered: 2, outside_tracked_markets: 1, no_label: 1, pinned_unmapped_by_hand: 1 });
 });
 
+/**
+ * The Companies list filter `state=not_yet_considered` (#7830, contract settled on #7834 and #7830 on 2026-12-10):
+ * a counted company with no mapping row is not yet considered, so the filter is a LEFT JOIN that also takes the
+ * missing row. #7829's `mapping.shares.not_yet_considered` folds the same companies; its `mapping.states` keeps
+ * `no_mapping_row` apart, which a caller folds before comparing with COVERAGE_BY_STATE.
+ */
+export const FILTER_BY_STATE = `SELECT d.uid AS uid FROM ${COUNTED_COMPANIES} d LEFT JOIN research_company_mapping m ON m.company_uid = d.uid
+  WHERE m.state = ? OR (? = 'not_yet_considered' AND m.company_uid IS NULL) ORDER BY d.uid`;
+
+test('#7830 contract: the state filter total equals the coverage facet for every state, the missing mapping row included', () => {
+  const db = database();
+  const facet = Object.fromEntries((db.prepare(COVERAGE_BY_STATE).all() as any[]).map((r) => [r.state, Number(r.count)]));
+  for (const [state, count] of Object.entries(facet)) {
+    assert.equal((db.prepare(FILTER_BY_STATE).all(state, state) as any[]).length, count, state);
+  }
+  const inner = db.prepare(`SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} d JOIN research_company_mapping m ON m.company_uid = d.uid
+    WHERE m.state = 'not_yet_considered'`).get() as any;
+  assert.equal(Number(inner.n), facet.not_yet_considered - 1, 'an inner join drops the company with no mapping row');
+  assert.deepEqual((db.prepare(FILTER_BY_STATE).all('not_yet_considered', 'not_yet_considered') as any[]).map((r) => r.uid),
+    ['c-listed-none-de', 'c-listed-nyc-gb']);
+});
+
 test('#7834 label disagreement: the label rule at read time would place these fixture companies elsewhere', () => {
   // Evidence for the PR's before/after table: the stored market, not the label, decides membership after the switch.
   const disagree = COMPANIES.filter((c) => c.state === 'mapped' && (c.review === null || c.review === 'admitted'))
@@ -191,7 +213,7 @@ test('#7834 query plans: the grouped statements name an index on the review and 
 
 test.todo('#7834 build: GET /markets, /markets/:slug, /geographies, /geographies/:code, /sectors, /sectors/:slug answer the reference above on this fixture');
 test.todo('#7834 build: a held fixture record is absent from all six responses and the review table being unreadable gives each route its unreadable answer');
-test.todo('#7829 seam: readCompanySummary(env).mapping.markets[] equals GROUPED_BY_MARKET per market on this fixture (needs #7829 on main)');
+test.todo('#7829 seam: readCompanySummary(env).mapping.markets[] equals GROUPED_BY_MARKET, and mapping.states with no_mapping_row folded into not_yet_considered equals COVERAGE_BY_STATE, on this fixture (S13 ran it in a scratch tree on 2026-12-10; needs #7829 on main)');
 test.todo('#7830 seam: the market page members equal the Companies tracked-market filter built by #7830\'s criteria builder (needs #7830 on main)');
 test.todo('#7834 export parity: the Markets CSV keeps its header "Companies (taxonomy count)" and each row equals the market list count');
 test.todo('#7824 matrix: Markets and Geographies rows give names, countries and counts to every signed-in licence and record-level fields only under the Companies rule (needs #10100 on main)');
