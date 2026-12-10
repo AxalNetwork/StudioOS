@@ -11,6 +11,7 @@ import {
   queryFromSearch, recorded, removeFilter, restoredLine, searchFromQuery, showUnsized, showUnsizedLabel, sizeCompareLine, sizeCurrencyOptions,
   sizeExclusion, sortLabel, sortShort, toParams, unknownCurrencyLine, vehicleLabel, zeroHint,
   INVENTORY_SENTENCE, SEARCH_LABEL, ageCoverage, hasKind, introSubject, kindOptions, kindWord, reportedOf, reportedSortLine, sizeCellOf, vintageCellOf,
+  ORG_TYPE_ALL_NONE, ORG_TYPE_ANY, ORG_TYPE_LABEL, ORG_TYPE_NOTE, orgTypeState, orgTypeUnmappedLine,
 } from './fundDirectoryRead';
 import { FUNDS_FILTERS_DROPPED, consumeFundsReturn } from '../../lib/pendingNext.js';
 import { canAddToResearch } from './researchComparisons.js';
@@ -385,6 +386,45 @@ function MandateFields({ idp, query, onQuery, facets, data, stacked, onRetry }) 
 }
 
 /**
+ * D7856 part 2 (RCF-04, RCF-04B; D7844): Organisation type, D7844's `org_type`. Options, labels and counts are the
+ * answer's `facets.org_type` and the line under it its `facets_unmapped.org_type`; nothing is counted here. Labelled
+ * apart from Kind: it is the managing organisation's role, not the record's kind. When the answer says the
+ * organisation store could not be read (`org_status: 'unavailable'`), the control is drawn off and says why in
+ * visible text, never as an empty list. An answer that counts every record under "No organisation linked" says so.
+ * An answer that says nothing of organisations, with none asked, draws no control.
+ */
+function OrgTypeField({ idp, query, onQuery, data, stacked, box, tall }) {
+  const o = orgTypeState(data, query.org_type);
+  if (o.state === 'absent') return null;
+  const id = `${idp}-org-type`;
+  const hint = `${id}-hint`;
+  if (o.state === 'unavailable') {
+    return (
+      <div className={box} data-testid={`${idp}-org-type-unavailable`}>
+        <label htmlFor={id} className={LABEL}>{ORG_TYPE_LABEL}</label>
+        <select id={id} className={`${SELECT}${tall}`} disabled value="" aria-describedby={hint}><option value="">Unavailable</option></select>
+        <span id={hint} className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-axal-muted dark:text-gray-400">
+          <StateChip kind="un" /><span>{o.reason}</span>
+        </span>
+      </div>
+    );
+  }
+  const unmapped = orgTypeUnmappedLine(o.unmapped);
+  return (
+    <div className={box} data-testid={`${idp}-org-type`}>
+      <label htmlFor={id} className={LABEL}>{ORG_TYPE_LABEL}<span className="font-normal"> · who manages it</span></label>
+      <select id={id} className={`${SELECT}${tall}`} value={query.org_type} aria-describedby={hint} onChange={(e) => onQuery({ org_type: e.target.value })}>
+        <option value="">{ORG_TYPE_ANY}</option>
+        {facetOptions(o.options, '')}
+      </select>
+      <span id={hint} className={stacked ? 'mt-1 block text-[11px] text-axal-faint dark:text-gray-400' : 'sr-only'}>{ORG_TYPE_NOTE}</span>
+      {o.allNone ? <span className="mt-1 block text-[11px] text-axal-muted dark:text-gray-400" data-testid={`${idp}-org-type-all-none`}>{ORG_TYPE_ALL_NONE}</span> : null}
+      {unmapped ? <span className="mt-1 block text-[11px] text-axal-faint dark:text-gray-400" data-testid={`${idp}-org-type-unmapped`}>{unmapped}</span> : null}
+    </div>
+  );
+}
+
+/**
  * The five filters, from the facets the API answered. `idp` prefixes every id, so the desktop row and the phone's
  * sheet can both be in the page. `stacked` is the sheet's layout (RFD-03B): one filter a row, the size currency as
  * two radio buttons, EIF and EIFO as checkboxes with 44px targets.
@@ -417,6 +457,7 @@ function FilterFields({ idp, query, onQuery, facets, data, stacked = false, onRe
           </select>
         </div>
       )}
+      <OrgTypeField idp={idp} query={query} onQuery={onQuery} data={data} stacked={stacked} box={box} tall={tall} />
       {/* D7756 (RFD-08): Manager HQ says it is where the manager is based, beside Invests in. */}
       {select('hq', <>Manager HQ<span className="font-normal"> · where based</span></>, query.hq_country, 'hq_country', 'All HQs', facets?.hq_country)}
       {select('focus', 'Stated focus', query.focus, 'focus', 'Any focus', facets?.focus)}
@@ -604,8 +645,13 @@ export function MandateFacts({ item, data }) {
   return (
     <dl className="m-0 space-y-1.5" data-testid="fund-mandate">
       {m.facts.map((f) => (
-        <div key={f.key} className="min-w-0">
-          <dt className="text-[10px] font-extrabold uppercase tracking-[.08em] text-axal-faint">{f.label}</dt>
+        <div key={f.key} className="min-w-0" data-testid={f.stated_for === 'manager' ? 'fund-mandate-manager' : undefined}>
+          <dt className="text-[10px] font-extrabold uppercase tracking-[.08em] text-axal-faint">
+            {f.stated_for === 'manager' ? (
+              <span className="mb-0.5 mr-1 inline-block rounded border border-violet-200 bg-violet-50 px-1.5 py-px text-[10px] font-bold normal-case tracking-normal text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200">Stated for the manager</span>
+            ) : null}
+            {f.label}
+          </dt>
           <dd className="m-0 break-words text-[12px] text-axal-ink dark:text-gray-100">
             {f.state === 'not_recorded' ? <StateChip kind="nr" /> : (
               <>

@@ -115,6 +115,8 @@ export const EMPTY_QUERY = Object.freeze({
   stage: '', invests_in: '', cheque: '', cheque_currency: '',
   // D7758: D7744's `kind`, one served kind or `none` (kind not recorded).
   kind: '',
+  // D7856 part 2 (RCF-04): D7844's `org_type`, one role of the managing organisation or `none` (no organisation linked).
+  org_type: '',
 });
 
 /** D7756: the address and query keys D7749 reads, as the Worker names them (short enough for a kept sign-in link). */
@@ -172,6 +174,8 @@ export function toParams(query) {
     ...Object.fromEntries(Object.entries(mandateParams(query)).filter(([, v]) => v !== undefined)),
     // D7758: `kind` only when one is asked (left out, not sent empty).
     ...(query.kind ? { kind: query.kind } : {}),
+    // D7856 part 2: `org_type` only when one is asked.
+    ...(query.org_type ? { org_type: query.org_type } : {}),
     sort: query.sort,
     limit: query.limit,
     offset: query.offset,
@@ -273,6 +277,7 @@ export function activeFilters(query, facets) {
   const label = (list, value) => (list || []).find((x) => x.value === value)?.label || value;
   const out = [...mandateFilters(query, facets)];
   if (query.kind) out.push({ key: 'kind', label: `Kind: ${query.kind === 'none' ? 'not recorded' : kindWord(query.kind, facets)}` });
+  if (query.org_type) out.push({ key: 'org_type', label: `Organisation type: ${orgTypeWord(query.org_type, facets)}` });
   if (query.hq_country) out.push({ key: 'hq_country', label: `HQ: ${label(facets?.hq_country, query.hq_country)}` });
   if (query.focus) out.push({ key: 'focus', label: `Focus: ${label(facets?.focus, query.focus)}` });
   const ccy = query.size_currency || 'EUR';
@@ -497,7 +502,7 @@ export function citationOf(item) {
  * list. Only values that differ from `EMPTY_QUERY` are written; other
  * parameters (`view`) are kept as they are.
  */
-const TEXT_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'size_min', 'size_max', 'size_currency', 'vintage', 'sort', ...MANDATE_KEYS, 'kind'];
+const TEXT_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'size_min', 'size_max', 'size_currency', 'vintage', 'sort', ...MANDATE_KEYS, 'kind', 'org_type'];
 export function queryFromSearch(params) {
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : null);
   const out = { ...EMPTY_QUERY };
@@ -511,6 +516,8 @@ export function queryFromSearch(params) {
   if (out.cheque && !CHEQUE_AMOUNT_RE.test(out.cheque) && !CHEQUE_SIDES.includes(out.cheque)) out.cheque = '';
   // D7758: a kind is a lower-case word (the Worker names the set and refuses one it does not hold).
   if (!KIND_RE.test(out.kind)) out.kind = '';
+  // D7856 part 2: a role is a lower-case word too; the Worker names the set and refuses one it does not hold (400).
+  if (!KIND_RE.test(out.org_type)) out.org_type = '';
   out.eif = get('eif') === '1';
   out.eifo = get('eifo') === '1';
   const limit = Number(get('limit'));
@@ -717,34 +724,72 @@ export function mandateOf(item, data) {
   const m = item?.mandate;
   if (!m || m.status !== 'ok') return { state: 'unavailable', reason: m?.reason || 'Stage, geography and cheque could not be read.' };
   const facts = [];
-  const st = m.stage;
-  if (!st || st.status === 'not_recorded') facts.push({ key: 'stage', label: 'Stage', state: 'not_recorded' });
-  else if (st.status === 'stated') facts.push(factOf('stage', 'Stage', st, (st.terms || []).map((t) => stageWord(t, data?.facets)).join(', ')));
-  else facts.push(factOf('stage', 'Stage', st, st.statements?.[0]?.wording || 'Worded by the source', { worded: true, note: 'as the source words it; not placed in the list of stages' }));
-
-  const g = m.geography;
-  if (!g || g.status === 'not_recorded') facts.push({ key: 'geography', label: 'Invests in', state: 'not_recorded' });
-  else if (g.status === 'stated') {
-    const regions = (g.terms?.regions || []).map((r) => placeWord(r, data?.facets));
-    const countries = (g.terms?.countries || []).map((c) => facetEntry(data?.facets?.invests_in, c)?.label || c);
-    facts.push(factOf('geography', 'Invests in', g, [...regions, ...countries].join(', ')));
-  } else facts.push(factOf('geography', 'Invests in', g, g.statements?.[0]?.wording || 'Worded by the source', { worded: true, note: 'as the source words it; not placed in a region or country' }));
-
-  const c = m.cheque;
-  const s = c?.statements?.[0] || null;
-  if (!c || c.status === 'not_recorded' || !s) facts.push({ key: 'cheque', label: 'Cheque', state: 'not_recorded' });
-  else if (s.comparable) {
-    const lo = chequeFigure(s.min_cents, s.currency);
-    const hi = chequeFigure(s.max_cents, s.currency);
-    const text = lo && hi ? `${lo} to ${hi}` : lo ? `from ${lo}` : `up to ${hi}`;
-    facts.push(factOf('cheque', 'Cheque', c, text, { comparable: true, note: `${QUALIFIER_WORDS[s.qualifier] || 'a range'} in ${s.currency}` }));
-  } else {
+  // D7856 part 2 (RCF-04, D7844): a statement the answer marks `stated_for: 'manager'` is the manager's, lent to this
+  // vehicle through a sourced manages relationship. It never stands in for the vehicle's own fact: the vehicle's own
+  // statements make its fact (Not recorded when it has none), and the manager's follow it, marked.
+  const push = (key, label, block, build) => {
+    const [own, lent] = splitLent(block);
+    if (!lent) { facts.push(build(key, label, block)); return; }
+    facts.push(own ? build(key, label, own) : { key, label, state: 'not_recorded' });
+    facts.push({ ...build(`${key}_manager`, label, lent), stated_for: 'manager', manager_uid: lent.statements[0]?.manager_uid ?? null });
+  };
+  push('stage', 'Stage', m.stage, (key, label, st) => {
+    if (!st || st.status === 'not_recorded') return { key, label, state: 'not_recorded' };
+    if (st.status === 'stated') return factOf(key, label, st, (st.terms || []).map((t) => stageWord(t, data?.facets)).join(', '));
+    return factOf(key, label, st, st.statements?.[0]?.wording || 'Worded by the source', { worded: true, note: 'as the source words it; not placed in the list of stages' });
+  });
+  push('geography', 'Invests in', m.geography, (key, label, g) => {
+    if (!g || g.status === 'not_recorded') return { key, label, state: 'not_recorded' };
+    if (g.status === 'stated') {
+      const regions = (g.terms?.regions || []).map((r) => placeWord(r, data?.facets));
+      const countries = (g.terms?.countries || []).map((c) => facetEntry(data?.facets?.invests_in, c)?.label || c);
+      return factOf(key, label, g, [...regions, ...countries].join(', '));
+    }
+    return factOf(key, label, g, g.statements?.[0]?.wording || 'Worded by the source', { worded: true, note: 'as the source words it; not placed in a region or country' });
+  });
+  push('cheque', 'Cheque', m.cheque, (key, label, c) => {
+    const s = c?.statements?.[0] || null;
+    if (!c || c.status === 'not_recorded' || !s) return { key, label, state: 'not_recorded' };
+    if (s.comparable) {
+      const lo = chequeFigure(s.min_cents, s.currency);
+      const hi = chequeFigure(s.max_cents, s.currency);
+      const text = lo && hi ? `${lo} to ${hi}` : lo ? `from ${lo}` : `up to ${hi}`;
+      return factOf(key, label, c, text, { comparable: true, note: `${QUALIFIER_WORDS[s.qualifier] || 'a range'} in ${s.currency}` });
+    }
     const unverified = !['stated', 'reviewed'].includes(s.currency_basis) || !s.currency;
     const note = [QUALIFIER_WORDS[s.qualifier] || 'as stated', unverified ? 'currency not verified' : null].filter(Boolean).join(' · ');
-    facts.push(factOf('cheque', 'Cheque', c, s.wording || 'Worded by the source', { worded: true, comparable: false, note }));
-  }
+    return factOf(key, label, c, s.wording || 'Worded by the source', { worded: true, comparable: false, note });
+  });
   if (facts.every((f) => f.state === 'not_recorded')) return { state: 'none', text: 'No source states a stage, a place or a cheque for this record.' };
   return { state: 'ok', facts };
+}
+
+/**
+ * D7856 part 2: one mandate block split into the row's own statements and those lent by its manager
+ * (`stated_for: 'manager'`), each as a block of the same shape. `[block, null]` when nothing is lent, so a row
+ * with no relationship reads exactly as before. Terms are kept in the answer's order, each side holding only the
+ * terms its own statements name; a side whose statements name none reads as worded, as the answer would say.
+ */
+export function splitLent(block) {
+  const all = Array.isArray(block?.statements) ? block.statements : [];
+  const lentList = all.filter((x) => x?.stated_for === 'manager');
+  if (!lentList.length) return [block, null];
+  const ownList = all.filter((x) => x?.stated_for !== 'manager');
+  const side = (list) => {
+    if (!list.length) return null;
+    const named = new Set(list.flatMap((x) => (Array.isArray(x?.terms) ? x.terms : [])));
+    const sources = new Set(list.map((x) => x?.provenance?.source_name).filter(Boolean)).size;
+    if (Array.isArray(block.terms)) {
+      const terms = block.terms.filter((t) => named.has(t));
+      const cheque = list.some((x) => 'comparable' in (x || {}));
+      const status = cheque ? (list.some((x) => x.comparable) ? 'comparable' : 'worded') : (terms.length ? 'stated' : 'unmapped');
+      return { ...block, status, terms: cheque ? [...new Set(list.filter((x) => x.comparable).map((x) => String(x.currency)))].sort() : terms, source_count: sources, statements: list };
+    }
+    const regions = (block.terms?.regions || []).filter((t) => named.has(t));
+    const countries = (block.terms?.countries || []).filter((t) => named.has(t));
+    return { ...block, status: regions.length + countries.length ? 'stated' : 'unmapped', terms: { regions, countries }, source_count: sources, statements: list };
+  };
+  return [side(ownList), side(lentList)];
 }
 
 /** D7756: the Sheet's fallback when its own read carries no `proposed` fields (D7167): it says nothing of other funds. */
@@ -940,4 +985,60 @@ export function ageCoverage(coverage) {
       : { key: 'year', title: 'By reported year', state: 'unavailable', reason: yr.reason || null });
   }
   return { total, boxes };
+}
+
+/*
+ * D7856 part 2 (#7856, board RCF-04, D7844): the Organisation type filter. Organisation type is the role of the
+ * organisation that manages a record (D7826's closed set, or `none`), never the record's own kind (D7744), and the
+ * two are labelled apart. Every option, label and count is the answer's: `facets.org_type` (each role's count over
+ * every other filter) and `facets_unmapped.org_type` (rows linked to an organisation that records no role). A record
+ * counts under each role its manager holds, so the counts are never added up here.
+ */
+export const ORG_TYPE_LABEL = 'Organisation type';
+export const ORG_TYPE_ANY = 'Any organisation type';
+export const ORG_TYPE_NOTE = 'The role of the organisation that manages each record, not the record’s kind. A record counts under each role its manager holds, so the counts are not added up.';
+export const ORG_TYPE_ALL_NONE = 'No record here is linked to an organisation you can see yet, so every record counts under “No organisation linked”.';
+export const ORG_TYPE_UNAVAILABLE = 'Organisation type could not be read, so this filter is off. The list and the other filters still answer.';
+
+const orgEntry = (facets, value) => (Array.isArray(facets?.org_type) ? facets.org_type.find((x) => x?.value === value) : null);
+
+/** The answer's label for a role or `none`; a value the answer does not list reads as its own words. */
+export function orgTypeWord(value, facets) {
+  const entry = orgEntry(facets, value);
+  if (entry?.label) return entry.label;
+  if (value === 'none') return 'No organisation linked';
+  return termWord(value);
+}
+
+/**
+ * The control's state, from the answer only:
+ *   `ok`          — the answer serves `facets.org_type`; options are the roles it counts above 0 (and the one asked);
+ *   `unavailable` — `org_status: 'unavailable'`: the control is drawn off, with the answer's reason, never as an
+ *                   empty list and never as "none";
+ *   `absent`      — the answer says nothing of organisations (an older Worker) and none is asked: no control.
+ * `allNone` is a successful answer whose every counted row is under `none` (D7844 scope B until #10112): a true
+ * reading, said as such, and not the unavailable state.
+ */
+export function orgTypeState(data, asked) {
+  const facets = data?.facets;
+  if (data?.org_status === 'unavailable') {
+    return { state: 'unavailable', reason: String(data.org_reason || ORG_TYPE_UNAVAILABLE) };
+  }
+  if (!Array.isArray(facets?.org_type)) return asked ? { state: 'ok', options: [{ value: asked, label: orgTypeWord(asked, facets), count: null }], unmapped: null, allNone: false } : { state: 'absent' };
+  const list = facets.org_type;
+  const options = list.filter((x) => Number(x?.count) > 0 || x?.value === asked)
+    .map((x) => ({ value: x.value, label: orgTypeWord(x.value, facets), count: Number(x.count ?? 0) }));
+  if (asked && !options.some((x) => x.value === asked)) options.push({ value: asked, label: orgTypeWord(asked, facets), count: null });
+  const raw = data?.facets_unmapped?.org_type;
+  const unmapped = raw == null ? null : Number(raw);
+  const roles = list.filter((x) => x?.value !== 'none');
+  const none = Number(orgEntry(facets, 'none')?.count ?? 0);
+  const allNone = none > 0 && roles.every((x) => Number(x?.count ?? 0) === 0) && !unmapped;
+  return { state: 'ok', options, unmapped, allNone };
+}
+
+/** "3 records are linked to an organisation that records no role." — the answer's `facets_unmapped.org_type`. */
+export function orgTypeUnmappedLine(unmapped) {
+  if (unmapped == null || !(unmapped > 0)) return null;
+  return `${unmapped.toLocaleString('en-GB')} ${unmapped === 1 ? 'record is' : 'records are'} linked to an organisation that records no role, so ${unmapped === 1 ? 'it counts' : 'they count'} under no option.`;
 }
