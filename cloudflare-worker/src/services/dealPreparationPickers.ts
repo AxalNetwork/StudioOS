@@ -6,7 +6,8 @@
  * AUTHORISED. The route serves these only to a caller holding D5454's `read` capability on preparations (a platform
  * admin on this deployment), the same gate as the queue. They are not a general directory: a project row carries
  * only what choosing an issuer needs (its name, its linked company and whether that company is archived), and a
- * lead row only an active admin or partner's id and name, never an email.
+ * lead row only an active admin or partner's id and name, never an email; an investor row (#10167) only an active
+ * investor's id and name, never an email.
  *
  * A FAILED READ IS NOT EMPTY. A query that throws propagates; the route answers 503 `picker_unavailable`, which the
  * screen shows as "unavailable" with a retry, never as "no projects".
@@ -23,6 +24,7 @@ export const LEAD_ROLES = ['admin', 'partner'] as const;
 export type PickerPage<T> = { items: T[]; next_cursor: string | null };
 export type ProjectChoice = { id: number; name: string | null; company_id: number | null; company_name: string | null; company_archived: boolean };
 export type LeadChoice = { id: number; name: string | null };
+export type InvestorChoice = { id: number; name: string | null };
 
 function limitOf(raw: unknown): number {
   const n = Number(raw);
@@ -75,6 +77,29 @@ export async function pickPreparationLeads(env: Env, opts: { q?: unknown; cursor
   const res = await env.DB.prepare(
     `SELECT id, name FROM users
       WHERE role IN ('admin', 'partner') AND is_active = 1 AND (? IS NULL OR id > ?) AND (? IS NULL OR name LIKE ? ESCAPE '\\')
+      ORDER BY id ASC LIMIT ?`,
+  ).bind(after, after, like, like, limit + 1).all<any>();
+  const rows = res.results || [];
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map((r) => ({ id: Number(r.id), name: r.name ?? null })),
+    next_cursor: rows.length > limit && page.length ? String(page[page.length - 1].id) : null,
+  };
+}
+
+/**
+ * #10167 (part of #5460): active investors an invited audience can name, name-searched, ordered by id, no email.
+ * It narrows the CHOICE only. Who may receive is still decided where it always was: readiness, publication,
+ * dispatch and retrieval re-read every recipient (D5457, D5458), so a listed investor can still fail there and an
+ * id saved another way is still checked.
+ */
+export async function pickPreparationInvestors(env: Env, opts: { q?: unknown; cursor?: unknown; limit?: unknown }): Promise<PickerPage<InvestorChoice>> {
+  const limit = limitOf(opts.limit);
+  const after = afterOf(opts.cursor);
+  const like = likePattern(opts.q);
+  const res = await env.DB.prepare(
+    `SELECT id, name FROM users
+      WHERE role = 'investor' AND is_active = 1 AND (? IS NULL OR id > ?) AND (? IS NULL OR name LIKE ? ESCAPE '\\')
       ORDER BY id ASC LIMIT ?`,
   ).bind(after, after, like, like, limit + 1).all<any>();
   const rows = res.results || [];
