@@ -258,3 +258,37 @@ test('verifier: a revert queued behind the held dependent ships without the comp
   const r = await admit(gh, sha('e5'), D);
   assert.deepEqual([r.status, r.prerequisites_lifted, r.prerequisites_satisfied], ['verified', [{ by: P, pr: 902 }], []]);
 });
+
+test('multiple prerequisites on one head: each is judged alone, and only the missing one holds', async () => {
+  const steps = [{ id: 'd0' }, { id: 'a1', pr: 901, requires: [902, 903] }, { id: 'b2', pr: 902 }, { id: 'c3', pr: 903 }];
+  const open = github(steps.slice(0, 3), { pulls: { 903: { state: 'open' } } });
+  assert.deepEqual(await prerequisiteVerdict(sha('b2'), D, open.get),
+    { state: 'held', missing: [{ by: P, pr: 903, reason: 'not_merged' }], satisfied: [{ by: P, pr: 902 }] });
+  const both = github(steps);
+  assert.deepEqual(await prerequisiteVerdict(sha('c3'), D, both.get),
+    { state: 'clear', satisfied: [{ by: P, pr: 902 }, { by: P, pr: 903 }] });
+});
+
+test('duplicate records give one outcome, satisfied or missing', async () => {
+  const dup = 'x (#901)\n\nRelease-Requires: #902\nRelease-Requires: #902';
+  const steps = [{ id: 'd0' }, { id: 'a1', pr: 901, message: dup }, { id: 'b2', pr: 902 }];
+  assert.deepEqual(await prerequisiteVerdict(sha('b2'), D, github(steps).get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
+  const open = github(steps.slice(0, 2), { pulls: { 902: { state: 'open' } } });
+  assert.deepEqual((await prerequisiteVerdict(P, D, open.get)).missing, [{ by: P, pr: 902, reason: 'not_merged' }]);
+  // Two different commits naming the same pull request are two records: each keeps its own entry.
+  const twice = [...steps.slice(0, 2), { id: 'c3', pr: 903, requires: [902] }, { id: 'b2', pr: 902 }];
+  assert.deepEqual(await prerequisiteVerdict(sha('b2'), D, github(twice).get),
+    { state: 'clear', satisfied: [{ by: P, pr: 902 }, { by: sha('c3'), pr: 902 }] });
+});
+
+test('the six-check result is carried unchanged: fold only adds the prerequisite fields', async () => {
+  const gh = github(upTo(3));
+  const report = await verifyCandidate(Q, gh.get, async () => D);
+  const before = structuredClone(report);
+  const out = fold(report, await prerequisiteVerdict(Q, D, gh.get));
+  assert.deepEqual(report, before, 'the verifier report is not mutated');
+  const { prerequisites_satisfied: added, ...rest } = out;
+  assert.deepEqual([rest, added], [before, [{ by: P, pr: 902 }]]);
+  const held = fold(before, { state: 'held', missing: [{ by: P, pr: 902, reason: 'not_merged' }], satisfied: [] });
+  assert.deepEqual({ ...held, status: before.status, prerequisites: undefined }, { ...before, prerequisites: undefined });
+});

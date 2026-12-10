@@ -71,7 +71,8 @@ export function readPrerequisites(commits) {
       const keyed = KEYED_LINE.exec(line);
       if (!keyed) continue;
       const value = VALUE.exec(keyed[1]);
-      if (value) records.push({ by: c.sha, pr: Number(value[1]) });
+      // A squash commit keeps every commit's trailer block, so the same line can repeat: count it once.
+      if (value) { if (!records.some(r => r.by === c.sha && r.pr === Number(value[1]))) records.push({ by: c.sha, pr: Number(value[1]) }); }
       else problems.push(`commit ${String(c.sha).slice(0, 10)}: Release-Requires value ${JSON.stringify(keyed[1].trim().slice(0, 40))} is not #<pull request>`);
     }
   }
