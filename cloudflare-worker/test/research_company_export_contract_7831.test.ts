@@ -301,7 +301,9 @@ test('columns: every column served by the list is on each list item; review stat
 });
 
 // The export route (#7831), once #7830 exports the criteria builder. Each todo is #7831's acceptance, word for word
-// where the issue gives the words.
+// where the issue gives the words. Each becomes `assert.deepEqual(exportProblems(reply, referenceExport(...)), [])`:
+// the expected file, headers, file name and refusals are already worked and checked in
+// research_company_export_reference_7831.test.ts, so the route test only supplies the reply.
 test.todo('export: scope=selection writes the selected uids only; a held one carries its status; withdrawn, excluded and missing ones are counted in a response header, never written');
 test.todo('export: scope=all writes every match of the list criteria (the walks above), held records left out by default and counted in a response header');
 test.todo('export: over the row cap (one named constant) the route refuses with its code and a sentence that states the cap and the match count, and writes no file');

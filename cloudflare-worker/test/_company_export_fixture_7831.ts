@@ -27,6 +27,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { SignJWT } from 'jose';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
+import { toSafeCsv } from '../src/services/csv.ts';
 
 export const SECRET = 'unit-company-export-contract-7831-0123';
 
@@ -287,11 +288,12 @@ export const NOT_RECORDED = 'Not recorded';
  * The export's fourteen columns, each with the field that serves it today (`list`: on every list item; `profile`: on
  * the profile item only; null: not served yet) and who serves the missing ones. #7831 lists twelve with the uid; RCT-03
  * draws Legal name and Website state and no uid. The owner chose both (2026-12-10, answer "2a"): the uid stays so a
- * re-import or a diff can match rows, and the board's two columns are added.
+ * re-import or a diff can match rows, and the board's two columns are added. The ten the page export already writes
+ * (`COMPANY_CSV_HEADER`, D7813) keep its headings and its order, so the three scopes read alike.
  */
 export const EXPORT_COLUMNS: Array<{ heading: string; field: string | null; served: 'list' | 'profile' | null; owner?: string }> = [
   { heading: 'Record uid', field: 'uid', served: 'list' },
-  { heading: 'Name', field: 'name', served: 'list' },
+  { heading: 'Company', field: 'name', served: 'list' },
   { heading: 'Legal name', field: null, served: null, owner: 'not stored yet: RCT-03 draws it, no table has it' },
   { heading: 'Country', field: 'country', served: 'list' },
   { heading: 'Founded', field: 'founded_year', served: 'list' },
@@ -301,9 +303,9 @@ export const EXPORT_COLUMNS: Array<{ heading: string; field: string | null; serv
   { heading: 'Tracked market', field: null, served: null, owner: '#7830' },
   { heading: 'Review status', field: 'review_status', served: 'profile', owner: '#7830 (criteria rows) or #7831 (its own read)' },
   { heading: 'Publisher', field: 'source_name', served: 'list' },
-  { heading: 'Licence', field: 'source_license', served: 'list' },
   { heading: 'Source link', field: 'source_url', served: 'list' },
-  { heading: 'Source date', field: 'as_of', served: 'list' },
+  { heading: 'Licence', field: 'source_license', served: 'list' },
+  { heading: 'As of', field: 'as_of', served: 'list' },
 ];
 
 /** Review fields no export row may carry: only the status and its reason are served (D7823). */
@@ -333,4 +335,139 @@ export function parseCsv(text: string): string[][] {
   }
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
   return rows;
+}
+
+/* --------------------------------------------------------------------------------------------------------------------
+ * The reference export: what the route must answer for one request, worked from served rows alone, and a checker that
+ * names each way an answer departs from it. The route's own test calls `exportProblems(reply, referenceExport(...))`,
+ * so the expectations are written once, here, before the route exists. Response header names follow the landed
+ * exports (`X-Export-Rows`, `X-Export-Omitted` in routes/research_observations.ts, D7716); the cap refusal follows
+ * routes/admin_accounts.ts (413 `too_many_rows`, a sentence that states the cap). Scope and criteria headers are new.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+/** A row as the export reads it: the list item's fields, plus the profile's review status and website state. */
+export type ServedRow = Record<string, unknown> & { uid: string; review_status?: string | null };
+
+export type ExportRequest =
+  | { scope: 'selection'; uids: string[]; criteria: string; day: string }
+  | { scope: 'all'; criteria: string; day: string; includeHeld?: false };
+
+export const EXPORT_HEADERS = Object.freeze({
+  rows: 'X-Export-Rows', omitted: 'X-Export-Omitted', scope: 'X-Export-Scope', criteria: 'X-Export-Criteria',
+});
+
+export type ExpectedExport =
+  | { refused: { status: number; code: string; cap?: number; matches?: number } }
+  | { fileName: string; headers: Record<string, string>; csv: string; uids: string[] };
+
+/** The served rows of the standard world, in list order (name, then uid), each with its review status. */
+export function servedRows(recs: Rec[] = LISTED, reviewed: Record<string, ReviewState> = REVIEWED): ServedRow[] {
+  const rows: ServedRow[] = recs.map((r, i) => ({
+    uid: r.uid, name: r.name, country: r.country, founded_year: r.founded, website: i % 2 ? `https://${r.uid}.example.test` : null,
+    website_status: i % 2 ? 'not_verified' : 'not_recorded', sector: i % 3 ? 'Sample sector' : null,
+    source_name: 'Sample register', source_url: 'https://register.example.test/list', source_license: 'Sample licence',
+    as_of: '2026-09-30', review_status: null,
+  }));
+  for (const [uid, state] of Object.entries(reviewed)) {
+    rows.push({ uid, name: 'Sample Co A', country: 'Germany', founded_year: 2001, website: null, website_status: 'not_recorded',
+      sector: null, source_name: 'Sample register', source_url: 'https://register.example.test/list', source_license: 'Sample licence',
+      as_of: '2026-09-30', review_status: state });
+  }
+  return rows.sort((a, b) => String(a.name).localeCompare(String(b.name)) || (a.uid < b.uid ? -1 : 1));
+}
+
+/** One row's cells in `EXPORT_COLUMNS` order. A column nobody serves yet reads `NOT_RECORDED`. */
+export const exportCells = (row: ServedRow) => EXPORT_COLUMNS.map((c) => expectedCell(c.field ? row[c.field] : null));
+
+/** The file names: RCT-03 draws the filtered one; the selection's follows it (not drawn, asked of S09 on #7848). */
+export const exportFileName = (scope: 'selection' | 'all', rows: number, day: string) =>
+  scope === 'all' ? filteredFileName(rows, day) : `companies-selection-${rows}-rows-${day}.csv`;
+
+/** The sentence over the cap: the cap and the match count, in words a person reads. */
+export const overCapSentence = (cap: number, matches: number) =>
+  `${matches.toLocaleString('en-US')} companies match, more than the ${cap.toLocaleString('en-US')} an export can hold. Narrow the filters; nothing was exported.`;
+
+/**
+ * What the route answers. `rows` are the served rows in list order; `matches(row)` is the list criteria for scope=all.
+ * Every match is written except held records (left out by default and counted); withdrawn and excluded records are
+ * never served, so a selection naming one counts it as left out with missing and repeated uids.
+ */
+export function referenceExport(rows: ServedRow[], req: ExportRequest, cap: number, matches: (r: ServedRow) => boolean = () => true): ExpectedExport {
+  const byUid = new Map(rows.map((r) => [r.uid, r]));
+  let written: ServedRow[]; const omitted: Record<string, number> = {};
+  if (req.scope === 'selection') {
+    if (!req.uids.length) return { refused: { status: 400, code: 'selection_empty' } };
+    if (req.uids.length > cap) return { refused: { status: 413, code: 'too_many_rows', cap, matches: req.uids.length } };
+    const reviewed = Object.fromEntries(rows.filter((r) => r.review_status).map((r) => [r.uid, r.review_status as ReviewState]));
+    const p = partitionSelection(req.uids, reviewed, (u) => byUid.has(u));
+    written = p.written.map((u) => byUid.get(u)!);
+    for (const [k, list] of Object.entries(p.leftOut)) if (list.length) omitted[k] = list.length;
+  } else {
+    const all = rows.filter((r) => r.review_status !== 'withdrawn' && r.review_status !== 'excluded' && matches(r));
+    written = all.filter((r) => r.review_status !== 'held');
+    // The cap and its sentence use the count the list shows ("Export filtered companies · N rows"), which leaves held out.
+    if (written.length > cap) return { refused: { status: 413, code: 'too_many_rows', cap, matches: written.length } };
+    const held = all.length - written.length;
+    if (held) omitted.held = held;
+  }
+  const headers = {
+    [EXPORT_HEADERS.rows]: String(written.length),
+    [EXPORT_HEADERS.omitted]: JSON.stringify(omitted),
+    [EXPORT_HEADERS.scope]: req.scope,
+    [EXPORT_HEADERS.criteria]: req.criteria,
+  };
+  return {
+    fileName: exportFileName(req.scope, written.length, req.day), headers,
+    csv: toSafeCsv(EXPORT_COLUMNS.map((c) => c.heading), written.map(exportCells)), uids: written.map((r) => r.uid),
+  };
+}
+
+/** A reply as a test sees it: status, the file name from Content-Disposition (or null), headers, body text. */
+export type ExportReply = { status: number; fileName: string | null; headers: Record<string, string | null>; text: string };
+
+/** Each way `reply` departs from `want`, in words; empty when it matches. */
+export function exportProblems(reply: ExportReply, want: ExpectedExport): string[] {
+  const out: string[] = [];
+  if ('refused' in want) {
+    if (reply.status !== want.refused.status) out.push(`status ${reply.status}, want ${want.refused.status}`);
+    if (reply.fileName) out.push('a refusal names a file');
+    let body: any = null; try { body = JSON.parse(reply.text); } catch { out.push('a refusal is not JSON: a cut file may have been sent'); }
+    if (body && body.error !== want.refused.code) out.push(`code ${body?.error}, want ${want.refused.code}`);
+    if (body && want.refused.cap !== undefined) {
+      const words = String(body.detail ?? '');
+      for (const n of [want.refused.cap, want.refused.matches!]) if (!words.includes(n.toLocaleString('en-US'))) out.push(`the sentence does not state ${n}`);
+    }
+    if (/Record uid/.test(reply.text)) out.push('a refusal carries rows');
+    return out;
+  }
+  if (reply.status !== 200) out.push(`status ${reply.status}, want 200`);
+  if (reply.fileName !== want.fileName) out.push(`file name ${reply.fileName}, want ${want.fileName}`);
+  for (const [k, v] of Object.entries(want.headers)) if (reply.headers[k] !== v) out.push(`${k} ${reply.headers[k]}, want ${v}`);
+  const got = parseCsv(reply.text); const exp = parseCsv(want.csv);
+  if (JSON.stringify(got[0]) !== JSON.stringify(exp[0])) out.push('the header row is not line 1, or its headings differ');
+  if (got.length !== exp.length) out.push(`${got.length - 1} rows, want ${exp.length - 1}`);
+  const uidAt = EXPORT_COLUMNS.findIndex((c) => c.field === 'uid');
+  const statusAt = EXPORT_COLUMNS.findIndex((c) => c.field === 'review_status');
+  const wantByUid = new Map(exp.slice(1).map((r) => [r[uidAt], r]));
+  for (const row of got.slice(1)) {
+    const w = wantByUid.get(row[uidAt]);
+    if (!w) { out.push(`${row[uidAt]} is written but should not be`); continue; }
+    if (row[statusAt] !== w[statusAt]) out.push(`${row[uidAt]} reads review status "${row[statusAt]}", want "${w[statusAt]}"`);
+    else if (JSON.stringify(row) !== JSON.stringify(w)) out.push(`${row[uidAt]}'s cells differ`);
+    if (row.some((c) => c === '')) out.push(`${row[uidAt]} has a blank cell`);
+  }
+  if (JSON.stringify(got.slice(1).map((r) => r[uidAt])) !== JSON.stringify(exp.slice(1).map((r) => r[uidAt])) && got.length === exp.length) {
+    out.push('the rows are not in list order');
+  }
+  return out;
+}
+
+/** A reply built from an expectation, for checking the checker; `mutate` breaks one thing on purpose. */
+export function replyOf(want: ExpectedExport, mutate: (r: ExportReply) => void = () => {}): ExportReply {
+  const r: ExportReply = 'refused' in want
+    ? { status: want.refused.status, fileName: null, headers: {}, text: JSON.stringify({ error: want.refused.code,
+        detail: want.refused.cap !== undefined ? overCapSentence(want.refused.cap, want.refused.matches!) : 'Refused; nothing was exported.' }) }
+    : { status: 200, fileName: want.fileName, headers: { ...want.headers }, text: want.csv };
+  mutate(r);
+  return r;
 }
