@@ -126,7 +126,8 @@ const SOURCES: Record<string, string[]> = {
   // D5863: the Display API reads are the client's; the sign-in, refresh and revoke stay in tiktokOAuth.ts (the TOKEN_EXCHANGE side).
   tiktok: ['services/tiktok/client.ts'],
   // D8815: a founder's Grow reads are named in reads.ts and sent by the shared xClient.ts (HQ's posting stays HQ's).
-  x: ['services/x/reads.ts'],
+  // D8818: the founder's post and its delete are named in publish.ts and sent by the same client.
+  x: ['services/x/reads.ts', 'services/x/publish.ts'],
   // D1096: Vercel's only transport is its typed client; the provider calls it.
   vercel: ['services/vercel/api.ts', 'integrations/providers/vercel.ts'],
 };
@@ -152,6 +153,15 @@ const READ_BY_POST: Record<string, string[]> = { hubspot: ["'/crm/v3/objects/dea
 const MCP_WRITE_CALLS: Record<string, string[]> = { beehiiv: ['session.callTool(DRAFT_TOOL'] };
 const mcpWriteNamed = (e: Entry, frag: string) => (MCP_WRITE_CALLS[e.key] ?? []).includes(frag)
   && sourcesOf(e).some((f) => { const t = linesOf(f).join('\n'); return t.includes(frag) && /\bmintMcpPublishTicket\(/.test(t); });
+/**
+ * D8818 (#8818): a write sent by a shared typed client whose own file also
+ * carries another caller's writes (`xClient.ts` holds HQ's posting too), so
+ * the file is not the connector's source. It counts as a write only at an
+ * awaited call of the named client function in the connector's source.
+ */
+const CLIENT_WRITE_CALLS: Record<string, string[]> = { x: ['createTweet(', 'deleteTweet('] };
+const clientWriteNamed = (e: Entry, frag: string) => (CLIENT_WRITE_CALLS[e.key] ?? []).includes(frag)
+  && sourcesOf(e).some((f) => linesOf(f).join('\n').includes(`await ${frag}`));
 /** Connection plumbing: a revoke, a deauthorize, a webhook subscription or listener, a signing key. */
 const ACCOUNT_CALLS: Record<string, string[]> = {
   github: ['/grant`'],
@@ -242,7 +252,7 @@ test('3. every request that writes is named by a tool, and each tool\'s access m
     for (const t of e.page.tools) {
       const reqs = sourcesOf(e).flatMap((f) => requestsIn(f))
         .filter((r) => !isTokenExchange(r) && t.calls.some((f) => r.window.includes(f)));
-      if (t.access === 'write') assert.ok(reqs.length > 0 || t.calls.some((f) => mcpWriteNamed(e, f)), `${e.id}.${t.name} is a write tool but names no request that writes`);
+      if (t.access === 'write') assert.ok(reqs.length > 0 || t.calls.some((f) => mcpWriteNamed(e, f) || clientWriteNamed(e, f)), `${e.id}.${t.name} is a write tool but names no request that writes`);
       if (t.access === 'read') {
         for (const r of reqs) assert.ok((READ_BY_POST[e.key] ?? []).some((f) => r.window.includes(f)), `${e.id}.${t.name} reads, but names ${r.file}:${r.line}, which writes`);
       }
