@@ -279,3 +279,80 @@ test('the author read never carries the reviewer\'s user id', async () => {
   assert.equal(Object.values(byId.get(reply)).includes(SOL), false, 'the reply row holds no reviewer id');
   assert.equal(read.text.includes('seen_by"'), false);
 });
+
+test('the runtime bootstrap on a database that already has both columns adds nothing and the drawer still stamps', async () => {
+  const { ensureNewsSchema } = await import('../src/services/newsSchema.ts');
+  const db = freshDb();
+  const cols = () => (db.prepare(`PRAGMA table_info(article_review_comments)`).all() as any[]).map((c) => c.name);
+  const before = cols();
+  assert.equal(before.filter((n) => n === 'seen_at' || n === 'seen_by').length, 2);
+  const warned: unknown[] = [];
+  const warn = console.warn;
+  console.warn = (...a: unknown[]) => { warned.push(a); };
+  try { await ensureNewsSchema(envFor(db)); } finally { console.warn = warn; }
+  assert.deepEqual(warned, [], 'the bootstrap does not fail on columns that are there');
+  assert.deepEqual(cols(), before, 'no column is added twice');
+  const { id, reply } = await thread(db, 'seen-bootstrap');
+  await admin(db, 'GET', `/${id}`, RAE);
+  assert.equal(rowById(db, reply).seen_by, RAE);
+});
+
+test('rows written before the migration keep seen_at and seen_by null after it', async () => {
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
+  db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, name TEXT)`);
+  for (const m of ['068_news_articles.sql', '092_article_editor_fields.sql', '093_article_views.sql',
+    '346_article_publish_at.sql', '636_article_featured_and_comment_threads.sql']) exec(db, migration(m));
+  db.prepare(`INSERT INTO articles (id, slug, title, status, author_user_id) VALUES (1, 'old', '[Old]', 'in_review', ?)`).run(AUTHOR);
+  db.prepare(`INSERT INTO article_review_comments (id, article_id, author_id, body) VALUES (10, 1, ?, '[Old head]')`).run(RAE);
+  db.prepare(`INSERT INTO article_review_comments (id, article_id, author_id, body, parent_id) VALUES (11, 1, ?, '[Old reply]', 10)`).run(AUTHOR);
+  exec(db, migration(SEEN_MIGRATION!));
+  const rows = db.prepare(`SELECT id, seen_at, seen_by FROM article_review_comments ORDER BY id`).all().map((r: any) => ({ ...r }));
+  assert.deepEqual(rows, [{ id: 10, seen_at: null, seen_by: null }, { id: 11, seen_at: null, seen_by: null }]);
+});
+
+test('a reply posted after an earlier receipt starts unseen, and the earlier receipt does not move', async () => {
+  const db = freshDb();
+  const { id, head, reply } = await thread(db, 'seen-later');
+  await admin(db, 'GET', `/${id}`, RAE);
+  db.prepare(`UPDATE article_review_comments SET seen_at = '2026-12-01 09:00:00' WHERE id = ?`).run(reply);
+  const later = (await member(db, 'POST', `/${id}/comments/${head}/replies`, AUTHOR, { body: '[One more source.]' })).body.id;
+  let { byId } = await authorRead(db, id);
+  assert.equal(byId.get(later).seen_at, null);
+  assert.equal(byId.get(later).seen_by_name, null);
+  assert.equal(byId.get(reply).seen_at, '2026-12-01 09:00:00');
+  await admin(db, 'GET', `/${id}`, LEE);
+  ({ byId } = await authorRead(db, id));
+  assert.equal(byId.get(later).seen_by_name, '[Lee Editor]', 'the next commenting reader stamps the new reply');
+  assert.equal(byId.get(reply).seen_by_name, '[Rae Reviewer]');
+  assert.equal(byId.get(reply).seen_at, '2026-12-01 09:00:00');
+});
+
+test('two replies keep independent receipts: each carries its own time and reviewer', async () => {
+  const db = freshDb();
+  const { id, head, reply } = await thread(db, 'seen-two');
+  await admin(db, 'GET', `/${id}`, RAE);
+  db.prepare(`UPDATE article_review_comments SET seen_at = '2026-12-01 09:00:00' WHERE id = ?`).run(reply);
+  const second = (await member(db, 'POST', `/${id}/comments/${head}/replies`, AUTHOR, { body: '[And a chart.]' })).body.id;
+  await admin(db, 'GET', `/${id}`, LEE);
+  const a = rowById(db, reply);
+  const b = rowById(db, second);
+  assert.deepEqual({ ...a }, { seen_at: '2026-12-01 09:00:00', seen_by: RAE });
+  assert.equal(b.seen_by, LEE);
+  assert.notEqual(b.seen_at, a.seen_at);
+});
+
+test('the author\'s draft read returns each thread\'s own receipt, and a drawer read stamps only its own article', async () => {
+  const db = freshDb();
+  const one = await thread(db, 'seen-one');
+  const head2 = (await admin(db, 'POST', `/${one.id}/comments`, LEE, { body: '[Check the date.]', anchor: 'p4' })).body.id;
+  const reply2 = (await member(db, 'POST', `/${one.id}/comments/${head2}/replies`, AUTHOR, { body: '[Fixed the date.]' })).body.id;
+  const other = await thread(db, 'seen-other');
+  await admin(db, 'GET', `/${one.id}`, RAE);
+  const { byId } = await authorRead(db, one.id);
+  assert.equal(byId.get(one.reply).seen_by_name, '[Rae Reviewer]');
+  assert.equal(byId.get(reply2).seen_by_name, '[Rae Reviewer]', 'a reply in the article\'s other thread is stamped by the same read');
+  assert.equal(byId.get(reply2).parent_id, head2);
+  const { byId: otherRows } = await authorRead(db, other.id);
+  assert.equal(otherRows.get(other.reply).seen_at, null, 'another article\'s reply stays unseen');
+  assert.equal(otherRows.get(other.reply).seen_by_name, null);
+});
