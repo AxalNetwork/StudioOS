@@ -55,6 +55,8 @@ export const SAVED_THEMED_LINE = (cardsV, v) => `Saved as v${v} in the theme you
 /** A card the proposal already kept: keep-slides adds to what is kept, so Accept saves it whatever the box says. */
 export const ALREADY_KEPT = 'Already kept';
 export const THEME_FAILED = 'The cards were saved, but the theme could not be written. Set it in the editor under ⋯ › Theme.';
+// D8770-p4 (#8770): over the list of brand-kit parts a template's theme did not change because they are locked (D1572).
+export const LOCKS_KEPT_TITLE = 'Kept from your brand kit';
 export const KIT_UNREAD = 'Your brand kit could not be read, so the deck keeps Neutral light. Change it here or later in the editor.';
 export const LIVE_LATER = 'Live progress per card';
 

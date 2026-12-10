@@ -44,6 +44,8 @@ import { gateFor, publishOf } from '../services/decks/publish';
 import { DEFAULT_SHARE_INCLUDE, parseShareInclude, shareGatesFor, shareSlides, shareSpinoutFields, type ShareInclude } from '../services/decks/shareInclude';
 import { sanitizeBinding } from '../services/decks/sources';
 import { saveGateRefusal } from '../services/decks/saveGates';
+import { brandLocksFor } from '../services/decks/brandLocks';
+import { themeForKeep, type KeptPart } from '../services/decks/templateTheme';
 import {
   AUDIENCES, BLOCK_KINDS, CHART_RANGES, LIBRARY_CHART_TYPES, TYPED_CHART_TYPES, GRID_COLS, GRID_ROWS, IMAGE_FITS, IMAGE_TAGS, LAYOUTS, MAX_BLOCKS, NOTES_MAX, OVERLAYS,
   TEXT_STYLES, THEME_KINDS, VIDEO_RATIOS, contentHash, modelProblems, sanitizeModel, sanitizeTheme, assignCardUids, MODEL_VERSION, visibleCards,
@@ -102,7 +104,7 @@ export async function ensureSchema(env: Env): Promise<void> {
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_decks_project ON pitch_decks(project_id, version)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_decks_one_current ON pitch_decks(project_id) WHERE is_current = 1`,
     `CREATE INDEX IF NOT EXISTS idx_decks_current ON pitch_decks(project_id, is_current)`,
-    // Migration 498 (D767): a "Fill from project" proposal, never a version until kept.
+    // Migration 498 (D767): a "Fill from project" proposal, never a version until kept; theme_json is migration 202612100157 (D8770-p4).
     `CREATE TABLE IF NOT EXISTS pitch_deck_proposals (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
        project_id INTEGER NOT NULL,
@@ -111,7 +113,8 @@ export async function ensureSchema(env: Env): Promise<void> {
        title TEXT,
        method_id TEXT,
        created_by INTEGER,
-       created_at TEXT DEFAULT (datetime('now'))
+       created_at TEXT DEFAULT (datetime('now')),
+       theme_json TEXT
      )`,
     `CREATE INDEX IF NOT EXISTS idx_deck_proposals_project ON pitch_deck_proposals(project_id, id)`,
     // One-time share tokens: stores SHA-256(token), atomic-claim on read.
@@ -2103,14 +2106,22 @@ decks.post('/apply-method', async (c) => {
  * earlier unkept proposal is replaced (it was never a version); the deck
  * versions in `pitch_decks` are not read for writing and not touched.
  */
-export async function proposeFill(env: Env, base: any, slides: any[], methodId: string, userId: number): Promise<any> {
+export async function proposeFill(env: Env, base: any, slides: any[], methodId: string, userId: number, opts: { theme?: unknown } = {}): Promise<any> {
   const projectId = Number(base.project_id);
-  const res = await env.DB.batch([
-    env.DB.prepare('DELETE FROM pitch_deck_proposals WHERE project_id = ?').bind(projectId),
-    env.DB.prepare(
+  // D8770-p4 (#8770): a template's proposal keeps the template's theme for Keep; any other fill stores none.
+  const theme = opts.theme != null ? sanitizeTheme(opts.theme, sanitizeImageUrl) : null;
+  const insert = theme
+    ? env.DB.prepare(
+      `INSERT INTO pitch_deck_proposals (project_id, base_deck_id, slides, title, method_id, created_by, theme_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(projectId, Number(base.id), JSON.stringify(slides), base.title ?? null, methodId, userId || null, JSON.stringify(theme))
+    : env.DB.prepare(
       `INSERT INTO pitch_deck_proposals (project_id, base_deck_id, slides, title, method_id, created_by)
        VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(projectId, Number(base.id), JSON.stringify(slides), base.title ?? null, methodId, userId || null),
+    ).bind(projectId, Number(base.id), JSON.stringify(slides), base.title ?? null, methodId, userId || null);
+  const res = await env.DB.batch([
+    env.DB.prepare('DELETE FROM pitch_deck_proposals WHERE project_id = ?').bind(projectId),
+    insert,
   ]);
   const newId = Number((res[1] as any)?.meta?.last_row_id || 0);
   const row = await env.DB.prepare('SELECT * FROM pitch_deck_proposals WHERE id = ?').bind(newId).first<any>();
@@ -2123,6 +2134,18 @@ export async function ownedProposal(c: any, user: any, id: number): Promise<any 
   if (!row) return c.json({ error: 'not found' }, 404);
   try { await projectOwned(c, user, Number(row.project_id), { write: true }); } catch { return c.json({ error: 'forbidden' }, 403); }
   return row;
+}
+
+/**
+ * D8770-p4 (#8770, Q4 = A) — the theme a kept proposal's version takes: the template's, when the proposal
+ * came from a template (`theme_json`), with the venture's locked brand-kit parts kept from `baseTheme`;
+ * else `baseTheme`, as D898 does. Used by Keep here and by `keep-slides` (deck_new.ts).
+ */
+export async function themeOnKeep(env: Env, row: any, baseTheme: any): Promise<{ theme: any; kept: KeptPart[]; applied: boolean }> {
+  const templateTheme = themeOfRow(row);
+  if (!templateTheme) return { theme: baseTheme ?? null, kept: [], applied: false };
+  const { theme, kept } = themeForKeep(templateTheme, baseTheme, await brandLocksFor(env, Number(row.project_id)));
+  return { theme, kept, applied: true };
 }
 
 /**
@@ -2140,12 +2163,14 @@ decks.post('/proposals/:id/keep', async (c) => {
   // D898: the kept version is for the same audience, round and theme as the version it was proposed over.
   const base = await c.env.DB.prepare('SELECT audience, round_ref, theme_json FROM pitch_decks WHERE id = ? AND project_id = ?')
     .bind(row.base_deck_id, row.project_id).first<any>().catch(() => null);
+  // D8770-p4 (#8770, Q4 = A): a template's theme applies on Keep; locked brand-kit parts win and are listed.
+  const { theme, kept, applied: templateTheme } = await themeOnKeep(c.env, row, themeOfRow(base));
   const deckId = await insertVersion(c.env, Number(row.project_id), slides, row.title || 'Pitch deck', Number(user.id) || null,
-    base ? { audience: base.audience ?? null, round_ref: base.round_ref ?? null, theme: themeOfRow(base) } : {});
+    base ? { audience: base.audience ?? null, round_ref: base.round_ref ?? null, theme } : (theme ? { theme } : {}));
   await c.env.DB.prepare('DELETE FROM pitch_deck_proposals WHERE id = ?').bind(row.id).run();
   const fresh = await getDeckRow(c.env, deckId);
   await auditDeckWrite(c, user, Number(row.project_id), 'deck_kept', 'Deck proposal kept');
-  return c.json({ deck: rowToDeck(fresh) });
+  return c.json(templateTheme ? { deck: rowToDeck(fresh), theme_applied: true, brand_locks_kept: kept } : { deck: rowToDeck(fresh) });
 });
 
 /** D767 — Discard: deletes the proposal and nothing else. */
