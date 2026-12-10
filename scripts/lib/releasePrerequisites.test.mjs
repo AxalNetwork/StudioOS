@@ -292,3 +292,26 @@ test('the six-check result is carried unchanged: fold only adds the prerequisite
   const held = fold(before, { state: 'held', missing: [{ by: P, pr: 902, reason: 'not_merged' }], satisfied: [] });
   assert.deepEqual({ ...held, status: before.status, prerequisites: undefined }, { ...before, prerequisites: undefined });
 });
+
+test('N6 a commit that names its own pull request is satisfied by itself', async () => {
+  const steps = [{ id: 'd0' }, { id: 'a1', pr: 901, requires: [901] }];
+  assert.deepEqual(await prerequisiteVerdict(sha('a1'), D, github(steps).get), { state: 'clear', satisfied: [{ by: sha('a1'), pr: 901 }] });
+});
+
+test('N7 two pull requests that require each other: clear together, held apart, no deadlock', async () => {
+  const steps = [{ id: 'd0' }, { id: 'a1', pr: 901, requires: [902] }, { id: 'b2', pr: 902, requires: [901] }];
+  assert.deepEqual(await prerequisiteVerdict(sha('b2'), D, github(steps).get),
+    { state: 'clear', satisfied: [{ by: sha('a1'), pr: 902 }, { by: sha('b2'), pr: 901 }] });
+  assert.deepEqual(await prerequisiteVerdict(sha('a1'), D, github(steps).get),
+    { state: 'held', missing: [{ by: sha('a1'), pr: 902, reason: 'newer_than_candidate' }], satisfied: [] });
+  const open = github(steps.slice(0, 2), { pulls: { 902: { state: 'open' } } });
+  assert.deepEqual(await prerequisiteVerdict(sha('a1'), D, open.get),
+    { state: 'held', missing: [{ by: sha('a1'), pr: 902, reason: 'not_merged' }], satisfied: [] });
+});
+
+test('N9 two prerequisites missing for different reasons: held, with both reasons reported', async () => {
+  const steps = [{ id: 'd0' }, { id: 'a1', pr: 901, requires: [902, 903] }, { id: 'c3', pr: 903 }];
+  const gh = github(steps, { pulls: { 902: { state: 'open' } } });
+  assert.deepEqual(await prerequisiteVerdict(sha('a1'), D, gh.get), { state: 'held', satisfied: [], missing: [
+    { by: sha('a1'), pr: 902, reason: 'not_merged' }, { by: sha('a1'), pr: 903, reason: 'newer_than_candidate' }] });
+});
