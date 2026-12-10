@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPANY, MODULE, PROJECT, SPONSOR, hex, world } from './_agent_engine_fixture.ts';
+import { ADMIN, COMPANY, MEMBER, MODULE, PROJECT, SPONSOR, STRANGER, hex, world } from './_agent_engine_fixture.ts';
 import { agentReadiness, READINESS_STEPS } from '../src/services/teamRoomAgents.ts';
 
 const P = { kind: 'project' as const, id: PROJECT };
@@ -122,5 +122,24 @@ test('read only: asking, at every step, writes no run, task or pause', async () 
     for (const id of [69, 70, 71]) await agentReadiness(w.env, P, uid(id), { module: MODULE, by: SPONSOR });
     assert.deepEqual(counts(w), before);
     assert.deepEqual([...READINESS_STEPS], ['listed', 'available', 'permitted', 'configured', 'running']);
+  } finally { w.close(); }
+});
+
+// #9283 acceptance by role (synthetic accounts): in the engine's canary mode only a platform admin's own start is
+// admitted, so readiness answers by who is asking, as admission would; the sponsor, a member and no one at all are told
+// the engine is paused, and nothing about the agent past "listed" is read for them.
+test('roles: canary admits only an admin asking; the sponsor, a member, a stranger and no one stop at available', async () => {
+  const w = world({ engine: 'canary' });
+  try {
+    w.agent(73, 'ceo');
+    const admin = await agentReadiness(w.env, P, uid(73), { module: MODULE, by: ADMIN });
+    assert.equal(admin.ready, true, JSON.stringify(admin.stopped));
+    for (const by of [SPONSOR, MEMBER, STRANGER, null]) {
+      const r = await agentReadiness(w.env, P, uid(73), { module: MODULE, by });
+      assert.equal(r.ready, false, `by ${by}`);
+      assert.equal(r.stopped?.step, 'available');
+      assert.equal(r.stopped?.code, 'engine_paused');
+      assert.deepEqual([r.steps.permitted, r.steps.configured, r.steps.running], [null, null, null]);
+    }
   } finally { w.close(); }
 });
