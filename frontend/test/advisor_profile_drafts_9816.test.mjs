@@ -681,3 +681,73 @@ test('EX-20 live details: a Reload after the advisor row is gone reads no draft 
     assert.ok(!tid(f, 'profile-publish'));
   } finally { await f.unmount(); }
 });
+
+test('EX-20 save after Reload: a plain conflict saves onto the reloaded revision; a stale replacement opens read-only with Discard', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the Reload completes');
+    await type(f, 'advisor-profile-headline', '[After reload]');
+    const before = s.calls.length;
+    await f.submit(); await settle(f);
+    assert.deepEqual(s.calls.slice(before), ['save'], 'one save, against the reloaded revision');
+    assert.ok(!tid(f, 'profile-conflict'), 'no second conflict');
+    assert.equal(s.draft.profile.headline, '[After reload]');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'a save never publishes');
+  } finally { await f.unmount(); }
+  const s2 = liveStore(); const f2 = await mount(s2);
+  try {
+    await toReplacement(s2, f2);
+    await f2.click('Reload draft');
+    await observed(f2, () => !tid(f2, 'profile-conflict'), 'the Reload completes');
+    assert.equal(s2.draft.stale, true, 'the replacement is itself out of date');
+    assert.ok(tid(f2, 'profile-stale'), 'it opens as stale');
+    assert.equal(f2.props(tid(f2, 'advisor-profile-headline')).readOnly, true);
+    assert.equal(f2.props(tid(f2, 'advisor-profile-save')).disabled, true, 'nothing to save onto a stale draft');
+  } finally { await f2.unmount(); }
+});
+
+test('EX-20 save after a failed Reload is refused again and overwrites nothing; after Try again it saves', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.fail.get = { err: refusal(503, 'unavailable'), times: 1 };
+    await f.click('Reload draft');
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), 'the Reload failed');
+    const before = s.calls.length;
+    await f.submit(); await settle(f);
+    assert.deepEqual(s.calls.slice(before), ['save'], 'the save is sent with the old revision');
+    assert.equal(s.draft.profile.headline, '[Replacement private text]', 'the other tab\'s draft is not overwritten');
+    assert.ok(tid(f, 'profile-conflict'), 'it is a conflict again');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]', 'the typed text stays');
+    await f.click('Try again');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the second Reload completes');
+    await type(f, 'advisor-profile-headline', '[After retry]');
+    await f.submit(); await settle(f);
+    assert.equal(s.draft.profile.headline, '[After retry]');
+    assert.equal(s.publicView().headline, PUBLISHED.headline);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 save after a Reload that found the draft published elsewhere starts a new draft on the new published profile', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.published = { ...s.draft.profile, updated_at: '2026-11-28T08:00:00Z' }; s.draft = null;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the Reload completes');
+    await type(f, 'advisor-profile-headline', '[New draft text]');
+    const before = s.calls.length;
+    await f.submit(); await settle(f);
+    assert.deepEqual(s.calls.slice(before), ['save']);
+    assert.deepEqual([s.draft.profile.headline, s.draft.base_revision], ['[New draft text]', '2026-11-28T08:00:00Z'], 'the new draft is based on the newly published profile');
+    assert.equal(s.publicView().headline, '[Replacement private text]', 'the public profile is the one published elsewhere, untouched');
+    assert.ok(tid(f, 'profile-publish'), 'the new draft can be published explicitly');
+    await press(f, 'profile-publish');
+    const confirm = textOf(tid(f, 'profile-publish-confirm'));
+    assert.match(confirm, /Replacement private text/, 'Published → Draft compares with the profile published elsewhere');
+    assert.ok(!confirm.includes(PUBLISHED.headline), 'not with the profile read before the Reload');
+    assert.ok(!s.calls.includes('publish'), 'opening the confirm publishes nothing');
+  } finally { await f.unmount(); }
+});
