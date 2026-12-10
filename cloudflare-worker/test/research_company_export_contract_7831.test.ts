@@ -18,7 +18,8 @@
  *   scope             an account the Companies rule refuses gets the same 403 for the list and for every uid,
  *                     existing or not, before any record is read.
  *   row cap           a page is capped at 100 and a larger `limit` is refused, never clamped; `total` does not
- *                     depend on `limit`, so the export's cap is checked against `total`, never against a page.
+ *                     depend on `limit`. The export counts its own rows for its cap (see the todo below: from #7829 an
+ *                     unfiltered `total` is a stored count).
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/research_company_export_contract_7831.test.ts
  */
@@ -215,6 +216,10 @@ test('row cap: a page holds at most 100 and a larger limit is refused, never cla
 test.todo('export: scope=selection writes the selected uids only; a held one carries its status; withdrawn, excluded and missing ones are counted in a response header, never written');
 test.todo('export: scope=all writes every match of the list criteria (the walks above), held records left out by default and counted in a response header');
 test.todo('export: over the row cap (one named constant) the route refuses with its code and a sentence that states the cap and the match count, and writes no file');
+// From #7829 (branch 99225d5224, D7829 "The markers"): an unfiltered list's `total` is the stored summary's count, which a
+// direct batch import does not move until the admin recompute, and a read during a recompute answers from the stored one.
+// So the export counts the rows it would write, in the same read; it never checks its cap against the list's `total`.
+test.todo('export: scope=all with no filter counts its own rows for the cap and the total header; a row inserted after the stored summary (no marker moved) is counted and written');
 test.todo('export: the header row is line 1; scope, row count and date are in the file name; scope, criteria and total are in response headers');
 test.todo('export: "=Formula Start" (exp-l38) is written formula-safe by #7811\'s helper; no cell is blank (Not recorded or the named state)');
 test.todo('export: the refused account gets the same 403 as the list, and the route has its decision in #7824\'s enumeration test and its row in the access matrix');
