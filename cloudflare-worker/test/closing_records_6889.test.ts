@@ -160,6 +160,11 @@ test('a transfer records the Admin who verified it by phone, apart from the reco
   const pick = (items: any[]) => items.map((t: any) => [t.uid === 'tr-old' ? 'old' : 'new', t.phone_verified_by, t.phone_verified_by_name])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   assert.deepEqual(pick(byDeal.body.items), [['new', OTHER_ADMIN, 'Vic Verifier'], ['old', null, null]]);
+  // D6866-p3: an investor reads the transfers recorded against their own closing line, so both are put on INV_A's.
+  db.exec(`INSERT INTO closings (id, deal_id, project_id, status, created_by) VALUES (6889, ${DEAL}, ${PROJECT}, 'closed', ${ADMIN});
+           INSERT INTO closing_lines (uid, closing_id, commitment_id, investor_user_id, amount_cents, created_by)
+             VALUES ('ln-6889-a', 6889, 6889, ${INV_A}, 100, ${ADMIN});
+           UPDATE deal_transfers SET closing_line_uid = 'ln-6889-a';`);
   for (const who of [ADMIN, INV_A]) {
     const list = await call(db, 'GET', '/api/deals/transfers', who);
     assert.equal(list.status, 200, list.text);

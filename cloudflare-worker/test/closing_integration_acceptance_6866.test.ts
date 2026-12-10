@@ -182,13 +182,29 @@ test('conditions: decision-scoped (D461) — the Admin and the lead who voted re
 
 // ---------------------------------------------------------------- the transfer boundary
 
-test('transfers: the record reads to staff, the founder and the round’s investors; an investor of another deal reads no amount', async () => {
+test('transfers: staff and the founder read every transfer; an investor reads only the ones they are party to; another deal\'s investor reads no amount', async () => {
   const db = seedClosingRoom();
-  for (const id of [CX.ADMIN, CX.LEAD, CX.NON_MEMBER, CX.INVESTOR, CX.CO_INVESTOR, CX.FOUNDER]) {
+  for (const id of [CX.ADMIN, CX.LEAD, CX.NON_MEMBER, CX.FOUNDER]) {
     const r = await get(db, P.transfers, { label: 'x', id });
     assert.equal(r.status, 200, `reader ${id}`);
     assert.deepEqual(r.body.items.map((t: any) => [t.uid, t.amount_cents]), [[CX.TRANSFER_UID, CX.TRANSFER_CENTS]], `reader ${id}`);
+    assert.equal(r.body.scope, 'deal', `reader ${id}`);
   }
+  // D6866-p3 (owner, 2026-12-10): each investor reads only the transfers recorded against their own closing line.
+  const own = await get(db, P.transfers, { label: 'i', id: CX.INVESTOR });
+  assert.deepEqual([own.status, own.body.items.map((t: any) => [t.uid, t.amount_cents]), own.body.scope], [200, [[CX.TRANSFER_UID, CX.TRANSFER_CENTS]], 'own']);
+  const co = await get(db, P.transfers, { label: 'c', id: CX.CO_INVESTOR });
+  assert.deepEqual([co.status, co.body.items, co.body.scope], [200, [], 'own'], 'the co-investor is not party to CX.INVESTOR\'s transfer');
+  assert.ok(!co.text.includes(String(CX.TRANSFER_CENTS)) && !co.text.includes(CX.TRANSFER_UID));
+  for (const [id, expected] of [[CX.INVESTOR, [CX.TRANSFER_UID]], [CX.CO_INVESTOR, []]] as const) {
+    const wires = await get(db, '/api/deals/transfers', { label: 'w', id });
+    assert.equal(wires.status, 200);
+    assert.deepEqual(wires.body.items.map((t: any) => t.uid), expected, `the Wires list for ${id}`);
+  }
+  // A transfer recorded with no closing line names no investor: staff read it, no investor does.
+  db.prepare(`INSERT INTO deal_transfers (uid, deal_id, amount_cents, phone_verified, recorded_by, recorded_at) VALUES ('cx6866-unlinked', ?, 1234500, 0, ?, '2026-11-26T10:00:00Z')`).run(CX.DEAL, CX.ADMIN);
+  assert.equal((await get(db, P.transfers, { label: 'a', id: CX.ADMIN })).body.items.length, 2);
+  for (const id of [CX.INVESTOR, CX.CO_INVESTOR]) assert.ok(!(await get(db, P.transfers, { label: 'n', id })).text.includes('cx6866-unlinked'), `investor ${id}`);
   const u = await get(db, P.transfers, { label: 'u', id: CX.UNRELATED });
   assert.equal(u.status, 403);
   assert.ok(!u.text.includes(String(CX.TRANSFER_CENTS)) && !u.text.includes(CX.TRANSFER_UID));

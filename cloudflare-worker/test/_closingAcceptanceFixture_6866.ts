@@ -20,7 +20,7 @@
  *     due date, each with its first `deal_closing_checklist_events` row;
  *   - an IC decision on the deal (created by CX.ADMIN, CX.LEAD voted) with one
  *     open, one met and one waived condition;
- *   - one recorded transfer (CX.TRANSFER_UID);
+ *   - one recorded transfer (CX.TRANSFER_UID), on CX.INVESTOR's closing line;
  *   - an open closing (CX.CLOSING_UID) with one line per commitment, and its
  *     `opened` and `route_set` closing events.
  *
@@ -192,9 +192,10 @@ export function seedClosingRoom(opts: { rail?: boolean } = {}): DatabaseSync {
   cond.run(CX.COND_MET, CX.DECISION_ID, 'Fixture: IP assignment signed', 'met', CX.ADMIN, '2026-11-15 12:02:00', '2026-11-19 10:00:00', CX.ADMIN, null);
   cond.run(CX.COND_WAIVED, CX.DECISION_ID, 'Fixture: second reference call', 'waived', CX.ADMIN, '2026-11-15 12:03:00', '2026-11-19 11:00:00', CX.ADMIN, null);
 
-  // Transfer: one recorded by the admin.
-  db.prepare(`INSERT INTO deal_transfers (uid, deal_id, amount_cents, reference, phone_verified, recorded_by, recorded_at)
-              VALUES (?, ?, ?, 'CX-WIRE-0001', 1, ?, '2026-11-25T10:00:00Z')`).run(CX.TRANSFER_UID, CX.DEAL, CX.TRANSFER_CENTS, CX.ADMIN);
+  // Transfer: one recorded by the admin, against CX.INVESTOR's closing line (D6866-p3: CX.INVESTOR is party to it,
+  // CX.CO_INVESTOR is not).
+  db.prepare(`INSERT INTO deal_transfers (uid, deal_id, amount_cents, reference, phone_verified, recorded_by, recorded_at, closing_line_uid)
+              VALUES (?, ?, ?, 'CX-WIRE-0001', 1, ?, '2026-11-25T10:00:00Z', ?)`).run(CX.TRANSFER_UID, CX.DEAL, CX.TRANSFER_CENTS, CX.ADMIN, CX.LINE_INVESTOR);
 
   // The closing record: open, one line per commitment, and its events.
   db.prepare(`INSERT INTO closings (id, uid, deal_id, project_id, round_label, instrument, template_slug, currency, status, deadline, created_by, created_at)
