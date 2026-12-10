@@ -16,6 +16,7 @@ import {
 } from './pitchStudioModel';
 import ShareDialog from './ShareDialog';
 import ShareBoard from './ShareBoard';
+import ButtonsPanel from './ButtonsPanel.jsx';
 import DeckGrants from './DeckGrants';
 import StudioHome from './StudioHome';
 import ScriptTab from './ScriptTab';
@@ -386,7 +387,11 @@ export function StudioAnalytics({ reads, readOnly }) {
         ) : reads.versions.status !== 'ok' ? (
           <Skeleton h="h-40" testId="pitch-studio-board-loading" />
         ) : current?.id ? (
-          <ShareBoard deckId={current.id} projectId={reads.project?.id ?? null} versions={versions} />
+          <>
+            <ShareBoard deckId={current.id} projectId={reads.project?.id ?? null} versions={versions} />
+            {/* D9789 (#9789, PS-18): the version's button presses, its buttons named from this version's cards. */}
+            <ButtonsPanel deckId={current.id} deck={reads.deck} version={current.version ?? null} projectId={reads.project?.id ?? null} onRetryDeck={reads.reload} />
+          </>
         ) : (
           <div className={`${CARD} p-6 text-center text-[13px] text-axal-muted dark:text-gray-400`} data-testid="pitch-studio-empty">{EMPTY_DECK}</div>
         )}

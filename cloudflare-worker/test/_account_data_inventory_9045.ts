@@ -169,7 +169,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['api_usage_events', 'user_id', 'audit'],
   ['approval_assignments', 'assignee_user_id assigned_by_user_id', 'personal'],
   ['approval_events', 'actor_user_id assignee_user_id', 'audit'],
-  ['article_review_comments', 'resolved_by author_id', 'communications'],
+  ['article_review_comments', 'seen_by resolved_by author_id', 'communications'],
   ['article_revisions', 'saved_by', 'personal'],
   ['article_submission_log', 'author_id', 'audit'],
   ['articles', 'author_user_id reviewer_user_id featured_by approved_by', 'personal'],

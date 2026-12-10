@@ -51,7 +51,7 @@ import { researchProjectBriefsApi } from '../../lib/api/researchProjectBriefs.js
 import { researchProjectComparisonsApi } from '../../lib/api/researchProjectComparisons.js';
 import { comparisonsBadge } from './researchComparisons.js';
 import {
-  LIMITS, NOT_STORED, PROJECT_TABS, archiveScope, draftBody, draftErrors, evidenceRows, progressFractions, statusOf,
+  LIMITS, NOT_STORED, PROJECT_TABS, ROOM_NOTE, archiveScope, draftBody, draftErrors, evidenceRows, progressFractions, statusOf,
 } from './researchProjects.js';
 
 const CARD = 'flex flex-col gap-3 rounded-xl border border-axal-hairline bg-white p-4 dark:border-gray-700 dark:bg-gray-900';
@@ -251,6 +251,23 @@ function AddEvidence({ uid, inProject, onAdded, onClose }) {
   );
 }
 
+/** D6913 part 5 (RS-15 B): where a source came from, and for a room file, its room and how long the grant lasts. */
+function Origin({ p }) {
+  if (!p.room) return <>{p.origin}</>;
+  return (
+    <>
+      {p.origin}
+      <small className="block text-axal-muted dark:text-gray-400">{p.chip}</small>
+      {p.lost ? null : <small className="block text-axal-muted dark:text-gray-400">{p.access}</small>}
+    </>
+  );
+}
+/** RS-16 on a project: the row stays, saying the source is gone and why. */
+function Gone({ p }) {
+  if (!p.lost) return null;
+  return <small className="block font-semibold text-amber-800 dark:text-amber-300">⊘ {p.gone}{p.reason ? ` · ${p.reason}` : ''}</small>;
+}
+
 function Evidence({ data, archived, adding, setAdding, onChanged }) {
   const rows = evidenceRows(data);
   const [failure, setFailure] = useState(null);
@@ -279,20 +296,20 @@ function Evidence({ data, archived, adding, setAdding, onChanged }) {
           <section className={`${CARD} hidden !p-0 sm:flex`} data-testid="evidence-table">
             <table className="w-full text-left text-[12.5px]">
               <thead className="text-[11px] uppercase tracking-wide text-axal-muted dark:text-gray-400">
-                <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Source</th><th className="px-3 py-2">Year</th><th className="px-3 py-2">Kind</th><th className="px-3 py-2">Owner</th><th className="px-3 py-2">Index</th><th className="px-3 py-2">In Ask</th><th className="px-3 py-2 text-right">Passages used</th><th className="px-3 py-2"><span className="sr-only">Actions</span></th></tr>
+                <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Source</th><th className="px-3 py-2">Year</th><th className="px-3 py-2">Kind</th><th className="px-3 py-2">Origin</th><th className="px-3 py-2">Index</th><th className="px-3 py-2">In Ask</th><th className="px-3 py-2 text-right">Passages used</th><th className="px-3 py-2"><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.uid} className="border-t border-axal-hairline align-top dark:border-gray-800" data-testid={`evidence-row-${r.uid}`}>
+                  <tr key={r.uid} className={`border-t border-axal-hairline align-top dark:border-gray-800 ${r.provenance.lost ? 'bg-axal-ground/60 dark:bg-gray-900/60' : ''}`} data-testid={`evidence-row-${r.uid}`}>
                     <td className="px-3 py-2 text-axal-muted dark:text-gray-400">{r.n}</td>
-                    <td className="px-3 py-2"><b className="text-axal-ink dark:text-white">{r.title}</b><small className="block text-axal-muted dark:text-gray-400">{r.origin}</small></td>
+                    <td className="px-3 py-2"><b className={r.provenance.nameless ? 'italic text-axal-muted dark:text-gray-400' : 'text-axal-ink dark:text-white'}>{r.title}</b><small className="block text-axal-muted dark:text-gray-400">{r.origin}</small><Gone p={r.provenance} /></td>
                     <td className="px-3 py-2">{r.year ?? <Unrecorded />}</td>
                     <td className="px-3 py-2 capitalize">{r.kind ?? <Unrecorded />}</td>
-                    <td className="px-3 py-2">You</td>
+                    <td className="px-3 py-2" data-testid={`evidence-origin-${r.uid}`}><Origin p={r.provenance} /></td>
                     <td className="px-3 py-2"><Pill tone={r.index.tone} className="!text-[10.5px]">{mark(r.index)}</Pill>{r.note ? <small className="block text-axal-muted dark:text-gray-400">{r.note} · <Link className="underline" to="/research/library">Open Library</Link></small> : null}</td>
                     <td className="px-3 py-2"><Pill tone={r.answer.tone} className="!text-[10.5px]">{mark(r.answer)}</Pill></td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.passages ?? NOT_RECORDED}</td>
-                    <td className="px-3 py-2 text-right">{r.direct && !archived ? <button type="button" className="text-[12px] font-bold text-axal-muted underline hover:text-axal-ink dark:text-gray-400 dark:hover:text-white" onClick={() => remove(r)} data-testid={`button-remove-${r.uid}`}>Remove</button> : null}</td>
+                    <td className="px-3 py-2 text-right">{r.provenance.nameless ? <Link to="/research/diligence" className="text-[12px] font-bold text-axal-muted underline hover:text-axal-ink dark:text-gray-400 dark:hover:text-white" data-testid={`evidence-back-to-room-${r.uid}`}>Back to the room</Link> : r.direct && !archived ? <button type="button" className="text-[12px] font-bold text-axal-muted underline hover:text-axal-ink dark:text-gray-400 dark:hover:text-white" onClick={() => remove(r)} data-testid={`button-remove-${r.uid}`}>Remove</button> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -302,16 +319,18 @@ function Evidence({ data, archived, adding, setAdding, onChanged }) {
           <ul className="flex flex-col gap-2 sm:hidden" data-testid="evidence-cards">
             {rows.map((r) => (
               <li key={r.uid} className={CARD}>
-                <b className="text-axal-ink dark:text-white">{r.title}</b>
+                <b className={r.provenance.nameless ? 'italic text-axal-muted dark:text-gray-400' : 'text-axal-ink dark:text-white'}>{r.title}</b>
                 <span className={MUTED}>{r.origin}</span>
+                <span className={MUTED} data-testid={`evidence-card-origin-${r.uid}`}>Origin: <Origin p={r.provenance} /></span>
+                <Gone p={r.provenance} />
                 <span className="flex flex-wrap gap-1.5"><Pill tone={r.index.tone} className="!text-[10.5px]">{mark(r.index)}</Pill><Pill tone={r.answer.tone} className="!text-[10.5px]">{mark(r.answer)}</Pill></span>
                 <span className={MUTED}>Passages used: {r.passages ?? NOT_RECORDED}</span>
-                {r.direct && !archived ? <button type="button" className={SECONDARY} onClick={() => remove(r)}>Remove from project</button> : null}
+                {r.provenance.nameless ? <Link to="/research/diligence" className={SECONDARY}>Back to the room</Link> : r.direct && !archived ? <button type="button" className={SECONDARY} onClick={() => remove(r)}>Remove from project</button> : null}
               </li>
             ))}
           </ul>
           <p className="text-[11.5px] text-axal-faint dark:text-gray-500">
-            Removing a source takes it out of this project only; it stays in your Library. A source added through a collection leaves with the collection.
+            {rows.some((r) => r.provenance.room) ? `${ROOM_NOTE} ` : ''}Removing a source takes it out of this project only; it stays in your Library. A source added through a collection leaves with the collection.
             {unattributed ? ` ${unattributed} cited ${unattributed === 1 ? 'passage was' : 'passages were'} recorded without its document, so ${unattributed === 1 ? 'it is' : 'they are'} not counted against a source.` : ''}
           </p>
         </>

@@ -7,6 +7,8 @@
  *   `revisions`, `lines` (exact text and minor units, each with its state), currency, basis and periods.
  * `revision(projectId, uid)` → `{ item }`: one exact revision, superseded or not.
  * `pins(projectId)` → `{ items }`: each pin with the revision it points at and `superseded_by`.
+ * `beside(projectId, uid, sourceKey)` → `{ figure, ledger, rows }`: part 5, one total beside the founder's own Mercury
+ *   and Stripe, never summed; the venture's founder only (403 `founder_only` for anyone else).
  */
 import { request } from '../api.js';
 
@@ -16,4 +18,6 @@ export const financialStatementsApi = {
   revision: (projectId, uid) =>
     request(`/financial-statements/${encodeURIComponent(projectId)}/revisions/${encodeURIComponent(uid)}`),
   pins: (projectId) => request(`/financial-statements/${encodeURIComponent(projectId)}/pins`),
+  beside: (projectId, uid, sourceKey) =>
+    request(`/financial-statements/${encodeURIComponent(projectId)}/revisions/${encodeURIComponent(uid)}/beside?line=${encodeURIComponent(sourceKey)}`),
 };

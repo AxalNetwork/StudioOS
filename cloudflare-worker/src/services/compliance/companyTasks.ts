@@ -28,6 +28,7 @@ import type { Env, User } from '../../types';
 import { isAdmin, newUid } from '../../routes/_t13t14t15_helpers';
 import { loadScope, type Scope } from '../agents/teams';
 import { columnOf, createWorkTask, type WorkTask } from '../agents/workBoard';
+import { canAccessProject, readMembershipFacts } from '../projectAccess';
 
 type Company = Extract<Scope, { kind: 'company' }>;
 export type ComplianceActor = { user: User; agentId?: never } | { agentId: number; costMicrousd?: number | null; user?: never };
@@ -95,7 +96,7 @@ async function agentOfCompany(env: Env, s: Company, agentId: number) {
 const agentName = (r: { agent_first: string | null; agent_last: string | null; agent_role: string | null }) =>
   [r.agent_first, r.agent_last].filter(Boolean).join(' ') || r.agent_role || 'Agent';
 
-function dto(r: Row, links: LinkedItem[]) {
+function dto(r: Row, links: LinkedItem[], withheld = 0) {
   const owner = r.assignee_kind === 'person' && r.person_uid ? { kind: 'person' as const, uid: r.person_uid, name: r.person_name }
     : r.assignee_kind === 'agent' && r.agent_uid ? { kind: 'agent' as const, uid: r.agent_uid, name: agentName(r) } : null;
   return {
@@ -107,21 +108,55 @@ function dto(r: Row, links: LinkedItem[]) {
     review_state: r.review_state, needs_reassignment: r.needs_reassignment === 1,
     project: r.project_id ? { id: r.project_id, name: r.project_name } : null,
     linked_work: links[0] ?? null, linked_items: links,
+    // D9602 part 9: linked work on projects this viewer cannot open, counted with no title or project.
+    linked_items_withheld: withheld,
   };
 }
 export type TaskDto = ReturnType<typeof dto>;
 
 type LinkedItem = { uid: string; task_number: number | null; title: string; project_id: number; project_name: string | null; column: string };
-async function linksOf(env: Env, ids: number[]): Promise<Map<number, LinkedItem[]>> {
-  const out = new Map<number, LinkedItem[]>();
+type ReadLink = LinkedItem & { founder_id: number | null };
+
+/**
+ * D9602 part 9 (#9602, rule 4): the projects among these this viewer can open (`canAccessProject`, membership read
+ * once). A company seat does not open a project (the `tenancyScope` rule), so a compliance task's linked work on a
+ * project, and that project in "Create work", reach only people who can open it.
+ */
+async function openable(env: Env, user: User, projects: readonly { id: number; founder_id: number | null }[]): Promise<Set<number>> {
+  const facts = await readMembershipFacts(env, user.id, projects.map((p) => p.id));
+  const out = new Set<number>();
+  for (const p of projects) if (await canAccessProject(env, user, p, { membership: facts })) out.add(p.id);
+  return out;
+}
+
+/** The viewer's view of a task's links: those on projects they can open, and how many others there are. */
+function seen(links: ReadLink[], open: Set<number>): { shown: LinkedItem[]; withheld: number } {
+  const shown = links.filter((l) => open.has(l.project_id)).map(({ founder_id: _f, ...l }) => l);
+  return { shown, withheld: links.length - shown.length };
+}
+
+/**
+ * A task as one viewer may read it (D9602 part 9). A person sees the links on projects they can open; an agent's
+ * reply carries only the count, since what it may read about a project is its sponsor's to decide (D9602 rule 2).
+ */
+async function taskFor(env: Env, s: Company, viewer: User | null, taskUid: string) {
+  const row = await rowOf(env, s, taskUid);
+  const own = (await linksOf(env, [row.id])).get(row.id) ?? [];
+  const open = viewer ? await openable(env, viewer, own.map((l) => ({ id: l.project_id, founder_id: l.founder_id }))) : new Set<number>();
+  const v = seen(own, open);
+  return dto(row, v.shown, v.withheld);
+}
+
+async function linksOf(env: Env, ids: number[]): Promise<Map<number, ReadLink[]>> {
+  const out = new Map<number, ReadLink[]>();
   if (!ids.length) return out;
-  const r = await env.DB.prepare(`SELECT t.compliance_ref, t.uid, t.task_number, t.title, t.project_id, t.board_column, t.status, p.name AS project_name
+  const r = await env.DB.prepare(`SELECT t.compliance_ref, t.uid, t.task_number, t.title, t.project_id, t.board_column, t.status, p.name AS project_name, p.founder_id
       FROM scope_tasks t LEFT JOIN projects p ON p.id = t.project_id
      WHERE t.compliance_ref IN (SELECT value FROM json_each(?)) AND t.scope_kind = 'project' ORDER BY t.id`)
-    .bind(JSON.stringify(ids)).all<{ compliance_ref: number; uid: string; task_number: number | null; title: string; project_id: number; board_column: string | null; status: string; project_name: string | null }>();
+    .bind(JSON.stringify(ids)).all<{ compliance_ref: number; uid: string; task_number: number | null; title: string; project_id: number; board_column: string | null; status: string; project_name: string | null; founder_id: number | null }>();
   for (const x of r.results ?? []) {
     const list = out.get(x.compliance_ref) ?? [];
-    list.push({ uid: x.uid, task_number: x.task_number, title: x.title, project_id: x.project_id, project_name: x.project_name,
+    list.push({ uid: x.uid, task_number: x.task_number, title: x.title, project_id: x.project_id, project_name: x.project_name, founder_id: x.founder_id,
       column: columnOf({ board_column: x.board_column as WorkTask['board_column'], status: x.status as WorkTask['status'] }) });
     out.set(x.compliance_ref, list);
   }
@@ -178,14 +213,17 @@ export async function listTasks(env: Env, s: Company, user: User, f: ListFilter 
     .bind(s.id, status, status, jurisdiction, jurisdiction, types, types, owner, owner, owner, owner, LIST_CAP + 1).all<Row>();
   const rows = (r.results ?? []).slice(0, LIST_CAP);
   const links = await linksOf(env, rows.map((x) => x.id));
-  const projects = await env.DB.prepare('SELECT id, name FROM projects WHERE company_id = ? ORDER BY name, id LIMIT 200')
-    .bind(s.id).all<{ id: number; name: string }>();
+  const projects = (await env.DB.prepare('SELECT id, name, founder_id FROM projects WHERE company_id = ? ORDER BY name, id LIMIT 200')
+    .bind(s.id).all<{ id: number; name: string; founder_id: number | null }>()).results ?? [];
+  const linked = [...links.values()].flat().map((l) => ({ id: l.project_id, founder_id: l.founder_id }));
+  const open = await openable(env, user, [...projects, ...linked]);
   return {
     company: { uid: s.uid, name: s.name },
     viewer: { can_manage: viewer.can_manage, can_comment: viewer.seat, read_only: viewer.read_only },
-    tasks: rows.map((x) => dto(x, links.get(x.id) ?? [])),
+    tasks: rows.map((x) => { const v = seen(links.get(x.id) ?? [], open); return dto(x, v.shown, v.withheld); }),
     truncated: (r.results ?? []).length > LIST_CAP,
-    projects: projects.results ?? [],
+    // D9602 part 9: "Create work" offers only the company's projects this viewer can open.
+    projects: projects.filter((p) => open.has(p.id)).map(({ id, name }) => ({ id, name })),
   };
 }
 
@@ -197,6 +235,8 @@ export async function readTask(env: Env, s: Company, user: User, taskUid: string
   const viewer = await gate(env, s, user, 'read');
   const row = await rowOf(env, s, taskUid);
   const links = await linksOf(env, [row.id]);
+  const own = links.get(row.id) ?? [];
+  const view = seen(own, await openable(env, user, own.map((l) => ({ id: l.project_id, founder_id: l.founder_id }))));
   const ev = await env.DB.prepare(`SELECT c.uid, c.kind, c.created_at, c.body, c.detail_json, c.actor_kind, c.cost_microusd,
       u.uid AS person_uid, u.name AS person_name, a.uid AS agent_uid, a.role_key AS agent_role, a.first_name AS agent_first, a.last_name AS agent_last
     FROM compliance_task_events c LEFT JOIN users u ON u.id = c.actor_user_id LEFT JOIN team_agents a ON a.id = c.actor_agent_id
@@ -214,7 +254,7 @@ export async function readTask(env: Env, s: Company, user: User, taskUid: string
   return {
     company: { uid: s.uid, name: s.name },
     viewer: { can_manage: viewer.can_manage, can_comment: viewer.seat, read_only: viewer.read_only },
-    task: dto(row, links.get(row.id) ?? []), timeline,
+    task: dto(row, view.shown, view.withheld), timeline,
   };
 }
 
@@ -295,7 +335,7 @@ export async function updateTask(env: Env, s: Company, user: User, taskUid: stri
       has('jurisdiction'), f.jurisdiction ?? null, has('event_type'), f.event_type ?? null, has('recurrence'), f.recurrence ?? null, row.id),
     eventStmt(env, row.id, 'updated', { user }, { detail: { fields: keys.map((k) => (k === 'due_date' ? 'due' : k === 'event_type' ? 'type' : k)) } }),
   ]);
-  return dto(await rowOf(env, s, taskUid), (await linksOf(env, [row.id])).get(row.id) ?? []);
+  return taskFor(env, s, user, taskUid);
 }
 
 /** The assignee picker (company-scoped, mirroring #3994's project one): seat holders in two groups, and the company's agents. No email. */
@@ -349,7 +389,7 @@ export async function assignTask(env: Env, s: Company, user: User, taskUid: stri
       .bind(kind, personId, agentId, row.id),
     eventStmt(env, row.id, 'assigned', { user }, { detail: { assignee_kind: kind } }),
   ]);
-  return dto(await rowOf(env, s, taskUid), (await linksOf(env, [row.id])).get(row.id) ?? []);
+  return taskFor(env, s, user, taskUid);
 }
 
 async function preparer(env: Env, s: Company, actor: ComplianceActor) {
@@ -375,7 +415,7 @@ export async function readyForReview(env: Env, s: Company, actor: ComplianceActo
     env.DB.prepare(`UPDATE compliance_events SET review_state = 'ready_for_review', updated_at = datetime('now') WHERE id = ?`).bind(row.id),
     eventStmt(env, row.id, 'ready_for_review', actor),
   ]);
-  return dto(await rowOf(env, s, taskUid), (await linksOf(env, [row.id])).get(row.id) ?? []);
+  return taskFor(env, s, (actor.user ?? null), taskUid);
 }
 
 /**
@@ -406,7 +446,7 @@ export async function markDone(env: Env, s: Company, actor: ComplianceActor, tas
       .bind(newUid(), next, user.id, row.id, next));
   }
   await env.DB.batch(stmts);
-  return dto(await rowOf(env, s, taskUid), (await linksOf(env, [row.id])).get(row.id) ?? []);
+  return taskFor(env, s, (actor.user ?? null), taskUid);
 }
 
 /** Reopen a done task (a company admin). */
@@ -418,7 +458,7 @@ export async function reopenTask(env: Env, s: Company, user: User, taskUid: stri
     env.DB.prepare(`UPDATE compliance_events SET completion_status = 'pending', completed_at = NULL, completed_by_user_id = NULL, updated_at = datetime('now') WHERE id = ?`).bind(row.id),
     eventStmt(env, row.id, 'reopened', { user }),
   ]);
-  return dto(await rowOf(env, s, taskUid), (await linksOf(env, [row.id])).get(row.id) ?? []);
+  return taskFor(env, s, user, taskUid);
 }
 
 /**

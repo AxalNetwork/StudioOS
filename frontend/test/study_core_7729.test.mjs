@@ -219,20 +219,23 @@ test('a failed study read is Unavailable with Try again, never None', async () =
   } finally { await m.unmount(); restore(); }
 });
 
-test('the frame offers Size and labels unfinished sections', async () => {
+test('the frame offers every section, the seventh included, and mounts Report and monitoring at its address', async () => {
   const study = { product: 'Booking', product_boundary: null, business_model: null, decision: null, horizon_months: null, origin: null, version: 0 };
   const { m, restore } = await mountStudy('/research/projects/p1/study', { study: async () => studyRead({ study }) });
   try {
     await settle(m);
     const nav = textOf(byTid(m, 'study-sections'));
-    assert.match(nav, /1 · Scope and questions2 · Customers and demand3 · Size and scenarios4 · Competition and pricing5 · Entry strategy and risks6 · Evidence and findings7 · Report and monitoringNot built yet/);
+    // D7735: the seventh section is built, so every section is; the not-built rule itself is pinned by `studySections` above.
+    assert.match(nav, /1 · Scope and questions2 · Customers and demand3 · Size and scenarios4 · Competition and pricing5 · Entry strategy and risks6 · Evidence and findings7 · Report and monitoring$/);
+    assert.doesNotMatch(nav, /Not built yet/);
     assert.match(textOf(byTid(m, 'study-home-scope')), /No segment yet/);
-    assert.match(textOf(byTid(m, 'study-home-report')), /Not built yet/);
+    assert.doesNotMatch(textOf(byTid(m, 'study-home-report')), /Not built yet/);
   } finally { await m.unmount(); restore(); }
   const two = await mountStudy('/research/projects/p1/study/report', { study: async () => studyRead({ study }) });
   try {
     await settle(two.m);
-    assert.match(textOf(byTid(two.m, 'study-not-built-report')), /Not built yet.*Report and monitoring is not built yet/);
+    assert.equal(byTid(two.m, 'study-not-built-report'), null);
+    assert.ok(byTid(two.m, 'study-report-section'), 'the Report and monitoring section mounts at its address');
   } finally { await two.m.unmount(); two.restore(); }
 });
 

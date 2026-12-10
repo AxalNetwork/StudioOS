@@ -835,7 +835,7 @@ export default function FundsZone({ zoneActions, zoneFilters, role = 'founder', 
 
       <div role="tabpanel" id="funds-panel-directory" aria-labelledby="funds-tab-directory" hidden={tab !== 'directory'}>
         <FundDirectory isAdded={isAdded} onAdd={addDirectoryFund} busy={directoryBusy}
-          dossierOf={dossierOf} listState={listState} notice={directoryNote} onTotal={setDirectoryTotal}
+          dossierOf={dossierOf} listState={listState} notice={directoryNote} onTotal={setDirectoryTotal} onBulkSaved={load}
           band={directorySeen ? <MoneyBand /> : null} role={role} />
       </div>
     </div>

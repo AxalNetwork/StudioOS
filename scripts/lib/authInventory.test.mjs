@@ -187,7 +187,8 @@ test('the real Worker: routes an earlier reader misread are read right, and ever
   // App middleware on every /api/* request gates nothing: a published article still reads as public.
   // Mutation checked: '/api/*' middleware counted → this reads optional_auth and fails.
   assert.equal(at('GET', '/api/articles')?.gate, 'public');
-  for (const r of rows) assert.match(r.family, /^\/api\/[^/]+$/, `${r.method} ${r.path}`);
+  // D6997 (#6997): /sitemap.xml is the one Worker route outside /api: one exact path (`run_worker_first`), its own family.
+  for (const r of rows) assert.match(r.family, /^\/api\/[^/]+$|^\/sitemap\.xml$/, `${r.method} ${r.path}`);
 });
 
 
