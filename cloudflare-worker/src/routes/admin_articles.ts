@@ -151,6 +151,28 @@ async function loadArticle(env: Env, id: number) {
   ).bind(id).first<any>();
 }
 
+// D9808 (#9808) — "Seen by the reviewer". The drawer read (`GET /:id`) stamps the author's
+// replies on the article as seen, once, when the reading admin has written a comment on it
+// (owner answer 2 = A). An admin who never commented, the author's own reads (an admin reading
+// their own article included), `/api/articles/mine` and the queue and list reads never stamp.
+// The first stamp wins and is never moved (`seen_at IS NULL`). A failed stamp is logged and the
+// drawer still answers with its usual body (owner answer 1 = A).
+async function stampRepliesSeen(env: Env, articleId: number, authorId: number, adminId: number): Promise<void> {
+  if (adminId === authorId) return;
+  try {
+    const commented = await env.DB.prepare(
+      'SELECT 1 AS yes FROM article_review_comments WHERE article_id = ? AND author_id = ? LIMIT 1',
+    ).bind(articleId, adminId).first<any>();
+    if (!commented) return;
+    await env.DB.prepare(
+      `UPDATE article_review_comments SET seen_at = datetime('now'), seen_by = ?
+        WHERE article_id = ? AND parent_id IS NOT NULL AND author_id = ? AND seen_at IS NULL`,
+    ).bind(adminId, articleId, authorId).run();
+  } catch {
+    console.error('[admin_articles] reply seen stamp failed', { article_id: articleId });
+  }
+}
+
 // D1291 (#3387): the queue read the Pipeline board, list and Calendar draw
 // (services/articleQueue.ts). `status` keeps its old meaning, one raw status,
 // so today's page reads what it always did; `stage` adds ready and scheduled.
@@ -204,12 +226,14 @@ adminArticles.get('/performance', async (c) => {
 });
 
 adminArticles.get('/:id', async (c) => {
-  await requireAdmin(c);
+  const admin = await requireAdmin(c);
   await ensureNewsSchema(c.env);
   const id = Number(c.req.param('id'));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'invalid' }, 400);
   const row = await loadArticle(c.env, id);
   if (!row) return c.json({ error: 'not_found' }, 404);
+  // D9808: before the comment read below, so the drawer may show its own stamp.
+  await stampRepliesSeen(c.env, id, Number(row.author_user_id), Number(admin.id));
   // D1293 — each revision names who saved it; `saved_by_name` is null when
   // that account is gone, and the drawer says so rather than guessing.
   const revs = await c.env.DB.prepare(

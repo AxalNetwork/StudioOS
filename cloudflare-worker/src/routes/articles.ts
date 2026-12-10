@@ -449,14 +449,21 @@ articles.get('/draft/:id', async (c) => {
   // (`admin_articles.ts`) returns. Null when the thread is open, when it was resolved before
   // migration 636 recorded who, or when that account is gone: not recorded, never a guess.
   // The resolver's user id stays on the admin read.
+  // D9808 (#9808): `seen_at` and `seen_by_name` on every row, null where nothing was seen: when
+  // a reviewing admin first opened the author's reply in the review drawer, and that admin's name.
+  // The name is null with the time kept when that account is gone. The reviewer's id is never
+  // returned here.
   const cmts = await c.env.DB.prepare(
     `SELECT c.id, c.author_id, c.body, c.anchor, c.resolved_at, c.created_at,
             c.parent_id, c.edited_at,
             u.name AS author_name, u.role AS author_role,
-            CASE WHEN c.resolved_at IS NULL THEN NULL ELSE rb.name END AS resolved_by_name
+            CASE WHEN c.resolved_at IS NULL THEN NULL ELSE rb.name END AS resolved_by_name,
+            c.seen_at,
+            CASE WHEN c.seen_at IS NULL THEN NULL ELSE sb.name END AS seen_by_name
        FROM article_review_comments c
        LEFT JOIN users u ON u.id = c.author_id
        LEFT JOIN users rb ON rb.id = c.resolved_by
+       LEFT JOIN users sb ON sb.id = c.seen_by
       WHERE c.article_id = ? ORDER BY c.created_at, c.id`,
   ).bind(id).all<any>();
   return c.json({ article: authorArticleShape(row), comments: cmts.results || [] });
