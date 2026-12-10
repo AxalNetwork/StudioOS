@@ -33,7 +33,7 @@ async function mount({ remembered = null, search = '', me = async () => remember
   if (remembered) localStorage.setItem('user', JSON.stringify(remembered));
   const box = document.createElement('div'); document.body.appendChild(box);
   const root = createRoot(box);
-  const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+  const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r)); });
   await act(async () => { root.render(h(MemoryRouter, { initialEntries: [`/${search}`] }, h(AuthProvider, null, h(PublicNav)))); });
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   const pr = (n) => Object.entries(n || {}).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
