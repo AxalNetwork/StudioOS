@@ -25,13 +25,29 @@ const ITEMS = [
 ];
 const TICKETS = [{ id: 412, title: '[Data room invite link shows as expired for one investor]', status: 'open', type: 'bug', priority: 'medium', created_at: '2026-11-30T10:00:00Z', updated_at: '2026-12-01T10:00:00Z', github_issue_number: 41 }];
 
-async function open(page, request, { width, dark, mine = { items: ITEMS, submitted_last_24h: 1, submission_limit: 5 }, path = '/help/tickets' }) {
+// The clock is pinned so the follow-up rule (3 days after filing, D9821 part 2) reads the same on every run:
+// on 1 Dec the first report has been Received for 4 days.
+const NOW = '2026-12-01T12:00:00Z';
+// Every load of /help/tickets posts these two on its own; anything else a test sees was sent by what it clicked.
+const PAGE_LOAD_POSTS = new Set(['POST /api/public/analytics/pageview', 'POST /api/tickets/sync']);
+const sentByClicks = (calls) => calls.filter((c) => !PAGE_LOAD_POSTS.has(c));
+
+async function open(page, request, { width, dark, mine = { items: ITEMS, submitted_last_24h: 1, submission_limit: 5 }, path = '/help/tickets', now = NOW, calls = [] }) {
   const m = await prepare(page, request, { as: 'security' });
+  await page.clock.setFixedTime(new Date(now));
+  // Catch the mailto link the proposal opens instead of handing it to a mail app.
+  await page.addInitScript(() => {
+    document.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href^="mailto:"]') : null;
+      if (a) { window.__mailto = a.href; e.preventDefault(); }
+    }, true);
+  });
   const user = { ...m.security.user, role: 'founder', is_superadmin: false, name: '[Maya Ruiz]' };
   await page.addInitScript((u) => { localStorage.setItem('user', JSON.stringify(u)); }, user);
   await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
   await page.route('**/api/**', async (route) => {
     const p = new URL(route.request().url()).pathname;
+    if (route.request().method() !== 'GET') calls.push(`${route.request().method()} ${p}`);
     if (p === '/api/auth/me') return route.fulfill({ json: user });
     if (p === '/api/onboarding/progress') return route.fulfill({ json: { flow: 'founder', completed_at: '2026-10-01' } });
     if (p === '/api/settings/appearance') return route.fulfill({ json: { theme: dark ? 'dark' : 'light' } });
@@ -117,3 +133,90 @@ for (const width of [1440, 390]) {
     });
   }
 }
+
+// ---------------------------------------------------------------------------
+// Part 2 — Eadwyn's follow-up proposal (HC17 A, D to F), at both widths and both themes.
+// ---------------------------------------------------------------------------
+for (const width of [1440, 390]) {
+  for (const dark of [false, true]) {
+    const name = `${width}-${dark ? 'dark' : 'light'}`;
+
+    test(`the follow-up: Edit, then Open in mail app with the edited text, nothing sent from the page, at ${name}`, async ({ page, request }, info) => {
+      const calls = [];
+      const section = await open(page, request, { width, dark, calls });
+      const proposal = section.getByRole('group', { name: /^Proposal from Eadwyn: Your report on \[Sample page: Invite link\] has been Received since 27 Nov 2026/ });
+      await expect(proposal).toBeVisible();
+      await expect(proposal).toContainText('Eadwyn sends nothing');
+      await proposal.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`hc17a-${name}.png`), fullPage: true });
+      expect((await new AxeBuilder({ page }).include('#security-reports').analyze()).violations.map((v) => v.id)).toEqual([]);
+      for (const b of ['Accept', 'Edit', 'Discard']) {
+        const box = await proposal.getByRole('button', { name: b, exact: true }).boundingBox();
+        if (width < 500) expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      // No side scroll at 390 with the proposal open.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+      await proposal.getByRole('button', { name: 'Edit', exact: true }).click();
+      const editing = section.getByRole('group', { name: 'Proposal from Eadwyn: Edit the follow-up before it opens' });
+      const box = editing.getByRole('textbox', { name: 'Follow-up draft' });
+      await expect(box).toHaveValue(/sec_aaaaaaaaaaaaaaaaaaaa[^]*27 Nov 2026[^]*still reads Received/);
+      await expect(box).not.toHaveValue(/revoked on Monday/);
+      await page.screenshot({ path: info.outputPath(`hc17d-${name}.png`), fullPage: true });
+      await box.fill('[My own follow-up words.]');
+      await editing.getByRole('button', { name: 'Open in mail app' }).click();
+
+      const done = section.getByRole('status', { name: 'Follow-up opened in your mail app' });
+      await expect(done).toContainText('[My own follow-up words.]');
+      await expect(done).toContainText('Eadwyn sent nothing. If you press Send, it goes to security@axal.vc from your own mail.');
+      await page.screenshot({ path: info.outputPath(`hc17e-${name}.png`), fullPage: true });
+      const mailto = new URL(await page.evaluate(() => window.__mailto));
+      expect(mailto.protocol + mailto.pathname).toBe('mailto:security@axal.vc');
+      expect(mailto.searchParams.get('subject')).toBe('Follow-up on security report sec_aaaaaaaaaaaaaaaaaaaa');
+      expect(mailto.searchParams.get('body')).toBe('[My own follow-up words.]');
+      expect(sentByClicks(calls)).toEqual([]);
+    });
+
+    test(`the follow-up: Discard says so, holds for a day in this browser, then returns, at ${name}`, async ({ page, request }, info) => {
+      const calls = [];
+      const section = await open(page, request, { width, dark, calls });
+      const proposal = section.getByTestId('sr-fup');
+      await proposal.getByRole('button', { name: 'Discard' }).click();
+      const note = section.getByTestId('sr-fup-dismissed');
+      await expect(note).toHaveAttribute('role', 'status');
+      await expect(note).toContainText('Proposal dismissed.');
+      await expect(note).toContainText('Nothing was drafted or sent. Eadwyn proposes it again only if a report stays Received for another day.');
+      await page.screenshot({ path: info.outputPath(`hc17f-${name}.png`), fullPage: true });
+      expect(await page.evaluate(() => window.__mailto || null)).toBeNull();
+
+      // Same browser, 23 hours later: still held.
+      await page.clock.setFixedTime(new Date(Date.parse(NOW) + 23 * 3600 * 1000));
+      await page.reload();
+      await expect(section.getByRole('heading', { name: 'Your security reports' })).toBeVisible();
+      await expect(section.locator('[data-report="sec_aaaaaaaaaaaaaaaaaaaa"]').first()).toBeAttached();
+      await expect(section.getByTestId('sr-fup')).toHaveCount(0);
+      // A day after the Discard, the report still Received: the proposal is back.
+      await page.clock.setFixedTime(new Date(Date.parse(NOW) + 25 * 3600 * 1000));
+      await page.reload();
+      await expect(section.getByTestId('sr-fup')).toBeVisible();
+      expect(sentByClicks(calls)).toEqual([]);
+    });
+  }
+}
+
+test('the follow-up waits for 3 days and for a report still Received', async ({ page, request }) => {
+  // 29 Nov: the Received report is two days old, so nothing is proposed.
+  const early = await open(page, request, { width: 1440, dark: false, now: '2026-11-29T12:00:00Z' });
+  await expect(early.locator('[data-report="sec_aaaaaaaaaaaaaaaaaaaa"]').first()).toBeAttached();
+  await expect(early.getByTestId('sr-fup')).toHaveCount(0);
+});
+
+test('Accept opens the mail app with the draft as written: reference, affected and filed date only', async ({ page, request }) => {
+  const calls = [];
+  const section = await open(page, request, { width: 1440, dark: false, calls });
+  await section.getByTestId('sr-fup').getByRole('button', { name: 'Accept' }).click();
+  await expect(section.getByTestId('sr-fup-done')).toBeVisible();
+  const body = new URL(await page.evaluate(() => window.__mailto)).searchParams.get('body');
+  expect(body).toBe('Hello, I sent report sec_aaaaaaaaaaaaaaaaaaaa about [Sample page: Invite link] on 27 Nov 2026. It still reads Received. Could you confirm it reached you?');
+  expect(sentByClicks(calls)).toEqual([]);
+});

@@ -16,8 +16,9 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   MEMBER_STATUS, memberStatus, timeline, dayOf, lastChanged, givenText,
   sectionFromRead, sectionFromError, followHref, reportFromSearch,
+  followUpFor, followUpDraft, followUpMailto, withDismissal, recordedMs, FOLLOW_UP_AFTER_DAYS, FOLLOW_UP_DISMISSED_KEY,
 } from '../src/lib/securityReportsView.js';
-import { SecurityReportsView, ReportDrawer, Timeline } from '../src/pages/docs/v2/SecurityReportsSection.jsx';
+import { SecurityReportsView, ReportDrawer, Timeline, FollowUpProposal } from '../src/pages/docs/v2/SecurityReportsSection.jsx';
 import { HelpTicketSheetView } from '../src/pages/docs/v2/HelpTicketSheet.jsx';
 
 const row = (over) => ({
@@ -167,4 +168,94 @@ test('the drawer never draws the note from HQ or the severity, even when the rea
   assert.doesNotMatch(out, /Sample admin/);
   assert.doesNotMatch(out, /\bhigh\b/i);
   assert.doesNotMatch(view(sectionFromRead({ ...MINE, items: [withHq] })), /Sample HQ-only note|\bhigh\b/i);
+});
+
+// ---------------------------------------------------------------------------
+// Part 2 — Eadwyn's follow-up proposal (HC17 A, D to F). The owner's answers of 2026-12-10: Q1 A (3 days after
+// filing, still Received) and Q2 A (a Discard is kept in this browser and the proposal returns a day later).
+// ---------------------------------------------------------------------------
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const FILED = Date.UTC(2026, 10, 27, 9, 14, 0); // RECEIVED.created_at, read as D1's UTC text
+
+test('the follow-up waits exactly 3 days after filing, and only for a report still Received (Q1 A)', () => {
+  assert.equal(FOLLOW_UP_AFTER_DAYS, 3);
+  assert.equal(recordedMs('2026-11-27 09:14:00'), FILED, 'a D1 stamp with no zone is UTC');
+  assert.equal(recordedMs('2026-11-27T09:14:00Z'), FILED);
+  // D1's text is UTC whatever the reader's zone: read it as local time and a member west of UTC waits hours longer.
+  const zone = process.env.TZ;
+  process.env.TZ = 'America/Los_Angeles';
+  try { assert.equal(recordedMs('2026-11-27 09:14:00'), FILED, 'still UTC in another time zone'); } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
+  assert.equal(followUpFor([RECEIVED], FILED + 3 * DAY - 1), null, 'one millisecond short of 3 days: nothing');
+  assert.equal(followUpFor([RECEIVED], FILED + 3 * DAY)?.uid, RECEIVED.uid, 'at 3 days: proposed');
+  const later = FILED + 30 * DAY;
+  for (const r of [LOOKING, FIXED, CLOSED_STRAIGHT]) assert.equal(followUpFor([r], later), null, `${r.status}: never proposed`);
+  // Still `open` but HQ recorded a look: not Received in the member's words' sense, so no nudge.
+  assert.equal(followUpFor([row({ acknowledged_at: '2026-11-28 10:00:00' })], later), null);
+  // A filing date that cannot be read is never guessed into a proposal.
+  assert.equal(followUpFor([row({ created_at: null })], later), null);
+  assert.equal(followUpFor([row({ created_at: 'yesterday' })], later), null);
+});
+
+test('with several waiting reports, the oldest filed is the one proposed', () => {
+  const older = row({ uid: 'sec_eeeeeeeeeeeeeeeeeeee', created_at: '2026-11-20 08:00:00' });
+  assert.equal(followUpFor([RECEIVED, older, LOOKING], FILED + 10 * DAY).uid, older.uid);
+  assert.equal(followUpFor([older, RECEIVED], FILED + 10 * DAY).uid, older.uid, 'not the first in the list, the oldest');
+});
+
+test('a Discard holds the proposal for one day, then it returns while the report stays Received (Q2 A)', () => {
+  const now = FILED + 5 * DAY;
+  const dismissedAt = now - 2 * HOUR;
+  assert.equal(followUpFor([RECEIVED], now, { [RECEIVED.uid]: dismissedAt }), null, 'within the day: held');
+  assert.equal(followUpFor([RECEIVED], dismissedAt + DAY - 1, { [RECEIVED.uid]: dismissedAt }), null);
+  assert.equal(followUpFor([RECEIVED], dismissedAt + DAY, { [RECEIVED.uid]: dismissedAt })?.uid, RECEIVED.uid, 'a day later: back');
+  // A Discard of one report does not hold another.
+  const older = row({ uid: 'sec_eeeeeeeeeeeeeeeeeeee', created_at: '2026-11-20 08:00:00' });
+  assert.equal(followUpFor([RECEIVED, older], now, { [older.uid]: dismissedAt }).uid, RECEIVED.uid);
+  // A record that is not a number holds nothing.
+  assert.equal(followUpFor([RECEIVED], now, { [RECEIVED.uid]: 'soon' })?.uid, RECEIVED.uid);
+  // The record keeps only references still listed, plus the new one.
+  assert.deepEqual(withDismissal({ sec_gone: 1, [LOOKING.uid]: 2, junk: 'x' }, RECEIVED.uid, 99, [RECEIVED.uid, LOOKING.uid]),
+    { [LOOKING.uid]: 2, [RECEIVED.uid]: 99 });
+  assert.equal(FOLLOW_UP_DISMISSED_KEY, 'axal.securityReports.followUpDismissed.v1');
+});
+
+test('the draft names the reference, what is affected and the filed date, and never copies what the member wrote', () => {
+  const report = row({ how_to_reproduce: '[Step one of a private reproduction.]' });
+  const d = followUpDraft(report);
+  assert.equal(d.subject, `Follow-up on security report ${report.uid}`);
+  assert.equal(d.question, `Your report on ${report.affected} has been Received since 27 Nov 2026 and not yet looked at. Draft a follow-up to security@axal.vc?`);
+  assert.match(d.body, new RegExp(`${report.uid}[^]*27 Nov 2026[^]*still reads Received`));
+  for (const text of [report.what_happened, report.how_to_reproduce]) {
+    assert.ok(!d.body.includes(text) && !d.question.includes(text), 'the member\'s own words stay out of the draft');
+  }
+  const href = followUpMailto(d.subject, d.body);
+  assert.ok(href.startsWith('mailto:security@axal.vc?subject='), 'it opens the member\'s mail app; nothing is sent from here');
+  assert.equal(new URLSearchParams(href.split('?')[1]).get('body'), d.body);
+});
+
+test('HC17 A: the proposal sits at the top of the list with Accept, Edit and Discard, and says Eadwyn sends nothing', () => {
+  const proposal = h(FollowUpProposal, { report: RECEIVED, onSettled() {}, openMail() {} });
+  const html = view(sectionFromRead(MINE), { followUp: proposal });
+  assert.match(html, /aria-label="Proposal from Eadwyn: Your report on \[Sample page: Invite link\] has been Received since 27 Nov 2026/);
+  assert.ok(html.indexOf('data-testid="sr-fup"') < html.indexOf('<table'), 'above the rows');
+  assert.deepEqual([...html.matchAll(/data-testid="sr-fup"[^]*?<\/section>/g)][0][0].match(/<button[^>]*>([^<]+)<\/button>/g).map((b) => b.replace(/<[^>]+>/g, '')),
+    ['Accept', 'Edit', 'Discard']);
+  assert.match(html, /no model run · Eadwyn sends nothing/);
+  assert.match(html, /It does not copy what you wrote\./);
+  for (const w of [/advi[cs]/i, /recommend/i, /fiduciar/i]) assert.doesNotMatch(html, w);
+  // Only on a list: never over the empty, loading, failed or refused states.
+  for (const s of [{ kind: 'loading' }, sectionFromRead({ items: [] }), { kind: 'unavailable' }, { kind: 'signed_out' }]) {
+    assert.doesNotMatch(view(s, { followUp: proposal }), /sr-fup/);
+  }
+});
+
+test('wiring: the section reads the Discard record from this browser and the rule picks the report', () => {
+  const src = readFileSync(resolve('frontend/src/pages/docs/v2/SecurityReportsSection.jsx'), 'utf8');
+  assert.match(src, /followUpFor\(section\.items, now\(\), safeReadJSON\(FOLLOW_UP_DISMISSED_KEY, \{\}\)\)/);
+  assert.match(src, /safeWriteJSON\(FOLLOW_UP_DISMISSED_KEY, withDismissal\(/);
+  assert.doesNotMatch(src, /fetch\(|securityReportsApi\.(?!mine)/, 'part 2 adds no request: Eadwyn sends nothing');
 });

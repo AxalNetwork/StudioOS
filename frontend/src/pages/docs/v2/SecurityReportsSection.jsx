@@ -8,7 +8,9 @@ import { useEscapeClose } from '../../../components/useEscapeClose.js';
 import {
   SECTION_ID, SECURITY_EMAIL, memberStatus, timeline, lastChanged, dayOf, givenText,
   sectionFromRead, sectionFromError, reportFromSearch,
+  followUpFor, followUpDraft, followUpMailto, withDismissal, FOLLOW_UP_DISMISSED_KEY,
 } from '../../../lib/securityReportsView.js';
+import { safeReadJSON, safeWriteJSON } from '../../../lib/storage.js';
 
 // ---------------------------------------------------------------------------
 // D9821 (#9821, part 1) — "Your security reports" on /help/tickets, built to the
@@ -23,7 +25,10 @@ import {
 //   HC20  the phone: cards, and the report as a full-height sheet;
 //   HC21  dark.
 // The tickets above load on their own; this section's read never blocks them.
-// Eadwyn's follow-up proposal (HC17 A, D to F) is part 2 of #9821.
+// Part 2 (HC17 A, D to F): Eadwyn's follow-up proposal at the top of the section,
+// a rule over status and recorded dates with no model run (`followUpFor`). Accept
+// and "Open in mail app" open the member's own mail app; Eadwyn sends nothing.
+// A Discard is kept in this browser only (the owner's Q2 A).
 // ---------------------------------------------------------------------------
 
 const LABEL = 'font-mono text-[10px] font-medium uppercase tracking-[0.11em] text-gray-500 dark:text-gray-400';
@@ -240,6 +245,99 @@ function Skeleton() {
   );
 }
 
+const FUP_CARD = 'flex flex-col gap-2 rounded-xl border-[1.5px] border-violet-500 bg-white px-3.5 py-3 dark:border-violet-400 dark:bg-gray-900';
+const FUP_EYEBROW = 'inline-flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.07em] text-gray-500 dark:text-gray-400';
+const FUP_FOOT = 'text-[11.5px] text-gray-500 dark:text-gray-400';
+const SMALL_PRIMARY = 'inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-[9px] bg-violet-600 px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-violet-700 md:min-h-0';
+const SMALL_SECONDARY = 'inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-[9px] border border-gray-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-gray-700 hover:border-violet-200 hover:text-violet-700 md:min-h-0 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:text-violet-300';
+
+const Mark = () => (
+  <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-violet-600 text-[11px] font-bold text-white">E</span>
+);
+
+// The member's own mail app opens through an ordinary mailto link, the same way the drawer's address does.
+function openInMailApp(href) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.hidden = true;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/**
+ * HC17 A (the proposal), D (edit before it opens), E (opened in your mail app) and F (dismissed). `report` is the
+ * one `followUpFor` chose. `onSettled` records the reference in this browser so the proposal waits another day.
+ */
+export function FollowUpProposal({ report, onSettled, openMail = openInMailApp }) {
+  const draft = followUpDraft(report);
+  const [stage, setStage] = useState('proposal');
+  const [body, setBody] = useState(draft.body);
+  const [sentBody, setSentBody] = useState('');
+  const open = (text) => {
+    openMail(followUpMailto(draft.subject, text));
+    setSentBody(text);
+    setStage('done');
+    onSettled?.(report.uid);
+  };
+  const discard = () => { setStage('dismissed'); onSettled?.(report.uid); };
+
+  if (stage === 'dismissed') {
+    return (
+      <div role="status" className="flex items-start gap-2.5 rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-3 text-[12.5px] dark:border-gray-700 dark:bg-gray-800" data-testid="sr-fup-dismissed">
+        <span aria-hidden="true" className="font-bold text-gray-700 dark:text-gray-300">–</span>
+        <div>
+          <b className="text-gray-900 dark:text-gray-100">Proposal dismissed.</b>
+          <div className="text-gray-600 dark:text-gray-400">Nothing was drafted or sent. Eadwyn proposes it again only if a report stays Received for another day.</div>
+        </div>
+      </div>
+    );
+  }
+  if (stage === 'done') {
+    return (
+      <section role="status" aria-label="Follow-up opened in your mail app" className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white px-3.5 py-3 dark:border-gray-700 dark:bg-gray-900" data-testid="sr-fup-done">
+        <b className="text-[13.5px] text-gray-900 dark:text-gray-100">Opened in your mail app</b>
+        <div className="whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[12.5px] text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+          {`To: ${SECURITY_EMAIL}\nSubject: ${draft.subject}\n\n${sentBody}`}
+        </div>
+        <span className={FUP_FOOT}>Eadwyn sent nothing. If you press Send, it goes to {SECURITY_EMAIL} from your own mail.</span>
+      </section>
+    );
+  }
+  const title = stage === 'edit' ? 'Edit the follow-up before it opens' : draft.question;
+  return (
+    <section role="group" aria-label={`Proposal from Eadwyn: ${title}`} className={FUP_CARD} data-testid="sr-fup" data-stage={stage} data-report={report.uid}>
+      <span className={FUP_EYEBROW}><Mark />From Eadwyn · proposal</span>
+      <b className="text-[13.5px] leading-snug text-gray-900 dark:text-gray-100">{title}</b>
+      {stage === 'proposal' ? (
+        <p className="m-0 text-[12px] text-gray-600 dark:text-gray-400">The draft names the reference, what is affected and the filed date. It does not copy what you wrote.</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <span className="font-mono text-[11.5px] text-gray-600 dark:text-gray-400">To: {SECURITY_EMAIL}<br />Subject: {draft.subject}</span>
+          <label htmlFor="sr-fup-body" className="sr-only">Follow-up draft</label>
+          <textarea id="sr-fup-body" value={body} onChange={(e) => setBody(e.target.value)} rows={5}
+            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100" />
+        </div>
+      )}
+      <span className={FUP_FOOT}>{stage === 'proposal' ? '≡ Page data · no model run · Eadwyn sends nothing' : 'Open in mail app opens your mail app with this text'}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {stage === 'proposal' ? (
+          <>
+            <button type="button" className={SMALL_PRIMARY} onClick={() => open(draft.body)}>Accept</button>
+            <button type="button" className={SMALL_SECONDARY} onClick={() => setStage('edit')}>Edit</button>
+          </>
+        ) : (
+          <>
+            <button type="button" className={SMALL_PRIMARY} onClick={() => open(body)} disabled={!body.trim()}>Open in mail app</button>
+            <button type="button" className={SMALL_SECONDARY} onClick={() => setStage('proposal')}>Back</button>
+          </>
+        )}
+        <button type="button" className={SMALL_SECONDARY} onClick={discard}>Discard</button>
+      </div>
+    </section>
+  );
+}
+
 const REFUSED_WORDS = {
   signed_out: 'Sign in to see your security reports.',
   support_session: 'Use your own sign-in to read your private security reports.',
@@ -249,12 +347,13 @@ const REFUSED_WORDS = {
  * The section without its read: `section` is the state from `sectionFromRead` / `sectionFromError`, or
  * `{ kind: 'loading' }`. Exported so a test can draw every state.
  */
-export function SecurityReportsView({ section, highlight = null, onOpen, onRetry, onReport }) {
+export function SecurityReportsView({ section, highlight = null, onOpen, onRetry, onReport, followUp = null }) {
   const kind = section?.kind || 'loading';
   const canReport = kind === 'list' || kind === 'empty';
   return (
     <section id={SECTION_ID} aria-labelledby="sr-title" className={`${CARD} scroll-mt-20 overflow-hidden`} data-testid="security-reports" data-state={kind}>
       <Header count={kind === 'list' ? section.items.length : null} onReport={onReport} canReport={canReport && !section.capReached} />
+      {kind === 'list' && followUp && <div className="border-b border-gray-100 p-3 dark:border-gray-800">{followUp}</div>}
       {kind === 'loading' && <Skeleton />}
       {kind === 'unavailable' && (
         <div className="p-4">
@@ -284,13 +383,24 @@ export function SecurityReportsView({ section, highlight = null, onOpen, onRetry
 }
 
 /** The section with its read. `reloadKey` changes when a report was just sent from this page. */
-export default function SecurityReportsSection({ onReport, reloadKey = 0 }) {
+export default function SecurityReportsSection({ onReport, reloadKey = 0, now = Date.now, openMail }) {
   const location = useLocation();
   const highlight = reportFromSearch(location.search);
   const [section, setSection] = useState({ kind: 'loading' });
   const [open, setOpen] = useState(null);
   const opener = useRef(null);
   const landed = useRef(null);
+  // The report Eadwyn proposes a follow-up for is chosen once per read, so a Discard or Accept shows its outcome in
+  // place instead of jumping to the next report.
+  const [fup, setFup] = useState(null);
+  useEffect(() => {
+    if (section.kind !== 'list') { setFup(null); return; }
+    setFup(followUpFor(section.items, now(), safeReadJSON(FOLLOW_UP_DISMISSED_KEY, {})));
+  }, [section, now]);
+  const settle = useCallback((uid) => {
+    const listed = section.kind === 'list' ? section.items.map((r) => r.uid) : [];
+    safeWriteJSON(FOLLOW_UP_DISMISSED_KEY, withDismissal(safeReadJSON(FOLLOW_UP_DISMISSED_KEY, {}), uid, now(), listed));
+  }, [section, now]);
 
   const load = useCallback(() => {
     setSection({ kind: 'loading' });
@@ -324,7 +434,8 @@ export default function SecurityReportsSection({ onReport, reloadKey = 0 }) {
 
   return (
     <>
-      <SecurityReportsView section={section} highlight={highlight} onOpen={onOpen} onRetry={load} onReport={onReport} />
+      <SecurityReportsView section={section} highlight={highlight} onOpen={onOpen} onRetry={load} onReport={onReport}
+        followUp={fup ? <FollowUpProposal key={fup.uid} report={fup} onSettled={settle} openMail={openMail} /> : null} />
       {open && <ReportDrawer report={open} onClose={onClose} onReport={onReport ? () => { setOpen(null); onReport(); } : null} />}
     </>
   );
