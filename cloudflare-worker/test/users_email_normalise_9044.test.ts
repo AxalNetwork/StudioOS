@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
+import { SCHEMA_OPTIONS, openSchema } from './_schema_once.mjs';
 import { migrationNumber } from '../../scripts/lib/migrationPlan.mjs';
 
 const FILE = '202612021828_9044_users_email_normalise.sql';
@@ -16,15 +16,13 @@ const BELOW = migrationNumber(FILE);
 
 // The schema before this migration, built once and copied into a fresh handle per test.
 function before(): DatabaseSync {
-  const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
-  loadSchema(db, { below: BELOW });
+  const db: DatabaseSync = openSchema({ below: BELOW }, SCHEMA_OPTIONS as any);
   return db;
 }
 
 // The migrated schema, as every other Worker test sees it.
 function after(): DatabaseSync {
-  const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
-  loadSchema(db);
+  const db: DatabaseSync = openSchema({}, SCHEMA_OPTIONS as any);
   return db;
 }
 
