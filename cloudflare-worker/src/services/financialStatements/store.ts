@@ -60,7 +60,9 @@ function shape(r: Row, lines: Line[]) {
   const period = (k: 'requested' | 'returned') => r[`${k}_as_of`] ? { as_of: r[`${k}_as_of`] } : r[`${k}_start`] ? { start: r[`${k}_start`], end: r[`${k}_end`] } : null;
   return { uid: r.uid, provider: r.provider, entity_key: r.entity_key, report: r.report as Report, basis: r.basis, currency: r.currency,
     precision: r.precision, requested: period('requested')!, returned: period('returned'), period_mismatch: !!r.period_mismatch,
-    revision: r.revision, fingerprint: r.fingerprint, imported_at: r.imported_at, superseded_by: r.superseded_by ?? null, lines };
+    revision: r.revision, fingerprint: r.fingerprint, imported_at: r.imported_at, superseded_by: r.superseded_by ?? null,
+    // D5836 part 2 (#5836): the revision this one corrected, so a reader can step back through a statement's revisions.
+    supersedes: r.supersedes ?? null, lines };
 }
 async function linesOf(env: Env, ids: number[]) {
   const out = new Map<number, Line[]>();
@@ -75,6 +77,7 @@ async function linesOf(env: Env, ids: number[]) {
 export async function readLatest(env: Env, s: Scope, filter: { report?: Report } = {}) {
   await project(env, s, false);
   const rows = (await env.DB.prepare(`SELECT s.*, (SELECT n.uid FROM financial_statement_snapshots n WHERE n.supersedes_id = s.id) AS superseded_by,
+      (SELECT b.uid FROM financial_statement_snapshots b WHERE b.id = s.supersedes_id) AS supersedes,
       (SELECT COUNT(*) FROM financial_statement_snapshots o WHERE o.project_id = s.project_id AND o.provider = s.provider AND o.entity_key = s.entity_key
         AND o.report = s.report AND o.window_key = s.window_key AND o.basis = s.basis AND o.currency = s.currency) AS revisions
     FROM financial_statement_snapshots s
@@ -88,7 +91,8 @@ export async function readLatest(env: Env, s: Scope, filter: { report?: Report }
 /** One exact revision, superseded or not, as pinned evidence points at it. */
 export async function readRevision(env: Env, s: Scope, uid: string) {
   await project(env, s, false);
-  const r = await env.DB.prepare(`SELECT s.*, (SELECT n.uid FROM financial_statement_snapshots n WHERE n.supersedes_id = s.id) AS superseded_by FROM financial_statement_snapshots s WHERE s.uid = ? AND s.project_id = ?`).bind(uid, s.projectId).first<Row>();
+  const r = await env.DB.prepare(`SELECT s.*, (SELECT n.uid FROM financial_statement_snapshots n WHERE n.supersedes_id = s.id) AS superseded_by,
+      (SELECT b.uid FROM financial_statement_snapshots b WHERE b.id = s.supersedes_id) AS supersedes FROM financial_statement_snapshots s WHERE s.uid = ? AND s.project_id = ?`).bind(uid, s.projectId).first<Row>();
   if (!r) throw new StatementRefusal('snapshot_not_found', 404);
   return shape(r, (await linesOf(env, [r.id])).get(r.id) ?? []);
 }
