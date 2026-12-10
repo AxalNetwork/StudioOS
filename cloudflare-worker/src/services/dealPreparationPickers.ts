@@ -7,7 +7,9 @@
  * admin on this deployment), the same gate as the queue. They are not a general directory: a project row carries
  * only what choosing an issuer needs (its name, its linked company and whether that company is archived), and a
  * lead row only an active admin or partner's id and name, never an email; an investor row (#10167) only an active
- * investor's id and name, never an email.
+ * investor's id and name, never an email. "Investor" is the licence, read as `heldLicences` reads it (D4472, D5058): the
+ * primary role unless its `licences` row is not in force, or a live `account_licences` grant (owner, 2026-12-10, answer A
+ * on #10167: any active investor account; a private preparation has no deal to be related to yet).
  *
  * A FAILED READ IS NOT EMPTY. A query that throws propagates; the route answers 503 `picker_unavailable`, which the
  * screen shows as "unavailable" with a retry, never as "no projects".
@@ -98,9 +100,13 @@ export async function pickPreparationInvestors(env: Env, opts: { q?: unknown; cu
   const after = afterOf(opts.cursor);
   const like = likePattern(opts.q);
   const res = await env.DB.prepare(
-    `SELECT id, name FROM users
-      WHERE role = 'investor' AND is_active = 1 AND (? IS NULL OR id > ?) AND (? IS NULL OR name LIKE ? ESCAPE '\\')
-      ORDER BY id ASC LIMIT ?`,
+    `SELECT u.id, u.name FROM users u
+      WHERE u.is_active = 1 AND (
+        (u.role = 'investor' AND NOT EXISTS (SELECT 1 FROM licences l WHERE l.licence_family = 'user' AND l.holder_type = 'user'
+           AND l.holder_id = CAST(u.id AS TEXT) AND l.licence_type = 'investor' AND l.status NOT IN ('active', 'renewal_pending')))
+        OR EXISTS (SELECT 1 FROM account_licences g WHERE g.user_id = u.id AND g.licence = 'investor' AND g.revoked_at IS NULL))
+        AND (? IS NULL OR u.id > ?) AND (? IS NULL OR u.name LIKE ? ESCAPE '\\')
+      ORDER BY u.id ASC LIMIT ?`,
   ).bind(after, after, like, like, limit + 1).all<any>();
   const rows = res.results || [];
   const page = rows.slice(0, limit);

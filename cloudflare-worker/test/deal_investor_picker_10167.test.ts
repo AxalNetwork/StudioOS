@@ -251,3 +251,25 @@ test('P10 · any platform admin lists; a disabled investor reads as absent (200,
     assert.notDeepEqual(down.body, disabled.body);
   } finally { db.close(); }
 });
+
+test('P11 · owner answer A (10 Dec): the investor licence lists, not the role alone', async () => {
+  const db = freshDb();
+  try {
+    db.exec(`
+      INSERT INTO users (id, role, name, email, is_active) VALUES
+        (40, 'founder', 'Gus Granted', 'gus@example.test', 1), (41, 'founder', 'Rae Revoked', 'rae@example.test', 1),
+        (42, 'investor', 'Sid Suspended', 'sid@example.test', 1), (43, 'investor', 'Lia Licensed', 'lia@example.test', 1);
+      INSERT INTO account_licences (user_id, licence, source, granted_at, revoked_at) VALUES
+        (40, 'investor', 'admin', '2026-12-01', NULL), (41, 'investor', 'admin', '2026-12-01', '2026-12-05');
+      INSERT INTO licences (uid, licence_ref, licence_family, licence_type, holder_type, holder_id, status, created_at) VALUES
+        ('lic-42', 'U-42', 'user', 'investor', 'user', '42', 'suspended', '2026-12-01'),
+        ('lic-43', 'U-43', 'user', 'investor', 'user', '43', 'active', '2026-12-01');
+    `);
+    const ids = (await pick(db, AUTHOR, '?limit=50')).body.items.map((i: any) => i.id);
+    assert.ok(ids.includes(40), 'a live investor grant on another primary role is listed');
+    assert.ok(!ids.includes(41), 'a revoked grant is not');
+    assert.ok(!ids.includes(42), 'an investor role whose licence is suspended is not');
+    assert.ok(ids.includes(43), 'an investor role whose licence is active is');
+    assert.ok(!ids.includes(30), 'a founder with no investor licence is not');
+  } finally { db.close(); }
+});
