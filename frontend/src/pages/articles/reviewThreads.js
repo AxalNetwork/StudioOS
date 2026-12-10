@@ -16,12 +16,26 @@ const byTime = (a, b) => {
 
 /**
  * Threads from the flat comment list, oldest first. A thread is a comment with
- * no `parent_id`; its replies are the rows whose `parent_id` is its id. A reply
- * whose parent is not in the list (removed with its thread) is dropped, never
+ * no `parent_id`; its replies are every row whose chain of `parent_id`s leads
+ * to it. The reply routes only answer a first comment, so a chain is one step
+ * long, but a reply to a reply (an older row) still stays with its root, in
+ * time order, rather than vanishing. A reply whose chain does not reach a
+ * comment in the list (removed with its thread), or loops, is dropped, never
  * shown as a thread of its own.
  */
 export function buildThreads(comments) {
   const rows = Array.isArray(comments) ? comments.filter((c) => c && c.id != null) : [];
+  const byId = new Map(rows.map((c) => [Number(c.id), c]));
+  const rootOf = (row) => {
+    const seen = new Set();
+    let at = row;
+    while (at && at.parent_id != null) {
+      if (seen.has(Number(at.id))) return null;
+      seen.add(Number(at.id));
+      at = byId.get(Number(at.parent_id));
+    }
+    return at ? Number(at.id) : null;
+  };
   const tops = rows.filter((c) => c.parent_id == null).sort(byTime);
   return tops.map((c, i) => ({
     n: i + 1,
@@ -29,7 +43,7 @@ export function buildThreads(comments) {
     comment: c,
     open: !c.resolved_at,
     general: !c.anchor,
-    replies: rows.filter((r) => r.parent_id != null && Number(r.parent_id) === Number(c.id)).sort(byTime),
+    replies: rows.filter((r) => r.parent_id != null && rootOf(r) === Number(c.id)).sort(byTime),
   }));
 }
 

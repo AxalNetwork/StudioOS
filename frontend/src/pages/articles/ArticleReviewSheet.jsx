@@ -305,13 +305,16 @@ function Thread({ thread, ctx }) {
  */
 export default function ArticleReviewSheet({
   article, comments, viewer, loading, refreshFailed, onRetryRefresh, onReply,
-  onJump, onClose, onSendForReview, sentIds, phone, draftWith,
+  onJump, onClose, onSendForReview, sentIds, phone, draftWith, onComposing,
 }) {
   const headRef = useRef(null);
   const [show, setShow] = useState({ open: true, resolved: true });
   const [replyTo, setReplyTo] = useState(null);
   useEscapeClose(onClose);
   useEffect(() => { headRef.current?.focus(); }, []);
+  // AR7: while a reply box is open the page steps Publish… down, so Send is the one filled action.
+  useEffect(() => { onComposing?.(replyTo != null); }, [replyTo, onComposing]);
+  useEffect(() => () => onComposing?.(false), [onComposing]);
 
   const threads = useMemo(() => buildThreads(comments), [comments]);
   const counts = threadCounts(threads);

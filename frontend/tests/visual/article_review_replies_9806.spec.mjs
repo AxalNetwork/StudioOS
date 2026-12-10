@@ -57,6 +57,13 @@ async function open(page, request, { width, dark, comments = COMMENTS, reply = '
       return route.fulfill({ json: { proposal: { uid: 'prop-1', payload: { comment_id: 101, body: REPLY } }, option: 'draft:article-reply', cost: { charged_microusd: 2000, usage_log_id: 9 } } });
     }
     if (p === '/api/ai/rail/proposals/prop-1/decide') { calls.push(`decide:${req.postDataJSON().decision}`); return route.fulfill({ json: { ok: true } }); }
+    const replyTo = /^\/api\/articles\/41\/comments\/(\d+)\/replies$/.exec(p);
+    if (replyTo && replyTo[1] !== '101' && req.method() === 'POST') {
+      calls.push(`reply:${replyTo[1]}`);
+      const { body } = req.postDataJSON();
+      rows = [...rows, cmt({ id: 111, parent_id: Number(replyTo[1]), author_id: me.id, author_name: user.name, author_role: user.role, body, created_at: '2026-12-10 09:00:00' })];
+      return route.fulfill({ status: 201, json: { id: 111, parent_id: Number(replyTo[1]), ok: true } });
+    }
     if (p === '/api/articles/41/comments/101/replies' && req.method() === 'POST') {
       calls.push('reply');
       if (reply === 'comment_not_found') return route.fulfill({ status: 404, json: { error: 'comment_not_found' } });
@@ -116,6 +123,11 @@ for (const width of [1440, 390]) {
       await expect(box).toBeFocused();
       await expect(area.getByTestId('review-reply-send')).toBeDisabled();
       await expect(area).toContainText('You can’t edit or delete a reply after you send it.');
+      // AR7: while composing, Send is the one filled action; Publish… in the toolbar is outlined.
+      if (width >= 500) {
+        const filled = (l) => l.evaluate((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)' && !/^rgb\(255, 255, 255\)$/.test(getComputedStyle(el).backgroundColor));
+        expect(await filled(page.getByTestId('article-publish-open'))).toBe(false);
+      }
       await page.keyboard.type(REPLY);
       await expect(area.getByTestId('review-reply-counter')).toHaveText(`${REPLY.length} / 5,000`);
       const send = area.getByTestId('review-reply-send');
@@ -125,6 +137,9 @@ for (const width of [1440, 390]) {
       await send.focus();
       await page.keyboard.press('Enter');
       await expect(page.getByText('Reply sent. [Rae Reviewer] gets a notice; your text stays here.')).toBeVisible();
+      // The toast never covers the sheet's footer (the answered count and Send for review again).
+      const [t, f] = [await page.getByTestId('toast-message').boundingBox(), await sheet.getByTestId('review-footer').boundingBox()];
+      expect(t.x + t.width <= f.x || t.x >= f.x + f.width || t.y + t.height <= f.y || t.y >= f.y + f.height, JSON.stringify({ t, f })).toBe(true);
       await expect(first.getByTestId('review-reply').filter({ hasText: REPLY })).toContainText('you');
       await expect(first).toContainText('Sent · just now');
       await expect(first.getByTestId('review-reply-open')).toBeFocused();
@@ -135,6 +150,8 @@ for (const width of [1440, 390]) {
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();
       await expect(entry).toBeFocused();
+      // The box closed with the sheet: Publish… is filled again.
+      await expect(page.getByTestId('article-publish-open')).toHaveClass(/bg-violet-600/);
     });
   }
 }
@@ -271,4 +288,50 @@ test('050: Send for review again opens Publish… and the article stays Changes 
   // Opening Publish… sends nothing: the author still chooses Send again there.
   await expect(page.getByText('changes requested').first()).toBeVisible();
   expect(calls.filter((c) => /submit|status|publish/.test(c))).toEqual([]);
+});
+
+// ─────────────────────────────────────────────── continuation (11 Dec): the passage and a resolved thread
+
+const selection = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  return el && el.tagName === 'TEXTAREA' ? el.value.slice(el.selectionStart, el.selectionEnd) : null;
+});
+
+for (const width of [1440, 390]) {
+  test(`Jump to passage selects the unchanged quotation in the editor, at ${width}`, async ({ page, request }) => {
+    const entry = await open(page, request, { width, dark: false });
+    await entry.click();
+    const sheet = page.getByRole('dialog', { name: 'Review comments' });
+    await sheet.getByRole('article', { name: 'Comment 1, open' }).getByTestId('review-jump').click();
+    expect(await selection(page)).toBe('[Most first hires fail within a year');
+    // On a phone the sheet steps aside so the passage is in view.
+    if (width < 500) await expect(sheet).toBeHidden();
+  });
+}
+
+test('a passage the article has moved on from is quoted as it was, with no Jump', async ({ page, request }) => {
+  const entry = await open(page, request, { width: 1440, dark: false });
+  await entry.click();
+  const third = page.getByRole('dialog', { name: 'Review comments' }).getByRole('article', { name: 'Comment 3, resolved' });
+  await third.getByRole('button', { name: 'Show ›' }).click();
+  await expect(third.getByTestId('review-passage-changed')).toHaveText('Passage changed since the comment · quoted as it was');
+  await expect(third).toContainText('“[our ops lead owned payroll”');
+  await expect(third.getByTestId('review-jump')).toHaveCount(0);
+});
+
+test('a reply on a resolved thread: the reopen line, then it posts once and the open count does not move', async ({ page, request }) => {
+  const calls = [];
+  const entry = await open(page, request, { width: 1440, dark: false, calls });
+  await entry.click();
+  const sheet = page.getByRole('dialog', { name: 'Review comments' });
+  const third = sheet.getByRole('article', { name: 'Comment 3, resolved' });
+  await third.getByRole('button', { name: 'Show ›' }).click();
+  await expect(third).toContainText('This thread is resolved. The reviewer can reopen it.');
+  await third.getByTestId('review-reply-open').click();
+  await third.getByTestId('review-reply-text').fill('[Spelled out in the second paragraph now.]');
+  await third.getByTestId('review-reply-send').click();
+  await expect(third.getByTestId('review-reply').filter({ hasText: '[Spelled out in the second paragraph now.]' })).toContainText('you');
+  expect(calls.filter((c) => c.startsWith('reply'))).toEqual(['reply:103']);
+  await expect(sheet.getByTestId('review-filter-resolved')).toContainText('Resolved (1)');
+  await expect(sheet.getByTestId('review-footer')).toContainText('0 of 2 open comments answered');
 });

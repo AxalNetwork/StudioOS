@@ -216,3 +216,54 @@ test('043: the box counts as the Worker cuts (UTF-16 units, slice(0, 5000)); it 
   assert.equal(replyCheck(astral + 'a').canSend, false, 'one unit more would be cut by the Worker, so Send is off');
   assert.equal(replyCheck('a'.repeat(4999) + ' ').canSend, true);
 });
+
+// ─────────────────────────────────────────────── continuation (11 Dec)
+
+test('a reply to a reply stays with its root thread, in time order; a broken or looping chain is dropped', () => {
+  // The reply routes answer a first comment only (articles.ts, parent_id IS NULL), so these are older rows.
+  const NESTED = cmt({ id: 120, parent_id: 104, author_id: AUTHOR, author_name: '[Ada Example]', author_role: 'member', body: '[Will do.]', created_at: '2026-10-22 10:00:00' });
+  const DEEPER = cmt({ id: 121, parent_id: 120, body: '[Thanks.]', created_at: '2026-10-22 11:00:00' });
+  const LOOP_A = cmt({ id: 130, parent_id: 131, created_at: '2026-10-23 12:00:00' });
+  const LOOP_B = cmt({ id: 131, parent_id: 130, created_at: '2026-10-23 12:01:00' });
+  const t = buildThreads([DEEPER, ...ROWS, NESTED, LOOP_A, LOOP_B]);
+  assert.deepEqual(t.map((x) => x.id), [101, 102, 103], 'no reply becomes a thread of its own');
+  assert.deepEqual(t[1].replies.map((r) => r.id), [104, 120, 121], 'every reply under comment 2, oldest first');
+  assert.ok(!t.some((x) => x.replies.some((r) => [106, 130, 131].includes(r.id))), 'orphans and loops are not drawn');
+  // The author's reply two steps down still answers the thread.
+  assert.deepEqual(answeredCount(t, AUTHOR), { answered: 1, open: 2 });
+  const html = sheet({ comments: [...ROWS, NESTED, DEEPER] });
+  assert.match(html, /aria-label="Replies to comment 2"[^]*\[Agree\. One paragraph\.\][^]*\[Will do\.\][^]*\[Thanks\.\]/);
+});
+
+test('the counts follow a thread that changes status: resolved, then reopened', () => {
+  const resolved = ROWS.map((r) => (r.id === 101 ? { ...r, resolved_at: '2026-10-25 09:00:00', resolved_by_name: '[Rae Reviewer]' } : r));
+  const withMine = [...resolved, R_MINE];
+  assert.deepEqual(threadCounts(buildThreads(withMine)), { open: 1, resolved: 2, total: 3 });
+  assert.deepEqual(answeredCount(buildThreads(withMine), AUTHOR), { answered: 0, open: 1 }, 'an answer on a resolved thread no longer counts');
+  assert.equal(entryCount({ loading: false, threads: buildThreads(withMine) }), '1 open');
+  const html = sheet({ comments: withMine });
+  assert.match(html, /Open <span[^>]*>\(1\)<\/span>/);
+  assert.match(html, /Resolved <span[^>]*>\(2\)<\/span>/);
+  assert.match(html, /aria-label="Comment 1, resolved"/);
+  // The reviewer reopens it: back to two open, and the author's reply counts again.
+  const reopened = withMine.map((r) => (r.id === 101 ? { ...r, resolved_at: null, resolved_by_name: null } : r));
+  assert.deepEqual(threadCounts(buildThreads(reopened)), { open: 2, resolved: 1, total: 3 });
+  assert.deepEqual(answeredCount(buildThreads(reopened), AUTHOR), { answered: 1, open: 2 });
+});
+
+test('the landed #9808 read (#10172): every row carries seen_at and seen_by_name; only the author’s seen replies say so', () => {
+  // The shape of GET /api/articles/draft/:id on main after #10172: both keys on every row, null where nothing was seen.
+  const landed = [...ROWS, R_MINE].map((r) => ({ ...r, seen_at: null, seen_by_name: null }));
+  landed[landed.length - 1] = { ...landed[landed.length - 1], seen_at: '2026-10-24 09:00:00', seen_by_name: null };
+  const html = sheet({ comments: landed });
+  assert.equal(count(html, /Seen by/g), 1, 'one receipt: the author’s seen reply');
+  assert.match(html, /Seen by the reviewer/, 'the name is null when that account is gone; the time is kept');
+  assert.equal(seenLine(landed.find((r) => r.id === 104)), null, 'an admin’s reply has no receipt');
+});
+
+test('composing: Send in the box is the one filled action; Send for review again stays outlined until a reply is sent', () => {
+  const composing = sheet({ comments: ROWS });
+  assert.match(composing, /class="[^"]*border-slate-300[^"]*"[^>]*data-testid="review-send-again"/);
+  const answered = sheet({ comments: [...ROWS, R_MINE] });
+  assert.match(answered, /class="[^"]*bg-violet-600[^"]*"[^>]*data-testid="review-send-again"/);
+});

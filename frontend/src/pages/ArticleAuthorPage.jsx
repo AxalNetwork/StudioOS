@@ -354,6 +354,8 @@ export default function ArticleAuthorPage() {
   // D9806 (#9806): the Review comments sheet (AR7 to AR11). `reviewLoading` is a
   // re-read after a send; the first read comes with the article (AR9A).
   const [reviewOpen, setReviewOpen] = useState(false);
+  // AR7 (D9806): a reply box is open in the Review comments sheet.
+  const [composing, setComposing] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(null);
   const [sentIds, setSentIds] = useState(() => new Set());
@@ -1137,7 +1139,7 @@ export default function ArticleAuthorPage() {
                         {STATUS_LABEL[article.status]}
                       </button>
                     ) : (
-                      <button onClick={() => setPublishOpen(true)} className="text-sm px-3 py-1.5 bg-violet-600 text-white rounded hover:bg-violet-700 flex items-center gap-1" data-testid="article-publish-open">
+                      <button onClick={() => setPublishOpen(true)} className={`text-sm px-3 py-1.5 rounded flex items-center gap-1 ${composing && reviewOpen ? 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800' : 'bg-violet-600 text-white hover:bg-violet-700'}`} data-testid="article-publish-open">
                         <Send className="w-4 h-4" /> Publish…
                       </button>
                     )}
@@ -1402,6 +1404,7 @@ export default function ArticleAuthorPage() {
           onSendForReview={() => { setReviewOpen(false); setPublishOpen(true); }}
           sentIds={sentIds}
           phone={phoneSheet}
+          onComposing={setComposing}
           // AR7C (#9806 part 2): only the author drafts, and never on a published article (article_assist.ts).
           draftWith={article.status !== 'published' && Number(article.author_user_id) === Number(user?.id) ? {
             quote: (cid) => articleAuthoringApi.quoteReply(article.id, cid),
@@ -1414,7 +1417,10 @@ export default function ArticleAuthorPage() {
         <ArticleImageSheet articleId={article.id} target={imageSheet} onClose={() => setImageSheet(null)} onPlaced={onImagePlaced} />
       )}
       {/* After the review sheet, so "Reply sent." shows above it (both z-[60]). */}
-      <ToastMessage toast={current} onDismiss={dismissToast} />
+      {/* D9806: while the Review comments sheet is open its footer owns the bottom-right corner, so the toast
+          sits beside the sheet on desktop and above its footer on a phone. */}
+      <ToastMessage toast={current} onDismiss={dismissToast}
+        placement={reviewOpen ? (phoneSheet ? 'bottom-[88px] left-2 right-2' : 'bottom-4 left-4') : undefined} />
       </div>
     </RailFrame>
   );
