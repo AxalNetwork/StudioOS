@@ -106,8 +106,9 @@ support session. Nothing here writes the catalogue or decides a record.
 1. **Read a source** (`GET /rules?source=<key>`): each column's class, treatment (`stored` or `withheld`), role,
    destination and stored serve, whether it may be served now (`serve_now`) and if not why (`serve_blocked_by`, for
    every column: a list withdrawn or re-reviewed after serve was set shows here), and how many of its cells are not
-   eligible to serve; the columns held privately; flag counts per code over each record's current version, supplied
-   and computed apart; how many current versions no flag pass has read yet (`flags.stale_records`); and the staged
+   eligible to serve; the columns held privately; flag counts per code over each record's current version (the one its source stated last),
+   supplied and computed apart; how many current versions no flag pass has read yet (`flags.stale_records`) and how
+   many one has (`flags.checked_records`); and the staged
    records whose kind this source may not promote (`not_promotable`). Counts and column names only.
    `GET /rules/vocabulary` lists the destinations, roles, the kinds a source may allow and computed flag codes.
 2. **Name the list and the kinds** (`POST /rules/source` with `source_key` and `source_name` and/or `allowed_kinds`).
