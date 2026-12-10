@@ -487,3 +487,52 @@ test('keyboard: Open moves focus to the row now on screen, and Show the report a
   await m.press('report-take');
   assert.equal(focused, null);
 });
+
+test('keyboard: a download keeps its button focusable while it runs, and Retry hands focus to that file’s button', async (t) => {
+  let release;
+  const m = await mount(t, {
+    md: () => new Promise((resolve) => { release = () => resolve({ filename: 'study-report-study-one-v2.md' }); }),
+    csv: (n, k) => { if (k === 1) throw refused(503, 'export_failed', 'The file could not be built.'); return { filename: `study-report-study-one-v${n}-evidence.csv` }; },
+  });
+  let focused = null;
+  const give = (n) => Object.defineProperty(n, 'focus', { configurable: true, writable: true, value() { focused = this; } });
+  m.ui.nodes().forEach(give);
+  const doc = document;
+  const make = doc.createElement;
+  doc.createElement = (tag) => give(make.call(doc, tag));
+  t.after(() => { doc.createElement = make; });
+  // While the Markdown file is fetched its button stays focusable (a disabled button drops focus to the page) and a
+  // second press sends nothing.
+  await m.press('report-download-md');
+  const md = m.byTid('report-download-md');
+  assert.equal(m.ui.props(md).disabled, undefined);
+  assert.equal(m.ui.props(md)['aria-disabled'], 'true');
+  assert.equal(m.text('report-download-md'), 'Downloading…');
+  await m.press('report-download-md');
+  await m.press('report-download-csv');
+  assert.deepEqual([m.calls.md.length, m.calls.csv.length], [1, 0], 'nothing else starts while one file is fetched');
+  await act(async () => { release(); });
+  for (let i = 0; i < 4; i += 1) await m.ui.flush();
+  assert.equal(m.ui.props(m.byTid('report-download-md'))['aria-disabled'], undefined);
+  assert.match(m.text('report-download-saved'), /Saved study-report-study-one-v2\.md/);
+  // Retry is replaced by the download it starts, so focus moves to that file's own button first.
+  await m.press('report-download-csv');
+  assert.match(m.text('report-download-failed'), /The file could not be built/);
+  await m.press('report-download-retry');
+  assert.equal(focused, m.byTid('report-download-csv'));
+  assert.deepEqual(m.calls.csv, [['study-one', 2], ['study-one', 2]]);
+  assert.match(m.text('report-download-saved'), /v2-evidence\.csv/);
+});
+
+test('a take in progress keeps its button focusable and a second press takes nothing', async (t) => {
+  let release;
+  const m = await mount(t, { take: () => new Promise((resolve) => { release = () => resolve({ uid: 'v3uid', version: 3, parts: [] }); }) });
+  await m.press('report-take');
+  assert.equal(m.ui.props(m.byTid('report-take')).disabled, undefined);
+  assert.equal(m.ui.props(m.byTid('report-take'))['aria-disabled'], 'true');
+  await m.press('report-take');
+  assert.equal(m.calls.take, 1);
+  await act(async () => { release(); });
+  for (let i = 0; i < 4; i += 1) await m.ui.flush();
+  assert.match(m.text('report-taken'), /Version 3 taken and frozen/);
+});

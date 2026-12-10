@@ -92,7 +92,9 @@ function Export({ projectUid, scope }) {
   const { target, note } = scope;
   const [state, setState] = useState(null);
   const seq = useRef(0);
+  const buttons = useRef({});
   const download = async (kind) => {
+    if (state?.busy) return;
     const id = ++seq.current;
     setState({ busy: kind });
     try {
@@ -114,7 +116,9 @@ function Export({ projectUid, scope }) {
           {note ? <p className={MUTED} data-testid="report-export-scope">{note}</p> : null}
           {['md', 'csv'].map((kind) => (
             <div key={kind} className="flex flex-col gap-0.5">
-              <button type="button" className={SECONDARY} disabled={Boolean(state?.busy)} onClick={() => download(kind)} data-testid={`report-download-${kind}`}>
+              {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page while the file is fetched. */}
+              <button type="button" ref={(n) => { buttons.current[kind] = n; }} className={`${SECONDARY} aria-disabled:opacity-50`} aria-disabled={state?.busy ? 'true' : undefined}
+                onClick={() => download(kind)} data-testid={`report-download-${kind}`}>
                 {state?.busy === kind ? 'Downloading…' : EXPORT_FILES[kind].label}
               </button>
               <small className={MUTED}>{EXPORT_FILES[kind].purpose}</small>
@@ -126,7 +130,7 @@ function Export({ projectUid, scope }) {
       {state?.failed ? (
         <div role="alert" className="flex flex-col items-start gap-1" data-testid="report-download-failed">
           <p className="text-[12.5px] text-red-700 dark:text-red-300">Download unavailable: {state.failed}</p>
-          <button type="button" className={TEXT_BTN} onClick={() => download(state.kind)} data-testid="report-download-retry">Retry</button>
+          <button type="button" className={TEXT_BTN} onClick={() => { buttons.current[state.kind]?.focus?.(); download(state.kind); }} data-testid="report-download-retry">Retry</button>
         </div>
       ) : null}
       <span className={MUTED}>Withheld values stay withheld in both files, named with their reason.</span>
@@ -154,6 +158,7 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
   const scope = exportScope(selected, versions);
 
   const takeVersion = async () => {
+    if (take?.busy) return;
     setTake({ busy: true });
     try {
       const r = await researchStudyReportsApi.takeVersion(projectUid);
@@ -173,7 +178,7 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
           <p className={MUTED}>Assembled by the Worker from what the study records, in a fixed order. Take a version to freeze it; only a version can be exported. The Brief tab stays as built.</p>
         </div>
         {archived ? null : (
-          <button type="button" className={PRIMARY} disabled={Boolean(take?.busy)} onClick={takeVersion} data-testid="report-take">
+          <button type="button" className={`${PRIMARY} aria-disabled:opacity-50`} aria-disabled={take?.busy ? 'true' : undefined} onClick={takeVersion} data-testid="report-take">
             {take?.busy ? 'Taking…' : takeLabel(versions)}
           </button>
         )}
