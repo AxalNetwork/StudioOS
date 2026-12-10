@@ -315,3 +315,22 @@ test('N9 two prerequisites missing for different reasons: held, with both reason
   assert.deepEqual(await prerequisiteVerdict(sha('a1'), D, gh.get), { state: 'held', satisfied: [], missing: [
     { by: sha('a1'), pr: 902, reason: 'not_merged' }, { by: sha('a1'), pr: 903, reason: 'newer_than_candidate' }] });
 });
+
+test('a decision reverted, restored and reverted again: the latest one in the range wins', async () => {
+  const steps = [...upTo(2), { id: 'e5', pr: 905, message: revertOf(P, 'sha') },
+    { id: 'f6', pr: 906, message: revertOf(sha('e5'), 'sha') }, { id: 'c7', pr: 907, message: revertOf(sha('f6'), 'sha') }];
+  const gh = github(steps, { pulls: { 902: { state: 'open' } } });
+  assert.deepEqual(await prerequisiteVerdict(sha('c7'), D, gh.get), { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }] });
+  assert.equal((await prerequisiteVerdict(sha('f6'), D, gh.get)).state, 'held', 'one step earlier, the restore is the latest');
+});
+
+test('the candidate revision is carried unchanged through every folded outcome', async () => {
+  const gh = github(upTo(3));
+  const report = await verifyCandidate(Q, gh.get, async () => D);
+  assert.equal(report.candidate, Q);
+  for (const verdict of [await prerequisiteVerdict(Q, D, gh.get),
+    { state: 'held', missing: [{ by: P, pr: 902, reason: 'not_merged' }], satisfied: [] },
+    { state: 'unreadable', reason: 'range' }]) {
+    assert.equal(fold(report, verdict).candidate, Q, verdict.state);
+  }
+});
