@@ -149,3 +149,22 @@ test('wiring: the page mounts the section under the tickets, and both sent resul
   assert.match(trust, /setDone\(\{ uid: sent\?\.uid \|\| null \}\)/);
   assert.match(trust, /followHref\(done\.uid\)/);
 });
+
+test('a well-formed reference that is not one of mine highlights nothing and keeps the list (task 018)', () => {
+  const absent = 'sec_zzzzzzzzzzzzzzzzzzzz';
+  assert.equal(reportFromSearch(`?report=${absent}`), absent, 'well-formed, so it is read');
+  const out = view(sectionFromRead(MINE), { highlight: absent });
+  assert.equal((out.match(/data-highlight="yes"/g) || []).length, 0);
+  assert.doesNotMatch(out, /Just sent/);
+  assert.equal((out.match(new RegExp(`data-report-open="${LOOKING.uid}"`, 'g')) || []).length, 2, 'every report still listed at both widths');
+  assert.doesNotMatch(out, /role="dialog"/, 'no drawer opens on its own');
+});
+
+test('the drawer never draws the note from HQ or the severity, even when the read carries them (HC17/HC18 ◇, task 029)', () => {
+  const withHq = row({ status: 'acknowledged', severity: 'high', hq_note: '[Sample HQ-only note]', hq_note_at: '2026-11-19 09:00:00', hq_note_by_name: '[Sample admin]' });
+  const out = draw(h(ReportDrawer, { report: withHq, onClose() {} }));
+  assert.doesNotMatch(out, /Sample HQ-only note/);
+  assert.doesNotMatch(out, /Sample admin/);
+  assert.doesNotMatch(out, /\bhigh\b/i);
+  assert.doesNotMatch(view(sectionFromRead({ ...MINE, items: [withHq] })), /Sample HQ-only note|\bhigh\b/i);
+});
