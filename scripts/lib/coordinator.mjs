@@ -482,3 +482,26 @@ export function compareDigests(local, recorded) {
     return { file, sha, recorded: want || null, result };
   });
 }
+
+// The only comment text a lifecycle report reads is a STATUS block (claimEvidence's label-based claim).
+const STATUS_BLOCK = /(?:^|\n)STATUS\s*\n/;
+
+/**
+ * Which part of the lifecycle report an event needs. A comment without a STATUS block, before or after an
+ * edit, cannot change a suggestion: skip it, with no request. A STATUS comment or an issue edit changes
+ * one issue: read only it. A close or reopen can change the issues that name it as a dependency, so
+ * that, like the schedule, is the full sweep.
+ */
+export function reportScope(event = {}) {
+  const issue = event.issue;
+  if (!issue || issue.pull_request || event.pull_request) return { mode: 'sweep' };
+  if (event.comment) {
+    const before = event.changes?.body?.from;
+    if (!STATUS_BLOCK.test(event.comment.body || '') && !STATUS_BLOCK.test(before || '')) {
+      return { mode: 'skip', number: issue.number, reason: 'the comment carries no STATUS block' };
+    }
+    return { mode: 'issue', number: issue.number };
+  }
+  if (event.action === 'edited') return { mode: 'issue', number: issue.number };
+  return { mode: 'sweep' };
+}
