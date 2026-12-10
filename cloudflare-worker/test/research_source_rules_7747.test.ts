@@ -379,11 +379,10 @@ test('findings 2 and 3: counts read current versions only; a version staged afte
   await su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
   body = await read(f);
   assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records], [2, 0], 'r2 v2 and r3');
-  const through = (f.db.prepare(`SELECT MAX(id) AS m FROM research_source_records WHERE source_key = ?`).get(LA) as any).m;
-  assert.equal(body.flags.computed_through_record_id, through);
-  // A pass under another rule version leaves every current version stale.
-  f.db.prepare(`UPDATE research_source_flag_passes SET rule_version = 'computed-older' WHERE source_key = ?`).run(LA);
-  assert.equal((await read(f)).flags.stale_records, 4);
+  assert.equal(body.flags.checked_records, 4, 'every current LA version has been read by a pass');
+  // Checks under another rule version leave every current version stale.
+  f.db.prepare(`UPDATE research_source_flag_checks SET rule_version = 'computed-older'`).run();
+  assert.deepEqual([(await read(f)).flags.stale_records, (await read(f)).flags.checked_records], [4, 0]);
 });
 
 test('finding 4: a column sent to directory:fund_size is read as stated fund capital money text', async () => {
@@ -419,7 +418,7 @@ const LATER = new Date('2026-12-10T02:00:00Z');
 test('retry: a recompute retried after it ran writes nothing and keeps its pass; a re-sent identical record adds no version and nothing goes stale', async () => {
   const f = await fixture();
   const first = await su(f, 'POST', '/rules/flags/recompute', {});
-  const pass = () => f.db.prepare('SELECT source_key, rule_version, through_record_id, computed_at FROM research_source_flag_passes ORDER BY source_key').all();
+  const pass = () => f.db.prepare('SELECT record_id, rule_version, checked_at FROM research_source_flag_checks ORDER BY record_id, rule_version').all();
   const before = JSON.stringify([pass(), flagsOf(f), audits(f, AUDIT_ACTIONS.flags)]);
   const again = await su(f, 'POST', '/rules/flags/recompute', {});
   assert.deepEqual([again.status, again.body.inserted, again.body.found], [200, 0, first.body.found]);
@@ -471,4 +470,56 @@ test('paused by review: a verdict paused to not allowed and restored flips serve
   f.db.prepare(`UPDATE research_fund_sources SET verdict = 'republish allowed' WHERE source_name = 'Invented open 7747'`).run();
   assert.deepEqual([colOf(await read(f), 'summary').serve_now, colOf(await read(f), 'summary').serve_blocked_by], [true, null]);
   assert.equal(rules(), r0); assert.equal(auditN(), a0, 'the read writes nothing, pause and resume included');
+});
+
+/* S08's finding on #10143: a source that states an earlier version again. The store keeps one row per stated hash, so
+ * the restated version is the older row; "current" follows what the source stated last, not the newest id. */
+
+/** State one LA row again under a stated hash it already has (or a new one), in a fresh run. */
+async function restate(f: F, row: Record<string, unknown>, hash: string, key: string) {
+  const records = [{ ...recordOf(LA, row), stated_row_hash: hash }];
+  const manifest = { sources: [{ source_key: LA, columns: COLUMNS_A, expected_records: 1, expected_cells: COLUMNS_A.length, digest: await membershipDigest(records) }] };
+  const run = await openRun(f.DB, { idempotencyKey: `synthetic-7747-restate-${key}-${n}`, actorUserId: SUPER, payloadSha256: 'c'.repeat(64), hashRecipeId: null,
+    manifest: manifest as any, columnClasses: { [LA]: classes[LA] } as any, now: LATER });
+  const chunk = await writeChunk(f.DB, { JWT_SECRET, ENVIRONMENT: 'test' } as any, { runUid: run.run_uid, chunkIndex: 0, records, now: LATER } as any);
+  assert.equal(chunk.refused.length, 0, JSON.stringify(chunk.refused));
+  assert.equal((await sealRun(f.DB, run.run_uid, LATER)).status, 'complete');
+}
+
+test('S08: a source that states an earlier version again reads that version, its flags and its check, not the newer row', async () => {
+  const f = await fixture();
+  const X = { ...A[1], summary: `Write to desk-${MARK}@example.com` };
+  const Y = { ...A[1], summary: `Clean prose ${MARK}` };
+  const recompute = () => su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
+  await recompute();
+  await restate(f, X, 'h-r2-x', 'x1'); await recompute();
+  assert.equal(colOf(await read(f), 'summary').cells_not_eligible_to_serve, 3, 'X carries an email');
+  await restate(f, Y, 'h-r2-y', 'y1'); await recompute();
+  assert.equal(colOf(await read(f), 'summary').cells_not_eligible_to_serve, 2, 'Y is clean');
+  const versions = () => (f.db.prepare('SELECT COUNT(*) AS n FROM research_source_records WHERE source_key = ? AND provider_record_id = ?').get(LA, 'r2') as any).n;
+  const before = versions();
+  await restate(f, X, 'h-r2-x', 'x2');
+  assert.equal(versions(), before, 'X again is no new row: the store keeps the older one');
+  const body = await read(f);
+  assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records], [3, 0],
+    'the source states X: X is current, its flags count, and a pass has read it');
+});
+
+test('S08: a restated version no pass ever read is stale, and its flags count only once a pass reads it', async () => {
+  const f = await fixture();
+  const P = { ...A[1], summary: `Write to desk-${MARK}@example.com` };
+  const Q = { ...A[1], summary: `Clean prose ${MARK}` };
+  await su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
+  await restate(f, P, 'h-r2-p', 'p1');
+  await restate(f, Q, 'h-r2-q', 'q1');
+  await su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
+  let body = await read(f);
+  assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records], [2, 0], 'Q read, P never was');
+  await restate(f, P, 'h-r2-p', 'p2');
+  body = await read(f);
+  assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records, body.flags.checked_records], [2, 1, 3],
+    'P is current again but unread: the counts are behind and the read says so');
+  await su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
+  body = await read(f);
+  assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records], [3, 0]);
 });

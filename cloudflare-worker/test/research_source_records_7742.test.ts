@@ -79,9 +79,9 @@ const rowsOf = (raw: DatabaseSync, table: string) => raw.prepare(`SELECT * FROM 
 test('the migration builds every table with its keys, CHECKs and trigger; the run row has no cascade from users', () => {
   const { raw } = freshDb();
   const tables = (raw.prepare(`SELECT name FROM sqlite_schema WHERE type='table' AND name LIKE 'research_source_%' ORDER BY name`).all() as Array<{ name: string }>).map((r) => r.name);
-  // #7746 adds the two mapping tables (D7746) and #7747 the publication and flag-pass tables (D7747), all named research_source_* so
+  // #7746 adds the two mapping tables (D7746) and #7747 the publication and flag-check tables (D7747), all named research_source_* so
   // the privacy check below covers them.
-  assert.deepEqual(tables, ['research_source_column_rules', 'research_source_flag_passes', 'research_source_flags', 'research_source_link_history', 'research_source_private_fields',
+  assert.deepEqual(tables, ['research_source_column_rules', 'research_source_flag_checks', 'research_source_flags', 'research_source_link_history', 'research_source_private_fields',
     'research_source_publication', 'research_source_record_links', 'research_source_records', 'research_source_removals', 'research_source_run_records',
     'research_source_runs']);
   for (const banned of ['research_source_imports', 'research_source_mappings', 'research_source_rules', 'research_source_promotions']) assert.ok(!tables.includes(banned));

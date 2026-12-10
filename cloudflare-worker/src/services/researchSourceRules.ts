@@ -98,8 +98,15 @@ export class RuleRefusal extends Error {
 
 /* ------------------------------------------------------------------ SQL */
 
-const CURRENT_ONLY = `AND r.id = (SELECT MAX(r2.id) FROM research_source_records r2 WHERE r2.source_key = r.source_key
-      AND r2.provider_record_id = r.provider_record_id)`;
+// A record's current version is the one its source stated last: the version whose newest non-refused statement in
+// research_source_run_records comes last, ties and unstated rows falling back to the newest id. A run that states an
+// earlier version again stores no new row (the store's UNIQUE hash), so "the newest id" alone would keep reading the
+// version it replaced (S08's finding on #10143).
+const STATED = (a: string) => `(SELECT MAX(rr.rowid) FROM research_source_run_records rr WHERE rr.source_key = ${a}.source_key
+      AND rr.provider_record_id = ${a}.provider_record_id AND rr.stated_row_hash = ${a}.stated_row_hash AND rr.outcome <> 'refused')`;
+const CURRENT_ID = `(SELECT r2.id FROM research_source_records r2 WHERE r2.source_key = r.source_key
+      AND r2.provider_record_id = r.provider_record_id ORDER BY ${STATED('r2')} DESC, r2.id DESC LIMIT 1)`;
+const CURRENT_ONLY = `AND r.id = ${CURRENT_ID}`;
 
 export const SQL = Object.freeze({
   rules: `SELECT column_name, column_order, class, contact_handling, role, destination, serve
@@ -123,9 +130,7 @@ export const SQL = Object.freeze({
       OR research_source_publication.allowed_kinds_json <> excluded.allowed_kinds_json`,
   // Each record's current version, every source or one.
   current: `SELECT r.id, r.source_key, r.provider_record_id, r.body_json FROM research_source_records r
-    WHERE (?1 IS NULL OR r.source_key = ?1)
-      AND r.id = (SELECT MAX(r2.id) FROM research_source_records r2 WHERE r2.source_key = r.source_key
-        AND r2.provider_record_id = r.provider_record_id)
+    WHERE (?1 IS NULL OR r.source_key = ?1) ${CURRENT_ONLY}
     ORDER BY r.id`,
   allRules: `SELECT source_key, column_name, class, role, destination FROM research_source_column_rules`,
   insertFlags: `INSERT OR IGNORE INTO research_source_flags (record_id, column_name, flag_code, detail, rule_version)
@@ -137,17 +142,14 @@ export const SQL = Object.freeze({
     WHERE r.source_key = ?1 ${CURRENT_ONLY} GROUP BY f.flag_code ORDER BY f.flag_code`,
   notServable: `SELECT f.column_name, COUNT(*) AS n FROM research_source_flags f JOIN research_source_records r ON r.id = f.record_id
     WHERE r.source_key = ?1 AND f.flag_code = ?2 AND f.column_name IS NOT NULL ${CURRENT_ONLY} GROUP BY f.column_name`,
-  // The last flag pass per source: the newest record id it read, under which rule version. A current version above
-  // it, or any current version when the pass ran under another version, has not been checked (S07's finding 3).
-  setPass: `INSERT INTO research_source_flag_passes (source_key, rule_version, through_record_id, computed_at)
-    SELECT json_extract(p.value, '$.s'), ?2, json_extract(p.value, '$.t'), ?3 FROM json_each(?1) p WHERE true
-    ON CONFLICT (source_key) DO UPDATE SET rule_version = excluded.rule_version, through_record_id = excluded.through_record_id,
-      computed_at = excluded.computed_at
-    WHERE research_source_flag_passes.rule_version <> excluded.rule_version
-      OR research_source_flag_passes.through_record_id < excluded.through_record_id`,
-  stale: `SELECT COUNT(*) AS n, (SELECT through_record_id FROM research_source_flag_passes WHERE source_key = ?1 AND rule_version = ?2) AS through
-    FROM research_source_records r WHERE r.source_key = ?1 ${CURRENT_ONLY}
-      AND r.id > COALESCE((SELECT through_record_id FROM research_source_flag_passes WHERE source_key = ?1 AND rule_version = ?2), 0)`,
+  // The versions a pass read, marked after their flags are stored. A version is checked once per rule version and the
+  // mark never moves, so overlapping passes, a version landing mid-pass and a revert to an unread version all read as
+  // unchecked until a pass has read that very version (S07's finding 3, S07's L1 to L3, S08's revert case).
+  markChecked: `INSERT OR IGNORE INTO research_source_flag_checks (record_id, rule_version, checked_at)
+    SELECT value, ?2, ?3 FROM json_each(?1)`,
+  stale: `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN c.record_id IS NULL THEN 1 ELSE 0 END), 0) AS stale
+    FROM research_source_records r LEFT JOIN research_source_flag_checks c ON c.record_id = r.id AND c.rule_version = ?2
+    WHERE r.source_key = ?1 ${CURRENT_ONLY}`,
   kinds: `SELECT kind, decision, COUNT(*) AS n FROM research_source_record_links WHERE source_key = ?1 GROUP BY kind, decision`,
 });
 
@@ -433,8 +435,7 @@ export async function recomputeFlags(env: Env, actorId: number, body: Record<str
     rulesBy.get(r.source_key)!.push(r);
   }
   const flags: ComputedFlag[] = [];
-  const through = new Map<string, number>();
-  for (const key of rulesBy.keys()) if (!only || key === only) through.set(key, 0);
+  const read: number[] = [];
   const hosts = new Map<string, Array<{ id: number; column: string; source: string }>>();
   for (const rec of records.results ?? []) {
     const sourceRules = rulesBy.get(rec.source_key) ?? [];
@@ -446,7 +447,7 @@ export async function recomputeFlags(env: Env, actorId: number, body: Record<str
       hosts.get(host)!.push({ id: rec.id, column: w.column_name, source: rec.source_key });
     }
     if (only && rec.source_key !== only) continue;
-    if (through.has(rec.source_key)) through.set(rec.source_key, Math.max(through.get(rec.source_key)!, rec.id));
+    read.push(rec.id);
     flags.push(...recordFlags(rec.id, cells, sourceRules));
   }
   for (const group of hosts.values()) {
@@ -466,9 +467,11 @@ export async function recomputeFlags(env: Env, actorId: number, body: Record<str
     const res = await db.prepare(SQL.insertFlags).bind(JSON.stringify(page), RULE_VERSION).run();
     inserted += Number(res?.meta?.changes ?? 0);
   }
-  // The pass is recorded after its flags, so a read never reports a record checked before its flags are stored.
-  const passes = [...through].map(([s, t]) => ({ s, t }));
-  if (passes.length) await db.prepare(SQL.setPass).bind(JSON.stringify(passes), RULE_VERSION, now.toISOString()).run();
+  // The versions read are marked after their flags, so a read never reports a version checked before its flags are
+  // stored. A version that became current after the read above is not among them and stays unchecked.
+  for (let i = 0; i < read.length; i += RULE_LIMITS.FLAG_INSERT_PAGE) {
+    await db.prepare(SQL.markChecked).bind(JSON.stringify(read.slice(i, i + RULE_LIMITS.FLAG_INSERT_PAGE)), RULE_VERSION, now.toISOString()).run();
+  }
   const byCode: Record<string, number> = {};
   for (const f of flags) byCode[f.code] = (byCode[f.code] ?? 0) + 1;
   if (inserted > 0) {
@@ -489,7 +492,7 @@ export async function readSource(env: Env, sourceKeyIn: unknown) {
     db.prepare(SQL.flagCounts).bind(sourceKey).all<{ flag_code: string; n: number }>(),
     db.prepare(SQL.notServable).bind(sourceKey, NOT_SERVABLE_FLAG).all<{ column_name: string; n: number }>(),
     db.prepare(SQL.kinds).bind(sourceKey).all<{ kind: string; decision: string; n: number }>(),
-    db.prepare(SQL.stale).bind(sourceKey, RULE_VERSION).first<{ n: number; through: number | null }>(),
+    db.prepare(SQL.stale).bind(sourceKey, RULE_VERSION).first<{ n: number; stale: number }>(),
   ]);
   const notServable = new Map((unservable.results ?? []).map((r) => [r.column_name, Number(r.n)]));
   const supplied: Record<string, number> = {};
@@ -522,9 +525,9 @@ export async function readSource(env: Env, sourceKeyIn: unknown) {
       cells_not_eligible_to_serve: notServable.get(r.column_name) ?? 0,
     }; }),
     held_privately: rules.filter((r) => r.destination === HELD_PRIVATELY).map((r) => r.column_name),
-    // stale_records: current versions no flag pass under RULE_VERSION has read. While it is above 0 the counts above
+    // stale_records: current versions no flag pass under RULE_VERSION has read; checked_records: the ones one has. While it is above 0 the counts above
     // do not cover every record, and a promotion re-checks the cell itself (D7747, the contract with #7751).
-    flags: { supplied, computed, rule_version: RULE_VERSION, computed_through_record_id: stale?.through ?? null, stale_records: Number(stale?.n ?? 0) },
+    flags: { supplied, computed, rule_version: RULE_VERSION, checked_records: Number(stale?.n ?? 0) - Number(stale?.stale ?? 0), stale_records: Number(stale?.stale ?? 0) },
     not_promotable: notPromotable,
   };
 }
