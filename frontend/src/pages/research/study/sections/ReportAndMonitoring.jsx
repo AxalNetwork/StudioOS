@@ -7,10 +7,13 @@
  *   (`Content-Disposition`), through the shared `_downloadCsv` helper. The card says what each file holds and which
  *   version it is: the live assembly downloads the latest version's files and says so; an older version says it is
  *   not the latest. A failed download keeps its sentence and offers Retry for the same file; an answer that lands
- *   after the version changed is dropped.
+ *   after the version changed is dropped, and its file is not saved: the fetch is aborted, and the shared helper saves
+ *   nothing for an aborted fetch. Each file keeps its own outcome and Retry, so one failing leaves the other usable.
  * - Every read that fails is Unavailable with Retry: never an empty report, never an empty version list.
  * - Switching versions, or taking one while another read is in flight, never lets an older answer land over a newer
- *   choice: each read carries its own sequence number and only the latest one is drawn.
+ *   choice: each read carries its own sequence number and only the latest one is drawn. A read is drawn only under the
+ *   selection it was made for, so the row marked "On screen" and the report never name two different versions.
+ * - Keyboard focus never falls to the page top: Open, Show live and both read Retries move it to what stays on screen.
  * - An archived project reads only; a refused take (support session, archived, a part over the limit, a version taken
  *   at the same moment) shows the Worker's sentence.
  *
@@ -25,20 +28,21 @@ import { DataState } from '../../../../ui/Honesty';
 import StudyReportView from '../StudyReportView.jsx';
 import StudyNeedsReview from '../StudyNeedsReview.jsx';
 import { CARD, H2, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from '../StudyParts.jsx';
-import { EXPORT_FILES, exportScope, takeLabel, versionsView } from '../studyReportRead.js';
+import { EXPORT_FILES, exportScope, readFor, takeLabel, versionsView } from '../studyReportRead.js';
 
 /** One read with its own sequence: `run(fn)` starts it; an answer that arrives after a later `run` is dropped. */
 function useRead() {
-  const [read, setRead] = useState({ status: 'loading' });
+  const [read, setRead] = useState({ status: 'loading', key: null });
   const seq = useRef(0);
-  const run = useCallback(async (fn) => {
+  // `key` names what the read is for, so the caller can refuse to draw an answer for a choice it no longer holds.
+  const run = useCallback(async (fn, key = null) => {
     const id = ++seq.current;
-    setRead({ status: 'loading' });
+    setRead({ status: 'loading', key });
     try {
       const value = await fn();
-      if (seq.current === id) setRead({ status: 'ok', value });
+      if (seq.current === id) setRead({ status: 'ok', value, key });
     } catch (error) {
-      if (seq.current === id) setRead({ status: 'failed', error });
+      if (seq.current === id) setRead({ status: 'failed', error, key });
     }
   }, []);
   useEffect(() => () => { seq.current += 1; }, []);
@@ -60,7 +64,8 @@ function Versions({ view, selected, onOpen, onLive, onRetry }) {
     <section className={CARD} aria-labelledby="report-versions-h" data-testid="report-versions">
       <h3 id="report-versions-h" ref={headRef} tabIndex={-1} className={H2}>Report versions</h3>
       {view.state === 'loading' ? <DataState state="loading" size="block" /> : null}
-      {view.state === 'unavailable' ? <DataState state="unavailable" size="block" what="Report versions" onRetry={onRetry} /> : null}
+      {/* Retry is replaced by the loading state it starts, so focus moves to this card's heading first. */}
+      {view.state === 'unavailable' ? <DataState state="unavailable" size="block" what="Report versions" onRetry={() => { headRef.current?.focus?.(); onRetry(); }} /> : null}
       {view.state === 'none' ? <DataState state="none" size="block">No version taken yet. Take one to freeze the report.</DataState> : null}
       {view.state === 'value' ? (
         <ol className="flex flex-col gap-1.5" data-testid="report-version-list">
@@ -76,7 +81,7 @@ function Versions({ view, selected, onOpen, onLive, onRetry }) {
                   <small className={MUTED}>{r.author ?? 'Author not recorded'}</small>
                 </span>
                 {on ? <span className={MUTED}>On screen</span>
-                  : <button type="button" className={SECONDARY} onClick={() => { moved.current = 'open'; onOpen(r.version); }} data-testid={`report-open-${r.version}`}>Open</button>}
+                  : <button type="button" className={SECONDARY} aria-label={`Open version ${r.version}`} onClick={() => { moved.current = 'open'; onOpen(r.version); }} data-testid={`report-open-${r.version}`}>Open</button>}
               </li>
             );
           })}
@@ -90,53 +95,68 @@ function Versions({ view, selected, onOpen, onLive, onRetry }) {
 
 function Export({ projectUid, scope }) {
   const { target, note } = scope;
-  const [state, setState] = useState(null);
-  const seq = useRef(0);
+  // Each file has its own outcome: `{ busy } | { saved } | { failed }`, so one file failing or still running leaves the
+  // other usable and keeps its own Retry.
+  const [files, setFiles] = useState({});
+  const runs = useRef({});
   const buttons = useRef({});
+  const put = (kind, value) => setFiles((f) => ({ ...f, [kind]: value }));
   const download = async (kind) => {
-    if (state?.busy) return;
-    const id = ++seq.current;
-    setState({ busy: kind });
+    if (runs.current[kind]) return;
+    const run = new AbortController();
+    runs.current[kind] = run;
+    put(kind, { busy: true });
     try {
       const fn = kind === 'md' ? researchStudyReportsApi.downloadMarkdown : researchStudyReportsApi.downloadEvidenceCsv;
-      const r = await fn(projectUid, target);
-      if (seq.current === id) setState({ saved: r?.filename ?? null });
+      const r = await fn(projectUid, target, { signal: run.signal });
+      if (!run.signal.aborted) put(kind, { saved: r?.filename ?? null });
     } catch (error) {
-      if (seq.current === id) setState({ failed: error?.message || 'The file could not be downloaded.', kind });
+      if (!run.signal.aborted) put(kind, { failed: error?.message || 'The file could not be downloaded.' });
+    } finally {
+      if (runs.current[kind] === run) delete runs.current[kind];
     }
   };
-  // A download that answers after the version changed says nothing about the version now on screen.
-  useEffect(() => { seq.current += 1; setState(null); }, [target]);
-  useEffect(() => () => { seq.current += 1; }, []);
+  // A download still running when the version changes (or the page goes) is aborted: no file is saved for a version
+  // no longer on screen, and nothing is said about it.
+  const stop = () => { Object.values(runs.current).forEach((run) => run.abort()); runs.current = {}; };
+  useEffect(() => { stop(); setFiles({}); }, [projectUid, target]);
+  useEffect(() => stop, []);
   return (
     <section className={CARD} aria-labelledby="report-export-h" data-testid="report-export">
       <h3 id="report-export-h" className={H2}>{target != null ? `Export version ${target}` : 'Export'}</h3>
       {target == null ? <p className={MUTED} data-testid="report-export-none">Only a numbered version downloads. Take a version first.</p> : (
         <>
           {note ? <p className={MUTED} data-testid="report-export-scope">{note}</p> : null}
-          {['md', 'csv'].map((kind) => (
-            <div key={kind} className="flex flex-col gap-0.5">
-              {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page while the file is fetched. */}
-              <button type="button" ref={(n) => { buttons.current[kind] = n; }} className={`${SECONDARY} aria-disabled:opacity-50`} aria-disabled={state?.busy ? 'true' : undefined}
-                onClick={() => download(kind)} data-testid={`report-download-${kind}`}>
-                {state?.busy === kind ? 'Downloading…' : EXPORT_FILES[kind].label}
-              </button>
-              <small className={MUTED}>{EXPORT_FILES[kind].purpose}</small>
-            </div>
-          ))}
+          {['md', 'csv'].map((kind) => {
+            const f = files[kind];
+            return (
+              <div key={kind} className="flex flex-col gap-0.5">
+                {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page while the file is fetched. */}
+                <button type="button" ref={(n) => { buttons.current[kind] = n; }} className={`${SECONDARY} aria-disabled:opacity-50`} aria-disabled={f?.busy ? 'true' : undefined}
+                  onClick={() => download(kind)} data-testid={`report-download-${kind}`}>
+                  {f?.busy ? 'Downloading…' : EXPORT_FILES[kind].label}
+                </button>
+                <small className={MUTED}>{EXPORT_FILES[kind].purpose}</small>
+                {f?.saved ? <p role="status" className={MUTED} data-testid={`report-download-saved-${kind}`}>Saved {f.saved}</p> : null}
+                {f?.failed ? (
+                  <div role="alert" className="flex flex-col items-start gap-1" data-testid={`report-download-failed-${kind}`}>
+                    <p className="text-[12.5px] text-red-700 dark:text-red-300">Download unavailable: {f.failed}</p>
+                    {/* Retry is replaced by the download it starts, so focus moves to this file's own button first. */}
+                    <button type="button" className={TEXT_BTN} aria-label={`Retry ${EXPORT_FILES[kind].label}`}
+                      onClick={() => { buttons.current[kind]?.focus?.(); download(kind); }} data-testid={`report-download-retry-${kind}`}>Retry</button>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </>
       )}
-      {state?.saved ? <p role="status" className={MUTED} data-testid="report-download-saved">Saved {state.saved}</p> : null}
-      {state?.failed ? (
-        <div role="alert" className="flex flex-col items-start gap-1" data-testid="report-download-failed">
-          <p className="text-[12.5px] text-red-700 dark:text-red-300">Download unavailable: {state.failed}</p>
-          <button type="button" className={TEXT_BTN} onClick={() => { buttons.current[state.kind]?.focus?.(); download(state.kind); }} data-testid="report-download-retry">Retry</button>
-        </div>
-      ) : null}
       <span className={MUTED}>Withheld values stay withheld in both files, named with their reason.</span>
     </section>
   );
 }
+
+const TABS = ['report', 'review'];
 
 export default function ReportAndMonitoring({ projectUid, archived }) {
   const [versionsRead, runVersions] = useRead();
@@ -147,15 +167,31 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
   const [reviewCount, setReviewCount] = useState(null);
 
   const readVersions = useCallback(() => runVersions(() => researchStudyReportsApi.versions(projectUid)), [projectUid, runVersions]);
+  const reportKey = `${projectUid}:${selected ?? 'live'}`;
   const readReport = useCallback(() => runReport(() => (selected == null
     ? researchStudyReportsApi.live(projectUid)
-    : researchStudyReportsApi.version(projectUid, selected))), [projectUid, selected, runReport]);
+    : researchStudyReportsApi.version(projectUid, selected)), `${projectUid}:${selected ?? 'live'}`), [projectUid, selected, runReport]);
 
   useEffect(() => { readVersions(); }, [readVersions]);
   useEffect(() => { readReport(); }, [readReport]);
 
   const versions = versionsView(versionsRead);
   const scope = exportScope(selected, versions);
+  // Until the read for the selection now held has started, the answer on hand belongs to another choice: draw loading.
+  const shown = readFor(reportRead, reportKey);
+  const what = selected == null ? 'The report' : `Version ${selected}`;
+  const announce = shown.status === 'ok' ? `${selected == null ? 'The report as assembled now' : what} is on screen.`
+    : shown.status === 'failed' ? `${what} could not be read.` : `${what} is loading.`;
+  const reportRef = useRef(null);
+  const tabRefs = useRef({});
+  const onTabKey = (e) => {
+    const at = TABS.indexOf(view);
+    const next = { ArrowRight: TABS[(at + 1) % TABS.length], ArrowLeft: TABS[(at + TABS.length - 1) % TABS.length], Home: TABS[0], End: TABS[TABS.length - 1] }[e.key];
+    if (!next) return;
+    e.preventDefault();
+    setView(next);
+    tabRefs.current[next]?.focus?.();
+  };
 
   const takeVersion = async () => {
     if (take?.busy) return;
@@ -185,17 +221,22 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
       </div>
       {take?.taken != null ? <p role="status" className={MUTED} data-testid="report-taken">Version {take.taken} taken and frozen.</p> : null}
       {take?.failed ? <p role="alert" className="text-[12.5px] text-red-700 dark:text-red-300" data-testid="report-take-failed">{take.failed}</p> : null}
-      <div role="tablist" aria-label="Report and monitoring" className="flex gap-1 border-b border-axal-hairline dark:border-gray-700">
+      <div role="tablist" aria-label="Report and monitoring" onKeyDown={onTabKey} className="flex gap-1 border-b border-axal-hairline dark:border-gray-700">
         {[['report', 'The report'], ['review', reviewCount == null ? 'Needs review' : `Needs review · ${reviewCount}`]].map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} data-testid={`report-view-${k}`}
+          <button key={k} type="button" role="tab" id={`report-tab-${k}`} aria-controls={`report-panel-${k}`} aria-selected={view === k}
+            tabIndex={view === k ? 0 : -1} ref={(n) => { tabRefs.current[k] = n; }} onClick={() => setView(k)} data-testid={`report-view-${k}`}
             className={`-mb-px min-h-[44px] border-b-2 px-3 text-[13px] font-bold sm:min-h-[36px] ${view === k ? 'border-violet-700 text-violet-700 dark:border-violet-300 dark:text-violet-300' : 'border-transparent text-axal-muted dark:text-gray-400'}`}>
             {label}
           </button>
         ))}
       </div>
-      <div hidden={view !== 'review'}><StudyNeedsReview projectUid={projectUid} archived={archived} onCount={setReviewCount} /></div>
-      <div hidden={view !== 'report'} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <StudyReportView read={reportRead} onRetry={readReport} what={selected == null ? 'The report' : `Version ${selected}`} />
+      <div id="report-panel-review" role="tabpanel" aria-labelledby="report-tab-review" hidden={view !== 'review'}><StudyNeedsReview projectUid={projectUid} archived={archived} onCount={setReviewCount} /></div>
+      <div id="report-panel-report" role="tabpanel" aria-labelledby="report-tab-report" hidden={view !== 'report'} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        {/* One persistent live region says what the report area holds; the area itself takes focus when its Retry is pressed. */}
+        <p role="status" aria-live="polite" className="sr-only" data-testid="report-announce">{announce}</p>
+        <div ref={reportRef} tabIndex={-1} aria-label="The report" role="region" className="min-w-0" data-testid="report-area">
+          <StudyReportView read={shown} onRetry={() => { reportRef.current?.focus?.(); readReport(); }} what={what} />
+        </div>
         <aside className="flex flex-col gap-3">
           <Versions view={versions} selected={selected} onOpen={setSelected} onLive={() => setSelected(null)} onRetry={readVersions} />
           <Export projectUid={projectUid} scope={scope} />

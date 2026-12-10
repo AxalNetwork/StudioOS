@@ -98,6 +98,14 @@ export function versionsView(read) {
   return { state: 'value', rows, latest: rows[0].version };
 }
 
+/**
+ * The read to draw for the selection held now: a read made for another selection (the render between choosing a
+ * version and its read starting, or an answer for the previous choice) is drawn as loading, never under the new label.
+ */
+export function readFor(read, key) {
+  return read && read.key === key ? read : { status: 'loading' };
+}
+
 /** "Take version [n]": the next number when the list was read, plain "Take version" when it was not. */
 export function takeLabel(versions) {
   return versions?.state === 'value' || versions?.state === 'none' ? `Take version ${versions.latest + 1}` : 'Take version';

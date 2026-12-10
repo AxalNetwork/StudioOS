@@ -14,7 +14,7 @@ import { researchStudyStatusApi } from '../src/lib/api/researchStudyStatus.js';
 import { researchStudyRefsApi } from '../src/lib/api/researchStudyRefs.js';
 import {
   REPORT_PARTS, exportTarget, historyView, needsReviewView, partRow, reasonWords, reportView, reviewRef, takeLabel, takenDate,
-  versionsView, withheldReason, exportScope, EXPORT_FILES } from '../src/pages/research/study/studyReportRead.js';
+  versionsView, withheldReason, exportScope, EXPORT_FILES, readFor } from '../src/pages/research/study/studyReportRead.js';
 import { mountContracts } from './_contracts_dom.mjs';
 
 const textOf = (n) => (!n ? '' : n.childNodes?.length ? n.childNodes.map(textOf).join('') : n.textContent || '');
@@ -127,7 +127,7 @@ test('a frozen version names itself and a newer one; the newest does not', () =>
 // ── Mounted ───────────────────────────────────────────────────────────────────────────
 
 async function mount(t, over = {}, props = {}) {
-  const calls = { versions: 0, live: 0, version: [], take: 0, md: [], csv: [], review: 0, history: 0, ack: [], remove: [] };
+  const calls = { versions: 0, live: 0, version: [], take: 0, md: [], csv: [], signals: [], review: 0, history: 0, ack: [], remove: [] };
   const fn = (name, impl) => t.mock.method(researchStudyReportsApi, name, impl);
   t.mock.method(researchStudyStatusApi, 'needsReview', async () => { calls.review += 1; return over.review ? over.review(calls.review) : NR_EMPTY; });
   t.mock.method(researchStudyStatusApi, 'reviewHistory', async () => { calls.history += 1; return over.history ? over.history(calls.history) : { reviews: [], total: 0, limit: 20, offset: 0 }; });
@@ -137,8 +137,8 @@ async function mount(t, over = {}, props = {}) {
   fn('live', async () => { calls.live += 1; return over.live ? over.live(calls.live) : { version: null, parts: PARTS }; });
   fn('version', async (uid, n) => { calls.version.push(n); return over.version ? over.version(n, calls.version.length) : versionRead(n); });
   fn('takeVersion', async () => { calls.take += 1; return over.take ? over.take() : { uid: 'v3uid', version: 3, parts: REPORT_PARTS.map(([k]) => k) }; });
-  fn('downloadMarkdown', async (uid, n) => { calls.md.push([uid, n]); return over.md ? over.md(n) : { filename: `study-report-${uid}-v${n}.md` }; });
-  fn('downloadEvidenceCsv', async (uid, n) => { calls.csv.push([uid, n]); return over.csv ? over.csv(n, calls.csv.length) : { filename: `study-report-${uid}-v${n}-evidence.csv` }; });
+  fn('downloadMarkdown', async (uid, n, opts) => { calls.md.push([uid, n]); calls.signals.push(opts?.signal); return over.md ? over.md(n) : { filename: `study-report-${uid}-v${n}.md` }; });
+  fn('downloadEvidenceCsv', async (uid, n, opts) => { calls.csv.push([uid, n]); calls.signals.push(opts?.signal); return over.csv ? over.csv(n, calls.csv.length) : { filename: `study-report-${uid}-v${n}-evidence.csv` }; });
   const ui = await mountContracts(React.createElement(ReportAndMonitoring, { projectUid: 'study-one', archived: false, ...props }));
   t.after(() => ui.unmount());
   for (let i = 0; i < 4; i += 1) await ui.flush();
@@ -182,7 +182,8 @@ test('opening an older version reads it, says a newer one exists, and exports th
   await m.press('report-download-csv');
   assert.deepEqual(m.calls.md, [['study-one', 1]]);
   assert.deepEqual(m.calls.csv, [['study-one', 1]]);
-  assert.match(m.text('report-download-saved'), /Saved study-report-study-one-v1-evidence\.csv/);
+  assert.match(m.text('report-download-saved-md'), /Saved study-report-study-one-v1\.md/);
+  assert.match(m.text('report-download-saved-csv'), /Saved study-report-study-one-v1-evidence\.csv/);
   await m.press('report-show-live');
   assert.match(m.text('report-eyebrow'), /Assembled now/);
   assert.equal(m.calls.live, 2);
@@ -191,8 +192,8 @@ test('opening an older version reads it, says a newer one exists, and exports th
 test('a refused download shows the Worker’s sentence and saves nothing', async (t) => {
   const m = await mount(t, { md: () => { throw refused(404, 'report_version_not_found', 'This project has no report version with that number.'); } });
   await m.press('report-download-md');
-  assert.match(m.text('report-download-failed'), /Download unavailable: This project has no report version with that number\./);
-  assert.equal(m.byTid('report-download-saved'), null);
+  assert.match(m.text('report-download-failed-md'), /Download unavailable: This project has no report version with that number\./);
+  assert.equal(m.byTid('report-download-saved-md'), null);
 });
 
 test('failed reads are Unavailable with Retry, never an empty list or report; Retry reads again', async (t) => {
@@ -394,23 +395,26 @@ test('a failed download offers Retry for the same file and version, and Retry sa
   const m = await mount(t, { csv: (n, k) => { if (k === 1) throw refused(503, null, 'The file could not be prepared.'); return { filename: `study-report-study-one-v${n}-evidence.csv` }; } });
   await m.press('report-open-1');
   await m.press('report-download-csv');
-  assert.match(m.text('report-download-failed'), /Download unavailable: The file could not be prepared\./);
-  await m.press('report-download-retry');
+  assert.match(m.text('report-download-failed-csv'), /Download unavailable: The file could not be prepared\./);
+  await m.press('report-download-retry-csv');
   assert.deepEqual(m.calls.csv, [['study-one', 1], ['study-one', 1]]);
   assert.deepEqual(m.calls.md, [], 'Retry repeats the failed file only');
-  assert.match(m.text('report-download-saved'), /Saved study-report-study-one-v1-evidence\.csv/);
-  assert.equal(m.byTid('report-download-failed'), null);
+  assert.match(m.text('report-download-saved-csv'), /Saved study-report-study-one-v1-evidence\.csv/);
+  assert.equal(m.byTid('report-download-failed-csv'), null);
 });
 
-test('a download that answers after another version is opened says nothing about the new one', async (t) => {
+test('a download still running when another version is opened is aborted: no file saved, nothing said about the new one', async (t) => {
   let release;
   const m = await mount(t, { md: (n) => new Promise((res) => { release = () => res({ filename: `study-report-study-one-v${n}.md` }); }) });
   await m.press('report-download-md');
   assert.match(m.text('report-download-md'), /Downloading/);
+  const [signal] = m.calls.signals;
+  assert.equal(signal?.aborted, false, 'the download carries a live abort signal');
   await m.press('report-open-1');
+  assert.equal(signal.aborted, true, 'opening another version aborts the running download, so the helper saves no file');
   await act(async () => { release(); });
   for (let i = 0; i < 4; i += 1) await m.ui.flush();
-  assert.equal(m.byTid('report-download-saved'), null, 'version 2’s file is not reported under version 1');
+  assert.equal(m.byTid('report-download-saved-md'), null, 'version 2’s file is not reported under version 1');
   assert.match(m.text('report-export'), /^Export version 1/);
   assert.match(m.text('report-download-md'), /Download report/);
 });
@@ -454,12 +458,12 @@ test('an older version whose read fails: Unavailable with Retry, its files still
 test('a failed download is cleared when another version is opened, and Retry is not offered for it there', async (t) => {
   const m = await mount(t, { md: (n) => { if (n === 2) throw refused(503, null, 'The file could not be prepared.'); return { filename: `study-report-study-one-v${n}.md` }; } });
   await m.press('report-download-md');
-  assert.ok(m.byTid('report-download-retry'));
+  assert.ok(m.byTid('report-download-retry-md'));
   await m.press('report-open-1');
-  assert.equal(m.byTid('report-download-failed'), null);
-  assert.equal(m.byTid('report-download-retry'), null);
+  assert.equal(m.byTid('report-download-failed-md'), null);
+  assert.equal(m.byTid('report-download-retry-md'), null);
   await m.press('report-download-md');
-  assert.match(m.text('report-download-saved'), /study-report-study-one-v1\.md/);
+  assert.match(m.text('report-download-saved-md'), /study-report-study-one-v1\.md/);
 });
 
 test('keyboard: Open moves focus to the row now on screen, and Show the report as assembled now to the versions heading', async (t) => {
@@ -509,19 +513,23 @@ test('keyboard: a download keeps its button focusable while it runs, and Retry h
   assert.equal(m.ui.props(md)['aria-disabled'], 'true');
   assert.equal(m.text('report-download-md'), 'Downloading…');
   await m.press('report-download-md');
+  assert.equal(m.calls.md.length, 1, 'a second press of a running file sends nothing');
+  // The other file is its own download: a slow Markdown file does not hold the CSV back.
   await m.press('report-download-csv');
-  assert.deepEqual([m.calls.md.length, m.calls.csv.length], [1, 0], 'nothing else starts while one file is fetched');
+  assert.equal(m.calls.csv.length, 1);
+  assert.match(m.text('report-download-failed-csv'), /The file could not be built/);
   await act(async () => { release(); });
   for (let i = 0; i < 4; i += 1) await m.ui.flush();
   assert.equal(m.ui.props(m.byTid('report-download-md'))['aria-disabled'], undefined);
-  assert.match(m.text('report-download-saved'), /Saved study-report-study-one-v2\.md/);
+  assert.match(m.text('report-download-saved-md'), /Saved study-report-study-one-v2\.md/);
+  assert.ok(m.byTid('report-download-retry-csv'), 'the Markdown file succeeding leaves the CSV’s failure and Retry');
+  assert.equal(m.ui.props(m.byTid('report-download-retry-csv'))['aria-label'], `Retry ${EXPORT_FILES.csv.label}`);
   // Retry is replaced by the download it starts, so focus moves to that file's own button first.
-  await m.press('report-download-csv');
-  assert.match(m.text('report-download-failed'), /The file could not be built/);
-  await m.press('report-download-retry');
+  await m.press('report-download-retry-csv');
   assert.equal(focused, m.byTid('report-download-csv'));
   assert.deepEqual(m.calls.csv, [['study-one', 2], ['study-one', 2]]);
-  assert.match(m.text('report-download-saved'), /v2-evidence\.csv/);
+  assert.match(m.text('report-download-saved-csv'), /v2-evidence\.csv/);
+  assert.match(m.text('report-download-saved-md'), /v2\.md/, 'each file keeps its own outcome');
 });
 
 test('a take in progress keeps its button focusable and a second press takes nothing', async (t) => {
@@ -535,4 +543,248 @@ test('a take in progress keeps its button focusable and a second press takes not
   await act(async () => { release(); });
   for (let i = 0; i < 4; i += 1) await m.ui.flush();
   assert.match(m.text('report-taken'), /Version 3 taken and frozen/);
+});
+
+// ── Independent review on 4847571859: abort, selection-bound reads, read-Retry focus, names and tabs ──────────────
+
+/** Every node records focus, so a test reads where it went (the harness has no focus of its own). */
+function trackFocus(t, m) {
+  const at = { node: null };
+  const give = (n) => Object.defineProperty(n, 'focus', { configurable: true, writable: true, value() { at.node = this; } });
+  m.ui.nodes().forEach(give);
+  const doc = document;
+  const make = doc.createElement;
+  doc.createElement = (tag) => give(make.call(doc, tag));
+  t.after(() => { doc.createElement = make; });
+  return at;
+}
+const settle = async (m) => { for (let i = 0; i < 4; i += 1) await m.ui.flush(); };
+
+test('the shared download helper saves nothing for an aborted fetch, and the fallback name keeps the project uid', async (t) => {
+  const { api } = await import('../src/lib/api.js');
+  const clicks = [];
+  const saved = { fetch: globalThis.fetch, ls: globalThis.localStorage, doc: globalThis.document, create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  t.after(() => { Object.assign(globalThis, { fetch: saved.fetch, localStorage: saved.ls, document: saved.doc }); URL.createObjectURL = saved.create; URL.revokeObjectURL = saved.revoke; });
+  globalThis.localStorage = { getItem: () => null };
+  URL.createObjectURL = () => 'blob:x';
+  URL.revokeObjectURL = () => {};
+  // Only what the helper touches: a link it clicks to save, and the body it hangs it on.
+  globalThis.document = { body: { appendChild() {} },
+    createElement: () => { const n = { remove() {} }; n.click = () => clicks.push(n.download); return n; } };
+  let header = null;
+  let abortMid = null;
+  globalThis.fetch = async (url, init) => ({ ok: true, headers: { get: (k) => (k === 'Content-Disposition' ? header : null) },
+    blob: async () => { abortMid?.abort(); return new Blob(['x']); }, url, init });
+  // With the Worker's header the file is saved under the Worker's name.
+  header = 'attachment; filename="study-report-study-one-v2.md"';
+  assert.equal((await researchStudyReportsApi.downloadMarkdown('study-one', 2)).filename, 'study-report-study-one-v2.md');
+  // Without it, two studies' version 1 files still differ: the fallback carries the project uid, as the Worker's does.
+  header = null;
+  const a = await researchStudyReportsApi.downloadEvidenceCsv('study-one', 1);
+  const b = await researchStudyReportsApi.downloadEvidenceCsv('study-two', 1);
+  assert.equal(a.filename, 'study-report-study-one-v1-evidence.csv');
+  assert.equal(b.filename, 'study-report-study-two-v1-evidence.csv');
+  assert.deepEqual(clicks, ['study-report-study-one-v2.md', 'study-report-study-one-v1-evidence.csv', 'study-report-study-two-v1-evidence.csv']);
+  // Aborted while the body is read: it throws AbortError and no link is clicked.
+  abortMid = new AbortController();
+  await assert.rejects(api._downloadCsv('/x', 'x.md', { signal: abortMid.signal }), { name: 'AbortError' });
+  assert.equal(clicks.length, 3, 'an aborted download saves no file');
+});
+
+test('leaving the section aborts a running download', async (t) => {
+  const m = await mount(t, { csv: () => new Promise(() => {}) });
+  await m.press('report-download-csv');
+  const [signal] = m.calls.signals;
+  assert.equal(signal.aborted, false);
+  await act(async () => { m.ui.unmount(); });
+  assert.equal(signal.aborted, true);
+});
+
+test('an answer for the previous selection is never drawn under the new one; the live region names what is on screen', async (t) => {
+  const gates = {};
+  const gate = (k, value) => new Promise((res) => { gates[k] = () => res(value); });
+  const m = await mount(t, {
+    live: (n) => (n === 1 ? gate('live', { version: null, parts: PARTS }) : { version: null, parts: PARTS }),
+    version: (n) => gate(`v${n}`, versionRead(n)),
+  });
+  assert.match(m.text('report-announce'), /The report is loading\./);
+  await m.press('report-open-1');
+  // The live answer arrives after version 1 was chosen: it is not drawn, and the report stays loading for version 1.
+  await act(async () => { gates.live(); });
+  await settle(m);
+  assert.equal(m.byTid('report-parts'), null, 'the live assembly is not drawn while version 1 is On screen');
+  assert.match(m.text('report-announce'), /Version 1 is loading\./);
+  assert.match(m.text('report-version-1'), /On screen/);
+  await act(async () => { gates.v1(); });
+  await settle(m);
+  assert.match(m.text('report-eyebrow'), /Version 1 · frozen/);
+  assert.match(m.text('report-announce'), /Version 1 is on screen\./);
+  assert.equal(m.ui.props(m.byTid('report-announce'))['aria-live'], 'polite');
+  // Back to live: the version 1 report is not left on screen under the live label.
+  await m.press('report-show-live');
+  assert.match(m.text('report-eyebrow'), /Assembled now/);
+  assert.match(m.text('report-announce'), /The report as assembled now is on screen\./);
+});
+
+test('keyboard: both read Retries move focus to what stays on screen while the read is pending', async (t) => {
+  const gates = {};
+  const m = await mount(t, {
+    versions: (n) => { if (n === 1) throw refused(503, null, 'read failed'); return new Promise((res) => { gates.versions = () => res(VERSIONS); }); },
+    live: (n) => { if (n === 1) throw refused(503, null, 'read failed'); return new Promise((res) => { gates.live = () => res({ version: null, parts: PARTS }); }); },
+  });
+  const focus = trackFocus(t, m);
+  await m.retry('report-versions');
+  const heading = m.ui.nodes().find((n) => n.tagName === 'H3' && textOf(n) === 'Report versions');
+  assert.equal(focus.node, heading, 'pending: focus is on the versions heading, not the removed Retry');
+  assert.equal(m.calls.versions, 2);
+  await m.retry('study-report');
+  assert.equal(focus.node, m.byTid('report-area'), 'pending: focus is on the report area, which stays mounted');
+  assert.equal(m.ui.props(focus.node).tabIndex, -1);
+  assert.equal(m.calls.live, 2);
+  await act(async () => { gates.versions(); gates.live(); });
+  await settle(m);
+  assert.ok(m.byTid('report-parts'));
+  assert.ok(m.byTid('report-version-2'));
+});
+
+test('each Open names its version, and the two views are tabs with panels and arrow keys', async (t) => {
+  const m = await mount(t);
+  assert.equal(m.ui.props(m.byTid('report-open-1'))['aria-label'], 'Open version 1');
+  const focus = trackFocus(t, m);
+  const tab = (k) => m.byTid(`report-view-${k}`);
+  assert.equal(m.ui.props(tab('report'))['aria-controls'], 'report-panel-report');
+  assert.equal(m.ui.props(tab('report')).tabIndex, 0);
+  assert.equal(m.ui.props(tab('review')).tabIndex, -1);
+  const panel = m.ui.nodes().find((n) => m.ui.props(n)?.id === 'report-panel-review');
+  assert.equal(m.ui.props(panel).role, 'tabpanel');
+  assert.equal(m.ui.props(panel)['aria-labelledby'], 'report-tab-review');
+  const list = m.ui.nodes().find((n) => m.ui.props(n)?.role === 'tablist');
+  const key = async (k) => { await act(async () => { m.ui.props(list).onKeyDown({ key: k, preventDefault() {} }); }); await settle(m); };
+  await key('ArrowRight');
+  assert.equal(m.ui.props(tab('review'))['aria-selected'], true);
+  assert.equal(focus.node, tab('review'));
+  await key('ArrowRight');
+  assert.equal(m.ui.props(tab('report'))['aria-selected'], true, 'wraps round');
+  await key('End');
+  assert.equal(focus.node, tab('review'));
+  await key('Home');
+  assert.equal(focus.node, tab('report'));
+});
+
+test('equal timestamps: the versions keep their number order', () => {
+  const same = '2026-12-10 00:25:48';
+  const v = versionsView(ok({ versions: [{ uid: 'a', version: 1, taken_at: same }, { uid: 'c', version: 3, taken_at: same }, { uid: 'b', version: 2, taken_at: same }] }));
+  assert.deepEqual(v.rows.map((r) => r.version), [3, 2, 1]);
+});
+
+test('a read is drawn only under the selection it was made for', () => {
+  const live = { status: 'ok', value: { version: null, parts: PARTS }, key: 'study-one:live' };
+  assert.equal(readFor(live, 'study-one:live'), live);
+  assert.deepEqual(readFor(live, 'study-one:1'), { status: 'loading' }, 'version 1 chosen, its read not started: loading, not the live report');
+  assert.deepEqual(readFor({ ...live, key: 'study-two:live' }, 'study-one:live'), { status: 'loading' }, 'another study’s answer is not drawn');
+  assert.deepEqual(readFor({ status: 'failed', error: new Error('x'), key: 'study-one:2' }, 'study-one:1'), { status: 'loading' });
+  assert.deepEqual(readFor(undefined, 'study-one:live'), { status: 'loading' });
+});
+
+// ── Continuation checks (S08 N02–N08): the selected version is the one every file and label names ───────────────
+
+test('a take during a download: the running file stays the version it was asked for and is aborted, nothing saved under the new one', async (t) => {
+  let release;
+  const m = await mount(t, { md: (n) => new Promise((res) => { release = () => res({ filename: `study-report-study-one-v${n}.md` }); }) });
+  await m.press('report-download-md');
+  assert.deepEqual(m.calls.md, [['study-one', 2]], 'the live assembly downloads the latest version, 2');
+  const [signal] = m.calls.signals;
+  await m.press('report-take');
+  assert.equal(m.calls.versions, 2, 'the list was read again');
+  assert.match(m.text('report-export'), /^Export version 3/);
+  assert.equal(signal.aborted, true, 'the version-2 file is aborted once version 3 is on screen');
+  await act(async () => { release(); });
+  await settle(m);
+  assert.equal(m.byTid('report-download-saved-md'), null);
+  await m.press('report-download-md');
+  assert.deepEqual(m.calls.md, [['study-one', 2], ['study-one', 3]], 'the next press asks for the version now on screen');
+});
+
+test('live → older → live while a file runs: the first file never reports completion, even back on the same version', async (t) => {
+  const pending = [];
+  const m = await mount(t, { csv: (n) => new Promise((res) => { pending.push(() => res({ filename: `study-report-study-one-v${n}-evidence.csv` })); }) });
+  await m.press('report-download-csv');
+  await m.press('report-open-1');
+  await m.press('report-show-live');
+  assert.match(m.text('report-export'), /^Export version 2/);
+  assert.equal(m.calls.signals[0].aborted, true);
+  await act(async () => { pending[0](); });
+  await settle(m);
+  assert.equal(m.byTid('report-download-saved-csv'), null, 'the version-2 file asked before the round trip is not reported');
+  assert.match(m.text('report-download-csv'), /Download evidence|CSV/i);
+  assert.equal(m.ui.props(m.byTid('report-download-csv'))['aria-disabled'], undefined, 'and its button is free again');
+});
+
+test('two versions taken the same minute: each row opens its own number', async (t) => {
+  const same = '2026-12-10 00:25:48';
+  const m = await mount(t, { versions: () => ({ versions: [
+    { uid: 'v2uid', version: 2, taken_at: same, taken_by: '[Owner]' }, { uid: 'v1uid', version: 1, taken_at: same, taken_by: '[Owner]' }] }) });
+  assert.equal(m.text('report-version-2').replace(/^2/, ''), m.text('report-version-1').replace(/^1/, ''), 'the rows read alike apart from the number');
+  await m.press('report-open-1');
+  await m.press('report-open-2');
+  assert.deepEqual(m.calls.version, [1, 2]);
+  assert.match(m.text('report-eyebrow'), /Version 2 · frozen/);
+});
+
+test('the files stay offered when the report itself cannot be read', async (t) => {
+  const m = await mount(t, { live: () => { throw refused(503, null, 'read failed'); } });
+  assert.match(m.text('study-report'), /could not be read/);
+  assert.match(m.text('report-export'), /^Export version 2/);
+  await m.press('report-download-md');
+  assert.match(m.text('report-download-saved-md'), /study-report-study-one-v2\.md/);
+});
+
+test('one version, both files: the card, the filenames and the version agree', async (t) => {
+  const m = await mount(t);
+  await m.press('report-open-1');
+  await m.press('report-download-md');
+  await m.press('report-download-csv');
+  const n = /^Export version (\d+)/.exec(m.text('report-export'))[1];
+  assert.equal(n, '1');
+  assert.match(m.text('report-download-saved-md'), new RegExp(`-v${n}\\.md$`));
+  assert.match(m.text('report-download-saved-csv'), new RegExp(`-v${n}-evidence\\.csv$`));
+  assert.match(m.text('report-eyebrow'), new RegExp(`Version ${n} · frozen`));
+});
+
+test('Retry after a failure repeats the same file type on the same version, whatever the other file did', async (t) => {
+  const m = await mount(t, { md: (n) => { if (m.calls.md.length === 1) throw refused(503, null, 'The file could not be prepared.'); return { filename: `study-report-study-one-v${n}.md` }; } });
+  await m.press('report-open-1');
+  await m.press('report-download-md');
+  await m.press('report-download-csv');
+  await m.press('report-download-retry-md');
+  assert.deepEqual(m.calls.md, [['study-one', 1], ['study-one', 1]]);
+  assert.deepEqual(m.calls.csv, [['study-one', 1]]);
+  assert.match(m.text('report-download-saved-md'), /v1\.md/);
+});
+
+test('after an acknowledgement, revisiting Needs review shows that one decision once, in the view and after a remount', async (t) => {
+  let acked = false;
+  const over = {
+    review: () => (acked ? NR_EMPTY : { recorded: true, references: [REF_NEWER], findings_question_changed: [] }),
+    history: () => (acked ? HISTORY : { reviews: [], total: 0 }),
+    ack: () => { acked = true; return { review: { uid: 'rv1' } }; },
+  };
+  const entries = (mm) => mm.ui.nodes().filter((n) => /^review-history-/.test(mm.ui.props(n)?.['data-testid'] ?? '')).length;
+  // Each mount in its own subtest: the harness swaps the DOM globals per mount.
+  await t.test('acknowledge, then switch away and back', async (st) => {
+    const m = await mount(st, over);
+    await act(async () => { m.ui.props(m.byTid('review-note-ref-obs')).onChange({ target: { value: 'Checked v2; the decision holds.' } }); });
+    await m.press('review-ack-ref-obs');
+    assert.equal(entries(m), 1);
+    await m.press('report-view-report');
+    await m.press('report-view-review');
+    assert.equal(entries(m), 1, 'switching away and back neither repeats nor drops it');
+    assert.equal(m.calls.ack.length, 1);
+  });
+  await t.test('a fresh visit reads the one recorded decision', async (st) => {
+    assert.equal(acked, true);
+    const again = await mount(st, over);
+    assert.equal(entries(again), 1);
+    assert.equal(again.byTid('review-ref-ref-obs'), null);
+  });
 });
