@@ -1177,6 +1177,7 @@ jobs:
           npx --no-install playwright test -c playwright.config.js
           tests/e2e/google_oauth_landing.spec.js tests/e2e/settings.spec.js tests/e2e/projects_founder_delete.spec.js
           tests/e2e/monitoring_user_analytics.spec.js tests/e2e/calendar_oauth.spec.js tests/e2e/raise_workspaces.spec.js
+          tests/e2e/checkout_card_fields_9042.spec.js
           --retries=0 --trace off
       - name: Keep the report and the diffs
         if: failure()

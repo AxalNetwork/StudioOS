@@ -160,3 +160,35 @@ export function applyRefusal(error) {
     mismatches: isObject(data.read_back) && Array.isArray(data.read_back.mismatches) ? data.read_back.mismatches : [],
   };
 }
+
+/* ── Import runs (D10090, `GET /network/directory/admin/import-runs`) ───── */
+
+export const RUN_STATUS_WORDS = Object.freeze({ planned: 'Planned, not complete', complete: 'Complete and read back' });
+
+/**
+ * One run as the runs board shows it. Every figure is the Worker's: plan counts are what the reviewed plan expected,
+ * checkpoint counts are what the apply wrote. A field the run does not record (`not_recorded`) is null here, so the
+ * board says Not recorded, never 0. The actor is not stored on a run, so it is always null.
+ */
+export function runView(run) {
+  const missing = new Set(Array.isArray(run?.not_recorded) ? run.not_recorded : []);
+  const planned = run?.planned || {};
+  const applied = run?.applied || {};
+  const input = Number.isInteger(planned.input) ? planned.input : null;
+  const rows = Number.isInteger(applied.rows) ? applied.rows : null;
+  return {
+    uid: run?.uid || '',
+    mapping: run?.mapping_version || null,
+    status: run?.status || null,
+    statusWord: RUN_STATUS_WORDS[run?.status] || 'Not recorded',
+    started: run?.started_at || null,
+    completed: missing.has('completed_at') ? null : run?.completed_at || null,
+    sources: missing.has('sources') || !Array.isArray(run?.sources) ? null : run.sources.map((s) => s.name),
+    planned: { input, accepted: planned.accepted ?? null, review: planned.review ?? null, skipped: planned.skipped ?? null },
+    applied: { rows, accepted: applied.accepted ?? null, review: applied.review ?? null, skipped: applied.skipped ?? null },
+    /** A planned run that has written some, not all, of its rows: the board names both counts. */
+    partial: run?.status === 'planned' && rows !== null && input !== null && rows > 0 && rows < input,
+    snapshot: missing.has('snapshot_version') ? null : run?.snapshot_version || null,
+    actor: null,
+  };
+}

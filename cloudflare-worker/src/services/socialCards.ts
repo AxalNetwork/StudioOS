@@ -399,14 +399,21 @@ export async function serveSocialCard(request: Request, env: Env): Promise<Respo
   const pathname = new URL(request.url).pathname;
   const isPrivate = matchPrivatePath(pathname);
   const match = isPrivate ? null : matchSocialPath(pathname);
+  // A `/@…` path no handle can have (`/@ab`, `/@jane-doe`, `/@kim/yt/x`) is still the handle page's address, and
+  // the SPA's HandlePage answers it. Passed to ASSETS as it came, the asset layer answers 307 to its own encoding
+  // (`/%40jane-doe`), and on Cloudflare's edge a browser navigation to that answers 307 to itself until the browser
+  // gives up (ERR_TOO_MANY_REDIRECTS, seen live on 2026-12-09). It gets the handle section's card instead, the same
+  // bytes an unknown well-formed handle gets, with no D1 call.
+  const malformedHandle = !match && !isPrivate && pathname.startsWith('/@');
   const method = request.method.toUpperCase();
   if (!env.ASSETS) return null;
-  if ((!match && !isPrivate) || (method !== 'GET' && method !== 'HEAD')) {
+  if ((!match && !isPrivate && !malformedHandle) || (method !== 'GET' && method !== 'HEAD')) {
     const res = await env.ASSETS.fetch(request);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: withShellHeaders(res.headers) });
   }
-  // The shell, unconditionally: a 304 has no body to rewrite.
-  const shellReq = new Request(request.url, { method: 'GET', headers: { accept: 'text/html' } });
+  // The shell, unconditionally: a 304 has no body to rewrite. A malformed handle reads it at `/`, which the asset
+  // layer never answers with a redirect.
+  const shellReq = new Request(malformedHandle ? new URL('/', request.url).toString() : request.url, { method: 'GET', headers: { accept: 'text/html' } });
   const shell = await env.ASSETS.fetch(shellReq);
   const type = shell.headers.get('content-type') || '';
   if (shell.status !== 200 || !/text\/html/i.test(type)) {
@@ -414,6 +421,13 @@ export async function serveSocialCard(request: Request, env: Env): Promise<Respo
   }
   const html = await shell.text();
   const untouched = () => new Response(method === 'HEAD' ? null : html, { status: 200, headers: withShellHeaders(shell.headers) });
+  if (malformedHandle) {
+    const body = rewriteShell(html, sectionTags('handle'));
+    if (body == null) return untouched();
+    const headers = withShellHeaders(shell.headers, { 'x-robots-tag': 'noindex' });
+    headers.set('content-type', 'text/html; charset=utf-8');
+    return new Response(method === 'HEAD' ? null : body, { status: 200, headers });
+  }
   if (isPrivate || !match) {
     // Part D: the static card, before any D1 is touched.
     const body = rewriteShell(html, privateTags());

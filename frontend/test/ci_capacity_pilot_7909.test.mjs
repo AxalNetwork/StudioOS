@@ -318,7 +318,7 @@ const BASE_JOB_DIGESTS={
   "selection-shadow":'e8bedf3c1ab7b9d6', // D5610-p3 (#5610): needs classify; exact-name trace lookup at or before the base; this attempt's classified record.
   "classify":'82c94dbf170e06f3', // #10130: needs visual-2, so a failure in either visual shard is classified.
   "visual":'532787a381f2f977', // #10130: the visual config's first shard; the fixture specs moved to visual-2. #8682 (D8682): the narrow signed-in header step; #6250 (D6250-p2): the fund report print step; #8537 (D8537): the public journey step; #7808 (D7808): the switcher and rail step; #8524 (D8524-p2): the eSign signer journey step; #8729 (D8729-p3): the Founder Studio first-screen step; #4580 (D4580-p2): the Grow return step. #9037: the public routes axe gate. #9038: workspace frames, failed-read frames, reload loop and the 45-minute limit. #9039: Help introductions, Help workflow guides and pipeline keyboard. #9042: the former preview specs step (local Worker), with the Legal Engine case kept from raise_workspaces (review of #9775).
-  "visual-2":'cdabe368f9eb7b2c', // #10130: the visual config's second shard and the fixture specs, moved from visual with no spec dropped.
+  "visual-2":'e8165d7898c516b8', // #10130: the visual config's second shard and the fixture specs, moved from visual with no spec dropped. #9042 case 3: the PCI SAQ-A card-field guard joins the former preview specs step.
   "drift":'d870bd539b8eced2',
   "og-tags":'e7c2cfaf81226e04',
   "dev-backend":'0da57319b60f5be5', // Enforce the runtime requirements hashes.

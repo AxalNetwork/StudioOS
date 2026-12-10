@@ -34,6 +34,7 @@ import type { Env } from '../types';
 import { directoryColumns, presentFund, type DirectoryRow, type FundSourceRow } from './researchFundDirectory';
 import { isMoneyFact, readFundStatements, type FundStatement, type FundStatements } from './researchFundObservations';
 import { servedSource } from './researchFundTermsGate';
+import { managedVehicleUids, orgStoreReadable, type OrgViewer } from './researchFundOrgRole';
 
 export const PROPOSED_FIELDS = ['manager_name', 'investment_stage', 'investment_geography', 'initial_cheque'] as const;
 export type ProposedField = typeof PROPOSED_FIELDS[number];
@@ -149,33 +150,69 @@ const managerVehiclesSql = () => `SELECT ${directoryColumns('d')}
           LIMIT 50`;
 
 /**
+ * D7844: the vehicles of the row's managers, read through D7826's 'manages'
+ * relationships (`managedVehicleUids`), in the order and shape of
+ * `managerVehiclesSql`. Both lists' reviews permit serving (D7933).
+ */
+const relatedVehiclesSql = (viewer: OrgViewer | null | undefined) => `SELECT ${directoryColumns('d')}
+           FROM research_fund_directory d
+          WHERE d.uid IN (${managedVehicleUids(viewer)})
+            AND ${servedSource('d.source_name')}
+          ORDER BY d.fund_date IS NULL, d.fund_date DESC, d.uid
+          LIMIT 50`;
+
+const NO_MANAGER_REASON = 'No source names the manager of this vehicle, so its other vehicles cannot be listed.';
+
+/**
  * The manager's vehicles and this vehicle's observations. Each part fails on
  * its own and says so (`unavailable`); neither is passed off as empty.
+ *
+ * D7844: with an organisation store that can be read, the vehicles are those
+ * a recorded, sourced 'manages' relationship names, between organisations
+ * the viewer may see (absent: not admitted, D7826), so two managers that
+ * share a name share no list; a row with no such relationship answers Not
+ * recorded with the reason a row with no manager gives. With no readable
+ * organisation store it answers as before D7844 (the manager-name match of
+ * D7167). The keys and statuses of `history` are unchanged.
  */
-export async function vehicleHistory(env: Env, row: DirectoryRow, manager: ProposedValue, reviews: Map<string, FundSourceRow>) {
+export async function vehicleHistory(env: Env, row: DirectoryRow, manager: ProposedValue, reviews: Map<string, FundSourceRow>, viewer?: OrgViewer | null) {
   const own = presentFund(row);
   const history: Record<string, unknown> = {
     manager: manager.status === 'recorded' ? manager.value : null,
     vehicles_status: 'ok', vehicles: [] as unknown[],
     observations_status: 'ok', observations: [] as unknown[], unlabelled_reports: 0,
   };
-  if (manager.status !== 'recorded') {
+  const listed = (list: DirectoryRow[]) => list.map((v) => {
+    const p = presentFund(v);
+    return {
+      uid: v.uid, name: v.name, label: text(v.fund_number), fund_year: v.fund_year,
+      fund_size_cents: p.fund_size_cents, size_currency: p.size_currency,
+      current: v.uid === row.uid, provenance: rowProvenance(v, reviews),
+    };
+  });
+  if (await orgStoreReadable(env, viewer)) {
+    try {
+      const r = await env.DB.prepare(relatedVehiclesSql(viewer)).bind(row.uid, row.uid).all<DirectoryRow>();
+      history.vehicles = listed(r.results || []);
+      if (!(history.vehicles as unknown[]).length) {
+        history.vehicles_status = 'not_recorded';
+        history.vehicles_reason = NO_MANAGER_REASON;
+      }
+    } catch {
+      history.vehicles_status = 'unavailable';
+      history.vehicles_reason = UNAVAILABLE;
+      history.vehicles = [];
+    }
+  } else if (manager.status !== 'recorded') {
     history.vehicles_status = manager.status === 'unavailable' ? 'unavailable' : 'not_recorded';
     history.vehicles_reason = manager.status === 'unavailable'
       ? UNAVAILABLE
-      : 'No source names the manager of this vehicle, so its other vehicles cannot be listed.';
+      : NO_MANAGER_REASON;
   } else {
     try {
       // D7744: the directory's column list (with each row's size currency); D7933: both lists' reviews permit serving.
       const r = await env.DB.prepare(managerVehiclesSql()).bind(manager.value as string).all<DirectoryRow>();
-      history.vehicles = (r.results || []).map((v) => {
-        const p = presentFund(v);
-        return {
-          uid: v.uid, name: v.name, label: text(v.fund_number), fund_year: v.fund_year,
-          fund_size_cents: p.fund_size_cents, size_currency: p.size_currency,
-          current: v.uid === row.uid, provenance: rowProvenance(v, reviews),
-        };
-      });
+      history.vehicles = listed(r.results || []);
     } catch {
       history.vehicles_status = 'unavailable';
       history.vehicles_reason = UNAVAILABLE;
