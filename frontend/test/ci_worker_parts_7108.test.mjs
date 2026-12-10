@@ -12,7 +12,10 @@
  *
  * This file pins:
  *   1. the exact `if` on 'Install frontend deps' and 'Build the SPA' in
- *      ci.yml's suite job and runner-benchmark.yml's benchmark job;
+ *      ci.yml's suite job, runner-benchmark.yml's benchmark job and
+ *      github-alerts.yml's nightly future-clock-part job (the same parts,
+ *      run seven days ahead; it keeps libfaketime and its clock check on
+ *      every part);
  *   2. no `if` on 'Install worker deps' and 'Install root deps' (the root
  *      install's line after its name stays `run: npm ci`, #5972);
  *   3. no worker test names the root docs/ or frontend/node_modules, so a
@@ -27,6 +30,7 @@ const ROOT = new URL('../../', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), 'utf8');
 const ci = read('.github/workflows/ci.yml');
 const benchmark = read('.github/workflows/runner-benchmark.yml');
+const alerts = read('.github/workflows/github-alerts.yml');
 
 const SKIP_WORKER = "${{ !startsWith(matrix.part, 'worker') }}";
 
@@ -104,6 +108,27 @@ test('runner-benchmark.yml carries the same two conditions, so its steps match t
   assertWorkerPartsShape(benchmark, 'benchmark');
   assert.throws(() => assertWorkerPartsShape(benchmark.replace(
     "        run: npm run build\n        if: ${{ !startsWith(matrix.part, 'worker') }}\n", '        run: npm run build\n'), 'benchmark'));
+});
+
+test('github-alerts.yml: the nightly future-clock worker parts skip the same two steps, and keep the clock', () => {
+  assertWorkerPartsShape(alerts, 'future-clock-part');
+  const job = jobText(alerts, 'future-clock-part');
+  // Every part, frontend or worker, still installs libfaketime and proves its clock moved before it runs.
+  assert.deepEqual(stepOf(job, 'Install age and libfaketime').ifs, [], 'every part installs libfaketime');
+  const run = stepOf(job, 'Run the part 7 days ahead');
+  assert.deepEqual(run.ifs, [], 'every part runs seven days ahead');
+  assert.match(job, /FAKETIME: '\+7d'/);
+  assert.match(job, /node scripts\/future-clock-check\.mjs\n {10}node scripts\/future-clock-producer\.mjs \$\{\{ matrix\.part \}\} --plan-file suite-plan\.json/);
+  // The parts are still the plan's, and the plan still leaves out only rest.
+  assert.match(job, /part: \$\{\{ fromJSON\(needs\.future-clock-plan\.outputs\.parts\) \}\}/);
+  assert.match(jobText(alerts, 'future-clock-plan'), /--plan test-timings\.json --without-rest\)/);
+  // Mutations: the build kept on the worker parts, the clock check or libfaketime made conditional.
+  assert.throws(() => assertWorkerPartsShape(alerts.replace(
+    "        run: npm run build\n        if: ${{ !startsWith(matrix.part, 'worker') }}\n", '        run: npm run build\n'), 'future-clock-part'));
+  assert.throws(() => assertWorkerPartsShape(alerts.replace(
+    "        working-directory: frontend\n        run: npm ci\n        if: ${{ !startsWith(matrix.part, 'worker') }}\n", '        working-directory: frontend\n        run: npm ci\n'), 'future-clock-part'));
+  const gated = alerts.replace("      - name: Install age and libfaketime\n", "      - name: Install age and libfaketime\n        if: ${{ !startsWith(matrix.part, 'worker') }}\n");
+  assert.notDeepEqual(stepOf(jobText(gated, 'future-clock-part'), 'Install age and libfaketime').ifs, []);
 });
 
 test('no worker test reads the root docs/ build or frontend/node_modules', () => {
