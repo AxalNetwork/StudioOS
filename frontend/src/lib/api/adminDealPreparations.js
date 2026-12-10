@@ -6,6 +6,8 @@
 // `picker_unavailable`, never an empty page).
 // D5457 part 2: one draft's package preflight (`readiness`) and its issuer project's selectable sources (`sources`),
 // from routes/admin_deal_package.ts. Both are read only; a failed read answers 503, never a pass or an empty page.
+// D5457 part 3: `queueReadiness` reads the queue's release checks for up to 25 listed preparations in one request,
+// each the same evaluator's answer as `readiness`; one row's failed read is that row's `unreadable`, never a pass.
 // D5460-p2 (#5460, ADP-05): the reviewed release, from D5458-p3 (#5458). Submit, review, reopen, publish, withdraw or
 // archive, and retry notices each send an operation key; resend the SAME key after a lost or ambiguous answer to learn
 // what happened, never a new one. `reviews` is the review, release and delivery record; `preview` is the server's
@@ -23,6 +25,7 @@ export const adminDealPreparationsApi = {
   queue: ({ state, limit, cursor } = {}) => request(`/admin/deals${qs({ state, limit, cursor })}`),
   pickProjects: ({ q, cursor, limit } = {}) => request(`/admin/deals/pickers/projects${qs({ q, cursor, limit })}`),
   pickLeads: ({ q, cursor, limit } = {}) => request(`/admin/deals/pickers/leads${qs({ q, cursor, limit })}`),
+  queueReadiness: (uids = []) => request(`/admin/deals/queue/readiness${qs({ uids: uids.join(',') })}`),
   readiness: (uid, { pointer } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/readiness${qs({ pointer })}`),
   sources: (uid, kind, { q, cursor, limit } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/sources/${encodeURIComponent(kind)}${qs({ q, cursor, limit })}`),
   get: (uid) => request(`/admin/deals/${encodeURIComponent(uid)}`),

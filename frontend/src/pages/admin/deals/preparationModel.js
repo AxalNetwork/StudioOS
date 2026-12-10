@@ -147,6 +147,25 @@ export const CHECK_STATE_TEXT = {
 };
 export const DIMENSION_STATE_TEXT = { ready: 'Ready', blocked: 'Blocked', unreadable: 'Could not be read', review_required: 'Needs review' };
 
+/**
+ * D5457 part 3: one queue row's release checks in words. The four dimensions keep the editor's labels and state words
+ * (`readinessView`), so the queue and the editor say the same thing about one revision. A row without an answer says
+ * why: not read, never saved, not available here. Nothing is ever shown as passed that was not read.
+ */
+export function queueReadinessView(item) {
+  if (!item) return { kind: 'unreadable', text: DIMENSION_STATE_TEXT.unreadable };
+  if (item.state === 'no_revision') return { kind: 'unrecorded', text: 'Not recorded: save the draft once to check it' };
+  if (item.state === 'not_found') return { kind: 'unavailable', text: 'Not available here' };
+  if (item.state !== 'checked' || !item.dimensions) return { kind: 'unreadable', text: DIMENSION_STATE_TEXT.unreadable };
+  const dimensions = Object.entries(DIMENSION_LABELS).map(([key, label]) => {
+    const d = item.dimensions[key];
+    const state = DIMENSION_STATE_TEXT[d?.state] ? d.state : 'unreadable';
+    const blocking = Number.isSafeInteger(d?.blocking) && d.blocking > 0 ? d.blocking : 0;
+    return { key, label, state, text: DIMENSION_STATE_TEXT[state] + (state === 'blocked' && blocking ? ` (${blocking})` : '') };
+  });
+  return { kind: 'checked', dimensions };
+}
+
 /** The readiness answer as the panel shows it: four dimensions, then the checks that are not passed or not needed. */
 export function readinessView(result) {
   const dimensions = Object.entries(DIMENSION_LABELS).map(([key, label]) => {
