@@ -248,6 +248,15 @@ export function linkedWork(link) {
   return col ? `${col} in ${link.project_name}` : `In ${link.project_name}`;
 }
 
+/**
+ * D9602 part 9: linked work on projects the reader cannot open is counted by the Worker with no title or project
+ * (`linked_items_withheld`). Said, never drawn as "None": "1 linked item on a project you can't open".
+ */
+export function withheldWork(n) {
+  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  return `${n} linked item${n === 1 ? '' : 's'} on ${n === 1 ? 'a project' : 'projects'} you can't open`;
+}
+
 /** Who may change compliance tasks (CO3r): a company admin only. Readers see no checkbox and no New. */
 export function complianceCan(viewer) {
   const admin = viewer?.can_manage === true;
