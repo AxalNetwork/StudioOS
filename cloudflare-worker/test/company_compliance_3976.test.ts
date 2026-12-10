@@ -399,3 +399,38 @@ test('D9602 part 9: linked work and the Create work picker reach only people who
     assert.equal((await f.call('GET', `/company/co-a/compliance/${uid}`, HQ)).body.task.linked_items.length, 1);
   } finally { f.close(); }
 });
+
+// D9602 part 9 acceptance, by role (synthetic accounts): the rule is canAccessProject's, so each role reads linked
+// work exactly as it can open the project, and the picker follows the same line.
+test('D9602 part 9 roles: a project advisor reads, an investor-only seat does not, HQ reads with or without a seat', async () => {
+  const f = fixture();
+  try {
+    const uid = (await newTask(f)).body.task.uid;
+    assert.equal((await f.call('POST', `/company/co-a/compliance/${uid}/work`, ADMIN, { project_id: 10 })).status, 201);
+    const view = async (who: number) => {
+      const list = await f.call('GET', '/company/co-a/compliance', who);
+      const read = await f.call('GET', `/company/co-a/compliance/${uid}`, who);
+      return { read: read.body?.task, picker: list.body?.projects, listed: list.body?.tasks?.find((t: any) => t.uid === uid), status: read.status };
+    };
+    // A project advisor (an accepted member with the read-only role) opens the project, so reads its linked work.
+    f.db.exec(`INSERT INTO project_members(project_id,user_id,role,status) VALUES (10,${MEMBER},'advisor','accepted')`);
+    const adv = await view(MEMBER);
+    assert.equal(adv.read.linked_items.length, 1);
+    assert.equal(adv.read.linked_items_withheld, 0);
+    assert.deepEqual(adv.picker, [{ id: 10, name: 'Pilot app' }]);
+    // An investor-only account with a company seat, even on the roster, cannot open the project (canAccessProject).
+    f.db.exec(`INSERT INTO project_members(project_id,user_id,role,status) VALUES (10,${MEMBER2},'member','accepted')`);
+    const inv = await view(MEMBER2);
+    assert.equal(inv.status, 200, 'the investor-only seat still reads the company task');
+    assert.deepEqual(inv.read.linked_items, []);
+    assert.equal(inv.read.linked_items_withheld, 1);
+    assert.deepEqual(inv.listed.linked_items, []);
+    assert.deepEqual(inv.picker, []);
+    // HQ, seated or not, opens every project: nothing is withheld.
+    for (const who of [HQ, HQ_SEATED]) {
+      const hq = await view(who);
+      assert.equal(hq.read.linked_items.length, 1, `HQ user ${who} lost the linked work`);
+      assert.equal(hq.read.linked_items_withheld, 0);
+    }
+  } finally { f.close(); }
+});
