@@ -264,3 +264,60 @@ test('an attribute outside the closed list, or none, is a 400 with its code', as
     f.db.close();
   }
 });
+
+test('one company with two supporting facts is one result, counted once, with only the facts that hold the term', async () => {
+  const f = fixture();
+  try {
+    fact(f.db, ALDER_A, { value: 'Route planning for vans', fact_key: 'alder-a-2' });
+    fact(f.db, ALDER_A, { value: 'Warehouse slotting', fact_key: 'alder-a-3' });
+    const body = await search(f, 'attribute=capability&term=route');
+    assert.deepEqual(uids(body), [ALDER_A, ALDER_B, ASPEN], 'the company appears once');
+    const alder = body.items.find((i: any) => i.uid === ALDER_A);
+    assert.deepEqual(alder.facts.map((x: any) => x.value), ['Fleet ROUTE PLANNING', 'Route planning for vans']);
+    assert.deepEqual(body.counts, { served: SERVED, matches: 3, recorded_not_supporting: 3, needs_research: 1 });
+    const all = await search(f, 'attribute=capability');
+    assert.equal(all.items.find((i: any) => i.uid === ALDER_A).facts.length, 3, 'with no term every found fact supports');
+    assert.equal(all.counts.matches, 4);
+  } finally {
+    f.db.close();
+  }
+});
+
+test('a source unavailable or not offered when checked is recorded, never a match; the counts add up to the served companies', async () => {
+  const f = fixture();
+  try {
+    fact(f.db, COBALT, { ...absence('source_unavailable') });
+    fact(f.db, DUNMORE, { ...absence('not_offered') });
+    for (const qs of ['attribute=capability', 'attribute=capability&term=route', 'attribute=capability&term=rout']) {
+      const body = await search(f, qs);
+      assert.ok(!uids(body).includes(COBALT) && !uids(body).includes(DUNMORE), qs);
+      const c = body.counts;
+      assert.equal(c.matches + c.recorded_not_supporting + c.needs_research, c.served, qs);
+      assert.equal(c.needs_research, 0, `${qs}: every served company now has a capability row`);
+    }
+  } finally {
+    f.db.close();
+  }
+});
+
+test('when the served count disagrees with the facts read, the answer is a 503, never a wrong count', async () => {
+  const f = fixture();
+  const real = f.env.DB;
+  f.env.DB = {
+    ...real,
+    prepare(sql: string) {
+      const stmt = real.prepare(sql);
+      if (!/^SELECT COUNT\(\*\) AS n FROM/.test(sql)) return stmt;
+      return { ...stmt, first: async () => ({ n: 1 }), bind: () => stmt };
+    },
+  };
+  try {
+    const res = await call(f, FOUNDER, '/company-facts/search?attribute=capability');
+    assert.equal(res.status, 503);
+    const body: any = await res.json();
+    assert.equal(body.error, 'capability_search_unreadable');
+    assert.equal(body.counts, undefined);
+  } finally {
+    f.db.close();
+  }
+});
