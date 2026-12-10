@@ -35,6 +35,9 @@ endpoint="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
 # must not exist yet. An object already there is someone's backup, perhaps the
 # one the heartbeat advertises: it is never replaced. Only a clear 404 counts
 # as absent; any other answer stops the run before a byte is sent.
+# The check and the upload are two requests, not one create-only write: what
+# keeps two writers off one key is that only backup-d1.yml's single job calls
+# this, and GitHub runs a run id and attempt once. A new caller keeps that.
 if head=$(aws s3api head-object --bucket "${BACKUP_BUCKET}" --key "${BACKUP_KEY}" \
      --endpoint-url "${endpoint}" --region auto 2>&1); then
   echo "${BACKUP_KEY} already exists; a backup is never written over (D7127)." >&2
