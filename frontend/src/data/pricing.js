@@ -55,10 +55,10 @@ export const FOUNDER_TIERS = [
   },
   tierFromPlan('growth', {
     highlight: true,
-    cta: { label: 'Start 14-day trial', to: '/register?plan=growth' },
+    cta: { label: 'Choose this plan', to: '/register?plan=growth' },
   }),
   tierFromPlan('studio', {
-    cta: { label: 'Start 14-day trial', to: '/register?plan=studio' },
+    cta: { label: 'Choose this plan', to: '/register?plan=studio' },
   }),
 ];
 
@@ -79,7 +79,7 @@ export const INVESTOR_TIERS = [
   },
   tierFromPlan('professional', {
     highlight: true,
-    cta: { label: 'Start 14-day trial', to: '/register?plan=professional' },
+    cta: { label: 'Choose this plan', to: '/register?plan=professional' },
   }),
   tierFromPlan('institutional', {
     cta: { label: 'Talk to sales', to: '/demo?topic=investor' },
@@ -94,10 +94,6 @@ export const PRICING_FAQ = [
   {
     q: 'Do you offer annual billing?',
     a: 'Yes — annual billing saves roughly 20% on every paid tier. You can flip between monthly and annual anytime from Settings → Billing.',
-  },
-  {
-    q: 'What happens after the 14-day trial?',
-    a: 'Your account converts to the tier you selected. You can cancel inside the trial with one click and pay nothing.',
   },
   {
     q: 'Are there discounts for venture studios or accelerators?',
