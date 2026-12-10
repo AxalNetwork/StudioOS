@@ -14,8 +14,7 @@ import { researchStudyStatusApi } from '../src/lib/api/researchStudyStatus.js';
 import { researchStudyRefsApi } from '../src/lib/api/researchStudyRefs.js';
 import {
   REPORT_PARTS, exportTarget, historyView, needsReviewView, partRow, reasonWords, reportView, reviewRef, takeLabel, takenDate,
-  versionsView, withheldReason,
-} from '../src/pages/research/study/studyReportRead.js';
+  versionsView, withheldReason, exportScope, EXPORT_FILES } from '../src/pages/research/study/studyReportRead.js';
 import { mountContracts } from './_contracts_dom.mjs';
 
 const textOf = (n) => (!n ? '' : n.childNodes?.length ? n.childNodes.map(textOf).join('') : n.textContent || '');
@@ -139,7 +138,7 @@ async function mount(t, over = {}, props = {}) {
   fn('version', async (uid, n) => { calls.version.push(n); return over.version ? over.version(n, calls.version.length) : versionRead(n); });
   fn('takeVersion', async () => { calls.take += 1; return over.take ? over.take() : { uid: 'v3uid', version: 3, parts: REPORT_PARTS.map(([k]) => k) }; });
   fn('downloadMarkdown', async (uid, n) => { calls.md.push([uid, n]); return over.md ? over.md(n) : { filename: `study-report-${uid}-v${n}.md` }; });
-  fn('downloadEvidenceCsv', async (uid, n) => { calls.csv.push([uid, n]); return { filename: `study-report-${uid}-v${n}-evidence.csv` }; });
+  fn('downloadEvidenceCsv', async (uid, n) => { calls.csv.push([uid, n]); return over.csv ? over.csv(n, calls.csv.length) : { filename: `study-report-${uid}-v${n}-evidence.csv` }; });
   const ui = await mountContracts(React.createElement(ReportAndMonitoring, { projectUid: 'study-one', archived: false, ...props }));
   t.after(() => ui.unmount());
   for (let i = 0; i < 4; i += 1) await ui.flush();
@@ -365,4 +364,53 @@ test('the section adds no /api method and rebuilds no file in the browser', () =
   const src = readFileSync(new URL('../src/pages/research/study/sections/ReportAndMonitoring.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /\bfetch\(|new Blob|createObjectURL/);
   assert.match(src, /researchStudyReportsApi\.downloadMarkdown/);
+});
+
+// ── Export: purpose, scope, Retry, older versions ─────────────────────────────────────
+
+test('the export scope names the version the files are, beside what is on screen', () => {
+  const v = versionsView(ok(VERSIONS));
+  assert.match(exportScope(null, v).note, /assembled now and is not a version\. These files are version 2, the latest/);
+  assert.match(exportScope(1, v).note, /Version 1 is not the latest \(2\)\. These files are version 1/);
+  assert.equal(exportScope(2, v).note, null, 'the latest version says nothing more');
+  assert.deepEqual(exportScope(null, versionsView({ status: 'failed' })), { target: null, note: null });
+  assert.equal(exportScope(1, versionsView({ status: 'failed' })).note, null, 'no "older" claim while the list is unread');
+  assert.equal(exportScope(1, versionsView({ status: 'failed' })).target, 1);
+  assert.ok(EXPORT_FILES.md.purpose && EXPORT_FILES.csv.purpose);
+});
+
+test('the card says which version the files are and what each file holds', async (t) => {
+  const m = await mount(t);
+  assert.match(m.text('report-export-scope'), /These files are version 2, the latest/);
+  assert.match(m.text('report-export'), /The report, part by part/);
+  assert.match(m.text('report-export'), /one row per item/);
+  await m.press('report-open-1');
+  assert.match(m.text('report-export-scope'), /Version 1 is not the latest \(2\)/);
+  await m.press('report-open-2');
+  assert.equal(m.byTid('report-export-scope'), null);
+});
+
+test('a failed download offers Retry for the same file and version, and Retry saves it', async (t) => {
+  const m = await mount(t, { csv: (n, k) => { if (k === 1) throw refused(503, null, 'The file could not be prepared.'); return { filename: `study-report-study-one-v${n}-evidence.csv` }; } });
+  await m.press('report-open-1');
+  await m.press('report-download-csv');
+  assert.match(m.text('report-download-failed'), /Download unavailable: The file could not be prepared\./);
+  await m.press('report-download-retry');
+  assert.deepEqual(m.calls.csv, [['study-one', 1], ['study-one', 1]]);
+  assert.deepEqual(m.calls.md, [], 'Retry repeats the failed file only');
+  assert.match(m.text('report-download-saved'), /Saved study-report-study-one-v1-evidence\.csv/);
+  assert.equal(m.byTid('report-download-failed'), null);
+});
+
+test('a download that answers after another version is opened says nothing about the new one', async (t) => {
+  let release;
+  const m = await mount(t, { md: (n) => new Promise((res) => { release = () => res({ filename: `study-report-study-one-v${n}.md` }); }) });
+  await m.press('report-download-md');
+  assert.match(m.text('report-download-md'), /Downloading/);
+  await m.press('report-open-1');
+  await act(async () => { release(); });
+  for (let i = 0; i < 4; i += 1) await m.ui.flush();
+  assert.equal(m.byTid('report-download-saved'), null, 'version 2’s file is not reported under version 1');
+  assert.match(m.text('report-export'), /^Export version 1/);
+  assert.match(m.text('report-download-md'), /Download report/);
 });

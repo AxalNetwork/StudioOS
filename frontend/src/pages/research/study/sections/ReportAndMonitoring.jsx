@@ -4,7 +4,10 @@
  * Read and written only through `researchStudyReports.js` (D7727); the page computes nothing and rebuilds no file.
  *
  * - Only a numbered version downloads. Each file is the Worker's response saved unchanged under the Worker's filename
- *   (`Content-Disposition`), through the shared `_downloadCsv` helper.
+ *   (`Content-Disposition`), through the shared `_downloadCsv` helper. The card says what each file holds and which
+ *   version it is: the live assembly downloads the latest version's files and says so; an older version says it is
+ *   not the latest. A failed download keeps its sentence and offers Retry for the same file; an answer that lands
+ *   after the version changed is dropped.
  * - Every read that fails is Unavailable with Retry: never an empty report, never an empty version list.
  * - Switching versions, or taking one while another read is in flight, never lets an older answer land over a newer
  *   choice: each read carries its own sequence number and only the latest one is drawn.
@@ -22,7 +25,7 @@ import { DataState } from '../../../../ui/Honesty';
 import StudyReportView from '../StudyReportView.jsx';
 import StudyNeedsReview from '../StudyNeedsReview.jsx';
 import { CARD, H2, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from '../StudyParts.jsx';
-import { exportTarget, takeLabel, versionsView } from '../studyReportRead.js';
+import { EXPORT_FILES, exportScope, takeLabel, versionsView } from '../studyReportRead.js';
 
 /** One read with its own sequence: `run(fn)` starts it; an answer that arrives after a later `run` is dropped. */
 function useRead() {
@@ -74,33 +77,46 @@ function Versions({ view, selected, onOpen, onLive, onRetry }) {
   );
 }
 
-function Export({ projectUid, target }) {
+function Export({ projectUid, scope }) {
+  const { target, note } = scope;
   const [state, setState] = useState(null);
+  const seq = useRef(0);
   const download = async (kind) => {
+    const id = ++seq.current;
     setState({ busy: kind });
     try {
       const fn = kind === 'md' ? researchStudyReportsApi.downloadMarkdown : researchStudyReportsApi.downloadEvidenceCsv;
       const r = await fn(projectUid, target);
-      setState({ saved: r?.filename ?? null });
+      if (seq.current === id) setState({ saved: r?.filename ?? null });
     } catch (error) {
-      setState({ failed: error?.message || 'The file could not be downloaded.' });
+      if (seq.current === id) setState({ failed: error?.message || 'The file could not be downloaded.', kind });
     }
   };
-  useEffect(() => { setState(null); }, [target]);
+  // A download that answers after the version changed says nothing about the version now on screen.
+  useEffect(() => { seq.current += 1; setState(null); }, [target]);
+  useEffect(() => () => { seq.current += 1; }, []);
   return (
     <section className={CARD} aria-labelledby="report-export-h" data-testid="report-export">
       <h3 id="report-export-h" className={H2}>{target != null ? `Export version ${target}` : 'Export'}</h3>
       {target == null ? <p className={MUTED} data-testid="report-export-none">Only a numbered version downloads. Take a version first.</p> : (
         <>
-          <button type="button" className={SECONDARY} disabled={Boolean(state?.busy)} onClick={() => download('md')} data-testid="report-download-md">Download report (Markdown)</button>
-          <button type="button" className={SECONDARY} disabled={Boolean(state?.busy)} onClick={() => download('csv')} data-testid="report-download-csv">Download evidence (CSV)</button>
+          {note ? <p className={MUTED} data-testid="report-export-scope">{note}</p> : null}
+          {['md', 'csv'].map((kind) => (
+            <div key={kind} className="flex flex-col gap-0.5">
+              <button type="button" className={SECONDARY} disabled={Boolean(state?.busy)} onClick={() => download(kind)} data-testid={`report-download-${kind}`}>
+                {state?.busy === kind ? 'Downloading…' : EXPORT_FILES[kind].label}
+              </button>
+              <small className={MUTED}>{EXPORT_FILES[kind].purpose}</small>
+            </div>
+          ))}
         </>
       )}
       {state?.saved ? <p role="status" className={MUTED} data-testid="report-download-saved">Saved {state.saved}</p> : null}
       {state?.failed ? (
-        <p role="alert" className="text-[12.5px] text-red-700 dark:text-red-300" data-testid="report-download-failed">
-          Download unavailable: {state.failed}
-        </p>
+        <div role="alert" className="flex flex-col items-start gap-1" data-testid="report-download-failed">
+          <p className="text-[12.5px] text-red-700 dark:text-red-300">Download unavailable: {state.failed}</p>
+          <button type="button" className={TEXT_BTN} onClick={() => download(state.kind)} data-testid="report-download-retry">Retry</button>
+        </div>
       ) : null}
       <span className={MUTED}>Withheld values stay withheld in both files, named with their reason.</span>
     </section>
@@ -124,7 +140,7 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
   useEffect(() => { readReport(); }, [readReport]);
 
   const versions = versionsView(versionsRead);
-  const target = exportTarget(selected, versions);
+  const scope = exportScope(selected, versions);
 
   const takeVersion = async () => {
     setTake({ busy: true });
@@ -166,7 +182,7 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
         <StudyReportView read={reportRead} onRetry={readReport} what={selected == null ? 'The report' : `Version ${selected}`} />
         <aside className="flex flex-col gap-3">
           <Versions view={versions} selected={selected} onOpen={setSelected} onLive={() => setSelected(null)} onRetry={readVersions} />
-          <Export projectUid={projectUid} target={target} />
+          <Export projectUid={projectUid} scope={scope} />
         </aside>
       </div>
     </div>

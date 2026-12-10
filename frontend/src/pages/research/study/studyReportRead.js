@@ -112,6 +112,30 @@ export function exportTarget(selected, versions) {
   return versions?.state === 'value' ? versions.latest : null;
 }
 
+/**
+ * What the Export card says about the version it downloads, beside what is on screen. The live assembly is not a
+ * version, so its files are the latest version's; an older version's files are that version's, never the latest's.
+ * `latest` is null while the version list is unread: no "older" claim is guessed then.
+ */
+export function exportScope(selected, versions) {
+  const target = exportTarget(selected, versions);
+  if (target == null) return { target: null, note: null };
+  const latest = versions?.state === 'value' ? versions.latest : null;
+  if (!Number.isFinite(selected)) {
+    return { target, note: `The report on screen is assembled now and is not a version. These files are version ${target}, the latest, as it was taken.` };
+  }
+  if (Number.isFinite(latest) && target < latest) {
+    return { target, note: `Version ${target} is not the latest (${latest}). These files are version ${target}, as it was taken.` };
+  }
+  return { target, note: null };
+}
+
+/** What each file holds, in the card's words. */
+export const EXPORT_FILES = Object.freeze({
+  md: { label: 'Download report (Markdown)', purpose: 'The report, part by part, to read or share.' },
+  csv: { label: 'Download evidence (CSV)', purpose: 'The evidence each part cites, one row per item, for a spreadsheet.' },
+});
+
 // ── Needs review (RST-28, #7726's read) ─────────────────────────────────────────────────────────
 
 /** The Worker's review reasons (`studyStatus.ts` ReviewReason), in words. An unknown reason is shown as itself. */
