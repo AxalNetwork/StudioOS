@@ -70,7 +70,7 @@ export function github(steps, { pulls = {}, fail = () => false, main = steps.at(
       if (!step && !over.state) throw new Error('GitHub verification request failed (404).');
       const merged = step && !over.state;
       return { number: n, state: over.state ?? 'closed', merged_at: merged ? '2026-12-09T00:00:00Z' : null,
-        merge_commit_sha: merged ? sha(step.id) : null };
+        merge_commit_sha: merged ? sha(step.id) : null, base: 'base' in over ? over.base : { ref: 'main', repo: { full_name: repo } } };
     }
     throw new Error(`unexpected read ${path}`);
   };

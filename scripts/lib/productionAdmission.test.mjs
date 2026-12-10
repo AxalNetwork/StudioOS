@@ -17,6 +17,7 @@ import { ADMISSION_WAIT_MS, CHECK_WAIT_MS, MAX_BEHIND_COMMITS, MAX_BEHIND_MS, PR
   servesNoVersionRoute, verifyCandidate, waitFor }
   from '../verify-production-candidate.mjs';
 import { checkProductionQueues } from '../check-production-queues.mjs';
+import { fold, prerequisiteVerdict } from './releasePrerequisites.mjs';
 import { classifyStartup } from '../check-worker-startup.mjs';
 
 const repo = 'AxalNetwork/StudioOS';
@@ -525,4 +526,82 @@ test('D10041: a candidate superseded or made stale while it waits is skipped, ne
     { from: 90, fixture: { ...behind, ...pending }, deployed: c },
     { from: 100, fixture: behind, deployed: c }] });
   assert.deepEqual([stale.status, stale.code, stale.output, stale.minutes], ['stale', 0, 'decision=stale\n', 90]);
+});
+
+// #10139 (proposed, not wired; S13 owns acceptance, the owner lands the workflow edit). verifyCandidate runs
+// unchanged; the prerequisite verdict for the same candidate is then folded into its report, as D10139 plans.
+// Candidate `a`, main `b`, deployed `c` as above; `d` and `e` are other main commits. All values invented.
+const d = 'd'.repeat(40);
+const e = 'e'.repeat(40);
+const dependent = n => ({ sha: a, commit: { message: `dependent (#7001)\n\nRelease-Requires: #${n}` } });
+const pullOf = (n, { merged = null, state = merged ? 'closed' : 'open' } = {}) => ({ number: n, state,
+  merged_at: merged ? '2026-12-09T00:00:00Z' : null, merge_commit_sha: merged, base: { ref: 'main', repo: { full_name: repo } } });
+
+// The verifier's reads plus the two the check adds: the unshipped range's commits and GET /pulls/{n}.
+function withPrerequisites(get, { range = [dependent(7002)], pulls = {}, into = {} } = {}) {
+  return async path => {
+    const cmp = /\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(path);
+    if (cmp && cmp[1] === c && cmp[2] === a) return { ...(await get(path)), total_commits: range.length, commits: range };
+    if (cmp && into[cmp[1]]) return { status: into[cmp[1]] };
+    const pull = /\/pulls\/(\d+)$/.exec(path);
+    if (pull) {
+      if (!pulls[pull[1]]) throw new Error('GitHub verification request failed (404).');
+      return pulls[pull[1]];
+    }
+    return get(path);
+  };
+}
+async function admitWithPrerequisites(records, { compares = near(), change = {} } = {}) {
+  const get = withPrerequisites(actions({ main: b, compares, ...change }), records);
+  const report = await verifyCandidate(a, get, async () => c);
+  return fold(report, await prerequisiteVerdict(a, c, get));
+}
+
+test('#10139 satisfied: the six checks admit the candidate and its prerequisite is inside it', async () => {
+  const ancestor = await admitWithPrerequisites({ pulls: { 7002: pullOf(7002, { merged: d }) }, into: { [d]: 'ahead' } });
+  assert.deepEqual([ancestor.status, ancestor.prerequisites_satisfied], ['verified', [{ by: a, pr: 7002 }]]);
+  assert.equal(ancestor.checks.length, 3, 'the six checks are still read');
+  // The prerequisite is the candidate itself: no extra compare read.
+  const itself = await admitWithPrerequisites({ pulls: { 7002: pullOf(7002, { merged: a }) } });
+  assert.equal(itself.status, 'verified');
+  // No record on the unshipped commits: verified exactly as before, and no pull request is read.
+  const reads = [];
+  const plain = withPrerequisites(actions({ main: b, compares: near(), onRead: p => reads.push(p) }), { range: [{ sha: a, commit: { message: 'x' } }] });
+  assert.equal(fold(await verifyCandidate(a, plain, async () => c), await prerequisiteVerdict(a, c, plain)).status, 'verified');
+  assert.ok(!reads.some(p => p.includes('/pulls/')));
+});
+
+test('#10139 missing: a candidate the six checks verify is held, so the deploy job (decision == verified) never starts', async () => {
+  const cases = [
+    [{ pulls: { 7002: pullOf(7002) } }, 'not_merged'],
+    [{ pulls: { 7002: pullOf(7002, { state: 'closed' }) } }, 'closed_unmerged'],
+    [{ pulls: { 7002: pullOf(7002, { merged: e }) }, into: { [e]: 'behind' } }, 'newer_than_candidate'],
+  ];
+  for (const [records, reason] of cases) {
+    const r = await admitWithPrerequisites(records);
+    assert.deepEqual([r.status, r.prerequisites], ['held', [{ by: a, pr: 7002, reason }]], reason);
+    assert.notEqual(r.status, 'verified');
+  }
+});
+
+test('#10139 superseded and stale: D8932 decides first, and a hold never relabels them', async () => {
+  const held = { pulls: { 7002: pullOf(7002) } };
+  const superseded = await admitWithPrerequisites(held, { compares: { [`${b}...${a}`]: comparison(b, a, { by: MAX_BEHIND_COMMITS + 1 }) } });
+  assert.deepEqual(superseded, { candidate: a, status: 'superseded', main: b, behind_by: MAX_BEHIND_COMMITS + 1 });
+  const stale = await admitWithPrerequisites(held, { compares: near({ [`${c}...${a}`]: comparison(c, a, { status: 'behind', by: 1 }) }) });
+  assert.equal(stale.status, 'stale');
+  assert.equal(stale.prerequisites, undefined);
+});
+
+test('#10139 release controls stay: a failed check still blocks a satisfied candidate; an unreadable record refuses', async () => {
+  const satisfied = { pulls: { 7002: pullOf(7002, { merged: d }) }, into: { [d]: 'ahead' } };
+  const failed = await admitWithPrerequisites(satisfied, { change: { jobChange: { conclusion: 'failure' } } });
+  assert.equal(failed.status, 'blocked');
+  // An issue number (404 on /pulls), or a range listed short of total_commits: never verified.
+  assert.equal((await admitWithPrerequisites({ pulls: {} })).status, 'unreadable');
+  const short = await admitWithPrerequisites({ ...satisfied, range: [] });
+  assert.equal(short.status, 'verified', 'an empty range has no record');
+  const get = withPrerequisites(actions({ main: b, compares: near() }), satisfied);
+  const cut = async p => (p.endsWith(`/compare/${c}...${a}`) ? { ...(await get(p)), total_commits: 2 } : get(p));
+  assert.equal(fold(await verifyCandidate(a, cut, async () => c), await prerequisiteVerdict(a, c, cut)).status, 'unreadable');
 });

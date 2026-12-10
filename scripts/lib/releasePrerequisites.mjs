@@ -100,7 +100,10 @@ async function unshipped(candidate, deployed, get) {
  * Otherwise it is missing, with reason `not_merged`, `closed_unmerged` or `newer_than_candidate` (S13: M1, C1, M2),
  * or `reverted` when the range reverts the merged prerequisite. A dependent the range reverts is `lifted`, not held.
  */
-export async function prerequisiteVerdict(candidate, deployed, get) {
+export const REVERTED_PREREQUISITE = Object.freeze(['clear', 'hold']);
+
+export async function prerequisiteVerdict(candidate, deployed, get, { revertedPrerequisite = 'clear' } = {}) {
+  if (!REVERTED_PREREQUISITE.includes(revertedPrerequisite)) throw new Error('revertedPrerequisite must be clear or hold');
   if (!fullSha.test(candidate ?? '')) return { state: 'unreadable', reason: 'candidate' };
   try {
     const commits = await unshipped(candidate, deployed, get);
@@ -109,11 +112,17 @@ export async function prerequisiteVerdict(candidate, deployed, get) {
     if (problems.length) return { state: 'unreadable', reason: 'record', detail: problems[0] };
     const reverted = revertState(commits);
     const missing = [], satisfied = [], lifted = [];
+    const pulls = new Map(); // N8: one read per pull request, however many records name it
     for (const { by, pr } of records) {
-      // A dependent reverted inside the range no longer ships, so its record no longer holds (S13's C1, option B).
+      // A dependent reverted inside the range no longer ships, so its record no longer holds (S13's C1 option B, N10).
       if (reverted(by)) { lifted.push({ by, pr }); continue; }
-      const pull = await get(`${apiRoot}/pulls/${pr}`);
+      if (!pulls.has(pr)) pulls.set(pr, await get(`${apiRoot}/pulls/${pr}`));
+      const pull = pulls.get(pr);
       if (pull?.number !== pr) return { state: 'unreadable', reason: 'pull', detail: `#${pr}` };
+      // N4: a pull request merged into another branch or repository is not a main prerequisite; never skip on it.
+      if (pull.base?.ref !== 'main' || pull.base?.repo?.full_name !== 'AxalNetwork/StudioOS') {
+        return { state: 'unreadable', reason: 'identity', detail: `#${pr}` };
+      }
       if (!pull.merged_at) {
         missing.push({ by, pr, reason: pull.state === 'closed' ? 'closed_unmerged' : 'not_merged' });
         continue;
@@ -122,11 +131,14 @@ export async function prerequisiteVerdict(candidate, deployed, get) {
       const into = pull.merge_commit_sha === candidate ? { status: 'identical' }
         : await get(`${apiRoot}/compare/${pull.merge_commit_sha}...${candidate}`);
       if (['ahead', 'identical'].includes(into?.status)) {
-        // A prerequisite reverted after it merged is no longer in the candidate's code.
-        if (reverted(pull.merge_commit_sha, pr)) missing.push({ by, pr, reason: 'reverted' });
-        else satisfied.push({ by, pr });
+        // N11 is the owner's: a prerequisite reverted after it merged is still an ancestor. With the default
+        // ('clear', S13's acceptance) it stays satisfied and the revert is reported; 'hold' re-holds the dependent.
+        const gone = reverted(pull.merge_commit_sha, pr);
+        if (gone && revertedPrerequisite === 'hold') missing.push({ by, pr, reason: 'reverted' });
+        else satisfied.push(gone ? { by, pr, reverted: true } : { by, pr });
       }
-      else if (['behind', 'diverged'].includes(into?.status)) missing.push({ by, pr, reason: 'newer_than_candidate' });
+      // N5: only a merge commit that is on main after the candidate is newer; one that diverged is not on main.
+      else if (into?.status === 'behind') missing.push({ by, pr, reason: 'newer_than_candidate' });
       else return { state: 'unreadable', reason: 'compare', detail: `#${pr}` };
     }
     const out = missing.length ? { state: 'held', missing, satisfied } : { state: 'clear', satisfied };

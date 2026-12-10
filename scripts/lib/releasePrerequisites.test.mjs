@@ -133,7 +133,8 @@ test('a failed or mismatched read fails closed', async () => {
   const failing = github(upTo(3), { fail: p => p.includes('/pulls/') });
   assert.deepEqual(await prerequisiteVerdict(Q, D, failing.get), { state: 'unreadable', reason: 'read' });
   const { get } = github(upTo(3));
-  const wrongPr = async p => (p.includes('/pulls/') ? { number: 1, merged_at: 'x', merge_commit_sha: Q } : get(p));
+  const wrongPr = async p => (p.includes('/pulls/') ? { number: 1, merged_at: 'x', merge_commit_sha: Q, base: { ref: 'main', repo: { full_name: 'AxalNetwork/StudioOS' } } } : get(p));
+  assert.equal((await prerequisiteVerdict(Q, D, wrongPr)).reason, 'pull');
   assert.equal((await prerequisiteVerdict(Q, D, wrongPr)).state, 'unreadable');
   const badSha = async p => (p.includes('/pulls/') ? { number: 902, merged_at: 'x', merge_commit_sha: 'b2' } : get(p));
   assert.equal((await prerequisiteVerdict(Q, D, badSha)).state, 'unreadable');
@@ -172,15 +173,51 @@ test('RV2 a revert of that revert brings the dependent, and its hold, back', asy
   assert.equal((await prerequisiteVerdict(sha('f6'), D, gh.get)).state, 'held');
 });
 
-test('RV3 a prerequisite reverted after it merged holds again, reason reverted', async () => {
+test('N11 (owner decision) a prerequisite merged then reverted in the range: clear by ancestry, reported; hold only if chosen', async () => {
   // #902 shipped first; P (needs #902) and a revert of #902 are both unshipped.
   const steps = [{ id: 'd0', pr: 900 }, { id: 'b2', pr: 902 }, { id: 'a1', pr: 901, requires: [902] },
     { id: 'e5', pr: 905, message: revertOf(Q, 'sha') }];
   const gh = github(steps);
+  // Default: S13's acceptance (clear by ancestry), with the revert named so the owner can see it.
   assert.deepEqual(await prerequisiteVerdict(sha('e5'), Q, gh.get),
+    { state: 'clear', satisfied: [{ by: P, pr: 902, reverted: true }] });
+  // The option the owner may choose instead; nothing selects it today.
+  assert.deepEqual(await prerequisiteVerdict(sha('e5'), Q, gh.get, { revertedPrerequisite: 'hold' }),
     { state: 'held', missing: [{ by: P, pr: 902, reason: 'reverted' }], satisfied: [] });
-  // Before the revert lands, the same record is satisfied by the shipped #902.
+  await assert.rejects(prerequisiteVerdict(sha('e5'), Q, gh.get, { revertedPrerequisite: 'ignore' }), /clear or hold/);
+  // Before the revert lands, the same record is plainly satisfied.
   assert.deepEqual(await prerequisiteVerdict(P, Q, gh.get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
+});
+
+test('N4 a pull request merged into another branch or repository refuses, never defers', async () => {
+  for (const base of [{ ref: 'release', repo: { full_name: 'AxalNetwork/StudioOS' } }, { ref: 'main', repo: { full_name: 'someone/fork' } }, null]) {
+    const gh = github(upTo(3), { pulls: { 902: { state: 'closed', base } } });
+    // A closed, unmerged pull with a foreign base still reads as identity, not as a hold.
+    const v = await prerequisiteVerdict(P, D, gh.get);
+    assert.deepEqual([v.state, v.reason], ['unreadable', 'identity'], JSON.stringify(base));
+  }
+});
+
+test('N5 a merge commit that diverged from main refuses; only one on main after the candidate is newer', async () => {
+  const { get } = github(upTo(3));
+  const diverged = async p => (p.includes(`/compare/${Q}...${P}`) ? { status: 'diverged' } : get(p));
+  assert.deepEqual(await prerequisiteVerdict(P, D, diverged), { state: 'unreadable', reason: 'compare', detail: '#902' });
+});
+
+test('N8 a pull request named by several records is read once', async () => {
+  const steps = [{ id: 'd0' }, { id: 'a1', pr: 901, message: 'x (#901)\n\nRelease-Requires: #902\nRelease-Requires: #902' },
+    { id: 'b2', pr: 902 }, { id: 'c3', pr: 903, requires: [902] }];
+  const gh = github(steps);
+  assert.equal((await prerequisiteVerdict(sha('c3'), D, gh.get)).state, 'clear');
+  assert.equal(gh.reads.filter(p => p.endsWith('/pulls/902')).length, 1);
+});
+
+test('N14 (owner decision) an open prerequisite holds every later candidate, the tip included; no age-out, no override', async () => {
+  const filler = Array.from({ length: 5 }, (_, i) => ({ id: `f${i}`, pr: 960 + i }));
+  const gh = github([...upTo(2), ...filler], { pulls: { 902: { state: 'open' } } });
+  for (const id of ['a1', ...filler.map(f => f.id)]) {
+    assert.equal((await prerequisiteVerdict(sha(id), D, gh.get)).state, 'held', id);
+  }
 });
 
 test('verifier: the tip P is verified by the six checks, then held by its prerequisite', async () => {
