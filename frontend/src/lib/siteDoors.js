@@ -24,9 +24,11 @@
  *   - **The primary CTA is the door's lane link,** the one the site already
  *     uses for that audience.
  *
- * `catalogue` names the `data/pricing.js` list a door's tiers come from
- * (`founder` → FOUNDER_TIERS, `investor` → INVESTOR_TIERS); a door without one
- * has no catalogue entry and shows no plans.
+ * `pricingTab` names the Pricing tab whose cards are the door's plans
+ * (`PLAN_CARDS` in `sitePricing.js`, D6985): which plans, their names, their
+ * order and, through the plans read, their prices. A door's `plans` are only
+ * its words for those cards, by card `id`; a door without a `pricingTab`
+ * shows no plans.
  *
  * `accent` is the door's canvas colour and is for decoration only (dots, the
  * highlighted plan's border). `accentText` (#9196) is the same hue darkened
@@ -78,7 +80,7 @@ export const DOORS = {
     accent: '#6d28d9',
     accentText: '#6d28d9',
     soft: '#f4f0fe',
-    catalogue: 'founder',
+    pricingTab: 'founder',
     label: 'For Founders',
     img: '/site/lane-founders.webp',
     imgAlt: 'Two founders in violet cloaks look out over a valley city at sunset, beside a workshop of builders.',
@@ -203,9 +205,9 @@ export const DOORS = {
     plansTitle: 'Pay for the cycles you are in.',
     plansSub: 'Start free. Validate + Build covers proving the idea and building the company; Raise + Grow adds raising money and growing it, and keeps everything below it. AI use beyond what your plan includes is paid in tokens.',
     plans: [
-      { name: 'Free', tier: 'free', desc: 'Start validating one idea, apply to the Spin-Out Lab, and be found by investors.', cta: 'Start free' },
-      { name: 'Validate + Build', tier: 'growth', desc: 'Prove the idea and build the company, with no limits on startups, interviews, or OKRs.', cta: 'Start Validate + Build', highlight: true, tag: 'Recommended' },
-      { name: 'Raise + Grow', tier: 'studio', desc: 'Everything in Validate + Build, plus the pitch deck, cap table, capital, legal, and the tools to grow.', cta: 'Start Raise + Grow' },
+      { id: 'free', desc: 'Start validating one idea, apply to the Spin-Out Lab, and be found by investors.', cta: 'Start free' },
+      { id: 'growth', desc: 'Prove the idea and build the company, with no limits on startups, interviews, or OKRs.', cta: 'Start Validate + Build', highlight: true, tag: 'Recommended' },
+      { id: 'studio', desc: 'Everything in Validate + Build, plus the pitch deck, cap table, capital, legal, and the tools to grow.', cta: 'Start Raise + Grow' },
     ],
     tokens: AI_TOKENS,
     faq: [
@@ -226,7 +228,7 @@ export const DOORS = {
     accent: '#059669',
     accentText: '#047857',
     soft: '#e9f8f1',
-    catalogue: 'investor',
+    pricingTab: 'investor',
     label: 'For Investors & LPs',
     img: '/site/lane-investors.webp',
     imgAlt: 'Two figures in green cloaks stand in a library hall overlooking a valley city at sunset.',
@@ -295,12 +297,12 @@ export const DOORS = {
     // catalogue's names (the canvas said Starter, Pro and a custom-priced
     // Enterprise, none of which the catalogue has), each with what it is for
     // in plain words, and how AI use is paid under them.
-    plansSub: 'Browse for free. Professional opens the full deal flow, and Institutional adds what a fund needs. AI use beyond your allowance is paid in tokens.',
+    plansSub: 'Browse for free on Investor Basic. Investor Plus and Investor Pro open research and deal work, and Institutional adds what a fund needs. AI use beyond your allowance is paid in tokens.',
     plans: [
-      { name: 'Free', desc: 'Browse the public deal index and watch the companies you follow.', tier: 'free', cta: 'Start free' },
-      { name: 'Professional', desc: 'Work deals: full deal flow, warm introductions every quarter, deal rooms, and founder reference checks.', tier: 'professional', cta: 'Choose Professional →', highlight: true, tag: 'Recommended' },
+      { id: 'free', desc: 'Browse the public deal index and watch the companies you follow.', cta: 'Start free' },
+      { id: 'professional', desc: 'Work deals: full deal flow, warm introductions every quarter, deal rooms, and founder reference checks.', cta: 'Choose Professional →', highlight: true, tag: 'Recommended' },
       // #6983 (X1): priced by agreement, as /pricing says (`sitePricing.js`, custom: true); never "Price not read".
-      { name: 'Institutional', desc: 'Run a fund: more introductions, unlimited deal rooms, co-investing, LP reporting, and seats for your team.', tier: 'institutional', custom: { note: 'Pricing agreed with Axal VC', cta: 'Contact Axal VC', to: '/contact?topic=invest' } },
+      { id: 'institutional', desc: 'Run a fund: more introductions, unlimited deal rooms, co-investing, LP reporting, and seats for your team.', custom: { note: 'Pricing agreed with Axal VC', cta: 'Contact Axal VC', to: '/contact?topic=invest' } },
     ],
     // #7003, owner's L1 (2026-11-16): no trial is confirmed, so no trial is promised; Pricing promises none either.
     tokens: AI_TOKENS,
@@ -321,17 +323,18 @@ export const DOORS = {
     accent: '#2563eb',
     accentText: '#1d4ed8',
     soft: '#eaf1fd',
-    catalogue: null,
+    pricingTab: 'operating-partner',
     label: 'For Operating Partners',
     img: '/site/lane-partners.webp',
     imgAlt: 'Two figures in blue cloaks stand on a bridge terrace above a valley city at sunset, one gesturing outward.',
     imgPos: '68% 38%',
     closePos: '50% 62%',
-    h1: 'Get in front of funded founders who need what you do.',
+    h1: 'Get in front of founders who need what you do.',
     who: 'For operators who sell into startups: legal, design, GTM, recruiting, finance, data, technical diligence, and fractional operators.',
     primary: { t: 'List your services', to: '/register?lane=partner' },
-    secondary: { t: 'Browse the marketplace', to: '/directory' },
-    problem: 'Finding funded founders at the moment they need help is slow, and the paperwork around each engagement slows it further.',
+    // D6985: the directory may list nobody yet; the second button compares the partner plans on Pricing.
+    secondary: { t: 'Compare partner plans', to: '/pricing?for=operating-partner' },
+    problem: 'Finding founders at the moment they need help is slow, and the paperwork around each engagement slows it further.',
     facts: [
       'A provider profile in the marketplace and the public directory',
       'Founders post needs; you answer live requests',
@@ -350,7 +353,7 @@ export const DOORS = {
       {
         k: 'Requests',
         t: 'Founders post needs. You answer live requests.',
-        d: 'Live requests come from funded founders who need what you do.',
+        d: 'Live requests come from founders who need what you do.',
         flow: ['Founder posts a need', 'You answer', 'Engagement'],
         soon: 'Automated lead alerts',
       },
@@ -381,19 +384,20 @@ export const DOORS = {
       { t: 'Featured placement, curated by Axal VC', route: '/directory' },
     ],
     soon: ['Self-serve featured slot', 'Automated lead alerts'],
-    // The canvas draws Starter, Pro and Enterprise. The catalogue has no
-    // partner tier at all, so none renders.
-    plans: [
-      { name: 'Starter', tier: null },
-      { name: 'Pro', tier: null },
-      { name: 'Enterprise', tier: null },
-    ],
+    // D6985: Pricing's Operating Partner cards (Partner Basic, Operating Partner Pro). The canvas's Starter, Pro and
+    // Enterprise are gone. Neither card has door words, so each says what Pricing's tagline says; Pricing's feature
+    // bullets are not copied (D676 dropped "Verification badges" and Stripe Connect payouts).
+    plansTitle: 'Listed for free, with a paid plan for client work.',
+    plansSub: 'Partner Basic lists you and brings live founder requests. Operating Partner Pro is the paid plan; Pricing lists what it adds. AI use beyond your allowance is paid in tokens.',
+    plans: [],
+    tokens: AI_TOKENS,
     aside: {
       t: 'Listing is free.',
       // Cut: ", and get paid through Stripe Connect".
-      d: 'There is no price grid for partners. List your services, answer requests.',
+      d: 'Operating Partner Pro is a paid plan; see Pricing for the price.',
+      link: { t: 'Compare partner plans', to: '/pricing?for=operating-partner' },
       // Dropped: "Payouts through Stripe Connect".
-      items: ['Provider profile in the marketplace and the public directory', 'Answer live requests from funded founders'],
+      items: ['Provider profile in the marketplace and the public directory', 'Answer live requests from founders'],
       cta: 'List your services',
       to: '/register?lane=partner',
     },
@@ -413,7 +417,7 @@ export const DOORS = {
     accent: '#d97706',
     accentText: '#b45309',
     soft: '#fdf3e4',
-    catalogue: null,
+    pricingTab: 'advisor',
     label: 'For Advisors',
     img: '/site/lane-advisors.webp',
     imgAlt: 'Two figures in orange cloaks stand on a terrace above a valley city at sunset, beside a table of maps.',
@@ -467,16 +471,16 @@ export const DOORS = {
       { t: 'Engagement record', route: '/practice/engagements' },
     ],
     soon: [],
-    // The canvas draws Starter, Pro and Enterprise. The catalogue has no
-    // advisor tier at all, so none renders.
-    plans: [
-      { name: 'Starter', tier: null },
-      { name: 'Pro', tier: null },
-      { name: 'Enterprise', tier: null },
-    ],
+    // D6985: Pricing's Advisor cards (Advisor Basic, Advisor Pro). The canvas's Starter, Pro and Enterprise are gone.
+    // Neither card has door words, so each says what Pricing's tagline says; Pricing's feature bullets are not copied.
+    plansTitle: 'Free to join, with a paid plan for more reach.',
+    plansSub: 'Advisor Basic publishes your profile. Advisor Pro is the paid plan; Pricing lists what it adds. AI use beyond your allowance is paid in tokens.',
+    plans: [],
+    tokens: AI_TOKENS,
     aside: {
-      t: 'A human role, not a plan.',
-      d: 'There is no session cap, no listed hourly price, and no plan grid. Advisors are admitted by application.',
+      t: 'Advising is free to join.',
+      d: 'Advisor Pro is a paid plan; see Pricing for the price.',
+      link: { t: 'Compare advisor plans', to: '/pricing?for=advisor' },
       items: ['Operators, domain experts, and seasoned founders', 'Office hours and one-off sessions', 'A visible record of engagements'],
       cta: 'Apply to advise',
       to: '/contact?topic=advise',
