@@ -300,7 +300,7 @@ function Evidence({ data, archived, adding, setAdding, onChanged }) {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.uid} className={`border-t border-axal-hairline align-top dark:border-gray-800 ${r.provenance.lost ? 'bg-axal-paper dark:bg-gray-900/60' : ''}`} data-testid={`evidence-row-${r.uid}`}>
+                  <tr key={r.uid} className={`border-t border-axal-hairline align-top dark:border-gray-800 ${r.provenance.lost ? 'bg-axal-ground/60 dark:bg-gray-900/60' : ''}`} data-testid={`evidence-row-${r.uid}`}>
                     <td className="px-3 py-2 text-axal-muted dark:text-gray-400">{r.n}</td>
                     <td className="px-3 py-2"><b className={r.provenance.nameless ? 'italic text-axal-muted dark:text-gray-400' : 'text-axal-ink dark:text-white'}>{r.title}</b><small className="block text-axal-muted dark:text-gray-400">{r.origin}</small><Gone p={r.provenance} /></td>
                     <td className="px-3 py-2">{r.year ?? <Unrecorded />}</td>
