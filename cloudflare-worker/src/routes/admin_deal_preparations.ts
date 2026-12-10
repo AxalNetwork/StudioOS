@@ -8,6 +8,8 @@
  *                               one's linked company and whether it is archived; 503 `picker_unavailable` on a failed read
  *   GET   /pickers/leads        D5456 part 3: active admins and partners who can lead a deal (`q`, `cursor`, `limit`),
  *                               id and name only
+ *   GET   /pickers/investors    #10167 (part of #5460): active investors an invited audience can name (`q`, `cursor`,
+ *                               `limit`), id and name only; it decides no eligibility
  *   GET   /:uid                 the authoring view of one preparation: its working revision, revision token,
  *                               readiness warnings and both issuer contexts
  *   GET   /:uid/revisions       revision metadata, newest first (`before`, `limit` ≤ 100), no content
@@ -46,7 +48,7 @@ import {
 import {
   createPreparationDraft, readPreparationDetail, readPreparationRevisions, savePreparationDraft, type Refusal,
 } from '../services/dealDraftStore';
-import { pickPreparationLeads, pickPreparationProjects } from '../services/dealPreparationPickers';
+import { pickPreparationInvestors, pickPreparationLeads, pickPreparationProjects } from '../services/dealPreparationPickers';
 import {
   decideReview, dispatchNotices, endRelease, previewRelease, pressNotice, publishRelease, readReviewHistory, reopenForEditing,
   submitForReview, type ReleaseDeps,
@@ -159,7 +161,7 @@ r.get('/', async (c) => {
 });
 
 /** A picker read for a caller with `read`: 403 without it, 503 (never an empty page) when the read fails. */
-async function picker(c: Context<{ Bindings: Env }>, read: typeof pickPreparationProjects | typeof pickPreparationLeads) {
+async function picker(c: Context<{ Bindings: Env }>, read: typeof pickPreparationProjects | typeof pickPreparationLeads | typeof pickPreparationInvestors) {
   const user = await requireAdmin(c);
   const caps = await capabilitiesOf(c, user);
   if (!caps.has('read')) return send(c, { ok: false, status: 403, code: 'not_permitted' });
@@ -174,6 +176,7 @@ async function picker(c: Context<{ Bindings: Env }>, read: typeof pickPreparatio
 
 r.get('/pickers/projects', (c) => picker(c, pickPreparationProjects));
 r.get('/pickers/leads', (c) => picker(c, pickPreparationLeads));
+r.get('/pickers/investors', (c) => picker(c, pickPreparationInvestors));
 
 r.get('/:uid', async (c) => {
   const user = await requireAdmin(c);
