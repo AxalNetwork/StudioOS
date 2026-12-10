@@ -129,3 +129,48 @@ test('an advisor is refused the weight read and still gets the counts, with no e
   assert.doesNotMatch(list.text, /@[a-z]+\.invalid/, 'no email reaches an advisor');
   for (const x of list.body.records.rows) assert.equal('from_email' in x, false);
 });
+
+// 11 Dec follow-up (#10153 tasks 13, 14, 19, 27): one person asking twice, company figures counted once, the
+// theme's items reconciled across roadmap rows, and the status counts. All data invented.
+const ASK_AGAIN = `INSERT INTO product_feedback (uid, project_id, body, source, theme, status, from_name, from_email, from_company, notify_on_ship)
+  VALUES ('g8', ${PA}, 'Export again', 'customer', 'Sample theme', 'open', 'Avery Quill', 'avery@quill.invalid', 'Quill Yard', 0);`;
+
+test('GR-23: one person asking twice is one row with two items, and the people count does not grow', async () => {
+  const f = fixture();
+  const before = (await weight(f)).body;
+  f.db.exec(ASK_AGAIN);
+  const w = (await weight(f)).body;
+  const avery = w.people.filter((p: any) => p.name === 'Avery Quill');
+  assert.equal(avery.length, 1, 'one row per person');
+  assert.equal(avery[0].items, 2, 'g1 and g8');
+  assert.equal(w.distinct_people, before.distinct_people, 'a second request is not a second person');
+  assert.equal(w.items, before.items + 1);
+});
+
+test('GR-23: two people at one company share its figure, and the totals count that company once', async () => {
+  const f = fixture();
+  const w = (await weight(f)).body;
+  const quill = w.people.filter((p: any) => p.company === 'Quill Yard');
+  assert.deepEqual(quill.map((p: any) => p.name).sort(), ['Avery Quill', 'Ed Wren']);
+  for (const p of quill) assert.deepEqual(p.revenue, [{ currency: 'EUR', cents: 20000 }, { currency: 'USD', cents: 50000 }]);
+  // by_currency is the sum over by_company, so Quill Yard is not counted twice; currencies are never added together.
+  const sum = new Map<string, number>();
+  for (const c of w.revenue.by_company) for (const a of c.amounts) sum.set(a.currency, (sum.get(a.currency) ?? 0) + a.cents);
+  assert.deepEqual(w.revenue.by_currency, [...sum].sort().map(([currency, cents]) => ({ currency, cents })));
+  assert.deepEqual(w.revenue.by_currency, [{ currency: 'EUR', cents: 20000 }, { currency: 'USD', cents: 80000 }]);
+  assert.equal(w.revenue.by_company.filter((c: any) => c.company === 'Quill Yard').length, 1);
+});
+
+test('GR-23: the theme items reconcile: carried by a roadmap item, open on none, or closed on none', async () => {
+  const f = fixture();
+  f.db.exec(ASK_AGAIN);
+  const w = (await weight(f)).body;
+  const carried = w.roadmap_items.reduce((n: number, r: any) => n + r.items, 0);
+  const closedOnNone = (f.db.prepare(`SELECT COUNT(*) AS n FROM product_feedback WHERE project_id = ? AND theme = 'Sample theme'
+    AND status <> 'open' AND (roadmap_item_ref IS NULL OR roadmap_item_ref = '')`).get(PA) as any).n;
+  assert.equal(carried, 3, 'g1 and g2 on item 2, g4 on item 1');
+  assert.equal(w.open_not_on_roadmap, 3, 'g5, g6 and the new g8');
+  assert.equal(carried + w.open_not_on_roadmap + closedOnNone, w.items, 'every item is in exactly one place');
+  assert.deepEqual(w.by_status, { open: 3, planned: 1, shipped: 4 });
+  assert.equal(Object.values(w.by_status).reduce((a: any, b: any) => a + b, 0), w.items);
+});

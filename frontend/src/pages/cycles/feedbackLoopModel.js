@@ -125,7 +125,8 @@ export function toldResult(out) {
   const noEmail = told.filter((t) => t.no_email).map((t) => t.name || NO_NAME);
   const lines = [`Marked ${plural(told.length, 'person', 'people')} told${out?.told_via ? ` (${VIA[out.told_via] ?? out.told_via})` : ''}.`];
   if (noEmail.length) lines.push(`No email recorded for ${noEmail.join(', ')}: tell them another way.`);
-  for (const r of refused) lines.push(`${r.name || 'An item'}: ${r.reason}.`);
+  // A refused row that was found but has no name is a person: No name recorded. Only an item not found is "An item".
+  for (const r of refused) lines.push(`${r.name || (r.reason === 'Not found' ? 'An item' : NO_NAME)}: ${r.reason}.`);
   return lines;
 }
 

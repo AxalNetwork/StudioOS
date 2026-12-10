@@ -165,3 +165,58 @@ test("the Inbox's Open item is a 44px target on a phone", () => {
   assert.ok(link, 'Open item is drawn');
   assert.match(link, /min-h-\[44px\][^"]*sm:min-h-0/);
 });
+
+// 11 Dec follow-up (#10153 tasks 15, 16, 17, 25, 26). Invented data only.
+test('GR-23: a recorded zero is drawn as zero; no record is Not recorded; currencies are never converted or added', () => {
+  const w = { ...WEIGHT, people: [
+    { name: 'Zed Null', company: 'Zero Co', record: null, items: 1, revenue: [{ currency: 'USD', cents: 0 }] },
+    { name: 'Una Kept', company: 'Kept Co', record: null, items: 1, revenue: null },
+    { name: 'Tri Cur', company: 'Tri Co', record: null, items: 1, revenue: [{ currency: 'GBP', cents: 1000 }, { currency: 'EUR', cents: 2000 }, { currency: 'USD', cents: 3000 }] },
+  ] };
+  const rows = askerRows(w);
+  assert.deepEqual(rows.map((r) => [r.revenue, r.recorded]), [['$0', true], ['Not recorded', false], ['£10 + €20 + $30', true]]);
+  assert.doesNotMatch(rows[2].revenue, /≈|total|=/i, 'three currencies stay apart, with no converted total');
+  assert.deepEqual(companyRevenue({ by_company: [{ company: 'Zero Co', amounts: [{ currency: 'USD', cents: 0 }] }, { company: 'None Co', amounts: [] }] }),
+    [{ company: 'Zero Co', amount: '$0' }, { company: 'None Co', amount: 'Not recorded' }]);
+});
+
+test('GR-23: the card (below 768px) and the table row (768px and up) carry the same fields for each person', () => {
+  const html = markup(h(WeightCard, { w: WEIGHT }));
+  const table = html.match(/data-testid="feedback-who-asked"[\s\S]*?<\/table>/)?.[0] ?? '';
+  const cards = html.match(/data-testid="feedback-who-asked-cards"[\s\S]*?<\/ul>/)?.[0] ?? '';
+  assert.match(html, /<table class="hidden[^"]*\bmd:table\b/, 'the table starts at md, 768px');
+  assert.match(html, /<ul class="[^"]*\bmd:hidden\b[^"]*"[^>]*data-testid="feedback-who-asked-cards"/, 'the cards stop at md, 767px and below');
+  const flat = (s) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  for (const a of askerRows(WEIGHT)) {
+    for (const v of [a.name, a.company, a.record, String(a.items), a.revenue]) {
+      assert.ok(flat(table).includes(v), `table has ${v}`);
+      assert.ok(flat(cards).includes(v), `card has ${v}`);
+    }
+  }
+  assert.equal([...cards.matchAll(/<li/g)].length, WEIGHT.people.length, 'one card per person');
+});
+
+test('GR-26: after one told and one refused, the result names both, and the count moves by one', async () => {
+  const out = { told: [{ uid: 'g1', name: 'Avery Quill' }], refused: [{ uid: 'g2', name: 'Bo Lark', reason: 'It is not due any more' }], told_via: 'email' };
+  let calls = 0;
+  const m = await mountContracts(h(CloseTheLoop, { rows: WEIGHT.loop, onMark: async () => { calls += 1; return out; } }), '/grow');
+  try {
+    await act(async () => { m.props(m.nodes().find((n) => m.props(n)?.['data-testid'] === 'feedback-choose-all')).onChange(); });
+    await m.click('Mark 2 told');
+    await m.flush();
+    assert.equal(calls, 1);
+    const t = m.text();
+    assert.match(t, /Marked 1 person told \(email\)\./);
+    assert.match(t, /Bo Lark: It is not due any more\./);
+  } finally { await m.unmount(); }
+  const after = WEIGHT.loop.map((r) => (r.uid === 'g1' ? { ...r, state: 'told', told_at: '2026-12-11T09:00:00Z', told_via: 'email', mailto: null } : r));
+  assert.equal(toldCount(WEIGHT.loop), '1 of 4 told');
+  assert.equal(toldCount(after), '2 of 4 told', 'the refused row stays Due');
+  assert.match(text(h(CloseTheLoop, { rows: after, onMark: async () => ({}) })), /Tell the people who asked · 2 of 4 told/);
+});
+
+test('Mark told: a nameless refused row reads No name recorded; only an item that was not found reads An item', () => {
+  const lines = toldResult({ told: [], refused: [{ uid: 'g9', name: null, reason: 'It is not due any more' }, { uid: 'zz', name: null, reason: 'Not found' }] });
+  assert.deepEqual(lines.slice(1), ['No name recorded: It is not due any more.', 'An item: Not found.']);
+  assert.doesNotMatch(lines.join(' '), /Someone/);
+});

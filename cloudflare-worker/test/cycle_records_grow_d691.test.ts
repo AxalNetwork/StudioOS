@@ -804,3 +804,15 @@ test('D6865-p4: a linked record names its company; Not linked offers Link to a c
   assert.equal(actionKeys(after).includes('link-customer'), false, 'a linked item has no Link action');
   assert.equal((await act(db, 'product-improvement', 'fba2', 'link-customer', { contact_uid: 'ct1' }, { who: ADVISOR })).status, 403);
 });
+
+test('D6865-p4 (11 Dec, #10153 task 27): the theme count names every status, sums to the total, and stays in its venture', async () => {
+  const db = fixture();
+  db.exec(`INSERT INTO product_feedback (uid, project_id, body, source, theme, status, created_by, created_at) VALUES
+    ('fba4', ${A}, 'Bulk export', 'customer', 'Speed', 'planned', ${FOUNDER}, '2026-09-04 09:00:00'),
+    ('fba13', ${B}, 'Other venture, same theme', 'customer', 'Speed', 'planned', ${OTHER_FOUNDER}, '2026-09-04 09:00:00')`);
+  const row = sectionOf(await rec(db, 'product-improvement', 'fba1'), 'theme').rows[0];
+  assert.equal(row.b, '3 items · 1 open · 1 planned · 1 shipped', 'fba13 is another venture\'s');
+  const [total, ...parts] = String(row.b).split(' · ').map((s) => Number.parseInt(s, 10));
+  assert.equal(parts.reduce((a, b) => a + b, 0), total);
+  assert.equal(row.c, 'Planned');
+});
