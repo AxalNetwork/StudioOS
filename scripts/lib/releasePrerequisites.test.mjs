@@ -1,139 +1,142 @@
 /**
- * #10139: release prerequisites over synthetic main histories: missing, satisfied, superseded and
- * unrelated records, unreadable input, and a queue that recovers without retrying a held candidate.
+ * #10139: S13's acceptance matrix (M1, M2, S1, S2, U1, U2, C1, X1, X2, R1, R2, Q1, I1 and trailer parsing)
+ * over a synthetic GitHub history, through the same REST reader shape verifyCandidate takes.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_RANGE_COMMITS, SKIP_STATUSES, prerequisiteVerdict, readPrerequisites } from './releasePrerequisites.mjs';
-import { COMPANION, history, sha } from './releasePrerequisitesFixtures.mjs';
+import { SCAN_LIMIT, SKIP_STATUSES, TIP_WINDOW, fold, prerequisiteVerdict, readPrerequisites } from './releasePrerequisites.mjs';
+import { D, MATRIX, P, Q, R, github, sha } from './releasePrerequisitesFixtures.mjs';
 
-const verdict = async (steps, deployed, candidate, open = []) => {
-  const h = history(steps);
-  return prerequisiteVerdict(sha(candidate), h.range(deployed, candidate), h.reads(open));
-};
-const states = v => v.records.map(r => [r.pr, r.state]);
+const upTo = n => MATRIX.slice(0, n);
 
-test('unrelated: commits with no record, or another key, are clear and read no pull request', async () => {
-  const steps = [{ id: 'a1', pr: 9001 }, { id: 'b2', pr: 9002, message: 'x\n\nRelease-Note: #9003\nAgent-Task: #9003' }];
-  const h = history(steps);
-  let reads = 0;
-  const v = await prerequisiteVerdict(sha('b2'), h.range(null, 'b2'),
-    { getPull: async () => { reads += 1; return null; }, contains: async () => true });
-  assert.deepEqual(v, { status: 'clear', records: [] });
-  assert.equal(reads, 0);
+test('M1 missing: the prerequisite has not merged, so the candidate is held (not_merged)', async () => {
+  const { get } = github(upTo(2), { pulls: { 902: { state: 'open' } } });
+  assert.deepEqual(await prerequisiteVerdict(P, D, get),
+    { state: 'held', missing: [{ by: P, pr: 902, reason: 'not_merged' }], satisfied: [] });
 });
 
-test('missing: the companion has not merged, so the dependent candidate is held', async () => {
-  const v = await verdict(COMPANION.slice(0, 2), 'a1', 'b2', [9003]);
-  assert.equal(v.status, 'held');
-  assert.deepEqual(states(v), [[9003, 'missing']]);
+test('M2 missing: the prerequisite merged only after the candidate (the 7c28/13f0 case)', async () => {
+  const { get } = github(upTo(3));
+  assert.deepEqual(await prerequisiteVerdict(P, D, get),
+    { state: 'held', missing: [{ by: P, pr: 902, reason: 'newer_than_candidate' }], satisfied: [] });
 });
 
-test('a companion closed unmerged is missing too, not satisfied', async () => {
-  const steps = [...COMPANION.slice(0, 2)];
-  const h = history(steps);
-  const v = await prerequisiteVerdict(sha('b2'), h.range('a1', 'b2'), {
-    getPull: async n => ({ number: n, merged_at: null, merge_commit_sha: null, state: 'closed' }), contains: async () => true });
-  assert.equal(v.status, 'held');
+test('S1 satisfied: the newer candidate carries both', async () => {
+  const { get } = github(upTo(3));
+  assert.deepEqual(await prerequisiteVerdict(Q, D, get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
 });
 
-test('newer: the companion merged after the candidate, so it is deferred to the candidate that carries both', async () => {
-  const v = await verdict(COMPANION, 'a1', 'b2');
-  assert.equal(v.status, 'deferred');
-  assert.deepEqual(v.records, [{ dependent: sha('b2'), pr: 9003, merged: sha('c3'), state: 'newer' }]);
+test('S2 satisfied with an unrelated commit on top', async () => {
+  const { get } = github(MATRIX);
+  assert.deepEqual(await prerequisiteVerdict(R, D, get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
 });
 
-test('satisfied: the candidate carries the dependent and its companion, in either order', async () => {
-  assert.deepEqual(states(await verdict(COMPANION, 'a1', 'c3')), [[9003, 'satisfied']]);
-  const reversed = [{ id: 'a1', pr: 9001 }, { id: 'c3', pr: 9003 }, { id: 'b2', pr: 9002, requires: [9003] }];
-  const v = await verdict(reversed, 'c3', 'b2');
-  assert.equal(v.status, 'clear');
-  assert.deepEqual(states(v), [[9003, 'satisfied']]);
+test('U1 a record on a commit production already serves is history: no pull request is read', async () => {
+  const { get, reads } = github(MATRIX);
+  assert.deepEqual(await prerequisiteVerdict(R, P, get), { state: 'clear', satisfied: [] });
+  assert.ok(!reads.some(p => p.includes('/pulls/')), reads.join('\n'));
 });
 
-test('superseded: a record on a commit production already ships is out of range and no longer counts', async () => {
-  // b2 shipped (its companion with it, or by an owner's decision); a later candidate does not re-read it.
-  const steps = [...COMPANION.slice(0, 2), { id: 'd4', pr: 9004 }];
-  assert.deepEqual(await verdict(steps, 'b2', 'd4', [9003]), { status: 'clear', records: [] });
+test('U2 no record in the range: clear, and no pull request is read', async () => {
+  const { get, reads } = github(MATRIX);
+  assert.deepEqual(await prerequisiteVerdict(R, Q, get), { state: 'clear', satisfied: [] });
+  assert.ok(!reads.some(p => p.includes('/pulls/')));
 });
 
-test('every record must hold: one missing among satisfied holds, one newer among satisfied defers', async () => {
-  const steps = [{ id: 'a1', pr: 9001 }, { id: 'b2', pr: 9002, requires: [9001, 9009] }, { id: 'c3', pr: 9003, requires: [9001] }];
-  const held = await verdict(steps, null, 'c3', [9009]);
-  assert.equal(held.status, 'held');
-  assert.deepEqual(states(held), [[9001, 'satisfied'], [9009, 'missing'], [9001, 'satisfied']]);
-  const later = [...steps, { id: 'e5', pr: 9009 }];
-  assert.equal((await verdict(later, null, 'c3')).status, 'deferred');
-  assert.equal((await verdict(later, null, 'e5')).status, 'clear');
+test('C1 a prerequisite closed unmerged holds with its own reason', async () => {
+  const { get } = github(MATRIX, { pulls: { 902: { state: 'closed' } } });
+  const v = await prerequisiteVerdict(R, D, get);
+  assert.deepEqual(v.missing, [{ by: P, pr: 902, reason: 'closed_unmerged' }]);
 });
 
-test('a record line may stand in an earlier trailer block of a squash message', () => {
-  const message = 'Squash (#9002)\n\n* first\n\nRelease-Requires: #9003\nAgent-Task: #9002\n\n* second\n\nAgent-Task: #9002';
-  assert.deepEqual(readPrerequisites([{ sha: sha('b2'), commit: { message } }]).records, [{ dependent: sha('b2'), pr: 9003 }]);
-});
-
-test('unreadable: a malformed record, a cut-short range or a failed read refuses, never clears', async () => {
-  for (const value of ['9003', '#0', 'https://example.invalid/pull/9003', '#9003 #9004', '']) {
-    const steps = [{ id: 'b2', pr: 9002, message: `x\n\nRelease-Requires: ${value}` }];
-    const v = await verdict(steps, null, 'b2');
-    assert.equal(v.status, 'unreadable', value);
+test('X1 D8932 decides first: superseded, stale, untrusted or blocked is never turned into held', () => {
+  const held = { state: 'held', missing: [{ by: P, pr: 902, reason: 'not_merged' }], satisfied: [] };
+  for (const status of ['superseded', 'stale', 'untrusted', 'blocked']) {
+    assert.deepEqual(fold({ candidate: P, status }, held), { candidate: P, status });
   }
-  const h = history(COMPANION);
-  const full = h.range('a1', 'c3');
-  assert.equal((await prerequisiteVerdict(sha('c3'), { ...full, total_commits: 3 }, h.reads())).status, 'unreadable');
-  const many = Array.from({ length: MAX_RANGE_COMMITS + 1 }, (_, i) => ({ sha: sha(`a${i}`), commit: { message: 'x' } }));
-  assert.equal((await prerequisiteVerdict(sha('c3'), { total_commits: many.length, commits: many }, h.reads())).status, 'unreadable');
-  assert.equal((await prerequisiteVerdict(sha('c3'), null, h.reads())).status, 'unreadable');
-  assert.equal((await prerequisiteVerdict('c3', full, h.reads())).status, 'unreadable');
-  const failing = { getPull: async () => { throw new Error('GitHub verification request failed (502).'); }, contains: async () => true };
-  assert.deepEqual(await prerequisiteVerdict(sha('c3'), full, failing),
-    { status: 'unreadable', reason: 'GitHub verification request failed (502).' });
-  const wrong = { getPull: async () => ({ number: 1, merged_at: 'x', merge_commit_sha: sha('c3') }), contains: async () => true };
-  assert.equal((await prerequisiteVerdict(sha('c3'), full, wrong)).status, 'unreadable');
-  const badMerge = { getPull: async n => ({ number: n, merged_at: 'x', merge_commit_sha: 'c3' }), contains: async () => true };
-  assert.equal((await prerequisiteVerdict(sha('c3'), full, badMerge)).status, 'unreadable');
 });
 
-// The serialized release queue: one admission per main push, oldest first, deployed advancing on each ship.
-async function drain(steps, pushes, { open = () => [] } = {}) {
-  const h = history(steps);
-  let deployed = null;
-  const log = [];
-  for (const [i, candidate] of pushes.entries()) {
-    const v = await prerequisiteVerdict(sha(candidate), h.range(deployed, candidate), h.reads(open(i)));
-    log.push([candidate, v.status]);
-    if (v.status === 'clear') deployed = candidate;
+test('X2 a hold is decided at once while checks still run, and is a terminal skip', () => {
+  const held = { state: 'held', missing: [{ by: P, pr: 902, reason: 'not_merged' }], satisfied: [] };
+  assert.deepEqual(fold({ candidate: P, status: 'waiting' }, held),
+    { candidate: P, status: 'held', prerequisites: held.missing });
+  assert.deepEqual(SKIP_STATUSES, ['held']);
+  // verify-production-candidate.mjs polls only on these two; a hold is neither.
+  assert.ok(!['waiting', 'unreadable'].includes('held'));
+  assert.deepEqual(fold({ candidate: Q, status: 'verified' }, { state: 'clear', satisfied: [{ by: P, pr: 902 }] }),
+    { candidate: Q, status: 'verified', prerequisites_satisfied: [{ by: P, pr: 902 }] });
+  assert.deepEqual(fold({ candidate: Q, status: 'verified' }, { state: 'unreadable', reason: 'range' }),
+    { candidate: Q, status: 'unreadable', reason: 'prerequisites range' });
+});
+
+test('R1 a range the compare API cut short fails closed, never clear', async () => {
+  const { get } = github(MATRIX);
+  const long = async path => {
+    const r = await get(path);
+    return path.includes('/compare/') ? { ...r, total_commits: SCAN_LIMIT + 1 } : r;
+  };
+  assert.deepEqual(await prerequisiteVerdict(R, D, long), { state: 'unreadable', reason: 'range' });
+  const listedShort = async path => {
+    const r = await get(path);
+    return path.includes('/compare/') ? { ...r, commits: r.commits.slice(1) } : r;
+  };
+  assert.deepEqual(await prerequisiteVerdict(R, D, listedShort), { state: 'unreadable', reason: 'range' });
+});
+
+test('R2 the deployed version unreadable: the candidate\'s own D8932 window is scanned', async () => {
+  const before = github(upTo(2), { pulls: { 902: { state: 'open' } } });
+  assert.equal((await prerequisiteVerdict(P, null, before.get)).state, 'held');
+  assert.ok(before.reads[0].endsWith(`/commits?sha=${P}&per_page=${TIP_WINDOW}`), before.reads[0]);
+  const after = github(upTo(3));
+  assert.deepEqual(await prerequisiteVerdict(Q, null, after.get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
+  // A window that does not start at the candidate is not the candidate's window.
+  const wrong = async path => (path.includes('/commits?') ? [{ sha: D, commit: { message: '' } }] : after.get(path));
+  assert.deepEqual(await prerequisiteVerdict(Q, null, wrong), { state: 'unreadable', reason: 'window' });
+});
+
+test('Q1 queue recovery: P is held, then Q ships both; each decided once, five reads in all', async () => {
+  const { get, reads } = github(upTo(3));
+  assert.equal((await prerequisiteVerdict(P, D, get)).state, 'held');
+  assert.equal((await prerequisiteVerdict(Q, D, get)).state, 'clear');
+  assert.equal(reads.length, 5, reads.join('\n'));
+});
+
+test('I1 production already serves the candidate: clear with no read', async () => {
+  const { get, reads } = github(MATRIX);
+  assert.deepEqual(await prerequisiteVerdict(P, P, get), { state: 'clear', satisfied: [] });
+  assert.equal(reads.length, 0);
+});
+
+test('parsing: only a whole line counts; an inline mention is no record', () => {
+  const at = message => readPrerequisites([{ sha: sha('a1'), commit: { message } }]);
+  assert.deepEqual(at('x\n\nRelease-Requires: #902').records, [{ by: P, pr: 902 }]);
+  assert.deepEqual(at('x\n\nSee Release-Requires: #902 later').records, []);
+  assert.deepEqual(at('x\n\n  Release-Requires: #902').records, []);
+  // A squash merge keeps each commit's blocks: an earlier block still counts.
+  assert.deepEqual(at('Squash (#901)\n\n* one\n\nRelease-Requires: #902\nAgent-Task: #901\n\n* two\n\nAgent-Task: #901').records,
+    [{ by: P, pr: 902 }]);
+});
+
+test('parsing (S15, for S13 to confirm): a keyed line with a bad value refuses, never reads as no record', async () => {
+  for (const value of ['902', '#0', 'https://example.invalid/pull/902', '#902 #903', '']) {
+    const steps = [{ id: 'd0' }, { id: 'a1', message: `x\n\nRelease-Requires: ${value}` }];
+    const { get, reads } = github(steps);
+    const v = await prerequisiteVerdict(P, D, get);
+    assert.equal(v.state, 'unreadable', value);
+    assert.equal(v.reason, 'record');
+    assert.ok(!reads.some(p => p.includes('/pulls/')));
   }
-  return { log, deployed };
-}
-
-test('queue recovery: the #10089/#10102 order ships both together, each candidate read once', async () => {
-  // b2 is queued while c3 is already on main: b2 is deferred and c3 ships both.
-  const late = await drain(COMPANION, ['a1', 'b2', 'c3']);
-  assert.deepEqual(late, { log: [['a1', 'clear'], ['b2', 'deferred'], ['c3', 'clear']], deployed: 'c3' });
 });
 
-test('queue recovery: while the companion is open every later candidate is held, then its own push ships', async () => {
-  const steps = [...COMPANION.slice(0, 2), { id: 'd4', pr: 9004 }, { id: 'e5', pr: 9003 }];
-  // Before e5 lands, history() still knows 9003 merges at e5, so the runs at b2 and d4 must see it open.
-  const h = history(steps);
-  let deployed = null;
-  const log = [];
-  for (const candidate of ['a1', 'b2', 'd4', 'e5']) {
-    const reads = h.reads();
-    const before = candidate !== 'e5';
-    const v = await prerequisiteVerdict(sha(candidate), h.range(deployed, candidate), before
-      ? { ...reads, getPull: async n => (n === 9003 ? { number: n, merged_at: null, merge_commit_sha: null } : reads.getPull(n)) }
-      : reads);
-    log.push([candidate, v.status]);
-    if (v.status === 'clear') deployed = candidate;
-  }
-  assert.deepEqual(log, [['a1', 'clear'], ['b2', 'held'], ['d4', 'held'], ['e5', 'clear']]);
-  assert.equal(deployed, 'e5');
-});
-
-test('held and deferred are terminal skips: the admission does not poll on them', () => {
-  assert.deepEqual(SKIP_STATUSES, ['held', 'deferred']);
-  // scripts/verify-production-candidate.mjs polls only on these two; neither is a prerequisite status.
-  for (const s of SKIP_STATUSES) assert.ok(!['waiting', 'unreadable'].includes(s));
+test('a failed or mismatched read fails closed', async () => {
+  const failing = github(upTo(3), { fail: p => p.includes('/pulls/') });
+  assert.deepEqual(await prerequisiteVerdict(Q, D, failing.get), { state: 'unreadable', reason: 'read' });
+  const { get } = github(upTo(3));
+  const wrongPr = async p => (p.includes('/pulls/') ? { number: 1, merged_at: 'x', merge_commit_sha: Q } : get(p));
+  assert.equal((await prerequisiteVerdict(Q, D, wrongPr)).state, 'unreadable');
+  const badSha = async p => (p.includes('/pulls/') ? { number: 902, merged_at: 'x', merge_commit_sha: 'b2' } : get(p));
+  assert.equal((await prerequisiteVerdict(Q, D, badSha)).state, 'unreadable');
+  const odd = async p => (p.includes(`/compare/${Q}...`) ? { status: 'unknown' } : get(p));
+  assert.equal((await prerequisiteVerdict(R, D, odd)).state, 'unreadable');
+  assert.equal((await prerequisiteVerdict('a1', D, get)).state, 'unreadable');
 });
