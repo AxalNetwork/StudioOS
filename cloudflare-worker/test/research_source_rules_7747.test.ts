@@ -19,9 +19,10 @@ import { SignJWT } from 'jose';
 import router, { mount, REFUSAL_SENTENCES } from '../src/routes/research_source_rules.ts';
 import mappingRouter, { mount as mappingMount } from '../src/routes/research_source_mappings.ts';
 import {
-  AUDIT_ACTIONS, COMPUTED_FLAGS, DESTINATIONS, NOT_SERVABLE_FLAG, RULE_VERSION, checked, contactShaped, periodMonths, repeatsTag,
+  AUDIT_ACTIONS, COMPUTED_FLAGS, DESTINATIONS, HELD_PRIVATELY, NOT_SERVABLE_FLAG, PROMOTABLE_KINDS, RULE_VERSION, checked, contactShaped, periodMonths, repeatsTag,
 } from '../src/services/researchSourceRules.ts';
 import { membershipDigest, openRun, sealRun, writeChunk, type SourceRecordInput } from '../src/services/researchSourceRecords.ts';
+import { KINDS } from '../src/services/researchSourceMapping.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { grantWriteBar } from './_write_bar_session.mjs';
@@ -522,4 +523,46 @@ test('S08: a restated version no pass ever read is stale, and its flags count on
   await su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
   body = await read(f);
   assert.deepEqual([colOf(body, 'summary').cells_not_eligible_to_serve, body.flags.stale_records], [3, 0]);
+});
+
+/* The whole contract, table-driven (S22's 100-task list 011, 012 and 015): every destination, every kind, and money
+ * text against a control that is not money. */
+
+test('every destination: a fact column serves under a cite-only list, prose is refused, contact goes only to held privately', async () => {
+  const f = await fixture();
+  await source(f, { source_key: LA, source_name: 'Invented cite 7747' });
+  for (const d of DESTINATIONS) {
+    const fact = await column(f, { source_key: LA, column: 'website', destination: d, serve: true });
+    const prose = await column(f, { source_key: LA, column: 'summary', destination: d, serve: true });
+    const contact = await column(f, { source_key: LA, column: 'email', destination: d, serve: false });
+    if (d === HELD_PRIVATELY) {
+      assert.deepEqual([fact.status, fact.body.error, prose.status, prose.body.error, contact.status], [422, 'serve_needs_destination', 422, 'serve_needs_destination', 200], d);
+      continue;
+    }
+    assert.deepEqual([fact.status, colOf(await read(f), 'website').serve_now], [200, true], `${d}: a fact serves under cite only`);
+    assert.deepEqual([prose.status, prose.body.error], [422, 'serve_not_permitted'], `${d}: prose needs republish`);
+    assert.deepEqual([contact.status, contact.body.error], [422, 'destination_not_for_contact'], `${d}: contact is never placed`);
+    assert.equal((await column(f, { source_key: LA, column: 'website', serve: false })).status, 200);
+  }
+  assert.equal(ruleOf(f, LA, 'email').destination, HELD_PRIVATELY, 'the contact column never left held privately');
+});
+
+test('every kind: the four that can be created or linked are accepted alone; the three that cannot are refused by name', async () => {
+  const f = await fixture();
+  for (const k of KINDS) {
+    const r = await source(f, { source_key: LA, allowed_kinds: [k] });
+    if ((PROMOTABLE_KINDS as readonly string[]).includes(k)) assert.deepEqual([r.status, r.body.allowed_kinds], [200, [k]], k);
+    else assert.deepEqual([r.status, r.body.error, r.body.names.kinds], [400, 'kinds_invalid', [k]], k);
+  }
+  assert.deepEqual([...PROMOTABLE_KINDS].sort(), ['accelerator', 'manager', 'resource', 'vehicle']);
+});
+
+test('money text: a symbol against its heading is flagged; plain words in a money column and an amount in prose are not', async () => {
+  const f = await fixture();
+  await stageVersions(f, [{ ...A[1], 'Cheque (USD)': 'Undisclosed', summary: `Raised $5M last year ${MARK}` }], 'money');
+  await su(f, 'POST', '/rules/flags/recompute', { source_key: LA });
+  const money = new Set(Object.values(COMPUTED_FLAGS).filter((c) => [COMPUTED_FLAGS.twoUnits, COMPUTED_FLAGS.symbolHeading, COMPUTED_FLAGS.trailingQuestion].includes(c as any)));
+  const byRec = (rec: string) => flagsOf(f).filter((x) => x.rec === rec && money.has(x.code)).map((x) => [x.col, x.code]);
+  assert.deepEqual(byRec('r1'), [['Cheque (USD)', COMPUTED_FLAGS.symbolHeading]], '€2M under a USD heading');
+  assert.deepEqual(byRec('r2'), [], 'plain words in the money column and $5M in prose: no money flag on either r2 version');
 });
