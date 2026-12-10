@@ -93,10 +93,12 @@ test('archive scope names what stays, with the project’s own counts', () => {
   assert.match(lines.join(' '), /restore/);
 });
 
-test('My Research is the founder shell’s first research zone', () => {
+test('My Research is the founder shell’s first research zone (and the investor’s, D9744)', () => {
   const zones = (role) => SHELLS[role].rows.find((r) => r.label === 'Research').zones;
   assert.deepEqual([zones('founder')[0].slug, zones('founder')[0].label], ['projects', 'My Research']);
-  assert.equal(zones('investor').some((z) => z.slug === 'projects'), false);
+  // D9744 (#9744): the investor shell lists it too; the advisor and partner shells do not.
+  assert.equal(zones('investor').some((z) => z.slug === 'projects'), true);
+  assert.equal(zones('advisor').some((z) => z.slug === 'projects'), false);
 });
 
 function stubProjects(over) {

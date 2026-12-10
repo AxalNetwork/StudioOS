@@ -54,7 +54,7 @@ export default function CustomerAcquisitionPreview({ data = {} }) {
           <span style={{ padding: '5px 11px', borderRadius: 7, border: `1px solid ${paletteBg}33`, fontSize: 8.5, fontWeight: 600, opacity: 0.86 }}>{ctaText}</span>
         </div>
         <div style={{ maxWidth: 430 }}>
-          <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 33, lineHeight: 1.06, letterSpacing: '-.015em', margin: 0 }}>{headline}</h1>
+          <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 33, lineHeight: 1.06, letterSpacing: '-.015em', margin: 0 }}>{headline}</p>
           <p style={{ fontSize: 10.5, opacity: 0.62, lineHeight: 1.68, margin: '13px 0 0' }}>{subheadline}</p>
           <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
             <span style={{ padding: '9px 17px', borderRadius: 8, background: paletteAccent, color: '#fff', fontSize: 10, fontWeight: 800 }}>{ctaText}</span>

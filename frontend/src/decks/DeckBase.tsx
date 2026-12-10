@@ -62,12 +62,27 @@ export const Slide16x9: React.FC<React.PropsWithChildren<{
   </div>
 );
 
+/**
+ * D9863 (#9863): whether a deck's headings are headings here. A deck drawn as a
+ * thumbnail sits inside a page that has its own one `<h1>`, so a thumbnail sets
+ * this false and every heading `Editable` draws a `div` with the same style.
+ * Presenting, sharing and editing leave it true.
+ */
+export const DeckHeadingsContext = createContext(true);
+
+/** D9863 (#9863): a slide's `<h1>`, drawn as a `div` with the same props inside a thumbnail. */
+export const DeckH1: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = (props) => {
+  const Tag: any = useContext(DeckHeadingsContext) ? 'h1' : 'div';
+  return <Tag {...props} />;
+};
+
 export const Editable: React.FC<{
   value: string; path: string; editable?: boolean; onEdit?: (p: string, v: string) => void;
   placeholder?: string; className?: string; style?: React.CSSProperties;
   as?: 'div' | 'span' | 'h1' | 'h2' | 'h3' | 'p';
 }> = ({ value, path, editable, onEdit, placeholder, className, style, as = 'div' }) => {
-  const Tag: any = as;
+  const headings = useContext(DeckHeadingsContext);
+  const Tag: any = !headings && /^h[1-6]$/.test(as) ? 'div' : as;
   return (
     <Tag
       contentEditable={!!editable} suppressContentEditableWarning

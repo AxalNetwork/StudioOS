@@ -179,7 +179,7 @@ enforced rather than remembered:
   to adopt; the workflow fails the run rather than doing something plausible.
 
 Backups follow the same split: `backup-d1.yml` takes a `target_db` and now
-writes to `d1/<database>/backup-<date>.sql`, so a branch backup cannot
+writes to `d1/<database>/backup-<date>-<run id>-<attempt>.sql` (D7127), so a branch backup cannot
 overwrite production's restore point. `scripts/dr-drill.sh` reads both that
 shape and the flat `d1/backup-<date>.sql` used before 2026-09-15, because
 object lock keeps those for 365 days and they are the restore points for most

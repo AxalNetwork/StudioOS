@@ -1,0 +1,33 @@
+---
+description: Every commit on an agent/** branch ends with the identity trailer chain (AGENTS.md § Identity trailers, D8068, D10098)
+alwaysApply: true
+---
+
+# Commits on `agent/**` branches carry the identity chain
+
+The `provenance` check (`.github/workflows/agent-provenance.yml`) fails any commit on an
+`agent/**` pull request that lacks this chain. That includes a merge of `main` into the branch
+when you resolved conflicts. Only a clean merge, or a pull request GitHub merged in, is exempt.
+
+End every commit message with one paragraph of `Key: value` lines, each key exactly once,
+spelt as shown, and no prose after it:
+
+```text
+Agent-Slot: S27
+Agent-Task: #9854
+Agent-Run: manual
+Agent-Session: https://example.invalid/your-session-url
+```
+
+- **Agent-Slot:** the issue's `slot:S<nn>` label, or the slot your instructions name. Every
+  commit of one pull request names the same slot.
+- **Agent-Task:** `#` and the issue number. On `agent/<agent>/<issue>-<slug>` it is that issue.
+- **Agent-Run:** `manual`, or the CI run id when a workflow wrote the commit.
+- **Agent-Session:** the `https://` link to this agent run. Never invent one. If you have no
+  slot, task or session to name, stop and ask instead of committing.
+
+`Co-authored-by` and other trailers may share the paragraph. Check a branch before pushing:
+
+```bash
+node scripts/ci/agent-provenance.mjs --base origin/main --head HEAD
+```

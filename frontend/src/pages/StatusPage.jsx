@@ -34,10 +34,16 @@ const SEVERITY_PILL = {
   critical: { label: 'Critical', color: 'bg-red-100 text-red-800' },
 };
 
-function HistoryStrip({ cells }) {
-  // 90 cells (one per day); each cell is { day: 'YYYY-MM-DD', status }
+export function HistoryStrip({ cells, service }) {
+  // 90 cells (one per day); each cell is { day: 'YYYY-MM-DD', status }.
+  // D9860 (#9860): 2px cells a pixel apart below 640px (269px for 90 days, so
+  // a 390px phone fits it), 3px cells 2px apart above. On a still narrower
+  // screen the strip scrolls inside its own named, focusable box and the page
+  // never grows wider than the screen.
   return (
-    <div className="flex gap-[2px] items-end" aria-label="90-day incident history" role="img">
+    <div className="min-w-0 max-w-full overflow-x-auto" role="region" tabIndex={0}
+      aria-label={service ? `${service}: 90-day incident history` : '90-day incident history'} data-testid="status-history-scroll">
+    <div className="flex w-max gap-px sm:gap-[2px] items-end" aria-label="90-day incident history" role="img">
       {(cells || []).map((c, i) => {
         const cls =
           c.status === 'no_incident' ? 'bg-emerald-500'
@@ -45,8 +51,9 @@ function HistoryStrip({ cells }) {
           : c.status === 'down' ? 'bg-red-500'
           : c.status === 'not_recorded' ? 'bg-transparent border border-dashed border-gray-300 dark:border-gray-700'
           : 'bg-gray-200 dark:bg-gray-700';
-        return <span key={i} data-day={c.status} title={`${c.day}: ${DAY_WORDS[c.status] || DAY_WORDS.unknown}`} className={`inline-block w-[3px] h-6 rounded-sm ${cls}`} />;
+        return <span key={i} data-day={c.status} title={`${c.day}: ${DAY_WORDS[c.status] || DAY_WORDS.unknown}`} className={`inline-block w-[2px] sm:w-[3px] h-6 rounded-sm ${cls}`} />;
       })}
+    </div>
     </div>
   );
 }
@@ -154,7 +161,7 @@ export default function StatusPage() {
                         {s.note && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{s.note}</p>}
                         {recordLine(s) && <div data-testid="status-record-line" className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{recordLine(s)}</div>}
                       </div>
-                      <HistoryStrip cells={s.history} />
+                      <HistoryStrip cells={s.history} service={s.name} />
                       <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${pill.color}`}>
                         <Icon size={14} aria-hidden="true" /> {pill.label}
                       </span>

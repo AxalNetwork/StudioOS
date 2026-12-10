@@ -298,3 +298,120 @@ test('mdText makes any stored value plain text', () => {
   assert.equal(mdText('line\n===\n- item'), 'line  \n\\=\\=\\=  \n\\- item');
   assert.equal(mdText(null), 'Not recorded');
 });
+
+// ── Regressions (S13, 2026-12-08): older versions, grants, consent, missing and partial evidence, repeated export ──
+
+test('a data-room file removed from the Library leaves its passage out of the live read, a new version and both files', async (t) => {
+  const f = fixture(t);
+  // room_library.ts and research.ts delete the ref row and the document; the citation keeps its uid, title and copied passage.
+  f.db.exec(`DELETE FROM research_room_refs WHERE document_id = 32; DELETE FROM research_documents WHERE id = 32;
+    UPDATE research_project_finding_citations SET document_id = NULL WHERE document_uid = 'doc-room'`);
+  const live = (await f.call('report')).body.parts.findings.source_facts[0].citations;
+  assert.deepEqual(live.map((c: any) => [c.title, c.passage, c.document_removed ?? false]), [['Own upload', 'OWN_PASSAGE_MARK', false], ['Room deck', null, true]]);
+  assert.equal((await f.take()).status, 201);
+  assert.ok(!JSON.stringify(f.db.prepare('SELECT body_json FROM research_study_report_parts').all()).includes('ROOM_PASSAGE_MARK'));
+  const md = (await f.call('report/versions/1/export.md')).text;
+  const csv = (await f.call('report/versions/1/evidence.csv')).text;
+  for (const s of [md, csv]) assert.ok(!s.includes('ROOM_PASSAGE_MARK'));
+  assert.match(md, /Room deck, page 1 \\\(document removed: title only\\\)/);
+  assert.match(csv, /document_removed_title_only/);
+});
+
+test('an own upload deleted after version 1: that version reads and exports its citation title only from then on', async (t) => {
+  const f = fixture(t);
+  assert.equal((await f.take()).status, 201);
+  const own = (r: any) => r.body.parts.findings.source_facts[0].citations.find((c: any) => c.title === 'Own upload');
+  assert.equal(own(await f.call('report/versions/1')).passage, 'OWN_PASSAGE_MARK', 'frozen while the upload exists');
+  // The Library delete removes the document and nulls the citation's document_id; the copied passage stays in v1's row.
+  f.db.exec(`DELETE FROM research_documents WHERE id = 31; UPDATE research_project_finding_citations SET document_id = NULL WHERE document_uid = 'doc-own'`);
+  assert.ok(JSON.stringify(f.db.prepare('SELECT body_json FROM research_study_report_parts').all()).includes('OWN_PASSAGE_MARK'), 'the row is immutable');
+  const read = own(await f.call('report/versions/1'));
+  assert.deepEqual([read.passage, read.document_removed], [null, true]);
+  const md = (await f.call('report/versions/1/export.md')).text;
+  const csv = (await f.call('report/versions/1/evidence.csv')).text;
+  for (const s of [md, csv]) assert.ok(!s.includes('OWN_PASSAGE_MARK') && !s.includes('OWN\\_PASSAGE\\_MARK'));
+  assert.match(md, /Own upload, page 3 \\\(document removed: title only\\\)/);
+  assert.match(csv, /document_removed_title_only/);
+});
+
+test('a revoked grant keeps the citation title only, in the live read and in an older version', async (t) => {
+  const f = fixture(t);
+  await f.take();
+  f.db.exec(`UPDATE research_room_refs SET lost_at = datetime('now'), lost_reason = 'revoked' WHERE document_id = 32`);
+  for (const p of ['report', 'report/versions/1']) {
+    const cites = (await f.call(p)).body.parts.findings.source_facts[0].citations;
+    assert.deepEqual(cites[1].passage, null, p);
+    assert.equal(cites[1].data_room, true, p);
+  }
+  assert.equal((await f.take()).status, 201);
+  for (const v of [1, 2]) for (const file of ['export.md', 'evidence.csv']) assert.ok(!(await f.call(`report/versions/${v}/${file}`)).text.includes('ROOM_PASSAGE'), `${v} ${file}`);
+});
+
+test('consent withdrawn between versions: version 1 withholds the quote, version 2 never had it, and consent given again restores only version 1', async (t) => {
+  const f = fixture(t);
+  await f.seedRefs();
+  await f.take();
+  f.db.exec('UPDATE discovery_interviews SET quote_consent = 0 WHERE id = 1');
+  await f.take();
+  const md1 = (await f.call('report/versions/1/export.md')).text;
+  const md2 = (await f.call('report/versions/2/export.md')).text;
+  assert.ok(!md1.includes('CONSENTED\\_QUOTE\\_MARK') && md1.includes('Quote withheld'));
+  // Version 2 was assembled without consent: it froze no quote, so it prints neither the words nor a withheld line.
+  assert.ok(!md2.includes('CONSENTED\\_QUOTE\\_MARK') && !md2.includes('Quote withheld'));
+  f.db.exec('UPDATE discovery_interviews SET quote_consent = 1 WHERE id = 1');
+  assert.match((await f.call('report/versions/1/export.md')).text, /CONSENTED\\_QUOTE\\_MARK/);
+  assert.ok(!(await f.call('report/versions/2/export.md')).text.includes('CONSENTED'));
+});
+
+test('an observation removed after the version: the version keeps its pinned figure, the live read and a new version say it is gone', async (t) => {
+  const f = fixture(t);
+  await f.seedRefs();
+  await f.take();
+  f.db.exec('DELETE FROM research_market_observations WHERE id = 1');
+  const v1 = (await f.call('report/versions/1')).body.parts.observations.items[0];
+  assert.equal(v1.state, 'ok');
+  assert.equal(v1.fields.value, 68000000);
+  const live = (await f.call('report')).body.parts.observations.items[0];
+  assert.notEqual(live.state, 'ok');
+  assert.equal(live.fields, undefined);
+  await f.take();
+  const md2 = (await f.call('report/versions/2/export.md')).text;
+  assert.ok(!md2.includes('68000000'));
+  assert.match(md2, /market\\_observation \S+: /);
+  assert.match((await f.call('report/versions/1/export.md')).text, /68000000 people/);
+});
+
+test('partial customer evidence is printed as partial: an unreadable interview is counted, never dropped silently', async (t) => {
+  const f = fixture(t);
+  await f.seedRefs();
+  f.db.exec('DELETE FROM discovery_interviews WHERE id = 2');
+  await f.take();
+  const P = (await f.call('report/versions/1')).body.parts;
+  assert.equal(P.customer_evidence.groups[0].interviews_held, 1);
+  const unread = Object.entries(P.customer_evidence.withheld);
+  assert.equal(unread.length, 1);
+  assert.equal(unread[0][1], 1);
+  const md = (await f.call('report/versions/1/export.md')).text;
+  assert.match(md, new RegExp(`Not included: 1 reference ${String(unread[0][0]).replace(/_/g, ' ')}\\\\\\.`));
+  const csv = (await f.call('report/versions/1/evidence.csv')).text;
+  assert.match(csv, new RegExp(`customer_evidence,,unread_references,,${unread[0][0]},,1,`));
+  noPrivate(md + csv);
+});
+
+test('repeated export of an older version is byte-identical, names that version, and leaves a receipt each time', async (t) => {
+  const f = fixture(t);
+  await f.seedRefs();
+  await f.take();
+  const first = { md: (await f.call('report/versions/1/export.md')).text, csv: (await f.call('report/versions/1/evidence.csv')).text };
+  f.db.exec(`UPDATE research_studies SET product = 'Changed product' WHERE project_id = 9`);
+  await f.take();
+  const md = await f.call('report/versions/1/export.md');
+  const csv = await f.call('report/versions/1/evidence.csv');
+  assert.equal(md.text, first.md);
+  assert.equal(csv.text, first.csv);
+  assert.match(md.headers.get('content-disposition') ?? '', /-v1\.md"/);
+  assert.match(md.text, /study report, version 1\n/);
+  assert.ok(!md.text.includes('Changed product'));
+  const n = (f.db.prepare(`SELECT count(*) AS n FROM activity_logs WHERE action = 'research_study_report_exported'`).get() as any).n;
+  assert.equal(n, 4);
+});
