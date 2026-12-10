@@ -120,3 +120,30 @@ test('fixture snapshot: stores what #7842 names and no source_record_ref; the dr
   assert.deepEqual(AFTER_SAVE.snapshotRead.withheld, Object.entries(AFTER_SAVE.current.members).filter(([, s]) => s !== 'listed').map(([u]) => u));
   assert.ok(AFTER_SAVE.OPEN.length > 0, 'unsettled points are named, not guessed');
 });
+
+test('frozen export (#7842 item 4): one row per statement, absences in words, withheld members left out and counted', async () => {
+  const { COMPARISON_EXPORT_COLUMNS, EXPORT_OPEN, comparisonExportRows, SNAPSHOT, AFTER_SAVE, MEMBERS } = await import('./_comparison_matrix_fixture_7854.mjs');
+  const current = comparisonExportRows({ label: 'current values, read 2026-12-11 09:00 UTC', criteria: ['buyer', 'customer_segment', 'pricing_model'],
+    members: MEMBERS.map((m) => ({ uid: m.uid, kept_name: m.kept_name })) });
+  assert.deepEqual(current.leftOut, { held: 1, withdrawn: 1 }, 'held and withdrawn members are counted, not written');
+  for (const r of current.rows) {
+    assert.deepEqual(Object.keys(r).sort(), [...COMPARISON_EXPORT_COLUMNS].sort());
+    assert.ok(Object.values(r).every((v) => v !== null && v !== undefined && v !== ''), 'no blank field');
+  }
+  const conflict = current.rows.filter((r) => r.record_uid === 'cmp-a' && r.criterion_key === 'customer_segment');
+  assert.deepEqual(conflict.map((r) => r.statement_type), ['company_statement', 'third_party_observation'], 'a conflict keeps both statements as rows');
+  const quote = current.rows.find((r) => r.record_uid === 'cmp-a' && r.criterion_key === 'pricing_model');
+  assert.equal(quote.value, 'As published: from 400 a month per site', 'a quotation exports as worded, never as a number');
+  const absent = current.rows.find((r) => r.record_uid === 'cmp-b' && r.criterion_key === 'pricing_model');
+  assert.deepEqual([absent.state, absent.value, absent.source_name], ['not_offered', 'Not recorded', 'Sample Source 6']);
+  assert.equal(current.rows.length, 3 + 1 + 3, 'cmp-a: 3 criteria + 1 extra statement; cmp-b: 3');
+
+  // The snapshot read after the fixture changes: its stored criteria (markets_served kept), cmp-b held since the save.
+  const snap = comparisonExportRows({ label: `${SNAPSHOT.title}, saved ${SNAPSHOT.saved_at}`, criteria: AFTER_SAVE.snapshotRead.criteria,
+    members: SNAPSHOT.members.map((m) => ({ ...m, withheld: AFTER_SAVE.snapshotRead.withheld.includes(m.uid) ? 'held' : undefined })) });
+  assert.deepEqual(snap.leftOut, { held: 1 });
+  assert.ok(snap.rows.some((r) => r.criterion_key === 'markets_served'), 'the dropped criterion stays in the snapshot export');
+  assert.ok(snap.rows.every((r) => r.read.startsWith('Sample board review')), 'every row says which read it is');
+  assert.ok(!JSON.stringify(snap).includes('source_record_ref'));
+  assert.equal(EXPORT_OPEN.length, 3, 'what #7842 leaves open is listed, not guessed');
+});

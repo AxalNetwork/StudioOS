@@ -125,3 +125,50 @@ export const AFTER_SAVE = {
     'a removed source\'s link in a snapshot: shown as stored, or marked as no longer reachable (#7842 does not say)',
   ],
 };
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Frozen export expectations for #7842 item 4, from the cells above. The columns are the issue's list in its order;
+ * a conflict exports one row per statement, each as worded; a named absence exports one row with no value; held and
+ * withdrawn members are left out and counted. What the issue does not settle stays in `EXPORT_OPEN`.
+ * ---------------------------------------------------------------------------------------------------------------- */
+
+/** #7842 item 4, in its order. `read` is the snapshot's title and date, or 'current values' with the read time. */
+export const COMPARISON_EXPORT_COLUMNS = [
+  'record_uid', 'name', 'criterion_key', 'criterion_label', 'value', 'state', 'statement_type', 'source_name', 'source_link',
+  'licence', 'as_of', 'retrieved_at', 'currency', 'read',
+];
+
+export const EXPORT_OPEN = [
+  'the words for each state (#7842 asks for "state in words"; no issue or board fixes the words for #7828\'s states yet)',
+  'licence words come from #7810\'s publisher reference; the fixture sources have none, so the column reads Not recorded',
+  'as_of for a statement: #7828 records published_at, retrieved_at and reviewed_at; which one is "as-of" is not stated (the fixture uses published_at)',
+];
+
+const LABEL = Object.fromEntries(CRITERIA_GROUPS.flatMap((g) => g.rows).filter((r) => r.key).map((r) => [r.key, r.label]));
+const NR = 'Not recorded';
+
+/**
+ * The rows a CSV or JSON export of `read` holds, as objects keyed by `COMPARISON_EXPORT_COLUMNS`, and the members it
+ * leaves out. `read` is { label, criteria, members: [{ uid, kept_name, withheld? }] } with cells from `CELLS`.
+ */
+export function comparisonExportRows(read, cells = CELLS) {
+  const rows = []; const leftOut = {};
+  for (const m of read.members) {
+    const c = cells[m.uid];
+    const withheld = m.withheld ?? c?.withheld;
+    if (withheld) { leftOut[withheld] = (leftOut[withheld] ?? 0) + 1; continue; }
+    for (const key of read.criteria) {
+      const cell = c?.[key] ?? { state: 'not_recorded' };
+      const base = { record_uid: m.uid, name: m.kept_name, criterion_key: key, criterion_label: LABEL[key], state: cell.state, read: read.label };
+      const statements = cell.statements ?? [null];
+      for (const s of statements) {
+        rows.push({
+          ...base, value: s?.value ?? NR, statement_type: s?.statement_type ?? NR,
+          source_name: s?.source_name ?? cell.source_name ?? NR, source_link: s?.source_url ?? NR, licence: NR,
+          as_of: s?.published_at ?? NR, retrieved_at: s?.retrieved_at ?? cell.retrieved_at ?? NR, currency: s?.currency ?? NR,
+        });
+      }
+    }
+  }
+  return { rows, leftOut };
+}
