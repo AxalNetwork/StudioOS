@@ -15,7 +15,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getRail } from '../src/services/railProposals.ts';
+import { decideRail, getRail } from '../src/services/railProposals.ts';
 import { OWNER_DUE_OPTION, PAPER_OPTION } from '../src/services/closingRail.ts';
 import { ADMIN, LEAD, DEAL, world, ownerDue, proposed } from './_closing_rail_world_5918.ts';
 
@@ -201,4 +201,56 @@ test('M3 · after each decision the item, its event, the proposal, the response 
       }
     } finally { w.db.close(); }
   }
+});
+
+test('M4 · older proposals: a rerun supersedes the open one, an older one cannot be kept, and the latest keeps after a reload', async () => {
+  let due = '2026-12-18';
+  const w = world(() => ({ owner_user_id: LEAD, owner_label: null, due_date: due, reason: '[synthetic]' }));
+  try {
+    const older = await proposed(w);
+    due = '2026-12-19';
+    const newer = await proposed(w);
+    assert.deepEqual([await status(w, older), await status(w, newer)], ['withdrawn', 'proposed'], 'one open proposal per item');
+    for (const d of ['accept', 'edit', 'discard']) {
+      assert.deepEqual([(await decide(w, older, d)).body.code], ['proposal_decided'], `the older proposal cannot be ${d}ed`);
+    }
+    // A reload: the store is read again from the database, as a fresh request would.
+    const reread = await getRail(w.env, LEAD, newer);
+    assert.deepEqual([reread?.status, (reread?.payload as any)?.due_date, (reread?.payload as any)?.item_uid], ['proposed', '2026-12-19', 'it-11']);
+    assert.equal((await decide(w, newer, 'accept')).status, 200);
+    assert.deepEqual(w.item('it-11'), { owner_user_id: LEAD, owner_label: null, due_date: '2026-12-19' }, 'the latest proposal, not the older one');
+    assert.equal(events(w), 1);
+  } finally { w.db.close(); }
+});
+
+test('M4 · duplicate submissions: the same run twice leaves one open proposal; the same keep twice writes once', async () => {
+  const w = world(() => ownerDue());
+  try {
+    const [a, b] = await Promise.all([proposed(w), proposed(w)]);
+    const open = (w.db.prepare("SELECT uid FROM ai_rail_proposals WHERE rail_option = 'closing:owner-due' AND status = 'proposed'").all() as any[]).map((r) => r.uid);
+    assert.equal(open.length, 1, `one open proposal after two runs (${a}, ${b})`);
+    const uid = open[0];
+    assert.equal((await decide(w, uid, 'accept')).status, 200);
+    const again = await decide(w, uid, 'accept');
+    assert.deepEqual([again.status, again.body.code], [409, 'proposal_decided']);
+    assert.equal(events(w), 1);
+  } finally { w.db.close(); }
+});
+
+test('M4 · a kept paper summary is retained on the rail (D5918 option B): a rerun and a reload leave it kept, and no note is written', async () => {
+  let text = '[Synthetic summary one]';
+  const w = world(() => ({ text }));
+  try {
+    const first = await w.call(ADMIN, '/run', { option: PAPER_OPTION, deal_id: DEAL });
+    const uid = first.body.proposals[0].uid;
+    assert.equal((await decideRail(w.env, ADMIN, uid, 'accept'))?.status, 'accepted');
+    text = '[Synthetic summary two]';
+    const second = await w.call(ADMIN, '/run', { option: PAPER_OPTION, deal_id: DEAL });
+    assert.equal(second.status, 200);
+    const kept = await getRail(w.env, ADMIN, uid);
+    assert.equal(kept?.status, 'accepted', 'a later run does not undo a kept summary');
+    assert.match(JSON.stringify(kept), /Synthetic summary one/, 'its text is retained');
+    assert.equal((await getRail(w.env, ADMIN, second.body.proposals[0].uid))?.status, 'proposed', 'the new summary is its own draft');
+    assert.equal(w.n('SELECT COUNT(*) AS n FROM deal_notes'), 0, 'deal_notes, the investor firm\'s own, is never written');
+  } finally { w.db.close(); }
 });
