@@ -596,8 +596,10 @@ deals.get('/invitations/mine', async (c) => {
 // D462 — every recorded transfer this caller may read, in one list. The
 // Closing zone's Wires view reads it rather than N per-deal calls. An
 // investor sees the transfers on deals they were invited to or committed to
-// (the same predicate as scope=mine); a partner or admin sees what was
-// recorded. Registered before `/:id` so the literal is not read as an id.
+// (the same predicate as scope=mine), and of those only the ones recorded
+// against their own closing line (D6866-p3, owner 2026-12-10); a partner or
+// admin sees what was recorded. Registered before `/:id` so the literal is
+// not read as an id.
 deals.get('/transfers', async (c) => {
   const user = await requireAuth(c);
   if (!isPrivilegedRole(user)) return c.json({ detail: 'Forbidden' }, 403);
@@ -623,6 +625,7 @@ deals.get('/transfers', async (c) => {
          SELECT deal_id FROM deal_invitations WHERE investor_user_id = ${user.id}
          UNION SELECT deal_id FROM commitments WHERE investor_user_id = ${user.id}
        )
+         AND t.closing_line_uid IN (SELECT cl.uid FROM closing_lines cl WHERE cl.investor_user_id = ${user.id})
        ORDER BY t.recorded_at DESC LIMIT 500`
     : await sql`
       SELECT t.uid, t.deal_id, t.amount_cents, t.reference, t.phone_verified, t.note,
@@ -1459,12 +1462,29 @@ async function transferFirm(c: any, user: User, refusal?: Record<string, string>
   };
 }
 
+// D6866-p3 (#6866, owner 2026-12-10): an investor reads only the transfers they are party to, the ones recorded
+// against their own closing line; staff (GP and HQ) and the venture's founder read every transfer on the deal.
+// A transfer recorded with no closing line names no investor, so no investor reads it. Two written-out statements,
+// as `/transfers` has: this file's `sql` tag binds every ${} as a value.
 deals.get('/:id/transfers', async (c) => {
   const id = parseInt(c.req.param('id'));
   const ctx = await loadDealForRead(c, id);
   if (ctx.error) return ctx.error;
-  const { sql } = ctx;
-  const rows = await sql`
+  const { sql, user, audience } = ctx;
+  const own = audience === 'investor';
+  const rows = own
+    ? await sql`
+    SELECT t.uid, t.deal_id, t.amount_cents, t.reference, t.phone_verified, t.note,
+           t.recorded_by, t.recorded_at, u.name AS recorded_by_name,
+           t.company_id, cp.company_name AS company_name,
+           t.phone_verified_by, pv.name AS phone_verified_by_name
+      FROM deal_transfers t LEFT JOIN users u ON u.id = t.recorded_by
+      LEFT JOIN users pv ON pv.id = t.phone_verified_by
+      LEFT JOIN company_profiles cp ON cp.id = t.company_id
+     WHERE t.deal_id = ${id}
+       AND t.closing_line_uid IN (SELECT cl.uid FROM closing_lines cl WHERE cl.investor_user_id = ${user.id})
+     ORDER BY t.recorded_at DESC`
+    : await sql`
     SELECT t.uid, t.deal_id, t.amount_cents, t.reference, t.phone_verified, t.note,
            t.recorded_by, t.recorded_at, u.name AS recorded_by_name,
            t.company_id, cp.company_name AS company_name,
@@ -1474,7 +1494,7 @@ deals.get('/:id/transfers', async (c) => {
       LEFT JOIN company_profiles cp ON cp.id = t.company_id
      WHERE t.deal_id = ${id} ORDER BY t.recorded_at DESC`;
   await sql.end();
-  return c.json({ items: (rows as any[]).map(withFirm) });
+  return c.json({ items: (rows as any[]).map(withFirm), scope: own ? 'own' : 'deal' });
 });
 
 // D1155 (#3060, DL17a): whether an open IC condition holds wires on this

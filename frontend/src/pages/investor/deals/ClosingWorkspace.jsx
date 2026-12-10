@@ -354,7 +354,7 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
               </div>
               {transfers.state === 'loading' ? <Reading testid="transfers-loading" />
                 : transfers.state === 'unreadable' ? <Unavailable what="The transfers" onRetry={load} testid="transfers-unavailable" />
-                  : transfers.rows.length === 0 ? <p className="text-[12.5px] text-gray-600 dark:text-gray-400" data-testid="transfers-empty">No transfer is recorded on this deal yet.</p>
+                  : transfers.rows.length === 0 ? <p className="text-[12.5px] text-gray-600 dark:text-gray-400" data-testid="transfers-empty">{investor ? 'No transfer is recorded for you on this deal yet.' : 'No transfer is recorded on this deal yet.'}</p>
                     : (
                       <>
                         <div className="overflow-x-auto">
@@ -376,7 +376,7 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
                             ))}</tbody>
                           </table>
                         </div>
-                        <p className="text-[12px] text-gray-700 dark:text-gray-300" data-testid="transfers-total"><b className="font-mono">{transfers.count}</b> transfer{transfers.count === 1 ? '' : 's'} recorded · <b className="font-mono">{money(transfers.totalCents, currency)}</b>{currency ? ` in ${currency}` : ''}, all time on this deal</p>
+                        <p className="text-[12px] text-gray-700 dark:text-gray-300" data-testid="transfers-total"><b className="font-mono">{transfers.count}</b> transfer{transfers.count === 1 ? '' : 's'} recorded{investor ? ' for you' : ''} · <b className="font-mono">{money(transfers.totalCents, currency)}</b>{currency ? ` in ${currency}` : ''}, all time on this deal</p>
                       </>
                     )}
             </div>
