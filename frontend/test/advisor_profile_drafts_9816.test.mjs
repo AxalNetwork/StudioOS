@@ -751,3 +751,51 @@ test('EX-20 save after a Reload that found the draft published elsewhere starts 
     assert.ok(!s.calls.includes('publish'), 'opening the confirm publishes nothing');
   } finally { await f.unmount(); }
 });
+
+test('EX-19 B after Reload: with the advisor row gone, the page offers Create your profile and no founder preview', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.published = null; s.draft = null;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the Reload completes');
+    assert.match(f.text(), /Create your profile/, 'the approved absent state (D4823-p2 EX-19)');
+    assert.ok(!tid(f, 'profile-preview-founder'), 'no public page to preview yet');
+    assert.ok(!tid(f, 'profile-publish') && !tid(f, 'profile-discard'), 'no draft actions without a profile');
+  } finally { await f.unmount(); }
+});
+
+test('EX-18 Publish: Cancel publishes nothing and keeps the draft; a confirmed Publish points the preview at the current profile', async () => {
+  const s = store({ draft: { revision: 'rev-0', base_revision: PUBLISHED.updated_at, updated_at: '2026-11-27T10:42:00Z', stale: false, profile: { ...PUBLISHED, headline: '[Draft headline]' } } });
+  const f = await mount(s);
+  try {
+    await press(f, 'profile-publish');
+    assert.ok(tid(f, 'profile-publish-confirm'), 'the confirm opens');
+    await f.click('Cancel');
+    await settle(f);
+    assert.ok(!tid(f, 'profile-publish-confirm'), 'the confirm closes');
+    assert.ok(!s.calls.includes('publish'), 'Cancel publishes nothing');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'founders keep the published profile');
+    assert.equal(s.draft.revision, 'rev-0', 'the draft is kept');
+    await press(f, 'profile-publish');
+    await press(f, 'profile-publish-submit');
+    await settle(f);
+    assert.equal(s.publicView().headline, '[Draft headline]');
+    const link = tid(f, 'profile-preview-founder');
+    assert.ok(link, 'the founder preview is offered');
+    assert.equal(f.props(link).href ?? f.props(link).to, `/advisors/${encodeURIComponent(PUBLISHED.uid)}`, 'it points at this advisor\'s current public page');
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 leaving and returning (a role switch) reopens the saved private draft from the server, not the published profile', async () => {
+  const s = liveStore(); let f = await mount(s);
+  try {
+    await type(f, 'advisor-profile-headline', '[Saved before leaving]');
+    await f.submit(); await settle(f);
+    assert.equal(s.draft.profile.headline, '[Saved before leaving]');
+    await f.unmount();
+    f = await mount(s);
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Saved before leaving]', 'the saved draft comes back');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'and it is still private');
+  } finally { await f.unmount(); }
+});
