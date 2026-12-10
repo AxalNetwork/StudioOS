@@ -36,7 +36,7 @@ import { likeNeedleLower } from '../util/likeSearch';
 // (lists, counts, facets, peers); REACHABLE keeps held ones with their reason (one profile, one evidence part).
 import { COUNTED_COMPANIES, REACHABLE_COMPANIES } from './researchCompanyRead';
 // D7829 (#7829): coverage, facets, the unfiltered total and the country-code lookup come from the stored summary.
-import { CATALOGUE_BASIS, countriesMappingTo, listShape, loadCompanySummary } from './researchCompanySummary';
+import { CATALOGUE_BASIS, countriesMappingTo, latestDataOn, listShape, loadCompanySummary } from './researchCompanySummary';
 
 /** A bad query value. `reason` is a sentence this file wrote, safe for a refusal body (D278). */
 export class CompanyQueryError extends Error {
@@ -191,7 +191,7 @@ export async function listCompanies(env: Env, q: CompanyQuery) {
     summary: {
       status: loaded.status,
       computed_at: loaded.computed_at,
-      latest_data_on: loaded.summary.latest_as_of,
+      latest_data_on: latestDataOn(loaded.summary),
       basis: CATALOGUE_BASIS,
     },
     limit: q.limit,

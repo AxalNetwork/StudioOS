@@ -207,6 +207,9 @@ export function countriesMappingTo(s: StoredSummary, code: string, ov: Overrides
 /** How many of the largest countries the concentration figure names (D7829: 60.3% in three on 19 November). */
 export const LARGEST_COUNTRIES = 3;
 
+/** The latest as-of date a counted record carries, or why there is none. The list and the breakdown both answer this. */
+export const latestDataOn = (s: StoredSummary) => s.latest_as_of || NOT_RECORDED('No record in the directory carries an as-of date.');
+
 /** The breakdown read: what the summary holds, with its dates, its basis and what it was computed from. */
 export function presentCompanySummary(loaded: LoadedSummary, ov: Overrides) {
   const s = loaded.summary;
@@ -221,7 +224,7 @@ export function presentCompanySummary(loaded: LoadedSummary, ov: Overrides) {
     computed_from: loaded.computed_from && {
       review_history_id: loaded.computed_from.review, mapping: loaded.computed_from.mapping, migration_ledger_row: loaded.computed_from.migration,
     },
-    latest_data_on: s.latest_as_of ?? NOT_RECORDED('No record in the directory carries an as-of date.'),
+    latest_data_on: latestDataOn(s),
     latest_review_on: s.latest_review_on ?? NOT_RECORDED('No review has been recorded.'),
     basis: CATALOGUE_BASIS,
     counted: of,

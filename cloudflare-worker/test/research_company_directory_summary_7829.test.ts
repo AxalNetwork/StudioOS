@@ -249,6 +249,24 @@ test('mapping shares: a counted company with no mapping row is not yet considere
   });
 });
 
+test('freshness: the list and the breakdown give the same computed date, data date and status, recorded or not', async () => {
+  const { env, db } = fixture();
+  const list = await listCompanies(env, query(''));
+  const breakdown: any = await readCompanySummary(env);
+  assert.equal(list.summary.computed_at, breakdown.computed_at);
+  assert.equal(list.summary.status, 'computed');
+  assert.equal(breakdown.status, 'current', 'the second read finds what the first one stored');
+  assert.deepEqual(list.summary.latest_data_on, breakdown.latest_data_on);
+  assert.equal(breakdown.latest_data_on, '2026-10-03');
+  // No record carries an as-of date: both paths say not recorded, never a null or an empty string.
+  db.exec("UPDATE research_company_directory SET as_of = ''");
+  await recomputeCompanySummary(env);
+  const bare = await listCompanies(env, query(''));
+  const bareBreakdown: any = await readCompanySummary(env);
+  assert.equal(bareBreakdown.latest_data_on.status, 'not_recorded');
+  assert.deepEqual(bare.summary.latest_data_on, bareBreakdown.latest_data_on, 'the list says what the breakdown says');
+});
+
 test('case 5, export parity: the exported read is the route’s answer, field for field', async () => {
   const { env } = fixture();
   await readCompanySummary(env);
