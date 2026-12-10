@@ -238,3 +238,24 @@ test('Overview and context use one question read with answer and open counts', a
     assert.equal(reads, 1);
   } finally { await m.unmount(); restore(); }
 });
+
+test('Overview: a failed questions read is Unavailable with Retry, never a guessed 0; Retry reads again and shows the count', async () => {
+  let reads = 0;
+  const { m, restore } = await mountProject('/research/projects/p1', {}, async () => {
+    reads += 1;
+    if (reads === 1) throw Object.assign(new Error('read failed'), { status: 503 });
+    return { recorded: true, counts: { total: 5, answered: 2, open: 3 }, questions: [] };
+  });
+  try {
+    await settle(m);
+    const cell = () => byTid(m, 'project-progress-questions');
+    assert.match(textOf(cell()), /Unavailable/);
+    assert.doesNotMatch(textOf(cell()), /\b0 of\b|None/);
+    const retry = m.nodes().find(node => node.tagName === 'BUTTON' && /Retry/.test(textOf(node)));
+    assert.ok(retry, 'Retry is offered');
+    await act(async () => m.props(retry).onClick());
+    await settle(m);
+    assert.equal(textOf(cell()), '2 of 5');
+    assert.equal(reads, 2);
+  } finally { await m.unmount(); restore(); }
+});
