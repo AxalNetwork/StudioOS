@@ -33,6 +33,11 @@
 -- (SQLite has no ADD COLUMN IF NOT EXISTS); the migration ledger stops the
 -- replay. services/market_intel/schema.ts declares the same columns and index
 -- for a development database through runSchemaBootstrap.
+--
+-- The unique index is on a table that already exists, so the rollback
+-- classifier calls this file manual (D8532); its rehearsed forward fix
+-- re-creates the index.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612091256_7711_market_intel_row_identity.fix.sql
 ALTER TABLE market_intel_rows ADD COLUMN observation_key TEXT;
 ALTER TABLE market_intel_rows ADD COLUMN superseded_at TEXT;
 ALTER TABLE market_intel_rows ADD COLUMN supersedes_row_id INTEGER;
