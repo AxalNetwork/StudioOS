@@ -138,7 +138,7 @@ export default function StudyNeedsReview({ projectUid, archived, onCount }) {
               </li>
             ))}
           </ul>
-          <span className={MUTED}>Link the finding to the question again, under Scope and questions, to mark the link current.</span>
+          <span className={MUTED}>To clear it, remove this link under Scope and questions, then link the finding again if it still holds. Linking again without removing it leaves this entry.</span>
         </section>
       ) : null}
       <section className={CARD} aria-labelledby="review-history-h" data-testid="review-history">

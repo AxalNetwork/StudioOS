@@ -337,7 +337,7 @@ test('on screen: a gone or refused reference offers Remove only, with a confirma
   await m.press('review-remove-confirm-ref-refused');
   assert.deepEqual(m.calls.remove, [['study-one', 'ref-refused']]);
   assert.equal(m.byTid('review-ref-ref-refused'), null);
-  assert.match(m.text('review-findings'), /question now reads “Who pays, and how often\?”.*Link the finding to the question again/);
+  assert.match(m.text('review-findings'), /question now reads “Who pays, and how often\?”.*remove this link under Scope and questions, then link the finding again.*Linking again without removing it leaves this entry/);
   assert.match(m.text('review-inputs-ref-size'), /Input population \(base\) · newer figure v2, 2027/);
   await act(async () => { m.ui.props(m.byTid('review-note-ref-size')).onChange({ target: { value: 'Seen' } }); });
   await m.press('review-ack-ref-size');
