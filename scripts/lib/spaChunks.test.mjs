@@ -165,6 +165,12 @@ globalThis.fetch=async(input,init={})=>{
  if(p==='/api/auth/google/config') return Response.json({configured:false,popup:false,client_id:null});
  if(p==='/api/health') return Response.json({status:'ok',app:'StudioOS API',runtime:'Cloudflare Workers'});
  // D9191: the connector flags answer only the release token the smoke was given.
+ if(p==='/api/health-detail' && process.env.FAULT==='connector-refused') {
+  return Response.json({error:'unexpected_response_text'}, {status:u.host==='app.test'?403:401});
+ }
+ if(p==='/api/health-detail' && process.env.FAULT==='connector-key') {
+  return u.host==='app.test' ? Response.json({connectors_oauth:{github:false,zoom:null}}) : Response.json({connectors_oauth:{unexpected_response_text:false}});
+ }
  if(p==='/api/health-detail') return (init.headers||{}).Authorization==='Bearer '+process.env.SMOKE_HEALTH_DETAIL_TOKEN ? Response.json({connectors_oauth:{github:true}}) : Response.json({error:'unauthorized'},{status:401});
  if(p==='/api/public/version') return Response.json({sha:'a'.repeat(40),version_id:null,built_at:null,missing:['version_id','built_at']});
  if(p.startsWith('/api/')) return Response.json({}, {status:503});
@@ -244,6 +250,24 @@ test('#3590: the CLI probes both generations on both hosts, deduplicates leaves 
   assert.deepEqual({ status: result.status, checked }, { status: 0, checked: ['https://apex.test','https://app.test'].flatMap(host => files.map(p => [host,p])) });
   assert.equal((result.stdout.match(/1 entry chunk\(s\), 3 lazy JS\/CSS file\(s\), 0 failure\(s\)/g) || []).length, 4);
   assert.equal((result.summary.match(/1 entry chunk\(s\), 3 lazy JS\/CSS file\(s\), 0 failure\(s\)/g) || []).length, 4);
+});
+
+test('D9191: a refused connector check writes the local failure label for each host', () => {
+  const result = smoke('connector-refused');
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.summary + result.stderr + result.stdout, /unexpected_response_text/);
+  for (const [host, status] of [['apex.test', 401], ['app.test', 403]]) {
+    assert.ok(result.summary.includes(`### OAuth connectors — https://${host}/api/health-detail\n\nFAIL: the release token was refused (HTTP ${status})`));
+  }
+});
+
+test('D9191: connector summaries name only catalogue entries, even for identifier-shaped response keys', () => {
+  const result = smoke('connector-key');
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.summary + result.stderr + result.stdout, /unexpected_response_text/);
+  assert.match(result.summary, /FAIL: a key is not a provider key/);
+  assert.match(result.summary, /`github`: no client/);
+  assert.match(result.summary, /`zoom`: the readiness read failed/);
 });
 
 test('#3590: a missing JS on only the second host, wrong CSS MIME, lost old entry and missing map fail', () => {

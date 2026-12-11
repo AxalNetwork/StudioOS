@@ -30,10 +30,10 @@ const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
 // D7754: the Worker's `vocabulary`, as `GET /mappings` and `POST /mappings/record` send it, read from the service file
 // so the fake answers exactly what the Worker would.
 const SVC = read('cloudflare-worker/src/services/researchSourceMapping.ts');
+const lists = new Map([...SVC.matchAll(/export const (\w+) = Object\.freeze\(\[([^\]]*)\]/g)].map(([, name, list]) => [name, list]));
 const svcList = (name) => {
-  const m = new RegExp(`export const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]`).exec(SVC);
-  assert.ok(m, `${name} is exported by the Worker`);
-  return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
+  assert.ok(lists.has(name), `${name} is exported by the Worker`);
+  return [...lists.get(name).matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
 };
 const SVC_DECISIONS = svcList('DECISIONS');
 const VOCAB_ANSWER = {
@@ -182,8 +182,9 @@ test('the kinds, decisions, grounds, reason codes and outcomes are the Worker\'s
   // Mutations checked: a list copied back into the model; vocabularyOf accepting a malformed list; allowedDecisions
   // ignoring the Worker's per-kind lists; filterOptions dropping the "none" words.
   const model = read('frontend/src/pages/research/imports/mappingModel.js');
+  const exported = new Set([...model.matchAll(/export const (\w+)/g)].map((m) => m[1]));
   for (const name of ['KINDS', 'DECISIONS', 'KIND_DECISIONS', 'GROUNDS', 'REASON_CODES', 'OUTCOMES', 'UNRESOLVED_KINDS']) {
-    assert.doesNotMatch(model, new RegExp(`export const ${name}\\b`), `${name} is not kept in the client`);
+    assert.ok(!exported.has(name), `${name} is not kept in the client`);
   }
   assert.doesNotMatch(model, /'not_an_investor'|'funding_round'|'manager_fund_number'/, 'no Worker code is listed in the client');
   assert.ok(VOCAB, 'the Worker\'s answer is read');
@@ -321,7 +322,7 @@ test('a shared-website candidate carries its warning, cannot be chosen, and the 
   await assert.rejects(api.decide(decisionBody({ source_key: r.source_key, provider_record_id: r.provider_record_id }, { kind: 'vehicle', decision: 'link', candidate: { ...cand, blocked: null }, verified: false })), (e) => {
     const s = refusalSentence(e);
     assert.equal(s, 'A shared website can never be the only ground for a link. Nothing was written. (source invented_funds, record f-shared-1)');
-    assert.doesNotMatch(s, new RegExp(MARK));
+    assert.ok(!s.includes(MARK));
     return true;
   });
   // A retired candidate links to where it moved, on its own ground.
@@ -388,7 +389,7 @@ test('the report prints the Worker\'s five counts per source and kind; they sum;
   assert.equal(thin.agrees, null);
   assert.equal(sumsAgree({ staged: 3, created: 1, linked: 1, retained_private: 0, unresolved: 0, rejected: 0, no_decision: 0, awaiting_promotion: 0 }), false);
   const exported = summaryExport(answer.summary);
-  assert.doesNotMatch(exported, new RegExp(MARK), 'no run id, record id or label in the export');
+  assert.ok(!exported.includes(MARK), 'no run id, record id or label in the export');
   assert.doesNotMatch(exported, /provider_record_id|record_id|run_uid|label/);
   assert.equal(JSON.parse(exported).sources.find((s) => s.source_key === 'invented_funds').records.staged, 231);
 });
@@ -422,7 +423,7 @@ test('the planted marker reaches no console call, storage write, address, thrown
   }
   assert.ok(seen.some(([k]) => k === 'thrown') && seen.some(([k]) => k === 'refusal') && seen.some(([k]) => k === 'address'));
   for (const [where, text] of seen) {
-    assert.doesNotMatch(text, new RegExp(`${MARK}|${NOTE}`), `${where} carries a record value: ${text}`);
+    assert.ok(!text.includes(MARK) && !text.includes(NOTE), `${where} carries a record value: ${text}`);
     assert.notEqual(where, 'storage');
     assert.notEqual(where, 'console');
   }

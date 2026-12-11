@@ -27,6 +27,9 @@ const d1 = () => VENTURE_SPACE_STORES.filter((s) => s.kind === 'd1_table' && s.n
 function insertSynthetic(db: Db, table: string, projectId: number, n: number) {
   const cols = db.prepare('SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info(?)').all(table) as any[];
   const sql = String((db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(table) as any).sql);
+  // Read the column names as data, alongside the values allowed by their constraints.
+  const choices = [...sql.matchAll(/\bCHECK\s*\(\s*(\w+)\s+IN\s*\(\s*'([^']+)'/gi)];
+  const arrays = new Set([...sql.matchAll(/\bjson_type\(\s*(\w+)\s*\)\s*=\s*'array'/gi)].map((m) => m[1]));
   // Where a table's CHECK ties two nullable columns together, the fixture names one (n keeps rows distinct).
   const OVERRIDES: Record<string, Record<string, unknown>> = {
     research_study_links: { question_id: n + 1 },
@@ -34,9 +37,9 @@ function insertSynthetic(db: Db, table: string, projectId: number, n: number) {
   const values: Record<string, unknown> = { project_id: projectId, ...(OVERRIDES[table] ?? {}) };
   for (const c of cols) {
     if (c.name in values || c.pk === 1 || !c.nn || c.d != null) continue;
-    const inList = sql.match(new RegExp(`\\b${c.name}\\b[^,]*?CHECK\\s*\\(\\s*${c.name}\\s+IN\\s*\\(\\s*'([^']+)'`, 'i'));
-    if (inList) values[c.name] = inList[1];
-    else if (/_json$/.test(c.name)) values[c.name] = /array|\[/.test(sql.match(new RegExp(`json_type\\(\\s*${c.name}\\s*\\)\\s*=\\s*'(\\w+)'`))?.[1] ?? '') ? '[]' : '{}';
+    const inList = choices.find((m) => m[1].toLowerCase() === c.name.toLowerCase());
+    if (inList) values[c.name] = inList[2];
+    else if (/_json$/.test(c.name)) values[c.name] = arrays.has(c.name) ? '[]' : '{}';
     else if (/INT|REAL|NUM/i.test(c.type)) values[c.name] = (n % 30) + 1;
     else values[c.name] = `syn-${table}-${c.name}-${n}`.padEnd(32, 'x').slice(0, 48);
   }
@@ -72,8 +75,9 @@ test('the inventory keys a table to a research project exactly when its project_
       const s = d1().find((x) => x.name === t)!;
       assert.equal(fkOf(db, t).on_delete, 'CASCADE', `${t} is deleted with its research parent`);
       for (const e of ['move', 'archive', 'restore', 'hard_delete'] as const) assert.equal(s.answers[e].is, 'not_applicable', `${t} ${e}`);
-      assert.match(PART2, new RegExp('`' + t + '`'), `D8530-p2.md names ${t}`);
-      assert.doesNotMatch(Q3_TEXT, new RegExp('`' + t + '`'), `D8530.md Q3 still lists ${t}`);
+      const entry = '`' + t + '`';
+      assert.ok(PART2.includes(entry), `D8530-p2.md names ${t}`);
+      assert.ok(!Q3_TEXT.includes(entry), `D8530.md Q3 still lists ${t}`);
     }
     const counted = PART2.match(/\((\d+) tables? in research\)/);
     assert.ok(counted, 'D8530-p2.md states the research count');

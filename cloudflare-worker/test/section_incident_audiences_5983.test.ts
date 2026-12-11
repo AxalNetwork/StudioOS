@@ -201,8 +201,8 @@ test('#5983 raw payloads make zero Slack calls: free text, IDs and URLs never re
     await Promise.all(tasks);
   }
   const tasks: Promise<unknown>[] = [];
-  enqueueSectionIncident(f.env, { waitUntil: task => tasks.push(task) },
-    { ...ids, section: 'axalvc-investor-axal-vc-fund', kind: 'version', version: 'v1 <script>alert(1)</script>' });
+  const invalidVersion = { ...ids, section: 'axalvc-investor-axal-vc-fund', kind: 'version', version: 'v1 <script>alert(1)</script>' } as const;
+  enqueueSectionIncident(f.env, { waitUntil: task => tasks.push(task) }, invalidVersion);
   await Promise.all(tasks);
   assert.deepEqual(f.rows(), [], 'nothing raw was stored');
   assert.equal(await f.drain(0), 'checked');

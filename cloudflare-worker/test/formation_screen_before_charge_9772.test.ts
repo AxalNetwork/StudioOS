@@ -89,7 +89,7 @@ async function offline<T>(fn: () => Promise<T>): Promise<{ value: T; stripeCalls
   console.warn = () => {}; console.error = () => {}; console.log = () => {};
   globalThis.fetch = (async (input: any) => {
     const url = String(input?.url ?? input);
-    if (!new URL(url).hostname.endsWith('stripe.com')) return new Response('unavailable', { status: 503 });
+    if (new URL(url).origin !== 'https://api.stripe.com') return new Response('unavailable', { status: 503 });
     stripeCalls += 1;
     return new Response(JSON.stringify({ id: `obj_${stripeCalls}`, client_secret: 'pi_secret_synthetic', url: 'https://checkout.stripe.com/c/synthetic', payment_intent: { id: 'pi_synthetic', client_secret: 'pi_secret_synthetic' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as any;

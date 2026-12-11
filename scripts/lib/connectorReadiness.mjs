@@ -27,7 +27,12 @@
 export const CONNECTOR_READINESS_PATH = '/api/health-detail';
 export const CONNECTOR_TOKEN_ENV = 'SMOKE_HEALTH_DETAIL_TOKEN';
 
-const KEY_RE = /^[a-z0-9_]{1,40}$/;
+// Only local labels may reach the run summary. The Worker test compares this
+// list with both the live registry's offer and the health-detail response.
+export const OAUTH_CONNECTOR_KEYS = Object.freeze([
+  'calendly', 'carta', 'docusign', 'facebook', 'github', 'google_search_console', 'hubspot', 'quickbooks',
+  'slack', 'stripe', 'tiktok', 'typeform', 'vercel', 'x', 'zoom',
+]);
 
 /**
  * The verdict for one host's `/api/health` body.
@@ -42,8 +47,9 @@ export function connectorReadinessVerdict(body, { strict = false } = {}) {
   const problems = [];
   const unset = [];
   const unreadable = [];
-  for (const [key, value] of Object.entries(block)) {
-    if (!KEY_RE.test(key)) { problems.push('a key is not a provider key'); continue; }
+  for (const [name, value] of Object.entries(block)) {
+    const key = OAUTH_CONNECTOR_KEYS.find((provider) => provider === name);
+    if (!key) { problems.push('a key is not a provider key'); continue; }
     if (value === false) unset.push(key);
     else if (value === null) unreadable.push(key);
     else if (value !== true) problems.push(`\`connectors_oauth.${key}\` is not true, false or null`);
@@ -70,7 +76,8 @@ export function connectorReadinessGate({ token, status, strict = false }) {
     return strict ? { ok: false, unset: [], unreadable: [], reason: `strict mode: ${reason}` } : { ok: true, skipped: true, unset: [], unreadable: [], reason };
   }
   if (status === 401 || status === 403) {
-    return { ok: false, unset: [], unreadable: [], reason: `the release token was refused (HTTP ${status}): the Worker's HEALTH_DETAIL_TOKEN is unset or differs from ${CONNECTOR_TOKEN_ENV}` };
+    const refusal = status === 401 ? 'HTTP 401' : 'HTTP 403';
+    return { ok: false, unset: [], unreadable: [], reason: `the release token was refused (${refusal}): the Worker's HEALTH_DETAIL_TOKEN is unset or differs from ${CONNECTOR_TOKEN_ENV}` };
   }
   return null;
 }

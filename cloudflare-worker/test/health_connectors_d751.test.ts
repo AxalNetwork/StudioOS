@@ -17,12 +17,11 @@ import { ZOOM_CLIENT_ENV_VARS } from '../src/services/channels/zoom.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { memKV } from './_mem_kv.mjs';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
+import { OAUTH_CONNECTOR_KEYS as OFFERED } from '../../scripts/lib/connectorReadiness.mjs';
 
 const FIXTURE_ID = 'Iv1.d751-health-fixture-id';
 const FIXTURE_SECRET = 'd751-health-fixture-secret';
 const GH = { GITHUB_APP_CLIENT_ID: FIXTURE_ID, GITHUB_APP_CLIENT_SECRET: FIXTURE_SECRET };
-// #5291 adds TikTok, a read-only OAuth connector, to the catalogue's offer; D5839 Search Console; D5827 Typeform; D2403 X.
-const OFFERED = ['calendly', 'carta', 'docusign', 'facebook', 'github', 'google_search_console', 'hubspot', 'quickbooks', 'slack', 'stripe', 'tiktok', 'typeform', 'vercel', 'x', 'zoom'];
 const ctx: any = { waitUntil() {}, passThroughOnException() {} };
 const RELEASE_TOKEN = 'd751-release-token-fixture-'.repeat(2); // A fixture release token (D9191); never a service credential.
 

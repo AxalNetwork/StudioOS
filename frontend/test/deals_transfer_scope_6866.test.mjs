@@ -10,12 +10,12 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { renderedText as text } from './_renderedText.mjs';
 
 const { TransfersView } = await import('../src/components/deals/DealTransfersTab.jsx');
 const { STATES } = await import('../src/components/deals/dealRoomCopy.js');
 const h = React.createElement;
 const html = (state) => renderToStaticMarkup(h(MemoryRouter, null, h(TransfersView, { dealId: 1, state, onRetry() {}, canRecord: false })));
-const text = (s) => s.replace(/<[^>]+>/g, '').replace(/&#x27;|&#39;/g, "'");
 
 test('the deal room\'s Transfers tab: an empty own-scope read says no wire is recorded for you, not for the round', () => {
   const own = text(html({ loading: false, error: false, rows: [], own: true }));

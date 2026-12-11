@@ -26,6 +26,7 @@ import { resolve } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { renderedText } from './_renderedText.mjs';
 
 const ROOT = process.cwd();
 const DOORS_SRC = readFileSync(resolve(ROOT, 'frontend/src/lib/siteDoors.js'), 'utf8');
@@ -40,7 +41,7 @@ const h = React.createElement;
 const render = (k) => renderToStaticMarkup(h(MemoryRouter, { initialEntries: [DOORS[k].path] }, h(DoorPage, { door: k })));
 const PAGES = Object.fromEntries(DOOR_ORDER.map((k) => [k, render(k)]));
 const amp = (s) => s.replace(/&/g, '&amp;');
-const text = (html) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
+const text = (html) => renderedText(html.replaceAll('&quot;', '"'));
 const drawnTiers = (html) => [...html.matchAll(/data-tier="([a-z-]+)"/g)].map((m) => m[1]);
 
 const TAB = { founders: 'founder', investors: 'investor', partners: 'operating-partner', advisors: 'advisor' };
@@ -96,7 +97,8 @@ test('the partner and advisor asides send the visitor to Pricing for the price',
     const title = text(/<h2[^>]*>([\s\S]*?)<\/h2>/.exec(aside)[1]);
     const para = text(/<p[^>]*>([\s\S]*?)<\/p>/.exec(aside)[1]);
     assert.equal(`${title} ${para}`, `${sentence} ${linkText}`, `${k}: the aside reads "${sentence}"`);
-    assert.match(aside, new RegExp(`<a data-testid="door-aside-pricing" href="${amp(to).replace(/[?]/g, '\\?')}"[^>]*>${linkText}</a>`), `${k}: links ${to}`);
+    const link = /<a data-testid="door-aside-pricing" href="([^"]+)"[^>]*>([^<]*)<\/a>/.exec(aside);
+    assert.deepEqual(link?.slice(1), [amp(to), linkText], `${k}: links ${to}`);
   }
   assert.deepEqual(DOORS.partners.secondary, { t: 'Compare partner plans', to: '/pricing?for=operating-partner' });
   assert.ok(PAGES.partners.includes('href="/pricing?for=operating-partner"'));

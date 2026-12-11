@@ -133,8 +133,9 @@ test('version 1 assembles every part from the stores, and its files carry what t
   assert.doesNotMatch(md.text, /^# Heading attempt/m);
   assert.doesNotMatch(md.text, /<img|\]\(javascript/);
   // Every brief heading, under its own heading line.
+  const mdLines = new Set(md.text.split(/\r?\n/));
   for (const h of ['Executive summary', 'Key findings', 'Market context', 'Company comparison', 'Risks and uncertainty', 'Open questions', 'Sources', 'Methodology'])
-    assert.match(md.text, new RegExp(`^### ${h}$`, 'm'));
+    assert.ok(mdLines.has(`### ${h}`), `missing heading ${h}`);
 
   const csv = await f.call('report/versions/1/evidence.csv');
   assert.equal(csv.status, 200);
@@ -391,10 +392,11 @@ test('partial customer evidence is printed as partial: an unreadable interview i
   const unread = Object.entries(P.customer_evidence.withheld);
   assert.equal(unread.length, 1);
   assert.equal(unread[0][1], 1);
+  const state = unread[0][0];
   const md = (await f.call('report/versions/1/export.md')).text;
-  assert.match(md, new RegExp(`Not included: 1 reference ${String(unread[0][0]).replace(/_/g, ' ')}\\\\\\.`));
+  assert.ok(md.includes(`Not included: 1 reference ${state.replaceAll('_', ' ')}\\.`));
   const csv = (await f.call('report/versions/1/evidence.csv')).text;
-  assert.match(csv, new RegExp(`customer_evidence,,unread_references,,${unread[0][0]},,1,`));
+  assert.ok(csv.includes(`customer_evidence,,unread_references,,${state},,1,`));
   noPrivate(md + csv);
 });
 

@@ -196,7 +196,11 @@ test('D9166-p2: the live check skips only Cloudflare\u2019s JavaScript Detection
   const shell = '<script data-cfasync="false">a()</script>';
   const policy = policyForShell(shell);
   const headers = new Headers({ [NAME]: policy });
-  const live = (text) => `${shell}<div id="root"></div><script>${text}</script></body>`;
+  // Each argument is a separate script body, including the untrusted sibling.
+  const live = (...scripts) => {
+    const tags = scripts.map((text) => `<script>${text}</script>`);
+    return [shell, '<div id="root"></div>', ...tags, '</body>'].join('');
+  };
   assert.notEqual(cspHash(JSD('a65ab270ac1db680')), cspHash(JSD('a65ab28eef64f53a')), 'each request carries its own ray, so no hash can allow it');
   for (const ray of ['a65ab270ac1db680', 'a65ab28eef64f53a']) assert.deepEqual(shellCspProblems(headers, live(JSD(ray))), [], `ray ${ray}`);
   assert.equal(isCloudflareJsd(JSD('a65ab270ac1db680')), true);
@@ -210,9 +214,10 @@ test('D9166-p2: the live check skips only Cloudflare\u2019s JavaScript Detection
     assert.equal(isCloudflareJsd(text), false, text.slice(0, 40));
     assert.match(shellCspProblems(headers, live(text)).join(), /inline <script> 'sha256-[^']+' has no hash/, text.slice(0, 40));
   }
-  assert.match(shellCspProblems(headers, live(JSD('a65ab270ac1db680')) + '<script>evil()</script>').join(), /has no hash/, 'the skip is per script, not per page');
+  assert.match(shellCspProblems(headers, live(JSD('a65ab270ac1db680'), 'evil()')).join(), /has no hash/, 'the skip is per script, not per page');
   // The build check over docs/ is untouched: it still names the script if it were ever in the build.
   assert.match(uncoveredInline(live(JSD('a65ab270ac1db680')), policy).join(), /has no hash/);
-  assert.deepEqual(uncoveredInline(live(`${JSD('a65ab270ac1db680')}</script><script>b()`), policy, { skip: isCloudflareJsd }),
-    [`inline <script> ${cspHash('b()')} has no hash in ${SPA_CSP_HEADER}`], 'only the edge script is skipped; the one beside it is named');
+  const missing = uncoveredInline(live(JSD('a65ab270ac1db680'), 'b()'), policy, { skip: isCloudflareJsd });
+  const sibling = `inline <script> ${cspHash('b()')} has no hash in ${SPA_CSP_HEADER}`;
+  assert.deepEqual(missing, [sibling], 'only the edge script is skipped; the one beside it is named');
 });

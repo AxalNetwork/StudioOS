@@ -103,7 +103,7 @@ test('the table draws Origin, the gone rows, Back to the room for a lapsed NDA f
     assert.match(nda, /A file behind an NDA with Halverton.*Source no longer available/);
     assert.ok(byTid(m, 'evidence-back-to-room-nda'), 'a lapsed NDA file goes back to the room');
     assert.equal(Boolean(byTid(m, 'button-remove-nda')), false);
-    assert.match(textOf(byTid(m, 'evidence-table').parentNode), new RegExp(ROOM_NOTE.slice(0, 40).replace(/[()]/g, '\\$&')));
+    assert.ok(textOf(byTid(m, 'evidence-table').parentNode).includes(ROOM_NOTE), 'the full room note is shown');
   } finally { await m.unmount(); restore(); }
 });
 

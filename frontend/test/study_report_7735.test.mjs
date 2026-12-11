@@ -746,9 +746,9 @@ test('one version, both files: the card, the filenames and the version agree', a
   await m.press('report-download-csv');
   const n = /^Export version (\d+)/.exec(m.text('report-export'))[1];
   assert.equal(n, '1');
-  assert.match(m.text('report-download-saved-md'), new RegExp(`-v${n}\\.md$`));
-  assert.match(m.text('report-download-saved-csv'), new RegExp(`-v${n}-evidence\\.csv$`));
-  assert.match(m.text('report-eyebrow'), new RegExp(`Version ${n} · frozen`));
+  assert.ok(m.text('report-download-saved-md').endsWith(`-v${n}.md`));
+  assert.ok(m.text('report-download-saved-csv').endsWith(`-v${n}-evidence.csv`));
+  assert.ok(m.text('report-eyebrow').includes(`Version ${n} · frozen`));
 });
 
 test('Retry after a failure repeats the same file type on the same version, whatever the other file did', async (t) => {

@@ -20,12 +20,12 @@ import { DeckH1, DeckHeadingsContext, Editable } from '../src/decks/DeckBase.tsx
 
 const h = React.createElement;
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
-const count = (html, tag) => (html.match(new RegExp(`<${tag}[\\s>]`, 'g')) || []).length;
+const countH1 = (html) => (html.match(/<h1[\s>]/g) || []).length;
 
 test('the founder workspace frame draws no <h1> and no <main> around a page that heads itself', () => {
   const html = renderToStaticMarkup(h(FounderWorkspacePage, { page: 'validate' }, h('h1', null, 'Marketplace')));
-  assert.equal(count(html, 'h1'), 1, 'only the page\'s own h1');
-  assert.equal(count(html, 'main'), 0, 'the app shell holds the one main');
+  assert.equal(countH1(html), 1, 'only the page\'s own h1');
+  assert.doesNotMatch(html, /<main[\s>]/, 'the app shell holds the one main');
   assert.match(html, /<p class="founder-title" data-testid="heading-founder-validate">Prove someone wants this<\/p>/);
 });
 
@@ -39,9 +39,9 @@ test('the profile preview names the member in a <p>; the author card stays an <h
 test('the partner shell takes a <p> title, and its tabs ask for one', () => {
   const shell = (props) => renderToStaticMarkup(h(MemoryRouter, null, h(PartnerWorkspaceShell, { workspace: 'offers', title: 'Package what we sell', rail: false, ...props }, h('h1', null, 'Co-marketing'))));
   const asP = shell({ titleAs: 'p' });
-  assert.equal(count(asP, 'h1'), 1);
+  assert.equal(countH1(asP), 1);
   assert.match(asP, /<p class="[^"]*" data-testid="partner-workspace-title">Package what we sell<\/p>/);
-  assert.equal(count(shell({}), 'h1'), 2, 'the default stays an h1 for a page that does not head itself');
+  assert.equal(countH1(shell({})), 2, 'the default stays an h1 for a page that does not head itself');
   assert.match(src('pages/partner/PartnerWorkspaceTabs.jsx'), /<PartnerWorkspaceShell[^>]*titleAs="p"/);
 });
 
