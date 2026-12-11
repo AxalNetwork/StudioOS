@@ -145,7 +145,9 @@ test('1. the record: read first, union listed, paid plans only, Social, per comp
   assert.deepEqual(CONNECTOR_METADATA[KEY].pulls, X_BUILT_FEEDS.map((f) => ({ what: f.what, module: f.module })));
   assert.deepEqual(CONNECTOR_METADATA[KEY].feeds, [...X_FEEDS]);
   const page = CONNECTOR_PAGES[KEY] as any;
-  assert.deepEqual(page.tools.map((x: any) => x.name), X_BUILT_FEEDS.map((f) => f.key));
+  assert.deepEqual(page.tools.filter((x: any) => x.access === 'read').map((x: any) => x.name), X_BUILT_FEEDS.map((f) => f.key));
+  // D8818 (part 4): the one write tool is the founder's post, behind publishing.
+  assert.deepEqual(page.tools.filter((x: any) => x.access !== 'read').map((x: any) => [x.name, x.access]), [['post', 'write']]);
   assert.equal(page.sign_in.kind, 'oauth');
 });
 
