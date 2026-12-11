@@ -73,17 +73,18 @@ test('the weight names people and revenue per currency; no revenue is Not record
   assert.match(none.line, /^Not recorded: no recurring revenue/);
   assert.doesNotMatch(none.line, /\$0|0\.00/);
   const t = text(h(WeightCard, { w: WEIGHT }));
-  assert.match(t, /Kai Mori Kite Systems Linked · customer/);
-  assert.match(t, /Tom Ash No company named Not linked/);
+  assert.match(t, /Kai Mori Kite Systems Customer · Active/); // D6865-p4: the record as Audience · Status
+  assert.match(t, /Tom Ash No company Not linked/);
   assert.match(t, /Not recorded · Tom Ash: No company named on their feedback/);
   assert.match(t, /Route replay export/);
   assert.doesNotMatch(t, /score|rank|impact/i);
 });
 
 test('only Due rows can be chosen; every other row says why', () => {
-  assert.deepEqual(loopRow(WEIGHT.loop[0]), { selectable: true, word: 'Due', detail: 'Email recorded' });
-  assert.deepEqual(loopRow(WEIGHT.loop[1]), { selectable: false, word: 'Told', detail: '2026-11-03 · call' });
-  assert.deepEqual(loopRow(WEIGHT.loop[2]), { selectable: false, word: 'Not shipped yet', detail: null });
+  // D6865-p4: `contact` is the address or "No email recorded"; `mailto` is a Due row's draft only.
+  assert.deepEqual(loopRow(WEIGHT.loop[0]), { selectable: true, word: 'Due', detail: null, contact: 'Email recorded', mailto: null });
+  assert.deepEqual(loopRow(WEIGHT.loop[1]), { selectable: false, word: 'Told', detail: '2026-11-03 · call', contact: 'No email recorded', mailto: null });
+  assert.deepEqual(loopRow(WEIGHT.loop[2]), { selectable: false, word: 'Not shipped yet', detail: null, contact: 'Email recorded', mailto: null });
   const html = renderToStaticMarkup(h(CloseTheLoop, { rows: WEIGHT.loop, onMark: async () => ({}) }));
   assert.equal((html.match(/type="checkbox"/g) || []).length, 1, 'one checkbox, for the one Due row');
   assert.match(html, /aria-label="Choose Kai Mori"/);

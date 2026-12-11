@@ -211,7 +211,9 @@ export default function FeedbackTab({
   const [options, setOptions] = useState(null);
   const has = (name) => name === NO_THEME || themes.some((t) => t.theme === name);
   const kept = picked && !has(picked) && renamed?.to === picked && has(renamed.from) ? renamed.from : null;
-  const theme = picked && has(picked) ? picked : kept ?? themes[0]?.theme ?? (unthemed ? NO_THEME : null);
+  // D6865-p4 (GR-22): the record view's Open theme arrives as `?theme=`; a theme that is not (or no longer) here is ignored.
+  const linked = params.get('theme');
+  const theme = picked && has(picked) ? picked : kept ?? (linked && linked !== NO_THEME && has(linked) ? linked : null) ?? themes[0]?.theme ?? (unthemed ? NO_THEME : null);
   const items = itemsFor(rows, { theme, source, status: statusF, sort });
   const themeRows = itemsFor(rows, { theme });
   const adding = params.get('add') === 'feedback' && !!projectId;
