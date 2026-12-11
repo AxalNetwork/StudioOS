@@ -38,7 +38,8 @@ export function fundZoneHref(path, fundId) {
 }
 
 /** What is true for a GP about distributions (no GP page runs one) and a fund not yet recorded. */
-export const DISTRIBUTIONS_TODAY = 'Distributed is what has been recorded on this fund. No GP page runs a distribution yet: Axal staff run one from the fund-administration console.';
+// #6239: Fund · Distributions (`/funds/distributions`) now previews and queues one for the GP of record.
+export const DISTRIBUTIONS_TODAY = 'Distributed is what has been marked paid on this fund. A distribution is previewed and queued on Fund · Distributions; its lines stay Pending until each is marked paid.';
 // #6235: the no-fund state now creates the fund (FundTermsForm.jsx), so this no longer sends the GP to Axal staff.
 export const NO_FUND_TODAY = 'No fund record names you as its GP yet. Once one does, its commitments, LP records, capital movements and reporting periods appear here.';
 
