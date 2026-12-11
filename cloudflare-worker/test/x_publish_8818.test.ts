@@ -102,7 +102,7 @@ async function fixture(opts: { scopes?: string[] } = {}) {
   const id = NEXT_ID++;
   const uid = `int-x-${id}`;
   const scopes = opts.scopes ?? WRITE;
-  const enc = await encryptCredentials(env, uid, { access_token: 'fixture-access', refresh_token: 'fixture-refresh', scope: scopes.join(' '), expires_at: Date.now() + 3_600_000 } as any);
+  const enc = await encryptCredentials(env, uid, { access_token: 'fixture-access', refresh_token: 'fixture-refresh', scope: scopes.join(' '), expires_at: Date.now() + 3_600_000 } as any); // clock-ok: deadline
   db.prepare(`INSERT INTO integrations (id, uid, user_id, provider_key, status, auth_type, credentials_enc, scopes_json, config_json, external_account_id)
     VALUES (?, ?, ?, 'x', 'active', 'oauth2', ?, ?, ?, ?)`)
     .run(id, uid, FOUNDER, enc, JSON.stringify(scopes),
