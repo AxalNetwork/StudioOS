@@ -78,7 +78,7 @@ export function useCohortRecovery(cycleId) {
   const [result, setResult] = useState(null);
   useEffect(() => { setResult(null); }, [cycleId]);
   useEffect(() => {
-    if (result?.anchor && result.for === cycleId) document.getElementById?.(result.anchor)?.focus?.();
+    if (result?.anchor && result?.for === cycleId) document.getElementById?.(result?.anchor)?.focus?.();
   }, [result, cycleId]);
   async function recover(items) {
     const made = cycleId;
@@ -94,7 +94,7 @@ export function useCohortRecovery(cycleId) {
       : ok ? `${ok} updated. ${landed - ok} could not be read.` : 'The source could not be read. Try again.';
     setResult({ for: made, anchor: first >= 0 ? items[first].anchor : null, message });
   }
-  const shown = result && result.for === cycleId ? result.message : '';
+  const shown = result?.for === cycleId ? result?.message ?? '' : '';
   return {
     recover,
     announcement: <div role="status" aria-live="polite" className="sr-only" data-testid="cohort-recovery-status">{shown}</div>,
