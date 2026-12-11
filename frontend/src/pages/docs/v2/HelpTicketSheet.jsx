@@ -22,6 +22,7 @@ import { securityReportsApi } from '../../../lib/api/trustContent';
 import { TICKET_CATEGORIES } from '../../../lib/ticketCategories';
 import { TICKET_PRIORITIES, TICKET_TYPES, formErrors } from '../../../lib/ticketScreens';
 import { reportError } from '../../../lib/log';
+import { followHref } from '../../../lib/securityReportsView.js';
 
 const LABEL = 'font-mono text-[10px] font-bold uppercase tracking-[0.11em] text-gray-500 dark:text-gray-400';
 const FIELD = 'w-full rounded-[9px] border border-gray-200 bg-white px-3 py-2.5 text-[13.5px] text-gray-900 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100';
@@ -120,6 +121,10 @@ export function HelpTicketSheetView({ from, state, onKind, onTicket, onSecurity,
           done.kind === 'security' ? (
             <Done title="Sent privately." text="Only HQ’s security team reads it.">
               <p className="text-[12.5px] text-gray-600 dark:text-gray-300">It stays private and never becomes a ticket.</p>
+              {/* D9821 (HC17 B): the one new line; it lands on /help/tickets with this report highlighted. */}
+              <Link to={followHref(done.uid)} onClick={onClose} className="self-start text-[13px] font-bold text-violet-700 underline-offset-2 hover:underline dark:text-violet-300" data-testid="help-sheet-follow">
+                Follow it in Your security reports →
+              </Link>
             </Done>
           ) : (
             <Done title={done.id ? `Ticket #${done.id} filed.` : 'Ticket filed.'} text={ticket.title}>
@@ -300,10 +305,10 @@ export default function HelpTicketSheet({ initial, onClose }) {
     setState((s) => ({ ...s, busy: true, failed: null }));
     try {
       const r = state.security;
-      await securityReportsApi.send({
+      const sent = await securityReportsApi.send({
         affected: r.affected.trim(), what_happened: r.what.trim(), ...(r.how.trim() ? { how_to_reproduce: r.how.trim() } : {}),
       });
-      setState((s) => ({ ...s, busy: false, done: { kind: 'security' } }));
+      setState((s) => ({ ...s, busy: false, done: { kind: 'security', uid: sent?.uid || null } }));
     } catch (e) {
       reportError('HelpCenter:sheet-security', e);
       setState((s) => ({ ...s, busy: false, failed: e?.message || 'The report was not sent. Try again in a moment.' }));
