@@ -336,6 +336,67 @@ async function sendNewLinkFromHere(page, worker, email) {
   return worker.linkFor(email);
 }
 
+// One repeatable offline journey per member lane (#8680 with #8687): sign up from the lane's link, land on setup,
+// leave, and come back through /login's email link, whose Send waits for the verification check (D8687). The
+// local Worker and the stand-in Turnstile are this file's; no mailbox, no preview, no territory. The live
+// mailbox run (#8680 steps 2-5) and the populated territory (#8688) stay with their owners.
+test.describe('one offline journey per member lane: sign up, set up, leave, sign back in (#8680, #8687)', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  test.setTimeout(120_000);
+  let worker;
+  test.beforeEach(async ({ context }) => {
+    worker = await startLocalWorker({ handle: answers });
+    await controlledBrowser(context, worker.origin, CONSENT_VERSION);
+  });
+  test.afterEach(async ({ page }) => {
+    if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await worker?.close();
+  });
+
+  for (const { lane, role } of SIGNUP_LANES) {
+    test(`${lane}: the lane's sign-up link, setup, and back in through the readiness-gated link, one request each`, async ({ page }) => {
+      const email = `journey.${lane}@example.test`;
+      const starts = () => worker.requests.filter((r) => r.path === '/api/auth/magic/start' && r.body?.email === email);
+      // 1. The lane's sign-up link: one signup email, an exploring account that keeps the lane.
+      await page.goto(`${worker.origin}/register?lane=${lane}`);
+      await page.getByLabel('Full Name', { exact: true }).fill(`Synthetic ${lane}`);
+      await page.getByLabel('Email', { exact: true }).fill(email);
+      await page.getByRole('button', { name: 'Email me a link to create my account', exact: true }).click();
+      await expect.poll(() => worker.outbox.filter((m) => m.to === email).length).toBe(1);
+      expect(worker.outbox.find((m) => m.to === email).purpose).toBe('signup');
+      expect(worker.account(email)).toMatchObject({ role: 'exploring', suggested_role: role });
+      // 2. Its link, through /dashboard?magic=ok, settles on setup, signed in as this member.
+      await page.goto(worker.linkFor(email));
+      await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/onboarding');
+      await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+      expect(await signedInAs(page)).toBe(email);
+      // 3. Leave: another browser, as far as the app can tell.
+      await page.evaluate(() => localStorage.removeItem('user'));
+      await page.goto('about:blank');
+      await page.context().clearCookies();
+      // 4. Back in through /login's link step: the line says who acts, Send waits for the check, one request.
+      await page.goto(`${worker.origin}/login?step=link`);
+      await expect(page.getByRole('heading', { level: 1, name: 'Email me a sign-in link' })).toBeVisible();
+      await expect(page.locator('#signin-readiness')).toHaveText('Ready · Check passed. You can send the link.');
+      await expect(page.getByText(/complete the verification challenge/i)).toHaveCount(0);
+      await page.getByLabel('Email', { exact: true }).fill(email);
+      await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
+      // One request for the sign-up (sent by /register, purpose signup) and exactly one for this sign-in.
+      expect(starts().map((r) => r.body?.purpose ?? 'signin')).toEqual(['signup', 'signin']);
+      expect(worker.outbox.filter((m) => m.to === email).map((m) => m.purpose)).toEqual(['signup', 'signin']);
+      // 5. The sign-in link lands where setup left off, and a reload keeps it.
+      await page.goto(worker.linkFor(email));
+      await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/onboarding');
+      await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+      expect(await signedInAs(page)).toBe(email);
+      await page.reload();
+      await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+      expect(pathOf(page)).toBe('/onboarding');
+    });
+  }
+});
+
 test.describe('member sign-up links (#8680)', () => {
   test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   test.setTimeout(90_000);
