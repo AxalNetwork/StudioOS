@@ -196,7 +196,8 @@ test('Validate: the picker offers only listed records; the writer takes a held o
   const { db, env } = fixture();
   db.exec(`INSERT INTO projects (id, name) VALUES (1, 'Synthetic venture')`);
   const spec = specFor('validate', 'market-intelligence')!;
-  const ctx = { env, projectId: 1, user: { id: USER } } as any;
+  // D7824: the picker's directory list is for an account the Companies rule admits, so this reader is a Founder.
+  const ctx = { env, projectId: 1, user: { id: USER, role: 'founder' } } as any;
   const options = await spec.formOptions!(ctx, { q: 'robotics' }) as any;
   assert.deepEqual(options.directory.map((d: any) => d.value).sort(), SERVED);
   const held = await addCompetitor(env, { projectId: 1, userId: USER, directory_uid: 'co-held' });

@@ -61,6 +61,7 @@ import { readFundStatements, type FundStatements } from '../services/researchFun
 import { servedSource } from '../services/researchFundTermsGate';
 import type { RouteMount } from '../util/routeRegistry';
 import { REACHABLE_COMPANIES } from '../services/researchCompanyRead';
+import { admitsCompanies, admitsFunds, refuseCompanies, refuseFunds } from '../services/researchCompanyReadAccess';
 import { checkProjectOwner, defaultTitle as defaultProjectTitle, readField as readProjectField } from './research_projects';
 
 const comparisons = new Hono<{ Bindings: Env }>();
@@ -285,6 +286,16 @@ export async function directoryRows(env: Env, kind: Kind, uids: string[]): Promi
   return new Map((rows.results || []).map((r) => [String(r.uid), r]));
 }
 
+/**
+ * D7824: who reads a kind's directory values here. The company kind follows the Companies rule (Q2 A); the fund kind
+ * follows the Funds pages' admission (Q4 A). Either refusal is decided before the directory is read. An account a kind
+ * does not admit keeps its saved subjects and comparisons of that kind, with the names it saved (Q3 A), and gets no
+ * fresh value, state or new subject of it.
+ */
+type KindViewer = Parameters<typeof admitsCompanies>[0];
+export const admitsKind = (user: KindViewer, kind: Kind) => (kind === 'company' ? admitsCompanies(user) : admitsFunds(user));
+const refuseKind = (c: Context<any>, kind: Kind) => (kind === 'company' ? refuseCompanies(c) : refuseFunds(c));
+
 /** The uids still held in the fund directory but no longer served (a list taken down). */
 async function withdrawnFunds(env: Env, uids: string[]): Promise<Set<string>> {
   if (!uids.length) return new Set();
@@ -418,7 +429,7 @@ comparisons.get('/:uid/comparisons', async (c) => {
 
   // One directory read per kind, for every subject. A failed read marks that
   // kind Unreadable; it never makes a row look absent or a value look missing.
-  const read: Record<Kind, { state: 'ok' | 'unreadable'; rows: Map<string, Row>; withdrawn: Set<string> }> = {
+  const read: Record<Kind, { state: 'ok' | 'unreadable' | 'withheld'; rows: Map<string, Row>; withdrawn: Set<string> }> = {
     company: { state: 'ok', rows: new Map(), withdrawn: new Set() },
     fund: { state: 'ok', rows: new Map(), withdrawn: new Set() },
   };
@@ -428,6 +439,8 @@ comparisons.get('/:uid/comparisons', async (c) => {
   let reviews = new Map<string, FundSourceRow>();
   let statements: Map<string, FundStatements> | null = new Map();
   for (const kind of KINDS) {
+    // D7824: a kind this account is not admitted to is not read at all; its subjects keep their saved names.
+    if (!admitsKind(user, kind)) { read[kind].state = 'withheld'; continue; }
     const uids = subjects.filter((s) => s.kind === kind).map((s) => s.directory_uid);
     if (!uids.length) continue;
     try {
@@ -448,7 +461,7 @@ comparisons.get('/:uid/comparisons', async (c) => {
     const row = r.rows.get(s.directory_uid);
     // D7823: a held company is served but not listed: it keeps the name the project saved and shows no values.
     const held = s.kind === 'company' && row?.review_status === 'held';
-    const state = r.state === 'unreadable' ? 'unreadable' : held ? 'held' : row ? 'listed' : r.withdrawn.has(s.directory_uid) ? 'withdrawn' : 'removed';
+    const state = r.state !== 'ok' ? r.state : held ? 'held' : row ? 'listed' : r.withdrawn.has(s.directory_uid) ? 'withdrawn' : 'removed';
     return { kind: s.kind, uid: s.directory_uid, name: row?.name && !held ? String(row.name) : s.name, state, added_at: s.created_at, comparisons: Number(s.comparisons || 0) };
   };
   const byId = new Map(subjects.map((s) => [s.id, s]));
@@ -464,6 +477,8 @@ comparisons.get('/:uid/comparisons', async (c) => {
         const s = byId.get(m.subject_id)!;
         const view = subjectView(s);
         const row = read[s.kind].rows.get(s.directory_uid);
+        // D7824: a withheld kind's cells are left out and named, never sent as null (null means no listed record).
+        if (view.state === 'withheld') return { ...view, withheld: ['values'] };
         const values = view.state === 'listed' && row
           ? memberCells(s.kind, row, reviews.get(String(row.source_name)), ...fundStatementsOf(statements, s.directory_uid))
           : null;
@@ -484,6 +499,7 @@ comparisons.post('/:uid/subjects', async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body !== 'object') return c.json({ detail: 'invalid_body' }, 400);
   if (!isKind(body.kind)) return c.json({ detail: 'invalid_kind' }, 400);
+  if (!admitsKind(user, body.kind)) return refuseKind(c, body.kind);
   const read = readUids(body.uids ?? body.uid, ADD_LIMIT);
   if (read.error) return c.json({ detail: read.error }, 400);
   let result;
@@ -703,6 +719,7 @@ comparisons.post('/:uid/comparisons', async (c) => {
     if (first && first.project_uid !== project.uid) return c.json({ detail: 'request_id_reused' }, 409);
     if (first) return c.json({ ...savedDto(first), request_id: asked.requestId, repeat: true, rolled_back: false }, 200);
   }
+  if (!admitsKind(user, asked.kind)) return refuseKind(c, asked.kind);
   const named = await readNames(c, asked.kind, asked.uids);
   if (!named.names) return named.response;
   const names = named.names;
@@ -730,6 +747,7 @@ comparisons.post('/with-comparison', async (c) => {
     const first = await checkSaveOwner(c.env, user.id, asked.requestId);
     if (first) return c.json({ ...savedDto(first), request_id: asked.requestId, repeat: true, rolled_back: false }, 200);
   }
+  if (!admitsKind(user, asked.kind)) return refuseKind(c, asked.kind);
   const named = await readNames(c, asked.kind, asked.uids);
   if (!named.names) return named.response;
   const names = named.names;
@@ -791,6 +809,7 @@ comparisons.post('/:uid/comparisons/:comparisonUid/members', async (c) => {
   if (!project) return response;
   const set = await ownComparison(c.env, project.id, user.id, c.req.param('comparisonUid'));
   if (!set) return c.json({ detail: 'not_found' }, 404);
+  if (!admitsKind(user, set.kind)) return refuseKind(c, set.kind);
   const body = await c.req.json().catch(() => null);
   const read = readUids(body?.uid, 1);
   if (read.error) return c.json({ detail: read.error }, 400);

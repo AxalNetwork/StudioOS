@@ -57,7 +57,7 @@ import { MyFundsQueryError, catalogueHolder, fundIdentity, listMyFunds, parseMyF
 import { BENCHMARK_NOT_FOUND, PEER_BASE_REQUIRED, benchDto, benchmarkChanged, benchmarkDetail, historySnapshot, ownedBenchmark, type BenchRow } from '../services/researchBenchmarks';
 import { markCited, referenceCheck } from '../services/researchCitations';
 import { CompanyQueryError, EVIDENCE_PARTS, getCompany, getCompanyPart, listCompanies, parseCompanyQuery } from '../services/researchCompanyDirectory';
-import { admitsCompanies, refuseCompanies } from '../services/researchCompaniesAccess';
+import { fundListFor, gateCompanies } from '../services/researchCompanyReadAccess';
 import { DirectoryQueryError, citeSource, getFund, listDirectory, parseDirectoryQuery } from '../services/researchFundDirectory';
 import { SOURCE_WITHHELD_NOT_REVIEWED } from '../services/researchFundTermsGate';
 import { SOURCE_WITHDRAWN_MESSAGE, withheldSourceOf } from '../services/researchFundProfile';
@@ -4186,8 +4186,9 @@ const MARKET_SECTOR_ALIASES: Record<string, string[]> = {
 };
 
 research.get('/company-directory', async (c) => {
-  // D7178: a held Founder or Advisor licence, an active Lab, or an admin; anyone else is refused (403).
-  if (!admitsCompanies(await requireAuth(c))) return refuseCompanies(c);
+  // D7178, D7824 (directory_list): a held Founder or Advisor licence, an active Lab, or an admin; anyone else is refused (403).
+  const refused = gateCompanies(c, await requireAuth(c));
+  if (refused) return refused;
   const sectorKey = String(c.req.query('sector') || '').trim().slice(0, 120).toLowerCase();
   const sectorLabel = sectorKey.replace(/-/g, ' ');
   const sectorTerms = sectorKey ? [...new Set(MARKET_SECTOR_ALIASES[sectorKey] || [sectorLabel])].filter(Boolean) : [];
@@ -4213,8 +4214,9 @@ research.get('/company-directory', async (c) => {
 // D7180: `?part=<collection>` reads one evidence collection on its own, so its
 // Retry does not re-read the company.
 research.get('/company-directory/:uid', async (c) => {
-  // D7178: the directory's rule, checked before the record is read, so a refusal never says whether it exists.
-  if (!admitsCompanies(await requireAuth(c))) return refuseCompanies(c);
+  // D7178, D7824 (profile): the directory's rule, checked before the record is read, so a refusal never says whether it exists.
+  const refused = gateCompanies(c, await requireAuth(c));
+  if (refused) return refused;
   const part = c.req.query('part');
   if (part != null && !EVIDENCE_PARTS.includes(part)) {
     return c.json({ detail: `part must be one of ${EVIDENCE_PARTS.join(', ')}`, field: 'part' }, 400);
@@ -4239,7 +4241,7 @@ const fundDirectorySource = (sources: Array<{ name: string }>) =>
 const FUND_DIRECTORY_BOUNDARY = 'Reported fund-size snapshots and discovery metadata only; no NAV, IRR, TVPI, or performance is inferred.';
 
 research.get('/fund-directory', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   let query;
   try {
     query = parseDirectoryQuery((k) => c.req.query(k));
@@ -4249,7 +4251,9 @@ research.get('/fund-directory', async (c) => {
   }
   try {
     const page = await listDirectory(c.env, query);
-    return c.json({ ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY });
+    // D7824 (fund_list, Q4 A): a Funds-page account reads the page unchanged; an account the Companies rule admits and
+    // the Funds pages do not reads the fixed field list a company profile's fund list reads, and nothing else.
+    return c.json(fundListFor(user, { ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY }));
   } catch {
     // A failed read says so; it is never an empty directory.
     return c.json({ detail: 'Unreadable', reason: 'The fund directory could not be read' }, 503);
