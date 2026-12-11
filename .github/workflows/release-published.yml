@@ -12,6 +12,7 @@ permissions: {}
 
 jobs:
   redeploy:
+    if: github.repository == 'AxalNetwork/StudioOS' && github.event.action == 'published'
     permissions:
       actions: write
     name: redeploy main with the new release

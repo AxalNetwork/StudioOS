@@ -32,6 +32,7 @@
  * the remediation; adding one needs that register row first.
  */
 import test from 'node:test';
+import { parse } from 'yaml';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
@@ -186,6 +187,30 @@ test('WF-3: every workflow declares its token permissions (top level or every jo
     if (!jobs.length || missing.length) bad.push(`${f}: no top-level permissions, and job(s) ${missing.join(', ') || '(none found)'} declare none`);
   }
   assert.deepEqual(bad, [], 'an undeclared token gets the repository default, which an owner can widen without touching this file');
+});
+
+test('manual content writers are main-only, and workflow dispatchers run no checkout', () => {
+  for (const [file, job] of [
+    ['branch-provision.yml', 'provision'], ['research-import.yml', 'import'],
+    ['release-draft.yml', 'draft'], ['release-alpha-rename.yml', 'rename'],
+  ]) {
+    const wf = parse(read(file));
+    assert.deepEqual(wf.permissions, {}, file);
+    assert.equal(wf.jobs[job].if, "github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main'", file);
+    assert.deepEqual(wf.jobs[job].permissions, file === 'branch-provision.yml'
+      ? { contents: 'write', 'pull-requests': 'write' } : { contents: 'write' }, file);
+  }
+  for (const [file, job] of [
+    ['pr-repair.yml', 'dispatch'], ['release-published.yml', 'redeploy'],
+    ['landing-bot-keeper.yml', 'resolver'], ['landing-bot-ejection.yml', 'dispatch'],
+  ]) {
+    const wf = parse(read(file));
+    const sender = wf.jobs[job];
+    assert.deepEqual(sender.permissions, { actions: 'write' }, file);
+    assert.equal(sender.steps.length, 1, file);
+    assert.ok(sender.steps[0].run.includes('gh workflow run ') && !sender.steps[0].uses, file);
+    assert.ok(sender.steps[0].run.includes('--ref main'), file);
+  }
 });
 
 test('WF-4: no pull_request_target, and workflow_run only in the reviewed trusted workflows', () => {

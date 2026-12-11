@@ -3,6 +3,17 @@ name: Remediate code scanning alerts
 # D8074: also Dependabot and secret-scanning alerts (read only through the App credential), the 7-day SLA
 # pass, and a weekly counts-only digest. The hourly sweep files a task within an hour of a new alert.
 on:
+  # The main scanners pass only the two names from this job's environment.
+  # The values can both be empty, in which case the job uses its own token.
+  workflow_call:
+    secrets:
+      SCAN_REMEDIATION_APP_ID:
+        required: true
+      SCAN_REMEDIATION_APP_PRIVATE_KEY:
+        required: true
+      # Only direct digest runs use the webhook. Neither scanner passes it.
+      SLACK_GITHUB_WEBHOOK_URL:
+        required: false
   schedule:
     - cron: '23 * * * *'
     # The weekly digest. scripts/scan-remediation/sla.mjs DIGEST_CRON carries the same string.
@@ -23,7 +34,15 @@ permissions: {}
 
 jobs:
   reconcile:
-    if: github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main'
+    # A reusable call keeps the caller's event and workflow ref. Check both
+    # before entering the environment, including on direct runs.
+    if: >-
+      github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main' &&
+      (((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+        github.workflow_ref == 'AxalNetwork/StudioOS/.github/workflows/scan-remediation.yml@refs/heads/main') ||
+       (github.event_name == 'push' &&
+        (github.workflow_ref == 'AxalNetwork/StudioOS/.github/workflows/codeql.yml@refs/heads/main' ||
+         github.workflow_ref == 'AxalNetwork/StudioOS/.github/workflows/semgrep.yml@refs/heads/main')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

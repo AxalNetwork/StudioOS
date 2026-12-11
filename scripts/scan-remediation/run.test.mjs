@@ -5,11 +5,34 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { githubApi } from './github.mjs';
-import { reconcile } from './run.mjs';
+import { reconcile, trustedContext } from './run.mjs';
 import { selectScope } from '../scan-scope.mjs';
 
 const options = { owner: 'AxalNetwork', repo: 'StudioOS', defaultBranch: 'main', runNumber: 1, botLogin: 'github-actions[bot]' };
 const ref = 'refs/heads/main';
+test('only the two main scanners can call a sweep, and manual and scheduled runs stay separate', () => {
+  const context = (event, workflow, repo = 'AxalNetwork/StudioOS', branch = ref) => ({
+    GITHUB_REPOSITORY: repo, GITHUB_REF: branch, GITHUB_EVENT_NAME: event,
+    GITHUB_WORKFLOW_REF: `${repo}/.github/workflows/${workflow}.yml@${branch}`,
+  });
+  for (const scanner of ['codeql', 'semgrep']) {
+    const push = context('push', scanner);
+    assert.ok(trustedContext(push));
+    assert.equal(trustedContext(context('push', scanner, 'fork/StudioOS')), false);
+    assert.equal(trustedContext(context('push', scanner, 'AxalNetwork/StudioOS', 'refs/heads/topic')), false);
+    for (const change of [
+      { GITHUB_WORKFLOW_REF: push.GITHUB_WORKFLOW_REF.replace('@refs/heads/main', '@refs/heads/topic') },
+      { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_EVENT_NAME: 'workflow_dispatch' },
+      { SCAN_ALERT: '123' }, { SCAN_DIGEST: 'true' },
+    ]) assert.equal(trustedContext({ ...push, ...change }), false);
+  }
+  assert.equal(trustedContext(context('push', 'ci')), false);
+  assert.equal(trustedContext(context('push', 'scan-remediation')), false);
+  assert.equal(trustedContext(context('pull_request', 'scan-remediation')), false);
+  assert.ok(trustedContext({ ...context('workflow_dispatch', 'scan-remediation'), SCAN_ALERT: '123' }));
+  assert.ok(trustedContext(context('schedule', 'scan-remediation')));
+});
+
 const alert = (number, state = 'open') => ({ number, state, tool: { name: 'CodeQL' }, most_recent_instance: { ref, state } });
 function fixture(rows, { tracked = [], pulls = [], claimed = [] } = {}) {
   const calls = [];

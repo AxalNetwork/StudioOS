@@ -27,6 +27,7 @@ permissions: {}
 
 jobs:
   rename:
+    if: github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     name: add the stage suffix to unsuffixed releases

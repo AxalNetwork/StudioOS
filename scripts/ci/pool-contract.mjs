@@ -77,10 +77,6 @@ export const EXCEPTIONS = [
     reason: 'Files or updates the reviewer-outage alert and posts it to Slack when the review job failed; it checks out no branch code.',
   },
   {
-    workflow: 'pr-preview.yml', job: 'delete-merged-branch', allow: ['write:contents'], expires: '2027-01-31', owner: '#8069',
-    reason: 'Deletes the head branch once its pull request merged (`closed` and `merged`); it checks out no branch code.',
-  },
-  {
     workflow: 'pr-preview-deploy.yml', job: 'deploy', allow: ['deploy-trigger'], expires: '2027-01-31', owner: '#8069',
     reason: 'D7146: the preview is deployed by a reviewed workflow_run workflow from main (WF-4), with a preview-only token.',
   },
@@ -171,7 +167,7 @@ export function narrowByIf(events, condition) {
     if ((m = c.match(EQ))) set = new Set([...set].filter((e) => e === m[1]));
     else if ((m = c.match(NE))) set.delete(m[1]);
     // The queue's ref is gh-readonly-queue/…; a merged pull request's `closed` event does run with
-    // refs/heads/main (pr-preview.yml's branch delete), so main rules out the queue only.
+    // refs/heads/main, so main rules out the queue only.
     else if (MAIN.test(c)) set.delete('merge_group');
     else {
       // A disjunction every branch of which pins the event: `(event == 'a' || event == 'b' && …)`.

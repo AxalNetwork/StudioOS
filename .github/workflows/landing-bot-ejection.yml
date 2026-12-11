@@ -87,14 +87,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          sparse-checkout: .github/workflows
-      - name: Dispatch, once per PR, to workflows that exist on main
+      - name: Dispatch to the keeper or repair workflow on main
         env:
           GH_TOKEN: ${{ github.token }}
           KEEPER: ${{ needs.handle.outputs.keeper }}
@@ -105,10 +99,6 @@ jobs:
           for pr in $(prs "$KEEPER"); do
             gh workflow run landing-bot-keeper.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$pr"
           done
-          if [ -f .github/workflows/landing-bot-red-pr.yml ]; then
-            for pr in $(prs "$REPAIR"); do
-              gh workflow run landing-bot-red-pr.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$pr"
-            done
-          else
-            echo "Red-PR repair (#5622) is not on main yet; own failures stay labelled ejected." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for pr in $(prs "$REPAIR"); do
+            gh workflow run landing-bot-red-pr.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$pr"
+          done

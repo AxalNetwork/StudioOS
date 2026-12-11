@@ -95,6 +95,7 @@ permissions: {}
 
 jobs:
   provision:
+    if: github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       pull-requests: write

@@ -247,6 +247,9 @@ test('resolve: D4130 and the other refusals deploy nothing', async () => {
 test('resolve: a closed pull request is deleted, found by branch and commit when the payload has no number', async () => {
   const { outputs, calls } = await resolveWith({ run: { pull_requests: [] }, pr: { state: 'closed' } });
   assert.deepEqual(outputs, { action: 'delete', number: '7' });
+  // The build and login jobs both skip a close. Cleanup still uses the PR state.
+  const skipped = await resolveWith({ run: { pull_requests: [], conclusion: 'skipped' }, pr: { state: 'closed' } });
+  assert.deepEqual(skipped.outputs, { action: 'delete', number: '7' });
   assert.ok(calls.some(([k, h]) => k === 'pulls.list' && h === 'AxalNetwork:' + BRANCH));
   const other = await resolveWith({ run: { pull_requests: [] }, listed: [{ number: 8, head: { sha: 'c'.repeat(40), ref: BRANCH, repo: { full_name: 'AxalNetwork/StudioOS' } } }] });
   assert.equal(other.outputs.action, 'none', 'a pull request at another commit is not this run\'s');

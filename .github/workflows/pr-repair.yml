@@ -31,7 +31,7 @@ jobs:
   trigger:
     name: Recompute the repair verdict
     if: >-
-      github.repository == 'AxalNetwork/StudioOS' &&
+      github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.conclusion == 'failure' &&
@@ -86,4 +86,7 @@ jobs:
           PR: ${{ needs.trigger.outputs.pr }}
           HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
           RUN: ${{ needs.trigger.outputs.run }}
-        run: gh workflow run landing-bot-red-pr.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f head_sha="$HEAD_SHA" -f run="$RUN"
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$RUN" =~ ^[1-9][0-9]*$ ]] || exit 1
+          gh workflow run landing-bot-red-pr.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f head_sha="$HEAD_SHA" -f run="$RUN"

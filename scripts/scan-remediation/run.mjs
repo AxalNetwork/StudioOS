@@ -133,9 +133,19 @@ export async function reconcileSource(api, source, options, dependencies = {}) {
   return candidates.length;
 }
 
+// A workflow_call keeps the original event and caller. Scanner pushes can
+// request only a normal sweep, never a targeted alert or a digest.
+export function trustedContext(env) {
+  if (env.GITHUB_REPOSITORY !== 'AxalNetwork/StudioOS' || env.GITHUB_REF !== 'refs/heads/main') return false;
+  const from = file => env.GITHUB_WORKFLOW_REF === `${env.GITHUB_REPOSITORY}/.github/workflows/${file}@${env.GITHUB_REF}`;
+  if (env.GITHUB_EVENT_NAME === 'push') {
+    return (from('codeql.yml') || from('semgrep.yml')) && !env.SCAN_ALERT && !isDigestRun(env);
+  }
+  return ['workflow_dispatch', 'schedule'].includes(env.GITHUB_EVENT_NAME) && from('scan-remediation.yml');
+}
+
 async function main(env) {
-  if (env.GITHUB_REPOSITORY !== 'AxalNetwork/StudioOS' || env.GITHUB_REF !== 'refs/heads/main'
-      || !['workflow_dispatch', 'schedule'].includes(env.GITHUB_EVENT_NAME)) throw new Error('Untrusted workflow context');
+  if (!trustedContext(env)) throw new Error('Untrusted workflow context');
   const [owner, repo] = env.GITHUB_REPOSITORY.split('/');
   const api = githubApi(owner, repo, env.GH_TOKEN);
   const repository = await api.request('GET', '');

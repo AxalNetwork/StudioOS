@@ -98,23 +98,13 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          sparse-checkout: .github/workflows
-      - name: Dispatch landing-bot-conflict.yml once per PR, when it exists
+      - name: Dispatch landing-bot-conflict.yml once per PR
         env:
           GH_TOKEN: ${{ github.token }}
           PRS: ${{ needs.keep.outputs.dispatch }}
         run: |
           set -euo pipefail
-          if [ ! -f .github/workflows/landing-bot-conflict.yml ]; then
-            echo "The conflict resolver (#6475) is not on main yet; the PRs stay labelled conflict." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           for pr in $(node -e 'for (const n of JSON.parse(process.env.PRS)) if (Number.isSafeInteger(n) && n > 0) console.log(n)'); do
             gh workflow run landing-bot-conflict.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$pr"
           done

@@ -181,7 +181,8 @@ test('#6474: the workflow: no PR trigger, no PR text in a shell line, App token 
   assert.equal(keep.environment, 'landing-bot');
   assert.equal(resolver.environment, null);
   assert.doesNotMatch(resolver.lines.join('\n'), /secrets\.|app-token|KEEPER_APP_TOKEN/);
-  assert.match(resolver.lines.join('\n'), /permissions:\n {6}actions: write\n {6}contents: read/);
+  assert.match(resolver.lines.join('\n'), /permissions:\n {6}actions: write\n {4}steps:/);
+  assert.doesNotMatch(resolver.lines.join('\n'), /uses:|checkout/);
   assert.doesNotMatch(keep.lines.join('\n'), /gh workflow run|dispatches/);
   assert.doesNotMatch(WORKFLOW, /--force|force-with-lease|gh pr merge|enqueue|approve/);
   assertWorkflow(new URL('.github/workflows/landing-bot-keeper.yml', ROOT).pathname);

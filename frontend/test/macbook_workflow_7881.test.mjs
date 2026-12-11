@@ -176,6 +176,10 @@ function assertCallerGate(sources) {
   }
   assert.equal(canRun(controller, changedGithub({ event_name: 'push', ref: 'refs/heads/feature' })), false);
   assert.equal(canRun(controller, changedGithub({ event_name: 'push' })), true);
+  assert.equal(canRun(controller, changedGithub({ repository: 'outsider/fork' })), false);
+  for (const part of ['frontend-1-of-2', 'worker-2-of-6', 'rest']) {
+    assert.equal(canRun(controller, context({ matrix: { part } })), false, part);
+  }
   assert.equal(canRun(controller, changedGithub({ event_name: 'merge_group', ref: 'refs/heads/gh-readonly-queue/main/pr-1-abc' })), true);
   assert.equal(canRun(controller, context({ vars: { MACBOOK_WORKER_ENABLED: 'false' } })), false);
   const fallback = uniqueStep(list, step => /^node scripts\/test-drift-parts\.mjs .*--plan-file suite-plan\.json$/.test(value(step, 'run') || ''), 'hosted shard');

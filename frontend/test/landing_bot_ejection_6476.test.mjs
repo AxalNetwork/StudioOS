@@ -140,7 +140,8 @@ test('#6476: the workflow: no PR or workflow_run trigger, dispatch only with GIT
   assert.equal(handle.environment, 'landing-bot');
   assert.doesNotMatch(handle.lines.join('\n'), /gh workflow run|actions: write/);
   assert.equal(dispatch.environment, null);
-  assert.doesNotMatch(dispatch.lines.join('\n'), /secrets\.|APP_TOKEN/);
+  assert.doesNotMatch(dispatch.lines.join('\n'), /secrets\.|APP_TOKEN|uses:|checkout/);
+  assert.match(dispatch.lines.join('\n'), /permissions:\n {6}actions: write\n {4}steps:/);
   for (const step of jobs.flatMap((j) => j.steps).filter((s) => /\brun:/.test(s))) assert.doesNotMatch(step.slice(step.indexOf('run:')), /\$\{\{/);
   assert.doesNotMatch(WORKFLOW + readFileSync(new URL('scripts/landing-bot/ejection.mjs', ROOT), 'utf8'), /--admin|mergePullRequest|addPullRequestReview|jump/);
   assertWorkflow(new URL('.github/workflows/landing-bot-ejection.yml', ROOT).pathname);

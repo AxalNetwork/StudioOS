@@ -1,29 +1,50 @@
 // Ensure future workflow edits keep remediation privileges out of the scanner's PR jobs.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { parse } from 'yaml'
 import test from 'node:test'
 
 const workflows = new URL('../../.github/workflows/', import.meta.url)
 const read = name => readFileSync(new URL(name + '.yml', workflows), 'utf8')
+const reconcile = parse(read('scan-remediation'))
 
-test('only successful uploads from main can request reconciliation, with a fixed dispatch target', () => {
+test('only successful main uploads call the local reconciler with its own limited permissions', () => {
   for (const [scanner, job] of [['codeql', 'analyze'], ['semgrep', 'scan']]) {
-    const workflow = read(scanner)
-    const [scannerJobs, dispatch] = workflow.split('\n  remediate:\n')
-    assert.doesNotMatch(scannerJobs, /actions: write|SCAN_REMEDIATION_APP_PRIVATE_KEY/)
-    assert.ok(dispatch.includes('needs: [visibility, ' + job + ']'))
-    assert.match(dispatch, /github\.repository == 'AxalNetwork\/StudioOS' && github\.event_name == 'push' &&\s+github\.ref == 'refs\/heads\/main' && needs\.visibility\.outputs\.upload == 'always'/)
-    assert.doesNotMatch(dispatch, /always\(|failure\(|cancelled\(|uses:|secrets\./)
-    assert.deepEqual(dispatch.match(/^      [\w-]+: (?:read|write)$/gm), ['      actions: write'])
-    assert.match(dispatch, /repos\/AxalNetwork\/StudioOS\/actions\/workflows\/scan-remediation\.yml\/dispatches -f ref=main$/m)
+    const workflow = parse(read(scanner))
+    const { remediate, ...otherJobs } = workflow.jobs
+    assert.doesNotMatch(JSON.stringify({ ...workflow, jobs: otherJobs }), /SCAN_REMEDIATION_APP_|"actions":"write"/)
+    assert.deepEqual(remediate, {
+      name: 'Request alert reconciliation',
+      needs: ['visibility', job],
+      if: "github.repository == 'AxalNetwork/StudioOS' && github.event_name == 'push' && " +
+        "github.ref == 'refs/heads/main' && needs.visibility.outputs.upload == 'always'",
+      uses: './.github/workflows/scan-remediation.yml',
+      permissions: reconcile.jobs.reconcile.permissions,
+      secrets: {
+        SCAN_REMEDIATION_APP_ID: '${{ secrets.SCAN_REMEDIATION_APP_ID }}',
+        SCAN_REMEDIATION_APP_PRIVATE_KEY: '${{ secrets.SCAN_REMEDIATION_APP_PRIVATE_KEY }}',
+      },
+    })
   }
 })
 
 test('reconciliation runs the trusted main revision only and keeps its token out of git', () => {
   const workflow = read('scan-remediation')
-  const triggers = workflow.split('\non:\n')[1].split('\npermissions:')[0]
-  assert.deepEqual(triggers.match(/^  \w+:$/gm), ['  schedule:', '  workflow_dispatch:'])
-  assert.match(workflow, /if: github\.repository == 'AxalNetwork\/StudioOS' && github\.ref == 'refs\/heads\/main'/)
+  assert.deepEqual(Object.keys(reconcile.on).sort(), ['schedule', 'workflow_call', 'workflow_dispatch'])
+  assert.deepEqual(reconcile.on.workflow_call, { secrets: {
+    SCAN_REMEDIATION_APP_ID: { required: true },
+    SCAN_REMEDIATION_APP_PRIVATE_KEY: { required: true },
+    SLACK_GITHUB_WEBHOOK_URL: { required: false },
+  } })
+  assert.deepEqual(Object.keys(reconcile.jobs), ['reconcile'])
+  assert.deepEqual(reconcile.jobs.reconcile.environment, { name: 'scan-remediation', deployment: false })
+  assert.equal(reconcile.jobs.reconcile.if.replace(/\s+/g, ' '),
+    "github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main' && " +
+    "(((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && " +
+    "github.workflow_ref == 'AxalNetwork/StudioOS/.github/workflows/scan-remediation.yml@refs/heads/main') || " +
+    "(github.event_name == 'push' && " +
+    "(github.workflow_ref == 'AxalNetwork/StudioOS/.github/workflows/codeql.yml@refs/heads/main' || " +
+    "github.workflow_ref == 'AxalNetwork/StudioOS/.github/workflows/semgrep.yml@refs/heads/main')))")
   assert.match(workflow, /ref: \$\{\{ github\.sha \}\}\n          persist-credentials: false/)
   assert.match(workflow, /group: studioos-code-scanning-remediation\n      cancel-in-progress: false/)
   assert.match(workflow, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \|\| github\.token \}\}/)

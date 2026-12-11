@@ -251,12 +251,14 @@ jobs:
     if: >-
       github.repository == 'AxalNetwork/StudioOS' && github.event_name == 'push' &&
       github.ref == 'refs/heads/main' && needs.visibility.outputs.upload == 'always'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
+    # Call the reconciler from the same main commit. Only its protected job
+    # can use the optional App credentials or write tracker issues.
+    uses: ./.github/workflows/scan-remediation.yml
     permissions:
-      actions: write
-    steps:
-      - name: Dispatch trusted remediation on main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api --silent --method POST repos/AxalNetwork/StudioOS/actions/workflows/scan-remediation.yml/dispatches -f ref=main
+      contents: read
+      issues: write
+      pull-requests: read
+      security-events: read
+    secrets:
+      SCAN_REMEDIATION_APP_ID: ${{ secrets.SCAN_REMEDIATION_APP_ID }}
+      SCAN_REMEDIATION_APP_PRIVATE_KEY: ${{ secrets.SCAN_REMEDIATION_APP_PRIVATE_KEY }}

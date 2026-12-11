@@ -65,7 +65,7 @@ test('a research-import event carries the same three fields as the inputs, throu
 });
 
 test('no step condition reads inputs, which a research-import event leaves empty', () => {
-  const conditions = lines.filter((l) => /^\s+if: /.test(l)).map((l) => l.trim());
+  const conditions = lines.filter((l) => /^        if: /.test(l)).map((l) => l.trim());
   assert.deepEqual(conditions, ["if: env.SOURCE != 'urls'", "if: env.SOURCE == 'urls'"]);
 });
 

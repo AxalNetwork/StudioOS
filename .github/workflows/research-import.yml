@@ -59,6 +59,7 @@ concurrency:
 
 jobs:
   import:
+    if: github.repository == 'AxalNetwork/StudioOS' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     name: import (${{ inputs.source || github.event.client_payload.source }})

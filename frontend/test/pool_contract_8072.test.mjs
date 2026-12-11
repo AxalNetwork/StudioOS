@@ -102,7 +102,7 @@ test('a job whose if: rules out pull requests is not a pull-request job', () => 
   assert.deepEqual([...narrowByIf(ev, "github.event_name == 'push'")], []);
   assert.deepEqual([...narrowByIf(ev, "${{ github.event_name == 'merge_group' }}")], ['merge_group']);
   assert.deepEqual([...narrowByIf(ev, "github.event_name != 'merge_group' && !github.event.pull_request.draft")], ['pull_request']);
-  // A merged pull request's `closed` event runs with refs/heads/main (pr-preview.yml's branch delete),
+  // A merged pull request's `closed` event runs with refs/heads/main,
   // so main rules out the queue only.
   assert.deepEqual([...narrowByIf(ev, "github.ref == 'refs/heads/main'")], ['pull_request']);
   // Each branch of a disjunction pins its event.
@@ -247,7 +247,7 @@ test('every exception names its owner, a reason and a date, and D8072 lists each
     for (const k of ex.allow) assert.ok(KINDS[k] || k.startsWith('write:'), k);
     assert.ok(d.includes(`\`${ex.workflow}\` › \`${ex.job}\``), `D8072 does not list ${ex.workflow} › ${ex.job}`);
   }
-  assert.equal(EXCEPTIONS.length, 11);
+  assert.ok(!EXCEPTIONS.some(ex => ex.allow.includes('write:contents')), 'no PR job needs a branch writer');
 });
 
 test('the command prints the table and exits 1 on a violation, 2 on a bad option', () => {
