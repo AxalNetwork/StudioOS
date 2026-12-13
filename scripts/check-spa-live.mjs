@@ -738,6 +738,11 @@ async function checkConnectorReadiness(base) {
   return { url, ...verdict };
 }
 
+// A row that says a file on this runner could not be read, not that the live
+// site failed. The smoke still fails on it, but the automatic-rollback decision
+// (`lib/releaseRollback.mjs`, `LOCAL_INPUT_ROW`) never treats it as an outage.
+const LOCAL_INPUT_PREFIX = '[local input] ';
+
 function lazyBuildInputs() {
   const problems = [];
   let current = [];
@@ -766,12 +771,12 @@ function lazyBuildInputs() {
         current = [...new Set([...current, ...shellEntries])];
       }
     }
-  } catch { problems.push('Current lazy-build input is unreadable; live shell checks continue.'); }
+  } catch { problems.push(`${LOCAL_INPUT_PREFIX}Current lazy-build input is unreadable; live shell checks continue.`); }
   let previous = { entries: [], reason: 'no-retained-build-input' };
   try {
     if (process.env.SMOKE_PREVIOUS_BUILD) previous = manifestAt(process.env.SMOKE_PREVIOUS_BUILD);
   } catch {
-    problems.push('Previous lazy-build input is unreadable; live shell checks continue.');
+    problems.push(`${LOCAL_INPUT_PREFIX}Previous lazy-build input is unreadable; live shell checks continue.`);
     previous = { entries: [], reason: 'unreadable-input' };
   }
   return { current, previous, problems };

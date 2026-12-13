@@ -13,12 +13,15 @@
  *    the repository built.
  *  - That database, holding the #4566 synthetic fixtures and its ledger, can be
  *    exported and imported into a second empty database through the D4558
- *    drill's chunked import, and comes back with the same schema text and the
- *    same row count in every table, with no foreign-key violations.
+ *    drill's chunked import, and comes back with the same schema text
+ *    (quoted defaults compared character for character), the same row count
+ *    in every table and the same typed values in every table that holds rows,
+ *    with no foreign-key violations.
  * It never reads or writes production, so it says nothing about production's
  * data, and it is not a Time Travel restore.
  */
 
+import { createHash } from 'node:crypto';
 import { REHEARSAL_DB_PREFIX, REHEARSAL_ID_RE } from './migrationTargets.mjs';
 
 /** A run id. The #4566 fixture ids use it too, so it keeps their shape (6–20 of [a-z0-9]). */
@@ -94,7 +97,34 @@ export function stripSqlComments(sql) {
   }
   return out;
 }
-const norm = (sql) => stripSqlComments(sql).replace(/\s+/g, ' ').replace(/\s+([,)])/g, '$1').trim();
+/**
+ * Comment-free DDL with its layout flattened: runs of white space become one
+ * space and the space before `,` or `)` goes, OUTSIDE quotes only. Inside a
+ * string or a quoted name every character is kept, so `DEFAULT 'A  B'` and
+ * `DEFAULT 'A B'` are two different defaults (finding 90 of the 2026-12-13 CI
+ * research: the old flattening made them equal).
+ */
+export function normaliseDdl(sql) {
+  const s = stripSqlComments(sql);
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    const close = { "'": "'", '"': '"', '`': '`', '[': ']' }[c];
+    if (close) {
+      let j = i + 1;
+      while (j < s.length) {
+        if (s[j] === close) { if (close !== ']' && s[j + 1] === close) { j += 2; continue; } break; }
+        j++;
+      }
+      out += s.slice(i, j + 1); i = j; continue;
+    }
+    if (/\s/.test(c)) { if (!out.endsWith(' ')) out += ' '; continue; }
+    if ((c === ',' || c === ')') && out.endsWith(' ')) out = out.slice(0, -1);
+    out += c;
+  }
+  return out.trim();
+}
+const norm = normaliseDdl;
 
 /** `sqlite_master` rows reduced to what is compared: `type:name` → normalised SQL. */
 export function schemaMap(rows) {
@@ -129,9 +159,37 @@ export function rowCountQueries(tables, perQuery = 50) {
 /** The wide rows `rowCountQueries` returns, merged into one Map of table → count. */
 export const countMap = (rows) => new Map((rows || []).flatMap((r) => Object.entries(r).map(([t, n]) => [t, Number(n)])));
 
+/** The most rows of one table the rehearsal compares by value. A larger table is an error, never a skipped check. */
+export const VALUE_ROW_CAP = 5000;
+
+/** Every row of one table, one past the cap so a table over it is seen as such. */
+export function valueQuery(table) {
+  if (!IDENT.test(table)) throw new Error(`not reading a table whose name is not a plain identifier: ${JSON.stringify(table)}`);
+  return `SELECT * FROM "${table}" LIMIT ${VALUE_ROW_CAP + 1}`;
+}
+
+// A value with its type, so the integer 1, the text '1' and NULL are three different things.
+const typed = (v) => (v === null || v === undefined ? 'null'
+  : typeof v === 'number' ? `number:${Object.is(v, -0) ? 0 : v}`
+    : typeof v === 'string' ? `text:${v}`
+      : `${typeof v}:${JSON.stringify(v)}`);
+
+/**
+ * What a table holds, as a row count and one digest of its typed values. Rows
+ * and columns are sorted first, so the same rows in another order (an import
+ * does not keep rowid order) give the same digest and any changed, added or
+ * lost value gives another. The digest is all that leaves this function.
+ */
+export function valueDigest(rows) {
+  const lines = (rows || []).map((r) => JSON.stringify(Object.keys(r).sort().map((k) => [k, typed(r[k])]))).sort();
+  return { rows: lines.length, digest: createHash('sha256').update(lines.join('\n')).digest('hex') };
+}
+
 /**
  * Restored against source: every object with the same SQL, every table with
- * the same row count. Names only in the result, never row content.
+ * the same row count and, where a side carries `values` (table →
+ * `valueDigest`), the same typed values. Names only in the result, never row
+ * content.
  */
 export function compareRestore(src, dst) {
   const missing = [...src.schema.keys()].filter((k) => !dst.schema.has(k)).sort();
@@ -140,7 +198,11 @@ export function compareRestore(src, dst) {
   const countDiffers = [...new Set([...src.counts.keys(), ...dst.counts.keys()])].sort()
     .filter((t) => src.counts.get(t) !== dst.counts.get(t))
     .map((t) => ({ table: t, source: src.counts.get(t) ?? null, restored: dst.counts.get(t) ?? null }));
-  return { ok: !missing.length && !extra.length && !sqlDiffers.length && !countDiffers.length, missing, extra, sqlDiffers, countDiffers };
+  const sv = src.values ?? new Map();
+  const dv = dst.values ?? new Map();
+  const valueDiffers = [...new Set([...sv.keys(), ...dv.keys()])].sort()
+    .filter((t) => sv.get(t)?.digest !== dv.get(t)?.digest || sv.get(t)?.rows !== dv.get(t)?.rows);
+  return { ok: !missing.length && !extra.length && !sqlDiffers.length && !countDiffers.length && !valueDiffers.length, missing, extra, sqlDiffers, countDiffers, valueDiffers };
 }
 
 /** The rows the fixtures must have written, read back by count only. */

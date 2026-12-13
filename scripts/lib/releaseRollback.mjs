@@ -12,6 +12,9 @@
 //   mode off (unset, or any value but `report`/`act`)   nothing at all
 //   the smoke passed                                     nothing
 //   the smoke failed once, then passed on its retry      nothing (flaky): never one failure
+//   the retry failed on evidence, not on the site        alert: a file this runner could not read (a
+//                                                        `[local input]` row), or a failure with no row
+//                                                        at all, is a broken check. Never a rollback
 //   failed twice, class `manual` (or unreadable)         alert: the reasons and DEPLOY.md §3 fix-forward
 //   failed twice, this commit was already rolled back    page: one automatic rollback per release
 //   failed twice, the live version is not this release's alert: superseded, nothing to undo
@@ -60,6 +63,21 @@ export function publishedVersion(outcomeMd) {
   return all.length ? all.at(-1)[1] : null;
 }
 
+/**
+ * A smoke row about the runner's own inputs (check-spa-live prefixes it), as
+ * opposed to a row that names a live URL. Finding 87 of the 2026-12-13 CI
+ * research: two unreadable build manifests alone reached `rollback()` in act.
+ */
+export const LOCAL_INPUT_ROW = /^\[local input\] /;
+
+/** A failed smoke's rows, split into what the live service did and what this runner lacked. */
+export function smokeEvidence(result) {
+  const rows = Array.isArray(result?.rows) ? result.rows.map(String) : [];
+  const input = rows.filter((r) => LOCAL_INPUT_ROW.test(r));
+  const service = rows.filter((r) => !LOCAL_INPUT_ROW.test(r));
+  return { input, service };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -100,6 +118,17 @@ export function decideRollback({ mode, record, commit = null, firstSmoke, smokeS
   if (!retry) return out('none', 'the smoke failed once and its retry did not run; a single failure never rolls back');
   if (retry.ok) return out('none', 'the smoke failed once and passed on its retry (flaky); a single failure never rolls back');
 
+  // The retry failed. Only a failure the live service produced is evidence
+  // against the release; a check that could not read its own inputs, or that
+  // died without naming a URL, proves nothing about production.
+  const evidence = smokeEvidence(retry);
+  if (evidence.input.length) {
+    return out('alert', `the smoke could not read ${evidence.input.length} of its own input(s) on this runner, so the check itself is broken: nothing is rolled back on missing evidence`, { smoke: 'incomplete' });
+  }
+  if (!evidence.service.length) {
+    return out('alert', 'the smoke retry failed without naming one live URL that failed (it crashed or timed out): nothing is rolled back on a failure nobody observed', { smoke: 'incomplete' });
+  }
+
   if (!SAFE_CLASSES.includes(cls)) {
     const reasons = Array.isArray(record?.reasons) && record.reasons.length
       ? record.reasons.map((r) => ({ rule: r.rule, file: r.file ?? null, line: r.line ?? null, text: r.text }))
@@ -121,8 +150,11 @@ export function afterRollback(decision, { rolledBack, verify }) {
   if (decision.action !== 'roll-back') return decision;
   if (!rolledBack) return { ...decision, action: 'page', page: true, why: `wrangler rollback to ${decision.target} failed; production still serves ${decision.published}. No further automatic action.` };
   if (!verify?.ok) {
-    return { ...decision, action: 'page', page: true, rolledBack: true, ledger: 'demote', verifyRows: verify?.rows ?? [],
-      why: `rolled back to ${decision.target}, but the smoke fails on the restored version too: the fault is not the release. No further automatic action.` };
+    const seen = smokeEvidence(verify);
+    const why = seen.service.length && !seen.input.length
+      ? `rolled back to ${decision.target}, but the smoke fails on the restored version too: the fault is not the release. No further automatic action.`
+      : `rolled back to ${decision.target}, but the smoke could not verify the restored version (it failed on its own inputs, or without naming a live URL). No further automatic action.`;
+    return { ...decision, action: 'page', page: true, rolledBack: true, ledger: 'demote', verifyRows: verify?.rows ?? [], why };
   }
   return { ...decision, action: 'rolled-back', rolledBack: true, ledger: 'demote', why: `rolled back to ${decision.target}; the smoke passes on the restored version` };
 }
@@ -187,6 +219,7 @@ export function renderDecision(d) {
   if (d.rolledBack) out.push(`- Version restored: ${code(d.target)}`);
   out.push(`- Decision: ${d.why}`);
   if (d.mode === 'report' && d.action === 'would-roll-back') out.push('- Report only: nothing was rolled back. The owner moves the mode to `act` after ten such reports (#7152).');
+  if (d.smoke === 'incomplete' && d.action === 'alert') out.push('- Evidence: incomplete. Repair the check (the rows below, or the retry\'s log) and decide by hand; production was not touched.');
   if (d.failedRows.length) {
     out.push('', 'Smoke rows that failed on the retry:', '');
     for (const r of d.failedRows) out.push(`- ${cell(r)}`);

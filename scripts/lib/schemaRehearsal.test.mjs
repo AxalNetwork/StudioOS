@@ -7,9 +7,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 
 import {
   rehearsalNames, createdDatabaseId, rehearsalConfig, schemaMap, stripSqlComments, rowCountQueries, countMap, compareRestore, FIXTURE_TABLES,
+  normaliseDdl, valueQuery, valueDigest, VALUE_ROW_CAP,
 } from './schemaRehearsal.mjs';
 import { resolveTarget } from './migrationTargets.mjs';
 import { seedStatements, toSqlFile } from './agentSyntheticFixtures.mjs';
@@ -135,4 +137,60 @@ test('a restore that lost a row, an object or a column is reported, and a faithf
 
   const extra = snap(src); extra.schema.set('table:surprise', 'CREATE TABLE surprise (x)');
   assert.deepEqual(compareRestore(a, extra).extra, ['table:surprise']);
+});
+
+// ── values and quoted defaults (finding 90, 2026-12-13 CI research) ────────
+
+function tiny(name, defaultSql, order = [1, 2]) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT DEFAULT ${defaultSql}, n);`);
+  for (const id of order) db.prepare('INSERT INTO users VALUES (?, ?, ?)').run(id, id === 1 ? name : 'Other', id);
+  const rows = db.prepare("SELECT type, name, sql FROM sqlite_master WHERE type = 'table'").all();
+  const out = {
+    schema: schemaMap(rows),
+    counts: countMap(rowCountQueries(['users']).flatMap((q) => db.prepare(q).all())),
+    values: new Map([['users', valueDigest(db.prepare(valueQuery('users')).all())]]),
+  };
+  db.close();
+  return out;
+}
+
+test('a restore that changed one stored value is reported by table name, with no row content', () => {
+  const a = tiny('Alpha', "'A  B'");
+  const cmp = compareRestore(a, tiny('Beta', "'A  B'"));
+  assert.equal(cmp.ok, false);
+  assert.deepEqual(cmp.valueDiffers, ['users']);
+  assert.deepEqual(cmp.countDiffers, [], 'the counts still agree: only the value comparison sees it');
+  assert.doesNotMatch(JSON.stringify(cmp), /Alpha|Beta/);
+});
+
+test('a quoted default that lost a space is a schema difference; layout outside quotes is not', () => {
+  const a = tiny('Alpha', "'A  B'");
+  assert.deepEqual(compareRestore(a, tiny('Alpha', "'A B'")).sqlDiffers, ['table:users']);
+  assert.equal(normaliseDdl("CREATE TABLE t (\n  a TEXT DEFAULT 'x  ,  )' ,\n  \"b  c\" INT  )"), "CREATE TABLE t ( a TEXT DEFAULT 'x  ,  )', \"b  c\" INT)");
+  assert.equal(normaliseDdl('CREATE   TABLE t (a , b )'), normaliseDdl('CREATE TABLE t (a, b)'));
+});
+
+test('the same rows in another order compare equal, and a type change does not', () => {
+  const a = tiny('Alpha', "'A  B'", [1, 2]);
+  assert.equal(compareRestore(a, tiny('Alpha', "'A  B'", [2, 1])).ok, true);
+  assert.notEqual(valueDigest([{ id: 1, n: 1 }]).digest, valueDigest([{ id: 1, n: '1' }]).digest);
+  assert.notEqual(valueDigest([{ id: 1, n: null }]).digest, valueDigest([{ id: 1, n: 'null' }]).digest);
+  assert.equal(valueDigest([{ a: 1, b: 2 }, { a: 3, b: 4 }]).digest, valueDigest([{ b: 4, a: 3 }, { b: 2, a: 1 }]).digest);
+});
+
+test('a table with values on one side only differs, and a side without values is compared as before', () => {
+  const a = tiny('Alpha', "'x'");
+  const none = { schema: a.schema, counts: a.counts };
+  assert.deepEqual(compareRestore(a, none).valueDiffers, ['users']);
+  assert.equal(compareRestore(none, none).ok, true);
+});
+
+test('the value query refuses an odd table name and reads one row past the cap; the run compares every table that holds rows', () => {
+  assert.throws(() => valueQuery('a"; DROP TABLE x; --'), /plain identifier/);
+  assert.equal(valueQuery('users'), `SELECT * FROM "users" LIMIT ${VALUE_ROW_CAP + 1}`);
+  const src = readFileSync('scripts/schema-rehearsal.mjs', 'utf8');
+  assert.match(src, /values\.set\(t, valueDigest\(got\)\)/);
+  assert.match(src, /got\.length > VALUE_ROW_CAP\) throw/);
+  assert.match(src, /value_differs: cmp\.valueDiffers/);
 });

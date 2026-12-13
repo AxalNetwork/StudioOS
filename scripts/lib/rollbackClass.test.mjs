@@ -9,10 +9,12 @@ import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import {
   CLASSES,
   MANUAL_RULES,
+  classifyMigrations,
   classifyRelease,
   classifyStatement,
   pendingFromPlan,
@@ -22,6 +24,7 @@ import {
   removedBindings,
   renderSummary,
   sqlStatements,
+  tablesIn,
 } from './rollbackClass.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -47,6 +50,8 @@ const release = (names, over = {}) => {
     deployed: LIVE,
     deployedTag: LIVE_TAG,
     previous: PREVIOUS,
+    // The fixtures' tables are new to the database unless a test says otherwise.
+    priorTables: [],
     ...over,
   });
 };
@@ -303,4 +308,72 @@ test('the summary escapes backslashes before pipes, so a file name cannot break 
   const row = md.split('\n').find((l) => l.includes('`drop`'));
   assert.ok(row.includes('a\\\\\\|b'), row);
   assert.ok(!row.includes('x\ny'));
+});
+
+// ── a conditional create proves nothing about a table that may exist (#88) ──
+
+const PROBE_INDEX = 'CREATE UNIQUE INDEX projects_name ON projects(name);';
+const PROBE = `CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, name TEXT); ${PROBE_INDEX}`;
+const probe = (sql, priorTables) => release([{ name: 'probe.sql', sql }], { priorTables });
+
+test('CREATE TABLE IF NOT EXISTS on a table that already exists does not make its unique index additive', () => {
+  const r = probe(PROBE, ['projects']);
+  assert.equal(r.class, 'manual');
+  assert.deepEqual(r.reasons.map((x) => x.rule), ['unique-index']);
+  assert.deepEqual(r.additive.map((x) => x.kind), ['create-table-conditional']);
+  // Quoted and schema-qualified names are the same table.
+  assert.equal(probe('CREATE TABLE IF NOT EXISTS "main"."Projects"(id INTEGER); CREATE UNIQUE INDEX u ON projects(id);', ['projects']).class, 'manual');
+});
+
+test('when nobody can say which tables existed, a conditional create proves nothing: unknown is manual', () => {
+  assert.equal(probe(PROBE, null).class, 'manual');
+  assert.equal(classifyMigrations([{ name: 'probe.sql', sql: PROBE }]).reasons[0].rule, 'unique-index');
+  // The same holds for a trigger and for rows.
+  const more = 'CREATE TABLE IF NOT EXISTS t(a); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; INSERT INTO t VALUES (1); UPDATE t SET a = 2;';
+  assert.deepEqual(probe(more, ['t']).reasons.map((x) => x.rule), ['trigger', 'data-write', 'data-rewrite']);
+});
+
+test('a table proven absent, or created without IF NOT EXISTS, is still this release\'s own', () => {
+  assert.equal(probe(PROBE, ['users']).class, 'auto-additive');
+  // A plain CREATE TABLE fails to apply when the table exists, so it is its own proof.
+  assert.equal(probe(`CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT); ${PROBE_INDEX}`, null).class, 'auto-additive');
+  // A second conditional create of a table this release already created changes nothing.
+  assert.equal(probe(`CREATE TABLE fresh(a); CREATE TABLE IF NOT EXISTS fresh(a); CREATE UNIQUE INDEX u ON fresh(a);`, ['fresh']).class, 'auto-additive');
+});
+
+test('the class agrees with a replayed legacy write: what breaks the previous Worker is manual', () => {
+  const legacyWrite = "INSERT INTO projects(name) VALUES ('Seed')";
+  const run = (existing) => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      if (existing) {
+        db.exec("CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO projects(name) VALUES ('Seed')");
+        db.exec(legacyWrite); // the previous Worker's write works before the migration
+        db.exec("DELETE FROM projects WHERE id = 2");
+      }
+      db.exec(PROBE);
+      const prior = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
+      let broke = false;
+      if (existing) { try { db.exec(legacyWrite); } catch (e) { broke = /UNIQUE constraint/.test(String(e.message)); } }
+      return { broke, cls: probe(PROBE, existing ? prior : []).class };
+    } finally { db.close(); }
+  };
+  assert.deepEqual(run(true), { broke: true, cls: 'manual' });
+  assert.deepEqual(run(false), { broke: false, cls: 'auto-additive' });
+});
+
+test('tablesIn lists created and renamed-to tables, and ignores comments and strings', () => {
+  const sql = `-- CREATE TABLE commented(a);
+    CREATE TABLE IF NOT EXISTS "A"(x TEXT DEFAULT 'CREATE TABLE inside(a)');
+    CREATE VIRTUAL TABLE fts USING fts5(body);
+    ALTER TABLE old_name RENAME TO new_name;
+    ALTER TABLE a RENAME COLUMN x TO y;
+    CREATE INDEX i ON a(x);`;
+  assert.deepEqual([...tablesIn(sql)].sort(), ['a', 'fts', 'new_name']);
+});
+
+test('the release step lists the prior tables from the baseline and the files that are not pending', () => {
+  const src = readFileSync(path.join(ROOT, 'scripts', 'release-rollback-class.mjs'), 'utf8');
+  assert.match(src, /priorTables: plan == null \? null : priorTables\(plan\)/);
+  assert.match(src, /schema_baseline\.sql/);
 });

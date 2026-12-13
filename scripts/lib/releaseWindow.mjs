@@ -51,7 +51,7 @@ import {
   BASELINE_CUTOFF, LEDGER_DDL, LEDGER_TABLE, applyPlan, checksum, compareMigrations,
   listMigrationFiles, migrationNumber, planActions,
 } from './migrationPlan.mjs';
-import { classifyMigrations, productionConfig } from './rollbackClass.mjs';
+import { classifyMigrations, productionConfig, tablesIn } from './rollbackClass.mjs';
 
 export const DB_OPTIONS = Object.freeze({ enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
 const PROBE_SCRIPT = fileURLToPath(new URL('../release-window-probe.mjs', import.meta.url));
@@ -280,7 +280,13 @@ export function rehearse(opts) {
   const baseNames = new Set(base.files.map((f) => f.name));
   const pending = candidateFiles.filter((f) => !baseNames.has(f.name)).sort((a, b) => compareMigrations(a.name, b.name));
   report.migrations = pending.map((f) => ({ file: f.name, checksum: f.checksum }));
-  const classified = classifyMigrations(pending.map((f) => ({ name: f.name, sql: f.sql })));
+  // The tables the base already has: a pending `CREATE TABLE IF NOT EXISTS` on one of them creates nothing.
+  let priorTables = null;
+  try {
+    priorTables = tablesIn(readFileSync(join(baseSqlDir, 'schema_baseline.sql'), 'utf8'));
+    for (const f of base.files) for (const t of tablesIn(f.sql)) priorTables.add(t);
+  } catch { priorTables = null; }
+  const classified = classifyMigrations(pending.map((f) => ({ name: f.name, sql: f.sql })), { priorTables });
   report.classifier = { class: classified.reasons.length ? 'manual' : pending.length ? 'auto-additive' : 'auto', reasons: classified.reasons.map((r) => ({ rule: r.rule, file: r.file, line: r.line })) };
   pass('1', { base_files: base.files.length, answers: base.answers });
 
