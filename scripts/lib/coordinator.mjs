@@ -488,21 +488,32 @@ export function compareDigests(local, recorded) {
 }
 
 /**
- * Which part of the lifecycle report an event needs. A comment without a STATUS block, before or after an
- * edit, cannot change a suggestion: skip it, with no request. A STATUS comment or an issue edit changes
- * one issue: read only it. A close or reopen can change the issues that name it as a dependency, so
- * that, like the schedule, is the full sweep.
+ * Which part of the lifecycle report an event needs.
+ *
+ *   skip        a comment without a STATUS block before or after an edit, or an edit that left the
+ *               comment as it was: it cannot change a suggestion, so no request is made
+ *   issue       a STATUS comment, or an issue edit: that one issue changes
+ *   dependents  an issue closed or reopened: it and the open issues that name it as a dependency
+ *   sweep       the schedule, or an event with no issue: the full sweep
+ *
+ * The report never writes to GitHub, so a duplicate delivery repeats the same reads and writes the same
+ * report; the workflow's per-issue concurrency group keeps it to one pending run per issue.
  */
 export function reportScope(event = {}) {
   const issue = event.issue;
   if (!issue || issue.pull_request || event.pull_request) return { mode: 'sweep' };
   if (event.comment) {
+    const after = event.comment.body || '';
     const before = event.changes?.body?.from;
-    if (!STATUS_BLOCK.test(event.comment.body || '') && !STATUS_BLOCK.test(before || '')) {
+    if (typeof before === 'string' && before === after) {
+      return { mode: 'skip', number: issue.number, reason: 'the edit left the comment unchanged' };
+    }
+    if (!STATUS_BLOCK.test(after) && !STATUS_BLOCK.test(before || '')) {
       return { mode: 'skip', number: issue.number, reason: 'the comment carries no STATUS block' };
     }
     return { mode: 'issue', number: issue.number };
   }
   if (event.action === 'edited') return { mode: 'issue', number: issue.number };
+  if (event.action === 'closed' || event.action === 'reopened') return { mode: 'dependents', number: issue.number, action: event.action };
   return { mode: 'sweep' };
 }

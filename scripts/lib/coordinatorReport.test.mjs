@@ -85,14 +85,14 @@ const statusComment = { id: 77, body: 'Taking this.\n\n```text\nSTATUS\ntask: #5
 const plainComment = { id: 78, body: 'Thanks, looks right to me.', user: { login: 'synthetic-member' }, author_association: 'MEMBER' };
 const onIssue = (comment, extra = {}) => ({ action: 'created', issue: issue(TARGET), comment, ...extra });
 
-test('scope: a plain comment is skipped, a STATUS comment or an edit reads one issue, a close or the schedule sweeps', () => {
+test('scope: a plain comment is skipped, a STATUS comment or an edit reads one issue, a close reads its dependents, the schedule sweeps', () => {
   assert.deepEqual(reportScope({}), { mode: 'sweep' });
   assert.equal(reportScope(onIssue(plainComment)).mode, 'skip');
   assert.deepEqual(reportScope(onIssue(statusComment)), { mode: 'issue', number: TARGET });
   // An edit that removes a STATUS block still changes the claim evidence.
   assert.equal(reportScope(onIssue(plainComment, { action: 'edited', changes: { body: { from: statusComment.body } } })).mode, 'issue');
   assert.deepEqual(reportScope({ action: 'edited', issue: issue(TARGET) }), { mode: 'issue', number: TARGET });
-  for (const action of ['closed', 'reopened']) assert.equal(reportScope({ action, issue: issue(TARGET) }).mode, 'sweep', action);
+  for (const action of ['closed', 'reopened']) assert.deepEqual(reportScope({ action, issue: issue(TARGET) }), { mode: 'dependents', number: TARGET, action }, action);
   // "STATUS" inside a sentence is not a STATUS block.
   assert.equal(reportScope(onIssue({ ...plainComment, body: 'The STATUS line above is old.' })).mode, 'skip');
   assert.equal(reportScope({ action: 'created', issue: { ...issue(TARGET), pull_request: {} }, comment: statusComment }).mode, 'sweep');
@@ -202,4 +202,76 @@ test('workflow: per-job concurrency keeps the sweep apart, triggers and read-onl
   // The job starts for a comment only when STATUS appears in it now or before the edit.
   assert.match(job.if, /contains\(github\.event\.comment\.body, 'STATUS'\) \|\| contains\(github\.event\.changes\.body\.from, 'STATUS'\)/);
   assert.match(job.if, /!contains\(github\.event\.comment\.body, '<!-- coordinator-audit:v1'\)/);
+});
+
+// Ten events in the order GitHub might deliver them: two issues, a duplicate, an edit, a plain comment, the schedule.
+const jobGroup = event => (event.schedule ? 'coordinator-lifecycle-report-sweep' : `coordinator-lifecycle-report-issue-${event.issue.number}`);
+
+test('duplicate delivery: the same event twice makes the same reads, writes nothing and reports the same id', () => {
+  const event = onIssue(statusComment);
+  const first = run(event);
+  const second = run(structuredClone(event));
+  assert.deepEqual(second.requests, first.requests, 'the same reads, nothing extra on the second delivery');
+  assert.equal(second.report.id, first.report.id, 'the same report: nothing to reconcile between them');
+  assert.deepEqual(second.report.entries, first.report.entries);
+  // Every request is a GET (fakeGitHub asserts it), so neither delivery posts a comment or a label.
+  assert.equal(jobGroup(event), jobGroup(structuredClone(event)), 'one concurrency group: GitHub holds one pending run for both');
+});
+
+test('concurrent events: each issue reads only itself, in its own group, and none touches the sweep', () => {
+  const other = TARGET + 1;
+  const events = [
+    onIssue(statusComment),
+    { action: 'created', issue: issue(other), comment: { ...statusComment, id: 79, body: 'STATUS\ntask: #502' } },
+    onIssue(statusComment),
+    { action: 'edited', issue: issue(other) },
+    onIssue(plainComment),
+  ];
+  const runs = events.map(run);
+  const repoWide = path => path.startsWith('/issues?state=') || path.startsWith('/issues/comments?');
+  for (const [i, { requests }] of runs.entries()) {
+    assert.ok(!requests.some(repoWide), `event ${i} made no repository-wide read`);
+    const touched = new Set(requests.map(path => Number(/^\/issues\/(\d+)/.exec(path)?.[1])).filter(Boolean));
+    touched.delete(499); // #501's own dependency
+    assert.deepEqual([...touched], i === 4 ? [] : [events[i].issue.number], `event ${i} read only its own issue`);
+  }
+  const groups = events.map(jobGroup);
+  assert.equal(new Set(groups).size, 2, 'two issues, two groups');
+  assert.ok(!groups.includes(jobGroup({ schedule: true })), 'no issue event shares the sweep group, so none can replace it');
+  const total = runs.reduce((sum, r) => sum + r.requests.length, 0);
+  const sweep = run({}).requests.length;
+  assert.ok(total < 5 * sweep, `${total} requests for five events, against ${5 * sweep} if each swept`);
+});
+
+test('status-only updates: an unchanged edit or a plain edit reads nothing; a block added, changed or removed reads the issue', () => {
+  const edit = (before, after) => onIssue({ ...statusComment, body: after }, { action: 'edited', changes: { body: { from: before } } });
+  const cases = [
+    [statusComment.body, statusComment.body, 'skip'],                       // re-delivered or no-op edit
+    ['plain words', 'other plain words', 'skip'],                           // no block on either side
+    ['plain words', statusComment.body, 'issue'],                           // block added
+    [statusComment.body, `${statusComment.body}\nstate: BLOCKED`, 'issue'], // block changed
+    [statusComment.body, 'plain words', 'issue'],                           // block removed
+  ];
+  for (const [before, after, mode] of cases) {
+    const event = edit(before, after);
+    assert.equal(reportScope(event).mode, mode, `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    const { requests, report: written } = run(event);
+    if (mode === 'skip') { assert.deepEqual(requests, []); assert.equal(written, null); }
+    else assert.equal(written.scope, 'issue');
+  }
+  assert.equal(reportScope(edit(statusComment.body, statusComment.body)).reason, 'the edit left the comment unchanged');
+});
+
+test('a close reads the open issues that depend on it, not the repository sweep, and agrees with the sweep', () => {
+  const closed = run({ action: 'closed', issue: issue(499, { state: 'closed' }) });
+  assert.equal(closed.report.scope, 'dependents');
+  assert.deepEqual(closed.report.entries.map(row => [row.number, row.trigger]), [[TARGET, 'dependency #499 closed']]);
+  assert.ok(!closed.requests.some(path => path.startsWith('/issues/comments?') || path.startsWith('/issues?state=closed')), 'no comment or closed-issue sweep');
+  const sweep = run({}, [TARGET]);
+  const [fromSweep] = sweep.report.entries.filter(row => row.number === TARGET);
+  assert.deepEqual(closed.report.entries[0], { ...fromSweep, trigger: 'dependency #499 closed' }, 'the same suggestion and evidence');
+  assert.ok(closed.requests.length < sweep.requests.length, `${closed.requests.length} < ${sweep.requests.length}`);
+  // A reopen of the target reads the target itself; nothing names it as a dependency.
+  const reopened = run({ action: 'reopened', issue: issue(TARGET) });
+  assert.deepEqual(reopened.report.entries.map(row => [row.number, row.trigger]), [[TARGET, 'event concerns this issue']]);
 });

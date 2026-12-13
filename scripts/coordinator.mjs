@@ -287,6 +287,7 @@ export function report(out, since = new Date(Date.now() - 36 * 36e5).toISOString
   }
   mkdirSync(out, { recursive: true });
   if (scope.mode === 'issue') return reportIssue(out, since, scope.number);
+  if (scope.mode === 'dependents') return reportDependents(out, since, scope);
   const stopAt = Date.now() + 4 * 60_000;
   const all = pages('/issues?state=open');
   const mainSha = gh('GET', '/commits/main').sha;
@@ -334,6 +335,23 @@ function reportIssue(out, since, number) {
   const { rows: recent, incomplete: incompletePulls } = recentPulls(since);
   const entries = [observeIssue([number, 'event concerns this issue'], slim(raw), { mainSha, openPulls, recent })];
   writeReport(out, { mainSha, since, scope: 'issue', incompletePulls, entries });
+}
+
+// A close or reopen can change only that issue and the open issues that name it as a dependency:
+// read the open list to find them, not the repository's comments, closed issues or label states.
+function reportDependents(out, since, { number, action }) {
+  const all = pages('/issues?state=open');
+  const mainSha = gh('GET', '/commits/main').sha;
+  const issues = all.filter(issue => !issue.pull_request).map(slim);
+  const openPulls = all.filter(issue => issue.pull_request);
+  const { rows: recent, incomplete: incompletePulls } = recentPulls(since);
+  const picked = [
+    ...issues.filter(issue => issue.number === number).map(issue => [issue, 'event concerns this issue']),
+    ...issues.filter(issue => issue.number !== number && namedDependencies(issue).includes(number))
+      .map(issue => [issue, `dependency #${number} ${action}`]),
+  ];
+  const entries = picked.slice(0, 20).map(([issue, trigger]) => observeIssue([issue.number, trigger], issue, { mainSha, openPulls, recent }));
+  writeReport(out, { mainSha, since, scope: 'dependents', incompletePulls, entries, deferred: picked.length - entries.length });
 }
 
 function plan(input, out) {
