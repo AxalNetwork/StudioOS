@@ -202,7 +202,11 @@ function resetStores() {
 }
 
 /** Mount through the stub DOM: `by(testid)`, `all(testid)`, `click`, `text`. */
-async function mount(el, { reads, storage = {} } = {}) {
+/**
+ * D9834: `settings: true` presses the gear after the first render, so a test of the switch, the models or
+ * the usage reads them where they now are, in the settings sheet over the rail.
+ */
+async function mount(el, { reads, storage = {}, settings = false } = {}) {
   resetStores();
   const restore = installDocument();
   fullStorage();
@@ -219,7 +223,7 @@ async function mount(el, { reads, storage = {} } = {}) {
   const all = (id) => nodes().filter((n) => pr(n)['data-testid'] === id);
   const by = (id) => all(id)[0];
   const txt = (n) => (!n ? '' : n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(txt).join(' ') : n.textContent || '');
-  return {
+  const api_ = {
     by, all, pr, settle, stub, nodes,
     text: (n = document.body) => txt(n).replace(/\s+/g, ' ').trim(),
     async click(id) { const n = by(id); if (!n) throw new Error(`Missing ${id}`); await act(async () => { await pr(n).onClick?.({ preventDefault() {} }); }); await settle(); },
@@ -227,6 +231,8 @@ async function mount(el, { reads, storage = {} } = {}) {
     async render(next) { await act(async () => { root.render(next); }); await settle(); },
     async unmount() { await act(async () => root.unmount()); stub.restore(); restore(); resetStores(); },
   };
+  if (settings) await api_.click('button-worker-rail-settings');
+  return api_;
 }
 
 const viewing = (shellRole, child) => h(ViewModeContext.Provider, { value: { shellRole } }, child);
@@ -251,9 +257,10 @@ test('16 · removed (PR 2): no rail draws an id, an estimate, a receipt or the o
   const banned = /@cf\/|≈|Last run|This page this month|Model · this page|INHERITED|Drafts only/;
   // A server render, and a mounted rail with every read answered.
   assert.doesNotMatch(ssr(h(WorkerRail, { workspace: 'Validate' })), banned);
-  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate', note: deskNote('Validate') })));
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate', note: deskNote('Validate') })), { settings: true });
   try {
     const all = m.text();
+    // D9834: the models are in the settings sheet now.
     assert.match(all, /Suggested for this page/);
     assert.doesNotMatch(all, banned);
   } finally { await m.unmount(); }
@@ -265,25 +272,20 @@ test('9 · the rail reads "Eadwyn AI" with the Eadwyn mark, never "Worker AI"', 
   const html = ssr(h(WorkerRail, { workspace: 'Build' }));
   assert.match(html, /<img src="\/eadwyn-ai\.png"[^>]*class="fwr-mark"/);
   assert.match(html, /<span class="fwr-title-text">Eadwyn AI<\/span>/);
-  assert.match(html, /aria-label="Eadwyn AI · Build"/);
-  assert.match(html, /Collapse the Eadwyn AI rail/);
+  // D9834 (ERL-04, ERL-41): the aside is named "Eadwyn AI"; the toggle "Collapse Eadwyn".
+  assert.match(html, /<aside class="fwr"[^>]*aria-label="Eadwyn AI"/);
+  assert.match(html, /Collapse Eadwyn/);
   assert.doesNotMatch(html, /Worker AI/);
 });
 
-test('9 · the pill names the viewer\'s licence, in the app\'s colours; exploring draws none', () => {
-  const pill = (shellRole) => {
-    const html = ssr(viewing(shellRole, h(WorkerRail, { workspace: 'Home', role: 'founder' })));
-    const m = /<span class="fwr-pill" style="([^"]*)"[^>]*data-testid="text-worker-rail-profile">([^<]*)<\/span>/.exec(html);
-    return m ? { style: m[1], word: m[2] } : null;
-  };
-  const WORDS = { founder: 'Founder', investor: 'Investor', advisor: 'Advisor', partner: 'Operating Partner', super_admin: 'HQ', admin: 'Admin', branch_admin: 'Admin' };
-  for (const [role, word] of Object.entries(WORDS)) assert.equal(pill(role)?.word, word, role);
-  assert.equal(pill('exploring'), null, 'exploring draws a pill');
-  // The app's colours, not the canvas's (AIR:77 swaps advisor and partner).
-  assert.match(pill('advisor').style, new RegExp(`--fwr-pill-ink-light:${ACCENT.advisor.deep}`));
-  assert.match(pill('advisor').style, new RegExp(`--fwr-pill-ink-dark:${ACCENT.advisor.deepDark}`));
-  assert.match(pill('partner').style, new RegExp(`--fwr-pill-ink-light:${ACCENT.partner.deep}`));
-  assert.match(pill('partner').style, new RegExp(`--fwr-pill-bg-light:${ACCENT.partner.tint}`));
+test('9 · D9834 (ERL-04): the header names what Eadwyn reads here, not the viewer\'s licence', () => {
+  // The canvas's header is the mark, "Eadwyn AI", one "Reads …" line, the gear and collapse: no pill.
+  const html = ssr(viewing('advisor', h(WorkerRail, { workspace: 'Home', role: 'founder' })));
+  assert.doesNotMatch(html, /fwr-pill|text-worker-rail-profile/);
+  assert.match(html, /data-testid="text-worker-rail-reads">Reads Home</);
+  const named = ssr(h(WorkerRail, { workspace: 'Revenue', reads: 'Reads revenue, sources and disputes' }));
+  assert.match(named, /data-testid="text-worker-rail-reads">Reads revenue, sources and disputes</);
+  assert.match(named, /aria-label="Eadwyn settings" aria-haspopup="dialog" aria-expanded="false"/);
 });
 
 test('9 · Account has no rail; a rail keeps its host accent and viewer label', () => {
@@ -291,9 +293,8 @@ test('9 · Account has no rail; a rail keeps its host accent and viewer label', 
   assert.doesNotMatch(codeOnly(read('frontend/src/pages/SettingsPage.jsx')), /<WorkerRail\b/);
   const html = ssr(viewing('investor', h(WorkerRail, { workspace: 'Account', role: 'founder' })));
   assert.match(html, new RegExp(`<aside class="fwr"[^>]*style="--fwr-accent-light:${ACCENT.founder.deep}`));
-  assert.match(html, />Investor<\/span>/);
-  // Outside the view-mode provider the role prop stands in for the viewer.
-  assert.match(ssr(h(WorkerRail, { workspace: 'Deals', role: 'investor' })), />Investor<\/span>/);
+  // D9834: the investor rail takes the investor accent; no licence pill is drawn.
+  assert.match(ssr(h(WorkerRail, { workspace: 'Deals', role: 'investor' })), new RegExp(`--fwr-accent-light:${ACCENT.investor.deep}`));
 });
 
 // ── 10 · Crumbs ───────────────────────────────────────────────────────
@@ -305,16 +306,14 @@ test('10 · crumbs come from the provider, a record view adds its title, and cle
   const m = await mount(h(RailCrumbsProvider, { section: 'Validate', module: 'Customer research' },
     h(WorkerRail, { workspace: 'Validate' }), h(RecordView)));
   try {
-    const crumbs = () => m.text(m.by('text-worker-rail-crumbs'));
-    assert.equal(crumbs(), 'Validate › Customer research');
+    // D9834 (ERL-04): the crumbs are the header's "Reads …" line.
+    const crumbs = () => m.text(m.by('text-worker-rail-reads'));
+    assert.equal(crumbs(), 'Reads Validate › Customer research');
     await m.act(() => setCrumbs({ record: 'Interview with Ana Torres' }));
-    assert.equal(crumbs(), 'Validate › Customer research › Interview with Ana Torres');
+    assert.equal(crumbs(), 'Reads Validate › Customer research › Interview with Ana Torres');
     assert.deepEqual(seen, { section: 'Validate', module: 'Customer research', record: 'Interview with Ana Torres' });
-    const last = m.nodes().filter((n) => m.pr(n).className === 'fwr-crumb').at(-1);
-    assert.equal(m.pr(last)['data-last'], 'true', 'the last crumb is not the bold one');
-    assert.equal(m.text(last), 'Interview with Ana Torres');
     await m.act(() => setCrumbs({ record: null }));
-    assert.equal(crumbs(), 'Validate › Customer research');
+    assert.equal(crumbs(), 'Reads Validate › Customer research');
   } finally { await m.unmount(); }
 });
 
@@ -329,7 +328,7 @@ test('10 · CycleRoute provides the cycle and, on a module route, the module, ar
 
 test('10 · without a provider the crumbs are the workspace alone, and the setter does nothing', () => {
   const html = ssr(h(WorkerRail, { workspace: 'Perks & Products' }));
-  assert.match(html, /data-testid="text-worker-rail-crumbs"><span class="fwr-crumb" data-last="true">Perks &amp; Products<\/span><\/div>/);
+  assert.match(html, /data-testid="text-worker-rail-reads">Reads Perks &amp; Products<\/small>/);
   function Probe() { useSetRailCrumbs()({ record: 'x' }); return h('i', null, String(useRailCrumbs())); }
   assert.equal(ssr(h(Probe)), '<i>null</i>');
 });
@@ -341,47 +340,58 @@ test('10 · without a provider the crumbs are the workspace alone, and the sette
 // PR 1 kept a page with fills off (Manual); PR 2 makes AI on by default on
 // every page, and `fills` is a retired prop the rail no longer reads.
 
-test('11 · with fills: the switch, AI on by default, the desk\'s sentence and the suggestions block', () => {
+// D9834 (ERL-03, owner 16 Nov) moves the switch into the settings sheet and names it for what it turns
+// on: "Eadwyn on this page", checked while Eadwyn is on.
+
+test('11 · with fills: the switch is in the sheet, AI on by default, the desk\'s sentence and the suggestions block', async () => {
   resetStores();
+  // The rail itself draws no switch and no model.
   const html = ssr(h(WorkerRail, { workspace: 'Validate', fills: true, note: deskNote('Validate') }));
-  assert.match(html, /role="switch" aria-checked="false"[^>]*data-testid="switch-worker-rail-ai-off"><span class="fwr-ai-switch-label">Turn off AI assistance on this page<\/span>/);
-  assert.ok(!html.includes(MANUAL_LINE));
+  assert.doesNotMatch(html, /role="switch"|worker-rail-suggestions|Suggested for this page/);
   assert.equal(MANUAL_LINE, 'Eadwyn won\u2019t suggest or draft on this page. Your work saves as usual.');
-  assert.match(html, /data-ai="on" data-testid="worker-rail-suggestions"/);
-  assert.match(html, /Suggested for this page/);
-  assert.ok(html.includes(deskNote('Validate')));
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate', fills: true, note: deskNote('Validate') })), { settings: true });
+  try {
+    const sw = m.by('switch-worker-rail-ai');
+    assert.equal(m.pr(sw).role, 'switch');
+    assert.equal(m.pr(sw)['aria-checked'], true);
+    assert.equal(m.text(sw), 'Eadwyn on this page');
+    assert.ok(!m.text().includes(MANUAL_LINE));
+    assert.equal(m.pr(m.by('worker-rail-suggestions'))['data-ai'], 'on');
+    assert.match(m.text(), /Suggested for this page/);
+    assert.ok(m.text().includes(deskNote('Validate')));
+  } finally { await m.unmount(); }
   // `fills` decides nothing now (validate_fills_the_blanks holds the rest).
   const src = codeOnly(read(RAIL));
   assert.doesNotMatch(src, /fills = false,|modeChoice/);
 });
 
 test('11 · turning AI off hides the suggestions and writes the mode to the Worker; on again shows them', async () => {
-  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate', fills: true, note: deskNote('Validate') })));
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate', fills: true, note: deskNote('Validate') })), { settings: true });
   try {
     assert.equal(m.text(m.by('text-worker-rail-mode')), deskNote('Validate'));
-    await m.click('switch-worker-rail-ai-off');
+    await m.click('switch-worker-rail-ai');
     assert.equal(m.pr(m.by('worker-rail-suggestions'))['data-ai'], 'off');
-    assert.equal(m.pr(m.by('switch-worker-rail-ai-off'))['aria-checked'], true);
+    assert.equal(m.pr(m.by('switch-worker-rail-ai'))['aria-checked'], false);
     assert.equal(m.text(m.by('text-worker-rail-mode')), MANUAL_LINE);
     assert.deepEqual(cardIds(m), [], 'a card is drawn with AI off');
     assert.deepEqual(m.stub.setMode, [['validate', 'manual']]);
-    await m.click('switch-worker-rail-ai-off');
+    await m.click('switch-worker-rail-ai');
     assert.deepEqual(m.stub.setMode.at(-1), ['validate', 'eadwyn']);
     assert.equal(m.text(m.by('text-worker-rail-mode')), deskNote('Validate'));
     assert.ok(cardIds(m).length > 0);
   } finally { await m.unmount(); }
 });
 
-test('11 · without fills: the switch is drawn, AI is on, and no "no switch" line', () => {
-  resetStores();
-  const build = ssr(h(WorkerRail, { workspace: 'Build' }));
-  assert.match(build, /role="switch" aria-checked="false"[^>]*data-testid="switch-worker-rail-ai-off"/);
-  assert.doesNotMatch(build, /No switch here|Nothing on this page fills a blank/);
-  assert.match(build, /data-ai="on"/, 'a page with no fills starts with AI off');
-  assert.ok(!build.includes(MANUAL_LINE));
-  const research = ssr(h(WorkerRail, { workspace: 'Research' }));
-  assert.ok(!research.includes(ASSIST_SURFACES.workspace.desks.Research.none), 'the "no switch" desk sentence is back');
-  assert.match(research, /data-testid="switch-worker-rail-ai-off"/);
+test('11 · without fills: the switch is drawn, AI is on, and no "no switch" line', async () => {
+  for (const ws of ['Build', 'Research']) {
+    const m = await mount(h(WorkerRail, { workspace: ws }), { settings: true });
+    try {
+      assert.equal(m.pr(m.by('switch-worker-rail-ai'))['aria-checked'], true, `${ws} starts with AI off`);
+      assert.doesNotMatch(m.text(), /No switch here|Nothing on this page fills a blank/);
+      assert.ok(!m.text().includes(MANUAL_LINE));
+      if (ws === 'Research') assert.ok(!m.text().includes(ASSIST_SURFACES.workspace.desks.Research.none), 'the "no switch" desk sentence is back');
+    } finally { await m.unmount(); }
+  }
 });
 
 // ── 12 to 15 · Suggestions, options, picks, all models ────────────────
@@ -417,7 +427,7 @@ test('All models is the new canvas\'s ten groups, and its ids are the router\'s'
 // #4313 part 3: the fake answers a page with the row the Worker builds from its kind's job (`railRows()`),
 // since no page row stores a list. Customer research is speech, VA1: Whisper Turbo, then Nova-3.
 test('12 · Customer research draws its job\'s two cards: Whisper, then Nova-3, in VA1\'s order, with role and line', async () => {
-  const m = await mount(onPage('/validate/customer-research', h(WorkerRail, { workspace: 'Validate' })));
+  const m = await mount(onPage('/validate/customer-research', h(WorkerRail, { workspace: 'Validate' })), { settings: true });
   try {
     assert.deepEqual(m.stub.page, [['Founder · Validate · Customer research', null]]);
     assert.deepEqual(cardIds(m), [WHISPER, NOVA].map((id) => `card-worker-rail-model-${id.split('/').pop()}`));
@@ -431,7 +441,7 @@ test('12 · Customer research draws its job\'s two cards: Whisper, then Nova-3, 
 });
 
 test('12 · a failed read is Unreadable with a retry; no page key, or no row, says "Not recorded" and why', async () => {
-  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })), { reads: { rail: () => new Error('down') } });
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })), { reads: { rail: () => new Error('down') } , settings: true });
   try {
     const block = m.by('worker-rail-suggestions');
     assert.match(m.text(block), /could not be read/);
@@ -440,18 +450,19 @@ test('12 · a failed read is Unreadable with a retry; no page key, or no row, sa
     assert.deepEqual(cardIds(m), []);
   } finally { await m.unmount(); }
   const none = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })),
-    { reads: { rail: () => Object.assign(new Error('no row'), { status: 404 }) } });
+    { reads: { rail: () => Object.assign(new Error('no row'), { status: 404 }) } , settings: true });
   try {
     assert.equal(none.text(none.by('text-worker-rail-model-none')), 'Not recorded. The rail\'s model list has no row for this page yet.');
     assert.equal(none.by('worker-rail-model-unreadable'), undefined, 'a page with no row reads as a failure');
   } finally { await none.unmount(); }
   // Off the canvas (D768's `offCanvas`), and outside the shell, nothing is read.
-  const off = await mount(onPage('/account', h(WorkerRail, { workspace: 'Account' })));
+  const off = await mount(onPage('/account', h(WorkerRail, { workspace: 'Account' })), { settings: true });
   try {
     assert.deepEqual(off.stub.page, []);
     assert.equal(off.text(off.by('text-worker-rail-model-none')), 'Not recorded. This page has no row in the rail\'s model list.');
   } finally { await off.unmount(); }
-  assert.match(ssr(h(WorkerRail, { workspace: 'Build' })), /data-testid="text-worker-rail-model-none">Not recorded\. This page has no row in the rail&#x27;s model list\.</);
+  // D9834: the rail itself draws no model block; the sheet holds it.
+  assert.doesNotMatch(ssr(h(WorkerRail, { workspace: 'Build' })), /text-worker-rail-model-none/);
 });
 
 test('12 · "Default" is the matrix\'s role word; the checked card is the member\'s pick, else the row\'s first', () => {
@@ -473,7 +484,7 @@ test('12 · "Default" is the matrix\'s role word; the checked card is the member
 });
 
 test('13 · with no option open the page offers no pick (#4313): its cards are not buttons and nothing is stored', async () => {
-  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })));
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })), { settings: true });
   try {
     const card = m.by('card-worker-rail-model-mistral-small-3.1-24b-instruct');
     assert.equal(card.tagName, 'DIV', 'a page card is not a button');
@@ -487,7 +498,7 @@ function OpenOption({ k, label }) { useRailOption(k, label); return null; }
 
 test('14 · "On this page" lists the page\'s options; an open option moves the rail to its row, its label the last crumb', async () => {
   const path = '/validate/customer-research';
-  const m = await mount(onPage(path, h(WorkerRail, { workspace: 'Validate' })));
+  const m = await mount(onPage(path, h(WorkerRail, { workspace: 'Validate' })), { settings: true });
   try {
     const rows = m.nodes().map((n) => String(m.pr(n)['data-testid'] || '')).filter((id) => id.startsWith('row-worker-rail-option-'));
     assert.deepEqual(rows, ['transcribe:interview', 'transcribe:session', 'transcribe:recording', 'summarise:session', 'structure:transcript', 'ask:transcript', 'draft:validate/interview-guide']
@@ -497,10 +508,10 @@ test('14 · "On this page" lists the page\'s options; an open option moves the r
   } finally { await m.unmount(); }
   const o = await mount(onPage(path, h(React.Fragment, null,
     h(RailCrumbsProvider, { section: 'Validate', module: 'Customer research' }, h(WorkerRail, { workspace: 'Validate' })),
-    h(OpenOption, { k: 'ask:transcript', label: 'Ask' }))));
+    h(OpenOption, { k: 'ask:transcript', label: 'Ask' }))), { settings: true });
   try {
     assert.deepEqual(o.stub.page.at(-1), ['Founder · Validate · Customer research', 'ask:transcript']);
-    assert.equal(o.text(o.by('text-worker-rail-crumbs')), 'Validate › Customer research › Ask');
+    assert.equal(o.text(o.by('text-worker-rail-reads')), 'Reads Validate › Customer research › Ask');
     assert.equal(cardIds(o)[0], 'card-worker-rail-model-kimi-k2.6');
     assert.equal(o.pr(o.by('row-worker-rail-option-ask:transcript'))['data-open'], 'true');
     assert.equal(o.text(o.by('text-worker-rail-model-note')), 'Remembered for this option. Switching changes nothing already accepted.');
@@ -536,7 +547,7 @@ test('15 · all models: the canvas\'s groups in order, only the non-empty ones, 
   const withGuard = railView({ reading: { loading: false, data: { ...answer, models: [...answer.models, { id: GUARD, role: null, line: null }] } }, page: answer.page, option: 'fill:pain_tag' });
   assert.equal(withGuard.groups.at(-1).chips[0].pickable, false, 'a row that lists the guard makes it pickable');
   // Mounted with no option open: no row is a button (#4313 part 2).
-  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })));
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })), { settings: true });
   try {
     await m.click('button-worker-rail-all-models');
     assert.notEqual(m.by('chip-worker-rail-model-glm-4.7-flash').tagName, 'BUTTON');
@@ -548,12 +559,12 @@ test('15 · all models: the canvas\'s groups in order, only the non-empty ones, 
 test('11 · a pick and a mode set on another device are in place after a load', async () => {
   const prefs = { ok: true, modes: { validate: 'manual' }, models: {} };
   const rail = (page, option) => railAnswer(page, option, { pick: '@cf/zai-org/glm-4.7-flash' });
-  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate', note: deskNote('Validate') })), { reads: { prefs, rail } });
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate', note: deskNote('Validate') })), { reads: { prefs, rail } , settings: true });
   try {
     assert.equal(m.stub.read, 1, 'the rail did not read the Worker\'s preferences');
-    assert.equal(m.pr(m.by('switch-worker-rail-ai-off'))['aria-checked'], true, 'the stored mode did not reach the switch');
+    assert.equal(m.pr(m.by('switch-worker-rail-ai'))['aria-checked'], false, 'the stored mode did not reach the switch');
     assert.equal(m.text(m.by('text-worker-rail-mode')), MANUAL_LINE);
-    await m.click('switch-worker-rail-ai-off');
+    await m.click('switch-worker-rail-ai');
     // #4313 part 2: the read's pick is shown as the model in use; with no option open it is not a radio.
     assert.equal(m.pr(m.by('card-worker-rail-model-glm-4.7-flash'))['data-selected'], 'false');
     assert.ok(m.by('card-worker-rail-model-glm-4.7-flash'), 'the stored pick\'s card is drawn');
@@ -563,12 +574,12 @@ test('11 · a pick and a mode set on another device are in place after a load', 
 test('AI off: no card or row is drawn to pick; turning AI on draws them again', async () => {
   // D769 (D720 §6): D698 dimmed the list in Manual; with AI off the rail now
   // draws no suggestions at all.
-  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })), { storage: { 'assist_mode:validate': false } });
+  const m = await mount(onPage('/validate/problem-discovery', h(WorkerRail, { workspace: 'Validate' })), { storage: { 'assist_mode:validate': false } , settings: true });
   try {
     assert.equal(m.by('card-worker-rail-model-llama-3.3-70b-instruct-fp8-fast'), undefined, 'a card is drawn with AI off');
     assert.ok(!m.nodes().some((n) => String(m.pr(n)['data-testid']).startsWith('chip-')));
     assert.equal(m.by('worker-rail-options'), undefined, 'the options are drawn with AI off');
-    await m.click('switch-worker-rail-ai-off');
+    await m.click('switch-worker-rail-ai');
     // #4313 part 2: drawn again with AI on; a page card is not a button (the page has no pick).
     assert.equal(m.by('card-worker-rail-model-llama-3.3-70b-instruct-fp8-fast').tagName, 'DIV');
   } finally { await m.unmount(); }
@@ -576,15 +587,19 @@ test('AI off: no card or row is drawn to pick; turning AI on draws them again', 
 
 // ── 17 · Safety ───────────────────────────────────────────────────────
 
-test('17 · every rail ends its safety line with "Eadwyn drafts; you send.", after the guard sentence', () => {
+test('17 · every rail ends its safety line with "Eadwyn drafts; you send.", after the guard sentence', async () => {
   // D769 (D720 §8): D763 part 2 made "Llama Guard 3 8B checks every run" true,
   // so the rail draws it again; `airail_d720_rail.test.mjs` holds its price and
   // its dependence on the Worker's `guard.every_run`.
   assert.equal(SAFETY_LINE, 'Eadwyn drafts; you send.');
+  // D9834: the guard sentence is in the settings sheet; the rail's own foot is the trust line.
   for (const ws of ['Validate', 'Build', 'Research', 'Deals', 'Learning']) {
-    const html = ssr(h(WorkerRail, { workspace: ws }));
-    assert.match(html, /data-testid="text-worker-rail-safety">Llama Guard 3 8B checks every run[^<]*\. Eadwyn drafts; you send\.</);
-    assert.doesNotMatch(html, /screens|Screened/i);
+    const m = await mount(h(WorkerRail, { workspace: ws }), { settings: true });
+    try {
+      assert.match(m.text(m.by('text-worker-rail-safety')), /^Llama Guard 3 8B checks every run[^]*\. Eadwyn drafts; you send\.$/);
+      assert.doesNotMatch(m.text(), /screens|Screened/i);
+      assert.equal(m.text(m.by('text-worker-rail-trust')), '◎ Eadwyn drafts; you send.');
+    } finally { await m.unmount(); }
   }
   assert.doesNotMatch(codeOnly(read(RAIL)), /safetyNote|desks\?\.\[workspace\]\?\.safety/, 'a desk safety sentence is back on the rail');
 });
@@ -652,7 +667,12 @@ test('19 · the panel serves a founder on a founder page: it opens with the labe
     assert.equal(m.pr(dialog)['aria-modal'], 'true');
     assert.equal(m.text(m.by('text-eadwyn-panel-label')), 'Validate · Overview');
     assert.equal(m.pr(m.by('button-eadwyn-panel-close'))['aria-label'], 'Close Eadwyn AI');
-    assert.match(m.text(panel), /Suggested for this page[\s\S]*Usage/);
+    // D9834: the panel holds the working rail; its gear opens the settings sheet inside the panel.
+    assert.match(m.text(panel), /Nothing from Eadwyn on this page yet\.[\s\S]*Eadwyn drafts; you send\./);
+    await m.click('button-worker-rail-sheet-settings');
+    assert.equal(m.pr(m.by('worker-rail-settings'))['aria-modal'], 'true', 'the sheet over a phone panel is not modal');
+    assert.match(m.text(m.by('eadwyn-panel')), /Suggested for this page[\s\S]*Usage/);
+    await m.click('button-worker-rail-settings-back');
     assert.equal(m.all('worker-rail-sheet').length, 0, 'a founder got the sheet');
     // The floating button opens the panel, never the sheet.
     await m.act(() => eadwynPanelEvent({ type: 'close' }));
@@ -966,7 +986,8 @@ test('22 · check-regulated-wording passes, the panel is a listed surface, and t
   // fails the check as stale); D698.md records the verdict instead.
   const { visibleText } = await import('../../scripts/check-regulated-wording.mjs');
   assert.ok(!visibleText(read(RAIL)).some((s) => /\badvis/i.test(s)), 'the rail\'s scanned copy names an advisor');
-  assert.match(read(RAIL), /advisor: 'Advisor',/);
+  // D9834: the pill is gone from the rail (ERL-04), and with it the one-word licence names.
+  assert.doesNotMatch(read(RAIL), /advisor: 'Advisor',/);
   const run = spawnSync(process.execPath, ['scripts/check-regulated-wording.mjs'], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
@@ -1021,7 +1042,7 @@ test('#3741: six suitable choices produce three cards, with every extra pickable
 test('#3741: All models selects an option\'s overflow without adding a fourth card, including a saved pick', async () => {
   const answer = answer3741();
   for (const saved of [null, MORE_3741[0].id]) {
-    const m = await mount(onPage('/build/solution-design', h(React.Fragment, null, h(WorkerRail, { workspace: 'Build' }), h(OpenOption, { k: 'draft:example', label: 'Draft' }))), { reads: { rail: () => ({ ...answer, pick: saved }) } });
+    const m = await mount(onPage('/build/solution-design', h(React.Fragment, null, h(WorkerRail, { workspace: 'Build' }), h(OpenOption, { k: 'draft:example', label: 'Draft' }))), { reads: { rail: () => ({ ...answer, pick: saved }) }, settings: true });
     try {
       assert.equal(cardIds(m).length, 3);
       assert.equal(!!m.by('text-worker-rail-more-pick'), !!saved);

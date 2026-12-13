@@ -122,23 +122,6 @@ export function HistorySection({ uid }) {
   );
 }
 
-const UNAVAILABLE = {
-  audience: ['Audience', 'Audience selection and delivery will be available when reviewed release is supported.'],
-  review: ['Review & publish', 'Private revisions can be saved here. Submitting for review and publishing are unavailable.'],
-  preview: ['Investor preview', 'The server does not yet serve a preview for this private revision.'],
-};
-
-export function DeferredSection({ section }) {
-  const [title, reason] = UNAVAILABLE[section];
-  return (
-    <section className={panel}>
-      <h2 className={heading}>{title}</h2>
-      <p className={quiet + ' mt-2'}>{reason}</p>
-      {section === 'review' && <Link className={link + ' mt-3 inline-block'} to="/admin/approvals">Open Approvals</Link>}
-    </section>
-  );
-}
-
 const loadLeads = (options) => dealPreparations.pickLeads(options);
 
 /**

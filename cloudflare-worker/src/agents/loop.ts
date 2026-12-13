@@ -458,6 +458,13 @@ export async function propose(d: LoopDeps, uid: string): Promise<StepOut> {
     });
   }
   await d.track(scopeOfRow(l.agent), { ...l.run, status: 'waiting_decision' });
+  // A person can cancel the run between the mark above and this track: the cancel clears the live slot, and the track
+  // above would then put it back for a run that has ended. Read the run again after tracking; if it ended meanwhile,
+  // track the ended status, so the slot is cleared whichever of the two reached the scope last.
+  const parked = await runByUid(d.env, uid);
+  if (parked && !['admitted', 'running', 'waiting_decision'].includes(parked.status)) {
+    await d.track(scopeOfRow(l.agent), { ...l.run, status: parked.status });
+  }
   // D7074: the run no longer holds its lane. Where the scope's capacity follows its task list (elastic, or sub-agents),
   // the lane is offered the next ready task now, not at the next sweep. A scope on the defaults waits as it always did.
   try {

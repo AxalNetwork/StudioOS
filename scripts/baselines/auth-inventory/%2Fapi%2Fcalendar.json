@@ -37,12 +37,16 @@
   "GET /api/calendar/google/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (Google's redirect carries no session); the signed state is the authority. A missing state or code, a forged or foreign-key signature, a signed nonce no start issued, Microsoft's state and a replay each redirect with reason=invalid_state before Google is asked; a forged signature does not spend the live state, and a lapsed one is spent and stores nothing. A good state binds the tokens to the member who started it; a session and a query user_id are ignored."
   },
   "GET /api/calendar/microsoft/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (Microsoft's redirect carries no session); the signed state is the authority. A missing state or code, a forged or foreign-key signature, a signed nonce no start issued, Google's state and a replay each redirect with reason=invalid_state before Microsoft is asked; a forged signature does not spend the live state, and a lapsed one is spent and stores nothing. A good state binds the tokens to the member who started it; a session and a query user_id are ignored."
   },
   "PATCH /api/calendar/events/:id": {
     "review": "record_without_ownership_check",

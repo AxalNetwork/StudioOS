@@ -106,7 +106,7 @@ async function mount(el, { presets = () => PRESETS_REPLY(), set = (id, p) => Pro
   const nodes = () => walk(container);
   const by = (id) => nodes().find((n) => pr(n)['data-testid'] === id);
   const txt = (n) => (!n ? '' : n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(txt).join(' ') : n.textContent || '');
-  return {
+  const m = {
     calls, by, pr, nodes, settle,
     text: (n = container) => txt(n).replace(/\s+/g, ' ').trim(),
     async click(id) { const n = by(id); if (!n) throw new Error(`Missing ${id}`); await act(async () => { await pr(n).onClick?.({ preventDefault() {} }); }); await settle(); },
@@ -117,6 +117,9 @@ async function mount(el, { presets = () => PRESETS_REPLY(), set = (id, p) => Pro
       __resetEadwynPanelForTest(); __resetAssistModeForTest(); __resetRailPrefsSyncForTest();
     },
   };
+  // D9834 (ERL-03): the presets and the groups are in the settings sheet; open it.
+  if (m.by('button-worker-rail-settings')) await m.click('button-worker-rail-settings');
+  return m;
 }
 
 test('the rail: Balanced in force is pressed; a press stores Fast and the groups and locks read again; a refused press says why', async () => {

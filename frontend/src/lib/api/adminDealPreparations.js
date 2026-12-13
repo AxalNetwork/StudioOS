@@ -6,6 +6,10 @@
 // `picker_unavailable`, never an empty page).
 // D5457 part 2: one draft's package preflight (`readiness`) and its issuer project's selectable sources (`sources`),
 // from routes/admin_deal_package.ts. Both are read only; a failed read answers 503, never a pass or an empty page.
+// D5460-p2 (#5460, ADP-05): the reviewed release, from D5458-p3 (#5458). Submit, review, reopen, publish, withdraw or
+// archive, and retry notices each send an operation key; resend the SAME key after a lost or ambiguous answer to learn
+// what happened, never a new one. `reviews` is the review, release and delivery record; `preview` is the server's
+// side-effect-free, simulated audience view of the live release or the candidate under review.
 import { request } from '../api.js';
 
 const qs = (params) => {
@@ -31,4 +35,12 @@ export const adminDealPreparationsApi = {
     method: 'PATCH',
     body: JSON.stringify({ expected_revision: expectedRevision, operation_key: operationKey, changes }),
   }),
+  submit: (uid, { expectedRevision, operationKey } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/submit`, { method: 'POST', body: JSON.stringify({ expected_revision: expectedRevision, operation_key: operationKey }) }),
+  review: (uid, { decision, revisionUid, reason, operationKey } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/review`, { method: 'POST', body: JSON.stringify({ decision, revision_uid: revisionUid, reason, operation_key: operationKey }) }),
+  reopen: (uid, { revisionUid, reason, operationKey } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/reopen`, { method: 'POST', body: JSON.stringify({ revision_uid: revisionUid, reason, operation_key: operationKey }) }),
+  publish: (uid, { revisionUid, operationKey } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/publish`, { method: 'POST', body: JSON.stringify({ revision_uid: revisionUid, operation_key: operationKey }) }),
+  end: (uid, { action, releaseUid, reason, operationKey } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/end`, { method: 'POST', body: JSON.stringify({ action, release_uid: releaseUid, reason, operation_key: operationKey }) }),
+  dispatchNotices: (uid, { retryUnknown } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/notices/dispatch`, { method: 'POST', body: JSON.stringify({ retry_unknown: !!retryUnknown }) }),
+  reviews: (uid) => request(`/admin/deals/${encodeURIComponent(uid)}/reviews`),
+  preview: (uid, { audience, which } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/preview${qs({ audience, which })}`),
 };

@@ -215,3 +215,59 @@ test('an organization that is not available reads the same words; a failed read 
     assert.match(t.text(t.box), /This organization could not be read/);
   } finally { await t.done(); }
 });
+
+/* ------------------------------------------------------------------ D9071 part 5: a merged-away link */
+
+test('a merged-away link opens the canonical record, replaces the address and says an old link was followed', async () => {
+  const t = harness();
+  const asked = [];
+  const api = {
+    entry: async (uid) => { asked.push(uid); return { ...ORG_ENTRY, aliases: ['Alpha Example Partners'], redirected_from: uid === 'org-1' ? null : uid }; },
+    peopleCounts: async () => ({ counts: { 'org-1': { people: 3, current: 1, former: 1, unknown: 1 } } }),
+    overlay: async () => ({ overlay: null }),
+  };
+  try {
+    await mountOrg(t, api, '/network/organizations/org-old?q=alpha');
+    await settle();
+    await settle();
+    assert.equal(where, '/network/organizations/org-1?q=alpha', 'the address names the canonical record');
+    assert.deepEqual(asked, ['org-old', 'org-1']);
+    assert.deepEqual(t.attr('data-org-merged-from'), ['org-old']);
+    assert.match(t.text(t.box), /You followed an old link to a record that was merged into this one/);
+    assert.match(t.text(t.box), /3 people · 1 current · 1 former · 1 status not recorded/, 'the counts are the canonical record’s');
+    const ask = t.walk(t.box).find((n) => t.props(n)['data-org-request-intro'] !== undefined);
+    assert.equal(t.props(ask).href, '/network/introductions/requests/new?org=org-1', 'the request names the canonical record, never the old uid');
+  } finally { await t.done(); }
+});
+
+test('a merged-away link to a person keeps the person sheet open on the canonical record', async () => {
+  const t = harness();
+  const api = {
+    entry: async (uid) => (uid === 'org-old' || uid === 'org-1'
+      ? { ...ORG_ENTRY, redirected_from: uid === 'org-1' ? null : uid }
+      : { entry: { uid, kind: 'person', name: 'Ada Example', sectors: [], stages: [], verification: 'unverified_source_claim', source: {} }, affiliations: [], redirected_from: null }),
+    peopleCounts: async () => ({ counts: { 'org-1': { people: 3, current: 1, former: 1, unknown: 1 } } }),
+    overlay: async () => ({ overlay: null }),
+  };
+  try {
+    await mountOrg(t, api, '/network/organizations/org-old/people/p-1');
+    await settle();
+    await settle();
+    assert.equal(where, '/network/organizations/org-1/people/p-1');
+    assert.match(t.text(t.box), /Opened from Alpha Example Ventures · Partner · current/);
+    await act(async () => t.props(t.walk(t.box).find((n) => t.props(n)['data-testid'] === 'person-sheet-close')).onClick({}));
+    assert.equal(where, '/network/organizations/org-1');
+    assert.deepEqual(t.attr('data-org-merged-from'), ['org-old'], 'closing the sheet keeps the banner');
+  } finally { await t.done(); }
+});
+
+test('a canonical link shows no merged banner', async () => {
+  const t = harness();
+  const api = { entry: async () => ({ ...ORG_ENTRY, redirected_from: null }), peopleCounts: async () => ({ counts: {} }) };
+  try {
+    await mountOrg(t, api, '/network/organizations/org-1');
+    await settle();
+    assert.equal(where, '/network/organizations/org-1');
+    assert.equal(t.attr('data-org-merged-from').length, 0);
+  } finally { await t.done(); }
+});

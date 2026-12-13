@@ -132,7 +132,7 @@ test('each folder gains a file with no README edit and passes; a hand-added row,
     for (const [folder, name] of FOLDERS) {
       assert.match(notesAbout(out, `${folder}/README.md`), new RegExp(`has a hand-written row for \`${name.replace('.', '\\.')}\``), `${folder}: the row fails`);
     }
-    for (const [folder, name] of FOLDERS) put(dir, `${folder}/README.md`, readFileSync(join(REPO, folder, 'README.md'), 'utf8'));
+    for (const [folder] of FOLDERS) put(dir, `${folder}/README.md`, readFileSync(join(REPO, folder, 'README.md'), 'utf8'));
     append(dir, 'frontend/test/README.md', `\n\`${FOLDERS[0][1]}\` checks one more thing (D6472).\n`);
     append(dir, 'cloudflare-worker/test/README.md', `\n- \`${FOLDERS[1][1]}\` — one more thing.\n`);
     append(dir, 'frontend/src/pages/portfolio/README.md', '\nD4817 part 11 (canvas PF-11) draws one more board.\n');

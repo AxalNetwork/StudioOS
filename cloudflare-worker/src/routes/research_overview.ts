@@ -45,6 +45,8 @@ import { liveIndexSql, liveRowSql, retrievedAtSql, NO_LIVE_SOURCE_REASON } from 
 import { periodKey, scoreWindow, storedWindow, WINDOW_NOT_RECORDED } from '../services/market_intel/scoring';
 import { listCountries, loadOverrides, mapFundFocus, mapFundHq, type Mapping } from '../services/researchTaxonomy';
 import { EURO_SIZE_SQL, SERVED_FUNDS } from '../services/researchFundDirectory';
+import { COUNTED_COMPANIES } from '../services/researchCompanyRead';
+import { companyPublishersLabel } from '../services/researchCompanyPublishers';
 
 const researchOverview = new Hono<{ Bindings: Env }>();
 
@@ -91,7 +93,14 @@ export const SIZE_BANDS: Array<{ band: string; min: number; max: number | null }
   { band: '€1B and over', min: 1_000_000_000_00, max: null },
 ];
 
-const COMPANY_SOURCE = 'Wikidata (CC0), research_company_directory';
+/**
+ * D7823 (#7823): the company lines name every publisher of the served company rows, with #7810's label
+ * ('company records from N publishers: …'), never one fixed publisher. Until the read answers, and when it fails,
+ * the line says only that these are company records.
+ */
+const COMPANY_RECORDS = 'company records';
+const companySource = (stats: CompanyAggregates | 'unreadable') =>
+  stats === 'unreadable' ? COMPANY_RECORDS : companyPublishersLabel(stats.publishers);
 const MARKET_SOURCE = 'Axal market directory, research_market_directory';
 const FUND_SOURCE = 'Public fund lists (spreadsheets), research_fund_directory';
 
@@ -113,28 +122,37 @@ export interface CompanyAggregates {
   countries_raw: number; countries: number; labels: number; labelled: number; located: number;
   by_sector: Array<{ label: string; companies: number }>;
   by_country: Array<{ country: string; companies: number }>;
+  /** D7823: every publisher of the served company rows, one branch of the same statement. */
+  publishers: string[];
 }
 
-/** The company directory's totals and its top `top` sector labels and countries, in one statement. */
+/**
+ * The company directory's totals, its top `top` sector labels and countries, and (D7823) its publishers, in one
+ * statement over the served company rows (COUNTED_COMPANIES: no held, excluded or withdrawn record is counted).
+ */
 export async function readCompanyAggregates(env: Env, top: number): Promise<CompanyAggregates> {
   const rows = (await env.DB.prepare(
-    `SELECT k, rk, v, n, as_of, countries_raw, labels, labelled, located, countries FROM (
+    `WITH served AS MATERIALIZED (SELECT * FROM ${COUNTED_COMPANIES} c)
+     SELECT k, rk, v, n, as_of, countries_raw, labels, labelled, located, countries FROM (
        SELECT 'all' AS k, 0 AS rk, NULL AS v, COUNT(*) AS n, MAX(as_of) AS as_of,
               COUNT(DISTINCT CASE WHEN TRIM(COALESCE(country, '')) <> '' THEN country END) AS countries_raw,
               COUNT(DISTINCT CASE WHEN TRIM(COALESCE(sector, '')) <> '' THEN LOWER(TRIM(sector)) END) AS labels,
               SUM(CASE WHEN TRIM(COALESCE(sector, '')) <> '' THEN 1 ELSE 0 END) AS labelled,
               SUM(CASE WHEN TRIM(COALESCE(country, '')) <> '' THEN 1 ELSE 0 END) AS located,
               COUNT(DISTINCT CASE WHEN TRIM(COALESCE(country, '')) <> '' THEN TRIM(country) END) AS countries
-         FROM research_company_directory
+         FROM served
        UNION ALL
        SELECT 'sector', ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, TRIM(sector) COLLATE NOCASE), TRIM(sector), COUNT(*),
               NULL, NULL, NULL, NULL, NULL, NULL
-         FROM research_company_directory WHERE TRIM(COALESCE(sector, '')) <> '' GROUP BY LOWER(TRIM(sector))
+         FROM served WHERE TRIM(COALESCE(sector, '')) <> '' GROUP BY LOWER(TRIM(sector))
        UNION ALL
        SELECT 'country', ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, TRIM(country) COLLATE NOCASE), TRIM(country), COUNT(*),
               NULL, NULL, NULL, NULL, NULL, NULL
-         FROM research_company_directory WHERE TRIM(COALESCE(country, '')) <> '' GROUP BY TRIM(country)
-     ) WHERE rk <= ? ORDER BY k, rk`
+         FROM served WHERE TRIM(COALESCE(country, '')) <> '' GROUP BY TRIM(country)
+       UNION ALL
+       SELECT 'publisher', 0, TRIM(source_name), COUNT(*), NULL, NULL, NULL, NULL, NULL, NULL
+         FROM served WHERE TRIM(COALESCE(source_name, '')) <> '' GROUP BY TRIM(source_name)
+     ) WHERE rk <= ? ORDER BY k, rk, v`
   ).bind(top).all<DirRow & { countries_raw: number | null; labels: number | null; labelled: number | null; located: number | null; countries: number | null }>()).results || [];
   const all = rows.find((r) => r.k === 'all');
   return {
@@ -143,6 +161,7 @@ export async function readCompanyAggregates(env: Env, top: number): Promise<Comp
     labels: Number(all?.labels ?? 0), labelled: Number(all?.labelled ?? 0), located: Number(all?.located ?? 0),
     by_sector: rows.filter((r) => r.k === 'sector').map((r) => ({ label: String(r.v), companies: Number(r.n) })),
     by_country: rows.filter((r) => r.k === 'country').map((r) => ({ country: String(r.v), companies: Number(r.n) })),
+    publishers: rows.filter((r) => r.k === 'publisher').map((r) => String(r.v)),
   };
 }
 
@@ -263,14 +282,15 @@ async function readTotals(env: Env, companiesRead: Promise<CompanyAggregates>, f
     const c = co === 'unreadable' ? co : { n: co.total, as_of: co.as_of, countries: co.countries_raw, sectors: co.labels };
     const f = fu === 'unreadable' ? fu : { n: fu.total, as_of: fu.as_of };
     const lists = fu === 'unreadable' ? fu : fu.lists;
-    const countriesSource = `${COMPANY_SOURCE}: distinct countries`;
-    const sectorsSource = `${COMPANY_SOURCE}: distinct raw sector labels`;
+    const companiesSource = companySource(co);
+    const countriesSource = `${companiesSource}: distinct countries`;
+    const sectorsSource = `${companiesSource}: distinct raw sector labels`;
     const suppliedSource = `${MARKET_SOURCE}: SUM(company_count), supplied by Axal and not verified`;
     const listsSource = `${FUND_SOURCE}: distinct source lists`;
     const listsAsOf = lists === 'unreadable' ? null
       : (lists ?? []).map((x) => x.as_of).filter((d): d is string => !!d).sort().pop() ?? null;
-    const companies = c === 'unreadable' ? unreadable(COMPANY_SOURCE)
-      : total(c?.n, c?.as_of, COMPANY_SOURCE, 'The company directory holds no company yet');
+    const companies = c === 'unreadable' ? unreadable(companiesSource)
+      : total(c?.n, c?.as_of, companiesSource, 'The company directory holds no company yet');
     return {
       status: 'ok' as const,
       companies,
@@ -455,7 +475,7 @@ async function readCompetition(companiesRead: Promise<CompanyAggregates>) {
     const located = stats.located;
     const sum = (rows: Array<{ companies: number }>) => rows.reduce((n, r) => n + Number(r.companies), 0);
     return {
-      status: 'ok' as const, source: COMPANY_SOURCE, as_of: stats?.as_of ?? null,
+      status: 'ok' as const, source: companySource(stats), as_of: stats?.as_of ?? null,
       // Wikidata's own industry words, as the canvas draws them; the twelve
       // index sectors are `totals.sectors_tracked`.
       sector_basis: 'raw directory sector labels',

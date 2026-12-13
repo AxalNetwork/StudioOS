@@ -32,13 +32,13 @@ const html = (el) => renderToStaticMarkup(h(MemoryRouter, null, el));
 const text = (markup) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
   .replace(/\s+/g, ' ').trim();
 const hrefOf = (markup, testId) => {
-  const tag = (markup.match(new RegExp(`<a [^>]*data-testid="${testId}"[^>]*>`)) || [])[0];
+  const tag = (markup.match(/<a\s[^>]*>/g) || []).find((link) => link.includes(` data-testid="${testId}"`));
   const m = tag && tag.match(/href="([^"]*)"/);
   return m ? m[1].replace(/&amp;/g, '&') : null;
 };
 const noteOf = (markup, testId) => {
-  const m = markup.match(new RegExp(`data-testid="${testId}"[^>]*>([^<]*)<`));
-  return m ? text(m[1]) : null;
+  const m = [...markup.matchAll(/\sdata-testid="([^"]+)"[^>]*>([^<]*)</g)].find(([, id]) => id === testId);
+  return m ? text(m[2]) : null;
 };
 
 const NOW = new Date('2026-11-28T12:00:00Z');
@@ -121,8 +121,8 @@ test('assignWorkHref: null with no path, a path naming no company, or no company
 
 test('the path cannot be set while main does not mount it', () => {
   const routes = read('frontend/src/routes/team.jsx');
-  if (ASSIGN_WORK_PATH != null) assert.ok(routes.includes(`path="${ASSIGN_WORK_PATH}"`), 'Assign project work would link to a 404');
-  if (!routes.includes(`path="${WORK_PATH}"`)) assert.equal(ASSIGN_WORK_PATH, null, 'Assign project work would link to a 404');
+  const mounted = [...routes.matchAll(/path="([^"]+)"/g)].map(([, path]) => path);
+  assert.ok([null, ...mounted].includes(ASSIGN_WORK_PATH), 'Assign project work would link to a 404');
 });
 
 test('the suggestion line is the one function, so the reward semantics stay D606\'s', () => {

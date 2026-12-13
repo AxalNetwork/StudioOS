@@ -129,6 +129,10 @@ export function SecurityConsole({
     <WorkerRail
       workspace="Security"
       role="super_admin"
+      // D9834 (ERL-01, ERL-02, ERL-17): an HQ operating page, collapsed on every visit unless pinned.
+      operations
+      reads="Reads security events, sessions and backups"
+      trust="Eadwyn reads the security stores on this page and changes nothing in them. Revoking a session stays yours."
       // D4803 (SE12): security prompts first; models, usage and top-up are one link away.
       prompts={SECURITY_PROMPTS}
       usageAt={SECURITY_USAGE_AT}

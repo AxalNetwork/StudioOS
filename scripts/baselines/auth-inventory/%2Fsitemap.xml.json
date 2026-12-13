@@ -1,0 +1,9 @@
+{
+  "GET /sitemap.xml": {
+    "review": "forwarded",
+    "kind": "public_content",
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/sitemap_6997.test.ts",
+    "note": "D6997: Public by design: the sitemap a crawler reads, the same XML for every caller. It forwards only to the ASSETS binding for the built static list, then adds published self-canonical articles and active authors with a published article, at the gates their own pages use; drafts, unpublished, rejected, cross-posted articles, the sign-in page, the v2 drafts and one-use links never appear (sitemap_6997)."
+  }
+}

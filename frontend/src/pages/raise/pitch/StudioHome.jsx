@@ -178,7 +178,8 @@ export default function StudioHome({ reads, readOnly, q }) {
       {/* D4254 P5 (#4273, ps3): the deck and its variants as cards, and the Versions timeline. */}
       {current ? (
         <DecksTile projectId={projectId} versions={versions} current={current} readOnly={readOnly} onChanged={reads.reload}
-          cardCount={reads.deck.status === 'ok' && Array.isArray(reads.deck.data?.slides) ? reads.deck.data.slides.length : null} />
+          cardCount={reads.deck.status === 'ok' && Array.isArray(reads.deck.data?.slides) ? reads.deck.data.slides.length : null}
+          slides={reads.deck.status === 'ok' && Array.isArray(reads.deck.data?.slides) ? reads.deck.data.slides : null} venture={reads.project} />
       ) : null}
       {/* D898 group E: the builder's Spin-Out readiness, now the studio's. */}
       {reads.deck.status === 'ok' ? <SpinoutReadiness projectId={projectId} deck={reads.deck.data} /> : null}

@@ -222,6 +222,10 @@ export default function RevenuePage() {
     <WorkerRail
       workspace="Revenue"
       role="super_admin"
+      // D9834 (ERL-12, ERL-17): an HQ operating page, collapsed on every visit unless pinned.
+      operations
+      reads="Reads revenue, sources and disputes"
+      trust="Eadwyn prepares, explains and navigates. It never issues, records or moves money."
       stance="Read-only summary"
       note="This rail summarises licence fees, AI cost and margin, branch statements, promo ceilings, refunds and open disputes, as the page reads them. It moves no money: the paid and disputed totals on a branch statement are figures an HQ operator types in, and the page's one money movement is a refund, which HQ's super admin issues after a step-up with a written reason."
       coverage={coverage}

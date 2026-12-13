@@ -127,6 +127,10 @@ import {
   REPORTED_BASIS, REPORTED_DATES, REPORTED_UNDATED, isReportedDate,
 } from './researchFundMandate';
 import { RESEARCH_REGIONS } from './researchFundObservations';
+import {
+  OrgStoreUnavailableError, managedPairs, orgNameCondition, orgStoreReadable, orgTypeCondition, orgTypeFacet, parseOrgTypeQuery,
+  ORG_UNAVAILABLE, type OrgType, type OrgViewer,
+} from './researchFundOrgRole';
 
 /**
  * The EuroTech list's name. D7744: no read decides a currency from it any
@@ -278,6 +282,8 @@ export interface DirectoryQuery extends MandateQuery {
   kind?: RecordKind | 'none' | null;
   /** D7750: rows whose reported date is on or after this full ISO date. */
   reported_from?: string | null;
+  /** D7844 (D9758): one organisation role of D7826's set, or `none`: no organisation the viewer may see is linked. */
+  org_type?: OrgType | null;
   limit: number;
   offset: number;
   /**
@@ -352,6 +358,8 @@ export function parseDirectoryQuery(get: (k: string) => string | undefined): Dir
     size_currency: ccy,
     kind: (kind || null) as RecordKind | 'none' | null,
     reported_from: reportedFrom || null,
+    // D7844: a role of D7826's set or none; an unknown value is a 400 naming them all (D9758).
+    org_type: parseOrgTypeQuery(get, (field, reason) => new DirectoryQueryError(field, reason)),
     limit: int('limit', get('limit'), 1, 100) ?? 25,
     offset: int('offset', get('offset'), 0, 1_000_000) ?? 0,
     ...mandate,
@@ -454,13 +462,20 @@ export function presentFund(r: DirectoryRow) {
   };
 }
 
-type FacetKey = 'hq_country' | 'focus' | 'size' | 'vintage' | 'eif' | 'eifo' | 'kind' | 'stage' | 'invests_in' | 'cheque';
+type FacetKey = 'hq_country' | 'focus' | 'size' | 'vintage' | 'eif' | 'eifo' | 'kind' | 'stage' | 'invests_in' | 'cheque' | 'org_type';
 
 /**
  * The crosswalk's answer for an `hq_country` / `focus` filter (a JSON array), resolved once per request;
  * `store`: D7749, whether the fund statements can be read (the mandate clauses are added only then).
  */
-interface Resolved { hq: string | null; focus: string | null; store?: boolean }
+interface Resolved {
+  hq: string | null; focus: string | null; store?: boolean;
+  /**
+   * D7844: the viewer (D7826's `viewerOf`; absent reads as not admitted), whether the organisation store and the
+   * identity store (D7825) can be read, and the 'manages' pairs literal when the organisation store can.
+   */
+  viewer?: OrgViewer | null; orgs?: boolean; names?: boolean; managed?: string | null;
+}
 
 /**
  * The WHERE conditions for `q`, leaving out the filter named by `omit` (a
@@ -477,6 +492,11 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
     const any = [`name LIKE ? ESCAPE '\\'`, `(name || ' ' || fund_number) LIKE ? ESCAPE '\\'`];
     binds.push(needle, needle);
     if (r.store) { const m = managerNameCondition(needle); any.push(m.sql); binds.push(...m.binds); }
+    // D7844: a name the identity store records for the row (legal, alias, brand, former or match key; a name stored
+    // under a uid that moved is read under the new one), and the name of an organisation the viewer may see linked
+    // to it. Matched only: the answer never carries a name from either store, so a match key is never returned.
+    if (r.names) { any.push(IDENTITY_NAME_SQL); binds.push(needle); }
+    if (r.orgs) { const o = orgNameCondition(r.viewer, needle); any.push(o.sql); binds.push(...o.binds); }
     where.push(`(${any.join(' OR ')})`);
   }
   if (q.hq_country && omit !== 'hq_country') {
@@ -532,12 +552,32 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
     where.push(`uid IN (SELECT rd_uid FROM ${REPORTED_DATES} WHERE rd_reported >= ?)`);
     binds.push(q.reported_from);
   }
+  // D7844: only with a readable organisation store (`listDirectory` refuses the filter otherwise).
+  if (q.org_type && omit !== 'org_type' && r.orgs) {
+    const o = orgTypeCondition(r.viewer, q.org_type);
+    where.push(o.sql);
+    binds.push(...o.binds);
+  }
   if (r.store) {
-    const m = mandateConditions(q, omit);
+    const m = mandateConditions(q, omit, r.managed);
     where.push(...m.where);
     binds.push(...m.binds);
   }
   return { where, binds };
+}
+
+/** D7844: the rows a name in D7825's identity store finds (`?`: the caller's escaped LIKE pattern). A literal. */
+const IDENTITY_NAME_SQL = `uid IN (SELECT COALESCE(mv.new_uid, n.record_uid) FROM research_record_names n
+    LEFT JOIN research_fund_directory_uid_moves mv ON mv.old_uid = n.record_uid
+   WHERE n.record_kind = 'fund' AND n.name LIKE ? ESCAPE '\\')`;
+
+/** D7844: whether D7825's names can be read; a store that cannot be read adds no clause, as before it existed. */
+async function identityReadable(env: Env): Promise<boolean> {
+  try {
+    await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM research_record_names WHERE 0) AS names,
+      (SELECT COUNT(*) FROM research_fund_directory_uid_moves WHERE 0) AS moves`).first();
+    return true;
+  } catch { return false; }
 }
 
 const whereClause = (where: string[]) => (where.length ? `WHERE ${where.join(' AND ')}` : '');
@@ -845,8 +885,12 @@ function reportedBlock(store: boolean, date: string | null | undefined) {
   return date ? { status: 'dated' as const, date } : { status: 'undated' as const, date: null, reason: REPORTED_UNDATED };
 }
 
-export async function listDirectory(env: Env, q: DirectoryQuery) {
-  const [overrides, reviews, mandateCov] = await Promise.all([loadOverrides(env), loadFundSources(env), mandateCoverage(env, SERVED_FUNDS)]);
+export async function listDirectory(env: Env, q: DirectoryQuery, viewer?: OrgViewer | null) {
+  const [overrides, reviews, mandateCov, orgs, names] = await Promise.all([
+    loadOverrides(env), loadFundSources(env), mandateCoverage(env, SERVED_FUNDS), orgStoreReadable(env, viewer), identityReadable(env),
+  ]);
+  // D7844 (D9758): org_type over an organisation store that cannot be read is refused (503), never answered unfiltered.
+  if (!orgs && q.org_type != null) throw new OrgStoreUnavailableError();
   // D7749: a mandate filter over a store that cannot be read is refused, never answered unfiltered.
   const store = mandateCov.status === 'ok';
   if (!store && mandateAsked(q)) throw new MandateUnavailableError();
@@ -857,7 +901,10 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
     q.hq_country && q.hq_country !== 'none' ? rawValuesMappingTo(env, 'hq', q.hq_country, overrides) : null,
     q.focus && q.focus !== 'none' ? rawValuesMappingTo(env, 'sector_focus', q.focus, overrides) : null,
   ]);
-  const r: Resolved = { hq: hqRaw && JSON.stringify(hqRaw), focus: focusRaw && JSON.stringify(focusRaw), store };
+  const r: Resolved = {
+    hq: hqRaw && JSON.stringify(hqRaw), focus: focusRaw && JSON.stringify(focusRaw), store,
+    viewer, orgs, names, managed: orgs ? managedPairs(viewer) : null,
+  };
   const { where, binds } = conditions(q, r);
   const clause = whereClause(where);
   // `clause` is built from literals of `conditions`; every value is in `binds`.
@@ -875,7 +922,8 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
   const reportedOf = new Map((page.results || []).map((x) => [x.uid, x.rd_reported]));
   const rows: DirectoryRow[] = (page.results || []).map(({ rd_reported: _r, ...x }) => x);
   const mStage = matchesFor(q, r, 'stage'), mWhere = matchesFor(q, r, 'invests_in'), mCheque = matchesFor(q, r, 'cheque');
-  const [hq, focus, vintage, size, eif, eifo, kind, stageF, whereF, chequeF, mandates] = await Promise.all([
+  const mOrg = matchesFor(q, r, 'org_type');
+  const [hq, focus, vintage, size, eif, eifo, kind, stageF, whereF, chequeF, mandates, orgF] = await Promise.all([
     placeFacet(env, 'hq', q, r, overrides, labels.countries, 'HQ not recorded'),
     placeFacet(env, 'sector_focus', q, r, overrides, labels.markets, 'Focus not recorded'),
     vintageFacet(env, q, r),
@@ -883,11 +931,14 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
     backingFacet(env, q, r, 'eif'),
     backingFacet(env, q, r, 'eifo'),
     kindFacet(env, q, r),
-    store ? termFacet(env, 'stage', mStage.sql, mStage.binds, labels.countries) : null,
-    store ? termFacet(env, 'invests_in', mWhere.sql, mWhere.binds, labels.countries) : null,
-    store ? chequeFacet(env, q, mCheque.sql, mCheque.binds) : null,
-    store ? readMandates(env, rows.map((x) => x.uid)) : null,
+    store ? termFacet(env, 'stage', mStage.sql, mStage.binds, labels.countries, r.managed) : null,
+    store ? termFacet(env, 'invests_in', mWhere.sql, mWhere.binds, labels.countries, r.managed) : null,
+    store ? chequeFacet(env, q, mCheque.sql, mCheque.binds, r.managed) : null,
+    store ? readMandates(env, rows.map((x) => x.uid), r.managed) : null,
+    orgs ? orgTypeFacet(env, viewer, mOrg) : null,
   ]);
+  // D7844: the store was readable a moment ago; a facet read that fails now says so, never zeros (D9758).
+  const orgFacet = orgF ?? { status: 'unavailable' as const, reason: ORG_UNAVAILABLE, values: null, no_role: null };
   const { status: mandateStatus, reason: mandateReason, ...mandateCounts } = mandateCov;
   return {
     items: rows.map((row) => ({
@@ -905,6 +956,11 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
     size_currency: q.size_currency,
     size_currencies: whole.size_currencies,
     kind: q.kind ?? null,
+    // D7844: the organisation role asked, and whether the organisation store could be read (when it cannot, no
+    // manager's statement answers for a vehicle and no organisation name is searched; `org_type` is refused).
+    org_type: q.org_type ?? null,
+    org_status: orgFacet.status,
+    ...(orgFacet.status === 'unavailable' ? { org_reason: orgFacet.reason } : {}),
     // D7749: the mandate filters as read, and whether the statements could be read.
     stage: q.stage ?? null,
     invests_in: q.invests_in == null ? null : q.invests_in === 'none' ? 'none' : q.invests_in.term,
@@ -939,10 +995,14 @@ export async function listDirectory(env: Env, q: DirectoryQuery) {
       invests_in: whereF?.values ?? [],
       cheque: chequeF?.cheque ?? null,
       cheque_not_comparable: chequeF?.not_comparable ?? null,
+      // D7844 (D9758): rows per role some visible linked organisation holds, then `none`; null when unreadable.
+      org_type: orgFacet.values,
     },
     facets_unmapped: {
       hq_country: hq.unmapped, focus: focus.unmapped,
       stage: stageF ? stageF.unmapped : null, invests_in: whereF ? whereF.unmapped : null,
+      // D7844: rows linked to a visible organisation that records no role.
+      org_type: orgFacet.no_role,
     },
     facets_basis: 'Each filter\'s counts apply every other active filter, not its own. A fund whose HQ or focus names two values counts under both; one the crosswalk places nowhere counts under neither. Size bands count sizes in the asked currency only.',
   };

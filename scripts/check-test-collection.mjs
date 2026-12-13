@@ -28,6 +28,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { posix, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RE2JS } from 're2js';
 import { createRequire } from 'node:module';
 
 export const LIST = 'scripts/baselines/test-collection.json';
@@ -79,7 +80,7 @@ export function globToRegExp(glob) {
       i = end;
     } else re += c.replace(/[.+^$()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${re}$`);
+  return RE2JS.compile(`^${re}$`);
 }
 
 /** Normalise `dir/token` to a repo path, or null when it leaves the repository. */
@@ -123,15 +124,24 @@ export function playwrightCollect(root, configPath, tests) {
   const src = readFileSync(posix.join(root, configPath), 'utf8');
   const dir = posix.dirname(configPath);
   const testDir = repoPath(dir, /testDir\s*:\s*['"]([^'"]+)['"]/.exec(src)?.[1] ?? '.') ?? dir;
-  const literal = (key) => {
-    const m = new RegExp(`${key}\\s*:\\s*(?:/((?:\\\\/|[^/\\n])+)/([a-z]*)|['"]([^'"]+)['"])`).exec(src);
-    if (!m) return null;
-    if (m[1] != null) return (p) => new RegExp(m[1], m[2]).test(p);
-    const re = globToRegExp(m[3].includes('/') ? m[3] : `**/${m[3]}`);
-    return (p) => re.test(p.slice(testDir === '.' ? 0 : testDir.length + 1));
-  };
-  const match = literal('testMatch') ?? ((p) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(p));
-  const ignore = literal('testIgnore') ?? (() => false);
+  const patterns = new Map();
+  for (const entry of src.matchAll(/\b(testMatch|testIgnore)\s*:\s*(?:\/((?:\\\/|[^/\n])+)\/([a-z]*)|['"]([^'"]+)['"])/g)) {
+    const [, key, source, flags, glob] = entry;
+    if (patterns.has(key)) continue;
+    if (source != null) {
+      if (/[^dgimsu]/.test(flags)) throw new Error(`Unsupported Playwright regexp flags in ${configPath}: ${flags}`);
+      const options = (flags.includes('i') ? RE2JS.CASE_INSENSITIVE : 0)
+        | (flags.includes('m') ? RE2JS.MULTILINE : 0)
+        | (flags.includes('s') ? RE2JS.DOTALL : 0);
+      const filter = RE2JS.compile(source.replaceAll('\\/', '/'), options);
+      patterns.set(key, (path) => filter.test(path));
+    } else {
+      const filter = globToRegExp(glob.includes('/') ? glob : `**/${glob}`);
+      patterns.set(key, (path) => filter.test(path.slice(testDir === '.' ? 0 : testDir.length + 1)));
+    }
+  }
+  const match = patterns.get('testMatch') ?? ((p) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(p));
+  const ignore = patterns.get('testIgnore') ?? (() => false);
   const prefix = testDir === '.' ? '' : `${testDir}/`;
   return new Set([...tests].filter((f) => f.startsWith(prefix) && match(f) && !ignore(f)));
 }
@@ -246,7 +256,8 @@ export function collect(root, files) {
       if (how.has(py)) continue;
       const stem = posix.basename(py, '.py');
       const folder = posix.basename(posix.dirname(py));
-      if (code.includes(py) || (new RegExp(`['"]${stem}(?:\\.py)?['"]`).test(code) && code.includes(`${folder}/`))) mark(py, `started by ${f}`);
+      const named = [stem, `${stem}.py`].some((name) => code.includes(`'${name}'`) || code.includes(`"${name}"`));
+      if (code.includes(py) || (named && code.includes(`${folder}/`))) mark(py, `started by ${f}`);
     }
   }
   return { tests, how };

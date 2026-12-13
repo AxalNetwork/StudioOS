@@ -20,7 +20,7 @@ import {
   EXPLORING_EXAMPLE_STATES, FOUNDER_FIGURES, PREVIEW_COPY, examplesOf, exampleStateOf, pageName, viewAsPath,
 } from '../src/components/rolePreviewModel.js';
 import {
-  AVAILABLE_NOW, OPENS_WITH_MEMBERSHIP, PROFILING_NA, discoveryOf, exploringStateOf, nextStepFor, trackOf, welcomeLine,
+  AVAILABLE_NOW, OPENS_WITH_MEMBERSHIP, discoveryOf, exploringStateOf, nextStepFor, trackOf, welcomeLine,
 } from '../src/pages/exploringModel.js';
 import { SIDEBAR_GROUPS } from '../src/sidebarConfig.js';
 import ViewModeContext from '../src/contexts/ViewModeContext.js';

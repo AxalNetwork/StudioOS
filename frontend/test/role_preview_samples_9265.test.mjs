@@ -32,7 +32,7 @@ const MODULES = (role) => ({ modules: ROLE_SAMPLES[role].modules.map((title, i) 
 const LAYOUT = (role) => ({ profile: role, source: 'default', layout: MODULES(role).modules.map((m) => ({ key: m.key, size: 'full' })), revision: null, updated_at: null, dropped: [] });
 const studio = (role, over = {}) => studioFromReads({ profile: role, viewer: ADMIN, modules: MODULES(role), layout: LAYOUT(role), ...over });
 const preview = (role, over = {}, mode = HQ) => render(h(RolePreviewStudio, { role, studio: studio(role, over), user: ADMIN, testId: ROOT_ID[role] }), mode);
-const count = (text, word) => (text.match(new RegExp(word, 'gi')) || []).length;
+const count = (text, word) => text.toLowerCase().split(word.toLowerCase()).length - 1;
 
 /* ───────────────────────── the sample ───────────────────────── */
 
@@ -130,9 +130,11 @@ test('the sheet is read only: every next step is off, described by its reason, a
     for (const b of buttons) {
       assert.match(b, /type="button"/);
       assert.match(b, /aria-disabled="true"/);
-      assert.match(b, new RegExp(`aria-describedby="role-sample-off-${role}"`));
+      assert.ok(b.includes(`aria-describedby="role-sample-off-${role}"`));
     }
-    assert.match(html, new RegExp(`id="role-sample-off-${role}"[^>]*>${offReason(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/’/g, '’')}`));
+    const reason = [...html.matchAll(/<[^<>]+\bid="([^"]+)"[^<>]*>([^<]*)/g)]
+      .find(([, id]) => id === `role-sample-off-${role}`);
+    assert.equal(reason?.[2], offReason(s));
     assert.doesNotMatch(html, /<a |<form|href=/, `${role}: no link or form out of the sample`);
   }
   assert.match(read('components/RolePreviewSample.jsx'), /onClick=\{\(e\) => e\.preventDefault\(\)\}/, 'an off button does nothing when pressed');

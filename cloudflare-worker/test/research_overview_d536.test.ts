@@ -65,6 +65,13 @@ function fixture() {
   db.exec(readFileSync(resolve(here, '../sql/migrations/404_research_public_companies.sql'), 'utf8'));
   // The crosswalk (D533): its tables and its country and market-sector rows, no directory rows.
   db.exec(readFileSync(resolve(here, '../sql/migrations/376_research_taxonomy.sql'), 'utf8'));
+  // D7823: the company statement reads the served rows, which join the #7819 review ledger and project the columns
+  // 375 adds (only ALTERs) and two that later migrations add (405 also inserts 3000 rows; #7175 also alters
+  // competitor_analyses).
+  db.exec(readFileSync(resolve(here, '../sql/migrations/375_research_company_directory_columns.sql'), 'utf8'));
+  db.exec(readFileSync(resolve(here, '../sql/migrations/202611200052_7819_research_company_review_ledger.sql'), 'utf8'));
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   db.prepare(`INSERT INTO users (id, role, name, email) VALUES (?, 'founder', 'Fay', 'fay@axal.example')`).run(USER);
   return db;
 }

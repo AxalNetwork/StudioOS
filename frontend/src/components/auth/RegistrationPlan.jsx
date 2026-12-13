@@ -97,7 +97,7 @@ export function SignedInPlanNotice({ user, intent, onSignOut }) {
  * What /register draws under its heading: the chosen plan (read from the public catalogue, `undefined` while reading,
  * `false` when it could not be) and the steps. `onSelection` hands the plan up so the page can head itself with it.
  */
-export function RegistrationPlanBlock({ intent, lane, onSelection, api = publicPricingApi }) {
+export function RegistrationPlanBlock({ intent, lane, onSelection, api = publicPricingApi, showSteps = true }) {
   const [catalogue, setCatalogue] = useState(undefined);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -113,7 +113,8 @@ export function RegistrationPlanBlock({ intent, lane, onSelection, api = publicP
     <>
       {intent && catalogue === undefined && <p className="text-xs text-gray-600 mb-4" data-testid="register-plan-reading">Reading the plan you chose…</p>}
       <PlanSelection selection={selection} onRetry={retry} />
-      <RegistrationSteps selection={selection} lane={lane} />
+      {/* D8676: /register draws the steps itself, in its disclosure below the actions. */}
+      {showSteps && <RegistrationSteps selection={selection} lane={lane} />}
     </>
   );
 }

@@ -45,6 +45,7 @@ import { QUEUE_UNREADABLE, queueReadState } from '../../lib/advisor/transcript.j
 import { UnreadableNotice } from './transcriptPieces';
 import { fullDayText, storedDate } from '../../pages/founder/studioPhoneModel.js';
 import { openCheckout, planKeyOfTier } from '../checkout/checkoutEntry';
+import { learnLinkLabel } from '../../lib/advisor/eadwynAvailability.js';
 
 // FLIP animation: items leaving one bucket and arriving in another get
 // a < 500ms inverse-translate transition so the move reads as motion
@@ -294,9 +295,10 @@ function ItemCard({
               to={`/help#${docAnchor}`}
               onClick={(e) => e.stopPropagation()}
               className="inline-flex items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400 hover:text-violet-700 dark:hover:text-violet-300 hover:underline"
-              title="Learn about this in the docs"
+              title={learnLinkLabel(label) || 'Learn about this in the docs'}
             >
-              <BookOpen size={10} /> Learn
+              {/* D9834 part 3 (ERL-31): named for its target, not a bare "Learn" beside every row. */}
+              <BookOpen size={10} aria-hidden="true" /> {learnLinkLabel(label) || 'Learn'}
             </Link>
           )}
           {target && (

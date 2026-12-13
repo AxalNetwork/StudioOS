@@ -363,7 +363,7 @@ test('8. logs carry counts only; the feeds, the registry, Now fed by and the pag
   assert.deepEqual(meta.feeds, [...X_FEEDS]);
   assert.deepEqual(X_FEED_LIST.map((f) => [f.key, f.built]), [['audience', true], ['posts', true], ['channel', false]], 'the channel proposal is a later part');
   const page = CONNECTOR_PAGES.x as any;
-  assert.deepEqual(page.tools.map((t: any) => [t.name, t.lands_in, t.calls]), X_BUILT_FEEDS.map((f) => [f.key, f.module, [...f.calls]]));
+  assert.deepEqual(page.tools.filter((t: any) => t.access === 'read').map((t: any) => [t.name, t.lands_in, t.calls]), X_BUILT_FEEDS.map((f) => [f.key, f.module, [...f.calls]]));
 
   const fed = await fedCounts(w.env, XI, 'x');
   assert.deepEqual(fed.map((m) => [m.module, m.count, m.linked]).sort(), [['distribution', 3, 3], ['revenue_and_traction', 1, 1]]);

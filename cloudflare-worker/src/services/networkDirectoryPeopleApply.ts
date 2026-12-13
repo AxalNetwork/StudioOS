@@ -12,7 +12,7 @@
  * Everything after the envelope is the organisation apply's own machinery (`networkDirectoryApply.ts`): the server
  * re-plans with the landed planner, holds the plan to the reviewed run, applies idempotent batches from durable
  * checkpoints, reads every count back before completion, and is held in production whenever the shared
- * `PRODUCTION_APPLY_HELD` is (lifted in D7674-p5). No SQL is accepted, nothing is published, and no account, membership, relationship,
+ * the shared production hold is (lifted in D7674-p5). No SQL is accepted, nothing is published, and no account, membership, relationship,
  * notice or outreach is created. No employment is inferred: an affiliation is the source's association, its
  * currentness unknown until a reviewer records it.
  */

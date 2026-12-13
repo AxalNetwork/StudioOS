@@ -2,6 +2,9 @@
   "DELETE /api/captable/409a/:projectId/events/:id": {
     "kind": "target"
   },
+  "DELETE /api/captable/record/:projectId/classes/:uid": {
+    "kind": "target"
+  },
   "DELETE /api/captable/scenarios/:uid": {
     "kind": "target"
   },

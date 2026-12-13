@@ -15,7 +15,7 @@ class only among the entry's module exports. Each file's header comment says wha
 | `ai-governor.ts` | `AiGovernor` | `AI_GOVERNOR` | account, upstream gateway lease, the cron queue lease and each fail-closed rate-limit counter (D1502, D5338, D9205) |
 | `deck-remote.ts` | `DeckRemote` | `DECK_REMOTE` | deck version's phone remote (D1581) |
 | `work-graph-lease.ts` | `WorkGraphLease` | `WORK_GRAPH_LEASE` | tenant, company and WorkGraph asset (D5581 part 2) |
-| `workspace-admission.ts` | `WorkspaceAdmission` | `WORKSPACE_ADMISSION` | provider quota shared by every tenant: #5570's admission coordinator and the audited swarm (D5586 part 3) |
+| `workspace-admission.ts` | `WorkspaceAdmission` | `WORKSPACE_ADMISSION` | provider quota shared by every tenant: #5570's admission coordinator and the audited swarm (D5586 part 3); caps from D1 and an alarm only while there is work (D5586 part 6) |
 
 The agent engine's objects (`AgentScope`, `ScopeAgent`) live in `cloudflare-worker/src/agents/`.
 

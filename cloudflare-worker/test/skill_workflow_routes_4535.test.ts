@@ -6,8 +6,9 @@
 //     editor's seat included); a workflow of another scope reads as absent;
 //   · the server mints a new workflow's uid and fills the owner; a definition naming another owner is refused;
 //   · validation reads the run company's agents, pins and grants and the skills' published versions, refuses a
-//     cycle, a revoked grant, a suspended version and another company's skill, names the checks it cannot make
-//     (`qualified_version`), and writes nothing;
+//     cycle, a revoked grant, a suspended version, an unqualified version (#4535 part 5: no D4533 manifest, on an
+//     exact pin, the agent's pin or a fallback) and another company's skill, names the check it cannot make
+//     (`skill_input_contract`), and writes nothing;
 //   · no publish, run or cancel route exists.
 //
 // Real SQLite with the migrations the routes read. Every name, uid and email is made up.
@@ -34,6 +35,14 @@ const SUPER = 1, EDITOR = 10, MEMBER = 11, STRANGER = 12, OTHER_EDITOR = 13, SUP
 const hex = (ch: string) => ch.repeat(32);
 const UIDS: Record<StartupNode, string> = { market_research: hex('1'), financial_analysis: hex('2'), product_assessment: hex('3'), legal_compliance_review: hex('4') };
 const GLOBEX_SKILL = hex('5');
+/** #4535 part 5: D4533's manifest 1 for `version`, released on 10 of 10 made-up passing results and a second admin's approval. */
+const manifest = (version: number) => JSON.stringify({
+  manifest: 1, version, definition_hash: 'd'.repeat(64), evidence_hash: 'e'.repeat(64),
+  suite: { revision: 'f'.repeat(64), cases: [] }, evaluator_version: 1, models: { required: ['m'], source: 'declared' },
+  results: Array.from({ length: 10 }, (_, i) => ({ case_uid: hex('c'), model: 'm', result: 'pass', result_id: i + 1 })),
+  bar: { pass: 10, total: 10, pass_bar: { pass: 9, of: 10 } },
+  review: { review_id: 1, requested_by: SUPER, reviewer_id: SUPER_NO_SEAT, decided_at: '2026-11-30 10:00:00' },
+});
 
 function world() {
   const { DB, db } = makeD1(['users', 'company_profiles', 'user_company_links', 'projects', 'activity_logs']
@@ -44,6 +53,8 @@ function world() {
   db.exec(sql('migrations/202611021724_team_agents_persona.sql'));
   db.exec(sql('migrations/759_agent_skills.sql'));
   db.exec(sql('migrations/202611022055_agent_skill_moderation.sql'));
+  // #4535 part 5: a version's release manifest (D4533).
+  addColumnsFrom(db, sql('migrations/202611081919_skill_release_evidence.sql'), 'agent_skill_versions');
   db.exec(sql(`migrations/${STORE}`));
   const user = db.prepare("INSERT INTO users (id, uid, email, name, role, founder_id, subscription_tier, subscription_status) VALUES (?, ?, ?, ?, ?, ?, 'growth', 'active')");
   user.run(SUPER, 'u-super', 'super@example.test', 'Sue Super', 'admin', null);
@@ -60,15 +71,17 @@ function world() {
   // The four HQ library skills, each published at version 1, and one Globex company skill.
   const skill = db.prepare(`INSERT INTO agent_skills (uid, scope, company_id, slug, name, purpose, steps_json, allowed_tools_json, output_kind, status, current_version, created_by)
     VALUES (?, ?, ?, ?, ?, 'A made-up purpose.', '["Read"]', ?, 'brief', 'published', 1, ${SUPER})`);
-  const version = db.prepare(`INSERT INTO agent_skill_versions (skill_id, version, skill_md, name, purpose, steps_json, allowed_tools_json, output_kind, taxonomy_json, roles_json, published_by)
-    VALUES (?, 1, '---', ?, 'A made-up purpose.', '["Read"]', ?, 'brief', '[]', ?, ${SUPER})`);
+  const version = db.prepare(`INSERT INTO agent_skill_versions (skill_id, version, skill_md, name, purpose, steps_json, allowed_tools_json, output_kind, taxonomy_json, roles_json, published_by, evidence_json)
+    VALUES (?, 1, '---', ?, 'A made-up purpose.', '["Read"]', ?, 'brief', '[]', ?, ${SUPER}, ?)`);
+  // #4535 part 5: each HQ version was released on qualified evidence (D4533's manifest 1).
   for (const n of Object.keys(UIDS) as StartupNode[]) {
     const s = STARTUP_ASSESSMENT_SKILLS[n];
     const id = Number(skill.run(UIDS[n], 'hq', null, s.slug, n, JSON.stringify(s.tools)).lastInsertRowid);
-    version.run(id, n, JSON.stringify(s.tools), JSON.stringify([s.role_key]));
+    version.run(id, n, JSON.stringify(s.tools), JSON.stringify([s.role_key]), manifest(1));
   }
+  // A company version has no manifest (D4533 §5).
   const gid = Number(skill.run(GLOBEX_SKILL, 'company', 2, 'globex-only', 'Globex only', '[]').lastInsertRowid);
-  version.run(gid, 'Globex only', '[]', JSON.stringify(['cfo']));
+  version.run(gid, 'Globex only', '[]', JSON.stringify(['cfo']), null);
   // Acme's four agents, each granted its skill's tools and pinned to version 1.
   const agent = db.prepare(`INSERT INTO team_agents (uid, scope_kind, company_id, project_id, role_key, model_id, tool_grants_json, sponsor_user_id, monthly_cap_microusd, created_by)
     VALUES (?, 'company', ?, NULL, ?, 'm', ?, ${EDITOR}, 5000000, ${EDITOR})`);
@@ -225,8 +238,8 @@ test('validation reads the run company\'s facts, refuses what would not run, and
   assert.equal(ok.body.resolved.market_research.agent_uid, hex('a'));
   assert.equal(ok.body.resolved.market_research.skill.version, 1);
   assert.equal(ok.body.run_company, 'co-uid-1');
-  // Mutation checked: empty NOT_CHECKED → the reply passes off an unqualified pin as checked.
-  assert.ok(ok.body.not_checked.includes('qualified_version'));
+  // #4535 part 5: the qualified version is checked now, so the reply no longer lists it as unchecked.
+  assert.deepEqual(ok.body.not_checked, ['skill_input_contract']);
 
   // An HQ workflow names the company whose agents would run it.
   assert.deepEqual([(await call(w, SUPER, 'POST', `/${uid}/validate`)).body.error], ['run_company_required']);
@@ -299,6 +312,42 @@ test("a body definition: a cycle is refused before anything runs, and another co
   assert.deepEqual((await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: hq })).body.refusals.map((x: any) => x.code), ['skill_unpublished']);
   // Validation creates nothing.
   assert.equal(count(w, 'agent_skill_workflows'), 0);
+});
+
+test('#4535 part 5: a published version with no release evidence is refused on an exact pin, the agent\'s pin and a fallback', async () => {
+  const w = world();
+  // Version 2 of market research, published with no manifest (as a version from before D4533 reads).
+  w.db.prepare(`INSERT INTO agent_skill_versions (skill_id, version, skill_md, name, purpose, steps_json, allowed_tools_json, output_kind, taxonomy_json, roles_json, published_by)
+    SELECT id, 2, '---', name, purpose, steps_json, allowed_tools_json, 'brief', '[]', '["research_analyst"]', ${SUPER} FROM agent_skills WHERE uid = ?`).run(UIDS.market_research);
+  const exact = reference();
+  exact.nodes[0] = { ...exact.nodes[0], version: { pin: 'exact', version: 2 } };
+  const r = await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: exact });
+  assert.equal(r.status, 200, r.text);
+  // Mutation checked: drop the qualified check in checkSkill → ok: true.
+  assert.deepEqual(r.body.refusals.map((x: any) => [x.code, x.node, x.detail]), [['version_unqualified', 'market_research', { version: 2, gap: 'no_manifest' }]]);
+
+  // The agent re-pinned to version 2: the documented policy resolves to it, and it is refused the same way.
+  w.db.prepare('UPDATE agent_skill_links SET version = 2 WHERE skill_id = (SELECT id FROM agent_skills WHERE uid = ?)').run(UIDS.market_research);
+  const policy = reference();
+  policy.nodes[0] = { ...policy.nodes[0], version: { pin: 'policy', policy: 'agent_pin_at_plan' } };
+  const byPin = await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: policy });
+  assert.deepEqual(byPin.body.refusals.map((x: any) => [x.code, x.detail?.version]), [['version_unqualified', 2]]);
+
+  // A fallback to an unqualified version is refused too; version 1 of the same skill is qualified and passes.
+  const fb = reference();
+  fb.nodes[0] = { ...fb.nodes[0], failure: { on_failure: 'fallback', fallback: { skill_uid: UIDS.market_research, version: { pin: 'exact', version: 2 }, role_key: fb.nodes[0].role_key, tools: [...fb.nodes[0].tools] }, then: 'stop' } };
+  const fallback = await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: fb });
+  assert.ok(fallback.body.refusals.some((x: any) => x.code === 'version_unqualified' && x.path === 'nodes[0].failure.fallback'), JSON.stringify(fallback.body.refusals));
+  const v1 = await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: reference() });
+  assert.equal(v1.body.ok, true, JSON.stringify(v1.body.refusals));
+
+  // A manifest that names another version is not this version's evidence.
+  w.db.prepare(`INSERT INTO agent_skill_versions (skill_id, version, skill_md, name, purpose, steps_json, allowed_tools_json, output_kind, taxonomy_json, roles_json, published_by, evidence_json)
+    SELECT id, 3, '---', name, purpose, steps_json, allowed_tools_json, 'brief', '[]', '["research_analyst"]', ${SUPER}, ? FROM agent_skills WHERE uid = ?`).run(manifest(1), UIDS.market_research);
+  const copied = reference();
+  copied.nodes[0] = { ...copied.nodes[0], version: { pin: 'exact', version: 3 } };
+  assert.deepEqual((await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: copied })).body.refusals.map((x: any) => [x.code, x.detail?.gap]),
+    [['version_unqualified', 'manifest_mismatch']]);
 });
 
 test('a published version is read inside its scope only; no publish, run or cancel route exists', async () => {

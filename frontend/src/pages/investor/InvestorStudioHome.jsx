@@ -80,22 +80,21 @@ export default function InvestorStudioHome({
   return (
     <section className="is-root sm-tokens" data-testid="investor-studio-home">
       <header className="is-context">
-        <div className="is-title">{!embedded && <h1 data-testid="text-investor-studio-title">Studio</h1>}<span className="is-role" data-testid="badge-investor-studio-role">Investor</span><p>{previewing ? 'Investor workspace preview · private investor records are withheld' : PURPOSE.investor}</p></div>
+        <div className="is-title">{!embedded && <h1 data-testid="text-investor-studio-title">Studio</h1>}<span className="is-role" data-testid="badge-investor-studio-role">Investor</span><p>{PURPOSE.investor}</p></div>
         <div className="is-date"><span data-testid="text-investor-studio-date">{new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date())}</span><CustomiseButton studio={studio} primary /></div>
       </header>
-      {previewing && <div className="is-source-note" role="status" data-testid="status-investor-preview"><CircleAlert size={15} />You are previewing the Investor workspace as an administrator. Investor-scoped values are withheld because this session is not an investor identity.</div>}
-      {!previewing && dashboardUnavailable && <div className="is-source-note" data-testid="status-investor-dashboard-unavailable"><CircleAlert size={15} />The deal-flow summary is temporarily unavailable. Independent Investor Studio sources remain visible.<button type="button" onClick={refreshContext}>Retry</button></div>}
+      {dashboardUnavailable && <div className="is-source-note" data-testid="status-investor-dashboard-unavailable"><CircleAlert size={15} />The deal-flow summary is temporarily unavailable. Independent Investor Studio sources remain visible.<button type="button" onClick={refreshContext}>Retry</button></div>}
 
       {/* D1424 (#3700, PH8, owner E): the thesis band, linking to its Settings card. Withheld in an admin preview. */}
-      {!previewing && <InvestorThesisBand />}
+      <InvestorThesisBand />
 
       <div className={`is-advisor ${studio.editing ? 'sm-dim' : ''}`} data-testid="section-investor-advisor">
-        {previewing ? <AdvisorUnavailable previewing /> : <StudioInterview persona="investor" disablePersistedFullscreen onAvailabilityChange={setAdvisorAvailable} />}
-        {!previewing && advisorAvailable === false && <AdvisorUnavailable />}
+        <StudioInterview persona="investor" disablePersistedFullscreen onAvailabilityChange={setAdvisorAvailable} />
+        {advisorAvailable === false && <AdvisorUnavailable />}
       </div>
       <div className={`is-assessment sm-fixed ${studio.editing ? 'sm-dim' : ''}`} data-testid="section-investor-assessment">
         <StudioFixedLock />
-        {previewing ? <AssessmentUnavailable /> : <ProfileFitSection compact audience="investor" />}
+        <ProfileFitSection compact audience="investor" />
       </div>
 
       <StudioModules studio={studio} tiles={tiles} withheld={previewing} />
@@ -103,5 +102,4 @@ export default function InvestorStudioHome({
   );
 }
 
-function AdvisorUnavailable({ previewing = false }) { return <section className="is-advisor-unavailable" data-testid="status-investor-advisor-unavailable"><Sparkles size={17} /><div><b>Eadwyn · Investor interview</b><p>{previewing ? 'Private interview answers are withheld in administrator preview. Sign in as an investor to continue the live interview.' : 'The guided investor interview is unavailable in this environment. Existing deal and portfolio records remain visible below.'}</p></div><span>{previewing ? 'Preview only' : 'Source unavailable'}</span></section>; }
-function AssessmentUnavailable() { return <section className="is-assessment-unavailable" data-testid="status-investor-assessment-preview"><div><b>Skills</b><span>Investor-scoped assessment withheld</span></div><div><b>Values</b><span>Investor-scoped assessment withheld</span></div><div><b>Investor archetype</b><span>Investor-scoped assessment withheld</span></div></section>; }
+function AdvisorUnavailable() { return <section className="is-advisor-unavailable" data-testid="status-investor-advisor-unavailable"><Sparkles size={17} /><div><b>Eadwyn · Investor interview</b><p>The guided investor interview is unavailable in this environment. Existing deal and portfolio records remain visible below.</p></div><span>Source unavailable</span></section>; }

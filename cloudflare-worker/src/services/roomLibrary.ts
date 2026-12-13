@@ -47,6 +47,34 @@ export async function roomRefAccess(env: Env, userId: number): Promise<Map<numbe
   return new Map((rows.results || []).map((x: any) => [Number(x.document_id), { until: x.expires_at ?? null }]));
 }
 
+/**
+ * D6869: a Library row that is a data-room reference carries its room: the room's name and uid, when it was added,
+ * and, once its grant no longer reaches the file, when and why (`revoked`, `expired`, `nda_lapsed`, `removed`,
+ * `moved`, `library_off`). It is read only, and it is never downloaded from here: the room's own download, with its
+ * log and its NDA gate, is the one path to its bytes.
+ */
+export type RoomRef = {
+  project_uid: string | null; project_name: string | null; added_at: string; lost_at: string | null; lost_reason: string | null;
+  access?: { until: string | null } | null;
+};
+/**
+ * D6913 part 3 (RS-15): a live reference also carries its access (`roomRefAccess`), so an Ask citation can say how long
+ * the room stays open: `until` is the grant's end, null when the founder set none. A lapsed reference, or one read
+ * without its grant (`roomRefOfDoc`), carries no access at all rather than a guessed one.
+ */
+export const roomDto = (ref: RoomRef | null | undefined) => (ref ? {
+  project_uid: ref.project_uid, project_name: ref.project_name, added_at: ref.added_at, lost_at: ref.lost_at, lost_reason: ref.lost_reason,
+  access: ref.access ? { until: ref.access.until ?? null } : null,
+} : null);
+export async function roomRefsOf(env: Env, userId: number): Promise<Map<number, RoomRef>> {
+  const rows = await env.DB.prepare(
+    `SELECT r.document_id, r.added_at, r.lost_at, r.lost_reason, p.uid AS project_uid, p.name AS project_name
+       FROM research_room_refs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.owner_user_id = ?`,
+  ).bind(userId).all<any>().catch(() => ({ results: [] as any[] }));
+  // D6913 part 3: each live reference's grant end, read by the room-library service (it owns the grant rule).
+  const access = await roomRefAccess(env, userId).catch(() => new Map<number, { until: string | null }>());
+  return new Map((rows.results || []).map((x: any) => [Number(x.document_id), { ...x, access: access.get(Number(x.document_id)) ?? null } as RoomRef]));
+}
 /** Whether the founder lets granted investors add this room's files to their Library. A room with no row is off. */
 export async function libraryAllowed(env: Env, projectId: number): Promise<boolean> {
   const row = await env.DB.prepare('SELECT allow_library FROM data_room_library_settings WHERE project_id = ?')

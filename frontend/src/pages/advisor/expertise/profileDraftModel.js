@@ -183,6 +183,16 @@ export function stamp(value, withTime = false) {
   return `${date}, ${time}`;
 }
 
+/** #9882: attribution is the published change that invalidated this draft, not its save time. */
+export function staleChangeLine(draft) {
+  if (!draft?.stale) return null;
+  const sources = { profile_editor: 'Profile editor', mentor_profile: 'Mentor profile', admin_support: 'Admin support', eadwyn: 'Eadwyn' };
+  const change = draft.stale_since;
+  const source = Object.hasOwn(sources, change?.source) ? sources[change.source] : null;
+  const at = stamp(change?.at, true);
+  return `${source ? `Changed from ${source}.` : 'Which page changed it is not recorded.'} ${at ? `Changed ${at} UTC.` : 'Change time is not recorded.'}`;
+}
+
 /**
  * Which state the page is in, from its reads:
  *   loading · noProfile · unreadable (the draft read failed: editing paused)

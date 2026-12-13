@@ -34,7 +34,10 @@ async function mount(el, { measured = false } = {}) {
     // recharts' ResponsiveContainer measures its box, so every fake node answers one. A zero box:
     // the container mounts and draws no SVG, so recharts' store never holds (and deep-freezes) a DOM node.
     const make = document.createElement;
-    document.createElement = (tag) => Object.assign(make(tag), { getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }) });
+    document.createElement = (tag) => Object.assign(make(tag), { clientWidth: 0, clientHeight: 0, getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }) });
+    // recharts 3.11.3 reads the box's padding and border through getComputedStyle before it measures: none here.
+    const zero = { paddingLeft: '0px', paddingRight: '0px', paddingTop: '0px', paddingBottom: '0px', borderLeftWidth: '0px', borderRightWidth: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' };
+    globalThis.getComputedStyle = () => zero; // window is globalThis under installDocument
   }
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
@@ -55,7 +58,7 @@ async function mount(el, { measured = false } = {}) {
       throw new Error(`${id} never ${present ? 'appeared' : 'went'}`);
     },
     async settle() { await act(async () => { for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0)); }); },
-    async unmount() { await act(async () => root.unmount()); restore(); },
+    async unmount() { await act(async () => root.unmount()); restore(); if (measured) delete globalThis.getComputedStyle; },
   };
 }
 

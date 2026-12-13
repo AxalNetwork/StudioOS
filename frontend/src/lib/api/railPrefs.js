@@ -17,6 +17,14 @@
 //                                                 404 unknown_page
 //   PUT /api/ai/rail/pick { page, option?, model: <id>|null }; 400 model_not_offered
 //   PUT /api/ai/rail/mode { page, mode: 'eadwyn'|'manual'|null }
+//
+// D9835 (#9835): the page's pin and whether Eadwyn can run there.
+//   GET /api/ai/rail?page=… also answers `pinned: true|false` (the member's own).
+//   PUT /api/ai/rail/pin { page, pinned: true|false } → { ok, page, pinned }
+//   GET /api/ai/rail/availability?page=<key> → { ok, page, available, state: 'available'|'off'|'unavailable',
+//                                                  code, message, checks: { provider, page, allowance } };
+//                                                503 availability_unreadable (available: false) when a check
+//                                                could not be read
 import { request } from '../api.js';
 
 export const railPrefsApi = {
@@ -37,4 +45,7 @@ export const railPrefsApi = {
     }),
   setPageMode: (page, mode) =>
     request('/ai/rail/mode', { method: 'PUT', body: JSON.stringify({ page, mode: mode ?? null }) }),
+  setPin: (page, pinned) =>
+    request('/ai/rail/pin', { method: 'PUT', body: JSON.stringify({ page, pinned: !!pinned }) }),
+  availability: (page) => request(`/ai/rail/availability?page=${encodeURIComponent(page)}`),
 };

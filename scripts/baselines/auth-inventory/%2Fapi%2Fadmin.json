@@ -2,6 +2,8 @@
   "GET /api/admin/event-syndication/oauth/:channel/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (the platform's redirect carries no session); the state is the authority. A missing or malformed state, an unknown nonce, a state for another channel, a forged signature, a missing code and a replay each get 400 bad_state before the code is exchanged; no account row is written. A good state binds the account to the Super Admin who started the connect, never to a session or a query user_id sent with the callback. Starting a connect is the Super Admin's only."
   }
 }

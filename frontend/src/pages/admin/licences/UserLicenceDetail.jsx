@@ -10,11 +10,16 @@
  * changes stay on Program access. Each agreement opens the same canonical record in Contracts (D5060 §4).
  * An operator licence's uid here goes to its own page.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { licenceRegistryApi } from '../../../lib/api/licenceRegistry';
+import { userLicencesApi } from '../../../lib/api/userLicences';
 import { reportError } from '../../../lib/log';
 import { AdminPageHeader, Unreadable } from '../../../ui';
+import { HeaderMenuItem } from '../../../ui/AdminPageHeader';
+import LicenceLifecycleSheet, { LicenceActionUnavailable } from './LicenceLifecycleSheets';
+import { STATUS_ACTIONS, availableActions, selectLifecycle } from './userLicenceLifecycleModel';
+import { primaryBtn } from './PricingImportSheet';
 import AdminBoardFrame from '../AdminBoardFrame';
 import { ProgramsTable } from '../grants/EntitlementViews';
 import {
@@ -49,7 +54,7 @@ function Gone({ sec, testId }) {
   );
 }
 
-function Overview({ d }) {
+function Overview({ d, lifecycle }) {
   const o = d.overview;
   const account = o.account;
   const ent = o.entitlements;
@@ -62,7 +67,15 @@ function Overview({ d }) {
       <dl className="mt-2 grid grid-cols-[minmax(0,150px)_minmax(0,1fr)] gap-x-3 gap-y-1.5">
         <Fact k="Holder">{o.holder?.name || 'Not recorded'}</Fact>
         <Fact k="Type">{o.licence_type_label}</Fact>
+        {lifecycle && <Fact k="Licence">{lifecycle.licence.is_primary ? 'Primary' : 'Additional'}{account?.role ? ` · account role ${statusWord(account.role)}` : ''}</Fact>}
         <Fact k="Status" testId="user-licence-status">{statusWord(o.status)}{o.starts_on ? ` since ${dateWord(o.starts_on)}` : ''}</Fact>
+        {lifecycle && <>
+          <Fact k="Access held">{lifecycle.licence.access_held ? 'Yes' : 'No'}</Fact>
+          <Fact k="Started">{dateWord(lifecycle.licence.starts_on) || 'Not recorded'}</Fact>
+          <Fact k="Ends">{dateWord(lifecycle.licence.ends_on) || 'Not recorded'}</Fact>
+          <Fact k="Revision">{lifecycle.licence.revision}</Fact>
+          {lifecycle.others.length > 0 && <Fact k="Other licences">{lifecycle.others.map((l) => `${l.licence_ref} · ${statusWord(l.status)}`).join(', ')}</Fact>}
+        </>}
         <Fact k="Renewal">{renewal.state === 'value' ? renewal.label : <span className="italic text-gray-500" title={renewal.reason || undefined}>Not recorded</span>}</Fact>
         <Fact k="Account" testId="user-licence-account">
           {account?.available === false
@@ -76,6 +89,68 @@ function Overview({ d }) {
           {attention.items ? attention.items.map((a) => a.label).join(' · ') : 'None'}
         </Fact>
       </dl>
+    </section>
+  );
+}
+
+function LatestChange({ d, lifecycle }) {
+  const event = lifecycle?.history[0];
+  const line = event ? historyLine(event) : null;
+  const primary = agreementCell(d.agreement?.primary);
+  const agreementUid = d.agreement?.primary?.agreement_uid;
+  return (
+    <section className={`${CARD} flex flex-col gap-2`}>
+      <h2 className={H2}>Latest change and linked records</h2>
+      {line ? <div className="text-sm" data-testid="user-licence-latest-event">
+        <p><strong>{line.action}</strong> · {line.move}</p>
+        <p className={SUB}>{line.when} · revision {line.revision}{event.actor_name ? ` · ${event.actor_name}` : ''}</p>
+        {line.reason && <p className={SUB}>{line.reason}</p>}
+      </div> : lifecycle ? <p className={SUB}>No lifecycle change is recorded.</p> : null}
+      <Link className={`${LINK} min-h-11 content-center text-sm`} to="?section=history" relative="path">History</Link>
+      <Link className={`${LINK} min-h-11 content-center text-sm`} to={agreementUid ? contractsHref(agreementUid) : '?section=agreement'} relative="path">Agreement · {primary.label}{agreementUid ? ' · Open in Contracts' : ''}</Link>
+      <Link className={`${LINK} min-h-11 content-center text-sm`} to={`/admin/licences/programs/licence/${encodeURIComponent(d.overview.uid)}`}>Program access</Link>
+    </section>
+  );
+}
+
+const dateOrMissing = (value) => dateWord(value) || 'Not recorded';
+
+function Terms({ state, lifecycle, canRecord, onRecord, onRetry }) {
+  const terms = lifecycle?.licence.terms;
+  const columns = ['Term', 'Starts', 'Ends', 'Agreement version', 'Renewal terms', 'Reason', 'Recorded'];
+  const cells = (term) => {
+    const entries = Object.entries(term.renewal_terms || {});
+    const termsText = entries.map(([key, value]) => `${key}: ${value && typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'Not recorded')}`);
+    return [term.term_no, dateOrMissing(term.starts_on), dateOrMissing(term.ends_on), term.agreement_version || 'Not recorded',
+      termsText.join(' · ') || 'Not recorded', term.reason || 'Not recorded',
+      <>{dateOrMissing(term.created_at)}<span className="block">{term.created_by_name || 'Recorder name unavailable'}</span></>];
+  };
+  return (
+    <section className={`${CARD} flex flex-col gap-3`} data-testid="user-licence-terms" aria-busy={state === 'loading' || undefined}>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className={H2}>Terms</h2>{canRecord && terms?.length > 0 && <LicenceActionUnavailable>Draft the next term with Eadwyn</LicenceActionUnavailable>}</div>
+      {state === 'loading' && <div className="h-14 animate-pulse rounded-md bg-gray-100 dark:bg-gray-800" role="status"><span className="sr-only">Reading terms</span></div>}
+      {state === 'refused' && <p role="status" className={SUB}>Access refused. Another administrator’s account requires a Super Admin.</p>}
+      {state === 'unrecorded' && <p className={SUB}>Not recorded. There is no linked account from which to read this licence’s terms.</p>}
+      {state === 'unavailable' && <Unreadable what="The licence terms" onRetry={onRetry} />}
+      {state === 'ready' && (terms.length ? <>
+        <div className="hidden overflow-x-auto sm:block">
+          <table className="w-full text-left text-sm">
+            <thead><tr>{columns.map((column) => <th scope="col" key={column} className={TH}>{column}</th>)}</tr></thead>
+            <tbody>{terms.map((term) => <tr key={term.uid} className="border-t border-gray-200 dark:border-gray-800">{cells(term).map((value, index) => <td key={columns[index]} className={`${TD} break-words`}>{value}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        <ul className="m-0 list-none space-y-2 p-0 sm:hidden">
+          {terms.map((term) => <li key={term.uid} className="rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+            <dl className="grid grid-cols-[minmax(0,100px)_minmax(0,1fr)] gap-x-3 gap-y-2 break-words text-sm">
+              {cells(term).map((value, index) => <Fact key={columns[index]} k={columns[index]}>{value}</Fact>)}
+            </dl>
+          </li>)}
+        </ul>
+        <p className={SUB}>Renewal records the next term. Earlier terms stay as signed.</p>
+      </> : <>
+        <p className={SUB}>No term is recorded for this licence yet. Term 1 appears here once it is recorded.</p>
+        {canRecord && <button type="button" className={`${LINK} min-h-11 self-start text-sm`} onClick={onRecord}>Record a term…</button>}
+      </>)}
     </section>
   );
 }
@@ -173,6 +248,7 @@ function History({ d }) {
                     <span className="font-mono text-[12px] text-gray-500 dark:text-gray-400">{l.when} · revision {l.revision}</span>
                     <p className="m-0 text-[13px] text-gray-900 dark:text-gray-100"><b>{l.action}</b> · {l.move}</p>
                     {l.reason ? <p className={`${SUB} m-0`}>{l.reason}</p> : null}
+                    {e.actor_name && <p className={`${SUB} m-0`}>{e.actor_name}</p>}
                   </li>
                 );
               })}
@@ -199,38 +275,92 @@ function Billing({ d }) {
 const SECTION = { overview: Overview, programs: Programs, agreement: Agreement, billing: Billing, history: History };
 
 function useDetail(uid) {
-  const [read, setRead] = useState({ state: 'loading', data: null });
+  const [read, setRead] = useState({ uid, state: 'loading', data: null });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
-    setRead({ state: 'loading', data: null });
+    setRead((old) => ({ uid, state: 'loading', data: old.uid === uid ? old.data : null }));
     licenceRegistryApi.detail(uid).then(
-      (data) => { if (live) setRead({ state: 'ready', data }); },
+      (data) => { if (live) setRead({ uid, state: 'ready', data }); },
       (e) => {
         if (e?.status !== 404) reportError('licence-registry:detail', e);
-        if (live) setRead({ state: e?.status === 404 ? 'missing' : 'error', data: null });
+        if (live) setRead({ uid, state: e?.status === 404 ? 'missing' : e?.status === 403 ? 'refused' : 'error', data: null });
       },
     );
     return () => { live = false; };
   }, [uid, tick]);
-  return [read, useCallback(() => setTick((t) => t + 1), [])];
+  return [read.uid === uid ? read : { state: 'loading', data: null }, useCallback(() => setTick((t) => t + 1), [])];
+}
+
+function useLifecycle(accountId, uid) {
+  const [read, setRead] = useState({ uid, accountId, state: 'loading', data: null });
+  const serial = useRef(0);
+  const matches = (value) => value.uid === uid && value.accountId === accountId;
+  const refresh = useCallback(async () => {
+    const attempt = ++serial.current;
+    setRead((old) => ({ uid, accountId, state: 'loading', data: old.uid === uid && old.accountId === accountId ? old.data : null }));
+    try {
+      const data = selectLifecycle(await userLicencesApi.forAccount(accountId), uid);
+      if (attempt === serial.current) setRead({ uid, accountId, state: 'ready', data });
+      return data;
+    } catch (error) {
+      if (attempt === serial.current) setRead({ uid, accountId, state: error?.status === 403 ? 'refused' : 'unavailable', data: null });
+      throw error;
+    }
+  }, [accountId, uid]);
+  useEffect(() => {
+    if (accountId != null) refresh().catch(() => {});
+    return () => { serial.current += 1; };
+  }, [accountId, refresh]);
+  return [accountId == null ? { state: 'unrecorded', data: null } : matches(read) ? read : { state: 'loading', data: null }, refresh];
 }
 
 export function UserLicenceView({ uid }) {
   const [read, retry] = useDetail(uid);
   const [params, setParams] = useSearchParams();
-  const d = read.data;
+  const base = read.data;
+  const accountId = base?.layout === 'user' && base.overview.account?.available ? base.overview.account.user_id : null;
+  const [lifecycleRead, refresh] = useLifecycle(accountId, uid);
+  const [sheet, setSheet] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const lifecycle = lifecycleRead.data;
+  const record = lifecycle?.licence;
+  const d = base && record ? {
+    ...base,
+    overview: {
+      ...base.overview, status: record.status, starts_on: record.starts_on, ends_on: record.ends_on,
+      renewal: { on: record.renews_on || record.ends_on, basis: record.renews_on ? 'renews_on' : 'ends_on' },
+    },
+    history: { available: true, items: lifecycle.history },
+  } : base;
   const o = d?.overview;
+  const actions = availableActions(lifecycle);
+  const primary = actions.includes('renew') ? (record.terms.length ? 'renew' : null) : actions.find((key) => key === 'activate' || key === 'resume');
+  const actionLabel = (key) => key === 'renew' ? (record.terms.length ? 'Renew…' : 'Record a term…') : `${STATUS_ACTIONS[key].label}${key === 'terminate' ? ' (final)' : ''}…`;
+  const open = (action) => {
+    if (lifecycleRead.state === 'ready') setSheet({ action, initial: lifecycle });
+  };
+  const onSaved = (response, action) => {
+    setSaved(action === 'renew'
+      ? `Term ${response.term.term_no} recorded. Active · revision ${response.licence.revision}.`
+      : `${statusWord(response.licence.status)}. Recorded in History · revision ${response.licence.revision}.`);
+    setSheet(null);
+    retry();
+    refresh().catch(() => {});
+  };
   const header = (
     <AdminPageHeader
       crumb={{ label: 'Licences', to: '/admin/licences?family=all', current: o?.licence_ref || uid }}
       title={o ? `${o.holder?.name || 'Holder not recorded'} · ${o.licence_type_label} licence` : 'User licence'}
-      pills={[{ label: 'HQ only', tone: 'hq' }]}
+      pills={[{ label: 'HQ only', tone: 'hq' }, ...(record ? [{ label: `Access held · ${record.access_held ? 'Yes' : 'No'}`, tone: 'held' }] : [])]}
       line={o ? `${o.licence_ref} · user licence · ${heldBy(o)} · ${statusWord(o.status)}` : 'One user licence: its programs, agreement and history.'}
+      actions={primary && <button type="button" className={`${primaryBtn} min-h-11`} disabled={lifecycleRead.state !== 'ready'} onClick={() => open(primary)}>{actionLabel(primary)}</button>}
+      more={actions.length ? actions.map((key) => <HeaderMenuItem key={key} onSelect={() => open(key)} data-testid={`user-licence-action-${key}`}>{actionLabel(key)}</HeaderMenuItem>) : null}
       data-testid="user-licence-header"
     />
   );
   if (read.state === 'missing') return <div className="flex flex-col gap-4">{header}<p className={SUB} data-testid="user-licence-missing">There is no licence with that id.</p></div>;
+  if (read.state === 'refused') return <div className="flex flex-col gap-4">{header}<p role="status" className={SUB}>Access to this licence was refused.</p></div>;
   if (read.state === 'error') return <div className="flex flex-col gap-4">{header}<Unreadable what="This licence" claim="This is not a claim that the licence does not exist." onRetry={retry} /></div>;
   if (!d) return <div className="flex flex-col gap-4">{header}<p className={SUB}>Reading…</p></div>;
   if (d.available === false) return <div className="flex flex-col gap-4">{header}<Gone sec={d} testId="user-licence-not-recorded" /></div>;
@@ -255,7 +385,16 @@ export function UserLicenceView({ uid }) {
           </button>
         ))}
       </nav>
-      <Section d={d} />
+      {saved && <p role="status" className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">{saved}</p>}
+      {record?.status === 'terminated' && <p className={SUB}>This licence has ended. Its terms and history remain available.</p>}
+      {current === 'overview' ? <>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <Overview d={d} lifecycle={lifecycle} />
+          <LatestChange d={d} lifecycle={lifecycle} />
+        </div>
+        <Terms state={lifecycleRead.state} lifecycle={lifecycle} canRecord={actions.includes('renew')} onRecord={() => open('renew')} onRetry={() => refresh().catch(() => {})} />
+      </> : <Section d={d} />}
+      {sheet && <LicenceLifecycleSheet {...sheet} licenceType={o.licence_type_label} onReadLatest={refresh} onSaved={onSaved} onClose={() => setSheet(null)} />}
     </div>
   );
 }

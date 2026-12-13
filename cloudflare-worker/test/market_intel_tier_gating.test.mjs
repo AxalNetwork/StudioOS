@@ -90,8 +90,12 @@ test('GET /citations honours `since` param + returns ingest timestamp', async ()
   // SQLite TEXT compare across `YYYY-MM-DD HH:MM:SS` (datetime('now'))
   // and ISO `YYYY-MM-DDTHH:MM:SS.sssZ` is unsafe — both sides must
   // be wrapped in datetime() so the compare normalizes correctly.
-  assert.match(src, /datetime\(created_at\)\s*>=\s*datetime\(\?\)/,
+  // D7711 — the filter is on the retrieval date: an observation stored once
+  // keeps its first created_at while each fetch moves its retrieved_at.
+  assert.match(src, /datetime\(\$\{retrievedAtSql\(\)\}\)\s*>=\s*datetime\(\?\)/,
     'citations `since` filter must wrap both sides in datetime() to avoid TEXT-format mismatches');
+  assert.doesNotMatch(src, /datetime\(created_at\)\s*>=\s*datetime\(\?\)/,
+    'citations `since` filter is on the retrieval date, not on created_at (D7711)');
 });
 
 /* ------------------------------------------------------------------ */

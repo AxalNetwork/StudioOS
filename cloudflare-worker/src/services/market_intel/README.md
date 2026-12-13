@@ -52,10 +52,18 @@ one table only, or on a flagged source that reads a key or answers with stubs.
 carries the period it measures, the provider's last-updated date and when it
 was fetched, and whether it is a per-sector signal or macro context with its
 coverage area; see `sources/README.md`. A row written before D7707 has none of
-these recorded, and its retrieval time is its `ts`. Rows are append-only and
-not idempotent: every run of a live source appends its rows again, unchanged
-figures included (#7711 changes that). Each run of a source flagged live
-writes one `market_intel_source_runs` row (outcome, reason, rows seen and
-inserted, and an error class from a fixed list, never provider text or a URL);
-a source that is off writes none. HQ reads them at
-`GET /api/admin/market-intel/health`.
+these recorded, and its retrieval time is its `ts`. Each run of a source
+flagged live writes one `market_intel_source_runs` row (outcome, reason, rows
+seen, inserted and confirmed unchanged, and an error class from a fixed list,
+never provider text or a URL); a source that is off writes none. HQ reads them
+at `GET /api/admin/market-intel/health`.
+
+**An observation is stored once, and a source is fetched when due (D7711).**
+`persistRows` keeps one current row per observation (`observation_key`): the
+same figure fetched again adds no row and moves only that row's
+`retrieved_at`; a revised figure marks the held row `superseded_at` and is
+stored with `supersedes_row_id`; a reading older than the held one is not
+stored. A provider response is written in one batch, all or nothing. A source
+flagged live is fetched only when it has no good run in its current UTC hour,
+day or week, and the health route says when each is next due. Rows written
+before D7711 are left as they are.

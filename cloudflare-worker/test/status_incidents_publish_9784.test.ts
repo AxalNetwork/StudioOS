@@ -93,7 +93,6 @@ function rows(db: DatabaseSync) {
     activity: n(db, "SELECT COUNT(*) AS n FROM activity_logs WHERE action LIKE 'status_incident_%'"),
   };
 }
-const NONE = { incidents: 0, updates: 0, audit: 0, activity: 0 };
 const PUBLISH = { title: 'Invented: sign-in slow for a synthetic region', severity: 'major', status: 'investigating', affected_services: ['Auth'], update: 'Invented first update.' };
 
 /** One incident that already exists, written straight to the store, so a refused update has something to miss. */

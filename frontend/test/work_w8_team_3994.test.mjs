@@ -185,7 +185,7 @@ test('My tasks: projects then compliance, the filters go to the Worker, empty an
   const m = await mount(h(MyTasks, { licence: 'advisor', testId: 'mt' }), [[/^GET .*\/teams\/me\/tasks/, () => json(MINE)]]);
   try {
     assert.equal(m.text(m.by('mt-licence')), 'Advisor');
-    assert.equal(m.text(m.by('mt-count')), '3');
+    assert.equal(m.text(m.by('mt-count')), '3 open', 'D9266: the count says what it counts');
     assert.deepEqual(m.all('mt-section').map((n) => m.text(n.childNodes[0])), ['Synthetic venture', 'Synthetic Co · compliance']);
     assert.match(m.text(m.by('mt-section')), /Overdue · 10 Jan.*Blocked.*Ready.*No due date.*Needs reassignment/s);
     await m.change(m.by('mt-state'), 'closed');
@@ -196,7 +196,8 @@ test('My tasks: projects then compliance, the filters go to the Worker, empty an
   const p = await mount(h(MyTasks, { licence: 'founder', project: 7, testId: 'mt' }), [[/^GET .*\/teams\/me\/tasks/, () => json({ projects: [], compliance: [], has_more: false })]]);
   try {
     assert.match(p.calls[0].url, /state=open&project=7$/, 'Work › My items is narrowed to its project');
-    assert.equal(p.text(p.by('mt-empty')), MY_TASKS_EMPTY);
+    // D9266 (MTU-05): None, the two sentences, and the one action that can change the list.
+    assert.equal(p.text(p.by('mt-empty')), `None${MY_TASKS_EMPTY.replace('. A', '.A')}Show done tasks`);
   } finally { await p.unmount(); }
   const off = await mount(h(MyTasks, { licence: 'partner', testId: 'mt' }), [[/^GET /, () => json({ error: 'agent_engine_off' }, 404)]]);
   try { assert.ok(off.by('mt-off'), 'an engine that is off is the honest block, never an empty list'); assert.equal(off.by('mt-empty'), undefined); } finally { await off.unmount(); }
@@ -234,7 +235,8 @@ test('My tasks is placed in every licence\'s workspace, and the item sheet\'s As
     ['frontend/src/pages/advisor/practice/EngagementsZone.jsx', /<MyTasks licence="advisor" testId="practice-my-tasks" \/>/],
     ['frontend/src/pages/partner/delivery/BoardZone.jsx', /<MyTasks licence="partner" testId="delivery-my-tasks" \/>/],
     // D8727 (#8727): HQ's says Work is off in its own words, and draws no filters while it is.
-    ['frontend/src/pages/hq/HqHomePage.jsx', /<MyTasks licence="admin" testId="hq-my-tasks" offReason=\{HQ_WORK_OFF\} hideControlsWhenOff \/>/],
+    // D9266 (⚑ Q3 A): HQ's card is every home's card; no HQ-only sentence or prop.
+    ['frontend/src/pages/hq/HqHomePage.jsx', /<MyTasks licence="admin" testId="hq-my-tasks" \/>/],
   ];
   for (const [p, re] of places) assert.match(codeOnly(read(p)), re, p);
   const page = codeOnly(read('frontend/src/pages/work/WorkPage.jsx'));

@@ -19,15 +19,11 @@ const RESERVED = [
 ];
 export const PENDING_READERS = [
   ...RESERVED,
-  'routes/competitors.ts',
-  'routes/research_overview.ts',
-  'routes/research_project_comparisons.ts',
-  'services/competitorDirectoryLink.ts',
-  'services/records/validate.ts',
+  // D7823 (#7823): every read in this file goes through researchCompanyRead. What is left is the evidence_key label
+  // 'company_id = research_company_directory.id', a response field CompanyEvidence.jsx prints and the D534 test pins.
   'services/researchCompanyDirectory.ts',
   // D7810 (#7810): the publisher inventory groups every stored row, held and withdrawn ones included, by design.
   'services/researchCompanyPublishers.ts',
-  'services/validateWriters.ts',
 ].map((p) => `cloudflare-worker/src/${p}`);
 export const MAINTENANCE_WRITERS: string[] = [
   // D7821: recompute code-first mappings, including held companies, without serving catalogue rows.

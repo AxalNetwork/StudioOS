@@ -2,7 +2,9 @@
   "GET /api/connectors/public/calendly/:userId": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: a member's shared Calendly link as {booking_url, event_type_name} from an active connection only; the stored config and credential never appear, and a revoked or absent one is 404. Same body as the /api/integrations mount."
   },
   "POST /api/connectors/:provider/notify-me": {
     "review": "record_without_ownership_check",
@@ -14,6 +16,8 @@
   "POST /api/connectors/webhook/vercel": {
     "review": "no_gate_found",
     "kind": "webhook",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (Vercel's delivery). x-vercel-signature must be the HMAC-SHA1 of the exact body under the integration's client secret, compared in constant time, before the body is parsed or any row is read; unsigned, malformed, another key, a changed body, an unset secret and a configuration Axal does not hold all get one 404, and nothing changes."
   }
 }

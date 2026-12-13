@@ -72,7 +72,7 @@ function fixture() {
   }
   const all = (sql: string, ...a: unknown[]) => (db.prepare(sql).all(...a) as any[]).map((r) => ({ ...r }));
   const one = (sql: string, ...a: unknown[]) => ({ ...(db.prepare(sql).get(...a) as any) });
-  return { db, call, all, one };
+  return { db, env, call, all, one };
 }
 
 const P = (uid: string) => `/api/admin/licences/${uid}/exclusivity`;
@@ -163,8 +163,9 @@ test('a review action needs its preview acknowledged and a reason; each writes t
   assert.match(cure.body.review.consequence, /stays, at risk/);
   assert.equal((await call(SUPER, 'POST', `${P(A)}/reviews/${review.uid}/resolve`, { action: 'continue', reason: REASON, acknowledge_consequence: true, expected_revision: rev + 1 })).status, 409, 'a closed review stays closed');
   // A new review, ended.
-  const opened = await call(SUPER, 'POST', `${P(A)}/reviews`, { reason: 'Cure period lapsed' });
+  const opened = await call(SUPER, 'POST', `${P(A)}/reviews`, { reason: 'Cure period lapsed', trigger: 'review_date' });
   assert.equal(opened.status, 201);
+  assert.equal(opened.body.review.trigger, 'review_date');
   const end = await call(SUPER, 'POST', `${P(A)}/reviews/${opened.body.review.uid}/resolve`, { action: 'end_exclusivity', reason: REASON, acknowledge_consequence: true, expected_revision: rev + 1 });
   assert.equal(end.status, 200, JSON.stringify(end.body));
   assert.equal(end.body.exclusivity.state, 'ended');
@@ -172,7 +173,7 @@ test('a review action needs its preview acknowledged and a reason; each writes t
   assert.equal(all('SELECT * FROM licence_territories WHERE licence_id = 1').length, 1, 'the operating territory is untouched');
   // D5019 part 2: every change is audited, not only the direct set — the miss, the review opened by hand, each resolution.
   const audit = (action: string) => all('SELECT filters_json FROM admin_audit_log WHERE action = ? ORDER BY id', action).map((r) => JSON.parse(r.filters_json));
-  assert.deepEqual(audit('licence_exclusivity_review_opened').map((d) => d.trigger), ['target_missed', 'hq'], 'a review opened without an audit row');
+  assert.deepEqual(audit('licence_exclusivity_review_opened').map((d) => d.trigger), ['target_missed', 'review_date'], 'the audit matches the chosen review trigger');
   assert.deepEqual(audit('licence_exclusivity_review_resolved').map((d) => [d.action, d.reason]), [['cure_period', REASON], ['end_exclusivity', REASON]], 'a resolution written without an audit row');
   const events = all("SELECT detail_json, before_json, after_json FROM licence_events WHERE licence_id = 1 AND event = 'terms_changed' ORDER BY id")
     .map((r) => ({ ...JSON.parse(r.detail_json), before: JSON.parse(r.before_json), after: JSON.parse(r.after_json) }));
@@ -232,6 +233,72 @@ test('territory regions: recorded with a reason, inside their parent, refused wh
   assert.equal((await call(SUPER, 'POST', R, { id: 'US-SF', kind: 'metro', name: 'SF', countries: ['FR'], parent_region_id: 'US-CA', reason: 'Wrong country' })).status, 400);
   const list = await call(SUPER, 'GET', R);
   assert.ok(list.body.regions.some((r: any) => r.id === 'US-NYC'));
+});
+
+test('region recorder and date are scoped to Super Admin, with a null name for a missing recorder', async () => {
+  const { db, call, one } = fixture();
+  const R = '/api/admin/territory-regions';
+  db.exec(`INSERT INTO territory_regions (id, kind, name, countries_json, created_by) VALUES
+    ('CA-EXAMPLE', 'metro', 'Example Metro', '["CA"]', 'user:99')`);
+  assert.equal((await call(ADMIN, 'GET', R)).status, 403);
+  const out = await call(SUPER, 'GET', R);
+  assert.equal(out.status, 200);
+  const byId = Object.fromEntries(out.body.regions.map((region: any) => [region.id, region]));
+  assert.equal(byId['US-CA'].created_by_name, 'Person 1');
+  assert.equal(byId['US-CA'].created_at, one("SELECT created_at FROM territory_regions WHERE id = 'US-CA'").created_at);
+  assert.equal(byId['US-CA'].retired_at, null);
+  assert.equal(byId['CA-EXAMPLE'].created_by_name, null);
+  const changed = await call(SUPER, 'PATCH', `${R}/CA-EXAMPLE`, { kind: 'subnational', reason: 'Correct an unused region' });
+  assert.equal(changed.status, 200);
+  assert.equal(one("SELECT kind FROM territory_regions WHERE id = 'CA-EXAMPLE'").kind, 'subnational');
+});
+
+test('region edits and retirement require the write bar and keep committed geography and its history', async () => {
+  const { db, call, all, one } = fixture();
+  const R = '/api/admin/territory-regions/US-CA';
+  const reason = 'Record the approved correction';
+  const terms = { scope_type: 'regional_exclusive', territory: { regions: ['US-CA'] } };
+  assert.equal((await set(call, US, terms)).status, 201);
+  const before = one('SELECT territory_json FROM licence_exclusivity_terms WHERE licence_uid = ?', US);
+  assert.equal((await call(ADMIN, 'PATCH', R, { name: 'Edited', reason })).status, 403);
+  assert.equal((await call(ADMIN, 'POST', `${R}/retire`, { reason })).status, 403);
+  db.exec("UPDATE user_sessions SET factor = 'password' WHERE jti = 'totp-1'");
+  assert.equal((await call(SUPER, 'PATCH', R, { name: 'Edited', reason })).status, 403);
+  assert.equal((await call(SUPER, 'POST', `${R}/retire`, { reason })).status, 403);
+  db.exec("UPDATE user_sessions SET factor = 'totp' WHERE jti = 'totp-1'");
+  assert.equal((await call(SUPER, 'PATCH', R, { kind: 'metro', reason })).body.error, 'region_in_use');
+  const edited = await call(SUPER, 'PATCH', R, { name: 'Revised California', reason });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(edited.body.region.name, 'Revised California');
+  assert.equal(one("SELECT name FROM territory_regions WHERE id = 'US-CA'").name, 'Revised California');
+  const retired = await call(SUPER, 'POST', `${R}/retire`, { reason });
+  assert.equal(retired.status, 200, JSON.stringify(retired.body));
+  assert.ok(retired.body.region.retired_at);
+  assert.equal(one("SELECT retired_at FROM territory_regions WHERE id = 'US-CA'").retired_at, retired.body.region.retired_at);
+  assert.equal((await call(SUPER, 'POST', `${R}/retire`, { reason })).status, 409);
+  assert.deepEqual(one('SELECT territory_json FROM licence_exclusivity_terms WHERE licence_uid = ?', US), before);
+  const existing = await call(SUPER, 'GET', P(US));
+  assert.deepEqual(existing.body.exclusivity.territory.regions, ['US-CA']);
+  assert.ok(existing.body.regions.find((x: any) => x.id === 'US-CA').retired_at);
+  assert.equal((await set(call, A, terms)).body.error, 'region_retired');
+  assert.equal((await set(call, US, terms, 1)).status, 200);
+  const audit = all("SELECT admin_user_id, action, filters_json FROM admin_audit_log WHERE action IN ('territory_region_edited', 'territory_region_retired') ORDER BY id");
+  assert.deepEqual(audit.map(row => [row.admin_user_id, row.action, JSON.parse(row.filters_json).reason]), [
+    [SUPER, 'territory_region_edited', reason], [SUPER, 'territory_region_retired', reason],
+  ]);
+});
+
+test('a region retired during selection cannot be written into a new exclusivity version', async () => {
+  const { db, env, call, one } = fixture();
+  const batch = env.DB.batch.bind(env.DB);
+  env.DB.batch = (statements: unknown[]) => {
+    env.DB.batch = batch;
+    db.exec("UPDATE territory_regions SET retired_at = '2026-12-01T13:00:00Z' WHERE id = 'US-CA'");
+    return batch(statements);
+  };
+  const out = await set(call, US, { scope_type: 'regional_exclusive', territory: { regions: ['US-CA'] } });
+  assert.equal(out.status, 409, JSON.stringify(out.body));
+  assert.equal(one('SELECT COUNT(*) AS n FROM licence_exclusivity_terms WHERE licence_uid = ?', US).n, 0);
 });
 
 test('the pure rules: clashes, progress, previews, contract fields', () => {

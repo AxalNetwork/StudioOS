@@ -83,6 +83,11 @@ function fixture(opts: { fk?: boolean } = {}) {
   db.exec(sqlOf('202611220320_6017_experiment_results.sql'));
   db.exec(sqlOf('249_project_metrics.sql'));
   db.exec(sqlOf('228_research_company_directory.sql'));
+  // D7823: the writer's lookup reads the served rows, which join the #7819 review ledger and project the columns 375
+  // adds (only ALTERs) and sic_codes, which 405 adds alongside 3000 inserted rows (this fixture adds website_verified_at below).
+  db.exec(sqlOf('375_research_company_directory_columns.sql'));
+  db.exec(sqlOf('202611200052_7819_research_company_review_ledger.sql'));
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
   db.exec(sqlOf('202611180051_7175_competitor_subject_and_verified_website.sql')); // D7175: subject_uid, website_verified_at
   db.exec(sqlOf('438_interview_sessions.sql'));
   applySessionTranslationColumns(db); // D857: migration 527's segment columns

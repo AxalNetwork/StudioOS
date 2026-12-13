@@ -55,16 +55,15 @@ export async function screenFormationCase(
       lists,
     );
     const matches = JSON.stringify(verdict.matches);
-    // A repeat check with identical evidence at the same checkpoint can use its human decision.
-    const prior =
-      verdict.hit &&
-      (await db
-        .prepare(
-          `SELECT decision FROM formation_case_screenings WHERE person_id=? AND person_revision=?
+    // A repeat check with identical evidence at the same checkpoint can use its human decision, and is recorded
+    // once (D9772): the screen before the charge and the backstop after the payment are both `payment` checks.
+    const prior = await db
+      .prepare(
+        `SELECT decision FROM formation_case_screenings WHERE person_id=? AND person_revision=?
       AND checkpoint=? AND severity=? AND matches=? ORDER BY id DESC LIMIT 1`,
-        )
-        .bind(p.id, p.revision, checkpoint, verdict.severity, matches)
-        .first<{ decision: string | null }>());
+      )
+      .bind(p.id, p.revision, checkpoint, verdict.severity, matches)
+      .first<{ decision: string | null }>();
     if (prior && prior.decision === 'clear') continue;
     matched ||= verdict.hit;
     if (prior && prior.decision == null) continue;

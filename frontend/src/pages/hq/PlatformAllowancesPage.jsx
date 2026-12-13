@@ -167,11 +167,13 @@ export function HeldRun({ run, onSettled }) {
   );
 }
 
+// D9861 (#9861): Daily and Monthly hold a price or "None", so they are narrower and Source has the room;
+// a Source longer than its column wraps inside its pill instead of running past the card.
 export function PlansCard({ caps, editing, onEdit }) {
   const plans = caps.status === 'ready' && Array.isArray(caps.data?.plans) ? caps.data.plans : null;
   return (
     <Card padding="none" className="overflow-hidden" data-testid="hq-allowances-plans">
-      <div className={`grid grid-cols-[minmax(0,1.4fr)_90px_100px_minmax(0,1.6fr)_60px] gap-3 px-4 py-2 ${HEAD}`}>
+      <div className={`grid grid-cols-[minmax(0,1.4fr)_64px_76px_minmax(0,1.8fr)_44px] gap-3 px-4 py-2 ${HEAD}`}>
         <span>Plan</span><span className="text-right">Daily</span><span className="text-right">Monthly</span><span>Source</span><span />
       </div>
       {caps.status === 'loading' ? <p className="px-4 py-3 text-[12.5px] text-axal-muted">Reading the allowances…</p>
@@ -180,11 +182,11 @@ export function PlansCard({ caps, editing, onEdit }) {
             const src = sourceView(p);
             return (
               <div key={p.licence_key} data-testid="hq-allowance-row"
-                className={`grid grid-cols-[minmax(0,1.4fr)_90px_100px_minmax(0,1.6fr)_60px] items-center gap-3 border-b border-axal-ground px-4 py-2.5 text-[13px] last:border-0 dark:border-gray-800 ${editing === p.licence_key ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''}`}>
+                className={`grid grid-cols-[minmax(0,1.4fr)_64px_76px_minmax(0,1.8fr)_44px] items-center gap-3 border-b border-axal-ground px-4 py-2.5 text-[13px] last:border-0 dark:border-gray-800 ${editing === p.licence_key ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''}`}>
                 <span className="font-semibold">{planLabel(p.licence_key)}</span>
                 <span className="text-right font-mono text-[12.5px]">{p.source === 'computed' ? 'None' : microUsd(p.daily_microusd)}</span>
                 <span className="text-right font-mono text-[12.5px]">{p.source === 'computed' ? '25%' : microUsd(p.monthly_microusd)}</span>
-                <span className="min-w-0"><Pill tone={src.tone} data-testid="hq-allowance-source">{src.text}</Pill></span>
+                <span className="min-w-0"><Pill tone={src.tone} className="max-w-full !whitespace-normal !rounded-lg" data-testid="hq-allowance-source">{src.text}</Pill></span>
                 {p.editable === false ? <span />
                   : <button type="button" className="text-right text-[12px] font-semibold text-axal-muted hover:text-rose-900 dark:text-gray-400" onClick={() => onEdit(p)} data-testid="hq-allowance-edit-open">Edit</button>}
               </div>
@@ -305,10 +307,14 @@ export default function PlatformAllowancesPage() {
           <Link to="/admin/platform/ai-usage" className="mt-1 inline-block text-[12.5px] font-semibold text-axal-violet-deep hover:underline dark:text-violet-300" data-testid="hq-allowances-ai-usage-link">Open AI usage →</Link>
         </div>
         {done && <p role="status" className="rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2 text-[12px] dark:border-gray-800 dark:bg-gray-800/40" data-testid="hq-allowances-done">{done}</p>}
+        {/* D9861 (#9861): the plans and the catalogue share the wide column, one above the other. Side by
+            side, the catalogue had 299px at 1440 for 368px of columns and its headings and prices were cut off. */}
         <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
-          <PlansCard caps={caps} editing={editing} onEdit={(p) => { setEditing(p.licence_key); setDone(null); }} />
-          <CatalogueCard caps={caps} />
-          <div className="flex flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3" data-testid="hq-allowances-plans-column">
+            <PlansCard caps={caps} editing={editing} onEdit={(p) => { setEditing(p.licence_key); setDone(null); }} />
+            <CatalogueCard caps={caps} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
             {editPlan && (
               <EditPlanForm key={editPlan.licence_key} plan={editPlan} onCancel={() => setEditing(null)}
                 onSaved={(msg) => { setEditing(null); setDone(msg); caps.reload(); }} />

@@ -55,7 +55,7 @@ export default function PartnerHubPreview({ data = {} }) {
       {/* Gradient-tinted hero + stat row */}
       <div style={{ padding: '40px 28px 30px', background: `linear-gradient(180deg, ${paletteAccent}14, transparent)` }}>
         {eyebrow('Partnerships')}
-        <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 33, lineHeight: 1.05, letterSpacing: '-0.02em', margin: '10px 0', maxWidth: 560 }}>{headline}</h1>
+        <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 33, lineHeight: 1.05, letterSpacing: '-0.02em', margin: '10px 0', maxWidth: 560 }}>{headline}</p>
         <p style={{ fontSize: 12, opacity: 0.78, maxWidth: 480, margin: '0 0 16px' }}>{subheadline}</p>
         <span style={btn}>{ctaText}</span>
         <span style={{ display: 'inline-block', marginLeft: 7, fontSize: 10, border: hairline, borderRadius: 7, padding: '7px 13px' }}>See models</span>

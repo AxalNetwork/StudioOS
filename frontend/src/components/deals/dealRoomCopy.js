@@ -116,6 +116,8 @@ export const STATES = {
   },
   transfers: {
     empty: 'No wire has been recorded for this round.',
+    // D6866-p3: an investor reads only the wires recorded against their own commitment.
+    emptyOwn: 'No wire has been recorded for you on this round. Only wires recorded against your own commitment are shown.',
     unread: 'Transfers could not be read just now.',
     nrFirm: 'Not recorded: the transfer was recorded without a firm.',
   },

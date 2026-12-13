@@ -68,8 +68,25 @@ userLicences.get('/admin/accounts/:id/user-licences', async (c) => {
   const userId = Number(raw);
   await administer(c, userId);
   const licences = await licencesOfUser(c.env, userId);
-  const withTerms = await Promise.all(licences.map(async (l) => ({ ...l, terms: await termsOf(c.env, l.uid) })));
-  return c.json({ user_id: userId, licences: withTerms, history: await eventsOf(c.env, { userId }), actions: Object.keys(TRANSITIONS) });
+  const [withTerms, events] = await Promise.all([
+    Promise.all(licences.map(async licence => ({ ...licence, terms: await termsOf(c.env, licence.uid) }))),
+    eventsOf(c.env, { userId }),
+  ]);
+  const actorIds = new Set([
+    ...events.map(event => event.actor_id),
+    ...withTerms.flatMap(licence => licence.terms.map(term => term.created_by_user_id)),
+  ]);
+  actorIds.delete(null);
+  const names = await c.env.DB.prepare('SELECT id, name FROM users WHERE id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify([...actorIds])).all<{ id: number; name: string | null }>();
+  if (!names.success) throw new Error('Licence attribution read failed');
+  const byId = new Map<number | null, string | null>(names.results.map(row => [row.id, row.name]));
+  const namedLicences = withTerms.map(licence => ({
+    ...licence,
+    terms: licence.terms.map(term => ({ ...term, created_by_name: byId.get(term.created_by_user_id) ?? null })),
+  }));
+  const history = events.map(event => ({ ...event, actor_name: byId.get(event.actor_id) ?? null }));
+  return c.json({ user_id: userId, licences: namedLicences, history, actions: Object.keys(TRANSITIONS) });
 });
 
 userLicences.post('/admin/user-licences/:uid/status', async (c) => {

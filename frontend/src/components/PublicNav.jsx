@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import AxalLogo, { logoHomeName } from './AxalLogo';
 import { DOOR_LINKS, NETWORK_LINKS, SITE_ACTIONS } from '../lib/siteLinks';
+import { useAuth } from '../hooks/useAuthSync';
 import './site/site.css';
 
 /**
@@ -23,8 +24,21 @@ const NET_ICONS = {
   jobs: Briefcase,
 };
 
+/**
+ * D10177 (#10177, the owner's answer A): the header's one primary button. A signed-in visitor reads
+ * "Open workspace →" where a signed-out one reads "Create account →"; nothing else in the header changes.
+ * While the account is still being read with no remembered user (a probe after a sign-in link, or a
+ * re-check), the header shows neither, so a member never sees "Create account →" flash before their own.
+ */
+export function primaryAction({ user, loading, oauthBootstrapping } = {}) {
+  if (user) return { to: SITE_ACTIONS.workspace, label: 'Open workspace →' };
+  if (loading || oauthBootstrapping) return null;
+  return { to: SITE_ACTIONS.apply, label: 'Create account →' };
+}
+
 export default function PublicNav() {
   const { pathname } = useLocation();
+  const action = primaryAction(useAuth() || {});
   const [menuOpen, setMenuOpen] = useState(false);
   const [netOpen, setNetOpen] = useState(false);
   const menuTriggerRef = useRef(null);
@@ -111,7 +125,7 @@ export default function PublicNav() {
 
         <div className="ax-nav-actions">
           <Link to={SITE_ACTIONS.lpLogin} className="ax-lp">LP login</Link>
-          <Link to={SITE_ACTIONS.apply} className="ax-btn ax-btn-sm ax-btn-primary">Create account →</Link>
+          {action && <Link to={action.to} className="ax-btn ax-btn-sm ax-btn-primary">{action.label}</Link>}
           <button
             type="button"
             className="ax-burger"

@@ -20,6 +20,10 @@ function schema() {
   const db = new DatabaseSync(':memory:');
   for (const n of ['228_research_company_directory.sql', '375_research_company_directory_columns.sql',
     '376_research_taxonomy.sql', '403_research_company_directory_wikidata.sql']) db.exec(migration(n));
+  // D7823: the directory reads go through the served rows, which join the #7819 review ledger and project
+  // website_verified_at (#7175's migration also alters competitor_analyses); 405, applied below, adds sic_codes.
+  db.exec(migration('202611200052_7819_research_company_review_ledger.sql'));
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   return db;
 }
 

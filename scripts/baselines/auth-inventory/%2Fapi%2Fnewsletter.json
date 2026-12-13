@@ -22,6 +22,8 @@
   "POST /api/newsletter/subscribe": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: A public write. A new address is stored pending with source website and no user id, whatever the body or session says; a new, a signed-in and an already confirmed signup get one identical answer naming no address. Bucket newsletter_public."
   }
 }
