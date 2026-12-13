@@ -15,7 +15,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SHARED, directImports, matchedBy, readWorkflow } from '../../scripts/lib/contractWorkflowPaths.mjs';
 
@@ -95,4 +97,52 @@ test('#10265: the test still builds its D1 from the SQL folder through _schema_o
   assert.deepEqual(directImports(ROOT, TEST_FILE).filter((f) => f.endsWith('_schema_once.mjs')), ['cloudflare-worker/test/_schema_once.mjs']);
   assert.ok(directImports(ROOT, 'cloudflare-worker/test/_schema_once.mjs').includes('scripts/lib/migrationPlan.mjs'));
   assert.match(readFileSync(new URL('./_schema_once.mjs', import.meta.url), 'utf8'), /new URL\('\.\.\/sql\/', import\.meta\.url\)/);
+});
+
+test('#10265: a changed route dependency or a dropped schema path is named (fixture repository)', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'billing-paths-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const put = (file, text) => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), text); };
+  const route = 'cloudflare-worker/src/routes/billing.ts';
+  put('cloudflare-worker/src/services/plans.ts', 'export const plans = 1;\n');
+  put('cloudflare-worker/src/services/alerts.ts', 'export const alerts = 1;\n');
+  put('cloudflare-worker/src/services/tax.ts', 'export const tax = 1;\n');
+  put('cloudflare-worker/src/auth.ts', 'export const auth = 1;\n');
+  const routeText = (extra = '') => [
+    "import { plans } from '../services/plans';",
+    "import { auth } from '../auth';",
+    "export async function alert() { return (await import('../services/alerts')).alerts; }",
+    extra, '',
+  ].join('\n');
+  put(route, routeText());
+  const workflow = '.github/workflows/billing-webhook-contracts.yml';
+  const writeWorkflow = (paths) => put(workflow, [
+    'on:', '  pull_request:', '    paths:', ...paths.map((p) => `      - '${p}'`),
+    'jobs:', '  contracts:', '    steps:', `      - run: node --test ${TEST_FILE}`, '',
+  ].join('\n'));
+  const base = [route, 'cloudflare-worker/src/services/plans.ts', 'cloudflare-worker/src/services/alerts.ts', 'cloudflare-worker/sql/**',
+    TEST_FILE, 'cloudflare-worker/test/_schema_once.mjs', 'scripts/lib/migrationPlan.mjs', 'cloudflare-worker/test/_ts-loader.mjs'];
+  writeWorkflow(base);
+  assert.deepEqual(unselected(root, workflow, [route]), [], 'the shared auth.ts needs no path; everything else is listed');
+
+  // A new service import (the dependency changed) and the filter did not follow: named.
+  put(route, routeText("import { tax } from '../services/tax';"));
+  assert.deepEqual(unselected(root, workflow, [route]), ['cloudflare-worker/src/services/tax.ts']);
+  writeWorkflow([...base, 'cloudflare-worker/src/services/tax.ts']);
+  assert.deepEqual(unselected(root, workflow, [route]), []);
+
+  // A dynamic import dropped from the list: named.
+  writeWorkflow([...base.filter((p) => !p.endsWith('alerts.ts')), 'cloudflare-worker/src/services/tax.ts']);
+  assert.deepEqual(unselected(root, workflow, [route]), ['cloudflare-worker/src/services/alerts.ts']);
+
+  // The schema folder narrowed to one file: the baseline and any new migration are named.
+  writeWorkflow([...base.filter((p) => p !== 'cloudflare-worker/sql/**'), 'cloudflare-worker/sql/migrations/0001_x.sql',
+    'cloudflare-worker/src/services/tax.ts']);
+  assert.deepEqual(unselected(root, workflow, [route]), [
+    'cloudflare-worker/sql/migrations/209912312359_9999_any_new_migration.sql', 'cloudflare-worker/sql/schema_baseline.sql',
+  ]);
+
+  // A later `!` pattern that unselects the D1 builder: named.
+  writeWorkflow([...base, 'cloudflare-worker/src/services/tax.ts', '!scripts/lib/migrationPlan.mjs']);
+  assert.deepEqual(unselected(root, workflow, [route]), ['scripts/lib/migrationPlan.mjs']);
 });
