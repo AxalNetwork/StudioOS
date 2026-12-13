@@ -13,13 +13,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import adminAiAgents from '../src/routes/admin_ai_agents.ts';
 import { auditCsv, auditProblem, recordAiAdminAction } from '../src/services/agents/adminAudit.ts';
 import { outcomeOf, redactEmails, runStatusOf } from '../src/services/agents/adminReads.ts';
 import { d1Over } from './_d1_sqlite.mjs';
-import { openSchema } from './_schema_once.mjs';
+import { openSchema, schemaPath } from './_schema_once.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 const JWT_SECRET = 'synthetic-d4163-only-not-a-real-credential'.repeat(2);
@@ -227,4 +229,22 @@ test('one run: steps, inputs as record references, output, cost against the hold
 test('redactEmails reaches every depth', () => {
   assert.deepEqual(redactEmails({ a: ['x synthetic@example.invalid y', { b: 'synthetic.two+tag@example.invalid' }], n: 3 }), { a: ['x [email removed] y', { b: '[email removed]' }], n: 3 });
   assert.match(auditCsv([]), /^When \(UTC\),Admin/);
+});
+
+test('each fixture is a private copy of the cached schema: a write in one is invisible to another, the cache is untouched, and close deletes it', () => {
+  const fileOf = (db: DatabaseSync) => (db.prepare('PRAGMA database_list').all() as { name: string; file: string }[]).find((r) => r.name === 'main')!.file;
+  const cached = schemaPath({});
+  const digest = () => createHash('sha256').update(readFileSync(cached)).digest('hex');
+  const sum = digest();
+  const a = fixture();
+  const b = fixture({ unrecorded: true });
+  const files = [fileOf(a.db), fileOf(b.db)];
+  try {
+    assert.equal(new Set([...files, cached]).size, 3, 'each fixture has its own file');
+    a.db.prepare('INSERT INTO users (id, email, name, role, is_active) VALUES (?, ?, ?, ?, 1)').run(990001, 'synthetic-isolated@example.invalid', 'Isolated', 'founder');
+    assert.equal((b.db.prepare('SELECT COUNT(*) AS n FROM users WHERE id = 990001').get() as { n: number }).n, 0, 'a row added in one copy is not in the other');
+    assert.equal((b.db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys, 0, 'the copy keeps the options it was opened with');
+  } finally { a.close(); b.close(); }
+  assert.equal(digest(), sum, 'the cached file is unchanged');
+  assert.deepEqual(files.filter((f) => existsSync(f)), [], 'closing a fixture deletes its copy');
 });
