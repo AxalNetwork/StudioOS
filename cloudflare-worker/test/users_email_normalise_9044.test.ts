@@ -1,29 +1,40 @@
 // D9044 (#9044) — the users.email backfill and unique lower(email) index. Builds the schema as it stood before
-// 202612021828_9044_users_email_normalise.sql (`loadSchema(db, { below })`), seeds rows, then runs that one file the
+// 202612021828_9044_users_email_normalise.sql (a private copy of the cached build, `openSchema({ below })`), seeds rows, then runs that one file the
 // way D1 does, as one transaction that rolls back whole on its first error (DEPLOY.md §4c). Pins: a mixed-case and a
 // space-padded address become lower(trim(...)); re-running changes nothing; after it a case variant is refused with a
 // UNIQUE error; and a case or whitespace collision present before it makes the file fail with neither row changed.
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { SCHEMA_OPTIONS, openSchema } from './_schema_once.mjs';
+import { SCHEMA_OPTIONS, openSchema, schemaPath } from './_schema_once.mjs';
 import { migrationNumber } from '../../scripts/lib/migrationPlan.mjs';
 
 const FILE = '202612021828_9044_users_email_normalise.sql';
 const MIGRATION = readFileSync(new URL(`../sql/migrations/${FILE}`, import.meta.url), 'utf8');
 const BELOW = migrationNumber(FILE);
 
+// Every copy a test opens is closed when the test ends, which also deletes its file (D5503), so a run never
+// holds more than one test's copies on disk.
+const open: DatabaseSync[] = [];
+const opened: string[] = [];
+const fileOf = (db: DatabaseSync) => (db.prepare('PRAGMA database_list').all() as { name: string; file: string }[]).find((r) => r.name === 'main')!.file;
+function track(db: DatabaseSync): DatabaseSync {
+  open.push(db);
+  opened.push(fileOf(db));
+  return db;
+}
+afterEach(() => { for (const db of open.splice(0)) db.close(); });
+
 // The schema before this migration, built once and copied into a fresh handle per test.
 function before(): DatabaseSync {
-  const db: DatabaseSync = openSchema({ below: BELOW }, SCHEMA_OPTIONS as any);
-  return db;
+  return track(openSchema({ below: BELOW }, SCHEMA_OPTIONS as any));
 }
 
 // The migrated schema, as every other Worker test sees it.
 function after(): DatabaseSync {
-  const db: DatabaseSync = openSchema({}, SCHEMA_OPTIONS as any);
-  return db;
+  return track(openSchema({}, SCHEMA_OPTIONS as any));
 }
 
 // D1 applies a `--file` batch as one implicit transaction: all of it or none.
@@ -133,4 +144,27 @@ test('the users table gains no column (it is at D1\'s 100-column limit)', () => 
   const post = after();
   const cols = (db: DatabaseSync) => (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
   assert.deepEqual(cols(post), cols(pre));
+});
+
+test('each handle is a private copy of its own cached build: a write in one is invisible to another, and the cache is untouched', () => {
+  const digest = (f: string) => createHash('sha256').update(readFileSync(f)).digest('hex');
+  const cachedBelow = schemaPath({ below: BELOW });
+  const cachedFull = schemaPath({});
+  assert.notEqual(cachedBelow, cachedFull, 'the two variants never share a cached file');
+  const sums = [digest(cachedBelow), digest(cachedFull)];
+  const a = before();
+  const b = before();
+  const c = after();
+  assert.equal(new Set([fileOf(a), fileOf(b), fileOf(c), cachedBelow, cachedFull]).size, 5, 'every handle has its own file');
+  const id = seed(a, 'isolated@example.test', 'Isolated');
+  assert.equal((b.prepare('SELECT COUNT(*) AS n FROM users WHERE id = ?').get(id) as { n: number }).n, 0);
+  assert.equal((c.prepare('SELECT COUNT(*) AS n FROM users WHERE id = ?').get(id) as { n: number }).n, 0);
+  applyAsD1(a);
+  assert.equal(indexSql(b), undefined, 'migrating one copy leaves another unmigrated');
+  assert.deepEqual([digest(cachedBelow), digest(cachedFull)], sums, 'neither cached build changed');
+});
+
+test('cleanup: every copy an earlier test opened has been closed and deleted', () => {
+  assert.ok(opened.length >= 12, `the earlier tests opened their copies (${opened.length})`);
+  assert.deepEqual(opened.filter((f) => existsSync(f)), [], 'no copy is left on disk');
 });
