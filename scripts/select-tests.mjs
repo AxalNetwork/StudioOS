@@ -132,7 +132,7 @@ export function main(argv) {
   // Only the agreed machine-readable contract can score. Missing/unknown schema remains unscored.
   const evidence = failureFiles.filter((f) => f.verdict === 'pr_failure' && Array.isArray(f.failures));
   const failure = evidence.length ? { verdict: 'pr_failure', failures: evidence.flatMap((f) => f.failures) } : null;
-  const record = { kind: 'selection-shadow', version: 1, run: process.env.GITHUB_RUN_ID || null, sha: process.env.GITHUB_SHA || null, always: ALWAYS, ...selection, ...score(selection, failure) };
+  const record = { kind: 'selection-shadow', version: 1, run: process.env.GITHUB_RUN_ID || null, attempt: process.env.GITHUB_RUN_ATTEMPT || null, sha: process.env.GITHUB_SHA || null, always: ALWAYS, ...selection, ...score(selection, failure) };
   writeFileSync(resolve(root, value('--output', 'selection-shadow.json')), `${JSON.stringify(record, null, 2)}\n`);
   console.log(JSON.stringify({ mode: record.mode, reason: record.reason, scoring: record.scoring, misses: record.misses, selected: record.files.length, total: tests.length }));
 }
