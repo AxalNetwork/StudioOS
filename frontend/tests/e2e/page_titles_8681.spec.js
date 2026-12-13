@@ -61,9 +61,9 @@ test.afterAll(() => new Promise((r) => (server ? server.close(r) : r())));
 const OPERATOR = { id: 8681, name: 'Synthetic HQ operator', email: 'hq@example.test', role: 'admin', is_super_admin: 1, kyc_status: 'approved' };
 
 // The screens the issue names, the title each settles on, and the main heading it is checked against
-// (HQ Home's h1 is "Platform" under the crumb "HQ · Home"; the tab names the HQ landing page).
+// (HQ Home's h1 is "HQ home" since D8727 (#8727); the tab names the HQ landing page).
 const SCREENS = [
-  ['/hq', 'HQ · Axal VC', /^Platform$/],
+  ['/hq', 'HQ · Axal VC', /^HQ home$/],
   ['/admin/hq-team', 'Team · HQ · Axal VC', /^Team$/],
   ['/admin/contracts', 'Contracts · Axal VC', /^Contracts$/],
   ['/admin/security', 'Security · Axal VC', /^Security$/],
@@ -189,6 +189,7 @@ test('a cold visit to a public route keeps its prerendered title; an unknown add
   await page.goto(`${origin}/`);
   await expect(page).toHaveURL(`${origin}/studio`);
   await settlesOn(page, 'Studio · Axal VC', 'cold / redirected to /studio');
+  // D9193 (#9193): an unknown address is titled "Page not found" (with noindex), never a screen's name.
   await page.goto(`${origin}/no-such-screen-8681`);
-  await settlesOn(page, 'Axal VC', 'cold unknown address');
+  await settlesOn(page, 'Page not found — Axal VC StudioOS', 'cold unknown address');
 });

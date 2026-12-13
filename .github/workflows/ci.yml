@@ -1179,6 +1179,13 @@ jobs:
           tests/e2e/monitoring_user_analytics.spec.js tests/e2e/calendar_oauth.spec.js tests/e2e/raise_workspaces.spec.js
           tests/e2e/checkout_card_fields_9042.spec.js
           --retries=0 --trace off
+      # #10241: two fixture specs that ran nowhere since #8792 and #8681 closed. Diligence Templates at 320, 390 and
+      # 768 px (the page fits, the region scrolls itself, 44px targets, keyboard, the restricted reader, a long name),
+      # and the browser tab title on cold visits, Back and Forward and public routes. Both serve the docs/ built above
+      # with synthetic API answers; every off-origin request is aborted. No preview, no account, no credentials.
+      - name: Diligence Templates phone and page titles (fixtures, no preview)
+        working-directory: frontend
+        run: npx --no-install playwright test -c playwright.config.js tests/e2e/dd_templates_phone_8792.spec.js tests/e2e/page_titles_8681.spec.js --retries=0 --trace off
       - name: Keep the report and the diffs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
