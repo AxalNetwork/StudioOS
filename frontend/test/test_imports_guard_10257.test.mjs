@@ -2,7 +2,10 @@
 // (which re-runs the imported file's tests in the importer's process), and on nothing else.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { checkTestImports, importsOf } from '../../scripts/check-test-imports.mjs';
 import { GUARDS } from '../../scripts/lib/guardCatalog.mjs';
 
@@ -78,4 +81,53 @@ test('the guard runs in test:guards', () => {
   const guard = GUARDS.find((g) => g.id === 'check-test-imports');
   assert.ok(guard, 'check-test-imports is in scripts/guard-commands.json');
   assert.equal(guard.command.at(-1), 'scripts/check-test-imports.mjs');
+});
+
+/** `# tests N` from running one file under node --test, in its own process as the suites do. */
+const testsReported = (dir, file) => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT; // a child of a running test otherwise reports to the parent, not as TAP
+  const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', file], { cwd: dir, encoding: 'utf8', env });
+  return Number(/^# tests (\d+)$/m.exec(r.stdout)?.[1]);
+};
+
+test('the defect itself: importing a test file re-runs its tests in the importer; a helper module does not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'test-imports-10257-'));
+  try {
+    writeFileSync(join(dir, 'source.test.mjs'), "import test from 'node:test';\nexport const helper = () => 1;\ntest('s1', () => {});\ntest('s2', () => {});\n");
+    writeFileSync(join(dir, 'importer.test.mjs'), "import test from 'node:test';\nimport { helper } from './source.test.mjs';\ntest('i1', () => { if (helper() !== 1) throw new Error('x'); });\n");
+    assert.equal(testsReported(dir, 'importer.test.mjs'), 3, 'one declared test reports three: the two imported ones run again');
+    assert.equal(flagged({ 'frontend/test/importer.test.mjs': readFileSync(join(dir, 'importer.test.mjs'), 'utf8') }).length, 1);
+    // The fix: the helper moves to an _-prefixed module and the importer reports only its own test.
+    writeFileSync(join(dir, '_source_fixture.mjs'), 'export const helper = () => 1;\n');
+    writeFileSync(join(dir, 'importer.test.mjs'), "import test from 'node:test';\nimport { helper } from './_source_fixture.mjs';\ntest('i1', () => { if (helper() !== 1) throw new Error('x'); });\n");
+    assert.equal(testsReported(dir, 'importer.test.mjs'), 1);
+    assert.deepEqual(flagged({ 'frontend/test/importer.test.mjs': readFileSync(join(dir, 'importer.test.mjs'), 'utf8') }), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const ROOT = new URL('../../', import.meta.url);
+const real = (path) => readFileSync(new URL(path, ROOT), 'utf8');
+const SOURCES = ['cloudflare-worker/test/mcp_server_d666.test.ts', 'cloudflare-worker/test/assistant_interviews_d667.test.ts',
+  'cloudflare-worker/test/research_company_read_guard_7819.test.ts', 'frontend/test/fund_reports_d631.test.mjs'];
+const IMPORTERS = {
+  'cloudflare-worker/test/connector_api_d1361.test.ts': ['./_mcp_server_d666_fixture.ts'],
+  'cloudflare-worker/test/mcp_api_keys_d842.test.ts': ['./_mcp_server_d666_fixture.ts'],
+  'cloudflare-worker/test/mcp_authorization_d669.test.ts': ['./_mcp_server_d666_fixture.ts', './_assistant_interviews_d667_fixture.ts'],
+  'cloudflare-worker/test/research_company_reviews_7820.test.ts': ['./_research_company_read_guard_7819.ts'],
+  'cloudflare-worker/test/research_organizations_7826.test.ts': ['./_research_company_read_guard_7819.ts'],
+  'cloudflare-worker/test/research_record_identity_7825.test.ts': ['./_research_company_read_guard_7819.ts'],
+  'frontend/test/fund_page_handoffs_6247.test.mjs': ['./_fund_reports_d631_fixture.mjs'],
+};
+
+test('the eight imports #10257 found stay on helper modules, and the four source test files export nothing', () => {
+  for (const [path, helpers] of Object.entries(IMPORTERS)) {
+    const specs = importsOf(real(path), path).map((r) => r.spec);
+    for (const h of helpers) assert.ok(specs.includes(h), `${path} imports ${h}`);
+    assert.deepEqual(flagged({ [path]: real(path) }), [], path);
+  }
+  for (const path of SOURCES) {
+    const source = real(path);
+    assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /^\s*export\b/m, `${path} exports nothing`);
+  }
 });
