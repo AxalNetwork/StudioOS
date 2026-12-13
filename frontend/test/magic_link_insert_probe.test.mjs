@@ -38,6 +38,7 @@ import { parse as parseYaml } from 'yaml';
 import { observeCanary } from '../../scripts/check-magic-link-canary.mjs';
 import { CLOCK_SKEW_MS, SEND_MAX_AGE_MS, requestedAtMs, sendAge } from '../../scripts/lib/magicLinkSendAge.mjs';
 import { main as sendAgeMain } from '../../scripts/check-magic-link-send-age.mjs';
+import { isFreshMessage } from '../../scripts/check-magic-link-live.mjs';
 
 const read = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
@@ -1179,4 +1180,31 @@ test('#10264: duplicate and delayed evidence reads are read-only and certify onl
   assert.match(late.detail, /No receipt matches the expected UTC slot/);
   assert.ok(statements.length >= 5 && statements.every((sql) => /^SELECT\s/i.test(sql)), 'an evidence read issued a write');
   assert.equal(snapshot(), before, 'an evidence read changed D1');
+});
+
+test('#10264: stale messages: after a queue releases, the round trip sees only its own link', () => {
+  // Three round trips queued behind a blocked run and released together at `release`. Each one that sends asks for
+  // its link the moment it starts and the mail lands 20 s later. The mailbox also still holds yesterday's link.
+  const release = Date.parse('2026-11-29T18:00:00Z');
+  const queued = [3 * 3_600_000, 2 * 3_600_000, 2 * 60_000].map((ms, i) => ({ id: i + 1, created_at: new Date(release - ms).toISOString() }));
+  const leftover = { id: 'yesterday', internalDate: String(release - 86_400_000) };
+  // Released runs start a few seconds apart, in queue order; the last one is the run under test.
+  const mailbox = (gate) => [leftover, ...queued.flatMap((run, i) => {
+    const startedAt = release + i * 5_000;
+    return gate(run, startedAt) ? [{ id: `run-${run.id}`, internalDate: String(startedAt + 20_000), startedAt }] : [];
+  })];
+  const own = queued.length - 1;
+  const ownRequestedAt = release + own * 5_000;
+  const freshFor = (messages) => messages.filter((m) => isFreshMessage(m, ownRequestedAt)).map((m) => m.id);
+
+  // Before #10264 every queued request sent: the two stale runs' links land after this run asked for its own,
+  // so its "fresh" set holds links that are not its own (a pass it did not earn, or a verify against a retired token).
+  assert.deepEqual(freshFor(mailbox(() => true)), ['run-1', 'run-2', 'run-3']);
+  // With the age check the stale runs send nothing: yesterday's link is stale, and the only fresh link is this run's.
+  const gated = mailbox((run, startedAt) => sendAge(run, startedAt).send);
+  assert.deepEqual(gated.map((m) => m.id), ['yesterday', 'run-3']);
+  assert.deepEqual(freshFor(gated), ['run-3']);
+  // A message stamped exactly at the request, or unreadable, is never this run's.
+  assert.equal(isFreshMessage({ internalDate: String(ownRequestedAt) }, ownRequestedAt), false);
+  assert.equal(isFreshMessage({ internalDate: 'n/a' }, ownRequestedAt), false);
 });
