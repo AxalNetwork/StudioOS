@@ -178,6 +178,9 @@ export function PerkCard({ p, onOpen, preview = false }) {
       type={onOpen ? 'button' : undefined}
       onClick={onOpen}
       data-testid="perk-card"
+      // #10243: the form's live preview shows what the partner typed (or its placeholder), not anything read, so the
+      // failed-read check of scripts/check-workspace-frames.mjs does not hold its "0 credits" to a read.
+      data-preview={preview ? 'true' : undefined}
       className={`flex flex-col ${p.claimed ? 'border-emerald-300 dark:border-emerald-800' : ''} ${live ? '' : 'opacity-90'}`}
     >
       <div className="flex items-start gap-3">

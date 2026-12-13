@@ -54,6 +54,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserPlan, launchFailure } from './lib/browserCheck.mjs';
+import { failedReadVerdict, claimOf, ratchetKnown, STATES_FAILURE, LOCKED, NO_VENTURE } from './lib/failedReadVerdict.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'docs');
@@ -183,6 +184,22 @@ const browser = await chromium.launch(EXECUTABLE ? { executablePath: EXECUTABLE 
   process.exit(code);
 });
 const failures = [];
+/**
+ * #10243: routes the per-region rule found stating an answer they could not read, each with the issue that tracks its
+ * fix. Their failed-read findings are reported, not failed, so main stays green while the pages are fixed; a listed
+ * route that comes back clean fails until its entry is removed (`ratchetKnown`), so this list only shrinks. Never add
+ * a route here to quiet a new finding: file it and fix the page.
+ */
+const KNOWN_FAILED_READ_DEFECTS = new Map([
+  ['founder /grow/focus', 10339],
+  ['founder /grow/customers', 10339],
+  ['founder /grow/launch', 10339],
+  ['advisor /practice/sessions', 8677],
+  ['advisor /network/relationships', 10340],
+  ['partner /network/relationships', 10341],
+  ['partner /network/introductions', 10342],
+]);
+const knownSeen = [];
 
 /**
  * How many data reads this page was refused, reset before each navigation.
@@ -382,8 +399,33 @@ for (const role of ROLES) {
           // A spinner still up after the read has failed is the "skeletons
           // forever" report; `aria-busy` is what the shared ZoneBody sets.
           skeletons: main?.querySelectorAll('[aria-busy="true"], .animate-pulse, .fn-rel-loading').length ?? 0,
-          statesFailure: /unavailable|could not|did not load|failed|error|try again|retry|not recorded/i.test(text),
-          claimsEmpty: /\bno [a-z ]{0,30}(records|available|found|yet)\b|\bnone yet\b/i.test(text),
+          // #10243: the page's data regions that say something about a read, judged in Node by
+          // scripts/lib/failedReadVerdict.mjs. Each element's OWN text (its direct text nodes) is paired with its
+          // nearest region — a card, section, status or alert — so a "Retry" in one panel can no longer excuse
+          // "No records" or "$0" in another, the way one regex over the whole page did.
+          pieces: (() => {
+            if (!main) return { regions: [], out: [] };
+            const REGION = 'section, article, [role="region"], [role="alert"], [role="status"], [role="dialog"], .rounded-axal-lg';
+            const ids = new Map();
+            const regions = [];
+            const out = [];
+            for (const el of main.querySelectorAll('*')) {
+              // A control's label is an action, not an answer ("No read yet" is a filter chip), and a live form preview
+              // shows what the person typed, not what was read (PerkCard's `data-preview`).
+              if (el.closest('[aria-hidden="true"], script, style, svg, button, a, label, option, select, summary, [role="tab"], [role="button"], [data-preview]')) continue;
+              const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')
+                .replace(/\s+/g, ' ').trim();
+              if (!own || (el.checkVisibility && !el.checkVisibility())) continue;
+              const near = el.closest(REGION);
+              const region = near && main.contains(near) ? near : (el.parentElement && main.contains(el.parentElement) ? el.parentElement : el);
+              if (!ids.has(region)) {
+                ids.set(region, regions.length);
+                regions.push((region.innerText || '').replace(/\s+/g, ' ').trim());
+              }
+              out.push({ own, region: ids.get(region) });
+            }
+            return { regions, out };
+          })(),
           // The crumb's bold half and the heading, for the identity check. The
           // crumb is `<bucket link> ‹ <b>zone</b>`; the bold element is the only
           // one in it, so it is read from the crumb row rather than the page.
@@ -401,17 +443,20 @@ for (const role of ROLES) {
           // The body must never scroll sideways. Measured on the document,
           // because a wide table is supposed to scroll inside its own box.
           overflowsX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-          // An entitlement notice shown INSTEAD of the bucket. The wording is
-          // the licence tier's own, so it names the add-on rather than saying
-          // "locked" — matching on the tier word is what keeps this from also
-          // catching a page that merely mentions a lock icon somewhere.
-          locked: /add-on|not included in your plan|upgrade to/i.test(text),
-          // #9038: the founder's no-venture notice, drawn INSTEAD of the bucket for an account with no venture yet
-          // ("There is no venture to show yet. Build fills in once you have one." and its Create your startup link).
-          // Like the lock it is a complete, stated answer, and the bucket has no zones to offer until a venture exists.
-          noVenture: /There is no venture to show yet\./.test(text),
+          text,
         };
       });
+      // An entitlement notice shown INSTEAD of the bucket. The wording is the licence tier's own, so it names the
+      // add-on rather than saying "locked" — matching on the tier word is what keeps this from also catching a page
+      // that merely mentions a lock icon somewhere.
+      m.locked = LOCKED.test(m.text);
+      // #9038: the founder's no-venture notice, drawn INSTEAD of the bucket for an account with no venture yet
+      // ("There is no venture to show yet. Build fills in once you have one." and its Create your startup link).
+      // Like the lock it is a complete, stated answer, and the bucket has no zones to offer until a venture exists.
+      m.noVenture = NO_VENTURE.test(m.text);
+      // #10243: the regions that own a claim ("No records", a zero) or a stated failure, each judged on its own text.
+      const said = new Set(m.pieces.out.filter((x) => claimOf(x.own) || STATES_FAILURE.test(x.own)).map((x) => x.region));
+      const reads = failedReadVerdict({ regions: [...said].map((i) => m.pieces.regions[i]), skeletons: m.skeletons });
       const bad = [];
       if (thrown.length) bad.push(`threw: ${thrown[0]}`);
       else if (!m.len) bad.push('rendered nothing');
@@ -454,7 +499,8 @@ for (const role of ROLES) {
       // Under --fail-reads, a root whose own read was refused and that SAYS so ("The Build overview could not be
       // read. This is not a claim that nothing is recorded." with Retry) has given the answer that mode demands:
       // it cannot draw a board it could not read. The default run still holds every root to its links.
-      const statedFailedRead = FAIL_READS && failedReads > 0 && m.statesFailure && !m.skeletons;
+      // #10243: and only when no region gives a false answer — the old whole-page regex let any "Retry" excuse it.
+      const statedFailedRead = FAIL_READS && failedReads > 0 && reads.statesFailure && !reads.failures.length;
       if (root && root.zones.length && !m.locked && !m.noVenture && !statedFailedRead) {
         const own = new Set(root.zones.map((z) => zonePath(root, z)));
         if (!m.zoneLinks.some((href) => own.has(href))) {
@@ -465,7 +511,8 @@ for (const role of ROLES) {
       if (FAIL_READS && failedReads > 0) {
         // This page asked for data and was refused. The rule is that it must
         // not dress that up as an answer — so a spinner still spinning, or a
-        // claim that there are no records, is the failure.
+        // claim that there are no records, or a zero, is the failure (#10243:
+        // judged per region by scripts/lib/failedReadVerdict.mjs).
         //
         // IT IS NOT REQUIRED TO MENTION THE FAILURE, and an earlier version of
         // this that demanded it was wrong twice over. Investor `/funds` fires
@@ -476,8 +523,9 @@ for (const role of ROLES) {
         // stated boundary owes no report about a call it made speculatively.
         // Asserting more than the rule says produces findings that are only
         // ever noise, and a check people learn to ignore checks nothing.
-        if (m.skeletons) bad.push(`${m.skeletons} skeleton(s) still up after the read failed`);
-        else if (m.claimsEmpty && !m.statesFailure) bad.push('claims "no records" when the read failed');
+        const r = ratchetKnown(`${role} ${path}`, reads.failures, KNOWN_FAILED_READ_DEFECTS);
+        if (r.known) knownSeen.push(r.known);
+        bad.push(...r.failures);
       }
       if (bad.length) failures.push(`${role} ${path} — ${bad.join('; ')}`);
       else clean += 1;
@@ -490,9 +538,68 @@ for (const role of ROLES) {
   await ctx.close();
 }
 
+// #10243: one recovery case. A refused read must not only be stated, it must be RECOVERABLE: investor Network reads
+// the intro-credit balance with the propositions; the first read answers 500 and the "Refresh credits" retry answers
+// 200 with a seeded balance, and the stated failure must give way to that balance. Run with --fail-reads only.
+if (FAIL_READS && (!ROLE_ARG || ROLE_ARG === 'investor')) {
+  const RECOVERY_PATH = '/network';
+  const SEEDED = 7;
+  const user = { id: 9, email: 'frame-check@example.test', name: 'Frame Check',
+    role: 'investor', is_super_admin: 0, kyc_status: 'approved', plan: 'pro' };
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await ctx.route('**/*', (route) =>
+    (route.request().url().startsWith(base) ? route.fallback() : route.abort()));
+  let balanceReads = 0;
+  await ctx.route('**/api/**', (route) => {
+    const p = new URL(route.request().url()).pathname;
+    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (p.endsWith('/auth/me')) return json(200, user);
+    if (p.includes('/onboarding/progress')) return json(200, { flow: 'investor', completed_at: '2026-01-01T00:00:00Z' });
+    if (p.endsWith('/introductions/propositions')) {
+      balanceReads += 1;
+      return balanceReads === 1
+        ? json(500, { detail: 'Internal server error' })
+        : json(200, { propositions: [], credits: { balance: SEEDED } });
+    }
+    return json(500, { detail: 'Internal server error' });
+  });
+  await ctx.addInitScript((u) => {
+    localStorage.setItem('user', JSON.stringify(u));
+    localStorage.setItem('token', 'frame-check');
+  }, user);
+  const page = await ctx.newPage();
+  const summary = page.locator('[data-testid="intro-credit-summary"]');
+  const bad = [];
+  try {
+    await page.goto(base + RECOVERY_PATH, { waitUntil: 'domcontentloaded' });
+    await summary.waitFor({ timeout: 15000 });
+    await page.waitForFunction(() => /Could not be read/.test(
+      document.querySelector('[data-testid="intro-credit-summary"]')?.innerText || ''), null, { timeout: 10000 })
+      .catch(() => bad.push('the first, refused read is not stated as "Could not be read"'));
+    const before = (await summary.innerText()).replace(/\s+/g, ' ').trim();
+    if (/\b0 credits?\b/.test(before)) bad.push(`the refused read shows a zero balance ("${before}")`);
+    await page.locator('[data-testid="intro-credit-retry"]').click();
+    await page.waitForFunction((n) => (document.querySelector('[data-testid="intro-credit-summary"]')?.innerText || '')
+      .includes(`${n} credits available`), SEEDED, { timeout: 10000 }).catch(() => {});
+    const after = (await summary.innerText()).replace(/\s+/g, ' ').trim();
+    if (!after.includes(`${SEEDED} credits available`)) bad.push(`the retry did not show the seeded balance ("${after}")`);
+    if (/Could not be read/.test(after)) bad.push(`the unavailable state is still up after the retry succeeded ("${after}")`);
+    if (balanceReads < 2) bad.push(`the retry made no new read (${balanceReads} read(s))`);
+    console.log(`  recovery: investor ${RECOVERY_PATH} — "${before}" → "${after}" after ${balanceReads} read(s)`);
+  } catch (e) {
+    bad.push(String(e).split('\n')[0].slice(0, 160));
+  }
+  if (bad.length) failures.push(`recovery investor ${RECOVERY_PATH} — ${bad.join('; ')}`);
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 
+if (knownSeen.length) {
+  console.log(`\n${knownSeen.length} known failed-read defect(s), tracked and not failing this run:`);
+  for (const k of knownSeen) console.log(`  · ${k}`);
+}
 if (failures.length) {
   console.error(`\ncheck-workspace-frames${FAIL_READS ? ' --fail-reads' : ''}: ${failures.length} route(s) failed.\n`);
   for (const f of failures) console.error(`  ✗ ${f}`);
