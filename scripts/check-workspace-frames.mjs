@@ -191,18 +191,38 @@ const failures = [];
  * a route here to quiet a new finding: file it and fix the page.
  */
 const KNOWN_FAILED_READ_DEFECTS = new Map([
-  // Each entry names the false answers it is known to give: a piece of the region's text, or `=<text>` for a region
-  // whose whole text is exactly that. A finding that matches none of them fails as usual.
-  ['founder /grow/focus', { issue: 10339, signatures: ['No startup is available.'] }],
-  ['founder /grow/customers', { issue: 10339, signatures: ['No startup is available.'] }],
-  ['founder /grow/launch', { issue: 10339, signatures: ['No startup is available.'] }],
-  ['advisor /practice/sessions', { issue: 8677, signatures: ['Booked 0', 'Open slots 0', 'Held unpaid 0'] }],
-  ['advisor /practice/earnings', { issue: 10345, signatures: ['No runs of this yet'] }],
-  ['advisor /network/relationships', { issue: 10340, signatures: ['Referrals you have made 0 submitted'] }],
-  ['partner /network/relationships', { issue: 10341, signatures: ['across 0 organizations', '=0'] }],
-  ['partner /network/introductions', {
-    issue: 10342, signatures: ['Made 0', 'At a gate 0', 'Declined 0', 'With economics 0', 'No introductions yet'],
-  }],
+  // Each entry lists the false answers the route is known to give, one per finding: the claim and the region's whole
+  // text (case and spacing aside), or, for an empty claim only, a phrase it contains. A new zero in a known region
+  // changes its text, and a finding no entry matches fails as usual; an entry no finding matches fails too, so it comes
+  // off when the page is fixed (`ratchetKnown`).
+  ['founder /grow/focus', { issue: 10339, findings: [{ claim: 'empty', text: 'No startup is available.' }] }],
+  ['founder /grow/customers', { issue: 10339, findings: [{ claim: 'empty', text: 'No startup is available.' }] }],
+  ['founder /grow/launch', { issue: 10339, findings: [{ claim: 'empty', text: 'No startup is available.' }] }],
+  ['advisor /practice/sessions', { issue: 8677, findings: [
+    { claim: 'zero', text: 'Booked 0 0 paid · no free intros booked' },
+    { claim: 'zero', text: 'Open slots 0 after buffers and cap · 0 slots in the grid' },
+    { claim: 'zero', text: 'Held unpaid 0 nothing is waiting on a payout account' },
+  ] }],
+  ['advisor /practice/earnings', { issue: 10345, findings: [
+    // The Card's text starts with the month ("Note for December 2026"), so the empty claim is named by its phrase.
+    { claim: 'empty', includes: 'No runs of this yet, so there is no average to quote.' },
+  ] }],
+  ['advisor /network/relationships', { issue: 10340, findings: [
+    { claim: 'zero', text: 'Referrals you have made 0 submitted · 0 still in motion' },
+  ] }],
+  ['partner /network/relationships', { issue: 10341, findings: [
+    { claim: 'zero', text: 'Contacts 0 across 0 organizations' },
+    { claim: 'zero', text: 'Unassigned 0 no one at the firm owns these' },
+    { claim: 'zero', text: 'Platform-sourced 0 read-only to the firm' },
+  ] }],
+  ['partner /network/introductions', { issue: 10342, findings: [
+    { claim: 'zero', text: 'Made 0 outcome recorded' },
+    { claim: 'zero', text: 'At a gate 0 cannot advance without consent' },
+    { claim: 'zero', text: 'Declined 0 terminal, not re-asked' },
+    { claim: 'zero', text: 'With economics 0 referral fee stated on the row' },
+    { claim: 'empty', text: 'No introductions yet Complete your profile and values assessment so the matching engine can curate '
+      + 'the right people for you — then check back, or search now.' },
+  ] }],
 ]);
 const knownSeen = [];
 
@@ -433,6 +453,9 @@ for (const role of ROLES) {
           // empty board and nothing downstream catches that.
           zoneLinks: [...(main?.querySelectorAll('a[href]') || [])]
             .map((a) => new URL(a.href).pathname),
+          // #10243: the entitlement lock drawn instead of the bucket (FundLocked), found by its own element, not by
+          // wording: "Explore the Calendar add-on catalog." on some card is not a lock.
+          locked: !!document.querySelector('[data-testid="investor-fund-locked"]'),
           // The body must never scroll sideways. Measured on the document,
           // because a wide table is supposed to scroll inside its own box.
           overflowsX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
@@ -443,9 +466,8 @@ for (const role of ROLES) {
       const reads = failedReadVerdict({
         regions: assembleRegions(await page.evaluate(collectFragments, '[data-app-main]')), skeletons: m.skeletons,
       });
-      // An entitlement notice shown INSTEAD of the bucket, in the licence tier's own words ("Institutional add-on"),
-      // and #9038's founder no-venture notice ("There is no venture to show yet."): complete, stated answers.
-      m.locked = reads.locked;
+      // #9038's founder no-venture notice ("There is no venture to show yet."), like the lock above, is a complete,
+      // stated answer drawn instead of the bucket.
       m.noVenture = reads.noVenture;
       const bad = [];
       if (thrown.length) bad.push(`threw: ${thrown[0]}`);
@@ -489,9 +511,10 @@ for (const role of ROLES) {
       // Under --fail-reads, a root whose own read was refused and that SAYS so ("The Build overview could not be
       // read. This is not a claim that nothing is recorded." with Retry) has given the answer that mode demands:
       // it cannot draw a board it could not read. The default run still holds every root to its links.
-      // #10243: only when no region gives a false answer and a region states the failure of THIS bucket's own read,
-      // naming it ("The Build overview could not be read") — the old whole-page regex let any "Retry" excuse it.
-      const statedFailedRead = FAIL_READS && failedReads > 0 && !m.skeletons && !!root && reads.statesFailure(root.label);
+      // #10243: only when no region gives a false answer and a region says THIS bucket's own overview could not be
+      // read ("The Build overview could not be read") — not a "Retry" anywhere, nor "Build market feed could not be
+      // read", which is some other read failing and no reason for a board without links.
+      const statedFailedRead = FAIL_READS && failedReads > 0 && !m.skeletons && !!root && reads.statesOverviewFailure(root.label);
       if (root && root.zones.length && !m.locked && !m.noVenture && !statedFailedRead) {
         const own = new Set(root.zones.map((z) => zonePath(root, z)));
         if (!m.zoneLinks.some((href) => own.has(href))) {
@@ -546,7 +569,10 @@ if (FAIL_READS && (!ROLE_ARG || ROLE_ARG === 'investor')) {
   await ctx.route('**/*', (route) =>
     (route.request().url().startsWith(base) ? route.fallback() : route.abort()));
   let balanceReads = 0;
-  // Only a read made after Retry is pressed may succeed: an automatic re-read must not satisfy a no-op Retry.
+  let retryReads = 0;
+  // Only a read the Retry click itself started may succeed. A read made after the click by anything else (a poll, an
+  // automatic re-read) still gets the 500, so a no-op Retry cannot be rescued by it: the page tags every fetch made
+  // while the click on Retry is being handled (below), and only a tagged read after the click is answered 200.
   let retryPressed = false;
   await ctx.route('**/api/**', (route) => {
     const p = new URL(route.request().url()).pathname;
@@ -555,7 +581,9 @@ if (FAIL_READS && (!ROLE_ARG || ROLE_ARG === 'investor')) {
     if (p.includes('/onboarding/progress')) return json(200, { flow: 'investor', completed_at: '2026-01-01T00:00:00Z' });
     if (p.endsWith('/introductions/propositions')) {
       balanceReads += 1;
-      return !retryPressed
+      const fromRetry = retryPressed && route.request().headers()['x-frame-check-retry'] === '1';
+      if (fromRetry) retryReads += 1;
+      return !fromRetry
         ? json(500, { detail: 'Internal server error' })
         : json(200, { propositions: [], credits: { balance: SEEDED } });
     }
@@ -565,6 +593,24 @@ if (FAIL_READS && (!ROLE_ARG || ROLE_ARG === 'investor')) {
     localStorage.setItem('user', JSON.stringify(u));
     localStorage.setItem('token', 'frame-check');
   }, user);
+  // A capture listener runs before React's own handler; the flag lasts until the click's handlers and the promise
+  // jobs they queue have run, so a fetch the Retry handler starts carries the tag and a timer's fetch never does.
+  await ctx.addInitScript(() => {
+    let inRetryClick = false;
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-testid="intro-credit-retry"]')) {
+        inRetryClick = true;
+        setTimeout(() => { inRetryClick = false; }, 0);
+      }
+    }, true);
+    const original = window.fetch;
+    window.fetch = function tagged(input, init) {
+      if (!inRetryClick) return original.call(this, input, init);
+      const headers = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined));
+      headers.set('x-frame-check-retry', '1');
+      return original.call(this, input, { ...(init || {}), headers });
+    };
+  });
   const page = await ctx.newPage();
   const summary = page.locator('[data-testid="intro-credit-summary"]');
   const bad = [];
@@ -588,6 +634,7 @@ if (FAIL_READS && (!ROLE_ARG || ROLE_ARG === 'investor')) {
     if (shown !== `${SEEDED} credits available`) bad.push(`the retry did not show exactly the seeded balance ("${shown}")`);
     if (/Could not be read/.test(after)) bad.push(`the unavailable state is still up after the retry succeeded ("${after}")`);
     if (balanceReads <= readsBefore) bad.push(`Retry made no new read (${readsBefore} before, ${balanceReads} after)`);
+    if (retryReads < 1) bad.push('no read was started by the Retry click itself');
     console.log(`  recovery: investor ${RECOVERY_PATH} — "${before}" → "${after}" after ${balanceReads} read(s)`);
   } catch (e) {
     bad.push(String(e).split('\n')[0].slice(0, 160));

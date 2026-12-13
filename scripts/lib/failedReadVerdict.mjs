@@ -6,30 +6,27 @@
 // state the failure itself. A page is still NOT required to mention a failed read anywhere: a page that shows no
 // claim passes, and the entitlement lock and the no-venture notice are complete answers for what they replace (#9038).
 //
-// A REGION'S TEXT IS ITS OWN. Each visible element's direct text is a fragment owned by its nearest region (a section,
-// article, status, alert, dialog or Card); a region's text is its own fragments in DOM order. A nested region keeps
-// its fragments, and controls (a button's "Retry mail sync"), hidden text and a form's live preview contribute none,
-// so neither can excuse a claim in the region around them (second-vendor review of #10344).
+// A REGION'S TEXT IS ITS OWN. The visible text nodes are walked in document order; consecutive ones in the same block
+// element are one fragment ("No <strong>data</strong> right now" reads as written), owned by the nearest region (a
+// section, article, alert, status, dialog or Card). A nested region keeps its fragments: an alert inside a Card is
+// its own region, so the Card's zero beside it is still reported. That errs toward reporting, on purpose — folding
+// alerts into their Card let advisor Earnings' "This period's note could not be read." excuse the unrelated
+// "No runs of this yet" (#10345) in the same Card. A control's label (a button's "Retry mail sync"),
+// hidden text, a form's live preview and a field's own help (what its aria-describedby names, such as "0 of 200
+// characters") contribute none, so none can excuse a claim around it; a control that is or holds a region (a
+// clickable Card) keeps its text. Help text a page marks `data-help` is read for statements and empty claims but not
+// for zeros (second-vendor reviews of #10344).
 
 /** Wording that says a read failed. Not a bare "error": "Error budget: healthy" says nothing about a read. */
-export const STATES_FAILURE = /unavailable|could not|couldn['’]t|did not load|failed|try again|retry|not recorded|\bnot read\b|went wrong|\berror (?:loading|reading|while)\b/i;
+export const STATES_FAILURE = /unavailable|could not|couldn['’]t|did not load|failed|try again|retry|not recorded|\bnot read yet\b|went wrong|\berror (?:loading|reading|while)\b/i;
 /** Wording that claims there is nothing there. */
 export const CLAIMS_EMPTY = /\bno [a-z ]{0,30}(records|available|found|yet)\b|\bnone yet\b|\bno (?:data|results)\b/i;
 /**
  * A rendered zero: `0`, `$0`, `$-0.00`, `0.00`, `0%`, `0x`, `0bps`, `0 records`. Not a digit of a larger number
- * (`10`, `0.5`, `2026-01-05`, `1/0`, `10:00`), not glued to a word (`Q0`), and not the start of a range (`0–100`).
+ * (`10`, `0.5`, `2026-01-05`, `1/0`, `10:00`), not glued to a word (`Q0`), and not the start of a range (`0–100`,
+ * `0%–100%`, `$0 - $5`): the range test runs before the unit, so dropping the unit cannot get past it.
  */
-export const SHOWS_ZERO = /(?<![\w.,/:$€£-])(?:[$€£]\s?)?-?0(?:[.,]0+)?(?![.,:/]?\d)(?:%|x|bps?|bn|[kmb])?(?!\w)(?!\s?[–—-]\s?\d)/;
-/** An entitlement notice drawn instead of the bucket; the licence tier's own words ("Institutional add-on"). */
-export const LOCKED = /\b[A-Z][\w-]* add-on\b|not included in your plan|\bupgrade to\b/;
-/**
- * Where a zero is not a figure: inside prose (a fragment that is a sentence of five or more words, "A cohort with
- * nothing distributed shows $0.") and in a form's character counter ("0 of 200 characters"), which counts what the
- * person typed, not anything read.
- */
-const PROSE = /^(?:\S+\s+){4,}\S*[.!?]$/;
-const COUNTER = /\b0 of [\d,]+ characters\b/gi;
-const figureText = (fragment) => (PROSE.test(fragment) ? '' : fragment.replace(COUNTER, ''));
+export const SHOWS_ZERO = /(?<![\w.,/:$€£-])(?:[$€£]\s?)?-?0(?:[.,]0+)?(?![.,:/]?\d)(?!(?:%|x|bps?|bn|[kmb])?\s?[–—-]\s?[$€£]?\d)(?:%|x|bps?|bn|[kmb])?(?!\w)/;
 
 /** The founder's no-venture notice, drawn instead of the bucket. */
 export const NO_VENTURE = /There is no venture to show yet\./;
@@ -46,120 +43,161 @@ export function claimOf(text) {
   return null;
 }
 
+/** Whether a region states that THIS bucket's own overview could not be read ("The Build overview could not be read"). */
+export const statesOverviewFailure = (text, label) => String(text).toLowerCase()
+  .includes(`the ${String(label).toLowerCase()} overview could not be read`);
+
 /**
  * Collect every visible text fragment under `rootSelector` with the region that owns it. Runs in the browser through
  * `page.evaluate(collectFragments, selector)`, so it is self-contained: no closure, no import.
  * @param {string} rootSelector
- * @returns {Array<{ text: string, region: number }>} in DOM order
+ * @returns {Array<{ text: string, region: number, help: boolean }>} in document order
  */
 export function collectFragments(rootSelector) {
   const root = document.querySelector(rootSelector);
   if (!root) return [];
   const REGION = 'section, article, [role="region"], [role="alert"], [role="status"], [role="dialog"], .rounded-axal-lg';
-  // A control's label is an action, not an answer; a live form preview shows what the person typed, not a read.
-  const EXCLUDED = '[aria-hidden="true"], script, style, svg, button, a, label, option, select, summary, '
-    + '[role="tab"], [role="button"], [data-preview]';
+  const CONTROL = 'button, a, label, option, select, summary, [role="tab"], [role="button"]';
+  const HIDDEN = '[aria-hidden="true"], script, style, svg, template, noscript, [data-preview]';
+  // A field's own help (its counter, its hint) describes what the person types, not anything read.
+  const fieldHelp = new Set();
+  for (const c of root.querySelectorAll('input[aria-describedby], textarea[aria-describedby], select[aria-describedby]')) {
+    for (const id of c.getAttribute('aria-describedby').split(/\s+/)) if (id) fieldHelp.add(id);
+  }
+  const inFieldHelp = (el) => {
+    for (let e = el; e && e !== root; e = e.parentElement) if (e.id && fieldHelp.has(e.id)) return true;
+    return false;
+  };
+  const inside = (el) => !!el && el !== root && root.contains(el);
+  const blockOf = (el) => {
+    let e = el;
+    while (inside(e) && e.parentElement && !e.matches(REGION) && getComputedStyle(e).display.startsWith('inline')) e = e.parentElement;
+    return e;
+  };
   const ids = new Map();
   const out = [];
-  for (const el of root.querySelectorAll('*')) {
-    if (el.closest(EXCLUDED)) continue;
-    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')
-      .replace(/\s+/g, ' ').trim();
-    if (!own) continue;
+  let run = null;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    const raw = n.textContent.replace(/\s+/g, ' ').trim();
+    if (!el || !raw) continue;
+    if (el.closest(HIDDEN)) continue;
     if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) continue;
     const near = el.closest(REGION);
-    const region = near && root.contains(near) ? near
-      : (el.parentElement && root.contains(el.parentElement) ? el.parentElement : el);
-    if (!ids.has(region)) ids.set(region, ids.size);
-    out.push({ text: own, region: ids.get(region) });
+    const region = inside(near) ? near : null;
+    const ctrl = el.closest(CONTROL);
+    if (inside(ctrl) && !(region && ctrl.contains(region))) continue;
+    if (inFieldHelp(el)) continue;
+    const block = blockOf(el);
+    const owner = region || (inside(block.parentElement) ? block.parentElement : block);
+    if (!ids.has(owner)) ids.set(owner, ids.size);
+    const help = !!el.closest('[data-help]');
+    const key = { block, region: ids.get(owner), help };
+    if (run && run.block === key.block && run.region === key.region && run.help === key.help) {
+      run.parts.push(raw);
+    } else {
+      run = { ...key, parts: [raw] };
+      out.push(run);
+    }
   }
-  return out;
+  return out.map((r) => ({ text: r.parts.join(' '), region: r.region, help: r.help }));
 }
 
-/** Each region's own text (its fragments joined in DOM order) and the fragments themselves. */
+/** Each region's own text (its fragments joined in document order) and the fragments themselves. */
 export function assembleRegions(fragments) {
   const byRegion = new Map();
   for (const f of fragments || []) {
     if (!byRegion.has(f.region)) byRegion.set(f.region, []);
-    byRegion.get(f.region).push(f.text);
+    byRegion.get(f.region).push(f);
   }
   return [...byRegion.values()]
-    .map((parts) => ({ text: parts.join(' ').replace(/\s+/g, ' ').trim(), fragments: parts }))
+    .map((parts) => ({
+      text: parts.map((f) => f.text).join(' ').replace(/\s+/g, ' ').trim(),
+      fragments: parts.map((f) => f.text),
+      figures: parts.filter((f) => !f.help).map((f) => f.text),
+    }))
     .filter((r) => r.text);
 }
 
 /**
  * Judge a page whose reads were refused.
- * @param {{ regions: Array<string | { text: string }>, skeletons?: number }} page
+ * @param {{ regions: Array<string | { text: string, fragments?: string[], figures?: string[] }>, skeletons?: number }} page
  * @returns {{
  *   findings: Array<{ claim: 'empty'|'zero', text: string, message: string }>, skeletonFailures: string[],
- *   failures: string[], locked: boolean, noVenture: boolean, statesFailure: (label?: string) => boolean,
+ *   failures: string[], noVenture: boolean, statesOverviewFailure: (label: string) => boolean,
  * }}
- *   `findings` are the false answers, one per region; `failures` is their messages plus `skeletonFailures`.
- *   `statesFailure(label)` is true when no region gives a false answer and some region states the failure (naming
- *   `label`, when given).
+ *   `findings` are the false answers, at most one empty and one zero per region; `failures` is their messages plus
+ *   `skeletonFailures`. `statesOverviewFailure(label)` is true when no region gives a false answer and a region says
+ *   the bucket's own overview could not be read.
  */
 export function failedReadVerdict({ regions = [], skeletons = 0 } = {}) {
   const norm = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
-  const items = regions.map((r) => (typeof r === 'string'
-    ? { text: norm(r), fragments: [norm(r)] }
-    : { text: norm(r?.text), fragments: (r?.fragments || [r?.text]).map(norm) })).filter((r) => r.text);
+  const items = regions.map((r) => {
+    if (typeof r === 'string') return { text: norm(r), figures: [norm(r)] };
+    const fragments = (r?.fragments || [r?.text]).map(norm);
+    return { text: norm(r?.text), figures: (r?.figures || fragments).map(norm) };
+  }).filter((r) => r.text);
   const texts = items.map((r) => r.text);
   const findings = [];
-  for (const { text, fragments } of items) {
-    // An empty claim is read across the region (a claim split over elements is still one); a zero only where it
-    // stands as a figure, not inside a sentence of prose or a character counter.
-    const claim = CLAIMS_EMPTY.test(text) ? 'empty'
-      : (fragments.some((f) => SHOWS_ZERO.test(figureText(f))) ? 'zero' : null);
-    if (!claim || STATES_FAILURE.test(text)) continue;
-    if (claim === 'empty' && (STATES_BOUNDARY.test(text) || LOCKED.test(text) || NO_VENTURE.test(text))) continue;
-    const shown = text.length > 80 ? `${text.slice(0, 77)}...` : text;
-    findings.push({
-      claim,
-      text,
-      message: claim === 'empty'
-        ? `claims "no records" when the read failed ("${shown}")`
-        : `shows a zero when the read failed ("${shown}")`,
-    });
+  const shown = (text) => (text.length > 80 ? `${text.slice(0, 77)}...` : text);
+  for (const { text, figures } of items) {
+    // Each claim is judged on its own. Only a stated failure excuses a zero; a boundary or the no-venture notice
+    // explains an EMPTY region and nothing else, so it can never carry a zero beside it.
+    const failureStated = STATES_FAILURE.test(text);
+    // An empty claim is read across the region (a claim split over elements is still one); a zero only in a
+    // fragment that is not marked help text.
+    if (CLAIMS_EMPTY.test(text) && !failureStated && !STATES_BOUNDARY.test(text) && !NO_VENTURE.test(text)) {
+      findings.push({ claim: 'empty', text, message: `claims "no records" when the read failed ("${shown(text)}")` });
+    }
+    if (figures.some((f) => SHOWS_ZERO.test(f)) && !failureStated) {
+      findings.push({ claim: 'zero', text, message: `shows a zero when the read failed ("${shown(text)}")` });
+    }
   }
   const skeletonFailures = skeletons > 0 ? [`${skeletons} skeleton(s) still up after the read failed`] : [];
-  const whole = texts.join(' ');
   return {
     findings,
     skeletonFailures,
     failures: [...skeletonFailures, ...findings.map((f) => f.message)],
-    locked: LOCKED.test(whole),
-    noVenture: NO_VENTURE.test(whole),
-    statesFailure: (label) => findings.length === 0 && texts.some((t) => STATES_FAILURE.test(t)
-      && (!label || t.toLowerCase().includes(String(label).toLowerCase()))),
+    noVenture: NO_VENTURE.test(texts.join(' ')),
+    statesOverviewFailure: (label) => findings.length === 0 && texts.some((t) => statesOverviewFailure(t, label)),
   };
 }
 
 /**
- * The ratchet for pages this rule found before they were fixed. A listed route names the claims it is known to make
- * (`signatures`, each a piece of the region text, or `=<text>` for a region whose whole text is exactly that, compared
- * without case, since CSS `text-transform` is not in the DOM text); a finding whose region contains one is reported as known and does
- * not fail the run. Any other finding on that route fails, and a listed route whose known claims are gone fails too,
- * so the entry is removed in the PR that fixes the page and the list only shrinks. Skeletons and structural findings
- * never pass through here.
+ * The ratchet for pages this rule found before they were fixed. A listed route names each false answer it is known to
+ * give, as `{ claim, text }`: the claim ('empty' or 'zero') and the region's whole text, compared without case or
+ * extra spaces, since CSS `text-transform` is not in the DOM text. An EMPTY claim whose region carries changing text
+ * (a month) may name a phrase it contains instead (`{ claim: 'empty', includes }`): a zero in that region is a zero
+ * finding of its own and cannot match it. A zero entry is always the whole text. Each entry stands for exactly one finding: a finding
+ * that no unused entry matches fails (a new zero in a known region changes the region's text, and a further region
+ * with the same text is one finding too many), and an entry no finding uses fails too, so the entry is removed in the
+ * PR that fixes the page and the list only shrinks. Skeletons and structural findings never pass through here.
  * @param {string} key `<role> <path>`
- * @param {Array<{ text: string, message: string }>} findings this route's false answers ([] when it made no read)
- * @param {Map<string, { issue: number, signatures: string[] }>} known
+ * @param {Array<{ claim: string, text: string, message: string }>} findings this route's false answers ([] when it made no read)
+ * @param {Map<string, { issue: number, findings: Array<{ claim: string, text?: string, includes?: string }> }>} known
  * @returns {{ failures: string[], known: string | null }}
  */
 export function ratchetKnown(key, findings, known) {
   const entry = known.get(key);
   if (!entry) return { failures: findings.map((f) => f.message), known: null };
-  const lower = (t) => String(t).toLowerCase();
-  const isKnown = (f) => entry.signatures.some((s) => (s.startsWith('=')
-    ? lower(f.text) === lower(s.slice(1)) : lower(f.text).includes(lower(s))));
-  const matched = findings.filter(isKnown);
-  const failures = findings.filter((f) => !isKnown(f)).map((f) => f.message);
-  if (!matched.length) {
-    failures.push(`no longer shows its known false answer: remove "${key}" from KNOWN_FAILED_READ_DEFECTS (#${entry.issue})`);
-    return { failures, known: null };
+  const norm = (t) => String(t).replace(/\s+/g, ' ').trim().toLowerCase();
+  const matches = (k, f) => k.claim === f.claim && (k.text != null ? norm(k.text) === norm(f.text)
+    : (k.claim === 'empty' && typeof k.includes === 'string' && norm(f.text).includes(norm(k.includes))));
+  const unused = [...entry.findings];
+  const matched = [];
+  const failures = [];
+  for (const f of findings) {
+    const i = unused.findIndex((k) => matches(k, f));
+    if (i < 0) { failures.push(f.message); continue; }
+    unused.splice(i, 1);
+    matched.push(f);
   }
-  return { failures, known: `${key} — known, #${entry.issue}: ${matched.map((f) => f.message).join('; ')}` };
+  for (const k of unused) {
+    failures.push(`no longer gives its known false answer (${k.claim}: "${String(k.text ?? k.includes).slice(0, 60)}"): `
+      + `remove it from KNOWN_FAILED_READ_DEFECTS["${key}"] (#${entry.issue})`);
+  }
+  return { failures, known: matched.length ? `${key} — known, #${entry.issue}: ${matched.map((f) => f.message).join('; ')}` : null };
 }
 
 /**
@@ -181,8 +219,28 @@ export const REGION_FIXTURES = [
     html: '<section><p>Statements export not built yet. Funds $0</p></section>' },
   { name: 'a Card holding a zero apart from its label is judged whole', pass: false,
     html: '<div class="rounded-axal-lg"><p>Balance</p><p>$0</p></div>' },
-  { name: 'a zero in explanatory prose or a character counter is not a figure', pass: true,
-    html: '<section><p>A cohort with nothing distributed shows $0.</p><p>0 of 200 characters</p></section>' },
+  { name: 'a zero in marked help text or a field\'s own counter is not a figure', pass: true,
+    html: '<section><p data-help="true">A cohort with nothing distributed shows $0.</p>'
+      + '<textarea aria-describedby="c1"></textarea><span id="c1">0 of 200 characters</span></section>' },
+  // Second re-review of #10344.
+  { name: 'a claim with an inline child in the middle reads as written', pass: false,
+    html: '<section><p>No <strong>data</strong> right now</p></section>' },
+  { name: 'a zero in an unmarked sentence is still a figure', pass: false,
+    html: '<section><p>Your available cash balance is $0.</p></section>' },
+  { name: 'a count that is not a field\'s counter is still a figure', pass: false,
+    html: '<section><p>OCR extraction returned 0 of 200 characters</p></section>' },
+  { name: 'a boundary excuses the empty claim but not the zero beside it', pass: false,
+    html: '<section><p>Statements export not built yet. No records. Funds $0</p></section>' },
+  { name: 'a read receipt is not a stated failure', pass: false,
+    html: '<section><p>Fund balance $0.</p><p>Inbox message not read</p></section>' },
+  { name: 'a clickable Card keeps its figures', pass: false,
+    html: '<button type="button" class="rounded-axal-lg"><span>Credits</span><span>$0</span></button>' },
+  { name: 'a link wrapping a Card keeps the Card\'s figures', pass: false,
+    html: '<a href="#x"><div class="rounded-axal-lg"><p>Balance</p><p>0</p></div></a>' },
+  { name: 'an alert inside a Card is its own region: it does not excuse the Card\'s zero', pass: false,
+    html: '<div class="rounded-axal-lg"><p>Funds</p><p>$0</p><div role="alert">Funds could not be read.</div></div>' },
+  { name: 'a range starting at zero is not a zero', pass: true,
+    html: '<section><p>Scale 0%–100%</p><p>Band $0 - $5</p></section>' },
   { name: 'a stated failure in the same region passes', pass: true,
     html: '<section><p>Funds could not be read.</p><button>Retry</button></section>' },
   { name: 'a lock notice passes', pass: true,
