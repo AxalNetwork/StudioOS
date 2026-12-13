@@ -11,7 +11,9 @@
 #
 # The pointer moves only to a recovery point at least as new as the one it already names (`exported_at`,
 # UTC, compared as text: both are `YYYY-MM-DDTHH:MM:SSZ`). A run that finishes after a newer one keeps its
-# verified backup in the bucket and leaves the pointer alone. A pointer written before `database` or
+# verified backup in the bucket and leaves the pointer alone. The heartbeat must be the pointer's own
+# database's (its `database`, and a key under `d1/<database>/`), and a pointer that already names another
+# database is refused rather than overwritten. A pointer written before `database` or
 # `exported_at` existed (legacy) is read and replaced. A pointer that cannot be read for any reason other
 # than "not there yet" fails the step: it is never overwritten blind.
 #
@@ -29,9 +31,24 @@ STAMP='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 NEW=$(jq -r '.exported_at // empty' "${FILE}")
 [[ "${NEW}" =~ ${STAMP} ]] || { echo "::error::The new heartbeat names no UTC recovery point; ${POINTER} is not moved."; exit 1; }
 
+# The pointer belongs to one database: `d1/<db>/…` to <db>, the legacy names to production. The heartbeat must
+# be that database's and name a key under its prefix, so no caller can move another database's pointer.
+PRODUCTION_DB=studioos-db   # the same name as backup-d1.yml's "Compute backup filename" step
+if [[ "${POINTER}" =~ ^d1/([a-z0-9][a-z0-9_-]{0,62})/ ]]; then OWNER="${BASH_REMATCH[1]}"; else OWNER="${PRODUCTION_DB}"; fi
+HB_DB=$(jq -r '.database // empty' "${FILE}"); HB_KEY=$(jq -r '.key // empty' "${FILE}")
+if [[ "${HB_DB}" != "${OWNER}" || "${HB_KEY}" != "d1/${OWNER}/"* ]]; then
+  echo "::error::${POINTER} belongs to ${OWNER}; this heartbeat is for '${HB_DB}' (${HB_KEY}). It is not moved."
+  exit 1
+fi
+
 TMP=$(mktemp -d)
 trap 'rm -rf "${TMP}"' EXIT
 if wrangler r2 object get "${BUCKET}/${POINTER}" --file "${TMP}/current.json" --remote > "${TMP}/get.log" 2>&1; then
+  HELD=$(jq -r '.database // empty' "${TMP}/current.json" 2>/dev/null || true)
+  if [[ -n "${HELD}" && "${HELD}" != "${OWNER}" ]]; then
+    echo "::error::${POINTER} already names database '${HELD}', not ${OWNER}. It is left for a person to check, not overwritten."
+    exit 1
+  fi
   CURRENT=$(jq -r '.exported_at // empty' "${TMP}/current.json" 2>/dev/null || true)
   if [[ "${CURRENT}" =~ ${STAMP} && "${CURRENT}" > "${NEW}" ]]; then
     echo "::notice::${POINTER} already names a newer recovery point (${CURRENT}). This verified backup (${NEW}) stays in the bucket; the pointer is not moved back."

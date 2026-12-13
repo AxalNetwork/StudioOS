@@ -17,6 +17,8 @@
  *     overwritten blind;
  *   - the primary export is still read back and compared before anything is published;
  *   - each heartbeat says what it proves (an upload read back), and none claims a restore;
+ *   - the pointer script itself refuses a heartbeat from another database, or a key outside its own prefix,
+ *     and a pointer that already names another database; it leaves no temporary file behind either way;
  *   - a run killed part-way (the primary upload mid-transfer, the pointer write, the independent copy
  *     between its daily and monthly puts) moves no pointer, its own database's or another's, and the next
  *     attempt moves it forward. A retried copy's own correctness is #10260 and #10261, not this file.
@@ -217,7 +219,18 @@ function harness(t) {
   const json = (key) => (existsSync(object(key)) ? JSON.parse(readFileSync(object(key), 'utf8')) : null);
   const put = (key, body) => writeFileSync(object(key), JSON.stringify(body));
   const outsideKeys = () => readdirSync(outside).filter((n) => !n.endsWith('.meta')).map(decodeURIComponent).sort();
-  return { run, json, put, outsideKeys };
+  /** The pointer script alone, with its own empty TMPDIR so a leftover temporary file is visible. */
+  function pointer(key, body, { fault = '' } = {}) {
+    const tmp = mkdtempSync(join(dir, 'tmp-'));
+    const hb = join(dir, `hb-${Math.random().toString(36).slice(2)}.json`);
+    writeFileSync(hb, JSON.stringify(body));
+    const r = spawnSync('bash', [join(ROOT, 'scripts/d1-heartbeat-pointer.sh'), key, hb], {
+      encoding: 'utf8',
+      env: { PATH: `${bin}:${process.env.PATH}`, FAKE_BUCKET: bucket, FAULT: fault, BACKUP_BUCKET: BUCKET, TMPDIR: tmp, NODE_OPTIONS: '--preserve-symlinks --preserve-symlinks-main' },
+    });
+    return { status: r.status, text: r.stdout + r.stderr, leftovers: readdirSync(tmp) };
+  }
+  return { run, json, put, outsideKeys, pointer };
 }
 
 const T = (h) => `2026-12-${String(h).padStart(2, '0')}T02:10:00Z`;
@@ -393,4 +406,60 @@ test('interrupted: an independent copy killed between its daily and monthly puts
   assert.deepEqual(after[1], before[1], "production's independent pointer is untouched");
   assert.deepEqual(after[3], before[3], "the interrupted database's independent pointer still names its last verified copy");
   assert.equal(after[2].exported_at, '2027-01-02T02:10:00Z', 'its primary pointer moved: that upload was read back before the copy began');
+});
+
+const hb = (db, day, extra = {}) => ({ schema_version: 1, kind: 'd1', database: db, key: `d1/${db}/backup-2026-12-${String(day).padStart(2, '0')}-${day}-1.sql`, exported_at: T(day), evidence: 'upload_read_back_sha256', ...extra });
+
+test("isolation: the pointer script refuses another database's heartbeat for a pointer, whoever calls it", (t) => {
+  const h = harness(t);
+  h.put('heartbeat-d1.json', hb(PROD, 1));
+  h.put(`d1/${OTHER}/heartbeat-d1.json`, hb(OTHER, 1));
+  const before = [h.json('heartbeat-d1.json'), h.json(`d1/${OTHER}/heartbeat-d1.json`)];
+  const refused = [
+    ['heartbeat-d1.json', hb(OTHER, 5), "another database's heartbeat on production's pointer"],
+    ['heartbeat-d1-independent.json', { ...hb(OTHER, 5), kind: 'd1_independent', key: `d1/${OTHER}/daily/2026-12-05T02-10-00Z` }, "another database's copy on production's independent pointer"],
+    [`d1/${OTHER}/heartbeat-d1.json`, hb(PROD, 5), "production's heartbeat on another database's pointer"],
+    ['heartbeat-d1.json', hb(PROD, 5, { key: `d1/${OTHER}/backup-2026-12-05-5-1.sql` }), "production's name on another database's key"],
+    ['heartbeat-d1.json', hb(PROD, 5, { database: undefined }), 'a heartbeat that names no database'],
+    [`d1/${OTHER}/heartbeat-d1.json`, hb(OTHER, 5, { key: `d1/${OTHER}-x/backup.sql` }), 'a key under a look-alike prefix'],
+  ];
+  for (const [key, body, why] of refused) {
+    const r = h.pointer(key, body);
+    assert.equal(r.status, 1, `${why} is refused: ${r.text}`);
+    assert.match(r.text, /It is not moved/);
+    assert.deepEqual(r.leftovers, [], `${why}: no temporary file is left`);
+  }
+  assert.deepEqual([h.json('heartbeat-d1.json'), h.json(`d1/${OTHER}/heartbeat-d1.json`)], before, 'neither pointer moved');
+
+  const ok = h.pointer(`d1/${OTHER}/heartbeat-d1.json`, hb(OTHER, 5));
+  assert.equal(ok.status, 0, ok.text);
+  assert.equal(h.json(`d1/${OTHER}/heartbeat-d1.json`).exported_at, T(5), 'its own heartbeat still moves it');
+  assert.deepEqual(h.json('heartbeat-d1.json'), before[0], "and production's is untouched");
+});
+
+test('isolation: a pointer that already names another database is left for a person, not overwritten', (t) => {
+  const h = harness(t);
+  h.put('heartbeat-d1.json', hb(OTHER, 1));   // written wrongly by an older build of the workflow
+  const r = h.pointer('heartbeat-d1.json', hb(PROD, 2));
+  assert.equal(r.status, 1, r.text);
+  assert.match(r.text, /already names database 'studioos-preview-db'/);
+  assert.equal(h.json('heartbeat-d1.json').database, OTHER, 'it is left as found');
+});
+
+test('cleanup: the pointer script leaves no temporary file when it moves, keeps, or refuses', (t) => {
+  const h = harness(t);
+  const cases = [
+    ['moved', () => h.pointer('heartbeat-d1.json', hb(PROD, 3)), 0],
+    ['kept (older)', () => h.pointer('heartbeat-d1.json', hb(PROD, 2)), 0],
+    ['refused (unreadable)', () => h.pointer('heartbeat-d1.json', hb(PROD, 4), { fault: 'pointer-unreadable' }), 1],
+    // wrangler is killed mid-PUT: the step fails with the child's signal status (137), and the trap still runs.
+    ['killed while writing', () => h.pointer('heartbeat-d1.json', hb(PROD, 4), { fault: 'pointer-put-killed' }), 'nonzero'],
+  ];
+  for (const [label, go, status] of cases) {
+    const r = go();
+    if (status === 'nonzero') assert.notEqual(r.status, 0, `${label}: ${r.text}`);
+    else assert.equal(r.status, status, `${label}: ${r.text}`);
+    assert.deepEqual(r.leftovers, [], `${label}: TMPDIR is empty afterwards`);
+  }
+  assert.equal(h.json('heartbeat-d1.json').exported_at, T(3), 'only the newer heartbeat moved it');
 });
