@@ -28,7 +28,7 @@ test('invalid paths, control text and oversized failures never enter public repo
 
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { readFailureArchive, collectEvidence, boundedBody } from './ciFailureCollector.mjs';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -122,10 +122,11 @@ test('real node reporter preserves exit code, test identity, coverage and bounde
   const dir = mkdtempSync(resolve(tmpdir(), 'ci5502-'));
   const file = 'refund.test.mjs';
   try {
+    symlinkSync(resolve('scripts'), resolve(dir, 'scripts'), 'dir');
     writeFileSync(resolve(dir, file), "import { test } from 'node:test'; import assert from 'node:assert/strict'; test('refund is idempotent', () => assert.equal(1, 2));");
     for (const event of ['pull_request', 'merge_group', 'push']) {
       const lines = [];
-      const status = runPart({ commands: [`node --test ${file}`], env: { GITHUB_EVENT_NAME: event, CI_FAILURE_DIR: dir, GITHUB_SHA: other, GITHUB_RUN_ID: '10', GITHUB_RUN_ATTEMPT: '1', CI_FAILURE_PART: 'rest' }, root: process.cwd(), sh: cmd => { const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; const r = spawnSync('sh', ['-c', cmd], { encoding: 'utf8', env, cwd: dir }); assert.notEqual(r.status, 0, r.stdout + r.stderr); return r; }, flakyList: () => [], changedFiles: () => [], log: line => lines.push(line), error() {} });
+      const status = runPart({ commands: [`node --test ${file}`], env: { GITHUB_EVENT_NAME: event, CI_FAILURE_DIR: dir, GITHUB_SHA: other, GITHUB_RUN_ID: '10', GITHUB_RUN_ATTEMPT: '1', CI_FAILURE_PART: 'rest' }, root: dir, sh: cmd => { const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; const r = spawnSync('sh', ['-c', cmd], { encoding: 'utf8', env, cwd: dir }); assert.notEqual(r.status, 0, r.stdout + r.stderr); return r; }, flakyList: () => [], changedFiles: () => [], log: line => lines.push(line), error() {} });
       assert.equal(status, 1);
       const rows = JSON.parse(readFileSync(resolve(dir, 'failures.json'), 'utf8'));
       assert.equal(rows[0].complete, true); assert.equal(rows[0].failures[0].file, file); assert.equal(rows[0].failures[0].test, 'refund is idempotent'); assert.ok(rows[0].failures[0].repro.startsWith('npm run build && node'));
