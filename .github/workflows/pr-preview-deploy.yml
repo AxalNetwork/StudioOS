@@ -20,7 +20,9 @@ name: PR preview deploy
 # The pull request number and head commit come from the workflow_run event
 # payload, checked against the pull request the API returns: same repository,
 # same branch, not Dependabot, open, not a draft (D4130), and the head commit
-# is still the PR's head. A run for an older commit deploys nothing; the run
+# is still the PR's head. The artifact must come from a run of that same
+# commit, the Worker is stamped with it, and the comment is posted only after
+# the deployed preview serves it back (D10262). A run for an older commit deploys nothing; the run
 # for the newer one does. A closed pull request has its Worker deleted. Fork
 # pull requests get no preview: their runs are refused before any API call.
 #
@@ -135,7 +137,8 @@ jobs:
             if (found.length === 0) return done('none', 'the run uploaded no ' + ARTIFACT);
             if (found.length !== 1) throw new Error(found.length + ' ' + ARTIFACT + ' artifacts on run ' + run.id);
             const artifact = found[0];
-            if (artifact.workflow_run?.head_sha && artifact.workflow_run.head_sha !== run.head_sha) throw new Error('the artifact was built from another commit');
+            // D10262: the artifact must name its run's commit; a missing field is not a match.
+            if (artifact.workflow_run?.head_sha !== run.head_sha) throw new Error('the artifact was built from another commit');
             if (!(artifact.size_in_bytes > 0 && artifact.size_in_bytes <= ZIP_CAP)) throw new Error('the artifact is ' + artifact.size_in_bytes + ' bytes; the cap is ' + ZIP_CAP);
 
             await requireEnvironment();
@@ -186,13 +189,15 @@ jobs:
           node scripts/check-preview-artifact.mjs --zip "$RUNNER_TEMP/preview-artifact/docs.zip" --out docs
           cp frontend/public/_headers docs/_headers
 
-      # A brand-new Worker's first `wrangler deploy` can fail AFTER the script
-      # and assets are uploaded, when the call that switches on its workers.dev
-      # subdomain races ahead of propagation: "This Worker does not exist on
-      # your account" (code 10007). It happened on the preview's own first run
-      # (#423). A second attempt sees the script and succeeds, and the
-      # re-upload is a no-op ("already uploaded"), so the step tries three
-      # times, 15 seconds apart, before it is a failure.
+      # D10262: scripts/pr-preview-deploy.mjs (main's) runs the deploy and
+      # retries only what a second try can fix: code 10007 when a brand-new
+      # Worker's workers.dev switch races ahead of propagation (#423), a
+      # timeout, or a 429/5xx. A credential refusal fails on the first attempt
+      # and names the preview environment's secret and #10049; any other error
+      # fails at once too. At most three attempts, 15 seconds apart.
+      # The Worker is stamped with the run's head commit as a plain var, taken
+      # from `resolve` (the event payload checked against the API), never from
+      # the artifact.
       - name: Deploy the preview Worker
         id: deploy
         env:
@@ -200,37 +205,22 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
-          set -o pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::error::PR_PREVIEW_CLOUDFLARE_API_TOKEN is not set in the preview environment (D7146)"
             exit 1
           fi
-          deployed=0
-          for attempt in 1 2 3; do
-            if npx --yes wrangler@4.162.0 deploy --config wrangler.pr-preview.toml --name "$PREVIEW_NAME" 2>&1 | tee deploy.log; then
-              deployed=1
-              break
-            fi
-            echo "::warning::wrangler deploy attempt ${attempt} of 3 failed; retrying in 15s"
-            sleep 15
-          done
-          if [ "$deployed" != 1 ]; then
-            echo "::error::wrangler deploy failed three times — see the attempts above"
-            exit 1
-          fi
-          url=$(grep -o 'https://[a-z0-9.-]*\.workers\.dev' deploy.log | head -n 1)
-          if [ -z "$url" ]; then
-            echo "::error::wrangler printed no workers.dev URL — the Worker deployed, but the preview link is unknown"
-            exit 1
-          fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          node scripts/pr-preview-deploy.mjs deploy -- \
+            npx --yes wrangler@4.162.0 deploy --config wrangler.pr-preview.toml --name "$PREVIEW_NAME" --var "PREVIEW_COMMIT:$HEAD_SHA"
 
       # A brand-new workers.dev URL can answer a few seconds after the deploy
-      # reports success; the link is posted once it does.
-      - name: Wait for the preview to answer
+      # reports success. The link is posted only once the preview answers
+      # /login AND its /__preview/commit is this run's HEAD_SHA (D10262): a
+      # stale or other build fails here instead of being called "built from".
+      - name: Verify the preview serves this commit
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
-        run: curl -fsS -o /dev/null --retry 12 --retry-delay 5 --retry-all-errors "$PREVIEW_URL/login"
+        run: node scripts/pr-preview-deploy.mjs verify --url "$PREVIEW_URL" --expect "$HEAD_SHA"
 
       # One comment per PR, edited in place on every push so the thread does
       # not fill up with links. The marker is how the comment is found again.
