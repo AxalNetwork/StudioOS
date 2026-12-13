@@ -5,6 +5,7 @@ import { readCentralDirectory } from './previewArtifact.mjs';
 import { infraFingerprint, classifyEvidence } from './ciClassify.mjs';
 import { failureReport } from './ciFailures.mjs';
 export const MAX_BYTES = 2 * 1024 * 1024;
+const ARTIFACT_READ_LIMIT = 30;
 export function readFailureArchive(buf) {
   if (buf.length > MAX_BYTES) throw new Error('evidence archive too large');
   const entries = readCentralDirectory(buf);
@@ -36,7 +37,7 @@ export async function boundedBody(response) {
   } finally { await reader.cancel(); }
 }
 export async function collectEvidence({ api, download, runId, baseSha }) {
-  const warnings = [];
+  const warnings = [], artifactTruncation = [];
   async function pages(path, key) {
     const rows = [];
     for (let page = 1; page <= 3; page++) {
@@ -65,8 +66,21 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
       return commits.get(row.testedSha);
     };
     const artifacts = await pages(`/actions/runs/${run.id}/artifacts`, 'artifacts');
-    for (const artifact of artifacts.filter(a => /^ci-failures-(?:worker-\d+-of-\d+|frontend-\d+-of-\d+|rest)-attempt-\d+$/.test(a.name) && !a.expired).slice(0, 30)) {
-      if (!Number.isSafeInteger(artifact.id) || artifact.id <= 0 || !artifact.name.endsWith(`-attempt-${run.run_attempt}`) || artifact.workflow_run?.id !== run.id || artifact.workflow_run?.head_sha !== run.head_sha || artifact.size_in_bytes > MAX_BYTES) continue;
+    // An artifact ID is immutable. Duplicate inventory entries and artifacts
+    // that cannot belong to this attempt must not spend its read budget.
+    const eligible = new Map();
+    for (const artifact of artifacts) {
+      if (!artifact || !/^ci-failures-(?:worker-\d+-of-\d+|frontend-\d+-of-\d+|rest)-attempt-\d+$/.test(artifact.name) || artifact.expired) continue;
+      if (!Number.isSafeInteger(artifact.id) || artifact.id <= 0 || !artifact.name.endsWith(`-attempt-${run.run_attempt}`) || artifact.workflow_run?.id !== run.id || artifact.workflow_run?.head_sha !== run.head_sha) continue;
+      if (!Number.isSafeInteger(artifact.size_in_bytes) || artifact.size_in_bytes <= 0 || artifact.size_in_bytes > MAX_BYTES) continue;
+      eligible.set(artifact.id, artifact);
+    }
+    const truncated = eligible.size > ARTIFACT_READ_LIMIT;
+    if (truncated) {
+      artifactTruncation.push({ runId: run.id, attempt: run.run_attempt, eligible: eligible.size, readLimit: ARTIFACT_READ_LIMIT });
+      warnings.push(`Failure artifacts exceeded the read limit; attribution is unknown. Run ${run.id}, attempt ${run.run_attempt}: ${eligible.size} eligible, read limit ${ARTIFACT_READ_LIMIT}.`);
+    }
+    for (const artifact of [...eligible.values()].slice(0, ARTIFACT_READ_LIMIT)) {
       try {
         const rows = readFailureArchive(await download(`/actions/artifacts/${artifact.id}/zip`));
         const normalized = [];
@@ -79,13 +93,13 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
           normalized.push(cleaned);
         }
         result.push(...normalized);
-      } catch { warnings.push('A failure artifact was unreadable; its attribution is unknown.'); }
+      } catch { warnings.push(`A failure artifact was unreadable; its attribution is unknown (artifact ${artifact.id}, run ${run.id}, attempt ${run.run_attempt}).`); }
     }
     if (new Set(result.map(r => r.testedSha)).size > 1) {
       warnings.push('Conflicting tested SHAs in one run attempt; attribution is unknown.');
       return result.map(r => ({ ...r, complete: false }));
     }
-    return result;
+    return truncated ? result.map(r => ({ ...r, complete: false })) : result;
   }
   const run = await api(`/actions/runs/${runId}`);
   if (!/^[a-f0-9]{40}$/.test(run.head_sha || '') || !Number.isSafeInteger(run.id) || !Number.isSafeInteger(run.workflow_id)) throw new Error('invalid run metadata');
@@ -144,8 +158,8 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
     const job = jobs.find(j => j.name === `suite (${row.part})`);
     if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+\/job\/\d+$/.test(job?.html_url || '')) row.jobUrl = job.html_url;
   }
-  result.verdict = result.own.length ? 'pr_failure' : result.unknown.length || !result.shared.length ? 'main_health_unknown' : 'inherited_main_failure';
+  result.verdict = result.own.length ? 'pr_failure' : result.unknown.length || artifactTruncation.length || !result.shared.length ? 'main_health_unknown' : 'inherited_main_failure';
   const fingerprint = infraFingerprint(jobs);
   if (fingerprint) { result.verdict = 'infra_failure'; result.infraFingerprint = fingerprint; }
-  return { ...result, failures: result.own, warnings, testedSha: new Set(current.map(r => r.testedSha)).size === 1 ? current[0].testedSha : null, headSha: run.head_sha, runId: run.id, runUrl: run.html_url, baseRunUrl: runs.get(baseSource)?.html_url || null, baseSource };
+  return { ...result, failures: result.own, warnings, artifactTruncation, testedSha: new Set(current.map(r => r.testedSha)).size === 1 ? current[0].testedSha : null, headSha: run.head_sha, runId: run.id, runUrl: run.html_url, baseRunUrl: runs.get(baseSource)?.html_url || null, baseSource };
 }

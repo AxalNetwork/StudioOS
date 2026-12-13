@@ -349,3 +349,94 @@ test('a merge-queue run for another SHA, branch, workflow or an unfinished one i
     assert.ok(r.warnings.some(w => w.includes('No completed main run')));
   }
 });
+
+function artifactInventoryFixture({ catalogs, missing = [] }) {
+  const f = fixture({ attempt: 4 });
+  const api = f.api;
+  const reads = [];
+  f.api = async path => {
+    const m = /^\/actions\/runs\/(10|20)\/artifacts\?/.exec(path);
+    return m && catalogs[m[1]] ? { artifacts: catalogs[m[1]] } : api(path);
+  };
+  f.download = async path => {
+    const id = Number(/\/artifacts\/(\d+)\//.exec(path)[1]);
+    reads.push(id);
+    if (missing.includes(id)) throw new Error('The listed artifact is missing');
+    const runId = id >= 200 ? 20 : 10;
+    return archive([{ ...report([failure()]), runId, attempt: runId === 10 ? 4 : 1,
+      testedSha: runId === 10 ? other : sha, part: 'worker-1-of-6' }]);
+  };
+  return { ...f, reads };
+}
+const listedArtifact = (id, runId = 10, attempt = 4) => ({
+  id, name: `ci-failures-worker-1-of-6-attempt-${attempt}`, size_in_bytes: 100,
+  workflow_run: { id: runId, head_sha: runId === 10 ? other : sha },
+});
+
+test('D10255: stale and mismatched artifacts cannot crowd out the current failure', async () => {
+  const stale = Array.from({ length: 30 }, (_, i) => listedArtifact(i + 11, 10, i % 3 + 1));
+  const invalid = [
+    { ...listedArtifact(99), workflow_run: { id: 111, head_sha: other } },
+    { ...listedArtifact(100), workflow_run: { id: 10, head_sha: sha } },
+    { ...listedArtifact(101), size_in_bytes: 2 * 1024 * 1024 + 1 },
+    listedArtifact(0),
+    { ...listedArtifact(102), expired: true },
+  ];
+  for (const position of [0, 7, 19, stale.length]) {
+    const artifacts = [...stale.slice(0, position), listedArtifact(45), ...stale.slice(position), ...invalid];
+    const f = artifactInventoryFixture({ catalogs: { 10: artifacts, 20: [listedArtifact(201, 20, 1)] } });
+    const r = await collectEvidence(f);
+    assert.equal(r.shared[0].test, failure().test);
+    assert.deepEqual(f.reads, [45, 201]);
+    assert.deepEqual(r.artifactTruncation, []);
+  }
+});
+
+test('D10255: duplicate inventory entries do not consume additional read slots', async () => {
+  const duplicate = listedArtifact(46);
+  const f = artifactInventoryFixture({ catalogs: { 10: [...Array(30).fill(duplicate), listedArtifact(47)], 20: [listedArtifact(201, 20, 1)] } });
+  const r = await collectEvidence(f);
+  assert.deepEqual(f.reads, [46, 47, 201]);
+  assert.equal(r.verdict, 'inherited_main_failure');
+  assert.deepEqual(r.artifactTruncation, []);
+});
+
+test('D10255: truncation on the current or base attempt is visible, bounded and never inherited', async () => {
+  for (const [runId, attempt] of [[10, 4], [20, 1]]) {
+    const catalogs = { 10: [listedArtifact(45)], 20: [listedArtifact(201, 20, 1)] };
+    catalogs[runId] = Array.from({ length: 31 }, (_, i) => listedArtifact((runId === 10 ? 50 : 220) + i, runId, attempt));
+    const f = artifactInventoryFixture({ catalogs });
+    const r = await collectEvidence(f);
+    assert.equal(r.verdict, 'main_health_unknown');
+    assert.equal(r.unknown[0].test, failure().test);
+    assert.deepEqual(f.reads.filter(id => catalogs[runId].some(a => a.id === id)), catalogs[runId].slice(0, 30).map(a => a.id));
+    assert.deepEqual(r.artifactTruncation, [{ runId, attempt, eligible: 31, readLimit: 30 }]);
+    assert.ok(r.warnings.some(w => w.includes('Failure artifacts exceeded the read limit; attribution is unknown.') && w.includes(`Run ${runId}, attempt ${attempt}`)));
+  }
+});
+
+test('D10255: a listed artifact missing at download still names the affected attempt', async () => {
+  const f = artifactInventoryFixture({ catalogs: { 10: [listedArtifact(45)], 20: [listedArtifact(201, 20, 1)] }, missing: [45] });
+  const r = await collectEvidence(f);
+  assert.equal(r.verdict, 'main_health_unknown');
+  assert.ok(r.warnings.some(w => w.includes('artifact 45') && w.includes('run 10, attempt 4')));
+});
+
+test('D10255: a complete queue report cannot make a truncated evidence collection inherited', async () => {
+  const f = artifactInventoryFixture({ catalogs: {
+    10: [listedArtifact(45)], 20: Array.from({ length: 31 }, (_, i) => listedArtifact(220 + i, 20, 1)),
+  } });
+  const { api, download } = f;
+  f.api = async path => {
+    if (path.includes('event=merge_group')) return { workflow_runs: [{
+      id: 30, head_sha: sha, workflow_id: 5, run_attempt: 1, event: 'merge_group',
+      head_branch: 'gh-readonly-queue/main/pr-1', conclusion: 'failure',
+    }] };
+    if (path.includes('/runs/30/artifacts?')) return { artifacts: [listedArtifact(301, 30, 1)] };
+    return api(path);
+  };
+  f.download = async path => path.includes('/301/') ? archive([{ ...report([failure()]), runId: 30, attempt: 1 }]) : download(path);
+  const r = await collectEvidence(f);
+  assert.equal(r.shared[0].baseSource, 'merge_group');
+  assert.equal(r.verdict, 'main_health_unknown');
+});
