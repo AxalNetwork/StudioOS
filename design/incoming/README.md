@@ -2958,6 +2958,14 @@ Violet dashed ◇ tags mark values the platform does not record yet (runs now, w
 
 ◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
 
+## Landed 2026-12-13 — Public Site: Spin-Out Lab (#6979)
+
+**Approved by the owner on 2026-12-08** as drawn (option A on both open questions), recorded on #6979. Drawn on 2026-11-16 from the #6979 brief. It revises the signed-out Spin-Out Lab views (D38, D305, D385) and reuses the homepage canvas's site kit (#6977). One pair:
+
+- **`Public Site Spin-Out Lab Page.dc.html`**, **`Public Site Spin-Out Lab · Boards.dc.html`**: WB-01 to WB-09. They cover the signed-out `/spinout-lab` at 1440, 768 and 390; the cohort card and graduates in every state; the application handoff strip on `/register` and `/spinout-lab/apply`; the programme card on `/events` and `/resources`; contrast and focus; and the handoff (D6979).
+
+The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).
