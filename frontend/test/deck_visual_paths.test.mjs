@@ -28,19 +28,33 @@ export function pullRequestPaths(yaml) {
   return out;
 }
 
-// GitHub's filter glob: `**` crosses folders, `*` and `?` do not.
-function globToRegExp(glob) {
-  let re = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === '*' && glob[i + 1] === '*') {
-      i++;
-      if (glob[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
-    } else if (c === '*') re += '[^/]*';
-    else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+// One path segment against one glob segment: `*` is any run of characters, `?` one character,
+// everything else literal. Compared directly, never compiled to a RegExp (GOTCHAS.md:
+// detect-non-literal-regexp gets fixed, not suppressed).
+function segmentMatches(glob, name, g = 0, n = 0) {
+  if (g === glob.length) return n === name.length;
+  if (glob[g] === '*') {
+    for (let k = n; k <= name.length; k++) if (segmentMatches(glob, name, g + 1, k)) return true;
+    return false;
   }
-  return new RegExp(`^${re}$`);
+  if (n === name.length) return false;
+  return (glob[g] === '?' || glob[g] === name[n]) && segmentMatches(glob, name, g + 1, n + 1);
+}
+
+// GitHub's filter glob, segment by segment: a `**` segment spans zero or more folders, while
+// `*` and `?` stay inside one segment.
+export function globMatches(glob, file) {
+  const gs = glob.split('/');
+  const fs = file.split('/');
+  const walk = (g, f) => {
+    if (g === gs.length) return f === fs.length;
+    if (gs[g] === '**') {
+      for (let k = f; k <= fs.length; k++) if (walk(g + 1, k)) return true;
+      return false;
+    }
+    return f < fs.length && segmentMatches(gs[g], fs[f]) && walk(g + 1, f + 1);
+  };
+  return walk(0, 0);
 }
 
 // A file is selected by the last pattern that matches it: a later `!pattern` drops an earlier match.
@@ -48,7 +62,7 @@ export function fileSelected(file, patterns) {
   let selected = false;
   for (const pattern of patterns) {
     const negated = pattern.startsWith('!');
-    if (globToRegExp(negated ? pattern.slice(1) : pattern).test(file)) selected = !negated;
+    if (globMatches(negated ? pattern.slice(1) : pattern, file)) selected = !negated;
   }
   return selected;
 }
@@ -65,15 +79,18 @@ export function relativeImports(source, fromFile) {
 export const unmatchedImports = (source, fromFile, patterns) =>
   relativeImports(source, fromFile).filter(file => !fileSelected(file, patterns));
 
-// The specs frontend/playwright.visual.config.js runs: its testMatch under its testDir.
+// The specs frontend/playwright.visual.config.js runs: its testMatch under its testDir. The config's
+// testMatch is pinned to this literal, so a change there fails here instead of being compiled.
+const DECK_TEST_MATCH = /.*\.visual\.spec\.js$/;
 function deckSpecs() {
   const config = read('frontend/playwright.visual.config.js');
   const testDir = config.match(/testDir:\s*'([^']+)'/)[1];
-  const testMatch = new RegExp(config.match(/testMatch:\s*\/(.+)\/,/)[1]);
+  assert.equal(config.match(/testMatch:\s*(\/.+\/),/)[1], String(DECK_TEST_MATCH),
+    'frontend/playwright.visual.config.js changed its testMatch; update DECK_TEST_MATCH here to the same literal');
   const dir = posix.join('frontend', testDir);
   const walk = (d) => readdirSync(join(ROOT, d), { withFileTypes: true })
     .flatMap(e => e.isDirectory() ? walk(posix.join(d, e.name)) : [posix.join(d, e.name)]);
-  return walk(dir).filter(file => testMatch.test(file));
+  return walk(dir).filter(file => DECK_TEST_MATCH.test(file));
 }
 
 const PATTERNS = pullRequestPaths(read(WORKFLOW));
@@ -89,6 +106,12 @@ test('the path matcher follows GitHub\'s ordered rule, including a later negatio
   assert.equal(fileSelected('a/x.mjs', ['!a/*.mjs', 'a/**']), true, 'order matters');
   assert.equal(fileSelected('frontend/src/index.css', ['frontend/src/index.css']), true);
   assert.equal(fileSelected('frontend/src/indexXcss', ['frontend/src/index.css']), false, 'a dot is literal');
+  assert.equal(globMatches('a/**/b.js', 'a/b.js'), true);
+  assert.equal(globMatches('a/**/b.js', 'a/x/y/b.js'), true);
+  assert.equal(globMatches('a/*', 'a/x/y'), false);
+  assert.equal(globMatches('m/*core_systems*', 'm/0042_core_systems.sql'), true);
+  assert.equal(globMatches('a/?.js', 'a/xy.js'), false);
+  assert.equal(globMatches('a/?.js', 'a/x.js'), true);
 });
 
 test('every relative import of the harness and of the deck specs is selected', () => {
