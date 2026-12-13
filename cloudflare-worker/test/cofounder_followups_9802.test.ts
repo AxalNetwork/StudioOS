@@ -106,15 +106,20 @@ test('D9802: two presses of Sign at once write one signature and one notice', as
   // one request to the end before the next reads, so the signing UPDATE is held until both requests reach it.
   const db = freshDb(); withDocs(db);
   const base = d1Over(db) as any;
+  // #10195: which press reaches the write first is the scheduler's choice, so the held writes then run one after the
+  // other in the order the presses arrived, and the test names the first arrival as the winner, not 'Ben First'.
   let waiting = 0; let release!: () => void;
   const both = new Promise<void>((r) => { release = r; });
+  const arrived: string[] = [];
+  let turn: Promise<unknown> = both;
   const held = {
     ...base,
     prepare(sql: string) {
       const st = base.prepare(sql);
       if (!/^\s*UPDATE cofounder_connections\s+SET nda_signed_at_b/.test(sql)) return st;
       return { ...st, bind: (...a: unknown[]) => { const b = st.bind(...a); return { ...b, run: async () => {
-        waiting += 1; if (waiting === 2) release(); await both; return b.run();
+        arrived.push(String(a[1])); waiting += 1; if (waiting === 2) release();
+        const mine = turn.then(() => b.run()); turn = mine.catch(() => undefined); return mine;
       } }; } };
     },
   };
@@ -128,7 +133,8 @@ test('D9802: two presses of Sign at once write one signature and one notice', as
   assert.deepEqual([a.status, b.status], [200, 200]);
   assert.equal(waiting, 2, 'both requests read the row unsigned and reached the write');
   assert.equal(notices(db, 1).length, 1, 'one signature, one notice');
-  assert.equal((db.prepare(`SELECT nda_signed_name_b AS n FROM cofounder_connections WHERE uid = 'c-open'`).get() as any).n, 'Ben First',
+  assert.deepEqual([...arrived].sort(), ['Ben First', 'Ben Second'], 'each press reached the write once');
+  assert.equal((db.prepare(`SELECT nda_signed_name_b AS n FROM cofounder_connections WHERE uid = 'c-open'`).get() as any).n, arrived[0],
     'the second press does not overwrite the first signature');
 });
 
