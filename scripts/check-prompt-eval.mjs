@@ -84,7 +84,7 @@ export function main(argv = process.argv.slice(2), env = process.env, { offline 
   const bound = evaluation.pass && evaluation.result?.prompts_hash === current;
   console.log(`offline rubric: ${evaluation.line}${evaluation.pass && !bound ? ' (FAIL: different prompt hash)' : ''}`);
   console.log(`model quality: ${modelQuality(doc)}`);
-  if (!bound) return 1; // A hash waiver never waives broken offline controls.
+  if (!bound) return Math.max(v.code, 1); // A hash waiver never waives broken offline controls.
   if (argv.includes('--write')) {
     const receipt = { evaluator: evaluation.result.evaluator, timestamp: evaluation.result.timestamp,
       prompts_hash: current, fixture_hash: evaluation.result.fixture_hash, rubric_hash: evaluation.result.rubric_hash,

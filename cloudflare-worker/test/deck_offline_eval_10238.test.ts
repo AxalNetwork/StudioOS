@@ -108,6 +108,24 @@ test('--write records a passing offline receipt for current prompts and refuses 
 });
 
 
+test('missing hash remains unavailable when offline controls also fail, without blessing a record', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deck-missing-10238-'));
+  const docPath = join(dir, 'EVAL.md');
+  const original = readFileSync('documentation/product/ELEMENT_EVAL.md', 'utf8').replace(/<!-- prompts-hash: [a-f0-9]{64} -->/, '');
+  const failed = () => ({ pass: false, line: '60 / 61 fixtures passed (FAIL)' });
+  const passed = () => ({ pass: true, result: report, line: '61 / 61 fixtures passed' });
+  try {
+    writeFileSync(docPath, original);
+    for (const args of [[], ['--write']]) {
+      assert.equal(main(args, { PROMPT_EVAL_WAIVER: 'true' }, { offline: failed, docPath }), 2);
+      assert.equal(readFileSync(docPath, 'utf8'), original);
+    }
+    assert.equal(main([], {}, { offline: passed, docPath }), 2);
+    assert.equal(main(['--write'], {}, { offline: passed, docPath }), 0);
+    assert.match(readFileSync(docPath, 'utf8'), /<!-- prompts-hash: [a-f0-9]{64} -->/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('real dependency-free CLI reports a broken fixture despite matching hash and refuses --write', () => {
   const dir = mkdtempSync(join(tmpdir(), 'deck-cli-10238-'));
   const paths = ['scripts/check-prompt-eval.mjs', 'scripts/eval-elements.mjs', 'scripts/lib/deckEval.mjs', 'scripts/lib/migrationPlan.mjs',
