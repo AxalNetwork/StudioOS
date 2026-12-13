@@ -252,21 +252,26 @@ test('D9052: unreadable evidence stays active null; only run ids reach the alert
 
 // #8797, 2026-12-13: the probe's newest 30 runs were all `pending` behind run 44981282841, waiting on production-ops
 // since 2026-11-22. That run was not on the page, so the check said no_recent_success and named no blocker.
-test('#8797: a holder off the newest page is read on its own, named, and raises queued_behind', () => {
+test('#8797: a holder off the newest page is read on its own, reported, and named while it holds the group', () => {
   const now = Date.parse('2026-12-13T13:06:00Z');
   const page = Array.from({ length: 30 }, (_, i) => run(49085967203 - i, now - (2 + i * 4) * H, 'pending'));
   const holder = run(44981282841, Date.parse('2026-11-22T03:34:50Z'), 'waiting');
-  // Without the waiting read: the blocker is unnamed, as the hourly check reported.
-  const before = workflowHealth(probe, page, null, now);
-  assert.deepEqual(before.blockedBy, []);
-  assert.ok(!before.reasons.includes('queued_behind'));
-  // With it: named once, with approval_pending and queued_behind beside no_recent_success.
   const merged = withWaiting(page, [holder]);
   assert.equal(merged.length, 31);
-  const after = workflowHealth(probe, merged, null, now);
-  assert.deepEqual(after.blockedBy, [44981282841]);
-  for (const reason of ['approval_pending', 'no_recent_success', 'queued_behind']) assert.ok(after.reasons.includes(reason), reason);
-  const whole = opsScheduleHealth([after]);
+  // Without the waiting read the holder is invisible: no approval wait, no blocker.
+  const before = workflowHealth(probe, page, null, now);
+  assert.deepEqual(before.blockedBy, []);
+  assert.ok(!before.reasons.includes('approval_pending'));
+  // With it, the approval wait is reported, whatever group the scheduled runs are in (#10264 moves them out).
+  const seen = workflowHealth(probe, merged, null, now);
+  assert.equal(seen.waiting, 1);
+  for (const reason of ['approval_pending', 'no_recent_success']) assert.ok(seen.reasons.includes(reason), reason);
+  // While scheduled runs share the mailbox group (main on 2026-12-13), the holder is named as the blocker.
+  const sharing = { ...probe, scheduledOutsideGroup: false };
+  const held = workflowHealth(sharing, merged, null, now);
+  assert.deepEqual(held.blockedBy, [44981282841]);
+  assert.ok(held.reasons.includes('queued_behind'));
+  const whole = opsScheduleHealth([held]);
   assert.match(message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, opsWorkflows: whole.workflows, opsBlockedBy: whole.blockedBy })),
     /queued behind waiting run 44981282841; approve, reject or cancel it/);
 });
