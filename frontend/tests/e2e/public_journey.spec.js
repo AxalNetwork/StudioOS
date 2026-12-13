@@ -27,6 +27,7 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { checkAxeExceptions, publicJourneyExceptions } from './_axe-exceptions.js';
 import { CONSENT_VERSION } from '../../src/lib/cookieConsent.js';
 import { MAGIC_LANDING, controlledBrowser, startLocalWorker } from './_helpers.js';
 
@@ -52,39 +53,28 @@ const answers = ({ path, user }) => {
 const kept = (page) => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('gvpn:next') || 'null')?.path ?? null; } catch { return null; } });
 const pathOf = (page) => { const u = new URL(page.url()); return u.pathname; };
 
-/**
- * Serious axe findings the app has today, each named in D8537 (G3) to be filed separately. Matched by rule and
- * element, so any other finding, or the same rule on another element, still fails the page.
- */
-const KNOWN = [
-  // The public header's logo link: named "Axal VC home", shows "Axal VC alpha".
-  { id: 'label-content-name-mismatch', html: 'aria-label="Axal VC home"' },
-  // The signed-in phone header's account button: named "Account", shows the member's initials.
-  { id: 'label-content-name-mismatch', html: 'aria-label="Account"' },
-  // Register's field error: red-600 on red-50, 4.36:1 at 12px.
-  { id: 'color-contrast', html: 'id="register-error"' },
-  // Grow's "Period" label (text-axal-faint); the phone cycle tabs' inactive labels and More (2.9:1); the signed-in
-  // footer's copyright line and its Terms and Privacy links (gray-400 on white, 2.6:1).
-  { id: 'color-contrast', html: 'text-axal-faint' },
-  { id: 'color-contrast', target: 'link-mobile-tab-' },
-  { id: 'color-contrast', target: 'More: open the menu' },
-  { id: 'color-contrast', html: '© Copyright' },
-  // The signed-in desktop sidebar's "Account" group label (gray-400 at 10px, 2.6:1).
-  { id: 'color-contrast', html: '<span>Account</span>' },
-  { id: 'color-contrast', html: 'hover:text-gray-700 dark:hover:text-gray-300 transition-colors' },
-  // The Share an update steps list scrolls sideways at 390 and cannot be reached by keyboard.
-  { id: 'scrollable-region-focusable', html: 'aria-label="Steps"' },
-];
-const known = (id, node) => KNOWN.some((k) => k.id === id && (!k.html || node.html.includes(k.html)) && (!k.target || node.target.join(' ').includes(k.target)));
-
-/** No sideways scroll, and no serious or critical axe violation on the page as it stands beyond KNOWN. */
-async function pageHolds(page, where) {
+/** No sideways scroll, and every serious or critical axe finding is accounted for. */
+async function pageHolds(page, where, checkFindings = (findings) => findings) {
   const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(wider, `${where}: the page is ${wider}px wider than the window`).toBeLessThanOrEqual(0);
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  const blocking = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .flatMap((v) => v.nodes.filter((n) => !known(v.id, n)).map((n) => `${v.impact} ${v.id}: ${n.target.join(' ')}`));
-  expect(blocking, `${where}: axe`).toEqual([]);
+  const findings = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .flatMap((v) => v.nodes.map(({ target }) => ({ rule: v.id, impact: v.impact, where, target })));
+  expect(checkFindings(findings), `${where}: unexpected axe findings`).toEqual([]);
+}
+
+function auditJourney(page, exceptions) {
+  const today = new Date().toISOString().slice(0, 10);
+  const findings = [];
+  const report = () => checkAxeExceptions(exceptions, findings, today);
+  expect(report().expired, 'expired axe exceptions').toEqual([]);
+  return {
+    pageHolds: (where) => pageHolds(page, where, (current) => {
+      findings.push(...current);
+      return report().unexpected;
+    }),
+    complete: () => expect(report().unused, 'unused axe exceptions').toEqual([]),
+  };
 }
 
 /** A refused field: its message is alert text, and the field is invalid and names it. */
@@ -112,20 +102,20 @@ async function outage(page, glob, { once = false } = {}) {
 }
 
 /** The sign-in page's email-link steps, from its first step; returns once the link is in the outbox. */
-async function emailLinkSignIn(page, worker, email, { checkSteps = false } = {}) {
+async function emailLinkSignIn(page, worker, email, { auditPage } = {}) {
   await page.getByRole('button', { name: 'Continue with Email', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in with email' })).toBeFocused();
-  if (checkSteps) await pageHolds(page, 'sign-in: choose a method');
+  if (auditPage) await auditPage('sign-in: choose a method');
   await page.locator('#signin-method-link').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Email me a sign-in link' })).toBeFocused();
-  if (checkSteps) {
-    await pageHolds(page, 'sign-in: the link form');
+  if (auditPage) {
+    await auditPage('sign-in: the link form');
     await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
     await refused(page, 'Email', 'login-error', 'Enter your email.');
     await page.getByLabel('Email', { exact: true }).fill('not-an-address');
     await page.getByLabel('Email', { exact: true }).press('Enter');
     await refused(page, 'Email', 'login-error', 'Enter a valid email address (e.g. you@example.com).');
-    await pageHolds(page, 'sign-in: a refused address');
+    await auditPage('sign-in: a refused address');
     // One failed send: the reason is read out, and the same button sends again.
     const down = await outage(page, '**/api/auth/magic/start', { once: true });
     await page.getByLabel('Email', { exact: true }).fill(email);
@@ -139,7 +129,7 @@ async function emailLinkSignIn(page, worker, email, { checkSteps = false } = {})
   await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
   await expect(page.getByText(`Sign-in link sent to ${email}.`, { exact: true })).toBeVisible();
-  if (checkSteps) await pageHolds(page, 'sign-in: check your email');
+  if (auditPage) await auditPage('sign-in: check your email');
   return worker.linkFor(email);
 }
 
@@ -167,15 +157,16 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
     });
 
     test('landing → Pricing → a plan → sign-up by the email link → back on that plan\'s checkout', async ({ page }) => {
+      const audit = auditJourney(page, publicJourneyExceptions[width].checkout);
       const email = `visitor.${width}@example.test`;
       await page.goto(`${worker.origin}/`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await pageHolds(page, 'landing');
+      await audit.pageHolds('landing');
 
       // The landing page links Pricing through the Founders page (its plans band and "See the token packs").
       await page.getByRole('link', { name: 'Founders', exact: true }).first().click();
       await expect(page).toHaveURL(/\/for-founders$/);
-      await pageHolds(page, 'Founders');
+      await audit.pageHolds('Founders');
 
       const down = await outage(page, '**/api/public/plans-and-packs');
       await page.getByRole('link', { name: 'See the token packs', exact: true }).click();
@@ -185,19 +176,19 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       // One failed catalogue read: said in words, with a Try again that reads it.
       await expect(page.getByRole('alert').filter({ hasText: 'Prices unavailable. Try again.' })).toBeVisible();
       expect(down.refused).toBeGreaterThan(0);
-      await pageHolds(page, 'Pricing, catalogue unreadable');
+      await audit.pageHolds('Pricing, catalogue unreadable');
       down.end();
       await page.getByRole('alert').filter({ hasText: 'Prices unavailable' }).getByRole('button', { name: 'Try again' }).click();
       const growth = page.locator('a[href*="plan=founder%3Agrowth"]').first();
       await expect(growth).toBeVisible();
-      await pageHolds(page, 'Pricing');
+      await audit.pageHolds('Pricing');
 
       await growth.click();
       await expect(page).toHaveURL(/\/register\?/);
       const next = new URL(page.url()).searchParams.get('next');
       expect(next).toBe('/pricing?for=founder&checkout=founder%3Agrowth&interval=monthly&seen=5000');
       await expect(page.getByRole('heading', { name: 'Create your account to get Validate + Build' })).toBeVisible();
-      await pageHolds(page, 'Register');
+      await audit.pageHolds('Register');
       const send = page.getByRole('button', { name: 'Email me a link to create my account', exact: true });
       await send.click();
       await refused(page, 'Full Name', 'register-error', 'Please enter your full name');
@@ -205,7 +196,7 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await page.getByLabel('Email', { exact: true }).fill('not-an-address');
       await send.click();
       await refused(page, 'Email', 'register-error', 'Please enter a valid email address (e.g. you@example.com)');
-      await pageHolds(page, 'Register, a refused field');
+      await audit.pageHolds('Register, a refused field');
       expect(worker.requests.filter((r) => r.path === '/api/auth/register' || r.path === '/api/auth/magic/start')).toEqual([]);
 
       await page.getByLabel('Email', { exact: true }).fill(email);
@@ -213,7 +204,7 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await expect.poll(() => worker.outbox.length).toBe(1);
       expect(worker.outbox[0]).toMatchObject({ to: email, purpose: 'signup' });
       expect(await kept(page), 'the plan\'s return is kept through the email round trip').toBe(next);
-      await pageHolds(page, 'Register, link sent');
+      await audit.pageHolds('Register, link sent');
 
       // The inbox: the link, opened in the same browser. auth.ts 302s to /dashboard?magic=ok with the cookie only.
       await page.goto(worker.linkFor(email));
@@ -225,28 +216,30 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await expect(page).toHaveURL(/\/pricing\?for=founder&interval=monthly$/);
       expect(await kept(page), 'the return is spent once').toBeNull();
       expect(worker.account(email)?.role).toBe('exploring');
-      await pageHolds(page, 'Pricing, the chosen plan\'s checkout');
+      await audit.pageHolds('Pricing, the chosen plan\'s checkout');
+      audit.complete();
     });
 
     test('landing → a Grow action → sign-in by the email link → back on that action', async ({ page }) => {
+      const audit = auditJourney(page, publicJourneyExceptions[width].grow);
       const email = `founder.${width}@example.test`;
       worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
       await page.goto(`${worker.origin}/`);
-      await pageHolds(page, 'landing');
+      await audit.pageHolds('landing');
 
       // "Share an update", Grow's gated action, opened from a shared link while signed out.
       await page.goto(`${worker.origin}/grow/update`);
       await expect(page).toHaveURL(/\/login\?next=%2Fgrow%2Fupdate$/);
       await expect(page.getByRole('heading', { level: 1, name: 'Sign in to continue to Grow' })).toBeVisible();
-      await pageHolds(page, 'sign-in for Grow');
-      const link = await emailLinkSignIn(page, worker, email, { checkSteps: true });
+      await audit.pageHolds('sign-in for Grow');
+      const link = await emailLinkSignIn(page, worker, email, { auditPage: audit.pageHolds });
       expect(await kept(page)).toBe('/grow/update');
 
       await page.goto(link);
       await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/grow/update');
       await expect(page.getByRole('heading', { name: 'Share an update' }).first()).toBeVisible({ timeout: 15_000 });
       expect(await kept(page)).toBeNull();
-      await pageHolds(page, 'Grow, Share an update');
+      await audit.pageHolds('Grow, Share an update');
 
       // The action's own read (the venture's update context, read on Next) fails once: said in words, and Next again reads it.
       const down = await outage(page, '**/api/portfolio-updates/share/context*', { once: true });
@@ -254,14 +247,16 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await expect(page.getByRole('alert').filter({ hasText: 'Synthetic outage' })).toBeVisible();
       await expect(page.getByText('Step 1 of 6', { exact: true })).toBeVisible();
       expect(down.refused).toBe(1);
-      await pageHolds(page, 'Grow, Share an update, one read refused');
+      await audit.pageHolds('Grow, Share an update, one read refused');
       await page.getByRole('button', { name: 'Next', exact: true }).click();
       await expect(page.getByText('Step 2 of 6', { exact: true })).toBeVisible();
       await expect(page.getByRole('alert').filter({ hasText: 'Synthetic outage' })).toHaveCount(0);
-      await pageHolds(page, 'Grow, Share an update, step 2');
+      await audit.pageHolds('Grow, Share an update, step 2');
+      audit.complete();
     });
 
     test('a session that ended → the email link → signed in again on the page the person was on', async ({ page }) => {
+      const audit = auditJourney(page, publicJourneyExceptions[width].recovery);
       const email = `returning.${width}@example.test`;
       worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
       await page.goto(`${worker.origin}/login?next=${encodeURIComponent('/grow/update')}`);
@@ -274,14 +269,15 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await expect(page).toHaveURL(/\/login\?next=%2Fgrow%2Fupdate(%3Fproject_id%3D8537)?&ended=1$/, { timeout: 15_000 });
       // D8793: the notice leads with its own label, so the state never rests on colour alone.
       await expect(page.getByTestId('login-session-ended')).toHaveText('Session ended · Your session ended. Sign in again to go back to Grow.');
-      await pageHolds(page, 'sign-in after the session ended');
+      await audit.pageHolds('sign-in after the session ended');
       // The way back in when the person cannot sign in another way: the email link, read from the outbox.
       const link = await emailLinkSignIn(page, worker, email);
       expect(worker.outbox.filter((m) => m.to === email)).toHaveLength(2);
       await page.goto(link);
       await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/grow/update');
       await expect(page.getByRole('heading', { name: 'Share an update' }).first()).toBeVisible({ timeout: 15_000 });
-      await pageHolds(page, 'Grow, after recovery');
+      await audit.pageHolds('Grow, after recovery');
+      audit.complete();
     });
 
     // ── Gaps: the step does not exist in the app. Each is listed in D8537 to be filed separately. ──────────────────
