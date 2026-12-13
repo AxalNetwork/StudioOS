@@ -157,7 +157,8 @@ async function main() {
         if (spec.backup && runs) {
           exportTimes = new Map();
           for (const point of pointsToRead(runs)) {
-            const at = exportTimeOf(await gh(`/repos/${repo}/actions/runs/${point.id}/jobs?per_page=50`));
+            // filter=latest: a re-run attempt's own export step, never the failed attempt's.
+            const at = exportTimeOf(await gh(`/repos/${repo}/actions/runs/${point.id}/jobs?filter=latest&per_page=50`));
             if (at) exportTimes.set(point.id, at);
           }
         }

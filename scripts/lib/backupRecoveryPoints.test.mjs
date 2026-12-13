@@ -162,3 +162,80 @@ test('a gap of 24 h 54 min (5 to 6 December) is reported though run starts were 
   const justOver = [{ created: '2026-12-16T02:10:00Z', exported: '2026-12-16T02:11:01Z' }, { created: '2026-12-15T02:10:00Z', exported: '2026-12-15T02:11:00Z' }];
   assert.deepEqual(judge(justOver, '2026-12-16T02:20:00Z').reasons, ['backup_interval_exceeded']);
 });
+
+// Failed uploads: the workflow writes no manifest and no heartbeat unless the upload is read back and matches
+// (backup-d1.yml), so the run fails and is no recovery point, even though its export step succeeded.
+const failedAtUpload = (id, created, exported) => ({
+  run: run(id, created, { conclusion: 'failure', updated_at: created }),
+  jobs: jobs(exported, [{ name: 'Upload to R2 (studioos-backups)', started_at: exported, conclusion: 'failure' }]),
+});
+
+test('a failed upload is no recovery point: its export step ran, but the gap stays open from the last good point', () => {
+  const failed = failedAtUpload(3, '2026-12-16T02:10:00Z', '2026-12-16T02:11:00Z');
+  assert.equal(exportTimeOf(failed.jobs), '2026-12-16T02:11:00.000Z', 'the export itself started');
+  const runs = [failed.run, run(2, '2026-12-15T14:10:00Z'), run(1, '2026-12-15T02:10:00Z')];
+  assert.deepEqual(pointsToRead(runs).map((r) => r.id), [2, 1], 'the failed run is not read as a point');
+  const times = new Map([[2, '2026-12-15T14:11:00Z'], [1, '2026-12-15T02:11:00Z']]);
+  assert.deepEqual(backupRecoveryPoints(runs, times, t('2026-12-16T09:00:00Z')).reasons, [], '18 h 49 min since the last good point');
+  assert.deepEqual(backupRecoveryPoints(runs, times, t('2026-12-16T10:12:00Z')).reasons, ['backup_rpo_warning'], 'past 20 h: warned');
+  // Even an export time supplied for the failed run is never used.
+  assert.deepEqual(backupRecoveryPoints(runs, new Map([...times, [3, '2026-12-16T02:11:00Z']]), t('2026-12-16T10:12:00Z')).recoveryPoint.newestExportedAt,
+    '2026-12-15T14:11:00.000Z');
+});
+
+test('both runs of a day fail at upload: the next good point closes a gap over 24 h', () => {
+  const runs = [
+    run(5, '2026-12-17T02:10:00Z'),
+    failedAtUpload(4, '2026-12-16T14:10:00Z', '2026-12-16T14:11:00Z').run,
+    failedAtUpload(3, '2026-12-16T02:10:00Z', '2026-12-16T02:11:00Z').run,
+    run(2, '2026-12-15T14:10:00Z'),
+  ];
+  const r = backupRecoveryPoints(runs, new Map([[5, '2026-12-17T02:11:00Z'], [2, '2026-12-15T14:11:00Z']]), t('2026-12-17T02:20:00Z'));
+  assert.deepEqual(r.reasons, ['backup_interval_exceeded']);
+  assert.equal(r.recoveryPoint.intervalSeconds, 36 * 3600);
+});
+
+// Retries: a re-run keeps the run's id and created_at, bumps run_attempt and run_started_at, and the jobs listing
+// (filter=latest, GitHub's default) holds the latest attempt's steps.
+test('a failed upload retried hours later: the point is the retry\'s export, not the run\'s creation', () => {
+  const retried = run(7, '2026-12-16T02:10:00Z', { run_attempt: 2, run_started_at: '2026-12-16T09:30:00Z', updated_at: '2026-12-16T09:34:00Z' });
+  const runs = [retried, run(6, '2026-12-15T02:10:00Z')];
+  const retryJobs = jobs('2026-12-16T09:31:10Z');
+  const times = new Map([[7, exportTimeOf(retryJobs)], [6, '2026-12-15T02:11:00Z']]);
+  const r = backupRecoveryPoints(runs, times, t('2026-12-16T10:00:00Z'));
+  assert.equal(r.recoveryPoint.newestExportedAt, '2026-12-16T09:31:10.000Z');
+  assert.equal(r.recoveryPoint.intervalSeconds, 31 * 3600 + 20 * 60 + 10, '31 h 20 min 10 s, not the 24 h the creation times suggest');
+  assert.deepEqual(r.reasons, ['backup_interval_exceeded']);
+});
+
+test('a retry still running is no point yet; the last good point still counts', () => {
+  const inFlight = run(9, '2026-12-16T02:10:00Z', { status: 'in_progress', conclusion: null, run_attempt: 2, run_started_at: '2026-12-16T09:30:00Z' });
+  const runs = [inFlight, run(8, '2026-12-15T14:10:00Z'), run(7, '2026-12-15T02:10:00Z')];
+  assert.deepEqual(pointsToRead(runs).map((r) => r.id), [8, 7]);
+  const r = backupRecoveryPoints(runs, new Map([[8, '2026-12-15T14:11:00Z'], [7, '2026-12-15T02:11:00Z']]), t('2026-12-16T09:40:00Z'));
+  assert.deepEqual(r.reasons, []);
+  assert.equal(r.recoveryPoint.newestAgeSeconds, 19 * 3600 + 29 * 60);
+});
+
+test('the second daily run as the retry: the 02:10 run fails at upload, the 14:10 run keeps the RPO', () => {
+  const runs = [run(12, '2026-12-16T14:10:00Z'), failedAtUpload(11, '2026-12-16T02:10:00Z', '2026-12-16T02:11:00Z').run, run(10, '2026-12-15T14:10:00Z')];
+  const r = backupRecoveryPoints(runs, new Map([[12, '2026-12-16T14:11:30Z'], [10, '2026-12-15T14:11:00Z']]), t('2026-12-16T14:30:00Z'));
+  assert.equal(r.recoveryPoint.intervalSeconds, 24 * 3600 + 30, 'exactly 24 h 0 min 30 s');
+  assert.deepEqual(r.reasons, ['backup_interval_exceeded'], 'thirty seconds over is over');
+  const onTime = backupRecoveryPoints(runs, new Map([[12, '2026-12-16T14:10:50Z'], [10, '2026-12-15T14:11:00Z']]), t('2026-12-16T14:30:00Z'));
+  assert.deepEqual(onTime.reasons, [], '23 h 59 min 50 s is inside');
+});
+
+test('a re-run of an older run that finishes last is still among the newest points read', () => {
+  // Run 20 (created 15 Dec 02:10) failed and was re-run on 16 Dec 16:00, after runs 21 and 22 had succeeded.
+  const runs = [
+    run(22, '2026-12-16T02:10:00Z'),
+    run(21, '2026-12-15T14:10:00Z'),
+    run(20, '2026-12-15T02:10:00Z', { run_attempt: 2, run_started_at: '2026-12-16T16:00:00Z' }),
+    run(19, '2026-12-14T14:10:00Z'),
+  ];
+  assert.deepEqual(pointsToRead(runs).map((r) => r.id), [20, 22, 21], 'ordered by the latest attempt\'s start, not by creation');
+  const r = backupRecoveryPoints(runs, new Map([[22, '2026-12-16T02:11:00Z'], [21, '2026-12-15T14:11:00Z'], [20, '2026-12-16T16:01:00Z']]), t('2026-12-16T16:10:00Z'));
+  assert.equal(r.recoveryPoint.newestExportedAt, '2026-12-16T16:01:00.000Z');
+  assert.equal(r.recoveryPoint.intervalSeconds, 13 * 3600 + 50 * 60);
+});

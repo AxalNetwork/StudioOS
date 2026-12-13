@@ -53,3 +53,15 @@ test('the step that stamps exported_at keeps the name the ops-schedules reporter
   const manifest = wf.jobs.backup.steps.find((s) => /Build the backup's manifest/.test(String(s.name)));
   assert.equal(manifest.env.EXPORT_STARTED_AT, '${{ steps.bookmark.outputs.started_at }}');
 });
+
+test('a failed upload is never a recovery point: the manifest and heartbeat come only after a matching readback', () => {
+  const steps = wf.jobs.backup.steps.map((s) => String(s.name));
+  const at = (re) => steps.findIndex((n) => re.test(n));
+  const [exp, upload, readback, heartbeat] = [/^Export D1/, /^Upload to R2/, /^Read the upload back/, /^Write D1 heartbeat marker$/].map(at);
+  assert.ok(exp >= 0 && exp < upload && upload < readback && readback < heartbeat, 'export, upload, readback, then heartbeat');
+  const rb = wf.jobs.backup.steps[readback];
+  assert.equal(rb.if, undefined, 'the readback runs only when the upload succeeded');
+  assert.match(rb.run, /if \[\[ "\$\{WANT\}" != "\$\{GOT\}" \]\]; then[\s\S]*?exit 1\n\s*fi[\s\S]*manifest\.json/, 'a sha256 mismatch exits before the manifest is put');
+  assert.equal(wf.jobs.backup.steps[heartbeat].if, undefined, 'no always() or failure() on the heartbeat: a failed step before it skips it');
+  // A failed run is then not a recovery point for the ops-schedules check (backupRecoveryPoints.test.mjs).
+});
