@@ -439,11 +439,20 @@ jobs:
         if: github.event_name == 'pull_request' && !github.event.pull_request.draft && matrix.part == 'rest'
         env:
           FUTURE_CLOCK_BASE: ${{ github.event.pull_request.base.sha }}
+          FUTURE_CLOCK_DEFERRALS: ${{ runner.temp }}/future-clock-deferrals.json
         run: |
           files=$(node scripts/future-clock-changed.mjs --list)
           if [ -z "$files" ]; then exit 0; fi
           sudo apt-get update -qq && sudo apt-get install -y -qq faketime
           node scripts/future-clock-changed.mjs
+      - name: Upload changed-test clock deferrals (D10235)
+        if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft && matrix.part == 'rest'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: future-clock-deferrals-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/future-clock-deferrals.json
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Collect the delegated Mac test traces
         if: always() && steps.macbook.outputs.delegated == 'true'
         continue-on-error: true
