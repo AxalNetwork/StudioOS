@@ -127,14 +127,14 @@ test('D5610-p3: every backtest episode is after the first trace and names a trac
   }
 });
 
-// D5610-p5 (#10234): the group-based fan-in trial. Advisory: the default rule and the gate are unchanged.
+// D5610-p6 (#10234): the group-based fan-in trial. Advisory: the default rule and the gate are unchanged.
 const wide = () => {
   const f = fixture();
   f.deps.tests[tests[0]].files = Array.from({ length: 600 }, (_, i) => `only/${i}.ts`);
   return f;
 };
 
-test('D5610-p5: a 600-file test read by no other test is one group; the group option does not select it for an unrelated change', () => {
+test('D5610-p6: a 600-file test read by no other test is one group; the group option does not select it for an unrelated change', () => {
   const f = { ...wide(), changed: ['elsewhere.md'] };
   assert.equal(inputGroups(f.deps).groupCount[tests[0]], 1);
   assert.deepEqual(select(f).files, [tests[0]]);
@@ -142,13 +142,13 @@ test('D5610-p5: a 600-file test read by no other test is one group; the group op
   assert.equal(select({ ...f, fanIn: 'groups' }).mode, 'selected');
 });
 
-test('D5610-p5: a change to one of the 600 files selects the test under both rules', () => {
+test('D5610-p6: a change to one of the 600 files selects the test under both rules', () => {
   const f = { ...wide(), changed: ['only/599.ts'] };
   assert.deepEqual(select(f).files, [tests[0]]);
   assert.deepEqual(select({ ...f, fanIn: 'groups' }).files, [tests[0]]);
 });
 
-test('D5610-p5: more than FAN_IN_MAX distinct groups is still always selected under the group option', () => {
+test('D5610-p6: more than FAN_IN_MAX distinct groups is still always selected under the group option', () => {
   const f = fixture();
   // Each of tests[0]'s files is also read by a different second test, so every file is its own group.
   f.deps.tests[tests[0]].files = Array.from({ length: FAN_IN_MAX + 1 }, (_, i) => `shared/${i}.ts`);
@@ -158,7 +158,7 @@ test('D5610-p5: more than FAN_IN_MAX distinct groups is still always selected un
   assert.ok(select({ ...f, fanIn: 'groups' }).files.includes(tests[0]));
 });
 
-test('D5610-p5: expanding the groups gives back every path-to-test link, with zero mismatches', () => {
+test('D5610-p6: expanding the groups gives back every path-to-test link, with zero mismatches', () => {
   const f = wide();
   f.deps.tests[tests[1]].files = ['a.ts', 'b.ts', 'only/3.ts'];
   f.deps.tests[tests[2]] = { reads: ['a.ts'], modules: ['b.ts'], sqlite: [], probes: { hits: ['c.ts'], misses: ['a.ts'] }, directories: [] };
@@ -178,7 +178,7 @@ test('D5610-p5: expanding the groups gives back every path-to-test link, with ze
   assert.equal(groupCount[tests[4]], 0);
 });
 
-test('D5610-p5: a malformed trace entry gives no grouping and the group option falls back to full', () => {
+test('D5610-p6: a malformed trace entry gives no grouping and the group option falls back to full', () => {
   const f = wide();
   f.deps.tests[tests[5]].files = 'not-a-list';
   assert.equal(inputGroups(f.deps), null);
@@ -192,7 +192,7 @@ test('D5610-p5: a malformed trace entry gives no grouping and the group option f
   assert.equal(select({ ...fixture(), fanIn: 'bogus' }).mode, 'full');
 });
 
-test('D5610-p5: report prints the group trial in its own columns and the gate ignores it', () => {
+test('D5610-p6: report prints the group trial in its own columns and the gate ignores it', () => {
   const base = [{ mode: 'full', ...score({ files: [] }, null) }, { mode: 'selected', ...score({ files: [] }, { verdict: 'pr_failure', failures: [{ file: tests[0] }] }) }];
   const withTrial = base.map((r, i) => ({ ...r, groupSelection: { mode: i ? 'selected' : 'full', ...score({ files: i ? [tests[0]] : [] }, i ? { verdict: 'pr_failure', failures: [{ file: tests[0] }] } : null) } }));
   const plain = report(base);
@@ -206,4 +206,10 @@ test('D5610-p5: report prints the group trial in its own columns and the gate ig
   assert.equal(report(clean).gate, 'backtest-required');
   assert.equal(report(clean).groupSelection.misses, 300);
   assert.equal(report(clean.map(({ groupSelection, ...r }) => r)).gate, 'backtest-required');
+  // A malformed trial entry is unscored and leaves the current column's report exactly as it was.
+  const broken = clean.map((r, i) => ({ ...r, groupSelection: i % 2 ? { mode: 'selected', scoring: 'scored', misses: null } : [] }));
+  const plainReport = report(clean.map(({ groupSelection, ...r }) => r));
+  const brokenReport = report(broken);
+  assert.deepEqual({ ...brokenReport, groupSelection: undefined }, { ...plainReport, groupSelection: undefined });
+  assert.deepEqual(brokenReport.groupSelection, { runs: 150, failing: 0, unscored: 150, misses: 0, fallbackFraction: 0 });
 });

@@ -130,14 +130,14 @@ export function main(argv) {
     const trace = deps && { ...deps, generatedAt: deps.generatedAt || process.env.TRACE_CREATED_AT };
     const inputs = { changed, deps: trace, tests, graph: deps ? importGraph(tests) : {}, meta: { now: Date.now(), ageCommits } };
     selection = select(inputs);
-    // D5610-p5 (#10234): the advisory group-based column, from the very same inputs (commit, trace, inventory, diff).
+    // D5610-p6 (#10234): the advisory group-based column, from the very same inputs (commit, trace, inventory, diff).
     groupSelection = select({ ...inputs, fanIn: 'groups' });
   } catch { /* a missing base, stale commit or failed read never narrows execution */ }
   const failureFiles = recordsIn(resolve(root, value('--failures', 'ci-failures')));
   // Only the agreed machine-readable contract can score. Missing/unknown schema remains unscored.
   const evidence = failureFiles.filter((f) => f.verdict === 'pr_failure' && Array.isArray(f.failures));
   const failure = evidence.length ? { verdict: 'pr_failure', failures: evidence.flatMap((f) => f.failures) } : null;
-  // D5610-p5 (#10234): both columns name the trace commit and the test inventory they were computed against.
+  // D5610-p6 (#10234): both columns name the trace commit and the test inventory they were computed against.
   const inventory = { tests: tests.length, sha256: createHash('sha256').update(tests.join('\n')).digest('hex') };
   const trial = { mode: groupSelection.mode, reason: groupSelection.reason, fraction: groupSelection.fraction, selected: groupSelection.files.length, ...score(groupSelection, failure) };
   const record = { kind: 'selection-shadow', version: 1, run: process.env.GITHUB_RUN_ID || null, sha: process.env.GITHUB_SHA || null, trace: deps?.sha || null, inventory, always: ALWAYS, ...selection, ...score(selection, failure), groupSelection: trial };

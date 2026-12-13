@@ -15,14 +15,14 @@ export const GENERATED_INPUTS = Object.freeze({
   'cloudflare-worker/src/services/agents/skillLibrary.generated.ts': ['scripts/build-skill-library.mjs', 'cloudflare-worker/src/services/agents/skills/'],
 });
 
-// D5610-p5 (#10234): the files one trace entry lists, from `files` or the #5608 producer fields; null when malformed.
+// D5610-p6 (#10234): the files one trace entry lists, from `files` or the #5608 producer fields; null when malformed.
 export function traceFiles(trace) {
   const lists = [trace?.reads, trace?.modules, trace?.sqlite, trace?.probes?.hits, trace?.probes?.misses];
   const files = trace?.files ?? (lists.every(strings) ? [...new Set(lists.flat())] : null);
   return strings(files) ? files : null;
 }
 
-// D5610-p5 (#10234): group the paths that exactly the same set of tests reads. `groups` lists each group's paths and
+// D5610-p6 (#10234): group the paths that exactly the same set of tests reads. `groups` lists each group's paths and
 // tests (both sorted, groups ordered by their first path); `groupCount[test]` is how many groups that test reads. A
 // malformed trace entry gives null, never a partial grouping. Expanding the groups gives back every path→test link.
 export function inputGroups(deps) {
@@ -45,7 +45,7 @@ export function inputGroups(deps) {
   return { groups, groupCount };
 }
 
-// `fanIn: 'groups'` (D5610-p5, #10234) applies FAN_IN_MAX to a test's input-group count instead of its path count.
+// `fanIn: 'groups'` (D5610-p6, #10234) applies FAN_IN_MAX to a test's input-group count instead of its path count.
 // It is the shadow record's advisory second column only; the default stays the path count.
 export function select({ changed, deps, tests, graph = {}, meta = {}, fanIn = 'paths' }) {
   const all = [...new Set(tests)].sort();
@@ -121,9 +121,12 @@ export function report(records) {
     ...columns(records),
     gate: scored.length >= 300 && scored.every((r) => r.misses.length === 0) ? 'backtest-required' : 'not-met',
   };
-  // D5610-p5 (#10234): the group-based trial gets its own columns, over the records that carry it. It never feeds
+  // D5610-p6 (#10234): the group-based trial gets its own columns, over the records that carry it. It never feeds
   // `gate`: the gate above reads only the current selection's fields.
-  const trial = records.map((r) => r.groupSelection).filter((g) => g && typeof g === 'object');
+  // A trial entry that does not carry a misses list counts as unscored: a malformed trial never throws here and never
+  // touches the current column's report.
+  const trial = records.map((r) => r.groupSelection).filter((g) => g && typeof g === 'object' && !Array.isArray(g))
+    .map((g) => (g.scoring === 'scored' && Array.isArray(g.misses) ? g : { ...g, scoring: 'unscored' }));
   if (trial.length) out.groupSelection = columns(trial);
   return out;
 }
