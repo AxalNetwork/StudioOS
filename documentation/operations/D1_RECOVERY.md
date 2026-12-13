@@ -199,7 +199,7 @@ It exits non-zero and prints one `reason=<code>` line:
 | Exit | Reasons |
 | --- | --- |
 | 1, before anything is imported | `target_unnamed`, `target_invalid`, `target_is_production`, `target_missing`, `target_not_eu`, `target_not_empty`, `target_unreadable`, `confirmation_mismatch`, `key_missing`, `point_invalid`, `copy_unconfigured`, `age_missing`, `tool_missing`, `source_invalid`, `source_missing` |
-| 2, before anything is imported | `manifest_missing`, `manifest_invalid`, `key_mismatch`, `size_mismatch`, `sha256_mismatch`, `migration_unknown`, `stale` (older than `DR_MAX_BACKUP_AGE_HOURS`), `ciphertext_missing`, `ciphertext_mismatch`, `decrypt_failed` |
+| 2, before anything is imported | `manifest_missing`, `manifest_invalid`, `key_mismatch`, `database_mismatch` (the manifest is another database's), `size_mismatch`, `sha256_mismatch`, `migration_unknown`, `stale` (more than `DR_MAX_BACKUP_AGE_HOURS` × 3600 s old), `exported_in_future` (stamped more than 300 s after now, D10259), `ciphertext_missing`, `ciphertext_mismatch`, `decrypt_failed` |
 | 2, during the import | `split_failed`; `chunk_<n>_of_<total>` (the log names the tables that chunk writes, and their parents); `chunks_incomplete` |
 | 3, after the import | `table_set_differs` (the log names each missing or extra table and its kind); `table_set_unreadable` (the restored table list could not be read); `row_counts_unreadable` (a count failed: the log names the table and wrangler's error codes); `row_counts_differ` (the log names the tables) |
 
@@ -361,6 +361,17 @@ copy:
   restore. The drill's marker records both targets, `rpo_met` and `rto_met`,
   and a passing run that misses one pages. A backup more than 30 h old fails
   the drill: the 24 h cadence plus GitHub's scheduling delay.
+- **Two limits, kept apart (D10259).** The 30 h limit decides whether the
+  drill restores a point at all; the 24 h RPO is only reported (`rpo_met`)
+  and pages when missed. Both the primary manifest and the independent
+  copy's heartbeat are aged by one rule, `recoveryPointAge` in
+  `scripts/d1-backup-manifest.mjs`: the signed age in whole seconds, stale
+  above `limit × 3600` s, and refused as `exported_in_future` (primary) or
+  `independent_copy_future` (independent heartbeat) when stamped more than
+  300 s ahead of now. The heartbeat must also be `kind: d1_independent` with
+  a `d1/studioos-db/daily/<point>` key, or the drill fails with
+  `independent_copy_missing`. The owner-run modes keep their own limit (9,600 h
+  for `DR_SOURCE=independent` and `restore-d1.sh`).
 - **The copy:** an S3-compatible bucket with object lock in compliance mode,
   in an account **outside the production Cloudflare account**.
   `backup-d1.yml` writes to it with a write-only key.

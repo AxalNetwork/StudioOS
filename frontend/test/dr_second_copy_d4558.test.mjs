@@ -227,11 +227,40 @@ test('scheduled drill with the copy on: a missing or stale independent heartbeat
   const missing = drill(w, on);
   assert.deepEqual([missing.status, missing.marker?.reason], [1, 'independent_copy_missing'], missing.out);
   const old = new Date(Date.now() - 50 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const stale = drill(w, on, { indepHeartbeat: JSON.stringify({ kind: 'd1_independent', exported_at: old }) });
+  const hb = (exported_at, extra = {}) => JSON.stringify({ kind: 'd1_independent', key: `d1/studioos-db/daily/${stamp(w.m)}`, exported_at, ...extra });
+  const stale = drill(w, on, { indepHeartbeat: hb(old) });
   assert.deepEqual([stale.status, stale.marker?.reason], [1, 'independent_copy_stale'], stale.out);
-  const fresh = drill(w, on, { indepHeartbeat: JSON.stringify({ kind: 'd1_independent', exported_at: w.m.exported_at }) });
+  const fresh = drill(w, on, { indepHeartbeat: hb(w.m.exported_at) });
   assert.equal(fresh.status, 0, fresh.out);
   assert.equal(drill(w, {}).status, 0, 'with the copy off, no heartbeat is asked for');
+});
+
+test('D10259 scheduled drill: the independent heartbeat is aged in seconds, a future stamp fails, and it must be a daily point of studioos-db', () => {
+  const w = world();
+  const on = { DR_SECOND_COPY_ENABLED: 'true' };
+  const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const hb = (exported_at, extra = {}) => JSON.stringify({ kind: 'd1_independent', key: `d1/studioos-db/daily/${stamp(w.m)}`, exported_at, ...extra });
+  // 30 h 59 m 59 s old, against the drill's 30 h limit: whole-hour arithmetic read it as 30 and passed it.
+  const late = drill(w, on, { indepHeartbeat: hb(iso(Date.now() - 111_599_000)) });
+  assert.deepEqual([late.status, late.marker?.reason], [1, 'independent_copy_stale'], late.out);
+  const future = drill(w, on, { indepHeartbeat: hb(iso(Date.now() + 24 * 3_600_000)) });
+  assert.deepEqual([future.status, future.marker?.reason], [1, 'independent_copy_future'], future.out);
+  const kind = drill(w, on, { indepHeartbeat: hb(w.m.exported_at, { kind: 'd1' }) });
+  assert.deepEqual([kind.status, kind.marker?.reason], [1, 'independent_copy_missing'], kind.out);
+  const other = drill(w, on, { indepHeartbeat: hb(w.m.exported_at, { key: `d1/other-db/daily/${stamp(w.m)}` }) });
+  assert.deepEqual([other.status, other.marker?.reason], [1, 'independent_copy_missing'], other.out);
+  const fatal = drill(w, on, { indepHeartbeat: hb(w.m.exported_at, { key: 'FATAL: the put failed' }) });
+  assert.deepEqual([fatal.status, fatal.marker?.reason], [1, 'independent_copy_missing'], fatal.out);
+  for (const r of [late, future, kind, other, fatal]) assert.doesNotMatch(r.out, /creating throwaway DB/);
+});
+
+test('D10259 drill: a primary manifest stamped in the future, or of another database, is refused before any database exists', () => {
+  const w = world();
+  const ahead = drill(w, {}, { manifestJson: JSON.stringify({ ...w.m, exported_at: new Date(Date.now() + 24 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z') }) });
+  assert.deepEqual([ahead.status, ahead.marker?.reason], [2, 'exported_in_future'], ahead.out);
+  const other = drill(w, {}, { manifestJson: JSON.stringify({ ...w.m, database: 'other-db' }) });
+  assert.deepEqual([other.status, other.marker?.reason], [2, 'database_mismatch'], other.out);
+  for (const r of [ahead, other]) assert.doesNotMatch(r.out, /creating throwaway DB/);
 });
 
 test('the targets: RPO 24 h and RTO 4 h are in the marker; a passing run that missed one pages', () => {

@@ -24,10 +24,14 @@
 #       ciphertext's sha256 checked, then decrypted by `age` with the owner's
 #       identity file to DIR/backup.sql. The identity file is read by `age`
 #       only: never copied, never logged. Sets LATEST_KEY.
-#   dr_verify BACKUP MANIFEST KEY MAX_AGE_HOURS
+#   dr_verify BACKUP MANIFEST KEY MAX_AGE_HOURS [DB]
 #       sha256, size, key, age and last migration against the manifest
 #       (scripts/d1-backup-manifest.mjs verify). Sets RECOVERY_POINT,
 #       MIGRATION and TABLES from the manifest, and BACKUP_SHA once it passes.
+#   dr_point_age EXPORTED_AT MAX_AGE_HOURS
+#       D10259: the one freshness rule (d1-backup-manifest.mjs age), for a
+#       recovery point with no export beside it, such as the independent
+#       copy's heartbeat. Prints `age_s=<n> state=<fresh|stale|future|invalid>`.
 #   dr_import_chunks DB BACKUP MANIFEST DIR
 #       the chunked import (D523): scripts/dr-drill-split.mjs cuts the export
 #       into schema, data (parents first, foreign-key cycles broken at a
@@ -113,20 +117,25 @@ _dr_s3get() {
 }
 
 dr_verify() {
-  local backup="$1" manifest="$2" key="$3" max_age="$4" verify
+  local backup="$1" manifest="$2" key="$3" max_age="$4" db="${5:-}" verify
   RECOVERY_POINT=$(jq -r '.exported_at // empty' "${manifest}" 2>/dev/null || true)
   MIGRATION=$(jq -r '.migrations.last // empty' "${manifest}" 2>/dev/null || true)
   TABLES=$(jq -r '(.tables | length) // 0' "${manifest}" 2>/dev/null || echo 0)
   [[ "${TABLES}" =~ ^[0-9]+$ ]] || TABLES=0
   log "backup ready: $(wc -c < "${backup}") bytes"
   if ! verify=$(node "${REPO_ROOT}/scripts/d1-backup-manifest.mjs" verify "${backup}" "${manifest}" \
-      --key "${key}" --migrations "${REPO_ROOT}/cloudflare-worker/sql/migrations" --max-age-hours "${max_age}"); then
+      --key "${key}" --migrations "${REPO_ROOT}/cloudflare-worker/sql/migrations" --max-age-hours "${max_age}" \
+      ${db:+--db "${db}"}); then
     local reason
     reason=$(printf '%s' "${verify}" | sed -n 's/^reason=//p' | head -1)
     dr_fail 2 "${reason:-verify_failed}" "the backup does not match its manifest: ${reason:-verify_failed}"
   fi
   BACKUP_SHA=$(jq -r '.sha256' "${manifest}")
   log "${verify}"
+}
+
+dr_point_age() {
+  node "${REPO_ROOT}/scripts/d1-backup-manifest.mjs" age --exported-at "$1" --max-age-hours "$2" 2>/dev/null || true
 }
 
 dr_import_chunks() {
