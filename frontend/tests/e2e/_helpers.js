@@ -67,6 +67,10 @@ export async function loginAs(page, who = 'founder') {
 //                                   `/login?magic_error=expired` for a spent or unknown link;
 //   · GET  /api/auth/me             the cookie's account, else 401; POST /api/auth/logout ends it;
 //   · GET  /api/onboarding/progress finished for a seeded account, the licence step for a new one.
+//   · POST /api/auth/recover/start        the recovery layers, as auth_recover.ts answers an account with none enrolled;
+//   · POST /api/auth/recover/email/start  writes `/auth/recover/email?token&ticket[&next]` to `outbox` (D10246: `next`
+//                                         only when it passes the Worker's `recoveryReturnPath` rule) and answers 200;
+//   · GET  /api/auth/recover/email/verify spends that link once and sets the same cookies as the email link, or 400 `invalid_or_used`.
 //
 // Every other `/api/*` call goes to the spec's `handle(req)` first (return `{ status, json }` or nothing), then gets
 // `{}` when signed in or under `/api/public/`, else 401. It proves what the SPA does with these answers, never that the
@@ -90,6 +94,11 @@ const DOC_TYPES = {
 /** Where `/api/auth/magic/verify` sends a browser (auth.ts: `newSignup ? '/onboarding/chat' : '/dashboard'`, then `?magic=ok`). */
 export const MAGIC_LANDING = Object.freeze({ signup: '/onboarding/chat?magic=ok', signin: '/dashboard?magic=ok' });
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** auth_recover.ts `recoveryReturnPath` (D10246): a local path, or null. The Worker's own test pins the rule there. */
+function recoveryReturnPath(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//') || raw.length > 200) return null;
+  return /[\\\u0000-\u001f\u007f]/.test(raw) ? null : raw;
+}
 
 export async function startLocalWorker({ handle = null } = {}) {
   if (!existsSync(join(DOCS, 'index.html'))) throw new Error('docs/index.html is missing: run `npm run build` at the repo root first.');
@@ -175,6 +184,31 @@ export async function startLocalWorker({ handle = null } = {}) {
       // A pre-created (`/register`) account is `exploring` and not onboarded; auth.ts treats it as existing, so /dashboard.
       return send(302, undefined, {
         location: newSignup ? MAGIC_LANDING.signup : MAGIC_LANDING.signin,
+        'set-cookie': [`studioos_auth=${session}; Path=/; HttpOnly; SameSite=Lax`, `studioos_csrf=csrf-${seq}; Path=/; SameSite=Lax`],
+      });
+    }
+    if (path === '/api/auth/recover/start' && req.method === 'POST') {
+      return send(200, { backup_code: false, passkey: false, sms: false, email_magic: true, trusted_contact: false, kyc_reverify: false, admin_manual: true, sms_available: false });
+    }
+    if (path === '/api/auth/recover/email/start' && req.method === 'POST') {
+      const address = String(body?.email || '').toLowerCase().trim();
+      if (!address) return send(400, { error: 'Email required' });
+      // No account: the same answer and no email, as the Worker does against enumeration.
+      if (!accounts.has(address)) return send(200, { ok: true });
+      const token = `synthetic-recovery-${++seq}`;
+      links.set(`recover:${token}`, address);
+      const next = recoveryReturnPath(body?.next);
+      outbox.push({ to: address, purpose: 'recovery', link: `${harness.origin}/auth/recover/email?token=${token}&ticket=${seq}${next ? `&next=${encodeURIComponent(next)}` : ''}` });
+      return send(200, { ok: true });
+    }
+    if (path === '/api/auth/recover/email/verify') {
+      const key = `recover:${url.searchParams.get('token') || ''}`;
+      const address = links.get(key);
+      links.delete(key);
+      if (!address) return send(400, { error: 'invalid_or_used' });
+      const session = `synthetic-session-${++seq}`;
+      sessions.set(session, address);
+      return send(200, { ok: true, token: session, csrf_token: `csrf-${seq}`, user: accounts.get(address).user }, {
         'set-cookie': [`studioos_auth=${session}; Path=/; HttpOnly; SameSite=Lax`, `studioos_csrf=csrf-${seq}; Path=/; SameSite=Lax`],
       });
     }

@@ -138,6 +138,14 @@ function safeNextPath() {
   return null;
 }
 
+// D10246 (#10246): the recovery link keeps the page the person was signing in
+// for, so recovery can return them there instead of Account > Security.
+function recoverHref() {
+  let next = null;
+  try { next = safeNextPath(); } catch { /* ignore */ }
+  return next ? `/auth/recover?next=${encodeURIComponent(next)}` : '/auth/recover';
+}
+
 /**
  * #4579 (D4579): the area the kept destination belongs to (Grow), so the page can say where signing in leads and what
  * account it needs; and the sign-up link that keeps the same destination. Null for a direct visit, which keeps the
@@ -892,7 +900,7 @@ export default function LoginPage() {
             </button>
           </li>
         </ul>
-        <p className="signin-links"><Link to="/auth/recover" className="signin-lk">Can’t sign in? Account recovery</Link></p>
+        <p className="signin-links"><Link to={recoverHref()} className="signin-lk">Can’t sign in? Account recovery</Link></p>
       </>
     );
   } else if (step === 'link') {
@@ -995,7 +1003,7 @@ export default function LoginPage() {
             {loading ? <><Spin />Signing in…</> : 'Sign in'}
           </button>
         </form>
-        <p className="signin-links"><Link to="/auth/recover" className="signin-lk">Lost your authenticator? Account recovery</Link></p>
+        <p className="signin-links"><Link to={recoverHref()} className="signin-lk">Lost your authenticator? Account recovery</Link></p>
         {otherMethod}
       </>
     );

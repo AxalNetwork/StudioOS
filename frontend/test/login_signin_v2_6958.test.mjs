@@ -137,7 +137,8 @@ test('choosing Email asks for nothing and sends nothing', () => {
   assert.match(chooser, /Email me a sign-in link/);
   assert.match(chooser, /Use an authenticator code/);
   assert.match(chooser, /\{passkeySupported && \(/, 'the passkey row is offered only where the browser has WebAuthn');
-  assert.match(chooser, /to="\/auth\/recover"/);
+  // D10246: the recovery link keeps a safe `next` (`recoverHref`); pinned in recovery_return_path_10246.test.mjs.
+  assert.match(chooser, /to=\{recoverHref\(\)\}/);
   // Opening a method row only moves the step; the passkey row starts WebAuthn on that press.
   assert.match(LOGIN, /const choosePasskey = \(\) => \{\s*go\('passkey', 'signin-method-passkey'\);\s*signInWithPasskey\(\);/);
 });
@@ -176,7 +177,7 @@ test('the code step: address, labelled six-digit field with one-time-code autofi
   assert.match(code, /autoComplete="one-time-code"/);
   assert.match(code, /onPaste=/);
   assert.match(code, /pasteCode/);
-  assert.match(code, /to="\/auth\/recover"/);
+  assert.match(code, /to=\{recoverHref\(\)\}/);
 });
 
 test('one-time codes are cleared on leaving the code step; the typed address is kept', () => {

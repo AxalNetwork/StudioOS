@@ -18,7 +18,8 @@
  * banner and the sign-in sheet must both stay usable (hit targets, Tab order, reserved space).
  *
  * What is NOT in the app is a skipped test that names the gap (D8537 lists them): focus is not moved on arrival at the
- * public pages, and the Account recovery email link does not return to the page the person started from.
+ * public pages. The Account recovery email link returns to the page the person started from (D10246, which replaced
+ * the G2 skip).
  *
  *   npm run build                                   (repo root)
  *   cd frontend && npx --no-install playwright test -c playwright.config.js tests/e2e/public_journey.spec.js --trace off
@@ -51,6 +52,14 @@ const answers = ({ path, user }) => {
 
 const kept = (page) => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('gvpn:next') || 'null')?.path ?? null; } catch { return null; } });
 const pathOf = (page) => { const u = new URL(page.url()); return u.pathname; };
+/** D10246: the Account recovery page's email layer, as the person uses it: their email, their options, the link. */
+async function recoverByEmail(page, email) {
+  await page.locator('#recover-email').fill(email);
+  await page.getByRole('button', { name: 'See my options' }).click();
+  await page.getByRole('button', { name: /Email me a link/ }).click();
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+  await expect(page.getByText(/a sign-in link is on the way/)).toBeVisible({ timeout: 15_000 });
+}
 
 /**
  * Serious axe findings the app has today, each named in D8537 (G3) to be filed separately. Matched by rule and
@@ -296,14 +305,54 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       }
     });
 
-    test.skip('GAP (D8537 G2): Account recovery by email returns to the page the person started from', async ({ page }) => {
-      // `/auth/recover` (linked as "Can't sign in? Account recovery") ends every method, the email link included, at
-      // `/account#security` (RecoverPage.jsx), and keeps no `?next=`. There is no `/forgot-password` page: sign-in has
-      // no password. The journey above recovers through the sign-in email link, which does keep the page.
-      await page.goto(`${worker.origin}/auth/recover?next=${encodeURIComponent('/grow/update')}`);
-      expect(new URL(page.url()).searchParams.get('next')).toBe('/grow/update');
-      throw new Error('not built: Account recovery keeps no return destination');
+    // D10246 (#10246, owner answer B, replaces the D8537 G2 skip): Account recovery by email returns to the page the
+    // person started from when a safe local `next` was kept, otherwise to Account > Security.
+    test('Account recovery by email → back on the page the person started from', async ({ page, browser }) => {
+      const email = `recovering.${width}@example.test`;
+      worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
+      await page.goto(`${worker.origin}/login?next=${encodeURIComponent('/grow/update')}`);
+      // The sign-in page's recovery link (under "Continue with Email") keeps the page (LoginPage.jsx `recoverHref`).
+      await page.getByRole('button', { name: 'Continue with Email' }).click();
+      await page.getByRole('link', { name: /Account recovery/ }).first().click();
+      await expect.poll(() => new URL(page.url()).searchParams.get('next'), { timeout: 15_000 }).toBe('/grow/update');
+      expect(pathOf(page)).toBe('/auth/recover');
+      await recoverByEmail(page, email);
+      await pageHolds(page, 'Account recovery, link sent');
+      const link = worker.linkFor(email);
+      expect(new URL(link).pathname).toBe('/auth/recover/email');
+      expect(new URL(link).searchParams.get('next')).toBe('/grow/update');
+      // The link is opened where the inbox is: a browser with nothing kept, so only the link can say where to go
+      // (this tab kept `gvpn:next` from the sign-in page, which would land on the page by another route).
+      const inbox = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await controlledBrowser(inbox, worker.origin, CONSENT_VERSION);
+        const tab = await inbox.newPage();
+        await tab.goto(link);
+        await expect.poll(() => pathOf(tab), { timeout: 15_000 }).toBe('/grow/update');
+        await expect(tab.getByRole('heading', { name: 'Share an update' }).first()).toBeVisible({ timeout: 15_000 });
+        expect(await kept(tab)).toBe(null);
+      } finally {
+        await inbox.close();
+      }
     });
+
+    // Anything that is not a local path is dropped on the way, by the page and by the Worker, and recovery ends at
+    // Account > Security, as it does with no `next` at all.
+    for (const [name, next] of [['no next', null], ['another site', 'https://example.com/x'], ['a protocol-relative host', '//example.com/x'], ['a backslash host', '/\\example.com/x']]) {
+      test(`Account recovery by email with ${name} → Account > Security`, async ({ page }) => {
+        const email = `recovering.${width}.${name.replace(/\W+/g, '-')}@example.test`;
+        worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
+        await page.goto(`${worker.origin}/auth/recover${next === null ? '' : `?next=${encodeURIComponent(next)}`}`);
+        await recoverByEmail(page, email);
+        const start = worker.requests.find((r) => r.path === '/api/auth/recover/email/start');
+        expect(start?.body).toEqual({ email });
+        const link = worker.linkFor(email);
+        expect(new URL(link).searchParams.has('next')).toBe(false);
+        await page.goto(link);
+        await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/account');
+        expect(new URL(page.url()).hash).toBe('#security');
+      });
+    }
   });
 }
 
