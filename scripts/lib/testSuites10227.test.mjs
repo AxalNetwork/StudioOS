@@ -1,7 +1,7 @@
 // D10227: select-tests and the dependency tracer list the same test files, read from one suite list.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { globSync } from 'node:fs';
+import { globSync, readdirSync } from 'node:fs';
 import { testFiles } from '../select-tests.mjs';
 import { EXPECTED } from '../ci/merge-test-deps.mjs';
 import { driftSuites, suiteGlobs, suiteFiles, packageScripts } from './testSuites.mjs';
@@ -58,4 +58,14 @@ test('fixture: the shared file list is de-duplicated and sorted', () => {
   const files = suiteFiles(twice);
   assert.ok(files.includes('scripts/lib/testSuites10227.test.mjs'));
   assert.deepEqual(files, [...new Set(files)].sort());
+});
+
+test('every merge-control suite on disk is in both inventories (the 16 the selector used to miss)', () => {
+  // Read the folder directly, not through any glob list, so a dropped glob cannot hide a file.
+  const onDisk = readdirSync('merge-control/test').filter((f) => f.endsWith('.test.ts')).map((f) => `merge-control/test/${f}`).sort();
+  assert.ok(onDisk.length >= 16, `expected at least 16 merge-control suites, found ${onDisk.length}`);
+  const selector = new Set(testFiles());
+  const tracer = new Set(globSync(EXPECTED));
+  assert.deepEqual(onDisk.filter((f) => !selector.has(f)), [], 'missing from select-tests');
+  assert.deepEqual(onDisk.filter((f) => !tracer.has(f)), [], 'missing from the tracer');
 });
