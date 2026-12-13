@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { CiCapacity, SqlCapacityStore, CAPACITY_RETENTION_MS } from '../src/ciCapacity.ts';
 import type { CapacityPorts } from '../src/ciCapacity.ts';
+import { CapacityCallBudget, CAPACITY_ALARM_CALLS, CAPACITY_PUBLICATION_RESERVE, budgetSpent } from '../src/ciCapacityBudget.ts';
 import {
   CI_CAPACITY_BUDGETS, CapacityDispatchRefused, activeAttempt, aggregateCapacity, receiptMatches, selectPools, submissionMatches, validateCapacityPolicy,
 } from '../src/lib/ciCapacityPolicy.ts';
@@ -1079,4 +1080,188 @@ test('#8626 twenty merge candidates: eight are routed, twelve are refused before
   for (const s of done) assert.deepEqual(sent(f, s).map(x => x.logicalShard).sort(), [...s.shards].sort());
   const linux = f.dispatched.filter(x => x.profile === 'linux-x64');
   console.log(`#8626 exercise: 20 candidates offered; 8 admitted, 12 refused; ${f.dispatched.length} shards dispatched (${linux.length} Linux across ${new Set(linux.map(x => x.requestId)).size} candidates, ${f.dispatched.length - linux.length} hosted); steady tick with 8 active = ${steady} port calls ${JSON.stringify(byPort)}; total port calls ${total()}`);
+});
+
+// #10267: one alarm allows 100 GitHub calls, and the tick and publication share them. A merge-queue candidate costs
+// about 16 per tick (parent 3, prerequisites 1, each of 6 shards observed with 2), so 8 candidates (128) do not fit.
+// These ports charge each fake port call what the real adapter spends, against the tick lane of one alarm's budget.
+const PORT_CALLS = { parent: 3, prerequisites: 1, observe: 2, discover: 1, dispatch: 2, cancel: 2 } as const;
+function budgetedPorts(f: Fixture, budget: CapacityCallBudget, latencyMs = 0, deadlineMs = Infinity): CapacityPorts {
+  const started = f.state.now;
+  const lane = budget.lane(async () => {
+    // The real client also refuses a call once its 60-second alarm deadline has passed.
+    if (f.state.now - started >= deadlineMs) throw new Error('capacity_api_budget');
+    f.state.now += latencyMs; return null;
+  }, 'tick');
+  const ports = { ...f.ports } as CapacityPorts & Record<string, unknown>;
+  for (const [name, calls] of Object.entries(PORT_CALLS)) {
+    const inner = (f.ports as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[name].bind(f.ports);
+    ports[name] = async (...args: unknown[]) => { for (let i = 0; i < calls; i++) await lane('GET', '/x'); return inner(...args); };
+  }
+  return ports;
+}
+/** One alarm: a fresh budget and coordinator (as the Durable Object builds per alarm), the tick, then publication. */
+async function alarm(f: Fixture, opts: { latencyMs?: number; deadlineMs?: number; publication?: number } = {}) {
+  const budget = new CapacityCallBudget();
+  const c = new CiCapacity(new SqlCapacityStore(f.storage), budgetedPorts(f, budget, opts.latencyMs, opts.deadlineMs), repository, policy(), () => f.state.now);
+  const before = f.observed.length;
+  const next = await c.tick();
+  // Publication spends from its own lane after the tick, as CapacityOutbox does on the same alarm's budget.
+  const publish = budget.lane(async () => null, 'publish');
+  let published = 0;
+  for (let i = 0; i < (opts.publication ?? CAPACITY_PUBLICATION_RESERVE); i++) { await publish('GET', '/x'); published++; }
+  return { c, budget, next, published, observed: f.observed.slice(before), report: c.lastTick! };
+}
+const childIds = (f: Fixture) => f.store.list().flatMap(r => r.shards.map(activeAttempt)).map(a => a.childRunId).filter((id): id is number => id !== null);
+/** Eight merge-queue candidates, all six shards of each dispatched by earlier, unbudgeted ticks (48 attempts). */
+async function eightDispatched(t: { after(fn: () => void): void }) {
+  const f = fixture(t), c = f.create();
+  for (let n = 1; n <= 8; n++) await c.submit(merge(n));
+  await c.tick();
+  assert.equal(f.dispatched.length, 48);
+  assert.equal(childIds(f).length, 48);
+  f.observed.length = 0;
+  return f;
+}
+
+test('#10267 eight merge-queue candidates: all 48 attempts are observed within two ticks, none is dispatched twice, and publication keeps its calls', async t => {
+  const f = await eightDispatched(t);
+  const seen = new Set<number>();
+  for (const tick of [1, 2]) {
+    const r = await alarm(f);
+    for (const id of r.observed) seen.add(id);
+    assert.ok(r.budget.tickCalls <= CAPACITY_ALARM_CALLS - CAPACITY_PUBLICATION_RESERVE, `tick ${tick} stays in its lane`);
+    assert.equal(r.published, CAPACITY_PUBLICATION_RESERVE, `tick ${tick}: publication had its reserve`);
+    assert.ok(r.budget.used <= CAPACITY_ALARM_CALLS);
+    if (tick === 1) assert.equal(r.report.budgetStop, true, 'the first tick runs out and records where it stopped');
+    assert.equal(r.report.apiErrors, 0, 'a budget stop is not counted as an API error');
+    f.state.now += 1000;
+  }
+  assert.deepEqual([...seen].sort((a, b) => a - b), childIds(f).sort((a, b) => a - b), 'every attempt was observed');
+  assert.equal(f.dispatched.length, 48, 'no shard was dispatched twice');
+  assert.equal(new Set(f.dispatched.map(a => `${a.requestId}:${a.logicalShard}:${a.generation}`)).size, 48);
+});
+
+test('#10267 the walk rotates from the stored cursor, survives a restart, and returns to the head once a walk completes', async t => {
+  const f = await eightDispatched(t);
+  const first = await alarm(f);
+  const cursor = f.store.tickCursor();
+  assert.ok(cursor, 'a budget stop stores the candidate it could not finish');
+  assert.equal(first.report.resumedFrom, null);
+  // A new coordinator (a restart) starts its walk at that candidate.
+  const second = await alarm(f);
+  assert.equal(second.report.resumedFrom, cursor);
+  assert.equal(f.store.get(cursor)!.shards.map(activeAttempt).every(a => second.observed.includes(a.childRunId!)), true);
+  // Every candidate finishes: the next walk completes inside the budget and clears the cursor.
+  for (const request of f.store.list()) for (const a of request.shards.map(activeAttempt)) f.outcomes.set(a.childRunId!, f.observation(a));
+  f.state.prerequisites = input().prerequisites.map(name => ({ name, conclusion: 'success' as const }));
+  for (let i = 0; i < 4 && f.store.tickCursor() !== null; i++) { f.state.now += 1000; await alarm(f); }
+  assert.equal(f.store.tickCursor(), null);
+});
+
+test('#10267 missed ticks: after a long gap no candidate goes more than two ticks unobserved, and deadlines apply on the visit', async t => {
+  const f = await eightDispatched(t);
+  const lastSeen = new Map<number, number>();
+  for (let tick = 1; tick <= 6; tick++) {
+    // Ticks 3 and 4 are missed (the alarm was evicted): the clock jumps past three reconcile intervals.
+    if (tick === 3) f.state.now += 3 * CI_CAPACITY_BUDGETS.reconcileMs;
+    const r = await alarm(f);
+    for (const id of r.observed) lastSeen.set(id, tick);
+    for (const id of childIds(f)) {
+      const attempt = f.store.list().flatMap(x => x.shards.flatMap(s => s.attempts)).find(a => a.childRunId === id)!;
+      if (['passed', 'failed', 'cancelled'].includes(attempt.phase)) continue;
+      assert.ok(tick - (lastSeen.get(id) ?? 0) < 2 || tick < 2, `attempt ${id} unobserved since tick ${lastSeen.get(id) ?? 0} at tick ${tick}`);
+    }
+    f.state.now += 1000;
+  }
+  assert.equal(f.dispatched.length, 48, 'a missed tick never causes a second dispatch');
+});
+
+test('#10267 delayed responses: a walk cut by the alarm deadline resumes where it stopped, and the stop is not an API error', async t => {
+  const f = await eightDispatched(t);
+  // Every call takes 2 s, so the 60-second alarm deadline ends the walk after 30 calls, well before its 68.
+  const slow = await alarm(f, { latencyMs: 2000, deadlineMs: 60_000 });
+  assert.equal(slow.report.budgetStop, true);
+  assert.equal(slow.report.apiErrors, 0);
+  assert.ok(slow.budget.tickCalls <= 31);
+  const stoppedAt = f.store.tickCursor()!;
+  const fast = await alarm(f);
+  assert.equal(fast.report.resumedFrom, stoppedAt);
+  const visited = new Set([...slow.observed, ...fast.observed]);
+  const order = f.store.pending().map(r => r.submission.requestId);
+  // The candidates the slow tick never reached are the first the next tick observes.
+  const reachedLater = order.slice(order.indexOf(stoppedAt));
+  for (const id of reachedLater.slice(0, 3)) assert.equal(f.get(id).shards.map(activeAttempt).every(a => visited.has(a.childRunId!)), true, id);
+  assert.equal(f.dispatched.length, 48);
+});
+
+test('#10267 an API error is counted apart from a budget stop and still swallowed; the walk goes on', async t => {
+  const f = await eightDispatched(t);
+  f.state.parentDown = true; // Every parent read fails: no candidate can be observed, none may dispatch.
+  const r = await alarm(f);
+  assert.equal(r.report.budgetStop, false);
+  assert.equal(r.report.apiErrors, 8);
+  assert.equal(r.report.visited, 8);
+  assert.equal(f.store.tickCursor(), null);
+  assert.equal(f.dispatched.length, 48);
+});
+
+test('#10267 a dispatch stopped by the budget was never sent: it stays reserved and is sent once on the next tick', async t => {
+  const f = fixture(t), c = f.create();
+  const a = merge(1); await c.submit(a);
+  // The budget runs out inside the first dispatch: parent (3) + prerequisites (1) + parent (3) + 1 call left.
+  const budget = new CapacityCallBudget(8 + CAPACITY_PUBLICATION_RESERVE);
+  const tight = new CiCapacity(new SqlCapacityStore(f.storage), budgetedPorts(f, budget), repository, policy(), () => f.state.now);
+  await tight.tick();
+  assert.equal(tight.lastTick!.budgetStop, true);
+  assert.equal(f.dispatched.length, 0, 'nothing was sent');
+  assert.equal(actives(f, a).every(x => x.phase === 'reserved' && x.childRunId === null), true, 'not dispatch_unknown');
+  f.state.now += 1000;
+  await alarm(f);
+  assert.equal(f.dispatched.length, 6);
+  assert.equal(new Set(f.dispatched.map(x => x.logicalShard)).size, 6, 'each shard is sent once');
+});
+
+test('#10267 concurrent candidates: submissions during a tick are serialized, the active bound of 8 holds, and a newcomer is observed within two ticks', async t => {
+  const f = await eightDispatched(t);
+  const budget = new CapacityCallBudget();
+  const c = new CiCapacity(new SqlCapacityStore(f.storage), budgetedPorts(f, budget), repository, policy(), () => f.state.now);
+  const [ticked, refused] = await Promise.allSettled([c.tick(), c.submit(merge(9))]);
+  assert.equal(ticked.status, 'fulfilled');
+  assert.equal(refused.status, 'rejected');
+  assert.match(String((refused as PromiseRejectedResult).reason), /capacity_active_bound/);
+  // One candidate finishes; a ninth is admitted while the walk is mid-rotation.
+  const done = f.store.list()[0];
+  for (const x of done.shards.map(activeAttempt)) f.outcomes.set(x.childRunId!, f.observation(x));
+  f.state.prerequisites = input().prerequisites.map(name => ({ name, conclusion: 'success' as const }));
+  for (let i = 0; i < 3 && f.store.pending().some(r => r.submission.requestId === done.submission.requestId
+    && aggregateCapacity(r, f.state.now).status === 'pending'); i++) { f.state.now += 1000; await alarm(f); }
+  await f.create().submit(merge(9));
+  const nine = merge(9).requestId;
+  let sentAt = 0, seenAt = 0;
+  for (let tick = 1; tick <= 5 && !seenAt; tick++) {
+    f.state.now += 1000;
+    const r = await alarm(f);
+    if (!sentAt && sent(f, merge(9)).length) sentAt = tick;
+    const ids = f.get(nine).shards.map(activeAttempt).map(x => x.childRunId).filter(Boolean);
+    if (sentAt && sentAt < tick && ids.some(id => r.observed.includes(id!))) seenAt = tick;
+  }
+  assert.ok(sentAt >= 1 && sentAt <= 2, `the ninth candidate is dispatched within two ticks (tick ${sentAt})`);
+  assert.ok(seenAt > 0 && seenAt - sentAt <= 2, `and observed within two ticks of dispatch (tick ${seenAt})`);
+  assert.equal(new Set(sent(f, merge(9)).map(x => x.logicalShard)).size, sent(f, merge(9)).length);
+});
+
+test('#10267 the call budget: the tick lane stops at total less the reserve; publication gets the reserve and the tick leftover, never more than the total', () => {
+  const b = new CapacityCallBudget();
+  for (let i = 0; i < CAPACITY_ALARM_CALLS - CAPACITY_PUBLICATION_RESERVE; i++) b.take('tick');
+  assert.throws(() => b.take('tick'), /capacity_api_budget/);
+  for (let i = 0; i < CAPACITY_PUBLICATION_RESERVE; i++) b.take('publish');
+  assert.throws(() => b.take('publish'), /capacity_api_budget/);
+  assert.equal(b.used, CAPACITY_ALARM_CALLS);
+  const light = new CapacityCallBudget();
+  for (let i = 0; i < 10; i++) light.take('tick');
+  assert.equal(light.publishLeft, CAPACITY_ALARM_CALLS - 10, 'an unspent tick share is left to publication');
+  assert.equal(budgetSpent(new Error('capacity_api_budget')), true);
+  assert.equal(budgetSpent(new Error('unavailable')), false);
+  assert.throws(() => new CapacityCallBudget(10, 10), /capacity_budget_invalid/);
 });

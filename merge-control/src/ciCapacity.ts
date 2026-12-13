@@ -10,6 +10,7 @@ import type {
   CiProvenance, CiSubmission, ExecutionReceipt, PrerequisiteResult,
 } from './lib/ciCapacityPolicy.ts';
 import type { CapacityCompactFailedStore } from './ciCapacityCompact.ts';
+import { budgetSpent } from './ciCapacityBudget.ts';
 
 export const CAPACITY_REQUEST_LIMIT = 1000;
 export const CAPACITY_RETENTION_MS = 7 * 24 * 60 * 60_000;
@@ -17,6 +18,9 @@ export interface CapacityStore {
   get(id: string): CapacityRequest | null;
   list(): CapacityRequest[];
   pending(): CapacityRequest[];
+  /** #10267: where the next tick's walk starts after a tick stopped on its call budget; null starts at the head. */
+  tickCursor?(): string | null;
+  setTickCursor?(id: string | null): void;
   count(): number;
   seen(id: string): boolean;
   newerParent(parentRunId: number, attempt: number): boolean;
@@ -57,6 +61,7 @@ export class SqlCapacityStore implements CapacityStore, CapacityCompactStore, Ca
       storage.sql.exec(`CREATE TABLE IF NOT EXISTS ci_capacity_parents (
         parent INTEGER PRIMARY KEY, attempt INTEGER NOT NULL)`);
       storage.sql.exec('CREATE TABLE IF NOT EXISTS ci_capacity_seen (id TEXT PRIMARY KEY)');
+      storage.sql.exec('CREATE TABLE IF NOT EXISTS ci_capacity_tick_cursor (k INTEGER PRIMARY KEY CHECK (k = 1), id TEXT NOT NULL)');
       // One-time upgrade of existing receipts; subsequent constructors do not rescan them.
       const missing = storage.sql.exec<{ state: string }>(`SELECT r.state FROM ci_capacity_requests r
         LEFT JOIN ci_capacity_index i ON i.id = r.id WHERE i.id IS NULL`).toArray();
@@ -78,6 +83,13 @@ export class SqlCapacityStore implements CapacityStore, CapacityCompactStore, Ca
   }
   count(): number {
     return this.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM ci_capacity_requests').toArray()[0].n;
+  }
+  tickCursor(): string | null {
+    return this.storage.sql.exec<{ id: string }>('SELECT id FROM ci_capacity_tick_cursor WHERE k = 1').toArray()[0]?.id ?? null;
+  }
+  setTickCursor(id: string | null): void {
+    if (id === null) this.storage.sql.exec('DELETE FROM ci_capacity_tick_cursor WHERE k = 1');
+    else this.storage.sql.exec('INSERT OR REPLACE INTO ci_capacity_tick_cursor (k, id) VALUES (1, ?)', id);
   }
   seen(id: string): boolean {
     return this.storage.sql.exec('SELECT id FROM ci_capacity_seen WHERE id = ?', id).toArray().length > 0;
@@ -224,10 +236,18 @@ export class CiCapacity {
   private readonly now: () => number;
   private readonly pendingFailure: (id:string)=>boolean;
   private readonly correctionDue:(id:string)=>void;
+  /** #10267: the last tick's walk. A budget stop is not an API error: it sends nothing and resumes from the cursor. */
+  lastTick: { visited: number; candidates: number; budgetStop: boolean; apiErrors: number; resumedFrom: string | null } | null = null;
   constructor(store: CapacityStore, ports: CapacityPorts, repository: string, policy: CapacityPolicy, now: () => number = Date.now, pendingFailure: (id:string)=>boolean = ()=>false, correctionDue:(id:string)=>void = ()=>{}) {
     validateCapacityPolicy(policy);
     this.store = store; this.ports = ports; this.repository = repository;
     this.policy = structuredClone(policy); this.now = now;this.pendingFailure=pendingFailure;this.correctionDue=correctionDue;
+  }
+
+  /** #10267: a spent budget ends the walk; any other port error is counted and swallowed, as before. */
+  private portError(error: unknown, report: { apiErrors: number }): void {
+    if (budgetSpent(error)) throw error;
+    report.apiErrors++;
   }
 
   private ordered<T>(fn: () => Promise<T>): Promise<T> {
@@ -392,7 +412,7 @@ export class CiCapacity {
   tick(): Promise<number | null> {
     return this.ordered(async () => {
       let pending = false;
-      // Bounded accepted population. The future adapter must also cap API calls per tick.
+      // Bounded accepted population. #10267: the adapter's call budget bounds the walk, which stops when it is spent.
       const pendingRequests = this.store.pending();
       // #8626: a merge candidate may keep a few first-attempt Worker shards unstarted for a busy Linux runner.
       // Oldest candidate first, so several candidates competing for one freed runner resolve the same way every tick.
@@ -406,139 +426,159 @@ export class CiCapacity {
         m + s.attempts.filter(x => x.profile === 'linux-x64' && !terminal(x) && x.phase !== 'running').length, 0), 0);
       let inventory: CapacityInventory | null | undefined; // One read per tick, and only when a shard could use it.
       let holds = 0;
-      for (const request of pendingRequests) {
-        let held = 0;
-        request.superseded = this.superseded(request);
-        if (aggregateCapacity(request, this.now()).status === 'success') continue;
-        if (aggregateCapacity(request, this.now()).status !== 'pending'
-            && request.shards.every(s => s.attempts.every(terminal))) {
-          request.completedAt ??= this.now(); this.store.save(request); continue;
-        }
-        pending = true;
-        try { request.parentLive = request.parentLive && await this.ports.parent(request.submission); }
-        catch { continue; } // No new dispatch/admission on unreadable parent metadata.
+      // #10267: a tick that ran out of calls left a cursor at the candidate it could not finish. The next walk starts
+      // there, so a short budget rotates through the candidates instead of always cutting the same ones. A walk that
+      // finished starts at the head again, which keeps the oldest-first order #8626 relies on.
+      const resumedFrom = this.store.tickCursor?.() ?? null;
+      const at = resumedFrom === null ? -1 : pendingRequests.findIndex(r => r.submission.requestId === resumedFrom);
+      const order = at > 0 ? [...pendingRequests.slice(at), ...pendingRequests.slice(0, at)] : pendingRequests;
+      const report = { visited: 0, candidates: pendingRequests.length, budgetStop: false, apiErrors: 0, resumedFrom };
+      this.lastTick = report;
+      for (const request of order) {
+        report.visited++;
         try {
-          const results = await this.ports.prerequisites(request.submission);
-          if (results && results.length === request.submission.prerequisites.length
-              && new Set(results.map(p => p.name)).size === results.length
-              && results.every(p => request.submission.prerequisites.includes(p.name)
-                && ['success', 'failure', 'pending'].includes(p.conclusion))) {
-            for (const result of results) {
-              const old = request.prerequisites.find(p => p.name === result.name)!;
-              if (old.conclusion !== 'failure') old.conclusion = result.conclusion;
-            }
+          let held = 0;
+          request.superseded = this.superseded(request);
+          if (aggregateCapacity(request, this.now()).status === 'success') continue;
+          if (aggregateCapacity(request, this.now()).status !== 'pending'
+              && request.shards.every(s => s.attempts.every(terminal))) {
+            request.completedAt ??= this.now(); this.store.save(request); continue;
           }
-        } catch { /* Keep pending or previously verified failure. */ }
-        this.store.save(request);
-        for (const shard of request.shards) {
-          // Recover observations from older owned children too. Contradictory test failure stays sticky.
-          for (const previous of shard.attempts.filter(a => a.generation !== shard.generation && a.childRunId !== null)) {
-            try {
-              const observation = await this.ports.observe(this.bound(previous),previous.rejectedWorkflowSha);
-              if (observation) applyObservation(request, observation, this.now());
-            } catch { /* Unknown is not success. */ }
-          }
-          let a = activeAttempt(shard);
-          if (a.phase === 'dispatching') { a.phase = 'dispatch_unknown'; a.reason = 'dispatch_interrupted'; this.store.save(request); }
-          if (a.phase === 'dispatch_unknown') {
-            try {
-              const found = await this.ports.discover(structuredClone(a));
-              const id=typeof found==='object'&&found!==null?found.childRunId:found;
-              if (id !== null && validRunId(id)
-                  && !this.store.ownsChild(id)) {
-                if(typeof found==='object'&&found!==null){
-                  if(!/^[a-f0-9]{40}$/.test(found.rejectedWorkflowSha)||found.rejectedWorkflowSha===(a.childWorkflowSha??a.executorSha))throw new Error('capacity_discovery_revision');
-                  a.childRunId=id;a.rejectedWorkflowSha=found.rejectedWorkflowSha;a.phase='cancelling';a.reason='unreviewed_child_revision';
-                }else{a.childRunId = id; a.phase = 'queued'; a.reason = null;}
-                this.store.save(request);
+          pending = true;
+          try { request.parentLive = request.parentLive && await this.ports.parent(request.submission); }
+          catch (e) { this.portError(e, report); continue; } // No new dispatch/admission on unreadable parent metadata.
+          try {
+            const results = await this.ports.prerequisites(request.submission);
+            if (results && results.length === request.submission.prerequisites.length
+                && new Set(results.map(p => p.name)).size === results.length
+                && results.every(p => request.submission.prerequisites.includes(p.name)
+                  && ['success', 'failure', 'pending'].includes(p.conclusion))) {
+              for (const result of results) {
+                const old = request.prerequisites.find(p => p.name === result.name)!;
+                if (old.conclusion !== 'failure') old.conclusion = result.conclusion;
               }
-            } catch { /* Never repeat a dispatch with an uncertain outcome. */ }
-          }
-          if (a.childRunId !== null && !terminal(a)) {
-            try {
-              const observation = await this.ports.observe(this.bound(a),a.rejectedWorkflowSha);
-              if (observation) applyObservation(request, observation, this.now());
-            } catch { /* Persisted deadlines below still apply during an API outage. */ }
-          }
-          const now = this.now();
-          const aggregate = aggregateCapacity(request, now);
-          const stopped = aggregate.status === 'failure' || aggregate.status === 'cancelled';
-          // #8626: only known-unstarted work is reassigned: a first attempt that was never sent anywhere.
-          const waiting = holdMs !== undefined && a.phase === 'reserved' && a.childRunId === null
-            && a.event === 'merge_group' && a.profile === 'hosted' && shard.generation === 1 && shard.name.startsWith('worker-');
-          // Its hosted lease starts when it is sent, so a wait can never cancel it while a full hosted run still fits.
-          const leaseFits = now + b.hostedStartMs + b.hostedExecutionMs + b.controlMarginMs <= request.deadline;
-          if (a.phase === 'reserved' && (stopped || (now >= a.startDeadline && !(waiting && leaseFits)))) {
-            a.phase = 'cancelled'; a.reason = stopped ? 'request_stopped' : 'not_dispatched';
-          }
-          if (a.childRunId !== null && !terminal(a) && (stopped
-              || a.phase === 'cancelling' || a.phase === 'cancellation_unknown'
-              || (a.phase === 'queued' && now >= a.startDeadline) || now >= a.executionDeadline)) {
-            a.cancelDeadline ??= now + this.policy.budgets.cancellationMs;
-            a.phase = now >= a.cancelDeadline ? 'cancellation_unknown' : 'cancelling';
-            a.reason ??= stopped ? 'request_stopped' : 'lease_expired';
-            this.store.save(request); // Fence receipt before cancellation, even if the API hangs/fails.
-            try { await this.ports.cancel(this.bound(a),a.rejectedWorkflowSha); } catch { /* Only observed termination permits fallback. */ }
-          }
-          if (!stopped && a.phase === 'cancelled' && a.profile !== 'hosted'
-              && now + this.policy.budgets.hostedStartMs + this.policy.budgets.hostedExecutionMs
-                + this.policy.budgets.controlMarginMs <= request.deadline) {
-            shard.generation++;
-            a = this.attempt(request, shard.name, 'hosted', shard.generation, now);
-            shard.attempts.push(a);
-            this.store.save(request); // New generation revokes every older receipt.
-          }
-          if (!stopped && a.phase === 'reserved') {
-            let to: 'hosted' | 'linux-x64' | 'hold' = 'hosted';
-            if (waiting) {
-              const at = this.now();
-              const workers = request.shards.filter(s => s.name.startsWith('worker-')).map(activeAttempt);
-              const external = workers.filter(x => x.profile === 'linux-x64' || x.profile === 'macos-arm64').length;
-              // A Linux attempt must leave its own fence and a full hosted fallback inside the request deadline.
-              const fallbackFits = at + b.externalStartMs + b.externalExecutionMs + b.cancellationMs
-                + b.hostedStartMs + b.hostedExecutionMs + b.controlMarginMs <= request.deadline;
-              if (request.trustedSource && fallbackFits && external + held < this.policy.maxExternalWorkerShards
-                  && workers.filter(x => x.profile === 'hosted').length - held > this.policy.minimumHostedWorkerShards) {
-                if (inventory === undefined) {
-                  try { inventory = await this.ports.inventory(); } catch { inventory = null; }
+            }
+          } catch (e) { this.portError(e, report); /* Keep pending or previously verified failure. */ }
+          this.store.save(request);
+          for (const shard of request.shards) {
+            // Recover observations from older owned children too. Contradictory test failure stays sticky.
+            for (const previous of shard.attempts.filter(a => a.generation !== shard.generation && a.childRunId !== null)) {
+              try {
+                const observation = await this.ports.observe(this.bound(previous),previous.rejectedWorkflowSha);
+                if (observation) applyObservation(request, observation, this.now());
+              } catch (e) { this.portError(e, report); /* Unknown is not success. */ }
+            }
+            let a = activeAttempt(shard);
+            if (a.phase === 'dispatching') { a.phase = 'dispatch_unknown'; a.reason = 'dispatch_interrupted'; this.store.save(request); }
+            if (a.phase === 'dispatch_unknown') {
+              try {
+                const found = await this.ports.discover(structuredClone(a));
+                const id=typeof found==='object'&&found!==null?found.childRunId:found;
+                if (id !== null && validRunId(id)
+                    && !this.store.ownsChild(id)) {
+                  if(typeof found==='object'&&found!==null){
+                    if(!/^[a-f0-9]{40}$/.test(found.rejectedWorkflowSha)||found.rejectedWorkflowSha===(a.childWorkflowSha??a.executorSha))throw new Error('capacity_discovery_revision');
+                    a.childRunId=id;a.rejectedWorkflowSha=found.rejectedWorkflowSha;a.phase='cancelling';a.reason='unreviewed_child_revision';
+                  }else{a.childRunId = id; a.phase = 'queued'; a.reason = null;}
+                  this.store.save(request);
                 }
-                const pool = linuxPickupPool(inventory, this.policy, at);
-                if (pool.idle > linuxPending()) to = 'linux-x64';
-                // One waiting shard per approved Linux runner, and never past the hold. Offline, draining or
-                // unreadable runners give no reason to wait, so the shard goes to hosted now.
-                else if (at < request.acceptedAt + holdMs! && holds < pool.total) to = 'hold';
+              } catch (e) { this.portError(e, report); /* Never repeat a dispatch with an uncertain outcome. */ }
+            }
+            if (a.childRunId !== null && !terminal(a)) {
+              try {
+                const observation = await this.ports.observe(this.bound(a),a.rejectedWorkflowSha);
+                if (observation) applyObservation(request, observation, this.now());
+              } catch (e) { this.portError(e, report); /* Persisted deadlines below still apply during an API outage. */ }
+            }
+            const now = this.now();
+            const aggregate = aggregateCapacity(request, now);
+            const stopped = aggregate.status === 'failure' || aggregate.status === 'cancelled';
+            // #8626: only known-unstarted work is reassigned: a first attempt that was never sent anywhere.
+            const waiting = holdMs !== undefined && a.phase === 'reserved' && a.childRunId === null
+              && a.event === 'merge_group' && a.profile === 'hosted' && shard.generation === 1 && shard.name.startsWith('worker-');
+            // Its hosted lease starts when it is sent, so a wait can never cancel it while a full hosted run still fits.
+            const leaseFits = now + b.hostedStartMs + b.hostedExecutionMs + b.controlMarginMs <= request.deadline;
+            if (a.phase === 'reserved' && (stopped || (now >= a.startDeadline && !(waiting && leaseFits)))) {
+              a.phase = 'cancelled'; a.reason = stopped ? 'request_stopped' : 'not_dispatched';
+            }
+            if (a.childRunId !== null && !terminal(a) && (stopped
+                || a.phase === 'cancelling' || a.phase === 'cancellation_unknown'
+                || (a.phase === 'queued' && now >= a.startDeadline) || now >= a.executionDeadline)) {
+              a.cancelDeadline ??= now + this.policy.budgets.cancellationMs;
+              a.phase = now >= a.cancelDeadline ? 'cancellation_unknown' : 'cancelling';
+              a.reason ??= stopped ? 'request_stopped' : 'lease_expired';
+              this.store.save(request); // Fence receipt before cancellation, even if the API hangs/fails.
+              try { await this.ports.cancel(this.bound(a),a.rejectedWorkflowSha); } catch (e) { this.portError(e, report); /* Only observed termination permits fallback. */ }
+            }
+            if (!stopped && a.phase === 'cancelled' && a.profile !== 'hosted'
+                && now + this.policy.budgets.hostedStartMs + this.policy.budgets.hostedExecutionMs
+                  + this.policy.budgets.controlMarginMs <= request.deadline) {
+              shard.generation++;
+              a = this.attempt(request, shard.name, 'hosted', shard.generation, now);
+              shard.attempts.push(a);
+              this.store.save(request); // New generation revokes every older receipt.
+            }
+            if (!stopped && a.phase === 'reserved') {
+              let to: 'hosted' | 'linux-x64' | 'hold' = 'hosted';
+              if (waiting) {
+                const at = this.now();
+                const workers = request.shards.filter(s => s.name.startsWith('worker-')).map(activeAttempt);
+                const external = workers.filter(x => x.profile === 'linux-x64' || x.profile === 'macos-arm64').length;
+                // A Linux attempt must leave its own fence and a full hosted fallback inside the request deadline.
+                const fallbackFits = at + b.externalStartMs + b.externalExecutionMs + b.cancellationMs
+                  + b.hostedStartMs + b.hostedExecutionMs + b.controlMarginMs <= request.deadline;
+                if (request.trustedSource && fallbackFits && external + held < this.policy.maxExternalWorkerShards
+                    && workers.filter(x => x.profile === 'hosted').length - held > this.policy.minimumHostedWorkerShards) {
+                  if (inventory === undefined) {
+                    try { inventory = await this.ports.inventory(); } catch { inventory = null; }
+                  }
+                  const pool = linuxPickupPool(inventory, this.policy, at);
+                  if (pool.idle > linuxPending()) to = 'linux-x64';
+                  // One waiting shard per approved Linux runner, and never past the hold. Offline, draining or
+                  // unreadable runners give no reason to wait, so the shard goes to hosted now.
+                  else if (at < request.acceptedAt + holdMs! && holds < pool.total) to = 'hold';
+                }
+                // Decided before the parent is read again: a shard that keeps waiting sends nothing and costs no call.
+                if (to === 'hold') { held++; holds++; continue; }
               }
-              // Decided before the parent is read again: a shard that keeps waiting sends nothing and costs no call.
-              if (to === 'hold') { held++; holds++; continue; }
-            }
-            let live = false;
-            try { live = await this.ports.parent(request.submission); } catch { continue; }
-            if (!live) { request.parentLive = false; this.store.save(request); continue; }
-            if (waiting) {
-              a = this.attempt(request, shard.name, to as 'hosted' | 'linux-x64', shard.generation, this.now());
-              shard.attempts[shard.attempts.length - 1] = a;
-            }
-            a.phase = 'dispatching';
-            this.store.save(request); // Durable reservation and dispatch intent precede the remote effect.
-            try {
-              const id = await this.ports.dispatch(structuredClone(a));
-              if (!validRunId(id) || this.store.ownsChild(id)) {
-                throw new Error('capacity_dispatch_id_refused');
+              let live = false;
+              try { live = await this.ports.parent(request.submission); } catch (e) { this.portError(e, report); continue; }
+              if (!live) { request.parentLive = false; this.store.save(request); continue; }
+              if (waiting) {
+                a = this.attempt(request, shard.name, to as 'hosted' | 'linux-x64', shard.generation, this.now());
+                shard.attempts[shard.attempts.length - 1] = a;
               }
-              a.childRunId = id; a.phase = 'queued'; a.reason = null;
-            } catch(error) {
-              if(error instanceof CapacityDispatchRefused){a.phase=a.profile==='hosted'?'failed':'cancelled';a.reason='dispatch_not_sent';}
-              else{a.phase = 'dispatch_unknown'; a.reason = 'dispatch_outcome_unknown';}
+              a.phase = 'dispatching';
+              this.store.save(request); // Durable reservation and dispatch intent precede the remote effect.
+              try {
+                const id = await this.ports.dispatch(structuredClone(a));
+                if (!validRunId(id) || this.store.ownsChild(id)) {
+                  throw new Error('capacity_dispatch_id_refused');
+                }
+                a.childRunId = id; a.phase = 'queued'; a.reason = null;
+              } catch(error) {
+                // #10267: a budget stop is raised before the request is sent, so the dispatch did not happen.
+                if (budgetSpent(error)) { a.phase = 'reserved'; a.reason = null; this.store.save(request); throw error; }
+                if(error instanceof CapacityDispatchRefused){a.phase=a.profile==='hosted'?'failed':'cancelled';a.reason='dispatch_not_sent';}
+                else{a.phase = 'dispatch_unknown'; a.reason = 'dispatch_outcome_unknown';}
+              }
+              this.store.save(request); // Exact returned run ID is durable before any later observation/wait.
             }
-            this.store.save(request); // Exact returned run ID is durable before any later observation/wait.
+            this.store.save(request);
           }
-          this.store.save(request);
-        }
-        if (aggregateCapacity(request, this.now()).status !== 'pending' && request.shards.every(s => s.attempts.every(terminal))) {
-          request.completedAt ??= this.now();
-          this.store.save(request);
+          if (aggregateCapacity(request, this.now()).status !== 'pending' && request.shards.every(s => s.attempts.every(terminal))) {
+            request.completedAt ??= this.now();
+            this.store.save(request);
+          }
+        } catch (error) {
+          if (!budgetSpent(error)) throw error;
+          // The budget is spent: nothing more is sent this tick. This candidate is the first one the next tick visits.
+          report.budgetStop = true; pending = true;
+          this.store.setTickCursor?.(request.submission.requestId);
+          break;
         }
       }
+      if (!report.budgetStop) this.store.setTickCursor?.(null);
       return pending ? this.now() + this.policy.budgets.reconcileMs : null;
     });
   }
