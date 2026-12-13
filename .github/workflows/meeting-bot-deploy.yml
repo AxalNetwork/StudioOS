@@ -7,7 +7,11 @@ on:
       - 'meeting-bot/**'
       - 'wrangler.meeting-bot.toml'
       - '.github/workflows/meeting-bot-deploy.yml'
+      # #10278: every site-Worker file the bot Worker imports, listed in the image check's paths too
+      # (scripts/lib/meetingBotPaths.test.mjs walks the imports and fails on a file missing from either list).
       - 'cloudflare-worker/src/services/meetingBotRuntime.ts'
+      - 'cloudflare-worker/src/services/meetingBotStartup.ts'
+      - 'cloudflare-worker/src/services/meetingBots.ts'
       - 'cloudflare-worker/src/util/doNamespace.ts'
       - 'cloudflare-worker/src/types.ts'
   workflow_dispatch:
