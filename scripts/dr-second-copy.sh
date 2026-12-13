@@ -25,8 +25,11 @@
 #      export's sha256 (`export-sha256`), and a key that already exists is
 #      accepted only when that matches (this export, copied by an earlier
 #      attempt). Anything else fails, and nothing is replaced.
-#   4. On the first export of a month, the same pair also goes under
-#      `<prefix>/monthly/<YYYY-MM>/`.
+#   4. Until a month has a complete point, the pair also goes under
+#      `<prefix>/monthly/<YYYY-MM>/<recovery point>/`, and
+#      `<prefix>/monthly/<YYYY-MM>/kept.json` records it once it passed its
+#      check (D10261). Its outcome is its own line, `monthly: kept|stored
+#      <prefix>|incomplete …`, printed before the daily point.
 #   5. Read each pair back: the ciphertext's size and sha256, and the
 #      manifest's `ciphertext-sha256`, which must name that same ciphertext
 #      whichever attempt wrote each half (D10260).
@@ -45,7 +48,9 @@
 #   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY   the write-only credential
 #
 # Exit codes: 0 copied (or already copied by an earlier attempt), 1 setup,
-# 2 encryption or upload, 3 the stored copy does not match.
+# 2 encryption or upload, 3 the stored copy does not match, 4 the daily point
+# is complete (the last line) but the monthly copy is not (D10261): write the
+# daily heartbeat, and alert on the monthly copy.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -147,20 +152,51 @@ put_pair() {
   PAIR_SHA="${ct_sha}"; PAIR_SIZE="${ct_size}"
 }
 
-# 3. The daily recovery point.
+# 3. The daily recovery point. It is decided and checked first: whatever
+#    happens to the monthly copy, a complete daily pair is always reported.
 DAILY="${PREFIX}/daily/${STAMP}"
 put_pair "${DAILY}"
-DAILY_SHA="${PAIR_SHA}"; DAILY_SIZE="${PAIR_SIZE}"
+log "independent copy verified: ${DAILY}/ (${PAIR_SIZE} bytes, sha256 ${PAIR_SHA}; its manifest names this ciphertext)"
 
-# 4. The month's first recovery point, kept 12 months.
-MONTHLY="${PREFIX}/monthly/${MONTH}"
-if s3 head-object --bucket "${BUCKET}" --key "${MONTHLY}/manifest.json" > /dev/null 2>&1; then
-  log "this month's point is already kept under ${MONTHLY}/"
+# 4. The month's first complete recovery point, kept 12 months (D10261, the
+#    owner's answer A). Each monthly point has its own prefix,
+#    `monthly/<YYYY-MM>/<point>/`, so a pair an interrupted run left half
+#    written (object lock: it cannot be removed) never blocks a later day.
+#    `monthly/<YYYY-MM>/kept.json` is written once, only after a pair passed
+#    its check: with it, the month is kept; without it, this export writes
+#    its own pair. The write-only credential cannot list, so the marker is
+#    how a later run knows.
+MONTH_DIR="${PREFIX}/monthly/${MONTH}"
+monthly_copy() {
+  if s3 head-object --bucket "${BUCKET}" --key "${MONTH_DIR}/kept.json" > /dev/null 2>&1; then
+    log "this month's point is already kept under ${MONTH_DIR}/"
+    echo kept > "${TMP}/monthly.outcome"
+    return 0
+  fi
+  local point="${MONTH_DIR}/${STAMP}" b64
+  put_pair "${point}"
+  jq -n --arg point "${point}" --arg sha "${PAIR_SHA}" '{point: $point, ciphertext_sha256: $sha}' > "${TMP}/kept.json"
+  b64=$(openssl dgst -sha256 -binary "${TMP}/kept.json" | base64)
+  if ! s3 put-object --bucket "${BUCKET}" --key "${MONTH_DIR}/kept.json" --body "${TMP}/kept.json" \
+       --content-type application/json --if-none-match '*' --checksum-algorithm SHA256 --checksum-sha256 "${b64}" \
+       --metadata "sha256=$(sha256sum "${TMP}/kept.json" | cut -d' ' -f1),export-sha256=${EXPORT_SHA}" > /dev/null 2> "${TMP}/put.err"; then
+    # Another run recorded a complete point for this month first: the month is kept either way.
+    grep -qE 'PreconditionFailed|\(412\)' "${TMP}/put.err" || die 2 "the put of ${MONTH_DIR}/kept.json failed"
+  fi
+  log "this month's point is ${point}/"
+  echo "stored ${point}" > "${TMP}/monthly.outcome"
+}
+# Its own outcome: a monthly failure never hides the daily point.
+set +e
+( set -e; monthly_copy )
+MONTHLY_RC=$?
+set -e
+if [[ "${MONTHLY_RC}" -eq 0 && -s "${TMP}/monthly.outcome" ]]; then
+  echo "monthly: $(cat "${TMP}/monthly.outcome")"
 else
-  put_pair "${MONTHLY}"
+  echo "monthly: incomplete (exit ${MONTHLY_RC}); the daily point below is complete"
 fi
 
-# 5. The daily pair was read back and checked in put_pair.
-log "independent copy verified: ${DAILY}/ (${DAILY_SIZE} bytes, sha256 ${DAILY_SHA}; its manifest names this ciphertext)"
-# The last line is the recovery point's prefix, for the heartbeat.
+# The last line is the daily recovery point's prefix, for the heartbeat.
 printf '%s\n' "${DAILY}"
+[[ "${MONTHLY_RC}" -eq 0 ]] || exit 4

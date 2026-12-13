@@ -404,9 +404,17 @@ nothing is copied.
 
    From the next run, `backup-d1.yml` puts each export under
    `d1/<db>/daily/<recovery point>/` (`backup.sql.age` and `manifest.json`),
-   and the month's first export also under `d1/<db>/monthly/<YYYY-MM>/`. It
-   writes `heartbeat-d1-independent.json` to the primary bucket. The monthly
-   drill then fails if that heartbeat is missing or older than 30 h.
+   and, until the month has a complete point, also under
+   `d1/<db>/monthly/<YYYY-MM>/<recovery point>/`. Once that pair has passed its
+   check, `d1/<db>/monthly/<YYYY-MM>/kept.json` names it, and later days copy
+   only their daily point (D10261). A month a run left half written keeps the
+   broken pair under object lock, and the next day writes a complete one beside
+   it. The script prints `monthly: kept`, `monthly: stored <prefix>` or
+   `monthly: incomplete …` before the daily point. It exits 4 when the daily
+   point is complete and the monthly copy is not, so the workflow can write the
+   daily heartbeat and still alert. The workflow writes
+   `heartbeat-d1-independent.json` to the primary bucket. The monthly drill then
+   fails if that heartbeat is missing or older than 30 h.
 
 ### 7.2 Owner: rotating or recovering the key
 

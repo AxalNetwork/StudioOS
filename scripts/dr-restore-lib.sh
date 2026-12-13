@@ -85,7 +85,9 @@ dr_fetch_primary() {
 
 dr_fetch_independent() {
   local point="$1" identity="$2" dir="$3" want
-  [[ "${point}" =~ ^[A-Za-z0-9_./-]+/(daily|monthly)/[0-9A-Za-z-]+$ ]] || dr_fail 1 point_invalid "the independent copy's recovery point is not a …/daily/<point> or …/monthly/<YYYY-MM> prefix"
+  # D10261: a monthly point is …/monthly/<YYYY-MM>/<point>; the bare month is the shape before it.
+  [[ "${point}" =~ ^[A-Za-z0-9_./-]+/(daily/[0-9A-Za-z-]+|monthly/[0-9]{4}-[0-9]{2}(/[0-9A-Za-z-]+)?)$ ]] \
+    || dr_fail 1 point_invalid "the independent copy's recovery point is not a …/daily/<point> or …/monthly/<YYYY-MM>/<point> prefix"
   [[ -n "${identity}" && -r "${identity}" ]] || dr_fail 1 key_missing "DR_AGE_IDENTITY_FILE is not a readable file"
   [[ -n "${DR_COPY_ENDPOINT:-}" && -n "${DR_COPY_BUCKET:-}" ]] || dr_fail 1 copy_unconfigured "DR_COPY_ENDPOINT and DR_COPY_BUCKET are required"
   command -v age >/dev/null 2>&1 || dr_fail 1 age_missing "age is not on PATH"
