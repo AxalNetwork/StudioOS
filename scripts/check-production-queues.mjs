@@ -4,6 +4,14 @@
  *
  * D5535: read-only Cloudflare queue admission for a trusted production
  * candidate.
+ *
+ * D10225: with `--after-publish` (the `queue-consumers` job, after the deploy),
+ * every queue the candidate consumes must also have the candidate's own Worker
+ * attached as its consumer, with the dead-letter queue and retry count the config
+ * names; otherwise `consumer_missing`. Before publication the same reading is
+ * evidence only, because `wrangler deploy` itself attaches and updates those
+ * consumers (wrangler 4.166.0 `updateQueueConsumers`), so a queue it is about to
+ * attach for the first time must not stop the release.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -33,7 +41,41 @@ export function productionQueues(configPath) {
   return { names: [...new Set(names)].sort(), configuredAccount };
 }
 
-export async function checkProductionQueues({ names, configuredAccount, account, token, fetchImpl = fetch }) {
+/** D10225: the queues the candidate consumes, with the script that consumes them and its settings. */
+export function productionConsumers(configPath) {
+  const { unstable_readConfig } = requireWorker('wrangler');
+  const { name, queues } = unstable_readConfig({ config: configPath, cwd: dirname(configPath), env: 'production' }, { hideWarnings: true });
+  if (typeof name !== 'string' || !name) throw new Error('The production Wrangler config names no Worker.');
+  return {
+    script: name,
+    consumers: queues.consumers.map(({ queue, dead_letter_queue, max_retries }) => ({
+      queue, deadLetterQueue: dead_letter_queue ?? null, maxRetries: max_retries ?? null,
+    })),
+  };
+}
+
+/**
+ * D10225: how one queue row's consumers compare with what the candidate declares.
+ * `attached`, `not_attached` (no consumer at all), `other_consumer` (consumers, none
+ * of them this Worker), `dead_letter_differs`, `retries_differ`, or `unreadable`.
+ */
+export function consumerState(row, { script, deadLetterQueue, maxRetries }) {
+  if (!Array.isArray(row?.consumers)) return 'unreadable';
+  const own = row.consumers.filter(c => c?.type === 'worker' && (c.script === script || c.service === script));
+  if (own.length === 0) return row.consumers.length === 0 ? 'not_attached' : 'other_consumer';
+  if (own.length > 1) return 'unreadable';
+  const [consumer] = own;
+  if ((consumer.dead_letter_queue || null) !== deadLetterQueue) return 'dead_letter_differs';
+  const retries = consumer.settings?.max_retries;
+  if (maxRetries !== null && retries !== undefined && retries !== maxRetries) return 'retries_differ';
+  return 'attached';
+}
+
+function consumerReport(rows, consumers, script) {
+  return consumers.map(c => ({ queue: c.queue, state: consumerState(rows.get(c.queue), { script, ...c }) }));
+}
+
+export async function checkProductionQueues({ names, configuredAccount, account, token, consumers, script, afterPublish = false, fetchImpl = fetch }) {
   if (!/^[a-f0-9]{32}$/i.test(account ?? '') || (configuredAccount && account !== configuredAccount)) {
     return { status: 'account_mismatch' };
   }
@@ -41,6 +83,17 @@ export async function checkProductionQueues({ names, configuredAccount, account,
   if (!token) return { status: 'unauthorized' };
 
   const remaining = new Set(names);
+  const rows = new Map();
+  // D10225: before publication the consumer reading is evidence; after it, every consumed
+  // queue must carry this Worker as its consumer.
+  const verified = () => {
+    if (!consumers || !script) return { status: 'verified', required: names };
+    const report = consumerReport(rows, consumers, script);
+    if (!afterPublish) return { status: 'verified', required: names, consumers: report };
+    if (report.some(r => r.state === 'unreadable')) return { status: 'inconclusive', consumers: report };
+    const wrong = report.filter(r => r.state !== 'attached');
+    return wrong.length ? { status: 'consumer_missing', consumers: wrong } : { status: 'verified', required: names, consumers: report };
+  };
   const url = new URL(`https://api.cloudflare.com/client/v4/accounts/${account}/queues`);
   const signal = AbortSignal.timeout(30_000);
   let totalPages;
@@ -54,8 +107,11 @@ export async function checkProductionQueues({ names, configuredAccount, account,
       if (success !== true || !Array.isArray(result) || !result.every(row => typeof row?.queue_name === 'string')) {
         return { status: 'inconclusive' };
       }
-      for (const row of result) remaining.delete(row.queue_name);
-      if (remaining.size === 0) return { status: 'verified', required: names };
+      for (const row of result) {
+        remaining.delete(row.queue_name);
+        if (names.includes(row.queue_name)) rows.set(row.queue_name, row);
+      }
+      if (remaining.size === 0) return verified();
       if (info?.page !== page || !Number.isSafeInteger(info.total_pages) ||
           info.total_pages < (result.length === 0 && page === 1 ? 0 : page) ||
           (totalPages !== undefined && totalPages !== info.total_pages)) return { status: 'inconclusive' };
@@ -85,23 +141,27 @@ const guidance = {
   unauthorized: 'Check that the release token has queue-list permission on the production account.',
   account_mismatch: 'Check that CLOUDFLARE_ACCOUNT_ID identifies the candidate’s production account.',
   inconclusive: 'Cloudflare queue inventory could not be verified. Check API availability and retry the candidate.',
+  consumer_missing: 'The published Worker is not attached to every queue it consumes as configured. Re-run the deploy, which attaches consumers, or check the queue in the Cloudflare dashboard.',
   invalid_candidate: 'Check out the trusted candidate with its unchanged production Wrangler config and pinned Worker dependencies.',
 };
 
-async function main(candidate) {
+async function main(candidate, afterPublish) {
   let result;
   try {
-    const bindings = productionQueues(candidateConfig(candidate));
-    result = await checkProductionQueues({ ...bindings, account: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN });
+    const config = candidateConfig(candidate);
+    const bindings = { ...productionQueues(config), ...productionConsumers(config) };
+    result = await checkProductionQueues({ ...bindings, afterPublish, account: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN });
   } catch {
     result = { status: 'invalid_candidate' };
   }
   const verified = result.status === 'verified';
   console.log(JSON.stringify({ candidate: /^[a-f0-9]{40}$/.test(candidate ?? '') ? candidate : null,
+    phase: afterPublish ? 'after_publish' : 'before_publish',
     ...result, ...(!verified && { guidance: guidance[result.status] }) }));
   if (!verified) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await main(process.argv[2]);
+  const args = process.argv.slice(2);
+  await main(args.find(a => !a.startsWith('--')), args.includes('--after-publish'));
 }
