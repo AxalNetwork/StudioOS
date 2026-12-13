@@ -6,6 +6,7 @@ import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reconcileWindow } from '../engineering-notifications/reconcile.mjs';
+import { createIssueCheckpointStore } from './lib/workflowFailureCheckpoint.mjs';
 import { createWorkflowFailureReporter } from './lib/workflowFailureIssues.mjs';
 import { ensureMainRedIssue } from './health-alert-episodes.mjs';
 import { isSuccessfulProductionRun, workflowFailureHints } from './lib/workflowFailureHints.mjs';
@@ -119,7 +120,7 @@ function validateCheckpoint(state, until) {
   for (const row of state.tracked) {
     if (!positive(row?.id) || tracks.has(row.id) || !Number.isSafeInteger(row.done) || row.done < 0 ||
         typeof row.pending !== 'boolean' || !positive(row.created) || row.created > until) throw new Error('invalid_failure_checkpoint');
-    tracks.set(row.id, row);
+    tracks.set(row.id, { id: row.id, done: row.done, pending: row.pending, created: row.created });
   }
   return tracks;
 }
@@ -275,14 +276,47 @@ async function main(env) {
     if (errors) throw new Error('incomplete_dispatched_batch');
     return;
   }
-  let state;
-  try { state = JSON.parse(await readFile(env.CURSOR_FILE, 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  if (!state) console.warn('::warning::No saved workflow-failure checkpoint. Reconciling the most recent hour of created runs.');
-  const next = await reconcileFailures(options, state, Date.now());
-  await writeOutcomeSummary(outcomes, env.GITHUB_STEP_SUMMARY);
+  await runScheduledReconciliation(options, outcomes, env, Date.now());
+}
+
+export async function runScheduledReconciliation(options, outcomes, env, now) {
+  const summary = env.GITHUB_STEP_SUMMARY;
+  const reportGap = async (level, message) => {
+    console[level]('::' + level.replace('warn', 'warning') + '::' + message);
+    if (summary) await appendFile(summary, '### Workflow failure checkpoint\n\n' + message + '\n\n');
+  };
+  let store, durable, state;
+  try {
+    store = createIssueCheckpointStore({
+      api: options.api, repository, issueNumber: env.WORKFLOW_FAILURE_STATE_ISSUE,
+    });
+    durable = await store.read();
+    state = durable?.state;
+    if (!durable) {
+      try { state = JSON.parse(await readFile(env.CURSOR_FILE, 'utf8')); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    if (state !== undefined) {
+      const until = Math.floor(now / 1000) * 1000;
+      if (!state || !positive(state.activation) || state.activation > state.until) throw new Error('invalid_activation_time');
+      validateCheckpoint(state, until);
+    }
+  } catch (error) {
+    await reportGap('error', 'The workflow failure checkpoint could not be read or verified. Coverage since the last complete scan is unknown through ' + new Date(now).toISOString() + '. No checkpoint was advanced.');
+    throw error;
+  }
+  if (!state) {
+    const gap = 'No workflow failure checkpoint is available. The last complete scan time is unknown. Coverage is unverified through ' + new Date(now).toISOString() + '. No checkpoint was advanced.';
+    await reportGap('warn', gap);
+    await store.alertGap(gap);
+    return;
+  }
+  const next = await reconcileFailures(options, state, now);
+  await writeOutcomeSummary(outcomes, summary);
+  await store.write(durable, next);
   await writeFile(env.CURSOR_FILE + '.tmp', JSON.stringify(next), { mode: 0o600 });
   await rename(env.CURSOR_FILE + '.tmp', env.CURSOR_FILE);
+  if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, 'checkpoint_saved=true\n');
   console.log('Reconciled through ' + new Date(next.until).toISOString() + ', tracking ' + next.tracked.filter(row => row.pending).length + ' unfinished runs.');
 }
 
