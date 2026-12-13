@@ -9,6 +9,7 @@ code. Reading an old audit as a to-do list is how work gets redone.
 
 | File | Covers |
 | --- | --- |
+| `PRODUCTION_OPS_2026-12-13.md` | #8797 and #8754: each scheduled production job's state on 2026-12-13 by cause (operational, scheduling, permission or credential), what the hourly check reported and missed, and the six approvals, secrets and decisions only the owner or the admin slot can make. |
 | `EADWYN_RUNTIME_2026-11-29.md` | #9291: the #9271 supplement's nine-area Eadwyn verification matrix run against `main` at `d47ab3e59b`. Each case is Observed (none: no real-role accounts until #8688), Fixture-tested (the passing test named) or Blocked (the open issue that unblocks it); no defect found beyond the filed tasks. |
 | `INCORPORATION_STATE_2026-11-15.md` | #6684 (E4 of #6680): what the read-only `scripts/report-incorporation-state.mjs` reports per incorporation jurisdiction (orders by status, a Stripe one-time price yes/no, template bodies and counsel approvals), how it is kept read only, and the operator's step 2 (results pending). |
 | `RUNTIME_DDL_2026-11-07.md` | Every runtime `ADD COLUMN` in the Worker: 360 blind ALTERs in 61 files, 359 for columns a migration already declares, so each fails as `duplicate column name` on every fresh isolate against an up-to-date database; the cohort bootstrap moved onto `runSchemaBootstrap` and the no-growth ratchet (#4568 R2-04). |
