@@ -41,7 +41,8 @@ export function createIssueCheckpointStore({ api, repository, issueNumber }) {
     },
 
     async write(previous, state) {
-      if (previous && (state.until < previous.state.until || state.activation !== previous.state.activation)) {
+      if (previous && (state.until < previous.state.until || state.activation !== previous.state.activation ||
+          state.recoveryFloor !== previous.state.recoveryFloor)) {
         throw new Error('checkpoint_regression');
       }
       const body = '<!-- ' + checkpointMarker + ' ' + JSON.stringify(state) + ' -->';

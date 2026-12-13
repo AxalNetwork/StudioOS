@@ -37,7 +37,7 @@ function fixture(runs, attempts = [], custom = {}) {
     if (!exact) throw Object.assign(new Error('not_found'), { status: 404 });
     return exact;
   };
-  return { api, calls, reports, evidence,
+  return { api, calls, reports, evidence, activation: now - hr,
     reporter: { report: async input => { reports.push(input); return { action: 'created', issueNumber: 21 }; } },
     hints: async input => { evidence.push(input); return { inheritedIssueNumber: 7 }; },
   };
@@ -199,4 +199,29 @@ test('#6675 operational summary counts distinct queue attempts and links verifie
   assert.match(result, /Other failed queue attempts: 1/);
   assert.match(result, /actions\/runs\/12\/attempts\/1/);
   assert.match(result, /Release superseded \(production-ownership\).*actions\/runs\/16\/attempts\/2/);
+});
+
+test('cold recovery finds a six-hour-old failure once and retains the rollout floor', async () => {
+  const f = fixture([
+    run(400, { created_at: iso(now - 6 * hr), updated_at: iso(now - 5 * hr) }),
+    run(401, { created_at: iso(now - 30 * hr), updated_at: iso(now - 29 * hr) }),
+    // An old creation can still finish within the recovery window.
+    run(402, { created_at: iso(now - 25 * hr), updated_at: iso(now - 23 * hr) }),
+    run(403, { created_at: iso(now - 25 * hr), updated_at: iso(now - 25 * hr + 1000) }),
+  ]);
+  f.activation = now - 28 * hr;
+  let state = await reconcileFailures(f, undefined, now);
+  assert.equal(state.activation, f.activation);
+  assert.equal(state.recoveryFloor, now - 24 * hr);
+  for (let i = 1; i <= 4; i++) state = await reconcileFailures(f, state, now + i * 300000);
+  assert.deepEqual(f.reports.map(x => x.run.id), [400, 402]);
+  assert.equal(state.activation, f.activation);
+  assert.equal(state.recoveryFloor, now - 24 * hr);
+});
+
+test('cold start refuses to infer activation from the execution clock', async () => {
+  const f = fixture([]);
+  delete f.activation;
+  await assert.rejects(reconcileFailures(f, undefined, now), /invalid_activation_time/);
+  assert.deepEqual(f.calls, []);
 });

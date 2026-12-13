@@ -79,10 +79,10 @@ test('durable cursor outranks a cache and cache can seed an empty issue', async 
   }
 });
 
-test('missing checkpoint records the unknown coverage once as an open alert and writes no checkpoint', async t => {
+test('missing checkpoint without a fixed rollout time alerts and refuses to write', async t => {
   const f = await fixture(t);
-  await f.run();
-  await f.run();
+  await assert.rejects(f.run(), /invalid_checkpoint_recovery_configuration/);
+  await assert.rejects(f.run(), /invalid_checkpoint_recovery_configuration/);
   assert.equal(f.issues.length, 1);
   assert.match(f.issues[0].body, /unknown.*2026-11-15T12:00:00.000Z/);
   assert.match(await readFile(f.env.GITHUB_STEP_SUMMARY, 'utf8'), /No workflow failure checkpoint/);
@@ -116,4 +116,17 @@ test('workflow has a pinned issue input and only saves refreshed cache output', 
   const job = config.split('\n  workflow-failures:\n')[1].split('\n  queue-stalled:\n')[0];
   assert.match(job, /WORKFLOW_FAILURE_STATE_ISSUE: \$\{\{ vars\.WORKFLOW_FAILURE_STATE_ISSUE \}\}/);
   assert.match(job, /steps\.reconcile-failures\.outputs\.checkpoint_saved == 'true'/);
+});
+
+test('a cold recovery reports the uncovered interval and persists the separate rollout and recovery floors', async t => {
+  const f = await fixture(t);
+  f.env.WORKFLOW_FAILURE_ACTIVATION = '2026-11-13T12:00:00Z';
+  await f.run();
+  const summary = await readFile(f.env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /Potentially uncovered completion interval: \[2026-11-13T12:00:00.000Z, 2026-11-14T12:00:00.000Z\)/);
+  assert.equal(f.issues.length, 1);
+  const next = JSON.parse(await readFile(f.env.CURSOR_FILE, 'utf8'));
+  assert.equal(next.activation, now - 48 * hour);
+  assert.equal(next.recoveryFloor, now - 24 * hour);
+  assert.deepEqual(f.writes, [{ body: marker(next) }]);
 });
