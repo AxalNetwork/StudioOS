@@ -70,6 +70,7 @@ export const SURFACES = [
   // user where their answers come from. The advisor home is also the human
   // advisor's own page, so its role and practice copy is on record below.
   ['copy', 'frontend/src/components/profile/ProfileFitSection.jsx', 'the profile band: skills, values, archetype, and where the answers come from'],
+  ['copy', 'frontend/src/pages/articles/ArticleReviewSheet.jsx', 'Eadwyn\'s proposed reply to a review comment, decided in the reply box (D9806)'],
   ['copy', 'frontend/src/pages/inbox/InboxRemove.jsx', 'Eadwyn\'s proposal to review old read notices on /inbox (D9831)'],
   ['copy', 'frontend/src/pages/ArchetypeCardPage.jsx', 'the full archetype card and its empty state'],
   ['copy', 'frontend/src/pages/founder/FounderStudioHome.jsx', 'the founder Studio home, around the Eadwyn chat'],
@@ -87,6 +88,7 @@ export const SURFACES = [
   // D701 (#1663) — Studio on a phone: the chat's phone pieces and the page's
   // URL model (tab, ticket type, project_id).
   ['copy', 'frontend/src/components/advisor/eadwynPhone.jsx', 'the Eadwyn chat\'s phone pieces (D701)'],
+  ['copy', 'frontend/src/lib/advisor/eadwynAvailability.js', 'the Studio conversation\'s availability banner, kept draft and link names (D9834 part 3)'],
   ['copy', 'frontend/src/pages/founder/studioPhoneModel.js', 'the founder Studio\'s tab, ticket route and venture in the URL (D701)'],
   ['copy', 'frontend/src/pages/founder/StudioPhone.jsx', 'the founder Studio on a phone: the Eadwyn bar and the Conversations list (D701)'],
   ['copy', 'frontend/src/pages/founder/EadwynMenu.jsx', 'the Eadwyn menu drawer (D701)'],
@@ -107,6 +109,8 @@ export const SURFACES = [
   // D6913 part 4: Eadwyn's proposal of a data room's open files not yet in the investor's Library.
   ['copy', 'frontend/src/pages/research/RoomLibrary.jsx', 'Research › Diligence room: Eadwyn\'s proposal card, its saving and failed states'],
   ['copy', 'frontend/src/pages/research/roomLibraryModel.js', 'the proposal\'s sentence, eyebrow, foot and outcome lines'],
+  ['copy', 'frontend/src/pages/research/MarketRemoval.jsx', 'Research › Markets: Eadwyn\'s proposal to review a reading for removal (D9804)'],
+  ['copy', 'frontend/src/pages/research/marketRemoval.js', 'that proposal\'s lead and foot, and the removal confirms\' words (D9804)'],
   ['copy', 'frontend/src/pages/research/FundRemoval.jsx', 'Research › My funds: Eadwyn\'s removal proposal card (D9803)'],
   ['copy', 'frontend/src/pages/research/fundRemoval.js', 'the removal proposal\'s sentence'],
 ];

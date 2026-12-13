@@ -8,6 +8,7 @@ import { readCaseByUid, PARTIES } from './formationQueue';
 import { addNote, notifyCaseStage, openRequest } from './formationRequests';
 import { acceptFiling, answerQuery, confirmPartnerRegistration, queryFiling, recordLegacyRegistration, rejectFiling, submitFiling, withdrawFiling } from './formationFilings';
 import type { RegisteredAddress } from './incorporationCompany';
+import { caseClosedNotices } from './formationPartnerNoticeProducers';
 
 type Body = Record<string, unknown>;
 type Case = NonNullable<Awaited<ReturnType<typeof readCaseByUid>>>;
@@ -124,7 +125,11 @@ async function caseAction(env: Env, kase: Case, action: HqAction, b: Body, actor
     }
     case 'cancel': {
       actor.hqWrite.receipts.push(receipt(env, kase, actor, 'case_cancelled'));
-      await caseWriteBatch(env, actor, [db.prepare("UPDATE formation_cases SET closed_at = datetime('now'), close_reason = 'cancelled', waiting_on = 'nobody', updated_at = datetime('now') WHERE id = ?").bind(kase.id)], 0);
+      await caseWriteBatch(env, actor, [
+        db.prepare("UPDATE formation_cases SET closed_at = datetime('now'), close_reason = 'cancelled', waiting_on = 'nobody', updated_at = datetime('now') WHERE id = ?").bind(kase.id),
+        // D6711 part 4: every firm that held the case is asked to delete what it read (recorded, sent only with counsel's wording).
+        caseClosedNotices(db, kase.id, actor.userId),
+      ], 0);
       break;
     }
     case 'refund-review': {

@@ -114,9 +114,11 @@ export async function payCase(client, state, { quoteUid, details = {} } = {}) {
   if (typeof quoteUid !== 'string' || !quoteUid) throw payRefusal('formation_quote_required', 'Read the fee lines before paying.');
   const companyName = String(details.company_name || '').trim();
   if (!companyName) throw payRefusal('company_name_required', 'Enter the company name before paying.');
-  let { stage, revision } = await toDetails(client, state.uid);
-  if (stage === 'details') ({ stage, revision } = await client.cases.advance(state.uid, 'quoted', { revision, quote_uid: quoteUid }));
-  if (stage !== 'quoted') throw payRefusal('formation_case_stage', 'This case cannot be paid at this step.');
+  const { stage, revision } = await toDetails(client, state.uid);
+  const paymentStage = stage === 'details'
+    ? (await client.cases.advance(state.uid, 'quoted', { revision, quote_uid: quoteUid })).stage
+    : stage;
+  if (paymentStage !== 'quoted') throw payRefusal('formation_case_stage', 'This case cannot be paid at this step.');
   const office = String(details.registered_office || '').trim();
   return client.order({ case_uid: state.uid, company_name: companyName, registered_agent_address: office || null });
 }

@@ -194,12 +194,16 @@ test('#5460 old detail reads cannot replace a newer route and refused preview ca
     const path = urlOf(raw).pathname;
     if (path.endsWith(A)) return old.promise;
     if (path.endsWith(B)) return Response.json(detail(B, 2, { title: 'PRIVATE FIXTURE' }));
+    // D5460-p2: the preview section reads the server's simulated preview; a refusal shows as refused, nothing else.
+    if (path.endsWith(B + '/preview')) return bad(403, 'not_permitted');
     throw new Error('Unexpected read ' + path);
   });
   await withPage('/admin/deals/' + A, async (page) => {
     await act(async () => tools.navigate('/admin/deals/' + B + '?section=preview'));
     await page.flush();
-    assert.match(page.text(), /server does not yet serve a preview/);
+    assert.match(page.text(), /Investor preview/);
+    assert.match(page.text(), /cannot read this private workspace/);
+    assert.doesNotMatch(page.text(), /simulated, not published/);
     assert.doesNotMatch(page.text(), /PRIVATE FIXTURE|Save changes/);
     await act(async () => old.resolve(Response.json(detail(A, 1, { title: 'OUTDATED FIXTURE' }))));
     await follow(page, '/admin/deals/' + B);

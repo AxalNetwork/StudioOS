@@ -16,8 +16,12 @@
  *
  * LIMITS (D5586 part 6). The provider and `provider:region` caps come from D1's `swarm_provider_caps`, read on each
  * call over `COORDINATOR_LIMITS` (`readSwarmCaps`). No row, or a read that fails, leaves a provider with no cap, so a
- * compute lease waits (bounded) and is never admitted. Inline swarm tickets are admitted by the venture policy the
- * caller read (`readVenturePolicy`, `swarm_venture_policies`).
+ * compute lease waits (bounded) and is never admitted.
+ *
+ * VENTURE POLICY (D5586 part 7, the owner's answer D1). The coordinator reads each venture's policy from D1's
+ * `swarm_venture_policies` itself (`readVenturePolicy`) for `swarm.request` and `swarm.promote`, exactly as its alarm
+ * does; a caller sends no policy and cannot widen one. No row is the closed policy, so nothing is admitted; a row or
+ * read that does not read whole is refused `policy_unavailable`, never assumed.
  *
  * PROVIDER READER (D5586 part 6). `reconcile` reads Cloudflare through the `AGENT_TASK` Workflow binding
  * (`cloudflareProviderReader`); every other provider reads `unknown`, and its slot keeps its place.
@@ -30,7 +34,7 @@
 import type { Env } from '../types';
 import { DurableWorkspaceAdmissionStore } from '../services/agents/workspaceAdmissionStore';
 import { createAdmissionControl, holds, type AdmissionLimits, type AdmissionState, type ProviderStateReader } from '../services/agents/workspaceAdmission';
-import { readPromotePolicies, readSwarmCaps } from '../services/agents/swarmPolicyRecord';
+import { readPromotePolicies, readSwarmCaps, readVenturePolicy } from '../services/agents/swarmPolicyRecord';
 import { cloudflareProviderReader } from '../services/agents/workspaceProviderReader';
 import { swarmOf, ticketOwnerKey, ventureKey } from '../services/agents/swarmAdmission';
 import { workspaceReference } from '../services/agents/workspaceSpec';
@@ -185,8 +189,18 @@ export class WorkspaceAdmission implements DurableObject {
         if (o.ticket) return clientRefusal('swarm_ticket');
         return op === 'admission.settle' ? admission.release(a, b, c) : admission.cancel(a, b);
       }
-      case 'swarm.request': return swarm.request(a, b, c);
-      case 'swarm.promote': return { ok: true, value: await swarm.promote(a) };
+      // D5586-p7: the policy is D1's, read here for the caller's own venture; the caller sends only its facts.
+      case 'swarm.request': {
+        const read = await readVenturePolicy(this.env, venture);
+        if (read.state === 'unavailable') return clientRefusal('policy_unavailable', 503);
+        return swarm.request(a, read.policy, b);
+      }
+      case 'swarm.promote': {
+        const read = await readVenturePolicy(this.env, venture);
+        if (read.state === 'unavailable') return clientRefusal('policy_unavailable', 503);
+        const used = (a as Record<string, { storage_used_bytes: number | null }>)[own].storage_used_bytes;
+        return { ok: true, value: await swarm.promote({ [own]: { policy: read.policy, storage_used_bytes: used } }) };
+      }
       case 'swarm.settle': {
         if ((await ownerOf(a)).ticket !== own) return clientRefusal('ticket_not_found', 403);
         return swarm.settle(a, b, c);

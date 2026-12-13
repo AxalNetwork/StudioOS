@@ -448,3 +448,81 @@ test('D10041: only --wait-for-decision waits 240 minutes, inside the admission j
   const script = readFileSync(new URL('../verify-production-candidate.mjs', import.meta.url), 'utf8');
   assert.match(script, /const deadline = Date\.now\(\) \+ waitFor\(mode\);/);
 });
+
+// D10041 (#10041): the polling loop over time. A fake clock advances one minute per poll (the real one-minute
+// delay is replaced), and each phase's API answers take over at its start minute. Times are minutes from start.
+async function pollingCLI(t, { mode = '--wait-for-decision', phases }) {
+  const dir = mkdtempSync(join(tmpdir(), 'release-polling-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = join(dir, 'output'), summary = join(dir, 'summary'), mock = join(dir, 'clock.mjs');
+  writeFileSync(output, '');
+  writeFileSync(summary, '');
+  const timeline = {};
+  for (const { from, fixture, deployed } of phases) {
+    const replies = {};
+    await verifyCandidate(a, async path => (replies['https://api.github.com' + path] = await actions(fixture)(path)), async () => deployed);
+    if (deployed) replies['https://axal.vc/api/public/version'] = { sha: deployed, version_id: null, built_at: null, missing: [] };
+    for (const [url, body] of Object.entries(replies)) (timeline[url] ??= []).push([from * 60_000, body]);
+  }
+  writeFileSync(mock, `import { createRequire, syncBuiltinESMExports } from 'node:module';
+    const timeline = JSON.parse(process.env.TIMELINE);
+    let now = 0, polls = 0;
+    Date.now = () => now;
+    const timers = createRequire(import.meta.url)('node:timers/promises');
+    timers.setTimeout = async ms => { if (ms >= 60_000) polls++; now += ms; };
+    syncBuiltinESMExports();
+    process.on('exit', () => console.error('polls ' + polls + ' minutes ' + now / 60_000));
+    globalThis.fetch = async url => {
+      const entries = timeline[url];
+      if (!entries) return new Response(null, { status: 503 });
+      const live = entries.filter(([from]) => from <= now).at(-1);
+      return live ? Response.json(live[1]) : new Response(null, { status: 503 });
+    };`);
+  const result = spawnSync(process.execPath, ['--import', mock, fileURLToPath(new URL('../verify-production-candidate.mjs', import.meta.url)), a, mode], {
+    encoding: 'utf8', timeout: 20_000,
+    env: { TIMELINE: JSON.stringify(timeline), GITHUB_SHA: a, GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'push', GITHUB_REPOSITORY: repo,
+      GH_TOKEN: 'fixture', STUDIOOS_RELEASE_CHECK: 'initial', GITHUB_RUN_ID: '31', GITHUB_RUN_ATTEMPT: '2', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+  });
+  if (result.error) throw result.error;
+  const [, polls, minutes] = /polls (\d+) minutes ([\d.]+)/.exec(result.stderr) ?? [];
+  // Minutes are whole: the deployed-version read's one-second retries also advance the fake clock.
+  const report = JSON.parse(result.stdout.split('\n').find(line => line.startsWith('{')));
+  return { code: result.status, status: report.status, output: readFileSync(output, 'utf8'), polls: Number(polls), minutes: Math.floor(Number(minutes)) };
+}
+const pending = { jobChange: { status: 'in_progress', conclusion: null } };
+
+test('D10041: a check that turns green late is admitted, and one that turns red late is refused', async t => {
+  const late = await pollingCLI(t, { phases: [{ from: 0, fixture: pending }, { from: 200, fixture: {} }] });
+  assert.deepEqual([late.status, late.code, late.output, late.minutes], ['verified', 0, 'decision=verified\n', 200]);
+  const red = await pollingCLI(t, { phases: [{ from: 0, fixture: pending }, { from: 200, fixture: { jobChange: { conclusion: 'failure' } } }] });
+  assert.deepEqual([red.status, red.code, red.output, red.minutes], ['blocked', 1, '', 200]);
+  // A run cancelled while admission waits is a failed check, never a pass.
+  const cancelled = await pollingCLI(t, { phases: [{ from: 0, fixture: pending }, { from: 30, fixture: { runChange: { conclusion: 'cancelled' } } }] });
+  assert.deepEqual([cancelled.status, cancelled.code, cancelled.output], ['blocked', 1, '']);
+});
+
+test('D10041: the last poll is the one before 240 minutes; a check still pending then ends waiting with no decision', async t => {
+  // Polls run at minutes 0 to 239. After the 239th the one-minute sleep reaches the deadline and the loop stops
+  // without another read, so a check that turns green at 240 is not admitted: the boundary fails closed.
+  const live = (from, fixture) => ({ from, fixture, deployed: a });
+  const last = await pollingCLI(t, { phases: [live(0, pending), live(239, {})] });
+  assert.deepEqual([last.status, last.output, last.polls], ['verified', 'decision=verified\n', 239]);
+  const atDeadline = await pollingCLI(t, { phases: [live(0, pending), live(240, {})] });
+  assert.deepEqual([atDeadline.status, atDeadline.code, atDeadline.output, atDeadline.polls, atDeadline.minutes], ['waiting', 1, '', 240, 240]);
+  // --wait keeps D5501's 95 minutes: a check that turns green at 95 is never seen.
+  const bot = await pollingCLI(t, { mode: '--wait', phases: [live(0, pending), live(95, {})] });
+  assert.deepEqual([bot.status, bot.code, bot.minutes], ['waiting', 1, 95]);
+  assert.equal((await pollingCLI(t, { mode: '--wait', phases: [live(0, pending), live(94, {})] })).status, 'verified');
+});
+
+test('D10041: a candidate superseded or made stale while it waits is skipped, never admitted', async t => {
+  const superseded = await pollingCLI(t, { phases: [{ from: 0, fixture: pending }, { from: 120, fixture: { main: b } }] });
+  assert.deepEqual([superseded.status, superseded.code, superseded.output, superseded.minutes], ['superseded', 0, 'decision=superseded\n', 120]);
+  // An ancestor inside the bound waits; production moves past it at minute 90, so it is stale before its check turns green.
+  const behind = { main: b, compares: { [`${b}...${a}`]: comparison(b, a, { by: 2 }), [`${c}...${a}`]: comparison(c, a, { by: 1 }) } };
+  const stale = await pollingCLI(t, { phases: [
+    { from: 0, fixture: { ...behind, ...pending }, deployed: a },
+    { from: 90, fixture: { ...behind, ...pending }, deployed: c },
+    { from: 100, fixture: behind, deployed: c }] });
+  assert.deepEqual([stale.status, stale.code, stale.output, stale.minutes], ['stale', 0, 'decision=stale\n', 90]);
+});

@@ -11,6 +11,7 @@ They do not change production application state.
 | `install-scanner.mjs` | Expose reviewed scanner metadata and job-private installation without caller-controlled versions or URLs (D5531). |
 | `merge-test-deps.mjs` | Merge test dependency and timing artifacts deterministically (D5608). |
 | `no-anthropic-in-prod.mjs` | Enforce the production Advisor provider boundary (D5339). |
+| `pr-lane.mjs` | D10059: report a pull request's CI lanes and what they would run, in shadow; with failed job names, count the failures the lanes would have skipped. Changes no check. |
 | `pool-contract.mjs` | The untrusted pool contract: every job a pull request starts runs hosted or in `untrusted`, with a read-only token, no id-token, no secret and no environment; deploys run only from main or a dispatch (D8072). |
 | `queue-larger-runners.mjs` | D8962: the proposed `runs-on` that puts merge-queue Worker parts on the "StudioOS Included Compute" larger runners behind `vars.CI_QUEUE_LARGE_RUNNERS`, a reader for its routing expressions, and GET-only shard timings (median and p90 per part and runner) from successful `merge_group` runs of `ci.yml`. Tests: `frontend/test/ci_queue_larger_runners_8962.test.mjs`. |
 | `queue-ref-alive.sh` | Distinguish a missing merge-queue ref from an unavailable remote. |

@@ -166,19 +166,35 @@ function evidenceOf(l: LinkRow, res: StudyRefResolution, withPinned: boolean) {
     ...(withPinned ? { pinned: res.pinned } : {}) };
 }
 
+/** #7723's value for a term the source did not state (`billing_period`, `contract_term`). */
+const NOT_STATED = 'not_stated';
 const termsKey = (p: Pinned) => JSON.stringify(PRICE_LINE_TERMS.map((t) => p[t] ?? null));
 const termsOf = (p: Pinned) => Object.fromEntries(PRICE_LINE_TERMS.map((t) => [t, p[t] ?? null]));
 
 /**
  * The study's prices in lines. A line holds prices whose every term in `PRICE_LINE_TERMS` is equal, as stated (text
  * compared as text: nothing converted, annualised, averaged or summed). A price that shares its terms with no other
- * stands alone, marked not comparable, with the terms on which it differs from the nearest other price.
+ * stands alone, marked not comparable, with the terms on which it differs from the nearest other price. A term the
+ * source left `not_stated` matches nothing, not even another `not_stated`: an unknown term is not an equal one. One
+ * observation linked to several alternatives is one price, listed once with every alternative that links it.
  */
-export function priceLines(prices: { alternative_uid: string; ref_uid: string; price: Pinned }[]) {
+export function priceLines(input: { alternative_uid: string; ref_uid: string; price: Pinned }[]) {
+  const byRef = new Map<string, { alternative_uid: string; alternative_uids: string[]; ref_uid: string; price: Pinned }>();
+  for (const p of input) {
+    const seen = byRef.get(p.ref_uid);
+    if (seen) { if (!seen.alternative_uids.includes(p.alternative_uid)) seen.alternative_uids.push(p.alternative_uid); continue; }
+    byRef.set(p.ref_uid, { ...p, alternative_uids: [p.alternative_uid] });
+  }
+  const prices = [...byRef.values()];
+  const unstated = (p: Pinned) => PRICE_LINE_TERMS.filter((t) => p[t] === NOT_STATED);
   const groups = new Map<string, typeof prices>();
-  for (const p of prices) groups.set(termsKey(p.price), [...(groups.get(termsKey(p.price)) ?? []), p]);
+  for (const p of prices) {
+    // A price with a term not stated stands alone: its key is its own reference.
+    const key = unstated(p.price).length ? `unstated:${p.ref_uid}` : termsKey(p.price);
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
   const entry = (p: (typeof prices)[number]) => ({
-    alternative_uid: p.alternative_uid, ref_uid: p.ref_uid, competitor_name: p.price.competitor_name, product: p.price.product,
+    alternative_uid: p.alternative_uid, alternative_uids: p.alternative_uids, ref_uid: p.ref_uid, competitor_name: p.price.competitor_name, product: p.price.product,
     plan: p.price.plan, amount: p.price.amount, region: p.price.region, captured_on: p.price.captured_on, source_kind: p.price.source_kind,
     source_url: p.price.source_url,
   });
@@ -194,8 +210,9 @@ export function priceLines(prices: { alternative_uid: string; ref_uid: string; p
       const differs = PRICE_LINE_TERMS.filter((t) => (o.price[t] ?? null) !== (group[0].price[t] ?? null));
       if (!nearest || differs.length < nearest.differs.length) nearest = { ref_uid: o.ref_uid, differs };
     }
-    notComparable.push({ ...entry(group[0]), terms, reason: nearest ? 'terms_differ' : 'no_other_price',
-      differs_on: nearest?.differs ?? [], nearest_ref_uid: nearest?.ref_uid ?? null });
+    const notStated = unstated(group[0].price);
+    notComparable.push({ ...entry(group[0]), terms, reason: notStated.length ? 'term_not_stated' : nearest ? 'terms_differ' : 'no_other_price',
+      differs_on: notStated.length ? notStated : nearest?.differs ?? [], nearest_ref_uid: nearest?.ref_uid ?? null });
   }
   return { lines, not_comparable: notComparable };
 }

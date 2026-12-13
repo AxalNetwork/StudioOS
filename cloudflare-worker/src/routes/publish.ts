@@ -5,7 +5,8 @@
  * loads the rows the member may touch, and answers each refusal with its
  * code and our sentence.
  *
- *   GET    /destinations?project=                  the viewer's publish-capable connections and their places
+ *   GET    /destinations?project=                  the viewer's publish-capable connections and their places; each place's
+ *                                                  enabled_by/enabled_at and posts_today, each connection's refreshed_at (D9798)
  *   POST   /destinations/refresh/:integrationUid   { project } re-read the places the adapter lists
  *   PUT    /destinations/:uid?project=             { enabled, daily_cap? } by the connection's owner; logged
  *   POST   /drafts                                 { project_id, module, source_refs?, text?, team_only_included? }
@@ -103,11 +104,16 @@ const draftView = (d: DraftRow) => {
     named_consent: parse(d.named_consent_json, []),
   };
 };
-const destinationView = (d: DestinationRow) => {
+const destinationView = (d: DestinationRow & { enabled_at?: string | null; enabled_by_name?: string | null; posts_today?: number | null }) => {
   const target = publishTarget(d.provider_key);
   return {
     uid: d.uid, provider_key: d.provider_key, external_account_id: d.external_account_id, account: d.display_name, audience: d.audience_label ?? target?.audience ?? null,
     enabled: Number(d.enabled) === 1, daily_cap: d.daily_cap ?? PUBLISH_DAILY_CAP, cap_ceiling: PUBLISH_DAILY_CAP, retract: target?.retract ?? 'unknown',
+    // D9798: who last turned the place on and when, as stored by PUT /destinations/:uid. A place never turned on,
+    // or a person with no name, reads null (Not recorded).
+    enabled_by: d.enabled_by_name ?? null, enabled_at: d.enabled_at ?? null,
+    // D9798: posts counted against today's cap, by the cap check's own predicate (SENDS_TODAY_WHERE, UTC day).
+    posts_today: d.posts_today == null ? null : Number(d.posts_today),
   };
 };
 
@@ -121,9 +127,20 @@ publish.get('/destinations', handle(async (c, ctx) => {
   const connections = [];
   for (const row of rows as IntegrationRow[]) {
     if (!publishTarget(row.provider_key) || !getProviderImpl(row.provider_key)?.publish) continue;
-    const dests = project?.company_id == null ? [] : ((await c.env.DB.prepare('SELECT * FROM publish_destinations WHERE integration_id = ? AND company_id = ? ORDER BY id')
-      .bind(row.id, project.company_id).all()).results || []) as DestinationRow[];
-    connections.push({ uid: row.uid, provider_key: row.provider_key, destinations: dests.map(destinationView) });
+    const dests = project?.company_id == null ? [] : ((await c.env.DB.prepare(
+      `SELECT d.*, NULLIF(trim(u.name), '') AS enabled_by_name,
+              (SELECT COUNT(*) FROM publish_sends s WHERE s.destination_id = d.id AND (s.status = 'sending' OR (s.sent_at IS NOT NULL AND s.sent_at >= datetime('now', 'start of day')))) AS posts_today
+         FROM publish_destinations d LEFT JOIN users u ON u.id = d.enabled_by
+        WHERE d.integration_id = ? AND d.company_id = ? ORDER BY d.id`)
+      .bind(row.id, project.company_id).all()).results || []) as Array<DestinationRow & { enabled_by_name: string | null; posts_today: number }>;
+    // D9798: when this connection's places were last refreshed for this company; never refreshed reads null.
+    const refreshed = project?.company_id == null ? null : await c.env.DB.prepare(
+      'SELECT refreshed_at, listed FROM publish_destination_refreshes WHERE integration_id = ? AND company_id = ?',
+    ).bind(row.id, project.company_id).first() as { refreshed_at: string; listed: number } | null;
+    connections.push({
+      uid: row.uid, provider_key: row.provider_key, destinations: dests.map(destinationView),
+      refreshed_at: refreshed?.refreshed_at ?? null, refreshed_listed: refreshed ? Number(refreshed.listed) : null,
+    });
   }
   let canPublishHere = true;
   try { await canPublish(c.env, { user: ctx.user, support: ctx.support, projectId }); } catch { canPublishHere = false; }
@@ -140,13 +157,19 @@ publish.post('/destinations/refresh/:integrationUid', handle(async (c, ctx) => {
   const project = await c.env.DB.prepare('SELECT company_id FROM projects WHERE id = ?').bind(projectId).first() as { company_id: number } | null;
   const listed = (await impl.listDestinations(c.env, integration!)).slice(0, 50);
   const ok = listed.filter((d) => typeof d?.external_account_id === 'string' && d.external_account_id && typeof d.display_name === 'string' && d.display_name);
+  // D9798: the refresh is recorded even when it lists nothing, with who ran it and how many places it listed.
+  const stamp = c.env.DB.prepare(
+    `INSERT INTO publish_destination_refreshes (integration_id, company_id, refreshed_at, refreshed_by, listed) VALUES (?, ?, datetime('now'), ?, ?)
+     ON CONFLICT (integration_id, company_id) DO UPDATE SET refreshed_at = excluded.refreshed_at, refreshed_by = excluded.refreshed_by, listed = excluded.listed`,
+  ).bind(integration!.id, project!.company_id, ctx.user.id, ok.length);
+  if (!ok.length) await stamp.run();
   if (ok.length) {
     // New places arrive off; a place already here keeps its switch.
-    await c.env.DB.batch(ok.map((d) => c.env.DB.prepare(
+    await c.env.DB.batch([stamp, ...ok.map((d) => c.env.DB.prepare(
       `INSERT INTO publish_destinations (uid, integration_id, company_id, provider_key, external_account_id, display_name, audience_label)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (integration_id, company_id, external_account_id) DO UPDATE SET display_name = excluded.display_name, audience_label = excluded.audience_label, updated_at = datetime('now')`,
-    ).bind(crypto.randomUUID(), integration!.id, project!.company_id, integration!.provider_key, d.external_account_id.slice(0, 200), d.display_name.slice(0, 200), d.audience_label ? String(d.audience_label).slice(0, 200) : null)));
+    ).bind(crypto.randomUUID(), integration!.id, project!.company_id, integration!.provider_key, d.external_account_id.slice(0, 200), d.display_name.slice(0, 200), d.audience_label ? String(d.audience_label).slice(0, 200) : null))]);
   }
   return c.json({ listed: ok.length });
 }));

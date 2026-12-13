@@ -42,6 +42,14 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+UNRECORDED_BASES = ('not recorded', 'pending', 'unconfirmed')
+
+
+def recorded_basis(value):
+    """True only for a written retention basis: absent, blank, unreadable or placeholder bases are not one (#6654)."""
+    return isinstance(value, str) and bool(value.strip()) and value.strip().lower() not in UNRECORDED_BASES
+
+
 def approved_classes(registry):
     if not isinstance(registry, dict) or registry.get('version') != 1:
         raise ValueError('A versioned counsel-approved registry is required (#6650).')
@@ -57,8 +65,7 @@ def approved_classes(registry):
             raise ValueError('An unreadable inventory class is refused.')
         if item.get('locked_copy') != 'yes' or item.get('class') != 'record' or item.get('bucket') != 'studioos-files':
             continue
-        basis = item.get('retention_basis')
-        if not isinstance(basis, str) or not basis.strip() or basis.strip().lower() in ('not recorded', 'pending', 'unconfirmed'):
+        if not recorded_basis(item.get('retention_basis')):
             continue
         if item.get('retention_days') != RETENTION_DAYS:
             continue
@@ -200,6 +207,47 @@ class SuppressedObjectRefused(ValueError):
     """A restore asked for an object the suppression ledger names. Refused, never warned (D6654)."""
 
 
+class RestoreIncomplete(ValueError):
+    """An archive object failed to read or verify part-way through a restore (#6654).
+
+    `receipt` counts what happened before the stop: restored, suppressed, failed (the object that stopped it) and
+    not_attempted (the rest), so the four add up to the objects the restore covered. Objects already written stay in
+    the fresh private target, and the receipt says how many there are.
+    """
+
+    def __init__(self, receipt):
+        super().__init__('Restore stopped at an object that failed to read or verify.')
+        self.receipt = receipt
+
+
+def checked_entries(manifest):
+    """The manifest's entries, each checked before anything is decided, created or fetched (#6654).
+
+    An entry needs a key, an archive reference inside this snapshot naming that key's hash and the entry's digest, a
+    digest, a size and a recorded retention basis. An absent, blank or placeholder basis refuses the whole restore,
+    as the copy refuses such a class. A key listed twice is refused, so a receipt counts real objects.
+    """
+    entries = manifest.get('entries')
+    if not isinstance(entries, list):
+        raise ValueError('Invalid manifest.')
+    seen = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get('key'), str) or not entry['key']:
+            raise ValueError('Invalid manifest.')
+        digest, size = entry.get('sha256'), entry.get('size')
+        if (not isinstance(digest, str) or not re.fullmatch('[a-f0-9]{64}', digest)
+                or not isinstance(size, int) or isinstance(size, bool) or size < 0):
+            raise ValueError('Invalid manifest.')
+        if entry.get('archive') != ARCHIVE_PREFIX + manifest['run_id'] + '/objects/' + sha(entry['key'].encode()) + '/' + digest:
+            raise ValueError('Archive reference escaped the snapshot.')
+        if not recorded_basis(entry.get('retention_basis')):
+            raise ValueError('A manifest entry has no recorded retention basis; the restore is refused.')
+        if entry['key'] in seen:
+            raise ValueError('A key is listed twice in the manifest.')
+        seen.add(entry['key'])
+    return entries
+
+
 class SuppressionLedger:
     """The complete record suppression ledger, read before a restore touches any archive object (D6654)."""
 
@@ -293,7 +341,7 @@ def restore(store, manifest, target, suppression_check, keys=None):
         raise ValueError('A current suppression-ledger checker is required (#6654).')
     if manifest.get('version') != 1 or not re.fullmatch('[a-f0-9-]{36}', manifest.get('run_id', '')):
         raise ValueError('Invalid manifest.')
-    entries = manifest['entries']
+    entries = checked_entries(manifest)
     decisions = []
     for entry in entries:
         decision = decide(entry)
@@ -308,21 +356,22 @@ def restore(store, manifest, target, suppression_check, keys=None):
             raise SuppressedObjectRefused('Restoring an erased object is refused (D6654).')
     target = Path(target)
     target.mkdir(mode=0o700, parents=True, exist_ok=False)
+    covered = [(entry, decision) for entry, decision in zip(entries, decisions) if keys is None or entry['key'] in wanted]
     count = suppressed = 0
-    for entry, decision in zip(entries, decisions):
-        if keys is not None and entry['key'] not in wanted:
-            continue
+    for done, (entry, decision) in enumerate(covered):
         if decision == 'suppress':
             suppressed += 1
             continue
-        if not entry['archive'].startswith(ARCHIVE_PREFIX + manifest['run_id'] + '/objects/'):
-            raise ValueError('Archive reference escaped the snapshot.')
-        data = store.get(entry['archive'], archive=True)
-        if len(data) != entry['size'] or sha(data) != entry['sha256']:
-            raise ValueError('Restore checksum mismatch.')
-        path = target / sha(entry['key'].encode())
-        path.write_bytes(data)
-        path.chmod(0o600)
+        try:
+            data = store.get(entry['archive'], archive=True)
+            if len(data) != entry['size'] or sha(data) != entry['sha256']:
+                raise ValueError('Restore checksum mismatch.')
+            path = target / sha(entry['key'].encode())
+            path.write_bytes(data)
+            path.chmod(0o600)
+        except Exception as error:
+            raise RestoreIncomplete({'restored': count, 'suppressed': suppressed, 'failed': 1,
+                                     'not_attempted': len(covered) - done - 1}) from error
         count += 1
     return {'restored': count, 'suppressed': suppressed}
 
@@ -391,8 +440,13 @@ def restore_main(argv):
     ledger = load_ledger(d1_query(account, args.d1_database_id, os.environ.get('CLOUDFLARE_API_TOKEN', '')))
     store = AwsStore(account)
     manifest = json.loads(store.get(ARCHIVE_PREFIX + args.run_id + '/manifest.json', archive=True))
-    result = restore(store, manifest, args.target, ledger)
-    print(json.dumps({'outcome': 'restored', **result}))
+    try:
+        result = restore(store, manifest, args.target, ledger)
+    except RestoreIncomplete as stopped:
+        # Counts only, never a key or a path: the operator learns what is in the target before the generic failure.
+        print(json.dumps({'outcome': 'incomplete', **stopped.receipt}))
+        raise
+    print(json.dumps({'outcome': 'restored', **result, 'failed': 0, 'not_attempted': 0}))
 
 
 def main():

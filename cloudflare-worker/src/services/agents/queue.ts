@@ -120,6 +120,9 @@ function scopeBinds(s: Scope, includeProjects: boolean): (string | number)[] {
 // D9602 part 3: a proposal names its task (`task_id`) and its run (`run_key` is `agent:<run uid>`) from the moment it
 // is written, so the projects that close it are read through those, never through the run's later `proposal_uid`.
 // Both statements below write that join out in full.
+// D9602 part 8: a handoff's own proposal is keyed `agent:ho-<run uid>` (`handoffs.ts` `proposeHandoff`), naming the run
+// that asked for the handoff, so the run is read past the `ho-` too (the `CASE` in each join below). Without it the rule found such a proposal by its
+// task alone, and a run about a project whose task is about none left it open to the whole company.
 type ProposalProjects = { task_project: number | null; run_project: number | null };
 
 /**
@@ -134,7 +137,7 @@ async function closedProposalProjects(env: Env, s: Scope, user: User): Promise<s
        FROM ai_rail_proposals p
        JOIN team_agents a ON a.id = p.agent_id
        LEFT JOIN scope_tasks t ON t.id = p.task_id
-       LEFT JOIN agent_task_runs r ON substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+       LEFT JOIN agent_task_runs r ON substr(p.run_key, 1, 6) = 'agent:' AND r.uid = CASE WHEN substr(p.run_key, 7, 3) = 'ho-' THEN substr(p.run_key, 10) ELSE substr(p.run_key, 7) END
       WHERE a.scope_kind = 'company' AND a.company_id = ?
         AND (t.context_project_id IS NOT NULL OR r.context_project_id IS NOT NULL)`,
   ).bind(s.id).all<ProposalProjects>()).results ?? [];
@@ -149,7 +152,7 @@ async function closedProposal(env: Env, r: QueueRow, user: User): Promise<boolea
     `SELECT t.context_project_id AS task_project, r.context_project_id AS run_project
        FROM ai_rail_proposals p
        LEFT JOIN scope_tasks t ON t.id = p.task_id
-       LEFT JOIN agent_task_runs r ON substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+       LEFT JOIN agent_task_runs r ON substr(p.run_key, 1, 6) = 'agent:' AND r.uid = CASE WHEN substr(p.run_key, 7, 3) = 'ho-' THEN substr(p.run_key, 10) ELSE substr(p.run_key, 7) END
       WHERE p.uid = ?`,
   ).bind(r.uid).first<ProposalProjects>();
   if (!row || (row.task_project == null && row.run_project == null)) return false;
@@ -183,7 +186,7 @@ export async function queueList(env: Env, s: Scope, f: QueueFilter, user: User):
         AND (? IS NULL OR p.id < ?)
         AND (a.scope_kind <> 'company' OR (
               NOT EXISTS (SELECT 1 FROM scope_tasks t WHERE t.id = p.task_id AND t.context_project_id IN (SELECT value FROM json_each(?)))
-          AND NOT EXISTS (SELECT 1 FROM agent_task_runs r WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+          AND NOT EXISTS (SELECT 1 FROM agent_task_runs r WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = CASE WHEN substr(p.run_key, 7, 3) = 'ho-' THEN substr(p.run_key, 10) ELSE substr(p.run_key, 7) END
                             AND r.context_project_id IN (SELECT value FROM json_each(?)))))
       ORDER BY p.id DESC LIMIT ?`,
   ).bind(...scopeBinds(s, !!f.includeProjects), role, role, option, option, status, status, module, module, cursor, cursor, closed, closed, QUEUE_PAGE + 1).all<QueueRow>();
@@ -223,7 +226,7 @@ export async function queueCount(env: Env, s: Scope, f: QueueFilter, user: User)
                               WHERE e.agent_id = p.agent_id AND e.proposal_uid = p.uid AND e.kind = 'run' ORDER BY e.id LIMIT 1) = ?)
           AND (a.scope_kind <> 'company' OR (
                 NOT EXISTS (SELECT 1 FROM scope_tasks t WHERE t.id = p.task_id AND t.context_project_id IN (SELECT value FROM json_each(?)))
-            AND NOT EXISTS (SELECT 1 FROM agent_task_runs r WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)
+            AND NOT EXISTS (SELECT 1 FROM agent_task_runs r WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = CASE WHEN substr(p.run_key, 7, 3) = 'ho-' THEN substr(p.run_key, 10) ELSE substr(p.run_key, 7) END
                               AND r.context_project_id IN (SELECT value FROM json_each(?)))))`,
     ).bind(...scopeBinds(s, !!f.includeProjects), role, role, option, option, module, module, closed, closed).first<{ n: number }>();
     if (!row || row.n == null) return { available: false };

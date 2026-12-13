@@ -377,5 +377,90 @@ class Suppression(unittest.TestCase):
                 r.d1_query(*bad)
 
 
+class RestoreRefusals(unittest.TestCase):
+    """#6654: a manifest entry the restore cannot classify or account for refuses before any object is read."""
+
+    def backed_up(self):
+        s = drill.SyntheticStore(written_at=drill.BACKED_UP_AT); m = r.snapshot(s, registry())
+        fetched = []
+        original = s.get
+        s.get = lambda key, **kw: fetched.append(key) or original(key, **kw)
+        return s, m, fetched
+
+    def assert_refused_unread(self, mutate, message):
+        s, m, fetched = self.backed_up()
+        mutate(m)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, message):
+                r.restore(s, m, Path(tmp) / 'restore', lambda key: 'restore')
+            self.assertFalse((Path(tmp) / 'restore').exists(), 'a refused restore creates no target')
+        self.assertEqual(fetched, [], 'a refused restore reads no archive object')
+
+    def test_a_missing_blank_or_placeholder_retention_basis_refuses_the_restore(self):
+        for basis in [None, '', '  ', 'not recorded', 'Pending', 'unconfirmed', 7]:
+            with self.subTest(basis=basis):
+                self.assert_refused_unread(lambda m: m['entries'][1].update(retention_basis=basis), 'retention basis')
+        self.assert_refused_unread(lambda m: m['entries'][0].pop('retention_basis'), 'retention basis')
+
+    def test_a_key_listed_twice_refuses_so_the_receipt_counts_real_objects(self):
+        self.assert_refused_unread(lambda m: m['entries'].append(dict(m['entries'][0])), 'listed twice')
+
+    def test_an_archive_reference_must_name_this_snapshot_this_key_and_this_digest(self):
+        def other_key(m):
+            m['entries'][0]['archive'] = m['entries'][1]['archive']
+        def climbs(m):
+            m['entries'][0]['archive'] = r.ARCHIVE_PREFIX + m['run_id'] + '/objects/../../elsewhere'
+        def other_run(m):
+            m['entries'][0]['archive'] = m['entries'][0]['archive'].replace(m['run_id'], '0' * 8 + m['run_id'][8:])
+        for mutate in [other_key, climbs, other_run]:
+            with self.subTest(mutate=mutate.__name__):
+                self.assert_refused_unread(mutate, 'escaped the snapshot')
+
+    def test_an_unreadable_entry_or_entry_list_refuses(self):
+        for mutate in [lambda m: m.pop('entries'), lambda m: m.update(entries={}), lambda m: m['entries'].append('x'),
+                       lambda m: m['entries'][0].update(size=-1), lambda m: m['entries'][0].update(size=True),
+                       lambda m: m['entries'][0].update(sha256='A' * 64), lambda m: m['entries'][0].pop('key')]:
+            self.assert_refused_unread(mutate, 'Invalid manifest')
+
+    def test_a_failed_object_stops_the_restore_with_an_accurate_receipt(self):
+        s, m, fetched = self.backed_up()
+        extra = {'key': 'synthetic-contracts/three', 'data': b'Synthetic contract v3'}
+        digest = r.sha(extra['data'])
+        archive = r.ARCHIVE_PREFIX + m['run_id'] + '/objects/' + r.sha(extra['key'].encode()) + '/' + digest
+        s.archive[archive] = extra['data']
+        m['entries'].append({'key': extra['key'], 'archive': archive, 'sha256': digest, 'size': len(extra['data']),
+                             'retention_basis': 'synthetic-only', 'last_modified': None})
+        first, second = m['entries'][0], m['entries'][1]
+        s.archive[second['archive']] = b'corrupted'
+        decide = lambda key: 'restore' if key == first['key'] else 'suppress' if key == extra['key'] else 'restore'  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(r.RestoreIncomplete) as stopped:
+                r.restore(s, m, Path(tmp) / 'restore', decide)
+            self.assertEqual(stopped.exception.receipt, {'restored': 1, 'suppressed': 0, 'failed': 1, 'not_attempted': 1})
+            self.assertIsInstance(stopped.exception, ValueError, 'existing callers still see a refusal')
+            self.assertEqual([p.name for p in (Path(tmp) / 'restore').iterdir()], [r.sha(first['key'].encode())])
+        self.assertEqual(fetched, [first['archive'], second['archive']], 'nothing after the failure is read')
+
+    def test_restore_main_prints_a_count_only_receipt_on_success_and_on_a_stop(self):
+        run = '0' * 8 + '-0000-4000-8000-' + '0' * 12
+        argv = ['--run-id', run, '--target', 'synthetic-target', '--d1-database-id', '0' * 36]
+        manifest = {'version': 1, 'run_id': run, 'entries': []}
+        store = SimpleNamespace(get=lambda key, **kw: json.dumps(manifest).encode())
+        stop = r.RestoreIncomplete({'restored': 2, 'suppressed': 1, 'failed': 1, 'not_attempted': 3})
+        for outcome, effect in [('restored', [{'restored': 2, 'suppressed': 1}]), ('incomplete', stop)]:
+            with self.subTest(outcome=outcome), patch.object(r, 'load_ledger', return_value=r.SuppressionLedger([])), \
+                    patch.object(r, 'd1_query'), patch.object(r, 'AwsStore', return_value=store), \
+                    patch.object(r, 'restore', side_effect=effect), patch('builtins.print') as output:
+                if outcome == 'incomplete':
+                    with self.assertRaises(r.RestoreIncomplete):
+                        r.restore_main(argv)
+                else:
+                    r.restore_main(argv)
+                printed = json.loads(output.call_args.args[0])
+                self.assertEqual(printed['outcome'], outcome)
+                self.assertEqual(sorted(printed), ['failed', 'not_attempted', 'outcome', 'restored', 'suppressed'])
+                self.assertEqual(printed['failed'], 1 if outcome == 'incomplete' else 0)
+
+
 if __name__ == '__main__':
     unittest.main()

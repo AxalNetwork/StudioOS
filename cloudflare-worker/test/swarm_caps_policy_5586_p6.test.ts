@@ -214,6 +214,12 @@ test('5. the coordinator reads its caps from D1: no row admits no lease, a row a
   // A D1 failure falls back to no caps: nothing new is admitted, nothing breaks.
   const down = coordinator({ DB: { prepare: () => { throw new Error('D1 down'); } } });
   assert.equal((await down.op(V7, 'admission.request', [leaseReq('run_x')])).value.state, 'waiting');
+  // D5586-p7: with D1 down the venture's policy is not assumed: request and promote are refused, nothing is held.
+  for (const [o, args] of [['swarm.request', [request(V7, 'document'), facts()]], ['swarm.promote', [{ 't7:c70': { storage_used_bytes: 0 } }]]] as const) {
+    const r = await down.op(V7, o, args as unknown as unknown[]);
+    assert.deepEqual([r.ok, r.code, r.status], [false, 'policy_unavailable', 503], o);
+  }
+  assert.deepEqual(Object.keys(swarmOf(await down.state()).tickets), []);
   // A storage without alarms never changes the answer.
   const noAlarm = new TestAdmission({ id: { name: WORKSPACE_ADMISSION_OBJECT }, storage: { ...storage(), getAlarm: async () => { throw new Error('no alarms'); } } } as any, { DB } as any);
   const r = await (await noAlarm.fetch(new Request('https://x/op', { method: 'POST', body: JSON.stringify({ op: 'admission.request', caller: { tenantId: 7, companyId: 70 }, args: [leaseReq('run_y')] }) }))).json() as any;
@@ -231,16 +237,22 @@ test('6. the alarm: reconcile, promote under the D1 policy, admit under the D1 c
   // Two leases: one admitted, one waits on the cap of 1.
   assert.equal((await c.op(V7, 'admission.request', [leaseReq('run_a')])).value.state, 'admitted');
   assert.equal((await c.op(V7, 'admission.request', [leaseReq('run_b')])).value.state, 'waiting');
-  // A publication ticket (needs no storage) that waits on the venture's concurrency under the caller's policy.
+  // A publication ticket (needs no storage) that waits on the venture's concurrency under its D1 policy (D5586-p7: the
+  // coordinator reads the row; the caller sends none).
   const pol = { ...V7, halted: false, max_concurrent: 1, max_waiting: 5, render_budget_microusd: 1_000_000, storage_quota_bytes: 0,
     modalities: { final_publication: { max_concurrent: 1, providers: ['cloudflare'], models: [MODELS.final_publication] } } };
+  const record = () => db.prepare(`INSERT INTO swarm_venture_policies (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes)
+    VALUES (7, 70, 1, 5, ?, 1000000, 0)`).run(JSON.stringify(pol.modalities));
   const p1 = request(V7, 'final_publication', { storage_bytes: 0 }), p2 = request(V7, 'final_publication', { storage_bytes: 0 });
-  assert.equal((await c.op(V7, 'swarm.request', [p1, pol, facts()])).value.state, 'admitted');
-  assert.equal((await c.op(V7, 'swarm.request', [p2, pol, facts()])).value.state, 'waiting');
+  assert.equal((await c.op(V7, 'swarm.request', [p1, facts()])).code, 'modality_not_allowed', 'no policy row: the closed policy');
+  record();
+  assert.equal((await c.op(V7, 'swarm.request', [p1, facts()])).value.state, 'admitted');
+  assert.equal((await c.op(V7, 'swarm.request', [p2, facts()])).value.state, 'waiting');
   await c.op(V7, 'swarm.settle', [p1.ticket_uid, 100]);
+  db.prepare('DELETE FROM swarm_venture_policies').run();
 
-  // Pass 1: the lease outlives its term and reconciles; the Workflow still runs, so it keeps its slot. No policy row:
-  // the waiting ticket is not promoted.
+  // Pass 1: the lease outlives its term and reconciles; the Workflow still runs, so it keeps its slot. The policy row
+  // is gone: the waiting ticket is not promoted.
   TestAdmission.now += 61_000;
   status.run_a = 'running';
   await c.obj.alarm();
@@ -252,8 +264,7 @@ test('6. the alarm: reconcile, promote under the D1 policy, admit under the D1 c
 
   // Pass 2: the Workflow completed, so the slot is released and the waiting lease is admitted; the venture's policy is
   // recorded, so the ticket is promoted.
-  db.prepare(`INSERT INTO swarm_venture_policies (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes)
-    VALUES (7, 70, 1, 5, ?, 1000000, 0)`).run(JSON.stringify(pol.modalities));
+  record();
   TestAdmission.now += 61_000;
   status.run_a = 'complete';
   await c.obj.alarm();
@@ -283,6 +294,25 @@ test('6. the alarm: reconcile, promote under the D1 policy, admit under the D1 c
   other.st.alarm.at = 5;
   await other.obj.alarm();
   assert.deepEqual([other.st.alarm.at, await other.state()], [null, undefined]);
+});
+
+test('7. D5586-p7: /op promote uses the D1 policy with the caller\'s storage reading; null storage keeps a storage ticket waiting', async () => {
+  TestAdmission.now = 1_000_000;
+  const { db, DB } = fresh();
+  const c = coordinator({ DB });
+  db.prepare(`INSERT INTO swarm_venture_policies (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes)
+    VALUES (7, 70, 1, 5, ?, 1000000, 1000)`).run(JSON.stringify({ document: { max_concurrent: 1, providers: ['cloudflare'], models: [MODELS.document] } }));
+  const d1 = request(V7, 'document', { storage_bytes: 10 }), d2 = request(V7, 'document', { storage_bytes: 10 });
+  assert.equal((await c.op(V7, 'swarm.request', [d1, facts()])).value.state, 'admitted');
+  assert.equal((await c.op(V7, 'swarm.request', [d2, facts()])).value.state, 'waiting');
+  await c.op(V7, 'swarm.settle', [d1.ticket_uid, 50]);
+  const unread = await c.op(V7, 'swarm.promote', [{ 't7:c70': { storage_used_bytes: null } }]);
+  assert.deepEqual(unread, { ok: true, value: [] }, 'storage not read: a ticket that writes bytes keeps waiting');
+  assert.equal(swarmOf(await c.state()).tickets[d2.ticket_uid].wait_reason, 'storage_unverified');
+  const full = await c.op(V7, 'swarm.promote', [{ 't7:c70': { storage_used_bytes: 995 } }]);
+  assert.deepEqual(full.value, [], 'the quota of 1000 has no room for 10 more bytes');
+  const read = await c.op(V7, 'swarm.promote', [{ 't7:c70': { storage_used_bytes: 0 } }]);
+  assert.deepEqual(read, { ok: true, value: [d2.ticket_uid] }, 'promoted under the D1 policy with the caller\'s reading');
 });
 
 test('6b. hasAdmissionWork: waiting, held and reconciling leases and waiting tickets are work; ended ones are not', () => {

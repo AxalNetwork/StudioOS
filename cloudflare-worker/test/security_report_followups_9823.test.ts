@@ -143,6 +143,26 @@ test('an audit refusal rolls back the report write', async (t) => {
   assert.equal(h.db.prepare('SELECT severity FROM security_reports WHERE uid = ?').get(uid)?.severity, null);
 });
 
+test('#9820: a status move whose audit is refused leaves the report and its dates unchanged', async (t) => {
+  const h = await fixture(t);
+  const uid = await h.file();
+  const before = h.db.prepare('SELECT status, answered_by, acknowledged_at, updated_at FROM security_reports WHERE uid = ?').get(uid);
+  h.db.exec(`CREATE TRIGGER fixture_refuse_status_audit BEFORE INSERT ON admin_audit_log
+    WHEN NEW.action = 'security_report.status_changed' BEGIN SELECT RAISE(ABORT, 'test audit refusal'); END;`);
+  const refused = await h.call(superAdmin, 'PATCH', `${inboxPath}/${uid}`, { status: 'acknowledged' });
+  assert.notEqual(refused.status, 200, refused.text);
+  assert.deepEqual(h.db.prepare('SELECT status, answered_by, acknowledged_at, updated_at FROM security_reports WHERE uid = ?').get(uid), before);
+  h.db.exec('DROP TRIGGER fixture_refuse_status_audit');
+  const moved = await h.call(superAdmin, 'PATCH', `${inboxPath}/${uid}`, { status: 'acknowledged' });
+  assert.equal(moved.status, 200, moved.text);
+  assert.deepEqual(moved.body, { ok: true, uid, status: 'acknowledged' });
+  const audit = h.db.prepare("SELECT admin_user_id, filters_json FROM admin_audit_log WHERE action = 'security_report.status_changed'").all();
+  assert.deepEqual(audit.map((row) => [row.admin_user_id, JSON.parse(String(row.filters_json))]), [[superAdmin, { report: uid, status: 'acknowledged' }]]);
+  const missing = await h.call(superAdmin, 'PATCH', `${inboxPath}/${missingUid}`, { status: 'acknowledged' });
+  assert.equal(missing.status, 404, missing.text);
+  assert.equal(h.db.prepare("SELECT count(*) AS n FROM admin_audit_log WHERE action = 'security_report.status_changed'").get()?.n, 1);
+});
+
 function pinSqlClock(db: DatabaseSync, t: TestContext) {
   const clock = new DatabaseSync(':memory:');
   t.after(() => clock.close());

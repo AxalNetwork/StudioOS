@@ -30,11 +30,12 @@
  * save writes the admin audit row with the definition hash before and after.
  *
  * WHAT IS NOT HERE, AND WHY (D4535-p2.md). No publish, run, cancel or run
- * detail route, and no run timeline: publishing needs #4533's qualified-version
- * identity and #4536's budget evidence (D4535 §8), running needs both and the
- * execution slice, and the run detail is the timeline #8823's design has not
- * drawn. Validation runs nothing, plans nothing and writes nothing; its reply
- * names the checks it cannot make yet (`not_checked`).
+ * detail route, and no run timeline: publishing needs #4536's budget evidence
+ * (D4535 §8), running needs it and the execution slice, and the run detail is
+ * the timeline #8823's design has not drawn. Validation runs nothing, plans
+ * nothing and writes nothing; it refuses a pinned version that was not
+ * released on qualified evidence (`version_unqualified`, D4535-p5.md), and its
+ * reply names the checks it cannot make yet (`not_checked`).
  */
 import { Hono } from 'hono';
 import type { Context } from 'hono';

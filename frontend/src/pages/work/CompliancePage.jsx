@@ -8,7 +8,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, EYEBROW, MUTED, HonestBlock } from '../team
 import { workAdapter } from './workAdapter.js';
 import {
   COMPLIANCE_PURPOSE, COMPLIANCE_TYPES, CREATE_WORK_LINE, NO_PROJECTS_LINE, agenda, complianceCan, complianceTiles, filterOptions, filterTasks,
-  firstMonth, gutter, linkedWork, monthGrid, refusalLine, refusedOf, taskFlags, timelineLine,
+  firstMonth, gutter, linkedWork, withheldWork, monthGrid, refusalLine, refusedOf, taskFlags, timelineLine,
 } from './workModel.js';
 import './work.css';
 
@@ -152,7 +152,7 @@ export function Agenda({ ag, can, onOpen, onDone }) {
 
 function Row({ t, can, onOpen, onDone, late }) {
   const g = gutter(t.due);
-  const link = linkedWork(t.linked_work);
+  const link = linkedWork(t.linked_work) || withheldWork(t.linked_items_withheld);
   return (
     <div className="wk-row" data-testid={`compliance-row-${t.uid}`}>
       <span className="wk-gutter" aria-hidden="true">{g ? <><i>{g.month}</i><b>{g.day}</b><i>{g.weekday}</i></> : NOT_RECORDED}</span>
@@ -305,7 +305,7 @@ export function TaskSheet({ uid, task, can, viewer, projects, onClose, onChanged
         <dt>Recurrence</dt><dd>{t.recurrence || NOT_RECORDED}</dd>
         <dt>Owner</dt><dd>{t.owner?.name || 'No owner'}{t.owner?.kind === 'agent' ? ' · agent' : ''}</dd>
         <dt>Status</dt><dd>{t.status === 'done' ? 'Done' : 'Due'}{taskFlags(t).map((f) => ` · ${f}`).join('')}</dd>
-        <dt>Linked work</dt><dd>{(t.linked_items?.length ? t.linked_items : t.linked_work ? [t.linked_work] : []).map(linkedWork).filter(Boolean).join('; ') || 'None'}</dd>
+        <dt>Linked work</dt><dd>{[...(t.linked_items?.length ? t.linked_items : t.linked_work ? [t.linked_work] : []).map(linkedWork), withheldWork(t.linked_items_withheld)].filter(Boolean).join('; ') || 'None'}</dd>
       </dl>
       {said ? <p role="status" className={`m-0 ${MUTED}`} data-testid="compliance-sheet-said">{said}</p> : null}
 

@@ -859,6 +859,8 @@ export default function PitchDeckPrintPage({ shareMode = false, exportMode = fal
       <div className="bg-gray-100 min-h-screen dark:bg-slate-950" data-testid="share-card-view">
         {Header}
         <DeckCardView deck={deck} watermark={deck.watermark || null} />
+        {/* D9786 (PS-21): the figures and their sources, with "See the proof", on the phone's card view too. */}
+        <FigureSources slides={deck.slides} token={token} venture={deck.project_name || null} />
         {/* D5791 (#5791): the walkthrough attached to this link, drawn only when one is. */}
         <ShareWalkthrough token={token} slides={deck.slides} />
         {cta && <div className="deck-print-cta">{cta}</div>}
@@ -903,7 +905,7 @@ export default function PitchDeckPrintPage({ shareMode = false, exportMode = fal
           onSlideCount={setSlideCount}
           reviewSlot={reviewDealSlot}
         />
-        {!isFullscreen && shareMode ? <FigureSources slides={deck.slides} /> : null}
+        {!isFullscreen && shareMode ? <FigureSources slides={deck.slides} token={token} venture={deck.project_name || null} /> : null}
         {/* D1569 (#3816): the cards' AI voice-overs, labelled "AI voice". */}
         {!isFullscreen && shareMode ? <CardVoices slides={deck.slides} /> : null}
         {/* D5791 (#5791): the walkthrough attached to this link, drawn only when one is. */}
@@ -1001,7 +1003,7 @@ export default function PitchDeckPrintPage({ shareMode = false, exportMode = fal
             <div className="mt-auto pt-2 text-[11px] text-violet-200">{i + 1} / {deck.slides.length}</div>
           </div>
         ))}
-        {shareMode ? <FigureSources slides={deck.slides} /> : null}
+        {shareMode ? <FigureSources slides={deck.slides} token={token} venture={deck.project_name || null} /> : null}
         {shareMode ? <CardVoices slides={deck.slides} /> : null}
         {shareMode ? <ShareWalkthrough token={token} slides={deck.slides} /> : null}
         {cta}

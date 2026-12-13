@@ -25,6 +25,7 @@ import {
 } from './shareModel';
 import { deckInvestorLinksApi } from '../../../lib/api/deckInvestorLinks';
 import { deckPreflightApi } from '../../../lib/api/deckPreflight';
+import { PICK_PROSPECT, PROOF_PREVIEW_OFF, PROOF_PREVIEW_ON, PROOF_ROW, PROOF_WHY, proofIncluded, proofRowState } from './proofModel.js';
 
 /**
  * D902 (#2681) — the share dialog (PD18), from Share in the editor and from
@@ -101,12 +102,31 @@ const PART = 'flex min-w-0 flex-col gap-3 rounded-[12px] border border-axal-hair
 const PART_TITLE = `m-0 text-[13.5px] font-extrabold ${INK}`;
 const SUB = 'block text-[11.5px] font-normal leading-[1.4] text-axal-muted dark:text-gray-400';
 
-function Toggle({ label, sub = null, on, onChange, testId }) {
+function Toggle({ label, sub = null, on, onChange, testId, disabled = false, subId = null }) {
   return (
     <label className={`flex min-h-[44px] items-center justify-between gap-3 text-[12.5px] sm:min-h-0 ${INK}`}>
-      <span className="min-w-0"><span className="font-semibold">{label}</span>{sub ? <span className={SUB}>{sub}</span> : null}</span>
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} data-testid={testId} />
+      <span className="min-w-0"><span className="font-semibold">{label}</span>{sub ? <span id={subId || undefined} className={SUB}>{sub}</span> : null}</span>
+      <input type="checkbox" checked={on} disabled={disabled} aria-describedby={subId || undefined} onChange={(e) => onChange(e.target.checked)} data-testid={testId} />
     </label>
+  );
+}
+
+/**
+ * D9786 (#9786, PS-15): "Proof from the data room", the seventh "What is included" row. Off until the
+ * founder turns it on; held off (and written off) while the link has no NDA, or its investor is typed or a
+ * prospect with no email on record, because the proof route would refuse every request on such a link.
+ */
+function ProofRow({ state, prospects, onChange, onPickProspect }) {
+  const row = proofRowState(state, prospects, TYPED);
+  const on = proofIncluded(state, prospects, TYPED);
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="pitch-share-proof" data-state={row.disabled ? `off-${row.kind}` : on ? 'on' : 'off'}>
+      <Toggle label={PROOF_ROW.label} sub={row.disabled ? row.reason : PROOF_WHY} subId="pitch-share-proof-why" on={on} disabled={row.disabled}
+        onChange={onChange} testId={`pitch-share-include-${PROOF_ROW.key}`} />
+      {row.disabled && row.kind !== 'nda' && state.investor === TYPED ? (
+        <button type="button" className={`${GHOST} self-start`} onClick={onPickProspect} data-testid="pitch-share-proof-pick">{PICK_PROSPECT}</button>
+      ) : null}
+    </div>
   );
 }
 
@@ -169,6 +189,7 @@ function RecipientPreview({ preview, content, failed, origin }) {
           <dt className="text-axal-muted dark:text-gray-400">Sees</dt><dd className={`m-0 font-semibold ${INK}`}>{preview.sees}</dd>
           <dt className="text-axal-muted dark:text-gray-400">Can</dt><dd className={`m-0 font-semibold ${INK}`} data-testid="pitch-share-preview-can">{preview.can.join(' · ')}</dd>
           <dt className="text-axal-muted dark:text-gray-400">Cannot</dt><dd className={`m-0 font-semibold ${INK}`} data-testid="pitch-share-preview-cannot">{preview.cannot.length ? preview.cannot.join(' · ') : 'Nothing is held back by this link'}</dd>
+          {preview.proof ? (<><dt className="text-axal-muted dark:text-gray-400">Proof</dt><dd className={`m-0 font-semibold ${INK}`} data-testid="pitch-share-preview-proof">{preview.proof}</dd></>) : null}
           <dt className="text-axal-muted dark:text-gray-400">You see</dt><dd className={`m-0 font-semibold ${INK}`}>{preview.timing}</dd>
         </dl>
         <p className={`m-0 ${MUTED}`}>{PREVIEW_NOTE}</p>
@@ -241,7 +262,9 @@ export default function ShareDialog({ projectId, deck, kit = null, refresh = nul
   // D4598 (#4598) part 2: the link's own effective content — this version's cards in the
   // picked variant's order, less what "What is included" leaves out — read fresh for each
   // combination and cached by it, so switching back to one already read never re-reads it.
-  const comboKey = `${variantUid || ''}::${JSON.stringify(state.include)}`;
+  // D9786: read for exactly the include the link is written with, the proof switch as `shareBody` writes it.
+  const cardInclude = { ...state.include, evidence: proofIncluded(state, prospects.rows, TYPED) };
+  const comboKey = `${variantUid || ''}::${JSON.stringify(cardInclude)}`;
   const [contentByCombo, setContentByCombo] = useState({});
   const [contentFailedKey, setContentFailedKey] = useState(null);
   const [contentTry, setContentTry] = useState(0);
@@ -249,7 +272,7 @@ export default function ShareDialog({ projectId, deck, kit = null, refresh = nul
     if (!deck?.id || contentByCombo[comboKey]) return undefined;
     let live = true;
     setContentFailedKey(null);
-    deckPreflightApi.linkCards(deck.id, { variantUid, include: state.include }).then((r) => {
+    deckPreflightApi.linkCards(deck.id, { variantUid, include: cardInclude }).then((r) => {
       if (!live) return;
       setContentByCombo((m) => (m[comboKey] ? m : {
         ...m, [comboKey]: { slides: Array.isArray(r?.slides) ? r.slides : [], theme: r?.theme ?? null, version: r?.version ?? deck.version ?? null },
@@ -275,9 +298,11 @@ export default function ShareDialog({ projectId, deck, kit = null, refresh = nul
   const linkRows = links?.available ? (Array.isArray(links.value?.links) ? links.value.links : []) : null;
   const theirs = linkRows ? linksForInvestor(linkRows, state) : [];
   const attaching = attachWalk && walkOption.kind === 'ready';
-  const preview = recipientPreview({
-    state, deck, investorName, variantName, content: linkContent, contentFailed: linkContentFailed, walkthrough: attaching,
-  });
+  const preview = {
+    ...recipientPreview({ state, deck, investorName, variantName, content: linkContent, contentFailed: linkContentFailed, walkthrough: attaching }),
+    // D9786 (PS-15): what the proof switch gives this investor, as the link will be written.
+    proof: proofIncluded(state, prospects.rows, TYPED) ? PROOF_PREVIEW_ON : PROOF_PREVIEW_OFF,
+  };
   const origin = globalThis.location?.origin || '';
   // The footer's line: what the check on this link's own content says, before Create link.
   const status = linkContentFailed ? { tone: 'bad', text: 'Couldn\'t check · this link\'s cards could not be read' }
@@ -319,7 +344,7 @@ export default function ShareDialog({ projectId, deck, kit = null, refresh = nul
     setBusy(true); setFailed(null);
     try {
       // A variant's link goes through the investor-links route, which runs the same writer and sets the variant.
-      const body = shareBody(state, deck);
+      const body = shareBody(state, deck, prospects.rows);
       let r;
       if (variantUid) {
         const { deck_id: _deck, ...rest } = body;
@@ -498,6 +523,12 @@ export default function ShareDialog({ projectId, deck, kit = null, refresh = nul
                 <Toggle key={row.key} label={row.label} on={Boolean(state.include[row.key])}
                   onChange={(v) => set({ include: { ...state.include, [row.key]: v } })} testId={`pitch-share-include-${row.key}`} />
               ))}
+              <ProofRow state={state} prospects={prospects.rows} onChange={(v) => set({ include: { ...state.include, evidence: v } })}
+                onPickProspect={() => {
+                  const first = prospects.rows.find((p) => p.email_recorded === true) || prospects.rows[0];
+                  if (first) set({ investor: String(first.value) });
+                  globalThis.document?.getElementById?.('pitch-share-investor')?.focus?.();
+                }} />
               <div className={`flex items-center justify-between gap-3 text-[12.5px] ${INK}`}>
                 <span className="font-semibold">Data</span>
                 <span className="font-mono text-[11.5px] text-axal-violet dark:text-violet-300" data-testid="pitch-share-frozen">{frozenLine(deck)}</span>

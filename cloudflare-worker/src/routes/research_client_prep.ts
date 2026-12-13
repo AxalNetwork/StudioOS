@@ -272,13 +272,27 @@ research.get('/market-readings/:uid', async (c) => {
   });
 });
 
+/**
+ * D9804 (#9804, canvas RMP-15): removing a reading takes its proposal links with it, in the same batch.
+ * `research_attachments` has no foreign key to the reading (`ref_key` is opaque text), so before this a removed
+ * reading left "attached to proposal" rows pointing at nothing. The attachment delete is keyed on the caller's own
+ * reading: it runs only where the reading row is the caller's, so it cannot touch another owner's links, and a
+ * reading that is not there removes nothing and answers 404.
+ */
 research.delete('/market-readings/:uid', async (c) => {
   const user = await requireAuth(c);
-  const res = await c.env.DB.prepare(
-    `DELETE FROM research_market_readings WHERE uid = ? AND owner_user_id = ?`
-  ).bind(c.req.param('uid'), user.id).run();
+  const uid = c.req.param('uid');
+  const [links, res] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `DELETE FROM research_attachments WHERE owner_user_id = ? AND kind = 'reading' AND ref_key = ?
+         AND EXISTS (SELECT 1 FROM research_market_readings WHERE uid = ? AND owner_user_id = ?)`
+    ).bind(user.id, uid, uid, user.id),
+    c.env.DB.prepare(
+      `DELETE FROM research_market_readings WHERE uid = ? AND owner_user_id = ?`
+    ).bind(uid, user.id),
+  ]);
   if (!res.meta?.changes) return c.json({ detail: 'not_found' }, 404);
-  return c.json({ ok: true });
+  return c.json({ ok: true, attachments_removed: Number(links.meta?.changes || 0) });
 });
 
 /**

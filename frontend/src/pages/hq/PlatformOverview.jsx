@@ -30,6 +30,7 @@ import {
 } from './platformOverviewModel';
 import { outsidePlatform } from '../../lib/hqStrips';
 import { ElsewhereInHq } from '../../components/HqSubNavStrip';
+import CapacityOverviewRow from './CapacityOverviewRow';
 
 const TONE = {
   ok: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
@@ -385,7 +386,9 @@ export function CoreSystems({ data, sigs, rows, now, observedAt, UNAVAILABLE }) 
           <KV k="DLQ depth">{d?.monitoring?.dlq?.available ? d.monitoring.dlq.total : <Unrecorded reason={d?.monitoring?.dlq?.reason}>Unreadable</Unrecorded>}</KV>
           <KV k="Cloudflare Queue">{row('cf_queue') ? <Status s={row('cf_queue').state} /> : <Unrecorded />}</KV>
           <KV k="Detected incidents">{det?.available ? <a href="#hq-incidents" className={`underline ${FOCUS}`} data-testid="hq-detected-count">{det.items.length}</a> : <Unrecorded reason={det?.reason} />}</KV>
-          <KV k="Published status incidents">{incidents?.available ? `${incidents.count} · last ${incidents.window_days} d` : <Unrecorded reason={incidents?.reason}>Unreadable</Unrecorded>}</KV>
+          <CapacityOverviewRow KV={KV} linkClass={FOCUS} />
+          {/* D9785 (#9785), PL-21 A: the row links the Incidents console; the count is the summary's, labelled as entered by hand. */}
+          <KV k={<Link to="/admin/platform/incidents" className={`font-bold underline ${FOCUS}`} data-testid="hq-incidents-row">Published incidents ›</Link>}>{incidents?.available ? `${incidents.count} in ${incidents.window_days} days, entered by hand` : <Unrecorded reason={incidents?.reason}>Unreadable</Unrecorded>}</KV>
         </>
       ),
       footer: (

@@ -435,6 +435,10 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: 10
+    # The smoke step's own outcome, for the rollback decision (#7152): the job
+    # fails when checkout or setup-node fails too, before any smoke has run.
+    outputs:
+      smoke_step: ${{ steps.smoke.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
@@ -449,6 +453,7 @@ jobs:
       # Even a failed input transfer must run the existing public probes.
       # Missing/corrupt manifests fail this check; no failure is softened here.
       - name: Check current and previous lazy chunks on both hosts
+        id: smoke
         env:
           SMOKE_HOSTS: 'https://axal.vc https://app.axal.vc'
           SMOKE_CURRENT_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-current.json
@@ -533,6 +538,7 @@ jobs:
         env:
           RELEASE_ROLLBACK_MODE: ${{ steps.peers.outputs.mode }}
           FIRST_SMOKE: ${{ needs.spa-smoke.result }}
+          FIRST_SMOKE_STEP: ${{ needs.spa-smoke.outputs.smoke_step }}
           SMOKE_HOSTS: 'https://axal.vc https://app.axal.vc'
           SMOKE_CURRENT_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-current.json
           SMOKE_PREVIOUS_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-previous.json

@@ -182,7 +182,10 @@ export function resumeStep(view, { chosen = false } = {}) {
   if (stage === 'quoted') return 3;
   if (stage === 'details') return 2;
   if (stage === 'chosen' || chosen) return 2;
-  if (view?.answers?.values?.questions) return 1;
+  // Owner decision A (#6708, 2026-12-10): a case saved with a question skipped reopens on step 1, the same rule
+  // that holds "Show my options" there, so no comparison is drawn from partial answers.
+  const values = view?.answers?.values;
+  if (values?.questions && answeredCount(choicesFromAnswers(values), answeredFounders(view?.prefill, editsFromAnswers(values, view?.prefill))) >= 5) return 1;
   return 0;
 }
 

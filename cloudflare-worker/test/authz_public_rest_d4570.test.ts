@@ -158,7 +158,7 @@ app.onError((err: any, c) => {
 });
 
 let realFetch: typeof fetch;
-const outbound: string[] = [];
+const outbound: URL[] = [];
 const sessions: Record<number, string> = {};
 const jwt = (claims: Record<string, unknown>) =>
   new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('30m').sign(new TextEncoder().encode(SECRET));
@@ -312,7 +312,7 @@ before(async () => {
   realFetch = globalThis.fetch;
   globalThis.fetch = (async (url: any, init: any = {}) => {
     const href = String(url instanceof Request ? url.url : url);
-    outbound.push(`${init?.method ?? 'GET'} ${href}`);
+    outbound.push(new URL(href));
     if (href.startsWith('https://challenges.cloudflare.com/turnstile/')) {
       const response = init?.body instanceof URLSearchParams || init?.body instanceof FormData ? String(init.body.get('response') || '') : '';
       return Response.json({ success: response === 'human-pass' });
@@ -515,7 +515,7 @@ test('#4570 slice 27: the public writes store only what was sent, take no owner 
     assert.equal((await f.call(ANON, 'POST', '/api/public/demo-request', { body: bad })).status, 400);
   }
   assert.equal(f.rows('SELECT * FROM demo_requests').length, 1, 'a refused request stored a row');
-  assert.ok(outbound.every((o) => !o.includes('api.github.com')), 'a demo request is never filed to the public repository');
+  assert.ok(outbound.every((o) => o.hostname !== 'api.github.com'), 'a demo request is never filed to the public repository');
 
   // Subprocessor subscribe: Turnstile first; the same answer for every address; nothing about the address comes back.
   const before = f.rows('SELECT * FROM subprocessor_subscribers').length;

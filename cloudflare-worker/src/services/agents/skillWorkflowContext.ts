@@ -19,13 +19,22 @@
  * a project (a project run waits for the run slice). Every query binds the
  * company id the route resolved from the caller's own links.
  *
- * Not checked, because the facts do not exist yet: whether a pinned version is
- * QUALIFIED (#4533's release-evidence identity, D4535 §8) and per-skill typed
- * input contracts (§3). `content_hash` is null: a plan, which needs it, is not
- * made here.
+ * QUALIFIED (#4535 part 5, D4535 §8 on #4533's release evidence): a version
+ * is qualified only when its own row carries D4533's manifest 1 for that exact
+ * version, with a second Super Admin's approval and the pass bar met over a
+ * non-empty suite (`qualificationOf`). Anything else (no manifest, a manifest
+ * that does not parse or names another version, no approval, below the bar)
+ * is unqualified, and the validator refuses the pin (`version_unqualified`).
+ * A company version has no manifest (D4533 §5: no HQ gate applies to it), so
+ * it is unqualified here.
+ *
+ * Not checked, because the facts do not exist yet: per-skill typed input
+ * contracts (§3). `content_hash` is null: a plan, which needs it, is not made
+ * here.
  */
 import type { Env } from '../../types';
-import type { AgentFact, SkillFact, SkillVersionFact, ValidationContext, WorkflowDefinition } from './skillWorkflow';
+import type { AgentFact, QualificationGap, SkillFact, SkillVersionFact, ValidationContext, WorkflowDefinition } from './skillWorkflow';
+import { meetsBar, parseEvidence } from './skillLifecycle';
 import { grantsOf } from './agentTools';
 import { missingTools } from './skills';
 import { skillByUid, versionRoles, versionTools, type SkillRow } from './skillLinks';
@@ -33,9 +42,38 @@ import { skillRunRefusal } from './skillModeration';
 import { requireCapability, toolCapability } from '../agentCapabilities';
 
 /** The checks this context cannot answer yet, named in every validation reply. */
-export const NOT_CHECKED = Object.freeze(['qualified_version', 'skill_input_contract'] as const);
+export const NOT_CHECKED = Object.freeze(['skill_input_contract'] as const);
 
-type VersionRow = { version: number; roles_json: string; allowed_tools_json: string; output_kind: string };
+type VersionRow = { version: number; roles_json: string; allowed_tools_json: string; output_kind: string; evidence_json: string | null };
+
+const HEX64 = /^[0-9a-f]{64}$/;
+const count = (n: unknown): number | null => (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null);
+
+/**
+ * #4535 part 5: whether version `version` was released on qualified evidence, read from its own
+ * `agent_skill_versions.evidence_json` (D4533 manifest 1). Fail-closed: every field it relies on is checked for
+ * its kind, and anything missing or malformed is a gap, never a pass.
+ */
+export function qualificationOf(evidenceJson: string | null | undefined, version: number): { qualified: boolean; gap: QualificationGap | null } {
+  const m = parseEvidence(evidenceJson) as (ReturnType<typeof parseEvidence> & {
+    manifest?: unknown; version?: unknown; bar?: { pass?: unknown; total?: unknown } | null; review?: { review_id?: unknown; reviewer_id?: unknown; requested_by?: unknown } | null;
+    results?: unknown;
+  }) | null;
+  if (!m) return { qualified: false, gap: 'no_manifest' };
+  if (m.manifest !== 1 || m.version !== version || !HEX64.test(String(m.evidence_hash))) return { qualified: false, gap: 'manifest_mismatch' };
+  const r = m.review;
+  // The approval is a second Super Admin's: a review row, decided by someone other than who asked.
+  if (!r || count(r.review_id) == null || count(r.reviewer_id) == null || r.reviewer_id === r.requested_by) return { qualified: false, gap: 'no_approval' };
+  const pass = count(m.bar?.pass), total = count(m.bar?.total);
+  // The bar over the results the manifest itself lists (one per case and required model, each naming its eval
+  // result row): a total or a pass count that disagrees with them is not evidence.
+  const results = Array.isArray(m.results) ? m.results as Array<{ result?: unknown; result_id?: unknown } | null> : null;
+  if (pass == null || total == null || !results || results.length !== total
+    || results.some((x) => count(x?.result_id) == null)
+    || results.filter((x) => x?.result === 'pass').length !== pass
+    || !meetsBar(pass, total)) return { qualified: false, gap: 'below_bar' };
+  return { qualified: true, gap: null };
+}
 type AgentRow = { id: number; uid: string; role_key: string; status: 'active' | 'paused' | 'removed'; model_id: string; tool_grants_json: string };
 
 /** Every skill reference in a shape-checked definition: each node's skill and its fallback's. */
@@ -64,7 +102,7 @@ export async function workflowContext(env: Env, companyId: number, def: Workflow
     const s = await skillByUid(env, uid);
     if (!s) continue;
     const rows = ((await env.DB.prepare(
-      'SELECT version, roles_json, allowed_tools_json, output_kind FROM agent_skill_versions WHERE skill_id = ? ORDER BY version',
+      'SELECT version, roles_json, allowed_tools_json, output_kind, evidence_json FROM agent_skill_versions WHERE skill_id = ? ORDER BY version',
     ).bind(s.id).all<VersionRow>()).results ?? []);
     const versions: SkillVersionFact[] = [];
     for (const v of rows) {
@@ -75,6 +113,7 @@ export async function workflowContext(env: Env, companyId: number, def: Workflow
         roles: versionRoles(v), tools,
         output_kind: (OUTPUT_KINDS.has(v.output_kind) ? v.output_kind : 'record_change') as SkillVersionFact['output_kind'],
         content_hash: null,
+        ...(({ qualified, gap }) => ({ qualified, qualification_gap: gap }))(qualificationOf(v.evidence_json, Number(v.version))),
       });
     }
     skills[uid] = { uid: s.uid, slug: s.slug, scope: s.scope, company_id: s.company_id, status: s.status, readable: await readable(s), versions };

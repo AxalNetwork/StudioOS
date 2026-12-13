@@ -335,3 +335,65 @@ test('a delivery claimed by a send in progress is left to it', async () => {
   assert.equal(states(db)[TEAM], 'attempting');
   // Mutation checked: dropping the STALE_ATTEMPT_MS comparison turns the fresh claim ambiguous (state assertion fails).
 });
+
+// D9798 (#9798) — GR-54: an earlier version's content, and the version a reader was sent.
+test('D9798: the author reads every version with its content; a reader reads only the versions sent to them', async () => {
+  const { db } = await fixture();
+  // The investor's tie to the venture (an introduction), so the reader side admits them (D889).
+  db.prepare(`INSERT INTO investor_introductions (uid, investor_user_id, project_id, quarter) VALUES ('intro-9798', ?, 7, '2026-Q4')`).run(INVESTOR);
+  const uid = await draft(db, FOUNDER, { investors: true, team: false, network: false });
+  assert.equal((await call(db, FOUNDER, 'POST', `/${uid}/send`)).body.version, 1);
+  assert.equal((await call(db, FOUNDER, 'PUT', `/${uid}`, { title: 'October (restated)', body: 'Corrected words', correction_reason: 'MRR excluded a refund' })).status, 200);
+
+  // The author: both versions, each with the content it was published with; never the audience.
+  const mine = await call(db, FOUNDER, 'GET', `/${uid}/versions`);
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  assert.deepEqual(mine.body.items.map((v: any) => [v.version, v.content.title, v.content.body]), [[1, 'October', 'Words'], [2, 'October (restated)', 'Corrected words']]);
+  assert.equal(mine.body.received_version, null, 'the author was sent nothing');
+  assert.ok(mine.body.items.every((v: any) => !('audience' in v.content) && !('audience_json' in v.content)), 'the audience is not content');
+
+  // The investor was sent version 1 only: they read version 1, and that it is the one they received.
+  const theirs = await call(db, INVESTOR, 'GET', `/${uid}/versions`);
+  assert.equal(theirs.status, 200, JSON.stringify(theirs.body));
+  assert.deepEqual(theirs.body.items.map((v: any) => [v.version, v.content.title]), [[1, 'October']]);
+  assert.deepEqual([theirs.body.version, theirs.body.received_version], [2, 1], 'the update is at version 2; they were sent 1');
+  assert.ok(!JSON.stringify(theirs.body).includes('Corrected words'), 'a version they were not sent does not reach them');
+
+  // Sent the correction, they read both, and received_version moves to 2.
+  assert.equal((await call(db, FOUNDER, 'POST', `/${uid}/send`)).body.version, 2);
+  const after = await call(db, INVESTOR, 'GET', `/${uid}/versions`);
+  assert.deepEqual([after.body.items.map((v: any) => v.version), after.body.received_version], [[1, 2], 2]);
+});
+
+test('D9798: a reader with no delivery row naming a version reads none, and received_version is null, never guessed', async () => {
+  const { db } = await fixture();
+  // The investor's tie to the venture (an introduction), so the reader side admits them (D889).
+  db.prepare(`INSERT INTO investor_introductions (uid, investor_user_id, project_id, quarter) VALUES ('intro-9798', ?, 7, '2026-Q4')`).run(INVESTOR);
+  const uid = await draft(db, FOUNDER, { investors: true, team: false, network: false });
+  assert.equal((await call(db, FOUNDER, 'POST', `/${uid}/submit`)).status, 200);
+  // Published to investors by the audience flag, but nothing has been sent yet.
+  const r = await call(db, INVESTOR, 'GET', `/${uid}/versions`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.items, r.body.received_version, r.body.version], [[], null, 1]);
+  // A field stored as JSON that does not parse reads null, not an empty list.
+  db.prepare(`UPDATE portfolio_update_versions SET highlights_json = '{oops' WHERE version = 1`).run();
+  assert.equal((await call(db, FOUNDER, 'GET', `/${uid}/versions`)).body.items[0].content.highlights, null);
+});
+
+test('D9798: a correction whose delivery to a reader did not land is not theirs to read, whatever state it stopped in', async () => {
+  const { db } = await fixture();
+  db.prepare(`INSERT INTO investor_introductions (uid, investor_user_id, project_id, quarter) VALUES ('intro-9798', ?, 7, '2026-Q4')`).run(INVESTOR);
+  const uid = await draft(db, FOUNDER, { investors: true, team: false, network: false });
+  assert.equal((await call(db, FOUNDER, 'POST', `/${uid}/send`)).body.version, 1);
+  assert.equal((await call(db, FOUNDER, 'PUT', `/${uid}`, { title: 'October (restated)', body: 'Corrected words', correction_reason: 'MRR excluded a refund' })).status, 200);
+  assert.equal((await call(db, FOUNDER, 'POST', `/${uid}/send`)).body.version, 2);
+  for (const state of ['reserved', 'attempting', 'declined', 'undeliverable', 'failed', 'ambiguous']) {
+    db.prepare(`UPDATE update_recipients SET delivery_state = ? WHERE user_id = ? AND version_id = (SELECT id FROM portfolio_update_versions WHERE version = 2)`).run(state, INVESTOR);
+    const r = await call(db, INVESTOR, 'GET', `/${uid}/versions`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.items.map((v: any) => v.version), r.body.received_version], [[1], 1], `a ${state} delivery listed version 2`);
+    assert.ok(!JSON.stringify(r.body).includes('Corrected words'), `a ${state} delivery reached the reader`);
+  }
+  // The author still reads both.
+  assert.deepEqual((await call(db, FOUNDER, 'GET', `/${uid}/versions`)).body.items.map((v: any) => v.version), [1, 2]);
+});

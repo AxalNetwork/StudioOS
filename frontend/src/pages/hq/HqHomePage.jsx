@@ -12,7 +12,7 @@ import { revenueAbsenceForLicence } from '../../lib/hqRevenuePerSub';
 import HeaderAsk from '../../ui/HeaderAsk.jsx';
 import MyTasks from '../work/MyTasks.jsx';
 import { EscalationsCard, OtherSignals, useEscalationRead } from './HqAttention.jsx';
-import { ANNOUNCE, HQ_WORK_OFF, attentionLine, clockUtc, namesByCode } from './hqHomeModel.js';
+import { ANNOUNCE, attentionLine, clockUtc, namesByCode } from './hqHomeModel.js';
 
 /**
  * HQ · Home — the whole business on one screen (Admin · Super canvas, H1).
@@ -725,9 +725,9 @@ export default function HqHomePage() {
         </Card>
 
         {/* D1614 W8 (#3994): every task given to me, across my Teams. Not under View as: that is a branch's page.
-            D8727 — last, after everything that needs HQ (⚑ Q1, option A): while Work is
-            off it is one sentence with no Show or Due filters, and names no issue. */}
-        <div className="mt-6"><MyTasks licence="admin" testId="hq-my-tasks" offReason={HQ_WORK_OFF} hideControlsWhenOff /></div>
+            D8727 — last, after everything that needs HQ (⚑ Q1, option A). D9266 (⚑ Q3 A): the same card and
+            sentence as every home; Operator details, for staff, holds the switches and issues. */}
+        <div className="mt-6"><MyTasks licence="admin" testId="hq-my-tasks" /></div>
       </div>
 
     </RailFrame>

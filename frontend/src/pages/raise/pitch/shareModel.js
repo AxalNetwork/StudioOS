@@ -18,6 +18,7 @@ import { NOT_RECORDED } from '../../../lib/absence.js';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 import { dayLabel } from './pitchStudioModel.js';
 import { SOURCE_DATE_NOT_RECORDED, undatedSource } from './presentExportModel.js';
+import { proofIncluded, proofRefOf } from './proofModel.js';
 
 export const SHARE_TITLE = 'Share this deck';
 export const SHARE_CTA = 'Create link';
@@ -110,8 +111,12 @@ export function shareProblem(state, deck) {
   return null;
 }
 
-/** The one writer's body (`createDeckLink`). */
-export function shareBody(state, deck) {
+/**
+ * The one writer's body (`createDeckLink`). D9786: `include.evidence` ("Proof from the data room") goes
+ * out on only where its switch could be on (`proofIncluded`: the NDA on, a prospect with an email on
+ * record among `prospects`); called without the prospects, it is always off.
+ */
+export function shareBody(state, deck, prospects = null) {
   const body = {
     deck_id: Number(deck.id),
     expires_days: state.expires == null ? null : Number(state.expires),
@@ -119,7 +124,7 @@ export function shareBody(state, deck) {
     allow_download: Boolean(state.allowDownload),
     allow_forwarding: Boolean(state.allowForwarding),
     nda_required: Boolean(state.ndaRequired),
-    include: { ...DEFAULT_INCLUDE, ...(state.include || {}) },
+    include: { ...DEFAULT_INCLUDE, ...(state.include || {}), evidence: proofIncluded(state, prospects, TYPED) },
     time_per_slide: state.timePerSlide !== false,
   };
   if (state.investor === TYPED) body.investor_label = String(state.label || '').trim();
@@ -320,6 +325,8 @@ export function figureChips(slides) {
           label: String(cell?.label ?? '').trim() || String(f.label || '').trim() || 'Figure',
           value: value || NOT_RECORDED,
           chip: `${chipOf(f) || NOT_RECORDED}${undatedSource(cell?.binding || f.binding) ? ` · ${SOURCE_DATE_NOT_RECORDED}` : ''}`,
+          // D9786 (PS-14): the data-room citation the share read sent for this figure, or null: "See the proof" shows only with one.
+          ...(value && proofRefOf(f) ? { proofRef: proofRefOf(f), asOf: typeof f.binding.as_of === 'string' ? f.binding.as_of : null } : {}),
         });
       }
     }

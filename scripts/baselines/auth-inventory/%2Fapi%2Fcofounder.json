@@ -26,5 +26,12 @@
     "state": "verified",
     "test": "cloudflare-worker/test/authz_portfolio_records_d4570.test.ts",
     "note": "Forwards to /api/cofounder/me on the co-founder router itself, which routes on `/`: it reaches no handler, so every caller gets the router's plain 404 and nothing changes (D4570-p17 hardening: retire it)."
+  },
+  "GET /api/cofounder/connections/:uid/nda.pdf": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/cofounder_followups_9802.test.ts",
+    "note": "D9802: a founder account or an admin (gate), then the connection's two parties or an admin (loadConnectionOr403); a founder outside it gets 403; refused 409 until both have signed; nothing changes but an actor-log row; no session 401. A party gets their own copy whatever side they name; an admin chooses the copy with ?party=a|b, party B's by default (D4570-p17)."
   }
 }

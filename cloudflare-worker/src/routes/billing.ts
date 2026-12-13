@@ -648,6 +648,11 @@ billing.get('/investor/status', async (c) => {
   await ensureInvestorPaywallSchema(c.env);
   const tier = effectiveInvestorTier(user);
   const quotas = INVESTOR_QUOTAS[tier];
+  // #10168: a `trialing` row whose recorded end has passed reads Free on every gate. Until the nightly run writes it
+  // down, report it as it reads (free, no trial end) so Account › Billing never shows a lapsed trial as live.
+  const trialEnds = user.investor_trial_ends_at ? Date.parse(String(user.investor_trial_ends_at)) : NaN;
+  const lapsedTrial = (user.investor_subscription_status ?? '').toLowerCase() === 'trialing'
+    && Number.isFinite(trialEnds) && trialEnds <= Date.now();
   // Task #7 (W-2) — surface live deal-room usage so the frontend quota bar
   // can render used/cap. Source of truth is the same table the
   // `/api/deals/:id/dealroom/join` endpoint counts against.
@@ -660,11 +665,11 @@ billing.get('/investor/status', async (c) => {
   );
   return c.json({
     tier,
-    raw_tier: user.investor_tier ?? 'free',
-    status: user.investor_subscription_status ?? 'free',
+    raw_tier: lapsedTrial ? 'free' : user.investor_tier ?? 'free',
+    status: lapsedTrial ? 'free' : user.investor_subscription_status ?? 'free',
     // D816: how often the held plan is charged, from the recorded charge; null when none is recorded.
     interval: await heldInterval(c.env, Number(user.id), 'investor'),
-    trial_ends_at: user.investor_trial_ends_at ?? null,
+    trial_ends_at: lapsedTrial ? null : user.investor_trial_ends_at ?? null,
     renews_at: user.investor_subscription_renews_at ?? null,
     has_customer: !!user.investor_stripe_customer_id,
     quotas: {

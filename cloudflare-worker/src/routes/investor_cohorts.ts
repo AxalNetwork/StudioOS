@@ -6,7 +6,7 @@
  * THE INVESTOR (O-VER A, O-NDA B, O-SEE A). Every read checks, every time: an
  * active account, verified now, an open grant whose last day has not passed,
  * and the grant's cohort NDA signed.
- *   GET  /me                          the investor's open grants and their state
+ *   GET  /me                          the investor's open grants and ended grant history
  *   GET  /me/:cycleId/ventures        each venture's summary and weekly progress, as the grant's scope allows
  *   POST /me/:cycleId/intros          { founder_user_id, message? } asks a founder for an introduction
  * Refusals: 403 `not_verified`, 403 `not_assigned`, 403 `nda_required`.
@@ -30,7 +30,7 @@ import { refuse } from '../util/refusal';
 import { notify } from '../services/notify';
 import { mapError, newUid } from './_t13t14t15_helpers';
 import {
-  NOTE_MAX, NOTICE_LINK, NOTICE_TYPE, cohortLabel, founderInvestorAccess, grantStateOf, hiddenFrom,
+  COHORT_NDA_DOC_TYPE, NOTE_MAX, NOTICE_LINK, NOTICE_TYPE, cohortLabel, founderInvestorAccess, grantStateOf,
   isVerifiedInvestor, ndaStateOf, openGrant, scopeOf, setFounderVisibility, syncInvestorCohortNotices,
   todayUtc, type GrantRow,
 } from '../services/investorCohortAccess';
@@ -64,14 +64,14 @@ async function readableGrant(c: C, investorId: number, rawCycle: string | undefi
 
 /** The founders in a cohort (company_week_status), less those who hid from this investor. */
 async function visibleFounders(env: Env, cycleId: number, investorId: number): Promise<Array<{ user_id: number; name: string | null }>> {
-  const [res, hidden] = await Promise.all([
-    env.DB.prepare(
-      `SELECT DISTINCT w.user_id, u.name FROM company_week_status w JOIN users u ON u.id = w.user_id
-        WHERE w.cohort_cycle_id = ? ORDER BY lower(COALESCE(u.name, '')), w.user_id LIMIT 500`,
-    ).bind(cycleId).all<{ user_id: number; name: string | null }>(),
-    hiddenFrom(env, investorId),
-  ]);
-  return (res.results || []).filter((f) => !hidden.has(Number(f.user_id)));
+  const res = await env.DB.prepare(
+    `SELECT DISTINCT w.user_id, u.name FROM company_week_status w JOIN users u ON u.id = w.user_id
+      WHERE w.cohort_cycle_id = ?
+        AND NOT EXISTS (SELECT 1 FROM investor_cohort_optouts o WHERE o.founder_user_id = w.user_id
+                         AND o.investor_user_id = ? AND o.withdrawn_at IS NULL)
+      ORDER BY lower(COALESCE(u.name, '')), w.user_id LIMIT 500`,
+  ).bind(cycleId, investorId).all<{ user_id: number; name: string | null }>();
+  return res.results || [];
 }
 
 r.get('/me', async (c) => {
@@ -79,21 +79,63 @@ r.get('/me', async (c) => {
     const me = await verifiedSelf(c);
     if (me instanceof Response) return me;
     const today = todayUtc();
-    const res = await c.env.DB.prepare(
-      `SELECT g.uid, g.cohort_cycle_id, g.granted_at, g.ends_at, g.ended_at, g.scope_json, g.nda_envelope_uuid, g.nda_signed_at, c.year, c.month
-         FROM investor_cohort_access g LEFT JOIN cohort_cycles c ON c.id = g.cohort_cycle_id
-        WHERE g.investor_user_id = ? AND g.ended_at IS NULL AND g.ends_at >= ?
-        ORDER BY g.granted_at DESC, g.id DESC LIMIT 100`,
-    ).bind(me.id, today).all<any>();
+    const [open, ended] = await Promise.all([
+      c.env.DB.prepare(
+        `SELECT g.uid, g.cohort_cycle_id, g.granted_at, g.ends_at, g.ended_at, g.scope_json,
+                g.nda_envelope_uuid, g.nda_signed_at, g.nda_delivery, c.year, c.month, c.start_at, c.end_at,
+                e.status AS envelope_status,
+                CASE WHEN g.nda_signed_at IS NOT NULL THEN (
+                  SELECT MIN(COUNT(DISTINCT w.user_id), 500)
+                    FROM company_week_status w JOIN users u ON u.id = w.user_id
+                   WHERE w.cohort_cycle_id = g.cohort_cycle_id
+                     AND NOT EXISTS (SELECT 1 FROM investor_cohort_optouts o WHERE o.founder_user_id = w.user_id
+                                      AND o.investor_user_id = g.investor_user_id AND o.withdrawn_at IS NULL)
+                ) END AS venture_count,
+                CASE WHEN g.nda_signed_at IS NULL AND e.provider = 'native' AND e.status = 'sent' THEN (
+                  SELECT r.signing_token FROM esign_recipients r
+                   WHERE r.envelope_id = e.id AND r.user_id = g.investor_user_id
+                     AND r.status = 'pending' AND datetime(r.token_expires_at) > datetime('now')
+                   ORDER BY r.id LIMIT 1
+                ) END AS signing_token
+           FROM investor_cohort_access g LEFT JOIN cohort_cycles c ON c.id = g.cohort_cycle_id
+           LEFT JOIN esign_envelopes e ON e.envelope_uuid = g.nda_envelope_uuid
+                AND e.document_type = ?3 AND e.user_id = g.investor_user_id AND e.deal_id = g.id
+          WHERE g.investor_user_id = ?1 AND g.ended_at IS NULL AND g.ends_at >= ?2
+          ORDER BY g.granted_at DESC, g.id DESC LIMIT 100`,
+      ).bind(me.id, today, COHORT_NDA_DOC_TYPE).all<
+        Pick<GrantRow, 'uid' | 'cohort_cycle_id' | 'granted_at' | 'ends_at' | 'ended_at' | 'scope_json' | 'nda_envelope_uuid' | 'nda_signed_at' | 'nda_delivery'>
+        & { year: number | null; month: number | null; start_at: string | null; end_at: string | null;
+            envelope_status: string | null; venture_count: number | null; signing_token: string | null }
+      >(),
+      c.env.DB.prepare(
+        `SELECT g.uid, g.cohort_cycle_id, g.granted_at, g.ends_at, g.ended_at, c.year, c.month
+           FROM investor_cohort_access g LEFT JOIN cohort_cycles c ON c.id = g.cohort_cycle_id
+          WHERE g.investor_user_id = ? AND (g.ended_at IS NOT NULL OR g.ends_at < ?)
+          ORDER BY COALESCE(g.ended_at, g.ends_at) DESC, g.id DESC LIMIT 100`,
+      ).bind(me.id, today).all<Pick<GrantRow, 'uid' | 'cohort_cycle_id' | 'granted_at' | 'ends_at' | 'ended_at'>
+        & { year: number | null; month: number | null }>(),
+    ]);
+    c.header('Cache-Control', 'private, no-store');
     return c.json({
-      items: (res.results || []).map((g: any) => ({
+      items: (open.results || []).map((g) => ({
         uid: g.uid,
-        cohort: { id: Number(g.cohort_cycle_id), label: cohortLabel(g.year, g.month) },
+        cohort: { id: Number(g.cohort_cycle_id), label: cohortLabel(g.year, g.month), start_at: g.start_at, end_at: g.end_at },
         state: grantStateOf(g, true, today),
-        nda_state: ndaStateOf(g),
+        nda_state: ndaStateOf(g, g.envelope_status),
+        nda_signed_at: g.nda_signed_at,
+        nda_sign_url: g.signing_token ? `/esign/${encodeURIComponent(g.signing_token)}` : null,
+        venture_count: g.venture_count,
         scope: scopeOf(g.scope_json),
         granted_at: g.granted_at,
         ends_at: g.ends_at,
+      })),
+      ended_grants: (ended.results || []).map((g) => ({
+        uid: g.uid,
+        cohort: { id: Number(g.cohort_cycle_id), label: cohortLabel(g.year, g.month) },
+        state: 'ended',
+        granted_at: g.granted_at,
+        ends_at: g.ends_at,
+        ended_at: g.ended_at ?? g.ends_at,
       })),
     });
   } catch (e) { return mapError(c, e); }
@@ -132,8 +174,8 @@ r.get('/me/:cycleId/ventures', async (c) => {
             ORDER BY user_id, week_number`,
         ).bind(cycleId, ids).all<any>()
         : Promise.resolve({ results: [] as any[] }),
-      c.env.DB.prepare('SELECT uid, founder_user_id, decision FROM investor_cohort_intro_requests WHERE grant_id = ?')
-        .bind(grant.id).all<{ uid: string; founder_user_id: number; decision: string | null }>(),
+      c.env.DB.prepare('SELECT uid, founder_user_id, decision, created_at FROM investor_cohort_intro_requests WHERE grant_id = ?')
+        .bind(grant.id).all<{ uid: string; founder_user_id: number; decision: string | null; created_at: string }>(),
     ]);
     const ventureOf = new Map((ventures.results || []).map((v: any) => [Number(v.user_id), v]));
     const weeksOf = new Map<number, any[]>();
@@ -142,7 +184,7 @@ r.get('/me/:cycleId/ventures', async (c) => {
       if (!weeksOf.has(k)) weeksOf.set(k, []);
       weeksOf.get(k)!.push({ week: Number(w.week_number), status: w.status, deliverables_done: Number(w.deliverables_done) || 0, deliverables_required: Number(w.deliverables_required) || 0 });
     }
-    const introOf = new Map((intros.results || []).map((i) => [Number(i.founder_user_id), { uid: i.uid, state: i.decision ?? 'pending' }]));
+    const introOf = new Map((intros.results || []).map((i) => [Number(i.founder_user_id), { uid: i.uid, state: i.decision ?? 'pending', requested_at: i.created_at }]));
     return c.json({
       cohort: { id: cycleId, label: cohortLabel(cycle?.year, cycle?.month) },
       scope,
@@ -207,7 +249,12 @@ r.get('/founder/access', async (c) => {
     try { await syncInvestorCohortNotices(c.env, { founderUserId: user.id }); } catch (e) {
       console.error('[investor-cohorts] founder notice sweep failed', (e as Error)?.name);
     }
-    return c.json({ items: await founderInvestorAccess(c.env, user.id) });
+    const [items, membership] = await Promise.all([
+      founderInvestorAccess(c.env, user.id),
+      c.env.DB.prepare('SELECT 1 AS present FROM company_week_status WHERE user_id = ? LIMIT 1')
+        .bind(user.id).first<{ present: number }>(),
+    ]);
+    return c.json({ items, in_cohort: membership !== null });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -285,7 +332,7 @@ r.post('/founder/intros/:uid/decide', async (c) => {
       body: b.accepted
         ? `${founderName} has your contact details and will write to you.`
         : `${founderName} declined your introduction request in your Spin-Out Lab cohort.`,
-      link: '/dashboard',
+      link: '/spinout-lab/investor-workspace#cohorts',
       payload: { kind: `intro_${decision}`, intro_uid: uid },
     });
     return c.json({ intro: { uid, state: decision } });

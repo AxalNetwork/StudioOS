@@ -84,7 +84,8 @@ function freshDb() {
       (61, 'dec-61', 7, 41, 'Seed', 'approved', 1, 900);
     INSERT INTO ic_conditions (uid, ic_decision_id, body, status, created_by) VALUES
       ('c-1', 61, 'Board seat letter signed', 'open', 1), ('c-2', 61, 'Cap table reconciled', 'met', 1);
-    INSERT INTO deal_transfers (uid, deal_id, amount_cents, recorded_by) VALUES ('t-1', 41, 25000000, 1);
+    -- D6866-p3: the transfer is recorded against Ivy's line, so Ivy is party to it and Ben is not.
+    INSERT INTO deal_transfers (uid, deal_id, amount_cents, recorded_by, closing_line_uid) VALUES ('t-1', 41, 25000000, 1, 'line-ivy');
     -- The closing on 41 with a line for Ivy and one for Ben.
     INSERT INTO closings (id, uid, deal_id, project_id, created_by) VALUES (1, 'closing-41', 41, 7, 1);
     INSERT INTO closing_lines (uid, closing_id, commitment_id, investor_user_id, amount_cents, status, created_by) VALUES
@@ -131,6 +132,7 @@ test('another investor reads their own deals and their own line, not the first i
   const rows = byId(r.body);
   assert.deepEqual(Object.keys(rows).map(Number).sort(), [DEAL, OTHER_DEAL], 'committed on 41, invited to 42');
   assert.deepEqual(rows[DEAL].closing.own_lines, [{ uid: 'line-ben', status: 'open' }]);
+  assert.deepEqual(rows[DEAL].transfer, { state: 'recorded', recorded: false, count: 0 }, 'Ivy’s transfer is not Ben’s (D6866-p3)');
   assert.deepEqual(rows[DEAL].envelopes, { state: 'recorded', executed: 1, total: 1, signatures_outstanding: 0, uncounted: 0 });
   assert.deepEqual(rows[OTHER_DEAL].closing, { state: 'unrecorded', reason: OVERVIEW_REASONS.noClosing });
   assert.deepEqual(rows[OTHER_DEAL].checklist, { state: 'unrecorded', reason: OVERVIEW_REASONS.noChecklist });
