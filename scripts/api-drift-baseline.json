@@ -3,7 +3,8 @@
   "_fields": {
     "missing_route": "METHOD /api/path the SPA calls with no worker route at all.",
     "missing_method": "Path exists on the worker but not for that HTTP method.",
-    "error_envelope": "file:line (status) — a >=400 c.json() with no error/detail/message key, so the SPA's request() helper can only surface \"Request failed\"."
+    "error_envelope": "file:line (status) — a >=400 c.json() with no error/detail/message key, so the SPA's request() helper can only surface \"Request failed\".",
+    "unresolved_call": "file -> count of request() calls whose URL or method the reader cannot follow (url-not-literal, method-not-literal, options-not-inline; #10237). Never read as GET."
   },
   "missing_route": [
     "GET /api/dashboard/stats",
@@ -11,5 +12,14 @@
     "POST /api/legal/spinout/:p"
   ],
   "missing_method": [],
-  "error_envelope": []
+  "error_envelope": [],
+  "unresolved_call": {
+    "frontend/src/lib/api.js": 1,
+    "frontend/src/lib/api/adminHqSkills.js": 3,
+    "frontend/src/lib/api/adminWorkflowRuns.js": 2,
+    "frontend/src/lib/api/deckImports.js": 2,
+    "frontend/src/lib/api/deckQa.js": 2,
+    "frontend/src/lib/api/deckTypedValues.js": 2,
+    "frontend/src/lib/api/publicHandles.js": 1
+  }
 }
