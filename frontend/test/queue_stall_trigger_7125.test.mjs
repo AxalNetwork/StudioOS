@@ -167,12 +167,14 @@ test('queue-stalled.yml: workflow_run on CI completion only, merge_group runs of
   assert.deepEqual(y.on, { workflow_run: { workflows: ['CI'], types: ['completed'] } });
   assert.equal(wf('ci.yml').name, 'CI', 'workflows: [CI] names ci.yml');
   assert.deepEqual(y.permissions, {});
-  assert.deepEqual(Object.keys(y.jobs), ['queue-stalled']);
-  const cond = y.jobs['queue-stalled'].if;
+  // #10269 (owner answer A): the queue-deadline job joined it; anything else is a new review.
+  assert.deepEqual(Object.keys(y.jobs), ['queue-stalled', 'queue-deadline']);
+  for (const cond of [y.jobs['queue-stalled'].if, y.jobs['queue-deadline'].if]) {
   // Mutation checked: `merge_group` → `pull_request` in the job's if.
   for (const part of ["github.event.workflow_run.event == 'merge_group'", 'github.event.workflow_run.head_repository.full_name == github.repository',
     "github.event.workflow_run.conclusion != 'cancelled'", "github.event.workflow_run.conclusion != 'skipped'", "github.repository == 'AxalNetwork/StudioOS'"]) {
     assert.ok(cond.includes(part), part);
+  }
   }
   assert.doesNotMatch(src, /workflow_run\.(head_branch|head_sha|display_title|head_commit|pull_requests|id)\b/, 'nothing of the run is read but its event, repository and conclusion');
 });
@@ -209,4 +211,25 @@ test('both queue-stalled jobs: the same steps, token and concurrency group; the 
     assert.equal(s.with.key, 'queue-stall-checker-v1-${{ github.run_id }}-${{ github.run_attempt }}');
   }
   assert.equal(restore.with['restore-keys'], 'queue-stall-checker-v1-');
+});
+
+// #10269 (owner answer A, D5974 "Cadence"): the deadline check also runs on each completed merge-queue CI run.
+test('#10269: both queue-deadline jobs: the same steps, permissions and concurrency group; the 5-minute cron stays', () => {
+  const sched = wf('github-alerts.yml');
+  const a = sched.jobs['queue-deadline'], b = wf('queue-stalled.yml').jobs['queue-deadline'];
+  assert.ok(b, 'queue-stalled.yml has no queue-deadline job');
+  assert.equal(b.name, a.name, 'one job name, which previousDeadlineCheck looks for');
+  assert.equal(a.name, 'Merge queue deadline warning');
+  // WF-4 forbids `ref:` in a workflow_run workflow, whose checkout is main's newest commit anyway; nothing else differs.
+  const withoutRef = (steps) => steps.map((st) => (st.with?.ref ? { ...st, with: Object.fromEntries(Object.entries(st.with).filter(([k]) => k !== 'ref')) } : st));
+  assert.equal(a.steps[0].with.ref, 'refs/heads/main');
+  assert.equal(b.steps[0].with.ref, undefined);
+  assert.deepEqual(b.steps, withoutRef(a.steps));
+  assert.equal(b.steps.at(-1).run, 'node scripts/github-alerts.mjs queue-deadline');
+  assert.deepEqual(b.permissions, a.permissions);
+  assert.equal(b['timeout-minutes'], a['timeout-minutes']);
+  for (const j of [a, b]) assert.deepEqual(j.concurrency, { group: 'github-health-queue-deadline', queue: 'max' });
+  assert.match(b.if, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(a.if, /github\.event\.schedule == '2-57\/5 \* \* \* \*'/, 'the schedule stays as the fallback');
+  assert.ok(sched.on.schedule.some((s) => s.cron === '2-57/5 * * * *'));
 });
