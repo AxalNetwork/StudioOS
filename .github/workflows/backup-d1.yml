@@ -56,6 +56,12 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    defaults:
+      run:
+        # Every step runs as `bash --noprofile --norc -eo pipefail {0}`. Without a named shell GitHub uses
+        # `bash -e {0}`, which has no pipefail: a failed command piped into `tee` (the independent copy) let
+        # the step pass and write a recovery point and a heartbeat for an upload that never happened.
+        shell: bash
     env:
       # D4558: a step's `if:` cannot see its own `env:` (the defect D263 fixed
       # in dr-drill.yml), so the pager step reads this job-level flag.
@@ -126,6 +132,22 @@ jobs:
           # day, and the heartbeat would still read "last successful
           # backup at …". One prefix per database keeps them apart.
           echo "key=d1/${TARGET_DB}/backup-${DATE}-${RUN}.sql" >> "$GITHUB_OUTPUT"
+          # POINTERS ARE PER DATABASE TOO. `heartbeat-d1.json` and `heartbeat-d1-independent.json`
+          # are the production database's: the Worker's backup status, dr-drill.sh and restore-d1.sh
+          # read them. A run for any other database writes its own under `d1/<database>/` and can
+          # never move production's (scripts/d1-heartbeat-pointer.sh moves each one forward only).
+          if [[ ! "${TARGET_DB}" =~ ^[a-z0-9][a-z0-9_-]{0,62}$ ]]; then
+            echo "::error::target_db is not a D1 database name; refusing to name a backup key."
+            exit 1
+          fi
+          PRODUCTION_DB=studioos-db
+          if [[ "${TARGET_DB}" == "${PRODUCTION_DB}" ]]; then
+            echo "heartbeat=heartbeat-d1.json" >> "$GITHUB_OUTPUT"
+            echo "independent_heartbeat=heartbeat-d1-independent.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "heartbeat=d1/${TARGET_DB}/heartbeat-d1.json" >> "$GITHUB_OUTPUT"
+            echo "independent_heartbeat=d1/${TARGET_DB}/heartbeat-d1-independent.json" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Record the Time Travel bookmark before the export
         id: bookmark
@@ -207,12 +229,16 @@ jobs:
       - name: Write D1 heartbeat marker
         # Distinct key (`heartbeat-d1.json`) so the worker's KV
         # heartbeat at `heartbeat-kv.json` can't mask a stale D1 backup
-        # and vice-versa. Only written AFTER the R2 put succeeds.
+        # and vice-versa. Only written AFTER the R2 put succeeds, the readback
+        # matches and the manifest is stored. `evidence` says what this file
+        # proves (the upload was read back and its sha256 matched); a restore
+        # is proven only by the drill's own record, never here.
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BACKUP_KEY: ${{ steps.name.outputs.key }}
           BACKUP_FILENAME: ${{ steps.name.outputs.filename }}
+          HEARTBEAT_KEY: ${{ steps.name.outputs.heartbeat }}
         run: |
           cat > heartbeat-d1.json <<EOF
           {
@@ -220,18 +246,16 @@ jobs:
             "at": "$(date -u +%FT%TZ)",
             "source": "gha",
             "kind": "d1",
+            "database": "${TARGET_DB}",
             "key": "${BACKUP_KEY}",
             "size_bytes": $(stat -c%s "${BACKUP_FILENAME}"),
             "sha256": "$(jq -r '.sha256' manifest.json)",
             "manifest_key": "${BACKUP_KEY%.sql}.manifest.json",
-            "exported_at": "$(jq -r '.exported_at' manifest.json)"
+            "exported_at": "$(jq -r '.exported_at' manifest.json)",
+            "evidence": "upload_read_back_sha256"
           }
           EOF
-          wrangler r2 object put \
-            "${BACKUP_BUCKET}/heartbeat-d1.json" \
-            --file heartbeat-d1.json \
-            --content-type 'application/json' \
-            --remote
+          bash scripts/d1-heartbeat-pointer.sh "${HEARTBEAT_KEY}" heartbeat-d1.json
 
       - name: Independent encrypted copy (D4558)
         # Off until the owner provisions the independent account (runbook:
@@ -252,25 +276,31 @@ jobs:
           DR_AGE_RECIPIENT: ${{ vars.DR_AGE_RECIPIENT }}
           BACKUP_FILENAME: ${{ steps.name.outputs.filename }}
         run: |
+          set -o pipefail
           sudo apt-get install -y age >/dev/null
           bash scripts/dr-second-copy.sh upload "${BACKUP_FILENAME}" manifest.json | tee second-copy.log
-          echo "point=$(tail -1 second-copy.log)" >> "$GITHUB_OUTPUT"
+          # Only the prefix the script prints after its own readback is a recovery point.
+          POINT=$(tail -1 second-copy.log)
+          if [[ ! "${POINT}" =~ ^[A-Za-z0-9._/-]+/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z$ ]]; then
+            echo "::error::The independent copy printed no recovery point; no heartbeat is written."
+            exit 1
+          fi
+          echo "point=${POINT}" >> "$GITHUB_OUTPUT"
 
       - name: Write the independent copy's heartbeat
         # Read by the monthly drill, which fails when the copy is missing or stale.
         if: vars.DR_SECOND_COPY_ENABLED == 'true'
+        # `evidence`: the copy's size and sha256 were read back from the outside store (head-object). The
+        # outside restore is the monthly synthetic drill's record, never this file.
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           POINT: ${{ steps.second_copy.outputs.point }}
+          HEARTBEAT_KEY: ${{ steps.name.outputs.independent_heartbeat }}
         run: |
-          jq -n --arg at "$(date -u +%FT%TZ)" --arg key "${POINT}" --arg exported_at "$(jq -r '.exported_at' manifest.json)" \
-            '{at: $at, source: "gha", kind: "d1_independent", key: $key, exported_at: $exported_at}' > heartbeat-d1-independent.json
-          wrangler r2 object put \
-            "${BACKUP_BUCKET}/heartbeat-d1-independent.json" \
-            --file heartbeat-d1-independent.json \
-            --content-type 'application/json' \
-            --remote
+          jq -n --arg at "$(date -u +%FT%TZ)" --arg key "${POINT}" --arg exported_at "$(jq -r '.exported_at' manifest.json)" --arg db "${TARGET_DB}" \
+            '{at: $at, source: "gha", kind: "d1_independent", database: $db, key: $key, exported_at: $exported_at, evidence: "upload_head_sha256"}' > heartbeat-d1-independent.json
+          bash scripts/d1-heartbeat-pointer.sh "${HEARTBEAT_KEY}" heartbeat-d1-independent.json
 
       - name: Notify on failure
         if: failure() && env.PAGER_CONFIGURED == 'true'
