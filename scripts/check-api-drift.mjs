@@ -390,7 +390,7 @@ if (UPDATE) {
             "the SPA's request() helper can only surface \"Request failed\".",
           unresolved_call:
             'file -> count of request() calls whose URL or method the reader cannot follow ' +
-            '(url-not-literal, method-not-literal, options-not-inline; #10237). Never read as GET.',
+            '(url-not-literal, method-not-literal, options-not-inline, request-not-direct; #10237). Never read as GET.',
         },
         ...current,
         unresolved_call: unresolvedLedger,

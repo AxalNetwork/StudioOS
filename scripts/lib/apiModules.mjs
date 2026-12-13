@@ -464,10 +464,23 @@ class MiniParser {
             return this.node('ExportDefaultDeclaration', t, { declaration });
           }
           if (this.is('*') || this.is('{')) {
-            if (this.is('{')) this.i = this.closing(this.i) + 1; else while (this.peek() && !this.is('from')) this.next();
-            if (this.eat('from')) this.next();
+            // `export { a, b as c }` names local bindings; `export … from` re-exports another module's.
+            const locals = [];
+            if (this.is('{')) {
+              const close = this.closing(this.i);
+              let first = true;
+              for (let k = this.i + 1; k < close; k++) {
+                const tok = this.t[k];
+                if (tok.type === 'punct' && tok.value === ',') { first = true; continue; }
+                if (first && tok.type === 'name') locals.push(tok.value);
+                first = false;
+              }
+              this.i = close + 1;
+            } else while (this.peek() && !this.is('from')) this.next();
+            const reexport = this.eat('from');
+            if (reexport) this.next();
             this.endOfStatement();
-            return this.node('ExportNamedDeclaration', t, { declaration: null });
+            return this.node('ExportNamedDeclaration', t, { declaration: null, locals: reexport ? [] : locals });
           }
           return this.node('ExportNamedDeclaration', t, { declaration: this.statement() });
         }
@@ -872,9 +885,18 @@ function parseModule(src) {
 //   method-not-literal  `method` is present but not a literal (a parameter or a
 //                       variable not bound to one)
 //   options-not-inline  the options are a variable or a call that cannot be followed,
-//                       or a spread that cannot be read may set the method
+//                       or a spread that cannot be read may set the method, or an
+//                       object that is changed after it is built (`o.method = …`,
+//                       `Object.assign(o, …)`, `delete o.x`)
+//   request-not-direct  the client is used other than by calling it: `x.request(…)`,
+//                       `request.call(…)`, returned or stored as a value. An alias
+//                       (`const r = request`) is followed like `request` itself.
 // A wrapper function is reported at its call sites, not at its definition; one with
-// no call site in its module (exported for use elsewhere) is read in place.
+// no call site in its module, or one that is exported, is also read in place, so what
+// a caller elsewhere may send is reported rather than trusted.
+// Scope is respected: a parameter, local, loop or catch binding that shares a module
+// constant's name hides it, a parameter the function reassigns is unknown, and from a
+// spread argument on nothing is read as a missing argument taking its default.
 // Not followed (reported, not guessed): imports from another module, functions
 // nested inside other functions, `let`/`var` bindings, function-local constants,
 // and reassignment.
@@ -931,9 +953,54 @@ export function analyzeClientCalls(src, file = '<source>') {
   const fns = new Map([...bindings].filter(([name, n]) => isFn(n) && name !== 'request'));
 
   // Which module-level functions issue a request, directly or through another one.
+  // #10237 (adversarial review): names that hold the client, uses of it the walk cannot follow, and names whose
+  // object is changed after it is built. Read by name across the module, which over-reports rather than guesses.
+  const requestNames = new Set(['request']);
+  for (let grew = true; grew;) {
+    grew = false;
+    (function find(n) {
+      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init?.type === 'Identifier' && requestNames.has(n.init.name) && !requestNames.has(n.id.name)) { requestNames.add(n.id.name); grew = true; }
+      children(n, find);
+    })(ast);
+  }
+  const indirect = [];
+  const mutated = new Set();
+  const objectConsts = new Set([...bindings].filter(([, n]) => n.type === 'ObjectExpression' || n.type === 'ArrayExpression').map(([name]) => name));
+  const rootName = (n) => { while (n && (n.type === 'MemberExpression' || n.type === 'ParenthesizedExpression')) n = n.type === 'MemberExpression' ? n.object : n.expression; return n?.type === 'Identifier' ? n.name : null; };
+  (function scan(n, parent, key) {
+    if (n.type === 'Identifier' && requestNames.has(n.name) && parent) {
+      const direct = (parent.type === 'CallExpression' && key === 'callee')
+        || (parent.type === 'CallExpression' && key === 'arguments') // handed to a factory, which is read where it is defined
+        || (parent.type === 'VariableDeclarator' && (key === 'id' || key === 'init'))
+        || (isFn(parent) && (key === 'params' || key === 'id')) // a parameter or function named request, not a returned value
+        || (parent.type === 'AssignmentPattern' && key === 'left') || ['RestElement', 'ArrayPattern', 'ObjectPattern', 'CatchClause'].includes(parent.type)
+        || (parent.type === 'Property' && key === 'key' && !parent.shorthand)
+        || (parent.type === 'MemberExpression' && key === 'property' && !parent.computed);
+      if (!direct) indirect.push(n.loc.start.line);
+    }
+    // `x.request(…)`: a client method the walk does not read.
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && n.callee.property.name === 'request') indirect.push(n.loc.start.line);
+    if (n.type === 'AssignmentExpression' || n.type === 'UpdateExpression') { const t = n.type === 'AssignmentExpression' ? n.left : n.argument; if (t?.type === 'MemberExpression') { const r = rootName(t); if (r) mutated.add(r); } }
+    if (n.type === 'UnaryExpression' && n.operator === 'delete') { const r = rootName(n.argument); if (r) mutated.add(r); }
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && ['Object', 'Reflect'].includes(n.callee.object.name) && ['assign', 'defineProperty', 'defineProperties', 'set', 'deleteProperty', 'setPrototypeOf'].includes(n.callee.property.name)) { const r = rootName(n.arguments[0]); if (r) mutated.add(r); }
+    // A module object that escapes, into another name or into a call that may change it, is no longer known.
+    if (n.type === 'Identifier' && objectConsts.has(n.name) && parent) {
+      const escapes = (parent.type === 'VariableDeclarator' && key === 'init')
+        || (parent.type === 'AssignmentExpression' && key === 'right')
+        || (parent.type === 'CallExpression' && key === 'arguments' && !(parent.callee.type === 'Identifier' && requestNames.has(parent.callee.name)) && !(parent.callee.type === 'MemberExpression' && parent.callee.object.name === 'JSON'));
+      if (escapes) mutated.add(n.name);
+    }
+    for (const k of Object.keys(n)) {
+      if (k === 'type' || k === 'loc') continue;
+      const v = n[k];
+      if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') scan(c, n, k); }
+      else if (v && typeof v.type === 'string') scan(v, n, k);
+    }
+  })(ast, null, null);
+
   const callsIn = (fn) => {
     const out = [];
-    const visit = (n) => { if (n.type === 'CallExpression' && n.callee.type === 'Identifier') out.push(n.callee.name); children(n, visit); };
+    const visit = (n) => { if (n.type === 'CallExpression' && n.callee.type === 'Identifier') out.push(requestNames.has(n.callee.name) ? 'request' : n.callee.name); children(n, visit); };
     visit(fn.body);
     return out;
   };
@@ -956,6 +1023,7 @@ export function analyzeClientCalls(src, file = '<source>') {
     if (env.has(name)) return env.get(name);
     if (bindings.has(name)) {
       const n = bindings.get(name);
+      if (mutated.has(name) && !isFn(n)) return UNKNOWN;
       return isFn(n) ? { kind: 'fn', node: n, name } : evaluate(n, new Map(), depth + 1);
     }
     if (name === 'undefined') return { kind: 'undef' };
@@ -963,18 +1031,47 @@ export function analyzeClientCalls(src, file = '<source>') {
   };
 
   function bind(fn, args, callerEnv, depth) {
-    const env = new Map();
+    const env = shadowed(new Map(), fn);
+    const spreadAt = args.findIndex((a) => a.type === 'SpreadElement');
+    const changed = reassigned(fn);
     fn.params.forEach((param, i) => {
       const arg = args[i];
-      let value = arg && arg.type !== 'SpreadElement' ? evaluate(arg, callerEnv, depth) : { kind: 'undef' };
+      // From a spread on, which argument lands where is unknown: never a missing argument that takes its default.
+      if (spreadAt >= 0 && i >= spreadAt) { markUnknown(param, env); return; }
+      let value = arg ? evaluate(arg, callerEnv, depth) : { kind: 'undef' };
       if (param.type === 'AssignmentPattern') {
         if (value.kind === 'undef') value = evaluate(param.right, env, depth);
         param = param.left;
       }
-      if (param.type === 'Identifier') env.set(param.name, value);
+      if (param.type === 'Identifier') env.set(param.name, changed.has(param.name) || mutated.has(param.name) ? UNKNOWN : value);
       else markUnknown(param, env);
     });
     return env;
+  }
+  /** `env` with every name `node` declares (a function's parameters and locals, a block's or loop's or catch's own) unknown. */
+  function shadowed(env, node) {
+    const out = new Map(env);
+    if (isFn(node)) for (const p of node.params) markUnknown(p, out);
+    if (node.type === 'CatchClause') markUnknown(node.param, out);
+    const body = isFn(node) ? node.body : node;
+    (function declared(n) {
+      if (n !== body && isFn(n)) { if (n.type === 'FunctionDeclaration' && n.id) out.set(n.id.name, UNKNOWN); return; }
+      if (n.type === 'VariableDeclarator') markUnknown(n.id, out);
+      if ((n.type === 'ClassDeclaration' || n.type === 'FunctionDeclaration') && n.id && n !== node) out.set(n.id.name, UNKNOWN);
+      if (n.type === 'CatchClause' && n !== node) markUnknown(n.param, out);
+      children(n, declared);
+    })(body);
+    return out;
+  }
+  /** Names a function assigns to anywhere inside it, closures included. */
+  function reassigned(fn) {
+    const out = new Set();
+    (function find(n) {
+      const t = n.type === 'AssignmentExpression' ? n.left : n.type === 'UpdateExpression' ? n.argument : null;
+      if (t?.type === 'Identifier') out.add(t.name);
+      children(n, find);
+    })(fn.body);
+    return out;
   }
   function markUnknown(pattern, env) {
     if (!pattern) return;
@@ -1144,7 +1241,7 @@ export function analyzeClientCalls(src, file = '<source>') {
     if (call.callee.type !== 'Identifier') return [];
     const name = call.callee.name;
     // `request` is the client however it arrived: imported, or a factory's parameter (`makeCycleWrites(request)`).
-    if (name === 'request') {
+    if (requestNames.has(name)) {
       const urls = branches(evaluate(call.arguments[0], env, depth));
       if (!urls.every((u) => u.kind === 'str' && u.text.startsWith('/') && !u.ambiguous)) return [{ reason: 'url-not-literal' }];
       const opts = call.arguments[1];
@@ -1161,9 +1258,8 @@ export function analyzeClientCalls(src, file = '<source>') {
     const out = [];
     const visit = (n) => {
       if (n !== fn && isFn(n)) {
-        // A nested function's own parameters are unknown inside it.
-        const scoped = new Map(env);
-        for (const p of n.params) markUnknown(p, scoped);
+        // A nested function's own parameters and locals are unknown inside it.
+        const scoped = shadowed(env, n);
         const walk = (m) => { if (m.type === 'CallExpression') out.push(...requestsAt(m, scoped, depth, stack)); children(m, walk); };
         walk(n.body);
         return;
@@ -1184,26 +1280,35 @@ export function analyzeClientCalls(src, file = '<source>') {
     }
   };
   // Module-level functions that issue requests are read through their call sites; one with none here is read in place.
+  // An exported one is also read in place: a caller in another module is not followed, so what it may send is
+  // reported here instead of passing unchecked (#10237 adversarial review).
+  const exported = new Set();
+  for (const stmt of ast.body) {
+    if (stmt.type !== 'ExportNamedDeclaration' && stmt.type !== 'ExportDefaultDeclaration') continue;
+    const d = stmt.declaration;
+    for (const name of stmt.locals || []) exported.add(name);
+    if (d?.id?.name) exported.add(d.id.name);
+    if (d?.type === 'Identifier') exported.add(d.name);
+    for (const v of d?.declarations || []) if (v.id.type === 'Identifier') exported.add(v.id.name);
+  }
   for (const name of issuing) {
     const fn = fns.get(name);
-    const env = new Map();
-    for (const p of fn.params) markUnknown(p, env);
-    // With call sites here, the call sites say what it sends; read in place its parameters are unknown.
-    if (localCallers.get(name)) continue;
+    const env = shadowed(new Map(), fn);
+    // With call sites here and no export, the call sites say what it sends; read in place its parameters are unknown.
+    if (localCallers.get(name) && !exported.has(name)) continue;
     record(requestsInside(fn, env, 0, [name]), fn.loc.start.line);
   }
   const skip = new Set([...issuing].map((n) => fns.get(n)));
   (function walk(n, env) {
     if (skip.has(n)) return;
-    if (isFn(n)) {
-      const scoped = new Map(env);
-      for (const p of n.params) markUnknown(p, scoped);
-      walk(n.body, scoped);
-      return;
-    }
+    if (isFn(n)) { walk(n.body, shadowed(env, n)); return; }
+    // A block, loop or catch at module level declares its own names.
+    if (n.type === 'BlockStatement' || n.type === 'ForStatement' || n.type === 'CatchClause' || n.type === 'SwitchStatement') env = shadowed(env, n);
     if (n.type === 'CallExpression') record(requestsAt(n, env, 0), n.loc.start.line);
     children(n, (c) => walk(c, env));
   })(ast, new Map());
+  for (const line of indirect) unresolved.push({ file, line, reason: 'request-not-direct' });
+  unresolved.sort((a, b) => a.line - b.line);
   return { calls, unresolved };
 }
 

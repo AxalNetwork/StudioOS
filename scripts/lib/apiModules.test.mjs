@@ -281,8 +281,8 @@ test('#10237: the checker and its library import nothing but Node (the fast job 
   }
 });
 
-test('#10237: check-api-drift fails on a new request() it cannot follow, and passes again without it', (t) => {
-  // The checker, run from a copy of the repo's client and route tree, the way the fast CI job runs it from its own folder.
+/** A copy of the checker, the client and the baseline, with the real Worker tree, run the way the fast CI job runs it. */
+function driftTree(t) {
   const root = mkdtempSync(join(tmpdir(), 'api-drift-unresolved-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const rel of ['scripts/check-api-drift.mjs', 'scripts/lib/apiModules.mjs', 'scripts/lib/routeRegistry.mjs', 'scripts/lib/generatedOutput.mjs', 'scripts/api-drift-baseline.json', API_FILE_REL, API_INDEX_REL]) {
@@ -295,6 +295,11 @@ test('#10237: check-api-drift fails on a new request() it cannot follow, and pas
     try { return { code: 0, out: execFileSync('node', ['scripts/check-api-drift.mjs'], { cwd: root, encoding: 'utf8', stdio: 'pipe' }) }; }
     catch (e) { return { code: e.status, out: `${e.stdout}${e.stderr}` }; }
   };
+  return { root, run };
+}
+
+test('#10237: check-api-drift fails on a new request() it cannot follow, and passes again without it', (t) => {
+  const { root, run } = driftTree(t);
   const target = join(root, API_MODULES_DIR_REL, 'publicHandles.js');
   const original = readFileSync(target, 'utf8');
   assert.equal(run().code, 0, 'the copied tree passes as the repository does');
@@ -335,4 +340,130 @@ test('#10237 acceptance: against GET /api/funds/:id, no POST or computed method 
   assert.deepEqual(check("export const f = (id) => { const u = `/funds/${id}`; return request(u, { method: 'POST' }); };"), { missingRoute: [], missingMethod: [], unresolved: ['url-not-literal'] });
   assert.deepEqual(check('export const f = (id, verb) => request(`/funds/${id}`, { method: verb });'), { missingRoute: [], missingMethod: [], unresolved: ['method-not-literal'] });
   assert.deepEqual(check('export const f = (id) => request(`/funds/${id}`);'), { missingRoute: [], missingMethod: [], unresolved: [] }, 'control');
+});
+
+// ---------------------------------------------------------------------------
+// #10237 adversarial review: each false-negative case once read a call wrongly, or dropped it, without a report.
+// Each false-positive control must still be read exactly, and nothing over-reported.
+// ---------------------------------------------------------------------------
+
+test('#10237 adversarial (false negatives): the client under another name, or not called directly, is never dropped', () => {
+  assert.deepEqual(said("const r = request;\nexport const f = () => r('/x', { method: 'POST' });"), ['POST /x'], 'an alias is followed');
+  assert.deepEqual(said("const r = request;\nconst s = r;\nexport const f = () => s('/x', { method: 'DELETE' });"), ['DELETE /x'], 'an alias of an alias');
+  for (const body of ["export const f = () => api.request('/x', { method: 'POST' });", "export const f = () => request.call(null, '/x', { method: 'POST' });", "export const f = () => request.apply(null, ['/x']);", 'export const g = () => request;', 'export const h = { client: request };', 'export const k = [request];']) {
+    assert.deepEqual(reasons(body), ['2:request-not-direct'], body);
+    assert.deepEqual(said(body), [], body);
+  }
+});
+
+test('#10237 adversarial (false negatives): options changed after they are built are not read as built', () => {
+  for (const change of ["o.method = 'DELETE';", "o['method'] = 'DELETE';", "Object.assign(o, { method: 'DELETE' });", 'delete o.method;', "Object.defineProperty(o, 'method', { value: 'DELETE' });", "Reflect.set(o, 'method', 'DELETE');"]) {
+    const body = `const o = { method: 'POST' };\n${change}\nexport const f = () => request('/x', o);`;
+    assert.deepEqual(said(body), [], change);
+    assert.deepEqual(read(body).unresolved.map((u) => u.reason), ['options-not-inline'], change);
+  }
+  // A change through another name, or by a function the object is handed to, is not seen: so the object is unknown.
+  assert.deepEqual(said("const o = { method: 'POST' };\nconst p = o;\np.method = 'DELETE';\nexport const f = () => request('/x', o);"), []);
+  assert.deepEqual(said("const o = { method: 'POST' };\nsetDelete(o);\nexport const f = () => request('/x', o);"), []);
+  assert.deepEqual(said("const o = { method: 'POST' };\nlet q;\nq = o;\nexport const f = () => request('/x', o);"), []);
+  // Control: spreading it, or stringifying it, changes nothing.
+  assert.deepEqual(said("const o = { method: 'POST' };\nexport const f = () => request('/x', o);\nexport const g = () => request('/y', { ...o, body: JSON.stringify(o) });"), ['POST /x', 'POST /y']);
+  // A change inside a function still changes it before any call that runs after.
+  assert.deepEqual(said("const o = { method: 'POST' };\nexport const init = () => { o.method = 'PUT'; };\nexport const f = () => request('/x', o);"), []);
+  // A helper that reassigns or changes its own parameter.
+  assert.deepEqual(said("const call = (path, o) => { o = { method: 'DELETE' }; return request(path, o); };\nexport const f = () => call('/x', { method: 'POST' });"), []);
+  assert.deepEqual(said("const call = (path, o) => { o.method = 'DELETE'; return request(path, o); };\nexport const f = () => call('/x', { method: 'POST' });"), []);
+});
+
+test('#10237 adversarial (false negatives): a local name hides the module constant it shares a name with', () => {
+  const cases = [
+    "const BASE = '/a';\nexport function f() { const BASE = '/b'; return request(`${BASE}/x`); }",
+    "const BASE = '/a';\nexport function f() { let BASE = '/b'; return request(`${BASE}/x`); }",
+    "const BASE = '/a';\nexport function f() { if (1) { var BASE = '/b'; } return request(`${BASE}/x`); }",
+    "const BASE = '/a';\nexport function f(xs) { for (const BASE of xs) request(`${BASE}/x`); }",
+    "const BASE = '/a';\nexport function f() { try { g(); } catch (BASE) { return request(`${BASE}/x`); } }",
+    "const BASE = '/a';\nexport const f = (BASE) => request(`${BASE}/x`);",
+    "const BASE = '/a';\nexport const f = ({ BASE }) => request(`${BASE}/x`);",
+    "const BASE = '/a';\nexport function f() { function BASE() {} return request(`${BASE}/x`); }",
+    "const BASE = '/a';\n{ const BASE = '/b'; request(`${BASE}/x`); }",
+    "const BASE = '/a';\nfor (const BASE of list) request(`${BASE}/x`);",
+    "const BASE = '/a';\ntry { g(); } catch (BASE) { request(`${BASE}/x`); }",
+  ];
+  for (const body of cases) {
+    assert.ok(!said(body).includes('GET /a/x'), body);
+    assert.deepEqual(read(body).unresolved.map((u) => u.reason), ['url-not-literal'], body);
+  }
+  // The same for the options: a local `opts` is not the module's.
+  assert.deepEqual(said("const opts = { method: 'POST' };\nexport function f() { const opts = { method: 'DELETE' }; return request('/x', opts); }"), []);
+  // A helper's own local is not a module constant of the same name.
+  assert.deepEqual(said("const p = '/wrong';\nconst at = (id) => { const p = `/right/${id}`; return p; };\nexport const f = (id) => request(at(id));"), []);
+});
+
+test('#10237 adversarial (false negatives): a spread argument never lets a parameter fall back to its default', () => {
+  assert.deepEqual(said("const call = (path, opts = {}) => request(path, opts);\nexport const f = (a) => call('/x', ...a);"), [], 'opts may be anything');
+  assert.deepEqual(reasons("const call = (path, opts = {}) => request(path, opts);\nexport const f = (a) => call('/x', ...a);"), ['3:options-not-inline']);
+  assert.deepEqual(said("const call = (path, method = 'GET') => request(path, { method });\nexport const f = (a) => call(...a);"), []);
+  // The parameter after the spread is the one that would wrongly fall back: `method` must not read as its default GET.
+  assert.deepEqual(said("const call = (id, method = 'GET') => request('/x', { method });\nexport const f = (xs) => call(...xs);"), []);
+  assert.deepEqual(reasons("const call = (id, method = 'GET') => request('/x', { method });\nexport const f = (xs) => call(...xs);"), ['3:method-not-literal']);
+  assert.deepEqual(said("const call = (path, method = 'PATCH') => request(path, { method });\nexport const f = () => call('/x');"), ['PATCH /x'], 'control: a missing argument does take its default');
+});
+
+test('#10237 adversarial (false negatives): an exported wrapper is also read in place, since callers elsewhere are not followed', () => {
+  const body = "export const send = (path, method) => request(path, { method });\nexport const f = () => send('/x', 'POST');";
+  assert.deepEqual(said(body), ['POST /x'], 'its local call site is read');
+  assert.deepEqual(reasons(body), ['2:url-not-literal'], 'and what another module may pass is reported');
+  const viaList = "const send = (path, method) => request(path, { method });\nexport const f = () => send('/x', 'POST');\nexport { send };";
+  assert.deepEqual(reasons(viaList), ['2:url-not-literal'], 'export { send } counts as exported');
+  assert.deepEqual(reasons("const send = (path, method) => request(path, { method });\nexport const f = () => send('/x', 'POST');"), [], 'control: a private wrapper is read through its call sites only');
+});
+
+test('#10237 adversarial (false positives): nothing that is not a call to the client is reported, and nothing unrelated taints a call', () => {
+  const clean = [
+    // The client handed to a factory, read where the factory is defined.
+    "const make = (request) => ({ a: () => request('/x', { method: 'POST' }) });\nexport const api2 = make(request);",
+    // `request` as a property name, a method name or in text.
+    "export const o = { request: 1, request2() { return 2; } };\nexport const v = o.request;\nexport const f = () => request('/x');",
+    "// request.call(null, '/y')\nconst s = 'api.request(\"/z\")';\nexport const f = () => request('/x');",
+    // Another object's change, a mutated name in a comment, and an unrelated counter.
+    "const o = { method: 'POST' };\nconst other = {};\nother.method = 'DELETE';\n// o.method = 'PUT'\nlet i = 0; i++;\nexport const f = () => request('/x', o);",
+    // A shadow in a sibling function, or in a block that has ended, does not reach this call.
+    "const BASE = '/a';\nexport function g() { const BASE = '/b'; return BASE; }\nexport const f = () => request(`${BASE}/x`);",
+    "const BASE = '/a';\n{ const BASE = '/b'; }\nexport const f = () => request(`${BASE}/x`);",
+    // The client's usual shape, an object of methods: one method's local must not reach the next one.
+    "const BASE = '/a';\nexport const xApi = {\n  g: () => { const BASE = '/b'; return BASE; },\n  f: () => request(`${BASE}/x`),\n};",
+  ];
+  const expected = [['POST /x'], ['GET /x'], ['GET /x'], ['POST /x'], ['GET /a/x'], ['GET /a/x'], ['GET /a/x']];
+  clean.forEach((body, k) => {
+    assert.deepEqual(said(body), expected[k], body);
+    assert.deepEqual(read(body).unresolved, [], body);
+  });
+});
+
+test('#10237 adversarial: on the real client the review fixes change nothing; every new rule costs no baseline entry', () => {
+  const reasonsSeen = new Set();
+  let calls = 0;
+  for (const { file, src } of clientSources(REPO)) {
+    const r = analyzeClientCalls(src, file);
+    calls += r.calls.length;
+    for (const u of r.unresolved) reasonsSeen.add(u.reason);
+  }
+  assert.ok(calls >= 4366, `${calls} calls`);
+  assert.ok(!reasonsSeen.has('request-not-direct'), 'the client calls request directly everywhere today');
+});
+
+test('#10237 adversarial, end to end: an aliased call to a missing route is drift, and changed options fail as unresolved', (t) => {
+  const { root, run } = driftTree(t);
+  const target = join(root, API_MODULES_DIR_REL, 'publicHandles.js');
+  const original = readFileSync(target, 'utf8');
+  writeFileSync(target, `${original}\nconst client = request;\nexport const probeA = { save: () => client('/public/no-such-route-10237', { method: 'POST' }) };\n`);
+  const alias = run();
+  assert.equal(alias.code, 1, alias.out);
+  assert.match(alias.out, /POST \/api\/public\/no-such-route-10237/);
+  writeFileSync(target, `${original}\nconst probeOptions = { method: 'GET' };\nprobeOptions.method = 'DELETE';\nexport const probeB = { drop: () => request('/public/handle/x', probeOptions) };\n`);
+  const changed = run();
+  assert.equal(changed.code, 1, changed.out);
+  assert.match(changed.out, /publicHandles\.js:\d+ options-not-inline/);
+  writeFileSync(target, original);
+  assert.equal(run().code, 0);
 });
