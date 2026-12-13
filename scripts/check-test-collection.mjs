@@ -105,8 +105,31 @@ function pathTokens(text) {
     .filter((t) => t && !t.startsWith('-') && !t.includes('${') && !t.includes('$(') && /[./*]/.test(t) && !/^[a-z]+:\/\//.test(t));
 }
 
-/** Script text with `\` continuations joined and whole-line shell comments dropped. */
-const shellText = (text) => String(text).replace(/\\\r?\n/g, ' ').split('\n').filter((l) => !/^\s*#/.test(l)).map(dropShellComment).join('\n');
+/**
+ * Script text with `\` continuations joined, whole-line shell comments dropped and here-document bodies dropped
+ * (#10240: `cat <<EOF` text is data, not commands), unless the document feeds a shell, whose body it runs.
+ */
+const shellText = (text) => {
+  const out = [];
+  let doc = null;
+  for (const raw of String(text).replace(/\\\r?\n/g, ' ').split('\n')) {
+    if (doc) {
+      if (raw.trim() === doc.tag) doc = null;
+      else if (doc.shell && !/^\s*#/.test(raw)) out.push(dropShellComment(raw));
+      continue;
+    }
+    if (/^\s*#/.test(raw)) continue;
+    const line = dropShellComment(raw);
+    out.push(line);
+    const here = /<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/.exec(line.replace(/<<</g, '   '));
+    if (here) doc = { tag: here[2], shell: SHELLS.has(posix.basename(programWords(line.slice(0, here.index))[0] ?? '')) };
+  }
+  return out.join('\n');
+};
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
+
+/** #10240: a command without its redirections; `> out.test.mjs` writes a file and `< in` feeds one, neither runs it. */
+const withoutRedirects = (text) => text.replace(/(?:\d+|&)?(?:>>?|<)(?!\()&?\s*(?:'[^']*'|"[^"]*"|[^\s;&|()<>'"]+)/g, ' ');
 
 /** #10240: a line without its trailing ` # comment`, outside quotes. */
 function dropShellComment(line) {
@@ -219,6 +242,23 @@ function programWords(command) {
 
 /** Options of node that take the next word as their value, so the script is not mistaken for it. */
 const NODE_VALUE_OPTIONS = new Set(['--import', '-r', '--require', '--loader', '--experimental-loader', '--env-file', '--test-reporter', '--test-reporter-destination', '--test-name-pattern', '--test-skip-pattern', '--test-shard', '--test-concurrency', '--conditions', '-C', '--input-type', '--test-timeout']);
+/** #10240: the value options whose module node loads and runs; the others' values (a reporter file, a name pattern) run nothing. */
+const NODE_LOADS = new Set(['--import', '-r', '--require', '--loader', '--experimental-loader']);
+/** #10240: per runner, the options that list or syntax-check tests without running them. */
+const LISTS_ONLY = { node: ['--check', '-c'], tsx: ['--check', '-c'], playwright: ['--list'], jest: ['--listTests'], pytest: ['--collect-only', '--co'], vitest: ['list'] };
+
+/** #10240: a `node --test` command's words without the values of options that run nothing (`--test-name-pattern x`). */
+function nodeTestText(words) {
+  const kept = [];
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k].replace(/^['"]|['"]$/g, '');
+    if (NODE_VALUE_OPTIONS.has(w) && !NODE_LOADS.has(w)) { k++; continue; }
+    const eq = /^(--?[\w-]+)=/.exec(w);
+    if (eq && NODE_VALUE_OPTIONS.has(eq[1]) && !NODE_LOADS.has(eq[1])) continue;
+    kept.push(words[k]);
+  }
+  return kept.join(' ');
+}
 
 /**
  * #10240: what a command does to tests. `paths` means its path and glob tokens are test files it runs; `direct` is a
@@ -236,8 +276,10 @@ export function testExecution(command) {
     const inner = testExecution(args.slice(k).join(' '));
     return inner && { ...inner, xargs: true };
   }
+  const runner = /^python(?:3(?:\.\d+)?)?$/.test(program) && args[args.indexOf('-m') + 1] === 'pytest' ? 'pytest' : program;
+  if (LISTS_ONLY[runner]?.some((a) => args.includes(a))) return null;
   if (program === 'node' || program === 'tsx') {
-    if (args.includes('--test')) return { kind: 'paths' };
+    if (args.includes('--test')) return { kind: 'paths', text: nodeTestText(words) };
     for (let k = 0; k < args.length; k++) {
       if (NODE_VALUE_OPTIONS.has(args[k])) { k++; continue; }
       if (args[k].startsWith('-')) { if (args[k] === '-e' || args[k] === '--eval' || args[k] === '-p' || args[k] === '--print') return null; continue; }
@@ -250,6 +292,7 @@ export function testExecution(command) {
   if (/^python(?:3(?:\.\d+)?)?$/.test(program)) {
     const m = args.indexOf('-m');
     if (m >= 0) return ['unittest', 'pytest'].includes(args[m + 1]) ? { kind: 'paths' } : null;
+    if (args.includes('-c')) return null; // #10240: `python -c '…'` runs a command string, not a file
     const script = args.find((a) => !a.startsWith('-'));
     return script ? { kind: 'script', script: posix.normalize(script).replace(/^\.\//, '') } : null;
   }
@@ -267,7 +310,8 @@ function collectCommand(ctx, command, dir, depth) {
     const run = testExecution(part);
     if (!run) return;
     if (run.kind === 'paths') {
-      const text = run.xargs ? parts.slice(0, k + 1).join(' ') : part;
+      const own = run.text ?? part;
+      const text = withoutRedirects(run.xargs ? [...parts.slice(0, k), own].join(' ') : own);
       for (const f of matchTokens(text, dir, tests)) hit.add(f);
       return;
     }
@@ -348,9 +392,13 @@ export function importsOf(src) {
     const bare = prev?.value === 'import' && tokens[k - 2]?.value !== '.';
     let from = false;
     if (prev?.value === 'from') {
-      // `from '…'` closes an import or export statement that starts at an `import` or `export` keyword.
+      // `from '…'` closes an import or export statement that starts at an `import` or `export` keyword. A TypeScript
+      // `import type …` or `export type …` is erased before it runs (`import type from` is a default import named type).
       for (let j = k - 2; j >= 0 && tokens[j].value !== ';'; j--) {
-        if ((tokens[j].value === 'import' || tokens[j].value === 'export') && tokens[j].type === 'name') { from = true; break; }
+        if ((tokens[j].value === 'import' || tokens[j].value === 'export') && tokens[j].type === 'name') {
+          from = !(tokens[j + 1]?.value === 'type' && !['from', ',', '='].includes(tokens[j + 2]?.value));
+          break;
+        }
         if (tokens[j].type === 'string' || tokens[j].value === '=' || tokens[j].value === '=>') break;
       }
     }
@@ -465,8 +513,9 @@ export function collect(root, files, { runners = RUNNERS, byHand = BY_HAND } = {
     let doc;
     try { doc = YAML.parse(readFileSync(posix.join(root, f), 'utf8')); } catch { continue; }
     const wfWd = doc?.defaults?.run?.['working-directory'];
+    const dead = deadJobs(doc?.jobs ?? {});
     for (const [jobName, job] of Object.entries(doc?.jobs ?? {})) {
-      if (neverRuns(job?.if)) continue;
+      if (dead.has(jobName)) continue;
       const jobWd = job?.defaults?.run?.['working-directory'] ?? wfWd;
       for (const step of job?.steps ?? []) {
         if (typeof step?.run !== 'string' || neverRuns(step.if)) continue;
@@ -509,6 +558,24 @@ export function collect(root, files, { runners = RUNNERS, byHand = BY_HAND } = {
     }
   }
   return { tests, how, category };
+}
+
+/**
+ * #10240: jobs that never run: an `if:` that is the literal false, or a `needs:` on a job that never runs, which skips
+ * this one too unless its `if:` calls always(), failure() or cancelled().
+ */
+export function deadJobs(jobs) {
+  const dead = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [name, job] of Object.entries(jobs)) {
+      if (dead.has(name)) continue;
+      const needs = [].concat(job?.needs ?? []);
+      const keepsGoing = /\b(?:always|failure|cancelled)\s*\(/.test(String(job?.if ?? ''));
+      if (neverRuns(job?.if) || (needs.some((n) => dead.has(n)) && !keepsGoing)) { dead.add(name); grew = true; }
+    }
+  }
+  return dead;
 }
 
 /** A job or step `if:` that is the literal false: `false`, 'false' or `${{ false }}`. Any real expression may run. */

@@ -17,7 +17,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collect, compare, listFiles, main, isTestFile, importsOf, testExecution, neverRuns, LIST, RUNNERS } from '../../scripts/check-test-collection.mjs';
+import { collect, compare, listFiles, main, isTestFile, importsOf, testExecution, neverRuns, deadJobs, LIST, RUNNERS } from '../../scripts/check-test-collection.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -313,4 +313,99 @@ test('#10240: a script on BY_HAND credits its files with its reason; an entry fo
     assert.equal(listed.category.get('t/child.test.mjs'), 'hand');
     assert.throws(() => collect(root, files, { byHand: { '.': { 'test:gone': 'x' } } }), /BY_HAND names \.\/package\.json test:gone, which does not exist/);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// ---------------------------------------------------------------------------
+// #10240 adversarial review: forms that mention a test without running it (false positives) and
+// forms that run it (controls, so the fixes do not start missing real runs).
+// ---------------------------------------------------------------------------
+
+const block = (text) => `|\n${text.split('\n').map((l) => `          ${l}`).join('\n')}`;
+
+test('#10240: a here-document body is data, not a command; one fed to a shell runs', () => {
+  for (const run of ["cat <<EOF > notes.txt\nnode --test t/child.test.mjs\nEOF", "cat <<'EOF'\nnode t/child.test.mjs\nEOF", 'cat <<-END\n\tnode --test t/child.test.mjs\n\tEND']) {
+    const { r, child } = childCase({ steps: [PARENT_STEP, ['Notes', block(run)]] });
+    assert.equal(child, null, run);
+    assert.ok(unrunChild(r), run);
+  }
+  for (const run of ["bash <<'EOF'\nnode --test t/child.test.mjs\nEOF", "cat <<EOF > x\nhi\nEOF\nnode --test t/child.test.mjs", 'grep -q y <<< "y"\nnode --test t/child.test.mjs']) {
+    assert.equal(childCase({ steps: [PARENT_STEP, ['Child', block(run)]] }).child, 'child.yml › kids › Child', run);
+  }
+});
+
+test('#10240: a redirection target or source is not a test the command runs', () => {
+  for (const run of ['node --test t/parent.test.mjs > t/child.test.mjs', 'node --test t/parent.test.mjs 2>> t/child.test.mjs', 'node --test t/parent.test.mjs < t/child.test.mjs']) {
+    assert.equal(childCase({ steps: [['Redirect', run]] }).child, null, run);
+  }
+  for (const run of ['node --test t/child.test.mjs > out.log 2>&1', 'node --test t/child.test.mjs 2>&1 | tee out.log']) {
+    assert.equal(childCase({ steps: [PARENT_STEP, ['Child', run]] }).child, 'child.yml › kids › Child', run);
+  }
+});
+
+test('#10240: the value of a node option that loads nothing is not a test file; --import loads its module', () => {
+  for (const run of ['node --test --test-reporter-destination t/child.test.mjs t/parent.test.mjs', 'node --test --test-name-pattern=t/child.test.mjs t/parent.test.mjs', 'node --test --test-skip-pattern "t/child.test.mjs" t/parent.test.mjs']) {
+    assert.equal(childCase({ steps: [['Options', run]] }).child, null, run);
+  }
+  for (const run of ['node --import ./t/child.test.mjs --test t/parent.test.mjs', 'node --test --test-reporter=spec --test-reporter-destination=stdout t/child.test.mjs', "node --test --test-name-pattern 'a b' t/child.test.mjs", 'ls t/*.test.mjs | xargs node --test --test-concurrency 2']) {
+    assert.equal(childCase({ steps: [PARENT_STEP, ['Child', run]] }).child, 'child.yml › kids › Child', run);
+  }
+});
+
+test('#10240: listing or syntax-checking tests does not run them', () => {
+  for (const run of ['node --check t/child.test.mjs', 'node -c t/child.test.mjs', 'npx playwright test --list t/child.test.mjs', 'jest --listTests t/child.test.mjs', 'python3 -m pytest --collect-only t/child.test.mjs']) {
+    assert.equal(childCase({ steps: [PARENT_STEP, ['List', run]] }).child, null, run);
+    assert.equal(testExecution(run), null, run);
+  }
+  assert.deepEqual(testExecution('npx playwright test t/child.test.mjs'), { kind: 'paths' });
+  assert.equal(testExecution("python3 -c 'print(1)'"), null, 'python -c is a command string, not a test');
+});
+
+test('#10240: a job that needs a job that never runs is skipped too, unless its if: keeps it going', () => {
+  const wf = (kidsIf, needs = 'dead') => `on: push
+jobs:
+  dead:
+    if: \${{ false }}
+    runs-on: x
+    steps:
+      - run: echo never
+  mid:
+    needs: [${needs}]
+    runs-on: x
+    steps:
+      - run: echo
+  kids:
+    needs: mid
+    runs-on: x
+${kidsIf ? `    if: ${kidsIf}\n` : ''}    steps:
+      - name: Child
+        run: node --test t/child.test.mjs
+`;
+  const run = (text) => check({ 't/child.test.mjs': '// child\n', '.github/workflows/child.yml': text }).how.get('t/child.test.mjs') ?? null;
+  assert.equal(run(wf(null)), null, 'two levels below a dead job');
+  assert.equal(run(wf("github.ref == 'refs/heads/main'")), null, 'an ordinary if: does not revive it');
+  for (const cond of ['always()', '${{ !cancelled() }}', 'failure()']) assert.equal(run(wf(cond)), 'child.yml › kids › Child', cond);
+  assert.deepEqual([...deadJobs({ a: { if: false }, b: { needs: 'a' }, c: { needs: ['b'], if: 'always()' }, d: {} })], ['a', 'b']);
+});
+
+test('#10240: a TypeScript type-only import or export is erased and runs nothing; a value import with inline types runs', () => {
+  assert.deepEqual(importsOf("import type { X } from './a.test.ts';\nexport type { Y } from './b.test.ts';\nimport type * as Z from './c.test.ts';\n"), []);
+  assert.deepEqual(importsOf("import type from './d.test.ts';\nimport type, { e } from './e.test.ts';\nimport { type F, g } from './f.test.ts';\nimport { type H } from './h.test.ts';\n"), ['./d.test.ts', './e.test.ts', './f.test.ts', './h.test.ts'], 'node --experimental-strip-types keeps `import { type H }` as a module load');
+  const { r, child } = childCase({ parent: "import type { X } from './child.test.mjs';\n" });
+  assert.equal(child, null);
+  assert.ok(unrunChild(r));
+});
+
+test('#10240: resolving or locating a test file is not importing it', () => {
+  for (const parent of ["const p = require.resolve('./child.test.mjs');\n", "const p = import.meta.resolve('./child.test.mjs');\n", "const u = new URL('./child.test.mjs', import.meta.url);\n", "await import(`./${name}child.test.mjs`);\n", "await import('./child' + '.test.mjs');\n"]) {
+    assert.equal(childCase({ parent }).child, null, parent);
+  }
+});
+
+test('#10240 limit: a test run inside bash -c or sh -c is not followed, so it fails closed as unrun, naming the file', () => {
+  for (const run of ["bash -c 'node --test t/child.test.mjs'", 'sh -c "node t/child.test.mjs"']) {
+    const { r, child } = childCase({ steps: [PARENT_STEP, ['Shell', run]] });
+    assert.equal(child, null, run);
+    assert.ok(unrunChild(r), run);
+    assert.equal(r.code, 1, run);
+  }
 });
