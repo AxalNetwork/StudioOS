@@ -22,6 +22,13 @@
  * `controllerchange` on a page that already has a controller. Then it counts how
  * many times the main frame actually navigated.
  *
+ * #10249: the count is held from BOTH sides (`scripts/lib/reloadVerdict.mjs`). At most the ceiling, and at
+ * least one: zero navigations used to pass, so a build whose update listener was removed or never armed
+ * was reported healthy. A page that never sets `__axalBooted` fails too. Then a REAL second version: the
+ * same server switches to docs/ with a changed `sw.js` VERSION and a renamed entry script, a fresh tab asks
+ * its registration for an update, and the tab must end controlled by version 2, running version 2's
+ * build, within the same bound — and a first visit must not be reloaded at all.
+ *
  * The event is dispatched synthetically because `ServiceWorkerContainer` is an
  * `EventTarget` and the app's listener is an ordinary `addEventListener` on it.
  * That tests the app's handler, which is where the defect was — not the
@@ -46,6 +53,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserPlan, inCI, launchFailure } from './lib/browserCheck.mjs';
+import { RELOAD_CEILING, reloadVerdict, updateVerdict } from './lib/reloadVerdict.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'docs');
@@ -89,19 +97,45 @@ const SHELL = ASSETS.get('/index.html');
 
 function fileFor(rawUrl) {
   let requested;
-  try { requested = decodeURIComponent(rawUrl.split('?')[0]); } catch { return SHELL; }
-  return ASSETS.get(requested)
-    || ASSETS.get(`${requested.replace(/\/$/, '')}/index.html`)
-    || SHELL;
+  try { requested = decodeURIComponent(rawUrl.split('?')[0]); } catch { return { path: '/index.html', file: SHELL }; }
+  for (const path of [requested, `${requested.replace(/\/$/, '')}/index.html`]) {
+    if (ASSETS.has(path) || VERSION_2.has(path)) return { path, file: ASSETS.get(path) };
+  }
+  // #10249: a hashed asset that does not exist is a 404, as in production, so "the new asset returns 200"
+  // means something in the two-version case.
+  if (requested.startsWith('/assets/')) return null;
+  return { path: '/index.html', file: SHELL };
 }
 
+// #10249: version 2 is docs/ with a changed `sw.js` VERSION and the entry script renamed (every page that
+// names it rewritten), so the tab can be shown to pick up a real second build. `served` switches it on.
+const ENTRY = (readFileSync(SHELL, 'utf8').match(/\/assets\/index-[A-Za-z0-9_-]+\.js/) || [])[0];
+const SW_SOURCE = readFileSync(ASSETS.get('/sw.js'), 'utf8');
+const OLD_VERSION = (SW_SOURCE.match(/const VERSION = '([^']+)';/) || [])[1];
+const NEW_VERSION = `${OLD_VERSION}-update-check`;
+const NEW_ENTRY = ENTRY && ENTRY.replace(/\.js$/, 'v2.js');
+const VERSION_2 = new Map();
+if (ENTRY && OLD_VERSION) {
+  VERSION_2.set('/sw.js', Buffer.from(SW_SOURCE.replace(`const VERSION = '${OLD_VERSION}';`, `const VERSION = '${NEW_VERSION}';`)));
+  VERSION_2.set(NEW_ENTRY, readFileSync(ASSETS.get(ENTRY)));
+  for (const [path, file] of ASSETS) {
+    if (!path.endsWith('.html')) continue;
+    const html = readFileSync(file, 'utf8');
+    if (html.includes(ENTRY)) VERSION_2.set(path, Buffer.from(html.split(ENTRY).join(NEW_ENTRY)));
+  }
+}
+let served = 1;
+
 const server = http.createServer((req, res) => {
-  const file = fileFor(req.url);
-  const headers = { 'content-type': MIME[extname(file)] || 'application/octet-stream' };
+  const found = fileFor(req.url);
+  if (!found) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found'); return; }
+  const body = served === 2 && VERSION_2.has(found.path) ? VERSION_2.get(found.path) : (found.file && readFileSync(found.file));
+  if (!body) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found'); return; }
+  const headers = { 'content-type': MIME[extname(found.path)] || 'application/octet-stream' };
   // The worker script must be servable at the root scope, which it is: `/sw.js`
   // is a real file in docs/ and resolves through the allowlist above.
   res.writeHead(200, headers);
-  res.end(readFileSync(file));
+  res.end(body);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -150,7 +184,9 @@ try {
 
   // 2. Reload so the page boots WITH a controller and arms the listener.
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
-  await page.waitForFunction(() => !!window.__axalBooted, null, { timeout: 15000 }).catch(() => {});
+  // #10249: a page that never boots never armed the listener, so it is a failure, not a pass.
+  const booted = await page.waitForFunction(() => !!window.__axalBooted, null, { timeout: 15000 })
+    .then(() => true, () => false);
 
   // 3. Drive the cycle. Each dispatch is one `clients.claim()` worth of signal.
   //    A bounded handler reloads at most its budget and then ignores the rest;
@@ -169,13 +205,9 @@ try {
   // The budget is 1 (`MAX_SW_RELOADS` in `lib/pwa.js`), and a reload can land as
   // more than one `framenavigated` on some paths, so the assertion is that the
   // page SETTLES — not an exact count. Six dispatches producing six navigations
-  // is the loop; six producing one or two is the bound doing its job.
-  const CEILING = 3;
-  if (navigations > CEILING) {
-    failures.push(`${DISPATCHES} controllerchange events produced ${navigations} navigations `
-      + `(ceiling ${CEILING}) — the reload is not bounded across reloads`);
-  }
-  console.log(`  ${DISPATCHES} controllerchange events → ${navigations} navigation(s)`);
+  // is the loop; six producing one or two is the bound doing its job. #10249:
+  // and at least one — zero means the update reload never happened at all.
+  console.log(`  ${DISPATCHES} controllerchange events → ${navigations} navigation(s) (bound 1..${RELOAD_CEILING})`);
 
   // 4. And the bound must be readable from where it was stored, not just from a
   //    variable that happened to survive.
@@ -183,11 +215,86 @@ try {
     url: window.location.search,
     stored: (() => { try { return sessionStorage.getItem('axal:sw-reload-attempts'); } catch { return null; } })(),
   }));
-  if (navigations > 0 && !carried.stored && !/__swreload=/.test(carried.url)) {
-    failures.push('the page reloaded but recorded the attempt nowhere — the next document has a fresh budget');
-  }
+  failures.push(...reloadVerdict({ navigations, stored: carried.stored, url: carried.url, booted, dispatches: DISPATCHES }));
 } catch (e) {
   failures.push(String(e).split('\n')[0].slice(0, 160));
+}
+
+// 5. #10249: a real second version. A fresh tab visits version 1 and is not reloaded while its worker
+//    installs; it reloads once so the listener arms, then the server switches to version 2 and the tab asks
+//    its registration for an update. Version 2's worker installs, activates and claims the tab, and the
+//    tab must reload onto version 2's build within the same bound.
+async function settle(p, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { await p.waitForLoadState('domcontentloaded', { timeout: 2000 }); return; } catch { /* still navigating */ }
+  }
+}
+async function pageState(p) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try {
+      return await p.evaluate(async (asset) => ({
+        controlled: !!navigator.serviceWorker.controller,
+        cacheNames: await caches.keys(),
+        build: document.querySelector('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') ?? null,
+        assetStatus: await fetch(asset, { cache: 'no-store' }).then((r) => r.status, () => 0),
+        url: window.location.search,
+        stored: (() => { try { return sessionStorage.getItem('axal:sw-reload-attempts'); } catch { return null; } })(),
+      }), NEW_ENTRY);
+    } catch { await p.waitForTimeout(500); /* a navigation replaced the context; read the new one */ }
+  }
+  return null;
+}
+if (!ENTRY || !OLD_VERSION) {
+  failures.push(`two versions: docs/ has no ${ENTRY ? "`const VERSION = '…'` in sw.js" : 'hashed entry script in index.html'} to change`);
+} else {
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx2.route('**/*', (route) => (route.request().url().startsWith(base) ? route.fallback() : route.abort()));
+  await ctx2.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  const tab = await ctx2.newPage();
+  let tabNavigations = 0;
+  tab.on('framenavigated', (f) => { if (f === tab.mainFrame()) tabNavigations += 1; });
+  try {
+    served = 1;
+    await tab.goto(base + ROUTE, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const firstControlled = await tab.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15000 })
+      .then(() => true, () => false);
+    if (!firstControlled) throw new Error('two versions: version 1 never took control of the first visit');
+    tabNavigations = 0;
+    await tab.waitForTimeout(1500);
+    const firstVisitNavigations = tabNavigations;
+
+    await tab.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+    await tab.waitForFunction(() => !!window.__axalBooted, null, { timeout: 15000 });
+    // No typing step: `whenIdle` defers the update reload only while a recording runs
+    // (lib/captureGuard.js), not while someone types, so there is no typing-idle behaviour to assert (#10249).
+
+    served = 2;
+    tabNavigations = 0;
+    await tab.evaluate(() => navigator.serviceWorker.getRegistration().then((registration) => registration.update()));
+    const deadline = Date.now() + 20000;
+    let state = null;
+    while (Date.now() < deadline) {
+      await settle(tab, 2000);
+      state = await pageState(tab);
+      if (state && state.build === NEW_ENTRY && state.cacheNames.includes(`studioos-precache-${NEW_VERSION}`)) break;
+      await tab.waitForTimeout(500);
+    }
+    await tab.waitForTimeout(1200);
+    state = (await pageState(tab)) || state || {};
+    const navigationsAfterUpdate = tabNavigations;
+    console.log(`  two versions: ${OLD_VERSION} → ${NEW_VERSION}, ${navigationsAfterUpdate} navigation(s), `
+      + `tab on ${state.build}`);
+    failures.push(...updateVerdict({
+      firstVisitNavigations, controlled: !!state.controlled, cacheNames: state.cacheNames || [],
+      oldVersion: OLD_VERSION, newVersion: NEW_VERSION, build: state.build ?? null, newBuild: NEW_ENTRY,
+      assetStatus: state.assetStatus ?? 0, navigations: navigationsAfterUpdate, stored: state.stored ?? null, url: state.url ?? '',
+    }).map((f) => `two versions: ${f}`));
+  } catch (e) {
+    failures.push(String(e).split('\n')[0].slice(0, 160));
+  }
+  await tab.close();
+  await ctx2.close();
 }
 
 await page.close();
@@ -200,4 +307,5 @@ if (failures.length) {
   for (const f of failures) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log('✓ check-reload-loop: a service-worker controllerchange storm does not reload without bound.');
+console.log('✓ check-reload-loop: a service-worker controllerchange storm reloads once within its bound, '
+  + 'and a tab moves onto a real second version.');
