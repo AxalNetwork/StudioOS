@@ -9,6 +9,7 @@ They do not change production application state.
 | `download-test-timings.sh` | Load timing evidence only from an eligible main artifact. |
 | `install-age-linux.sh` | Install the pinned and verified age CLI used by encryption tests. |
 | `install-scanner.mjs` | Expose reviewed scanner metadata and job-private installation without caller-controlled versions or URLs (D5531). |
+| `compare-shard-strategies.mjs` | D10231: offline, read-only comparison of shard assignment strategies (equal-weight, stable path hash, timing-weighted) over recorded test-timings artifacts: files moved when one file is added, each part's recorded load and the spread. Refuses timings from another commit unless told; ci.yml does not call it. Tests: `scripts/lib/shardPlan.test.mjs`. |
 | `merge-test-deps.mjs` | Merge test dependency and timing artifacts deterministically (D5608). |
 | `no-anthropic-in-prod.mjs` | Enforce the production Advisor provider boundary (D5339). |
 | `pr-lane.mjs` | D10059: report a pull request's CI lanes and what they would run, in shadow; with failed job names, count the failures the lanes would have skipped. Changes no check. |
