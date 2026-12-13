@@ -244,8 +244,10 @@ async function main() {
     return apply('queue', q.active, { ...q, ignored: read.ignored, cutoff: read.cutoff });
   }
   if (mode === 'future-clock') {
-    const { failures, startedAt, ...evidence } = await futureClockReport({ env, api: gh });
+    const { failures, startedAt, shapes, ...evidence } = await futureClockReport({ env, api: gh });
     console.log(JSON.stringify({ kind: 'future-clock', ...evidence }));
+    // #10219: each unverified part's TAP shape, in counts only, on its own line of this job's log.
+    for (const shape of shapes || []) console.log(JSON.stringify({ kind: 'future-clock-part-shape', ...shape }));
     const active = evidence.active;
     if (!evidence.complete) process.exitCode = 1;
     // D7124: the names go to this job's log and step summary only; the issue and Slack get the break date (D5663).

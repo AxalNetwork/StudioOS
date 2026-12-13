@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { partsOf } from './test-drift-parts.mjs';
 import { assessFutureClock } from './lib/futureClockEvidence.mjs';
 import { tapFailures } from './lib/futureClockNames.mjs';
+import { discrepancyShapes } from './lib/futureClockShape.mjs';
 
 export async function futureClockReport({ env, api }) {
   if (!/^[1-9]\d*$/.test(env.GITHUB_RUN_ID || '') || !/^[1-9]\d*$/.test(env.GITHUB_RUN_ATTEMPT || '') || !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || '')) throw new Error('report_identity_invalid');
@@ -34,7 +35,9 @@ export async function futureClockReport({ env, api }) {
     } catch { blobs.push({ part }); }
   }
   const evidence = assessFutureClock({ expected, blobs, jobs, runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, sha: env.GITHUB_SHA });
-  return { ...evidence, failures: verifiedFailures(blobs, evidence), startedAt: run.run_started_at || run.created_at || null };
+  // #10219: counts only (no names, D5663), so an unverified part can be diagnosed from the job log.
+  return { ...evidence, shapes: discrepancyShapes(blobs, evidence.discrepancies), failures: verifiedFailures(blobs, evidence),
+    startedAt: run.run_started_at || run.created_at || null };
 }
 
 /**
