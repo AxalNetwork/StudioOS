@@ -210,3 +210,80 @@ test('the committed allowlist matches the tree: every count equals the reads the
   assert.deepEqual(compareAllowlist(findings, allowed), []);
   assert.equal([...countsOf(allowed).values()].reduce((a, b) => a + b, 0), findings.length);
 });
+
+// D10236 adversarial: each case tries to slip a new real-clock read past the per-file count, or to make the count
+// fire on something that is not a read.
+function clockRepo(files, allowlist) {
+  const root = mkdtempSync(join(tmpdir(), 'clock-count-'));
+  mkdirSync(join(root, 'scripts'), { recursive: true });
+  mkdirSync(join(root, 'frontend/test'), { recursive: true });
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: Object.fromEntries(['test:frontend', 'test:worker', 'test:meeting-bot', 'test:retention'].map((key) => [key, "node --test 'frontend/test/*.test.mjs'"])) }));
+  writeFileSync(join(root, 'scripts/test-clock-allowlist.txt'), allowlist);
+  for (const [name, src] of Object.entries(files)) writeFileSync(join(root, 'frontend/test', name), src);
+  return root;
+}
+function runClock(files, allowlist) {
+  const root = clockRepo(files, allowlist);
+  const errors = [];
+  const { error, log } = console;
+  console.error = (line) => errors.push(String(line));
+  console.log = () => {};
+  try { return { code: clockMain(root, {}), errors }; } finally { console.error = error; console.log = log; rmSync(root, { recursive: true, force: true }); }
+}
+const LISTED = 'date frontend/test/a.test.mjs 1\n';
+
+test('D10236 adversarial: a second read on the same line as a listed one is counted, not folded into it', () => {
+  assert.equal(scan('const d = Date.now() - Date.now();').length, 2);
+  const r = runClock({ 'a.test.mjs': 'const d = Date.now() - Date.now();\n' }, LISTED);
+  assert.equal(r.code, 1);
+  assert.match(r.errors.join('\n'), /a\.test\.mjs \[date\] 2 found, 1 permitted \(lines 1, 1\)/);
+});
+
+test('D10236 adversarial: a new read hidden among other forms in a listed file fails end to end', () => {
+  for (const extra of ['new Date()', 'Date()', 'new Date', '`${Date.now()}`', '(() => Date.now())()', 'globalThis.x ?? Date.now()']) {
+    const r = runClock({ 'a.test.mjs': `Date.now();\nconst later = ${extra};\n` }, LISTED);
+    assert.equal(r.code, 1, extra);
+    assert.match(r.errors.join('\n'), /2 found, 1 permitted \(lines 1, 2\)/, extra);
+  }
+});
+
+test('D10236 adversarial: a read moved from one listed file to another fails, though the total is unchanged', () => {
+  const allowlist = 'date frontend/test/a.test.mjs 2\ndate frontend/test/b.test.mjs 1\n';
+  assert.equal(runClock({ 'a.test.mjs': 'Date.now();\nDate.now();\n', 'b.test.mjs': 'Date.now();\n' }, allowlist).code, 0, 'control');
+  const r = runClock({ 'a.test.mjs': 'Date.now();\n', 'b.test.mjs': 'Date.now();\nDate.now();\n' }, allowlist);
+  assert.equal(r.code, 1);
+  assert.match(r.errors.join('\n'), /b\.test\.mjs \[date\] 2 found, 1 permitted/);
+  assert.match(r.errors.join('\n'), /a\.test\.mjs \[date\] 1 found, 2 permitted: lower the count to 1/);
+});
+
+test('D10236 adversarial: a raised count cannot cover a new read, because the count must equal the reads', () => {
+  // Padding the count ahead of time is itself a failure, so there is never headroom to add a read into.
+  const padded = runClock({ 'a.test.mjs': 'Date.now();\n' }, 'date frontend/test/a.test.mjs 3\n');
+  assert.equal(padded.code, 1);
+  assert.match(padded.errors.join('\n'), /1 found, 3 permitted: lower the count to 1/);
+  // Raising it with the read passes the tree check, and growth against the base catches it.
+  assert.deepEqual(compareGrowth(['date frontend/test/a.test.mjs 2'], ['date frontend/test/a.test.mjs 1']), ['allowlist growth is forbidden: date frontend/test/a.test.mjs 1 -> 2']);
+});
+
+test('D10236 adversarial: no false positive from mentions, other dates or a read replaced in place', () => {
+  const quiet = [
+    '// Date.now() in a comment\n/* new Date() */\n',
+    'const s = "Date.now()"; const t = `new Date()`; const re = /Date\\.now\\(\\)/;\n',
+    'new Date(0); new Date(ms); Date.parse("2026-01-01"); Date.UTC(2026, 0, 1);\n',
+    'const label = "Date.now() and new Date()";\n',
+  ];
+  for (const extra of quiet) assert.equal(runClock({ 'a.test.mjs': `Date.now();\n${extra}` }, LISTED).code, 0, extra);
+  // The count is the number of reads, not where they are: replacing one read by another on a new line passes.
+  assert.equal(runClock({ 'a.test.mjs': '\n\nconst start = new Date();\n' }, LISTED).code, 0);
+});
+
+test('D10236 adversarial: malformed counts fail closed instead of reading as unlimited', () => {
+  for (const line of ['date frontend/test/a.test.mjs 0', 'date frontend/test/a.test.mjs 01', 'date frontend/test/a.test.mjs -1', 'date frontend/test/a.test.mjs 1.5', 'date frontend/test/a.test.mjs one', 'date frontend/test/a.test.mjs', 'date frontend/test/a.test.mjs 1 ', 'date frontend/test/a.test.mjs 1 2']) {
+    assert.throws(() => parseAllowlist(`${line}\n`), /invalid allowlist entry/, JSON.stringify(line));
+  }
+  assert.throws(() => parseAllowlist('date frontend/test/a.test.mjs 1\ndate frontend/test/a.test.mjs 9\n'), /sorted with no duplicates/, 'a second count for the same key');
+  assert.deepEqual(parseAllowlist('date frontend/test/a.test.mjs 1\r\n'), ['date frontend/test/a.test.mjs 1'], 'CRLF is read');
+  // A pre-D10236 line is accepted only from a base or main list, never in the tree's own list.
+  assert.throws(() => parseAllowlist('date frontend/test/a.test.mjs\n'), /invalid allowlist entry/);
+  assert.throws(() => runClock({ 'a.test.mjs': 'Date.now();\n' }, 'date frontend/test/a.test.mjs\n'), /invalid allowlist entry/);
+});
