@@ -71,7 +71,7 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
         const rows = readFailureArchive(await download(`/actions/artifacts/${artifact.id}/zip`));
         const normalized = [];
         for (const row of rows) {
-          if (!row || row.version !== 1 || String(row.runId) !== String(run.id) || String(row.attempt) !== String(run.run_attempt) || !Array.isArray(row.failures) || !Array.isArray(row.files)) throw new Error('invalid evidence record');
+          if (!row || ![1, 2].includes(row.version) || row.version === 2 && !Array.isArray(row.uncertainFiles) || String(row.runId) !== String(run.id) || String(row.attempt) !== String(run.run_attempt) || !Array.isArray(row.failures) || !Array.isArray(row.files)) throw new Error('invalid evidence record');
           if (!await validCoordinates(row)) throw new Error('unverified evidence coordinates');
           const cleaned = failureReport(row);
           // Never upgrade invalid/truncated external evidence into a complete report.

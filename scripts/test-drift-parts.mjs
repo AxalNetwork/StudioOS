@@ -324,7 +324,8 @@ export function runPart({ commands, env = process.env, root = process.cwd(), sh,
       const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map(s => JSON.parse(s));
       const end = rows.at(-1);
       reports.push(failureReport({ failures: status ? rows.filter(r => r.file) : [], files: end?.files || [],
-        complete: end?.end === true && end.complete === true && [0, 1].includes(status), status,
+        uncertainFiles: Array.isArray(end?.uncertainFiles) ? end.uncertainFiles : [],
+        complete: end?.end === true && end.complete === true && Array.isArray(end.uncertainFiles) && [0, 1].includes(status), status,
         testedSha: env.GITHUB_SHA, headSha, baseSha: env.CI_FAILURE_BASE, runId: env.GITHUB_RUN_ID,
         attempt: env.GITHUB_RUN_ATTEMPT, part: env.CI_FAILURE_PART }));
     } catch {
