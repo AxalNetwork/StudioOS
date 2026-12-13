@@ -68,6 +68,10 @@ export function generatedIssue(issue) {
     || /^\[alert\]/i.test(issue.title || '');
 }
 
+// The only comment text a lifecycle report reads is a STATUS block: claimEvidence's label-based claim
+// below, and reportScope, which skips an event whose comment has none, use this one pattern.
+export const STATUS_BLOCK = /(?:^|\n)STATUS\s*\n/;
+
 // A missing ref is only a positive observation when the exact read returned
 // 404. A label-based claim can persist without a ref. Age proves neither.
 export function claimEvidence(number, { ref, message, status, handbackComment }, issue, comments) {
@@ -77,7 +81,7 @@ export function claimEvidence(number, { ref, message, status, handbackComment },
     return { state: 'held', ref, holder };
   }
   if (status !== 404) return { state: 'unknown', status: status ?? null };
-  const latestStatus = [...comments].reverse().find(comment => /(?:^|\n)STATUS\s*\n/.test(comment.body || ''));
+  const latestStatus = [...comments].reverse().find(comment => STATUS_BLOCK.test(comment.body || ''));
   if (issue.labels.includes('state:in-progress')) return { state: 'unknown', reason: 'issue still marked in progress' };
   if (issue.assignees?.length || /claimed by label/i.test(latestStatus?.body || '')) {
     const handback = comments.find(comment => comment.id === handbackComment);
@@ -482,9 +486,6 @@ export function compareDigests(local, recorded) {
     return { file, sha, recorded: want || null, result };
   });
 }
-
-// The only comment text a lifecycle report reads is a STATUS block (claimEvidence's label-based claim).
-const STATUS_BLOCK = /(?:^|\n)STATUS\s*\n/;
 
 /**
  * Which part of the lifecycle report an event needs. A comment without a STATUS block, before or after an

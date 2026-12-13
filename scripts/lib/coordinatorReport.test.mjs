@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { report, useTransportForTests } from '../coordinator.mjs';
-import { reportScope } from './coordinator.mjs';
+import { STATUS_BLOCK, claimEvidence, reportScope } from './coordinator.mjs';
+import { parse } from 'yaml';
 
 const SINCE = '2026-01-10T00:00:00Z';
 const MAIN = 'a'.repeat(40);
@@ -150,4 +151,55 @@ test('the scheduled sweep pages through every open issue and every recent commen
   // The issue created inside the window sits on the last page: the sweep still selects it.
   assert.ok(written.entries.some(row => row.number === 729 && row.trigger === 'new since the last audit'));
   assert.ok(written.entries.some(row => row.number === TARGET && row.trigger === 'dependency #499 changed'));
+});
+
+// The workflow's coarse filter and the script's exact rule read the same thing claimEvidence reads.
+test('STATUS parity: reportScope, claimEvidence and the workflow filter agree on which comments count', () => {
+  const bodies = [
+    ['```text\nSTATUS\nslot: S15\nstate: claimed by label\n```', true],
+    ['STATUS\nslot: S15', true],
+    ['no block, but the word STATUS appears inline', false],
+    ['status\nlower case is not a block', false],
+    ['plain note', false],
+  ];
+  const ready = { number: TARGET, labels: ['task', 'state:ready'], assignees: [] };
+  for (const [body, block] of bodies) {
+    assert.equal(STATUS_BLOCK.test(body), block, body);
+    const scope = reportScope({ action: 'created', issue: { number: TARGET }, comment: { body } });
+    assert.equal(scope.mode, block ? 'issue' : 'skip', body);
+    // The workflow starts a job when the body contains STATUS: a superset, so no block is ever filtered out.
+    if (block) assert.ok(body.includes('STATUS'), body);
+    // claimEvidence sees a label claim only through a comment reportScope also reads: the same words
+    // outside a block leave the claim absent, so skipping that comment cannot hide a claim.
+    const claim = claimEvidence(TARGET, { status: 404 }, ready, [{ id: 1, body: `${body}\nclaimed by label` }]);
+    assert.equal(claim.state, block ? 'unknown' : 'absent', body);
+  }
+  // An edit that removes a block still reads the issue: the claim it carried may be gone.
+  assert.equal(reportScope({ action: 'edited', issue: { number: TARGET }, comment: { body: 'removed' }, changes: { body: { from: 'STATUS\nslot: S15' } } }).mode, 'issue');
+});
+
+test('workflow: per-job concurrency keeps the sweep apart, triggers and read-only permissions are unchanged', () => {
+  const wf = parse(readFileSync(new URL('../../.github/workflows/coordinator-lifecycle-report.yml', import.meta.url), 'utf8'));
+  assert.deepEqual(wf.permissions, { contents: 'read', issues: 'read', 'pull-requests': 'read' });
+  assert.deepEqual(wf.on, {
+    schedule: [{ cron: '41 */12 * * *' }],
+    issues: { types: ['closed', 'reopened', 'edited'] },
+    issue_comment: { types: ['created', 'edited'] },
+  });
+  // No workflow-level slot: there, every new event replaced the pending run, the scheduled sweep included.
+  assert.equal(wf.concurrency, undefined);
+  const job = wf.jobs.report;
+  assert.equal(job.permissions, undefined, 'the job inherits the read-only workflow permissions');
+  assert.equal(job.concurrency['cancel-in-progress'], false);
+  const group = job.concurrency.group;
+  // Evaluate the group expression for the three event kinds GitHub sends.
+  const evalGroup = (eventName, number) => group.replace(/\$\{\{(.*)\}\}/, () =>
+    (eventName === 'schedule' ? 'sweep' : `issue-${number}`));
+  assert.match(group, /github\.event_name == 'schedule' && 'sweep' \|\| format\('issue-\{0\}', github\.event\.issue\.number\)/);
+  assert.equal(evalGroup('schedule'), 'coordinator-lifecycle-report-sweep');
+  assert.equal(evalGroup('issue_comment', 501), 'coordinator-lifecycle-report-issue-501');
+  assert.notEqual(evalGroup('issue_comment', 501), evalGroup('issue_comment', 502));
+  // The job starts for a comment only when STATUS appears in it now or before the edit.
+  assert.match(job.if, /contains\(github\.event\.comment\.body, 'STATUS'\) \|\| contains\(github\.event\.changes\.body\.from, 'STATUS'\)/);
+  assert.match(job.if, /!contains\(github\.event\.comment\.body, '<!-- coordinator-audit:v1'\)/);
 });
