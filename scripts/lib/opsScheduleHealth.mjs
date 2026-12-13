@@ -97,6 +97,19 @@ export function workflowHealth(spec, runs, failedSteps, now, peerRuns = []) {
  * D9052: the listed runs of the other watched workflows in `spec`'s concurrency group. `listings` is `[{ spec, runs }]`
  * as the reporter read them; an unread listing contributes nothing.
  */
+/**
+ * #8797: a workflow's listing (its newest page, `per_page=30`) and its `status=waiting` runs, as one list, newest page
+ * first and each run once. A run left waiting for weeks falls off the newest page while every run after it sits
+ * `pending` behind it in the concurrency group (the magic-link probe from 2026-11-22: 30 listed runs, all pending,
+ * the holder not among them), so the holder is read on its own and D9052 can name it. Null when either list is unread:
+ * an unread listing is no observation.
+ */
+export function withWaiting(listed, waiting) {
+  if (!Array.isArray(listed) || !Array.isArray(waiting)) return null;
+  const seen = new Set(listed.map((run) => run?.id));
+  return [...listed, ...waiting.filter((run) => run?.status === 'waiting' && !seen.has(run.id))];
+}
+
 export function groupPeerRuns(spec, listings) {
   if (!spec?.group || !Array.isArray(listings)) return [];
   return listings.filter((l) => l.spec !== spec && l.spec?.group === spec.group).flatMap((l) => (Array.isArray(l.runs) ? l.runs : []));
