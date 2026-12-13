@@ -15,7 +15,39 @@ export const GENERATED_INPUTS = Object.freeze({
   'cloudflare-worker/src/services/agents/skillLibrary.generated.ts': ['scripts/build-skill-library.mjs', 'cloudflare-worker/src/services/agents/skills/'],
 });
 
-export function select({ changed, deps, tests, graph = {}, meta = {} }) {
+// D5610-p5 (#10234): the files one trace entry lists, from `files` or the #5608 producer fields; null when malformed.
+export function traceFiles(trace) {
+  const lists = [trace?.reads, trace?.modules, trace?.sqlite, trace?.probes?.hits, trace?.probes?.misses];
+  const files = trace?.files ?? (lists.every(strings) ? [...new Set(lists.flat())] : null);
+  return strings(files) ? files : null;
+}
+
+// D5610-p5 (#10234): group the paths that exactly the same set of tests reads. `groups` lists each group's paths and
+// tests (both sorted, groups ordered by their first path); `groupCount[test]` is how many groups that test reads. A
+// malformed trace entry gives null, never a partial grouping. Expanding the groups gives back every path→test link.
+export function inputGroups(deps) {
+  const entries = deps && typeof deps.tests === 'object' && !Array.isArray(deps.tests) ? Object.entries(deps.tests) : null;
+  if (!entries) return null;
+  const readers = new Map();
+  for (const [test, trace] of entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const files = traceFiles(trace);
+    if (!files) return null;
+    for (const f of new Set(files)) (readers.get(f) || readers.set(f, []).get(f)).push(test);
+  }
+  const byKey = new Map();
+  for (const [path, testsOfPath] of readers) {
+    const key = JSON.stringify(testsOfPath);
+    (byKey.get(key) || byKey.set(key, { paths: [], tests: testsOfPath }).get(key)).paths.push(path);
+  }
+  const groups = [...byKey.values()].map((g) => ({ paths: g.paths.sort(), tests: g.tests })).sort((a, b) => (a.paths[0] < b.paths[0] ? -1 : 1));
+  const groupCount = Object.fromEntries(entries.map(([t]) => [t, 0]));
+  for (const g of groups) for (const t of g.tests) groupCount[t] += 1;
+  return { groups, groupCount };
+}
+
+// `fanIn: 'groups'` (D5610-p5, #10234) applies FAN_IN_MAX to a test's input-group count instead of its path count.
+// It is the shadow record's advisory second column only; the default stays the path count.
+export function select({ changed, deps, tests, graph = {}, meta = {}, fanIn = 'paths' }) {
   const all = [...new Set(tests)].sort();
   const full = (reason) => ({ mode: 'full', reason, files: all, fraction: all.length ? 1 : 0 });
   const changes = changed.map((c) => typeof c === 'string' ? { path: c, status: 'M' } : c);
@@ -31,14 +63,17 @@ export function select({ changed, deps, tests, graph = {}, meta = {} }) {
     if (changes.some((c) => inputs.some((i) => i.endsWith('/') ? c.path.startsWith(i) : c.path === i))) changedPaths.add(output);
   }
   const selected = new Set(all.filter((t) => changedPaths.has(t)));
+  if (fanIn !== 'paths' && fanIn !== 'groups') return full('invalid-fan-in-option');
+  const grouping = fanIn === 'groups' ? inputGroups(deps) : null;
+  if (fanIn === 'groups' && !grouping) return full('missing-or-invalid-trace');
   for (const t of all) {
     const trace = deps.tests[t];
     if (trace) {
       // #5608 records reads, imports, sqlite opens and hit/miss probes separately.
-      const lists = [trace.reads, trace.modules, trace.sqlite, trace.probes?.hits, trace.probes?.misses];
-      const files = trace.files ?? (lists.every(strings) ? [...new Set(lists.flat())] : null);
-      if (!strings(files) || !strings(trace.directories)) return full('missing-or-invalid-trace');
-      if (trace.opaque || files.length > FAN_IN_MAX || files.some((f) => changedPaths.has(f))) selected.add(t);
+      const files = traceFiles(trace);
+      if (!files || !strings(trace.directories)) return full('missing-or-invalid-trace');
+      const fanInCount = grouping ? grouping.groupCount[t] : files.length;
+      if (trace.opaque || fanInCount > FAN_IN_MAX || files.some((f) => changedPaths.has(f))) selected.add(t);
       // Only additions/deletions affect a directory listing; modifications affect file readers.
       if (changes.some((c) => /^[ADR]/.test(c.status) && trace.directories.some((d) => (d === '.' || d === '' || c.path.startsWith(`${d.replace(/\/$/, '')}/`))))) selected.add(t);
     } else {
@@ -71,14 +106,26 @@ export function score(selection, failure) {
   return { scoring: 'scored', failing, misses: failing.filter((f) => !selection.files.includes(f)) };
 }
 
-export function report(records) {
+const columns = (records) => {
   const scored = records.filter((r) => r.scoring === 'scored');
   return {
     runs: records.length, failing: scored.length, unscored: records.length - scored.length,
     misses: scored.reduce((n, r) => n + r.misses.length, 0),
     fallbackFraction: records.length ? records.filter((r) => r.mode === 'full').length / records.length : null,
+  };
+};
+
+export function report(records) {
+  const scored = records.filter((r) => r.scoring === 'scored');
+  const out = {
+    ...columns(records),
     gate: scored.length >= 300 && scored.every((r) => r.misses.length === 0) ? 'backtest-required' : 'not-met',
   };
+  // D5610-p5 (#10234): the group-based trial gets its own columns, over the records that carry it. It never feeds
+  // `gate`: the gate above reads only the current selection's fields.
+  const trial = records.map((r) => r.groupSelection).filter((g) => g && typeof g === 'object');
+  if (trial.length) out.groupSelection = columns(trial);
+  return out;
 }
 
 // D5610-p3: the trace for a PR is the newest `test-deps-<sha>` artifact on its base's first-parent line, at or

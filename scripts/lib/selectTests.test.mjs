@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { select, score, report, FAN_IN_MAX, STALE_COMMITS, ALWAYS, traceAtOrBefore, replayInputs } from './selectTests.mjs';
+import { select, score, report, FAN_IN_MAX, STALE_COMMITS, ALWAYS, traceAtOrBefore, replayInputs, inputGroups } from './selectTests.mjs';
 const now = Date.parse('2026-11-11T12:00:00Z');
 const tests = Array.from({ length: 100 }, (_, i) => `test/${i}.test.mjs`);
 const fixture = () => ({ changed: [], deps: { generatedAt: '2026-11-11T11:00:00Z', tests: Object.fromEntries(tests.map((t) => [t, { files: [], directories: [] }])) }, tests, meta: { now, ageCommits: 0 } });
@@ -125,4 +125,85 @@ test('D5610-p3: every backtest episode is after the first trace and names a trac
     assert.match(e.parentCommit, /^[a-f0-9]{40}$/);
     assert.ok(Number.isSafeInteger(e.trace.artifactId) && e.failingFiles.every((f) => /\.test\.(?:mjs|ts)$/.test(f)), e.firstRedCommit);
   }
+});
+
+// D5610-p5 (#10234): the group-based fan-in trial. Advisory: the default rule and the gate are unchanged.
+const wide = () => {
+  const f = fixture();
+  f.deps.tests[tests[0]].files = Array.from({ length: 600 }, (_, i) => `only/${i}.ts`);
+  return f;
+};
+
+test('D5610-p5: a 600-file test read by no other test is one group; the group option does not select it for an unrelated change', () => {
+  const f = { ...wide(), changed: ['elsewhere.md'] };
+  assert.equal(inputGroups(f.deps).groupCount[tests[0]], 1);
+  assert.deepEqual(select(f).files, [tests[0]]);
+  assert.deepEqual(select({ ...f, fanIn: 'groups' }).files, []);
+  assert.equal(select({ ...f, fanIn: 'groups' }).mode, 'selected');
+});
+
+test('D5610-p5: a change to one of the 600 files selects the test under both rules', () => {
+  const f = { ...wide(), changed: ['only/599.ts'] };
+  assert.deepEqual(select(f).files, [tests[0]]);
+  assert.deepEqual(select({ ...f, fanIn: 'groups' }).files, [tests[0]]);
+});
+
+test('D5610-p5: more than FAN_IN_MAX distinct groups is still always selected under the group option', () => {
+  const f = fixture();
+  // Each of tests[0]'s files is also read by a different second test, so every file is its own group.
+  f.deps.tests[tests[0]].files = Array.from({ length: FAN_IN_MAX + 1 }, (_, i) => `shared/${i}.ts`);
+  for (let i = 0; i <= FAN_IN_MAX; i += 1) f.deps.tests[`extra/${i}.test.mjs`] = { files: [`shared/${i}.ts`], directories: [] };
+  const g = inputGroups(f.deps);
+  assert.equal(g.groupCount[tests[0]], FAN_IN_MAX + 1);
+  assert.ok(select({ ...f, fanIn: 'groups' }).files.includes(tests[0]));
+});
+
+test('D5610-p5: expanding the groups gives back every path-to-test link, with zero mismatches', () => {
+  const f = wide();
+  f.deps.tests[tests[1]].files = ['a.ts', 'b.ts', 'only/3.ts'];
+  f.deps.tests[tests[2]] = { reads: ['a.ts'], modules: ['b.ts'], sqlite: [], probes: { hits: ['c.ts'], misses: ['a.ts'] }, directories: [] };
+  f.deps.tests[tests[3]].files = ['dup.ts', 'dup.ts'];
+  const links = (pairs) => [...new Set(pairs.map(([p, t]) => `${p}\u0000${t}`))].sort();
+  const original = links(Object.entries(f.deps.tests).flatMap(([t, tr]) => (tr.files ?? [...tr.reads, ...tr.modules, ...tr.sqlite, ...tr.probes.hits, ...tr.probes.misses]).map((p) => [p, t])));
+  const { groups, groupCount } = inputGroups(f.deps);
+  const expanded = links(groups.flatMap((g) => g.paths.flatMap((p) => g.tests.map((t) => [p, t]))));
+  assert.deepEqual(expanded, original);
+  // A path is in exactly one group, and a group's tests read each of its paths.
+  const seen = groups.flatMap((g) => g.paths);
+  assert.equal(seen.length, new Set(seen).size);
+  assert.equal(groupCount[tests[0]], 2); // only/3.ts is shared with tests[1]; the other 599 are one group
+  assert.equal(groupCount[tests[1]], 2); // {a.ts, b.ts}, both read by tests[1] and tests[2] alone, and {only/3.ts}
+  assert.equal(groupCount[tests[2]], 2); // {a.ts, b.ts} and {c.ts}
+  assert.equal(groupCount[tests[3]], 1);
+  assert.equal(groupCount[tests[4]], 0);
+});
+
+test('D5610-p5: a malformed trace entry gives no grouping and the group option falls back to full', () => {
+  const f = wide();
+  f.deps.tests[tests[5]].files = 'not-a-list';
+  assert.equal(inputGroups(f.deps), null);
+  assert.equal(select({ ...f, fanIn: 'groups' }).reason, 'missing-or-invalid-trace');
+  // A malformed entry outside the inventory still voids the grouping: the trial never quietly runs the path rule.
+  const g = wide();
+  g.deps.tests['gone/old.test.mjs'] = { files: 'not-a-list', directories: [] };
+  assert.equal(select(g).mode, 'selected');
+  assert.equal(select({ ...g, fanIn: 'groups' }).reason, 'missing-or-invalid-trace');
+  assert.equal(inputGroups(null), null);
+  assert.equal(select({ ...fixture(), fanIn: 'bogus' }).mode, 'full');
+});
+
+test('D5610-p5: report prints the group trial in its own columns and the gate ignores it', () => {
+  const base = [{ mode: 'full', ...score({ files: [] }, null) }, { mode: 'selected', ...score({ files: [] }, { verdict: 'pr_failure', failures: [{ file: tests[0] }] }) }];
+  const withTrial = base.map((r, i) => ({ ...r, groupSelection: { mode: i ? 'selected' : 'full', ...score({ files: i ? [tests[0]] : [] }, i ? { verdict: 'pr_failure', failures: [{ file: tests[0] }] } : null) } }));
+  const plain = report(base);
+  const both = report(withTrial);
+  assert.equal(both.gate, plain.gate);
+  assert.deepEqual({ ...both, groupSelection: undefined }, { ...plain, groupSelection: undefined });
+  assert.equal(plain.groupSelection, undefined);
+  assert.deepEqual(both.groupSelection, { runs: 2, failing: 1, unscored: 1, misses: 0, fallbackFraction: 0.5 });
+  // 300 clean scored runs on the current column reach the gate however the trial scores.
+  const clean = Array.from({ length: 300 }, () => ({ mode: 'selected', scoring: 'scored', misses: [], failing: [tests[0]], groupSelection: { mode: 'selected', scoring: 'scored', misses: [tests[0]], failing: [tests[0]] } }));
+  assert.equal(report(clean).gate, 'backtest-required');
+  assert.equal(report(clean).groupSelection.misses, 300);
+  assert.equal(report(clean.map(({ groupSelection, ...r }) => r)).gate, 'backtest-required');
 });
