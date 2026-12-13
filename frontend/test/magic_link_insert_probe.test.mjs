@@ -965,8 +965,17 @@ const MAILBOX = 'production-magic-link-mailbox';
  * cannot slip past this reading.
  */
 function evaluate(expression, ctx) {
-  const body = String(expression).trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1');
-  assert.match(body, /^(?:\s|[()!&|=]|'[^']*'|format\(|,|[a-z_][\w.-]*)*$/i, `an expression this reading does not cover: ${body}`);
+  let body = String(expression).trim();
+  if (body.startsWith('${{') && body.endsWith('}}')) body = body.slice(3, -2).trim();
+  // One token at a time (a sticky regex with no nested repetition, so no backtracking across tokens): whitespace,
+  // an operator character, a string literal or a name (`format` is a name followed by `(`).
+  const token = /\s+|[()!&|=,]|'[^']*'|[a-z_][\w.-]*/iy;
+  for (let at = 0; at < body.length;) {
+    token.lastIndex = at;
+    const match = token.exec(body);
+    assert.ok(match, `an expression this reading does not cover: ${body}`);
+    at += match[0].length;
+  }
   const js = body.replace(/==/g, '===').replace(/!===/g, '!==')
     .replace(/format\('([^']*)',\s*([\w.]+)\)/g, (_, f, v) => `('${f}'.replace('{0}', String(${v})))`);
   // Status functions as on a run that has not failed or been cancelled.
