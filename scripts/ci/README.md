@@ -6,6 +6,8 @@ They do not change production application state.
 
 | File | Purpose |
 | --- | --- |
+| `backend_pytest_report.py` | Reconcile the eleven dev-backend pytest files, phase evidence and JUnit without treating setup errors as passing calls (#10239). |
+| `backend_pytest_report_test.py` | Synthetic pass, failure and incomplete-evidence regressions for the pytest audit. |
 | `download-test-timings.sh` | Load timing evidence only from an eligible main artifact. |
 | `install-age-linux.sh` | Install the pinned and verified age CLI used by encryption tests. |
 | `install-scanner.mjs` | Expose reviewed scanner metadata and job-private installation without caller-controlled versions or URLs (D5531). |

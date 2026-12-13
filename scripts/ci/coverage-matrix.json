@@ -10,7 +10,7 @@
       "gaps": []
     },
     "backend": {
-      "checks": ["ci.yml#dev-backend"],
+      "checks": ["backend-pytest.yml#pytest", "ci.yml#dev-backend"],
       "gaps": []
     },
     "cloudflare-archive-observer": {
@@ -89,6 +89,7 @@
     "agent-compute-image.yml#image": "unit",
     "agent-provenance.yml#provenance": "unit",
     "agent-stage-a.yml#stage-a": "staging",
+    "backend-pytest.yml#pytest": "unit",
     "backup-d1.yml#backup": "production",
     "billing-webhook-contracts.yml#contracts": "unit",
     "build-worker-contracts.yml#contracts": "unit",

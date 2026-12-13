@@ -1,0 +1,49 @@
+# #10239: advisory dev-only coverage. No deployment or required-context authority.
+name: Backend pytest (advisory)
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'tests/**'
+      - 'requirements*.txt'
+      - 'scripts/ci/backend_pytest_report*'
+      - '.github/workflows/backend-pytest.yml'
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pytest:
+    name: dev backend pytest (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: sqlite:///./ci-pytest.db
+      JWT_SECRET: ci-only-not-a-real-secret-0123456789abcdef0123456789abcdef
+      STUDIOOS_ENV: dev
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11.16'
+      - name: Install hash-pinned runtime and test dependencies
+        run: python -m pip install --require-hashes -r requirements.txt -r requirements-dev-test.txt
+      - name: Run all eleven ordinary files
+        run: |
+          python -m pytest -p scripts.ci.backend_pytest_report \
+            backend/tests/test_codeql_d476.py \
+            backend/tests/test_funds_analytics_route.py \
+            backend/tests/test_scan_fixes_backend.py \
+            backend/tests/test_scan_remediation_backend.py tests/ \
+            --audit-report=artifacts/backend-pytest.json --junitxml=artifacts/backend-pytest.xml
+      - name: Reconcile collected and executed identities with JUnit
+        if: always()
+        run: python scripts/ci/backend_pytest_report.py artifacts/backend-pytest.json artifacts/backend-pytest.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: backend-pytest
+          path: artifacts/backend-pytest.*
+          if-no-files-found: error
