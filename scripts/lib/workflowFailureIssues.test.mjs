@@ -3,6 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { reconcileFailures } from '../workflow-failure-reconcile.mjs';
 import { createWorkflowFailureReporter, linkedTaskNumbers, normalizeWorkflowFailure, resolveOwnerSlot } from './workflowFailureIssues.mjs';
 
 const repository = 'AxalNetwork/StudioOS', repo = { full_name: repository };
@@ -360,4 +361,32 @@ test('untrusted PR text cannot choose a label: only one slot label on the reposi
   assert.deepEqual(linkedTaskNumbers('Closes #5867, fixes: #1 and Part of  #2; refs #3, owner/repo#4 closes#5 Closes #0 #6'), [5867, 1, 2]);
   assert.deepEqual(await resolveOwnerSlot({ api: async () => { throw Error('network'); }, record: { ownerPr: 6954, headSha: failedHead } }),
     { label: 'slot:S01', reason: 'unreadable', task: null });
+});
+
+test('cold recovery finds an attempt already filed before checkpoint loss without opening a duplicate', async () => {
+  const mock = service();
+  const previous = input({ id: 710, created_at: '2026-11-14T06:00:00Z', updated_at: '2026-11-14T07:00:00Z' });
+  await mock.reporter().report(previous);
+  const operations = mock.operations.length;
+  const now = Date.parse('2026-11-14T12:00:00Z');
+  const api = async path => {
+    const url = new URL('https://api.github.com' + path);
+    if (url.pathname.endsWith('/jobs')) return { total_count: previous.jobs.length, jobs: previous.jobs };
+    assert.equal(url.pathname, '/repos/' + repository + '/actions/runs');
+    const [from, to] = url.searchParams.get('created').split('..').map(Date.parse);
+    const created = Date.parse(previous.run.created_at);
+    return from <= created && created <= to ? { total_count: 1, workflow_runs: [previous.run] }
+      : { total_count: 0, workflow_runs: [] };
+  };
+  const actions = [], reporter = mock.reporter();
+  const next = await reconcileFailures({ api, activation: now - 24 * 3600000, hints: async () => ({}),
+    reporter: { async report(value) {
+      const result = await reporter.report(value);
+      actions.push(result.action);
+      return result;
+    } } }, undefined, now);
+  assert.deepEqual(actions, ['duplicate']);
+  assert.equal(next.until, now);
+  assert.equal(mock.issues.length, 1);
+  assert.equal(mock.operations.length, operations);
 });
