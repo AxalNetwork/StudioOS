@@ -1,5 +1,7 @@
 # Test-only dependencies for the advisory backend pytest job (#10239).
 # Python 3.11.16; universal wheels downloaded from PyPI, verified with --require-hashes.
+defusedxml==0.7.1 \
+    --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
 iniconfig==2.3.1 \
     --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
 packaging==26.4 \

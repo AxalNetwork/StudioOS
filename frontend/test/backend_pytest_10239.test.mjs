@@ -56,5 +56,5 @@ test('advisory workflow runs eleven files and pins Python, dependencies and acti
 test('stdlib audit regressions exercise positive, negative and incomplete execution evidence', () => {
   const result = spawnSync('python3', ['scripts/ci/backend_pytest_report_test.py'], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stderr, /Ran 4 tests/);
+  assert.match(result.stderr, /Ran 5 tests/);
 });

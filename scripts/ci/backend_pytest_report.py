@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import xml.etree.ElementTree as ET
 
 FILES = (
     'backend/tests/test_codeql_d476.py',
@@ -68,6 +67,17 @@ def pytest_sessionfinish(session, exitstatus):
     target.write_text(json.dumps(audit, indent=2) + '\n')
 
 
+def junit_identity(nodeid):
+    """Match pytest's JUnit naming without splitting inside a parameter id."""
+    address, bracket, parameters = nodeid.partition('[')
+    parts = address.split('::')
+    assert len(parts) >= 2, 'invalid test address'
+    module = parts[0].replace('/', '.')
+    if module.endswith('.py'):
+        module = module[:-3]
+    return '.'.join([module] + parts[1:-1]), parts[-1] + bracket + parameters
+
+
 def reconcile(audit, xml):
     """Never count collection, setup errors, skips or a missing report as passed calls."""
     ids = audit['collected']
@@ -82,7 +92,7 @@ def reconcile(audit, xml):
     by_id = {key: {r['when']: r['outcome'] for r in reports if r['id'] == key} for key in ids}
     assert all('setup' in phases and 'teardown' in phases and ('call' in phases or phases['setup'] == 'failed') for phases in by_id.values()), 'unexecuted or incomplete case'
     cases = list(xml.iter('testcase'))
-    expected = Counter((key.split('::')[0][:-3].replace('/', '.') + ''.join('.' + p for p in key.split('::')[1:-1]), key.split('::')[-1]) for key in ids)
+    expected = Counter(junit_identity(key) for key in ids)
     actual = Counter((c.get('classname'), c.get('name')) for c in cases)
     assert actual == expected, 'JUnit does not match collected identities'
     assert not any(c.find('skipped') is not None for c in cases), 'JUnit skipped case'
@@ -97,9 +107,15 @@ def reconcile(audit, xml):
     return summary
 
 
+def read_junit(path):
+    """Treat even CI-produced XML as untrusted: prohibit DTDs and all entities."""
+    from defusedxml.ElementTree import parse
+    return parse(path, forbid_dtd=True, forbid_entities=True, forbid_external=True).getroot()
+
+
 def main(args):
     audit = json.loads(Path(args[0]).read_text())
-    summary = reconcile(audit, ET.parse(args[1]).getroot())
+    summary = reconcile(audit, read_junit(args[1]))
     line = 'Backend pytest: ' + ', '.join(f'{k}={v}' for k, v in summary.items())
     print(line)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
