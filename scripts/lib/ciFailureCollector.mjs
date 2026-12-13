@@ -90,24 +90,47 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
   const run = await api(`/actions/runs/${runId}`);
   if (!/^[a-f0-9]{40}$/.test(run.head_sha || '') || !Number.isSafeInteger(run.id) || !Number.isSafeInteger(run.workflow_id)) throw new Error('invalid run metadata');
   const jobs = await pages(`/actions/runs/${runId}/jobs?filter=latest`, 'jobs');
-  let current = [], base = [], baseRun = null, baseSource = null;
+  let current = [];
   try { current = await evidence(run); } catch { warnings.push('Current artifact inventory unavailable; attribution is unknown.'); }
+  const result = classifyEvidence({ current, baseSha });
+  const rows = result.unknown.splice(0);
+  const runs = new Map(), choices = new Map();
   const completed = r => r.head_sha === baseSha && r.workflow_id === run.workflow_id && ['success', 'failure'].includes(r.conclusion);
-  if (/^[a-f0-9]{40}$/.test(baseSha || '')) try {
-    const data = await api(`/actions/workflows/${run.workflow_id}/runs?branch=main&event=push&head_sha=${baseSha}&status=completed&per_page=20`);
-    baseRun = data.workflow_runs?.find(r => completed(r) && r.event === 'push' && r.head_branch === 'main') || null;
-    if (baseRun) { base = await evidence(baseRun); baseSource = 'push'; }
-    // D5610 part 4 (#5610, owner answer Q1 A): main push runs often skip the suite and upload no
-    // evidence, so fall back to the merge-queue run that tested exactly this base commit.
-    if (!base.length) {
-      const queue = await api(`/actions/workflows/${run.workflow_id}/runs?event=merge_group&head_sha=${baseSha}&status=completed&per_page=20`);
-      const queued = queue.workflow_runs?.find(r => completed(r) && r.event === 'merge_group' && /^gh-readonly-queue\/main\//.test(r.head_branch || ''));
-      const rows = queued ? await evidence(queued) : [];
-      if (rows.length) { baseRun = queued; base = rows; baseSource = 'merge_group'; }
-    }
-    if (!baseRun) warnings.push('No completed main run exists for the tested base SHA (push or merge queue).');
-  } catch { warnings.push('Exact-base API or artifacts unavailable; attribution is unknown.'); }
-  const result = classifyEvidence({ current, base, baseSha });
+  if (/^[a-f0-9]{40}$/.test(baseSha || '') && current.some(r => r.complete && r.failures.length)) {
+    // D10254: compare the two exact-base sources independently. A push report
+    // can miss this identity, and a covering queue report can disagree.
+    for (const source of ['push', 'merge_group']) try {
+      const branch = source === 'push' ? 'branch=main&' : '';
+      const data = await api(`/actions/workflows/${run.workflow_id}/runs?${branch}event=${source}&head_sha=${baseSha}&status=completed&per_page=20`);
+      const candidate = data.workflow_runs?.find(r => completed(r) && r.event === source
+        && (source === 'push' ? r.head_branch === 'main' : /^gh-readonly-queue\/main\//.test(r.head_branch || '')));
+      if (!candidate) continue;
+      runs.set(source, candidate);
+      const base = await evidence(candidate);
+      const compared = classifyEvidence({ current, base, baseSha });
+      for (const group of ['shared', 'own']) for (const row of compared[group]) {
+        if (!choices.has(row.id)) choices.set(row.id, []);
+        choices.get(row.id).push({ group, source, runId: candidate.id, attempt: candidate.run_attempt });
+      }
+    } catch { warnings.push(`Exact-base ${source} API or artifacts unavailable; attribution for that source is unknown.`); }
+    if (!runs.size) warnings.push('No completed main run exists for the tested base SHA (push or merge queue).');
+  }
+  const used = new Set();
+  let conflicts = 0;
+  for (const row of rows) {
+    const candidates = choices.get(row.id) || [];
+    const [preferred] = candidates;
+    if (!preferred) { result.unknown.push(row); continue; }
+    const disagrees = candidates.some(c => c.group !== preferred.group);
+    const selected = disagrees ? candidates : [preferred];
+    for (const c of selected) used.add(c.source);
+    row.baseSource = disagrees ? 'mixed' : preferred.source;
+    row.baseEvidence = selected.map(({ source, runId, attempt }) => ({ source, runId, attempt }));
+    if (disagrees) conflicts++;
+    result[disagrees ? 'unknown' : preferred.group].push(row);
+  }
+  if (conflicts) warnings.push(`Exact-base push and merge-queue evidence disagrees for ${conflicts} failure(s); attribution is unknown.`);
+  const baseSource = used.size > 1 ? 'mixed' : ([...used][0] ?? null);
   // Any failed leaf without a complete matching report remains unknown, even if another shard inherited.
   const leaves = jobs.filter(j => ['failure', 'timed_out', 'cancelled'].includes(j.conclusion) && !['landing gate', 'test:drift (full suite)'].includes(j.name));
   for (const job of leaves) {
@@ -121,8 +144,8 @@ export async function collectEvidence({ api, download, runId, baseSha }) {
     const job = jobs.find(j => j.name === `suite (${row.part})`);
     if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+\/job\/\d+$/.test(job?.html_url || '')) row.jobUrl = job.html_url;
   }
-  if (result.unknown.length && !result.own.length) result.verdict = 'main_health_unknown';
+  result.verdict = result.own.length ? 'pr_failure' : result.unknown.length || !result.shared.length ? 'main_health_unknown' : 'inherited_main_failure';
   const fingerprint = infraFingerprint(jobs);
   if (fingerprint) { result.verdict = 'infra_failure'; result.infraFingerprint = fingerprint; }
-  return { ...result, failures: result.own, warnings, testedSha: new Set(current.map(r => r.testedSha)).size === 1 ? current[0].testedSha : null, headSha: run.head_sha, runId: run.id, runUrl: run.html_url, baseRunUrl: baseRun?.html_url || null, baseSource };
+  return { ...result, failures: result.own, warnings, testedSha: new Set(current.map(r => r.testedSha)).size === 1 ? current[0].testedSha : null, headSha: run.head_sha, runId: run.id, runUrl: run.html_url, baseRunUrl: runs.get(baseSource)?.html_url || null, baseSource };
 }
