@@ -7,16 +7,16 @@ import { readFileSync } from 'node:fs';
 import { RELOAD_CEILING, attemptProblem, isMarkedReload, reloadVerdict, updateVerdict } from './reloadVerdict.mjs';
 
 const OLD = '/assets/index-a.js';
-const storm = { documents: 1, navigations: 1, markedNavigations: 1, stored: `1@${OLD}`, oldBuild: OLD, booted: true };
+const storm = { documents: 1, navigations: 1, markedDocuments: 1, stored: `1@${OLD}`, url: '?__swreload=1', oldBuild: OLD, booted: true };
 
 test('#10249 acceptance: no reload fails, one marked reload passes, six fail', () => {
-  const none = reloadVerdict({ ...storm, documents: 0, navigations: 0, markedNavigations: 0, stored: null });
+  const none = reloadVerdict({ ...storm, documents: 0, navigations: 0, markedDocuments: 0, stored: null });
   assert.equal(none.length, 1);
   assert.match(none[0], /produced no new document/);
   assert.deepEqual(reloadVerdict(storm), []);
-  const six = reloadVerdict({ ...storm, documents: 6, navigations: 6, markedNavigations: 6, stored: null });
+  const six = reloadVerdict({ ...storm, documents: 6, navigations: 6, markedDocuments: 6, stored: null, url: '' });
   assert.ok(six.some((f) => /produced 6 navigations \(ceiling 3\)/.test(f)), six.join('\n'));
-  assert.ok(six.some((f) => /recorded the attempt nowhere/.test(f)), six.join('\n'));
+  assert.ok(six.some((f) => /holds no attempt/.test(f)), six.join('\n'));
 });
 
 test('an unarmed page fails even when the count looks right', () => {
@@ -25,13 +25,34 @@ test('an unarmed page fails even when the count looks right', () => {
 });
 
 test('review: an unrelated navigation is not the update reload', () => {
-  const f = reloadVerdict({ ...storm, markedNavigations: 0 });
-  assert.ok(f.some((x) => /no navigation carried __swreload/.test(x)), f.join('\n'));
+  const f = reloadVerdict({ ...storm, markedDocuments: 0 });
+  assert.ok(f.some((x) => /none was created at a URL carrying __swreload/.test(x)), f.join('\n'));
   assert.equal(isMarkedReload('http://h/login/?__swreload=1'), true);
   assert.equal(isMarkedReload('http://h/login/?__swreload='), false);
   assert.equal(isMarkedReload('http://h/login/?__swreload=0'), false);
   assert.equal(isMarkedReload('http://h/login/?x__swreload=1'), false);
   assert.equal(isMarkedReload('http://h/login/'), false);
+  // Re-review R1: the marker is a query parameter, never part of a fragment.
+  assert.equal(isMarkedReload('http://h/login/?__swreload=1#panel'), true);
+  assert.equal(isMarkedReload('http://h/login/#panel?__swreload=1'), false);
+  assert.equal(isMarkedReload('?__swreload=1'), true);
+});
+
+test('re-review R1: the evidence is what reloadWithinBudget writes, within the budget, agreeing with the URL', () => {
+  // A bare count where the build was known is not recordAttempt's write.
+  assert.match(attemptProblem({ stored: '1', oldBuild: OLD }), /carries no build/);
+  // Over the budget of one, in storage or in the URL.
+  assert.match(attemptProblem({ stored: `2@${OLD}`, oldBuild: OLD, url: '?__swreload=2' }), /exceeds the budget of 1/);
+  assert.match(attemptProblem({ stored: null, url: '?__swreload=2', storageWritable: false }), /exceeds the budget of 1/);
+  // Storage and URL disagree.
+  assert.match(attemptProblem({ stored: `1@${OLD}`, oldBuild: OLD, url: '?__swreload=2', budget: 2 }), /disagree/);
+  // URL-only evidence only where storage refuses writes.
+  assert.match(attemptProblem({ stored: null, url: '?__swreload=1' }), /accepts writes here, holds no attempt/);
+  assert.equal(attemptProblem({ stored: null, url: '?__swreload=1', storageWritable: false }), null);
+  assert.equal(attemptProblem({ stored: `1@${OLD}`, oldBuild: OLD, url: '?__swreload=1' }), null);
+  // The replaceState-then-unrelated-document shape: one document, none created at the marker.
+  const f = reloadVerdict({ ...storm, navigations: 2, markedDocuments: 0, url: '' });
+  assert.ok(f.some((x) => /none was created at a URL carrying __swreload/.test(x)), f.join('\n'));
 });
 
 test('review: zero, empty, malformed or another build\'s attempt is not evidence', () => {
@@ -41,9 +62,9 @@ test('review: zero, empty, malformed or another build\'s attempt is not evidence
   assert.match(attemptProblem({ stored: '1@/assets/index-z.js', oldBuild: OLD }), /another build/);
   assert.match(attemptProblem({ stored: null, url: '?__swreload=' }), /not a positive count/);
   assert.match(attemptProblem({ stored: null, url: '?__swreload=0' }), /not a positive count/);
-  assert.match(attemptProblem({ stored: null, url: '?x__swreload=1' }), /recorded the attempt nowhere/);
-  assert.equal(attemptProblem({ stored: null, url: '?a=b&__swreload=1' }), null, 'storage refused: the URL marker carries it');
-  assert.equal(attemptProblem({ stored: '1', oldBuild: OLD }), null, 'no build known when it was written');
+  assert.match(attemptProblem({ stored: null, url: '?x__swreload=1', storageWritable: false }), /recorded the attempt nowhere/);
+  assert.equal(attemptProblem({ stored: null, url: '?a=b&__swreload=1', storageWritable: false }), null, 'storage refused: the URL marker carries it');
+  assert.equal(attemptProblem({ stored: '1', oldBuild: null }), null, 'no build known when it was written');
   assert.equal(reloadVerdict({ ...storm, stored: '0' }).length, 1);
 });
 
@@ -57,13 +78,14 @@ const NEW = '/assets/index-av2.js';
 const healthy = {
   firstVisitNavigations: 0, preStored: null, controlled: true, controllerVersion: 'v2',
   cacheNames: ['studioos-precache-v2', 'studioos-static-v2'], oldVersion: 'v1', newVersion: 'v2',
-  build: NEW, newBuild: NEW, oldBuild: OLD, booted: true, newBuildExecuted: true, assetStatus: 200,
-  documents: 1, navigations: 1, markedNavigations: 1, stored: `1@${OLD}`,
+  build: NEW, newBuild: NEW, oldBuild: OLD, booted: true, newBuildExecuted: true, loginReady: true, pageErrors: [], assetStatus: 200,
+  documents: 1, navigations: 1, markedDocuments: 1, stored: `1@${OLD}`,
 };
 
 test('two versions: the tab ends on version 2 within the bound', () => {
   assert.deepEqual(updateVerdict(healthy), []);
-  assert.deepEqual(updateVerdict({ ...healthy, navigations: 2, stored: null, url: '?__swreload=1' }), []);
+  assert.deepEqual(updateVerdict({ ...healthy, navigations: 2, url: '?__swreload=1' }), []);
+  assert.deepEqual(updateVerdict({ ...healthy, stored: null, url: '?__swreload=1', storageWritable: false }), []);
 });
 
 test('two versions: each way of not reaching version 2 fails on its own', () => {
@@ -81,10 +103,14 @@ test('two versions: each way of not reaching version 2 fails on its own', () => 
   // Review: version 2's module tag present and served, but its script threw before booting.
   one({ booted: false }, /never set __axalBooted — version 2 did not boot/);
   one({ newBuildExecuted: false }, /in the page but never executed/);
-  one({ documents: 0, navigations: 0, markedNavigations: 0 }, /never reloaded onto version 2/);
-  one({ markedNavigations: 0 }, /no navigation carried __swreload/);
+  // Re-review R3: both flags set, then a throw before the login screen mounts.
+  one({ loginReady: false }, /login screen never rendered/);
+  one({ pageErrors: ['boom after boot'] }, /an uncaught error after the update: boom after boot/);
+  one({ documents: 0, navigations: 0, markedDocuments: 0 }, /never reloaded onto version 2/);
+  one({ markedDocuments: 0 }, /no document was created at a URL carrying __swreload/);
   one({ navigations: 4 }, /4 navigations \(ceiling 3\)/);
-  one({ stored: null, url: '' }, /recorded the attempt nowhere/);
+  one({ stored: null, url: '' }, /holds no attempt/);
+  one({ stored: null, url: '', storageWritable: false }, /recorded the attempt nowhere/);
   one({ stored: '0' }, /not a positive count/);
   one({ stored: '1@/assets/index-z.js' }, /another build/);
   one({ preStored: `1@${OLD}` }, /already recorded before the update/);
@@ -99,7 +125,11 @@ test('check-reload-loop decides through these verdicts and runs the two-version 
   assert.match(src, /updateVerdict\(\{/);
   assert.match(src, /registration\.update\(\)|reg\.update\(\)/);
   assert.match(src, /AXAL_VERSION_CHECK/, 'the controller is identified by a handshake, not by cache names');
-  assert.match(src, /const firstVisitNavigations = tabDocuments - 1;/, 'the first visit is counted from its first document');
+  assert.match(src, /const firstVisitNavigations = tabCounts\.documents - 1;/, 'the first visit is counted from its first document');
+  assert.match(src, /addInitScript\(/, 're-review R2: documents are counted when created, not at DOMContentLoaded');
+  assert.doesNotMatch(src, /on\('domcontentloaded'/, 're-review R2: DOMContentLoaded is not the document count');
+  assert.match(src, /const MAX_SW_RELOADS = \(\\d\+\);/, 'the budget is read from pwa.js');
+  assert.doesNotMatch(src, /const NAVIGATING = [^\n]*(navigat\||Target closed)/, 're-review R4: only a replaced context is retried');
   assert.doesNotMatch(src, /\|\| state \|\|/, 'an unreadable final state is never replaced by an earlier snapshot');
   assert.doesNotMatch(src, /__axalBooted[^\n]*\.catch\(\(\) => \{\}\)/, 'a boot timeout is not swallowed');
   assert.doesNotMatch(src, /if \(navigations > CEILING\)/, 'the ceiling-only verdict is gone');
