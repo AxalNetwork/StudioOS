@@ -41,7 +41,7 @@ test('flaky requires a successful job on the same head; unsafe strings and wrong
 });
 test('one existing marker is updated, no comment is created; unchanged digest does not write',async()=>{
  const previous=fixture('main_health_unknown');const comments=[{id:42,user:{login:'github-actions[bot]'},body:render(previous)}],writes=[];
- const api=async(m,p,b)=>{if(m==='GET')return comments;writes.push({m,p,b});comments[0].body=b.body;};
+ const api=async(m,p,b)=>{if(m==='GET')return p.startsWith('pulls/')?{head:{sha:headSha,repo:{full_name:'AxalNetwork/StudioOS'}},base:{repo:{full_name:'AxalNetwork/StudioOS'}}}:comments;writes.push({m,p,b});comments[0].body=b.body;};
  const d=fixture('pr_failure');assert.deepEqual(await publish({api,pr:5619,d}),{updated:true,created:false});
  assert.equal(writes.length,1);assert.equal(writes[0].m,'PATCH');assert.equal(d.count,2);
  assert.deepEqual(await publish({api,pr:5619,d:fixture('pr_failure')}),{updated:false,created:false});assert.equal(writes.length,1);

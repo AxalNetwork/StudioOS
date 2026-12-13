@@ -45,12 +45,24 @@ export async function publish({ api, pr, d, author = 'github-actions[bot]' }) {
   const existing = comments.find(c => c.user?.login === author && c.body?.startsWith(MARKER));
   let previous = null;
   try { previous = JSON.parse(/```json\n([\s\S]+?)\n```/.exec(existing?.body ?? '')?.[1]); } catch { /* recreate valid metadata on the same comment */ }
+  // D10256: a later attempt of an older run is still older. Legacy comments without identity can be replaced.
+  const identity = value => Number.isSafeInteger(value?.runNumber) && value.runNumber > 0
+    && Number.isSafeInteger(value?.runId) && value.runId > 0
+    && Number.isSafeInteger(value?.runAttempt) && value.runAttempt > 0;
+  if (previous?.headSha === d.headSha && identity(previous) && (!identity(d)
+    || previous.runNumber > d.runNumber || previous.runNumber === d.runNumber && previous.runAttempt > d.runAttempt)) {
+    return { updated: false, created: false };
+  }
   if (previous && previous.headSha === d.headSha && previous.fingerprint === d.fingerprint) {
     d.count = previous.digestCount;
     if (render(d) === existing.body) return { updated: false, created: false };
   }
   d.count = (Number.isSafeInteger(previous?.digestCount) ? previous.digestCount : 0) + 1;
   const body = render(d);
+  // Read immediately before the write: the PR may have advanced while evidence/comments were fetched.
+  const current = await api('GET', `pulls/${pr}`);
+  if (current.head?.sha !== d.headSha || !current.head?.repo?.full_name
+    || current.head.repo.full_name !== current.base?.repo?.full_name) return { updated: false, created: false };
   if (existing) await api('PATCH', `issues/comments/${existing.id}`, { body });
   else await api('POST', `issues/${pr}/comments`, { body });
   return { updated: Boolean(existing), created: !existing };
@@ -74,6 +86,9 @@ export async function runDigest({ api, pr, runId, headSha, artifact = null, evid
       attempts.push({ headSha: run.head_sha, jobs: await pages(api, `actions/runs/${runId}/attempts/${attempt}/jobs`, 'jobs') });
     }
     const d = digest({ classification: { verdict: evidence?.verdict || 'main_health_unknown', incident }, jobs, artifact, headSha, attempts });
+    const runIdentity = { runNumber: run.run_number, runId: run.id, runAttempt: run.run_attempt ?? 1 };
+    if (!Object.values(runIdentity).every(v => Number.isSafeInteger(v) && v > 0)) throw new Error('missing run identity');
+    Object.assign(d, runIdentity);
     await publish({ api, pr, d });
     log(`CI digest: ${d.verdict}, ${d.failures.length} failed jobs`);
   } catch { log('CI digest unavailable; advisory failure has no effect on CI.'); }
