@@ -5,7 +5,7 @@ import { select, score, report, runKey, GATE_RUNS } from './selectTests.mjs';
 
 const now = Date.parse('2026-12-13T12:00:00Z');
 const tests = Array.from({ length: 10 }, (_, i) => `test/${i}.test.mjs`);
-const deps = { generatedAt: '2026-12-13T11:00:00Z', tests: Object.fromEntries(tests.map((t, i) => [t, { files: [`src/${i}.mjs`], directories: [] }])) };
+const deps = { generatedAt: '2026-12-13T11:00:00Z', complete: true, tests: Object.fromEntries(tests.map((t, i) => [t, { files: [`src/${i}.mjs`], directories: [] }])) };
 const pr = (file) => ({ verdict: 'pr_failure', failures: [{ file }] });
 const sha = (i) => i.toString(16).padStart(40, '0');
 
