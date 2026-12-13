@@ -132,7 +132,8 @@ test('D1165: loading Books keeps the shared header, and failed Books offers retr
     assert.ok(m.by('fund-admin-header'));
     assert.ok(!m.by('books-journal'));
     await m.flush(() => release({ items: [] }));
-    assert.match(m.text('banking-books'), /Not recorded: no accessible fund ledger/);
+    // #9811: Books reads the ledger scoped to the fund, so the empty state names access, not the whole register.
+    assert.match(m.text('banking-books'), /Not recorded: no operational ledger for this fund is readable with your access/);
   } finally { await m.close(); }
   const n = await mount('/admin/fund-admin/banking/books', { ledgerList: () => { throw new Error('fixture'); } });
   try {
@@ -315,7 +316,7 @@ test('D1165 review: Books falls back only to an entitled ledger when the carried
   const m = await mount('/admin/fund-admin/banking/books?fund=999');
   try {
     assert.ok(m.by('books-journal'));
-    assert.doesNotMatch(m.text('banking-books'), /no accessible fund ledger/);
+    assert.doesNotMatch(m.text('banking-books'), /no operational ledger/);
     await m.click('books-period-2');
     assert.deepEqual(m.calls.find(([name]) => name === 'ledgerRead'), ['ledgerRead', 7, 2]);
   } finally { await m.close(); }

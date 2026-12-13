@@ -123,16 +123,33 @@ if (a[0] === 'r2' && a[2] === 'put') {
   process.exit(0);
 }
 if (a[0] === 'r2' && a[2] === 'delete') process.exit(0);
+// D8531 part 2: SIGNAL_AT (create, import) sends SIGNAL (SIGINT for a cancel,
+// SIGTERM for a step timeout, SIGKILL for a runner lost) to the drill itself:
+// the top of the unbroken chain of ancestors whose script argument is
+// dr-drill.sh (the drill and its subshells), and nothing above it.
+function signalDrill() {
+  let pid = process.ppid, drill = null;
+  while (pid > 1) {
+    let argv = [], stat = '';
+    try { argv = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0'); stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); } catch { break; }
+    if (!(argv[1] || '').endsWith('/dr-drill.sh')) break;
+    drill = pid;
+    pid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+  }
+  if (drill) process.kill(drill, e.SIGNAL || 'SIGTERM');
+}
 if (a[0] === 'd1' && a[1] === 'create') {
   if (e.DR_DRILL_DB_FILE && fs.readFileSync(e.DR_DRILL_DB_FILE,'utf8').trim() !== a[2]) process.exit(90);
+  if (e.SIGNAL_AT === 'create') { signalDrill(); process.exit(1); }
   process.exit(0);
 }
-if (a[0] === 'd1' && a[1] === 'delete') process.exit(e.FAIL_DELETE ? 1 : 0);
+if (a[0] === 'd1' && a[1] === 'delete') { if (e.SIGNAL_AGAIN) signalDrill(); process.exit(e.FAIL_DELETE ? 1 : 0); }
 if (a[0] === 'd1' && a[1] === 'execute' && has('--file')) {
   const imports = ${JSON.stringify(join(dir, 'imports'))};
   fs.mkdirSync(imports, { recursive: true });
   const n = fs.readdirSync(imports).length + 1;
   fs.copyFileSync(fileArg(), imports + '/' + String(n).padStart(3, '0') + '.sql');
+  if (e.SIGNAL_AT === 'import' && n === 1) signalDrill();
   if (e.FAIL_RESTORE || Number(e.FAIL_CHUNK) === n) {
     // What D1 says can quote the backup; the drill must not repeat it.
     console.error('✘ [ERROR] {"D1_RESET_DO":true} near "' + fs.readFileSync(fileArg(), 'utf8').slice(0, 200) + '"');
@@ -208,7 +225,7 @@ function drill(env = {}) {
   const marker = existsSync(markerPath) ? JSON.parse(readFileSync(markerPath, 'utf8')) : null;
   const importsDir = join(dir, 'imports');
   const imports = existsSync(importsDir) ? readdirSync(importsDir).sort().map((f) => readFileSync(join(importsDir, f), 'utf8')) : [];
-  return { status: r.status, out: r.stdout + r.stderr, calls, marker, imports, ownership: env.DR_DRILL_DB_FILE && existsSync(env.DR_DRILL_DB_FILE) ? readFileSync(env.DR_DRILL_DB_FILE,'utf8').trim() : null };
+  return { status: r.status, signal: r.signal, out: r.stdout + r.stderr, calls, marker, imports, ownership: env.DR_DRILL_DB_FILE && existsSync(env.DR_DRILL_DB_FILE) ? readFileSync(env.DR_DRILL_DB_FILE,'utf8').trim() : null };
 }
 
 test('D263 drill: a passing run writes a passed marker with the backup it restored, and exits 0', () => {
@@ -230,9 +247,11 @@ test('D263 drill: every R2 call names --remote, and the marker goes to drill-d1.
   assert.ok(r2.length >= 3, 'the heartbeat read, the backup download and the marker put');
   for (const c of r2) assert.ok(c.includes('--remote'), `an R2 call without --remote reads local storage: ${c.join(' ')}`);
   const put = r2.filter((c) => c[2] === 'put');
-  assert.equal(put.length, 2);
+  // D8531 part 2: the provisional marker before create, the final marker, then the history copy.
+  assert.equal(put.length, 3);
   assert.equal(put[0][3], 'studioos-backups/drill-d1.json');
-  assert.match(put[1][3], /^studioos-backups\/drill-d1-history\/\d{12}-\d+-drill-marker\.[A-Za-z0-9]+\.json$/);
+  assert.equal(put[1][3], 'studioos-backups/drill-d1.json');
+  assert.match(put[2][3], /^studioos-backups\/drill-d1-history\/\d{12}-\d+-drill-marker\.[A-Za-z0-9]+\.json$/);
   // The key came from the heartbeat, not from a subcommand wrangler lacks.
   assert.equal(r2[0][3], 'studioos-backups/heartbeat-d1.json');
 });
@@ -572,7 +591,8 @@ test('D4558 workflow: the backup is read back before its manifest and heartbeat 
 test('D7917 drill records its exact database before create, removes the record only after successful delete',()=>{
  const env={DR_DRILL_DB_FILE:'AUTO',GITHUB_RUN_ID:'123',GITHUB_RUN_ATTEMPT:'2'};
  const ok=drill(env);assert.equal(ok.status,0,ok.out);assert.equal(ok.ownership,null);assert.match(ok.calls.find(c=>c[1]==='create')[2],/^dr-drill-[0-9]{12}-123-2-db$/);
- const failed=drill({...env,DR_DRILL_DB_FILE:'AUTO',FAIL_DELETE:'1'});assert.equal(failed.status,0,failed.out);assert.match(failed.ownership,/^dr-drill-[0-9]{12}-123-2-db$/);
+ // D8531 part 2: a failed delete is no longer a passing run (it was status 0 here); it exits 4, cleanup_failed.
+ const failed=drill({...env,DR_DRILL_DB_FILE:'AUTO',FAIL_DELETE:'1'});assert.equal(failed.status,4,failed.out);assert.match(failed.ownership,/^dr-drill-[0-9]{12}-123-2-db$/);
 });
 
 // ── D8531: three results apart, and "proven" needs the file restore ─────────
@@ -641,4 +661,90 @@ test('D8531 workflow: the D1 drill runs after the file drill, skipped or not, an
   assert.match(job, /^\s+needs: independent-file-drill$/m);
   assert.match(job, /^\s+if: \$\{\{ !cancelled\(\) \}\}$/m);
   assert.match(job, /^\s+FILE_DRILL_RESULT: \$\{\{ needs\.independent-file-drill\.result \}\}$/m);
+});
+
+// ── D8531 part 2: cleanup before proof, and an interrupted run stays incomplete ──
+
+const SQL_8531 = exportSql();
+const PROOF = { BACKUP_SQL: SQL_8531, FILE_DRILL_RESULT: 'success', DR_DRILL_DB_FILE: 'AUTO', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1' };
+const PUTS = (r) => r.calls.filter((c) => c[0] === 'r2' && c[2] === 'put' && c[3] === 'studioos-backups/drill-d1.json').length;
+
+test('D8531 part 2: a correct restore with a passed file drill and a confirmed delete is proven', () => {
+  const r = drill(PROOF);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual([r.marker.outcome, r.marker.correctness.result, r.marker.cleanup.result, r.marker.recovery_proven],
+    ['passed', 'passed', 'confirmed', true]);
+  assert.match(r.marker.cleanup.database, /^dr-drill-[0-9]{12}-123-1-db$/);
+});
+
+test('D8531 part 2: a failed delete keeps correctness, RPO and RTO, but exits 4 and is not proven', () => {
+  const summary = join(mkdtempSync(join(tmpdir(), 'd8531p2-')), 'summary.md');
+  const r = drill({ ...PROOF, FAIL_DELETE: '1', GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.status, 4, r.out);
+  assert.deepEqual([r.marker.outcome, r.marker.exit_code, r.marker.reason], ['failed', 4, 'cleanup_failed']);
+  // The three results stay apart: the restore itself was correct and timed.
+  assert.deepEqual([r.marker.correctness.result, r.marker.correctness.code], ['passed', null]);
+  assert.deepEqual([r.marker.recovery_point_age.met, r.marker.recovery_time.met, r.marker.rpo_met, r.marker.rto_met], [true, true, true, true]);
+  assert.equal(typeof r.marker.recovery_time.duration_s, 'number');
+  assert.deepEqual([r.marker.file_drill, r.marker.cleanup.result, r.marker.recovery_proven], ['passed', 'failed', false]);
+  assert.equal(r.marker.verdict, 'not proven: this run’s throwaway database was not confirmed deleted (cleanup failed)');
+  // The exact-run fallback still has the database's name to retry.
+  assert.match(r.ownership, /^dr-drill-[0-9]{12}-123-1-db$/);
+  assert.match(readFileSync(summary, 'utf8'), /\| Throwaway database cleanup \| failed \|/);
+});
+
+test('D8531 part 2: a skipped file drill is never proven, even with a confirmed cleanup', () => {
+  const r = drill({ ...PROOF, FILE_DRILL_RESULT: 'skipped' });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual([r.marker.cleanup.result, r.marker.recovery_proven, r.marker.verdict], ['confirmed', false, 'D1 only: not proven']);
+});
+
+for (const [name, signal, code] of [['a cancelled run (SIGINT)', 'SIGINT', 130], ['a timed-out run (SIGTERM)', 'SIGTERM', 143]]) {
+  test(`D8531 part 2: ${name} during the restore is incomplete, cleans up, and proves nothing`, () => {
+    const r = drill({ ...PROOF, SIGNAL_AT: 'import', SIGNAL: signal });
+    assert.equal(r.status, code, r.out);
+    const tag = signal.slice(3);
+    assert.deepEqual([r.marker.outcome, r.marker.exit_code, r.marker.step], ['failed', code, 'restore']);
+    assert.deepEqual([r.marker.correctness.result, r.marker.correctness.code], ['incomplete', `interrupted_${tag.toLowerCase()}_at_restore`]);
+    // RTO is not measured for a restore that never finished; RPO is the backup's age, still known.
+    assert.deepEqual([r.marker.recovery_time.duration_s, r.marker.recovery_time.met, r.marker.rto_met], [null, null, null]);
+    assert.equal(r.marker.recovery_point_age.met, true);
+    assert.deepEqual([r.marker.cleanup.result, r.marker.recovery_proven], ['confirmed', false]);
+    assert.equal(r.marker.verdict, `incomplete: the drill was interrupted at restore (${tag}); nothing is proven`);
+    assert.ok(r.calls.some((c) => c[0] === 'd1' && c[1] === 'delete'), 'an interrupted drill leaked its throwaway database');
+    assert.equal(r.ownership, null);
+  });
+}
+
+test('D8531 part 2: a timeout while the database is being created leaves the cleanup unconfirmed when its delete fails', () => {
+  const r = drill({ ...PROOF, SIGNAL_AT: 'create', SIGNAL: 'SIGTERM', FAIL_DELETE: '1' });
+  assert.equal(r.status, 143, r.out);
+  assert.deepEqual([r.marker.correctness.result, r.marker.cleanup.result, r.marker.recovery_proven], ['incomplete', 'unconfirmed', false]);
+  assert.match(r.marker.cleanup.database, /^dr-drill-[0-9]{12}-123-1-db$/);
+  assert.match(r.ownership, /^dr-drill-[0-9]{12}-123-1-db$/, 'the exact-run fallback lost the name it must retry');
+});
+
+test('D8531 part 2: a runner lost outright (SIGKILL) leaves this run’s provisional marker, not an earlier proof', () => {
+  const r = drill({ ...PROOF, SIGNAL_AT: 'import', SIGNAL: 'SIGKILL' });
+  assert.equal(r.signal ?? r.status, r.signal ? 'SIGKILL' : 137, r.out);
+  assert.equal(PUTS(r), 1, 'only the provisional marker can have been written');
+  assert.deepEqual([r.marker.outcome, r.marker.exit_code, r.marker.correctness.result, r.marker.correctness.code],
+    ['failed', 5, 'incomplete', 'no_terminal_result']);
+  assert.deepEqual([r.marker.cleanup.result, r.marker.recovery_proven, r.marker.rto_met], ['pending', false, null]);
+  assert.equal(r.marker.verdict, 'incomplete: this run has recorded no terminal result; nothing is proven');
+});
+
+test('D8531 part 2: the provisional marker is published before the database is created', () => {
+  const r = drill(PROOF);
+  const create = r.calls.findIndex((c) => c[0] === 'd1' && c[1] === 'create');
+  const firstPut = r.calls.findIndex((c) => c[0] === 'r2' && c[2] === 'put' && c[3] === 'studioos-backups/drill-d1.json');
+  assert.ok(firstPut >= 0 && firstPut < create, `marker put at ${firstPut}, create at ${create}`);
+  assert.equal(PUTS(r), 2, 'the provisional marker, then the final one');
+});
+
+test('D8531 part 2: a second cancel during the cleanup cannot cut the marker short', () => {
+  const r = drill({ ...PROOF, SIGNAL_AT: 'import', SIGNAL: 'SIGINT', SIGNAL_AGAIN: '1' });
+  assert.equal(r.status, 130, r.out);
+  assert.equal(PUTS(r), 2, 'the final marker was not written after the second signal');
+  assert.deepEqual([r.marker.correctness.result, r.marker.cleanup.result, r.marker.recovery_proven], ['incomplete', 'confirmed', false]);
 });

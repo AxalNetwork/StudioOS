@@ -2,6 +2,8 @@
   "POST /api/trust/obligation/:key/start": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/trust_start_retired_d1073.test.ts",
+    "note": "Retired (D1073): every signed-in caller gets 410 obligation_start_retired and no obligation's status, evidence or timestamps change; no session 401."
   }
 }

@@ -2,16 +2,22 @@
   "GET /api/partners/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "A session is required (401 without). Any signed-in account reads one partner's directory row, the same fields GET /api/partners already lists to every signed-in account; an unknown id is 404."
   },
   "GET /api/partners/referral/:code": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "A session is required (401 without). The code resolves to the partner's directory row, the same fields the list gives; an unknown code is 404."
   },
   "POST /api/partners/referral/:code/use": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "A session is required (401 without). Counts one referral for the code's partner; an unknown code is 404 and changes nothing. No per-account de-duplication (D4570-p21 owner question)."
   }
 }

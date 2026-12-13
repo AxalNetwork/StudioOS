@@ -241,13 +241,20 @@ async function logOutbound(env: Env, integration: IntegrationRow, userId: number
  * claim that changed nothing means another press already holds the row (it
  * is answered as it is) or the cap is reached (refused, the row unchanged).
  */
+/**
+ * D9798: what counts against a place's daily cap — a post being sent now, or one sent since 00:00 UTC today. The
+ * cap check below and the Publishing section's "posts today" (`GET /destinations`) both carry this exact text, written
+ * out in each query (no SQL here is interpolated); `publish_core_d1319.test.ts` holds them to it, so the figure the
+ * founder sees is the one the claim counts. `s` is `publish_sends`.
+ */
+export const SENDS_TODAY_WHERE = `(s.status = 'sending' OR (s.sent_at IS NOT NULL AND s.sent_at >= datetime('now', 'start of day')))`;
+
 async function claimAndSend(env: Env, row: SendRow, from: 'ready' | 'failed', dest: DestinationRow, integration: IntegrationRow, userId: number): Promise<SendRow> {
   const cap = Math.min(PUBLISH_DAILY_CAP, dest.daily_cap ?? PUBLISH_DAILY_CAP);
   const claim = await env.DB.prepare(
     `UPDATE publish_sends SET status = 'sending', claimed_at = datetime('now'), attempts = attempts + 1, error_code = NULL, retry_after = NULL, updated_at = datetime('now')
       WHERE id = ? AND status = ?
-        AND (SELECT COUNT(*) FROM publish_sends s WHERE s.destination_id = ?
-              AND (s.status = 'sending' OR (s.sent_at IS NOT NULL AND s.sent_at >= datetime('now', 'start of day')))) < ?`,
+        AND (SELECT COUNT(*) FROM publish_sends s WHERE s.destination_id = ? AND (s.status = 'sending' OR (s.sent_at IS NOT NULL AND s.sent_at >= datetime('now', 'start of day')))) < ?`,
   ).bind(row.id, from, dest.id, cap).run();
   if (!Number(claim.meta?.changes ?? 0)) {
     const now = (await loadSend(env, row.id))!;

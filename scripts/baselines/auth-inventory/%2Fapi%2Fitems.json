@@ -2,16 +2,22 @@
   "DELETE /api/items/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Signed in (401). The alias forwards to a path its own router does not route, so it reaches no handler: every caller, the item's owner included, gets 404 and nothing is deleted (D4570-p22)."
   },
   "GET /api/items": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Alias of the watchlist list; it reaches no handler, so every caller gets 404 and nothing is read (D4570-p22)."
   },
   "POST /api/items": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Alias of the watchlist create; it reaches no handler, so every caller gets 404 and nothing is written (D4570-p22)."
   }
 }

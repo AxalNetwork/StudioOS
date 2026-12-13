@@ -35,6 +35,11 @@ export const adminWorkgraphDraftingApi = {
     `${ASSETS}/${enc(assetUid)}/freeze`,
     post({ headRevisionUid, approvedDigest, lineAssetUid, role, ...(profile ? { profile } : {}), partial, idempotencyKey }),
   ),
+  /**
+   * D5582 part 7 (WG-15): from a domain screen's record (a deck, template or quote id of the selected company), its
+   * asset and head, if registered, and the saved version's id and digest that Confirm publication approves. Reads only.
+   */
+  domain: (kind, sourceId) => request(`${ASSETS}/domain/${enc(kind)}/${enc(sourceId)}`),
   /** One asset: its head, digest and the domain row's units, only while that row still reads as the head (409 otherwise). */
   asset: (assetUid) => request(`${DRAFT}/${enc(assetUid)}`),
   /** Two drafts against the head seen. A conflict is a 409 carrying the reviewable plan; nothing is stored then. */

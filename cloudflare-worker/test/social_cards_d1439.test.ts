@@ -243,7 +243,8 @@ test('9. reserved and deeper paths go out untouched, with no D1 call', async () 
     const r = await get(env, p);
     assert.equal(r.status, 200, p);
     assert.equal(r.text, SHELL, p);
-    assert.equal(r.headers.get('content-security-policy'), null, p);
+    // D9166-p2: the shell's own policy (enforced now), never the Worker's per-request nonce CSP.
+    assert.equal(r.headers.get('content-security-policy'), SHELL_HEADERS['content-security-policy'], p);
   }
   assert.deepEqual(calls, []);
   assert.equal(matchSocialPath('/insights/public/q3-report')?.kind, 'insight');
@@ -278,7 +279,9 @@ test('11. headers are the shell\'s own, never the Worker CSP or no-referrer; HEA
   const { env } = envFor(fixture());
   const r = await get(env, '/events/demo-day');
   for (const [k, v] of Object.entries(SHELL_HEADERS)) assert.equal(r.headers.get(k), v, k);
-  assert.equal(r.headers.get('content-security-policy'), null);
+  // D9166-p2: the CSP is the shell's hash policy (SHELL_HEADERS, checked above), never the Worker's nonce CSP.
+  assert.doesNotMatch(r.headers.get('content-security-policy') ?? '', /'nonce-|'strict-dynamic'/);
+  assert.equal(r.headers.get('content-security-policy-report-only'), null, 'no Report-Only copy beside it');
   assert.notEqual(r.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(r.headers.get('cache-control'), 'public, max-age=0, must-revalidate', 'the shell\'s cache-control is kept');
   assert.equal(r.headers.get('etag'), null, 'the shell\'s etag no longer describes these bytes');
@@ -362,7 +365,7 @@ test('15. every token link sends noindex and the shell\'s own headers', async ()
     const r = await get(env, p);
     assert.equal(r.headers.get('x-robots-tag'), 'noindex', p);
     for (const [k, v] of Object.entries(SHELL_HEADERS)) assert.equal(r.headers.get(k), v, `${p}: ${k}`);
-    assert.equal(r.headers.get('content-security-policy'), null, p);
+    assert.doesNotMatch(r.headers.get('content-security-policy') ?? '', /'nonce-|'strict-dynamic'/, p);
     assert.match(r.headers.get('content-type')!, /text\/html/, p);
   }
 });

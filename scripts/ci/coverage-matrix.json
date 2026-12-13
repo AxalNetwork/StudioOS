@@ -50,7 +50,7 @@
       "gaps": []
     },
     "frontend": {
-      "checks": ["ci.yml#frontend", "ci.yml#og-tags", "ci.yml#visual", "cloudflare-worker-deploy.yml#spa-smoke", "deck-visual.yml#visual", "form-lightbox-contracts.yml#contracts", "github-alerts.yml#future-clock-part", "guard:check-test-collection", "pr-preview.yml#login-e2e", "record-page-contracts.yml#contracts", "suite:lint:undef", "suite:node scripts/check-dark-mode.mjs", "suite:test:frontend", "suite:test:types:frontend"],
+      "checks": ["ci.yml#frontend", "ci.yml#og-tags", "ci.yml#visual", "ci.yml#visual-2", "cloudflare-worker-deploy.yml#spa-smoke", "deck-visual.yml#visual", "form-lightbox-contracts.yml#contracts", "github-alerts.yml#future-clock-part", "guard:check-test-collection", "pr-preview.yml#login-e2e", "record-page-contracts.yml#contracts", "suite:lint:undef", "suite:node scripts/check-dark-mode.mjs", "suite:test:frontend", "suite:test:types:frontend"],
       "gaps": []
     },
     "infra": {
@@ -99,6 +99,7 @@
     "ci.yml#frontend": "unit",
     "ci.yml#og-tags": "unit",
     "ci.yml#visual": "browser",
+    "ci.yml#visual-2": "browser",
     "ci.yml#worker": "unit",
     "claude-review.yml#selftest": "unit",
     "cloudflare-heartbeat-5671.yml#observe": "production",
@@ -136,7 +137,7 @@
   },
   "services": {
     "accounts": {
-      "checks": ["ci.yml#visual", "guard:build-auth-inventory", "guard:build-company-scope-inventory", "magic-link-insert-probe.yml#probe", "magic-link-probe.yml#probe", "pr-preview.yml#login-e2e", "suite:test:frontend", "suite:test:worker"],
+      "checks": ["ci.yml#visual", "ci.yml#visual-2", "guard:build-auth-inventory", "guard:build-company-scope-inventory", "magic-link-insert-probe.yml#probe", "magic-link-probe.yml#probe", "pr-preview.yml#login-e2e", "suite:test:frontend", "suite:test:worker"],
       "gaps": ["#8691"],
       "name": "Accounts and sign-in",
       "tests": ["cloudflare-worker/test/account_*.test.ts", "cloudflare-worker/test/auth_*.test.ts", "cloudflare-worker/test/magic_link*.test.ts", "frontend/test/magic_link*.test.mjs", "frontend/tests/visual/account_journey_8529.spec.mjs"]

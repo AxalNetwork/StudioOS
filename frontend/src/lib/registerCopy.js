@@ -95,18 +95,10 @@ export function registerHeading(lane, selection, product = null) {
 
 /**
  * #6984 (X2): how long a lane chosen on an earlier visit is kept. `gvpn:intent` is `{ lane, ts }`; an entry older than
- * this, or one with no `ts` (written before the timestamp was read), is expired and not used.
+ * this, or one with no `ts` (written before the timestamp was read), is expired and not used. D8676: a kept lane only
+ * pre-selects its answer on the question (`roleEntry`); it never opens a form by itself.
  */
 export const INTENT_TTL_MS = 24 * 60 * 60 * 1000;
-
-/** The lane this visit signs up under: the address's lane always wins; else a stored lane under 24 hours old; else none. */
-export function laneForVisit(search, saved, now = Date.now()) {
-  const fromUrl = new URLSearchParams(String(search || '').replace(/^\?/, '')).get('lane');
-  if (fromUrl && LANES.includes(fromUrl)) return { lane: fromUrl, store: true };
-  const ts = saved && typeof saved === 'object' ? saved.ts : null;
-  const fresh = typeof ts === 'number' && Number.isFinite(ts) && ts <= now && now - ts < INTENT_TTL_MS;
-  return { lane: fresh && LANES.includes(saved.lane) ? saved.lane : null, store: false };
-}
 
 /** #6984 (X2): who the context line says is signing up, by lane. */
 export const LANE_SIGNUP_ROLE = Object.freeze({ founder: 'a founder', investor: 'an investor', lp: 'an LP', partner: 'an operating partner', advisor: 'an advisor' });
@@ -120,4 +112,83 @@ export function registerContextLine(lane, selection) {
   const plan = selection?.state === 'ready' && selection.name ? `Plan: ${selection.name}, ${selection.interval === 'yearly' ? 'yearly' : 'monthly'}.` : '';
   const line = [role, plan].filter(Boolean).join(' ');
   return line || null;
+}
+
+/**
+ * D8676 (#8676): a plain /register asks who you are. The five answers, in the canvas's order (RGR-01), with Investor
+ * and LP kept apart: `q` is the answer, `n` its short name, `d` the line under it, `who` the chip's words.
+ */
+export const ROLE_ORDER = Object.freeze(['founder', 'investor', 'lp', 'partner', 'advisor']);
+export const ROLE_CHOICES = Object.freeze({
+  founder: Object.freeze({ q: 'I’m building a company', n: 'Founder', d: 'Validate, build, raise and grow a venture.', who: 'a founder' }),
+  investor: Object.freeze({ q: 'I invest in startups', n: 'Investor', d: 'Angels, syndicates and funds looking at companies.', who: 'an investor' }),
+  lp: Object.freeze({ q: 'I’m an LP in an Axal VC fund', n: 'LP', d: 'You’ve committed to an Axal VC fund and follow your commitment, calls and distributions.', who: 'an LP' }),
+  partner: Object.freeze({ q: 'I offer services to founders', n: 'Operating partner', d: 'List your services and take on founder engagements.', who: 'an operating partner' }),
+  advisor: Object.freeze({ q: 'I advise founders', n: 'Advisor', d: 'Office hours and one-off sessions with founders.', who: 'an advisor' }),
+});
+
+export const ROLE_QUESTION = Object.freeze({
+  title: 'What brings you to Axal VC?',
+  legend: 'Your role',
+  fresh: 'Your role decides which membership review and agreement you get. You can change it before you send anything.',
+  remembered: (lane) => `Earlier on this device you chose ${ROLE_CHOICES[lane].n}. Continue, or choose another role before you sign up.`,
+  none: 'Choose the role you’re signing up for.',
+  continue: (lane) => (lane && ROLE_CHOICES[lane] ? `Continue as ${ROLE_CHOICES[lane].who}` : 'Continue'),
+  changed: (lane, kept) => `Role changed to ${ROLE_CHOICES[lane].n === 'LP' ? 'LP' : ROLE_CHOICES[lane].n.toLowerCase()}.${kept ? ' Your name and email are kept.' : ''}`,
+  lpAlternative: 'Not an LP in an Axal VC fund?',
+  lpAlternativeAction: 'Create an investor account instead',
+});
+
+/** The one short line under a form's heading (RGR-11); the long lane copy and the steps sit in the disclosure. */
+export const FORM_SHORT = 'Free. We email you a link to finish. No password.';
+export const LANE_SHORT = Object.freeze({ lp: `Track commitments, calls and distributions. ${FORM_SHORT}` });
+
+/** "3 hours ago" for the remembered tag. Under a minute is "just now"; the memory itself expires at 24 hours. */
+export function chosenAgo(ts, now = Date.now()) {
+  const mins = Math.floor(Math.max(0, now - ts) / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(mins / 60);
+  return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+}
+
+/**
+ * D8676 (#8676): what /register shows for this address. A valid `?lane=` is the form for that role, and it replaces
+ * the remembered role (the link wins with no prompt, owner Q4 A). Anything else is the question: a role remembered on
+ * this device under 24 hours is pre-selected and must be confirmed (Q1 A); an unknown lane, an expired or unreadable
+ * memory asks with nothing selected.
+ */
+export function roleEntry(search, saved, now = Date.now()) {
+  const raw = new URLSearchParams(String(search || '').replace(/^\?/, '')).get('lane');
+  if (raw && LANES.includes(raw)) return { step: 'form', lane: raw, remembered: null };
+  if (raw) return { step: 'question', lane: null, remembered: null };
+  const ts = saved && typeof saved === 'object' ? saved.ts : null;
+  const fresh = typeof ts === 'number' && Number.isFinite(ts) && ts <= now && now - ts < INTENT_TTL_MS;
+  const remembered = fresh && LANES.includes(saved.lane) ? { lane: saved.lane, ago: chosenAgo(ts, now) } : null;
+  return { step: 'question', lane: null, remembered };
+}
+
+/** The plan family a lane buys in. An LP buys none, so a plan never follows an LP (owner Q3 A). */
+const PLAN_FAMILY = Object.freeze({ founder: 'founder', investor: 'investor', partner: 'partner', advisor: 'advisor', lp: null });
+
+/** True when a pricing plan key (`founder:growth`) belongs to the lane's own family. */
+export function planFitsLane(planKey, lane) {
+  const family = String(planKey || '').split(':')[0];
+  return !!lane && !!PLAN_FAMILY[lane] && family === PLAN_FAMILY[lane];
+}
+
+/**
+ * The address for a role's form, keeping every other parameter (next, product, email, ref) and dropping a plan chosen
+ * for another role, so Advisor Pro never follows an LP (Q3 A). `null` for the question itself.
+ */
+export function registerSearchFor(search, lane) {
+  const q = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  q.delete('lane');
+  if (lane) {
+    if (q.get('plan') && !planFitsLane(q.get('plan'), lane)) { q.delete('plan'); q.delete('interval'); }
+    const rest = q.toString();
+    return `?lane=${encodeURIComponent(lane)}${rest ? `&${rest}` : ''}`;
+  }
+  const rest = q.toString();
+  return rest ? `?${rest}` : '';
 }

@@ -7,6 +7,33 @@ import track from './track';
 
 const clientError = new Hono<{ Bindings: Env }>();
 
+/**
+ * D8793 (#8793, SXP-13): the structured fields of a session that ended or came back. Every field is checked against
+ * its shape — a fixed outcome, a release tag, a route pattern (`/word/word/:id`, never a raw path), whole numbers —
+ * and a field that fails is dropped, so nothing free-form or private reaches the log through this object.
+ */
+export const SESSION_END_OUTCOMES = ['ended', 'idle', 'signed_out', 'returned', 'not_available', 'unreadable', 'unknown'] as const;
+const SESSION_ROUTE = /^\/(?:(?:[a-z]+(?:-[a-z]+)*|:id)(?:\/(?:[a-z]+(?:-[a-z]+)*|:id)){0,5}(?:\/…)?)?$/;
+const SESSION_BUILD = /^(?:v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)(?:\.\d+)?)?|unreleased)$/;
+const wholeNumber = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : undefined);
+
+export function sessionEndOf(v: unknown): Record<string, unknown> | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const s = v as Record<string, unknown>;
+  const outcome = SESSION_END_OUTCOMES.includes(s.outcome as never) ? (s.outcome as string) : undefined;
+  if (!outcome) return undefined;
+  const route = typeof s.route === 'string' && s.route.length <= 200 && SESSION_ROUTE.test(s.route) ? s.route : undefined;
+  const build = typeof s.build === 'string' && s.build.length <= 40 && SESSION_BUILD.test(s.build) ? s.build : undefined;
+  return {
+    outcome,
+    build,
+    route,
+    tabs: wholeNumber(s.tabs, 100),
+    open_s: wholeNumber(s.open_s, 60 * 60 * 24 * 365),
+    idle_s: wholeNumber(s.idle_s, 60 * 60 * 24 * 365),
+  };
+}
+
 // Task #10 — Client error sink. Captures sanitized browser-side errors (render
 // throws, failed loads, 401-redirects) into the Worker logs so a production-only
 // failure like the passkey → /studio blank leaves a trace that's retrievable
@@ -44,6 +71,8 @@ clientError.post('/', async (c) => {
           // 17" from "this is universal"). Cloudflare's edge logs still retain
           // the source IP if it's ever needed for an abuse investigation.
           ua: clip(c.req.header('user-agent'), 200),
+          // D8793 (#8793): present only on a `session-end` beacon, and only its checked fields.
+          session_end: sessionEndOf(body.session),
         };
         // One structured line so it's greppable in deployment logs.
         console.error('[client-error]', JSON.stringify(entry));

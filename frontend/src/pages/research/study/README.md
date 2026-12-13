@@ -44,3 +44,6 @@ in every section; a refusal is shown in the Worker's words.
 
 Built so far: `frontend/src/pages/research/study/sections/ScopeAndQuestions.jsx`
 (the Scope half; its questions are #7730).
+`sections/CustomersAndDemand.jsx` and `sections/EntryAndRisks.jsx` (D7732) read the
+linked venture through `researchStudyVenture.js`; their pure readings are
+`studyVentureRead.js`.

@@ -108,6 +108,9 @@ export default function AdminCommunity() {
     <WorkerRail
       workspace="Community"
       role="admin"
+      // D9834 (ERL-17): an HQ operating page, collapsed on every visit unless pinned.
+      operations
+      reads="Reads Community counts from HQ’s own database"
       stance="What members did in Community, as counts"
       note="This rail reads HQ’s own database, the accounts HQ holds on axal.vc, and no other."
       coverage={[

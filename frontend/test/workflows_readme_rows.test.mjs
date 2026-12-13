@@ -38,7 +38,7 @@ test('#9054: the Token permissions column states the workflow grant and every jo
   // The live rows the issue named as wrong or incomplete now come from the YAML.
   const readme = readFileSync(README, 'utf8');
   const row = file => readme.split('\n').find(line => line.startsWith(`| \`${file}\` | `) && line.includes('workflow: '));
-  assert.match(row('branch-provision.yml'), /\| workflow: write: contents, pull-requests \|$/);
+  assert.match(row('branch-provision.yml'), /\| workflow: none \(`\{\}`\)<br>`provision` write: contents, pull-requests \|$/);
   assert.match(row('ci.yml'), /`capacity-submit` write: id-token.*`suite` write: actions.*`digest` write: pull-requests \|$/);
   assert.match(row('codeql.yml'), /`analyze` write: security-events/);
   assert.doesNotMatch(row('deck-visual.yml'), /write: .*contents/);

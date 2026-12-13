@@ -100,17 +100,5 @@ test.describe('Checkout surfaces — per product line', () => {
     }
   });
 
-  test('embedded checkout never exposes raw card fields in app DOM (PCI SAQ-A guard)', async ({ page }) => {
-    // Card capture must happen exclusively inside Stripe's iframe — there
-    // must be NO app-owned <input> collecting a card number on any checkout
-    // surface. The billing tab is the most deterministic place to assert it.
-    await loginAs(page, 'founder');
-    await page.goto('/account/billing');
-    await expect(page.getByTestId('settings-page')).toBeVisible();
-
-    const cardInputs = page.locator(
-      'input[name*="card" i], input[autocomplete="cc-number"], input[name="cardnumber"]',
-    );
-    await expect(cardInputs).toHaveCount(0);
-  });
+  // The PCI SAQ-A guard (no app-owned card input) moved to checkout_card_fields_9042.spec.js, on the local Worker (#9042 case 3).
 });

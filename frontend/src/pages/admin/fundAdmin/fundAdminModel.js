@@ -209,6 +209,7 @@ export const fundFactsEditHref = (fundId) => `${BASE}/funds/${fundId}?edit=facts
  * part draws it.
  */
 export function headerPrimary(view, access, fund, fundId = null) {
+  if (view === 'books') return null; // D9811: the Books section owns its scoped New entry menu.
   const may = (act) => actRow(access, act)?.allowed === true;
   const tab = tabOfView(view);
   // D1161: New fund on the Funds tab; Edit fund facts on one fund's page. Each opens its dialog in place.

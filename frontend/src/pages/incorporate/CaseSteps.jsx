@@ -384,7 +384,7 @@ export function ReviewStep({ recap, quote, read, payable, payment, onPay, onEdit
     <>
       <Card title="Your case" testId="case-recap">
         <dl className="m-0 grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-[13px]">
-          {recap.map(([k, v, step]) => <React.Fragment key={k}><dt className={MUTED}>{k}</dt><dd className={`m-0 ${INK}`}>{v}</dd><dd className="m-0">{step != null ? <button type="button" className={B_TEXT} onClick={() => onEdit(step)}>Edit</button> : null}</dd></React.Fragment>)}
+          {recap.map(([k, v, step]) => <React.Fragment key={k}><dt className={MUTED}>{k}</dt><dd className={`m-0 ${INK}`}>{v}</dd><dd className="m-0">{step != null && !ordered ? <button type="button" className={B_TEXT} onClick={() => onEdit(step)}>Edit</button> : null}</dd></React.Fragment>)}
         </dl>
       </Card>
       <Card title="Fee lines" aside={<span className={MUTED}>grouped by who is paid and who collects</span>} testId="case-fees">

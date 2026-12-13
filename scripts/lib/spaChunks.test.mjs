@@ -161,7 +161,7 @@ const map=refs=>'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f='+JSON.
 globalThis.fetch=async(input,init={})=>{
  const u=new URL(typeof input==='string'?input:input.url), p=u.pathname;
  appendFileSync(process.env.REQUEST_LOG, JSON.stringify([u.origin,p])+'\\n');
- const js='application/javascript', imm='public, max-age=31536000, immutable', headers={'strict-transport-security':'max-age=31536000','x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'strict-origin-when-cross-origin','cross-origin-resource-policy':'same-site','content-security-policy-report-only':"default-src 'self'; script-src 'self'"};
+ const js='application/javascript', imm='public, max-age=31536000, immutable', headers={'strict-transport-security':'max-age=31536000','x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'strict-origin-when-cross-origin','cross-origin-resource-policy':'same-site','content-security-policy':"default-src 'self'; script-src 'self'"};
  if(p==='/api/auth/google/config') return Response.json({configured:false,popup:false,client_id:null});
  if(p==='/api/health') return Response.json({status:'ok',app:'StudioOS API',runtime:'Cloudflare Workers'});
  // D9191: the connector flags answer only the release token the smoke was given.
@@ -196,8 +196,13 @@ globalThis.fetch=async(input,init={})=>{
  if(p==='/login') return new Response('<html><head><title>Sign in — Axal VC StudioOS</title><link rel="canonical" href="https://axal.vc/login"><meta property="og:title" content="Sign in — Axal VC StudioOS"></head><div id="root"></div><script type="module" src="/assets/index-'+entry+'.js"></script><link href="/assets/style.css"></html>',{headers:{...headers,'x-robots-tag':'noindex, follow','content-type':'text/html'}});
  // D9166: a shell whose inline script has no hash in the policy, and one sent without the policy.
  const inline=process.env.FAULT==='shell-csp' && p==='/about' ? '<script>unhashed()</script>' : '';
- const sent=process.env.FAULT==='no-csp' && p==='/about' ? Object.fromEntries(Object.entries(headers).filter(([k])=>k!=='content-security-policy-report-only')) : headers;
- return new Response('<html><meta property="og:title" content="Insights — Axal VC"><div id="root"></div>'+inline+'<script type="module" src="/assets/index-'+entry+'.js"></script><link href="/assets/style.css"></html>',{headers:{...sent,'content-type':'text/html'}});
+ // D9166-p2: Cloudflare's JavaScript Detections script, appended at the edge with this request's ray id; and a
+ // lookalike that loads something else, which must still fail.
+ const ray=(Math.random()*2**52).toString(16).replace('.','').padEnd(16,'0').slice(0,16);
+ const jsd=(src)=>'<script>(function(){function c(){var b=a.contentDocument;if(b){var d=b.createElement(\\'script\\');d.innerHTML="window.__CF$cv$params={r:\\''+ray+'\\',t:\\'MTc5NjU1Mzg4NA==\\'};var u=\\''+src+'?ray='+ray+'\\',a=document.createElement(\\'script\\');a.src=u;";b.getElementsByTagName(\\'head\\')[0].appendChild(d)}}})();</script>';
+ const edge=process.env.FAULT==='cf-jsd' ? jsd('/cdn-cgi/challenge-platform/scripts/jsd/main.js') : process.env.FAULT==='cf-jsd-lookalike' && p==='/about' ? jsd('/cdn-cgi/challenge-platform/scripts/other.js') : '';
+ const sent=process.env.FAULT==='no-csp' && p==='/about' ? Object.fromEntries(Object.entries(headers).filter(([k])=>k!=='content-security-policy')) : headers;
+ return new Response('<html><meta property="og:title" content="Insights — Axal VC"><div id="root"></div>'+inline+'<script type="module" src="/assets/index-'+entry+'.js"></script><link href="/assets/style.css">'+edge+'</html>',{headers:{...sent,'content-type':'text/html'}});
 };`;
 
 function smoke(fault = '', stale = false, malformed = false, absent = false, nested = false, artifact = false) {
@@ -269,12 +274,21 @@ test('#3590: a nested dependency map in the built generation is checked too', ()
 
 test('D9166: a shell route without the shell CSP, or with inline code it does not hash, fails the live smoke', () => {
   // Mutation checked: the shellCspProblems call removed from checkRoute → both runs pass.
-  for (const [fault, needle] of [['no-csp', /missing security header content-security-policy-report-only/], ['shell-csp', /inline <script> 'sha256-[^']+' has no hash/]]) {
+  for (const [fault, needle] of [['no-csp', /missing security header content-security-policy\b(?!-)/], ['shell-csp', /inline <script> 'sha256-[^']+' has no hash/]]) {
     const result = smoke(fault);
     assert.equal(result.status, 1, fault);
     assert.match(result.stderr, needle, fault);
     assert.match(result.stderr, /A SPA shell response is missing a security header/, `${fault}: the run prints the headers hint`);
   }
+});
+
+test('D9166-p2: Cloudflare\'s JavaScript Detections script on every shell passes the live smoke; a lookalike still fails', () => {
+  const edge = smoke('cf-jsd');
+  assert.equal(edge.status, 0, edge.stderr);
+  assert.doesNotMatch(edge.stdout + edge.stderr, /has no hash/);
+  const lookalike = smoke('cf-jsd-lookalike');
+  assert.equal(lookalike.status, 1, 'a script loading anything but jsd/main.js is not skipped');
+  assert.match(lookalike.stderr, /inline <script> 'sha256-[^']+' has no hash/);
 });
 
 test('D4582: a /login that carries the homepage head, or is indexable, fails the live smoke', () => {

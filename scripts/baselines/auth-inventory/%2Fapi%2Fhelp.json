@@ -2,11 +2,15 @@
   "POST /api/help/guides/:area/:guide/view": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Signed in; the view mark is keyed by the caller's own id, so one person counts once a day per guide and another's view is their own; only an anonymous per-guide total is stored. No session 401, a malformed anchor 404/400."
   },
   "PUT /api/help/guides/:area/:guide/feedback": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_member_records_d4570.test.ts",
+    "note": "Signed in; the answer is upserted on (anchor, the caller's own id), so a person writes only their own answer and never another's. No session 401."
   }
 }

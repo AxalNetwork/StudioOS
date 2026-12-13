@@ -2,7 +2,8 @@ import BuildFacts from './BuildFacts.jsx';
 import { Children, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EadwynButton, PhoneBar, PhoneRows, Unreadable } from '../../ui';
-import { CardBody } from './CycleOverview';
+import { CardBody, GrowSubsections } from './CycleOverview';
+import { growTabCounts } from './growOverviewModel.js';
 import { recordHref, recordId, rowLinks } from './recordModel.js';
 import { cardView, cellView, cycleOf, isPlainClick, optionLabel, recordsCount, safeHref } from './cycleModel';
 import { verdictInterviewLine } from './validatePhone.js';
@@ -101,6 +102,16 @@ function PhoneAskEntry({ asks }) {
   return <PhoneAskEntryView asks={asks} available={ask.available} onOpen={() => openAskPanel()} />;
 }
 
+/** #6865: a page's own header action on a phone, a 44px target (Link, or a button when it opens in place). */
+function OwnAction({ action }) {
+  const className = 'inline-flex min-h-[44px] items-center rounded-[9px] bg-axal-violet px-3.5 text-[13px] font-bold text-white hover:bg-axal-violet-deep dark:bg-violet-600 dark:hover:bg-violet-500';
+  if (action.onClick) return <button type="button" className={className} onClick={action.onClick} disabled={!!action.disabled} data-testid="phone-module-action">{action.label}</button>;
+  const href = safeHref(action.href);
+  if (!href) return null;
+  return <Link to={href} className={className} data-testid="phone-module-action" aria-haspopup={action.onOpen ? 'dialog' : undefined}
+    onClick={action.onOpen ? (e) => { if (isPlainClick(e)) { e.preventDefault(); action.onOpen(); } } : undefined}>{action.label}</Link>;
+}
+
 function Cta({ add }) {
   const className = 'mt-6 flex min-h-[52px] w-full items-center justify-center rounded-[14px] bg-violet-700 px-4 text-[15px] font-bold text-white hover:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-500';
   if (add.onClick) return <button type="button" onClick={add.onClick} className={className} data-testid="phone-module-cta">{add.text}</button>;
@@ -121,6 +132,9 @@ export default function PhoneModulePage({
   // D6049 (#6049, RA-16): a module that owns its page (Fundraising readiness) draws `home(...)` in place of
   // One next thing, the chart and the rows, with the bar's line (`sub`) its own; the same props as the desktop page.
   home = null, sub = undefined,
+  // #6865 (D6865-p3): the header action a module that owns its page names for itself (Feedback's Add feedback),
+  // as the desktop header draws it. A module's generic Add stays the page's own CTA on a phone.
+  ownAction = null,
 }) {
   const [text, setText] = useState(query.q || '');
   const meta = cycleOf(cycle);
@@ -141,8 +155,13 @@ export default function PhoneModulePage({
   // A module that is also a tool draws its own tabs here (D906: Investor
   // narrative), in every state: each tab has its own read.
   // D4866 (#4866, GR-10, GR-16): a Grow module keeps Reporting, Grow's utility, one tap away on a phone too.
-  const utility = meta.key === 'grow' ? <GrowReportingLink search={search} /> : null;
-  const tabs = (subnav || more || utility) ? <div className="mb-[14px] flex min-w-0 flex-col gap-2">{(more || utility) && <div className="flex flex-wrap justify-end gap-2">{utility}{more}</div>}{subnav}</div> : null;
+  // #6865 (D6865-p3): a page's own header action (Feedback's Add feedback) leads that row, as on the desktop header.
+  const own = ownAction?.label ? <OwnAction action={ownAction} /> : null;
+  const utility = meta.key === 'grow' ? <>{own}<GrowReportingLink search={search} /></> : own;
+  // #6865 (D6865-p3, GR-29A): Grow's area row (Customers: Pipeline · Accounts · Feedback) on a phone too, as the
+  // desktop header draws it; a module in no group draws none.
+  const areaRow = meta.key === 'grow' ? <GrowSubsections search={search} active={slug} counts={growTabCounts(slug, data)} /> : null;
+  const tabs = (subnav || more || utility || areaRow) ? <div className="mb-[14px] flex min-w-0 flex-col gap-2">{(more || utility) && <div className="flex flex-wrap justify-end gap-2">{utility}{more}</div>}{areaRow}{subnav}</div> : null;
 
   if (status === 'unreadable') {
     return <div data-testid="phone-module" data-cycle={meta.key} data-module={slug}>{bar}{tabs}

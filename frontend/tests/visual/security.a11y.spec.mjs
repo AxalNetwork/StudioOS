@@ -168,8 +168,17 @@ test('the revoke sheet on a phone (SE11c): focus moves in, Tab stays in, Esc giv
 test('Eadwyn on Security (SE12): the security prompts first, and models, usage and top-up one link away', async ({ page, request }) => {
   await open(page, request, 'overview');
   const rail = page.getByTestId('hq-security-rail');
+  // D9834 (ERL-01, ERL-17): Security is an HQ operating page, so its rail starts collapsed; the usage line is
+  // in the settings sheet the gear opens (ERL-03), and the rail itself draws no prompt.
+  await expect(rail).toHaveAttribute('data-collapsed', 'true');
+  await rail.getByTestId('button-worker-rail-toggle').click();
+  await expect(rail.getByTestId('text-worker-rail-reads')).toHaveText('Reads security events, sessions and backups');
+  for (const p of PROMPTS) await expect(rail).not.toContainText(p);
+  await rail.getByTestId('button-worker-rail-settings').click();
+  await expect(rail.getByRole('dialog', { name: 'Eadwyn settings' })).toBeVisible();
   await expect(rail.getByTestId('link-worker-rail-usage-elsewhere')).toHaveAttribute('href', '/account/ai-tokens');
   await expect(rail.getByTestId('worker-rail-usage')).not.toContainText(/top up|Add tokens/i);
+  await rail.getByTestId('button-worker-rail-settings-back').click();
   await page.getByTestId('header-ask').first().click();
   const chips = page.getByTestId('ask-panel-chips').getByRole('button');
   await expect(chips.first()).toBeVisible();

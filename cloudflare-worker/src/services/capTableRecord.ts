@@ -116,9 +116,16 @@ async function issuanceByUid(env: Env, projectId: number, uid: string): Promise<
   return (await issuancesOf(env, projectId, { uid }))[0] ?? null;
 }
 
-export async function currencyOf(env: Env, projectId: number): Promise<{ code: string; set: boolean }> {
-  const row = await env.DB.prepare('SELECT currency FROM cap_table_currency WHERE project_id = ?').bind(projectId).first<{ currency: string }>();
-  return row ? { code: row.currency, set: true } : { code: DEFAULT_CURRENCY, set: false };
+export async function currencyOf(env: Env, projectId: number): Promise<{ code: string; set: boolean; set_by: string | null; updated_at: string | null }> {
+  // D9795: who set the currency and when, for the record read. A person with no name, or a row from before the
+  // setter was kept, reads null, which the page says as Not recorded.
+  const row = await env.DB.prepare(
+    `SELECT c.currency, c.updated_at, NULLIF(trim(u.name), '') AS set_by_name
+       FROM cap_table_currency c LEFT JOIN users u ON u.id = c.set_by WHERE c.project_id = ?`,
+  ).bind(projectId).first<{ currency: string; updated_at: string | null; set_by_name: string | null }>();
+  return row
+    ? { code: row.currency, set: true, set_by: row.set_by_name ?? null, updated_at: row.updated_at ?? null }
+    : { code: DEFAULT_CURRENCY, set: false, set_by: null, updated_at: null };
 }
 
 // ───────────────────────────────────────────────────────────── the counts
@@ -321,7 +328,7 @@ export async function readRecord(env: Env, projectId: number, opts: RecordReadOp
   if (opts.closeUids !== false) await withCloseUids(env, projectId, out);
   return {
     project_id: projectId,
-    currency: { code: currency.code, source: currency.set ? 'set' : 'default' },
+    currency: { code: currency.code, source: currency.set ? 'set' : 'default', set_by: currency.set_by, updated_at: currency.updated_at },
     classes: { available: true, reason: null, rows: classes.map(classOut) },
     by_holder: byHolder,
     by_class: byClass,
@@ -424,6 +431,10 @@ export const HISTORY_SECTIONS = ['record', 'changes'] as const;
 export const CHANGE_ACTIONS = [
   'captable_scenario_updated', 'captable_scenario_deleted', 'captable_variant_created',
   'captable_access_granted', 'captable_access_revoked', 'captable_link_created', 'captable_link_revoked',
+  // D6088 part 3 (#9085): a share class added or edited and the record's currency set are changes History lists.
+  'captable.class.created', 'captable.class.updated', 'captable.currency.set',
+  // D9795: a share class removed while nothing refers to it.
+  'captable.class.removed',
 ] as const;
 
 // The timeline's fixed text: every filter is a bound optional value (`? IS NULL OR …`).
@@ -1132,25 +1143,76 @@ export async function createClass(env: Env, projectId: number, actor: RecordActo
 }
 
 /** PATCH /record/:projectId/classes/:uid — any field but its kind. */
+/** D9795: an edit made since the editor read the class. The page shows the class as it is now (`current`). */
+const CLASS_CHANGED = (current: ClassRow) => new RecordError(409, 'class_changed',
+  'Someone changed this share class after you opened it. Nothing was saved; review the class as it is now and edit again.',
+  { current: classOut(current) });
+
 export async function updateClass(env: Env, projectId: number, actor: RecordActor, uid: string, body: Record<string, unknown>) {
   const reason = adminReason(actor, body);
   const c = await classFields(body, false);
+  // D9795: the edit names the `updated_at` it read, so an edit made since is refused rather than overwritten.
+  const seen = typeof body.updated_at === 'string' ? body.updated_at.trim() : '';
+  if (!seen) throw new RecordError(400, 'incomplete', 'Send the class’s updated_at as you read it, so a later edit is not overwritten.', { missing: ['updated_at'] });
   const row = (await classesOf(env, projectId, uid))[0];
   if (!row) throw new RecordError(404, 'unknown_class', 'That share class is not this venture’s.');
+  if (row.updated_at !== seen) throw CLASS_CHANGED(row);
   const v = { ...row, ...c } as ClassRow;
+  let res: D1Result[];
   try {
-    await env.DB.batch([
+    res = await env.DB.batch([
       env.DB.prepare(
         `UPDATE cap_table_share_classes SET name = ?, authorized_shares = ?, price_per_share_micros = ?, liquidation_multiple_bps = ?, participating = ?,
-           conversion_ratio = ?, updated_at = datetime('now') WHERE project_id = ? AND uid = ?`,
-      ).bind(v.name, v.authorized_shares, v.price_per_share_micros, v.liquidation_multiple_bps, v.participating, v.conversion_ratio, projectId, uid),
+           conversion_ratio = ?, updated_at = datetime('now') WHERE project_id = ? AND uid = ? AND updated_at = ?`,
+      ).bind(v.name, v.authorized_shares, v.price_per_share_micros, v.liquidation_multiple_bps, v.participating, v.conversion_ratio, projectId, uid, seen),
       classAudit(env, projectId, actor, 'captable.class.updated', uid, { fields: Object.keys(c), reason }, true),
     ]);
   } catch (e) {
     if (isUniqueViolation(e)) throw new RecordError(409, 'class_name_taken', 'This venture already has a class by that name.');
     throw e;
   }
+  if (!Number(res[0]?.meta?.changes ?? 0)) {
+    // Another edit landed between the read above and this write.
+    const now = (await classesOf(env, projectId, uid))[0];
+    if (!now) throw new RecordError(404, 'unknown_class', 'That share class is not this venture’s.');
+    throw CLASS_CHANGED(now);
+  }
   return classOut((await classesOf(env, projectId, uid))[0]);
+}
+
+/**
+ * DELETE /record/:projectId/classes/:uid (D9795) — a class nothing refers to. Every issuance row counts, whatever its
+ * status: a proposal, a recorded or voided issuance, a grant from an option pool, or a transfer or conversion out of
+ * the class (`from_class_id`). Those rows stay on the record and in History, so their class must stay too. The check
+ * is repeated inside the DELETE, so a proposal that lands in between still refuses it.
+ */
+export async function removeClass(env: Env, projectId: number, actor: RecordActor, uid: string, body: Record<string, unknown>) {
+  const reason = adminReason(actor, body);
+  const row = (await classesOf(env, projectId, uid))[0];
+  if (!row) throw new RecordError(404, 'unknown_class', 'That share class is not this venture’s.');
+  const inUse = async () => Number((await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM cap_table_issuances i JOIN cap_table_share_classes k ON k.project_id = i.project_id AND k.uid = ?
+      WHERE i.project_id = ? AND (i.class_id = k.id OR i.from_class_id = k.id)`,
+  ).bind(uid, projectId).first<{ n: number }>())?.n ?? 0);
+  const refused = (n: number) => new RecordError(409, 'class_in_use',
+    `This share class is named by ${n === 1 ? 'one issuance' : `${n} issuances`} on the record, including proposals, grants and voided rows. Remove is refused while anything refers to it.`,
+    { issuances: n });
+  const before = await inUse();
+  if (before > 0) throw refused(before);
+  const res = await env.DB.batch([
+    env.DB.prepare(
+      `DELETE FROM cap_table_share_classes WHERE project_id = ? AND uid = ?
+         AND NOT EXISTS (SELECT 1 FROM cap_table_issuances i WHERE i.project_id = cap_table_share_classes.project_id
+                           AND (i.class_id = cap_table_share_classes.id OR i.from_class_id = cap_table_share_classes.id))`,
+    ).bind(projectId, uid),
+    classAudit(env, projectId, actor, 'captable.class.removed', uid, { kind: row.kind, name: row.name, reason }, true),
+  ]);
+  if (!Number(res[0]?.meta?.changes ?? 0)) {
+    const n = await inUse();
+    if (n > 0) throw refused(n);
+    throw new RecordError(404, 'unknown_class', 'That share class is not this venture’s.');
+  }
+  return { removed: uid };
 }
 
 /** PUT /record/:projectId/currency — `{ currency: 'EUR' }`. A recorded amount keeps the currency it was recorded in. */

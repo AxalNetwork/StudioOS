@@ -29,9 +29,10 @@ test('the rail reads no page spend (D698); the read-back route keeps the page', 
   // D698: "This page this month" and its last run left the rail for
   // `/account/usage`, and so did the `?surface=` read behind them. The rail
   // calls the hook without a page.
+  // D9834: the spine shows the proposals waiting, not the month's spend, so the rail reads no spend at all;
+  // the month is in the settings sheet's usage, from `/api/ai-budget/me`.
   const src = codeOnly(read(RAIL));
-  assert.match(src, /= useAiSpend\(\);/, 'the rail reads a page spend again');
-  assert.doesNotMatch(src, /useAiSpend\(\{ page/, 'the rail reads a page spend again');
+  assert.doesNotMatch(src, /useAiSpend/, 'the rail reads a spend again');
   // The read-back route keeps the page for any caller.
   const api = codeOnly(read('frontend/src/lib/api.js'));
   const method = api.slice(api.indexOf('aiWorkspaceExplain:'), api.indexOf('aiWorkspaceExplain:') + 400);

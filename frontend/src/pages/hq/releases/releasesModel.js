@@ -113,8 +113,9 @@ export const isStale = (r) => STALE_CODES.includes(r?.code);
 
 /** One idempotency key per opened sheet, so a retry of the same submission replays rather than acting twice. */
 export function newKey(prefix) {
-  const rand = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  return `${prefix}:${rand}`.slice(0, 160);
+  const random = globalThis.crypto;
+  const nonce = random.randomUUID?.() ?? Array.from(random.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+  return `${String(prefix).slice(0, 160 - nonce.length - 1)}:${nonce}`;
 }
 
 /** The name rule the Worker applies (part 16), so the sheet can say so before sending; the Worker still decides. */

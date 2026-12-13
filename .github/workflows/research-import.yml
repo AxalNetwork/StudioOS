@@ -74,6 +74,8 @@ jobs:
       UA: StudioOS research importer (Axal; security@axal.vc)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version: '22'
@@ -210,6 +212,8 @@ jobs:
           done
 
       - name: Push what it wrote to a new branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           BRANCH="data/${SOURCE}-${GITHUB_RUN_ID}"
@@ -223,6 +227,7 @@ jobs:
             exit 1
           fi
           git commit -q -m "Research data import: $SOURCE (run $GITHUB_RUN_ID)"
+          gh auth setup-git --hostname github.com
           git push -q origin "$BRANCH"
           {
             echo "Pushed \`$BRANCH\`:"

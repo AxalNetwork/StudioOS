@@ -73,7 +73,7 @@ export function AuthoritiesContent({ scope, state: st, onRetry, view = 'holders'
     <>
       <nav aria-label="Holders or history" className="flex gap-1.5" data-testid="authorities-views">
         {tab('holders', 'Holders', base)}
-        {tab('history', 'History', `${base}${scope ? '&' : '?'}view=history`, events.length)}
+        {tab('history', 'History', `${base}&view=history`, events.length)}
       </nav>
       {view === 'history'
         ? <History events={events} people={read.people} company={company} />

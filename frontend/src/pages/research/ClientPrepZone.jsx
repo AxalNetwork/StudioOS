@@ -10,6 +10,12 @@ import { Instrument, NotRecorded, SourceLegend } from '../../workspaces/canvasKi
 import { accentChipClass } from '../../workspaces/shellConfig';
 import { useRailPage } from '../../ui/railCrumbs';
 import { railOptionFor } from '../../lib/railOptions';
+import { Unreadable } from '../../ui/Honesty';
+import { OverflowMenu, RemovedToast, focusEl, removeItems, useNoteRemoval } from './MarketRemoval.jsx';
+import {
+  DRAFT_READS, GRANT_ENDED, GRANT_ENDED_DETAIL, REMOVE_NOTE, briefEnded, focusAfterNote, noteRemovedText, notesReadState,
+  removableRow,
+} from './marketRemoval.js';
 
 /**
  * Research · Client prep — the brief, with both sides in it.
@@ -71,7 +77,11 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
   const [inbox, setInbox] = useState({ loading: true, error: null, items: [] });
   const [chosen, setChosen] = useState(null);
   const [brief, setBrief] = useState({ loading: false, error: null, data: null });
+  // D9804 (#9804, RMP-17, RMP-19): the notes read has its own state. A failed
+  // read is Unavailable, never an empty list; a 404 is the grant ending.
   const [notes, setNotes] = useState([]);
+  const [notesState, setNotesState] = useState('ready');
+  const [toast, setToast] = useState(null);
   const [filter, setFilter] = useState('all');
   const [section, setSection] = useState('');
   const [body, setBody] = useState('');
@@ -93,14 +103,18 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
   useEffect(() => { loadInbox(); }, [loadInbox]);
 
   const loadNotes = useCallback(async (projectUid) => {
-    if (!projectUid) { setNotes([]); return; }
+    if (!projectUid) { setNotes([]); setNotesState('ready'); return; }
     try {
       const r = await api.research.briefNotes(projectUid);
       setNotes(r?.items || []);
-    } catch {
+      setNotesState('ready');
+    } catch (e) {
       // The client's half of the brief is the half that matters; failing to
-      // read our own notes must not take it off the screen.
+      // read our own notes must not take it off the screen. It must not read
+      // as "you wrote none" either (D9804): the rows say Unavailable, and a
+      // 404 is the client's grant ending.
       setNotes([]);
+      setNotesState(notesReadState(e));
     }
   }, []);
 
@@ -111,20 +125,26 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
     api.advisorClientBrief(chosen)
       .then((data) => { if (alive) setBrief({ loading: false, error: null, data }); })
       .catch((e) => {
-        if (alive) setBrief({ loading: false, error: e?.detail || e?.message || 'That brief did not load.', data: null });
+        if (alive) setBrief({ loading: false, error: { status: e?.status, text: e?.detail || e?.message || 'That brief did not load.' }, data: null });
       });
     loadNotes(chosen);
     return () => { alive = false; };
   }, [chosen, loadNotes]);
 
-  const data = brief.data;
-  const rows = useMemo(() => [...buildRows(data), ...notes.map(noteRow)], [data, notes]);
+  // RMP-19 (Q4 A): an ended grant shows no brief, no notes and no remove.
+  const ended = briefEnded(brief.error) || notesState === 'ended';
+  const data = ended ? null : brief.data;
+  const notesFailed = notesState === 'unavailable';
+  const rows = useMemo(
+    () => [...buildRows(data), ...(notesFailed ? [NOTES_UNAVAILABLE] : notes.map(noteRow))],
+    [data, notes, notesFailed],
+  );
   const visible = NARROW[filter] ? rows.filter(NARROW[filter]) : rows;
   const active = inbox.items.find((i) => i.project_uid === chosen);
   const choose = (key) => setFilter((current) => (current === key ? 'all' : key));
 
   const clientRows = rows.filter((r) => r.source === 'client').length;
-  const ourRows = rows.filter((r) => r.source === 'ours').length;
+  const ourRows = rows.filter((r) => r.source === 'ours' && !r.unavailable).length;
   const openItems = rows.filter(NARROW.open).length;
 
   const addNote = async (e) => {
@@ -140,6 +160,24 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
       setNote({ ok: false, text: err?.message || 'That note could not be saved.' });
     } finally { setBusy(false); }
   };
+
+  // RMP-17B: withdraw an Ours note. Focus moves to the next Ours row's ⋯, or
+  // the brief's heading; the counts and chips come from the notes read again.
+  const noteRemoval = useNoteRemoval({
+    remove: (u) => api.research.briefNoteRemove(u),
+    onEnd: async ({ outcome, target }) => {
+      if (outcome === 'cancelled') return;
+      const next = focusAfterNote(notes.map((n) => n.uid), target?.uid);
+      await loadNotes(chosen);
+      if (outcome === 'removed') setToast(noteRemovedText(target));
+      setTimeout(() => {
+        const menu = next ? document.querySelector(`[data-note-menu="${next}"] button`) : null;
+        const heading = document.querySelector('[data-testid="client-brief"] h3');
+        if (!menu && heading) heading.setAttribute('tabindex', '-1');
+        focusEl(menu || heading);
+      }, 0);
+    },
+  });
 
   const setOpen = async (uid, open) => {
     setBusy(true); setNote(null);
@@ -237,17 +275,27 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
             never shared a budget is a fact about this engagement and one of the
             most useful lines on the page. */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat4 label="Brief rows" value={data ? rows.length : undefined} note={`${ourRows} written by you`} />
+          <Stat4
+            label="Brief rows"
+            value={data && !notesFailed ? rows.length : undefined}
+            note={notesFailed ? 'your notes did not load' : `${ourRows} written by you`}
+          />
           <Stat4 label="Founder-sourced" value={data ? clientRows : undefined} note="read-only — from their own record" />
-          <Stat4 label="Open items" value={data ? openItems : undefined} note="on your own rows, not on theirs" />
+          <Stat4 label="Open items" value={data && !notesFailed ? openItems : undefined} note="on your own rows, not on theirs" />
           <Stat4 label="Their budget" nr note="not in anything they have shared" />
         </div>
 
         {brief.loading && <p className="text-[12.5px] text-gray-600 dark:text-gray-300">Assembling the brief…</p>}
-        {brief.error && (
+        {ended && (
+          <Card variant="dashed" padding="lg" data-testid="client-brief-ended">
+            <p role="status" className="text-[13px] font-semibold text-gray-900 dark:text-gray-100">{GRANT_ENDED}</p>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-gray-700 dark:text-gray-300">{GRANT_ENDED_DETAIL}</p>
+          </Card>
+        )}
+        {brief.error && !ended && (
           <Card variant="dashed" padding="lg">
             <p className="text-[12.5px] leading-relaxed text-gray-700 dark:text-gray-300">
-              {brief.error} Nothing is shown rather than an empty brief, because an empty brief
+              {brief.error.text} Nothing is shown rather than an empty brief, because an empty brief
               would say this client has told you nothing — and that is not something this page
               can currently know.
             </p>
@@ -267,8 +315,8 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
               testid="client-brief"
               title={active ? `${active.project_name} — brief` : 'Brief'}
               meta="Cyan is theirs, amber is ours"
-              cols="1.3fr 3fr"
-              head={['Section', 'What it says']}
+              cols="1.3fr 3fr 64px"
+              head={['Section', 'What it says', 'Actions']}
               rows={visible.map((r, i) => ({
                 key: r.uid || `row-${i}`,
                 rowClass: r.value == null ? 'bg-gray-50/60 dark:bg-gray-900/40' : '',
@@ -279,18 +327,30 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
                     ours: r.source === 'ours' ? 'Ours' : null,
                   },
                   {
-                    text: r.value,
-                    nr: r.value == null,
+                    text: r.unavailable ? null : r.value,
+                    nr: r.value == null && !r.unavailable,
                     sub: r.sub,
-                    node: r.source === 'ours' ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setOpen(r.uid, !r.open)}
-                        className="text-[11px] text-gray-500 underline hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                      >
-                        {r.open ? 'Mark settled' : 'Reopen'}
-                      </button>
+                    node: r.unavailable ? (
+                      <span data-testid="brief-notes-unavailable">
+                        <Unreadable what="Your notes on this brief" claim="This is not a sign you wrote none." onRetry={() => loadNotes(chosen)} />
+                      </span>
+                    ) : null,
+                  },
+                  {
+                    // D9804: an Ours note's ⋯ has Mark settled (or Reopen) and
+                    // Remove note. A Founder-sourced row has no menu at all.
+                    node: removableRow(r) ? (
+                      <span data-note-menu={r.uid} className="inline-flex">
+                        <OverflowMenu
+                          label={`More for your note in ${r.section}`}
+                          testid="brief-note-menu"
+                          disabled={busy}
+                          items={[
+                            { key: 'open', label: r.open ? 'Mark settled' : 'Reopen', glyph: r.open ? '✓' : '↺', onSelect: () => setOpen(r.uid, !r.open) },
+                            ...removeItems(REMOVE_NOTE, (from) => noteRemoval.start(r.note, from), 'brief-note-remove-item'),
+                          ]}
+                        />
+                      </span>
                     ) : null,
                   },
                 ],
@@ -356,6 +416,7 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
               </Card>
             )}
 
+            <p data-testid="client-prep-draft-reads" className="text-[12px] text-gray-600 dark:text-gray-400">{DRAFT_READS}</p>
             <ZoneDraft
               surface="research/client-prep"
               railOption={railOptionFor(railPage, { file: 'pages/research/ClientPrepZone.jsx', control: 'research/client-prep' })?.key}
@@ -370,6 +431,9 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
           </>
         )}
       </ZoneBody>
+
+      {noteRemoval.node}
+      <RemovedToast text={toast} onDone={() => setToast(null)} />
 
       <StatedLimit title="What this brief will not do">
         <p>
@@ -412,6 +476,7 @@ function Stat4({ label, value, note, nr = false }) {
 /** One firm-written note, in the shape the table reads. */
 function noteRow(n) {
   return {
+    note: n,
     uid: n.uid,
     section: n.section,
     value: n.body,
@@ -420,6 +485,9 @@ function noteRow(n) {
     sub: n.open ? 'Still open' : 'Settled',
   };
 }
+
+/** The one row a failed notes read leaves: Unavailable, with no menu (D9804, RMP-19). */
+const NOTES_UNAVAILABLE = { key: 'notes-unavailable', section: 'Your notes', value: null, source: 'ours', unavailable: true };
 
 /**
  * The brief's founder-sourced rows, each carrying where it came from.

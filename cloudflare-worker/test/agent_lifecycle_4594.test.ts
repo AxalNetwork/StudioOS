@@ -363,6 +363,36 @@ test(`B6. a run cancelled while it waits for a decision ends; a later decision o
   } finally { w.close(); }
 });
 
+test(`B6b. a cancel that lands while the loop is parking its proposal leaves no live slot for the cancelled run [${EVIDENCE_LABEL}]`, async () => {
+  // The loop marks the run waiting_decision, then moves the task and tells the team, and only then tracks the run's
+  // live slot. A person's cancel in that window cleared the slot first, and the loop's later track put it back for a run
+  // that had ended (B6 failed this way in CI, at random). Here the cancel is made to land exactly there, every time.
+  // Mutation checked: the loop's re-read after its waiting_decision track removed → this test fails on the live slot.
+  const w = lifecycleWorld();
+  try {
+    w.agent(AGENT); w.task(200, AGENT);
+    const started = await call(w, SPONSOR, 'POST', `/tasks/${T200}/start`);
+    const uid = started.body.run.uid as string;
+    await deliver(w);
+    const s = lifecycleStep(w, uid);
+    const deps = loopDeps(w, agentRun);
+    const forward = deps.track;
+    let cancelled = false;
+    deps.track = async (scope: any, run: any) => {
+      if (!cancelled && run?.status === 'waiting_decision') {
+        cancelled = true;
+        const c = await call(w, SPONSOR, 'POST', `/runs/${uid}/cancel`);
+        assert.equal(c.status, 200, JSON.stringify(c.body));
+      }
+      return forward(scope, run);
+    };
+    await quietly(() => runTaskLoop(uid, s.step, deps));
+    assert.equal(cancelled, true, 'the cancel never landed in the window');
+    assert.equal(runRow(w, uid).status, 'cancelled');
+    await assertClean(w, 'B6b');
+  } finally { w.close(); }
+});
+
 test(`B7. the scope moves, or the halt key is set, after admission: the run stops before the model, holds nothing and leaves no live slot [${EVIDENCE_LABEL}]`, async () => {
   for (const what of ['scope_moved', 'halted'] as const) {
     const w = lifecycleWorld();

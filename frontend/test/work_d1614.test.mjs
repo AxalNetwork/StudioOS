@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { installDocument } from './_contracts_dom.mjs';
 import {
   COLUMNS, agenda, assignGroups, assigneeLine, backlogRows, boardColumns, burnup, complianceCan, complianceTiles,
-  canMove, dueLine, gutter, linkedWork, moveTargets, needsYou, runChip, runCost, runOutcome, AGENTS_OFF_REASON,
+  canMove, dueLine, gutter, linkedWork, withheldWork, moveTargets, needsYou, runChip, runCost, runOutcome, AGENTS_OFF_REASON,
 } from '../src/pages/work/workModel.js';
 import { WORK_SEAM, workAdapter } from '../src/pages/work/workAdapter.js';
 import { Agenda, TaskSheet } from '../src/pages/work/CompliancePage.jsx';
@@ -111,6 +111,10 @@ test('the agenda: Overdue pinned with its days, then months oldest first; a task
   assert.deepEqual(complianceTiles(TASKS, NOW), { overdue: 1, next30: 1, quarter: 2, doneYear: 1 });
   assert.deepEqual(complianceTiles(null), { overdue: 'Not recorded', next30: 'Not recorded', quarter: 'Not recorded', doneYear: 'Not recorded' });
   assert.equal(linkedWork(TASKS[1].linked_work), 'In review in Pilot app');
+  // D9602 part 9: work on a project the reader cannot open is counted, never shown as None, and names nothing.
+  assert.equal(withheldWork(1), "1 linked item on a project you can't open");
+  assert.equal(withheldWork(3), "3 linked items on projects you can't open");
+  for (const n of [0, -1, null, undefined, 1.5, '2']) assert.equal(withheldWork(n), null, String(n));
   assert.deepEqual(complianceCan({ can_manage: false }), { markDone: false, create: false, createWork: false, reschedule: false });
   assert.equal(complianceCan({ can_manage: true }).markDone, true);
 });

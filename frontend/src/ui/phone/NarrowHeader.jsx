@@ -188,10 +188,13 @@ export function NarrowHeader({
         <Suspense fallback={<span className="inline-block h-11 w-11" />}>
           <NotificationBell userId={user?.id} tone="narrow" />
         </Suspense>
+        {/* The name is in a hidden span, not aria-label: an aria-label that leaves out the initials it shows fails
+            WCAG 2.5.3 Label in Name (axe label-content-name-mismatch), and the initials say nothing read aloud. */}
         <button ref={avatar} type="button" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}
-          aria-label={accountLabel(user, { actingAs })} data-testid="narrow-account" data-tour="account-menu"
+          data-testid="narrow-account" data-tour="account-menu"
           className={`${NARROW_TARGET} ${sheet ? OPEN : ''}`}>
-          <span className={`grid h-8 w-8 place-items-center rounded-full text-[12px] font-extrabold ${actingAs ? 'bg-amber-100 text-amber-900 ring-2 ring-amber-500 dark:bg-amber-900/50 dark:text-amber-100' : 'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200'}`}>
+          <span className="sr-only" data-testid="narrow-account-label">{accountLabel(user, { actingAs })}</span>
+          <span aria-hidden="true" className={`grid h-8 w-8 place-items-center rounded-full text-[12px] font-extrabold ${actingAs ? 'bg-amber-100 text-amber-900 ring-2 ring-amber-500 dark:bg-amber-900/50 dark:text-amber-100' : 'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200'}`}>
             {user ? initialsOf(user) : '··'}
           </span>
         </button>

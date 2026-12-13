@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { track } from '../lib/funnel';
 import { CheckCircle, XCircle, ShieldCheck, ArrowRight } from 'lucide-react';
-import TotpEnrollment from '../components/TotpEnrollment';
 import { verifyFailure } from './verifyEmailModel';
+
+// Setting up an authenticator is a step few people take, so it and its QR-code library load only when they do;
+// the page itself stays eager with the other auth pages (auth_pages_eager).
+const TotpEnrollment = lazy(() => import('../components/TotpEnrollment'));
 
 // Task #11 — TOTP is optional now. Verifying the email link signs the user in
 // directly (confirm-verify-email mints an email_only session, mirroring the
@@ -170,10 +173,12 @@ export default function VerifyEmailPage() {
               <p className="text-xs text-emerald-700 dark:text-emerald-400">Email verified — you're signed in.</p>
             </div>
             <h2 className="text-xl font-bold text-gray-900 mb-4 dark:text-gray-100">Set Up Authenticator</h2>
-            <TotpEnrollment
-              onDone={() => { setEnrolled(true); setEnrolling(false); }}
-              onCancel={() => setEnrolling(false)}
-            />
+            <Suspense fallback={<p role="status" className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>}>
+              <TotpEnrollment
+                onDone={() => { setEnrolled(true); setEnrolling(false); }}
+                onCancel={() => setEnrolling(false)}
+              />
+            </Suspense>
           </div>
         )}
       </div>

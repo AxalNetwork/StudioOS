@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { api } from '../../lib/api';
 import StudioModules from '../studio/StudioModules';
 import { CustomiseButton, StudioFixedLock } from '../studio/StudioParts';
@@ -209,8 +209,7 @@ export default function AdvisorStudioHome({
   // Owner request: Advisor Studio keeps its interview and modules without a side rail.
   return (
     <main className="advisor-studio sm-tokens" data-testid="advisor-studio-home">
-      {previewing && <div className="advisor-preview" role="status" data-testid="status-advisor-preview"><Eye size={15} /> Advisor role preview. Practice data and actions are withheld.</div>}
-      {dashboardUnavailable && !previewing && <div className="advisor-warning"><span>{dashboardUnavailable}</span>{onRetryDashboard && <button type="button" onClick={onRetryDashboard} data-testid="button-retry-dashboard"><RefreshCw size={13} /> Retry</button>}</div>}
+      {dashboardUnavailable && <div className="advisor-warning"><span>{dashboardUnavailable}</span>{onRetryDashboard && <button type="button" onClick={onRetryDashboard} data-testid="button-retry-dashboard"><RefreshCw size={13} /> Retry</button>}</div>}
 
       <header className="advisor-studio__masthead">
         <div>
@@ -224,14 +223,12 @@ export default function AdvisorStudioHome({
       </header>
 
       <section className={`advisor-assistant-shell ${dim}`} data-testid="module-eadwyn">
-        {previewing ? <div className="advisor-complete-row"><div className="advisor-assistant-mark"><Sparkles size={18} /></div><div><strong>Eadwyn</strong><span>Advisor interview is unavailable in role preview.</span></div><Status>Preview only</Status></div>
-          : advisorAssistantAvailable ? <StudioInterview persona="advisor" disablePersistedFullscreen onAvailabilityChange={setAdvisorAssistantAvailable} /> : <StateNote text="Eadwyn is unavailable in this environment. Your practice data remains available below." />}
+        {advisorAssistantAvailable ? <StudioInterview persona="advisor" disablePersistedFullscreen onAvailabilityChange={setAdvisorAssistantAvailable} /> : <StateNote text="Eadwyn is unavailable in this environment. Your practice data remains available below." />}
       </section>
 
       <div className={`sm-fixed ${dim}`} data-testid="section-advisor-profile">
         <StudioFixedLock />
-        {!previewing && <ProfileFitSection compact studio audience="advisor" className="advisor-fit-section" />}
-        {previewing && <section className="advisor-preview-fit" data-testid="module-assessment"><Sparkles size={18} /><div><strong>Assessment profile</strong><p>Skills, values, and archetype are withheld in this visual role preview.</p></div></section>}
+        <ProfileFitSection compact studio audience="advisor" className="advisor-fit-section" />
       </div>
 
       <StudioModules studio={studio} tiles={tiles} withheld={previewing} />

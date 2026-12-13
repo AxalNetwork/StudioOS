@@ -720,8 +720,8 @@ async function checkConnectorReadiness(base) {
       // A refused token does not change on a retry: report it at once.
       if (refused) { verdict = refused; break; }
       verdict = connectorReadinessVerdict(status === 200 ? parsed : null, { strict });
-    } catch (err) {
-      verdict = { ok: false, unset: [], unreadable: [], reason: `request failed: ${err?.message || err}` };
+    } catch {
+      verdict = { ok: false, unset: [], unreadable: [], reason: 'The connector readiness request failed.' };
     }
     if (verdict.ok || verdict.unset.length + verdict.unreadable.length > 0) break;
     if (attempt < RETRIES) {

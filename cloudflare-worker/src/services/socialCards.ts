@@ -119,8 +119,8 @@ export const SHELL_HEADERS: Readonly<Record<string, string>> = {
   'permissions-policy': 'geolocation=(), camera=(self), microphone=(self), payment=(), usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=(), midi=(), serial=(), hid=(), interest-cohort=()',
   // #9207: the shell's resource policy, as in _headers.
   'cross-origin-resource-policy': 'same-site',
-  // D9166 (#9166): the shell's hash-based policy, Report-Only, the same value as the second `/*` rule in _headers (test 11 pins it).
-  'content-security-policy-report-only': "default-src 'self'; script-src 'self' 'sha256-dBGj+e/NaqsfFw4c8qA301HtqGJSSCd8v/S3nhmD2pc=' 'sha256-/PTziFTk6Dt/0Fcgs6yNpF4ys5xIJeohGtBpNJF7d9Y=' 'sha256-+pU4C5szN74PxrhEyWpPn1Apyx2qt+UWn8MBdhJmvNo=' 'sha256-DdjksPuk5lQ2eFx0WeQMDJvIaEXcvO609doQlj1FcOU=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://js.stripe.com https://challenges.cloudflare.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.gstatic.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://axal.vc https://app.axal.vc https://www.axal.vc wss://axal.vc wss://app.axal.vc https://api.stripe.com https://*.cloudflareaccess.com https://accounts.google.com https://www.facebook.com; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com https://*.stripe.network https://challenges.cloudflare.com https://accounts.google.com https://docs.google.com https://www.google.com https://www.facebook.com https://calendly.com https://www.youtube-nocookie.com https://player.vimeo.com https://iframe.videodelivery.net https://*.cloudflarestream.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  // D9166 (#9166), enforced since D9166-p2: the shell's hash-based policy, the same value as the second `/*` rule in _headers (test 11 pins it).
+  'content-security-policy': "default-src 'self'; script-src 'self' 'sha256-dBGj+e/NaqsfFw4c8qA301HtqGJSSCd8v/S3nhmD2pc=' 'sha256-/PTziFTk6Dt/0Fcgs6yNpF4ys5xIJeohGtBpNJF7d9Y=' 'sha256-+pU4C5szN74PxrhEyWpPn1Apyx2qt+UWn8MBdhJmvNo=' 'sha256-DdjksPuk5lQ2eFx0WeQMDJvIaEXcvO609doQlj1FcOU=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://js.stripe.com https://challenges.cloudflare.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.gstatic.com https://connect.facebook.net https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://axal.vc https://app.axal.vc https://www.axal.vc wss://axal.vc wss://app.axal.vc https://api.stripe.com https://*.cloudflareaccess.com https://accounts.google.com https://www.facebook.com https://cloudflareinsights.com; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com https://*.stripe.network https://challenges.cloudflare.com https://accounts.google.com https://docs.google.com https://www.google.com https://www.facebook.com https://calendly.com https://www.youtube-nocookie.com https://player.vimeo.com https://iframe.videodelivery.net https://*.cloudflarestream.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 
 export const CARD_DEADLINE_MS = 1500;
@@ -177,7 +177,8 @@ export function privateTags(): CardTags {
 }
 
 const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
-const oneLine = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+/** Collapsed to one line and trimmed; what a card title is judged by (`routes/sitemap.ts` reuses it). */
+export const oneLine = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const https = (v: unknown) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(v.trim()) ? v.trim() : null);
 
 function familyImage(kind: CardKind): string {
@@ -399,14 +400,21 @@ export async function serveSocialCard(request: Request, env: Env): Promise<Respo
   const pathname = new URL(request.url).pathname;
   const isPrivate = matchPrivatePath(pathname);
   const match = isPrivate ? null : matchSocialPath(pathname);
+  // A `/@…` path no handle can have (`/@ab`, `/@jane-doe`, `/@kim/yt/x`) is still the handle page's address, and
+  // the SPA's HandlePage answers it. Passed to ASSETS as it came, the asset layer answers 307 to its own encoding
+  // (`/%40jane-doe`), and on Cloudflare's edge a browser navigation to that answers 307 to itself until the browser
+  // gives up (ERR_TOO_MANY_REDIRECTS, seen live on 2026-12-09). It gets the handle section's card instead, the same
+  // bytes an unknown well-formed handle gets, with no D1 call.
+  const malformedHandle = !match && !isPrivate && pathname.startsWith('/@');
   const method = request.method.toUpperCase();
   if (!env.ASSETS) return null;
-  if ((!match && !isPrivate) || (method !== 'GET' && method !== 'HEAD')) {
+  if ((!match && !isPrivate && !malformedHandle) || (method !== 'GET' && method !== 'HEAD')) {
     const res = await env.ASSETS.fetch(request);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: withShellHeaders(res.headers) });
   }
-  // The shell, unconditionally: a 304 has no body to rewrite.
-  const shellReq = new Request(request.url, { method: 'GET', headers: { accept: 'text/html' } });
+  // The shell, unconditionally: a 304 has no body to rewrite. A malformed handle reads it at `/`, which the asset
+  // layer never answers with a redirect.
+  const shellReq = new Request(malformedHandle ? new URL('/', request.url).toString() : request.url, { method: 'GET', headers: { accept: 'text/html' } });
   const shell = await env.ASSETS.fetch(shellReq);
   const type = shell.headers.get('content-type') || '';
   if (shell.status !== 200 || !/text\/html/i.test(type)) {
@@ -414,6 +422,13 @@ export async function serveSocialCard(request: Request, env: Env): Promise<Respo
   }
   const html = await shell.text();
   const untouched = () => new Response(method === 'HEAD' ? null : html, { status: 200, headers: withShellHeaders(shell.headers) });
+  if (malformedHandle) {
+    const body = rewriteShell(html, sectionTags('handle'));
+    if (body == null) return untouched();
+    const headers = withShellHeaders(shell.headers, { 'x-robots-tag': 'noindex' });
+    headers.set('content-type', 'text/html; charset=utf-8');
+    return new Response(method === 'HEAD' ? null : body, { status: 200, headers });
+  }
   if (isPrivate || !match) {
     // Part D: the static card, before any D1 is touched.
     const body = rewriteShell(html, privateTags());

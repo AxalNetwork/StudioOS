@@ -10,7 +10,8 @@ import { refuse } from '../util/refusal';
 import { assertAdminAct, auditFundAct, type FundActKey } from '../services/fundAdminAccess';
 import { managedFundIds } from '../services/fundGpAccess';
 import { LedgerRefusal,ledgerId,ledgerCents,ledgerDate,ledgerText,accountCategories,ledgerAudit,commitLedger,
-  ledgerPeriod,postLedgerEntry,accrueFundFee,readFundLedger } from '../services/fundLedger';
+  ledgerPeriod,postLedgerEntry,accrueFundFee,readFundLedger,readBooksFeeTerms,readBooksHistory,
+  changeLedgerAccount,undoLedgerReconciliation } from '../services/fundLedger';
 const r = new Hono<{Bindings:Env}>();
 r.onError((error,c)=>{
   if (error instanceof LedgerRefusal) return refuse(c,error.status,{code:'fund_ledger_refused',message:error.publicMessage});
@@ -99,9 +100,33 @@ r.put('/:id/administrator',async c=>{
 r.get('/:id/accounts',async c=>{
   const {fund,full}=await access(c);
   if (!full) throw new LedgerRefusal('Only the fund administrator, the GP of record or an admin can read the chart of accounts.',404);
-  const result=await c.env.DB.prepare(`SELECT id,code,name,category FROM fund_ledger_accounts WHERE fund_id=? ORDER BY code`).bind(fund.id).all<any>();
+  const result=await c.env.DB.prepare(`SELECT id,code,name,category,retired_at FROM fund_ledger_accounts WHERE fund_id=? ORDER BY code`).bind(fund.id).all<any>();
   if (!result.success) throw new Error('Chart of accounts read failed');
   return c.json({items:result.results});
+});
+r.get('/:id/fee-terms', async c => {
+  const { fund, full } = await access(c);
+  if (!full) throw new LedgerRefusal('Only the fund administrator, the GP of record or an admin can read these Books records.', 404);
+  return c.json({ items: await readBooksFeeTerms(c.env, fund.id) });
+});
+r.get('/:id/history', async c => {
+  const { fund, full } = await access(c);
+  if (!full) throw new LedgerRefusal('Only the fund administrator, the GP of record or an admin can read these Books records.', 404);
+  return c.json({ items: await readBooksHistory(c.env, fund.id) });
+});
+r.patch('/:id/accounts/:accountId', async c => {
+  const { user, fund } = await access(c,true);
+  const accountId = parseId(c.req.param('accountId'));
+  if (!accountId) throw new LedgerRefusal('Choose a valid fund account.');
+  const data = await body(c);
+  if (!ledgerText(data?.name, 100)) throw new LedgerRefusal('Record an account name of up to 100 characters.');
+  return c.json(await changeLedgerAccount(c.env, user, fund.id, accountId, { name: data.name.trim() }));
+});
+r.post('/:id/accounts/:accountId/retire', async c => {
+  const { user, fund } = await access(c,true);
+  const accountId = parseId(c.req.param('accountId'));
+  if (!accountId) throw new LedgerRefusal('Choose a valid fund account.');
+  return c.json(await changeLedgerAccount(c.env, user, fund.id, accountId, { retire: true }));
 });
 r.post('/:id/accounts',async c=>{
   const {user,fund}=await access(c,true), data=await body(c);
@@ -174,6 +199,12 @@ r.post('/:id/lines/:lineId/reconcile',async c=>{
       fund.id,data.statement_reference.trim(),data.statement_line_reference.trim()),
     ledgerAudit(c.env,user.id,'fund_ledger_line_reconciled',{fund_id:fund.id,line_id:lineId,statement_reference:data.statement_reference.trim(),statement_line_reference:data.statement_line_reference.trim(),statement_date:data.statement_date,statement_amount_cents:data.statement_amount_cents})]);
   return c.json({line_id:lineId,reconciled_by:user.id,updated:result[0].meta.changes});
+});
+r.post('/:id/lines/:lineId/reconcile/undo', async c => {
+  const { user, fund } = await access(c,true);
+  const lineId = parseId(c.req.param('lineId'));
+  if (!lineId) throw new LedgerRefusal('Choose a valid ledger line.');
+  return c.json(await undoLedgerReconciliation(c.env, user, fund.id, lineId));
 });
 r.post('/:id/periods/:periodId/state',async c=>{
   const {user,fund}=await access(c,true), data=await body(c), periodId=parseId(c.req.param('periodId'));

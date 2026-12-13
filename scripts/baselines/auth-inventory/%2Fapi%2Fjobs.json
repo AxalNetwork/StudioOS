@@ -2,11 +2,15 @@
   "POST /api/jobs/:id/close": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "The posting's host or an admin (canManagePosting); every other signed-in account gets 403 and nothing changes; an unknown posting is 404; no session 401."
   },
   "POST /api/jobs/:id/submit-review": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "The posting's host or an admin (canManagePosting); every other signed-in account gets 403 and nothing changes; an unknown posting is 404; no session 401."
   }
 }

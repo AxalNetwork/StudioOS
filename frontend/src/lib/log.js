@@ -158,6 +158,25 @@ export function reportError(scope, err) {
   if (!isDev) beacon(entry);
 }
 
+/**
+ * D8793 (#8793, SXP-13): how a session ended or came back, as fields, never as a sentence with a page in it. `session`
+ * is built by `sessionEndFields` (lib/sessionEnd.js): outcome, build, route pattern, open tabs and times. Beaconed
+ * like an error (the Worker logs it as `[client-error]` with `session_end`), and kept in the local ring.
+ */
+export function reportSessionEnd(session) {
+  const entry = {
+    scope: 'session-end',
+    level: 'warn',
+    name: 'SessionEnd',
+    message: clip(`${session?.outcome || 'unknown'} on ${session?.route || '/'}`, MSG_MAX),
+    path: session?.route || undefined,
+    session,
+    ts: Date.now(),
+  };
+  pushRing(entry);
+  if (!isDev) beacon(entry);
+}
+
 export function reportWarn(scope, msg) {
   const entry = toEntry(scope, msg, 'warn');
   try { console.warn('[%s]', entry.scope, msg); } catch { /* console missing */ }

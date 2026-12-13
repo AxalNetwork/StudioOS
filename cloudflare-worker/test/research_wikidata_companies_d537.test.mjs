@@ -141,6 +141,12 @@ function emptyDirectory() {
   const create228 = read('cloudflare-worker/sql/migrations/228_research_company_directory.sql').split(/\nINSERT OR IGNORE/)[0];
   db.exec(create228);
   db.exec(read('cloudflare-worker/sql/migrations/375_research_company_directory_columns.sql'));
+  // D7823: the directory reads go through the served rows, which join the #7819 review ledger.
+  db.exec(read('cloudflare-worker/sql/migrations/202611200052_7819_research_company_review_ledger.sql'));
+  // The directory columns the served rows project that later migrations add (#7175 also alters competitor_analyses),
+  // added here alone.
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   return db;
 }
 const count = (db) => db.prepare('SELECT COUNT(*) AS n FROM research_company_directory').get().n;

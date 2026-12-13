@@ -1,13 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card } from '../../../ui';
 import { api } from '../../../lib/api';
 import { NothingYet, Unrecorded, ZoneBody } from '../expertise/kit';
 import { FromTheLab, NoBatch } from './kit';
 import { CohortLoading, StatusBadge, useCohortRead, useCohortWorkspace } from './CohortWorkspace';
+import { RecoveryBanner, RecoveryLink, SourceRecovery } from '../SourceRecovery.jsx';
 import {
   CELL_STATES, attentionItems, cohortLabel, dayLabel, dayTime, founderRows, guidanceActivity,
-  progressGrid, shortDate, summaryFigures, upcomingDays,
+  progressGrid, recoverySource, shortDate, summaryFigures, upcomingDays,
 } from './cohortModel';
 
 /**
@@ -24,6 +25,17 @@ import {
  * Each can fail on its own. A failed read empties only its own section and
  * says so; it never turns into a zero in a figure, and the attention list
  * says it is partial.
+ *
+ * D8677 (#8677, the advisor Cohorts remainder): each failed read has ONE
+ * named recovery in the section that owns it (`SourceRecovery`, shared with
+ * Practice and Expertise): the week record in Cohort progress, the founders
+ * there too, the calendar in Next 7 days, guidance in Recent activity. Other
+ * sections point to it rather than repeating a Retry. A read that failed
+ * after a good one keeps that data on screen as Stale; a refusal clears it.
+ * Two or more failures add one batch action. A retry announces its outcome
+ * once, for the cohort it was made in, and a success moves focus to the
+ * owning heading. When the assignment list itself cannot be read, the page
+ * has a single recovery for it.
  *
  * RECENT ACTIVITY IS GUIDANCE ONLY. What the guidance store records — what you
  * posted, what you answered, which founders acted on it — is shown. Founder
@@ -49,21 +61,44 @@ function Figure({ label, figure, note }) {
 function SectionHead({ title, aside, id }) {
   return (
     <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id={id} className="text-sm font-extrabold tracking-tight">{title}</h2>
+      {/* D8677: a successful retry moves focus here. */}
+      <h2 id={id} tabIndex={id ? -1 : undefined} className="text-sm font-extrabold tracking-tight">{title}</h2>
       {aside}
     </div>
   );
 }
 
-function SectionError({ children, onRetry }) {
-  return (
-    <div role="alert" className="rounded-lg border border-dashed border-red-200 px-3 py-2.5 text-[12px] text-red-800 dark:border-red-900 dark:text-red-300">
-      {children}{' '}
-      {onRetry && (
-        <button type="button" onClick={onRetry} className="min-h-[44px] font-bold underline lg:min-h-0">Retry</button>
-      )}
-    </div>
-  );
+/**
+ * D8677: one announcement per retry, for the cohort it was made in. An
+ * outcome for a cohort the advisor has since left is never announced, and a
+ * superseded read reports nothing. A success focuses the owning heading; a
+ * failure leaves focus on the retry button, which stays mounted.
+ */
+export function useCohortRecovery(cycleId) {
+  const [result, setResult] = useState(null);
+  useEffect(() => { setResult(null); }, [cycleId]);
+  useEffect(() => {
+    if (result?.anchor && result?.for === cycleId) document.getElementById?.(result?.anchor)?.focus?.();
+  }, [result, cycleId]);
+  async function recover(items) {
+    const made = cycleId;
+    setResult(null);
+    const outcomes = await Promise.all(items.map(({ retry }) => retry()));
+    // `guardedRead`: true read, null failed, false (or nothing) superseded.
+    const landed = outcomes.filter((o) => o === true || o === null).length;
+    if (!landed) return;
+    const ok = outcomes.filter((o) => o === true).length;
+    const first = outcomes.findIndex((o) => o === true);
+    const message = ok === landed
+      ? (ok === 1 ? `${items[first].name.charAt(0).toUpperCase()}${items[first].name.slice(1)} updated.` : `${ok} sources updated.`)
+      : ok ? `${ok} updated. ${landed - ok} could not be read.` : 'The source could not be read. Try again.';
+    setResult({ for: made, anchor: first >= 0 ? items[first].anchor : null, message });
+  }
+  const shown = result?.for === cycleId ? result?.message ?? '' : '';
+  return {
+    recover,
+    announcement: <div role="status" aria-live="polite" className="sr-only" data-testid="cohort-recovery-status">{shown}</div>,
+  };
 }
 
 /** One cell of the four-week grid: a shape and a word, never a colour alone. */
@@ -187,14 +222,45 @@ export default function OverviewZone() {
     { fallbackError: 'This cohort’s guidance could not be read.' });
   const calendar = useCohortRead((id) => api.listMyAdvisorCohortCalendar(id),
     { fallbackError: 'This cohort’s calendar could not be read.' });
+  const { recover, announcement } = useCohortRecovery(ws.cycleId);
 
   if (ws.preview) return <OverviewPreview />;
+
+  const assignmentsRead = ws.assignments.read;
+  if (ws.assignments.error && ws.assignments.items.length === 0) {
+    const source = recoverySource(assignmentsRead);
+    return (
+      <section className="space-y-2" data-testid="cohorts-overview-unavailable" aria-labelledby="ov-unavailable">
+        <h2 id="ov-unavailable" tabIndex={-1} className="text-sm font-extrabold tracking-tight">Cohorts unavailable</h2>
+        <SourceRecovery source={source} name="cohort assignments" route="/api/advisors/me/cohort" full
+          staleLabel="Retry cohort assignments"
+          onRetry={() => recover([{ name: 'cohort assignments', anchor: 'ov-attention', retry: ws.reloadAssignments }])} />
+        {announcement}
+      </section>
+    );
+  }
 
   const label = ws.label || cohortLabel(null);
   const weeks = ws.weeks;
   const now = Date.now();
+  const id = ws.cycleId;
+  const sources = [
+    { key: 'roster', name: 'founders', anchor: 'ov-progress', route: `/api/advisors/me/cohort/${id}/founders`, read: roster.read, retry: roster.reload },
+    { key: 'weeks', name: 'week record', anchor: 'ov-progress', route: `/api/advisors/me/cohort/${id}/weeks`, read: weeks, retry: ws.reloadWeeks },
+    { key: 'calendar', name: 'calendar', anchor: 'ov-upcoming', route: `/api/advisors/me/cohort/${id}/calendar`, read: calendar.read, retry: calendar.reload },
+    { key: 'guidance', name: 'guidance', anchor: 'ov-activity', route: `/api/advisors/me/cohort/${id}/guidance`, read: guidance.read, retry: guidance.reload },
+  ].map((it) => ({ ...it, source: recoverySource(it.read) }));
+  const failed = sources.filter((it) => it.source);
+  const retryable = failed.filter((it) => !it.source.refused);
+  const owner = (key) => {
+    const it = failed.find((f) => f.key === key);
+    return it ? <SourceRecovery key={key} source={it.source} name={it.name} route={it.route} onRetry={() => recover([it])} /> : null;
+  };
+
+  // Last good data stays on screen through a failed retry (Stale); only data
+  // that was never read, or was refused, is absent.
   const list = roster.data ? (Array.isArray(roster.data.items) ? roster.data.items : []) : null;
-  const weeksReadable = Boolean(weeks.data) && !weeks.error;
+  const weeksReadable = Boolean(weeks.data);
   const rows = list ? founderRows(list, weeksReadable ? weeks.data : null, now) : null;
   const attention = attentionItems({
     cycleId: ws.cycleId, cohortName: label,
@@ -210,21 +276,22 @@ export default function OverviewZone() {
   const activity = guidanceActivity(guidance.data);
   const notStarted = weeksReadable && weeks.data.windows_recorded && weeks.data.current_week == null;
   const firstOpen = notStarted ? weeks.data.weeks?.[0]?.unlock_at : null;
+  const firstRead = (r) => r.loading && r.data == null;
 
   return (
     <div className="space-y-4" data-testid="cohorts-overview">
+      {announcement}
       <ZoneBody
-        loading={ws.assignments.loading}
-        error={ws.assignments.error}
-        onRetry={ws.reloadAssignments}
+        loading={ws.assignments.loading && ws.assignments.items.length === 0}
+        error=""
         isEmpty={ws.assignments.items.length === 0}
         empty={<NoBatch />}
       >
-        {(roster.loading || weeks.loading) && <CohortLoading />}
+        {(firstRead(roster) || firstRead(weeks)) && <CohortLoading />}
+        <RecoveryBanner sources={retryable} retry={recover} />
         <ZoneBody
-          loading={roster.loading}
-          error={roster.error}
-          onRetry={roster.reload}
+          loading={firstRead(roster)}
+          error=""
           isEmpty={Boolean(list) && list.length === 0}
           empty={(
             <NothingYet
@@ -252,8 +319,8 @@ export default function OverviewZone() {
           <Card className="mt-4 p-4" aria-labelledby="ov-attention">
             <SectionHead id="ov-attention" title="Needs your attention"
               aside={<span className="text-[11px] text-axal-faint">{`${attention.items.length} · most urgent first`}</span>} />
-            {weeks.error && (
-              <SectionError onRetry={ws.reloadWeeks}>{`${weeks.error} Founder states cannot be judged without it.`}</SectionError>
+            {failed.some((it) => it.key === 'weeks' || it.key === 'roster') && !weeksReadable && (
+              <p className="mb-2"><RecoveryLink anchor="ov-progress">Founder states need the week record: see Cohort progress</RecoveryLink></p>
             )}
             <AttentionList items={attention.items} unknown={attention.unknown} />
           </Card>
@@ -261,10 +328,10 @@ export default function OverviewZone() {
           <Card className="mt-4 p-4" aria-labelledby="ov-progress">
             <SectionHead id="ov-progress" title="Cohort progress"
               aside={grid ? <span className="text-[11px] text-axal-faint">{`${grid.rows.length} founders · ${grid.columns.length} weeks`}</span> : null} />
-            {weeks.error ? (
-              <SectionError onRetry={ws.reloadWeeks}>{weeks.error}</SectionError>
-            ) : !grid ? (
-              <p className="text-[12px] text-axal-muted">Waiting for the week record.</p>
+            {owner('roster')}
+            {owner('weeks')}
+            {!grid ? (
+              !failed.some((it) => it.key === 'weeks' || it.key === 'roster') && <p className="text-[12px] text-axal-muted">Waiting for the week record.</p>
             ) : grid.missing ? (
               <p className="text-[12px] text-axal-muted">No week windows are recorded for this cohort, so its weeks cannot be drawn. That is missing data, not zero progress.</p>
             ) : (
@@ -277,8 +344,9 @@ export default function OverviewZone() {
             <Card className="p-4" aria-labelledby="ov-upcoming">
               <SectionHead id="ov-upcoming" title="Next 7 days"
                 aside={<Link to={ws.href('/cohorts/calendar')} className="inline-flex min-h-[44px] items-center text-[12px] font-bold text-emerald-800 underline dark:text-emerald-300 lg:min-h-0">Calendar →</Link>} />
-              {calendar.loading ? <CohortLoading what="the calendar" />
-                : calendar.error ? <SectionError onRetry={calendar.reload}>{calendar.error}</SectionError>
+              {owner('calendar')}
+              {firstRead(calendar) ? <CohortLoading what="the calendar" />
+                : calendar.data == null ? null
                 : (
                   <>
                     {calendar.data?.windows_recorded === false && (
@@ -307,8 +375,9 @@ export default function OverviewZone() {
 
             <Card className="p-4" aria-labelledby="ov-activity">
               <SectionHead id="ov-activity" title="Recent activity" />
-              {guidance.loading ? <CohortLoading what="guidance" />
-                : guidance.error ? <SectionError onRetry={guidance.reload}>{guidance.error}</SectionError>
+              {owner('guidance')}
+              {firstRead(guidance) ? <CohortLoading what="guidance" />
+                : guidance.data == null ? null
                 : activity && activity.length ? (
                   <ul className="space-y-1.5" data-testid="overview-activity">
                     {activity.map((a, i) => (

@@ -2,17 +2,23 @@
   "GET /api/channels/whatsapp/webhook": {
     "review": "no_gate_found",
     "kind": "webhook",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (Meta's subscription challenge). The challenge is echoed only for the verify token, compared as SHA-256 digests in constant time; no token, a wrong one, another mode and an unsafe challenge get 403, and an unset token 503. It reads and writes nothing."
   },
   "POST /api/channels/telegram/webhook": {
     "review": "no_gate_found",
     "kind": "webhook",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (Telegram's delivery). The secret header is checked, as SHA-256 digests in constant time, before the body is read: none, a wrong one or a session instead get 401, an unset secret 503, and nothing changes. A delivery binds only to the chat its own update names (channels_messaging_d684)."
   },
   "POST /api/channels/whatsapp/captures/:uid/consent": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/whatsapp_capture_d754.test.ts",
+    "note": "A member of the WhatsApp channel (member, channelOpenTo, activeMember); answerCapture reads the capture WHERE uid AND user_id = the caller AND still waiting, so another member's capture is 404 capture_not_waiting and nothing is written; the owner consents once (a second answer 404)."
   },
   "POST /api/channels/whatsapp/link/:uid/confirm": {
     "review": "record_without_ownership_check",
@@ -24,6 +30,8 @@
   "POST /api/channels/zoom/webhook": {
     "review": "no_gate_found",
     "kind": "webhook",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_webhooks_callbacks_d4570.test.ts",
+    "note": "Public by design (Zoom's delivery). x-zm-signature must be v0= HMAC-SHA256 over v0:{timestamp}:{exact body}, compared in constant time, inside five minutes: unsigned, stale, another key, a changed body or timestamp get 401 and nothing changes; an unset secret is 503. The URL challenge is answered only when signed."
   }
 }

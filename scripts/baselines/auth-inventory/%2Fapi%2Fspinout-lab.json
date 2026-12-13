@@ -1,27 +1,37 @@
 {
   "GET /api/spinout-lab/brief": {
     "review": "no_gate_found",
-    "kind": "unclassified",
-    "state": "unreviewed"
+    "kind": "public_content",
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "Public by design (spinout_lab.ts says so): the Programme Brief a prospective founder reads before they have an account. Reads only the clock and the cohort-size setting; names no person. The same body with and without a session."
   },
   "GET /api/spinout-lab/cohort": {
     "review": "no_gate_found",
-    "kind": "unclassified",
-    "state": "unreviewed"
+    "kind": "public_content",
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "Public by design (spinout_lab.ts says so): the logged-out page's Active cohort tracker. Company-level facts only (the venture's working name, sector, week); never a founder's name, email or id. The same body with and without a session."
   },
   "GET /api/spinout-lab/graduates": {
     "review": "no_gate_found",
-    "kind": "unclassified",
-    "state": "unreviewed"
+    "kind": "public_content",
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "Public by design (spinout_lab.ts says so): the logged-out page's Graduate companies. Company-level facts only; never a founder's name, email or id. The same body with and without a session."
   },
   "GET /api/spinout-lab/stats": {
     "review": "no_gate_found",
-    "kind": "unclassified",
-    "state": "unreviewed"
+    "kind": "public_content",
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_grow_lab_partners_exams_d4570.test.ts",
+    "note": "Public by design (spinout_lab.ts says so): the logged-out hero figures, counted in SQL. No row about a person. The same body with and without a session."
   },
   "POST /api/spinout-lab/certificates/:id/revoke": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_programme_records_d4570.test.ts",
+    "note": "An admin only, refused with 403 before the certificate is read, the same for a real and an unknown id; the holder cannot revoke their own; no session 401."
   }
 }

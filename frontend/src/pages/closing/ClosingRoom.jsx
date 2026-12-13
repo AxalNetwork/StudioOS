@@ -124,11 +124,13 @@ function Transfers({ dealId, currency }) {
   if (read.status === 'loading') return <div className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />;
   if (read.status === 'error') return <section className={box} data-testid="closing-transfers"><Unreadable what="The recorded transfers" claim="This is not a claim that none was recorded." onRetry={read.retry} /></section>;
   const items = Array.isArray(read.data?.items) ? read.data.items : [];
+  const own = read.data?.scope === 'own'; // D6866-p3: an investor reads only the transfers on their own line
   return (
     <section className={box} data-testid="closing-transfers">
       <h2 className="m-0 text-[15px] font-bold">Recorded transfers to the company</h2>
       <p className="m-0 text-[12px] text-gray-500">Recorded, not moved here. The platform never moves money.</p>
-      {items.length === 0 ? <p className="m-0 text-sm text-gray-600 dark:text-gray-400">No transfer has been recorded on this deal.</p> : (
+      {own ? <p className="m-0 text-[12px] text-gray-500" data-testid="closing-transfers-own">Only the transfers recorded against your own commitment are shown.</p> : null}
+      {items.length === 0 ? <p className="m-0 text-sm text-gray-600 dark:text-gray-400">{own ? 'No transfer has been recorded for you on this deal.' : 'No transfer has been recorded on this deal.'}</p> : (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
           {items.map((t) => (
             <li key={t.uid}><Money value={t.amount_cents} currency={currency} cents /> · {t.reference || 'No reference recorded'} · {t.phone_verified ? 'Phone-verified' : 'Not phone-verified'}</li>

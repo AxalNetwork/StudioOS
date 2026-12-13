@@ -2,6 +2,8 @@
   "GET /api/founder/cadence/starters": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: the static cadence starter templates from code, the same body for every caller."
   }
 }

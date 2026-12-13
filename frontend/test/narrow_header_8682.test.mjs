@@ -141,7 +141,9 @@ test('the narrow header: four jobs, 44px targets, names in full, the stage word'
   const html = render(h(NarrowHeader, { user: users.super_admin, activeRole: 'admin', superAdmin: true, release: 'v0.9.3-alpha', drawerOpen: false, onOpenDrawer() {} }));
   assert.match(html, /aria-label="Open workspace menu" aria-expanded="false" aria-controls="workspace-menu"/);
   assert.match(html, /aria-label="Shortcuts: Email, Wellness, Refer &amp; Earn"/);
-  assert.match(html, new RegExp(`aria-label="Account menu, ${LONG}"`));
+  // The name is read from a hidden span, never an aria-label that leaves out the initials it shows (WCAG 2.5.3).
+  assert.match(html, new RegExp(`data-testid="narrow-account-label">Account menu, ${LONG}</span>`));
+  assert.doesNotMatch(html, /aria-label="Account menu/);
   assert.match(html, />SA</);
   assert.match(html, />alpha</);
   assert.doesNotMatch(html, new RegExp(`>${LONG}<`), 'the name is not in the row');
@@ -151,7 +153,7 @@ test('the narrow header: four jobs, 44px targets, names in full, the stage word'
   // A role without Wellness, and the acting-as ring.
   const iv = render(h(NarrowHeader, { user: users.investor, activeRole: 'investor', actingAs: 'Synthetic Investor', onOpenDrawer() {} }));
   assert.match(iv, /aria-label="Shortcuts: Email, Refer &amp; Earn"/);
-  assert.match(iv, /aria-label="Account menu, acting as Synthetic Investor"/);
+  assert.match(iv, /data-testid="narrow-account-label">Account menu, acting as Synthetic Investor<\/span>/);
   assert.match(iv, /ring-amber-500/);
 });
 

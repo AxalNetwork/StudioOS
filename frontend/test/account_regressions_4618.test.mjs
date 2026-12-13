@@ -49,6 +49,8 @@ const { useConnectors } = await import('../src/pages/account/ConnectorSheet.jsx'
 const { cardAction } = await import('../src/pages/account/connectorsModel.js');
 const { NO_CARD } = await import('../src/pages/account/billingModel.js');
 
+import { waitForAct } from './_waitUntil.mjs';
+
 const h = React.createElement;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -105,8 +107,13 @@ async function mountElement(element, { url = '/account', route }) {
     await act(async () => { props(node)[event.type === 'blur' ? 'onBlur' : event.type === 'click' ? 'onClick' : 'onChange']?.(event); });
     await settle(2);
   };
+  /**
+   * Waits until `ready` holds for the drawn page. A page's first draw waits on its reads and on
+   * lazily loaded sections, which can take more turns than settle's fixed count on a busy runner.
+   */
+  const until = (ready, label) => waitForAct(ready, { label, describe: () => squash(textOf(container)).slice(0, 600) });
   return {
-    nodes, props, settle, calls: net.calls,
+    nodes, props, settle, until, calls: net.calls,
     text: () => squash(textOf(container)),
     /** The checkbox inside the <label> whose words start with `label`. */
     checkbox(label) {
@@ -152,8 +159,8 @@ test('Visibility: an edit made while a save is out is queued, sent with the retu
     return {};
   });
   try {
-    await m.settle();
     const select = () => m.nodes().find((n) => n.tagName === 'SELECT' && (n.childNodes || []).some((o) => squash(textOf(o)) === 'Hidden — only you'));
+    await m.until(() => select() && m.props(select()).value === 'public', 'the visibility choice as read');
     assert.equal(m.props(select()).value, 'public');
 
     await m.choose(select(), 'private', 'Profile visibility');
@@ -191,7 +198,7 @@ test('Visibility: a 409 from another tab adopts its values and says so; a failed
     return {};
   });
   try {
-    await m.settle();
+    await m.until(() => m.checkbox('Show me in the Public Directory') && m.checkbox('Allow advisors and founders to discover me for matching'), 'the privacy switches');
     await m.toggle('Show me in the Public Directory', false);
     await m.toggle('Allow advisors and founders to discover me for matching', false);
     assert.equal(sent(m, 'PUT', '/settings/privacy').length, 1);
@@ -235,8 +242,8 @@ test('Digest & categories: switches drawn as delivery reads them; one category p
     return {};
   });
   try {
-    await m.settle();
     const box = (label) => m.checkbox(label);
+    await m.until(() => box('Mentions & comments by email') && box('Deal flow & pipeline in-app'), 'the category switches');
     assert.equal(m.props(box('Mentions & comments by email')).checked, true, 'nothing stored reads on, as delivery sends it');
     assert.equal(m.props(box('Deal flow & pipeline by email')).checked, false);
     assert.equal(m.props(box('Billing & invoices by email')).checked, true);
@@ -271,7 +278,7 @@ test('Public profile: a switch saves only itself with the revision read, drawn f
     return {};
   });
   try {
-    await m.settle();
+    await m.until(() => m.checkbox('Social links') && m.checkbox('Background'), 'the public profile switches');
     assert.equal(m.props(m.checkbox('Social links')).checked, false, 'the role default the profile is served with');
     assert.equal(m.props(m.checkbox('Background')).checked, true);
     await m.toggle('Social links', true);
@@ -308,8 +315,8 @@ test('Sessions: each row drawn from its status; only an active one offers Revoke
   let asked = 0;
   globalThis.confirm = () => { asked += 1; return true; };
   try {
-    await m.settle();
     const row = (agent) => m.nodes().find((n) => n.tagName === 'TR' && squash(textOf(n)).startsWith(agent));
+    await m.until(() => ['A', 'B', 'C', 'D'].every((x) => row(`Synthetic browser ${x}`)), 'the session rows');
     const words = (agent) => squash(textOf(row(agent)));
     assert.match(words('Synthetic browser A'), /This device/);
     assert.doesNotMatch(words('Synthetic browser B'), /This device/);
@@ -319,7 +326,7 @@ test('Sessions: each row drawn from its status; only an active one offers Revoke
 
     const revokeB = m.nodes().find((n) => n.tagName === 'BUTTON' && squash(textOf(n)) === 'Revoke' && row('Synthetic browser B').childNodes.flatMap(function w(c) { return [c, ...(c.childNodes || []).flatMap(w)]; }).includes(n));
     await m.click(revokeB, 'Revoke (browser B)');
-    await m.settle();
+    await m.until(() => /Revoked$/.test(words('Synthetic browser B')), 'the list read again after the revoke');
     assert.equal(asked, 0, 'another device is revoked without the this-device warning');
     assert.equal(sent(m, 'POST', '/settings/sessions/12/revoke').length, 1);
     assert.equal(sent(m, 'GET', '/settings/sessions').length, 2, 'the list is read again');
@@ -335,8 +342,8 @@ test('Display name edits the identity display_name, never the account name, and 
     return {};
   }, { ...ACCOUNT, display_name: 'Mel M.', public_name: 'Mel M.' });
   try {
-    await m.settle();
     const input = () => m.nodes().find((n) => n.tagName === 'INPUT' && m.props(n).maxLength === 100 && m.props(n).placeholder === 'Mel Member');
+    await m.until(() => input(), 'the display name field');
     assert.equal(m.props(input()).value, 'Mel M.', 'the field shows the stored display name, not the account name');
     assert.match(m.text(), /Mel M\./, 'the preview shows the name other members see');
 
@@ -373,14 +380,14 @@ test('Billing: Payment details and the dashboard share one overview read, and a 
     return {};
   }, PARTNER);
   try {
-    await m.settle(6);
     const paymentCard = () => squash(textOf(m.nodes().find((n) => m.props(n)['data-testid'] === 'value-payment-card')));
+    await m.until(() => /^Visa/.test(paymentCard()), 'the payment card from the overview read');
     assert.equal(sent(m, 'GET', '/billing/overview').length, 1, 'one overview read on the page, not one per view');
     assert.match(paymentCard(), /^Visa •••• 4242\b/);
     const makeDefault = m.button('Make default');
     assert.equal(makeDefault.length, 1, 'the dashboard lists the non-default card');
     await m.click(makeDefault[0], 'Make default');
-    await m.settle(6);
+    await m.until(() => /^Mastercard/.test(paymentCard()), 'the refreshed overview in Payment details');
     assert.deepEqual(sent(m, 'POST', '/billing/payment-method/default').map((c) => c.body.payment_method_id), ['pm_b']);
     assert.equal(sent(m, 'GET', '/billing/overview').length, 2, 'the shared read was invalidated once');
     assert.match(paymentCard(), /^Mastercard •••• 5555\b/, 'Payment details shows the new default without reopening the page');
@@ -400,7 +407,8 @@ test('Billing: a degraded payment-methods read is said as unreadable in both vie
     return {};
   }, PARTNER);
   try {
-    await m.settle(6);
+    await m.until(() => m.nodes().some((n) => m.props(n)['data-testid'] === 'billing-payment-methods-unreadable')
+      && /Your saved cards could not be read/.test(m.text()), 'the unreadable cards in both views');
     const text = m.text();
     assert.match(text, /Your saved cards could not be read\. This is not a claim that no card is saved\./, 'the dashboard says it');
     assert.doesNotMatch(text, /No card on file/);
@@ -410,7 +418,7 @@ test('Billing: a degraded payment-methods read is said as unreadable in both vie
     const retry = m.nodes().find((n) => n.tagName === 'BUTTON' && squash(textOf(n)) === 'Retry'
       && squash(textOf(n.parentNode)).startsWith('Your saved cards could not be read'));
     await m.click(retry, 'Retry (saved cards)');
-    await m.settle(6);
+    await m.until(() => /^Visa/.test(squash(textOf(m.nodes().find((n) => m.props(n)['data-testid'] === 'value-payment-card')))), 'the retried overview in Payment details');
     assert.equal(sent(m, 'GET', '/billing/overview').length, 2);
     assert.match(squash(textOf(m.nodes().find((n) => m.props(n)['data-testid'] === 'value-payment-card'))), /^Visa •••• 4242\b/, 'the retried read reached Payment details too');
   } finally { await m.unmount(); }
@@ -503,7 +511,7 @@ test('Connectors: the catalogue read succeeds while the connection list fails; d
     },
   });
   try {
-    await m.settle(6);
+    await m.until(() => seen?.status === 'ready' && seen.catalogue.find((p) => p.key === 'stripe')?.connectionUnreadable === true, 'both connector reads answered');
     assert.equal(seen.status, 'ready', 'the catalogue is still readable');
     const stripe = seen.catalogue.find((p) => p.key === 'stripe');
     assert.equal(stripe.description, 'Stripe description.');
@@ -512,7 +520,7 @@ test('Connectors: the catalogue read succeeds while the connection list fails; d
 
     failList = false;
     await act(async () => { seen.reload(); });
-    await m.settle(6);
+    await m.until(() => cardAction(seen.catalogue.find((p) => p.key === 'stripe')) === 'connected', 'the reloaded connection list');
     assert.equal(cardAction(seen.catalogue.find((p) => p.key === 'stripe')), 'connected', 'a successful read restores the real state');
     assert.notEqual(cardAction(seen.catalogue.find((p) => p.key === 'calendly')), 'unavailable');
   } finally { await m.unmount(); }

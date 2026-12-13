@@ -2,6 +2,8 @@
   "POST /api/track": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: A public write. Only allowlisted funnel events are stored, path and referrer lose their query and fragment, no user id, email or IP is kept whatever the body or session says, and the answer is 204 with no body. Bucket track."
   }
 }

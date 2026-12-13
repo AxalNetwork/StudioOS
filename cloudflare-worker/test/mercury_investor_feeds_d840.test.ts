@@ -42,6 +42,7 @@ function seed() {
   db.exec(noFks(tableFromBaseline(BASELINE, 'projects')));
   db.exec(migration('445_connector_fed_items.sql'));
   db.exec(migration('418_fund_ledger.sql'));
+  db.exec(migration('202612052238_9812_fund_ledger_retired_account.sql'));
   db.exec(noFks(migration('522_mercury_investor_feeds.sql')));
   db.exec(noFks(migration('599_deal_currency.sql')));
   // D1217 (#3214): Accept writes Sent on D1215's closing line when one is open, so the four closing stores are here.

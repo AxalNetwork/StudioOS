@@ -61,8 +61,6 @@ const KNOWN = [
   { id: 'label-content-name-mismatch', html: 'aria-label="Axal VC home"' },
   // The signed-in phone header's account button: named "Account", shows the member's initials.
   { id: 'label-content-name-mismatch', html: 'aria-label="Account"' },
-  // The same button in the narrow header that replaced it below 1024px (#8682): named "Account menu, <name>", shows the initials.
-  { id: 'label-content-name-mismatch', html: 'aria-label="Account menu, ' },
   // Register's field error: red-600 on red-50, 4.36:1 at 12px.
   { id: 'color-contrast', html: 'id="register-error"' },
   // Grow's "Period" label (text-axal-faint); the phone cycle tabs' inactive labels and More (2.9:1); the signed-in
@@ -274,7 +272,8 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       worker.endSessions(email);
       await page.reload();
       await expect(page).toHaveURL(/\/login\?next=%2Fgrow%2Fupdate(%3Fproject_id%3D8537)?&ended=1$/, { timeout: 15_000 });
-      await expect(page.getByText('Your session ended. Sign in again to go back to Grow.', { exact: true })).toBeVisible();
+      // D8793: the notice leads with its own label, so the state never rests on colour alone.
+      await expect(page.getByTestId('login-session-ended')).toHaveText('Session ended · Your session ended. Sign in again to go back to Grow.');
       await pageHolds(page, 'sign-in after the session ended');
       // The way back in when the person cannot sign in another way: the email link, read from the outbox.
       const link = await emailLinkSignIn(page, worker, email);
@@ -395,6 +394,45 @@ test.describe('member sign-up links (#8680)', () => {
     await expect(page.getByText('Founder · under review', { exact: true })).toBeVisible({ timeout: 15_000 });
     expect(pathOf(page)).toBe('/exploring');
     expect(await signedInAs(page)).toBe(email);
+  });
+
+  // Live step 4 (2026-12-03 list): step 2 repeated in a browser that holds another Axal session.
+  test('a new investor from the audience sign-up link, in a browser that held another account → the new account on setup, kept on reload', async ({ page }) => {
+    const other = 'held.founder@example.test';
+    const email = 'new.investor.held@example.test';
+    worker.addAccount({ email: other, name: 'Held Founder', role: 'founder' });
+    await page.goto(await sendLink(page, worker, other));
+    await expect.poll(() => signedInAs(page), { timeout: 15_000 }).toBe(other);
+
+    await page.goto(`${worker.origin}/register?lane=investor`);
+    await page.getByLabel('Full Name', { exact: true }).fill('Synthetic investor');
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByRole('button', { name: 'Email me a link to create my account', exact: true }).click();
+    await expect.poll(() => worker.outbox.filter((m) => m.to === email).length).toBe(1);
+    expect(worker.account(email)).toMatchObject({ role: 'exploring', suggested_role: 'investor' });
+
+    await page.goto(worker.linkFor(email));
+    await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/onboarding');
+    await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+    expect(await signedInAs(page), 'the new account is shown, not the one the browser held').toBe(email);
+    await page.reload();
+    await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+    expect(pathOf(page)).toBe('/onboarding');
+    expect(await signedInAs(page)).toBe(email);
+  });
+
+  // Live step 3 (2026-12-03 list), through the sign-in page itself rather than the API.
+  test('a returning member pending review → Email sign-in on the sign-in page → the review screen, kept on reload', async ({ page }) => {
+    const email = 'pending.advisor@example.test';
+    worker.addAccount({ email, name: 'Synthetic Pending', role: 'exploring', suggested_role: 'advisor' });
+    await page.goto(`${worker.origin}/login`);
+    await page.goto(await emailLinkSignIn(page, worker, email));
+    await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/exploring');
+    await expect(page.getByText(/Membership under review/)).toBeVisible({ timeout: 15_000 });
+    expect(await signedInAs(page)).toBe(email);
+    await page.reload();
+    await expect(page.getByText(/Membership under review/)).toBeVisible({ timeout: 15_000 });
+    expect(pathOf(page)).toBe('/exploring');
   });
 
   test('an address with no account → the ordinary email sign-in → the onboarding redirect → setup, kept on reload', async ({ page }) => {

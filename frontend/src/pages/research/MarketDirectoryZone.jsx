@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, Pill } from '../../ui';
 import { Unreadable, Unrecorded } from '../../ui/Honesty';
 import ZoneToolbar from '../../workspaces/ZoneToolbar';
@@ -7,6 +7,8 @@ import { api } from '../../lib/api';
 import { researchMarketsApi } from '../../lib/api/researchMarkets.js';
 import { researchMarketReadingsApi } from '../../lib/api/researchMarketReadings.js';
 import ReadingsSummary from './ReadingsSummary.jsx';
+import { OverflowMenu, RemovedToast, focusEl, removeItems, useReadingRemoval } from './MarketRemoval.jsx';
+import { REMOVE_READING, readingRemovedText } from './marketRemoval.js';
 import MarketDirectoryPanel, { CoverageNote } from './MarketDirectory.jsx';
 import { againstText, windowPhrase, windowText, WINDOW_NOT_RECORDED } from './indexWindow.js';
 import { DIRECTORY_TABS, MARKET_SORTS, readMarketQuery, writeMarketQuery, sectorSlug } from './marketDirectoryQuery.js';
@@ -479,7 +481,7 @@ const TD = 'px-2 py-2.5 align-top text-[12.5px] text-axal-ink dark:text-gray-100
  * the service lines it offers come from. A service line never read keeps its
  * row and says No reading yet, never $0.
  */
-export function Readings({ readings, record = null, onExport = exportReadings, summary = null }) {
+export function Readings({ readings, record = null, onExport = exportReadings, summary = null, onRemove = null, headingRef = null }) {
   const items = readings.data?.items || [];
   const offer = record && readings.status === 'ready';
   let body;
@@ -493,6 +495,17 @@ export function Readings({ readings, record = null, onExport = exportReadings, s
       return { r, days, band: days == null ? null : ageBand(days) };
     });
     const open = (r) => `/research/markets/${encodeURIComponent(r.uid)}`;
+    // D9804 (RMP-15B): a stored reading's ⋯ ends in Remove this reading.
+    const rowMenu = (r) => (onRemove ? (
+      <OverflowMenu
+        label={`More for ${r.metric}`}
+        testid="readings-row-menu"
+        items={[
+          ...(offer && !record.form ? [{ key: 'fresh', label: 'Record a fresh reading', glyph: '↻', onSelect: () => record.onOpen(r) }] : []),
+          ...removeItems(REMOVE_READING, (from) => onRemove(r, from), 'readings-remove-item'),
+        ]}
+      />
+    ) : null);
     const recordFor = (r) => (offer && !record.form
       ? <button type="button" onClick={() => record.onOpen(r)} className="rounded-lg border border-axal-hairline px-2.5 py-1 text-[12px] font-semibold text-axal-ink hover:bg-axal-ground max-sm:min-h-[44px] dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-800">Record a reading</button>
       : null);
@@ -529,7 +542,10 @@ export function Readings({ readings, record = null, onExport = exportReadings, s
                   </span>
                 </td>
                 <td className={`${TD} text-right`}>
-                  <Link to={open(r)} className="text-[12px] font-semibold text-axal-violet hover:underline dark:text-violet-300">Open ›</Link>
+                  <span className="inline-flex items-center justify-end gap-1">
+                    <Link to={open(r)} className="text-[12px] font-semibold text-axal-violet hover:underline dark:text-violet-300">Open ›</Link>
+                    {rowMenu(r)}
+                  </span>
                 </td>
               </tr>
             ) : (
@@ -551,9 +567,12 @@ export function Readings({ readings, record = null, onExport = exportReadings, s
         <ul data-testid="readings-cards" className="space-y-2 sm:hidden">
           {rows.map(({ r, band }) => (
             <li key={r.uid || `line-${r.offering_uid}`} className="rounded-xl border border-axal-hairline p-3 dark:border-gray-800">
-              {r.uid
-                ? <Link to={open(r)} className="flex min-h-[44px] items-center font-semibold text-axal-ink dark:text-gray-100">{r.metric}</Link>
-                : <b className="font-semibold text-axal-ink dark:text-gray-100">{r.metric}</b>}
+              {r.uid ? (
+                <div className="flex items-center justify-between gap-2">
+                  <Link to={open(r)} className="flex min-h-[44px] items-center font-semibold text-axal-ink dark:text-gray-100">{r.metric}</Link>
+                  {rowMenu(r)}
+                </div>
+              ) : <b className="font-semibold text-axal-ink dark:text-gray-100">{r.metric}</b>}
               {r.uid ? (
                 <>
                   <div className="font-mono text-[14px] font-bold text-axal-ink dark:text-gray-100">{rangeLine(r)}</div>
@@ -584,7 +603,7 @@ export function Readings({ readings, record = null, onExport = exportReadings, s
     <Card data-testid="markets-readings">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[15px] font-bold text-axal-ink dark:text-gray-100">Your market readings</h2>
+          <h2 ref={headingRef} tabIndex={-1} data-testid="readings-heading" className="text-[15px] font-bold text-axal-ink focus:outline-none dark:text-gray-100">Your market readings</h2>
           <p className="mt-0.5 text-[12px] text-axal-muted dark:text-gray-400">Comparable ranges you entered, each with its run date and age. Newest per service line.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
@@ -671,6 +690,30 @@ export default function MarketDirectoryZone({ role = 'founder', zoneActions = nu
     setForm(readingForm(row));
     setOpened((n) => n + 1);
   };
+
+  // D9804 (#9804, RMP-15B, RMP-18): remove a reading from its row. The list and
+  // the summary are read again afterwards, never lowered by one on the page.
+  // A reading removed on its own page arrives here with its toast.
+  const location = useLocation();
+  const readingsHeading = useRef(null);
+  const [toast, setToast] = useState(() => location.state?.removed || null);
+  useEffect(() => {
+    if (location.state?.removed) setTimeout(() => focusEl(readingsHeading.current), 0);
+    // Eadwyn's Edit (RMP-15D) opens the form here, where a service line can be chosen.
+    if (location.state?.record) openForm(location.state.record);
+    if (location.state?.removed || location.state?.record) navigate('.', { replace: true, state: null });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const readingRemoval = useReadingRemoval({
+    remove: (u) => api.research.marketReadingRemove(u),
+    readReading: (u) => api.research.marketReadingGet(u),
+    onEnd: ({ outcome, target }) => {
+      if (outcome === 'cancelled') return;
+      reloadReadings();
+      reloadReadingsSummary();
+      if (outcome === 'removed') setToast(readingRemovedText(target));
+      setTimeout(() => focusEl(readingsHeading.current), 0);
+    },
+  });
 
   // A save opens the new reading, which is where its age, its comparables and
   // its proposal attachment are. Only a refusal leaves the form open, with
@@ -820,8 +863,12 @@ export default function MarketDirectoryZone({ role = 'founder', zoneActions = nu
             onCancel: () => { setForm(null); setNote(null); setErrors(null); },
           }}
           summary={{ ...readingsSummary, reload: reloadReadingsSummary }}
+          onRemove={(r, from) => readingRemoval.start(r, null, from)}
+          headingRef={readingsHeading}
         />
       ) : null}
+      {readingRemoval.node}
+      <RemovedToast text={toast} onDone={() => setToast(null)} />
       <p className="text-[11px] leading-relaxed text-axal-faint">
         Markets come from the Axal sector taxonomy; their company counts are the taxonomy source’s own and are not market size. Indexes are worldwide only. What no source holds reads “Not recorded”.
       </p>

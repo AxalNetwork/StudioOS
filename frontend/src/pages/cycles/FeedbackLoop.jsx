@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { TOLD_VIA, countsStrip, loopRow, peopleLine, rankThemes, revenueLines, toldResult } from './feedbackLoopModel.js';
+import { DataState } from '../../ui/Honesty.jsx';
+import { NO_NAME, TOLD_VIA, countsStrip, loopRow, markToldError, peopleLine, rankThemes, revenueLines, toldResult } from './feedbackLoopModel.js';
 
 /**
  * D6865 (#6865) — Grow › Feedback (the #6099 canvas): the counts strip
@@ -49,7 +50,7 @@ export function WeightCard({ w }) {
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[12.5px]">
         {(w.people || []).map((p, i) => (
           <li key={i} className="flex flex-wrap gap-x-2">
-            <b className="text-axal-ink dark:text-gray-100">{p.name || p.email || 'Unnamed'}</b>
+            <b className="text-axal-ink dark:text-gray-100">{p.name || p.email || NO_NAME}</b>
             <span className={MUTED}>{p.company || 'No company named'}</span>
             <span className={MUTED}>{p.record ? `Linked · ${p.record.audience}` : 'Not linked'}</span>
           </li>
@@ -63,7 +64,7 @@ export function WeightCard({ w }) {
         <p className={`m-0 text-[12px] ${MUTED}`}>{rev.line}</p>
         {(w.revenue?.not_recorded || []).length ? (
           <ul className={`m-0 mt-1 list-none p-0 text-[12px] ${MUTED}`} data-testid="feedback-weight-not-recorded">
-            {w.revenue.not_recorded.map((n, i) => <li key={i}><span aria-hidden="true">○ </span>Not recorded · {n.name || 'Unnamed'}: {n.reason}</li>)}
+            {w.revenue.not_recorded.map((n, i) => <li key={i}><span aria-hidden="true">○ </span>Not recorded · {n.name || NO_NAME}: {n.reason}</li>)}
           </ul>
         ) : null}
       </div>
@@ -80,14 +81,14 @@ export function CloseTheLoop({ rows, onMark, initialPicked = [] }) {
   const [via, setVia] = useState('email');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return null;
   const toggle = (uid) => setPicked((s) => { const n = new Set(s); if (n.has(uid)) n.delete(uid); else n.add(uid); return n; });
   const mark = async () => {
-    setBusy(true); setError(''); setResult(null);
+    setBusy(true); setError(null); setResult(null);
     try { const out = await onMark([...picked], via); setResult(out); setPicked(new Set()); }
-    catch (e) { setError(e?.message || 'Mark told could not be saved. Nothing was changed. Try again.'); }
+    catch (e) { setError(markToldError(e)); }
     finally { setBusy(false); }
   };
   return (
@@ -102,7 +103,7 @@ export function CloseTheLoop({ rows, onMark, initialPicked = [] }) {
               {s.selectable
                 ? <input type="checkbox" className="h-5 w-5" checked={picked.has(r.uid)} onChange={() => toggle(r.uid)} aria-label={`Choose ${r.name || 'this person'}`} />
                 : <span className="inline-block h-5 w-5" aria-hidden="true" />}
-              <b className="text-axal-ink dark:text-gray-100">{r.name || 'Unnamed'}</b>
+              <b className="text-axal-ink dark:text-gray-100">{r.name || NO_NAME}</b>
               <span className={MUTED}>{s.word}{s.detail ? ` · ${s.detail}` : ''}</span>
             </li>
           );
@@ -120,13 +121,21 @@ export function CloseTheLoop({ rows, onMark, initialPicked = [] }) {
           </button>
         </div>
       ) : null}
-      {error ? <p role="alert" className="m-0 text-[12px] text-red-700 dark:text-red-300">{error}</p> : null}
+      {error?.state === 'refused' ? (
+        <div role="alert" data-testid="feedback-told-refused">
+          <DataState state="refused" size="block" claim={error.claim}
+            accessRoute={error.access ? <span className={`text-[12px] ${MUTED}`}>Ask the venture’s founder for write access.</span> : null} />
+        </div>
+      ) : null}
+      {error?.state === 'unavailable' ? (
+        <DataState state="unavailable" size="block" announce="always" claim={error.claim} onRetry={mark} retryLabel="Try again" data-testid="feedback-told-unavailable" />
+      ) : null}
       {result ? (
         <div role="status" className="text-[12px] text-axal-ink dark:text-gray-100" data-testid="feedback-told-result">
           {toldResult(result).map((l, i) => <p key={i} className="m-0">{l}</p>)}
           <ul className="m-0 mt-1 list-none p-0">
             {(result.told || []).filter((t) => t.mailto).map((t) => (
-              <li key={t.uid}><a className="font-semibold text-axal-violet underline dark:text-violet-300" href={t.mailto}>Write email to {t.name || 'them'}</a></li>
+              <li key={t.uid}><a className="inline-flex min-h-[44px] items-center font-semibold text-axal-violet underline sm:min-h-0 dark:text-violet-300" href={t.mailto}>Write email to {t.name || 'them'}</a></li>
             ))}
           </ul>
         </div>
@@ -152,6 +161,13 @@ export function ThemeWeightPanel({ theme, projectId, api, reload }) {
       .catch(() => { if (alive) setWeight({ state: 'unreadable' }); });
     return () => { alive = false; };
   }, [theme, projectId, api, tick]);
+  // #6865: after Mark told, re-read the weight in place. Close the loop stays mounted, so its result
+  // (Marked N told, who was skipped, the Write email links) stays on screen; a failed re-read keeps the old rows.
+  const marked = (out) => {
+    api.feedbackWeight(projectId, theme).then((w) => setWeight((s) => (s.state === 'ok' ? { state: 'ok', w } : s))).catch(() => {});
+    reload?.();
+    return out;
+  };
   return (
     <div className={CARD} data-testid="feedback-weight-panel">
       {weight.state === 'loading' || weight.state === 'idle' ? <p role="status" className={`m-0 text-[12.5px] ${MUTED}`}>Reading this theme…</p> : null}
@@ -165,7 +181,7 @@ export function ThemeWeightPanel({ theme, projectId, api, reload }) {
         <div className="flex flex-col gap-4">
           <WeightCard w={weight.w} />
           <CloseTheLoop key={`${theme}-${tick}`} rows={weight.w.loop}
-            onMark={api?.feedbackTold ? (uids, via) => api.feedbackTold(projectId, uids, via).then((out) => { setTick((n) => n + 1); reload?.(); return out; }) : undefined} />
+            onMark={api?.feedbackTold ? (uids, via) => api.feedbackTold(projectId, uids, via).then(marked) : undefined} />
         </div>
       ) : null}
     </div>

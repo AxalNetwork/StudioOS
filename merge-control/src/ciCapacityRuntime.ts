@@ -164,15 +164,15 @@ export class CapacityControl extends DurableObject<CapacityEnv> {
         },
         path==='/capacity/receipt'?{
           token,
-          ownedReceipt:result=>('active' in result&&result.active===true&&result.receipt!==null),
+          ownedReceipt:result=>('active' in result && result.active === true && result.receipt !== null),
         }:undefined,
       );
       return Response.json(result);
     }catch(error){
-      if(error instanceof Error&&error.message==='capacity_disabled'){
+      if(error instanceof Error && error.message === 'capacity_disabled'){
         return Response.json({error:'capacity_disabled'},{status:503});
       }
-      if(error instanceof Error&&/^capacity_(?:auth|work)_limited$/.test(error.message)){
+      if(error instanceof Error && /^capacity_(?:auth|work)_limited$/.test(error.message)){
         return new Response('rate limited',{status:429});
       }
       console.error(JSON.stringify({component:'ci-capacity',event:'request-refused'}));

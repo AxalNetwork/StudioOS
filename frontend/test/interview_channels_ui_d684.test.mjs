@@ -820,8 +820,8 @@ test('mounted: the inbox route, the Connectors group, the page’s two ways in; 
   const lightbox = readFileSync('frontend/src/pages/founder/RecordLightbox.jsx', 'utf8');
   assert.match(lightbox, /channelsSource\.assign\(thread, assignTarget\(/, 'the chat import is the lightbox\'s own, inline (#1587)');
   assert.match(lightbox, /<SchedulePanel interview=\{who\} \/>/);
-  // D9166: the shell carries a CSP now (Report-Only first). Whatever its name, it must admit Meta's SDK
-  // script and its window and frame, or this button stops working once it enforces.
+  // D9166: the shell carries a CSP (enforced since D9166-p2). Whatever its name, it must admit Meta's SDK
+  // script and its window and frame, or this button stops working.
   const csps = [...readFileSync('frontend/public/_headers', 'utf8').replace(/^#.*$/gm, '')
     .matchAll(/^\s+Content-Security-Policy(?:-Report-Only)?:\s*(.+)$/gim)].map((m) => m[1]);
   assert.ok(csps.length > 0, 'the shell policy line is where D9166 put it');

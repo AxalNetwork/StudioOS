@@ -2,11 +2,15 @@
   "ALL /api/messages": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Retired path (D4570-p27): a fixed 410 `messages_retired` to every method and caller; reads and writes nothing."
   },
   "ALL /api/messages/*": {
     "review": "no_gate_found",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Retired path (D4570-p27): a fixed 410 `messages_retired` to every method, sub-path and caller; reads and writes nothing."
   }
 }
