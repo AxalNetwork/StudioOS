@@ -10,6 +10,9 @@
 import { test, expect } from '@playwright/test';
 import { prepare } from './_editor.mjs';
 test.setTimeout(120_000);
+// #10195: a deck read can still be in route.fetch when a test ends; without this its callback
+// throws "Test ended" into whichever test this worker runs next (run 151203042154).
+test.afterEach(async ({ page }) => { if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
 const ROWS = (cards) => [
   { card_uid: cards[1], block_id: 'btn-call', clicks: 7, viewers: 3 },
