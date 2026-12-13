@@ -9,7 +9,16 @@ name: Daily D1 Backup → R2
 # heartbeat marker so
 # /api/admin/backup-status can show "last successful backup at …".
 #
-# Schedule: 02:10 UTC daily. RPO commitment: 24 hours.
+# Schedule: 02:10 and 14:10 UTC daily (D10258). RPO commitment: 24 hours
+# between recovery points, each measured from its export's start (the
+# manifest's and heartbeat's `exported_at`), never from the run's start,
+# completion or upload. GitHub delivers a schedule hours late (9-16 h in
+# December 2026, up to 22 h), so one daily run left consecutive points
+# 25-31 h apart; the second run is the second chance each day. The hourly
+# ops-schedules alert reads each point's export step and reports
+# `backup_interval_exceeded` (two newest points over 24 h apart) and
+# `backup_rpo_warning` (newest point over 20 h old),
+# scripts/lib/backupRecoveryPoints.mjs.
 #
 # Object lifecycle (configured one-time in the Cloudflare dashboard,
 # NOT here):
@@ -29,7 +38,9 @@ name: Daily D1 Backup → R2
 
 on:
   schedule:
+    # D10258: twice a day, 12 h apart.
     - cron: '10 2 * * *'
+    - cron: '10 14 * * *'
   workflow_dispatch:
     inputs:
       target_db:
@@ -38,6 +49,13 @@ on:
         default: 'studioos-db'
 
 permissions: {}
+
+# D10258: two exports of one database never overlap. A run that starts while
+# another is exporting waits; none is cancelled, so a started export always
+# finishes and the next one still runs. Keyed like TARGET_DB below.
+concurrency:
+  group: backup-d1-${{ github.event.inputs.target_db || 'studioos-db' }}
+  cancel-in-progress: false
 
 # Non-secret config only. Cloudflare creds are scoped to the individual
 # wrangler steps that consume them (Export / Upload / heartbeat) so they

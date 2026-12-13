@@ -24,6 +24,7 @@ import { createHealthMonitor, runSource } from './health-alert-episodes.mjs';
 import { webhookDelivery } from './health-alert-transport.mjs';
 import { fileRecoveryHealth, latestFileSnapshotRun } from './lib/fileRecoveryHealth.mjs';
 import { WATCHED, groupPeerRuns, opsScheduleHealth, workflowHealth } from './lib/opsScheduleHealth.mjs';
+import { exportTimeOf, pointsToRead } from './lib/backupRecoveryPoints.mjs';
 import { readReleaseEvidence, releaseHealth, releaseWorkflowResult } from './lib/releaseHealth.mjs';
 import { futureClockReport } from './future-clock-report.mjs';
 import { breakDate, futureClockLogLines, futureClockSummary, withFutureClockRunLine } from './lib/futureClockNames.mjs';
@@ -143,7 +144,7 @@ async function main() {
     const now = Date.now();
     const listings = [];
     for (const spec of WATCHED) {
-      let runs = null, failedSteps = null;
+      let runs = null, failedSteps = null, exportTimes;
       try {
         const listing = await gh(`/repos/${repo}/actions/workflows/${spec.workflow}/runs?branch=main&per_page=30`);
         runs = Array.isArray(listing?.workflow_runs) ? listing.workflow_runs : null;
@@ -152,20 +153,30 @@ async function main() {
           const jobs = await gh(`/repos/${repo}/actions/runs/${finished.id}/jobs?per_page=50`);
           failedSteps = Array.isArray(jobs?.jobs) ? jobs.jobs.flatMap(j => (j.steps || []).filter(st => st.conclusion === 'failure').map(st => String(st.name))) : null;
         }
+        // D10258: each newest successful backup's export start, from its export step (same `actions: read`).
+        if (spec.backup && runs) {
+          exportTimes = new Map();
+          for (const point of pointsToRead(runs)) {
+            const at = exportTimeOf(await gh(`/repos/${repo}/actions/runs/${point.id}/jobs?per_page=50`));
+            if (at) exportTimes.set(point.id, at);
+          }
+        }
       } catch (error) { console.log(JSON.stringify({ event: 'ops_schedule_unreadable', workflow: spec.workflow, error: String(error.message) })); }
-      listings.push({ spec, runs, failedSteps });
+      listings.push({ spec, runs, failedSteps, exportTimes });
     }
     // D9052: a waiting run blocks every workflow in its concurrency group, so each job also sees its peers' listings
     // (already read above: no further API path).
-    const results = listings.map(({ spec, runs, failedSteps }) => workflowHealth(spec, runs, failedSteps, now, groupPeerRuns(spec, listings)));
+    const results = listings.map(({ spec, runs, failedSteps, exportTimes }) => workflowHealth(spec, runs, failedSteps, now, groupPeerRuns(spec, listings), exportTimes));
     // D9050: whether the deploy workflow actually published, beside the scheduled jobs (same permissions).
     const release = releaseHealth({ ...(await readReleaseEvidence({ gh, repo })), now });
     results.push(releaseWorkflowResult(release));
     const state = opsScheduleHealth(results);
     console.log(JSON.stringify({ event: 'ops_schedule_state', active: state.active, reasons: state.reasons, workflows: state.workflows, ageHours: state.ageHours, blockedBy: state.blockedBy,
+      backupIntervalSeconds: state.backupIntervalSeconds ?? null, backupPointAgeSeconds: state.backupPointAgeSeconds ?? null,
       release: { active: release.active, ageHours: release.ageHours, lastPublishedSha: release.lastPublishedSha, waitingApproval: release.waitingApproval } }));
     if (state.active === null) process.exitCode = 1;
     return apply('ops-schedules', state.active, { opsReasons: state.reasons, opsWorkflows: state.workflows, ageHours: state.ageHours ?? undefined, opsBlockedBy: state.blockedBy,
+      backupIntervalSeconds: state.backupIntervalSeconds ?? undefined, backupPointAgeSeconds: state.backupPointAgeSeconds ?? undefined,
       releaseSha: release.lastPublishedSha ?? undefined, releaseAgeHours: release.ageHours ?? undefined },
       runSource(env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT));
   }
