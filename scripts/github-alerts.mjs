@@ -16,7 +16,7 @@
  * for `main-red` and `queue`), GITHUB_REPOSITORY, and SLACK_GITHUB_WEBHOOK_URL. Without the
  * webhook, the issue is still opened or closed and the job warns; the trusted reporter fails visibly on unreadable evidence without changing the watched result.
  */
-import { ALERT_KINDS, FAILURE_ID_TITLE, QUEUE_DEFAULTS, mainState, parseQueueCutoff, parseDeadlineWarnShare, possibleRepairs, message, queueAfterCutoff, queueDeadlineState, safeDeadlineCandidates, queueStallState, queueState, reviewState, stallEvidence, stallRunsToRead, stallTestFile, withQueueCutoffLine } from './lib/githubAlerts.mjs';
+import { ALERT_KINDS, FAILURE_ID_TITLE, QUEUE_DEFAULTS, mainState, parseQueueCutoff, parseDeadlineWarnShare, possibleRepairs, message, queueAfterCutoff, queueDeadlineState, safeDeadlineCandidates, queueStallState, queueState, reviewState, stallEvidence, stallRunsToRead, stallTestFile, withQueueCutoffLine, withQueueNowLine } from './lib/githubAlerts.mjs';
 import { SUMMARY_JOBS, safeGithubUrl } from './lib/ciClassify.mjs';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { readScanAlert, scanAlertBody, scanFacts } from './lib/scanScope.mjs';
@@ -236,11 +236,14 @@ async function main() {
     const read = queueAfterCutoff({ total, runs: cutoff ? pages.flatMap(p => p.workflow_runs) : last.slice(-1), cutoff });
     if (read.queued && !Number.isFinite(Date.parse(read.oldestCreatedAt || ''))) throw new Error('queue_age_unreadable');
     const open = await openIssue('queue');
-    if (open && cutoff) {
-      const body = withQueueCutoffLine(open.body, read);
+    const readAt = Date.now();
+    const q = queueState({ queued: read.queued, oldestCreatedAt: read.oldestCreatedAt, now: readAt, thresholds, issueOpen: Boolean(open) });
+    if (open) {
+      // #10263: the opening line keeps the opening numbers; the Now line under it carries this read's.
+      const withCutoff = cutoff ? withQueueCutoffLine(open.body, read) : open.body;
+      const body = withQueueNowLine(withCutoff, { queued: q.queued, waitedMin: q.waitedMin, readAt });
       if (body !== open.body) await gh(`/repos/${repo}/issues/${open.number}`, { method: 'PATCH', body: JSON.stringify({ body }) });
     }
-    const q = queueState({ queued: read.queued, oldestCreatedAt: read.oldestCreatedAt, thresholds, issueOpen: Boolean(open) });
     return apply('queue', q.active, { ...q, ignored: read.ignored, cutoff: read.cutoff });
   }
   if (mode === 'future-clock') {
