@@ -1,8 +1,13 @@
 /**
  * #9035 — scripts/check-test-collection.mjs: every test file and browser spec is run by a
- * package.json suite, a named workflow step, or a run test that imports or starts it, or is
- * listed in scripts/baselines/test-collection.json with a reason. A synthetic repository
- * exercises each way of being run, and each way the list goes stale.
+ * workflow step, or by a run test that imports or starts it, or is listed in
+ * scripts/baselines/test-collection.json with a reason. A synthetic repository exercises each
+ * way of being run, and each way the list goes stale.
+ *
+ * #10240 — a mention is not a run. A package.json script counts only when a step reaches it (or
+ * it is on BY_HAND with a reason); a step counts only for a command that executes tests; a job or
+ * step whose `if:` is the literal false counts for nothing; an import in a comment or a string
+ * is not an import.
  *
  *   node --test frontend/test/test_collection_9035.test.mjs
  */
@@ -12,7 +17,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collect, compare, listFiles, main, isTestFile, LIST } from '../../scripts/check-test-collection.mjs';
+import { collect, compare, listFiles, main, isTestFile, importsOf, testExecution, neverRuns, LIST, RUNNERS } from '../../scripts/check-test-collection.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -24,6 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: The frontend suite
+        run: npm run test:frontend
       - name: Named node test
         run: node --test scripts/ci/named.test.mjs
       - name: Python discovery
@@ -102,7 +109,7 @@ test('the synthetic repository passes: every way of being run is recognised, and
   const r = check();
   assert.deepEqual(r.errors, []);
   assert.equal(r.code, 0);
-  assert.match(r.how.get('frontend/test/wrapper.test.mjs'), /^package\.json test:frontend$/);
+  assert.match(r.how.get('frontend/test/wrapper.test.mjs'), /^unit\.yml › unit › The frontend suite$/);
   assert.match(r.how.get('scripts/ci/wrapped.test.mjs'), /^imported by frontend\/test\/wrapper\.test\.mjs$/);
   assert.match(r.how.get('scripts/ci/named.test.mjs'), /unit\.yml › unit › Named node test/);
   assert.match(r.how.get('scripts/test_gate.py'), /Python discovery/);
@@ -117,7 +124,7 @@ test('a new scripts/ci test with no runner and no reason fails, naming the file'
   const r = check({ 'scripts/ci/x.test.mjs': '// synthetic, run by nothing\n' });
   assert.equal(r.code, 1);
   assert.equal(r.errors.length, 1);
-  assert.match(r.errors[0], /^scripts\/ci\/x\.test\.mjs is run by no package\.json suite, workflow step or run test/);
+  assert.match(r.errors[0], /^scripts\/ci\/x\.test\.mjs is run by no workflow step, run test or hand-run script/);
 });
 
 test('a new frontend/tests/e2e spec with no runner and no reason fails, naming the file', () => {
@@ -155,4 +162,155 @@ test('the repository passes, and the four files #9035 wired in are run', () => {
   for (const py of ['scripts/test_fund_lp_flags.py', 'scripts/test_import_research_funds.py', 'backend/test_deals_scope.py']) {
     assert.equal(how.get(py), 'started by frontend/test/script_python_tests_9035.test.mjs', py);
   }
+});
+
+// ---------------------------------------------------------------------------
+// #10240: a test counts as run only when an active step executes or imports it.
+// A passing parent that a step runs, and a child that only the case under test names.
+// ---------------------------------------------------------------------------
+
+const childWorkflow = (steps, jobIf = null) => `name: child
+on: push
+jobs:
+  kids:
+    runs-on: ubuntu-latest
+${jobIf == null ? '' : `    if: ${jobIf}\n`}    steps:
+${steps.map(([name, run, stepIf]) => `      - name: ${name}\n${stepIf == null ? '' : `        if: ${stepIf}\n`}        run: ${run}`).join('\n')}
+`;
+const PARENT_STEP = ['Parent', 'node --test t/parent.test.mjs'];
+function childCase({ parent = '// parent\n', steps = [PARENT_STEP], jobIf = null, scripts = null } = {}) {
+  const extra = {
+    't/parent.test.mjs': parent,
+    't/child.test.mjs': '// child, fails when run\n',
+    '.github/workflows/child.yml': childWorkflow(steps, jobIf),
+  };
+  if (scripts) extra['package.json'] = JSON.stringify({ scripts: { ...JSON.parse(BASE['package.json']).scripts, ...scripts } });
+  const r = check(extra);
+  return { r, child: r.how.get('t/child.test.mjs') ?? null };
+}
+const unrunChild = (r) => r.errors.some((e) => e.startsWith('t/child.test.mjs is run by no'));
+
+test('#10240 control: the child is unrun when nothing names it, and the parent is run by its step', () => {
+  const { r, child } = childCase();
+  assert.equal(child, null);
+  assert.equal(r.how.get('t/parent.test.mjs'), 'child.yml › kids › Parent');
+  assert.ok(unrunChild(r));
+  assert.equal(r.code, 1);
+});
+
+test('#10240: an import in a line or block comment does not run the child', () => {
+  for (const parent of ["// import './child.test.mjs'\n", "/* import './child.test.mjs' */\n", "/**\n * await import('./child.test.mjs');\n */\n"]) {
+    const { r, child } = childCase({ parent });
+    assert.equal(child, null, parent);
+    assert.ok(unrunChild(r), parent);
+  }
+});
+
+test('#10240: an import inside a string or a template (a fixture a test writes) does not run the child', () => {
+  for (const parent of ["const fixture = \"import './child.test.mjs';\";\n", 'const fixture = `import \'./child.test.mjs\';`;\n', "const re = /import '.\\/child.test.mjs'/;\n"]) {
+    const { child } = childCase({ parent });
+    assert.equal(child, null, parent);
+  }
+});
+
+test('#10240 control: a real static import, re-export or dynamic import runs the child', () => {
+  for (const parent of ["import './child.test.mjs';\n", "import { x } from './child.test.mjs';\n", "export * from './child.test.mjs';\n", "await import('./child.test.mjs');\n", 'await import(`./child.test.mjs`);\n', "require('./child.test.mjs');\n"]) {
+    const { r, child } = childCase({ parent });
+    assert.equal(child, 'imported by t/parent.test.mjs', parent);
+    assert.ok(!unrunChild(r), parent);
+  }
+});
+
+test('#10240: a package.json script no step reaches does not run the child', () => {
+  const { r, child } = childCase({ scripts: { 'never:called': 'node --test t/child.test.mjs' } });
+  assert.equal(child, null);
+  assert.ok(unrunChild(r));
+});
+
+test('#10240 control: a script a step reaches through npm run, directly or through another script, runs the child', () => {
+  const direct = childCase({ scripts: { 'test:child': 'node --test t/child.test.mjs' }, steps: [PARENT_STEP, ['Child suite', 'npm run test:child']] });
+  assert.equal(direct.child, 'child.yml › kids › Child suite');
+  const chained = childCase({ scripts: { 'test:all': 'npm run test:child && echo done', 'test:child': 'node --test t/child.test.mjs' }, steps: [PARENT_STEP, ['All', 'npm run test:all']] });
+  assert.equal(chained.child, 'child.yml › kids › All');
+  const hook = childCase({ scripts: { pretest: 'node --test t/child.test.mjs', test: 'echo ok' }, steps: [PARENT_STEP, ['npm test', 'npm test']] });
+  assert.equal(hook.child, 'child.yml › kids › npm test', 'npm runs pretest before test');
+});
+
+test('#10240: a step that only prints, lists or greps the child does not run it', () => {
+  for (const run of ['echo t/child.test.mjs', 'printf "%s" t/child.test.mjs', 'ls t/child.test.mjs', 'cat t/child.test.mjs', 'test -f t/child.test.mjs', 'grep -c it t/child.test.mjs', 'node --test t/parent.test.mjs | grep t/child.test.mjs', '|\n          node --test t/parent.test.mjs # t/child.test.mjs is next']) {
+    const { r, child } = childCase({ steps: [['npm test', 'npm test'], ['Mention', run], PARENT_STEP] });
+    assert.equal(child, null, run);
+    assert.ok(unrunChild(r), run);
+  }
+});
+
+test('#10240 control: a step that executes the child runs it, however the command is wrapped', () => {
+  for (const run of ['node --test t/child.test.mjs', 'timeout 5m node --test t/child.test.mjs', 'CI=1 node --import ./x.mjs --test t/child.test.mjs', 'node t/child.test.mjs', 'ls t/*.test.mjs | xargs node --test', 'if node --test t/child.test.mjs; then echo ok; fi']) {
+    const { child } = childCase({ steps: [PARENT_STEP, ['Child', run]] });
+    assert.equal(child, 'child.yml › kids › Child', run);
+  }
+});
+
+test('#10240: a job or step whose if: is the literal false does not run the child', () => {
+  for (const cond of ['false', "'false'", '${{ false }}']) {
+    const job = childCase({ steps: [['Child', 'node --test t/child.test.mjs']], jobIf: cond });
+    assert.equal(job.child, null, `job if: ${cond}`);
+    const step = childCase({ steps: [PARENT_STEP, ['Child', 'node --test t/child.test.mjs', cond]] });
+    assert.equal(step.child, null, `step if: ${cond}`);
+    assert.ok(unrunChild(step.r));
+  }
+  // Any real expression may run, so it still counts.
+  const real = childCase({ steps: [PARENT_STEP, ['Child', 'node --test t/child.test.mjs', "github.event_name == 'push'"]] });
+  assert.equal(real.child, 'child.yml › kids › Child');
+  assert.equal(neverRuns("${{ github.event_name == 'push' && false }}"), false, 'only the literal is dead');
+});
+
+test('#10240: the summary counts each way a file is run, and the real repository credits every suite through a step', () => {
+  const lines = [];
+  const { log } = console;
+  console.log = (line) => lines.push(line);
+  try { assert.equal(main(ROOT), 0); } finally { console.log = log; }
+  const m = /(\d+) run by a workflow step .*?, (\d+) imported by a run test, (\d+) started by a run test, (\d+) by a script run by hand; (\d+) listed/.exec(lines.join('\n'));
+  assert.ok(m, lines.join('\n'));
+  assert.ok(Number(m[1]) > 5000, `${m[1]} run by a step`);
+  const { how } = collect(ROOT, listFiles(ROOT));
+  assert.match(how.get('frontend/test/test_collection_9035.test.mjs'), /^ci\.yml › suite › /, 'the frontend suite is reached through test-drift-parts');
+});
+
+test('#10240: a declared runner must still run what RUNNERS says, or the check fails', () => {
+  const runner = 'scripts/test-drift-parts.mjs';
+  const { proof } = RUNNERS[runner];
+  assert.ok(readFileSync(join(ROOT, runner), 'utf8').includes(proof), 'the real runner contains its proof');
+  const base = {
+    't/child.test.mjs': '// child\n',
+    'package.json': JSON.stringify({ scripts: { 'test:drift': 'npm run test:child', 'test:child': 'node --test t/child.test.mjs' } }),
+    '.github/workflows/child.yml': childWorkflow([['Parts', 'node scripts/test-drift-parts.mjs rest']]),
+  };
+  const ok = check({ ...base, [runner]: `const steps = scripts['test:drift'];\n` });
+  assert.equal(ok.how.get('t/child.test.mjs'), 'child.yml › kids › Parts');
+  assert.throws(() => check({ ...base, [runner]: 'console.log("runs nothing now");\n' }), /RUNNERS says scripts\/test-drift-parts\.mjs runs test:drift/);
+});
+
+test('#10240: the import reader reads only real import forms', () => {
+  assert.deepEqual(importsOf("import a from './a.mjs';\nexport { b } from './b.mjs';\nimport './c.mjs';\nconst d = await import('./d.mjs');\nconst e = require('./e.cjs');\n"), ['./a.mjs', './b.mjs', './c.mjs', './d.mjs', './e.cjs']);
+  assert.deepEqual(importsOf("// import './x.mjs'\nconst s = 'import \"./y.mjs\"';\nobj.import('./z.mjs');\nconst from = './w.mjs';\nx = a / 2; y = b / 3; import './v.mjs';\n"), ['./v.mjs']);
+  assert.equal(testExecution('echo a.test.mjs'), null);
+  assert.deepEqual(testExecution('npx --no-install playwright test x.spec.js'), { kind: 'paths' });
+  assert.deepEqual(testExecution('python3 -m unittest discover -s scripts'), { kind: 'paths' });
+  assert.deepEqual(testExecution('python3 scripts/build.py'), { kind: 'script', script: 'scripts/build.py' }, 'a script runs a test only if it is one');
+});
+
+test('#10240: a script on BY_HAND credits its files with its reason; an entry for a missing script fails', () => {
+  const root = fixture({
+    't/child.test.mjs': '// child\n',
+    'package.json': JSON.stringify({ scripts: { 'test:local': 'node --test t/child.test.mjs' } }),
+  });
+  try {
+    const files = listFiles(root);
+    assert.equal(collect(root, files).how.get('t/child.test.mjs'), undefined, 'not on the list: unrun');
+    const listed = collect(root, files, { byHand: { '.': { 'test:local': 'needs a signed-in browser' } } });
+    assert.equal(listed.how.get('t/child.test.mjs'), 'package.json test:local (run by hand: needs a signed-in browser)');
+    assert.equal(listed.category.get('t/child.test.mjs'), 'hand');
+    assert.throws(() => collect(root, files, { byHand: { '.': { 'test:gone': 'x' } } }), /BY_HAND names \.\/package\.json test:gone, which does not exist/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
