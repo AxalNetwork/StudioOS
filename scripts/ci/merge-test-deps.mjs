@@ -3,15 +3,12 @@
 import { globSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { suiteGlobs } from '../lib/testSuites.mjs';
 
 const LISTS = ['reads', 'directories', 'modules', 'sqlite', 'children'];
-export const EXPECTED = [
-  'frontend/test/*.test.mjs',
-  'cloudflare-worker/test/*.test.{ts,mjs}',
-  'meeting-bot/test/*.test.ts',
-  'merge-control/test/*.test.ts',
-  'scripts/lib/*.test.mjs',
-];
+// D10227: the suites `test:drift` runs with `--test`, from the module the selector reads too (D5608-p3 had to add
+// merge-control here by hand once; the selector then missed it).
+export const EXPECTED = Object.freeze(suiteGlobs());
 
 function unique(items) {
   return [...new Set(items)].sort();
