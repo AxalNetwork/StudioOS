@@ -14,7 +14,10 @@ import { verdict } from '../../scripts/ci/run-counted-tests.mjs';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const WORKFLOWS = join(ROOT, '.github/workflows');
 const FILE = join(WORKFLOWS, 'build-worker-contracts.yml');
-const TEST_FILE = /[\w./-]+\.test\.(?:ts|mjs)\b/g;
+const RUNNER = 'scripts/ci/run-counted-tests.mjs';
+// A `run:` token naming a test file. Commands are split on spaces and checked token by token, so no
+// regex runs over the whole line (CodeQL: a repeated group with an optional space backtracks).
+const isTestFile = (token) => /^[\w./-]+$/.test(token) && (token.endsWith('.test.ts') || token.endsWith('.test.mjs'));
 
 /** Steps of a workflow as { name, if, run } from its block YAML (no YAML dependency). */
 function steps(text) {
@@ -32,7 +35,7 @@ function steps(text) {
   return out;
 }
 
-const contractSteps = text => steps(text).filter(s => TEST_FILE.test(s.run) && !(TEST_FILE.lastIndex = 0));
+const contractSteps = text => steps(text).filter(s => (s.run || '').trim().split(' ').some(isTestFile));
 
 test('no contract step is conditional on hashFiles, in this workflow or any *-contracts.yml', () => {
   const files = readdirSync(WORKFLOWS).filter(f => f.endsWith('-contracts.yml'));
@@ -48,8 +51,10 @@ test('each contract step names files that exist and runs them through the counte
   const found = contractSteps(readFileSync(FILE, 'utf8'));
   assert.deepEqual(found.map(s => s.name), ['Connector contract', 'Mapping and local D1 contract']);
   for (const step of found) {
-    assert.match(step.run, /^node scripts\/ci\/run-counted-tests\.mjs (?:[\w./-]+\.test\.(?:ts|mjs) ?)+$/, step.name);
-    for (const named of step.run.match(TEST_FILE)) assert.ok(existsSync(join(ROOT, named)), `${step.name}: ${named} does not exist`);
+    const [node, runner, ...named] = step.run.trim().split(' ');
+    assert.deepEqual([node, runner], ['node', RUNNER], step.name);
+    assert.ok(named.length > 0 && named.every(isTestFile), `${step.name}: ${step.run}`);
+    for (const file of named) assert.ok(existsSync(join(ROOT, file)), `${step.name}: ${file} does not exist`);
   }
 });
 
@@ -80,7 +85,7 @@ test('the workflow\'s own step commands fail for a missing, empty, skipping or f
   const gone = join(dir, 'gone.test.ts');
   const commands = contractSteps(readFileSync(FILE, 'utf8')).map(s => s.run);
   const run = (command, files) => {
-    const args = command.replace(/^node /, '').replace(/(?: [\w./-]+\.test\.(?:ts|mjs))+$/, '').split(' ');
+    const args = command.trim().split(' ').slice(1).filter(token => !isTestFile(token));
     return spawnSync(process.execPath, [...args, ...files], { cwd: ROOT, encoding: 'utf8' });
   };
   for (const command of commands) {
