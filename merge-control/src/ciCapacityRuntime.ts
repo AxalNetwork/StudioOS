@@ -214,8 +214,8 @@ export class CapacityControl extends DurableObject<CapacityEnv> {
     const next=await capacity.tick();
     const publication=await outbox.publish(this.store,id=>capacity.status(id),config.publication);
     const walk=capacity.lastTick;
-    if(walk?.budgetStop||walk?.apiErrors)console.log(JSON.stringify({component:'ci-capacity',event:'tick',visited:walk.visited,candidates:walk.candidates,
-      budgetStop:walk.budgetStop,apiErrors:walk.apiErrors,tickCalls:budget.tickCalls,publishCalls:budget.publishCalls}));
+    if(walk?.budgetStop||walk?.stalled||walk?.apiErrors)console.log(JSON.stringify({component:'ci-capacity',event:'tick',visited:walk.visited,candidates:walk.candidates,
+      budgetStop:walk.budgetStop,stalled:walk.stalled,apiErrors:walk.apiErrors,tickCalls:budget.tickCalls,publishCalls:budget.publishCalls}));
     if(next===null&&!publication&&!failures&&!garbage)await this.ctx.storage.deleteAlarm();
     else if(next===null&&!failures&&outbox.historyDelayMs>0){
       await this.ctx.storage.setAlarm(Date.now()+outbox.historyDelayMs);

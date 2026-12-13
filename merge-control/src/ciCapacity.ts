@@ -18,9 +18,10 @@ export interface CapacityStore {
   get(id: string): CapacityRequest | null;
   list(): CapacityRequest[];
   pending(): CapacityRequest[];
-  /** #10267: where the next tick's walk starts after a tick stopped on its call budget; null starts at the head. */
-  tickCursor?(): string | null;
-  setTickCursor?(id: string | null): void;
+  /** #10267: where the next tick's walk starts after a tick stopped on its call budget (a candidate and the shard
+   * index it reached); null starts at the head. */
+  tickCursor?(): { id: string; shard: number } | null;
+  setTickCursor?(id: string | null, shard?: number): void;
   count(): number;
   seen(id: string): boolean;
   newerParent(parentRunId: number, attempt: number): boolean;
@@ -61,7 +62,7 @@ export class SqlCapacityStore implements CapacityStore, CapacityCompactStore, Ca
       storage.sql.exec(`CREATE TABLE IF NOT EXISTS ci_capacity_parents (
         parent INTEGER PRIMARY KEY, attempt INTEGER NOT NULL)`);
       storage.sql.exec('CREATE TABLE IF NOT EXISTS ci_capacity_seen (id TEXT PRIMARY KEY)');
-      storage.sql.exec('CREATE TABLE IF NOT EXISTS ci_capacity_tick_cursor (k INTEGER PRIMARY KEY CHECK (k = 1), id TEXT NOT NULL)');
+      storage.sql.exec('CREATE TABLE IF NOT EXISTS ci_capacity_tick_cursor (k INTEGER PRIMARY KEY CHECK (k = 1), id TEXT NOT NULL, shard INTEGER NOT NULL DEFAULT 0)');
       // One-time upgrade of existing receipts; subsequent constructors do not rescan them.
       const missing = storage.sql.exec<{ state: string }>(`SELECT r.state FROM ci_capacity_requests r
         LEFT JOIN ci_capacity_index i ON i.id = r.id WHERE i.id IS NULL`).toArray();
@@ -84,12 +85,13 @@ export class SqlCapacityStore implements CapacityStore, CapacityCompactStore, Ca
   count(): number {
     return this.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM ci_capacity_requests').toArray()[0].n;
   }
-  tickCursor(): string | null {
-    return this.storage.sql.exec<{ id: string }>('SELECT id FROM ci_capacity_tick_cursor WHERE k = 1').toArray()[0]?.id ?? null;
+  tickCursor(): { id: string; shard: number } | null {
+    const row = this.storage.sql.exec<{ id: string; shard: number }>('SELECT id, shard FROM ci_capacity_tick_cursor WHERE k = 1').toArray()[0];
+    return row ? { id: row.id, shard: Number.isSafeInteger(row.shard) && row.shard >= 0 ? row.shard : 0 } : null;
   }
-  setTickCursor(id: string | null): void {
+  setTickCursor(id: string | null, shard = 0): void {
     if (id === null) this.storage.sql.exec('DELETE FROM ci_capacity_tick_cursor WHERE k = 1');
-    else this.storage.sql.exec('INSERT OR REPLACE INTO ci_capacity_tick_cursor (k, id) VALUES (1, ?)', id);
+    else this.storage.sql.exec('INSERT OR REPLACE INTO ci_capacity_tick_cursor (k, id, shard) VALUES (1, ?, ?)', id, shard);
   }
   seen(id: string): boolean {
     return this.storage.sql.exec('SELECT id FROM ci_capacity_seen WHERE id = ?', id).toArray().length > 0;
@@ -237,7 +239,8 @@ export class CiCapacity {
   private readonly pendingFailure: (id:string)=>boolean;
   private readonly correctionDue:(id:string)=>void;
   /** #10267: the last tick's walk. A budget stop is not an API error: it sends nothing and resumes from the cursor. */
-  lastTick: { visited: number; candidates: number; budgetStop: boolean; apiErrors: number; resumedFrom: string | null } | null = null;
+  lastTick: { visited: number; candidates: number; budgetStop: boolean; stalled: boolean; apiErrors: number; shards: number;
+    resumedFrom: { id: string; shard: number } | null } | null = null;
   constructor(store: CapacityStore, ports: CapacityPorts, repository: string, policy: CapacityPolicy, now: () => number = Date.now, pendingFailure: (id:string)=>boolean = ()=>false, correctionDue:(id:string)=>void = ()=>{}) {
     validateCapacityPolicy(policy);
     this.store = store; this.ports = ports; this.repository = repository;
@@ -426,16 +429,21 @@ export class CiCapacity {
         m + s.attempts.filter(x => x.profile === 'linux-x64' && !terminal(x) && x.phase !== 'running').length, 0), 0);
       let inventory: CapacityInventory | null | undefined; // One read per tick, and only when a shard could use it.
       let holds = 0;
-      // #10267: a tick that ran out of calls left a cursor at the candidate it could not finish. The next walk starts
-      // there, so a short budget rotates through the candidates instead of always cutting the same ones. A walk that
-      // finished starts at the head again, which keeps the oldest-first order #8626 relies on.
-      const resumedFrom = this.store.tickCursor?.() ?? null;
-      const at = resumedFrom === null ? -1 : pendingRequests.findIndex(r => r.submission.requestId === resumedFrom);
+      // #10267: a tick that ran out of calls left a cursor at the candidate and shard it could not finish. The next
+      // walk starts there, so a short budget rotates through the candidates (and through one candidate's shards)
+      // instead of always cutting the same ones. A walk that finished starts at the head again, which keeps the
+      // oldest-first order #8626 relies on.
+      const stored = this.store.tickCursor?.() ?? null;
+      const at = stored === null ? -1 : pendingRequests.findIndex(r => r.submission.requestId === stored.id);
+      const resumedFrom = at < 0 ? null : stored;
       const order = at > 0 ? [...pendingRequests.slice(at), ...pendingRequests.slice(0, at)] : pendingRequests;
-      const report = { visited: 0, candidates: pendingRequests.length, budgetStop: false, apiErrors: 0, resumedFrom };
+      const report = { visited: 0, candidates: pendingRequests.length, budgetStop: false, stalled: false, apiErrors: 0, shards: 0, resumedFrom };
       this.lastTick = report;
       for (const request of order) {
         report.visited++;
+        // The resumed candidate continues from the shard the last walk stopped in; its earlier shards were seen then.
+        const startShard = report.visited === 1 && resumedFrom ? Math.min(resumedFrom.shard, request.shards.length) : 0;
+        let shardAt = startShard;
         try {
           let held = 0;
           request.superseded = this.superseded(request);
@@ -460,7 +468,11 @@ export class CiCapacity {
             }
           } catch (e) { this.portError(e, report); /* Keep pending or previously verified failure. */ }
           this.store.save(request);
-          for (const shard of request.shards) {
+          let entered = false;
+          for (const [index, shard] of request.shards.entries()) {
+            if (index < startShard) continue;
+            if (entered) report.shards++;
+            entered = true; shardAt = index;
             // Recover observations from older owned children too. Contradictory test failure stays sticky.
             for (const previous of shard.attempts.filter(a => a.generation !== shard.generation && a.childRunId !== null)) {
               try {
@@ -566,15 +578,23 @@ export class CiCapacity {
             }
             this.store.save(request);
           }
+          if (entered) report.shards++;
           if (aggregateCapacity(request, this.now()).status !== 'pending' && request.shards.every(s => s.attempts.every(terminal))) {
             request.completedAt ??= this.now();
             this.store.save(request);
           }
         } catch (error) {
           if (!budgetSpent(error)) throw error;
-          // The budget is spent: nothing more is sent this tick. This candidate is the first one the next tick visits.
+          // The budget is spent: nothing more is sent this tick. The next tick starts at this candidate and shard.
           report.budgetStop = true; pending = true;
-          this.store.setTickCursor?.(request.submission.requestId);
+          let id = request.submission.requestId, shard = shardAt;
+          if (report.shards === 0 && resumedFrom && id === resumedFrom.id && shard === resumedFrom.shard) {
+            // Stalled: the share could not finish one shard from where the last walk stopped. Step past that shard,
+            // so one candidate that costs more than the share can never hold every other candidate back.
+            report.stalled = true; shard++;
+            if (shard >= request.shards.length) { id = (order[1] ?? order[0]).submission.requestId; shard = 0; }
+          }
+          this.store.setTickCursor?.(id, shard);
           break;
         }
       }
