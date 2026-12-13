@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>NIE25 · Revoke access</title><script src="./support.js"></script></head><body><x-dc><helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-underline-offset:2px}
+a:hover{color:#7c3aed}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.btn.t{background:transparent;border-color:transparent;color:var(--vt)}
+.btn.d{background:var(--neg);border-color:var(--neg);color:#fff}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
+.tag.k{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.tag.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:18px;border:1px solid var(--hair);background:var(--raised)}
+.ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--card);border:1px solid var(--hair2)}
+.row{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--hair)}
+.gl{font-size:12.5px;color:var(--mu);margin:0}
+.lb{font-size:12px;font-weight:700}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu);letter-spacing:.04em}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1420px;overflow:hidden;position:relative;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif">
+
+  <!-- the page (NIE23) behind the dialog -->
+  <div aria-hidden="true" style="position:absolute;left:0;top:0;width:1440px;height:880px;display:grid;grid-template-columns:196px 1fr 44px;overflow:hidden">
+    <aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:600">
+      <div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+      <span class="eye" style="padding:6px 20px 4px">HQ</span>
+      <span style="padding:8px 20px">Home</span><span style="padding:8px 20px">Network</span><span style="padding:8px 20px">Research</span>
+      <span style="margin:4px 8px;padding:8px 12px;border-radius:9px;background:var(--lav);color:var(--vt);font-weight:800">Admin console</span>
+    </aside>
+    <div style="display:flex;flex-direction:column">
+      <div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card)"></div>
+      <div style="padding:24px 30px;display:flex;flex-direction:column;gap:16px">
+        <span style="font-size:12px;color:var(--mu)">HQ › Team › <b style="color:var(--ink)">Network access</b></span>
+        <div style="display:flex;justify-content:space-between"><div><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Network access</h1><p class="gl" style="margin-top:6px">Who may work introduction requests and who decides requester readiness.</p></div><span class="btn p">+ Grant access</span></div>
+        <div class="card"><b style="font-size:15px">Operators <span class="mo" style="color:var(--mu)">[2]</span></b>
+          <div class="row"><div style="flex:1"><b>[Sam Okafor]</b> <span class="tag k">Operator</span> <span class="tag am">⊘ Not an HQ admin</span><p class="gl">Granted <span class="mo">[3 Oct 2026]</span> by [Iris Chen]</p></div><span class="btn">Revoke [Sam Okafor]'s operator access</span></div>
+          <div class="row"><div style="flex:1"><b>[Tom Becker]</b> <span class="tag k">Operator</span><p class="gl">Granted <span class="mo">[12 Nov 2026]</span> by [Iris Chen]</p></div><span class="btn" style="outline:2px solid #7c3aed;outline-offset:2px">Revoke [Tom Becker]'s operator access</span></div>
+        </div>
+        <div class="card"><b style="font-size:15px">Reviewers <span class="mo" style="color:var(--mu)">[1]</span></b>
+          <div class="row"><div style="flex:1"><b>[Tom Becker]</b> <span class="tag k">Reviewer</span><p class="gl">Granted <span class="mo">[20 Nov 2026]</span> by [Iris Chen]</p></div><span class="btn">Revoke [Tom Becker]'s reviewer access</span></div>
+        </div>
+      </div>
+    </div>
+    <aside style="background:var(--card);border-left:1px solid var(--hair)"></aside>
+  </div>
+  <div aria-hidden="true" style="position:absolute;left:0;top:0;width:1440px;height:880px;background:rgba(24,24,27,.42)"></div>
+
+  <!-- step 1 · Scope and Review -->
+  <section role="alertdialog" aria-modal="true" aria-labelledby="rk-t" aria-describedby="rk-d" style="position:absolute;left:480px;top:250px;width:480px;box-sizing:border-box;background:var(--card);border:1px solid var(--hair);border-radius:14px;box-shadow:0 10px 40px rgba(24,24,27,.18);padding:22px 24px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <span class="eye">Step 1 of 3 · Scope and review</span>
+      <h2 id="rk-t" style="margin:0;font-size:17px;font-weight:800">Revoke [Tom Becker]'s operator access?</h2>
+    </div>
+    <p id="rk-d" style="margin:0;font-size:14px;line-height:21px"><b>[Tom Becker] loses operator access now.</b> Cases assigned to them stay assigned.</p>
+    <p class="gl" style="line-height:18px">Their reviewer grant is a separate row and is not changed.</p>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label class="lb" for="rr">Reason <span style="color:var(--mu);font-weight:600">(required)</span></label>
+      <textarea id="rr" aria-describedby="rr-c" style="height:84px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;font:13px/19px 'Space Grotesk',sans-serif;color:var(--ink);resize:none">[Cohort ended. Tom hands the introductions queue back to Lena.]</textarea>
+      <div style="display:flex;justify-content:space-between"><span class="mo" style="font-size:11.5px;color:var(--mu)">Kept in the audit log with the revoke.</span><span id="rr-c" class="mo" style="font-size:11.5px;color:var(--mu)">[61] / 500</span></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--hair);padding-top:14px">
+      <button type="button" class="btn">Cancel</button>
+      <button type="button" class="btn d">Revoke operator access</button>
+    </div>
+  </section>
+
+  <!-- the later steps -->
+  <div style="position:absolute;left:0;top:880px;width:1440px;height:540px;box-sizing:border-box;padding:28px 30px;border-top:1px solid var(--hair2);display:grid;grid-template-columns:repeat(3,1fr);gap:24px;align-items:start">
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="cap">2 · CONFIRM IT'S YOU (when asked)</span>
+      <div style="border:1.5px dashed var(--hair2);border-radius:12px;padding:22px 20px;display:flex;flex-direction:column;gap:10px;background:var(--card)">
+        <b style="font-size:15px">Confirm it's you</b>
+        <p class="gl" style="line-height:19px">The shipped step-up modal, reused as drawn on "HQ Team Inline Instructions" (HTM03). Not redrawn here.</p>
+        <p class="gl" style="line-height:19px">It appears only when the Worker asks for it. Cancel returns to the dialog with the reason kept.</p>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="cap">3 · RESULT (dialog closed, the row leaves)</span>
+      <div class="nt" role="status" style="background:var(--posBg);border-color:var(--posE)"><span class="ic" aria-hidden="true" style="color:var(--pos);border-color:var(--posE)">✓</span><div><b>Revoked <span class="mo">[13 Dec 2026]</span> by [Iris Chen].</b><br>Recorded in the audit log. <a href="#">Open the audit log</a>. Nobody is notified.</div></div>
+      <section class="card" aria-labelledby="res-op" tabindex="-1" style="outline:2px solid #7c3aed;outline-offset:2px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><h3 id="res-op" style="margin:0;font-size:15px;font-weight:800">Operators <span class="mo" style="color:var(--mu)">[1]</span></h3><span class="mo" style="font-size:11px;color:var(--mu)">grants in force now</span></div>
+        <div class="row"><div style="flex:1;display:flex;flex-direction:column;gap:4px"><div><b>[Sam Okafor]</b> <span class="tag k">Operator</span> <span class="tag am">⊘ Not an HQ admin</span></div><p class="gl">Granted <span class="mo">[3 Oct 2026]</span> by [Iris Chen]</p></div><button type="button" class="btn" style="font-size:11.5px" aria-label="Revoke [Sam Okafor]'s operator access">Revoke</button></div>
+        <p class="gl" style="font-size:11.5px">[Tom Becker]'s operator row is gone. Focus moves to the Operators heading. Their reviewer row stays.</p>
+      </section>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="cap">A LAPSED HOLDER IS REVOKED THE SAME WAY</span>
+      <section class="card" role="alertdialog" aria-labelledby="lp-t">
+        <h2 id="lp-t" style="margin:0;font-size:16px;font-weight:800">Revoke [Sam Okafor]'s operator access?</h2>
+        <div class="nt" style="background:var(--amBg);border-color:var(--amE)"><span class="ic" aria-hidden="true" style="color:var(--amT);border-color:var(--amE)">⊘</span><div><b>[Sam Okafor] is not an HQ admin.</b> The desks refuse them already; revoking ends the grant, and the audit log keeps the receipt.</div></div>
+        <p style="margin:0;font-size:13.5px;line-height:20px"><b>[Sam Okafor] loses operator access now.</b> Cases assigned to them stay assigned.</p>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label class="lb" for="lr">Reason <span style="color:var(--mu);font-weight:600">(required)</span></label>
+          <input id="lr" value="[Left the HQ team in November.]" style="height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Space Grotesk',sans-serif;color:var(--ink)">
+          <span class="mo" style="font-size:11.5px;color:var(--mu);align-self:flex-end">[29] / 500</span>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn d">Revoke operator access</button></div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1420}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>

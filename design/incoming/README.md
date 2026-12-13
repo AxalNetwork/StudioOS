@@ -2958,6 +2958,16 @@ Violet dashed ◇ tags mark values the platform does not record yet (runs now, w
 
 ◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
 
+## Landed 2026-12-13 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
+
+Three canvases drawn on 2026-12-13 from S01's Claude Design prompts and approved by the owner the same day. Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and a note.
+
+- **`build-roadmap-shortcut-key-results/`**: BLR09 (`Main.dc.html`) with `BLR09B` to `BLR09F`. The key-result editor on By quarter, which extends `Build Roadmap Shortcut` (#8776, D8776-p4).
+- **`research-market-study-reviewers/`**: RST-26 (`Main.dc.html`) with `RST-26B` to `RST-26F` and `RST-27` to `RST-27H`. They are the reviewer boards that `Research Markets Market Study Models and Report` held for the owner (#7703, D7703-p4). The note lists the changes still to make to that canvas's RST-29 to RST-35.
+- **`network-access/`**: NIE23 (`Main.dc.html`) with `NIE24` to `NIE33`. `/hq/network/access`, which extends `Network External Introduction Requests` (#10158, D10158).
+
+None is built yet. Names, figures and dates are sample content; ◇ marks backend work, and owner questions are drawn as their answered option A.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).
