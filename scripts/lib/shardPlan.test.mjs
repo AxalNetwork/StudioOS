@@ -35,7 +35,7 @@ test('coverage rejects dropped, repeated, extra and duplicate input files', () =
 
 
 test('newest main artifact includes merged queue SHAs and excludes newer unmerged PRs', () => {
-  const row = (id, sha, branch) => ({ id, name: 'test-deps-sha', expired: false, created_at: `2026-11-11T12:0${id}:00Z`, workflow_run: { head_sha: sha, head_branch: branch } });
+  const row = (id, sha, branch) => ({ id, name: `test-deps-${sha}`, expired: false, created_at: `2026-11-11T12:0${id}:00Z`, workflow_run: { head_sha: sha, head_branch: branch } });
   const artifacts = [row(1, 'old', 'main'), row(2, 'merged', 'gh-readonly-queue/main/pr-1'), row(3, 'unmerged', 'feature')];
   assert.equal(newestMainArtifact(artifacts, [{sha:'old'}, {sha:'merged'}]).id, 2);
   assert.equal(newestMainArtifact(artifacts, []), null);
