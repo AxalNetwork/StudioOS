@@ -53,7 +53,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserPlan, inCI, launchFailure } from './lib/browserCheck.mjs';
-import { RELOAD_CEILING, reloadVerdict, updateVerdict } from './lib/reloadVerdict.mjs';
+import { RELOAD_CEILING, isMarkedReload, reloadVerdict, updateVerdict } from './lib/reloadVerdict.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'docs');
@@ -116,8 +116,17 @@ const NEW_VERSION = `${OLD_VERSION}-update-check`;
 const NEW_ENTRY = ENTRY && ENTRY.replace(/\.js$/, 'v2.js');
 const VERSION_2 = new Map();
 if (ENTRY && OLD_VERSION) {
-  VERSION_2.set('/sw.js', Buffer.from(SW_SOURCE.replace(`const VERSION = '${OLD_VERSION}';`, `const VERSION = '${NEW_VERSION}';`)));
-  VERSION_2.set(NEW_ENTRY, readFileSync(ASSETS.get(ENTRY)));
+  // Test-only additions, never shipped: version 2's worker answers a version handshake on a MessageChannel,
+  // so the check reads which worker controls THIS tab rather than inferring it from origin-wide cache names,
+  // and version 2's entry sets a marker before its own code runs, so "the tab runs version 2" means its
+  // script executed, not only that its tag is in the HTML. Import declarations are hoisted, so a leading
+  // statement keeps the module valid.
+  VERSION_2.set('/sw.js', Buffer.from(`${SW_SOURCE.replace(`const VERSION = '${OLD_VERSION}';`, `const VERSION = '${NEW_VERSION}';`)}
+self.addEventListener('message', (event) => {
+  if (event.data === 'AXAL_VERSION_CHECK' && event.ports && event.ports[0]) event.ports[0].postMessage(VERSION);
+});
+`));
+  VERSION_2.set(NEW_ENTRY, Buffer.concat([Buffer.from('globalThis.__axalV2Executed = true;\n'), readFileSync(ASSETS.get(ENTRY))]));
   for (const [path, file] of ASSETS) {
     if (!path.endsWith('.html')) continue;
     const html = readFileSync(file, 'utf8');
@@ -160,8 +169,17 @@ await ctx.route('**/api/**', (route) => route.fulfill({
 
 const failures = [];
 const page = await ctx.newPage();
+// #10249: every main-frame navigation counts toward the ceiling; only a NEW document counts as a reload, and
+// only a navigation whose URL carries a positive `__swreload` counts as the update reload (reloadVerdict.mjs).
 let navigations = 0;
-page.on('framenavigated', (f) => { if (f === page.mainFrame()) navigations += 1; });
+let markedNavigations = 0;
+let documents = 0;
+page.on('framenavigated', (f) => {
+  if (f !== page.mainFrame()) return;
+  navigations += 1;
+  if (isMarkedReload(f.url())) markedNavigations += 1;
+});
+page.on('domcontentloaded', () => { documents += 1; });
 
 const ROUTE = '/login/';
 try {
@@ -193,7 +211,11 @@ try {
   //    an unbounded one reloads on every single dispatch, because each reload
   //    hands the next document a fresh flag.
   const DISPATCHES = 6;
+  const oldBuild = await page.evaluate(
+    () => document.querySelector('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') ?? null);
   navigations = 0;
+  markedNavigations = 0;
+  documents = 0;
   for (let i = 0; i < DISPATCHES; i += 1) {
     await page.evaluate(() => {
       navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
@@ -207,7 +229,8 @@ try {
   // page SETTLES — not an exact count. Six dispatches producing six navigations
   // is the loop; six producing one or two is the bound doing its job. #10249:
   // and at least one — zero means the update reload never happened at all.
-  console.log(`  ${DISPATCHES} controllerchange events → ${navigations} navigation(s) (bound 1..${RELOAD_CEILING})`);
+  console.log(`  ${DISPATCHES} controllerchange events → ${navigations} navigation(s), ${documents} new document(s), `
+    + `${markedNavigations} carrying __swreload (bound 1..${RELOAD_CEILING})`);
 
   // 4. And the bound must be readable from where it was stored, not just from a
   //    variable that happened to survive.
@@ -215,7 +238,9 @@ try {
     url: window.location.search,
     stored: (() => { try { return sessionStorage.getItem('axal:sw-reload-attempts'); } catch { return null; } })(),
   }));
-  failures.push(...reloadVerdict({ navigations, stored: carried.stored, url: carried.url, booted, dispatches: DISPATCHES }));
+  failures.push(...reloadVerdict({
+    documents, navigations, markedNavigations, stored: carried.stored, url: carried.url, oldBuild, booted, dispatches: DISPATCHES,
+  }));
 } catch (e) {
   failures.push(String(e).split('\n')[0].slice(0, 160));
 }
@@ -230,20 +255,40 @@ async function settle(p, ms) {
     try { await p.waitForLoadState('domcontentloaded', { timeout: 2000 }); return; } catch { /* still navigating */ }
   }
 }
+// Retries only while a navigation replaces the page's context; any other error is a finding, and a state that
+// cannot be read at the end is a failure, never an earlier snapshot reused.
+const NAVIGATING = /Execution context was destroyed|navigat|Target closed|Cannot find context/i;
 async function pageState(p) {
+  let last = '';
   for (let attempt = 0; attempt < 10; attempt += 1) {
     try {
-      return await p.evaluate(async (asset) => ({
-        controlled: !!navigator.serviceWorker.controller,
-        cacheNames: await caches.keys(),
-        build: document.querySelector('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') ?? null,
-        assetStatus: await fetch(asset, { cache: 'no-store' }).then((r) => r.status, () => 0),
-        url: window.location.search,
-        stored: (() => { try { return sessionStorage.getItem('axal:sw-reload-attempts'); } catch { return null; } })(),
-      }), NEW_ENTRY);
-    } catch { await p.waitForTimeout(500); /* a navigation replaced the context; read the new one */ }
+      return await p.evaluate(async (asset) => {
+        const ctrl = navigator.serviceWorker.controller;
+        const controllerVersion = ctrl ? await new Promise((resolve) => {
+          const channel = new MessageChannel();
+          const timer = setTimeout(() => resolve(null), 2000);
+          channel.port1.onmessage = (event) => { clearTimeout(timer); resolve(String(event.data)); };
+          ctrl.postMessage('AXAL_VERSION_CHECK', [channel.port2]);
+        }) : null;
+        return {
+          controlled: !!ctrl,
+          controllerVersion,
+          cacheNames: await caches.keys(),
+          build: document.querySelector('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') ?? null,
+          booted: !!window.__axalBooted,
+          newBuildExecuted: globalThis.__axalV2Executed === true,
+          assetStatus: await fetch(asset, { cache: 'no-store' }).then((r) => r.status, () => 0),
+          url: window.location.search,
+          stored: (() => { try { return sessionStorage.getItem('axal:sw-reload-attempts'); } catch { return null; } })(),
+        };
+      }, NEW_ENTRY);
+    } catch (e) {
+      last = String(e).split('\n')[0];
+      if (!NAVIGATING.test(last)) return { error: last };
+      await p.waitForTimeout(500);
+    }
   }
-  return null;
+  return { error: `the page kept navigating: ${last}` };
 }
 if (!ENTRY || !OLD_VERSION) {
   failures.push(`two versions: docs/ has no ${ENTRY ? "`const VERSION = '…'` in sw.js" : 'hashed entry script in index.html'} to change`);
@@ -253,42 +298,54 @@ if (!ENTRY || !OLD_VERSION) {
   await ctx2.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   const tab = await ctx2.newPage();
   let tabNavigations = 0;
-  tab.on('framenavigated', (f) => { if (f === tab.mainFrame()) tabNavigations += 1; });
+  let tabMarked = 0;
+  let tabDocuments = 0;
+  tab.on('framenavigated', (f) => {
+    if (f !== tab.mainFrame()) return;
+    tabNavigations += 1;
+    if (isMarkedReload(f.url())) tabMarked += 1;
+  });
+  tab.on('domcontentloaded', () => { tabDocuments += 1; });
   try {
     served = 1;
+    // Counted from the very first document: a first-install reload that lands before control is observed is
+    // still a reload of a new visitor. Every document beyond the first one, up to the deliberate reload, fails.
     await tab.goto(base + ROUTE, { waitUntil: 'domcontentloaded', timeout: 20000 });
     const firstControlled = await tab.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15000 })
       .then(() => true, () => false);
     if (!firstControlled) throw new Error('two versions: version 1 never took control of the first visit');
-    tabNavigations = 0;
     await tab.waitForTimeout(1500);
-    const firstVisitNavigations = tabNavigations;
+    const firstVisitNavigations = tabDocuments - 1;
 
     await tab.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
     await tab.waitForFunction(() => !!window.__axalBooted, null, { timeout: 15000 });
     // No typing step: `whenIdle` defers the update reload only while a recording runs
     // (lib/captureGuard.js), not while someone types, so there is no typing-idle behaviour to assert (#10249).
+    const before = await pageState(tab);
+    if (before.error) throw new Error(`two versions: version 1's state could not be read (${before.error})`);
 
     served = 2;
     tabNavigations = 0;
+    tabMarked = 0;
+    tabDocuments = 0;
     await tab.evaluate(() => navigator.serviceWorker.getRegistration().then((registration) => registration.update()));
     const deadline = Date.now() + 20000;
-    let state = null;
     while (Date.now() < deadline) {
       await settle(tab, 2000);
-      state = await pageState(tab);
-      if (state && state.build === NEW_ENTRY && state.cacheNames.includes(`studioos-precache-${NEW_VERSION}`)) break;
+      const s = await pageState(tab);
+      if (!s.error && s.build === NEW_ENTRY && s.booted && s.controllerVersion === NEW_VERSION) break;
       await tab.waitForTimeout(500);
     }
     await tab.waitForTimeout(1200);
-    state = (await pageState(tab)) || state || {};
-    const navigationsAfterUpdate = tabNavigations;
-    console.log(`  two versions: ${OLD_VERSION} → ${NEW_VERSION}, ${navigationsAfterUpdate} navigation(s), `
-      + `tab on ${state.build}`);
+    const state = await pageState(tab);
+    if (state.error) throw new Error(`two versions: the final state could not be read (${state.error})`);
+    console.log(`  two versions: ${OLD_VERSION} → ${NEW_VERSION}, ${tabNavigations} navigation(s), ${tabDocuments} new `
+      + `document(s), ${tabMarked} carrying __swreload, controller answers ${state.controllerVersion}, tab on ${state.build}`);
     failures.push(...updateVerdict({
-      firstVisitNavigations, controlled: !!state.controlled, cacheNames: state.cacheNames || [],
-      oldVersion: OLD_VERSION, newVersion: NEW_VERSION, build: state.build ?? null, newBuild: NEW_ENTRY,
-      assetStatus: state.assetStatus ?? 0, navigations: navigationsAfterUpdate, stored: state.stored ?? null, url: state.url ?? '',
+      firstVisitNavigations, preStored: before.stored, controlled: state.controlled, controllerVersion: state.controllerVersion,
+      cacheNames: state.cacheNames, oldVersion: OLD_VERSION, newVersion: NEW_VERSION, build: state.build, newBuild: NEW_ENTRY,
+      oldBuild: before.build, booted: state.booted, newBuildExecuted: state.newBuildExecuted, assetStatus: state.assetStatus,
+      documents: tabDocuments, navigations: tabNavigations, markedNavigations: tabMarked, stored: state.stored, url: state.url,
     }).map((f) => `two versions: ${f}`));
   } catch (e) {
     failures.push(String(e).split('\n')[0].slice(0, 160));

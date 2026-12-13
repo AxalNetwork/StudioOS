@@ -5,72 +5,136 @@
 // zero navigations used to pass, so a build whose update listener was removed or never armed was
 // reported healthy. updateVerdict judges the two-version case, where a real second service-worker
 // version is installed from the same server and the tab must end on it.
+//
+// WHAT COUNTS AS THE UPDATE RELOAD. Not any navigation: a redirect or a history push is not it. The reload
+// (`reloadWithinBudget` in frontend/src/lib/reloadGuard.js) records `<n>@<build>` in sessionStorage and
+// navigates to the same URL with `__swreload=<n>`. So the evidence is a NEW document, reached by a navigation
+// whose URL carries a positive `__swreload`, and an attempt recorded against the build that reloaded. A zero,
+// empty or malformed marker, or one recorded against another build, is not evidence.
 
 /** A reload may land as more than one `framenavigated`; the budget is one (MAX_SW_RELOADS in lib/pwa.js). */
 export const RELOAD_CEILING = 3;
 
-const recorded = (stored, url) => !!stored || /(?:^|[?&])__swreload=/.test(String(url || ''));
+const positive = (s) => /^\d+$/.test(String(s)) && Number(s) >= 1;
+
+/** The `__swreload` value a URL or search string carries, or null. */
+export function reloadMarker(url) {
+  const s = String(url || '');
+  const search = s.includes('?') ? s.slice(s.indexOf('?')) : s;
+  let v = null;
+  try { v = new URLSearchParams(search).get('__swreload'); } catch { return null; }
+  return v;
+}
+
+/** Whether a navigation URL is the update reload's: it carries a positive `__swreload`. */
+export const isMarkedReload = (url) => positive(reloadMarker(url));
 
 /**
- * @param {{ navigations: number, stored?: string|null, url?: string, booted?: boolean, dispatches?: number, ceiling?: number }} o
- *   navigations: main-frame navigations the storm produced; stored: `axal:sw-reload-attempts`;
- *   url: the page's search string after the storm; booted: whether the armed reload set `__axalBooted`.
+ * Whether the attempt is recorded where the next document reads it.
+ * @param {{ stored?: string|null, url?: string, oldBuild?: string|null }} o
+ *   stored: `axal:sw-reload-attempts` (`<n>@<build>`, or `<n>` where no build is known); url: the search string;
+ *   oldBuild: the entry script of the document that reloaded.
+ * @returns {string|null} why the evidence is not valid, or null when it is
+ */
+export function attemptProblem({ stored = null, url = '', oldBuild = null }) {
+  if (stored != null) {
+    const m = /^(\d+)(?:@(.+))?$/.exec(String(stored));
+    if (!m || !positive(m[1])) return `the stored attempt "${stored}" is not a positive count`;
+    if (oldBuild && m[2] && m[2] !== oldBuild) return `the stored attempt "${stored}" belongs to another build, not ${oldBuild}`;
+    return null;
+  }
+  const marker = reloadMarker(url);
+  if (marker == null) return 'the page reloaded but recorded the attempt nowhere — the next document has a fresh budget';
+  if (!positive(marker)) return `the URL marker __swreload="${marker}" is not a positive count`;
+  return null;
+}
+
+/**
+ * @param {{
+ *   documents: number, navigations: number, markedNavigations: number, stored?: string|null, url?: string,
+ *   oldBuild?: string|null, booted?: boolean, dispatches?: number, ceiling?: number,
+ * }} o
+ *   documents: new documents the storm produced; navigations: every main-frame navigation (for the ceiling);
+ *   markedNavigations: navigations whose URL carried a positive `__swreload`; stored: `axal:sw-reload-attempts`;
+ *   url: the search string after the storm; oldBuild: the entry the armed page ran; booted: whether it set `__axalBooted`.
  * @returns {string[]} failures, empty when the storm reloaded within its bound and recorded the attempt
  */
-export function reloadVerdict({ navigations, stored = null, url = '', booted = true, dispatches = 6, ceiling = RELOAD_CEILING }) {
+export function reloadVerdict({
+  documents, navigations, markedNavigations, stored = null, url = '', oldBuild = null,
+  booted = true, dispatches = 6, ceiling = RELOAD_CEILING,
+}) {
   const failures = [];
   if (booted === false) {
     failures.push('the reloaded page never set __axalBooted, so the update listener was never shown to be armed');
   }
-  if (!Number.isInteger(navigations) || navigations < 0) {
-    failures.push(`the navigation count is not a count (${navigations})`);
-    return failures;
+  for (const [name, n] of [['navigation', navigations], ['document', documents], ['marked navigation', markedNavigations]]) {
+    if (!Number.isInteger(n) || n < 0) {
+      failures.push(`the ${name} count is not a count (${n})`);
+      return failures;
+    }
   }
-  if (navigations === 0) {
-    failures.push(`${dispatches} controllerchange events produced no navigation — the update reload never happened `
+  if (documents === 0) {
+    failures.push(`${dispatches} controllerchange events produced no new document — the update reload never happened `
       + '(its listener is missing or was never armed)');
+  } else if (markedNavigations === 0) {
+    failures.push('a new document loaded, but no navigation carried __swreload=<n> — it was not the update reload');
   }
   if (navigations > ceiling) {
     failures.push(`${dispatches} controllerchange events produced ${navigations} navigations `
       + `(ceiling ${ceiling}) — the reload is not bounded across reloads`);
   }
-  if (navigations > 0 && !recorded(stored, url)) {
-    failures.push('the page reloaded but recorded the attempt nowhere — the next document has a fresh budget');
+  if (documents > 0) {
+    const problem = attemptProblem({ stored, url, oldBuild });
+    if (problem) failures.push(problem);
   }
   return failures;
 }
 
 /**
  * @param {{
- *   firstVisitNavigations: number, controlled: boolean, cacheNames: string[], oldVersion: string, newVersion: string,
- *   build: string|null, newBuild: string, assetStatus: number, navigations: number, stored?: string|null, url?: string,
- *   ceiling?: number,
+ *   firstVisitNavigations: number, preStored?: string|null, controlled: boolean, controllerVersion?: string|null,
+ *   cacheNames: string[], oldVersion: string, newVersion: string, build: string|null, newBuild: string, oldBuild?: string|null,
+ *   booted?: boolean, newBuildExecuted?: boolean, assetStatus: number, documents: number, navigations: number,
+ *   markedNavigations: number, stored?: string|null, url?: string, ceiling?: number,
  * }} o
- *   firstVisitNavigations: navigations after the first visit's worker took control (must be 0);
- *   cacheNames: `caches.keys()` once the update settled; build: the entry script the tab runs afterwards;
- *   assetStatus: the status of a request for version 2's renamed asset; navigations: after `registration.update()`.
- * @returns {string[]} failures, empty when version 2 took control and the tab reloaded onto it within the bound
+ *   firstVisitNavigations: documents the first visit loaded beyond its own, before it was deliberately reloaded (must
+ *   be 0); preStored: the attempt record just before the update (must be empty, so the evidence after it is fresh);
+ *   controllerVersion: the VERSION the tab's own controller answers with; cacheNames: install evidence;
+ *   build, booted, newBuildExecuted: the final document's entry, its boot flag and version 2's executed marker.
+ * @returns {string[]} failures, empty when version 2 controls the tab and the tab reloaded onto it within the bound
  */
 export function updateVerdict({
-  firstVisitNavigations, controlled, cacheNames, oldVersion, newVersion,
-  build, newBuild, assetStatus, navigations, stored = null, url = '', ceiling = RELOAD_CEILING,
+  firstVisitNavigations, preStored = null, controlled, controllerVersion = null, cacheNames, oldVersion, newVersion,
+  build, newBuild, oldBuild = null, booted = false, newBuildExecuted = false, assetStatus,
+  documents, navigations, markedNavigations, stored = null, url = '', ceiling = RELOAD_CEILING,
 }) {
   const failures = [];
   if (firstVisitNavigations !== 0) {
     failures.push(`a first visit reloaded ${firstVisitNavigations} time(s) when the worker installed — a new visitor must not be reloaded`);
   }
+  if (preStored != null) failures.push(`an attempt ("${preStored}") was already recorded before the update, so the evidence after it is not fresh`);
+  if (!controlled) failures.push('no service worker controls the tab after the update');
+  else if (controllerVersion !== newVersion) {
+    failures.push(`the tab's controller answers ${controllerVersion == null ? 'nothing' : `"${controllerVersion}"`}, not version 2's "${newVersion}"`);
+  }
   const names = Array.isArray(cacheNames) ? cacheNames : [];
   const has = (version) => names.includes(`studioos-precache-${version}`);
-  if (!controlled) failures.push('no service worker controls the tab after the update');
-  if (!has(newVersion)) failures.push(`version 2 (${newVersion}) never took control: its precache is absent`);
+  if (!has(newVersion)) failures.push(`version 2 (${newVersion}) never installed: its precache is absent`);
   if (has(oldVersion)) failures.push(`version 1 (${oldVersion}) still holds its precache: version 2 never activated`);
   if (assetStatus !== 200) failures.push(`version 2's renamed asset answered ${assetStatus}, not 200`);
   if (build !== newBuild) failures.push(`the tab runs ${build || 'no entry script'}, not version 2's ${newBuild}`);
-  if (!Number.isInteger(navigations) || navigations < 1) {
+  else if (!newBuildExecuted) failures.push(`version 2's ${newBuild} is in the page but never executed`);
+  if (!booted) failures.push('the document after the update never set __axalBooted — version 2 did not boot');
+  const counts = [documents, navigations, markedNavigations];
+  if (!counts.every((n) => Number.isInteger(n) && n >= 0)) {
+    failures.push(`the update's counts are not counts (${counts.join(', ')})`);
+  } else if (documents < 1) {
     failures.push('the tab never reloaded onto version 2');
   } else {
+    if (markedNavigations < 1) failures.push('the tab reloaded, but no navigation carried __swreload=<n> — it was not the update reload');
     if (navigations > ceiling) failures.push(`the update produced ${navigations} navigations (ceiling ${ceiling})`);
-    if (!recorded(stored, url)) failures.push('the update reload recorded its attempt nowhere');
+    const problem = attemptProblem({ stored, url, oldBuild });
+    if (problem) failures.push(`the update reload: ${problem}`);
   }
   return failures;
 }
