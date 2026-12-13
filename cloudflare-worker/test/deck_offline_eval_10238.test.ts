@@ -90,10 +90,10 @@ test('model quality comes from table rows, never a matching prompt hash or offli
 test('--write records a passing offline receipt for current prompts and refuses broken/stale results', () => {
   const dir = mkdtempSync(join(tmpdir(), 'deck-gate-10238-'));
   const docPath = join(dir, 'EVAL.md');
-  const original = readFileSync('documentation/product/ELEMENT_EVAL.md', 'utf8');
+  const evalDoc = readFileSync('documentation/product/ELEMENT_EVAL.md', 'utf8');
   const offline = () => ({ pass: true, result: report, line: `${report.passed} / ${report.total} fixtures passed` });
   try {
-    writeFileSync(docPath, original);
+    writeFileSync(docPath, evalDoc);
     assert.equal(main(['--write'], {}, { offline, docPath }), 0);
     const updated = readFileSync(docPath, 'utf8');
     assert.match(updated, /<!-- offline-rubric: /);
@@ -111,14 +111,14 @@ test('--write records a passing offline receipt for current prompts and refuses 
 test('missing hash remains unavailable when offline controls also fail, without blessing a record', () => {
   const dir = mkdtempSync(join(tmpdir(), 'deck-missing-10238-'));
   const docPath = join(dir, 'EVAL.md');
-  const original = readFileSync('documentation/product/ELEMENT_EVAL.md', 'utf8').replace(/<!-- prompts-hash: [a-f0-9]{64} -->/, '');
+  const evalDoc = readFileSync('documentation/product/ELEMENT_EVAL.md', 'utf8').replace(/<!-- prompts-hash: [a-f0-9]{64} -->/, '');
   const failed = () => ({ pass: false, line: '60 / 61 fixtures passed (FAIL)' });
   const passed = () => ({ pass: true, result: report, line: '61 / 61 fixtures passed' });
   try {
-    writeFileSync(docPath, original);
+    writeFileSync(docPath, evalDoc);
     for (const args of [[], ['--write']]) {
       assert.equal(main(args, { PROMPT_EVAL_WAIVER: 'true' }, { offline: failed, docPath }), 2);
-      assert.equal(readFileSync(docPath, 'utf8'), original);
+      assert.equal(readFileSync(docPath, 'utf8'), evalDoc);
     }
     assert.equal(main([], {}, { offline: passed, docPath }), 2);
     assert.equal(main(['--write'], {}, { offline: passed, docPath }), 0);
