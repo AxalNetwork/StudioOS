@@ -43,12 +43,17 @@ if (a[0] !== 's3api') { console.error('unexpected'); process.exit(64); }
 const op = a[1]; const key = arg('--key');
 if (op === 'put-object') {
   const f = at(key);
+  // D10260: FAIL_PUT_AT=N refuses the Nth put before it lands (an interrupted attempt);
+  // LOST_PUT_AT=N stores the Nth put and then reports an error (a lost response).
+  const nth = (() => { const c = path.join(store, '.puts'); fs.mkdirSync(store, { recursive: true }); const n = (fs.existsSync(c) ? Number(fs.readFileSync(c, 'utf8')) : 0) + 1; fs.writeFileSync(c, String(n)); return n; })();
+  if (Number(process.env.FAIL_PUT_AT) === nth) { console.error('An error occurred (RequestTimeout) when calling the PutObject operation'); process.exit(254); }
   if (arg('--if-none-match') === '*' && fs.existsSync(f)) { console.error('An error occurred (PreconditionFailed) when calling the PutObject operation (412)'); process.exit(254); }
   const body = fs.readFileSync(arg('--body'));
   if (arg('--checksum-sha256') !== crypto.createHash('sha256').update(body).digest('base64')) { console.error('An error occurred (BadDigest) when calling the PutObject operation'); process.exit(254); }
   const meta = Object.fromEntries((arg('--metadata') || '').split(',').filter(Boolean).map((kv) => kv.split('=')));
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, body); fs.writeFileSync(f + '.meta', JSON.stringify(meta));
+  if (Number(process.env.LOST_PUT_AT) === nth) { console.error('An error occurred (InternalError) when calling the PutObject operation'); process.exit(254); }
   console.log('{}'); process.exit(0);
 }
 if (op === 'head-object') {

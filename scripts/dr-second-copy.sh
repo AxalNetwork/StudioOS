@@ -27,7 +27,9 @@
 #      attempt). Anything else fails, and nothing is replaced.
 #   4. On the first export of a month, the same pair also goes under
 #      `<prefix>/monthly/<YYYY-MM>/`.
-#   5. Read the daily ciphertext's metadata back and check its size and sha256.
+#   5. Read each pair back: the ciphertext's size and sha256, and the
+#      manifest's `ciphertext-sha256`, which must name that same ciphertext
+#      whichever attempt wrote each half (D10260).
 #
 # The credential is the owner's WRITE-ONLY key for that bucket: this script
 # calls `s3api put-object` and `s3api head-object` and nothing else. It never
@@ -84,57 +86,81 @@ CT_SHA=$(sha256sum "${TMP}/backup.sql.age" | cut -d' ' -f1)
 CT_B64=$(openssl dgst -sha256 -binary "${TMP}/backup.sql.age" | base64)
 CT_SIZE=$(file_bytes "${TMP}/backup.sql.age")
 
-# 2. The copy manifest.
-jq --arg sha "${CT_SHA}" --argjson size "${CT_SIZE}" --arg recipient "${RECIPIENT}" \
-  '. + {independent_copy: {encryption: "age", recipient: $recipient, ciphertext_sha256: $sha, ciphertext_size_bytes: $size}}' \
-  "${MANIFEST}" > "${TMP}/manifest.json"
-MF_SHA=$(sha256sum "${TMP}/manifest.json" | cut -d' ' -f1)
-MF_B64=$(openssl dgst -sha256 -binary "${TMP}/manifest.json" | base64)
-
 s3() { aws s3api "$@" --endpoint-url "${ENDPOINT}" --region "${REGION}"; }
 
 # One conditional, checksummed put. An existing key is fine only when it holds
-# this same export (a retried attempt); anything else is never replaced.
-ALREADY=0
+# this same export (a retried attempt); anything else is never replaced. Sets
+# STORED to `new` or `earlier`.
 put_once() {
-  local key="$1" file="$2" sha="$3" b64="$4" type="$5"
+  local key="$1" file="$2" sha="$3" b64="$4" type="$5" meta="$6"
+  STORED=""
   if s3 put-object --bucket "${BUCKET}" --key "${key}" --body "${file}" --content-type "${type}" \
        --if-none-match '*' --checksum-algorithm SHA256 --checksum-sha256 "${b64}" \
-       --metadata "sha256=${sha},export-sha256=${EXPORT_SHA}" > "${TMP}/put.json" 2> "${TMP}/put.err"; then
+       --metadata "${meta}" > "${TMP}/put.json" 2> "${TMP}/put.err"; then
     log "stored ${key} ($(file_bytes "${file}") bytes, sha256 ${sha})"
+    STORED=new
     return 0
   fi
   if grep -qE 'PreconditionFailed|\(412\)' "${TMP}/put.err"; then
     local have
     have=$(s3 head-object --bucket "${BUCKET}" --key "${key}" 2>/dev/null | jq -r '.Metadata["export-sha256"] // empty' || true)
-    if [[ "${have}" == "${EXPORT_SHA}" ]]; then log "already stored ${key} for this export: an earlier attempt"; ALREADY=1; return 0; fi
+    if [[ "${have}" == "${EXPORT_SHA}" ]]; then log "already stored ${key} for this export: an earlier attempt"; STORED=earlier; return 0; fi
     die 3 "${key} already holds different bytes; nothing was replaced"
   fi
   die 2 "the put of ${key} failed: $(grep -oE 'An error occurred \([A-Za-z]+\)' "${TMP}/put.err" | head -1 || echo 'no error code')"
 }
 
+# D10260: one recovery point is a PAIR, the ciphertext and the copy manifest
+# that vouches for it. `age` is randomized, so a retry's ciphertext is not the
+# stored one: the manifest is built from what the store HOLDS, never from this
+# attempt's local encryption. The ciphertext goes first; when an earlier
+# attempt stored it, its size and sha256 come from head-object. The manifest
+# object carries `ciphertext-sha256`, and an earlier attempt's manifest is
+# accepted only when that names the stored ciphertext. Then the pair is read
+# back and checked, whichever attempt wrote each half.
+put_pair() {
+  local dir="$1" ct_sha ct_size head mf_sha mf_b64 mf_ct
+  put_once "${dir}/backup.sql.age" "${TMP}/backup.sql.age" "${CT_SHA}" "${CT_B64}" application/octet-stream \
+    "sha256=${CT_SHA},export-sha256=${EXPORT_SHA}"
+  if [[ "${STORED}" == "new" ]]; then
+    ct_sha="${CT_SHA}"; ct_size="${CT_SIZE}"
+  else
+    head=$(s3 head-object --bucket "${BUCKET}" --key "${dir}/backup.sql.age") || die 3 "${dir}/backup.sql.age cannot be read back"
+    ct_sha=$(jq -r '.Metadata.sha256 // empty' <<< "${head}"); ct_size=$(jq -r '.ContentLength // empty' <<< "${head}")
+    [[ "${ct_sha}" =~ ^[0-9a-f]{64}$ && "${ct_size}" =~ ^[0-9]+$ ]] || die 3 "${dir}/backup.sql.age carries no sha256 or size; the point is incomplete"
+  fi
+  jq --arg sha "${ct_sha}" --argjson size "${ct_size}" --arg recipient "${RECIPIENT}" \
+    '. + {independent_copy: {encryption: "age", recipient: $recipient, ciphertext_sha256: $sha, ciphertext_size_bytes: $size}}' \
+    "${MANIFEST}" > "${TMP}/manifest.json"
+  mf_sha=$(sha256sum "${TMP}/manifest.json" | cut -d' ' -f1)
+  mf_b64=$(openssl dgst -sha256 -binary "${TMP}/manifest.json" | base64)
+  put_once "${dir}/manifest.json" "${TMP}/manifest.json" "${mf_sha}" "${mf_b64}" application/json \
+    "sha256=${mf_sha},export-sha256=${EXPORT_SHA},ciphertext-sha256=${ct_sha}"
+  # Read the pair back: the manifest must name the ciphertext the store holds.
+  head=$(s3 head-object --bucket "${BUCKET}" --key "${dir}/backup.sql.age") || die 3 "${dir}/backup.sql.age cannot be read back"
+  mf_ct=$(s3 head-object --bucket "${BUCKET}" --key "${dir}/manifest.json" | jq -r '.Metadata["ciphertext-sha256"] // empty') \
+    || die 3 "${dir}/manifest.json cannot be read back"
+  [[ "$(jq -r '.ContentLength' <<< "${head}")" == "${ct_size}" && "$(jq -r '.Metadata.sha256 // empty' <<< "${head}")" == "${ct_sha}" ]] \
+    || die 3 "${dir}/: the stored ciphertext's size or sha256 differs from what was sent"
+  [[ "${mf_ct}" == "${ct_sha}" ]] \
+    || die 3 "${dir}/ is incomplete: its manifest names another ciphertext (${mf_ct:-none}) than the stored one (${ct_sha})"
+  PAIR_SHA="${ct_sha}"; PAIR_SIZE="${ct_size}"
+}
+
 # 3. The daily recovery point.
 DAILY="${PREFIX}/daily/${STAMP}"
-put_once "${DAILY}/backup.sql.age" "${TMP}/backup.sql.age" "${CT_SHA}" "${CT_B64}" application/octet-stream
-put_once "${DAILY}/manifest.json" "${TMP}/manifest.json" "${MF_SHA}" "${MF_B64}" application/json
+put_pair "${DAILY}"
+DAILY_SHA="${PAIR_SHA}"; DAILY_SIZE="${PAIR_SIZE}"
 
 # 4. The month's first recovery point, kept 12 months.
 MONTHLY="${PREFIX}/monthly/${MONTH}"
 if s3 head-object --bucket "${BUCKET}" --key "${MONTHLY}/manifest.json" > /dev/null 2>&1; then
   log "this month's point is already kept under ${MONTHLY}/"
 else
-  put_once "${MONTHLY}/backup.sql.age" "${TMP}/backup.sql.age" "${CT_SHA}" "${CT_B64}" application/octet-stream
-  put_once "${MONTHLY}/manifest.json" "${TMP}/manifest.json" "${MF_SHA}" "${MF_B64}" application/json
+  put_pair "${MONTHLY}"
 fi
 
-# 5. Read back what the store holds.
-HEAD=$(s3 head-object --bucket "${BUCKET}" --key "${DAILY}/backup.sql.age") || die 3 "the stored copy cannot be read back"
-if [[ "${ALREADY}" -eq 1 ]]; then
-  [[ "$(jq -r '.Metadata["export-sha256"] // empty' <<< "${HEAD}")" == "${EXPORT_SHA}" ]] || die 3 "the stored copy is of another export"
-else
-  [[ "$(jq -r '.ContentLength' <<< "${HEAD}")" == "${CT_SIZE}" && "$(jq -r '.Metadata.sha256 // empty' <<< "${HEAD}")" == "${CT_SHA}" ]] \
-    || die 3 "the stored copy's size or sha256 differs from what was sent"
-fi
-log "independent copy verified: ${DAILY}/ ($(jq -r '.ContentLength' <<< "${HEAD}") bytes, sha256 $(jq -r '.Metadata.sha256 // empty' <<< "${HEAD}"))"
+# 5. The daily pair was read back and checked in put_pair.
+log "independent copy verified: ${DAILY}/ (${DAILY_SIZE} bytes, sha256 ${DAILY_SHA}; its manifest names this ciphertext)"
 # The last line is the recovery point's prefix, for the heartbeat.
 printf '%s\n' "${DAILY}"

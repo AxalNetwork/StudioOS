@@ -135,6 +135,49 @@ test('upload: misconfigured, mismatched or unverifiable copies fail closed with 
   assert.match(corrupt.out, /size or sha256 differs/);
 });
 
+test('D10260 upload: a retry after an interruption at any put stores a pair whose manifest names the stored ciphertext', () => {
+  for (const mode of ['FAIL_PUT_AT', 'LOST_PUT_AT']) {
+    for (const n of [1, 2, 3, 4]) {
+      const w = world();
+      const first = w.copy({ [mode]: String(n) });
+      assert.equal(first.status, 2, `${mode}=${n}: the interrupted attempt fails: ${first.out}`);
+      const retry = w.copy();
+      assert.equal(retry.status, 0, `${mode}=${n}: ${retry.out}`);
+      const daily = `d1/studioos-db/daily/${stamp(w.m)}`;
+      assert.equal(retry.last, daily, `${mode}=${n}`);
+      const monthly = `d1/studioos-db/monthly/${w.m.exported_at.slice(0, 7)}`;
+      for (const dir of [daily, monthly]) {
+        const ct = readFileSync(w.store(`${dir}/backup.sql.age`));
+        const cm = JSON.parse(readFileSync(w.store(`${dir}/manifest.json`), 'utf8'));
+        assert.equal(cm.independent_copy.ciphertext_sha256, sha(ct), `${mode}=${n} ${dir}: the manifest names the stored bytes`);
+        assert.equal(cm.independent_copy.ciphertext_size_bytes, ct.length, `${mode}=${n} ${dir}`);
+        const meta = JSON.parse(readFileSync(`${w.store(`${dir}/manifest.json`)}.meta`, 'utf8'));
+        assert.equal(meta['ciphertext-sha256'], sha(ct), `${mode}=${n} ${dir}: the manifest object carries it`);
+      }
+      // The owner can restore the point: no ciphertext_mismatch.
+      const restored = drill(w, indepEnv(w));
+      assert.equal(restored.status, 0, `${mode}=${n}: ${restored.out}`);
+      const fromMonth = drill(w, indepEnv(w, { DR_INDEPENDENT_POINT: monthly }));
+      assert.equal(fromMonth.status, 0, `${mode}=${n} monthly: ${fromMonth.out}`);
+    }
+  }
+});
+
+test('D10260 upload: an earlier manifest that names other bytes than the stored ciphertext is refused as incomplete; nothing is replaced', () => {
+  const w = world();
+  assert.equal(w.copy().status, 0);
+  const daily = `d1/studioos-db/daily/${stamp(w.m)}`;
+  const metaPath = `${w.store(`${daily}/manifest.json`)}.meta`;
+  const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+  writeFileSync(metaPath, JSON.stringify({ ...meta, 'ciphertext-sha256': 'f'.repeat(64) }));
+  const before = readFileSync(w.store(`${daily}/manifest.json`));
+  const r = w.copy();
+  assert.equal(r.status, 3, r.out);
+  assert.match(r.out, /is incomplete: its manifest names another ciphertext/);
+  assert.notEqual(r.last, daily, 'no recovery point is printed');
+  assert.deepEqual(readFileSync(w.store(`${daily}/manifest.json`)), before);
+});
+
 test('workflow: the copy runs only when enabled, with no Cloudflare credential, and its heartbeat is written by a separate step', () => {
   const step = WF.slice(WF.indexOf('- name: Independent encrypted copy (D4558)'), WF.indexOf('- name: Write the independent copy\'s heartbeat'));
   assert.match(step, /if: vars\.DR_SECOND_COPY_ENABLED == 'true'/);
