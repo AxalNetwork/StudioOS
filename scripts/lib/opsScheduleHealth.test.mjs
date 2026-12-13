@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, opsScheduleHealth, workflowHealth } from './opsScheduleHealth.mjs';
+import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, inGroup, opsScheduleHealth, workflowHealth } from './opsScheduleHealth.mjs';
 import { createHealthMonitor, safeHealthFacts } from '../health-alert-episodes.mjs';
 import { message } from './githubAlerts.mjs';
 
@@ -161,7 +161,9 @@ test('D9052: watched jobs carry a success window and a concurrency group; pr-ove
     assert.ok(Number.isFinite(spec.successWindow) && spec.successWindow > 0, spec.workflow);
     if (spec.group) {
       const yml = readFileSync(new URL(`../../.github/workflows/${spec.workflow}`, import.meta.url), 'utf8');
-      assert.match(yml, new RegExp(`\\n  group: ${spec.group}\\n`), `${spec.workflow} is in concurrency group ${spec.group}`);
+      // #10264: a workflow whose scheduled runs leave the group names it as the expression's fallback.
+      const fixed = spec.scheduledOutsideGroup ? `\\$\\{\\{ .+ \\|\\| '${spec.group}' \\}\\}` : spec.group;
+      assert.match(yml, new RegExp(`\\n  group: ${fixed}\\n`), `${spec.workflow} is in concurrency group ${spec.group}`);
     }
   }
   assert.equal(overlap.successWindow, 24 * H);
@@ -221,6 +223,8 @@ test('D9052: queued_behind needs a pending run past the grace and an older waiti
 
 test('D9052: the round-trip probe queues behind the insert probe\'s waiting run in the shared mailbox group, which is named', () => {
   // 29 November: magic-link-probe.yml's runs all pending, magic-link-insert-probe.yml's run 44981282841 waiting since the 22nd.
+  // That was the layout before #10264, when the insert probe's scheduled reads were in the mailbox group too.
+  const probe = { ...WATCHED.find((w) => w.workflow === 'magic-link-insert-probe.yml'), scheduledOutsideGroup: false };
   const now = Date.parse('2026-11-29T18:00:00Z');
   const trip = [run(46268625057, at('2026-11-29T13:39:38Z'), 'pending'), run(44953309502, at('2026-11-21T21:46:55Z'), 'completed', 'failure')];
   const insert = [run(46263669722, at('2026-11-29T12:42:23Z'), 'pending'), run(44981282841, at('2026-11-22T03:34:50Z'), 'waiting'),
@@ -248,4 +252,27 @@ test('D9052: unreadable evidence stays active null; only run ids reach the alert
   assert.deepEqual(facts.opsBlockedBy, [44967515105, 44981282841]);
   assert.doesNotMatch(message('ops-schedules', 'open', { opsReasons: ['schedule_missed'] }), /queued behind/);
   assert.match(message('ops-schedules', 'open', { opsReasons: ['queued_behind'], opsBlockedBy: [1, 2] }), /waiting runs 1, 2; approve, reject or cancel them/);
+});
+
+test('#10264: the insert probe\'s scheduled evidence reads neither hold up nor queue behind the mailbox group; its sends still do', () => {
+  assert.equal(probe.scheduledOutsideGroup, true, 'the insert probe\'s scheduled reads are out of the mailbox group');
+  assert.equal(roundTrip.scheduledOutsideGroup, undefined, 'every round-trip run sends, so every one stays in the group');
+  const now = Date.parse('2026-12-13T18:00:00Z');
+  const trip = [run(901, now - 3 * H, 'pending'), run(900, now - 30 * H, 'completed', 'success')];
+  // The same shape as 29 November: an old scheduled read waiting on its environment, a newer one pending.
+  const reads = [run(812, now - 2 * H, 'pending'), run(811, now - 9 * H, 'waiting'), run(810, now - 20 * H, 'completed', 'success')];
+  const listings = [{ spec: probe, runs: reads }, { spec: roundTrip, runs: trip }];
+  assert.deepEqual(groupPeerRuns(roundTrip, listings), [], 'a scheduled read is not a peer in the mailbox group');
+  assert.ok(!workflowHealth(roundTrip, trip, [], now, groupPeerRuns(roundTrip, listings)).reasons.includes('queued_behind'));
+  const own = workflowHealth(probe, reads, [], now, groupPeerRuns(probe, listings));
+  assert.ok(!own.reasons.includes('queued_behind'), 'a scheduled read in its own group is not queued behind another read');
+  assert.ok(own.reasons.includes('approval_pending'), 'the waiting read is still reported, as an approval wait');
+  // A manual public-edge send of the insert probe is in the mailbox group: waiting, it is named as the blocker.
+  const send = run(820, now - 5 * H, 'waiting', null, { event: 'workflow_dispatch' });
+  const withSend = [{ spec: probe, runs: [...reads, send] }, { spec: roundTrip, runs: trip }];
+  assert.deepEqual(groupPeerRuns(roundTrip, withSend).map((x) => x.id), [820]);
+  assert.deepEqual(workflowHealth(roundTrip, trip, [], now, groupPeerRuns(roundTrip, withSend)).blockedBy, [820]);
+  assert.equal(inGroup(probe, send), true);
+  assert.equal(inGroup(probe, reads[0]), false);
+  assert.equal(inGroup(roundTrip, trip[0]), true);
 });

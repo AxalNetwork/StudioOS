@@ -33,6 +33,11 @@ import {
 import { latestCanarySlot } from '../../scripts/check-magic-link-canary.mjs';
 import { withoutSafeComments } from '../../scripts/check-unused-imports.mjs';
 import { headerComment, indexMode } from '../../scripts/lib/folderFiles.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { parse as parseYaml } from 'yaml';
+import { observeCanary } from '../../scripts/check-magic-link-canary.mjs';
+import { CLOCK_SKEW_MS, SEND_MAX_AGE_MS, requestedAtMs, sendAge } from '../../scripts/lib/magicLinkSendAge.mjs';
+import { main as sendAgeMain } from '../../scripts/check-magic-link-send-age.mjs';
 
 const read = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
@@ -947,4 +952,222 @@ test('D80 records what email_send_log proves and what it still does not', () => 
   assert.match(body, /verdict and not the mode D79 rejected/,
     'D80 does not answer to the decision it looks like it contradicts');
   assert.match(body, /10s, 29s, 82s and 26s/, 'D80 does not record the measured send latencies that set the budget');
+});
+
+// ---------------------------------------------------------------------------
+// #10264: the scheduled evidence read leaves the mailbox queue, and a send that waited too long is not sent.
+
+const MAILBOX = 'production-magic-link-mailbox';
+
+/**
+ * The few GitHub expressions these two workflows use, evaluated as JavaScript: `==`, `!=`, `&&`, `||`, string
+ * literals, `format('…{0}', x)`, context reads and the status functions. A step's `if:` may omit the `${{ }}`. Anything else in an expression fails the parse, so a new operator
+ * cannot slip past this reading.
+ */
+function evaluate(expression, ctx) {
+  const body = String(expression).trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1');
+  assert.match(body, /^(?:\s|[()!&|=]|'[^']*'|format\(|,|[a-z_][\w.-]*)*$/i, `an expression this reading does not cover: ${body}`);
+  const js = body.replace(/==/g, '===').replace(/!===/g, '!==')
+    .replace(/format\('([^']*)',\s*([\w.]+)\)/g, (_, f, v) => `('${f}'.replace('{0}', String(${v})))`);
+  // Status functions as on a run that has not failed or been cancelled.
+  const status = { success: () => true, failure: () => false, cancelled: () => false, always: () => true };
+  return Function('github', 'inputs', 'steps', ...Object.keys(status), `return (${js});`)(
+    ctx.github, ctx.inputs, ctx.steps, ...Object.values(status));
+}
+
+/** Which group a run of `file` takes, and which of its steps run, for one trigger. */
+function plan(file, ctx) {
+  const doc = parseYaml(read(file));
+  const raw = String(doc.concurrency.group);
+  const group = raw.startsWith('${{') ? evaluate(raw, ctx) : raw;
+  const steps = Object.values(doc.jobs).flatMap((job) => job.steps)
+    .filter((step) => step.if === undefined || evaluate(step.if, ctx))
+    .map((step) => step.run || step.uses || '');
+  return { group, steps, doc };
+}
+
+const TRIGGERS = [
+  ['a scheduled run', { github: { event_name: 'schedule', run_id: 7001 }, inputs: {} }],
+  ['a manual scheduled-canary read', { github: { event_name: 'workflow_dispatch', run_id: 7002 }, inputs: { probe: 'scheduled-canary' } }],
+  ['a manual public-edge send', { github: { event_name: 'workflow_dispatch', run_id: 7003 }, inputs: { probe: 'public-edge' } }],
+];
+const FRESH = { age: { outputs: { send: 'true', state: 'FRESH' } } };
+const reads = (steps) => steps.some((run) => run.includes('check-magic-link-canary.mjs'));
+const sends = (steps) => steps.some((run) => /check-magic-link-(insert|live)\.mjs/.test(run));
+
+test('#10264: the canary read is outside the mailbox group, and every run that sends is in it', () => {
+  const seen = { read: 0, send: 0 };
+  for (const [label, ctx] of TRIGGERS) {
+    const { group, steps } = plan(INSERT_WF, { ...ctx, steps: FRESH });
+    if (reads(steps)) {
+      seen.read += 1;
+      assert.notEqual(group, MAILBOX, `${label} reads D1 evidence inside the mailbox group`);
+      assert.ok(group.includes(String(ctx.github.run_id)), `${label}: two evidence reads would share a group and queue`);
+    }
+    if (sends(steps)) {
+      seen.send += 1;
+      assert.equal(group, MAILBOX, `${label} sends a link outside the mailbox group`);
+    }
+    assert.ok(!(reads(steps) && sends(steps)), `${label} both reads and sends in one run`);
+  }
+  assert.deepEqual(seen, { read: 2, send: 1 }, 'the triggers no longer reach the read and the send as described');
+  for (const [label, ctx] of [['a scheduled round trip', TRIGGERS[0][1]], ['a manual round trip', TRIGGERS[2][1]]]) {
+    const { group, steps } = plan(MAIL_WF, { ...ctx, steps: FRESH });
+    assert.ok(sends(steps), `${label} no longer sends`);
+    assert.equal(group, MAILBOX, `${label} sends outside the mailbox group`);
+  }
+  // Two scheduled reads never wait on each other: each takes its own run's group.
+  const a = plan(INSERT_WF, { ...TRIGGERS[0][1], steps: FRESH }).group;
+  const b = plan(INSERT_WF, { github: { event_name: 'schedule', run_id: 7004 }, inputs: {}, steps: FRESH }).group;
+  assert.notEqual(a, b);
+});
+
+test('#10264: every send is gated on the send-age check, and a stale or unread age sends nothing', () => {
+  for (const [file, ctx] of [[INSERT_WF, TRIGGERS[2][1]], [MAIL_WF, TRIGGERS[0][1]], [MAIL_WF, TRIGGERS[2][1]]]) {
+    for (const state of ['STALE', 'UNREADABLE']) {
+      const { steps } = plan(file, { ...ctx, steps: { age: { outputs: { send: 'false', state } } } });
+      assert.ok(!sends(steps), `${file} sends after a ${state} age check`);
+      assert.ok(steps.some((run) => run.includes('check-magic-link-send-age.mjs')), `${file} skips the age check`);
+    }
+    // The age step never ran (it crashed): no output, no send.
+    assert.ok(!sends(plan(file, { ...ctx, steps: { age: { outputs: {} } } }).steps), `${file} sends without an age verdict`);
+    assert.ok(sends(plan(file, { ...ctx, steps: FRESH }).steps), `${file} does not send a fresh request`);
+  }
+  for (const file of [INSERT_WF, MAIL_WF]) {
+    const doc = parseYaml(read(file));
+    assert.equal(doc.permissions.actions, 'read', `${file} cannot read its own run record`);
+    assert.deepEqual(Object.keys(doc.permissions).sort(), ['actions', 'contents'], `${file} asks for more than it reads`);
+    const age = Object.values(doc.jobs).flatMap((job) => job.steps).find((step) => step.id === 'age');
+    // The age check sees the job token only: no production, D1 or mailbox credential.
+    assert.deepEqual(age.env, { GH_TOKEN: '${{ github.token }}' }, `${file}: the age check sees a credential it does not need`);
+  }
+});
+
+test('#10264: a run created 3 hours ago sends nothing and reports stale; one created a minute ago sends', () => {
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const created = (ms, patch = {}) => ({ created_at: new Date(now - ms).toISOString(), run_attempt: 1, ...patch });
+  const old = sendAge(created(3 * 3_600_000), now);
+  assert.equal(old.send, false);
+  assert.equal(old.state, 'STALE');
+  assert.equal(old.ageMinutes, 180);
+  assert.match(old.detail, /^Stale request, not sent: .*180 min.*limit 30 min/);
+  const fresh = sendAge(created(60_000), now);
+  assert.deepEqual([fresh.send, fresh.state, fresh.ageMinutes], [true, 'FRESH', 1]);
+  // The limit itself: 30 minutes is still fresh, a millisecond more is not.
+  assert.equal(SEND_MAX_AGE_MS, 30 * 60_000);
+  assert.equal(sendAge(created(SEND_MAX_AGE_MS), now).send, true);
+  assert.equal(sendAge(created(SEND_MAX_AGE_MS + 1), now).state, 'STALE');
+  // A re-run counts from when it was asked for again, not from the first attempt.
+  const rerun = created(5 * 3_600_000, { run_attempt: 2, run_started_at: new Date(now - 2 * 60_000).toISOString() });
+  assert.equal(requestedAtMs(rerun), now - 2 * 60_000);
+  assert.equal(sendAge(rerun, now).send, true);
+  assert.equal(sendAge({ ...rerun, run_started_at: new Date(now - 2 * 3_600_000).toISOString() }, now).state, 'STALE');
+  // Small clock skew is fresh; anything unreadable is not sent.
+  assert.equal(sendAge(created(-CLOCK_SKEW_MS), now).send, true);
+  for (const run of [null, {}, { created_at: '' }, { created_at: 'yesterday' }, created(-CLOCK_SKEW_MS - 60_000),
+    { run_attempt: 2, created_at: new Date(now).toISOString() }]) {
+    const r = sendAge(run, now);
+    assert.deepEqual([r.send, r.state], [false, 'UNREADABLE'], JSON.stringify(run));
+  }
+  assert.equal(sendAge(created(60_000), Number.NaN).send, false);
+});
+
+test('#10264: delayed sends released together: only the request still fresh goes to the mailbox', async (t) => {
+  // D9052's shape: three round trips queued behind one blocked run, released at once.
+  const now = Date.parse('2026-11-29T18:00:00Z');
+  const queued = [3 * 3_600_000, 2 * 3_600_000, 25 * 60_000].map((ms, i) => ({ id: i + 1, created_at: new Date(now - ms).toISOString() }));
+  const verdicts = queued.map((run) => sendAge(run, now));
+  assert.deepEqual(verdicts.map((v) => v.state), ['STALE', 'STALE', 'FRESH']);
+  assert.equal(verdicts.filter((v) => v.send).length, 1, 'more than one queued request reached the 3-per-900s address limit');
+
+  // The CLI publishes the verdict for the next steps and never touches anything but this run's record.
+  const dir = mkdtempSync(join(tmpdir(), 'send-age-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const out = join(dir, 'out');
+  const calls = [];
+  const fetchStub = async (url, init) => {
+    calls.push({ url, auth: init.headers.Authorization });
+    return { ok: true, json: async () => queued[0] };
+  };
+  const env = { GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '42', GH_TOKEN: 'job-token', GITHUB_OUTPUT: out, GITHUB_API_URL: 'https://api.example.invalid' };
+  writeFileSync(out, '');
+  t.mock.method(console, 'log', () => {});
+  const stale = await sendAgeMain(env, fetchStub, now);
+  assert.equal(stale.state, 'STALE');
+  assert.deepEqual(calls, [{ url: 'https://api.example.invalid/repos/o/r/actions/runs/42', auth: 'Bearer job-token' }]);
+  assert.equal(readFileSync(out, 'utf8'), 'send=false\nstate=STALE\nage_minutes=180\n');
+  for (const broken of [async () => ({ ok: false, json: async () => queued[2] }), async () => { throw new Error('offline'); }]) {
+    writeFileSync(out, '');
+    assert.equal((await sendAgeMain(env, broken, now)).state, 'UNREADABLE');
+    assert.equal(readFileSync(out, 'utf8'), 'send=false\nstate=UNREADABLE\nage_minutes=\n');
+  }
+  writeFileSync(out, '');
+  assert.equal((await sendAgeMain({ ...env, GH_TOKEN: '' }, fetchStub, now)).state, 'UNREADABLE', 'no token, no read, no send');
+  assert.equal(calls.length, 1, 'the CLI called out without a token');
+});
+
+test('#10264: the reports turn a stale or unread request into a visible result that is not green', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'stale-report-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const summary = join(dir, 'summary.md');
+  for (const file of [INSERT_WF, MAIL_WF]) {
+    const script = runBlockOf(read(file), 'Report the outcome');
+    const run = (state, age = '') => {
+      writeFileSync(summary, '');
+      const r = spawnSync('bash', ['-e', '-c', script], {
+        encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: summary, SEND_STATE: state, SEND_AGE_MINUTES: age },
+      });
+      return { status: r.status, log: r.stdout + r.stderr, summary: readFileSync(summary, 'utf8') };
+    };
+    const stale = run('STALE', '180');
+    assert.equal(stale.status, 1, `${file}: a stale request went green`);
+    assert.match(stale.log, /::warning title=.*STALE REQUEST, NOT SENT::.*180 min/);
+    assert.match(stale.summary, /STALE REQUEST, NOT SENT[\s\S]*180 min[\s\S]*No link was sent/);
+    const unread = run('UNREADABLE');
+    assert.equal(unread.status, 1, `${file}: an unknown age went green`);
+    assert.match(unread.log, /::error title=.*SEND AGE UNREADABLE, NOT SENT/);
+    // The age step crashed: no state, no probe output. Still not green.
+    assert.equal(run('').status, 1, `${file}: no age verdict and no probe result went green`);
+    const doc = parseYaml(read(file));
+    const report = Object.values(doc.jobs).flatMap((job) => job.steps).find((step) => step.name === 'Report the outcome');
+    assert.equal(report.env.SEND_STATE, '${{ steps.age.outputs.state }}');
+    assert.equal(report.env.SEND_AGE_MINUTES, '${{ steps.age.outputs.age_minutes }}');
+  }
+});
+
+test('#10264: duplicate and delayed evidence reads are read-only and certify only their own slot', async (t) => {
+  const address = 'canary@example.invalid';
+  const slot = Date.UTC(2026, 11, 13, 3, 45);
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`
+    CREATE TABLE platform_settings (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE magic_link_tokens (id INTEGER PRIMARY KEY, email TEXT, created_at TEXT);
+    CREATE TABLE email_send_log (id INTEGER PRIMARY KEY, to_addr TEXT, template_key TEXT, status TEXT, enqueued_at TEXT, sent_at TEXT);
+  `);
+  db.prepare("INSERT INTO magic_link_tokens VALUES (10, ?, datetime(?, 'unixepoch'))").run(address, slot / 1000 + 10);
+  db.prepare("INSERT INTO email_send_log VALUES (20, ?, 'auth_magic_link', 'sent', datetime(?, 'unixepoch'), datetime(?, 'unixepoch'))")
+    .run(address, slot / 1000 + 11, slot / 1000 + 20);
+  db.prepare("INSERT INTO platform_settings VALUES ('magic_link_insert_canary_v1', ?)").run(JSON.stringify({
+    slot, state: 'complete', startedAt: slot + 10_000, startMs: 123, startStatus: 202, tokenId: 10, sendId: 20,
+  }));
+  const snapshot = () => JSON.stringify(['platform_settings', 'magic_link_tokens', 'email_send_log']
+    .map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()));
+  const before = snapshot();
+  const statements = [];
+  const observe = (at) => observeCanary((sql, params) => {
+    statements.push(sql.trim());
+    return db.prepare(sql).all(...params);
+  }, address, at);
+  // Two scheduled reads of one slot (a duplicate, or a re-run) agree, and neither writes.
+  const first = await observe(slot + 15 * 60_000);
+  const second = await observe(slot + 16 * 60_000);
+  assert.equal(first.code, 0, first.detail);
+  assert.deepEqual(second, first);
+  // A read delayed into the next slot does not certify the old receipt as the new slot's.
+  const late = await observe(slot + 4 * 3_600_000 + 15 * 60_000);
+  assert.equal(late.code, 2);
+  assert.match(late.detail, /No receipt matches the expected UTC slot/);
+  assert.ok(statements.length >= 5 && statements.every((sql) => /^SELECT\s/i.test(sql)), 'an evidence read issued a write');
+  assert.equal(snapshot(), before, 'an evidence read changed D1');
 });

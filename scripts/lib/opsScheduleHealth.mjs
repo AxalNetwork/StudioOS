@@ -32,7 +32,9 @@ const HOUR = 60 * 60_000;
 /**
  * The scheduled jobs this alert watches. `window` is how long a missing run is tolerated; `successWindow` how long a
  * missing success is (D9052); `group` is the workflow's concurrency group, so a run waiting in one workflow is named
- * when another's runs queue behind it.
+ * when another's runs queue behind it. `scheduledOutsideGroup` (#10264) marks a workflow whose scheduled runs are not in
+ * that group: they only read evidence and each takes a group of its own run, so they neither wait behind nor hold up
+ * the group's runs. A manual read-only run of that workflow cannot be told apart in a run listing and counts as in it.
  *
  * The success windows are provisional (D9052): set from the cadence GitHub delivered in the 2026-11-24 to 11-27
  * measurement (D9051's table), not from the cron text, at a day for the hourly and four-hourly jobs. #9051 owns the
@@ -42,8 +44,9 @@ export const WATCHED = Object.freeze([
   // `credentialStep` names the workflow's own guard that fails when an environment secret is absent.
   Object.freeze({ workflow: 'backup-d1.yml', label: 'D1 backup', window: BACKUP_MAX_AGE_MS, successWindow: BACKUP_MAX_AGE_MS,
     backup: true, credentialStep: /assert required secrets/i, group: null }),
+  // #10264: only its sending runs are in the mailbox group; a scheduled run reads D1 evidence in a group of its own run.
   Object.freeze({ workflow: 'magic-link-insert-probe.yml', label: 'magic-link probe', window: 9 * HOUR, successWindow: 24 * HOUR,
-    backup: false, credentialStep: null, group: 'production-magic-link-mailbox' }),
+    backup: false, credentialStep: null, group: 'production-magic-link-mailbox', scheduledOutsideGroup: true }),
   Object.freeze({ workflow: 'admin-drift.yml', label: 'admin drift', window: 8 * 24 * HOUR, successWindow: 8 * 24 * HOUR,
     backup: false, credentialStep: /token cannot read/i, group: 'admin-drift' }),
   // D9052: hourly cron, delivered every 5 to 10 hours; no secret guard step.
@@ -55,6 +58,8 @@ export const WATCHED = Object.freeze([
 ]);
 
 const time = (value) => Date.parse(value || '');
+/** #10264: whether `run` of `spec` is in `spec.group` (a scheduled run of a `scheduledOutsideGroup` workflow is not). */
+export const inGroup = (spec, run) => !(spec?.scheduledOutsideGroup && run?.event === 'schedule');
 const scheduled = (run) => run?.head_branch === 'main' && ['schedule', 'workflow_dispatch'].includes(run.event);
 
 /**
@@ -79,8 +84,9 @@ export function workflowHealth(spec, runs, failedSteps, now, peerRuns = []) {
   if (spec.backup) ageHours = successAgeHours;
   if (!Number.isFinite(success) || now - success > spec.successWindow) reasons.push(spec.backup ? 'backup_stale' : 'no_recent_success');
   // D9052: runs pending past the grace behind an older waiting run of the same concurrency group.
-  const stuck = own.filter((run) => run.status === 'pending' && now - time(run.created_at) > QUEUED_GRACE_MS);
-  const holders = [...runs, ...(Array.isArray(peerRuns) ? peerRuns : [])].filter((run) => run?.status === 'waiting');
+  const stuck = own.filter((run) => inGroup(spec, run) && run.status === 'pending' && now - time(run.created_at) > QUEUED_GRACE_MS);
+  const holders = [...runs.filter((run) => inGroup(spec, run)), ...(Array.isArray(peerRuns) ? peerRuns : [])]
+    .filter((run) => run?.status === 'waiting');
   const blockedBy = [...new Set(holders.filter((h) => stuck.some((p) => time(h.created_at) < time(p.created_at)))
     .sort((a, b) => time(a.created_at) - time(b.created_at)).map((h) => h.id).filter(Number.isSafeInteger))];
   if (blockedBy.length) reasons.push('queued_behind');
@@ -99,7 +105,8 @@ export function workflowHealth(spec, runs, failedSteps, now, peerRuns = []) {
  */
 export function groupPeerRuns(spec, listings) {
   if (!spec?.group || !Array.isArray(listings)) return [];
-  return listings.filter((l) => l.spec !== spec && l.spec?.group === spec.group).flatMap((l) => (Array.isArray(l.runs) ? l.runs : []));
+  return listings.filter((l) => l.spec !== spec && l.spec?.group === spec.group)
+    .flatMap((l) => (Array.isArray(l.runs) ? l.runs.filter((run) => inGroup(l.spec, run)) : []));
 }
 
 /** Every watched workflow together. Active when any has a reason; null when any could not be read and none has one. */
