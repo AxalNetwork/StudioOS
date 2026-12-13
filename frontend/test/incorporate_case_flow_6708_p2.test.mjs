@@ -141,6 +141,16 @@ test('a quoted case resumes on Review and pay; details on People', () => {
   assert.equal(model.resumeStep({ case: { stage: 'chosen' } }), 2);
 });
 
+test('owner A (#6708): only a case whose saved answers answer all five reopens on the options; one with a question skipped reopens on step 1', () => {
+  const prefill = { values: { founders: [{ user_id: 11, name: 'Odalys Brennick', residence_country: 'PT' }] } };
+  const all = { lives_confirmed: true, runs: '11', runs_country: '', funding: 'own', investor_request: 'no', investor_document: '', activity: 'none', exists: 'nothing' };
+  const at = (questions) => model.resumeStep({ case: { stage: null }, prefill, answers: { values: { questions } } });
+  assert.equal(at(all), 1);
+  for (const k of ['lives_confirmed', 'funding', 'activity', 'exists']) assert.equal(at({ ...all, [k]: k === 'lives_confirmed' ? false : '' }), 0, `${k} skipped`);
+  assert.equal(at({ ...all, runs: '' }), 0, 'who runs it skipped');
+  assert.equal(at({}), 0);
+});
+
 test('review: a form that is not orderable has no pay action; once ordered, INC3 takes over', () => {
   const payment = adapter.casePayment();
   const props = { recap: [], quote, read: 'ready', payment, onPay: noop, onEdit: noop };

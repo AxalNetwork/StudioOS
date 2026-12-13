@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { api } from '../../../lib/api';
 import {
   COHORT_PARAM, REMEMBER_KEY, FOUNDER_STATES, cohortLabel, cohortRange, createRequestGate,
-  guardedRead, resolveCohort, weekOfLabel, withCohort,
+  guardedRead, mergeRead, resolveCohort, weekOfLabel, withCohort,
 } from './cohortModel';
 
 /**
@@ -25,6 +25,12 @@ import {
  *     rewritten so a refresh or a copied link keeps it;
  *   · every read goes through `guardedRead`, so a response for the cohort the
  *     advisor just left is dropped rather than painted over the new one.
+ *
+ * D8677 (#8677, the advisor Cohorts remainder): a refresh or a transient
+ * failure keeps the last good answer for the SAME cohort on screen as Stale
+ * (`mergeRead`), so the selected cohort survives a failed assignment refresh
+ * and a section keeps its rows while its retry runs. A refusal clears it, and
+ * a different cohort starts from nothing.
  *
  * The week record is read here once, because the header's "Week n of 4" and
  * the Overview, Founders and This week sections all need the same answer —
@@ -53,7 +59,7 @@ export const acceptWeeks = (data) => (data && data.available === false ? (data.d
 export function CohortWorkspaceProvider({ preview = false, children }) {
   const [params, setParams] = useSearchParams();
   const raw = params.get(COHORT_PARAM);
-  const [assignments, setAssignments] = useState({ loading: !preview, error: '', data: null });
+  const [assignments, setAssignments] = useState({ loading: !preview, error: '', data: null, for: 'assignments' });
   const assignGate = useRef(createRequestGate()).current;
   const [version, setVersion] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -64,7 +70,7 @@ export function CohortWorkspaceProvider({ preview = false, children }) {
     return guardedRead({
       gate: assignGate,
       fetch: () => api.listMyAdvisorCohorts(),
-      onState: setAssignments,
+      onState: (patch) => setAssignments((prev) => mergeRead(prev, patch, 'assignments')),
       fallbackError: 'Your cohort assignments could not be read.',
     });
   }, [preview, assignGate]);
@@ -74,9 +80,13 @@ export function CohortWorkspaceProvider({ preview = false, children }) {
     () => (Array.isArray(assignments.data?.items) ? assignments.data.items : []),
     [assignments.data],
   );
+  // D8677: a refresh of the list (or a transient failure of it) keeps the
+  // last good list, so the selected cohort is still resolved meanwhile; only
+  // a first read with nothing yet resolves no cohort.
+  const listPending = assignments.data == null && (assignments.loading || Boolean(assignments.error));
   const resolved = useMemo(
-    () => (assignments.loading || preview ? { cycleId: null, fallback: null } : resolveCohort({ items, raw, remembered: readRemembered() })),
-    [assignments.loading, preview, items, raw],
+    () => (listPending || preview ? { cycleId: null, fallback: null } : resolveCohort({ items, raw, remembered: readRemembered() })),
+    [listPending, preview, items, raw],
   );
   const cycleId = resolved.cycleId;
   const current = items.find((a) => Number(a.cohort_cycle_id) === cycleId) || null;
@@ -108,7 +118,7 @@ export function CohortWorkspaceProvider({ preview = false, children }) {
   }, [params, setParams]);
 
   // The shared week record, keyed by cohort and refresh.
-  const [weeks, setWeeks] = useState({ loading: false, error: '', data: null });
+  const [weeks, setWeeks] = useState({ loading: false, error: '', data: null, for: undefined });
   const weeksGate = useRef(createRequestGate()).current;
   const loadWeeks = useCallback(() => {
     if (cycleId == null) { weeksGate.invalidate(); setWeeks({ loading: false, error: '', data: null }); return undefined; }
@@ -116,7 +126,7 @@ export function CohortWorkspaceProvider({ preview = false, children }) {
       gate: weeksGate,
       fetch: () => api.listMyAdvisorCohortWeeks(cycleId),
       accept: acceptWeeks,
-      onState: (st) => setWeeks({ ...st, for: cycleId }),
+      onState: (patch) => setWeeks((prev) => mergeRead(prev, patch, cycleId)),
       fallbackError: WEEKS_UNAVAILABLE,
     });
     // `version` is the refresh button.
@@ -128,7 +138,7 @@ export function CohortWorkspaceProvider({ preview = false, children }) {
 
   const value = useMemo(() => ({
     preview,
-    assignments: { loading: assignments.loading, error: assignments.error, items },
+    assignments: { loading: assignments.loading, error: assignments.error, items, read: assignments },
     reloadAssignments: loadAssignments,
     cycleId,
     current,
@@ -160,8 +170,12 @@ export function useCohortWorkspace() {
 /**
  * A section's own read, keyed by the selected cohort and the refresh button.
  * `fetch(cycleId)` performs it; `accept(payload)` may turn a 200 into a stated
- * failure. Old data is cleared before the new cohort loads, and a late answer
- * for the previous cohort is ignored (`guardedRead`).
+ * failure. A new cohort starts from nothing, a late answer for the previous
+ * cohort is ignored (`guardedRead`), and within one cohort the last good data
+ * stays through a refresh or a transient failure (D8677, `mergeRead`).
+ * `reload()` resolves `true` when it read data, `null` when it failed, and
+ * `false` when a newer read replaced it. The returned object also carries
+ * `read`, the whole state, for `recoverySource`.
  */
 export function useCohortRead(fetch, { accept, fallbackError } = {}) {
   const { cycleId, version, markUpdated } = useCohortWorkspace();
@@ -173,14 +187,14 @@ export function useCohortRead(fetch, { accept, fallbackError } = {}) {
       gate,
       fetch: () => fetch(cycleId),
       accept,
-      onState: (s) => { setState({ ...s, for: cycleId }); if (s.data) markUpdated(); },
+      onState: (patch) => { setState((prev) => mergeRead(prev, patch, cycleId)); if (patch.data) markUpdated(); },
       fallbackError,
     });
   }, [cycleId, version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { reload(); }, [reload]);
   // Loading until the read for the selected cohort has answered (see `weeks`).
-  if (cycleId != null && state.for !== cycleId) return { loading: true, error: '', data: null, reload };
-  return { loading: state.loading, error: state.error, data: state.data, reload };
+  if (cycleId != null && state.for !== cycleId) return { loading: true, error: '', data: null, reload, read: null };
+  return { loading: state.loading, error: state.error, data: state.data, reload, read: state };
 }
 
 /** "Loading November 2026…" — a loading line always names what is loading. */
@@ -260,10 +274,12 @@ export function CohortSectionNav() {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-axal-hairline bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
         {ws.preview ? (
           <span className="text-[12.5px] font-bold" data-testid="cohort-selector-preview">No cohort · preview</span>
-        ) : loading ? (
+        ) : loading && items.length === 0 ? (
           <span role="status" className="text-[12.5px] text-axal-muted">Loading your cohorts…</span>
-        ) : error ? (
-          <span role="alert" className="text-[12.5px] text-red-700 dark:text-red-300">{error}</span>
+        ) : error && items.length === 0 ? (
+          // D8677: the page body owns the one alert and the one named retry for
+          // this failure; the header only names the state.
+          <span className="text-[12.5px] text-red-700 dark:text-red-300" data-testid="cohort-selector-unavailable">Cohorts not read</span>
         ) : items.length === 0 ? (
           <span className="text-[12.5px] font-bold">No cohort assigned</span>
         ) : (

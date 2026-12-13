@@ -70,6 +70,7 @@ export const SURFACES = [
   // user where their answers come from. The advisor home is also the human
   // advisor's own page, so its role and practice copy is on record below.
   ['copy', 'frontend/src/components/profile/ProfileFitSection.jsx', 'the profile band: skills, values, archetype, and where the answers come from'],
+  ['copy', 'frontend/src/pages/articles/ArticleReviewSheet.jsx', 'Eadwyn\'s proposed reply to a review comment, decided in the reply box (D9806)'],
   ['copy', 'frontend/src/pages/inbox/InboxRemove.jsx', 'Eadwyn\'s proposal to review old read notices on /inbox (D9831)'],
   ['copy', 'frontend/src/pages/ArchetypeCardPage.jsx', 'the full archetype card and its empty state'],
   ['copy', 'frontend/src/pages/founder/FounderStudioHome.jsx', 'the founder Studio home, around the Eadwyn chat'],

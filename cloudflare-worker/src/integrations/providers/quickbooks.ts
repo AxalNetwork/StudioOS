@@ -126,6 +126,11 @@ const provider: ProviderImpl = {
     const app = await approvedApp(c.env);
     const tokens = await exchangeQuickBooksCode(providerFetch, app, input.oauth_code, redirectUri(c.env));
     const environment = quickbooksEnvironment(c.env);
+    // D5836 part 3 (owner's Q4 A): a member has one QuickBooks connection, so connecting it to another venture moves it
+    // (the row is updated in place and Connected on stays). The last complete sync was the old venture's: it is
+    // cleared, so the new venture never shows a sync it did not have. Reconnecting the same venture keeps it.
+    await c.env.DB.prepare(`UPDATE integrations SET last_synced_at = NULL WHERE user_id = ? AND provider_key = ?
+        AND COALESCE(CASE WHEN json_valid(config_json) = 1 THEN CAST(json_extract(config_json, '$.project_id') AS INTEGER) END, 0) <> ?`).bind(user.id, QUICKBOOKS_KEY, projectId).run();
     return {
       credentials: {
         access_token: tokens.access_token,

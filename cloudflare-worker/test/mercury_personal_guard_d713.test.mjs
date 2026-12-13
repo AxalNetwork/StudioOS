@@ -22,6 +22,8 @@ const allowed=new Set(['integrations/providers/mercury.ts','services/mercuryPers
   'services/raiseEvidenceSources.ts',
   // D1176 (#3103): cached facts from the founder caller's own active row, after company/support checks; no provider/credential read.
   'services/useOfFunds/read.ts',
+  // D5836 part 5 (#5836, owner Q3 A): cached Mercury facts from the founder caller's own active row, beside their ledger; no provider or credential read.
+  'services/financialStatements/beside.ts',
   // D1599 (#3877): the founder's own row only (the id `mercuryFor` returns), its uid and last sync date; no provider call or credential read.
   'services/decks/freshness.ts']);
 const callers=new Set(['routes/revenue.ts','routes/mercury_personal.ts','routes/needs.ts','routes/network.ts','services/capitalAttestations.ts',

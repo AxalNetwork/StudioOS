@@ -14,10 +14,16 @@
  *     KV layer.
  *
  * Index re-runs are safe: the upsert on `market_intel_indexes` keys on the
- * UNIQUE(sector, geo, period_key, dimension) constraint. Row writes are
- * append-only and NOT idempotent: every run of a live source appends its
- * rows again, even when the provider's figure has not changed (storing an
- * unchanged observation once is #7711). The read path filters by `ts`.
+ * UNIQUE(sector, geo, period_key, dimension) constraint.
+ *
+ * D7711 replaces D538's "row writes are append-only": a live observation is
+ * stored once (`persistRows`). The same figure fetched again adds no row and
+ * moves only that row's `retrieved_at`; a revised figure supersedes the row
+ * it replaces and is linked to it; a reading older than the stored one never
+ * becomes the current value nor moves its retrieval date back. A whole
+ * provider response is written in one batch, so it lands entirely or not at
+ * all. A source flagged live is fetched only when its cadence is due: no good
+ * run yet in the current UTC hour, day or week (`dueBySource`).
  *
  * D7707 — each run of a source flagged live also appends one row to
  * `market_intel_source_runs` saying what it did.
@@ -28,7 +34,7 @@ import { listSources, isLive } from './registry';
 import { compositeHeadline, compositeMix, composeSectorScores, periodKey, scoreWindow, type ScoreMix, type ScoredRow } from './scoring';
 import { bumpQuota, isExhausted, markRateLimited } from './quota';
 import { writeKv } from './cache';
-import { isLiveRow, liveRowSql, liveIndexSql, retrievedAtSql, LIVE_INDEX_BASIS } from './liveRows';
+import { isLiveRow, liveRowSql, liveIndexSql, retrievedAtSql, observationKey, LIVE_INDEX_BASIS } from './liveRows';
 
 /** Canonical sector universe. Connectors normalise to one of these. */
 export const SECTORS = [
@@ -41,37 +47,145 @@ export type Sector = typeof SECTORS[number];
 
 const ROW_PAYLOAD_TRUNC = 8 * 1024;
 
-async function persistRows(env: Env, rows: CommonRow[]): Promise<{ inserted: number }> {
-  if (rows.length === 0) return { inserted: 0 };
-  // D7707 — a plain insert, as before, now with what the row measures and
-  // when it was fetched. A connector that sets none of them stores null.
-  const stmts = rows.map((r) =>
-    env.DB.prepare(
-      `INSERT INTO market_intel_rows
-         (source_key, sector, geo, metric_key, metric_value, raw_value, unit, ts, citation_url, payload_json,
-          observed_period, observed_period_end, published_at, retrieved_at, coverage_area, scope)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      r.source_key,
-      r.sector,
-      r.geo ?? 'global',
-      r.metric_key,
-      r.metric_value,
-      r.raw_value ?? null,
-      r.unit ?? 'index',
-      r.ts,
-      r.citation_url ?? null,
-      r.payload ? JSON.stringify(r.payload).slice(0, ROW_PAYLOAD_TRUNC) : null,
-      r.observed_period ?? null,
-      r.observed_period_end ?? null,
-      r.published_at ?? null,
-      r.retrieved_at ?? null,
-      r.coverage_area ?? null,
-      r.scope ?? null,
-    )
+/** D7711 — what one write of a provider response did. */
+export interface PersistResult {
+  /** New rows: first observations, revisions, and development stub rows. */
+  inserted: number;
+  /** Live observations already stored with the same value; only their retrieval date moved. */
+  unchanged: number;
+  /** Of `inserted`, rows that superseded a different stored value. */
+  revised: number;
+  /** Readings older than the value they differ from: not stored, never current. */
+  stale: number;
+}
+
+/** Retrieval instant of an incoming row: its `retrieved_at`, or `ts` (D7707). */
+function incomingRetrieval(r: CommonRow): string {
+  return r.retrieved_at || r.ts;
+}
+
+/** Same figure: the normalised and the raw value both equal (null equals null). */
+function sameValue(a: { metric_value: number; raw_value?: number | null }, b: { metric_value: number; raw_value?: number | null }): boolean {
+  const eq = (x: number | null | undefined, y: number | null | undefined) =>
+    (x == null && y == null) || (x != null && y != null && Number(x) === Number(y));
+  return eq(a.metric_value, b.metric_value) && eq(a.raw_value, b.raw_value);
+}
+
+type HeldRow = { id: number; observation_key: string; metric_value: number; raw_value: number | null; retrieved: string };
+
+/**
+ * D7711 — write one provider response so each observation is stored once.
+ *
+ * A live row (D538's `isLiveRow`) is keyed by `observationKey()` (D7707:
+ * source, sector, geo, metric, and the period measured or, with none, the UTC
+ * day of `ts`), stored in `observation_key`. Against the current row under
+ * that key (`superseded_at IS NULL`, live):
+ *   - none: the row is inserted;
+ *   - the same metric and raw value: nothing is inserted; the held row's
+ *     `retrieved_at` moves to this reading's, forward only. `ts` and
+ *     `created_at` stay the time it was first stored;
+ *   - a different value read later than the held one: the held row gets
+ *     `superseded_at` and the new row is inserted with `supersedes_row_id`;
+ *   - a different value read earlier (a late or out-of-order reading): not
+ *     stored, so it never becomes the current value.
+ * Within one response, one reading per identity is kept: the latest
+ * retrieved, the later one on a tie. Rows that are not live (development
+ * stubs) are appended as before and carry no key.
+ *
+ * Every statement goes in ONE batch, which D1 runs as one transaction, so a
+ * response of several pages is one revision set: all of it lands or none.
+ * The partial unique index on `observation_key` refuses a second current row
+ * if an overlapping run wrote first; the batch then rolls back and throws.
+ */
+export async function persistRows(env: Env, rows: CommonRow[]): Promise<PersistResult> {
+  const out: PersistResult = { inserted: 0, unchanged: 0, revised: 0, stale: 0 };
+  if (rows.length === 0) return out;
+
+  const plain: CommonRow[] = [];
+  const byKey = new Map<string, CommonRow>();
+  for (const r of rows) {
+    if (!isLiveRow(r)) { plain.push(r); continue; }
+    const key = observationKey({ ...r, geo: r.geo ?? 'global' });
+    const held = byKey.get(key);
+    const later = !held || incomingRetrieval(r) >= incomingRetrieval(held);
+    if (held && !sameValue(held, r)) out.stale += 1;
+    if (later) byKey.set(key, r);
+  }
+
+  const current = new Map<string, HeldRow>();
+  if (byKey.size > 0) {
+    const found = (await env.DB.prepare(
+      `SELECT id, observation_key, metric_value, raw_value, ${retrievedAtSql()} AS retrieved
+         FROM market_intel_rows
+        WHERE observation_key IN (SELECT value FROM json_each(?)) AND superseded_at IS NULL AND ${liveRowSql()}`
+    ).bind(JSON.stringify([...byKey.keys()])).all<HeldRow>()).results || [];
+    for (const h of found) current.set(h.observation_key, h);
+  }
+
+  const stmts: D1PreparedStatement[] = plain.map((r) => insertRow(env, r, null, null));
+  out.inserted += plain.length;
+  for (const [key, r] of byKey) {
+    const at = incomingRetrieval(r);
+    const held = current.get(key);
+    if (!held) {
+      stmts.push(insertRow(env, r, key, null));
+      out.inserted += 1;
+    } else if (sameValue(held, r)) {
+      out.unchanged += 1;
+      // Forward only: an older reading of the same value never moves freshness back.
+      if (Date.parse(at) > Date.parse(held.retrieved)) {
+        stmts.push(env.DB.prepare(
+          `UPDATE market_intel_rows SET retrieved_at = ?
+            WHERE id = ? AND superseded_at IS NULL AND julianday(${retrievedAtSql()}) < julianday(?)`
+        ).bind(at, held.id, at));
+      }
+    } else if (Date.parse(at) > Date.parse(held.retrieved)) {
+      // Guarded as the read was: if an overlapping run moved the held row on
+      // since, nothing is superseded, the insert meets the unique index, and
+      // the whole batch rolls back rather than leave an older value current.
+      stmts.push(env.DB.prepare(
+        `UPDATE market_intel_rows SET superseded_at = ?
+          WHERE id = ? AND superseded_at IS NULL AND julianday(${retrievedAtSql()}) < julianday(?)`
+      ).bind(at, held.id, at));
+      stmts.push(insertRow(env, r, key, held.id));
+      out.inserted += 1;
+      out.revised += 1;
+    } else {
+      out.stale += 1;
+    }
+  }
+  if (stmts.length > 0) await env.DB.batch(stmts);
+  return out;
+}
+
+/** D7707's columns, and D7711's key and revision link (null for a stub row and a first observation). */
+function insertRow(env: Env, r: CommonRow, key: string | null, supersedes: number | null): D1PreparedStatement {
+  return env.DB.prepare(
+    `INSERT INTO market_intel_rows
+       (source_key, sector, geo, metric_key, metric_value, raw_value, unit, ts, citation_url, payload_json,
+        observed_period, observed_period_end, published_at, retrieved_at, coverage_area, scope,
+        observation_key, supersedes_row_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    r.source_key,
+    r.sector,
+    r.geo ?? 'global',
+    r.metric_key,
+    r.metric_value,
+    r.raw_value ?? null,
+    r.unit ?? 'index',
+    r.ts,
+    r.citation_url ?? null,
+    r.payload ? JSON.stringify(r.payload).slice(0, ROW_PAYLOAD_TRUNC) : null,
+    r.observed_period ?? null,
+    r.observed_period_end ?? null,
+    r.published_at ?? null,
+    r.retrieved_at ?? null,
+    r.coverage_area ?? null,
+    r.scope ?? null,
+    key,
+    supersedes,
   );
-  await env.DB.batch(stmts);
-  return { inserted: rows.length };
 }
 
 /**
@@ -88,7 +202,7 @@ export function stubRowsEnabled(env: Env): boolean {
 }
 
 /** Why a run stored nothing for a source. Shown to operators, never a figure. */
-export type SkipReason = 'flag_off' | 'no_live_client' | 'quota_exhausted' | 'no_live_rows' | 'fetch_failed';
+export type SkipReason = 'flag_off' | 'no_live_client' | 'quota_exhausted' | 'no_live_rows' | 'fetch_failed' | 'not_due';
 
 /**
  * D7707 — what one run of a source flagged live did, as stored in
@@ -140,6 +254,14 @@ export interface SourceRun {
    * counts as it did before; this carries why it was filled in.
    */
   run_reason?: SkipReason;
+  /** D7711 — live observations confirmed with the same value; the run row's `rows_unchanged`. */
+  unchanged?: number;
+  /** D7711 — of `inserted`, rows that superseded a different stored value. */
+  revised?: number;
+  /** D7711 — readings older than the value they differ from, not stored. */
+  stale?: number;
+  /** D7711 — when the source is next due (the start of its next UTC hour, day or week after a good run). */
+  next_due_at?: string;
 }
 
 async function runOneSource(env: Env, src: SourceDescriptor): Promise<SourceRun> {
@@ -175,7 +297,10 @@ async function runOneSource(env: Env, src: SourceDescriptor): Promise<SourceRun>
     const rows = stubs ? fetched : fetched.filter(isLiveRow);
     if (rows.length === 0) return { ...skip('no_live_rows'), outcome: 'nothing_to_cite', seen: fetched.length };
     const r = await persistRows(env, rows);
-    return { source: src.key, inserted: r.inserted, mode: 'live', outcome: 'fetched', seen: fetched.length };
+    return {
+      source: src.key, inserted: r.inserted, mode: 'live', outcome: 'fetched', seen: fetched.length,
+      unchanged: r.unchanged, revised: r.revised, stale: r.stale,
+    };
   } catch (e) {
     const msg = ((e as Error)?.message || 'fetch_failed').slice(0, 200);
     const error_class = classifyRunError(e);
@@ -197,6 +322,9 @@ async function runOneSource(env: Env, src: SourceDescriptor): Promise<SourceRun>
  * live. Only the fixed-list outcome, reason and error class are stored, never
  * the provider's text or a URL. A failed write is logged and ingestion
  * carries on: the record of a run never stops the run.
+ *
+ * D7711 — `rows_unchanged` is the number of live observations the run found
+ * already stored with the same value (0 when it confirmed none).
  */
 async function recordSourceRun(env: Env, run: SourceRun, started_at: string, finished_at: string): Promise<void> {
   if (!run.outcome) return;
@@ -204,14 +332,83 @@ async function recordSourceRun(env: Env, run: SourceRun, started_at: string, fin
     await env.DB.prepare(
       `INSERT INTO market_intel_source_runs
          (source_key, started_at, finished_at, outcome, reason, rows_seen, rows_inserted, rows_unchanged, error_class)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       run.source, started_at, finished_at, run.outcome, run.run_reason ?? run.reason ?? null,
-      run.seen ?? 0, run.inserted, run.error_class ?? null,
+      run.seen ?? 0, run.inserted, run.unchanged ?? 0, run.error_class ?? null,
     ).run();
   } catch (e) {
     console.warn(`[market-intel] could not record the run of ${run.source}: ${String((e as Error)?.message || e).slice(0, 120)}`);
   }
+}
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * D7711 — the start of the UTC calendar bucket `at` falls in: its hour, its
+ * day, or its ISO week (Monday 00:00 UTC).
+ */
+export function cadenceBucketStart(cadence: Cadence, at: Date): Date {
+  const t = at.getTime();
+  if (cadence === 'hourly') return new Date(t - (t % HOUR_MS));
+  const day = t - (t % DAY_MS);
+  if (cadence === 'daily') return new Date(day);
+  const sinceMonday = (new Date(day).getUTCDay() + 6) % 7;
+  return new Date(day - sinceMonday * DAY_MS);
+}
+
+/** D7711 — the start of the bucket after the one `at` falls in. */
+export function nextCadenceBucket(cadence: Cadence, at: Date): Date {
+  const start = cadenceBucketStart(cadence, at).getTime();
+  return new Date(start + (cadence === 'hourly' ? HOUR_MS : cadence === 'daily' ? DAY_MS : 7 * DAY_MS));
+}
+
+/**
+ * D7711 — when each source last had a good run: the provider answered and at
+ * least one row was inserted or confirmed unchanged. A failed run, a run out
+ * of quota and a run with nothing to cite are not good, so the source is
+ * tried again at its next slot.
+ */
+export async function lastGoodRuns(env: Env): Promise<Map<string, string>> {
+  const rows = (await env.DB.prepare(
+    `SELECT source_key, MAX(started_at) AS last_good
+       FROM market_intel_source_runs
+      WHERE outcome = 'fetched' AND rows_inserted + COALESCE(rows_unchanged, 0) > 0
+      GROUP BY source_key`
+  ).all<{ source_key: string; last_good: string | null }>()).results || [];
+  return new Map(rows.filter((r) => r.last_good).map((r) => [r.source_key, r.last_good!] as const));
+}
+
+/**
+ * D7711 — whether a source is due at `now`, and from when: the start of the
+ * bucket after its last good run, or of now's bucket when it has none.
+ */
+export function dueState(cadence: Cadence, lastGood: string | null | undefined, now: Date): { due: boolean; next_due_at: string } {
+  const last = lastGood ? new Date(lastGood) : null;
+  const next = last && !isNaN(last.getTime()) ? nextCadenceBucket(cadence, last) : cadenceBucketStart(cadence, now);
+  return { due: next.getTime() <= now.getTime(), next_due_at: next.toISOString() };
+}
+
+/**
+ * D7711 — the due state of each source flagged live, from one read of the run
+ * record. A source that is off has no run record and is not listed: it is not
+ * fetched anyway. A run record that cannot be read leaves every source due
+ * (fetched as before D7711) and says so: a read failure never stops a fetch.
+ */
+export async function dueBySource(env: Env, sources: SourceDescriptor[], now: Date): Promise<Map<string, { due: boolean; next_due_at: string }>> {
+  const out = new Map<string, { due: boolean; next_due_at: string }>();
+  const live = sources.filter((s) => isLive(env, s.key));
+  if (live.length === 0) return out;
+  let good: Map<string, string>;
+  try {
+    good = await lastGoodRuns(env);
+  } catch (e) {
+    console.warn(`[market-intel] could not read the run record, so every live source is due: ${String((e as Error)?.message || e).slice(0, 120)}`);
+    good = new Map();
+  }
+  for (const s of live) out.set(s.key, dueState(s.cadence, good.get(s.key), now));
+  return out;
 }
 
 export interface CadenceRun {
@@ -219,6 +416,8 @@ export interface CadenceRun {
   ok: number;
   failed: number;
   inserted: number;
+  /** D7711 — live observations confirmed unchanged across the run. */
+  unchanged: number;
   /** Sources that stored nothing, with how many for each reason. */
   skipped: number;
   skip_reasons: Partial<Record<SkipReason, number>>;
@@ -231,21 +430,42 @@ export interface CadenceRun {
  * 'degraded' and counts as ok, as before D538; a source that is merely off
  * counts as ok. Every source that stored nothing is logged with
  * its reason, so the run itself records why a sector has no figure.
+ *
+ * D7711 — a source flagged live that already had a good run in its current
+ * UTC hour, day or week is not fetched: it is skipped as `not_due`, counts as
+ * ok, writes no run row, and says when it is next due. `now` sets the clock
+ * for tests; the cron passes none.
  */
-async function runSources(env: Env, sources: SourceDescriptor[], label: string): Promise<CadenceRun> {
+async function runSources(env: Env, sources: SourceDescriptor[], label: string, now?: Date): Promise<CadenceRun> {
   const details: SourceRun[] = [];
   const skip_reasons: Partial<Record<SkipReason, number>> = {};
   let inserted = 0;
+  let unchanged = 0;
   let ok = 0;
   let failed = 0;
   let skipped = 0;
+  const clock = () => now ?? new Date();
+  const due = await dueBySource(env, sources, clock());
   for (const s of sources) {
-    const started_at = new Date().toISOString();
-    const r = await runOneSource(env, s);
-    // D7707 — a source whose flag is live leaves a run row; one that is off leaves none.
-    if (isLive(env, s.key)) await recordSourceRun(env, r, started_at, new Date().toISOString());
+    const state = due.get(s.key);
+    let r: SourceRun;
+    if (state && !state.due) {
+      r = { source: s.key, inserted: 0, mode: 'skipped', reason: 'not_due', next_due_at: state.next_due_at };
+    } else {
+      const t0 = Date.now();
+      const started = clock();
+      r = await runOneSource(env, s);
+      const finished = new Date(started.getTime() + Math.max(0, Date.now() - t0));
+      // D7707 — a source whose flag is live leaves a run row; one that is off leaves none.
+      if (isLive(env, s.key)) {
+        await recordSourceRun(env, r, started.toISOString(), finished.toISOString());
+        const good = r.outcome === 'fetched' && r.inserted + (r.unchanged ?? 0) > 0;
+        r.next_due_at = dueState(s.cadence, good ? started.toISOString() : null, started).next_due_at;
+      }
+    }
     details.push(r);
     inserted += r.inserted;
+    unchanged += r.unchanged ?? 0;
     if (r.mode === 'skipped') {
       skipped += 1;
       skip_reasons[r.reason!] = (skip_reasons[r.reason!] || 0) + 1;
@@ -261,7 +481,7 @@ async function runSources(env: Env, sources: SourceDescriptor[], label: string):
       .join(' ');
     console.info(`[market-intel] ${label} stored nothing for ${skipped} source(s): ${counts}${failures ? ` ${failures}` : ''}`);
   }
-  return { scanned: sources.length, ok, failed, inserted, skipped, skip_reasons, details };
+  return { scanned: sources.length, ok, failed, inserted, unchanged, skipped, skip_reasons, details };
 }
 
 /**
@@ -276,13 +496,16 @@ async function runSources(env: Env, sources: SourceDescriptor[], label: string):
  * into — the existing 6h aggregator in index.ts still uses
  * `runSourcesByCadence` to keep both free + paid sources flowing on the
  * same cadence today.
+ *
+ * D7711 — `runSources` fetches a live source only when it is due, so the
+ * six-hourly call no longer fetches a weekly source four times a day.
  */
-export async function runFreeConnectors(env: Env, cadence: Cadence): Promise<CadenceRun> {
-  return runSources(env, listSources().filter((s) => s.cadence === cadence && !s.paid), `free ${cadence}`);
+export async function runFreeConnectors(env: Env, cadence: Cadence, now?: Date): Promise<CadenceRun> {
+  return runSources(env, listSources().filter((s) => s.cadence === cadence && !s.paid), `free ${cadence}`, now);
 }
 
-export async function runSourcesByCadence(env: Env, cadence: Cadence): Promise<CadenceRun> {
-  return runSources(env, listSources().filter((s) => s.cadence === cadence), cadence);
+export async function runSourcesByCadence(env: Env, cadence: Cadence, now?: Date): Promise<CadenceRun> {
+  return runSources(env, listSources().filter((s) => s.cadence === cadence), cadence, now);
 }
 
 export interface IndexRow {

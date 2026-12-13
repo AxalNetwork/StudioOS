@@ -74,3 +74,5 @@
   .founder-badges { width: 100%; flex-wrap: wrap; }
   .founder-stage { padding: 0; border: 0; background: transparent; overflow-x: clip; }
 }
+/* D9862 (#9862): the Founder badge's violet on its dark tint read 1.79:1. */
+.dark .founder-product { color: #c4b5fd; }

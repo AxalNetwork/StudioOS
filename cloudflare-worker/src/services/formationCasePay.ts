@@ -16,6 +16,11 @@
  *                            caller's, open, not held, at `quoted`, with an
  *                            orderable form, and no order of it may be past
  *                            pending_payment.
+ *   screenBeforeCharge       D9772: the case's `payment` sanctions screening, run
+ *                            before any write and before Stripe is called. A case
+ *                            it holds is never charged and waits for HQ's existing
+ *                            screening decision; lists that cannot be read refuse
+ *                            the charge too.
  *   linkOrderStatement       links the new order to that case, guarded on the case
  *                            still at `quoted` and the revision read, so the order
  *                            pays this case and opens no legacy one.
@@ -29,6 +34,8 @@ import { canEdit } from './companyAccess';
 import { isVentureFounder } from './ventureFounder';
 import { transition, type Stage } from './formationCase';
 import { formGates } from './formationGates';
+import { screenFormationCase } from './formationScreening';
+import { IncompleteSanctionsScreeningError } from './sanctions';
 
 /** D6704: explicit global opt-in only, fail closed; no cached default-on value, no override. */
 export async function formationOptionsOn(env: Env): Promise<boolean> {
@@ -50,7 +57,7 @@ export async function ownsFormationCase(env: Env, user: User, subject: { project
   return subject.company_id != null && canEdit(env, { id: subject.company_id }, user);
 }
 
-export type Refusal = { ok: false; status: 400 | 403 | 404 | 409; code: string; message: string };
+export type Refusal = { ok: false; status: 400 | 403 | 404 | 409 | 503; code: string; message: string };
 const refusal = (status: Refusal['status'], code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
 type CaseRow = {
@@ -122,6 +129,26 @@ export async function caseOrder(env: Env, user: User, caseUid: unknown): Promise
     ok: true, caseId: row.id, caseUid: row.uid, revision: row.revision, formKey: row.form_key, legacy: gates.legacy,
     projectId: row.project_id, companyId: row.company_id,
   };
+}
+
+/**
+ * D9772 (#9772): the sanctions screening the `quoted → paid` transition runs, run on the case `caseOrder` read
+ * before the order route writes anything or calls Stripe. It is the same function and checkpoint (`payment`), so
+ * there is one rule, and a repeat with identical evidence records nothing new: the post-payment check stays as the
+ * backstop for a result that changed between this screen and the charge. A clear screen leaves the case and its
+ * revision as they were, so the order links to the case as read.
+ */
+export async function screenBeforeCharge(env: Env, user: User, order: CaseOrder): Promise<{ ok: true } | Refusal> {
+  try {
+    const check = await screenFormationCase(env, order.caseId, 'payment', Number(user.id), order.revision);
+    if (check.held) return refusal(409, 'formation_review_required', 'We need to check some details before this case can be paid. Nothing was charged; HQ will review the case.');
+  } catch (e) {
+    if (e instanceof IncompleteSanctionsScreeningError) return refusal(503, 'formation_screening_unavailable', 'We could not complete the checks needed before payment. Nothing was charged; try again later.');
+    if (e instanceof Error && e.message === 'formation_people_required') return refusal(409, 'formation_details_incomplete', 'Some people or company details are still needed.');
+    if (e instanceof Error && ['formation_case_moved', 'formation_case_unavailable'].includes(e.message)) return refusal(409, 'formation_case_moved', 'The case changed before it was paid. Nothing was charged; reload it and try again.');
+    throw e;
+  }
+  return { ok: true };
 }
 
 /**

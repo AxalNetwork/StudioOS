@@ -4,7 +4,8 @@
  *
  * Four tabs at their own addresses: staged organisations with readiness and provenance (NSI-10/NSI-12B), identity
  * review (NSI-07), the organisation-only controlled apply with its partial and resumable result (NSI-11), and the
- * boards whose reads do not exist yet, named as gaps (NSI-01 to NSI-06, NSI-08, NSI-09). Owner constraints (#7739 Q3 B,
+ * runs board of NSI-01 on the import-run read (D10090, #10090), and the boards whose reads do not exist yet, named as
+ * gaps (NSI-01's sources, NSI-02 to NSI-06, NSI-08, NSI-09). Owner constraints (#7739 Q3 B,
  * #7674, #7681): no contact column, personal profile link or person record is uploaded or shown here, the people
  * apply is never called, and a production apply stays held by the Worker (`PRODUCTION_APPLY_HELD`). Every read and
  * write is Super Admin; writes pass the write bar (TOTP and step-up, answered by the global step-up prompt).
@@ -16,7 +17,7 @@ import Lightbox from '../../ui/Lightbox.jsx';
 import { DataState, StateChip, Unreadable, Unrecorded } from '../../ui/Honesty.jsx';
 import { networkDirectoryAdminApi as adminApi } from '../../lib/api/networkDirectoryAdmin.js';
 import {
-  PUBLICATION_WORDS, REVIEW_WORDS, applyOutcome, applyRefusal, blockerWord, idempotencyKey, preflightUpload, reviewTouchesPerson,
+  PUBLICATION_WORDS, REVIEW_WORDS, applyOutcome, applyRefusal, blockerWord, idempotencyKey, preflightUpload, reviewTouchesPerson, runView,
 } from './networkSourcesModel.js';
 
 const BASE = '/admin/network-sources';
@@ -471,31 +472,96 @@ function ApplyTab({ onChanged }) {
   );
 }
 
-/* ── Sources and coverage (named gaps) ────────────────────────────────── */
+/* ── Sources and coverage: the runs board (D10090) and the named gaps ─────── */
+
+const NR = (v) => (v === null || v === undefined ? <Unrecorded /> : v);
+const SNAPSHOT_REASON = 'A run stores its input digest, not a snapshot version; storing one needs its own decision (#10090).';
+
+function RunCounts({ v }) {
+  return (
+    <span className="flex flex-col gap-0.5 text-[13px] text-axal-ink dark:text-gray-100" data-testid="nsrc-run-counts">
+      <span>{NR(v.planned.input)} planned: {NR(v.planned.accepted)} accepted, {NR(v.planned.review)} for review, {NR(v.planned.skipped)} skipped</span>
+      <span className={SUB}>{v.partial ? `${v.applied.rows} of ${v.planned.input} rows checkpointed so far` : <>{NR(v.applied.rows)} rows checkpointed</>}</span>
+    </span>
+  );
+}
+
+function RunsBoard({ tick }) {
+  const read = useRead(() => adminApi.importRuns({ limit: 25 }), [tick]);
+  const runs = read.status === 'ready' ? (read.data.runs || []).map(runView) : [];
+  return (
+    <section className={`${CARD} flex flex-col gap-3`} aria-labelledby="nsrc-runs-h" data-testid="nsrc-runs">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="nsrc-runs-h" className={H2}>Runs</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {read.status === 'ready' ? <span className={SUB} data-testid="nsrc-runs-count">{runs.length} of {read.data.total} · newest first</span> : <span className="font-mono text-[11px] text-axal-muted dark:text-gray-400">NSI-01</span>}
+          {/* Another tab or Super Admin can apply while this one is open; nothing polls, so the read is redone on request. */}
+          {read.status === 'ready' ? <button type="button" className={BTN} onClick={read.reload} data-testid="nsrc-runs-refresh">Refresh</button> : null}
+        </div>
+      </div>
+      {read.status !== 'ready' ? <ReadState read={read} what="Import runs" claim="This is not a claim that no run is recorded." /> : !runs.length ? (
+        <DataState state="none" size="block" data-testid="nsrc-runs-none">No import run is recorded yet. A run appears once a reviewed apply has planned it.</DataState>
+      ) : (
+        <>
+          <table className="hidden w-full border-collapse md:table">
+            <thead><tr><th scope="col" className={TH}>Run</th><th scope="col" className={TH}>Sources</th><th scope="col" className={TH}>Rows</th><th scope="col" className={TH}>Status</th><th scope="col" className={TH}>Actor</th><th scope="col" className={TH}>Started</th></tr></thead>
+            <tbody>
+              {runs.map((v) => (
+                <tr key={v.uid} data-testid="nsrc-run-row">
+                  <td className={TD}><span className={MONO}>{v.uid}</span><small className="block text-[12px] text-axal-muted dark:text-gray-400">Mapping {NR(v.mapping)} · Snapshot <Unrecorded reason={SNAPSHOT_REASON} /></small></td>
+                  <td className={TD}>{v.sources ? v.sources.join(' · ') : <Unrecorded reason="No row of this run is checkpointed, so no source is named." />}</td>
+                  <td className={TD}><RunCounts v={v} /></td>
+                  <td className={TD}>{v.statusWord}{v.completed ? <small className={`block ${MONO}`}>{fmt(v.completed)}</small> : null}</td>
+                  <td className={TD}><Unrecorded reason="A run does not record who applied it; the admin audit log does." /></td>
+                  <td className={`${TD} font-mono text-[12px]`}>{fmt(v.started) || <Unrecorded />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 md:hidden">
+            {runs.map((v) => (
+              <li key={v.uid} className="flex min-w-0 flex-col gap-1.5 rounded-[10px] border border-axal-hairline p-3 dark:border-gray-700" data-testid="nsrc-run-card">
+                <div className="flex flex-wrap items-start justify-between gap-2"><span className={`${MONO} break-all`}>{v.uid}</span><span className="text-[12px] text-axal-muted dark:text-gray-400">{v.statusWord}</span></div>
+                <small className={SUB}>{v.sources ? v.sources.join(' · ') : 'Sources not recorded'} · started {fmt(v.started) || 'not recorded'}</small>
+                <RunCounts v={v} />
+                <small className={SUB}>Mapping {v.mapping || 'not recorded'} · snapshot not recorded · actor not recorded</small>
+              </li>
+            ))}
+          </ul>
+          {read.data.next_after ? <p className={SUB}>Older runs follow; the 25 newest are shown.</p> : null}
+        </>
+      )}
+      <p className={SUB}>Plan counts are what the reviewed plan expected; checkpointed rows are what the apply has written. A source record is not a person.</p>
+    </section>
+  );
+}
 
 const GAPS = [
-  ['Sources and runs', 'NSI-01, NSI-02', 'No source or run list is served: the #7674 routes on main take a reviewed upload, not a fetch or a run record.'],
-  ['Snapshot', 'NSI-03', 'No snapshot read exists. The apply above shows the upload’s own record count and digest.'],
+  ['Sources', 'NSI-01', 'No per-source list is served: a source’s snapshot, retrieved rows and status are not stored. The runs above name the sources their checkpointed rows came from.'],
+  ['Stage a run and snapshot', 'NSI-02, NSI-03', 'No fetch or snapshot read exists. The apply tab shows an upload’s own record count and digest, and a run stores only its input digest.'],
   ['Classify, map and validate', 'NSI-04 to NSI-06', 'These run in the offline planner before review; no route serves their rows.'],
   ['NFX Signal coverage', 'NSI-08', 'Waits on #7681: the NFX field names and the coverage read are not on main.'],
   ['Research link', 'NSI-09', 'No reviewed link from a directory organization to Research is served.'],
   ['Correction and rollback', 'NSI-12', 'Withdrawing one source’s claims or rolling back a run has no route; suppression and alias withdrawal above are recorded.'],
 ];
 
-function CoverageTab() {
+function CoverageTab({ tick }) {
   return (
-    <section className={`${CARD} flex flex-col gap-3`} aria-labelledby="nsrc-gaps-h" data-testid="nsrc-coverage">
-      <h2 id="nsrc-gaps-h" className={H2}>Sources and coverage</h2>
-      <p className={SUB}>These steps of the import are drawn on the approved canvas but have no store or route yet. Each says so rather than showing a figure.</p>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {GAPS.map(([what, boards, reason]) => (
-          <li key={what} className="flex flex-col gap-1 rounded-[10px] border border-axal-hairline p-3 dark:border-gray-700" data-testid="nsrc-gap">
-            <div className="flex flex-wrap items-baseline justify-between gap-2"><b className="text-[13.5px] text-axal-ink dark:text-gray-100">{what}</b><span className="font-mono text-[11px] text-axal-muted dark:text-gray-400">{boards}</span></div>
-            <DataState state="not_recorded" reason={reason} />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      <RunsBoard tick={tick} />
+      <section className={`${CARD} flex flex-col gap-3`} aria-labelledby="nsrc-gaps-h" data-testid="nsrc-coverage">
+        <h2 id="nsrc-gaps-h" className={H2}>Sources and coverage</h2>
+        <p className={SUB}>These steps of the import are drawn on the approved canvas but have no store or route yet. Each says so rather than showing a figure.</p>
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {GAPS.map(([what, boards, reason]) => (
+            <li key={what} className="flex flex-col gap-1 rounded-[10px] border border-axal-hairline p-3 dark:border-gray-700" data-testid="nsrc-gap">
+              <div className="flex flex-wrap items-baseline justify-between gap-2"><b className="text-[13.5px] text-axal-ink dark:text-gray-100">{what}</b><span className="font-mono text-[11px] text-axal-muted dark:text-gray-400">{boards}</span></div>
+              <DataState state="not_recorded" reason={reason} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }
 
@@ -530,7 +596,7 @@ export default function NetworkSourcesPage() {
       {tab === 'entries' && <EntriesTab onOpen={setOpenUid} tick={tick} />}
       {tab === 'review' && <ReviewTab tick={tick} onChanged={changed} />}
       {tab === 'apply' && <ApplyTab onChanged={changed} />}
-      {tab === 'coverage' && <CoverageTab />}
+      {tab === 'coverage' && <CoverageTab tick={tick} />}
       {openUid ? <ProvenanceSheet uid={openUid} onClose={() => setOpenUid(null)} onChanged={changed} /> : null}
     </div>
   );

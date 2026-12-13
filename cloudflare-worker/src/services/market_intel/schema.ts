@@ -14,6 +14,10 @@
  *
  * D7708 — `market_intel_indexes` declares `window_start`, `window_end` and
  * `source_mix_json` of migration `*_7708_market_intel_index_window.sql`.
+ *
+ * D7711 — `market_intel_rows` declares `observation_key`, `superseded_at`,
+ * `supersedes_row_id` and the unique index of migration
+ * `202612091256_7711_market_intel_row_identity.sql`.
  */
 import type { Env } from '../../types';
 import { bindingKey, runSchemaBootstrap } from '../../util/schemaBootstrap';
@@ -41,7 +45,10 @@ export async function ensureMarketIntelSchema(env: Env): Promise<void> {
        published_at TEXT,
        retrieved_at TEXT,
        coverage_area TEXT,
-       scope TEXT CHECK (scope IS NULL OR scope IN ('sector', 'context'))
+       scope TEXT CHECK (scope IS NULL OR scope IN ('sector', 'context')),
+       observation_key TEXT,
+       superseded_at TEXT,
+       supersedes_row_id INTEGER
      )`,
     // D7707 — a development table created before the columns existed.
     `ALTER TABLE market_intel_rows ADD COLUMN observed_period TEXT`,
@@ -50,6 +57,13 @@ export async function ensureMarketIntelSchema(env: Env): Promise<void> {
     `ALTER TABLE market_intel_rows ADD COLUMN retrieved_at TEXT`,
     `ALTER TABLE market_intel_rows ADD COLUMN coverage_area TEXT`,
     `ALTER TABLE market_intel_rows ADD COLUMN scope TEXT CHECK (scope IS NULL OR scope IN ('sector', 'context'))`,
+    // D7711 — the identity a row was stored under, and the revision link.
+    `ALTER TABLE market_intel_rows ADD COLUMN observation_key TEXT`,
+    `ALTER TABLE market_intel_rows ADD COLUMN superseded_at TEXT`,
+    `ALTER TABLE market_intel_rows ADD COLUMN supersedes_row_id INTEGER`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_mi_rows_current_observation
+       ON market_intel_rows(observation_key)
+       WHERE observation_key IS NOT NULL AND superseded_at IS NULL`,
     `CREATE INDEX IF NOT EXISTS idx_mi_rows_sector_ts ON market_intel_rows(sector, ts)`,
     `CREATE INDEX IF NOT EXISTS idx_mi_rows_source_ts ON market_intel_rows(source_key, ts)`,
     `CREATE INDEX IF NOT EXISTS idx_mi_rows_metric    ON market_intel_rows(metric_key, sector, ts)`,

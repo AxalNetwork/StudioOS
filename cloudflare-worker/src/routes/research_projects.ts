@@ -27,6 +27,7 @@ import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { logAdminAction } from '../services/adminAudit';
 import type { RouteMount } from '../util/routeRegistry';
+import { reconcileRoomRefs, roomDto, roomRefsOf } from '../services/roomLibrary';
 
 const projects = new Hono<{ Bindings: Env }>();
 
@@ -36,7 +37,7 @@ interface ProjectRow {
   status: string; archived_at: string | null; created_at: string; updated_at: string;
 }
 interface EvidenceRow {
-  uid: string; title: string; kind: string; content_type: string | null; source_year: number | null;
+  id: number; uid: string; title: string; kind: string; content_type: string | null; source_year: number | null;
   index_state: string; index_note: string | null; chunk_count: number | null; created_at: string;
   direct: number; collections: string | null;
 }
@@ -179,8 +180,12 @@ projects.get('/:uid', async (c) => {
   const user = await requireAuth(c);
   const row = await checkProjectOwner(c.env, c.req.param('uid'), user.id);
   if (!row) return c.json({ detail: 'not_found' }, 404);
+  // D6913 part 5 (RS-15 B): a data-room reference lapses before it is read, as the Library does, so a lost grant shows
+  // on first view; its room comes from the same service the Library reads (`roomRefsOf`), never a second copy.
+  await reconcileRoomRefs(c.env, user.id).catch(() => 0);
+  const refs = await roomRefsOf(c.env, user.id);
   const evidence = await c.env.DB.prepare(
-    `SELECT d.uid, d.title, d.kind, d.content_type, d.source_year, d.index_state, d.index_note, d.chunk_count, d.created_at,
+    `SELECT d.id, d.uid, d.title, d.kind, d.content_type, d.source_year, d.index_state, d.index_note, d.chunk_count, d.created_at,
             MAX(CASE WHEN e.via_collection IS NULL THEN 1 ELSE 0 END) AS direct,
             GROUP_CONCAT(e.via_collection, char(31)) AS collections
        FROM (SELECT pd.document_id, NULL AS via_collection FROM research_project_documents pd WHERE pd.project_id = ?
@@ -223,14 +228,22 @@ projects.get('/:uid', async (c) => {
   const { used, unattributed } = passagesUsed((answers.results || []).map((a) => a.citations));
   return c.json({
     item: projectDto(row),
-    evidence: (evidence.results || []).map((d) => ({
-      uid: d.uid, title: d.title, kind: d.kind, content_type: d.content_type, source_year: d.source_year ?? null,
-      index_state: d.index_state, index_note: d.index_note, chunk_count: d.chunk_count, created_at: d.created_at,
-      source: 'own', in_ask: ANSWERABLE_STATES.includes(d.index_state),
-      direct: Boolean(d.direct),
-      via_collections: d.collections ? [...new Set(d.collections.split('\u001f'))].sort() : [],
-      passages_used: used.get(d.uid) || 0,
-    })),
+    evidence: (evidence.results || []).map((d) => {
+      const room = refs.get(Number(d.id)) ?? null;
+      // A file behind an NDA that lapsed is never named, as the room's own log does not name it.
+      const nameless = Boolean(room?.lost_at) && room?.lost_reason === 'nda_lapsed';
+      return {
+        uid: d.uid, title: nameless ? null : d.title, kind: d.kind, content_type: d.content_type, source_year: d.source_year ?? null,
+        index_state: d.index_state, index_note: d.index_note, chunk_count: d.chunk_count, created_at: d.created_at,
+        source: 'own', in_ask: ANSWERABLE_STATES.includes(d.index_state),
+        // D6913 part 5: a room reference is read only and carries its room and, while live, its grant's end.
+        read_only: Boolean(room),
+        room: roomDto(room),
+        direct: Boolean(d.direct),
+        via_collections: d.collections ? [...new Set(d.collections.split('\u001f'))].sort() : [],
+        passages_used: used.get(d.uid) || 0,
+      };
+    }),
     passages_unattributed: unattributed,
     collections: (collections.results || []).map((r) => ({ uid: r.uid, name: r.name, documents: Number(r.documents || 0) })),
     sessions: (sessions.results || []).map((r) => ({ uid: r.uid, last_asked_at: r.last_asked_at, created_at: r.created_at, answers: Number(r.answers || 0) })),
