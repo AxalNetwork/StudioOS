@@ -31,7 +31,11 @@ export function inspectTap(tap) {
   const summaries = lines.map(s => /^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$/.exec(s)).filter(Boolean);
   const summary = name => { const all = summaries.filter(s => s[1] === name); return all.length === 1 ? Number(all[0][2]) : null; };
   const tests = summary('tests'), passed = summary('pass'), failed = summary('fail'), cancelled = summary('cancelled'), skipped = summary('skipped'), todo = summary('todo');
-  const failedRoots = lines.filter(s => /^not ok \d+ - /.test(s)).length;
+  // #10219: a todo test runs, and Node counts it under `# todo` whatever its outcome, so a failing one
+  // prints `not ok N - name # TODO reason` with `# fail 0`. It is neither a failed root nor a test
+  // that did not run, so long as every todo the summary counts is one of these top-level lines.
+  const todoRoots = lines.filter(s => /^(?:not ok|ok) \d+ - .+ # TODO(?: .*)?$/.test(s)).length;
+  const failedRoots = lines.filter(s => /^not ok \d+ - /.test(s) && !/ # TODO(?: .*)?$/.test(s)).length;
   const planned = plans.length === 1 ? Number(plans[0].slice(3)) : null;
   if (headers.length !== 1 || !Number.isSafeInteger(planned) || planned < 1 || result.length !== planned || result.some((n, i) => n !== i + 1)
       || [tests, passed, failed, cancelled, skipped, todo].some(n => !Number.isSafeInteger(n))
@@ -43,7 +47,7 @@ export function inspectTap(tap) {
     return match && OPTIONAL_SKIPS.has(match[1]) && OPTIONAL_SKIPS.get(match[1]) === (match[2] ?? '') ? [match[1]] : [];
   });
   const onlyOptionalSkips = skipped === optionalSkips.length && skipped === new Set(optionalSkips).size;
-  if (cancelled || todo || !onlyOptionalSkips || passed + failed === 0) return { state: 'unknown', code: 'tests_not_executed', tests, failed };
+  if (cancelled || todo !== todoRoots || !onlyOptionalSkips || passed + failed === 0) return { state: 'unknown', code: 'tests_not_executed', tests, failed };
   return { state: failed ? 'failure' : 'green', code: failed ? 'assertion_failure' : 'complete_green', tests, failed };
 }
 
