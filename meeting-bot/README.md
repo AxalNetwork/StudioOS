@@ -65,6 +65,7 @@ folder's lockfile. No TypeScript compilation step is needed in the image.
 | `src/adapters/meet/capture.ts` | Meet's import path for the shared capture in `src/adapters/capture.ts`. |
 | `test/teams_page_driver.test.ts`, `test/_teams_browser.ts` | D5812: the Teams driver and the packaged factory's Teams run in Chromium on `test/fixtures/teams.html`, a **constructed** page (not recorded); skips by name without Chromium (`CHROMIUM_PATH` or `PW_CHROMIUM_PATH`). Headless vs headed under Xvfb is measured in D5812 §3. |
 | `test/meet_*.test.ts`, `test/_meet_browser.ts` | The Meet tests. `meet_selectors` has one test per hook, so a changed hook fails one named test. The browser tests run Chromium on `test/fixtures/meet.html` and, for the sign-in (D3678), `test/fixtures/google_signin.html`, both **constructed** pages (not recorded), and skip by name where there is no Chromium (`CHROMIUM_PATH`). |
+| `test/browser-cases.json`, `test/_case_reporter.mjs`, `test/browser_required.test.ts` | #10242: the five browser files run in the runtime image, offline (`meeting-bot-image.yml`, job `validate`), with `MEETING_BOT_BROWSER_REQUIRED=1`, under which `_meet_browser.ts` throws instead of skipping when there is no Chromium. `_case_reporter.mjs` writes one JSON line per case; `scripts/check-meeting-bot-browser-cases.mjs` fails on a listed case that is missing, skipped, todo or failed, and on one not in `browser-cases.json`. A new or renamed browser case updates that list (`--write` from a run where every case passed). |
 
 ## The run
 

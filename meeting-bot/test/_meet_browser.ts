@@ -6,6 +6,8 @@
  * machine. The browser is the one at `CHROMIUM_PATH` (or `PW_CHROMIUM_PATH`), else Playwright's own.
  * Where neither exists (the drift job installs no browser), `NO_BROWSER` holds
  * the reason and the browser tests skip by name; the pure tests still run.
+ * With `MEETING_BOT_BROWSER_REQUIRED` set (#10242) a missing browser throws
+ * here instead, so every file that imports this helper fails to load.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import type { Browser, Page } from 'playwright';
@@ -24,7 +26,21 @@ async function findChromium(): Promise<{ launch: () => Promise<Browser> } | stri
   return { launch: () => pw.chromium.launch({ executablePath: exe, args }) };
 }
 
+/**
+ * #10242: true when the run says a browser is required (`MEETING_BOT_BROWSER_REQUIRED`, any non-empty value
+ * but "0" or "false"). The image's browser step sets it; the suite job does not, and keeps skipping by name.
+ * The rule is scripts/lib/browserCheck.mjs's (#9038): where a browser is required, a missing one is a
+ * failure, never a skip, and a `CHROMIUM_PATH` that names no file never falls back to another browser.
+ */
+export function browserRequired(env: Record<string, string | undefined>): boolean {
+  const v = String(env.MEETING_BOT_BROWSER_REQUIRED ?? '').trim().toLowerCase();
+  return v !== '' && v !== 'false' && v !== '0';
+}
+
 const found = await findChromium();
+if (typeof found === 'string' && browserRequired(process.env)) {
+  throw new Error(`MEETING_BOT_BROWSER_REQUIRED is set and ${found}: the browser tests may not skip here (#10242).`);
+}
 export const NO_BROWSER: string | false = typeof found === 'string' ? found : false;
 
 /** D5812: a fresh fixture browser (headless, as the packaged factory launches it), for the Teams driver tests. */
