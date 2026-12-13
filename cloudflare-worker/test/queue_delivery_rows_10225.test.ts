@@ -31,7 +31,7 @@ interface World extends QueueWorld {
 
 interface Flaws { doubleApplies?: boolean; neverRetries?: boolean; dropsDeadLetters?: boolean }
 
-const BODY = { job_type: 'synthetic.invalid', idempotency_key: 'synthetic-10225-1' };
+const BODY = { job_type: 'synthetic.invalid', idempotency_key: 'job:10225:1' };
 
 /** A job-queue consumer in miniature: dedupe on the key, apply the effect once, retry a failure. */
 function spec(flaws: Flaws = {}): QueueConsumerSpec<World> {
