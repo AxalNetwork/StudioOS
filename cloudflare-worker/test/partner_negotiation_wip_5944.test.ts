@@ -37,6 +37,12 @@ test('negotiation lane limits are advisory and isolated to the editing firm', as
         };
         return query;
       },
+      // D9819: the limit write and its attribution go in one batch.
+      async batch(queries: Array<{ run(): Promise<unknown> }>) {
+        db.exec('BEGIN');
+        try { const out = []; for (const q of queries) out.push(await q.run()); db.exec('COMMIT'); return out; }
+        catch (e) { db.exec('ROLLBACK'); throw e; }
+      },
     },
   };
 
@@ -61,9 +67,10 @@ test('negotiation lane limits are advisory and isolated to the editing firm', as
   for (const invalid of [{}, { limit: '1' }, { limit: -1 }, { limit: 1.5 }, { limit: 2 ** 53 }, null]) {
     assert.equal((await request(80, 'PUT', `${limits}/scoping`, invalid)).status, 400);
   }
-  assert.deepEqual(await request(80, 'PUT', `${limits}/scoping`, { limit: 0 }), {
-    status: 200, body: { stage: 'scoping', limit: 0 },
-  });
+  const zero = await request(80, 'PUT', `${limits}/scoping`, { limit: 0 });
+  assert.equal(zero.status, 200);
+  // D9819 added set_by_name and set_at to this response.
+  assert.deepEqual({ stage: zero.body.stage, limit: zero.body.limit }, { stage: 'scoping', limit: 0 });
   assert.equal((await request(80, 'PUT', `${limits}/terms`, { limit: 2 })).status, 200);
   assert.equal((await request(81, 'PUT', `${limits}/terms`, { limit: 7 })).status, 200);
   assert.equal((await request(80, 'PUT', '/negotiations/1', { stage: 'scoping' })).status, 200);

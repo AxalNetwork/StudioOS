@@ -170,6 +170,7 @@ function freshDb() {
   // these tests stop running — which is the point.
   db.exec(migration('208_partner_delivery_stores'));
   db.exec(migration('202611141535_5944_negotiation_wip_limits'));
+  db.exec(migration('202612051351_9819_negotiation_wip_limit_changes'));
   // `/leads` scores a need against the firm's OWN rules, so the two tables that
   // hold them are here too — applied from their files rather than mirrored, for
   // the reason above: a hand-copied DDL that drifts makes every assertion below

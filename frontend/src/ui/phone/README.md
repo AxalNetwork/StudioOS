@@ -14,6 +14,7 @@ These components follow `design/canvases/integrated/Cycle Overview.dc.html` belo
 | `AccountSheet.jsx` | Identity, member account doors and sign out. |
 | `PhoneHeader.jsx` | The founder's 52px band: logo, company pill, Studio glyph, bell and initials. The pill opens `CompanySheet`, the initials `AccountSheet`. |
 | `PhoneHeader.jsx` — `HeaderForWidth` | Below 1024px mounts the band for a founder and `NarrowHeader` for everyone else (D8682); at 1024px and up the shell's own header. Never two. |
+| `PhoneCardList.jsx` | D5075 part 3 (#5075): a table's rows as cards on a phone (`PhoneCardList`: the first column as the title, every other column a `dt`/`dd` pair in the table's order) and `PhoneTableSwitch`, which draws the cards and a View table button (`aria-expanded`, `aria-controls`) on a phone and the table alone elsewhere. |
 | `NarrowHeader.jsx` | D8682 (#8682): the signed-in header below 1024px for every role but the founder: ☰, the brand and stage word, ⋯ Shortcuts, the bell and the initials, each a 44px target, and the account sheet (name, role, preview or acting-as line, main's rows, Log Out, release tag). |
 | `narrowHeaderModel.js` | D8682: pure. The account rows by held licence, the account and bell labels, the Shortcuts by role, the release word and footer, and the preview or acting-as line. |
 | `useDrawerDialog.js` | D8682: the shell's drawer below 1024px as the "Workspace menu" dialog: focus to Close, Tab kept inside, Escape and focus back to its opener, inert while closed. Re-exported by `PhoneHeader.jsx`. |

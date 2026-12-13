@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, BriefcaseBusiness, Building2, Eye, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowUpRight, BriefcaseBusiness, Building2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { api } from '../../lib/api';
 import StudioInterview from '../../components/advisor/StudioInterview';
 import ProfileFitSection from '../../components/profile/ProfileFitSection';
@@ -36,10 +36,6 @@ const ready = (data) => ({ state: 'ready', data });
 
 function State({ children }) {
   return <div className="partner-state"><ShieldCheck size={15} /><span>{children}</span></div>;
-}
-
-function Status({ children, tone = 'neutral' }) {
-  return <span className={`partner-status partner-status--${tone}`}>{children}</span>;
 }
 
 export default function PartnerStudioHome({
@@ -80,7 +76,6 @@ export default function PartnerStudioHome({
   if (previewing) return <RolePreviewStudio role="partner" studio={studio} user={user} embedded={embedded} as={Root} testId="partner-studio-home" className="partner-studio" />;
   return (
     <Root className="partner-studio sm-tokens" data-testid="partner-studio-home">
-      {previewing && <div className="partner-preview" role="status" data-testid="status-partner-preview"><Eye size={15} /> Partner role preview. Private firm records and actions are withheld.</div>}
       {dashboardUnavailable && <div className="partner-warning"><span>{dashboardUnavailable}</span>{onRetryDashboard && <button type="button" onClick={onRetryDashboard} data-testid="button-retry-dashboard"><RefreshCw size={13} /> Retry</button>}</div>}
 
       <header className="partner-masthead">
@@ -95,23 +90,20 @@ export default function PartnerStudioHome({
       </header>
 
       <div className="partner-context">
-        <span><Building2 size={12} /> {previewing ? 'Firm context withheld' : (partner?.company || 'Firm not recorded')}</span>
-        <span><BriefcaseBusiness size={12} /> {previewing ? 'Specialization withheld' : (partner?.specialization || 'Specialization not recorded')}</span>
-        {!previewing && <Link to="/account" data-testid="link-partner-settings">Partner settings <ArrowUpRight size={12} /></Link>}
+        <span><Building2 size={12} /> {partner?.company || 'Firm not recorded'}</span>
+        <span><BriefcaseBusiness size={12} /> {partner?.specialization || 'Specialization not recorded'}</span>
+        <Link to="/account" data-testid="link-partner-settings">Partner settings <ArrowUpRight size={12} /></Link>
       </div>
       {feedJump && <FeedJumpLink reads={reads} />}
 
       <section className={`partner-assistant ${dim}`} data-testid="module-eadwyn">
-        {previewing ? <div className="partner-assistant-placeholder"><Sparkles size={18} /><div><strong>Eadwyn</strong><span>Partner/Operator assessment is unavailable in role preview.</span></div><Status>Preview only</Status></div>
-          : assistantAvailable ? <StudioInterview persona="partner" disablePersistedFullscreen onAvailabilityChange={setAssistantAvailable} />
+        {assistantAvailable ? <StudioInterview persona="partner" disablePersistedFullscreen onAvailabilityChange={setAssistantAvailable} />
             : <State>Eadwyn is unavailable in this environment. Your studio data remains available below.</State>}
       </section>
 
       <div className={`sm-fixed ${dim}`} data-testid="section-partner-profile">
         <StudioFixedLock />
-        {previewing
-          ? <section className="partner-assessment-preview" data-testid="module-partner-assessment"><Sparkles size={18} /><div><strong>Partner/Operator assessment</strong><p>Skills, working values, and archetype are withheld in this visual role preview.</p></div></section>
-          : <ProfileFitSection compact studio audience="partner" className="partner-fit" />}
+        <ProfileFitSection compact studio audience="partner" className="partner-fit" />
       </div>
 
       {home.state.status === 'unlinked' && <NoFirmAttached />}

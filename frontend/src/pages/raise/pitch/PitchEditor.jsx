@@ -25,7 +25,7 @@ import EditorInspector from './EditorInspector';
 import DeckBar from './DeckBar';
 import useDeckPresence from './useDeckPresence';
 import CardsStrip from './CardsStrip';
-import { cardStatus, diagrams, media as uploadVideoAdapter } from './deckV2Adapter';
+import { cardStatus, diagrams, investorLinks as investorLinksAdapter, media as uploadVideoAdapter } from './deckV2Adapter';
 import { withAssignee, withStatus } from './cardStatusModel';
 import GridStage from './GridStage';
 import BlockTools, { SpeakerNotes } from './BlockTools';
@@ -66,7 +66,7 @@ import usePreflight from './usePreflight';
 import { isQualitative, markLabel } from './versionReviewModel';
 import { FindingStrip, PreflightGate, PreflightMeasure, PreflightPanel } from './PreflightPanel';
 import { gateOf, overlayOf, repairOf, stepOf, workingDeck } from './preflightUiModel';
-import { draftSummary, findingKey } from './exportGateModel';
+import { SAVE_RECHECK, draftSummary, findingKey, linksStayLine, liveLinks, repairsLine, repairsSince, saveCheckSummary } from './exportGateModel';
 import PreflightOverlay from './PreflightOverlay';
 import {
   ADDABLE_KINDS, BUTTON_LABEL_MAX, KIND_LABELS, MODEL_FAILED, SECTION_MAX, VIDEO_PROVIDER_LABELS, sectionsOf, NOTES_HELPER, NOTES_PLACEHOLDER, NO_CARDS,
@@ -1084,7 +1084,9 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
 
       {dialog?.kind === 'save' ? (
         <SaveDialog changes={changes} named={Boolean(dialog.named)} initialName={base.deck.title || ''} onClose={() => setDialog(null)} onSaved={saved}
-          save={(name) => api.deckUpdate(base.deck.id, { slides: cards, title: name ?? base.deck.title, theme, audience })} />
+          save={(name) => api.deckUpdate(base.deck.id, { slides: cards, title: name ?? base.deck.title, theme, audience })}
+          deckId={base.deck.id} version={base.deck.version} check={saveCheckSummary(pf, clockOf)}
+          repairs={dirty ? repairsSince({ saved: gatePf, draft: pf, savedSlides: gatePf.snapshot?.slides ?? base.cards, draftSlides: pf.snapshot?.slides ?? cards }) : null} />
       ) : null}
       {dialog?.kind === 'hide' && cards[dialog.index] ? (() => {
         const i = dialog.index;
@@ -1447,9 +1449,26 @@ function SectionDialog({ index, current, sections, onMove, onClose }) {
   );
 }
 
-function SaveDialog({ changes, save, onSaved, onClose, named = false, initialName = '' }) {
+// D8772 part 4 (PTF06): the save dialog says what the draft's own check found, the repairs since the saved version's
+// check (only when both checks are current), and how many investor links stay on the saved version.
+const SAVE_TONES = {
+  ok: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100',
+  warn: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100',
+  muted: 'border-axal-hairline bg-axal-ground text-axal-ink dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100',
+};
+
+function SaveDialog({ changes, save, onSaved, onClose, named = false, initialName = '', deckId = null, version = null, check = null, repairs = null,
+  readLinks = investorLinksAdapter }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [links, setLinks] = useState(null);
+  useEffect(() => {
+    if (deckId == null) return undefined;
+    let live = true;
+    Promise.resolve(readLinks(deckId)).then((r) => { if (live) setLinks(liveLinks(r)); }, () => { if (live) setLinks(liveLinks(null)); });
+    return () => { live = false; };
+  }, [deckId, readLinks]);
+  const linksLine = linksStayLine(version, links);
   // D1604: ⋯ › Save as a named version… names it (the version's title, as Versions lists it).
   const [name, setName] = useState(initialName);
   const run = () => {
@@ -1469,6 +1488,18 @@ function SaveDialog({ changes, save, onSaved, onClose, named = false, initialNam
       )}>
       <div className="flex flex-col gap-2.5">
         <span className={MUTED}>This writes a new version of the deck. The one before stays as it is, and you can restore it.</span>
+        {check ? (
+          <div role="status" className={`flex flex-col gap-0.5 rounded-[9px] border px-3 py-2 ${SAVE_TONES[check.tone] || SAVE_TONES.muted}`} data-testid="pitch-editor-save-check">
+            <b className="text-[13px]">{check.title}</b>
+            <span className="text-[12px] opacity-90">{SAVE_RECHECK}</span>
+          </div>
+        ) : null}
+        {repairs || linksLine ? (
+          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]" data-testid="pitch-editor-save-facts">
+            {repairs ? (<><dt className={EYE}>Repairs</dt><dd className={`m-0 ${INK}`} data-testid="pitch-editor-save-repairs">{repairsLine(repairs)}</dd></>) : null}
+            {linksLine ? (<><dt className={EYE}>{version != null ? `Links on v${version}` : 'Links on this version'}</dt><dd className={`m-0 ${INK}`} data-testid="pitch-editor-save-links">{linksLine}</dd></>) : null}
+          </dl>
+        ) : null}
         {named ? (
           <label className="flex flex-col gap-1"><span className={EYE}>Version name</span>
             <input className={FIELD} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="pitch-editor-save-name" />

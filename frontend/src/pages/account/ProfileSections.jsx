@@ -187,6 +187,7 @@ function ProfileSection({ data, onSaved, flash, patch }) {
         </div>
         <div className="rounded-lg border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/50 p-5">
           <AuthorCard
+            nameAs="p"
             author={{
               name,
               headline: headline || null,

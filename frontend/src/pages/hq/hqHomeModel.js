@@ -20,9 +20,6 @@ export const ESCALATIONS_SLOW_MS = 8000;
 /** A read with no answer after this long counts as failed (SHQ05, D8727). */
 export const ESCALATIONS_DEADLINE_MS = 20000;
 
-/** HQ's own sentence while Work is off (⚑ Q1, option A): no issue number. */
-export const HQ_WORK_OFF = 'Work is not switched on for HQ yet. Tasks assigned to you on a Team will be listed here once it is.';
-
 /** The literal announcements of SHQ20. One polite region for the page; a failed retry is an alert in the card. */
 export const ANNOUNCE = Object.freeze({
   coldLoad: 'Loading HQ home.',

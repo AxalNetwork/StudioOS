@@ -102,24 +102,71 @@ export function createRequestGate() {
  *
  * `fetch()` performs the read; `accept(payload)` may return a sentence when a
  * 200 response is itself a failed read (`available: false`). `onState` is
- * called with `{loading, error, data}` and is NEVER called once a newer token
- * has been taken. Returns whether this read was the one that landed.
+ * called with a PATCH of the read's state and is NEVER called once a newer
+ * token has been taken. Returns `true` when this read landed with data,
+ * `false` when a newer read superseded it (as before), and `null` when it
+ * landed as a failure (D8677: a retry reports its own outcome, and a
+ * superseded one reports none).
+ *
+ * D8677 (#8677, the advisor Cohorts remainder): starting a read no longer
+ * clears the data. The patch at the start carries no `data`, so a caller that
+ * merges keeps the last good answer visible as Stale through a refresh and a
+ * transient failure, within the same cohort. A refusal (401, 403 or the
+ * licence code) clears it. Clearing on a cohort switch is the caller's: see
+ * `mergeRead`.
  */
 export async function guardedRead({ gate, fetch, accept, onState, fallbackError }) {
   const token = gate.next();
-  onState({ loading: true, error: '', data: null });
+  onState({ loading: true, error: '' });
   try {
     const payload = await fetch();
     if (!gate.isCurrent(token)) return false;
     const refusal = accept ? accept(payload) : null;
-    if (refusal) onState({ loading: false, error: refusal, data: null });
-    else onState({ loading: false, error: '', data: payload });
+    if (refusal) { onState({ loading: false, error: refusal, status: null, refused: false }); return null; }
+    onState({ loading: false, error: '', data: payload, status: null, refused: false });
     return true;
   } catch (e) {
     if (!gate.isCurrent(token)) return false;
-    onState({ loading: false, error: e?.message || fallbackError || 'This could not be read.', data: null });
-    return true;
+    const status = Number.isInteger(e?.status) ? e.status : null;
+    const refused = status === 401 || status === 403 || e?.code === 'advisor_licence_required';
+    onState({
+      loading: false, error: e?.message || fallbackError || 'This could not be read.', status, refused,
+      ...(refused ? { data: null } : {}),
+    });
+    return null;
   }
+}
+
+/**
+ * Folds one `guardedRead` patch into a read's state for cohort `key`.
+ *
+ * Within the same cohort the last good data stays (`lastGood` is when it was
+ * read) and each start counts an attempt. A patch for a different cohort
+ * starts from nothing, so one cohort's founders are never shown under
+ * another's name. A refusal drops the data and its time.
+ */
+export function mergeRead(prev, patch, key, now = Date.now()) {
+  const same = prev && prev.for === key;
+  const base = same ? prev : { loading: false, error: '', data: null, attempts: 0, lastGood: null };
+  const next = { ...base, ...patch, for: key };
+  if (patch.loading) next.attempts = (base.attempts || 0) + 1;
+  if (patch.data != null && !patch.error) { next.lastGood = now; next.failedAt = null; }
+  if (patch.error) next.failedAt = now;
+  if (patch.refused) { next.data = null; next.lastGood = null; }
+  return next;
+}
+
+/**
+ * The shape `SourceRecovery` (D8677, shared with Practice and Expertise) reads,
+ * from one Cohorts read. `stale` is a failure with last good data on screen.
+ */
+export function recoverySource(read) {
+  if (!read || !read.error) return null;
+  return {
+    state: 'error', status: read.status ?? null, refused: Boolean(read.refused), retrying: Boolean(read.loading),
+    attempts: read.attempts || 1, failedAt: read.failedAt ?? null,
+    lastGood: read.refused || read.data == null ? null : read.lastGood ?? null,
+  };
 }
 
 // ── Dates ─────────────────────────────────────────────────────────────────

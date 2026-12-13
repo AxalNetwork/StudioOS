@@ -34,11 +34,6 @@ const VERSIONS = [
 const PINS = { versions: [{ version: 3, agents: 4 }, { version: 2, agents: 0 }, { version: 1, agents: 2 }], agents: [] };
 const find = (ui, id) => ui.nodes().filter((n) => ui.props(n)?.['data-testid'] === id);
 
-async function stub(fn, impl, body) {
-  const real = adminHqSkillsApi[fn];
-  adminHqSkillsApi[fn] = impl;
-  try { return await body(); } finally { adminHqSkillsApi[fn] = real; }
-}
 const refused = (status, data) => Object.assign(new Error('refused'), { status, data });
 
 test('the client sends from_version and reason, and discard_draft only when asked', async () => {

@@ -136,7 +136,12 @@ function freshDb() {
       reference TEXT, phone_verified INTEGER NOT NULL DEFAULT 0, note TEXT,
       recorded_by INTEGER NOT NULL,
       recorded_at TEXT NOT NULL DEFAULT (datetime('now')),
-      company_id INTEGER, phone_verified_by INTEGER
+      company_id INTEGER, phone_verified_by INTEGER, closing_line_uid TEXT
+    );
+    -- D6866-p3: an investor reads the transfers recorded against their own closing line (migration 612).
+    CREATE TABLE closing_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, closing_id INTEGER NOT NULL,
+      investor_user_id INTEGER, amount_cents INTEGER NOT NULL
     );
     CREATE TABLE deal_closing_checklists (
       id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT UNIQUE NOT NULL,
@@ -267,18 +272,29 @@ test('an open IC condition refuses the transfer; resolving it lets the wire thro
   assert.equal(allowed.status, 201);
 });
 
-test('an investor reads transfers on their deals only; a partner reads the record', async () => {
+test('an investor reads transfers on their deals only, and of those only their own; a partner reads the record', async () => {
   const db = freshDb();
   await call(admin, `/${DEAL}/transfers`, { method: 'POST', body: { amount_cents: 100000 } }, db);
+  await call(admin, `/${DEAL}/transfers`, { method: 'POST', body: { amount_cents: 300000 } }, db);
   await call(admin, `/${DEAL_B}/transfers`, { method: 'POST', body: { amount_cents: 200000 } }, db);
+  // D6866-p3 (owner, 2026-12-10): the investor is party to the first transfer only, through their closing line;
+  // DEAL_B's is put on a line of theirs too, so only the invitation keeps it out.
+  db.exec(`INSERT INTO closing_lines (uid, closing_id, investor_user_id, amount_cents) VALUES ('ln-mine', 1, ${INVESTOR}, 100000), ('ln-b', 2, ${INVESTOR}, 200000);
+           UPDATE deal_transfers SET closing_line_uid = 'ln-mine' WHERE amount_cents = 100000;
+           UPDATE deal_transfers SET closing_line_uid = 'ln-b' WHERE deal_id = ${DEAL_B};`);
 
   const mine = await call(investor, '/transfers', {}, db);
   assert.equal(mine.status, 200);
-  assert.deepEqual(mine.body.items.map((t: any) => t.deal_id), [DEAL],
-    'the investor was invited to DEAL only, and DEAL_B’s transfer must not leak');
+  assert.deepEqual(mine.body.items.map((t: any) => [t.deal_id, t.amount_cents]), [[DEAL, 100000]],
+    'the investor was invited to DEAL only, DEAL_B’s transfer must not leak, and another investor’s transfer on DEAL is not theirs');
+  const byDeal = await call(investor, `/${DEAL}/transfers`, {}, db);
+  assert.equal(byDeal.status, 200);
+  assert.deepEqual([byDeal.body.items.map((t: any) => t.amount_cents), byDeal.body.scope], [[100000], 'own']);
 
   const all = await call(partner, '/transfers', {}, db);
-  assert.equal(all.body.items.length, 2);
+  assert.equal(all.body.items.length, 3);
+  const deal = await call(partner, `/${DEAL}/transfers`, {}, db);
+  assert.deepEqual([deal.body.items.length, deal.body.scope], [2, 'deal']);
 
   const none = await call(outsider, '/transfers', {}, db);
   assert.equal(none.body.items.length, 0, 'an investor with no relationship sees none');

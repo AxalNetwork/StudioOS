@@ -2,7 +2,9 @@
   "GET /api/wellbeing/experts/:uid/slots": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_slots_headshot_email_change_d4570.test.ts",
+    "note": "D4570-p28: a session is required and an investor-only account is refused before any expert is read; a retired or unknown expert is the same 404 to every caller, and (owner answer A) a non-admin gets booking's refusals for an admin-hidden or sample expert. The answer is an external scheduler link with no slots, or slot times only, with taken times removed; it names no booker and writes nothing."
   },
   "GET /api/wellbeing/resources/:uid/file": {
     "review": "record_without_ownership_check",

@@ -2,12 +2,16 @@
   "GET /api/market-intel-public/publications": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Published insights index (D4570-p27): only published reports outside the internal audience, five card fields; the same to every caller."
   },
   "GET /api/market-intel-public/publications/:slug": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Published report by link (D4570-p27): only a published report; a draft is the unknown slug's 404 to every caller; only the k-anonymous aggregate fields; the internal audience is off the index but readable by link (owner question in the decision)."
   },
   "GET /api/market-intel-public/publications/download/:token": {
     "review": "no_gate_found",
@@ -19,11 +23,15 @@
   "GET /api/market-intel-public/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "Retired with the digest: GET and POST answer one fixed page for any token or none, read no token and write nothing. No session is needed."
   },
   "POST /api/market-intel-public/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "Retired with the digest: GET and POST answer one fixed page for any token or none, read no token and write nothing. No session is needed."
   }
 }

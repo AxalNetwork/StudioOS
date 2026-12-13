@@ -51,6 +51,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MIGRATION = '../sql/migrations/202611191833_7707_market_intel_row_dates_runs.sql';
+const MIGRATION_7711 = '../sql/migrations/202612091256_7711_market_intel_row_identity.sql';
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 const ADMIN = 1, FOUNDER = 2;
 const DAY = 86_400_000;
@@ -67,7 +68,11 @@ function fixture(withMigration = true): Db {
   `);
   db.exec(readFileSync(resolve(here, '../sql/migrations/030_market_intel.sql'), 'utf8'));
   db.exec(readFileSync(resolve(here, '../sql/migrations/379_market_intel_index_basis.sql'), 'utf8'));
-  if (withMigration) db.exec(readFileSync(resolve(here, MIGRATION), 'utf8'));
+  if (withMigration) {
+    db.exec(readFileSync(resolve(here, MIGRATION), 'utf8'));
+    // D7711 — the writer stores each observation under its key.
+    db.exec(readFileSync(resolve(here, MIGRATION_7711), 'utf8'));
+  }
   db.prepare(`INSERT INTO users (id, role, name, email) VALUES (?, 'admin', 'Ada', 'ada@axal.example')`).run(ADMIN);
   db.prepare(`INSERT INTO users (id, role, name, email) VALUES (?, 'founder', 'Fen', 'fen@axal.example')`).run(FOUNDER);
   return db;
@@ -324,7 +329,7 @@ test('a run of a live source writes one run row with rows seen and inserted; a s
   const r = runs[0];
   assert.deepEqual(
     [r.source_key, r.outcome, r.reason, r.rows_seen, r.rows_inserted, r.rows_unchanged, r.error_class],
-    ['openalex', 'fetched', null, SECTORS.length, SECTORS.length, null, null],
+    ['openalex', 'fetched', null, SECTORS.length, SECTORS.length, 0, null], 'D7711: rows_unchanged is counted, 0 on a first fetch',
   );
   assert.ok(r.started_at <= r.finished_at);
   assert.ok(listSources().filter((s) => s.cadence === 'daily').length > 1, 'other daily sources ran, off');
@@ -487,8 +492,11 @@ test('health: an HQ admin reads each source\'s flag, cadence, last runs, live ro
      VALUES ('world_bank', 'A', 'global', 'capital', 0.5, ?, ?, '2099', '2099-12-31')`,
   ).run(new Date(NOW).toISOString(), `${STUB_CITATION_PREFIX}world_bank`);
   const env = envFor(db, { MI_FLAG_WORLD_BANK: 'live' });
-  for (let i = 0; i < 7; i++) await withResponses({}, () => runSourcesByCadence(env, 'weekly'));
-  await withFetch(async () => new Response('', { status: 502 }), () => runSourcesByCadence(env, 'weekly'));
+  // D7711 — a weekly source is fetched once a week, so each run is a week apart;
+  // the response is the same each time, so its rows are stored once.
+  const week = (i: number) => new Date(NOW + i * 7 * DAY);
+  for (let i = 0; i < 7; i++) await withResponses({}, () => runSourcesByCadence(env, 'weekly', week(i)));
+  await withFetch(async () => new Response('', { status: 502 }), () => runSourcesByCadence(env, 'weekly', week(7)));
 
   const { status, body } = await callHealth(env, ADMIN);
   assert.equal(status, 200, JSON.stringify(body));
@@ -498,7 +506,9 @@ test('health: an HQ admin reads each source\'s flag, cadence, last runs, live ro
   assert.deepEqual([wb.runs[0].outcome, wb.runs[0].error_class], ['failed', 'http_502'], 'newest first');
   assert.equal(wb.runs[1].outcome, 'fetched');
   assert.ok(!('runs_reason' in wb));
-  assert.equal(wb.live_rows, 7 * SECTORS.length + 1, 'live rows only: the stub row is not held');
+  assert.equal(wb.live_rows, SECTORS.length + 1, 'live rows only: the stub row is not held; an unchanged figure is stored once (D7711)');
+  assert.deepEqual(wb.runs.slice(1).map((r: any) => [r.rows_inserted, r.rows_unchanged]),
+    Array(4).fill([0, SECTORS.length]), 'later weeks confirmed every row unchanged');
   assert.deepEqual([wb.newest_period, wb.newest_period_end], ['2025', '2025-12-31'], 'from live rows only');
   assert.equal(wb.newest_retrieved_at, '2030-01-01T00:00:00.000Z', 'an old row\'s retrieval time is its ts');
 

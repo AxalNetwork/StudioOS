@@ -104,6 +104,12 @@ export default defineConfig({
               /[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
             return 'react-vendor';
           }
+          // #6985 (owner's answer B): the plan catalogue stays its own chunk.
+          // Once DoorPage stopped importing plansPricing.js, Rolldown folded
+          // lib/sitePricing.js (13 KiB raw) into the entry, which imports it
+          // statically either way. Keeping it separate holds the entry chunk
+          // under its 710 KiB budget with what a first visit fetches unchanged.
+          if (/[\\/]src[\\/]lib[\\/]sitePricing\.js$/.test(id)) return 'sitePricing';
           return undefined;
         },
       },

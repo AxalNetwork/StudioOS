@@ -35,6 +35,7 @@ import {
 import { fetchPage } from '../services/webFetch';
 import { linkCandidatesToDirectory, hostOf } from '../services/competitorDirectoryLink';
 import { refuse } from '../util/refusal';
+import { COMPANY_REVIEW_REASONS, NO_COMPANY_REVIEW, REACHABLE_COMPANIES } from '../services/researchCompanyRead';
 import type { Context } from 'hono';
 
 const competitors = new Hono<{ Bindings: Env }>();
@@ -82,10 +83,45 @@ function inputsFromProject(project: Record<string, unknown>): AnalysisInputs {
 const SUBJECT_UID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 type SubjectRow = { uid: string; name: string; website: string | null; source_name: string | null; as_of: string | null; website_verified_at: string | null };
 
-async function readSubjectRow(env: Env, uid: string): Promise<SubjectRow | null> {
-  return await env.DB.prepare(
-    'SELECT uid, name, website, source_name, as_of, website_verified_at FROM research_company_directory WHERE uid = ?',
-  ).bind(uid).first<SubjectRow>();
+/**
+ * D7823 (#7823): a company subject's state, one vocabulary for the run, the list and the export.
+ *   listed     served by the directory (REACHABLE_COMPANIES), not held
+ *   held       served, under a hold; its reason is the ledger's sentence
+ *   withdrawn  not served because the review ledger withdrew or excluded it; only its uid, status and reason are read
+ *   removed    not served and never reviewed: the record left the directory (RS-15 C's sentence, and only for this)
+ * A failed read is `unreadable` in each caller, never one of these.
+ */
+export type SubjectState = 'listed' | 'held' | 'withdrawn' | 'removed';
+type SubjectRead = { uid: string; state: SubjectState; row: SubjectRow | null; reason: string | null };
+
+// One statement for any number of uids: the served row when there is one, and the ledger's status when there is not.
+const SUBJECT_ROWS_SQL = `WITH requested AS (SELECT DISTINCT value AS uid FROM json_each(?))
+  SELECT q.uid AS requested_uid, c.uid, c.name, c.website, c.source_name, c.as_of, c.website_verified_at,
+         c.review_status, c.reason, r.status AS ledger_status, r.reason_code AS ledger_reason
+    FROM requested q LEFT JOIN ${REACHABLE_COMPANIES} c ON c.uid = q.uid
+    LEFT JOIN research_company_reviews r ON r.uid = q.uid`;
+
+function subjectRead(uid: string, x: Record<string, any> | undefined): SubjectRead {
+  if (x?.uid) {
+    const row: SubjectRow = { uid: x.uid, name: x.name, website: x.website ?? null, source_name: x.source_name ?? null, as_of: x.as_of ?? null, website_verified_at: x.website_verified_at ?? null };
+    return { uid, state: x.review_status === 'held' ? 'held' : 'listed', row, reason: x.review_status === 'held' ? (x.reason ?? null) : null };
+  }
+  if (x?.ledger_status === 'withdrawn' || x?.ledger_status === 'excluded') {
+    const code = x.ledger_reason as keyof typeof COMPANY_REVIEW_REASONS | null;
+    return { uid, state: 'withdrawn', row: null, reason: (code && COMPANY_REVIEW_REASONS[code]) || NO_COMPANY_REVIEW };
+  }
+  return { uid, state: 'removed', row: null, reason: null };
+}
+
+/** Reads these uids' subjects in one statement. Errors propagate: each caller says `unreadable`. */
+export async function readSubjects(env: Env, uids: readonly string[]): Promise<Map<string, SubjectRead>> {
+  const res = await env.DB.prepare(SUBJECT_ROWS_SQL).bind(JSON.stringify(uids)).all<Record<string, any>>();
+  const byUid = new Map((res.results || []).map((x) => [String(x.requested_uid), x]));
+  return new Map(uids.map((uid) => [uid, subjectRead(uid, byUid.get(uid))]));
+}
+
+async function readSubjectRow(env: Env, uid: string): Promise<SubjectRead> {
+  return (await readSubjects(env, [uid])).get(uid)!;
 }
 
 export async function subjectFor(env: Env, raw: unknown): Promise<
@@ -94,13 +130,16 @@ export async function subjectFor(env: Env, raw: unknown): Promise<
   if (raw == null || raw === '') return { subject: null };
   const uid = String(raw);
   if (!SUBJECT_UID_RE.test(uid)) return { refusal: { status: 400, error: 'subject_uid_invalid', message: 'That company id is not one the directory uses.' } };
-  let row: SubjectRow | null;
+  let read: SubjectRead;
   try {
-    row = await readSubjectRow(env, uid);
+    read = await readSubjectRow(env, uid);
   } catch {
     return { refusal: { status: 503, error: 'subject_unavailable', message: 'The company record could not be read. Try again, or run on a custom market.' } };
   }
-  if (!row) return { refusal: { status: 404, error: 'subject_not_found', message: 'That company is not in the directory.' } };
+  // D7823: a withdrawn record keeps main's 404, with its own code and the ledger's reason; a removed one keeps main's answer.
+  if (read.state === 'withdrawn') return { refusal: { status: 404, error: 'subject_withdrawn', message: `That company record has been withdrawn from the directory. ${read.reason}` } };
+  if (!read.row) return { refusal: { status: 404, error: 'subject_not_found', message: 'That company is not in the directory.' } };
+  const row = read.row;
   return { subject: { uid: row.uid, name: String(row.name || ''), domain: hostOf(row.website) } };
 }
 
@@ -131,14 +170,15 @@ async function listEvidence(env: Env, rows: Array<Record<string, unknown>>): Pro
   return out;
 }
 
-/** D7175: the listed subjects' names, or null for each when the directory could not be read. */
-async function subjectNames(env: Env, rows: Array<Record<string, unknown>>): Promise<Map<string, string> | null> {
+/**
+ * D7175: the listed subjects' names, or null when the directory could not be read. D7823: each with its state; a
+ * withdrawn or removed subject has no name (an analysis saves only the uid) and says which it is.
+ */
+async function subjectNames(env: Env, rows: Array<Record<string, unknown>>): Promise<Map<string, SubjectRead> | null> {
   const uids = [...new Set(rows.map((r) => r.subject_uid).filter((u): u is string => typeof u === 'string' && !!u))];
   if (!uids.length) return new Map();
   try {
-    const res = await env.DB.prepare('SELECT uid, name FROM research_company_directory WHERE uid IN (SELECT value FROM json_each(?))')
-      .bind(JSON.stringify(uids)).all<{ uid: string; name: string }>();
-    return new Map((res.results || []).map((r) => [String(r.uid), String(r.name)]));
+    return await readSubjects(env, uids);
   } catch {
     return null;
   }
@@ -644,7 +684,8 @@ competitors.get('/', async (c) => {
   return c.json({
     analyses: rows.map((r) => ({
       ...r,
-      subject_name: r.subject_uid ? (names?.get(String(r.subject_uid)) ?? null) : null,
+      subject_name: r.subject_uid ? (names?.get(String(r.subject_uid))?.row?.name ?? null) : null,
+      subject_state: r.subject_uid ? (names ? (names.get(String(r.subject_uid))?.state ?? 'removed') : 'unreadable') : null,
       evidence: evidence.get(String(r.id)) ?? null,
     })),
     subject_names: names ? 'ok' : 'unreadable',
@@ -1159,15 +1200,20 @@ async function recordAtVersion(
   return { record };
 }
 
-type ExportSubject = { uid: string; name: string | null; website: string | null; website_verified_at: string | null; read: 'ok' | 'not_found' | 'unreadable' } | null;
+type ExportSubject = {
+  uid: string; name: string | null; website: string | null; website_verified_at: string | null;
+  // D7823: 'held' and 'withdrawn' join main's three; `reason` is the review ledger's sentence for those two.
+  read: 'ok' | 'held' | 'withdrawn' | 'not_found' | 'unreadable'; reason?: string | null;
+} | null;
 
 async function exportSubject(env: Env, full: Record<string, unknown>): Promise<ExportSubject> {
   const uid = typeof full.subject_uid === 'string' && full.subject_uid ? full.subject_uid : null;
   if (!uid) return null;
   try {
-    const row = await readSubjectRow(env, uid);
+    const { state, row, reason } = await readSubjectRow(env, uid);
+    if (state === 'withdrawn') return { uid, name: null, website: null, website_verified_at: null, read: 'withdrawn', reason };
     if (!row) return { uid, name: null, website: null, website_verified_at: null, read: 'not_found' };
-    return { uid, name: row.name, website: row.website, website_verified_at: row.website_verified_at ?? null, read: 'ok' };
+    return { uid, name: row.name, website: row.website, website_verified_at: row.website_verified_at ?? null, read: state === 'held' ? 'held' : 'ok', reason };
   } catch {
     return { uid, name: null, website: null, website_verified_at: null, read: 'unreadable' };
   }
@@ -1183,12 +1229,13 @@ const EVIDENCE_WORDS: Record<string, string> = {
 export function subjectAndEvidenceLines(subject: ExportSubject, evidence: Evidence | null, status: unknown): string[] {
   const lines: string[] = [];
   if (!subject) lines.push('Subject: None · custom market');
-  else if (subject.read !== 'ok') lines.push(`Subject: ${subject.uid} · the company record ${subject.read === 'not_found' ? 'is not in the directory' : 'could not be read'}`);
+  else if (subject.read === 'withdrawn') lines.push(`Subject: ${subject.uid} · the company record has been withdrawn from the directory · ${subject.reason}`);
+  else if (subject.read === 'not_found' || subject.read === 'unreadable') lines.push(`Subject: ${subject.uid} · the company record ${subject.read === 'not_found' ? 'is not in the directory' : 'could not be read'}`);
   else {
     const site = subject.website
       ? `${hostOf(subject.website) || subject.website} · website ${subject.website_verified_at ? `verified ${String(subject.website_verified_at).slice(0, 10)}` : 'not verified'}`
       : 'website not recorded';
-    lines.push(`Subject: ${subject.name} (${subject.uid}) · ${site}`);
+    lines.push(`Subject: ${subject.name} (${subject.uid}) · ${site}${subject.read === 'held' ? ` · held · ${subject.reason}` : ''}`);
   }
   if (!evidence) lines.push(`Evidence: Not recorded · the run is ${String(status || 'not complete')}`);
   else {

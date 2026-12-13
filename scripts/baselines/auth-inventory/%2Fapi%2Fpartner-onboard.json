@@ -2,31 +2,43 @@
   "GET /api/partner-onboard/:token": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invitation token (32 random bytes, hex) is the only key: it loads its own partner_invitations row, and the profile, proposals, selection, deal and status it reaches are keyed on that invitation and its recipient address. Unknown 404, revoked or expired 410, signed 409 (status still reads its own deal): none names a record or writes a row. No session is needed; an admin's session reaches nothing more."
   },
   "GET /api/partner-onboard/:token/status": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invitation token (32 random bytes, hex) is the only key: it loads its own partner_invitations row, and the profile, proposals, selection, deal and status it reaches are keyed on that invitation and its recipient address. Unknown 404, revoked or expired 410, signed 409 (status still reads its own deal): none names a record or writes a row. No session is needed; an admin's session reaches nothing more."
   },
   "POST /api/partner-onboard/:token/finalize": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invitation token (32 random bytes, hex) is the only key: it loads its own partner_invitations row, and the profile, proposals, selection, deal and status it reaches are keyed on that invitation and its recipient address. Unknown 404, revoked or expired 410, signed 409 (status still reads its own deal): none names a record or writes a row. No session is needed; an admin's session reaches nothing more."
   },
   "POST /api/partner-onboard/:token/profile": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invitation token (32 random bytes, hex) is the only key: it loads its own partner_invitations row, and the profile, proposals, selection, deal and status it reaches are keyed on that invitation and its recipient address. Unknown 404, revoked or expired 410, signed 409 (status still reads its own deal): none names a record or writes a row. No session is needed; an admin's session reaches nothing more."
   },
   "POST /api/partner-onboard/:token/propose": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invitation token (32 random bytes, hex) is the only key: it loads its own partner_invitations row, and the profile, proposals, selection, deal and status it reaches are keyed on that invitation and its recipient address. Unknown 404, revoked or expired 410, signed 409 (status still reads its own deal): none names a record or writes a row. No session is needed; an admin's session reaches nothing more."
   },
   "POST /api/partner-onboard/:token/select": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invitation token (32 random bytes, hex) is the only key: it loads its own partner_invitations row, and the profile, proposals, selection, deal and status it reaches are keyed on that invitation and its recipient address. Unknown 404, revoked or expired 410, signed 409 (status still reads its own deal): none names a record or writes a row. No session is needed; an admin's session reaches nothing more."
   }
 }

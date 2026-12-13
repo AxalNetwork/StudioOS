@@ -258,15 +258,18 @@ test('an absent organisation store is unavailable, never zeros, and org_type is 
   assert.ok(read.condition);
 });
 
-test('the public directory is unchanged: listDirectory(env, query) reads no organisation and carries no org_type', async () => {
-  for (const organisations of [true, false]) {
-    const { env } = await seeded({ organisations });
-    const q = parseDirectoryQuery((k) => ({ org_type: 'fund_manager', limit: '100' } as Record<string, string>)[k]);
-    assert.equal((q as any).org_type, undefined, 'the public query does not parse org_type');
-    const body = await listDirectory(env, q);
-    assert.equal(body.total, SERVED.length, 'org_type is not applied by the public read');
-    const text = JSON.stringify(body);
-    assert.doesNotMatch(text, /org_type|Organisation org-|organization/);
-    assert.equal(Object.hasOwn(body.facets, 'org_type'), false);
-  }
+test('D7844 wires it in: listDirectory parses and applies org_type, not admitted unless a viewer is passed, and refuses it with no store', async () => {
+  // Was "the public directory is unchanged" (D9758, before its parent #7844 wired the filter in).
+  const { env } = await seeded();
+  const q = parseDirectoryQuery((k) => ({ org_type: 'fund_manager', limit: '100' } as Record<string, string>)[k]);
+  assert.equal(q.org_type, 'fund_manager');
+  const body = await listDirectory(env, q);
+  assert.deepEqual(body.items.map((i: any) => i.uid).sort(), await matched((await seeded()).db, ALL, undefined, 'fund_manager'));
+  assert.deepEqual(body.items.map((i: any) => i.uid).sort(), ['wren-mgr'], 'company-linked organisations stay hidden without a viewer');
+  assert.deepEqual((await listDirectory(env, q, ADMITTED)).items.map((i: any) => i.uid).sort(), ['corvid-mgr', 'wren-mgr']);
+  const none = await seeded({ organisations: false });
+  await assert.rejects(quiet(() => listDirectory(none.env, q)), OrgStoreUnavailableError);
+  const plain = await quiet(() => listDirectory(none.env, parseDirectoryQuery((k) => ({ limit: '100' } as Record<string, string>)[k])));
+  assert.equal(plain.total, SERVED.length, 'with no store the list answers as before');
+  assert.deepEqual([plain.org_status, plain.facets.org_type], ['unavailable', null]);
 });

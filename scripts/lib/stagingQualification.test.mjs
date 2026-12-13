@@ -12,10 +12,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { crc32 } from 'node:zlib';
 import {
-  PROBES, RESULT_NAME, apiHealthVerdict, cookieHeader, databaseIdProblem, driftVerdict, dryRunVerdict,
-  probeAddress, qualificationResult, readRelease, runQualification, schemaParityVerdict, signInRoundTrip,
-  spaLiveVerdict, summaryMarkdown, targetProblems, withOneRetry,
+  LAST_ACTIVE_SENTINEL, PROBES, RESULT_NAME, apiHealthVerdict, cookieHeader, csrfToken, databaseIdProblem, driftVerdict,
+  dryRunVerdict, probeAddress, probePng, qualificationResult, readRelease, runQualification, schemaParityVerdict,
+  signInRoundTrip, spaLiveVerdict, storageReachability, summaryMarkdown, targetProblems, withOneRetry,
 } from './stagingQualification.mjs';
 import { BASE, OLD_SHA, RUN, SHA, fakeStaging, outputs, production, release } from './stagingQualificationFixtures.mjs';
 import { RUN_ID_RE } from './agentSyntheticFixtures.mjs';
@@ -146,11 +147,167 @@ test('the session cookie header keeps only name=value pairs', () => {
   assert.equal(cookieHeader([]), '');
 });
 
+test('the CSRF token is the CSRF cookie\'s value, HQ or branch', () => {
+  assert.equal(csrfToken(['studioos_auth=j; HttpOnly', 'studioos_csrf=t0k; Secure']), 't0k');
+  assert.equal(csrfToken(['studioos_csrf_fr=b1; Secure']), 'b1');
+  assert.equal(csrfToken(['studioos_auth=j', 'studioos_csrf=; Secure']), null, 'an empty value is no token');
+  assert.equal(csrfToken(['studioos_auth=j']), null);
+  assert.equal(csrfToken([]), null);
+});
+
+test('the probe image is a valid PNG naming the commit and the attempt', () => {
+  const png = probePng(SHA, 1);
+  assert.deepEqual([...png.slice(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  // Walk the chunks: each CRC must match, and IEND ends the file.
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  const types = [];
+  for (let at = 8; at < png.length;) {
+    const len = view.getUint32(at);
+    const typed = png.slice(at + 4, at + 8 + len);
+    types.push(new TextDecoder().decode(typed.slice(0, 4)));
+    assert.equal(view.getUint32(at + 8 + len), crc32(typed) >>> 0, `${types.at(-1)} CRC`);
+    at += 12 + len;
+  }
+  assert.deepEqual(types, ['IHDR', 'tEXt', 'IDAT', 'IEND']);
+  assert.ok(Buffer.from(png).includes(Buffer.from(`studioos staging qualification ${SHA} attempt 1`)));
+  assert.notDeepEqual(probePng(SHA, 2), png, 'a retry writes other bytes');
+  assert.notDeepEqual(probePng(OLD_SHA, 1), png, 'another commit writes other bytes');
+});
+
+const signedIn = async (knobs = {}) => {
+  const s = fakeStaging(knobs);
+  const address = probeAddress(RUN, SHA);
+  const sign = await signInRoundTrip({ base: BASE, address, ...s.effects });
+  assert.equal(sign.ok, true, sign.detail);
+  const probe = (over = {}) => storageReachability({ base: BASE, address, session: sign.session, sha: SHA, ...s.effects, stampWaitMs: 1000, settleMs: 0, pollMs: 0, ...over });
+  return { s, address, sign, probe };
+};
+
+test('storage: R2 and KV are each written and read back through existing routes with the sign-in session', async () => {
+  const { s, address, probe } = await signedIn();
+  const out = await probe();
+  assert.deepEqual(out, { ok: true, detail: `R2: ${probePng(SHA).length} bytes written and read back; KV: throttle key written and read back` });
+  assert.deepEqual(s.calls.fetch.slice(3).map((u) => new URL(u).pathname), ['/api/settings/headshot', `/api/settings/headshot/${s.users.get(address).uid}`, '/api/settings']);
+  // What the Worker holds afterwards: the probe's exact bytes in R2, the throttle key in KV, the sentinel in D1.
+  assert.deepEqual([...s.r2.values()].map((b) => Buffer.from(b).toString('hex')), [Buffer.from(probePng(SHA)).toString('hex')]);
+  assert.deepEqual([...s.kv.keys()], [`last_active:${s.users.get(address).id}`]);
+  assert.equal(s.users.get(address).last_active_at, LAST_ACTIVE_SENTINEL);
+  // No probe-only route, header or flag: only the routes the SPA itself calls.
+  assert.ok(s.calls.fetch.every((u) => /^\/api\/(auth\/(magic\/(start|verify)|me)|settings(\/headshot(\/[^/]+)?)?)$/.test(new URL(u).pathname)));
+});
+
+test('storage: a Last Active stamp that lands after the request is waited for, within the bound', async () => {
+  const { probe } = await signedIn({ stampDelayReads: 2 });
+  assert.equal((await probe()).ok, true);
+  const late = await signedIn({ stampDelayReads: 1000 });
+  let t = 0;
+  assert.deepEqual(await late.probe({ now: () => (t += 400) }), { cannotRun: true, detail: NOT_ESTABLISHED });
+});
+
+const NOT_ESTABLISHED = "KV not established: no fresh Last Active stamp within 1000 ms of this run's request "
+  + '(a throttle key an earlier request left, or a Last Active middleware that did not run); R2 passed';
+
+test('storage: only a stamp this run caused counts; an earlier run\'s stamp or throttle key never passes KV (S39 review)', async () => {
+  // The review's case: the probe user carries a stamp from an earlier run of the same commit, and nothing stamps now.
+  // Before the baseline write this passed on the old stamp with KV empty; now the KV half is not established.
+  const stale = await signedIn({ priorStamp: '2026-12-01 09:00:00', noStamp: true });
+  assert.deepEqual(await stale.probe(), { cannotRun: true, detail: NOT_ESTABLISHED });
+  assert.equal(stale.s.kv.size, 0, 'KV stayed empty');
+  // Its control: no earlier stamp and no middleware is the same answer, not a pass.
+  assert.deepEqual(await (await signedIn({ noStamp: true })).probe(), { cannotRun: true, detail: NOT_ESTABLISHED });
+  // An earlier request's throttle key still in KV: this run's request cannot stamp, so KV is not established either.
+  const primed = await signedIn({ priorStamp: '2026-12-01 09:00:00', kvPrimed: true });
+  assert.deepEqual(await primed.probe(), { cannotRun: true, detail: NOT_ESTABLISHED });
+  // An earlier stamp with a working middleware and no live key: the baseline is overwritten, this run stamps, it passes.
+  const fine = await signedIn({ priorStamp: '2026-12-01 09:00:00' });
+  assert.equal((await fine.probe()).ok, true);
+  assert.equal(fine.s.users.get(fine.address).last_active_at, LAST_ACTIVE_SENTINEL);
+  // The baseline must land on exactly the probe user's row.
+  const none = async (sql, p) => (/^UPDATE users SET last_active_at = \? WHERE email = \?$/.test(sql) ? { ok: true, rows: [], changes: 0 } : fine.s.effects.d1(sql, p));
+  assert.deepEqual(await fine.probe({ d1: none }), { ok: false, detail: 'the Last Active baseline write changed 0 row(s), not 1' });
+});
+
+test('storage: each broken store or step is caught and named (deliberate failures)', async () => {
+  const fails = async (knobs, re) => {
+    const { probe } = await signedIn(knobs);
+    const out = await probe();
+    assert.equal(out.ok, false, `${JSON.stringify(knobs)} passed`);
+    assert.match(out.detail, re, JSON.stringify(knobs));
+  };
+  await fails({ r2PutStatus: 503 }, /^R2 write: POST \/api\/settings\/headshot answered HTTP 503$/);
+  await fails({ r2GetStatus: 503 }, /^R2 read: GET \/api\/settings\/headshot\/:uid answered HTTP 503$/);
+  await fails({ r2Corrupt: true }, /^R2 read: \d+ bytes came back, not the \d+ written$/);
+  await fails({ kvLosesWrites: true }, /^KV read: the Worker stamped Last Active again/);
+  await fails({ kvReadThrows: true }, /^KV read: the Worker stamped Last Active again/);
+  await fails({ settingsStatus: 500 }, /^KV read: GET \/api\/settings with the session answered HTTP 500$/);
+  await fails({ csrfCookie: false }, /set no CSRF cookie/);
+});
+
+test('storage: no session is a cannot-run, a refused CSRF and a D1 outage are named, and the sentinel must hit one row', async () => {
+  const { s, address, sign, probe } = await signedIn();
+  assert.deepEqual(await probe({ session: null }), { cannotRun: true, detail: 'no session: sign_in_round_trip did not pass' });
+  assert.match((await probe({ session: { ...sign.session, csrf: 'wrong' } })).detail, /^R2 write: .* HTTP 403 csrf_failed$/);
+  const down = async () => ({ ok: false, cannotRun: true, why: 'HTTP 403' });
+  assert.deepEqual(await probe({ d1: down }), { cannotRun: true, detail: 'D1 write: HTTP 403' });
+  const readDown = async (sql, p) => (/^SELECT last_active_at/.test(sql) ? down() : s.effects.d1(sql, p));
+  assert.deepEqual(await probe({ d1: readDown }), { cannotRun: true, detail: 'D1 read: HTTP 403' });
+  // A fresh fixture: the probes above left this run's throttle key in KV, so a further probe here cannot stamp.
+  const z = await signedIn();
+  const zero = async (sql, p) => (/^UPDATE users.*IS NOT NULL/.test(sql) ? { ok: true, rows: [], changes: 0 } : z.s.effects.d1(sql, p));
+  assert.match((await z.probe({ d1: zero })).detail, /sentinel write changed 0 row\(s\), not 1/);
+  const gone = async (sql, p) => (/^SELECT last_active_at/.test(sql) ? { ok: true, rows: [], changes: 0 } : s.effects.d1(sql, p));
+  assert.deepEqual(await probe({ d1: gone }), { ok: false, detail: 'D1 read: no users row for the probe address' });
+  assert.ok(s.users.has(address));
+  // The read path must be the headshot route on staging itself, never a URL the answer supplies.
+  for (const headshot_url of ['https://elsewhere.example/x.png', '/api/files/dl/abc', '', '/api/settings/headshot/a/../../x']) {
+    const steered = async (url, init) => (init?.method === 'POST'
+      ? { status: 200, text: async () => JSON.stringify({ ok: true, headshot_url }) }
+      : s.effects.fetch(url, init));
+    assert.deepEqual(await probe({ fetch: steered }), { ok: false, detail: 'R2 write: the route named no headshot read path' }, headshot_url);
+  }
+});
+
+test('the runner: storage runs on the sign-in session, and without one it cannot run', async () => {
+  const good = await runQualification({ release: ok(release()), production: production(), effects: fakeStaging().effects, retryMs: 0, storage: { settleMs: 0, pollMs: 0 } });
+  assert.equal(good.rows.find((x) => x.probe === 'storage_reachability').status, 'pass');
+  assert.ok(!JSON.stringify(good).includes('axal_auth'), 'the session never reaches the evidence');
+
+  const noSignIn = await runQualification({ release: ok(release()), production: production(), effects: fakeStaging({ startStatus: 429 }).effects, retryMs: 0, storage: { settleMs: 0, pollMs: 0 } });
+  assert.equal(noSignIn.rows.find((x) => x.probe === 'sign_in_round_trip').status, 'fail');
+  const st = noSignIn.rows.find((x) => x.probe === 'storage_reachability');
+  assert.equal(st.status, 'cannot_run');
+  assert.equal(st.attempts[0].detail, 'no session: sign_in_round_trip did not pass');
+  assert.equal(noSignIn.exit, 1, 'the sign-in failure still fails the result');
+
+  const r2Down = await runQualification({ release: ok(release()), production: production(), effects: fakeStaging({ r2PutStatus: 503 }).effects, retryMs: 0, storage: { settleMs: 0, pollMs: 0 } });
+  const row = r2Down.rows.find((x) => x.probe === 'storage_reachability');
+  assert.equal(row.status, 'fail');
+  assert.equal(row.attempts.length, 2, 'both attempts kept');
+  assert.equal(r2Down.exit, 1);
+
+  // A blip on the first read: the retry writes its own image (attempt 2) and passes, and says so.
+  const s = fakeStaging();
+  let reads = 0;
+  const blippy = async (url, init) => (/\/api\/settings\/headshot\/[^/]+$/.test(new URL(url).pathname) && reads++ === 0
+    ? { status: 502, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) }
+    : s.effects.fetch(url, init));
+  const retried = await runQualification({ release: ok(release()), production: production(), effects: { ...s.effects, fetch: blippy }, retryMs: 0, storage: { settleMs: 0, pollMs: 0 } });
+  const st2 = retried.rows.find((x) => x.probe === 'storage_reachability');
+  assert.equal(st2.status, 'pass_after_retry');
+  assert.deepEqual(st2.attempts.map((a) => a.outcome), ['fail', 'pass']);
+  assert.match(st2.attempts[0].detail, /^R2 read: .* HTTP 502$/);
+  assert.deepEqual([...s.r2.values()].map((b) => Buffer.from(b).toString('hex')), [probePng(SHA, 1), probePng(SHA, 2)].map((b) => Buffer.from(b).toString('hex')));
+});
+
 test('sign-in round trip: it signs in only because the token row was swapped', async () => {
   const s = fakeStaging();
   const address = probeAddress(RUN, SHA);
   const out = await signInRoundTrip({ base: BASE, address, ...s.effects });
-  assert.deepEqual(out, { ok: true, detail: 'signed in as the probe address through /onboarding/chat' });
+  assert.deepEqual(out, {
+    ok: true,
+    detail: 'signed in as the probe address through /onboarding/chat',
+    session: { cookie: 'axal_auth=jwt-41; axal_csrf=c1', csrf: 'c1' },
+  });
   assert.equal(s.tokens.length, 1);
   assert.equal(s.tokens[0].used_at, 'now', 'the link was claimed through the route');
   assert.deepEqual(s.calls.fetch.map((u) => new URL(u).pathname), ['/api/auth/magic/start', '/api/auth/magic/verify', '/api/auth/me']);
@@ -229,6 +386,9 @@ test('the runner: no D1 credential is a cannot-run (exit 2), never a pass', asyn
   assert.equal(r.verdict, 'cannot_run');
   assert.equal(r.exit, 2);
   assert.equal(r.rows.find((x) => x.probe === 'sign_in_round_trip').status, 'cannot_run');
+  const storage = r.rows.find((x) => x.probe === 'storage_reachability');
+  assert.equal(storage.status, 'cannot_run');
+  assert.equal(storage.attempts[0].detail, 'no staging D1 credential (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)');
 });
 
 test('the runner: a production target makes no request at all', async () => {

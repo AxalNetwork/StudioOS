@@ -2,26 +2,36 @@
   "GET /api/brand/landing/:slug": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: a published, unarchived landing page, the same body for anonymous and every role, without its preview_token. A draft, archived or unknown slug is the same 404."
   },
   "GET /api/brand/p/:site/:page": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: a published, unarchived page of a branded site, the same body for every caller, without its preview_token. A draft, archived or unknown page is the same 404."
   },
   "GET /api/brand/templates": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: the static landing template registry from code, the same body for every caller."
   },
   "POST /api/brand/landing/:slug/view": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: A public write. Increments views_count only on a published, unarchived page; every slug gets the same {ok:true}, so the answer tells nothing about a draft. No bucket (hardening note: counts can be inflated)."
   },
   "POST /api/brand/landing/:slug/waitlist": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: A public write. The lead lands on the published, unarchived page the slug names and its venture, never a body project_id or landing_page_id; a draft, archived or unknown page is 404, a repeat is {ok, duplicate} with no second row, and nothing is echoed. Bucket landing_signup."
   }
 }

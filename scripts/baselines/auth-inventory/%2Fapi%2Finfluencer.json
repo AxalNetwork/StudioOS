@@ -2,6 +2,8 @@
   "GET /api/influencer/tiers": {
     "review": "no_gate_found",
     "kind": "public_content",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_public_writes_d4570.test.ts",
+    "note": "D4570-p25: Public by design: each tier as {tier, label, percentage_bps, duration_invoices, currency}; the offer budget and who changed it are left out. Same body for every caller."
   }
 }

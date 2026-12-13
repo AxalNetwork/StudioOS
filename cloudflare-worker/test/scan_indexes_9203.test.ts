@@ -33,7 +33,7 @@ function recorder() {
       first: async () => (/FROM fund_accounting_periods/.test(text)
         ? { id: 1, fund_id: 10, closed: 0, version: 1, start_date: '2024-01-01', end_date: '2024-03-31' }
         : { usd: 0, held: null, n: 0 }),
-      all: async () => ({ success: true, results: [{ id: 3, category: 'asset' }, { id: 2, category: 'liability' }] }),
+      all: async () => ({ success: true, results: [{ id: 3, category: 'asset', retired_at: null }, { id: 2, category: 'liability', retired_at: null }] }),
       run: async () => ({ success: true, meta: { changes: 1 } }),
     };
     return s;

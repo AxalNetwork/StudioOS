@@ -16,6 +16,9 @@
  *   POST   /admin/entries/:uid/publish   { idempotency_key, reason }  an organisation, or a person (professional
  *                                         projection only; owner answer B, D7674 part 4)
  *   POST   /admin/entries/:uid/suppress  { idempotency_key, reason }
+ *   GET    /admin/import-runs?limit=&after=   the planner's import runs, newest first: mapping version, planned and
+ *                                         checkpointed counts, and sources; unstored fields listed in `not_recorded`
+ *                                         (D10090, `services/networkDirectoryImportRuns.ts`; counts only)
  * Organisation-only controlled apply (D7674 part 2; Super Admin behind the write bar, not a support session):
  *   POST   /admin/organisation-apply     a reviewed organisation upload; re-planned on the server, applied in
  *                                         resumable batches, read back (`services/networkDirectoryApply.ts`)
@@ -47,6 +50,7 @@ import {
 } from '../services/networkDirectory';
 import { APPLY_LIMITS, applyEnvelope, applyOrganisationManifest, type ApplyResult } from '../services/networkDirectoryApply';
 import { applyPeopleManifest, peopleEnvelope } from '../services/networkDirectoryPeopleApply';
+import { operatorImportRuns } from '../services/networkDirectoryImportRuns';
 import {
   addAlias, aliasInput, decideReview, decisionInput, mergeEntries, mergeInput, operatorEntry, withdrawAlias,
 } from '../services/networkDirectoryMerge';
@@ -129,6 +133,13 @@ directory.get('/admin/entries', async (c) => {
 directory.get('/admin/reviews', async (c) => {
   await requireSuperAdmin(c);
   try { return c.json(await operatorReviews(c.env, { status: c.req.query('status'), limit: c.req.query('limit'), after: c.req.query('after') })); }
+  catch (e) { return answer(c, e); }
+});
+
+/* D10090 (#10090): the import runs behind the D9070 console's source-run and coverage boards. Super Admin, HQ only. */
+directory.get('/admin/import-runs', async (c) => {
+  await requireSuperAdmin(c);
+  try { return c.json(await operatorImportRuns(c.env, { limit: c.req.query('limit'), after: c.req.query('after') })); }
   catch (e) { return answer(c, e); }
 });
 

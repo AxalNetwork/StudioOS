@@ -1375,6 +1375,12 @@ wellbeing.get('/experts/:uid/slots', async (c) => {
     'SELECT * FROM experts WHERE uid = ? AND is_active = 1',
   ).bind(uid).first<ExpertRow>();
   if (!expert) return c.json({ detail: 'Expert not found' }, 404);
+  // D4570-p28 (owner answer A): booking's refusals. A non-admin is not offered an admin-hidden expert's times, nor a
+  // sample's, whose scheduler link was made up (D643).
+  if (role(user) !== 'admin') {
+    if ((expert.hidden_by_admin ?? 0) === 1) return c.json({ detail: 'Expert unavailable' }, 404);
+    if (isSampleExpert(expert.uid)) return c.json({ detail: 'Expert not found' }, 404);
+  }
 
   const launchUrl = expert.calendly_url || expert.booking_url || null;
   if (launchUrl) {

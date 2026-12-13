@@ -41,6 +41,11 @@ function fixture() {
   // The directories as their migrations declare them (the seed rows are not needed).
   db.exec(sql('migrations/228_research_company_directory.sql').match(/CREATE TABLE IF NOT EXISTS research_company_directory \([\s\S]*?\n\);/)![0]);
   db.exec(sql('migrations/375_research_company_directory_columns.sql'));
+  // D7823: the company reads go through the served rows, which join the #7819 review ledger and project two
+  // columns later migrations add (405 also inserts 3000 rows; #7175 also alters competitor_analyses).
+  db.exec(sql('migrations/202611200052_7819_research_company_review_ledger.sql'));
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   db.exec(sql('migrations/378_research_fund_directory_rebuild.sql').match(/CREATE TABLE IF NOT EXISTS research_fund_directory \(.*?\);/)![0]);
   // D7744: each row's own size currency and record kind (migration 202611270508_7744), stamped for the listed lists.
   db.exec(`CREATE TABLE IF NOT EXISTS research_fund_directory_reports (fund_uid TEXT NOT NULL, period TEXT NOT NULL, report_date TEXT, fund_size_cents INTEGER, source_url TEXT NOT NULL, PRIMARY KEY (fund_uid, period));`);

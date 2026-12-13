@@ -87,6 +87,8 @@ const fundsIn = (overview, fundId) => (ok(overview?.funds) ? overview.funds.item
  * scope. Other workspaces keep D1160's primary (`fallback`).
  */
 export function primaryAction({ view, access, overview, fundId = null, fallback = null }) {
+  // D9811: Books owns New entry next to its own fund and period selectors.
+  if (view === 'books') return null;
   const issue = actRow(access, 'capital_call.issue')?.allowed === true;
   const callAct = () => (access ? { label: issue ? 'New capital call' : 'Preview a capital call', to: `${BASE}/calls${fundId != null ? `?fund=${fundId}` : ''}` } : null);
   const q = (id) => (id != null ? `?fund=${id}` : '');

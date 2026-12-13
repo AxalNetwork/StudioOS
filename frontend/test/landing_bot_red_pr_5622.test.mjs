@@ -427,16 +427,21 @@ test('#5622: pr-repair.yml is a reviewed WF-4 trusted workflow_run: CI completio
   assert.match(top, /on:\n\s+workflow_run:\n\s+workflows: \[CI\]\n\s+types: \[completed\]/);
   assert.doesNotMatch(top, /workflow_dispatch|pull_request_target|schedule:/);
   assert.match(top, /^permissions: \{\}$/m);
-  assert.equal(jobs.length, 1);
+  assert.deepEqual(jobs.map((job) => job.id), ['trigger', 'dispatch']);
+  const dispatch = jobs[1].lines.join('\n');
   const t = jobs[0].lines.join('\n');
   assert.match(t, /github\.event\.workflow_run\.event == 'pull_request'/);
   assert.match(t, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
   assert.match(t, /vars\.LANDING_BOT_ENABLED == 'true'/);
   assert.match(t, /vars\.LANDING_BOT_RED_PR_MAX_FILES != '' && vars\.LANDING_BOT_RED_PR_MAX_LINES != ''/);
   // Mutation-checked: adding `contents: write` to the job fails here.
-  assert.deepEqual(t.match(/^\s+[a-z-]+: (?:read|write)$/gm).map((l) => l.trim()).sort(), ['actions: write', 'contents: read', 'pull-requests: read']);
+  assert.deepEqual(t.match(/^\s+[a-z-]+: (?:read|write)$/gm).map((l) => l.trim()).sort(), ['actions: read', 'contents: read', 'pull-requests: read']);
   assert.doesNotMatch(TRIGGER, /secrets\.|environment:|create-github-app-token|download-artifact|\bref:/);
-  assert.match(t, /gh workflow run landing-bot-red-pr\.yml --repo "\$GITHUB_REPOSITORY" --ref main/);
+  assert.deepEqual(dispatch.match(/^\s+[a-z-]+: (?:read|write)$/gm).map((line) => line.trim()), ['actions: write']);
+  assert.match(dispatch, /needs: trigger/);
+  assert.match(dispatch, /if: needs\.trigger\.outputs\.dispatch == 'true'/);
+  assert.doesNotMatch(dispatch, /uses:|checkout|node scripts/);
+  assert.match(dispatch, /gh workflow run landing-bot-red-pr\.yml --repo "\$GITHUB_REPOSITORY" --ref main/);
   assert.ok(dispatchable.includes(WORKFLOW_PATH), 'rules.mjs names the dispatched workflow');
 });
 

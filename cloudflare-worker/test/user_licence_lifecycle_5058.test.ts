@@ -167,6 +167,9 @@ test('history says which licence changed, from what, to what, at which revision,
   assert.equal(e.revision, l.revision + 1);
   assert.equal(e.reason, REASON);
   assert.equal(e.actor_id, ADMIN);
+  assert.equal(e.actor_name, 'Admin One');
+  assert.equal(h.find((x: any) => x.action === 'backfill').actor_name, null);
+  assert.equal((await list(call, FOUNDER, FOUNDER)).status, 403);
   assert.throws(() => db.exec('DELETE FROM user_licence_events'), /append-only/);
   assert.throws(() => db.exec("UPDATE user_licence_events SET reason = 'x'"), /append-only/);
 });
@@ -191,11 +194,17 @@ test('renewal is an explicit new term: earlier terms and agreement versions stay
   assert.equal(second.status, 200, JSON.stringify(second.body));
   assert.equal(second.body.licence.status, 'active');
   assert.equal(second.body.term.term_no, 2);
+  const reportedTerms = (await list(call, ADMIN, FOUNDER)).body.licences[0].terms;
+  assert.deepEqual(reportedTerms.map((t: any) => t.created_by_name), ['Admin One', 'Admin One']);
   const terms = all('SELECT term_no, starts_on, ends_on, agreement_version FROM user_licence_terms WHERE licence_uid = ? ORDER BY term_no', l.uid);
   assert.deepEqual(terms, [
     { term_no: 1, starts_on: '2026-01-01', ends_on: '2026-12-31', agreement_version: 'founder_licence@v1' },
     { term_no: 2, starts_on: '2027-01-01', ends_on: '2027-12-31', agreement_version: 'founder_licence@v2' },
   ]);
+  db.prepare(`INSERT INTO user_licence_terms (uid, licence_uid, term_no, starts_on, reason)
+    VALUES ('synthetic-import', ?, 3, '2028-01-01', 'Imported historical term')`).run(l.uid);
+  const imported = (await list(call, ADMIN, FOUNDER)).body.licences[0].terms.find((t: any) => t.uid === 'synthetic-import');
+  assert.equal(imported.created_by_name, null);
   assert.throws(() => db.exec("UPDATE user_licence_terms SET ends_on = '2030-01-01'"), /append-only/);
   assert.equal((await renew({ expected_revision: l.revision, starts_on: '2028-01-01' })).status, 409, 'a stale renewal is refused');
   const term = await status(call, l.uid, 'terminate', second.body.licence.revision);

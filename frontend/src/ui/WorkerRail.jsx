@@ -5,10 +5,11 @@ import { PanelRightClose, PanelRightOpen, X } from 'lucide-react';
 import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom';
 import useAiBudget from '../hooks/useAiBudget';
 import { ADD_TOKENS_PATH, TOPUP_UNAVAILABLE, aiTokenState, microMoney, usageMoney } from '../lib/aiTokens';
-import useAiSpend from '../hooks/useAiSpend';
 import useAssistMode from '../hooks/useAssistMode';
 import { safeReadJSON, safeWriteJSON } from '../lib/storage';
-import { formatSpend, spendMeter } from './assistCost';
+import { spendMeter } from './assistCost';
+import { RailProposals, RailSettingsButton, RailSettingsSheet, RailStateBlock, RailTrust, useRailProposals } from './RailShell.jsx';
+import { RAIL_EMPTY, RAIL_SWITCH_LABEL, RAIL_SWITCH_NOTE, RAIL_TRUST_DEFAULT, railLayout, railShellState, spineLabel, waitingCount } from './railShell.js';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { railView } from './railModels';
 import { PRICE_NOTE, SAFETY_SENTENCE, guardSentence, priceGroups, railModelPrice, railRates } from './railPrices';
@@ -39,6 +40,16 @@ import { RAIL_PINNED_KEY, isPinned, railCollapsed, withPin } from './railOperati
 
 /**
  * The Eadwyn AI rail. One component, every licence.
+ *
+ * D9834 (#9834 part 1, canvas "Eadwyn Rail Shell", ERL-03, ERL-04, ERL-12, ERL-13) REPLACES BLOCKS 3 TO 6
+ * BELOW. The rail is now a record of what Eadwyn left on this page, top to bottom: the header (the mark,
+ * "Eadwyn AI", what it reads here, the gear, collapse), Proposals waiting · n with Review, Recent on this
+ * page (behind `RECENT_READY` until #9667's read lands), and the ◎ trust line. Its states are words:
+ * Unavailable with Retry, off for this page, Checking, and one empty line (`railShell.js`). There is no
+ * text box, chip or command menu in it (owner, 29 Nov). The switch, the models with their prices, the
+ * guard and the month's usage moved, unchanged, into the settings sheet the gear opens (ERL-03, owner
+ * 16 Nov). The collapsed spine reads "Eadwyn" with the waiting count. What follows is the history of the
+ * blocks that now draw in the sheet.
  *
  * ONE RAIL, NOT THIRTY-NINE. Every founder page had built its own: a local
  * `WorkerRail` / `BuildRail` / `RaiseRail` / `ValidateRail` / `CadenceRail`
@@ -259,77 +270,29 @@ export function RailSheet({ id, workspace, onEvent, closeRef, style, children })
 }
 
 /**
- * D406 — THE COLLAPSED SPINE'S TWO FACTS: the status dot and the vertical
- * spend (Founder Workspaces canvas, "Collapsed spine"). Manual turns the dot
- * grey and hides the meter.
- *
- * THE DOT is the rail's real mode, the same value the switch and the phone
- * button's badge read: green when Eadwyn is on, grey for Manual. Its label
- * says which in words.
- *
- * THE SPEND is the account's month-to-date figure from `/api/ai/me/spend`, in
- * four states that never look alike: loading (an ellipsis), Unreadable (the
- * request failed, or the usage log could not be read), Not recorded (the log
- * was read and holds no month figure), and the figure itself. None of the
- * first three is ever drawn as $0.00.
+ * D406, D9834 (ERL-06 to ERL-08) — THE COLLAPSED SPINE: the word "Eadwyn" turned up the 44px column, and
+ * the number of proposals waiting on this page as a badge. No badge while the read has not answered or
+ * failed: unknown is never drawn as 0. The month's spend that the spine once showed lives in the settings
+ * sheet with the rest of the usage.
  */
-export function spineSpend({ spend, loading, spendError }) {
-  if (loading) return { state: 'loading', text: '…', label: 'Usage this month: loading' };
-  if (spendError || spend?.recorded === false) {
-    return { state: 'unreadable', text: 'Unreadable', label: 'Usage this month could not be read' };
-  }
-  if (!spend || typeof spend?.month?.spend_usd !== 'number') {
-    return { state: 'not_recorded', text: 'Not recorded', label: 'Usage this month: not recorded' };
-  }
-  const text = formatSpend(spend.month.spend_usd);
-  return { state: 'figure', text, label: `Usage this month: ${text}` };
-}
-
-export function RailSpine({ aiOn, spendState }) {
+export function RailSpine({ count }) {
+  const n = Number.isInteger(count) && count > 0 ? count : 0;
   return (
     <div className="fwr-spine" data-testid="worker-rail-spine">
-      <i
-        className="fwr-spine-dot"
-        data-state={aiOn ? 'on' : 'off'}
-        role="img"
-        aria-label={aiOn ? 'Eadwyn on' : 'Manual'}
-        title={aiOn ? 'Eadwyn on' : 'Manual'}
-        data-testid="worker-rail-spine-dot"
-      />
-      {aiOn && spendState && (
-        <span
-          className="fwr-spine-spend"
-          data-state={spendState.state}
-          aria-label={spendState.label}
-          title={spendState.label}
-          data-testid="worker-rail-spine-spend"
-        >
-          {spendState.text}
-        </span>
+      <span className="fwr-spine-word" aria-hidden="true">Eadwyn</span>
+      {n > 0 && (
+        <span className="fwr-spine-badge" aria-hidden="true" data-testid="badge-worker-rail-spine">{n}</span>
       )}
+      <span className="fwr-sr" data-testid="text-worker-rail-spine-label">{spineLabel(n)}</span>
     </div>
   );
 }
 
 /**
- * THE PILL: the viewer's licence, in the app's colours (D698 decision 2). The
- * canvas has four profiles and swaps two of their colours (AIR:77); these are
- * `ACCENT`'s, light and dark. "Advisor" names a human licence, not the model,
- * and is on record in `scripts/regulated-wording-baseline.json`. "HQ" and
- * "Admin" are not on the canvas. Any other role draws no pill.
+ * The switch's label (D9834, ERL-03): "Eadwyn on this page", in the settings sheet. It replaced D720 §6's
+ * "Turn off AI assistance on this page" on the rail.
  */
-export const PROFILE_PILL = {
-  founder: 'Founder',
-  investor: 'Investor',
-  advisor: 'Advisor',
-  partner: 'Operating Partner',
-  super_admin: 'HQ',
-  admin: 'Admin',
-  branch_admin: 'Admin',
-};
-
-/** The switch's label, on every page (D720 §6). */
-export const AI_SWITCH_LABEL = 'Turn off AI assistance on this page';
+export const AI_SWITCH_LABEL = RAIL_SWITCH_LABEL;
 /**
  * What the rail says with AI off: the canvas's sentence, its apostrophe
  * included (D720 §6). It was D698's Manual sentence; the name stays.
@@ -475,42 +438,7 @@ export function RailUsage({ reading, hideHeld = false }) {
  * these, and nothing in the rail reads one. Taking them off the mounts is
  * cleanup, not behaviour.
  */
-export const RETIRED_RAIL_PROPS = ['stance', 'coverage', 'coverageNote', 'scope', 'scopeBranch', 'unavailable', 'action', 'footer', 'fills'];
-
-/**
- * D5077 (#5077, BD21 A): the page's asks as the rail's first block. Each one opens Ask with its words in
- * the composer (`openAskPanel`'s `draft`); nothing is sent until the member sends it. Drawn only where
- * Ask serves the viewer, so an ask never leads to a panel that cannot open.
- */
-export function RailAsks({ prompts, label }) {
-  const ask = useAskPanel();
-  const list = Array.isArray(prompts) ? prompts.map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean) : [];
-  if (!ask.available || list.length === 0) return null;
-  return (
-    <section className="fwr-asks" data-testid="worker-rail-asks" aria-label="Suggested asks">
-      <span className="fwr-eyebrow">Suggested for this page</span>
-      <ul className="fwr-ask-list">
-        {list.map((p) => (
-          <li key={p}>
-            <button type="button" className="fwr-ask" onClick={() => openAskPanel(label, p)} data-testid="button-worker-rail-ask">{p}</button>
-          </li>
-        ))}
-      </ul>
-      <p className="fwr-models-note">Each one opens Ask with the question filled in. Nothing runs until you send it.</p>
-    </section>
-  );
-}
-
-/** D5077 (BD21 A): models, the safety line and usage behind one closed "AI settings", or as they were. */
-export function SettingsFold({ on, children }) {
-  if (!on) return children;
-  return (
-    <details className="fwr-settings" data-testid="worker-rail-ai-settings">
-      <summary className="fwr-settings-summary">AI settings</summary>
-      <div className="fwr-settings-body">{children}</div>
-    </details>
-  );
-}
+export const RETIRED_RAIL_PROPS = ['stance', 'coverage', 'coverageNote', 'scope', 'scopeBranch', 'unavailable', 'action', 'footer', 'foldSettings', 'fills'];
 
 export default function WorkerRail({
   workspace,
@@ -563,20 +491,19 @@ export default function WorkerRail({
    */
   usageAt = null,
   /**
-   * D5077 (#5077, Build v2 board BD21 A): a page whose work comes first. The page's `prompts` open the
-   * rail as its first block, each filling Ask's composer and sending nothing; the models, the safety
-   * line and the usage (allowance, held, top-up) fold into one closed "AI settings" at the foot of the
-   * rail, still one press away. The rail's structure is #5130's; this only reorders what it already
-   * draws, and draws no second panel. Without it, nothing changes.
+   * D9834 (ERL-04): the header's second line, what Eadwyn reads on this page ("Reads the licence
+   * ledger"). Without it the line names the page: "Reads <section>".
    */
-  foldSettings = false,
+  reads = null,
+  /**
+   * D9834 (ERL-04): the ◎ line at the rail's foot, what Eadwyn does and never does here. Without it, the
+   * platform's rule: "Eadwyn drafts; you send."
+   */
+  trust = null,
   'data-testid': testId = 'worker-rail',
 }) {
   const founderRecord = readOnlyFor === 'founder-record';
   const pathname = useRailPathname();
-  // `/api/ai/me/spend` (the spine). This page's month and last run left the
-  // rail (D698).
-  const { spend, spendError, loading } = useAiSpend();
   const budgetReading = useAiBudget();
   const bodyId = `${useId()}-worker-rail-body`;
   const view = useViewMode();
@@ -695,18 +622,6 @@ export default function WorkerRail({
     '--fwr-accent-dark': accent.deepDark,
     '--fwr-accent-soft-dark': accent.tintDark,
   };
-  // The pill is the VIEWER's licence, in that licence's colours.
-  const pillWord = PROFILE_PILL[viewer] || null;
-  const pillAccent = ACCENT[viewer];
-  const pillStyle = pillAccent ? {
-    '--fwr-pill-ink-light': pillAccent.deep,
-    '--fwr-pill-bg-light': pillAccent.tint,
-    '--fwr-pill-line-light': pillAccent.border,
-    '--fwr-pill-ink-dark': pillAccent.deepDark,
-    '--fwr-pill-bg-dark': pillAccent.tintDark,
-    '--fwr-pill-line-dark': pillAccent.deepDark,
-  } : undefined;
-
   // D405 and D698 — the phone forms. See the notes above `railSheetReducer`
   // and in `ui/eadwynPanel.js`.
   const serves = role === 'founder' && viewer === 'founder';
@@ -864,46 +779,40 @@ export default function WorkerRail({
   // module), or the section alone.
   const panelLabel = module ? `${section} · ${module}` : crumbs?.section ? `${section} · Overview` : section;
 
-  const body = (
-    <div className="fwr-body" id={bodyId}>
-      <div className="fwr-who">
-        {pillWord && (
-          <span className="fwr-pill" style={pillStyle} data-role={viewer} data-testid="text-worker-rail-profile">{pillWord}</span>
-        )}
-        <div className="fwr-crumbs" data-testid="text-worker-rail-crumbs">
-          {trail.map((t, i) => (
-            <Fragment key={`${i}-${t}`}>
-              <span className="fwr-crumb" data-last={i === trail.length - 1 ? 'true' : 'false'}>{t}</span>
-              {i < trail.length - 1 && <span className="fwr-crumb-sep" aria-hidden="true">›</span>}
-            </Fragment>
-          ))}
-        </div>
-      </div>
-
-      {/* THE SWITCH (D720 §6), on every page: on means AI is OFF, as the
-          canvas's label says. With AI off the rail says so, and draws no
-          suggestions and no pick. */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={!aiOn}
-        className="fwr-ai-switch"
-        onClick={() => setAiOn(!aiOn)}
-        data-testid="switch-worker-rail-ai-off"
-      >
-        <span className="fwr-ai-switch-label">{AI_SWITCH_LABEL}</span>
-        <span className="fwr-ai-switch-track" data-on={aiOn ? 'false' : 'true'} aria-hidden="true"><span className="fwr-ai-switch-knob" /></span>
-      </button>
-      {!aiOn && <p className="fwr-mode-line" data-testid="text-worker-rail-mode">{MANUAL_LINE}</p>}
-      {aiOn && note && <p className="fwr-mode-line" data-testid="text-worker-rail-mode">{note}</p>}
-
-      {/* D5077 (BD21 A): this page's own asks first; they never run on their own. */}
-      {foldSettings && aiOn && <RailAsks prompts={prompts} label={askLabel} />}
-      <SettingsFold on={foldSettings}>
+  // D9834 (ERL-03): the settings sheet over the rail. Everything in it is what the rail drew before
+  // #9834, unchanged: the switch, the page's models and prices, the guard and the month's usage.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsId = `${useId()}-worker-rail-settings`;
+  const gearRef = useRef(null);
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+    gearRef.current?.focus?.();
+  }, []);
+  useEffect(() => { setSettingsOpen(false); }, [pathname]);
+  useEffect(() => { if (collapsed) setSettingsOpen(false); }, [collapsed]);
+  const settingsBody = (
+    <>
+      <section className="fwr-sec" aria-labelledby={`${settingsId}-on`}>
+        <h2 id={`${settingsId}-on`} className="fwr-eyebrow">On this page</h2>
+        {/* THE SWITCH (D720 §6, D9834 ERL-03): checked means Eadwyn is ON for this page. */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={aiOn}
+          className="fwr-ai-switch"
+          onClick={() => setAiOn(!aiOn)}
+          data-testid="switch-worker-rail-ai"
+        >
+          <span className="fwr-ai-switch-label">{RAIL_SWITCH_LABEL}</span>
+          <span className="fwr-ai-switch-track" data-on={aiOn ? 'true' : 'false'} aria-hidden="true"><span className="fwr-ai-switch-knob" /></span>
+        </button>
+        <p className="fwr-mode-line" data-testid="text-worker-rail-switch-note">{RAIL_SWITCH_NOTE}</p>
+        {!aiOn && <p className="fwr-mode-line" data-testid="text-worker-rail-mode">{MANUAL_LINE}</p>}
+        {aiOn && note && <p className="fwr-mode-line" data-testid="text-worker-rail-mode">{note}</p>}
+      </section>
       {/* SUGGESTED FOR THIS PAGE (AIR:23-28). */}
       <section className="fwr-sug" data-ai={aiOn ? 'on' : 'off'} data-testid="worker-rail-suggestions">
         {aiOn && groups && <RailGroups groups={groups} page={pageKey} live={live} guardLine={rates.guardOn ? guardSentence(rates) : SAFETY_LINE} />}
-        {aiOn && !groups && steps && <RailSteps steps={steps} title={steps.title || workspace} />}
         {aiOn && !steps && (
         <>
         {!groups && (
@@ -1059,7 +968,35 @@ export default function WorkerRail({
           </>
         )}
       </section>
-      </SettingsFold>
+    </>
+  );
+
+  // D9834 (ERL-04, ERL-12, ERL-13): the working rail. The member's own proposals waiting on this page,
+  // read from `ai_rail_proposals`; Review opens Ask, where a proposal is kept, edited or discarded.
+  const proposals = useRailProposals(founderRecord ? null : pageKey);
+  const waiting = waitingCount(proposals);
+  const shellState = railShellState({ aiOn, proposals });
+  const layout = railLayout(shellState, waiting);
+  const reviewOff = askState.available ? null : 'Review opens in Ask, which is not on this page.';
+  const onReview = useCallback(() => { openAskPanel(askLabel); }, [askLabel]);
+  const readsLine = reads || `Reads ${trail.join(' \u203a ')}`;
+
+  const body = (
+    <div className="fwr-body" id={bodyId}>
+      {settingsOpen && (
+        <RailSettingsSheet id={settingsId} modal={sheet.open || panel.open} onClose={closeSettings}>
+          {settingsBody}
+        </RailSettingsSheet>
+      )}
+      <div className="fwr-rb" {...(settingsOpen ? { 'aria-hidden': 'true', inert: '' } : {})}>
+        {layout.block && <RailStateBlock state={shellState} onRetry={proposals.reload} />}
+        {aiOn && steps && <RailSteps steps={steps} title={steps.title || workspace} />}
+        {layout.empty && !steps && <p className="fwr-none" data-testid="text-worker-rail-empty">{RAIL_EMPTY}</p>}
+        {(layout.proposals || (layout.empty && steps)) && (
+          <RailProposals proposals={proposals} options={rail.options} onReview={onReview} reviewOff={reviewOff} />
+        )}
+      </div>
+      <RailTrust>{trust || RAIL_TRUST_DEFAULT}</RailTrust>
     </div>
   );
 
@@ -1072,12 +1009,18 @@ export default function WorkerRail({
   // Ask serves the page and no header carries it, the sheet and the panel
   // lead with Ask, as the column does. A deck rail's Ask is its header's.
   const phoneAsk = askState.available && !headerCarriesAsk && !groups;
-  const phoneBody = phoneAsk ? (
+  // D9834 (ERL-35 to ERL-39): the phone sheet and panel draw the body without the rail's header, so the
+  // gear that opens the settings sheet sits at the top of the body there.
+  const phoneBody = (
     <>
-      <div className="fwr-sheet-ask" data-testid="rail-sheet-ask"><PageAsk testId="rail-sheet-ask-button" /></div>
+      <div className="fwr-sheet-tools">
+        <small className="fwr-reads" data-testid="text-worker-rail-sheet-reads">{readsLine}</small>
+        <RailSettingsButton open={settingsOpen} controls={settingsId} onToggle={() => setSettingsOpen((v) => !v)} buttonRef={gearRef} testId="button-worker-rail-sheet-settings" />
+      </div>
+      {phoneAsk && <div className="fwr-sheet-ask" data-testid="rail-sheet-ask"><PageAsk testId="rail-sheet-ask-button" /></div>}
       {body}
     </>
-  ) : body;
+  );
   useEffect(() => { if (askState.open) dispatchSheet({ type: 'close' }); }, [askState.open]);
 
   const shown = founderRecord ? (
@@ -1104,7 +1047,7 @@ export default function WorkerRail({
     <aside
       ref={asideRef}
       className={`fwr ${className}`.trim()}
-      aria-label={`Eadwyn AI · ${workspace}`}
+      aria-label="Eadwyn AI"
       data-collapsed={collapsed ? 'true' : 'false'}
       {...(operations ? { 'data-operations': 'true' } : {})}
       {...(askPanel && askDocked && askHasRoom ? { 'data-ask-room': 'true' } : {})}
@@ -1116,12 +1059,21 @@ export default function WorkerRail({
     >
       <div className="fwr-title">
         <img src="/eadwyn-ai.png" alt="" width="26" height="26" className="fwr-mark" />
-        <span className="fwr-title-text">Eadwyn AI</span>
-        {/* D406 — between the label and the toggle, because the collapsed
-            title is a reversed column: the toggle draws on top, then the dot
-            and the spend, then the turned label, the canvas's order. */}
-        {collapsed && !founderRecord && (
-          <RailSpine aiOn={aiOn} spendState={spineSpend({ spend, loading, spendError })} />
+        <span className="fwr-title-stack">
+          <span className="fwr-title-text">Eadwyn AI</span>
+          {!collapsed && !founderRecord && <small className="fwr-reads" data-testid="text-worker-rail-reads">{readsLine}</small>}
+        </span>
+        {/* D406, D9834 — between the label and the toggle, because the collapsed
+            title is a reversed column: the toggle draws on top, then the word
+            and the waiting count, the canvas's order (ERL-06). */}
+        {collapsed && !founderRecord && <RailSpine count={waiting} />}
+        {!collapsed && !founderRecord && (
+          <RailSettingsButton
+            open={settingsOpen}
+            controls={settingsId}
+            onToggle={() => setSettingsOpen((v) => !v)}
+            buttonRef={gearRef}
+          />
         )}
         {collapsed && founderRecord && (
           <span className="fwr-founder-record-spine" title={FOUNDER_RECORD_OFF} data-testid="text-worker-rail-founder-record-spine">
@@ -1134,16 +1086,14 @@ export default function WorkerRail({
           onClick={toggle}
           aria-expanded={!collapsed}
           aria-controls={bodyId}
-          title={collapsed
-            ? (operations ? `Open Eadwyn: Ask about ${workspace}` : `Show the Eadwyn AI rail for ${workspace}`)
-            : `Collapse the Eadwyn AI rail for ${workspace}`}
+          title={collapsed ? spineLabel(waiting) : 'Collapse Eadwyn'}
           data-testid="button-worker-rail-toggle"
         >
           {collapsed
             ? <PanelRightOpen size={14} aria-hidden="true" />
             : <PanelRightClose size={14} aria-hidden="true" />}
           <span className="fwr-sr">
-            {collapsed ? 'Show the Eadwyn AI rail' : 'Collapse the Eadwyn AI rail'}
+            {collapsed ? spineLabel(waiting) : 'Collapse Eadwyn'}
           </span>
         </button>
       </div>

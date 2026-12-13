@@ -38,6 +38,9 @@ const AuthCtx = createContext({
 export function AuthProvider({ children }) {
   const [user, setUserState] = useState(() => safeReadJSON('user'));
   const [loading, setLoading] = useState(false);
+  // D8793 (#8793, SXP-06 B): the account read failed (not a 401) before it was ever confirmed in this page load, so
+  // the shell is drawing what this browser remembers. The shell says so, with Retry; a later success clears it.
+  const [identityUnread, setIdentityUnread] = useState(false);
   const lastFetchRef = useRef(0);
   const inFlightRef = useRef(null);
   const verifiedRef = useRef(null);
@@ -168,6 +171,7 @@ export function AuthProvider({ children }) {
           setUserState(me);
           lastFetchRef.current = Date.now();
           verifiedRef.current = { gen: sessionRef.current.gen, me };
+          setIdentityUnread(false);
           return { ok: true };
         }
         const merged = { ...stored, ...me };
@@ -178,11 +182,13 @@ export function AuthProvider({ children }) {
         // instead of being silenced for the full 5-minute window.
         lastFetchRef.current = Date.now();
         verifiedRef.current = { gen: sessionRef.current.gen, me };
+        setIdentityUnread(false);
         return { ok: true };
       } catch (error) {
         // 401 is already handled by api.request (redirects to /login).
         // Other errors are transient — keep the cached user and let the
         // next navigation re-attempt the sync.
+        if (!verifiedRef.current && gen === sessionRef.current.gen && error?.message !== 'Session expired') setIdentityUnread(true);
         return { error };
       } finally {
         setLoading(false);
@@ -281,6 +287,7 @@ export function AuthProvider({ children }) {
     loading,
     oauthBootstrapping,
     linkBootstrapFailure,
+    identityUnread,
     refresh,
     readCurrentUser,
     setUser,

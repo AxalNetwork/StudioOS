@@ -99,6 +99,7 @@ export const DEFAULT_APIS = {
 };
 
 export function FundAdminConsoleView({ user, apis = DEFAULT_APIS }) {
+  const [booksProposals, setBooksProposals] = useState([]);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -163,6 +164,7 @@ export function FundAdminConsoleView({ user, apis = DEFAULT_APIS }) {
     <LightboxPhoneProvider phone="sheet">
     <main className="mx-auto max-w-[1440px] pb-16" data-testid="fund-admin-console">
       <FundAdminAsk user={user} api={apis.fundAdmin} fundId={oneFund ?? scopeId ?? (PER_FUND_VIEWS.includes(tab) ? fund?.id ?? null : null)}
+        proposals={view === 'books' ? booksProposals : undefined}
         scopeLabel={oneFund ? 'Fund setup' : scopeId != null || PER_FUND_VIEWS.includes(tab) ? fund?.name || 'Chosen fund' : 'All administered funds'} />
       <div className="px-4 pt-5 sm:px-6">
         <AdminPageHeader
@@ -229,7 +231,7 @@ export function FundAdminConsoleView({ user, apis = DEFAULT_APIS }) {
           <PerformanceTab apis={apis} access={acts} funds={funds} fundId={scopeId} onChanged={overview.reload} />
         )}
         {view === 'lps' && <LpsTab apis={apis} access={acts} funds={funds} />}
-        {view === 'books' && <BooksTab key={params.get('fund') || 'first'} apis={apis} selectedFund={params.get('fund')} onFund={(id) => go({ fund: id })} />}
+        {view === 'books' && <BooksTab key={params.get('fund') || 'first'} apis={apis} access={acts} selectedFund={params.get('fund')} onFund={(id) => go({ fund: id })} onProposals={setBooksProposals} />}
         {view === 'funds' && (oneFund
           ? <FundPage key={oneFund} apis={apis} access={acts} overview={overview} fundId={oneFund} />
           : <FundsTab apis={apis} access={acts} overview={overview} />)}

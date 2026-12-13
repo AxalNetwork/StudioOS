@@ -169,14 +169,6 @@ export async function openGrant(env: Env, investorUserId: number, cycleId: numbe
   ).bind(investorUserId, cycleId, today).first<GrantRow>();
 }
 
-/** Founders who have hidden from this investor (a hide in force). */
-export async function hiddenFrom(env: Env, investorUserId: number): Promise<Set<number>> {
-  const res = await env.DB.prepare(
-    'SELECT founder_user_id FROM investor_cohort_optouts WHERE investor_user_id = ? AND withdrawn_at IS NULL',
-  ).bind(investorUserId).all<{ founder_user_id: number }>();
-  return new Set((res.results || []).map((r) => Number(r.founder_user_id)));
-}
-
 /** Close every open grant whose last day has passed, as `expired`. Returns how many. */
 export async function expireGrants(env: Env, today: string): Promise<number> {
   const res = await env.DB.prepare(
@@ -304,6 +296,7 @@ export interface FounderInvestorAccess {
   ended_at: string | null;
   /** True when this investor can read the founder's venture right now. */
   can_see: boolean;
+  reason: Exclude<GrantState, 'active'> | 'hidden_by_you' | null;
   /** The founder's hide, when one is in force. */
   hidden_at: string | null;
 }
@@ -326,6 +319,7 @@ export async function founderInvestorAccess(env: Env, founderUserId: number, tod
   ).bind(founderUserId, today).all<any>();
   return (res.results || []).map((r: any) => {
     const state = grantStateOf(r, Number(r.verified) === 1, today);
+    const reason = state !== 'active' ? state : r.hidden_at ? 'hidden_by_you' : null;
     return {
       investor_user_id: Number(r.investor_user_id),
       investor_name: r.investor_name ?? null,
@@ -335,7 +329,8 @@ export async function founderInvestorAccess(env: Env, founderUserId: number, tod
       granted_at: r.granted_at,
       ends_at: r.ends_at,
       ended_at: r.ended_at ?? (r.ends_at < today ? r.ends_at : null),
-      can_see: state === 'active' && !r.hidden_at,
+      can_see: reason === null,
+      reason,
       hidden_at: r.hidden_at ?? null,
     };
   });

@@ -119,14 +119,15 @@ test('the lanes are the board, and the count is a count', () => {
   // four chips above them were inert — CodeQL surfaced it as an unused
   // variable. `profile_zone_filters.test.mjs` holds that rule for every zone;
   // this pins it for the board it was found on.
-  const lane = between(zoneRaw, 'const lanes = useMemo(', '{/* ══ THE EADWYN COUNTER');
+  const lane = between(zoneRaw, 'const lanes = LANES.map(', '{/* ══ THE EADWYN COUNTER');
   assert.ok(/cards: visible\.filter\(\(r\) => r\.negotiation\.stage === key\)/.test(lane),
     'the lanes went back to drawing the unnarrowed board, so the chips select nothing');
   assert.ok(!/cards: open\.filter/.test(zone), 'the lanes draw the unnarrowed board');
-  assert.ok(!/\/ 5|\/5/.test(lane), 'the zone prints a WIP limit nothing stores');
-  assert.ok(/\{cards\.length\}/.test(lane), 'the lane stopped counting its own cards');
+  assert.ok(!/\/ 5|\/5/.test(lane), 'the zone prints a hard-coded limit');
+  assert.ok(/open\.filter\(\(row\) => row\.negotiation\.stage === key\)\.length/.test(lane),
+    'the lane limit count must include open negotiations hidden by a chip');
   const opRow = between(actions, "'pipeline/negotiations': [", '],');
-  assert.ok(/unbuilt/.test(opRow), 'the WIP-limit op became live over a limit nothing stores');
+  assert.ok(/label: 'Lane limits', kind: 'handler'/.test(opRow), 'the recorded limits have no board control');
 
   // THE ONE OPEN QUESTION IS THE CARD'S REASON FOR EXISTING.
   const card = between(zoneRaw, 'function BoardCard(', 'function StageSelector(');
@@ -156,7 +157,7 @@ test('all four chips select, and the close-probability refusal is the current on
   const row = between(filters, "'pipeline/negotiations': [", '],');
   assert.deepEqual([...row.matchAll(/canvas: '([^']+)'/g)].map((m) => m[1]), chips);
   assert.ok(!/unbuilt/.test(row), 'a negotiations chip went back to being prose');
-  const narrowing = between(zone, 'const visible = useMemo(() => {', '}, [view, open]);');
+  const narrowing = between(zone, 'const visible = useMemo(() => {', 'const stalled = useMemo(');
   assert.ok(/view === 'us'/.test(narrowing) && /view === 'them'/.test(narrowing)
     && /view === 'stalled'/.test(narrowing), 'a chip selects nothing');
   // `All` IS THE BOARD, NOT EVERY ENGAGEMENT. It returned `items` — including
@@ -175,8 +176,8 @@ test('all four chips select, and the close-probability refusal is the current on
   assert.ok(flat(limits).includes('Nothing here forecasts a close'));
   assert.ok(!/nothing records why a past negotiation was won or lost/i.test(zone),
     'the zone claims a gap migration 234 closed');
-  assert.ok(flat(limits).includes('The lane count is a count, not a limit'),
-    'the limits stopped saying the lane count is not a WIP limit');
+  assert.ok(flat(limits).includes('Moves are allowed at every limit.'),
+    'the limits stopped explaining that moves remain available');
 });
 
 test('the AI band is PP05b’s counter, and the counter is built from the clauses', () => {

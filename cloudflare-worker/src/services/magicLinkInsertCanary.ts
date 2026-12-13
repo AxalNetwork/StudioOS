@@ -7,6 +7,8 @@ const MAX_START_DELAY_MS = 5 * 60_000;
 interface InsertCanaryRows {
   tokenId: number | null;
   sendId: number | null;
+  /** #8755: milliseconds each awaited step of the start took, in order. Step names only, never a value. */
+  phases?: Record<string, number>;
 }
 
 interface InsertCanaryReceipt extends InsertCanaryRows {

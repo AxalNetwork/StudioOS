@@ -330,11 +330,13 @@ function guarded<T>(work: Promise<T>, input: { timeoutMs?: number; signal?: Abor
   const stops: Promise<never>[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
   let onAbort: (() => void) | null = null;
+  // A run cancelled before it got here stops before any timer is armed: the early return below skips the clean-up in
+  // `finally`, so a timer armed first would fire later with nothing listening.
+  if (input.signal?.aborted) return Promise.reject(new MeteredRunStopped('cancelled'));
   if (input.timeoutMs != null) {
     stops.push(new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new MeteredRunStopped('timeout')), input.timeoutMs); }));
   }
   if (input.signal) {
-    if (input.signal.aborted) return Promise.reject(new MeteredRunStopped('cancelled'));
     stops.push(new Promise<never>((_, reject) => {
       onAbort = () => reject(new MeteredRunStopped('cancelled'));
       input.signal!.addEventListener('abort', onAbort, { once: true });

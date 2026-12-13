@@ -347,7 +347,10 @@ test('the Worker AI rail is one component, and every founder workspace has it', 
   for (const gone of ['>Coverage<', '>Usage this month<', 'EADWYN_GUARDRAIL', '>Unavailable here<']) {
     assert.ok(!rail.includes(gone), `the rail draws ${gone} again, which the AIRail canvas does not`);
   }
-  assert.match(rail, /useAiSpend/, 'the usage card must read the live spend endpoint');
+  // D9834: the usage (in the settings sheet) reads the live allowance ledger, `/api/ai-budget/me`; the rail
+  // itself draws the proposals waiting and the trust line.
+  assert.match(rail, /useAiBudget\(\)/, 'the usage card must read the live allowance endpoint');
+  for (const block of ['<RailProposals', '<RailTrust', '<RailSettingsSheet']) assert.ok(rail.includes(block), `the rail lost its ${block} block`);
   // THE MODEL CARDS NAME ONLY WHAT RUNS. Since D769 PR 2 (#2088) they are the
   // page's row in the Worker's matrix (`GET /api/ai/rail`, D764), the same row
   // a rail run resolves its models from, shaped by `railView`; never typed.

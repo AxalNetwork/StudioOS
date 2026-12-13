@@ -2,11 +2,15 @@
   "GET /api/branch/invitations/preview": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invt_ token is matched by its SHA-256 hash only, and accept claims that one pending, unexpired row atomically. Malformed 400, unknown 404, used, revoked or expired 410: none names an address, and only the expired row's own status flips. Accept creates or reactivates that invitation's account only. No session is needed; the branch_invitation bucket (10/min/IP, fail-closed) covers both."
   },
   "POST /api/branch/invitations/accept": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The invt_ token is matched by its SHA-256 hash only, and accept claims that one pending, unexpired row atomically. Malformed 400, unknown 404, used, revoked or expired 410: none names an address, and only the expired row's own status flips. Accept creates or reactivates that invitation's account only. No session is needed; the branch_invitation bucket (10/min/IP, fail-closed) covers both."
   }
 }

@@ -817,7 +817,6 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
       note={ASSIST_SURFACES.workspace.desks[name]?.fills}
       {...(moduleNote !== undefined ? { note: moduleNote } : {})}
       prompts={moduleAsks}
-      foldSettings={Boolean(moduleAsks)}
       coverage={[projectId ? `Venture #${projectId} selected` : 'No venture selected']}
       footer="Traceable surface · no unsupported automated actions"
     />

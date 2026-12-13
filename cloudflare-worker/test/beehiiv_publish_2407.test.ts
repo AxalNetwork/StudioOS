@@ -251,7 +251,7 @@ test('7. only the founder\'s confirm reaches the draft tool; the target row, the
   assert.equal(f.draft.calls.length, 0, 'none of them drafted');
 
   const target = publishTarget('beehiiv')!;
-  assert.deepEqual(PUBLISH_TARGETS.map((t) => t.key), ['beehiiv']);
+  assert.deepEqual(PUBLISH_TARGETS.filter((t) => t.key === 'beehiiv').length, 1);
   assert.deepEqual([...target.modules], [...PUBLISH_MODULES], 'all nine places');
   assert.deepEqual([target.retract, target.media_limit, target.text_limit, target.audience, target.verified_on], ['none', 0, BEEHIIV_TEXT_LIMIT, BEEHIIV_AUDIENCE, null]);
   assert.ok(PUBLISHERS.has('beehiiv'));

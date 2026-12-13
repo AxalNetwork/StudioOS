@@ -3,6 +3,8 @@
  * asset over HTTP, re-adopt its domain's current row, and freeze its approved head into a release manifest.
  *
  *   GET  /                      the verified company's drafting assets (ids, digests and sources only)
+ *   GET  /domain/:kind/:sourceId  part 7 (D5582-p7): from a domain screen's record (deck, template or quote id), its
+ *                               asset and head, and the saved version's id and digest that Confirm publication approves
  *   POST /                      { tenantId, kind, sourceId, accessClass? }  register the domain object's asset and adopt
  *                               its current row. One asset per object: the retry key is derived from the object.
  *   POST /:assetUid/adopt       { headRevisionUid, idempotencyKey }  a domain save outside WorkGraph made the head
@@ -32,7 +34,7 @@ import { ACCESS_CLASSES } from '../services/workGraphContracts';
 import { adoptCurrent, registerDraftedAsset } from '../services/workGraphDrafting';
 import { currentDraftingDomain, draftingAsset, readDraftingDomain, scopeOfDraft } from '../services/workGraphDraftingScope';
 import {
-  DRAFTING_KINDS, assetForObject, bootstrapKey, companyHeldElsewhere, listDraftingAssets, objectByDomainId, objectOfAsset,
+  DRAFTING_KINDS, assetForObject, assetUidForObject, bootstrapKey, companyHeldElsewhere, listDraftingAssets, objectByDomainId, objectOfAsset,
   readableAt,
 } from '../services/workGraphDraftingRegistry';
 import { unitsDigest } from '../services/workGraphUnits';
@@ -130,6 +132,39 @@ r.post('/', async c => {
     tenant_id: asset.tenant_id, source: `${asset.source_locator}:${asset.source_id}`, registered, adopted });
   return c.json({ assetUid: asset.asset_uid, kind: asset.kind, tenantId: asset.tenant_id, headRevisionUid: asset.head_revision_uid,
     digest: asset.digest, source: { locator: asset.source_locator, id: asset.source_id }, registered, adopted }, registered ? 201 : 200);
+});
+
+/**
+ * D5582 part 7: the domain screen's lookup (WG-15). From the record a domain screen shows (a deck id, a template id or
+ * a quote id of the verified company), the asset registered for it, if any, and the version saved there now with the
+ * digest Confirm publication would approve. A template's saved version is served only once it is the published
+ * catalogue's version (the same read Confirm makes); otherwise `saved` is null. Reads only; nothing is registered or
+ * adopted here, and the digest is computed from the domain row, never taken from the caller.
+ */
+r.get('/domain/:kind/:sourceId', async c => {
+  const user = c.get('actor');
+  const companyId = await activeCompanyFor(c, user);
+  if (!companyId) return noCompany(c);
+  const k = kind.safeParse(c.req.param('kind'));
+  const raw = c.req.param('sourceId');
+  if (!k.success || !/^[1-9][0-9]{0,14}$/.test(raw)) return malformed(c);
+  const object = await objectByDomainId(c.env, companyId, k.data, Number(raw));
+  if (!object) return refuse(c, 404, { code: 'drafting_source_not_found', message: 'That record is unavailable in this company.' });
+  const found = await assetUidForObject(c.env, companyId, object);
+  const asset = found ? await draftingAsset(c.env, companyId, found.asset_uid) : null;
+  if (!asset) return c.json({ kind: k.data, sourceId: Number(raw), asset: null, saved: null, savedIsHead: false });
+  // The saved version's id as Confirm publication takes it: a deck row, a template version, a quote version row.
+  const publishedId = object.kind === 'legal_template' ? object.currentSourceId.split(':')[1] : object.currentSourceId;
+  const read = await readDraftingDomain(c.env, asset, Number(user.id), publishedId);
+  const saved = read ? { publishedId, source: { locator: read.doc.source.locator, id: read.doc.source.id, revision: read.doc.source.revision },
+    digest: await unitsDigest(read.doc.units), units: read.doc.units.length } : null;
+  return c.json({
+    kind: k.data, sourceId: Number(raw),
+    asset: { assetUid: asset.asset_uid, tenantId: asset.tenant_id, headRevisionUid: asset.head_revision_uid, headSeq: Number(found!.head_seq),
+      digest: asset.digest, source: { locator: asset.source_locator, id: asset.source_id, revision: asset.source_revision } },
+    saved,
+    savedIsHead: !!saved && saved.digest === asset.digest && saved.source.id === asset.source_id && saved.source.revision === asset.source_revision,
+  });
 });
 
 async function scoped(c: any) {

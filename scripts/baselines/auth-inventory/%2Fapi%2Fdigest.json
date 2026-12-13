@@ -2,6 +2,8 @@
   "GET /api/digest": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_public_rest_d4570.test.ts",
+    "note": "Forwarded alias (D4570-p27): its relayed path matches no route, so it is the same 404 for every caller, signed in or not, and reads nothing (hardening: remove or repoint)."
   }
 }

@@ -311,7 +311,8 @@ export default function AdminLicences() {
 
 
   // D775 (#2101): H1 drew no rail. Licences is HQ-only (`hqOnly`), so the rail is HQ's.
-  const rail = <WorkerRail workspace="Licences" role="super_admin" note="Eadwyn reads the licence ledger on this page and changes nothing in it." data-testid="hq-licences-rail" />;
+  // D9834 (ERL-17): an HQ operating page, collapsed on every visit unless pinned.
+  const rail = <WorkerRail workspace="Licences" role="super_admin" operations reads="Reads the licence ledger" trust="Eadwyn reads the licence ledger on this page and changes nothing in it." note="Eadwyn reads the licence ledger on this page and changes nothing in it." data-testid="hq-licences-rail" />;
   // D5060 — every family but Operator / territory is the registry, which this page's own reads do not feed.
   const familyChips = <FamilyChips family={family} counts={familyCounts} onChange={setFamily} />;
   if (family !== 'operator' && !wanted) {

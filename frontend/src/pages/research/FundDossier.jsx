@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Card, Pill, WorkerRail } from '../../ui';
 import { api } from '../../lib/api';
 import WorkspaceShell from '../../workspaces/WorkspaceShell';
@@ -13,6 +13,10 @@ import { CatalogueChooser, ConflictSheet, IdentityBand, PublicRecordCard } from 
 import {
   DRAFT_FIELDS, acceptWaitReason, combineNotes, dirtyFields, draftsFrom, leaveMessage, mergeDrafts,
 } from './myFundsRead';
+import { useAuth } from '../../hooks/useAuthSync';
+import { isSuperAdminUser } from '../../lib/shellRole';
+import { OverflowMenu, UnsavedGuard, focusEl, removeItems, sheetReader, useFundRemoval } from './FundRemoval';
+import { unsavedGuard } from './fundRemoval';
 
 /**
  * `/research/funds/:uid` — one fund the founder has researched.
@@ -57,6 +61,13 @@ import {
  * read-only. The cheque card runs two tests: the whole round, and an intended
  * allocation per fund. Write into the note waits while the note is unsaved,
  * then moves focus to the added text, and every save is announced.
+ *
+ * D9803 (canvas D7033-p3, FND-S20B, FND-S22B, FND-S23). The header's ⋯ menu
+ * ends in Remove from My funds, never a primary. With unsaved text the leave
+ * guard's words come first (Keep editing is focused; Remove anyway opens the
+ * confirm). A remove goes back to My funds with the toast, replacing this
+ * history entry so Back does not reopen a dossier that is gone; a 404 reads
+ * Already gone, and a stale tab still sees "This fund is not on your list."
  */
 
 const STAGE = { right: 'Right stage', wrong: 'Wrong stage' };
@@ -326,7 +337,34 @@ export default function FundDossier({ role = 'founder' }) {
   const noteDirty = dirty.includes('note');
   // The leave guard: an in-app link, Back and Forward, a reload or a closed tab
   // ask first while any field holds unsaved text (D4961's guard).
-  useLeaveGuard(dirty.length > 0, leaveMessage(fund?.name));
+  // D9803: once the entry is removed there is nothing left to save, so the
+  // guard is off before the page goes back to My funds.
+  const [leaving, setLeaving] = useState(null);
+  useLeaveGuard(dirty.length > 0 && !leaving, leaveMessage(fund?.name));
+  const navigate = useNavigate();
+  const { user } = useAuth() || {};
+  const menuButton = useRef(null);
+  const [guardOpen, setGuardOpen] = useState(false);
+  const removal = useFundRemoval({
+    remove: (id) => api.research.fundRemove(id),
+    readReports: (id) => api.research.fundReports(id),
+    readSheet: sheetReader(isSuperAdminUser(user)),
+    onEnd: ({ outcome, fund: gone }) => {
+      // After the layer unmounts: the page behind it is inert until then.
+      if (outcome === 'cancelled') { setTimeout(() => focusEl(menuButton.current), 0); return; }
+      setLeaving({ outcome, name: gone?.name });
+    },
+  });
+  useEffect(() => {
+    if (!leaving) return;
+    navigate('/research/funds', { replace: true, state: leaving.outcome === 'removed' ? { removedFund: leaving.name } : null });
+  }, [leaving, navigate]);
+  const askRemove = () => {
+    if (!fund) return;
+    if (dirty.length) setGuardOpen(true);
+    else removal.start(fund);
+  };
+  const guardWords = unsavedGuard(dirty.map((k) => DRAFT_FIELDS[k].label));
 
   /**
    * Save `patch`, then re-read the row. `sent` names the draft fields the
@@ -562,6 +600,28 @@ export default function FundDossier({ role = 'founder' }) {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 inline-flex">
+                      <OverflowMenu
+                        label={`More for ${fund.name}`}
+                        testid="fund-dossier-more"
+                        align="start"
+                        buttonRef={menuButton}
+                        items={[
+                          {
+                            key: 'reports',
+                            label: 'Open quarterly reports',
+                            glyph: '↗',
+                            onSelect: () => {
+                              const el = document.getElementById('fund-dossier-reports');
+                              el?.scrollIntoView?.({ block: 'start' });
+                              focusEl(el);
+                            },
+                          },
+                          { key: 'status', label: 'Change status', glyph: '⊘', onSelect: () => focusEl(document.getElementById('fund-dossier-status')) },
+                          ...removeItems(askRemove),
+                        ]}
+                      />
+                    </span>
                     <Pill tone={passed ? 'danger' : 'neutral'}>{statusLabel(fund.status)}</Pill>
                     <Pill tone={fund.stage_fit === 'right' ? 'ok' : fund.stage_fit === 'wrong' ? 'warn' : 'neutral'}>
                       {stageLabel(fund.stage_fit)}
@@ -633,6 +693,7 @@ export default function FundDossier({ role = 'founder' }) {
                     <label className="block">
                       <span className="mb-1 block text-[9px] font-extrabold uppercase tracking-[.09em] text-axal-faint">Status</span>
                       <select
+                        id="fund-dossier-status"
                         aria-label={`Status for ${fund.name}`}
                         className={selectClass}
                         value={fund.status || 'researching'}
@@ -868,7 +929,9 @@ export default function FundDossier({ role = 'founder' }) {
               </Card>
             </div>
 
-            <FundReportsPanel fundUid={fund.uid} />
+            <div id="fund-dossier-reports" tabIndex={-1} className="focus:outline-none">
+              <FundReportsPanel fundUid={fund.uid} />
+            </div>
 
             <Card data-testid="fund-dossier-missing">
               <div className="flex items-baseline justify-between gap-3">
@@ -941,6 +1004,14 @@ export default function FundDossier({ role = 'founder' }) {
             )}
           </>
         )}
+        {guardOpen && guardWords ? (
+          <UnsavedGuard
+            guard={guardWords}
+            onKeep={() => { setGuardOpen(false); setTimeout(() => focusEl(menuButton.current), 0); }}
+            onRemoveAnyway={() => { setGuardOpen(false); removal.start(fund); }}
+          />
+        ) : null}
+        {removal.node}
       </div>
     </WorkspaceShell>
   );

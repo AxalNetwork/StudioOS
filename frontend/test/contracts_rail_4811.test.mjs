@@ -86,6 +86,11 @@ async function mountRail(props) {
         React.createElement(WorkerRail, { workspace: 'Contracts', role: 'super_admin', 'data-testid': 'rail', ...props })));
     });
     for (let i = 0; i < 10; i += 1) await act(() => new Promise((r) => setImmediate(r)));
+    // D9834 (ERL-03): the usage, the guard and the models are in the settings sheet the gear opens.
+    const gear = select(host, '[data-testid="button-worker-rail-settings"]')[0];
+    const gearProps = Object.entries(gear).find(([k]) => k.startsWith('__reactProps$'))?.[1];
+    await act(async () => { gearProps.onClick({ preventDefault() {} }); });
+    for (let i = 0; i < 4; i += 1) await act(() => new Promise((r) => setImmediate(r)));
   } finally { console.error = error; console.warn = warn; }
   const one = (id) => select(host, `[data-testid="${id}"]`)[0] || null;
   // Every element whose test id starts with a prefix, walked by hand.

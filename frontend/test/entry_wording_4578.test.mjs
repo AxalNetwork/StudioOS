@@ -79,7 +79,7 @@ test('the sign-in card and the site nav say "create an account", not "apply"', a
   assert.match(card, /Create an account →/);
   assert.doesNotMatch(card, /Apply to Axal VC/);
   // #6958 (Sign In v2): /login no longer uses the separate card; the same words sit inside the sign-in card.
-  assert.match(src('pages/LoginPage.jsx'), /New to Axal VC\? <Link to=\{context\?\.registerHref \|\| '\/register'\}>Create an account<\/Link>/);
+  assert.match(src('pages/LoginPage.jsx'), /New to Axal VC\? <Link to=\{context\?\.registerHref \|\| '\/register'\}>\{context\?\.area\.registerLabel \|\| 'Create an account'\}<\/Link>/);
   assert.doesNotMatch(src('pages/LoginPage.jsx'), /\bApply\b/);
   const { default: PublicNav } = await import('../src/components/PublicNav.jsx');
   const nav = text(renderToStaticMarkup(h(MemoryRouter, null, h(PublicNav))));

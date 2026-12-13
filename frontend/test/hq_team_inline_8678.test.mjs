@@ -54,7 +54,6 @@ const focused = (page) => page.doc.activeElement;
 async function press(page, node) { assert.ok(node, 'the button is not drawn'); await act(async () => { await page.props(node).onClick(); }); await page.flush(); }
 async function type(page, node, value) { await act(async () => page.props(node).onChange({ target: { value } })); }
 async function submit(page, form) { await act(async () => page.props(form).onSubmit({ preventDefault() {} })); await page.flush(); }
-const refusal = (status, message) => Object.assign(new Error(message), { status, data: { message } });
 
 async function mountTable(payload) {
   const restore = [stub(api, 'hqAdmins', async () => payload), stub(hqAccountMovesApi, 'open', async () => ({ items: [] }))];

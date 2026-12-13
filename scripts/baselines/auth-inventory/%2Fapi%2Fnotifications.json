@@ -2,11 +2,15 @@
   "GET /api/notifications/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The {user_id}.{exp}.{hmac} token is the only key: the HMAC over user id and expiry is checked with the server secret, and only that user's marketing preference is written. A forged, re-pointed (another user's id), expired or malformed token gets one 400 page that names no one and writes nothing. No session is needed; a session widens nothing."
   },
   "POST /api/notifications/unsubscribe": {
     "review": "no_gate_found",
     "kind": "link_token",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_token_links_d4570.test.ts",
+    "note": "The {user_id}.{exp}.{hmac} token is the only key: the HMAC over user id and expiry is checked with the server secret, and only that user's marketing preference is written. A forged, re-pointed (another user's id), expired or malformed token gets one 400 page that names no one and writes nothing. No session is needed; a session widens nothing."
   }
 }

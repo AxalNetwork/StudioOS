@@ -493,17 +493,63 @@ integrations.post('/requests', async (c) => {
   return c.json({ ok: true, id: written[0].meta.last_row_id }, 201);
 });
 
+/** The Super Admin gate both request routes share: a row in `super_admins`, as the read has always used. */
+async function isSuperAdmin(c: Context<{ Bindings: Env }>, user: User): Promise<boolean> {
+  return !!await c.env.DB.prepare('SELECT 1 AS allowed FROM super_admins WHERE user_id = ?').bind(user.id).first();
+}
+
 integrations.get('/requests', async (c) => {
   const user = await requireAuth(c);
-  const superAdmin = await c.env.DB.prepare('SELECT 1 AS allowed FROM super_admins WHERE user_id = ?')
-    .bind(user.id).first();
-  if (!superAdmin) return c.json({ error: 'forbidden' }, 403);
+  if (!await isSuperAdmin(c, user)) return c.json({ error: 'forbidden' }, 403);
   const page = Math.max(1, Math.min(10000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
+  // D9824: names are joined here, for a Super Admin only; a missing or blank name is null, never the id.
   const rows = await c.env.DB.prepare(
-    'SELECT id, user_id, company_id, tool, intended_use AS use, created_at FROM connector_requests ' +
-    'ORDER BY created_at DESC, id DESC LIMIT 50 OFFSET ?',
+    'SELECT r.id, r.user_id, r.company_id, r.tool, r.intended_use AS use, r.created_at, ' +
+    "NULLIF(TRIM(u.name), '') AS user_name, NULLIF(TRIM(cp.company_name), '') AS company_name, " +
+    'r.handled_at, r.handled_by FROM connector_requests r ' +
+    'LEFT JOIN users u ON u.id = r.user_id LEFT JOIN company_profiles cp ON cp.id = r.company_id ' +
+    'ORDER BY r.created_at DESC, r.id DESC LIMIT 50 OFFSET ?',
   ).bind((page - 1) * 50).all();
-  return c.json({ ok: true, items: rows.results || [], page, page_size: 50 });
+  // One statement over every request, not the page: the total is the sum of the counts per tool, so they agree.
+  const tools = await c.env.DB.prepare(
+    'SELECT tool, COUNT(*) AS count FROM connector_requests GROUP BY tool ORDER BY count DESC, tool ASC',
+  ).all<{ tool: string; count: number }>();
+  const toolCounts = (tools.results || []).map((t) => ({ tool: String(t.tool), count: Number(t.count) }));
+  return c.json({
+    ok: true, items: rows.results || [], page, page_size: 50,
+    total: toolCounts.reduce((n, t) => n + t.count, 0), tool_counts: toolCounts,
+  });
+});
+
+/**
+ * D9824: a Super Admin marks one request handled. Only an open request changes, and its audit row is written in the
+ * same batch, only when that update changed it. A retry, after a lost response too, answers the same handled state
+ * with `changed: false`: one state change and one audit row however often it is sent.
+ */
+integrations.post('/requests/:id/handled', async (c) => {
+  const user = await requireAuth(c);
+  if (!await isSuperAdmin(c, user)) {
+    return refuse(c, 403, { code: 'forbidden', message: 'Only a Super Admin can mark a requested tool handled.' });
+  }
+  const raw = c.req.param('id');
+  const id = /^[1-9][0-9]{0,15}$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isSafeInteger(id)) {
+    return refuse(c, 400, { code: 'invalid_request', message: 'That is not a request number.' });
+  }
+  const actor = await hashEmail(user.email);
+  const [update] = await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE connector_requests SET handled_at = datetime('now'), handled_by = ? WHERE id = ? AND handled_at IS NULL")
+      .bind(user.id, id),
+    c.env.DB.prepare(
+      'INSERT INTO activity_logs (user_id, actor, action, details) ' +
+      "SELECT ?, ?, 'connector_request_handled', json_object('request_id', id, 'requester_id', user_id, 'company_id', company_id) " +
+      'FROM connector_requests WHERE id = ? AND changes() = 1',
+    ).bind(user.id, actor, id),
+  ]);
+  const row = await c.env.DB.prepare('SELECT id, handled_at, handled_by FROM connector_requests WHERE id = ?')
+    .bind(id).first<{ id: number; handled_at: string | null; handled_by: number | null }>();
+  if (!row) return refuse(c, 404, { code: 'request_not_found', message: 'There is no request with that number.' });
+  return c.json({ ok: true, id: row.id, handled_at: row.handled_at, handled_by: row.handled_by, changed: Number(update.meta?.changes ?? 0) === 1 });
 });
 
 integrations.get('/:key', async (c, next) => {

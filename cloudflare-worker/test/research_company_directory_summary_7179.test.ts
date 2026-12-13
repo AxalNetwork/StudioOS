@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 import { listCompanies, parseCompanyQuery } from '../src/services/researchCompanyDirectory.ts';
+import { COUNTED_COMPANIES } from '../src/services/researchCompanyRead.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,12 @@ function fixture(n = 120) {
   const db = new DatabaseSync(':memory:');
   db.exec(creates('228_research_company_directory.sql'));
   db.exec(migration('375_research_company_directory_columns.sql'));
+  // D7823: the directory reads go through the served rows, which join the #7819 review ledger.
+  db.exec(migration('202611200052_7819_research_company_review_ledger.sql'));
+  // The two directory columns the served rows project that later migrations add (405 also inserts 3000 rows; #7175
+  // also alters competitor_analyses), added here alone.
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT');
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT');
   db.exec(migration('229_research_market_directory.sql'));
   db.exec(migration('376_research_taxonomy.sql'));
   const ins = db.prepare(
@@ -81,7 +88,8 @@ test('summary cost: a list call is six reads, three of them whole-directory aggr
   assert.equal(seen.length, 6, `one list call prepared:\n${seen.join('\n')}`);
   assert.equal(seen.filter(isWholeDirectory).length, 3, 'coverage, sector facets and country facets, each over the whole directory');
   assert.equal(seen.filter((s) => /research_taxonomy_overrides/.test(s)).length, 1, 'the overrides are read once');
-  assert.equal(seen.filter((s) => /^SELECT COUNT\(\*\) AS n FROM research_company_directory WHERE/.test(s)).length, 1, 'one filtered count');
+  // D7823: the count reads the served rows (COUNTED_COMPANIES), so the statement starts with that relation.
+  assert.equal(seen.filter((s) => s.startsWith(`SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c WHERE`.replace(/\s+/g, ' '))).length, 1, 'one filtered count');
   assert.equal(seen.filter((s) => /LIMIT \? OFFSET \?$/.test(s)).length, 1, 'one page');
 });
 

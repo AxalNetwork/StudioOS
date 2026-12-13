@@ -1192,6 +1192,50 @@ test('D9602 part 3: a company agent\'s proposal about a project is listed, count
   } finally { close(w); }
 });
 
+test('D9602 part 8: a handoff\'s own proposal (`agent:ho-<run uid>`) is closed by the project of the run that asked for it', async () => {
+  // Mutations checked: the `ho-` branch of the run join dropped in the closed-project read, in the list, in the count
+  // and in the single read, one at a time → the member lists, counts, reads or presses the handoff proposal.
+  const w = world();
+  try {
+    const link = w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES (?, ?, ?, ?)');
+    link.run('l-9602-h1', SPONSOR, COMPANY, 'Founder'); link.run('l-9602-h2', MEMBER, COMPANY, 'Founder'); // MEMBER edits the company
+    w.agent(AGENT, 'ceo', { scope: 'company' }); // sponsored by Kestrel's owner
+    w.task(210, AGENT, { scope: 'company', contextProject: PROJECT, title: 'About Kestrel' });
+    w.task(211, AGENT, { scope: 'company', title: 'Company only' });
+    const C = { kind: 'company' as const, id: COMPANY };
+    const d = loopDeps(w, fakeAgentRun(w).fn);
+    const proposeFor = async (taskId: number) => {
+      const a = await w.runtime.admit(C, { agentId: AGENT, taskId, by: SPONSOR, source: 'person' });
+      assert.ok(a.ok, JSON.stringify(a));
+      for (const step of [load, context, runStep, propose]) { const out = await step(d, a.run.uid); assert.ok(out.go, `${step.name}: ${JSON.stringify(out)}`); }
+      return { run: a.run.uid as string, proposal: (w.db.prepare('SELECT uid FROM ai_rail_proposals WHERE run_key = ?').get(`agent:${a.run.uid}`) as any).uid as string };
+    };
+    const kestrel = await proposeFor(210);
+    const plain = await proposeFor(211);
+    // The handoff a run about Kestrel asked for: its proposal is keyed by that run (`proposeHandoff`), and its task is
+    // the company-only one, so only the run says it is about Kestrel. The run's own proposal is removed, so nothing
+    // else names Kestrel to the closed-project read.
+    w.db.prepare('DELETE FROM ai_rail_proposals WHERE uid = ?').run(kestrel.proposal);
+    w.db.prepare('UPDATE ai_rail_proposals SET run_key = ? WHERE uid = ?').run(`agent:ho-${kestrel.run}`, plain.proposal);
+    const queue = async (who: number) => {
+      const r = await queueCall(w, who, 'GET', '/company/co-1/queue?status=proposed');
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return { uids: r.body.items.map((i: any) => i.uid), count: r.body.counts.proposed };
+    };
+    assert.deepEqual(await queue(SPONSOR), { uids: [plain.proposal], count: { available: true, value: 1 } });
+    assert.deepEqual(await queue(MEMBER), { uids: [], count: { available: true, value: 0 } },
+      'a handoff proposal from a run about Kestrel reached a company editor who cannot open it');
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${plain.proposal}`)).status, 404);
+    const press = await queueCall(w, MEMBER, 'POST', `/queue/${plain.proposal}/decide`, { decision: 'accept' });
+    assert.equal(press.status, 404);
+    assert.equal((w.db.prepare('SELECT status FROM ai_rail_proposals WHERE uid = ?').get(plain.proposal) as any).status, 'proposed');
+    // A handoff whose run is about no project stays the company's.
+    w.db.prepare('UPDATE agent_task_runs SET context_project_id = NULL WHERE uid = ?').run(kestrel.run);
+    assert.deepEqual(await queue(MEMBER), { uids: [plain.proposal], count: { available: true, value: 1 } });
+    assert.equal((await queueCall(w, MEMBER, 'GET', `/queue/${plain.proposal}`)).status, 200);
+  } finally { close(w); }
+});
+
 test('D9602 part 4: a company agent\'s memory of a project is read by its runs about that project and listed, forgotten and exported only by people who can open it', async () => {
   // Mutations checked: the context's project clause dropped → a run about no project is given the note about Kestrel;
   // the clause's task branch dropped → a note whose task moved to Kestrel reaches that run; the page's clause dropped →

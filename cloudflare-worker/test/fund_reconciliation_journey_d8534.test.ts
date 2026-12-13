@@ -108,6 +108,7 @@ const SCHEMA = [
   stripForeignKeys(read('../sql/migrations/264_admin_notices.sql')),
   read('../sql/migrations/312_fund_call_ledger.sql'),
   read('../sql/migrations/418_fund_ledger.sql'),
+  read('../sql/migrations/202612052238_9812_fund_ledger_retired_account.sql'),
   read('../sql/migrations/473_fund_management_fees.sql'),
   read('../sql/migrations/202611152336_6238_capital_call_amendments.sql'),
   // D9017: the bank-reversed state a person resolves.

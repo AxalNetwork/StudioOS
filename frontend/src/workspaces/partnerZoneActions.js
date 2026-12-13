@@ -185,11 +185,7 @@ export const PARTNER_ZONE_ACTIONS = {
     { label: 'Export win/loss CSV', kind: 'export' },
   ],
   'pipeline/negotiations': [
-    // The canvas draws each lane as "n / 5". That 5 is the canvas's own sample
-    // figure, and adopting it would be inventing this firm's limit and then
-    // policing the board with it — the same call `delivery/capacity` makes
-    // about the hardcoded 40 it refuses to treat as a cap.
-    { label: 'WIP limit: 5 per stage', unbuilt: 'no per-stage limit is stored, and the canvas’s 5 is its own sample rather than this firm’s' },
+    { label: 'Lane limits', kind: 'handler', handler: 'laneLimits' },
   ],
   'pipeline/retainers': [
     { label: 'Export MRR schedule', kind: 'export' },

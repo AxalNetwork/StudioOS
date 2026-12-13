@@ -17,6 +17,7 @@ import { canAddToResearch } from './researchComparisons.js';
 import { ACTIONS, UNAVAILABLE, WITHDRAWN, day, kindOf, reportedSize, rereadBeforeAction, returnTarget } from './fundProfileRead.js';
 import { ProposedFields, SourceChip, SourceDatesCard, StateChip } from './FundProvenance.jsx';
 import ResearchActions from './ResearchActions.jsx';
+import { FundSelectionBar, FundSelectionHint, FundSelectionOutcome, ReviewFundSelection, SelectBox, useFundSelection } from './FundSelection.jsx';
 
 const AddToResearch = lazy(() => import('./AddToResearch.jsx'));
 
@@ -961,9 +962,15 @@ export function FundDirectoryView({
   onShowMandate = null, swapped = null,
   onRetry = () => {}, onClear = () => {}, onResearch = null,
   onRetryDrawer = () => {}, sheetResearch = null, backHref = null,
-  opened = null, backTo = backHref || '/research/funds?view=directory', returnedUid = null,
+  opened = null, backTo = backHref || '/research/funds?view=directory', returnedUid = null, selection = null,
 }) {
   const { loading, error, data } = result;
+  // D7856 (RCF05): the page each tick is made on, so Review says where a pick came from.
+  const page = data ? pageInfo(data.offset, data.limit, data.total).page : null;
+  const pageUids = data ? data.items.map((x) => x.uid) : [];
+  const [reviewing, setReviewing] = useState(false);
+  const reviewOpener = useRef(null);
+  const tick = (x) => selection?.toggle(x, page);
   const active = activeFilters(query, facets);
   // D7758: a Not applicable size is not a missing one, so its reason is not listed with the sizes no source records.
   const reasons = data ? [...new Set(data.items.map((x) => sizeCellOf(x)).filter((s) => s.state === 'none' || s.state === 'no_currency').map((s) => s.reason))] : [];
@@ -1075,6 +1082,7 @@ export function FundDirectoryView({
             </div>
           </div>
           <MandateLines query={query} data={data} onShow={showMandate} />
+          {selection && !selection.picks.length ? <FundSelectionHint /> : null}
           {/* D7758 (RFD-12): under a reported-date sort, the undated rows that come last, from `reported_undated`. */}
           {sortLine && (
             <p data-testid="fund-directory-reported-sort" className="text-[12px] text-axal-muted dark:text-gray-400">
@@ -1102,7 +1110,9 @@ export function FundDirectoryView({
                   const on = selected?.uid === x.uid;
                   const marked = on || (!selected && returnedUid === x.uid);
                   return (
-                    <li key={x.uid} className={`px-4 py-3 ${marked ? 'bg-violet-50/70 dark:bg-violet-950/20' : ''}`} data-returned={marked && !on ? 'true' : undefined}>
+                    <li key={x.uid} className={`px-4 py-3 ${marked ? 'bg-violet-50/70 dark:bg-violet-950/20' : ''} ${selection ? 'flex gap-1' : ''}`} data-returned={marked && !on ? 'true' : undefined}>
+                      {selection ? <SelectBox item={x} picked={selection.isPicked(x.uid)} full={selection.full} onToggle={tick} className="-ml-3" /> : null}
+                      <div className="min-w-0 flex-1">
                       <button type="button" data-fund-uid={x.uid} className="min-h-[44px] w-full text-left" onClick={() => onSelect(x)}
                         aria-expanded={on ? 'true' : 'false'} aria-controls="fd-drawer">
                         <span className="block text-[14px] font-semibold text-axal-ink dark:text-gray-100">{v.vehicle}</span>
@@ -1118,6 +1128,7 @@ export function FundDirectoryView({
                       {isAdded(x) && <div className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">Saved to shortlist</div>}
                       <SourceLine item={x} />
                       <ReportedLine item={x} />
+                      </div>
                     </li>
                   );
                 })}
@@ -1126,6 +1137,7 @@ export function FundDirectoryView({
                 <table className="w-full table-fixed text-left text-[12.5px]" aria-labelledby="fd-results">
                   <thead className="bg-axal-ground dark:bg-gray-950">
                     <tr>
+                      {selection ? <th scope="col" className={`${TH} w-11 px-0`}><span className="sr-only">Select</span></th> : null}
                       <th scope="col" className={`${TH} w-[22%]`}>Record · kind</th>
                       <th scope="col" className={`${TH} text-right`}>Reported size</th>
                       <th scope="col" className={`${TH} text-right`}>Vintage</th>
@@ -1133,7 +1145,7 @@ export function FundDirectoryView({
                       <th scope="col" className={`${TH} w-[24%]`}>Stage · invests in · cheque</th>
                       <th scope="col" className={TH}>Stated focus</th>
                       <th scope="col" className={TH}>EIF / EIFO</th>
-                      {onResearch ? <th scope="col" className={TH}><span className="sr-only">Research</span></th> : null}
+                      {onResearch ? <th scope="col" className={`${TH} w-36`}><span className="sr-only">Research</span></th> : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-axal-hairline dark:divide-gray-800">
@@ -1145,6 +1157,7 @@ export function FundDirectoryView({
                       const marked = on || (!selected && returnedUid === x.uid);
                       return (
                         <tr key={x.uid} className={marked ? 'bg-violet-50/70 dark:bg-violet-950/20' : 'hover:bg-violet-50/40 dark:hover:bg-violet-950/10'} data-returned={marked && !on ? 'true' : undefined}>
+                          {selection ? <td className="px-0 py-1 align-top"><SelectBox item={x} picked={selection.isPicked(x.uid)} full={selection.full} onToggle={tick} /></td> : null}
                           <td className="px-3 py-2.5 align-top">
                             <button type="button" data-fund-uid={x.uid} className="text-left text-[13px] font-semibold text-axal-ink hover:text-axal-violet hover:underline dark:text-gray-100"
                               onClick={() => onSelect(x)} aria-expanded={on ? 'true' : 'false'} aria-controls="fd-drawer">{v.vehicle}</button>
@@ -1180,6 +1193,15 @@ export function FundDirectoryView({
               )}
             </Card>
           </div>
+          {/* D7856 (RCF06B, RCF07D): the bulk save's outcome, then the bar while anything is ticked. */}
+          {selection?.outcome ? (
+            <FundSelectionOutcome outcome={selection.outcome} busy={selection.busy} onRemoveAndSave={selection.removeAndSave}
+              onCheck={selection.check} onRetry={selection.retry} onDismiss={selection.dismiss} />
+          ) : null}
+          {selection && selection.picks.length > 0 ? (
+            <FundSelectionBar picks={selection.picks} pageUids={pageUids} gate={selection.gate} busy={selection.busy} full={selection.full}
+              onReview={() => setReviewing(true)} onClear={selection.clear} onSave={selection.save} reviewRef={reviewOpener} />
+          ) : null}
           <Pager data={data} onQuery={onQuery} />
         </div>
       )}
@@ -1190,6 +1212,11 @@ export function FundDirectoryView({
           onClear={onClear} onClose={onToggleFilters} onRetry={onRetry} />
       )}
       {sortOpen && <SortSheet query={query} onQuery={onQuery} onClose={onToggleSort} />}
+      {selection && reviewing ? (
+        <ReviewFundSelection picks={selection.picks} gate={selection.gate} busy={selection.busy} onRemove={selection.remove}
+          onClear={() => { selection.clear(); setReviewing(false); }} onSave={() => { setReviewing(false); selection.save(); }}
+          onClose={() => setReviewing(false)} returnFocusTo={reviewOpener} />
+      ) : null}
 
       {/* D7166 (RFD-02): coverage, the lists and "Where the money is" below the results, closed until asked for. */}
       <details data-testid="fund-directory-disclosure" className="rounded-xl border border-axal-hairline bg-white dark:border-gray-800 dark:bg-gray-900">
@@ -1227,8 +1254,10 @@ const normalize = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9
  */
 export default function FundDirectory({
   researchedNames = new Set(), onAdd = null, busy = null, dossierOf = null, listState = 'ok', notice = null,
-  onTotal = null, band = null, role = null, isAdded = null,
+  onTotal = null, band = null, role = null, isAdded = null, onBulkSaved = null,
 }) {
+  // D7856 (RCF05): the selection lives here, above the list, so it is kept across pages and filters.
+  const selection = useFundSelection({ listState, onSaved: onBulkSaved });
   // D5157 part 3: Add to my research opens one panel, returning focus to its row's button.
   const [researching, setResearching] = useState(null);
   const researchOpener = useRef(null);
@@ -1376,6 +1405,7 @@ export default function FundDirectory({
         onRetry={load} onClear={clear}
         onResearch={canAddToResearch(role) ? (x, el) => { researchOpener.current = el; setResearching({ uid: x.uid, name: x.name }); } : null}
         opened={opened} backTo={`${location.pathname}${location.search}`} returnedUid={returned}
+        selection={onAdd && onBulkSaved ? selection : null}
       />
       {researching ? (
         <Suspense fallback={null}>

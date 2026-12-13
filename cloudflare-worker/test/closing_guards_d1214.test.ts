@@ -107,8 +107,11 @@ test('D1214: names and pledged figures stay out of syndicate and commitment audi
   assert.equal((await call(f,1,`/api/networkfx/syndicates/${created.body.id}/join`,{commitment_cents:54321})).status,200);
   assert.equal(f.db.prepare('SELECT status FROM syndicates').get()?.status,'open');
   assert.equal((await call(f,1,'/api/deals/1/commitments',{amount:12345})).status,200);
+  { const u=f.db.prepare('SELECT uid FROM commitments').get() as any; const forced='c60243ebb5542b3efe685fc812345a4a'; f.db.prepare('UPDATE commitments SET uid=?').run(forced); f.db.prepare("UPDATE activity_logs SET details=replace(details,?,?)").run(u.uid,forced); }
   const audit=f.db.prepare("SELECT details FROM activity_logs WHERE action='deal_commitment_pending' UNION ALL SELECT details FROM shared_services_log WHERE action_type IN ('syndicate_created','syndicate_joined')").all();
-  assert.equal(audit.length,3);const commitment=f.db.prepare("SELECT uid FROM commitments").get();assert.equal(JSON.parse(audit[0].details as string).commitment_uid,commitment?.uid);const text=JSON.stringify(audit);assert.doesNotMatch(text,/Private synthetic syndicate|54321|12345|@/);
+  assert.equal(audit.length,3);const commitment=f.db.prepare("SELECT uid FROM commitments").get();assert.equal(JSON.parse(audit[0].details as string).commitment_uid,commitment?.uid);assert.ok(commitment?.uid);
+  // The uid is 32 random hex digits, so it can contain 12345 by chance (about 1 run in 37,000); drop it before looking for pledged figures.
+  const text=JSON.stringify(audit).replaceAll(String(commitment?.uid),'');assert.doesNotMatch(text,/Private synthetic syndicate|54321|12345|@/);
  }finally{f.db.close();}
 });
 

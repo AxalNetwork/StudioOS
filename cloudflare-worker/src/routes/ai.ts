@@ -23,12 +23,12 @@ import { requireAuth, requireHqAdmin } from '../auth';
 import { loadMyAiSpend, loadMyAiSpendForSurface } from '../services/aiSpend';
 import { AI_SURFACES } from '../services/aiSurfaces';
 import { refuse } from '../util/refusal';
-import { ROUTE, PRICE_USD_PER_1M_TOKENS, PRICE_USD_PER_AUDIO_MINUTE, PRICE_USD_PER_AUDIO_MINUTE_WEBSOCKET, IMAGE_PRICED_MODELS, run as aiRun, normaliseSurface } from '../services/aiRouter';
+import { ROUTE, PRICE_USD_PER_1M_TOKENS, PRICE_USD_PER_AUDIO_MINUTE, PRICE_USD_PER_AUDIO_MINUTE_WEBSOCKET, IMAGE_PRICED_MODELS, run as aiRun, normaliseSurface, assistOff, modelRefusal, ASSIST_OFF_MESSAGE } from '../services/aiRouter';
 import { MODEL_NAMES, RETIRED_MODELS } from '../services/aiCatalog';
 import { CATALOGUE, isOffered, modelById } from '../services/ai/catalogue';
 import { AI_MARKUP, billingMode, billedUnitPrice, multiplierFor, unitPrice } from '../services/ai/pricing';
 import type { PriceUnit } from '../services/ai/catalogue';
-import { aiLicenceKey } from '../services/aiBudget';
+import { aiLicenceKey, loadAiBudget } from '../services/aiBudget';
 import { ensureAdminAuditLogTable } from './admin';
 import { BRANCH_CODE_RE } from '../util/branch';
 import { flagsFor, unavailableLine } from '../services/featureFlags';
@@ -553,6 +553,8 @@ ai.get('/rail', async (c) => {
     pick,
     notice: switchedOff.length ? unavailableLine(nameOfModel(switchedOff[0]), nameOfModel(pick ?? active.models.find((m) => !off.has(m.id))?.id ?? null)) : null,
     mode: rows.find((r) => r.task === '')?.mode ?? null,
+    // D9835: "Pin open on this page", the member's own (one row per member and page).
+    pinned: rows.some((r) => r.task === RAIL_PIN_TASK),
     billing: billingMode(c.env),
     guard: { model: ROUTE.safety.model, every_run: true },
   });
@@ -609,6 +611,98 @@ ai.put('/rail/mode', async (c) => {
   const ok = await writeRailPreference(c.env, Number(user.id), railSectionOf(row), '', { model: null, mode: mode as string | null }, mode === null);
   if (!ok) return refuseCap(c);
   return c.json({ ok: true, page: row.pageKey, mode });
+});
+
+// ---------------------------------------------------------------------------
+// D9835 (#9835) — the rail's pin and its availability.
+//
+// PIN. "Pin open on this page" is a row of migration 465's table: the page's
+// section (its key lower-cased, as picks and the mode are) and the task
+// `pin:open`, with no model and no mode. It is the member's own: written and
+// read with their id only, capped with their other preferences, and read with
+// them on `GET /api/ai/rail` (`pinned`), once per page load.
+//
+// AVAILABILITY. `GET /api/ai/rail/availability?page=` answers, for the page,
+// whether Eadwyn can run there now, and why not: a model is configured and
+// switched on (`provider`), the member has not turned the page off (`page`),
+// and the allowance has something left (`allowance`). A check that cannot be
+// read never reads as passed: the route refuses 503 with `available: false`.
+// "Configured" is what the Worker can know without spending: a provider that
+// fails during a run is that run's own refusal.
+// ---------------------------------------------------------------------------
+
+/** D9835: the task a pin row stores under (no option key has this name). */
+export const RAIL_PIN_TASK = 'pin:open';
+
+/** PUT /api/ai/rail/pin — `{ page, pinned: true | false }`, the member's pin for that page. */
+ai.put('/rail/pin', async (c) => {
+  const user = await requireAuth(c);
+  const got = await railBody(c);
+  if (got instanceof Response) return got;
+  const { row, body } = got;
+  if (typeof body.pinned !== 'boolean') {
+    return refuse(c, 400, { code: 'invalid_pin', message: 'Pinned is true or false.' });
+  }
+  const ok = await writeRailPreference(c.env, Number(user.id), railSectionOf(row), RAIL_PIN_TASK, { model: null, mode: null }, !body.pinned);
+  if (!ok) return refuseCap(c);
+  return c.json({ ok: true, page: row.pageKey, pinned: body.pinned });
+});
+
+/** D9835: the words for each check that did not pass. */
+export const AVAILABILITY_SENTENCES = Object.freeze({
+  provider_unavailable: 'No model for this page is switched on right now. Everything on this page still works.',
+  assist_off: ASSIST_OFF_MESSAGE,
+  allowance_spent: 'This month\u2019s allowance is used up. Top up to use Eadwyn here.',
+  availability_unreadable: 'Whether Eadwyn can run here could not be checked, so it reads as unavailable. Everything on this page still works.',
+});
+
+/** What the allowance has left, included and paid, in micro-USD (the hold's own sums, `loadAiBudget`). */
+export function allowanceLeft(b: {
+  monthly_microusd?: number; month_spend_microusd?: number; month_reserved_microusd?: number;
+  daily_capped?: boolean; daily_microusd?: number; day_spend_microusd?: number; day_reserved_microusd?: number;
+  balance_microusd?: number; topup_reserved_microusd?: number;
+}): number {
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  let included = Math.max(0, n(b.monthly_microusd) - n(b.month_spend_microusd) - n(b.month_reserved_microusd));
+  if (b.daily_capped) included = Math.min(included, Math.max(0, n(b.daily_microusd) - n(b.day_spend_microusd) - n(b.day_reserved_microusd)));
+  return included + Math.max(0, n(b.balance_microusd) - n(b.topup_reserved_microusd));
+}
+
+/** GET /api/ai/rail/availability?page=<key> — whether Eadwyn can run on this page now, check by check. */
+ai.get('/rail/availability', async (c) => {
+  const user = await requireAuth(c);
+  const page = c.req.query('page');
+  const row = resolveRail(page);
+  if (!row) return refuseRailPage(c, page);
+  const unreadable = (check: string) => refuse(c, 503, {
+    code: 'availability_unreadable',
+    message: AVAILABILITY_SENTENCES.availability_unreadable,
+    extra: { page: row.pageKey, available: false, state: 'unavailable', unreadable: check },
+  });
+  let off: ReadonlySet<string>;
+  try { off = (await flagsFor(c.env, user)).modelsOff; } catch { return unreadable('provider'); }
+  const offered = [...row.models, ...(row.more ?? [])].map((m) => m.id)
+    .filter((id) => !off.has(id) && modelRefusal(c.env, id) === null);
+  const provider = !!(c.env as any).AI && offered.length > 0;
+  let pageOn: boolean;
+  try { pageOn = !(await assistOff(c.env, Number(user.id), row.pageKey)); } catch { return unreadable('page'); }
+  let left: number;
+  try { left = allowanceLeft(await loadAiBudget(c.env, Number(user.id))); } catch { return unreadable('allowance'); }
+  const checks = {
+    provider: provider ? { ok: true } : { ok: false, code: 'provider_unavailable', message: AVAILABILITY_SENTENCES.provider_unavailable },
+    page: pageOn ? { ok: true } : { ok: false, code: 'assist_off', message: AVAILABILITY_SENTENCES.assist_off },
+    allowance: left > 0 ? { ok: true, left_microusd: left } : { ok: false, code: 'allowance_spent', message: AVAILABILITY_SENTENCES.allowance_spent, left_microusd: 0 },
+  };
+  // The page's own switch reads first: a member who turned it off is not told about a provider.
+  const first = !pageOn ? checks.page : !provider ? checks.provider : left > 0 ? null : checks.allowance;
+  return c.json({
+    ok: true, page: row.pageKey,
+    available: !first,
+    state: !pageOn ? 'off' : first ? 'unavailable' : 'available',
+    code: first ? (first as { code: string }).code : null,
+    message: first ? (first as { message: string }).message : null,
+    checks,
+  });
 });
 
 /**

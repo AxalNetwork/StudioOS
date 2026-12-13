@@ -25,6 +25,8 @@ import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { mountContracts } from './_contracts_dom.mjs';
 import { api } from '../src/lib/api.js';
+import { partnerNegotiationsApi } from '../src/lib/api/partnerNegotiations.js';
+import { ActiveCompanyContext } from '../src/contexts/ActiveCompanyContext.js';
 import PartnerNegotiationsZone from '../src/pages/partner/pipeline/NegotiationsZone.jsx';
 import { termsDiffer, waitedText } from '../src/pages/partner/pipeline/NegotiationTermsSheet.jsx';
 
@@ -63,11 +65,13 @@ function finders(m) {
   return { textOf, all, byLabel, buttons, press };
 }
 
-async function mount({ items = BOOK(), drafts = [], save } = {}) {
+async function mount({ items = BOOK(), drafts = [], save, list, limits, writeLimit, company } = {}) {
   const calls = [];
   let current = items;
   const restore = stub({
-    listPartnerNegotiations: async () => body(current),
+    listPartnerNegotiations: (cursor) => list
+      ? list(cursor, current)
+      : Promise.resolve({ ...body(current), wip_limits: limits }),
     savePartnerNegotiation: save || (async (id, patch) => {
       calls.push([id, patch]);
       current = current.map((r) => (r.quote_id === id ? { ...r, negotiation: { ...r.negotiation, ...patch } } : r));
@@ -75,18 +79,131 @@ async function mount({ items = BOOK(), drafts = [], save } = {}) {
     }),
   });
   const restoreResearch = stub({ zoneDrafts: async () => ({ items: drafts }) }, api.research);
-  const m = await mountContracts(h(PartnerNegotiationsZone), '/pipeline/negotiations');
+  const restoreLimits = writeLimit ? stub({ setLaneLimit: writeLimit }, partnerNegotiationsApi) : () => {};
+  const zone = h(ActiveCompanyContext.Provider, { value: { company } }, h(PartnerNegotiationsZone));
+  const m = await mountContracts(zone, '/pipeline/negotiations');
   await m.flush(); await m.flush();
-  return { m, f: finders(m), calls, done: async () => { await m.unmount(); restore(); restoreResearch(); } };
+  return { m, f: finders(m), calls, done: async () => { await m.unmount(); restore(); restoreResearch(); restoreLimits(); } };
 }
 
-test('the lanes are the four recorded stages, each headed by its name and count; no limit is drawn', async () => {
+const LIMITS = { scoping: null, terms: 1, legal: 1, ready_to_sign: 0 };
+
+test('the chip hides a card while the complete lane still counts it, and the full lane accepts a stage move', async () => {
+  const { m, f, calls, done } = await mount({ limits: LIMITS });
+  try {
+    const chip = f.buttons('Awaiting you')[0];
+    await f.press(chip);
+    assert.equal(f.byLabel('Marlow Studio'), undefined);
+    assert.match(f.textOf(f.byLabel('Terms, 2 negotiations')), /2 of 1 · 1 over/);
+    assert.match(f.textOf(f.byLabel('Legal, 1 negotiations')), /Full/);
+    assert.match(f.textOf(f.byLabel('Ready to sign, 0 negotiations')), /0 of 0 · no capacity/);
+    await f.press(f.byLabel('Move Verwood on to Legal'));
+    assert.deepEqual(calls, [[1, { stage: 'legal' }]]);
+    assert.match(f.textOf(f.byLabel('Legal, 2 negotiations')), /2 of 1 · 1 over/);
+    assert.match(m.text(), /Moved to Legal/);
+  } finally { await done(); }
+});
+
+test('a selected company keeps the named scope and the firm limit without comparing them', async () => {
+  const { f, done } = await mount({ limits: LIMITS, company: { id: 7, company_name: 'Paper Birch' } });
+  try {
+    const terms = f.byLabel('Terms, 2 negotiations');
+    assert.match(f.textOf(terms), /2 for Paper Birch · firm limit 1/);
+    assert.doesNotMatch(f.textOf(terms), /Over|Full/);
+    assert.equal(f.all().some((node) => node.getAttribute('role') === 'meter'), false);
+  } finally { await done(); }
+});
+
+test('a later page failure leaves the known cards and enables firm limits without an Over marker', async () => {
+  const { f, done } = await mount({
+    list: async (cursor, rows) => {
+      if (cursor) throw new Error('later page unavailable');
+      return { ...body(rows), wip_limits: LIMITS, next_cursor: 'remaining' };
+    },
+  });
+  try {
+    const terms = f.byLabel('Terms, count unavailable');
+    assert.ok(f.byLabel('Marlow Studio'));
+    assert.match(f.textOf(terms), /Unreadable · firm limit 1/);
+    assert.doesNotMatch(f.textOf(terms), /Over|Full|2 of 1/);
+    const action = f.buttons('Lane limits')[0];
+    await f.press(action);
+    assert.match(f.textOf(f.byLabel('Change limit for Terms')), /Open count unavailable/);
+  } finally { await done(); }
+});
+
+async function enterAndSubmit(m, f, stage, label, value) {
+  const input = f.all().find((node) => m.props(node)?.id === `lane-limit-${stage}`);
+  await act(async () => { m.props(input).onChange({ target: { value } }); });
+  await submitLimit(m, f, label);
+}
+
+async function submitLimit(m, f, label) {
+  await act(async () => { m.props(f.byLabel(`Change limit for ${label}`)).onSubmit({ preventDefault() {} }); });
+  await m.flush();
+}
+
+test('rejected save preserves the prior limit, and retry records zero with the returned attribution', async () => {
+  let refuse = true;
+  const calls = [];
+  const { m, f, done } = await mount({
+    list: async (_cursor, rows) => {
+      if (!refuse) throw new Error('refresh unavailable');
+      return { ...body(rows), wip_limits: LIMITS };
+    },
+    writeLimit: async (stage, limit) => {
+      calls.push([stage, limit]);
+      if (refuse) throw new Error('write unavailable');
+      return { stage, limit, set_by_name: 'Avery Birch', set_at: '2026-12-05T14:30:00Z' };
+    },
+  });
+  try {
+    await f.press(f.buttons('Lane limits')[0]);
+    await enterAndSubmit(m, f, 'terms', 'Terms', '0');
+    assert.deepEqual(calls, [['terms', 0]]);
+    assert.match(f.textOf(f.byLabel('Change limit for Terms')), /Not saved. Previous limit: 1/);
+    assert.match(f.textOf(f.byLabel('Terms, 2 negotiations')), /2 of 1/);
+    refuse = false;
+    await submitLimit(m, f, 'Terms');
+    assert.deepEqual(calls, [['terms', 0], ['terms', 0]]);
+    const updated = f.textOf(f.byLabel('Change limit for Terms'));
+    assert.match(updated, /0 means this lane should be empty/);
+    assert.match(updated, /Set by Avery Birch/);
+    assert.match(updated, /Saved/);
+    assert.match(f.textOf(f.byLabel('Terms, count unavailable')), /Unreadable · firm limit 0/);
+  } finally { await done(); }
+});
+
+test('invalid numbers never go to the Worker and a 403 makes the whole sheet read-only', async () => {
+  const writes = [];
+  const { m, f, done } = await mount({
+    limits: LIMITS,
+    writeLimit: async (stage, limit) => {
+      writes.push([stage, limit]);
+      throw Object.assign(new Error('denied'), { status: 403 });
+    },
+  });
+  try {
+    await f.press(f.buttons('Lane limits')[0]);
+    await enterAndSubmit(m, f, 'terms', 'Terms', '1.5');
+    assert.deepEqual(writes, []);
+    assert.match(m.text(), /Use a whole number, 0 or more/);
+    await enterAndSubmit(m, f, 'terms', 'Terms', '2');
+    assert.deepEqual(writes, [['terms', 2]]);
+    assert.match(m.text(), /Only partner accounts on this firm can change lane limits/);
+    assert.equal(f.buttons('Save').length, 0);
+    assert.equal(f.buttons('Clear').length, 0);
+    assert.match(f.textOf(f.byLabel('Terms, 2 negotiations')), /2 of 1/);
+  } finally { await done(); }
+});
+
+test('the lanes show the four recorded stages and their counts when the response omits lane limits', async () => {
   const { m, f, done } = await mount();
   try {
     for (const [name, n] of [['Scoping', 0], ['Terms', 2], ['Legal', 1], ['Ready to sign', 0]]) {
       const lane = f.byLabel(`${name}, ${n} negotiations`);
       assert.ok(lane, `no ${name} lane with ${n}`);
-      const head = lane.childNodes.find((c) => c.tagName === 'H3');
+      const head = lane.childNodes[0]?.childNodes.find((c) => c.tagName === 'H3');
       assert.equal(f.textOf(head).trim(), `${name}${n}`, `${name}'s header is its name and count`);
       assert.doesNotMatch(f.textOf(head), /\//, 'a lane draws a limit');
     }
