@@ -23,7 +23,7 @@ import { Listings, Matches } from '../models/liquidity';
 import { Funds } from '../models/funds';
 import { Distributions } from '../models/distributions';
 import { issueFundCall } from './fundCallLedger';
-import { DISTRIBUTION_LPS_SQL, splitDistribution } from './fundDistributionSplit';
+import { DISTRIBUTION_LPS_SQL, assertWithinDistributable, splitDistribution } from './fundDistributionSplit';
 import {
   recentSnapshots, metricPointsFrom, recordReview, latestMomentum,
 } from './tractionSnapshots';
@@ -393,7 +393,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
           .bind(fundId).all<{ id: number; commitment_amount: number; invested_amount: number }>();
         // D714 — the split is `splitDistribution`, which the preview route
         // also calls, so what a Super Admin reads before Execute is what this
-        // writes. Its arithmetic is this job's, unchanged.
+        // writes. D10226: the split is the largest remainder in whole cents.
         const split = splitDistribution(proceedsCents, fund.carried_interest, lps.results || []);
         if (!split.distributable) continue;
 
@@ -407,6 +407,10 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
           notes: subId ? `From subsidiary #${subId}` : null,
         }));
 
+        // D10226: the job's own bound, independent of the split's arithmetic.
+        // Rows totalling more than the proceeds less the carry withheld throw
+        // here, before any row is written.
+        assertWithinDistributable(items, proceedsCents, split.carry_withheld_cents);
         await Distributions.insertMany(env, items);
       }
       return;

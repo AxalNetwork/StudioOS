@@ -194,7 +194,10 @@ export function distributionRows(split) {
     total,
     totalText: money(total),
     // What the job distributes is what the lines hold, plus the cents no line received.
-    balances: split?.distributable_cents == null ? null : total + Number(split.unallocated_cents || 0) === Number(split.distributable_cents),
+    // D10226: a negative remainder means the lines hold more than the money to
+    // distribute, which the job refuses to write, so it never balances.
+    balances: split?.distributable_cents == null ? null
+      : Number(split.unallocated_cents || 0) >= 0 && total + Number(split.unallocated_cents || 0) === Number(split.distributable_cents),
   };
 }
 
