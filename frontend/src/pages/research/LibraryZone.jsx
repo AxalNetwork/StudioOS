@@ -13,6 +13,7 @@ import { Instrument, PairNote, SourceLegend } from '../../workspaces/canvasKit';
 import { useRailOption, useRailPage } from '../../ui/railCrumbs';
 import { railOptionFor } from '../../lib/railOptions';
 import { createRecordGate } from './recordGate.js';
+import { libraryUploadFrom } from './advisorPartnerOverviewRead.js';
 import { SOURCES, answerableLine, roomOf, roomsEmpty, rowTitle } from './roomLibraryModel.js';
 import { RoomCardFacts, RoomsEmpty } from './RoomLibrary.jsx';
 import { MAX_POLLS, batchSummary, hasPending, pollDelay, reindexTargets, runBatch } from './libraryIndexing.js';
@@ -205,6 +206,15 @@ export default function LibraryZone({ zoneActions, zoneFilters, role = 'founder'
   const [kind, setKind] = useState('document');
   const [title, setTitle] = useState('');
   const fileRef = useRef(null);
+  // D9832 (#9832): `?upload=1` (the Research Overview's Add a document) puts the
+  // upload's file field in focus on arrival. A browser opens a file picker only
+  // from a press, so the field is focused and scrolled to, never clicked.
+  const uploadWanted = libraryUploadFrom(params);
+  useEffect(() => {
+    if (!uploadWanted || !fileRef.current) return;
+    fileRef.current.scrollIntoView?.({ block: 'center' });
+    fileRef.current.focus?.();
+  }, [uploadWanted]);
   const collectionRef = useRef(null);
   const [collectionState, setCollectionState] = useState({ loading: true, error: '', items: [] });
   const collectionUid = filters.collection;

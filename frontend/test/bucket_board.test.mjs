@@ -210,14 +210,13 @@ test('no registry restates a claim the product has already refused', () => {
   assert.deepEqual(offenders, [], 'a registry restated a claim the product refuses elsewhere');
 });
 
-test('the four route modules dispatch through boardFor, identically', () => {
+test('the three route modules dispatch through boardFor, identically', () => {
   // One expression in four files. If they diverge, a root can render a board on
   // one licence and a grid on another for no reason a reader could discover.
   for (const [file, expr] of [
     ['frontend/src/workspaces/partner/PartnerBucketRoutes.jsx', /boardFor\('partner', prefix, api\)/],
     ['frontend/src/workspaces/advisor/AdvisorBucketRoutes.jsx', /boardFor\('advisor', prefix, api\)/],
     ['frontend/src/workspaces/NetworkWorkspace.jsx', /boardFor\(role, '\/network', api\)/],
-    ['frontend/src/workspaces/ResearchWorkspace.jsx', /boardFor\(role, '\/research', api\)/],
   ]) {
     const src = codeOnly(read(file));
     assert.match(src, expr, `${file} must ask the registry which body to render`);
@@ -225,6 +224,13 @@ test('the four route modules dispatch through boardFor, identically', () => {
     assert.match(src, /<BucketOverview/,
       `${file} must still fall back to the card grid — six roots have no artboard`);
   }
+  // D9832 (#9832): `/research` was the fourth. Its advisor and partner root is
+  // now an Overview of its own cards (RS-23, D8822 Q1 A), so it no longer
+  // dispatches to a board; the registry keeps the research board for the
+  // shell's crumb anchors, and every other licence keeps the card grid.
+  const research = codeOnly(read('frontend/src/workspaces/ResearchWorkspace.jsx'));
+  assert.match(research, /if \(OVERVIEW_ROLES\.has\(role\)\) return <AdvisorPartnerOverview role=\{role\} \/>;/);
+  assert.match(research, /<BucketOverview/, 'the other licences lost the card grid');
 });
 
 test('BucketBoard hands a section only its own payload', () => {
