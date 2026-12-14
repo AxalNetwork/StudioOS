@@ -43,3 +43,17 @@ test('runner-less cancellation timestamps are not waits or runner minutes or can
   assert.equal(m.candidateRows({runs:[r],prs:[],deadline:90})[0].firstRunnerStartedAt,t(2));
   assert.equal(m.candidateRows({runs:[run(jobs.slice(0,8))],prs:[],deadline:90})[0].firstRunnerStartedAt,null);
 });
+test('review: real build and drift step names are assertions; a prior attempt is not a second run; a merge outranks a later lost ref', () => {
+  const lost=leaf('Check merge queue ref still exists');
+  for(const [step,name] of [['Build the SPA','suite (frontend-1-of-2)'],['Run drift checker','api ↔ worker drift'],['Build the generated modules (D5612)','worker (typecheck)']]){
+    assert.equal(m.queueFailureClass(run([lost,leaf(step,name),summary('landing gate')])),'assertion',step);
+  }
+  const once=run([lost,summary('landing gate')]);
+  assert.equal(m.failureClasses([once,{...once,priorAttempt:true}]).counts['lost-ref'],1,'one run, two attempt records, one count');
+  // After a merge GitHub deletes the queue ref, so a later attempt of the merged candidate fails the ref check.
+  const sha='a'.repeat(40);
+  const merged={...run([lost,summary('landing gate'),summary('test:drift (full suite)')]),head_branch:`gh-readonly-queue/main/pr-77-${sha}`};
+  const pr={number:77,mergeCommit:sha,mergedAt:t(4),entries:[{start:t(0),end:t(4),endEvent:'merged'}]};
+  assert.equal(m.candidateRows({runs:[merged],prs:[pr],deadline:90})[0].outcome,'merged');
+  assert.equal(m.candidateRows({runs:[merged],prs:[{...pr,mergeCommit:'b'.repeat(40)}],deadline:90})[0].outcome,'lost-ref','withdrawn, merged as another commit');
+});

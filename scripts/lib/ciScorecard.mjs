@@ -158,7 +158,7 @@ export function queueFailureClass(run) {
     && j.name !== 'test:drift (draft fast tier)');
   if (!leaves.length) return 'other';
   const steps = leaves.flatMap(j => (j.steps || []).filter(failed));
-  if (steps.some(s => /TypeScript check|typecheck|\btsc\b|npm run (?:build|test:drift)|test-drift-parts\.mjs|check-api-drift\.mjs/i.test(s.name || ''))) return 'assertion';
+  if (steps.some(s => /TypeScript check|typecheck|\btsc\b|npm run (?:build|test:drift)|test-drift-parts\.mjs|check-api-drift\.mjs|^Build the (?:SPA|generated modules)\b|^Run drift checker$/i.test(s.name || ''))) return 'assertion';
   if (leaves.every(j => {
     const bad = (j.steps || []).filter(failed);
     return bad.length === 1 && bad[0].name === 'Check merge queue ref still exists';
@@ -184,7 +184,8 @@ export function failureClasses(runs) {
   for (const run of runs) {
     if (!complete(run)) continue;
     if (queueCi(run)) {
-      if (failed(run)) counts[queueFailureClass(run)]++;
+      // Once per run: a prior attempt's record is the same queue run, already counted from its latest attempt.
+      if (failed(run) && !run.priorAttempt) counts[queueFailureClass(run)]++;
       continue;
     }
     const base = runs.filter(r => !r.priorAttempt && r.event === 'push' && r.head_branch === 'main' && r.path === run.path
@@ -400,13 +401,14 @@ export function queueDeadline(rules) {
 
 function outcome({ runsAt, required, sampled, removal, removedAt, elapsed, mergedHere, mergedElsewhere, deadline }) {
   const by = at => !removedAt || stamp(at) <= stamp(removedAt);
+  // The merge is the stronger record: once a candidate merges, its queue ref is deleted, so a later attempt fails the ref check.
+  if (mergedHere) return ['merged', 'the PR timeline merged this commit'];
   const badRuns = runsAt.filter(r => complete(r) && failed(r) && by(r.updated_at));
   const invalidated = badRuns.length && badRuns.every(r => queueCi(r) && queueFailureClass(r) === 'lost-ref');
   const invalidatedJobs = new Set(badRuns.flatMap(r => r.jobs || []));
   if (invalidated && required.filter(j => failed(j) && by(j.completed_at)).every(j => invalidatedJobs.has(j))) {
     return ['lost-ref', 'failed queue leaves only found a withdrawn merge-group ref'];
   }
-  if (mergedHere) return ['merged', 'the PR timeline merged this commit'];
   const failedJob = required.find(j => failed(j) && by(j.completed_at));
   if (failedJob) return ['failed-check', `${failedJob.name} concluded ${failedJob.conclusion}`];
   const failedRun = runsAt.find(r => complete(r) && ['failure', 'timed_out'].includes(r.conclusion) && by(r.updated_at));
