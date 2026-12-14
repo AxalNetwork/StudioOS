@@ -18,10 +18,18 @@
  * `stale`, `undated` counts over the lines), `newest_ran_at` and `basis:
  * 'stored_readings'`. No model is called. An investor-only account gets 403
  * `readings_hidden_for_investors`.
+ *
+ * `older(uid)` (D9805, #9805) → `{ uid, line, is_newest, readings, fallback }`:
+ * the other readings on this reading's service line, newest first, and the one
+ * the line falls back to once this one is removed (null: back to Not recorded).
+ * A reading on no service line answers `line: null` and `readings: null`. Only
+ * the caller's own readings; 404 `not_found` otherwise, 403
+ * `readings_hidden_for_investors` for an investor-only account.
  */
 import { request } from '../api.js';
 
 export const researchMarketReadingsApi = {
   summary: (uid) => request(`/research/market-readings/${encodeURIComponent(uid)}/summary`),
   all: () => request('/research/market-readings/summary'),
+  older: (uid) => request(`/research/market-readings/${encodeURIComponent(uid)}/older`),
 };

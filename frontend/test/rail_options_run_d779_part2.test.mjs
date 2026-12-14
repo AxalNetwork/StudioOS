@@ -117,7 +117,9 @@ test('each band option is a zone draft whose run and Accept write only the draft
     'advisor|draft:terms', 'advisor|draft:session-brief', 'advisor|draft:checkpoint-brief', 'advisor|draft:index-gaps',
     'partner|draft:session-brief', 'partner|draft:checkpoint-brief', 'partner|draft:index-gaps',
   ]);
-  assert.deepEqual(writes(route(research, 'research', 'post', '/drafts')), ['research_zone_drafts']);
+  // D9805: a Client prep run also records, beside its draft, the brief notes it read (research_zone_draft_notes,
+  // in the same batch); that snapshot is part of the draft, not a record of its own. Accept still writes only the draft.
+  assert.deepEqual(writes(route(research, 'research', 'post', '/drafts')), ['research_zone_draft_notes', 'research_zone_drafts']);
   assert.deepEqual(writes(route(research, 'research', 'patch', '/drafts/:uid')), ['research_zone_drafts']);
   for (const o of BANDS) {
     assert.ok(spa(o.source.file).includes(o.source.marker), `${o.key}: ${o.source.file} draws no ${o.surface} band`);
