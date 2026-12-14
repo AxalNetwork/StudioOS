@@ -1,0 +1,124 @@
+From 842e5298460e91ce574d50a17a9aa9c485dd1130 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:00:40 +0000
+Subject: [PATCH] api drift: read the client imported under another name;
+ record the two review answers (#10237)
+
+`import { request as send } from '../api.js'` bound the client under a name the
+analyzer did not know, so every `send(...)` call vanished: neither read nor
+reported. The import reader now records that alias, and its calls are read
+like any other. D10237 lists it as the one import the reader understands, and
+records how the PR's two review questions (optional segments, the embedded
+parser) are resolved against the decision.
+
+The real client has no such import today: 4,366 calls, 13 not followed, the
+same ledger.
+
+Agent-Slot: S17
+Agent-Task: #10237
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwFyqneN1CNXJ6KxNSa
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RE7jwFyqneN1CNXJ6KxNSa
+---
+ .../architecture/decisions/D10237.md          | 24 +++++++++++++++++--
+ scripts/lib/apiModules.mjs                    | 10 ++++++--
+ scripts/lib/apiModules.test.mjs               |  5 ++++
+ 3 files changed, 35 insertions(+), 4 deletions(-)
+
+diff --git a/documentation/architecture/decisions/D10237.md b/documentation/architecture/decisions/D10237.md
+index cb768488..2ee2aaf0 100644
+--- a/documentation/architecture/decisions/D10237.md
++++ b/documentation/architecture/decisions/D10237.md
+@@ -24,7 +24,8 @@ settle is reported with a reason, and the check fails when that number grows.
+   - conditionals and `||`/`??` between literals, read as each branch. Each
+     branch must have a route;
+   - a call to `request` however the name arrived, including a factory's
+-    parameter (`makeCycleWrites(request)`) and an alias (`const r = request`).
++    parameter (`makeCycleWrites(request)`), an alias (`const r = request`)
++    and an import under another name (`import { request as send }`).
+ 
+   Names are read in their scope. A parameter, local, loop or `catch` binding
+   hides a module constant of the same name; a parameter the helper reassigns
+@@ -114,7 +115,10 @@ of the analyzer, and each is caught.
+   Over-reporting is the cost of the name rule: an unrelated binding that shares
+   a changed name is unknown too.
+ - Imports are not followed: a helper from another module is opaque, and calls
+-  through it are reported, not read.
++  through it are reported, not read. The one import the reader understands is
++  the client's own name, `request`, bound under another name
++  (`import { request as send }`); a namespace import (`api.request(…)`) is
++  `request-not-direct`, and a default import is not the client.
+ - Function-local `const`, `let`, `var` and reassignment are not followed. A
+   call that depends on them is reported as `url-not-literal` or
+   `method-not-literal`.
+@@ -132,3 +136,19 @@ of the analyzer, and each is caught.
+   per call site.
+ - Response shapes and runtime contracts remain out of scope, as the issue
+   says.
++
++**The two review questions, resolved against this decision.**
++1. *Optional path segments.* They stay reported, not expanded. The five
++   `${key ? `/${key}` : ''}` calls are counted in the `unresolved_call`
++   ledger, which only shrinks. Expanding them would need a route for each
++   branch even where every caller passes the segment, which would turn a
++   reported limit into a false drift finding.
++2. *A parser inside `apiModules.mjs`.* It stays. The fast job's "Load static
++   checkers from the trusted base" step copies a fixed list of files and runs
++   the checker before `npm ci`; adding a parser package or a new file to that
++   list is a workflow edit (T2). The parser accepts the module subset the
++   client uses: `import`/`export` declarations, functions, arrow functions,
++   classes, `const`/`let`/`var`, templates, regex literals, optional chains,
++   spreads and destructuring. It refuses JSX, `with`, decorators and any
++   token it does not expect with `<file>:<line>: cannot parse API client
++   source`, so no module is skipped in silence.
+diff --git a/scripts/lib/apiModules.mjs b/scripts/lib/apiModules.mjs
+index 53fa841c..a37ab382 100644
+--- a/scripts/lib/apiModules.mjs
++++ b/scripts/lib/apiModules.mjs
+@@ -451,11 +451,16 @@ class MiniParser {
+         case 'import':
+           if (this.is('(', 1) || this.is('.', 1)) break;
+           this.next();
+-          while (this.peek() && this.peek().type !== 'string') this.next();
++          // #10237: `import { request as r }` binds the client under another name; record it so `r(…)` is read.
++          const requestAliases = [];
++          while (this.peek() && this.peek().type !== 'string') {
++            if (this.is('request') && this.is('as', 1) && this.peek(2)?.type === 'name') requestAliases.push(this.peek(2).value);
++            this.next();
++          }
+           this.next();
+           if (this.is('with') || this.is('assert')) { this.next(); this.next(); this.i = this.closing(this.i - 1) + 1; }
+           this.endOfStatement();
+-          return this.node('ImportDeclaration', t, {});
++          return this.node('ImportDeclaration', t, { requestAliases });
+         case 'export': {
+           this.next();
+           if (this.eat('default')) {
+@@ -956,6 +961,7 @@ export function analyzeClientCalls(src, file = '<source>') {
+   // #10237 (adversarial review): names that hold the client, uses of it the walk cannot follow, and names whose
+   // object is changed after it is built. Read by name across the module, which over-reports rather than guesses.
+   const requestNames = new Set(['request']);
++  for (const stmt of ast.body) if (stmt.type === 'ImportDeclaration') for (const alias of stmt.requestAliases ?? []) requestNames.add(alias);
+   for (let grew = true; grew;) {
+     grew = false;
+     (function find(n) {
+diff --git a/scripts/lib/apiModules.test.mjs b/scripts/lib/apiModules.test.mjs
+index 910e7283..207a047a 100644
+--- a/scripts/lib/apiModules.test.mjs
++++ b/scripts/lib/apiModules.test.mjs
+@@ -351,6 +351,11 @@ test('#10237 acceptance: against GET /api/funds/:id, no POST or computed method
+ test('#10237 adversarial (false negatives): the client under another name, or not called directly, is never dropped', () => {
+   assert.deepEqual(said("const r = request;\nexport const f = () => r('/x', { method: 'POST' });"), ['POST /x'], 'an alias is followed');
+   assert.deepEqual(said("const r = request;\nconst s = r;\nexport const f = () => s('/x', { method: 'DELETE' });"), ['DELETE /x'], 'an alias of an alias');
++  // A1 (#10237 task 4): the client imported under another name is the client; before, its calls vanished unreported.
++  const imported = analyzeClientCalls("import { reportError, request as send } from '../api.js';\nexport const f = () => send('/x', { method: 'PATCH' });", 'fixture.js');
++  assert.deepEqual(imported.calls.map((c) => `${c.method} ${c.path}`), ['PATCH /x'], 'an import alias is followed');
++  assert.deepEqual(imported.unresolved, []);
++  assert.deepEqual(analyzeClientCalls("import { request as send } from '../api.js';\nconst o = { method: 'PUT' };\nexport const f = (u) => send(u, o);", 'fixture.js').unresolved.map((u) => u.reason), ['url-not-literal'], 'an import alias with an unreadable URL is reported');
+   for (const body of ["export const f = () => api.request('/x', { method: 'POST' });", "export const f = () => request.call(null, '/x', { method: 'POST' });", "export const f = () => request.apply(null, ['/x']);", 'export const g = () => request;', 'export const h = { client: request };', 'export const k = [request];']) {
+     assert.deepEqual(reasons(body), ['2:request-not-direct'], body);
+     assert.deepEqual(said(body), [], body);
+-- 
+2.43.0
+
