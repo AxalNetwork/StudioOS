@@ -81,6 +81,38 @@ test('the whole: active on any reason, null when unreadable and nothing is wrong
   assert.equal(opsScheduleHealth([]).active, null);
 });
 
+// D10258 (#10258): the RPO between recovery points, from the export step's start, not the run's.
+test('runs exported at 7 Dec 11:25:47 and 8 Dec 13:25:13, now 8 Dec 14:00: backup_interval_exceeded, 25 h apart', () => {
+  const runs = [
+    run(48066225484, Date.parse('2026-12-08T13:04:37Z'), 'completed', 'success', { run_started_at: '2026-12-08T13:04:37Z' }),
+    run(47809707458, Date.parse('2026-12-07T11:24:03Z'), 'completed', 'success', { run_started_at: '2026-12-07T11:24:03Z' }),
+  ];
+  const exportTimes = new Map([[48066225484, '2026-12-08T13:25:13Z'], [47809707458, '2026-12-07T11:25:47Z']]);
+  const now = Date.parse('2026-12-08T14:00:00Z');
+  const r = workflowHealth(backup, runs, null, now, [], exportTimes);
+  assert.deepEqual(r.reasons, ['backup_interval_exceeded']);
+  assert.equal(r.recoveryPoint.intervalHours, 25);
+  assert.equal(r.recoveryPoint.intervalSeconds, 93_566);
+  assert.equal(r.recoveryPoint.newestAgeSeconds, 2_087);
+  // The same runs judged by run start alone, as before #10258: nothing to report.
+  assert.deepEqual(workflowHealth(backup, runs, null, now).reasons, []);
+  const whole = opsScheduleHealth([r]);
+  assert.equal(whole.active, true);
+  assert.deepEqual(whole.reasons, ['backup_interval_exceeded']);
+  assert.equal(whole.backupIntervalSeconds, 93_566);
+  assert.ok(OPS_REASONS.includes('backup_interval_exceeded') && OPS_REASONS.includes('backup_rpo_warning'));
+  const text = message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, backupIntervalSeconds: whole.backupIntervalSeconds, backupPointAgeSeconds: whole.backupPointAgeSeconds }));
+  assert.match(text, /backup_interval_exceeded/);
+  assert.match(text, /The two newest recovery points were exported 25 h 59 min apart; the newest was exported 0 h 34 min ago \(RPO: 24 h\)\./);
+});
+
+test('D10258: an unread export step leaves the backup unread, never healthy', () => {
+  const runs = [run(2, NOW - 2 * H, 'completed', 'success'), run(1, NOW - 14 * H, 'completed', 'success')];
+  const r = workflowHealth(backup, runs, null, NOW, [], new Map([[2, new Date(NOW - 2 * H).toISOString()]]));
+  assert.equal(r.readable, false);
+  assert.equal(opsScheduleHealth([r]).active, null);
+});
+
 function fixture() {
   const rows = [];
   const sent = [];

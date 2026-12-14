@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { assetPath, assetProblem, entriesFromLedger, entryRefsFromHtml, parseViteMapDeps } from './spaChunks.mjs';
+import { assetPath, assetProblem, declaredLength, entriesFromLedger, entryIdentityProblem, entryRefsFromHtml, parseViteMapDeps } from './spaChunks.mjs';
+import { smokeRows } from './releaseRollback.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 // Actual Vite 8.3.4 output from a two-module app with lazy CSS; never executed.
@@ -162,7 +163,12 @@ globalThis.fetch=async(input,init={})=>{
  const u=new URL(typeof input==='string'?input:input.url), p=u.pathname;
  appendFileSync(process.env.REQUEST_LOG, JSON.stringify([u.origin,p])+'\\n');
  const js='application/javascript', imm='public, max-age=31536000, immutable', headers={'strict-transport-security':'max-age=31536000','x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'strict-origin-when-cross-origin','cross-origin-resource-policy':'same-site','content-security-policy':"default-src 'self'; script-src 'self'"};
+ // D10274: a Google config that is JSON but not an object, and a Worker that answers JSON while it is down.
+ const scalar={'google-false':'false','google-zero':'0','google-string':'"x"','google-null':'null','google-empty-object':'{}'}[process.env.FAULT];
+ if(p==='/api/auth/google/config' && scalar) return new Response(scalar,{headers:{'content-type':'application/json'}});
  if(p==='/api/auth/google/config') return Response.json({configured:false,popup:false,client_id:null});
+ if(p==='/api/health' && process.env.FAULT==='health-503') return Response.json({ok:false},{status:503});
+ if(p==='/api/health' && process.env.FAULT==='health-html-503') return new Response('<!doctype html><html><body>Error</body></html>',{status:503,headers:{'content-type':'text/html'}});
  if(p==='/api/health') return Response.json({status:'ok',app:'StudioOS API',runtime:'Cloudflare Workers'});
  // D9191: the connector flags answer only the release token the smoke was given.
  if(p==='/api/health-detail') return (init.headers||{}).Authorization==='Bearer '+process.env.SMOKE_HEALTH_DETAIL_TOKEN ? Response.json({connectors_oauth:{github:true}}) : Response.json({error:'unauthorized'},{status:401});
@@ -182,6 +188,10 @@ globalThis.fetch=async(input,init={})=>{
   if(process.env.FAULT==='missing' && u.host==='app.test' && p==='/assets/lazy-current.js') return new Response('',{status:404});
   if(process.env.FAULT==='css-mime' && p==='/assets/lazy-previous.css') return new Response('html',{headers:{'content-type':'text/html'}});
   if(process.env.FAULT==='previous-entry' && p==='/assets/index-previous.js') return new Response('',{status:404});
+  // D10273: a lazy leaf that answers 200, a JS type and immutable with no bytes; sent bare, with a zero length,
+  // and compressed with a length that is the encoding's, never the file's.
+  const emptyHeaders={'empty-leaf':{},'empty-leaf-zero':{'content-length':'0'},'empty-leaf-gzip':{'content-length':'20','content-encoding':'gzip'}}[process.env.FAULT];
+  if(emptyHeaders && p==='/assets/lazy-current.js') return new Response('',{headers:{'content-type':js,'cache-control':imm,...emptyHeaders}});
   if(['many','many-retry'].includes(process.env.FAULT) && p.startsWith('/assets/missing-')) return new Response('',{status:404});
   if(p==='/assets/index-current.js' || p==='/assets/index-previous.js') {
    const kind=p.includes('current')?'current':'previous';
@@ -190,7 +200,10 @@ globalThis.fetch=async(input,init={})=>{
   }
   return new Response('fixture',{headers:{'content-type':p.endsWith('.css')?'text/css':js,'cache-control':process.env.FAULT==='mutable-cache'?'public, max-age=0, must-revalidate':imm}});
  }
- const entry=process.env.STALE_SHELL==='1'?'previous':'current';
+ // D10272: 'stale-app' is a host whose fresh HTML still loads the previous build's entry, which still resolves.
+ const entry=process.env.STALE_SHELL==='1' || (process.env.FAULT==='stale-app' && u.host.startsWith('app.'))?'previous':'current';
+ // D10273: a blank document on the apex root only.
+ if(process.env.FAULT==='blank-apex' && u.host==='axal.vc' && p==='/') return new Response('<!doctype html><html><head></head><body></body></html>',{headers:{...headers,'content-type':'text/html'}});
  // D4582: /login is the sign-in page: its own title and canonical in the document, and noindex in its header.
  if(p==='/login' && process.env.FAULT==='login-home') return new Response('<html><head><title>From idea to funded company — Axal VC StudioOS</title><link rel="canonical" href="https://axal.vc/"></head><div id="root"></div></html>',{headers:{...headers,'content-type':'text/html'}});
  if(p==='/login') return new Response('<html><head><title>Sign in — Axal VC StudioOS</title><link rel="canonical" href="https://axal.vc/login"><meta property="og:title" content="Sign in — Axal VC StudioOS"></head><div id="root"></div><script type="module" src="/assets/index-'+entry+'.js"></script><link href="/assets/style.css"></html>',{headers:{...headers,'x-robots-tag':'noindex, follow','content-type':'text/html'}});
@@ -205,7 +218,7 @@ globalThis.fetch=async(input,init={})=>{
  return new Response('<html><meta property="og:title" content="Insights — Axal VC"><div id="root"></div>'+inline+'<script type="module" src="/assets/index-'+entry+'.js"></script><link href="/assets/style.css">'+edge+'</html>',{headers:{...sent,'content-type':'text/html'}});
 };`;
 
-function smoke(fault = '', stale = false, malformed = false, absent = false, nested = false, artifact = false) {
+function smoke(fault = '', stale = false, malformed = false, absent = false, nested = false, artifact = false, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'spa-live-3590-'));
   try {
     // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
@@ -232,6 +245,7 @@ function smoke(fault = '', stale = false, malformed = false, absent = false, nes
       SMOKE_API_PROBE: '', SMOKE_API_PROBE_LIMITED: '', SMOKE_CONNECTORS_STRICT: '',
       GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
       REQUEST_LOG: join(dir, 'requests.jsonl'), FAULT: fault, STALE_SHELL: stale ? '1' : '',
+      ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, v === 'BUILD_DIR' ? dir : v])),
     }, ['--import', pathToFileURL(join(dir, 'fake.mjs')).href]);
     return { ...result, summary: readFileSync(join(dir, 'summary.md'), 'utf8'), requests: readFileSync(join(dir, 'requests.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -380,4 +394,107 @@ test('#3590: deploy verification cannot gate publishing or skip sibling jobs; th
   }, { order:true,noPrePublishSmoke:true,independent:true,captureSoft:true,currentInput:true,transferSoft:true,exactRun:true,download:true,
     bothHosts:true,current:true,previous:true,noSoftFailure:true,schedule:true,scheduledCache:true,generation:true,
     captureInput:true,scheduledInput:true,scheduledSoftCapture:true,scheduledManifest:true,scheduledRun:true,scheduledCurrent:true,customHosts:true });
+});
+
+// D10272, D10273, D10274 (#10272-#10274): the production pair's own names, because the apex leniency and the
+// apex routing text both key on `//axal.vc`; the fake fetch answers any host. Every version probe serves this sha.
+const PROD = { SMOKE_HOSTS: 'https://axal.vc https://app.axal.vc', SMOKE_EXPECT_SHA: 'a'.repeat(40) };
+
+test('D10272: entry identity: only a member of the current manifest passes, file names only', () => {
+  assert.equal(entryIdentityProblem(['/assets/index-new.js'], ['/assets/index-new.js', '/assets/nested.js']), null);
+  assert.equal(entryIdentityProblem(['/assets/index-old.js'], []), null, 'no manifest: the caller warns instead');
+  assert.equal(entryIdentityProblem(['/assets/index-old.js'], ['/assets/index-new.js']),
+    'HTML loads entry index-old.js, not the build just shipped (expected index-new.js)');
+  const many = Array.from({ length: 7 }, (_, i) => `/assets/e${i}.js`);
+  assert.match(entryIdentityProblem(['/assets/x.js'], many), /expected e0\.js, e1\.js, e2\.js, e3\.js, e4\.js, and 2 more\)$/);
+});
+
+test('D10272: a host whose fresh HTML loads the previous entry fails, though the Worker serves the expected sha', () => {
+  // Both the deploy's transferred manifest and the schedule's restored build directory carry the current entry.
+  for (const artifact of [true, false]) {
+    const result = smoke('stale-app', false, false, false, false, artifact, PROD);
+    assert.equal(result.status, 1, `artifact=${artifact}`);
+    assert.match(result.stderr, /FAIL {2}https:\/\/app\.axal\.vc\/ — HTML loads entry index-previous\.js, not the build just shipped \(expected index-current\.js\)/);
+    assert.match(result.stderr, /FAIL {2}https:\/\/app\.axal\.vc\/hq — HTML loads entry index-previous\.js/);
+    assert.doesNotMatch(result.stderr, /https:\/\/axal\.vc\/\S* — HTML loads entry/, 'the apex serves the current entry');
+    assert.match(result.stdout, /PASS {2}https:\/\/app\.axal\.vc\/api\/public\/version \(serves aaaaaaaaaaaa: the deployed sha\)/);
+    assert.match(result.stdout, /PASS {2}https:\/\/app\.axal\.vc previous build: 1 entry chunk/, 'the previous entry still resolves: the walk is unchanged');
+  }
+});
+
+test('D10272: controls: the current entry passes, a lost previous entry still fails, and no manifest only warns', () => {
+  const current = smoke('', false, false, false, false, true, PROD);
+  assert.equal(current.status, 0, current.stderr);
+  assert.doesNotMatch(current.stderr, /Entry identity not checked/);
+  const lost = smoke('previous-entry', false, false, false, false, true, PROD);
+  assert.equal(lost.status, 1);
+  assert.match(lost.stderr, /FAIL {2}previous build https:\/\/app\.axal\.vc\/assets\/index-previous\.js — HTTP 404/);
+  const manual = smoke('stale-app', false, false, false, false, false, { ...PROD, SMOKE_BUILD_DIR: '', SMOKE_CURRENT_BUILD: '' });
+  assert.equal(manual.status, 0, manual.stderr);
+  assert.equal((manual.stderr.match(/WARN {2}Entry identity not checked: no current build manifest/g) || []).length, 1);
+});
+
+test('D10273: a blank document on the apex root fails the shell contract, naming the mount node', () => {
+  const result = smoke('blank-apex', false, false, false, false, true, PROD);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /FAIL {2}https:\/\/axal\.vc\/ — missing `<div id="root">` mount node; missing hashed `\/assets\/\*\.js` module script/);
+  const healthy = smoke('', false, false, false, false, true, PROD);
+  assert.match(healthy.stdout, /PASS {2}https:\/\/axal\.vc\/ \(SPA shell \+ security headers\)/, 'the apex root is a shell route');
+});
+
+test('D10273: a lazy chunk that answers 200 with no bytes fails, naming the URL; a 404 keeps its message', () => {
+  for (const fault of ['empty-leaf', 'empty-leaf-zero', 'empty-leaf-gzip']) {
+    const result = smoke(fault);
+    assert.equal(result.status, 1, fault);
+    assert.match(result.stderr, /FAIL {2}current build https:\/\/apex\.test\/assets\/lazy-current\.js — empty body/, fault);
+  }
+  const missing = smoke('missing');
+  assert.match(missing.stderr, /FAIL {2}current build https:\/\/app\.test\/assets\/lazy-current\.js — HTTP 404 \(expected 200\)/);
+});
+
+test('D10273: a body length is taken from an uncompressed positive Content-Length only', () => {
+  assert.equal(declaredLength('1234', null), 1234);
+  assert.equal(declaredLength('1234', 'identity'), 1234);
+  for (const [length, encoding] of [[null, null], ['0', null], ['', null], ['12a', null], ['-4', null], ['20', 'gzip'], ['20', 'br']]) {
+    assert.equal(declaredLength(length, encoding), null, `${length}/${encoding}`);
+  }
+  assert.equal(assetProblem({ status: 200, ctype: 'text/javascript', cacheControl: 'immutable', size: 0 }, '/assets/a.js'), 'empty body');
+  assert.equal(assetProblem({ status: 200, ctype: 'text/javascript', cacheControl: 'immutable', size: 1 }, '/assets/a.js'), null);
+  assert.equal(assetProblem({ status: 200, ctype: 'text/javascript', cacheControl: 'immutable' }, '/assets/a.js'), null, 'unmeasured');
+});
+
+test('D10274: a Worker that answers JSON 503 passes routing and fails availability, with no routing help', () => {
+  const result = smoke('health-503', false, false, false, false, true, PROD);
+  assert.equal(result.status, 1);
+  for (const host of ['axal.vc', 'app.axal.vc']) {
+    assert.match(result.stdout, new RegExp(`PASS {2}https://${host.replace('.', '\\.')}/api/health \\(API reaches Worker, limiter EXEMPT\\)`));
+    assert.match(result.stderr, new RegExp(`FAIL {2}https://${host.replace('.', '\\.')}/api/health — Worker reached, health not ok: HTTP 503`));
+  }
+  assert.doesNotMatch(result.stderr, /returned HTML instead of a Worker JSON response/);
+  // The rollback decision reads FAIL rows that name a live URL (releaseRollback.smokeRows): this one does.
+  assert.ok(smokeRows(result.stderr).includes('https://axal.vc/api/health — Worker reached, health not ok: HTTP 503'));
+});
+
+test('D10274: controls: an HTML 503 still fails routing; another probe path is routing only and says so', () => {
+  const html = smoke('health-html-503', false, false, false, false, true, PROD);
+  assert.equal(html.status, 1);
+  assert.match(html.stderr, /FAIL {2}https:\/\/axal\.vc\/api\/health — apex \/api\/\* answered with HTML \(HTTP 503/);
+  assert.match(html.stderr, /returned HTML instead of a Worker JSON response/);
+  assert.doesNotMatch(html.stderr, /health not ok/);
+  const other = smoke('health-503', false, false, false, false, true, { ...PROD, SMOKE_API_PROBE: '/api/other-probe' });
+  assert.equal(other.status, 0, other.stderr);
+  assert.match(other.stdout, /PASS {2}https:\/\/axal\.vc\/api\/other-probe \(API reaches Worker, limiter EXEMPT; routing only, availability not checked on \/api\/other-probe\)/);
+});
+
+test('D10274: a Google config that is JSON but not an object fails without echoing it; {} keeps the field message', () => {
+  for (const [fault, raw] of [['google-false', 'false'], ['google-zero', '0'], ['google-string', '"x"'], ['google-null', 'null']]) {
+    const result = smoke(fault, false, false, false, false, true, PROD);
+    assert.equal(result.status, 1, fault);
+    assert.match(result.stderr, /FAIL {2}https:\/\/axal\.vc\/api\/auth\/google\/config — body is not a JSON object/, fault);
+    assert.doesNotMatch(result.stderr, /request failed/, `${fault}: refused, not crashed`);
+    assert.ok(!result.stderr.includes(raw === '"x"' ? raw : `"${raw}"`), `${fault}: the body is not echoed`);
+  }
+  const empty = smoke('google-empty-object', false, false, false, false, true, PROD);
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /google\/config — `configured` is not a boolean; `popup` is not a boolean; `client_id` is handed out while `popup` is off/);
 });

@@ -20,7 +20,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 import { createKey, revokeKey } from '../src/services/apiKeys.ts';
 import { bumpJwtMinIat } from '../src/auth.ts';
 import { SignJWT } from 'jose';
-import { fixture as d666Fixture } from './mcp_server_d666.test.ts';
+import { fixture as d666Fixture } from './_mcp_server_d666_fixture.ts';
 import { tableFromBaseline } from './_baseline.mjs';
 import { adminConnectorClients, LOVABLE_CLIENT_KEY, LOVABLE_STATE_KEY, LOVABLE_REDIRECT_URI } from '../src/routes/admin_connector_clients.ts';
 

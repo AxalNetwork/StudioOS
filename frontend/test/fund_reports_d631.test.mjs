@@ -11,11 +11,7 @@ import FundReportPeriodPage, { PeriodEditor } from '../src/pages/FundReportPerio
 import { readableFund, readablePeriod } from '../src/hooks/useFundReport.js';
 import { fundReportsApi } from '../src/lib/api/fundReports.js';
 import InvestorFundReporting, { ReportContents } from '../src/pages/investor/InvestorFundReporting.jsx';
-export const page = { currency: 'USD', can_manage: true, periods: [], fund: { id: 10, name: 'Recorded Fund', status: 'investing', vintage_year: 2026, size_cents: 1000000, lp_count: 2,
-  gp: { name: 'Recorded GP', title: null, entity: 'GP entity', email: 'gp@example.test' }, providers: { fund_admin: 'Recorded administrator', auditor: null, legal_counsel: null, custodian: null, valuation_policy: null } },
-  totals: { committed_cents: 200000, invested_cents: 22222, invested_reason: null }, lpa: { status: 'signed', version: 3, updated_at: '2026-07-01' } };
-export const period = { id: 1, period: 'Q2 2026', period_start: '2026-04-01', period_end: '2026-06-30', status: 'draft', revision: 'receipt', corrects_period_id: null,
-  narrative: { letter: ['Recorded letter.'], developments: [{ date: '2026-05-12', title: 'Milestone', body: 'Recorded development.' }], outlook: ['Next quarter.'], subsequent: [{ d: '2026-07-08', e: 'Recorded event.' }] } };
+import { page, period } from './_fund_reports_d631_fixture.mjs';
 const render = (Component, reading) => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/funds/10'] }, React.createElement(Component, { reading })));
 const ready = (data) => ({ loading: false, error: null, data, reload() {} });
 test('real F1 renders recorded cents, live count, GP, LPA and missing providers with reasons', () => {

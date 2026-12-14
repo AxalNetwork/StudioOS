@@ -56,3 +56,75 @@ overlap, without an invented minimum. `assessWorkerPilot` checks these normalize
 observations using the exact executor plan validator; it cannot authenticate the
 evidence or publish a required check. Even a consistent fixture or observed
 report keeps live proof unverified until #7909's authority integration is proven.
+
+## Hosted demand and the proof still missing (2026-12-13)
+
+This section records one measured window of the hosted pool as it is today and
+lists, for each claim #7888 must eventually make, the evidence that does not
+exist yet. Nothing here adds a runner, changes a required check or proves added
+capacity: `hostedDemand` reports `live_capacity_proof: "not_verified"` on every
+run.
+
+### Blockers as read on 2026-12-13
+
+| Issue | What it gates | State |
+| --- | --- | --- |
+| #7905 | Executor isolation and bootstrap corrections | `state:blocked` |
+| #7909 | Receipt and authority integration for the report | `state:in-progress` |
+| #7887 | Second-node onboarding | `state:blocked` |
+| #7884 | Linux pilot | `state:blocked` |
+| #8626 | Runner profile follow-up | `state:blocked` |
+| #7885, #9699 | Earlier preparation | closed |
+| #10006 | The Actions queue is backed up: no dispatches, no bulk re-runs | open |
+
+### Measured: hosted demand, 2026-12-12 18:46Z to 2026-12-13 18:46Z
+
+Read with GET calls only (`actions/runs` for the window, then each run's
+`jobs`), saved to a local file, then summarized with
+`node scripts/ci/runners/verify-capacity.mjs --demand <jobs.json> --from <iso> --to <iso>`.
+The `--demand` mode reads only that file.
+
+| Measure | Value |
+| --- | --- |
+| Jobs created in the window | 2,473 (2,395 `ubuntu-latest`, 78 with no label, 0 self-hosted or other) |
+| Started / still queued at the read | 2,404 / 69 (longest still waiting at the read: 19.3 min) |
+| Running jobs, peak | 23, first at 2026-12-13 17:52Z |
+| Running jobs, median over the window | 1 |
+| Time at 20 or 21 running | 1.11 h (4.6% of the window) |
+| Wait from creation to start, p50 / p90 / p99 / max | 0 / 10.5 / 17.8 / 29.7 min |
+| Jobs that waited 10 min or more | 260 |
+| Jobs already running when each of those was created | median 20, min 18, max 23 |
+
+A job GitHub still lists as `queued` carries a `started_at`; `hostedDemand`
+counts it as not started (a fixture pins this), which is why the peak is 23 and
+not the 89 a naive count of `started_at` gives at the end of the window.
+
+What the window shows: every long wait began when about 20 jobs were already
+running, and the pool sat at that level for about an hour. That is consistent
+with a concurrency ceiling near 20 on hosted runners. It is **not** proof of
+one: the ceiling is a plan setting no API this environment can read
+(`actions/runners` is refused by the network proxy, and a hosted plan's limit is
+not exposed there anyway), and one window cannot separate a ceiling from bursty
+demand.
+
+### Evidence still missing
+
+To prove added parallel capacity:
+
+| Claim | Evidence it needs | Recorded |
+| --- | --- | --- |
+| The hosted ceiling is the limit | The plan's concurrent-job limit, from the owner's billing page, dated | Not recorded |
+| Added runners raise the ceiling | A window after the change where running jobs exceed the old ceiling, with jobs on the new label | Not recorded: no added pool exists (#7884, #7905) |
+| Waits fall because of it | The same `--demand` summary over a comparable window before and after, same hours of day | Not recorded: only one window, before |
+| The extra work is the same work | Executed-file coverage per part matches the hosted plan (`assessWorkerPilot`) | Not recorded live (#7909) |
+
+To prove runner drain and growth:
+
+| Claim | Evidence it needs | Recorded |
+| --- | --- | --- |
+| A runner drains: finishes its job, takes no new one, then leaves | Job and runner timestamps for one drain, with no job cancelled by it | Not recorded |
+| Hosted fallback takes over during a drain | Jobs that would have used the drained runner start on `ubuntu-latest` within the normal wait | Not recorded |
+| A second node joins and takes work | Onboarding receipt plus its first job's start (#7887) | Not recorded |
+| Teardown leaves nothing running or billed | Job, runner and provider cleanup receipts | Not recorded publicly |
+
+Until each row has its record, #7888 stays `state:blocked` for live proof.

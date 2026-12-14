@@ -16,9 +16,9 @@ import * as structuring from '../src/services/interviewStructuring.ts';
 import * as proposals from '../src/routes/_founder_validate_proposals.ts';
 import * as structureRoute from '../src/routes/founder_validate_structure.ts';
 import * as writers from '../src/services/validateWriters.ts';
-import { fixture, connect } from './mcp_server_d666.test.ts';
+import { fixture, connect } from './_mcp_server_d666_fixture.ts';
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
-import { world, GRANT, ARGS } from './assistant_interviews_d667.test.ts';
+import { world, GRANT, ARGS } from './_assistant_interviews_d667_fixture.ts';
 // D763: the guard answers free, so `observed` is the structuring model's input.
 import { guardSafe } from './_guard_stub.mjs';
 const actual = { server, grants, oauth, consent, identity, assistant, structuring, proposals, structureRoute, writers };

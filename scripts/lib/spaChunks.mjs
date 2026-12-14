@@ -74,12 +74,44 @@ export function entriesFromLedger({ ledger, generation = 0, readAsset }) {
  * it must also be `immutable` (D9168, #9168): a hashed name never changes, so anything shorter makes every page
  * load revalidate its preloaded chunks through the Worker.
  */
-export function assetProblem({ status, ctype, cacheControl }, ref) {
+export function assetProblem({ status, ctype, cacheControl, size }, ref) {
   if (status !== 200) return `HTTP ${status} (expected 200)`;
   const mime = String(ctype ?? '').split(';', 1)[0].trim().toLowerCase();
   const good = ref.endsWith('.css') ? mime === 'text/css' : /^(?:text|application)\/(?:javascript|ecmascript|x-javascript)$/.test(mime);
   if (!good) return `unexpected Content-Type "${mime || '(none)'}" (expected ${ref.endsWith('.css') ? 'text/css' : 'a JS type'})`;
+  // D10273 (#10273): a hashed file that answers 200 with no bytes is as blank as a 404. `size` is what the live
+  // smoke observed (see `declaredLength`); undefined means the caller did not measure it.
+  if (size === 0) return 'empty body';
   if (cacheControl !== undefined && !/(?:^|[\s,])immutable(?:$|[\s,])/i.test(String(cacheControl)))
     return `Cache-Control "${cacheControl || '(none)'}" is not immutable (D9168)`;
   return null;
+}
+
+/**
+ * D10273: the byte count a response header can vouch for, or null when the body itself must be read. Only a
+ * positive `Content-Length` on an uncompressed response counts: an absent or zero length proves nothing until the
+ * body is read, and a compressed length (`Content-Encoding`) is the size of the encoding, not of the file, so an
+ * empty file sent compressed would otherwise pass.
+ */
+export function declaredLength(contentLength, contentEncoding) {
+  if (contentEncoding && !/^\s*identity\s*$/i.test(contentEncoding)) return null;
+  if (!/^\s*\d+\s*$/.test(String(contentLength ?? ''))) return null;
+  const n = Number(contentLength);
+  return n > 0 ? n : null;
+}
+
+/**
+ * D10272 (#10272): every module entry a host's fresh HTML loads must be one the deploy just built. The previous
+ * build's entry stays live for the old-bundle window, so "it resolves" proves nothing about which app a new visitor
+ * gets. Returns null when every served entry is current, or when no current manifest was given (the caller says
+ * that identity was not checked). File names only: `/assets/` is dropped and at most five expected names are listed.
+ */
+export function entryIdentityProblem(served, current) {
+  if (!Array.isArray(current) || current.length === 0) return null;
+  const expected = new Set(current);
+  const stray = [...new Set(served)].filter(entry => !expected.has(entry));
+  if (stray.length === 0) return null;
+  const name = entry => String(entry).replace(/^\/assets\//, '');
+  const listed = [...expected].slice(0, 5).map(name).join(', ') + (expected.size > 5 ? `, and ${expected.size - 5} more` : '');
+  return `HTML loads entry ${stray.map(name).join(', ')}, not the build just shipped (expected ${listed})`;
 }
