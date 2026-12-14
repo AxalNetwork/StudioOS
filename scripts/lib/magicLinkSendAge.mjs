@@ -7,9 +7,10 @@
  * run's request time is compared with now: past SEND_MAX_AGE_MS the send is skipped and the run ends "stale request,
  * not sent", never green.
  *
- * The request time is the run's `created_at` (when the schedule or the dispatch queued it). A re-run (attempt 2 and
- * later) was asked for again by a person, so its `run_started_at` counts instead. A run whose time cannot be read is
- * not sent either: an unknown age is not a fresh one.
+ * The request time is the run's original `created_at` (when the schedule or the dispatch queued it), for every attempt.
+ * A re-run keeps that time: `run_started_at` restarts with each attempt, so reading it would let a re-run of a request
+ * hours old send as if it were new. To probe again after a stale run, dispatch a new run. A run whose time cannot be
+ * read is not sent either: an unknown age is not a fresh one.
  */
 export const SEND_MAX_AGE_MS = 30 * 60_000;
 // GitHub's clock and the runner's can disagree by a little; a request a few seconds "in the future" is a fresh one.
@@ -17,8 +18,7 @@ export const CLOCK_SKEW_MS = 2 * 60_000;
 
 /** The instant the run asked to send, in ms, or NaN when the run record does not say. */
 export function requestedAtMs(run) {
-  const attempt = Number(run?.run_attempt ?? 1);
-  const value = attempt > 1 ? run?.run_started_at : run?.created_at;
+  const value = run?.created_at;
   return typeof value === 'string' && value ? Date.parse(value) : Number.NaN;
 }
 
