@@ -10,6 +10,14 @@ on:
       - 'cloudflare-worker/src/routes/founder_validate_meetings.ts'
       - 'cloudflare-worker/src/integrations/registry.ts'
       - 'cloudflare-worker/test/*meeting*.test.ts'
+      # #10279: the direct imports of the tests this workflow runs (shared entry points stay off, owner answer B).
+      - 'cloudflare-worker/src/integrations/secrets.ts'
+      - 'cloudflare-worker/src/routes/calendar.ts'
+      - 'cloudflare-worker/src/routes/channels.ts'
+      - 'cloudflare-worker/src/services/calendar.ts'
+      - 'cloudflare-worker/src/services/channels/jobs.ts'
+      - 'cloudflare-worker/src/services/cryptoBox.ts'
+      - 'cloudflare-worker/src/services/interviewIntake.ts'
       - '.github/workflows/meeting-worker-contracts.yml'
 permissions:
   contents: read

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PublicNav from '../components/PublicNav';
 import PublicFooter from '../components/PublicFooter';
 import useForcedLightTheme from '../hooks/useForcedLightTheme';
+import { arrivalTarget, useArrivalFocus } from '../hooks/useFocusRequest';
 import { track } from '../lib/funnel';
 import { DOOR_LINKS } from '../lib/siteLinks';
 import { HOME_HEADLINE, HOME_OFFER, HOME_PRIMARY } from '../lib/siteHome';
@@ -473,10 +474,13 @@ export default function LandingPage() {
   useEffect(() => {
     track('landing_view');
   }, []);
+  // #10245 (D10245): arriving here puts focus on the hero's <h1>, without scrolling (SitePage does the same).
+  const mainRef = useRef(null);
+  useArrivalFocus(() => arrivalTarget(mainRef.current));
   return (
     <div className="ax-site">
       <PublicNav />
-      <main className="ax-home ax-in">
+      <main ref={mainRef} className="ax-home ax-in">
         <Hero stats={stats} />
         <Pillars />
         <Lanes />

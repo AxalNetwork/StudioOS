@@ -250,12 +250,15 @@ test('the reader only ever sends GET', async () => {
 
 test('a missing token fails closed before any read', async () => {
   assert.throws(() => makeReader({ token: '' }), err => err instanceof CheckError && /ADMIN_DRIFT_READ_TOKEN is not set/.test(err.message) && /instead of "no drift"/.test(err.message));
+  // #8754: the token lives in production-monitoring (D8754), never production-ops, which keeps its reviewer.
+  assert.throws(() => makeReader({ token: '' }), err => /in the production-monitoring environment \(D8754\)/.test(err.message) && !/production-ops/.test(err.message));
 });
 
 test('a token without administration read fails closed, even when every row is to be recorded', async () => {
   await assert.rejects(run([['repo.has_wiki', 'to be recorded']], { deny: { [`/repos/${REPO}/actions/permissions`]: 403 } }),
     err => err instanceof CheckError && /Administration: read/.test(err.message) && /nothing was checked/.test(err.message));
-  await assert.rejects(run([['repo.has_wiki', 'to be recorded']], { deny: { [`/repos/${REPO}`]: 401 } }), err => err instanceof CheckError && /401/.test(err.message));
+  await assert.rejects(run([['repo.has_wiki', 'to be recorded']], { deny: { [`/repos/${REPO}`]: 401 } }), err => err instanceof CheckError && /401/.test(err.message)
+    && /Rotate ADMIN_DRIFT_READ_TOKEN in the production-monitoring environment/.test(err.message) && !/production-ops/.test(err.message));
 });
 
 // Missing permission per section: an expected row the token cannot read fails the run; a to-be-recorded one does not.
