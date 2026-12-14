@@ -21,7 +21,7 @@ name: Merge queue stalled
 # The steps equal github-alerts.yml's queue-stalled job, the watchdog that opens
 # `[alert] merge queue stall check failing` after two failed checks included.
 #
-# #10269 (owner answer A; D5974 "Cadence"): the queue-deadline job runs on the
+# #10269 (owner answer A; D10269): the queue-deadline job runs on the
 # same completions. Its 5-minute cron in github-alerts.yml delivered 14 usable
 # polls in a week, a median 12 hours apart, so a candidate nearing its
 # deadline was first seen at 177 of 180 min. Each completed candidate now also

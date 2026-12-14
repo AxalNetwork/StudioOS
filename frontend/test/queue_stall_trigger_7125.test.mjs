@@ -213,7 +213,7 @@ test('both queue-stalled jobs: the same steps, token and concurrency group; the 
   assert.equal(restore.with['restore-keys'], 'queue-stall-checker-v1-');
 });
 
-// #10269 (owner answer A, D5974 "Cadence"): the deadline check also runs on each completed merge-queue CI run.
+// #10269 (owner answer A, D10269): the deadline check also runs on each completed merge-queue CI run.
 test('#10269: both queue-deadline jobs: the same steps, permissions and concurrency group; the 5-minute cron stays', () => {
   const sched = wf('github-alerts.yml');
   const a = sched.jobs['queue-deadline'], b = wf('queue-stalled.yml').jobs['queue-deadline'];
