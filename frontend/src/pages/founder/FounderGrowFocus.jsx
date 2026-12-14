@@ -132,8 +132,8 @@ export default function FounderGrowFocus() {
               filters={founderZoneFilters('grow/focus', { value: view, onChange: setView, counts: { targets: readTargets.length } })}
               actions={founderZoneActions('grow/focus', { query, view: { scope: project?.name, header: ['Snapshot', 'MRR', 'ARR', 'Active users', 'New users', 'Churn %', 'Source'], rows: selectedRows, cells: (r) => [r.snapshot_date, r.mrr, r.arr, r.active_users, r.new_users, r.monthly_churn_pct, r.source] } })}
             /></header>
-    {error && <div className="a5-grow-error" data-testid="status-grow-focus-partial"><AlertCircle size={15} /><span>{error}</span><button type="button" onClick={load}><RefreshCw size={13} /> Retry</button></div>}
-    {loading ? <FocusSkeleton /> : !project ? <EmptyFocus /> : <FocusContent project={project} latest={latest} snapshots={snapshots} selectedRows={selectedRows} view={view} setView={setView} current={current} query={query} targetsReadable={targetsReadable} targets={readTargets} targetKeys={targetKeys} onSaved={load} />}
+    {error && <div role="alert" className="a5-grow-error" data-testid="status-grow-focus-partial"><AlertCircle size={15} /><span>{!project ? 'The startup could not be read.' : error}</span><button type="button" onClick={load}><RefreshCw size={13} /> Retry</button></div>}
+    {loading ? <FocusSkeleton /> : !project ? (error ? null : <EmptyFocus />) : <FocusContent project={project} latest={latest} snapshots={snapshots} selectedRows={selectedRows} view={view} setView={setView} current={current} query={query} targetsReadable={targetsReadable} targets={readTargets} targetKeys={targetKeys} onSaved={load} />}
   </div><FocusRail project={project} snapshots={snapshots} latest={latest} targets={readTargets} /></div></main>;
 }
 

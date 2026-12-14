@@ -94,8 +94,8 @@ export default function FounderGrowLaunch() {
               filters={founderZoneFilters('grow/launch', { value: view, onChange: setView })}
               actions={founderZoneActions('grow/launch', { query, view: { scope: project?.name, header: ['Item', 'Starts', 'Ends', 'State'], rows: events, cells: (r) => [r.title, r.start_at, r.end_at, r.status || r.state] } })}
             /></header>
-    {sourceErrors.length > 0 && <div className="a5-grow-error" data-testid="status-grow-launch-partial"><AlertCircle size={15} /><span>{`Some selected-project sources are unavailable: ${sourceErrors.join(', ')}.`}</span><button type="button" onClick={load}><RefreshCw size={13} /> Retry</button></div>}
-    {loading ? <LaunchSkeleton /> : !project ? <EmptyLaunch /> : <LaunchContent project={project} events={events} attributions={attributions} upcoming={upcoming} visible={visible} view={view} setView={setView} query={query} sourceErrors={sourceErrors} leadsAttributed={leadsAttributed} />}
+    {sourceErrors.length > 0 && <div role="alert" className="a5-grow-error" data-testid="status-grow-launch-partial"><AlertCircle size={15} /><span>{!project ? 'The startup could not be read.' : `Some selected-project sources are unavailable: ${sourceErrors.join(', ')}.`}</span><button type="button" onClick={load}><RefreshCw size={13} /> Retry</button></div>}
+    {loading ? <LaunchSkeleton /> : !project ? (sourceErrors.length > 0 ? null : <EmptyLaunch />) : <LaunchContent project={project} events={events} attributions={attributions} upcoming={upcoming} visible={visible} view={view} setView={setView} query={query} sourceErrors={sourceErrors} leadsAttributed={leadsAttributed} />}
   </div><LaunchRail project={project} events={events} attributions={attributions} sourceErrors={sourceErrors} /></div></main>;
 }
 
