@@ -1222,6 +1222,11 @@ test('#10267 a dispatch stopped by the budget was never sent: it stays reserved 
   await alarm(f);
   assert.equal(f.dispatched.length, 6);
   assert.equal(new Set(f.dispatched.map(x => x.logicalShard)).size, 6, 'each shard is sent once');
+  // Hosted fallback is unchanged: the shards go where an unbudgeted coordinator sends the same candidate.
+  const control = fixture(t), plain = control.create();
+  await plain.submit(a); await plain.tick();
+  const route = (x: { logicalShard: string; profile: string; generation: number }) => `${x.logicalShard}:${x.profile}:${x.generation}`;
+  assert.deepEqual(f.dispatched.map(route).sort(), control.dispatched.map(route).sort(), 'same profiles and generations as without a budget stop');
 });
 
 test('#10267 concurrent candidates: submissions during a tick are serialized, the active bound of 8 holds, and a newcomer is observed within two ticks', async t => {
