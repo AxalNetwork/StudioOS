@@ -46,8 +46,8 @@ stays: `slot:S13` with `state:review` on each. No claim ref exists to release.
 ## Tests and exits
 
 - #10307 local head `9f5ea4807b`: `node --test scripts/lib/spaChunks.test.mjs scripts/lib/apiSmoke.test.mjs scripts/lib/releaseRollback.test.mjs` 70/70, exit 0. Smoke mutations 7/7 caught. Trial merge with main + #10232 `554b806798`: 125/125, exit 0. `npm run build` exit 0, then `npm run test:drift` **EXIT=0**.
-- #10309 local head `51b984c08d`: public_journey 44/44 exit 0; 34 frontend files 294/294; 8 Worker files 98/98; provenance pass. `npm run test:drift`: see DRIFT below.
-- #10100 local head `a18d133a9a` on main `5f02a5ad7f`: see task 4; `npm run test:drift`: see DRIFT below.
+- #10309 local head `51b984c08d`: public_journey 44/44 exit 0; 34 frontend files 294/294; 8 Worker files 98/98; provenance pass. `npm run build` exit 0, then `npm run test:drift` **EXIT=0** (49,095 ok; every `not ok` is a pre-existing `# TODO`). The first run was stopped by the 2-hour limit and is superseded by this one.
+- #10100 local head `a18d133a9a` on main `5f02a5ad7f`: see task 4; `npm run test:drift` **EXIT=1**, with one failure only: `frontend/test/verdict_module_d693.test.mjs` printed 9 React "not wrapped in act" warnings against a baseline of 0. It ran while a second drift suite was running on 4 cores. Run alone, that file exits 0 with 0 warnings 3/3 on main+#7824 and 3/3 on plain main. #7824 changes no frontend file. This is a load-induced flake and does not come from the PR; CI on the pushed head will confirm.
 
 ## Review gaps
 
