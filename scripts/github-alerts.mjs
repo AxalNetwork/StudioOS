@@ -29,7 +29,7 @@ import { exportTimeOf, pointsToRead } from './lib/backupRecoveryPoints.mjs';
 import { futureClockReport } from './future-clock-report.mjs';
 import { breakDate, futureClockLogLines, futureClockSummary, withFutureClockRunLine } from './lib/futureClockNames.mjs';
 
-import { readDeadlineEvidence } from './lib/queueDeadline.mjs';
+import { previousDeadlineCheck, readDeadlineEvidence } from './lib/queueDeadline.mjs';
 
 const env = process.env;
 const api = env.GITHUB_API_URL || 'https://api.github.com';
@@ -188,11 +188,17 @@ async function main() {
       graph:async(query,variables)=>{const r=await gh('/graphql',{method:'POST',body:JSON.stringify({query,variables})});if(r.errors?.length||!r.data)throw new Error('queue_membership_unreadable');return r.data;},
     });
     const open=await openIssue('queue-deadline');
-    const state=queueDeadlineState({...evidence,now:Date.now(),issueOpen:Boolean(open),warnShare});
+    const now=Date.now();
+    const state=queueDeadlineState({...evidence,now,issueOpen:Boolean(open),warnShare});
     if(state.active===null) process.exitCode=1;
-    console.log(JSON.stringify({kind:'queue-deadline',active:state.active,deadlineMinutes:evidence.deadlineMinutes,candidates:safeDeadlineCandidates(state.candidates)}));
-    if(env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, state.active===true ? `${message('queue-deadline','open',{deadlineCandidates:state.candidates})}\n` : `Queue deadline: ${state.active===false?'no near-deadline candidates':'unknown evidence; no recovery inferred'}.\n`);
-    return apply('queue-deadline',state.active,{deadlineCandidates:state.candidates,runUrl:env.GITHUB_RUN_ID?`https://github.com/${repo}/actions/runs/${env.GITHUB_RUN_ID}`:undefined},runSource(env.GITHUB_RUN_ID,env.GITHUB_RUN_ATTEMPT));
+    // #10269: the deadline and minutes left on each row; on a first sighting, when the previous check ran.
+    const previousCheckAt=state.active===true&&!open?await previousDeadlineCheck({rest:path=>gh(`/repos/${repo}/${path}`),currentRunId:env.GITHUB_RUN_ID}):undefined;
+    const facts={deadlineCandidates:state.candidates,deadlineMinutes:evidence.deadlineMinutes,warnShare,checkedAt:new Date(now).toISOString(),...(previousCheckAt?{previousCheckAt}:{}),
+      runUrl:env.GITHUB_RUN_ID?`https://github.com/${repo}/actions/runs/${env.GITHUB_RUN_ID}`:undefined};
+    if(open) delete facts.checkedAt; // an open alert has already been seen: no late line on its later runs
+    console.log(JSON.stringify({kind:'queue-deadline',active:state.active,deadlineMinutes:evidence.deadlineMinutes,candidates:safeDeadlineCandidates(state.candidates),...(previousCheckAt?{previousCheckAt}:{})}));
+    if(env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, state.active===true ? `${message('queue-deadline','open',facts)}\n` : `Queue deadline: ${state.active===false?'no near-deadline candidates':'unknown evidence; no recovery inferred'}.\n`);
+    return apply('queue-deadline',state.active,facts,runSource(env.GITHUB_RUN_ID,env.GITHUB_RUN_ATTEMPT));
   }
   if (mode === 'queue-stalled') {
     // D7125: every status, so a chain links through candidates still running or green; the newest 100 runs.

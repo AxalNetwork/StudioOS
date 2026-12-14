@@ -26,6 +26,10 @@ export function safeHealthFacts(facts = {}) {
   if (/^[a-zA-Z0-9_ ()/.@:-]{1,200}$/.test(facts.fingerprint || '')) out.fingerprint = facts.fingerprint.replaceAll('@', ' at ');
   if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/[1-9]\d*$/.test(facts.runUrl || '')) out.runUrl = facts.runUrl;
   if (/^\d{4}-\d{2}-\d{2}$/.test(facts.breakDate || '') && Number.isFinite(Date.parse(facts.breakDate))) out.breakDate = facts.breakDate; // D7124: the future-clock break date
+  // #10269: the deadline, the warning share and the two check times the deadline alert prints, nothing else.
+  if (Number.isSafeInteger(facts.deadlineMinutes) && facts.deadlineMinutes > 0 && facts.deadlineMinutes <= 10_000) out.deadlineMinutes = facts.deadlineMinutes;
+  if (Number.isFinite(facts.warnShare) && facts.warnShare > 0 && facts.warnShare <= 1) out.warnShare = facts.warnShare;
+  for (const key of ['checkedAt', 'previousCheckAt']) if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{3})?)?Z$/.test(facts[key] || '')) out[key] = facts[key];
   const deadlineCandidates = safeDeadlineCandidates(facts.deadlineCandidates); // D5974: preserve safe names through durable notification retries.
   if (deadlineCandidates.length) out.deadlineCandidates = deadlineCandidates;
   const identities = safeStallIdentities(facts.identities); // D7125: the queue-stall failures, sanitized

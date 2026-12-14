@@ -376,6 +376,38 @@ export function queueDeadlineState({ runs, required, activeHeads, deadlineMinute
   }
   return {active:candidates.length?true:unread?null:false,candidates,unknown:unread};
 }
+/** #10269: one poll of the 5-minute fallback cron; a first sighting further than this past the warning point is late. */
+export const DEADLINE_POLL_MINUTES = 5;
+const minuteIso = ms => new Date(ms).toISOString().slice(0, 16) + 'Z';
+/**
+ * #10269: whether this check saw a candidate late. A candidate is late when it is more than one poll past the
+ * warning point (deadline x share) and the previous check ran before it crossed that point, or that time is
+ * unreadable. Returns null when nothing is late or the inputs are not readable.
+ */
+export function deadlineLateness({ candidates, deadlineMinutes, warnShare = QUEUE_DEADLINE_DEFAULTS.warnShare, checkedAt, previousCheckAt }) {
+  const now = Date.parse(checkedAt || '');
+  if (!Number.isFinite(now) || !Number.isFinite(deadlineMinutes) || deadlineMinutes <= 0 || !(warnShare > 0 && warnShare <= 1)) return null;
+  const prev = Date.parse(previousCheckAt || '');
+  const warnAt = deadlineMinutes * warnShare;
+  const late = (Array.isArray(candidates) ? candidates : []).map(c => c?.ageMinutes - warnAt)
+    .filter(past => Number.isFinite(past) && past > DEADLINE_POLL_MINUTES && (!Number.isFinite(prev) || prev < now - past * 60_000));
+  if (!late.length) return null;
+  return { pastWarnMinutes: Math.floor(Math.max(...late)), warnMinutes: Math.round(warnAt), previousCheckAt: Number.isFinite(prev) ? minuteIso(prev) : null,
+    sinceMinutes: Number.isFinite(prev) ? Math.round((now - prev) / 60_000) : null };
+}
+/** #10269: the late-warning line, or '' when the warning was on time. */
+export function deadlineLateLine(facts) {
+  const l = deadlineLateness({ candidates: facts.deadlineCandidates, deadlineMinutes: facts.deadlineMinutes, warnShare: facts.warnShare, checkedAt: facts.checkedAt, previousCheckAt: facts.previousCheckAt });
+  if (!l) return '';
+  const prev = l.previousCheckAt ? `the previous check ran at ${l.previousCheckAt}, ${l.sinceMinutes} min earlier` : 'the previous check\'s time is unreadable';
+  return `Late warning: first seen ${l.pastWarnMinutes} min past the ${l.warnMinutes}-min warning point; ${prev}.`;
+}
+const deadlineAge = (c, deadline) => {
+  if (!(Number.isSafeInteger(deadline) && deadline > 0)) return `age ${c.ageMinutes} min`;
+  const left = deadline - c.ageMinutes;
+  return `age ${c.ageMinutes} of ${deadline} min, ${left > 0 ? `${left} min left` : 'past the deadline'}`;
+};
+
 /** Bounded public metadata only; also used by the existing durable alert intent sanitizer. */
 export function safeDeadlineCandidates(list) {
   const text=v=>String(v??'').replace(/[\u0000-\u001f\u007f<>&\\`*_|\[\]]/g,' ').replaceAll('@',' at ').replace(/\s+/g,' ').trim().slice(0,120);
@@ -480,7 +512,8 @@ export function message(kind, action, facts = {}) {
   }
   if (kind === 'queue-deadline') {
     const rows=safeDeadlineCandidates(facts.deadlineCandidates);
-    return `:warning: *Active merge-queue candidates nearing the response deadline.*${run}${issue}\n${rows.length?rows.map(c=>`#${c.pr} (${c.sha.slice(0,12)}), age ${c.ageMinutes} min: ${c.pending.map(p=>`${p.name}${p.unknown?' (unknown/unreadable)':''}`).join(', ')}`).join('\n'):'Candidate evidence is unknown; inspect the reporter run.'}\nPending required checks are named above; this warning changes no timeout, queue entry or retry policy.`;
+    const late=rows.length?deadlineLateLine({...facts,deadlineCandidates:rows}):'';
+    return `:warning: *Active merge-queue candidates nearing the response deadline.*${run}${issue}\n${rows.length?rows.map(c=>`#${c.pr} (${c.sha.slice(0,12)}), ${deadlineAge(c,facts.deadlineMinutes)}: ${c.pending.map(p=>`${p.name}${p.unknown?' (unknown/unreadable)':''}`).join(', ')}`).join('\n'):'Candidate evidence is unknown; inspect the reporter run.'}${late?`\n${late}`:''}\nPending required checks are named above; this warning changes no timeout, queue entry or retry policy.`;
   }
   if (kind === 'file-backup') return `:warning: *File recovery backup unhealthy* (${facts.backupReason || 'unavailable'}).${run}${issue} Check the private heartbeat and both copies; no live object content is included in this alert.`;
   if (kind === 'ops-schedules') {
