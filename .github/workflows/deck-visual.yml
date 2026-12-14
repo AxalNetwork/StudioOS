@@ -22,10 +22,25 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
+    # #10280 (owner decision A): every relative import of tests/visual/harness.jsx is listed,
+    # and the top-level *.spec.mjs files, which only ci.yml's visual jobs run, no longer select
+    # this run. The negation must follow the folder pattern; files in subfolders still select it.
+    # frontend/test/deck_visual_paths.test.mjs fails when a harness import matches no pattern.
     paths:
       - 'frontend/src/pages/raise/pitch/**'
       - 'frontend/src/index.css'
+      - 'frontend/src/lib/api.js'
+      - 'frontend/src/lib/api/deckEditor.js'
+      - 'frontend/src/lib/api/deckSources.js'
+      - 'frontend/src/lib/api/deckImages.js'
+      - 'frontend/src/lib/api/deckCheck.js'
+      - 'frontend/src/lib/api/deckGrid.js'
+      - 'frontend/src/lib/api/railProposals.js'
+      - 'frontend/src/lib/api/cycles.js'
+      - 'frontend/src/lib/api/deckInvestorLinks.js'
+      - 'frontend/src/hooks/useAuthSync.jsx'
       - 'frontend/tests/visual/**'
+      - '!frontend/tests/visual/*.spec.mjs'
       - 'frontend/playwright.visual.config.js'
       - 'frontend/package.json'
       - 'frontend/package-lock.json'
