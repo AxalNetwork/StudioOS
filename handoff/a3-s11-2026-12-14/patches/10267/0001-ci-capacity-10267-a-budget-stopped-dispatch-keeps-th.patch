@@ -1,0 +1,41 @@
+From 2093c4d8dcbad49b5bce645996e02b36abf8fc6f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 11:53:38 +0000
+Subject: [PATCH] ci capacity(#10267): a budget-stopped dispatch keeps the
+ hosted fallback's route
+
+The test for a dispatch stopped by the budget proved the shard is sent
+once on the next tick, but not where it goes. It now compares the
+dispatched profile and generation of every shard with an unbudgeted
+coordinator given the same candidate, so a budget stop cannot change the
+hosted fallback or bump a generation. Two mutations of the budget-stop
+branch (profile flipped, generation bumped) are both caught.
+
+Agent-Slot: S11
+Agent-Task: #10267
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwFrt5qrVhSpdVBVpHg
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ merge-control/test/ci_capacity.test.ts | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/merge-control/test/ci_capacity.test.ts b/merge-control/test/ci_capacity.test.ts
+index c81452570b..60d31533a2 100644
+--- a/merge-control/test/ci_capacity.test.ts
++++ b/merge-control/test/ci_capacity.test.ts
+@@ -1222,6 +1222,11 @@ test('#10267 a dispatch stopped by the budget was never sent: it stays reserved
+   await alarm(f);
+   assert.equal(f.dispatched.length, 6);
+   assert.equal(new Set(f.dispatched.map(x => x.logicalShard)).size, 6, 'each shard is sent once');
++  // Hosted fallback is unchanged: the shards go where an unbudgeted coordinator sends the same candidate.
++  const control = fixture(t), plain = control.create();
++  await plain.submit(a); await plain.tick();
++  const route = (x: { logicalShard: string; profile: string; generation: number }) => `${x.logicalShard}:${x.profile}:${x.generation}`;
++  assert.deepEqual(f.dispatched.map(route).sort(), control.dispatched.map(route).sort(), 'same profiles and generations as without a budget stop');
+ });
+ 
+ test('#10267 concurrent candidates: submissions during a tick are serialized, the active bound of 8 holds, and a newcomer is observed within two ticks', async t => {
+-- 
+2.43.0
+

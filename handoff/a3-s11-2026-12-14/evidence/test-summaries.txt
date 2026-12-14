@@ -1,0 +1,11 @@
+mc_10267_local: # tests 250 # pass 250 # fail 0 # skipped 0 
+fe_8687: # tests 200 # pass 200 # fail 0 # skipped 0 
+vis_8687:  38 passed (30.8s) 
+vis_outbox:  6 passed (17.9s) 
+fe_compose: # tests 219 # pass 219 # fail 0 # skipped 0 
+vis_compose:  118 passed (3.8m) 
+pj_compose:  36 passed (1.1m) 
+w_8770: # tests 65 # pass 65 # fail 0 # skipped 0 
+fe_8770: # tests 157 # pass 157 # fail 0 # skipped 0 
+vis_8770:  10 passed (37.1s) 
+reserve36: # SCRATCH reserve: unbudgeted turn 36 calls; per record [7,7,7,7]; reserve 36 # SCRATCH reserve: budgeted turn 36 calls, 4/4 published, escaped=null # Subtest: SCRATCH reserve: worst-case publication record costs 9 calls; four need 36 against a 32 reserve ok 71 - SCRATCH reserve: worst-case publication record costs 9 calls; four need 36 against a 32 reserve # tests 71 # pass 70 # fail 1 # skipped 0 

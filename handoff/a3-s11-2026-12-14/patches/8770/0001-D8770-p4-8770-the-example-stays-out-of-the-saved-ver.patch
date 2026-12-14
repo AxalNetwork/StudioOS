@@ -1,0 +1,108 @@
+From b843a3bd734bb92f21bb5df743e39574c610d13a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 17:32:57 +0000
+Subject: [PATCH] D8770-p4 (#8770): the example stays out of the saved version;
+ legacy and explicit themes
+
+Three Worker cases on the real migrated schema:
+- an apply body carrying example cards, a company name and a theme is
+  ignored (the route reads project_id only), and neither Keep path saves
+  the example company, an example figure or the body's theme in the
+  version;
+- a proposal row in the pre-migration shape (theme_json null) keeps
+  D898's base theme on Keep, with no theme_applied and no kept list;
+- after a template Keep, the editor's explicit theme (PUT with theme)
+  is the next version's theme.
+
+Mutations, 4 of 4 caught: apply taking the body's theme, apply taking
+the body's slides, a null-theme Keep dropping the base theme, the
+explicit theme ignored on save.
+
+Agent-Slot: S11
+Agent-Task: #8770
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwFrt5qrVhSpdVBVpHg
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../test/theme_on_keep_8770.test.ts           | 61 ++++++++++++++++++-
+ 1 file changed, 60 insertions(+), 1 deletion(-)
+
+diff --git a/cloudflare-worker/test/theme_on_keep_8770.test.ts b/cloudflare-worker/test/theme_on_keep_8770.test.ts
+index 732abfc0c6..381a0fd664 100644
+--- a/cloudflare-worker/test/theme_on_keep_8770.test.ts
++++ b/cloudflare-worker/test/theme_on_keep_8770.test.ts
+@@ -8,7 +8,10 @@
+  *     is not listed;
+  *   · the review's "keep and save" (`keep-slides` with `save`, D897) applies it the same way;
+  *   · any other fill (no template theme) keeps the base version's theme, as D898 did;
+- *   · the template's example (the fictional company and its figures) never reaches the proposal.
++ *   · the template's example (the fictional company and its figures) never reaches the proposal, and an apply
++ *     body carrying it is ignored, so neither Keep path saves it in the version;
++ *   · a proposal row written before the migration (theme_json null) keeps D898's base theme on Keep;
++ *   · after a template Keep, the editor's explicit theme choice is the next version's theme.
+  *
+  * The real migrated schema in memory (loadSchema, D4133). Synthetic accounts and decks only.
+  *
+@@ -166,3 +169,59 @@ test('keep-slides with save (the review page) applies the template theme the sam
+   assert.equal(t.kind, 'neutral_light', 'the template palette applies where it is not locked');
+   assert.deepEqual(t.fonts, BASE_THEME.fonts, 'locked fonts stay');
+ });
++
++// Task 11 (#8770 acceptance 1): the example stays in the preview. The apply route reads `project_id` only, so a body
++// carrying example cards, a company or a theme changes nothing, and neither Keep path puts the example in the version.
++test('an apply body carrying the example is ignored, and neither Keep path saves the example in the version', async () => {
++  const example = { project_id: 1, slides: [{ layout: 'statement', title: EXAMPLE_COMPANY, blocks: [H('S', '$540k MRR, 38% up', { c1: 2, c2: 11, r1: 2, r2: 5 })] }],
++    title: `${EXAMPLE_COMPANY} seed deck`, example: true, theme: { kind: 'forest' } };
++  for (const path of ['keep', 'keep-slides'] as const) {
++    const w = await world();
++    const a = await call(w, 'POST', '/api/decks/templates/tpl_fx_kitchen/apply', example);
++    assert.equal(a.status, 200);
++    const proposal = w.db.prepare('SELECT slides, theme_json, title FROM pitch_deck_proposals WHERE id = ?').get(a.body.proposal.id) as any;
++    assert.deepEqual(JSON.parse(proposal.theme_json), lower(TEMPLATE_THEME), `${path}: the template's theme, not the body's`);
++    const k = await call(w, 'POST', `/api/decks/proposals/${a.body.proposal.id}/${path}`, path === 'keep' ? undefined : { all: true, save: true });
++    assert.equal(k.status, 200, JSON.stringify(k.body));
++    const v = w.db.prepare('SELECT slides, title, theme_json FROM pitch_decks WHERE project_id = 1 AND is_current = 1').get() as any;
++    const saved = `${v.slides}${v.title}${v.theme_json}`;
++    assert.ok(!saved.includes(EXAMPLE_COMPANY), `${path}: no fictional company in the saved version`);
++    assert.ok(!/\d+(\.\d+)?\s*(%|k|m|K|M)\b|\$\d/.test(v.slides), `${path}: no example figure in the saved cards`);
++    assert.equal(JSON.parse(v.theme_json).kind, 'neutral_light', `${path}: the body's theme never reaches the version`);
++  }
++});
++
++// Task 12: a proposal written before the migration has no theme_json (the column is nullable with no default). Keep
++// is D898's: the base version's theme, with no theme_applied and no kept list.
++test('a proposal row written before the migration keeps the base theme on Keep (D898 fallback)', async () => {
++  const w = await world(['fonts', 'palette', 'logo']);
++  // The pre-migration INSERT shape: every column but theme_json.
++  const cols = (w.db.prepare('PRAGMA table_info(pitch_deck_proposals)').all() as any[]).map(c => c.name);
++  assert.ok(cols.includes('theme_json'));
++  const legacy = w.db.prepare(`INSERT INTO pitch_deck_proposals (project_id, base_deck_id, slides, title, method_id, created_by)
++    VALUES (1, 7, ?, 'Legacy', 'template:tpl_fx_kitchen', 2)`).run(JSON.stringify([{ layout: 'statement', title: 'Old', blocks: [] }]));
++  const id = Number(legacy.lastInsertRowid);
++  assert.equal((w.db.prepare('SELECT theme_json FROM pitch_deck_proposals WHERE id = ?').get(id) as any).theme_json, null);
++  const k = await call(w, 'POST', `/api/decks/proposals/${id}/keep`);
++  assert.equal(k.status, 200, JSON.stringify(k.body));
++  assert.equal(k.body.theme_applied, undefined);
++  assert.equal(k.body.brand_locks_kept, undefined, 'nothing is listed when no template theme was applied');
++  assert.deepEqual(keptTheme(w), lower(BASE_THEME));
++});
++
++// Task 12: a theme kept from a template is a starting point. The editor's later explicit choice (PUT with `theme`,
++// D898's versionMetaOf) is saved as the next version's theme, and the template's is not re-applied over it.
++test('after a template Keep, an explicit theme chosen in the editor is the next version\'s theme', async () => {
++  const w = await world();
++  const a = await call(w, 'POST', '/api/decks/templates/tpl_fx_kitchen/apply', { project_id: 1 });
++  const k = await call(w, 'POST', `/api/decks/proposals/${a.body.proposal.id}/keep`);
++  assert.equal(k.status, 200);
++  const kept = w.db.prepare('SELECT id, version, slides FROM pitch_decks WHERE project_id = 1 AND is_current = 1').get() as any;
++  assert.equal(keptTheme(w).kind, 'neutral_light');
++  const chosen = { kind: 'ocean', fonts: { display: 'Inter', body: 'Inter' } };
++  const put = await call(w, 'PUT', `/api/decks/${kept.id}`, { model_version: 2, slides: JSON.parse(kept.slides), theme: chosen });
++  assert.ok(put.status === 200 || put.status === 201, JSON.stringify(put.body));
++  const now = w.db.prepare('SELECT version, theme_json FROM pitch_decks WHERE project_id = 1 AND is_current = 1').get() as any;
++  assert.ok(Number(now.version) > Number(kept.version), 'saved as a new version');
++  assert.deepEqual(JSON.parse(now.theme_json), lower(chosen));
++});
+-- 
+2.43.0
+
