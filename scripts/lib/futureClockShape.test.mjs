@@ -46,16 +46,17 @@ test('tap_incomplete shapes: two streams, a missing duration, a bail out and a r
   for (const t of [two, noDuration, bail, gap, cut]) noName(tapShape(t));
 });
 
-test('tests_not_executed shapes: a cancelled test, an unlisted skip and a todo each show by count', () => {
+test('tests_not_executed shapes: a cancelled test, an unlisted skip and an unproven todo each show by count', () => {
   const cancelled = tap({ results: ['ok 1 - first', `not ok 2 - ${SECRET_NAME}`], cancelled: 1 });
   assert.equal(inspectTap(cancelled).code, 'tests_not_executed');
   assert.equal(tapShape(cancelled).summaries.cancelled, 1);
   const skip = tap({ results: ['ok 1 - first', `ok 2 - ${SECRET_NAME} # SKIP no runner`], skipped: 1 });
   assert.equal(inspectTap(skip).code, 'tests_not_executed');
   assert.deepEqual([tapShape(skip).skipLines, tapShape(skip).summaries.skipped], [1, 1]);
-  const todo = tap({ results: ['ok 1 - first', `ok 2 - ${SECRET_NAME} # TODO later`], todo: 1 });
+  // A top-level todo ran (#10219); a todo the summary counts that no top-level line names did not prove it.
+  const todo = tap({ results: ['ok 1 - first', 'ok 2 - second'], tests: 3, pass: 2, todo: 1, extra: [`    ok 1 - ${SECRET_NAME} # TODO later`] });
   assert.equal(inspectTap(todo).code, 'tests_not_executed');
-  assert.equal(tapShape(todo).todoLines, 1);
+  assert.deepEqual([tapShape(todo).todoLines, tapShape(todo).summaries.todo], [0, 1]);
   for (const t of [cancelled, skip, todo]) noName(tapShape(t));
 });
 
