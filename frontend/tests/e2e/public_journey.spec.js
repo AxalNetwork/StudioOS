@@ -17,9 +17,9 @@
  * #9175 (D9175) adds one block at the end: a first visit to /login at 390 with no consent stored, where the cookie
  * banner and the sign-in sheet must both stay usable (hit targets, Tab order, reserved space).
  *
- * What is NOT in the app is a skipped test that names the gap (D8537 lists them): focus is not moved on arrival at the
- * public pages. The Account recovery email link returns to the page the person started from (D10246, which replaced
- * the G2 skip).
+ * Both D8537 gaps now run as tests: focus on arrival at the public pages (G1, #10245, D10245), and Account recovery
+ * by email returning to the page the person started from (G2, #10246, D10246).
+ * `frontend/test/e2e_skip_allowlist_10245.test.mjs` fails on any skip under frontend/tests/ it does not list.
  *
  *   npm run build                                   (repo root)
  *   cd frontend && npx --no-install playwright test -c playwright.config.js tests/e2e/public_journey.spec.js --trace off
@@ -293,15 +293,29 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await pageHolds(page, 'Grow, after recovery');
     });
 
-    // ── Gaps: the step does not exist in the app. Each is listed in D8537 to be filed separately. ──────────────────
-
-    test.skip('GAP (D8537 G1): arriving at a public page moves focus to its main heading or first field', async ({ page }) => {
-      // Today focus stays on <body> after both a full load and an in-app link on /, /for-founders, /pricing and
-      // /register, and /register has no <h1> (its title is an <h2>). Only the sign-in steps move focus (checked above).
-      for (const path of ['/', '/for-founders', '/pricing?for=founder', '/register?lane=founder']) {
+    // #10245 (D10245): G1 is built. Arriving at a public page — by a full load and by an in-app link — puts focus on
+    // its main heading (`tabindex="-1"`) or its first field, so a screen reader starts at the page, not at <body>.
+    test('arriving at a public page moves focus to its main heading or first field (D8537 G1, #10245)', async ({ page }) => {
+      const onHeadingOrField = () => page.evaluate(() => document.activeElement?.matches('h1, input, select, textarea') ?? false);
+      // Each path, and a public page with an in-app link to it (the link a visitor would follow).
+      const ARRIVALS = [
+        { path: '/', from: '/for-founders' },
+        { path: '/for-founders', from: '/' },
+        { path: '/pricing?for=founder', from: '/for-founders' },
+        { path: '/register?lane=founder', from: '/for-founders' },
+      ];
+      for (const { path, from } of ARRIVALS) {
         await page.goto(`${worker.origin}${path}`);
-        const focused = await page.evaluate(() => document.activeElement?.matches('h1, input, select, textarea'));
-        expect(focused, path).toBe(true);
+        await expect.poll(onHeadingOrField, { message: `${path}: after a full load` }).toBe(true);
+
+        const pathname = new URL(path, worker.origin).pathname;
+        await page.goto(`${worker.origin}${from}`);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        const link = page.locator(`a[href="${pathname}"], a[href^="${pathname}?"]`).filter({ visible: true }).first();
+        await link.click();
+        await expect.poll(() => pathOf(page), { message: `${path}: the in-app link from ${from}` }).toBe(pathname);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expect.poll(onHeadingOrField, { message: `${path}: after the in-app link from ${from}` }).toBe(true);
       }
     });
 
