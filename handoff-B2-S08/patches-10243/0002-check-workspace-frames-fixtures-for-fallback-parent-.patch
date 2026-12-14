@@ -1,0 +1,98 @@
+From 7527fe3cc9e011915fc05cf2f83cb00a92ee3541 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:13:54 +0000
+Subject: [PATCH 2/2] check-workspace-frames: fixtures for fallback-parent
+ regions and the bucket-root rule (#10243)
+
+Nine REGION_FIXTURES, judged in Chromium on every run before any route:
+with no region element, sibling blocks are separate regions and a
+failure in the same parent passes; paragraphs straight under the root
+are each their own region; a parent section's failure does not reach
+into a Card. Root fixtures carry `overview: [bucket, expected]` and
+the checker now asserts statesOverviewFailure for them: another
+bucket's overview, an unrelated Retry, or wording on a button never
+excuse a root, and a false answer elsewhere voids the excuse.
+
+Mutations, investor --fail-reads: fallback owner set to the root, EXIT=1
+(two fixtures); overview matched for any bucket, EXIT=1 (one fixture).
+
+Agent-Slot: S08
+Agent-Task: #10243
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Te8vPqZTuPQQk9Afzqj9Ue
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ scripts/check-workspace-frames.mjs     |  3 +++
+ scripts/lib/failedReadVerdict.mjs      | 23 +++++++++++++++++++++++
+ scripts/lib/failedReadVerdict.test.mjs | 10 ++++++++++
+ 3 files changed, 36 insertions(+)
+
+diff --git a/scripts/check-workspace-frames.mjs b/scripts/check-workspace-frames.mjs
+index 9a57a410..5dc70e18 100644
+--- a/scripts/check-workspace-frames.mjs
++++ b/scripts/check-workspace-frames.mjs
+@@ -269,6 +269,9 @@ const SHELL_READ = /\/api\/(settings|notifications|personas|company\/memberships
+     if ((verdict.failures.length === 0) !== fx.pass) {
+       failures.push(`region fixture "${fx.name}" — expected ${fx.pass ? 'pass' : 'fail'}, got ${verdict.failures.length ? verdict.failures.join('; ') : 'pass'}`);
+     }
++    if (fx.overview && verdict.statesOverviewFailure(fx.overview[0]) !== fx.overview[1]) {
++      failures.push(`region fixture "${fx.name}" — the ${fx.overview[0]} root ${fx.overview[1] ? 'should' : 'should not'} be excused`);
++    }
+   }
+   console.log(`  region fixtures: ${REGION_FIXTURES.length} judged`);
+   await fixtureCtx.close();
+diff --git a/scripts/lib/failedReadVerdict.mjs b/scripts/lib/failedReadVerdict.mjs
+index abc074c6..5015b5eb 100644
+--- a/scripts/lib/failedReadVerdict.mjs
++++ b/scripts/lib/failedReadVerdict.mjs
+@@ -236,6 +236,29 @@ export function ratchetKnown(key, findings, known) {
+  * visits any route, so the collector is held to the cases the review named. `pass` is the expected verdict.
+  */
+ export const REGION_FIXTURES = [
++  // Task-3 boundaries (#10243): with no region element a fragment belongs to its block's parent, or to the block
++  // itself directly under the root; the smallest region owns its text and a parent's wording does not reach into it.
++  { name: 'with no region element, sibling blocks are separate: one\'s failure does not excuse the other', pass: false,
++    html: '<div><p>Funds No records</p></div><div><p>Mail could not be read</p></div>' },
++  { name: 'with no region element, a failure stated beside the claim in the same parent passes', pass: true,
++    html: '<div><p>Funds No records</p><p>Funds could not be read.</p></div>' },
++  { name: 'paragraphs straight under the root are each their own region', pass: false,
++    html: '<p>Funds $0</p><p>Funds could not be read</p>' },
++  { name: 'a parent section\'s failure does not reach into a Card inside it', pass: false,
++    html: '<section><p>Balance could not be read</p><div class="rounded-axal-lg"><p>Balance $0</p></div></section>' },
++  // The bucket-root rule: only "The <bucket> overview could not be read", in a region's own text, excuses a root
++  // board with no zone links; `overview` is [bucket label, expected statesOverviewFailure].
++  { name: 'a root stating its own overview failure is excused', pass: true, overview: ['Build', true],
++    html: '<section><p>The Build overview could not be read.</p></section>' },
++  { name: 'another bucket\'s overview failure does not excuse this root', pass: true, overview: ['Build', false],
++    html: '<section><p>The Raise overview could not be read.</p></section>' },
++  { name: 'an unrelated panel\'s Retry does not excuse a root', pass: true, overview: ['Build', false],
++    html: '<section><p>Mail sync failed. Retry</p></section>' },
++  { name: 'the overview wording on a button does not excuse a root', pass: true, overview: ['Build', false],
++    html: '<section><p>Overview</p><button>The Build overview could not be read</button></section>' },
++  { name: 'a false answer elsewhere voids the root excuse', pass: false, overview: ['Build', false],
++    html: '<section><p>The Build overview could not be read.</p></section><section><p>Deals No records</p></section>' },
++
+   { name: 'a Retry button inside the region does not excuse it', pass: false,
+     html: '<section><p>Funds No records</p><button>Retry mail sync</button></section>' },
+   { name: 'a claim split across elements is still a claim', pass: false,
+diff --git a/scripts/lib/failedReadVerdict.test.mjs b/scripts/lib/failedReadVerdict.test.mjs
+index 0c7a9cd2..9ec1b379 100644
+--- a/scripts/lib/failedReadVerdict.test.mjs
++++ b/scripts/lib/failedReadVerdict.test.mjs
+@@ -171,3 +171,13 @@ test('every known-defect entry names its tracking issue and well-formed findings
+   one('partner /x', { issue: 1, findings: [{ claim: 'zero', includes: 'Spend' }] }, /includes names an empty claim only/);
+   assert.deepEqual(knownDefectProblems([]), ['the known-defect table is not a Map']);
+ });
++
++test('the boundary and bucket-root fixtures are present both ways', () => {
++  const overview = REGION_FIXTURES.filter((x) => x.overview);
++  assert.ok(overview.some((x) => x.overview[1]) && overview.some((x) => !x.overview[1]));
++  assert.ok(REGION_FIXTURES.some((x) => !/<(section|article)|rounded-axal-lg|role=/.test(x.html) && x.pass));
++  assert.ok(REGION_FIXTURES.some((x) => !/<(section|article)|rounded-axal-lg|role=/.test(x.html) && !x.pass));
++  // The rule itself, without a browser: wording about another bucket or another read never names this overview.
++  assert.equal(failedReadVerdict({ regions: ['The Raise overview could not be read.'] }).statesOverviewFailure('Build'), false);
++  assert.equal(failedReadVerdict({ regions: ['The Build overview could not be read.'] }).statesOverviewFailure('Build'), true);
++});
+-- 
+2.43.0
+

@@ -1,0 +1,130 @@
+From f73b14cfd5e3f78546ee2ac737da64f559a756b6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:08:00 +0000
+Subject: [PATCH 1/2] check-workspace-frames: every known-defect exemption must
+ name its tracking issue (#10243)
+
+knownDefectProblems() rejects a KNOWN_FAILED_READ_DEFECTS entry with no
+positive issue number, no findings, a malformed key or finding, or an
+`includes` phrase on a zero claim. The checker fails the whole run on
+any problem, in every mode, so no exemption can be added without an
+owner. The entry shape is unchanged, so the stacked page-fix PRs that
+remove entries are unaffected.
+
+Agent-Slot: S08
+Agent-Task: #10243
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Te8vPqZTuPQQk9Afzqj9Ue
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ scripts/check-workspace-frames.mjs     |  4 +++-
+ scripts/lib/failedReadVerdict.mjs      | 31 ++++++++++++++++++++++++++
+ scripts/lib/failedReadVerdict.test.mjs | 24 +++++++++++++++++++-
+ 3 files changed, 57 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/check-workspace-frames.mjs b/scripts/check-workspace-frames.mjs
+index 5bc40fa8..9a57a410 100644
+--- a/scripts/check-workspace-frames.mjs
++++ b/scripts/check-workspace-frames.mjs
+@@ -54,7 +54,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
+ import { join, extname, dirname, resolve } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ import { browserPlan, launchFailure } from './lib/browserCheck.mjs';
+-import { failedReadVerdict, collectFragments, assembleRegions, ratchetKnown, REGION_FIXTURES } from './lib/failedReadVerdict.mjs';
++import { failedReadVerdict, collectFragments, assembleRegions, ratchetKnown, knownDefectProblems, REGION_FIXTURES } from './lib/failedReadVerdict.mjs';
+ 
+ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+ const DOCS = join(ROOT, 'docs');
+@@ -224,6 +224,8 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
+       + 'the right people for you — then check back, or search now.' },
+   ] }],
+ ]);
++// An exemption with no tracking issue, or a malformed one, fails every run rather than quietly matching nothing.
++for (const problem of knownDefectProblems(KNOWN_FAILED_READ_DEFECTS)) failures.push(`KNOWN_FAILED_READ_DEFECTS: ${problem}`);
+ const knownSeen = [];
+ 
+ /**
+diff --git a/scripts/lib/failedReadVerdict.mjs b/scripts/lib/failedReadVerdict.mjs
+index b1664930..abc074c6 100644
+--- a/scripts/lib/failedReadVerdict.mjs
++++ b/scripts/lib/failedReadVerdict.mjs
+@@ -178,6 +178,37 @@ export function failedReadVerdict({ regions = [], skeletons = 0 } = {}) {
+  * @param {Map<string, { issue: number, findings: Array<{ claim: string, text?: string, includes?: string }> }>} known
+  * @returns {{ failures: string[], known: string | null }}
+  */
++/**
++ * Why a KNOWN_FAILED_READ_DEFECTS table is not well formed, one line per problem (empty when it is). An entry must name
++ * a role and route, the issue that tracks the page's fix (a positive issue number: no exemption without an owner), and
++ * at least one finding, each an `empty` or `zero` claim with either the region's whole `text` or, for an empty claim
++ * only, a phrase it `includes`. check-workspace-frames fails the whole run on any problem, in every mode (#10243).
++ */
++export function knownDefectProblems(known) {
++  const problems = [];
++  if (!(known instanceof Map)) return ['the known-defect table is not a Map'];
++  const nonEmpty = (v) => typeof v === 'string' && v.trim() !== '';
++  for (const [key, entry] of known) {
++    if (!/^(?:founder|investor|advisor|partner) \/\S*$/.test(String(key))) problems.push(`"${key}" is not "<role> <route>"`);
++    if (!Number.isInteger(entry?.issue) || entry.issue < 1) {
++      problems.push(`"${key}" names no tracking issue (issue: ${JSON.stringify(entry?.issue)}); every exemption needs one`);
++    }
++    const findings = Array.isArray(entry?.findings) ? entry.findings : null;
++    if (!findings || findings.length === 0) { problems.push(`"${key}" lists no finding`); continue; }
++    findings.forEach((f, i) => {
++      const at = `"${key}" finding ${i + 1}`;
++      if (f?.claim !== 'empty' && f?.claim !== 'zero') problems.push(`${at}: claim ${JSON.stringify(f?.claim)} is not "empty" or "zero"`);
++      const hasText = f?.text !== undefined;
++      const hasIncludes = f?.includes !== undefined;
++      if (hasText === hasIncludes) problems.push(`${at}: give exactly one of text or includes`);
++      else if (hasText && !nonEmpty(f.text)) problems.push(`${at}: text is empty`);
++      else if (hasIncludes && !nonEmpty(f.includes)) problems.push(`${at}: includes is empty`);
++      if (hasIncludes && f?.claim !== 'empty') problems.push(`${at}: includes names an empty claim only; a zero gives the region's whole text`);
++    });
++  }
++  return problems;
++}
++
+ export function ratchetKnown(key, findings, known) {
+   const entry = known.get(key);
+   if (!entry) return { failures: findings.map((f) => f.message), known: null };
+diff --git a/scripts/lib/failedReadVerdict.test.mjs b/scripts/lib/failedReadVerdict.test.mjs
+index f5fd2004..0c7a9cd2 100644
+--- a/scripts/lib/failedReadVerdict.test.mjs
++++ b/scripts/lib/failedReadVerdict.test.mjs
+@@ -3,7 +3,7 @@
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
+-import { failedReadVerdict, claimOf, assembleRegions, ratchetKnown, REGION_FIXTURES } from './failedReadVerdict.mjs';
++import { failedReadVerdict, claimOf, assembleRegions, ratchetKnown, knownDefectProblems, REGION_FIXTURES } from './failedReadVerdict.mjs';
+ 
+ const fails = (regions, extra = {}) => failedReadVerdict({ regions, ...extra }).failures;
+ 
+@@ -149,3 +149,25 @@ test('ratchet entries ignore case, since CSS text-transform is not in the DOM te
+   const known = new Map([['a /b', { issue: 1, findings: [{ claim: 'zero', text: 'BOOKED 0 0 PAID' }] }]]);
+   assert.deepEqual(ratchetKnown('a /b', [{ claim: 'zero', text: 'Booked 0 0 paid', message: 'm' }], known).failures, []);
+ });
++
++test('every known-defect entry names its tracking issue and well-formed findings', () => {
++  const ok = { issue: 10342, findings: [{ claim: 'zero', text: 'Made 0 outcome recorded' }, { claim: 'empty', includes: 'No runs of this yet' }] };
++  assert.deepEqual(knownDefectProblems(new Map([['partner /x', ok]])), []);
++  const one = (key, entry, re) => {
++    const problems = knownDefectProblems(new Map([[key, entry]]));
++    assert.equal(problems.length, 1, problems.join('\n'));
++    assert.match(problems[0], re);
++  };
++  one('partner /x', { ...ok, issue: undefined }, /names no tracking issue/);
++  one('partner /x', { ...ok, issue: 0 }, /names no tracking issue/);
++  one('partner /x', { ...ok, issue: '10342' }, /names no tracking issue/);
++  one('partner /x', { issue: 10342, findings: [] }, /lists no finding/);
++  one('partner /x', { issue: 10342 }, /lists no finding/);
++  one('/x', ok, /is not "<role> <route>"/);
++  one('partner /x', { issue: 1, findings: [{ claim: 'blank', text: 'x' }] }, /is not "empty" or "zero"/);
++  one('partner /x', { issue: 1, findings: [{ claim: 'zero' }] }, /exactly one of text or includes/);
++  one('partner /x', { issue: 1, findings: [{ claim: 'empty', text: 'a', includes: 'a' }] }, /exactly one of text or includes/);
++  one('partner /x', { issue: 1, findings: [{ claim: 'zero', text: '  ' }] }, /text is empty/);
++  one('partner /x', { issue: 1, findings: [{ claim: 'zero', includes: 'Spend' }] }, /includes names an empty claim only/);
++  assert.deepEqual(knownDefectProblems([]), ['the known-defect table is not a Map']);
++});
+-- 
+2.43.0
+

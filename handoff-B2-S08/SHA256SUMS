@@ -1,0 +1,5 @@
+7caf8d8b4e8cc31d1472075a0c5b255f3d64f61dee1f6e6cd590d63372eaf804  ./README.md
+25bace2180e8d2481d70879f7c9ddd7cc90b47e2d217908d8ca8a3574a1f19c3  ./b2-s08-local.bundle
+a91d92fbe7c5d7a1f6ea31f1c9071ebfc02a23b9a5c1f82a595938db29f8d8a2  ./patches-10243/0001-check-workspace-frames-every-known-defect-exemption-.patch
+178b91d2f2539d4aadc3954dd52b83e5ce6fa78b398ef4e5c64336d1e99592b9  ./patches-10243/0002-check-workspace-frames-fixtures-for-fallback-parent-.patch
+34884b38dcd2eb574c206fa4bd68aae9ca04d23d14b1856c627ff5d3ec8d2eef  ./patches-10280/0001-deck-visual-guard-check-every-resolved-import-of-the.patch

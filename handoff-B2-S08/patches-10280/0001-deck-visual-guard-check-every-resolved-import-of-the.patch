@@ -1,0 +1,40 @@
+From f70f425adc793d3549c5800af1aafceaabd6a30b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 11:52:16 +0000
+Subject: [PATCH] deck-visual guard: check every resolved import of the harness
+ and deck specs exists (#10280)
+
+The PR body said each imported file is checked to exist, but only the
+harness's imports were. A deck spec importing a renamed-away file under
+tests/visual/** still matched the folder pattern and passed. Mutation:
+the spec importing ./harnessDataGone.js fails the new assertion and
+passes the old one.
+
+Agent-Slot: S08
+Agent-Task: #10280
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Te8vPqZTuPQQk9Afzqj9Ue
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ frontend/test/deck_visual_paths.test.mjs | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/frontend/test/deck_visual_paths.test.mjs b/frontend/test/deck_visual_paths.test.mjs
+index c0d604c4..4a6ebd2c 100644
+--- a/frontend/test/deck_visual_paths.test.mjs
++++ b/frontend/test/deck_visual_paths.test.mjs
+@@ -121,7 +121,10 @@ test('every relative import of the harness and of the deck specs is selected', (
+   assert.deepEqual(unmatched, [], `${WORKFLOW} does not select these imports:\n${unmatched.join('\n')}`);
+   const imports = relativeImports(read(HARNESS), HARNESS);
+   assert.ok(imports.length >= 13, `expected the harness's 13 relative imports, found ${imports.length}`);
+-  for (const file of imports) assert.ok(existsSync(join(ROOT, file)), `${HARNESS} imports a missing file: ${file}`);
++  // Every resolved import, of the harness and of each deck spec, is a file that exists: a guard that
++  // only matched paths would pass on a pattern for a file that was renamed away.
++  const missing = sources.flatMap(file => relativeImports(read(file), file).filter(dep => !existsSync(join(ROOT, dep))).map(dep => `${file} -> ${dep}`));
++  assert.deepEqual(missing, [], `imports of missing files:\n${missing.join('\n')}`);
+ });
+ 
+ test('a new relative harness import with no pattern makes the guard fail', () => {
+-- 
+2.43.0
+
