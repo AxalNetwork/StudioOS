@@ -37,6 +37,8 @@
 .ax-site h1, .ax-site h2, .ax-site h3, .ax-site-chrome h2 { font-family: var(--font-site-display); margin: 0; text-wrap: balance; }
 .ax-site a, .ax-site-chrome a { color: inherit; text-decoration: none; }
 .ax-site :focus-visible, .ax-site-chrome :focus-visible { outline: 2px solid var(--ax-violet); outline-offset: 3px; border-radius: 4px; }
+/* #10245 (D10245): a page's <h1> takes focus on arrival (tabindex="-1", never in the Tab order); it is not a control, so no ring. */
+.ax-site h1[tabindex="-1"]:focus { outline: none; }
 
 .ax-wrap { max-width: 1280px; margin: 0 auto; padding-left: 34px; padding-right: 34px; }
 .ax-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }

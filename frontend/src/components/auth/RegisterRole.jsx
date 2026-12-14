@@ -8,10 +8,14 @@
  *   RoleQuestion      the five answers (Investor and LP apart), the remembered tag and Continue
  *   RoleChip          "Signing up as …" and Change role, above every form's heading
  */
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, Clock } from 'lucide-react';
 import { ROLE_CHOICES, ROLE_ORDER, ROLE_QUESTION, registerSearchFor, roleEntry } from '../../lib/registerCopy';
+import { useFocusRequest } from '../../hooks/useFocusRequest';
+
+// #10245: the hook lives in hooks/useFocusRequest.js, so the public site's frame can use it; it is still exported here.
+export { useFocusRequest };
 
 const INTENT_KEY = 'gvpn:intent';
 
@@ -70,18 +74,7 @@ export function useRegisterRole({ storage = typeof window !== 'undefined' ? wind
   };
 }
 
-/** Moves focus once to the element `pick` returns, after commit, when `when` is set; then clears the request. */
-export function useFocusRequest(pick, when, clear) {
-  useLayoutEffect(() => {
-    if (!when) return;
-    const el = pick();
-    if (!el) return;
-    el.focus();
-    clear?.();
-  }, [when]); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
-export function RoleQuestion({ preselect = null, remembered = null, focusChoice = false, onFocused, onContinue, signInHref = '/login', LinkComponent = 'a' }) {
+export function RoleQuestion({ preselect = null, remembered = null, focusChoice = false, onFocused, onContinue, signInHref = '/login', LinkComponent = 'a', titleRef = null }) {
   const [choice, setChoice] = useState(preselect);
   const [error, setError] = useState(false);
   useEffect(() => { setChoice(preselect); }, [preselect]);
@@ -95,7 +88,8 @@ export function RoleQuestion({ preselect = null, remembered = null, focusChoice 
   };
   return (
     <form noValidate onSubmit={submit} data-testid="register-role-question">
-      <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-1" tabIndex={-1} data-testid="register-role-title">{ROLE_QUESTION.title}</h2>
+      {/* #10245: the page's main heading while the question is shown; RegisterPage focuses it on arrival. */}
+      <h1 ref={titleRef} className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-1 focus:outline-none" tabIndex={-1} data-testid="register-role-title">{ROLE_QUESTION.title}</h1>
       <p className="text-sm text-gray-600 mb-4" data-testid="register-role-sub">
         {remembered ? ROLE_QUESTION.remembered(remembered.lane) : ROLE_QUESTION.fresh}
       </p>
