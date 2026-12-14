@@ -22,6 +22,8 @@ on:
       - 'cloudflare-worker/sql/**'
       - 'scripts/lib/migrationPlan.mjs'
       - 'cloudflare-worker/test/_ts-loader.mjs'
+      - 'cloudflare-worker/test/_ts-loader-hook.mjs'
+      - 'cloudflare-worker/test/_schema_budget.mjs'
       # #10265: the direct imports of routes/billing*.ts (shared entry points stay off, owner answer B on #10279).
       - 'cloudflare-worker/src/middleware/miAccess.ts'
       - 'cloudflare-worker/src/middleware/requireInvestorTier.ts'
