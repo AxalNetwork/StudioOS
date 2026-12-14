@@ -115,6 +115,33 @@ function matchTokens(text, dir, tests) {
   return hit;
 }
 
+/** #10239: full-file pytest runs only. Selective/collection-only runs earn no credit. */
+export function pytestCollect(command, dir, tests) {
+  const run = /^\s*(?:python(?:3(?:\.\d+)?)?\s+-m\s+pytest|pytest)\s+(.+)$/.exec(command);
+  if (!run) return null;
+  const words = run[1].trim().split(/\s+/);
+  const paths = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i].replace(/^['"]|['"]$/g, '');
+    // Only harmless reporting/plugin switches are supported. Unknown options fail closed.
+    if (/^(?:-q|-v|-vv|--strict-config|--strict-markers)$/.test(word)) continue;
+    if (/^--(?:junitxml|audit-report)=\S+$/.test(word)) continue;
+    if (['--junitxml', '--audit-report', '-p'].includes(word)) { if (!words[++i]) return new Set(); continue; }
+    if (word.startsWith('-') || word.includes('::') || /[\$`]/.test(word)) return new Set();
+    paths.push(word);
+  }
+  const hit = new Set();
+  for (const token of paths) {
+    const path = repoPath(dir, token);
+    if (path == null) continue;
+    for (const file of tests) {
+      if (!/(?:^test_.*|.*_test)\.py$/.test(posix.basename(file))) continue;
+      if (file === path || path === '.' || file.startsWith(`${path.replace(/\/$/, '')}/`)) hit.add(file);
+    }
+  }
+  return hit;
+}
+
 /** Playwright's own config default names, in its lookup order. */
 const PW_CONFIGS = ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs', 'playwright.config.cjs', 'playwright.config.mts', 'playwright.config.cts'];
 
@@ -162,7 +189,7 @@ function collectScript(ctx, text, dir, depth = 0) {
 /** Test files one command collects: the paths it names, its playwright config, unittest discovery, or the npm script it runs. */
 function collectCommand(ctx, command, dir, depth) {
   const { root, tests, packages } = ctx;
-  const hit = matchTokens(command, dir, tests);
+  const hit = pytestCollect(command, dir, tests) ?? matchTokens(command, dir, tests);
   const pw = /\bplaywright\s+test\b(.*)/.exec(command);
   if (pw && !matchTokens(pw[1], dir, tests).size) { // a run that names specs runs only those
     const c = /(?:^|\s)(?:-c|--config)(?:\s+|=)['"]?([^\s'"]+)/.exec(pw[1])?.[1];
@@ -216,7 +243,7 @@ export function collect(root, files) {
 
   for (const [dir, scripts] of packages) {
     for (const [name, text] of Object.entries(scripts)) {
-      for (const f of matchTokens(shellText(text), dir, tests)) mark(f, `${dir === '.' ? '' : `${dir}/`}package.json ${name}`);
+      for (const f of pytestCollect(shellText(text), dir, tests) ?? matchTokens(shellText(text), dir, tests)) mark(f, `${dir === '.' ? '' : `${dir}/`}package.json ${name}`);
     }
   }
 
