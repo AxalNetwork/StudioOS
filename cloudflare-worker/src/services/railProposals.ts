@@ -288,6 +288,10 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
   // D5461: a deal preparation proposal is kept only by its own route, through the draft's revision-checked save after
   // the source and model-use rechecks (`routes/admin_deal_preparation_assist.ts`); here it can only be discarded.
   if (routed && routed.rail_option.startsWith('dealprep:') && status !== 'discarded') return null;
+  // D5918: a Closing owner/due proposal is kept only by its own route, which writes the checklist item and its
+  // event in one batch while the item still holds the owner and due date it was proposed from
+  // (`routes/closing_rail_run.ts`); here it can only be discarded.
+  if (routed?.rail_option === 'closing:owner-due' && status !== 'discarded') return null;
   if (status === 'edited' && (!edited || typeof edited !== 'object' || JSON.stringify(edited).length > MAX_PAYLOAD_CHARS)) return null;
   // D777 part 3: keeping a value re-checks the never-fill registry. The stored
   // field may have been listed since it was proposed, and an edit may name one.
