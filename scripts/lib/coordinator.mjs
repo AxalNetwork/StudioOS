@@ -68,6 +68,10 @@ export function generatedIssue(issue) {
     || /^\[alert\]/i.test(issue.title || '');
 }
 
+// The only comment text a lifecycle report reads is a STATUS block: claimEvidence's label-based claim
+// below, and reportScope, which skips an event whose comment has none, use this one pattern.
+export const STATUS_BLOCK = /(?:^|\n)STATUS\s*\n/;
+
 // A missing ref is only a positive observation when the exact read returned
 // 404. A label-based claim can persist without a ref. Age proves neither.
 export function claimEvidence(number, { ref, message, status, handbackComment }, issue, comments) {
@@ -77,7 +81,7 @@ export function claimEvidence(number, { ref, message, status, handbackComment },
     return { state: 'held', ref, holder };
   }
   if (status !== 404) return { state: 'unknown', status: status ?? null };
-  const latestStatus = [...comments].reverse().find(comment => /(?:^|\n)STATUS\s*\n/.test(comment.body || ''));
+  const latestStatus = [...comments].reverse().find(comment => STATUS_BLOCK.test(comment.body || ''));
   if (issue.labels.includes('state:in-progress')) return { state: 'unknown', reason: 'issue still marked in progress' };
   if (issue.assignees?.length || /claimed by label/i.test(latestStatus?.body || '')) {
     const handback = comments.find(comment => comment.id === handbackComment);
@@ -481,4 +485,35 @@ export function compareDigests(local, recorded) {
     const result = !want ? 'unrecorded' : want === 'conflict' ? 'conflict' : want === sha ? 'match' : 'mismatch';
     return { file, sha, recorded: want || null, result };
   });
+}
+
+/**
+ * Which part of the lifecycle report an event needs.
+ *
+ *   skip        a comment without a STATUS block before or after an edit, or an edit that left the
+ *               comment as it was: it cannot change a suggestion, so no request is made
+ *   issue       a STATUS comment, or an issue edit: that one issue changes
+ *   dependents  an issue closed or reopened: it and the open issues that name it as a dependency
+ *   sweep       the schedule, or an event with no issue: the full sweep
+ *
+ * The report never writes to GitHub, so a duplicate delivery repeats the same reads and writes the same
+ * report; the workflow's per-issue concurrency group keeps it to one pending run per issue.
+ */
+export function reportScope(event = {}) {
+  const issue = event.issue;
+  if (!issue || issue.pull_request || event.pull_request) return { mode: 'sweep' };
+  if (event.comment) {
+    const after = event.comment.body || '';
+    const before = event.changes?.body?.from;
+    if (typeof before === 'string' && before === after) {
+      return { mode: 'skip', number: issue.number, reason: 'the edit left the comment unchanged' };
+    }
+    if (!STATUS_BLOCK.test(after) && !STATUS_BLOCK.test(before || '')) {
+      return { mode: 'skip', number: issue.number, reason: 'the comment carries no STATUS block' };
+    }
+    return { mode: 'issue', number: issue.number };
+  }
+  if (event.action === 'edited') return { mode: 'issue', number: issue.number };
+  if (event.action === 'closed' || event.action === 'reopened') return { mode: 'dependents', number: issue.number, action: event.action };
+  return { mode: 'sweep' };
 }
