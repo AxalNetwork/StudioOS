@@ -263,6 +263,9 @@ const SHELL_READ = /\/api\/(settings|notifications|personas|company\/memberships
     if ((verdict.failures.length === 0) !== fx.pass) {
       failures.push(`region fixture "${fx.name}" — expected ${fx.pass ? 'pass' : 'fail'}, got ${verdict.failures.length ? verdict.failures.join('; ') : 'pass'}`);
     }
+    if (fx.overview && verdict.statesOverviewFailure(fx.overview[0]) !== fx.overview[1]) {
+      failures.push(`region fixture "${fx.name}" — the ${fx.overview[0]} root ${fx.overview[1] ? 'should' : 'should not'} be excused`);
+    }
   }
   console.log(`  region fixtures: ${REGION_FIXTURES.length} judged`);
   await fixtureCtx.close();

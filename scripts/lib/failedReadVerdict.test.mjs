@@ -171,3 +171,13 @@ test('every known-defect entry names its tracking issue and well-formed findings
   one('partner /x', { issue: 1, findings: [{ claim: 'zero', includes: 'Spend' }] }, /includes names an empty claim only/);
   assert.deepEqual(knownDefectProblems([]), ['the known-defect table is not a Map']);
 });
+
+test('the boundary and bucket-root fixtures are present both ways', () => {
+  const overview = REGION_FIXTURES.filter((x) => x.overview);
+  assert.ok(overview.some((x) => x.overview[1]) && overview.some((x) => !x.overview[1]));
+  assert.ok(REGION_FIXTURES.some((x) => !/<(section|article)|rounded-axal-lg|role=/.test(x.html) && x.pass));
+  assert.ok(REGION_FIXTURES.some((x) => !/<(section|article)|rounded-axal-lg|role=/.test(x.html) && !x.pass));
+  // The rule itself, without a browser: wording about another bucket or another read never names this overview.
+  assert.equal(failedReadVerdict({ regions: ['The Raise overview could not be read.'] }).statesOverviewFailure('Build'), false);
+  assert.equal(failedReadVerdict({ regions: ['The Build overview could not be read.'] }).statesOverviewFailure('Build'), true);
+});
