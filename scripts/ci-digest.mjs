@@ -90,7 +90,6 @@ export async function pushesToGreen({ api, pr }) {
     : shas.has(r.head_sha)).sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
   if (!ordered.length) return { pr: Number(pr), pushesToGreen: null, reason: 'unknown: no run could be tied to this pull request' };
   const heads = new Set();
-  let unknown = false;
   for (const run of ordered) {
     heads.add(run.head_sha);
     if (run.conclusion !== 'success') continue;
@@ -104,10 +103,10 @@ export async function pushesToGreen({ api, pr }) {
     if (!draft && (full?.conclusion === 'success' || (!full && fullParts && jobs.some(j => j.name === 'landing gate' && j.conclusion === 'success')))) {
       return { pr: Number(pr), pushesToGreen: heads.size };
     }
-    if (!draft && !full && !fullParts) unknown = true;
+    // A success whose tier cannot be read may have been the first full green: no later run can settle the count.
+    if (!draft && !full && !fullParts) return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'unknown: a successful run lacks full-suite tier evidence' };
   }
-  return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size,
-    reason: unknown ? 'unknown: successful runs lack full-suite tier evidence' : 'No full-suite green run in the bounded history' };
+  return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'No full-suite green run in the bounded history' };
 }
 export async function main(argv = process.argv.slice(2)) {
   try {
