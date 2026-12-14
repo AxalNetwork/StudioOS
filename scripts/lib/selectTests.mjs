@@ -71,13 +71,38 @@ export function score(selection, failure) {
   return { scoring: 'scored', failing, misses: failing.filter((f) => !selection.files.includes(f)) };
 }
 
+export const GATE_RUNS = 300;
+
+// D5610-p5 (#10228, owner answer A): a run counts toward the gate only when the selector narrowed it
+// (`mode: 'selected'`) and it is the first record of its run id and attempt (or head SHA when no run id). A full
+// fallback lists every file, so it cannot miss and proves nothing about selection; a copy of a record proves
+// nothing twice. Both are reported in their own columns. A miss in any scored record, full ones included, still
+// fails the gate: a full-mode miss is a failing file outside the inventory.
+export const runKey = (r) => /^\d+$/.test(String(r?.run ?? '')) ? `run:${r.run}:${/^\d+$/.test(String(r.attempt ?? '')) ? r.attempt : '1'}`
+  : /^[a-f0-9]{40}$/.test(r?.sha || '') ? `sha:${r.sha}` : null;
+
 export function report(records) {
   const scored = records.filter((r) => r.scoring === 'scored');
+  const seen = new Set();
+  let duplicates = 0, unidentified = 0;
+  const distinct = [];
+  for (const r of records) {
+    const key = runKey(r);
+    if (!key) { unidentified += 1; continue; }
+    if (seen.has(key)) { duplicates += 1; continue; }
+    seen.add(key);
+    distinct.push(r);
+  }
+  const counted = distinct.filter((r) => r.scoring === 'scored' && r.mode === 'selected' && Array.isArray(r.misses));
+  const misses = scored.reduce((n, r) => n + (Array.isArray(r.misses) ? r.misses.length : 0), 0);
   return {
     runs: records.length, failing: scored.length, unscored: records.length - scored.length,
-    misses: scored.reduce((n, r) => n + r.misses.length, 0),
+    misses,
     fallbackFraction: records.length ? records.filter((r) => r.mode === 'full').length / records.length : null,
-    gate: scored.length >= 300 && scored.every((r) => r.misses.length === 0) ? 'backtest-required' : 'not-met',
+    counted: counted.length,
+    fullFallbacks: distinct.filter((r) => r.scoring === 'scored' && r.mode === 'full').length,
+    duplicates, unidentified,
+    gate: counted.length >= GATE_RUNS && misses === 0 && scored.every((r) => Array.isArray(r.misses)) ? 'backtest-required' : 'not-met',
   };
 }
 

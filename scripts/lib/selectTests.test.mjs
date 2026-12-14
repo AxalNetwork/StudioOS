@@ -66,7 +66,7 @@ test('missing or non-PR failure evidence is unscored, never zero misses', () => 
   for (const failure of [null, {}, { verdict: 'pr_failure', failures: [] }, { verdict: 'inherited_main_failure', failures: [{ file: tests[0] }] }]) assert.deepEqual(score({ files: [] }, failure), { scoring: 'unscored', misses: null, failing: null });
   assert.deepEqual(score({ files: [tests[0]] }, { verdict: 'pr_failure', failures: [{ file: tests[0] }, { file: tests[1] }] }).misses, [tests[1]]);
   const records = [{ mode: 'full', ...score({ files: [] }, null) }, { mode: 'selected', ...score({ files: [] }, { verdict: 'pr_failure', failures: [{ file: tests[0] }] }) }];
-  assert.deepEqual(report(records), { runs: 2, failing: 1, unscored: 1, misses: 1, fallbackFraction: 0.5, gate: 'not-met' });
+  assert.deepEqual(report(records), { runs: 2, failing: 1, unscored: 1, misses: 1, fallbackFraction: 0.5, counted: 0, fullFallbacks: 0, duplicates: 0, unidentified: 2, gate: 'not-met' });
 });
 
 
