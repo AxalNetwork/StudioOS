@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeFileAtomic } from '../../cloudflare-worker/test/_atomic_write.mjs';
 
 import {
   API_FILE_REL,
@@ -303,13 +304,13 @@ test('#10237: check-api-drift fails on a new request() it cannot follow, and pas
   const target = join(root, API_MODULES_DIR_REL, 'publicHandles.js');
   const original = readFileSync(target, 'utf8');
   assert.equal(run().code, 0, 'the copied tree passes as the repository does');
-  writeFileSync(target, `${original}\nexport const probeApi = { save: (verb) => request('/public/handles', { method: verb }) };\n`);
+  writeFileAtomic(target, `${original}\nexport const probeApi = { save: (verb) => request('/public/handles', { method: verb }) };\n`);
   const failed = run();
   assert.equal(failed.code, 1, failed.out);
   assert.match(failed.out, /request\(\) calls this check cannot follow/);
   assert.match(failed.out, /publicHandles\.js: 2 now, 1 in the baseline/);
   assert.match(failed.out, /publicHandles\.js:\d+ method-not-literal/);
-  writeFileSync(target, original);
+  writeFileAtomic(target, original);
   assert.equal(run().code, 0, 'removing the call clears it');
 });
 
@@ -456,14 +457,14 @@ test('#10237 adversarial, end to end: an aliased call to a missing route is drif
   const { root, run } = driftTree(t);
   const target = join(root, API_MODULES_DIR_REL, 'publicHandles.js');
   const original = readFileSync(target, 'utf8');
-  writeFileSync(target, `${original}\nconst client = request;\nexport const probeA = { save: () => client('/public/no-such-route-10237', { method: 'POST' }) };\n`);
+  writeFileAtomic(target, `${original}\nconst client = request;\nexport const probeA = { save: () => client('/public/no-such-route-10237', { method: 'POST' }) };\n`);
   const alias = run();
   assert.equal(alias.code, 1, alias.out);
   assert.match(alias.out, /POST \/api\/public\/no-such-route-10237/);
-  writeFileSync(target, `${original}\nconst probeOptions = { method: 'GET' };\nprobeOptions.method = 'DELETE';\nexport const probeB = { drop: () => request('/public/handle/x', probeOptions) };\n`);
+  writeFileAtomic(target, `${original}\nconst probeOptions = { method: 'GET' };\nprobeOptions.method = 'DELETE';\nexport const probeB = { drop: () => request('/public/handle/x', probeOptions) };\n`);
   const changed = run();
   assert.equal(changed.code, 1, changed.out);
   assert.match(changed.out, /publicHandles\.js:\d+ options-not-inline/);
-  writeFileSync(target, original);
+  writeFileAtomic(target, original);
   assert.equal(run().code, 0);
 });
