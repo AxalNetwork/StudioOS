@@ -1,0 +1,72 @@
+From 39907ad2fd7660e54499cc51e797c7b1485ed01b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:13:11 +0000
+Subject: [PATCH] Queues: option A, a foreign consumer stops the release before
+ migrations (#10225)
+
+Local candidate for the owner's answer on #10225; not for publication unless
+the owner picks A. Before publication, a consumed queue whose consumer is not
+this Worker (other_consumer or shared) is foreign_consumer and stops the
+release before the D1 migrations; a first attach (not_attached) still does not.
+
+Agent-Slot: S07
+Agent-Task: #10225
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Te8vPocvD5gNfoP4eWdsiF
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ scripts/check-production-queues.mjs   | 10 +++++++++-
+ scripts/lib/productionQueues.test.mjs | 12 ++++++++++++
+ 2 files changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/check-production-queues.mjs b/scripts/check-production-queues.mjs
+index 7e1c07aef5..c9ed77cf6c 100644
+--- a/scripts/check-production-queues.mjs
++++ b/scripts/check-production-queues.mjs
+@@ -92,7 +92,14 @@ export async function checkProductionQueues({ names, configuredAccount, account,
+   const verified = () => {
+     if (!consumers || !script) return { status: 'verified', required: names };
+     const report = consumerReport(rows, consumers, script);
+-    if (!afterPublish) return { status: 'verified', required: names, consumers: report };
++    if (!afterPublish) {
++      // #10225 option A: a consumer that is not this Worker is one the deploy will not remove. Stop before the
++      // migrations rather than let wrangler's second consumer fail the deploy after them. A first attach is
++      // `not_attached`, so this never blocks the release that introduces a queue.
++      const foreign = report.filter(r => r.state === 'other_consumer' || r.state === 'shared');
++      if (foreign.length) return { status: 'foreign_consumer', consumers: foreign };
++      return { status: 'verified', required: names, consumers: report };
++    }
+     if (report.some(r => r.state === 'unreadable')) return { status: 'inconclusive', consumers: report };
+     const wrong = report.filter(r => r.state !== 'attached');
+     return wrong.length ? { status: 'consumer_missing', consumers: wrong } : { status: 'verified', required: names, consumers: report };
+@@ -144,6 +151,7 @@ const guidance = {
+   unauthorized: 'Check that the release token has queue-list permission on the production account.',
+   account_mismatch: 'Check that CLOUDFLARE_ACCOUNT_ID identifies the candidate’s production account.',
+   inconclusive: 'Cloudflare queue inventory could not be verified. Check API availability and retry the candidate.',
++  foreign_consumer: 'A queue this release consumes has a consumer that is not this Worker. Remove it in the Cloudflare dashboard, then run the release again.',
+   consumer_missing: 'The published Worker is not attached to every queue it consumes as configured. Re-run the deploy, which attaches consumers, or check the queue in the Cloudflare dashboard.',
+   invalid_candidate: 'Check out the trusted candidate with its unchanged production Wrangler config and pinned Worker dependencies.',
+ };
+diff --git a/scripts/lib/productionQueues.test.mjs b/scripts/lib/productionQueues.test.mjs
+index da0c9bb7b4..d48cf56627 100644
+--- a/scripts/lib/productionQueues.test.mjs
++++ b/scripts/lib/productionQueues.test.mjs
+@@ -169,3 +169,15 @@ test('the production config resolves to the studioos Worker and its four consume
+   ]);
+   assert.ok(real.consumers.every(c => Number.isInteger(c.maxRetries)), 'every production consumer names its max_retries');
+ });
++
++test('#10225 option A: before publication a foreign consumer stops the release; a first attach still does not', async () => {
++  for (const [state, consumers] of [
++    ['other_consumer', [worker({ script: 'someone-else', dead_letter_queue: 'prod-dlq' })]],
++    ['shared', [worker({ dead_letter_queue: 'prod-dlq' }), { type: 'http_pull', consumer_id: 'p1', settings: {} }]],
++  ]) {
++    assert.deepEqual(await check(rows({ ...healthy(), 'prod-jobs': consumers }), false), { status: 'foreign_consumer', consumers: [{ queue: 'prod-jobs', state }] }, state);
++  }
++  for (const consumers of [[], [worker()], [worker({ dead_letter_queue: 'prod-dlq', settings: { max_retries: 10 } })]]) {
++    assert.equal((await check(rows({ ...healthy(), 'prod-jobs': consumers }), false)).status, 'verified');
++  }
++});
+-- 
+2.43.0
+

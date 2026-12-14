@@ -1,0 +1,76 @@
+{"file":"diagnose_teams.test.ts","name":"a successful canary: three Teams hosts, the guest join, admission, the notice, then frames and a silent probe","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"lobby speech is never counted: before the notice nothing listens to the page","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"work and personal links say which they are, and only that","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"denied in the lobby: admission fails as not_admitted at the denied screen; no notice, nothing heard","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"no one admits: admission times out in the lobby; no notice, nothing heard","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"admitted but silent: the notice posts, then audio fails as no_frames and nothing uploads","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"a notice that cannot be posted: three tries, then audio is skipped and the page is never listened to","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"a Teams refusal on opening the link (captcha) stops at join as teams_captcha, with its screen and a screenshot","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"a Teams refusal on opening the link (anonymous_blocked) stops at join as teams_anonymous_blocked, with its screen and a screenshot","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"a Teams refusal on opening the link (bot_blocked) stops at join as teams_bot_blocked, with its screen and a screenshot","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"a Teams refusal on opening the link (not_found) stops at join as teams_not_found, with its screen and a screenshot","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"a Teams refusal on opening the link (ended) stops at join as meeting_ended, with its screen and a screenshot","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"a suspected-bot check raised in the lobby fails admission with its own code","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"timed-out joins: stuck on pre-join is teams_join_timed_out; a page no hook matches is teams_page_unread","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"teamsJoinStop names each stop from the adapter’s screen, never from page text","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"provider-independent startup failures: no browser, or no egress, stop before any Teams screen is read","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"denied, lobby timeout, no audio, a successful canary and a startup failure each read differently","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"Teams runs its own stage list; Meet and Zoom keep theirs, with no notice","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"packaged: the Teams driver joins the constructed page, posts the notice before capture, and hears frames","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"packaged: a chat that never opens fails the notice, and the page never captures","nesting":0,"outcome":"pass"}
+{"file":"diagnose_teams.test.ts","name":"packaged: a captcha stops at join as teams_captcha","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"a guest join: the name, microphone and camera off, then the waiting room; admitted, it reads the call","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"audio: a remote WebRTC track arrives as 16 kHz mono frames, and none before admission","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"the end of the call and removal by the host both fire ended","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"refusals carry D886's codes","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"under B2's runBot: waiting room, the notice before listening, then the call to its end, with a clean log","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"a page that has gone ends a wait as platform_blocked, and ends the call for a bot that was in","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"media onboarding is dismissed without granting input before the guest asks to join","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"join diagnostics distinguish unknown pages and explicit refusals without page text","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"D1373: an unread pre-join page says which kind it was: the browser declined, or a name field with no join button","nesting":0,"outcome":"pass"}
+{"file":"meet_adapter.test.ts","name":"D1374: the live Workspace refusal (non-breaking spaces, no organisation line) is platform_blocked, not an unread page","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook continue_without_media: dismisses media onboarding without granting microphone or camera access","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook name_input: the guest name field, shown to a visitor who is not signed in","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook mic_on: the microphone is on; pressing it turns it off","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook camera_on: the camera is on; pressing it turns it off","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook ask_to_join: a guest asks the host to be let in","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook join_now: joins without a waiting room, when the meeting lets anyone with the link in","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook lobby: the waiting room: no host has admitted the bot yet","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook denied: the host refused the bot","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook blocked: Meet will not let this guest in","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook blocked_org: why: the meeting admits only its own Workspace organization","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook link_invalid: the link names no meeting","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook unsupported_browser: Google declined this browser before the pre-join screen","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook leave: the bot is in the call; pressing it leaves","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook people_button: opens the participant panel","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook participant: one participant row; its data-participant-id is the participant key","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook participant_name: inside a row: the display name, in data-participant-name","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook participant_self: inside a row: the bot itself, which is never reported","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook speaking_tile: a tile whose active-speaker indicator is lit","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook chat_button: opens the in-call chat","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook chat_input: the chat message field","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook chat_send: sends the chat message","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook ended: the host ended the meeting for everyone","nesting":0,"outcome":"pass"}
+{"file":"meet_selectors.test.ts","name":"hook removed: the host removed the bot","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"the bot signs in, then joins signed in: no guest name, microphone and camera off, Ask to join","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"what the bot types: the email, the password, the code, each in its own field","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"a refused code at a step boundary: the next code signs in","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"\"Try another way\": the bot picks the authenticator app, then types the code","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"a session Google kept: no email asked, straight to Meet","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"each failure has its own code, on the run as platform_blocked@<code>","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"signed in, but Meet shows the guest name field: the session was not kept (signin_not_kept)","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"no account set up: the bot joins as a guest, as before","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"the Worker source: signed requests, 404 unconfigured means a guest, a failure is signin_unavailable","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"a code with under two seconds left is not typed: the source waits for the next one","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"the Worker's answers never reach a log line, an error message or a failure detail","nesting":0,"outcome":"pass"}
+{"file":"meet_signin.test.ts","name":"every sign-in hook matches its fixture screen, and each screen reads as itself","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"a. query returns exactly the attributes asked for, null when missing, visible elements only","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"b. an element's text never comes back from query, even when asked for by name","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"c. audio reaches a listener only after admission and a subscription; the page capture switch stays off until both","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"d. the packaged factory: pre-join, lobby, notice before capture, roster attributes, speaker timing, orderly leave","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"e. a notice that cannot be posted: no capture, no chunk, no roster or speaker event","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"f. teams_captcha: the run stops as platform_blocked with an allowlisted stage, and nothing is captured or posted","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"f. teams_anonymous_blocked: the run stops as platform_blocked with an allowlisted stage, and nothing is captured or posted","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"f. teams_bot_blocked: the run stops as platform_blocked with an allowlisted stage, and nothing is captured or posted","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"g. bounded cleanup: never admitted (admission timeout), the run's time limit, and a failed upload","nesting":0,"outcome":"pass"}
+{"file":"teams_page_driver.test.ts","name":"h. the Teams driver and adapter never read an element's text","nesting":0,"outcome":"pass"}

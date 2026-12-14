@@ -1,0 +1,124 @@
+From b2a856ed6b956c234e4352ecb90b0c35bdbfdf0a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:12:33 +0000
+Subject: [PATCH] Queues: a consumer beside studioos, or one showing no
+ max_retries, is not attached (#10225)
+
+After publication the check read two mismatches as attached: this Worker's
+consumer with another consumer beside it (now `shared`), and a consumer that
+shows no max_retries where the config names one (now `retries_differ`). Two
+consumers for this Worker stay `unreadable`, now under test. D10225 records
+each phase's exact behaviour and the evidence on other_consumer before
+publication, which stays evidence until the owner answers. 4 mutations, 4 caught.
+
+Agent-Slot: S07
+Agent-Task: #10225
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Te8vPocvD5gNfoP4eWdsiF
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../architecture/decisions/D10225.md          | 28 +++++++++++++++----
+ scripts/check-production-queues.mjs           |  9 ++++--
+ scripts/lib/productionQueues.test.mjs         |  9 ++++++
+ 3 files changed, 38 insertions(+), 8 deletions(-)
+
+diff --git a/documentation/architecture/decisions/D10225.md b/documentation/architecture/decisions/D10225.md
+index c763c2090e..8c366b9ed7 100644
+--- a/documentation/architecture/decisions/D10225.md
++++ b/documentation/architecture/decisions/D10225.md
+@@ -44,14 +44,32 @@ skipped all of them. It has no `continue-on-error`, for the reason GOTCHAS gives
+ | `attached` | This Worker's consumer, with the configured dead letter and retries |
+ | `not_attached` | No consumer at all |
+ | `other_consumer` | Consumers, none of them this Worker (another script, or an HTTP pull consumer) |
++| `shared` | This Worker's consumer and another beside it, which takes some of its messages |
+ | `dead_letter_differs` | This Worker's consumer, with another or no dead-letter queue |
+-| `retries_differ` | This Worker's consumer, with another `max_retries` |
++| `retries_differ` | This Worker's consumer, with another `max_retries`, or none shown where the config names one |
+ | `unreadable` | No consumer list, or two consumers for this Worker |
+ 
+-Each state is reported, not acted on: the check changes nothing in Cloudflare. **Not decided here:** whether
+-`other_consumer` should stop a release before publication. The deploy would POST a second consumer, and what
+-Cloudflare does then is not something this repository shows. Until a run shows it, the after-publish job catches the
+-outcome either way.
++Each state is reported, not acted on: the check changes nothing in Cloudflare.
++
++**Exactly what each phase does** (added 2026-12-14, S07 continuation):
++
++| Phase | Missing queue name | Any consumer state | Exit |
++| --- | --- | --- | --- |
++| Before publication (`Verify required production queues`, before migrations) | `missing`, stops the release | evidence in `consumers`, never a stop | 0 when every name is listed |
++| After publication (`queue-consumers`, needs `deploy`) | `missing` | `unreadable` on any queue is `inconclusive`; otherwise any state but `attached` is `consumer_missing`, listing only those queues and their states | 0 only when every consumed queue is `attached` |
++
++`shared` and the absent `max_retries` were read as `attached` in the first build. wrangler 4.166.0 sends each
++consumer's configured `max_retries` (`updateQueueConsumers`), and every production consumer names one, so a consumer
++that shows none after the deploy does not carry the configuration; wrangler's own display treats the field as
++optional, which is why the check reads it rather than assuming it.
++
++**Not decided here: `other_consumer` before publication.** What the repository does show: a first attach is
++`not_attached`, never `other_consumer`, so stopping on it cannot block the release that introduces a queue. On
++`other_consumer`, wrangler 4.166.0 POSTs a second consumer; a failed POST is collected as a failed trigger and makes
++`wrangler deploy` exit non-zero after the script upload, which in this workflow is after the D1 migrations. If the POST
++is accepted, the queue is `shared` and the after-publish job now reports it. Whether Cloudflare accepts the second
++consumer is not shown here. The owner's options are on #10225; until an answer, the before-publication reading stays
++evidence.
+ 
+ ### The offline delivery rows
+ 
+diff --git a/scripts/check-production-queues.mjs b/scripts/check-production-queues.mjs
+index 0101c128ed..7e1c07aef5 100644
+--- a/scripts/check-production-queues.mjs
++++ b/scripts/check-production-queues.mjs
+@@ -57,17 +57,20 @@ export function productionConsumers(configPath) {
+ /**
+  * D10225: how one queue row's consumers compare with what the candidate declares.
+  * `attached`, `not_attached` (no consumer at all), `other_consumer` (consumers, none
+- * of them this Worker), `dead_letter_differs`, `retries_differ`, or `unreadable`.
++ * of them this Worker), `shared` (this Worker and another consumer), `dead_letter_differs`,
++ * `retries_differ` (another max_retries, or none shown), or `unreadable`.
+  */
+ export function consumerState(row, { script, deadLetterQueue, maxRetries }) {
+   if (!Array.isArray(row?.consumers)) return 'unreadable';
+   const own = row.consumers.filter(c => c?.type === 'worker' && (c.script === script || c.service === script));
+   if (own.length === 0) return row.consumers.length === 0 ? 'not_attached' : 'other_consumer';
+   if (own.length > 1) return 'unreadable';
++  // A second consumer beside this Worker (another script, or an HTTP pull consumer) takes some of its messages.
++  if (row.consumers.length > 1) return 'shared';
+   const [consumer] = own;
+   if ((consumer.dead_letter_queue || null) !== deadLetterQueue) return 'dead_letter_differs';
+-  const retries = consumer.settings?.max_retries;
+-  if (maxRetries !== null && retries !== undefined && retries !== maxRetries) return 'retries_differ';
++  // wrangler sends the configured max_retries; a consumer that shows none does not carry it.
++  if (maxRetries !== null && consumer.settings?.max_retries !== maxRetries) return 'retries_differ';
+   return 'attached';
+ }
+ 
+diff --git a/scripts/lib/productionQueues.test.mjs b/scripts/lib/productionQueues.test.mjs
+index 865d95423d..da0c9bb7b4 100644
+--- a/scripts/lib/productionQueues.test.mjs
++++ b/scripts/lib/productionQueues.test.mjs
+@@ -131,6 +131,12 @@ test('each way a consumer can differ from the config has its own state, and fail
+     ['dead_letter_differs', [worker()]],
+     ['dead_letter_differs', [worker({ dead_letter_queue: 'prod-other-dlq' })]],
+     ['retries_differ', [worker({ dead_letter_queue: 'prod-dlq', settings: { max_retries: 10 } })]],
++    // The config names max_retries, and wrangler sends it: a consumer showing none does not carry it.
++    ['retries_differ', [worker({ dead_letter_queue: 'prod-dlq', settings: {} })]],
++    ['retries_differ', [{ type: 'worker', script: SCRIPT, consumer_id: 'c1', dead_letter_queue: 'prod-dlq' }]],
++    // This Worker attached as configured, beside a consumer that would take some of its messages.
++    ['shared', [worker({ dead_letter_queue: 'prod-dlq' }), worker({ script: 'someone-else', consumer_id: 'c9', dead_letter_queue: 'prod-dlq' })]],
++    ['shared', [worker({ dead_letter_queue: 'prod-dlq' }), { type: 'http_pull', consumer_id: 'p1', settings: {} }]],
+   ];
+   for (const [state, consumers] of cases) {
+     const result = await check(rows({ ...healthy(), 'prod-jobs': consumers }), true);
+@@ -145,6 +151,9 @@ test('a row whose consumers cannot be read is inconclusive after publication, ne
+   delete unread['prod-jobs'];
+   assert.deepEqual(await check(rows(unread), true), { status: 'inconclusive', consumers: [{ queue: 'prod-jobs', state: 'unreadable' }, { queue: 'prod-dlq', state: 'attached' }] });
+   assert.equal((await check(rows(unread), false)).status, 'verified');
++  // Two consumers for this Worker on one queue: which one carries the settings cannot be told.
++  const twice = { ...healthy(), 'prod-jobs': [worker({ dead_letter_queue: 'prod-dlq' }), worker({ consumer_id: 'c3', dead_letter_queue: 'prod-dlq' })] };
++  assert.deepEqual(await check(rows(twice), true), { status: 'inconclusive', consumers: [{ queue: 'prod-jobs', state: 'unreadable' }, { queue: 'prod-dlq', state: 'attached' }] });
+ });
+ 
+ test('a missing queue still stops the release before any consumer is read', async () => {
+-- 
+2.43.0
+

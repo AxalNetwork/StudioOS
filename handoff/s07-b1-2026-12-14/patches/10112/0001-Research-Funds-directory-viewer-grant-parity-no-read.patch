@@ -1,0 +1,105 @@
+From 202e8617a8a797d1b7ee796108ebee1154517be2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:00:19 +0000
+Subject: [PATCH] Research Funds directory viewer: grant parity, no read before
+ auth, the no-viewer callers (#10112)
+
+The advisor-grant viewer now gets the founder's items, totals, org_type facets
+and vehicle history; an unauthenticated request prepares no research or licence
+statement before its 401; the getFund callers that deliberately pass no viewer
+are pinned. 8 mutations, 8 caught.
+
+Agent-Slot: S07
+Agent-Task: #10112
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Te8vPocvD5gNfoP4eWdsiF
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...search_fund_directory_viewer_10112.test.ts | 48 +++++++++++++++++++
+ .../architecture/decisions/D10112.md          | 17 +++++++
+ 2 files changed, 65 insertions(+)
+
+diff --git a/cloudflare-worker/test/research_fund_directory_viewer_10112.test.ts b/cloudflare-worker/test/research_fund_directory_viewer_10112.test.ts
+index cdd33e3e28..474883e1ee 100644
+--- a/cloudflare-worker/test/research_fund_directory_viewer_10112.test.ts
++++ b/cloudflare-worker/test/research_fund_directory_viewer_10112.test.ts
+@@ -227,3 +227,51 @@ test('filter counts: each org_type count leaves its own filter out, applies the
+   assert.deepEqual(uids((await investor(f, '/fund-directory?q=heron&org_type=none')).body), ['heron-mgr']);
+   assert.deepEqual(uids((await founder(f, '/fund-directory?q=heron&org_type=none')).body), []);
+ });
++
++/* ------------------------------------------------ B1 continuation: grant parity, reads before auth, the no-viewer callers */
++
++test('an Advisor grant is admitted exactly as a founder is: items, totals, org_type facets and the vehicle history agree', async () => {
++  const f = withAccounts(fixture());
++  const advisor = (path: string) => get(f, INVESTOR_ADVISOR, 'investor', path);
++  for (const path of ['/fund-directory', '/fund-directory?org_type=fund_manager', '/fund-directory?org_type=none',
++    '/fund-directory?kind=manager', '/fund-directory?q=management', '/fund-directory?q=heron&org_type=fund_manager']) {
++    const [a, g] = [(await founder(f, path)).body, (await advisor(path)).body];
++    assert.deepEqual(uids(g), uids(a), `${path}: items`);
++    assert.equal(g.total, a.total, `${path}: total`);
++    // #10100 (D7824 fund_list, Q4 A) narrows the page for an account the Companies rule admits and the Funds pages do
++    // not, and names what it left out. The viewer still decides the rows; a facet is either the founder's or withheld.
++    if (Array.isArray(g.withheld)) assert.ok(g.withheld.includes('facets'), `${path}: a projected page names the facet it withholds`);
++    else assert.deepEqual(facetOf(g), facetOf(a), `${path}: org_type facet`);
++  }
++  // List and profile take one decision: the manager the grant lists also lends the grant its vehicle list.
++  for (const uid of ['heron-mgr', 'heron-i']) {
++    const h = (await advisor(`/fund-directory/${uid}`)).body;
++    assert.deepEqual(vehicleUids(h), ['heron-i'], `${uid}: the admitted history`);
++    assert.deepEqual(vehicleUids(h), vehicleUids((await founder(f, `/fund-directory/${uid}`)).body));
++  }
++});
++
++test('an unauthenticated request stops before any research read', async () => {
++  const f = fixture();
++  const seen: string[] = [];
++  const db = f.env.DB;
++  const env = { ...f.env, DB: new Proxy(db, { get: (t: any, p) => (p === 'prepare' ? (sql: string) => { seen.push(sql); return t.prepare(sql); } : t[p]) }) };
++  for (const path of ['/fund-directory', '/fund-directory?q=heron', '/fund-directory/heron-mgr', '/fund-directory/heron-i']) {
++    seen.length = 0;
++    assert.equal((await app.request(`/api/research${path}`, {}, env)).status, 401, `${path} with no token`);
++    const token = await new SignJWT({ user_id: 999, role: 'founder' }).setProtectedHeader({ alg: 'HS256' })
++      .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
++    assert.equal((await app.request(`/api/research${path}`, { headers: { Authorization: `Bearer ${token}` } }, env)).status, 401, `${path} unknown account`);
++    assert.deepEqual(seen.filter((s) => /research_|account_licences|licences/i.test(s)), [], `${path}: no fund, organisation or licence read before the 401`);
++  }
++});
++
++test('the in-process callers that deliberately pass no viewer still pass none', () => {
++  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
++  // Each reads a fund for its own purpose and returns no organisation or vehicle list to a caller.
++  assert.deepEqual(read('../src/services/researchRecordIdentity.ts').match(/getFund\([^)]*\)/g), ['getFund(env, uid)']);
++  assert.deepEqual(read('../src/services/researchMyFunds.ts').match(/getFund\([^)]*\)/g), ['getFund(env, catalogueUid)']);
++  // routes/research.ts: the two directory routes pass the caller; the catalogue link (D7168) only checks the vehicle exists.
++  const route = read('../src/routes/research.ts').match(/(?:getFund|listDirectory)\([^;\n]*\)/g);
++  assert.deepEqual(route, ['listDirectory(c.env, query, viewerOf(user))', "getFund(c.env, c.req.param('uid'), null, viewerOf(user))", 'getFund(c.env, wanted)']);
++});
+diff --git a/documentation/architecture/decisions/D10112.md b/documentation/architecture/decisions/D10112.md
+index acf657e912..56655021ed 100644
+--- a/documentation/architecture/decisions/D10112.md
++++ b/documentation/architecture/decisions/D10112.md
+@@ -56,3 +56,20 @@ The states #7844 left open, added on 2026-12-10 against #7844's head `996d7598f`
+ 
+ Mutation check: an absent viewer admitted; the facet, the `org_type` filter or the name search ignoring the viewer;
+ partner added to the admitting licences; a licence not in force still held: 6 mutations, 6 caught.
++
++Added on 2026-12-14 on this PR's head `926881eb6`, the three gaps the S07 continuation found:
++
++- **List and profile take one decision.** The investor with the advisor grant gets the founder's items, total and
++  `org_type` facet on six directory reads, and the same vehicle list on both company-linked profiles. Once #10100
++  (D7824 `fund_list`, Q4 A) lands, that account is admitted by the Companies rule and not by the Funds pages, so its
++  page is narrowed: the rows and total still match the founder's, and `facets` must then be named in `withheld`.
++- **Unauthenticated means no read.** With no token, or a token for an account that does not exist, the four
++  directory and profile paths answer 401 with no statement on a research or licence table prepared first.
++- **The callers that pass no viewer stay that way.** `researchRecordIdentity.ts`, `researchMyFunds.ts` and the
++  catalogue link in `routes/research.ts` (D7168) each call `getFund` with no viewer; each uses the vehicle for its
++  own purpose and returns no organisation or vehicle list.
++
++Mutation check: the profile route, `getFund` or `fundProfile` dropping the viewer; a directory or profile read
++before `requireAuth`; `viewerOf` ignoring licence grants; either in-process caller passing an admitted viewer:
++8 mutations, 8 caught. On a local merge with #10100 (never pushed): its projection dropping `facets` without
++naming it, and the viewer lost in the merged `/fund-directory` hunk: 2 more, both caught.
+-- 
+2.43.0
+
