@@ -227,3 +227,51 @@ test('filter counts: each org_type count leaves its own filter out, applies the 
   assert.deepEqual(uids((await investor(f, '/fund-directory?q=heron&org_type=none')).body), ['heron-mgr']);
   assert.deepEqual(uids((await founder(f, '/fund-directory?q=heron&org_type=none')).body), []);
 });
+
+/* ------------------------------------------------ B1 continuation: grant parity, reads before auth, the no-viewer callers */
+
+test('an Advisor grant is admitted exactly as a founder is: items, totals, org_type facets and the vehicle history agree', async () => {
+  const f = withAccounts(fixture());
+  const advisor = (path: string) => get(f, INVESTOR_ADVISOR, 'investor', path);
+  for (const path of ['/fund-directory', '/fund-directory?org_type=fund_manager', '/fund-directory?org_type=none',
+    '/fund-directory?kind=manager', '/fund-directory?q=management', '/fund-directory?q=heron&org_type=fund_manager']) {
+    const [a, g] = [(await founder(f, path)).body, (await advisor(path)).body];
+    assert.deepEqual(uids(g), uids(a), `${path}: items`);
+    assert.equal(g.total, a.total, `${path}: total`);
+    // #10100 (D7824 fund_list, Q4 A) narrows the page for an account the Companies rule admits and the Funds pages do
+    // not, and names what it left out. The viewer still decides the rows; a facet is either the founder's or withheld.
+    if (Array.isArray(g.withheld)) assert.ok(g.withheld.includes('facets'), `${path}: a projected page names the facet it withholds`);
+    else assert.deepEqual(facetOf(g), facetOf(a), `${path}: org_type facet`);
+  }
+  // List and profile take one decision: the manager the grant lists also lends the grant its vehicle list.
+  for (const uid of ['heron-mgr', 'heron-i']) {
+    const h = (await advisor(`/fund-directory/${uid}`)).body;
+    assert.deepEqual(vehicleUids(h), ['heron-i'], `${uid}: the admitted history`);
+    assert.deepEqual(vehicleUids(h), vehicleUids((await founder(f, `/fund-directory/${uid}`)).body));
+  }
+});
+
+test('an unauthenticated request stops before any research read', async () => {
+  const f = fixture();
+  const seen: string[] = [];
+  const db = f.env.DB;
+  const env = { ...f.env, DB: new Proxy(db, { get: (t: any, p) => (p === 'prepare' ? (sql: string) => { seen.push(sql); return t.prepare(sql); } : t[p]) }) };
+  for (const path of ['/fund-directory', '/fund-directory?q=heron', '/fund-directory/heron-mgr', '/fund-directory/heron-i']) {
+    seen.length = 0;
+    assert.equal((await app.request(`/api/research${path}`, {}, env)).status, 401, `${path} with no token`);
+    const token = await new SignJWT({ user_id: 999, role: 'founder' }).setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
+    assert.equal((await app.request(`/api/research${path}`, { headers: { Authorization: `Bearer ${token}` } }, env)).status, 401, `${path} unknown account`);
+    assert.deepEqual(seen.filter((s) => /research_|account_licences|licences/i.test(s)), [], `${path}: no fund, organisation or licence read before the 401`);
+  }
+});
+
+test('the in-process callers that deliberately pass no viewer still pass none', () => {
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  // Each reads a fund for its own purpose and returns no organisation or vehicle list to a caller.
+  assert.deepEqual(read('../src/services/researchRecordIdentity.ts').match(/getFund\([^)]*\)/g), ['getFund(env, uid)']);
+  assert.deepEqual(read('../src/services/researchMyFunds.ts').match(/getFund\([^)]*\)/g), ['getFund(env, catalogueUid)']);
+  // routes/research.ts: the two directory routes pass the caller; the catalogue link (D7168) only checks the vehicle exists.
+  const route = read('../src/routes/research.ts').match(/(?:getFund|listDirectory)\([^;\n]*\)/g);
+  assert.deepEqual(route, ['listDirectory(c.env, query, viewerOf(user))', "getFund(c.env, c.req.param('uid'), null, viewerOf(user))", 'getFund(c.env, wanted)']);
+});
