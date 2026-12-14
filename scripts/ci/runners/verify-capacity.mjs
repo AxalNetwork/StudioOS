@@ -273,7 +273,66 @@ export function assessWorkerPilot(report, { planBytes, scripts, root, records = 
     authority_blocker: 'Trusted receipt, machine and lifecycle evidence authentication remains with #7909; observations cannot publish a check.' };
 }
 
+/**
+ * D7888 (growth gate input): hosted-pool demand over one window, from job rows the operator read with GET-only calls
+ * (`actions/runs/{id}/jobs`). Pure: no network, no runner or label is touched. A job's wait is created → started; its
+ * run is started → completed, or → the window's end when it was still running. Unknown values stay null, never zero:
+ * a job that never started has no wait, and a window with no started job has no percentiles. `longWaitMin` waits are
+ * paired with how many jobs were already running when each was created, which is what says whether the wait was the
+ * pool's ceiling or something else (a concurrency group, an environment, a dependency).
+ */
+const NOT_STARTED = new Set(['queued', 'pending', 'waiting', 'requested']);
+export function hostedDemand(jobs, { from, to, longWaitMin = 10, hostedLabel = 'ubuntu-latest' } = {}) {
+  const lo = stamp(from); const hi = stamp(to);
+  if (lo == null || hi == null || hi <= lo) fail('invalid_demand_window');
+  if (!Array.isArray(jobs)) fail('invalid_demand_jobs');
+  if (!(Number.isFinite(longWaitMin) && longWaitMin > 0)) fail('invalid_long_wait');
+  const rows = jobs.filter((j) => j && typeof j === 'object').map((j) => ({
+    // GitHub fills started_at on a job that is still queued, so a job counts as started only once its status leaves the queue.
+    created: stamp(j.created_at), started: NOT_STARTED.has(j.status) ? null : stamp(j.started_at), completed: stamp(j.completed_at),
+    hosted: Array.isArray(j.labels) && j.labels.length === 1 && j.labels[0] === hostedLabel,
+    labelled: Array.isArray(j.labels) && j.labels.length > 0,
+  })).filter((r) => r.created != null && r.created >= lo && r.created < hi);
+  const intervals = rows.filter((r) => r.started != null && (r.completed == null || r.completed > r.started))
+    .map((r) => [Math.max(r.started, lo), Math.min(r.completed ?? hi, hi)]).filter(([a, b]) => b > a);
+  const points = [];
+  for (const [a, b] of intervals) points.push([a, 1], [b, -1]);
+  points.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const msAt = new Map(); let running = 0; let last = lo; let peak = 0; let peakAt = null;
+  for (const [t, change] of points) {
+    if (t > last) msAt.set(running, (msAt.get(running) ?? 0) + (t - last));
+    last = Math.max(last, t); running += change;
+    if (running > peak) { peak = running; peakAt = new Date(t).toISOString(); }
+  }
+  if (hi > last) msAt.set(running, (msAt.get(running) ?? 0) + (hi - last));
+  const runningAt = (t) => intervals.reduce((n, [a, b]) => n + (a <= t && t < b ? 1 : 0), 0);
+  const quantile = (sorted, q) => (sorted.length ? sorted[Math.max(0, Math.ceil(sorted.length * q) - 1)] : null);
+  const waits = rows.filter((r) => r.started != null && r.started >= r.created).map((r) => ({ min: (r.started - r.created) / 60000, at: runningAt(r.created) }));
+  const sorted = waits.map((w) => w.min).sort((a, b) => a - b);
+  const long = waits.filter((w) => w.min >= longWaitMin).map((w) => w.at).sort((a, b) => a - b);
+  const levels = [...msAt.keys()].sort((a, b) => a - b); const total = hi - lo; let acc = 0; let medianRunning = null;
+  for (const k of levels) { acc += msAt.get(k); if (acc * 2 >= total) { medianRunning = k; break; } }
+  return {
+    evidence_scope: 'hosted pool demand (one window)', window: { from: new Date(lo).toISOString(), to: new Date(hi).toISOString() },
+    jobs: rows.length, started: rows.filter((r) => r.started != null).length, not_started: rows.filter((r) => r.started == null).length,
+    hosted_label_jobs: rows.filter((r) => r.hosted).length, other_label_jobs: rows.filter((r) => r.labelled && !r.hosted).length,
+    unlabelled_jobs: rows.filter((r) => !r.labelled).length,
+    peak_running: intervals.length ? peak : null, peak_at: peakAt, median_running: intervals.length ? medianRunning : null,
+    ms_at_running: Object.fromEntries(levels.filter((k) => k > 0).map((k) => [k, msAt.get(k)])),
+    wait_minutes: { p50: quantile(sorted, 0.5), p90: quantile(sorted, 0.9), p99: quantile(sorted, 0.99), max: sorted.length ? sorted.at(-1) : null },
+    long_waits: { threshold_min: longWaitMin, count: long.length, running_at_creation: long.length ? { median: quantile(long, 0.5), min: long[0], max: long.at(-1) } : null },
+    open_waits: (() => { const open = rows.filter((r) => r.started == null).map((r) => (hi - r.created) / 60000).sort((a, b) => a - b); return { count: open.length, max_minutes: open.length ? open.at(-1) : null }; })(),
+    live_capacity_proof: 'not_verified',
+  };
+}
+
 export function main(argv = process.argv.slice(2)) {
+  if (argv[0] === '--demand') {
+    // Local file of job rows, read by the operator with GET-only calls; this mode makes no network read.
+    const value = (k) => { const i = argv.indexOf(k); return i < 0 ? undefined : argv[i + 1]; };
+    let rows; try { rows = JSON.parse(readFileSync(argv[1], 'utf8')); } catch { fail('demand_jobs_unavailable'); }
+    return hostedDemand(Array.isArray(rows) ? rows : rows?.jobs, { from: value('--from'), to: value('--to'), longWaitMin: value('--long-wait-min') ? Number(value('--long-wait-min')) : 10 });
+  }
   if (argv.length !== 2 || argv[0] !== '--manifest') fail('usage_manifest_required');
   let manifest; try { manifest = JSON.parse(readFileSync(argv[1], 'utf8')); } catch { fail('manifest_unavailable'); }
   const read = (path) => JSON.parse(execFileSync('gh', ['api', path, '--method', 'GET'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));

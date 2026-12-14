@@ -233,67 +233,1088 @@ function stripInterpolation(s) {
   return out;
 }
 
+/** `:name{regex}` -> `:name`, with the regex's own braces balanced (`:uid{[0-9a-f-]{36}}`, #10237). */
+function stripParamPatterns(p) {
+  let out = '';
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] === '{' && /:[A-Za-z_]\w*$/.test(out)) {
+      let depth = 0;
+      for (; i < p.length; i++) {
+        if (p[i] === '{') depth++;
+        else if (p[i] === '}' && --depth === 0) break;
+      }
+      continue;
+    }
+    out += p[i];
+  }
+  return out;
+}
+
 export function normalizePath(p) {
-  return stripInterpolation(p)
+  return stripParamPatterns(stripInterpolation(p))
     .split('?')[0]
-    .replace(/:[A-Za-z_]\w*\{[^}]*\}/g, ':p') // Hono regex-constrained params
     .replace(/:[A-Za-z_]\w*/g, ':p')
     .replace(/\/+$/, '');
 }
 
-function readLiteral(src, i) {
-  const quote = src[i];
-  if (quote !== '`' && quote !== "'" && quote !== '"') return null;
-  let value = '';
-  let depth = 0; // template-interpolation nesting
-  for (let j = i + 1; j < src.length; j++) {
-    const ch = src[j];
-    if (ch === '\\') { value += ch + src[j + 1]; j++; continue; }
-    if (quote === '`') {
-      if (depth === 0 && ch === '$' && src[j + 1] === '{') { depth = 1; value += '${'; j++; continue; }
-      if (depth > 0) {
-        // Skip the interpolation wholesale, including any nested literal.
-        if (ch === '{') depth++;
-        else if (ch === '}') { depth--; value += depth === 0 ? '}' : ''; continue; }
-        else if (ch === '`' || ch === "'" || ch === '"') {
-          const inner = readLiteral(src, j);
-          if (inner) { j = inner.end; continue; }
-        }
-        continue;
-      }
-    }
-    if (ch === quote) return { value, end: j };
-    if (quote !== '`' && ch === '\n') return null; // unterminated
-    value += ch;
+// ---------------------------------------------------------------------------
+// #10237: a small JavaScript parser, built in.
+//
+// The fast CI job runs this file from the base commit before any `npm ci`, and copies only the
+// checker files it names (`.github/workflows/ci.yml`, "Load static checkers from the trusted
+// base"). So the reader below cannot import a parser package or another module: it is this file
+// and Node alone. It reads the modern-module subset the API client is written in and produces
+// ESTree-shaped nodes (the shapes a standard JavaScript parser gives). Anything outside that subset — JSX, `with`,
+// decorators, a regex where a division is expected — throws `UnsupportedSyntax` naming the file
+// and line, so the check fails loudly instead of skipping a module.
+// ---------------------------------------------------------------------------
+
+class UnsupportedSyntax extends Error {}
+
+const PUNCTUATORS = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>', '{', '}', '(', ')', '[', ']', ';', ',', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^', '!', '~', '?', ':', '=', '.', '@'];
+const REGEX_AFTER = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+const RESERVED = new Set(['break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'export', 'extends', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'new', 'return', 'super', 'switch', 'this', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield', 'null', 'true', 'false']);
+const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=']);
+const BINARY = { '??': 1, '||': 2, '&&': 3, '|': 4, '^': 5, '&': 6, '==': 7, '!=': 7, '===': 7, '!==': 7, '<': 8, '>': 8, '<=': 8, '>=': 8, instanceof: 8, in: 8, '<<': 9, '>>': 9, '>>>': 9, '+': 10, '-': 10, '*': 11, '/': 11, '%': 11, '**': 12 };
+const ID_START = /[\p{ID_Start}$_#]/u;
+const ID_PART = /[\p{ID_Continue}$\u200c\u200d]/u;
+
+function decodeEscape(src, i) {
+  // `i` is the index after the backslash; returns [text, nextIndex].
+  const c = src[i];
+  const simple = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' };
+  if (c in simple && !(c === '0' && /\d/.test(src[i + 1] || ''))) return [simple[c], i + 1];
+  if (c === 'x') return [String.fromCharCode(parseInt(src.slice(i + 1, i + 3), 16)), i + 3];
+  if (c === 'u') {
+    if (src[i + 1] === '{') { const end = src.indexOf('}', i); return [String.fromCodePoint(parseInt(src.slice(i + 2, end), 16)), end + 1]; }
+    return [String.fromCharCode(parseInt(src.slice(i + 1, i + 5), 16)), i + 5];
   }
-  return null;
+  if (c === '\r' && src[i + 1] === '\n') return ['', i + 2];
+  if (c === '\n' || c === '\r' || c === '\u2028' || c === '\u2029') return ['', i + 1];
+  return [c, i + 1];
 }
 
-/** `[{ method, path }]` for every `request('/…', { method })` in `src`. */
-export function extractClientCalls(src) {
-  const calls = [];
-  const re = /\brequest\s*\(\s*/g;
-  let m;
-  while ((m = re.exec(src)) !== null) {
-    const lit = readLiteral(src, m.index + m[0].length);
-    if (!lit || !lit.value.startsWith('/')) continue;
-    // Options object, if any: everything up to the matching close brace.
-    let method = 'GET';
-    const after = src.slice(lit.end + 1);
-    const opts = after.match(/^\s*,\s*\{/);
-    if (opts) {
-      let depth = 0;
-      let k = opts[0].length - 1;
-      for (; k < after.length; k++) {
-        if (after[k] === '{') depth++;
-        else if (after[k] === '}') { depth--; if (depth === 0) break; }
-      }
-      const found = after.slice(0, k + 1).match(/method:\s*['"](\w+)['"]/);
-      if (found) method = found[1].toUpperCase();
+/** Tokens of `src` from `start`; with `untilBrace`, stops after the `}` that closes a template's `${`. */
+function tokenize(src, lineAt, start = 0, untilBrace = false) {
+  const tokens = [];
+  let i = start;
+  let depth = 0;
+  let newline = false;
+  if (start === 0 && src.startsWith('#!')) i = src.indexOf('\n') < 0 ? src.length : src.indexOf('\n');
+  const push = (token) => { token.nl = newline; token.line = lineAt(token.at); newline = false; tokens.push(token); };
+  const regexAllowed = () => {
+    const prev = tokens.at(-1);
+    if (!prev) return true;
+    if (prev.type === 'num' || prev.type === 'string' || prev.type === 'template' || prev.type === 'regex') return false;
+    if (prev.type === 'name') return REGEX_AFTER.has(prev.value);
+    return ![')', ']', '}'].includes(prev.value);
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\n' || c === '\r' || c === '\u2028' || c === '\u2029') { newline = true; i++; continue; }
+    if (c === ' ' || c === '\t' || c === '\f' || c === '\v' || c === '\ufeff' || c === '\u00a0') { i++; continue; }
+    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n' && src[i] !== '\r') i++; continue; }
+    if (c === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      if (end < 0) throw new UnsupportedSyntax(`line ${lineAt(i)}: unterminated comment`);
+      if (/[\n\r\u2028\u2029]/.test(src.slice(i, end))) newline = true;
+      i = end + 2;
+      continue;
     }
-    calls.push({ method, path: lit.value });
+    if (untilBrace && c === '}' && depth === 0) return { tokens, end: i + 1 };
+    if (c === '"' || c === "'") {
+      let value = '';
+      let j = i + 1;
+      while (src[j] !== c) {
+        if (j >= src.length || src[j] === '\n') throw new UnsupportedSyntax(`line ${lineAt(i)}: unterminated string`);
+        if (src[j] === '\\') { const [text, next] = decodeEscape(src, j + 1); value += text; j = next; } else value += src[j++];
+      }
+      push({ type: 'string', value, at: i });
+      i = j + 1;
+      continue;
+    }
+    if (c === '`') {
+      const quasis = [];
+      const parts = [];
+      let cooked = '';
+      let j = i + 1;
+      for (;;) {
+        if (j >= src.length) throw new UnsupportedSyntax(`line ${lineAt(i)}: unterminated template`);
+        if (src[j] === '`') { j++; break; }
+        if (src[j] === '\\') { const [text, next] = decodeEscape(src, j + 1); cooked += text; j = next; continue; }
+        if (src[j] === '$' && src[j + 1] === '{') {
+          quasis.push(cooked);
+          cooked = '';
+          const inner = tokenize(src, lineAt, j + 2, true);
+          parts.push(inner.tokens);
+          j = inner.end;
+          continue;
+        }
+        cooked += src[j++];
+      }
+      quasis.push(cooked);
+      push({ type: 'template', quasis, parts, at: i });
+      i = j;
+      continue;
+    }
+    if (/\d/.test(c) || (c === '.' && /\d/.test(src[i + 1] || ''))) {
+      const m = /^(?:0[xXbBoO][\da-fA-F_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?)n?/.exec(src.slice(i, i + 64));
+      push({ type: 'num', value: Number(m[0].replace(/_/g, '').replace(/n$/, '')), at: i });
+      i += m[0].length;
+      continue;
+    }
+    if (ID_START.test(c) || c === '\\') {
+      let j = i + 1;
+      while (j < src.length && ID_PART.test(src[j])) j++;
+      push({ type: 'name', value: src.slice(i, j), at: i });
+      i = j;
+      continue;
+    }
+    if (c === '/' && regexAllowed()) {
+      let j = i + 1;
+      let inClass = false;
+      for (; j < src.length; j++) {
+        if (src[j] === '\\') { j++; continue; }
+        if (src[j] === '\n') throw new UnsupportedSyntax(`line ${lineAt(i)}: unterminated regular expression`);
+        if (src[j] === '[') inClass = true;
+        else if (src[j] === ']') inClass = false;
+        else if (src[j] === '/' && !inClass) break;
+      }
+      j++;
+      while (j < src.length && /[a-z]/i.test(src[j])) j++;
+      push({ type: 'regex', value: src.slice(i, j), at: i });
+      i = j;
+      continue;
+    }
+    const p = PUNCTUATORS.find((x) => src.startsWith(x, i));
+    if (!p || (p === '?.' && /\d/.test(src[i + 2] || ''))) {
+      if (c === '?') { push({ type: 'punct', value: '?', at: i }); i++; continue; }
+      throw new UnsupportedSyntax(`line ${lineAt(i)}: unexpected character ${JSON.stringify(c)}`);
+    }
+    if (p === '{') depth++;
+    if (p === '}') depth--;
+    push({ type: 'punct', value: p, at: i });
+    i += p.length;
   }
-  return calls;
+  if (untilBrace) throw new UnsupportedSyntax(`line ${lineAt(start)}: unterminated template expression`);
+  return { tokens, end: i };
+}
+
+class MiniParser {
+  constructor(tokens) { this.t = tokens; this.i = 0; }
+  peek(k = 0) { return this.t[this.i + k]; }
+  is(value, k = 0) { const t = this.peek(k); return Boolean(t) && (t.type === 'punct' || t.type === 'name') && t.value === value; }
+  isName(k = 0) { return this.peek(k)?.type === 'name'; }
+  next() { return this.t[this.i++]; }
+  eat(value) { if (this.is(value)) { this.i++; return true; } return false; }
+  fail(message, token = this.peek() || this.t.at(-1)) { throw new UnsupportedSyntax(`line ${token?.line ?? '?'}: ${message}${this.peek() ? ` near ${JSON.stringify(String(this.peek().value ?? this.peek().type))}` : ' at end of input'}`); }
+  expect(value) { if (!this.eat(value)) this.fail(`expected ${JSON.stringify(value)}`); }
+  node(type, token, props) { return { type, loc: { start: { line: token?.line ?? 0 } }, ...props }; }
+  /** The index of the token that closes the bracket at `at`. */
+  closing(at) {
+    let depth = 0;
+    for (let k = at; k < this.t.length; k++) {
+      const t = this.t[k];
+      if (t.type !== 'punct') continue;
+      if (t.value === '(' || t.value === '[' || t.value === '{') depth++;
+      else if (t.value === ')' || t.value === ']' || t.value === '}') { depth--; if (depth === 0) return k; }
+    }
+    return -1;
+  }
+  endOfStatement() {
+    if (this.eat(';')) return;
+    const t = this.peek();
+    if (!t || this.is('}') || t.nl) return;
+    this.fail('expected the end of the statement');
+  }
+
+  program() {
+    const body = [];
+    while (this.peek()) body.push(this.statement());
+    return { type: 'Program', body, loc: { start: { line: 1 } } };
+  }
+  block() {
+    const start = this.peek();
+    this.expect('{');
+    const body = [];
+    while (!this.is('}')) { if (!this.peek()) this.fail('unterminated block', start); body.push(this.statement()); }
+    this.next();
+    return this.node('BlockStatement', start, { body });
+  }
+  statement() {
+    const t = this.peek();
+    if (this.is('{')) return this.block();
+    if (this.eat(';')) return this.node('EmptyStatement', t, {});
+    if (this.is('@')) this.fail('decorators are not supported');
+    if (t.type === 'name') {
+      switch (t.value) {
+        case 'import':
+          if (this.is('(', 1) || this.is('.', 1)) break;
+          this.next();
+          while (this.peek() && this.peek().type !== 'string') this.next();
+          this.next();
+          if (this.is('with') || this.is('assert')) { this.next(); this.next(); this.i = this.closing(this.i - 1) + 1; }
+          this.endOfStatement();
+          return this.node('ImportDeclaration', t, {});
+        case 'export': {
+          this.next();
+          if (this.eat('default')) {
+            const declaration = this.is('function') || (this.is('async') && this.is('function', 1)) ? this.fn(false) : this.is('class') ? this.cls(false) : this.expression();
+            this.eat(';');
+            return this.node('ExportDefaultDeclaration', t, { declaration });
+          }
+          if (this.is('*') || this.is('{')) {
+            // `export { a, b as c }` names local bindings; `export … from` re-exports another module's.
+            const locals = [];
+            if (this.is('{')) {
+              const close = this.closing(this.i);
+              let first = true;
+              for (let k = this.i + 1; k < close; k++) {
+                const tok = this.t[k];
+                if (tok.type === 'punct' && tok.value === ',') { first = true; continue; }
+                if (first && tok.type === 'name') locals.push(tok.value);
+                first = false;
+              }
+              this.i = close + 1;
+            } else while (this.peek() && !this.is('from')) this.next();
+            const reexport = this.eat('from');
+            if (reexport) this.next();
+            this.endOfStatement();
+            return this.node('ExportNamedDeclaration', t, { declaration: null, locals: reexport ? [] : locals });
+          }
+          return this.node('ExportNamedDeclaration', t, { declaration: this.statement() });
+        }
+        case 'const': case 'var': { const d = this.variables(); this.endOfStatement(); return d; }
+        case 'let':
+          if (this.isName(1) || this.is('[', 1) || this.is('{', 1)) { const d = this.variables(); this.endOfStatement(); return d; }
+          break;
+        case 'function': return this.fn(true);
+        case 'async': if (this.is('function', 1) && !this.peek(1).nl) return this.fn(true); break;
+        case 'class': return this.cls(true);
+        case 'if': {
+          this.next(); this.expect('('); const test = this.expression(); this.expect(')');
+          const consequent = this.statement();
+          const alternate = this.eat('else') ? this.statement() : null;
+          return this.node('IfStatement', t, { test, consequent, alternate });
+        }
+        case 'for': {
+          this.next(); this.eat('await'); this.expect('(');
+          const parts = [];
+          while (!this.is(')')) {
+            if (this.eat(';') || this.eat('of') || this.eat('in')) continue;
+            if (this.is('const') || this.is('var') || (this.is('let') && !this.is('in', 1) && !this.is('of', 1))) parts.push(this.variables(true));
+            else parts.push(this.expression(true));
+          }
+          this.next();
+          return this.node('ForStatement', t, { parts, body: this.statement() });
+        }
+        case 'while': { this.next(); this.expect('('); const test = this.expression(); this.expect(')'); return this.node('WhileStatement', t, { test, body: this.statement() }); }
+        case 'do': { this.next(); const body = this.statement(); this.expect('while'); this.expect('('); const test = this.expression(); this.expect(')'); this.eat(';'); return this.node('DoWhileStatement', t, { body, test }); }
+        case 'return': {
+          this.next();
+          const argument = !this.peek() || this.is(';') || this.is('}') || this.peek().nl ? null : this.expression();
+          this.endOfStatement();
+          return this.node('ReturnStatement', t, { argument });
+        }
+        case 'throw': { this.next(); const argument = this.expression(); this.endOfStatement(); return this.node('ThrowStatement', t, { argument }); }
+        case 'break': case 'continue': this.next(); if (this.isName() && !this.peek().nl) this.next(); this.endOfStatement(); return this.node('BreakStatement', t, {});
+        case 'debugger': this.next(); this.endOfStatement(); return this.node('DebuggerStatement', t, {});
+        case 'try': {
+          this.next();
+          const block = this.block();
+          let handler = null;
+          if (this.eat('catch')) {
+            let param = null;
+            if (this.eat('(')) { param = this.pattern(); this.expect(')'); }
+            handler = this.node('CatchClause', t, { param, body: this.block() });
+          }
+          const finalizer = this.eat('finally') ? this.block() : null;
+          return this.node('TryStatement', t, { block, handler, finalizer });
+        }
+        case 'switch': {
+          this.next(); this.expect('('); const discriminant = this.expression(); this.expect(')'); this.expect('{');
+          const cases = [];
+          while (!this.eat('}')) {
+            const at = this.peek();
+            let test = null;
+            if (this.eat('case')) test = this.expression(); else this.expect('default');
+            this.expect(':');
+            const consequent = [];
+            while (!this.is('case') && !this.is('default') && !this.is('}')) consequent.push(this.statement());
+            cases.push(this.node('SwitchCase', at, { test, consequent }));
+          }
+          return this.node('SwitchStatement', t, { discriminant, cases });
+        }
+        case 'with': this.fail('`with` is not supported');
+        default:
+          if (this.is(':', 1) && !RESERVED.has(t.value)) { this.next(); this.next(); return this.node('LabeledStatement', t, { body: this.statement() }); }
+      }
+    }
+    const expression = this.expression();
+    this.endOfStatement();
+    return this.node('ExpressionStatement', t, { expression });
+  }
+  variables(noIn = false) {
+    const t = this.next();
+    const declarations = [];
+    do {
+      const id = this.pattern();
+      const init = this.eat('=') ? this.assign(noIn) : null;
+      declarations.push(this.node('VariableDeclarator', t, { id, init }));
+    } while (this.eat(','));
+    return this.node('VariableDeclaration', t, { kind: t.value, declarations });
+  }
+  params() {
+    this.expect('(');
+    const params = [];
+    while (!this.eat(')')) {
+      const t = this.peek();
+      if (this.eat('...')) params.push(this.node('RestElement', t, { argument: this.pattern() }));
+      else {
+        const left = this.pattern();
+        params.push(this.eat('=') ? this.node('AssignmentPattern', t, { left, right: this.assign() }) : left);
+      }
+      if (!this.is(')')) this.expect(',');
+    }
+    return params;
+  }
+  pattern() {
+    const t = this.peek();
+    if (this.is('{')) {
+      this.next();
+      const properties = [];
+      while (!this.eat('}')) {
+        const at = this.peek();
+        if (this.eat('...')) properties.push(this.node('RestElement', at, { argument: this.pattern() }));
+        else {
+          let key;
+          if (this.eat('[')) { key = this.assign(); this.expect(']'); } else key = this.node('Identifier', at, { name: String(this.next().value) });
+          let value = this.eat(':') ? this.pattern() : this.node('Identifier', at, { name: key.name });
+          if (this.eat('=')) value = this.node('AssignmentPattern', at, { left: value, right: this.assign() });
+          properties.push(this.node('Property', at, { key, value }));
+        }
+        if (!this.is('}')) this.expect(',');
+      }
+      return this.node('ObjectPattern', t, { properties });
+    }
+    if (this.is('[')) {
+      this.next();
+      const elements = [];
+      while (!this.eat(']')) {
+        if (this.is(',')) { this.next(); elements.push(null); continue; }
+        const at = this.peek();
+        let element = this.eat('...') ? this.node('RestElement', at, { argument: this.pattern() }) : this.pattern();
+        if (this.eat('=')) element = this.node('AssignmentPattern', at, { left: element, right: this.assign() });
+        elements.push(element);
+        if (!this.is(']')) this.expect(',');
+      }
+      return this.node('ArrayPattern', t, { elements });
+    }
+    if (t?.type !== 'name') this.fail('expected a binding name');
+    this.next();
+    return this.node('Identifier', t, { name: t.value });
+  }
+  fn(declaration) {
+    const t = this.peek();
+    const async = this.eat('async');
+    this.expect('function');
+    this.eat('*');
+    const id = this.isName() ? this.node('Identifier', this.peek(), { name: this.next().value }) : null;
+    const params = this.params();
+    const body = this.block();
+    return this.node(declaration ? 'FunctionDeclaration' : 'FunctionExpression', t, { id, params, body, async });
+  }
+  cls(declaration) {
+    const t = this.next();
+    const id = this.isName() && !this.is('extends') ? this.node('Identifier', this.peek(), { name: this.next().value }) : null;
+    const superClass = this.eat('extends') ? this.leftHandSide() : null;
+    this.expect('{');
+    const body = [];
+    while (!this.eat('}')) {
+      if (this.eat(';')) continue;
+      if (this.is('static') && this.is('{', 1)) { this.next(); body.push(this.block()); continue; }
+      const member = this.member(['static', 'async', 'get', 'set', '*']);
+      if (member.type === 'Property' && !member.method) this.endOfStatement();
+      body.push(member);
+    }
+    return this.node(declaration ? 'ClassDeclaration' : 'ClassExpression', t, { id, superClass, body });
+  }
+  /** An object literal or class member: a key, then a method, a value after ':', or a field initialiser. */
+  member(modifiers, inObject = false) {
+    const t = this.peek();
+    while (this.peek() && modifiers.includes(this.peek().value) && !this.is('(', 1) && !this.is(':', 1) && !this.is(',', 1) && !this.is('}', 1) && !this.is('=', 1) && !this.is(';', 1)) this.next();
+    let key;
+    let computed = false;
+    if (this.eat('[')) { key = this.assign(); this.expect(']'); computed = true; }
+    else {
+      const k = this.next();
+      if (!k || (k.type !== 'name' && k.type !== 'string' && k.type !== 'num')) this.fail('expected a property name', k);
+      key = k.type === 'name' ? this.node('Identifier', k, { name: k.value }) : this.node('Literal', k, { value: k.value });
+    }
+    if (this.is('(')) {
+      const params = this.params();
+      const body = this.block();
+      return this.node('Property', t, { key, computed, method: true, value: this.node('FunctionExpression', t, { id: null, params, body }) });
+    }
+    if (inObject && this.eat(':')) return this.node('Property', t, { key, computed, value: this.assign() });
+    if (inObject) {
+      if (computed || key.type !== 'Identifier') this.fail('expected ":" after a property name');
+      const value = this.node('Identifier', t, { name: key.name });
+      if (this.eat('=')) this.assign();
+      return this.node('Property', t, { key, computed, shorthand: true, value });
+    }
+    return this.node('Property', t, { key, computed, value: this.eat('=') ? this.assign() : null });
+  }
+
+  expression(noIn = false) {
+    const t = this.peek();
+    const first = this.assign(noIn);
+    if (!this.is(',')) return first;
+    const expressions = [first];
+    while (this.eat(',')) expressions.push(this.assign(noIn));
+    return this.node('SequenceExpression', t, { expressions });
+  }
+  arrowAhead() {
+    const t = this.peek();
+    if (t?.type === 'name' && !RESERVED.has(t.value) && this.is('=>', 1) && !this.peek(1).nl) return 1;
+    if (this.is('(')) { const close = this.closing(this.i); return close > 0 && this.t[close + 1]?.value === '=>' && this.t[close + 1].type === 'punct' ? 2 : 0; }
+    return 0;
+  }
+  assign(noIn = false) {
+    const t = this.peek();
+    if (!t) this.fail('expected an expression');
+    if (this.is('async') && !this.peek(1)?.nl && (this.isName(1) || this.is('(', 1))) {
+      const save = this.i;
+      this.next();
+      if (this.arrowAhead()) return this.arrow(t, true, noIn);
+      this.i = save;
+    }
+    if (this.arrowAhead()) return this.arrow(t, false, noIn);
+    if (this.is('yield')) { this.next(); this.eat('*'); return this.node('YieldExpression', t, { argument: this.is(')') || this.is(',') || this.is(';') || this.is('}') ? null : this.assign(noIn) }); }
+    const left = this.conditional(noIn);
+    const op = this.peek();
+    if (op?.type === 'punct' && ASSIGN.has(op.value)) { this.next(); return this.node('AssignmentExpression', t, { operator: op.value, left, right: this.assign(noIn) }); }
+    return left;
+  }
+  arrow(t, async, noIn) {
+    const params = this.isName() ? [this.node('Identifier', this.peek(), { name: this.next().value })] : this.params();
+    this.expect('=>');
+    const body = this.is('{') ? this.block() : this.assign(noIn);
+    return this.node('ArrowFunctionExpression', t, { params, body, async });
+  }
+  conditional(noIn) {
+    const t = this.peek();
+    const test = this.binary(0, noIn);
+    if (!this.eat('?')) return test;
+    const consequent = this.assign();
+    this.expect(':');
+    return this.node('ConditionalExpression', t, { test, consequent, alternate: this.assign(noIn) });
+  }
+  binary(min, noIn) {
+    const t = this.peek();
+    let left = this.unary();
+    for (;;) {
+      const op = this.peek();
+      if (!op || (op.type !== 'punct' && !(op.type === 'name' && (op.value === 'instanceof' || op.value === 'in')))) break;
+      if (noIn && op.value === 'in') break;
+      const prec = BINARY[op.value];
+      if (!prec || prec <= min) break;
+      this.next();
+      const right = this.binary(op.value === '**' ? prec - 1 : prec, noIn);
+      left = this.node(['??', '||', '&&'].includes(op.value) ? 'LogicalExpression' : 'BinaryExpression', t, { operator: op.value, left, right });
+    }
+    return left;
+  }
+  unary() {
+    const t = this.peek();
+    if (t?.type === 'punct' && ['!', '~', '+', '-'].includes(t.value)) { this.next(); return this.node('UnaryExpression', t, { operator: t.value, argument: this.unary() }); }
+    if (t?.type === 'punct' && (t.value === '++' || t.value === '--')) { this.next(); return this.node('UpdateExpression', t, { argument: this.unary() }); }
+    if (t?.type === 'name' && ['typeof', 'void', 'delete'].includes(t.value)) { this.next(); return this.node('UnaryExpression', t, { operator: t.value, argument: this.unary() }); }
+    if (t?.type === 'name' && t.value === 'await' && !this.is('=>', 1) && !this.is(')', 1) && !this.is(',', 1)) { this.next(); return this.node('AwaitExpression', t, { argument: this.unary() }); }
+    const expression = this.leftHandSide();
+    const after = this.peek();
+    if (after?.type === 'punct' && (after.value === '++' || after.value === '--') && !after.nl) { this.next(); return this.node('UpdateExpression', t, { argument: expression }); }
+    return expression;
+  }
+  leftHandSide() {
+    const t = this.peek();
+    let expression;
+    if (this.is('new')) {
+      this.next();
+      if (this.eat('.')) { this.next(); expression = this.node('MetaProperty', t, {}); }
+      else {
+        let callee = this.primary();
+        for (;;) {
+          if (this.eat('.')) { const p = this.next(); callee = this.node('MemberExpression', t, { object: callee, property: this.node('Identifier', p, { name: String(p.value) }), computed: false }); }
+          else if (this.is('[')) { this.next(); const property = this.expression(); this.expect(']'); callee = this.node('MemberExpression', t, { object: callee, property, computed: true }); }
+          else break;
+        }
+        expression = this.node('NewExpression', t, { callee, arguments: this.is('(') ? this.args() : [] });
+      }
+    } else expression = this.primary();
+    for (;;) {
+      if (this.eat('.')) {
+        const p = this.next();
+        if (!p || (p.type !== 'name')) this.fail('expected a property name after "."', p);
+        expression = this.node('MemberExpression', t, { object: expression, property: this.node('Identifier', p, { name: p.value }), computed: false });
+      } else if (this.eat('?.')) {
+        if (this.is('(')) expression = this.node('CallExpression', t, { callee: expression, arguments: this.args(), optional: true });
+        else if (this.eat('[')) { const property = this.expression(); this.expect(']'); expression = this.node('MemberExpression', t, { object: expression, property, computed: true }); }
+        else { const p = this.next(); expression = this.node('MemberExpression', t, { object: expression, property: this.node('Identifier', p, { name: String(p.value) }), computed: false }); }
+      } else if (this.is('[')) {
+        this.next();
+        const property = this.expression();
+        this.expect(']');
+        expression = this.node('MemberExpression', t, { object: expression, property, computed: true });
+      } else if (this.is('(')) {
+        // The call's line is the line of its callee, as ESTree has it.
+        expression = this.node('CallExpression', t, { callee: expression, arguments: this.args() });
+      } else if (this.peek()?.type === 'template') {
+        expression = this.node('TaggedTemplateExpression', t, { tag: expression, quasi: this.primary() });
+      } else break;
+    }
+    return expression;
+  }
+  args() {
+    this.expect('(');
+    const list = [];
+    while (!this.eat(')')) {
+      const t = this.peek();
+      list.push(this.eat('...') ? this.node('SpreadElement', t, { argument: this.assign() }) : this.assign());
+      if (!this.is(')')) this.expect(',');
+    }
+    return list;
+  }
+  primary() {
+    const t = this.peek();
+    if (!t) this.fail('expected an expression');
+    switch (t.type) {
+      case 'num': this.next(); return this.node('Literal', t, { value: t.value });
+      case 'string': this.next(); return this.node('Literal', t, { value: t.value });
+      case 'regex': this.next(); return this.node('RegExpLiteral', t, { raw: t.value });
+      case 'template': {
+        this.next();
+        const expressions = t.parts.map((tokens) => {
+          const inner = new MiniParser(tokens);
+          const expression = inner.expression();
+          if (inner.peek()) inner.fail('unexpected token in a template expression');
+          return expression;
+        });
+        return this.node('TemplateLiteral', t, { quasis: t.quasis.map((cooked) => ({ value: { cooked } })), expressions });
+      }
+      case 'name':
+        if (t.value === 'function' || (t.value === 'async' && this.is('function', 1) && !this.peek(1).nl)) return this.fn(false);
+        if (t.value === 'class') return this.cls(false);
+        this.next();
+        if (t.value === 'true' || t.value === 'false') return this.node('Literal', t, { value: t.value === 'true' });
+        if (t.value === 'null') return this.node('Literal', t, { value: null });
+        if (t.value === 'this' || t.value === 'super') return this.node('ThisExpression', t, {});
+        return this.node('Identifier', t, { name: t.value });
+      default:
+        if (this.eat('(')) { const expression = this.expression(); this.expect(')'); return this.node('ParenthesizedExpression', t, { expression }); }
+        if (this.eat('[')) {
+          const elements = [];
+          while (!this.eat(']')) {
+            if (this.eat(',')) { elements.push(null); continue; }
+            const at = this.peek();
+            elements.push(this.eat('...') ? this.node('SpreadElement', at, { argument: this.assign() }) : this.assign());
+            if (!this.is(']')) this.expect(',');
+          }
+          return this.node('ArrayExpression', t, { elements });
+        }
+        if (this.eat('{')) {
+          const properties = [];
+          while (!this.eat('}')) {
+            const at = this.peek();
+            properties.push(this.eat('...') ? this.node('SpreadElement', at, { argument: this.assign() }) : this.member(['async', 'get', 'set', '*'], true));
+            if (!this.is('}')) this.expect(',');
+          }
+          return this.node('ObjectExpression', t, { properties });
+        }
+        if (this.is('<')) this.fail('JSX is not supported');
+        this.fail('unexpected token');
+    }
+  }
+}
+
+/** ESTree-shaped Program for `src`; throws UnsupportedSyntax with a line for anything outside the subset. */
+function parseModule(src) {
+  const starts = [0];
+  for (let k = 0; k < src.length; k++) if (src[k] === '\n') starts.push(k + 1);
+  const lineAt = (offset) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= offset) lo = mid; else hi = mid - 1; }
+    return lo + 1;
+  };
+  return new MiniParser(tokenize(src, lineAt).tokens).program();
+}
+
+// ---------------------------------------------------------------------------
+// #10237: client calls read from the syntax tree, not from text.
+//
+// Until #10237 the harvest was a regex over the source. It read a call only when
+// its first argument was a quoted path starting with '/', and took the method only
+// from an inline `{ method: '<literal>' }`. Every other call either vanished (a
+// variable or `${BASE}` URL) or was read as GET (`request(url, opts)`,
+// `json('POST', body)`, `{ method }`, `{ ...opts }`), and nothing said so. On main
+// 49b2bbb140, 3,467 of 4,114 `request(` sites were read, and some of those were
+// misread. A comment that mentioned `request('/x')` also counted as a call.
+//
+// The walk below resolves what can be resolved statically and REPORTS the rest:
+//   - module-level `const NAME = '<string>'` (and templates built only from such
+//     constants) are inlined, so `${BASE}/x` reads as '/admin/.../x';
+//   - a module-level function (`const f = (…) => …` or `function f(…)`) is followed
+//     to its call sites in the same module, with its parameters bound to the
+//     arguments there (defaults apply when an argument is missing): path builders
+//     (`base(uid)`), options builders (`json('POST', body)`) and request wrappers
+//     (`send(method, path, body)`, `write(path, body, method = 'PATCH')`);
+//   - a spread in the options (`{ method, ...(cond ? {} : { body }) }`) is read when
+//     it is an object or a conditional between objects;
+//   - a conditional (or `||` / `??`) between literals is read as each of its
+//     branches: `page === 1 ? '/perks' : `/perks?page=${p}`` is two calls, and both
+//     must have a route;
+//   - a call to `request` is a request however the name arrived: imported, or a
+//     factory's parameter (`makeCycleWrites(request)` in cycleWrites.js);
+//   - nothing after a '?' can change the route, so a query built at run time
+//     (`'/signals' + (qs ? `?${qs}` : '')`) does not make the URL unreadable; a branch
+//     that adds a '/' before any '?' (`${c ? `/${c}` : ''}`) does.
+// A call whose URL or method still is not a literal is returned in `unresolved` with
+// a reason, and is NEVER classified as GET:
+//   url-not-literal     the first argument is not a string that starts with '/'
+//   method-not-literal  `method` is present but not a literal (a parameter or a
+//                       variable not bound to one)
+//   options-not-inline  the options are a variable or a call that cannot be followed,
+//                       or a spread that cannot be read may set the method, or an
+//                       object that is changed after it is built (`o.method = …`,
+//                       `Object.assign(o, …)`, `delete o.x`)
+//   request-not-direct  the client is used other than by calling it: `x.request(…)`,
+//                       `request.call(…)`, returned or stored as a value. An alias
+//                       (`const r = request`) is followed like `request` itself.
+// A wrapper function is reported at its call sites, not at its definition; one with
+// no call site in its module, or one that is exported, is also read in place, so what
+// a caller elsewhere may send is reported rather than trusted.
+// Scope is respected: a parameter, local, loop or catch binding that shares a module
+// constant's name hides it, a parameter the function reassigns is unknown, and from a
+// spread argument on nothing is read as a missing argument taking its default.
+// Not followed (reported, not guessed): imports from another module, functions
+// nested inside other functions, `let`/`var` bindings, function-local constants,
+// and reassignment.
+// ---------------------------------------------------------------------------
+
+// A path segment written through a template slot (`/${action}` with `write(uid, 'add')`, or `/${PROGRAM_KEY}`) is
+// wrapped in these while the call is read; `classifyCalls` lets only such a segment match a Worker `:param`.
+const ARG_OPEN = '\u0001';
+const ARG_CLOSE = '\u0002';
+const unwrapArgs = (text) => text.replaceAll(ARG_OPEN, '').replaceAll(ARG_CLOSE, '');
+const wrapArgSegments = (text) => text.split('/').map((seg) => (seg ? ARG_OPEN + unwrapArgs(seg) + ARG_CLOSE : seg)).join('/');
+const UNKNOWN = Object.freeze({ kind: 'unknown' });
+const MAX_DEPTH = 6;
+// Whether a branch of an undecided value can add a path segment (a '/' before any '?'), or is itself undecided.
+const addsPath = (b) => b.kind !== 'str' ? b.kind === 'alt' : Boolean(b.ambiguous) || b.text.split('?')[0].includes('/');
+const isFn = (n) => n && ['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(n.type);
+
+function children(node, visit) {
+  for (const key of Object.keys(node)) {
+    if (key === 'type' || key === 'loc' || key === 'start' || key === 'end') continue;
+    const v = node[key];
+    if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') visit(c); }
+    else if (v && typeof v.type === 'string') visit(v);
+  }
+}
+
+/** Module-level `const` bindings and function declarations, by name. Exported declarations included. */
+function moduleBindings(ast) {
+  const out = new Map();
+  for (let stmt of ast.body) {
+    if (stmt.type === 'ExportNamedDeclaration' && stmt.declaration) stmt = stmt.declaration;
+    if (stmt.type === 'FunctionDeclaration' && stmt.id) out.set(stmt.id.name, stmt);
+    if (stmt.type === 'VariableDeclaration' && stmt.kind === 'const') {
+      for (const d of stmt.declarations) if (d.id.type === 'Identifier' && d.init) out.set(d.id.name, d.init);
+    }
+  }
+  return out;
+}
+
+/**
+ * `analyzeClientCalls(src, file)` -> `{ calls: [{ method, path, line }], unresolved: [{ file, line, reason }] }`.
+ * Throws on source it cannot parse, naming the file: an unparsed module is not a module with no calls.
+ */
+export function analyzeClientCalls(src, file = '<source>') {
+  let ast;
+  try {
+    ast = parseModule(src);
+  } catch (error) {
+    if (!(error instanceof UnsupportedSyntax)) throw error;
+    const line = /^line (\d+)/.exec(error.message)?.[1] ?? '1';
+    throw new Error(`${file}:${line}: cannot parse API client source: ${error.message.replace(/^line \d+: /, '')}`);
+  }
+  const bindings = moduleBindings(ast);
+  const fns = new Map([...bindings].filter(([name, n]) => isFn(n) && name !== 'request'));
+
+  // Which module-level functions issue a request, directly or through another one.
+  // #10237 (adversarial review): names that hold the client, uses of it the walk cannot follow, and names whose
+  // object is changed after it is built. Read by name across the module, which over-reports rather than guesses.
+  const requestNames = new Set(['request']);
+  for (let grew = true; grew;) {
+    grew = false;
+    (function find(n) {
+      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init?.type === 'Identifier' && requestNames.has(n.init.name) && !requestNames.has(n.id.name)) { requestNames.add(n.id.name); grew = true; }
+      children(n, find);
+    })(ast);
+  }
+  const indirect = [];
+  const mutated = new Set();
+  const objectConsts = new Set([...bindings].filter(([, n]) => n.type === 'ObjectExpression' || n.type === 'ArrayExpression').map(([name]) => name));
+  const rootName = (n) => { while (n && (n.type === 'MemberExpression' || n.type === 'ParenthesizedExpression')) n = n.type === 'MemberExpression' ? n.object : n.expression; return n?.type === 'Identifier' ? n.name : null; };
+  (function scan(n, parent, key) {
+    if (n.type === 'Identifier' && requestNames.has(n.name) && parent) {
+      const direct = (parent.type === 'CallExpression' && key === 'callee')
+        || (parent.type === 'CallExpression' && key === 'arguments') // handed to a factory, which is read where it is defined
+        || (parent.type === 'VariableDeclarator' && (key === 'id' || key === 'init'))
+        || (isFn(parent) && (key === 'params' || key === 'id')) // a parameter or function named request, not a returned value
+        || (parent.type === 'AssignmentPattern' && key === 'left') || ['RestElement', 'ArrayPattern', 'ObjectPattern', 'CatchClause'].includes(parent.type)
+        || (parent.type === 'Property' && key === 'key' && !parent.shorthand)
+        || (parent.type === 'MemberExpression' && key === 'property' && !parent.computed);
+      if (!direct) indirect.push(n.loc.start.line);
+    }
+    // `x.request(…)`: a client method the walk does not read.
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && n.callee.property.name === 'request') indirect.push(n.loc.start.line);
+    if (n.type === 'AssignmentExpression' || n.type === 'UpdateExpression') { const t = n.type === 'AssignmentExpression' ? n.left : n.argument; if (t?.type === 'MemberExpression') { const r = rootName(t); if (r) mutated.add(r); } }
+    if (n.type === 'UnaryExpression' && n.operator === 'delete') { const r = rootName(n.argument); if (r) mutated.add(r); }
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && ['Object', 'Reflect'].includes(n.callee.object.name) && ['assign', 'defineProperty', 'defineProperties', 'set', 'deleteProperty', 'setPrototypeOf'].includes(n.callee.property.name)) { const r = rootName(n.arguments[0]); if (r) mutated.add(r); }
+    // A module object that escapes, into another name or into a call that may change it, is no longer known.
+    if (n.type === 'Identifier' && objectConsts.has(n.name) && parent) {
+      const escapes = (parent.type === 'VariableDeclarator' && key === 'init')
+        || (parent.type === 'AssignmentExpression' && key === 'right')
+        || (parent.type === 'CallExpression' && key === 'arguments' && !(parent.callee.type === 'Identifier' && requestNames.has(parent.callee.name)) && !(parent.callee.type === 'MemberExpression' && parent.callee.object.name === 'JSON'));
+      if (escapes) mutated.add(n.name);
+    }
+    for (const k of Object.keys(n)) {
+      if (k === 'type' || k === 'loc') continue;
+      const v = n[k];
+      if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') scan(c, n, k); }
+      else if (v && typeof v.type === 'string') scan(v, n, k);
+    }
+  })(ast, null, null);
+
+  const callsIn = (fn) => {
+    const out = [];
+    const visit = (n) => { if (n.type === 'CallExpression' && n.callee.type === 'Identifier') out.push(requestNames.has(n.callee.name) ? 'request' : n.callee.name); children(n, visit); };
+    visit(fn.body);
+    return out;
+  };
+  const issuing = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [name, fn] of fns) {
+      if (issuing.has(name)) continue;
+      if (callsIn(fn).some((c) => c === 'request' || issuing.has(c))) { issuing.add(name); grew = true; }
+    }
+  }
+  const localCallers = new Map([...issuing].map((n) => [n, 0]));
+  (function count(n) {
+    if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && localCallers.has(n.callee.name)) localCallers.set(n.callee.name, localCallers.get(n.callee.name) + 1);
+    children(n, count);
+  })(ast);
+
+  // env: Map name -> value | { lazy: node } ; a missing name falls through to the module bindings.
+  const lookup = (name, env, depth) => {
+    if (env.has(name)) return env.get(name);
+    if (bindings.has(name)) {
+      const n = bindings.get(name);
+      if (mutated.has(name) && !isFn(n)) return UNKNOWN;
+      return isFn(n) ? { kind: 'fn', node: n, name } : evaluate(n, new Map(), depth + 1);
+    }
+    if (name === 'undefined') return { kind: 'undef' };
+    return UNKNOWN;
+  };
+
+  function bind(fn, args, callerEnv, depth) {
+    const env = shadowed(new Map(), fn);
+    const spreadAt = args.findIndex((a) => a.type === 'SpreadElement');
+    const changed = reassigned(fn);
+    fn.params.forEach((param, i) => {
+      const arg = args[i];
+      // From a spread on, which argument lands where is unknown: never a missing argument that takes its default.
+      if (spreadAt >= 0 && i >= spreadAt) { markUnknown(param, env); return; }
+      let value = arg ? evaluate(arg, callerEnv, depth) : { kind: 'undef' };
+      if (param.type === 'AssignmentPattern') {
+        if (value.kind === 'undef') value = evaluate(param.right, env, depth);
+        param = param.left;
+      }
+      if (param.type === 'Identifier') env.set(param.name, changed.has(param.name) || mutated.has(param.name) ? UNKNOWN : value);
+      else markUnknown(param, env);
+    });
+    return env;
+  }
+  /** `env` with every name `node` declares (a function's parameters and locals, a block's or loop's or catch's own) unknown. */
+  function shadowed(env, node) {
+    const out = new Map(env);
+    if (isFn(node)) for (const p of node.params) markUnknown(p, out);
+    if (node.type === 'CatchClause') markUnknown(node.param, out);
+    const body = isFn(node) ? node.body : node;
+    (function declared(n) {
+      if (n !== body && isFn(n)) { if (n.type === 'FunctionDeclaration' && n.id) out.set(n.id.name, UNKNOWN); return; }
+      if (n.type === 'VariableDeclarator') markUnknown(n.id, out);
+      if ((n.type === 'ClassDeclaration' || n.type === 'FunctionDeclaration') && n.id && n !== node) out.set(n.id.name, UNKNOWN);
+      if (n.type === 'CatchClause' && n !== node) markUnknown(n.param, out);
+      children(n, declared);
+    })(body);
+    return out;
+  }
+  /** Names a function assigns to anywhere inside it, closures included. */
+  function reassigned(fn) {
+    const out = new Set();
+    (function find(n) {
+      const t = n.type === 'AssignmentExpression' ? n.left : n.type === 'UpdateExpression' ? n.argument : null;
+      if (t?.type === 'Identifier') out.add(t.name);
+      children(n, find);
+    })(fn.body);
+    return out;
+  }
+  function markUnknown(pattern, env) {
+    if (!pattern) return;
+    if (pattern.type === 'Identifier') env.set(pattern.name, UNKNOWN);
+    else if (pattern.type === 'AssignmentPattern') markUnknown(pattern.left, env);
+    else if (pattern.type === 'RestElement') markUnknown(pattern.argument, env);
+    else if (pattern.type === 'ObjectPattern') for (const p of pattern.properties) markUnknown(p.type === 'RestElement' ? p.argument : p.value, env);
+    else if (pattern.type === 'ArrayPattern') for (const p of pattern.elements) markUnknown(p, env);
+  }
+
+  /** The value a function call returns, when its body is an expression or ends in its only `return`. */
+  function returned(fn, env, depth) {
+    if (fn.body.type !== 'BlockStatement') return evaluate(fn.body, env, depth);
+    const returns = fn.body.body.filter((s) => s.type === 'ReturnStatement');
+    if (returns.length !== 1 || fn.body.body.at(-1) !== returns[0] || !returns[0].argument) return UNKNOWN;
+    return evaluate(returns[0].argument, env, depth);
+  }
+
+  // Truthiness of a value when it is known: undefined/null and '' are false, an object or a non-empty literal true.
+  function truth(v) {
+    if (v.kind === 'undef') return false;
+    if (v.kind === 'obj' || v.kind === 'fn') return true;
+    if (v.kind === 'str' && v.exact) return v.text !== '';
+    return null;
+  }
+  /** A condition folded to true or false when its operands are bound (a missing argument is undefined), else null. */
+  function decide(node, env, depth) {
+    if (depth > MAX_DEPTH) return null;
+    if (node.type === 'UnaryExpression' && node.operator === '!') { const t = decide(node.argument, env, depth + 1); return t === null ? null : !t; }
+    if (node.type === 'LogicalExpression' && node.operator !== '??') {
+      const a = decide(node.left, env, depth + 1);
+      const b = decide(node.right, env, depth + 1);
+      if (node.operator === '&&') return a === false || b === false ? false : a && b ? true : null;
+      return a === true || b === true ? true : a === false && b === false ? false : null;
+    }
+    if (node.type === 'BinaryExpression' && ['==', '!=', '===', '!=='].includes(node.operator)) {
+      const nullish = (n) => (n.type === 'Literal' && n.value === null) || (n.type === 'Identifier' && n.name === 'undefined');
+      const [other, against] = nullish(node.right) ? [node.left, node.right] : nullish(node.left) ? [node.right, node.left] : [null, null];
+      if (!other) return null;
+      const v = evaluate(other, env, depth + 1);
+      const isNullish = v.kind === 'undef' ? true : v.kind === 'str' || v.kind === 'obj' || v.kind === 'fn' ? false : null;
+      if (isNullish === null) return null;
+      // `x === null` cannot tell undefined from null here; only the loose forms and `=== undefined` fold.
+      if (node.operator.length === 3 && !(against.type === 'Identifier' && against.name === 'undefined') && v.kind === 'undef') return null;
+      return node.operator.startsWith('!') ? !isNullish : isNullish;
+    }
+    return truth(evaluate(node, env, depth + 1));
+  }
+
+  function evaluate(node, env, depth = 0) {
+    if (!node || depth > MAX_DEPTH) return UNKNOWN;
+    switch (node.type) {
+      case 'Literal':
+        if (typeof node.value === 'string') return { kind: 'str', text: node.value, exact: true };
+        if (node.value === null) return { kind: 'undef' };
+        return UNKNOWN;
+      case 'TemplateLiteral': {
+        let text = '';
+        let exact = true;
+        let ambiguous = false;
+        node.quasis.forEach((q, i) => {
+          text += q.value.cooked ?? q.value.raw;
+          if (i < node.expressions.length) {
+            const v = evaluate(node.expressions[i], env, depth + 1);
+            // A value in a slot is a segment the client marks as variable, except the leading prefix (`${BASE}/x`).
+            // Once the query has started, nothing in a slot can change the route.
+            const inQuery = text.includes('?');
+            if (v.kind === 'str') { text += v.exact && !inQuery && !(i === 0 && text === '') ? wrapArgSegments(v.text) : v.text; exact &&= v.exact; ambiguous ||= !inQuery && Boolean(v.ambiguous); }
+            else {
+              // An undecided conditional in a slot is a placeholder only if no branch adds a path segment: a branch
+              // with '/' (`${key == null ? '' : `/${key}`}`) would make the path depend on which one runs.
+              if (!inQuery && v.kind === 'alt' && branches(v).some(addsPath)) ambiguous = true;
+              text += '${}';
+              exact = false;
+            }
+          }
+        });
+        return { kind: 'str', text, exact, ambiguous };
+      }
+      case 'BinaryExpression': {
+        if (node.operator !== '+') return UNKNOWN;
+        const l = evaluate(node.left, env, depth + 1);
+        const r = evaluate(node.right, env, depth + 1);
+        if (l.kind !== 'str' && r.kind !== 'str') return UNKNOWN;
+        const part = (v) => (v.kind === 'str' ? v.text : '${}');
+        // As in a template: an undecided right-hand side after the query has started (`'/signals' + (qs ? `?${qs}` : '')`
+        // or `'/x?project=' + id`) cannot change the route, nor can one that adds no '/' before a '?'.
+        const inQuery = l.kind === 'str' && l.text.includes('?');
+        const ambiguous = Boolean(l.ambiguous) || l.kind === 'alt' || (!inQuery && (Boolean(r.ambiguous) || (r.kind === 'alt' && branches(r).some(addsPath))));
+        return { kind: 'str', text: part(l) + part(r), exact: l.kind === 'str' && r.kind === 'str' && l.exact && r.exact, ambiguous };
+      }
+      case 'Identifier':
+        return lookup(node.name, env, depth);
+      case 'ConditionalExpression': {
+        const test = decide(node.test, env, depth + 1);
+        if (test !== null) return evaluate(test ? node.consequent : node.alternate, env, depth + 1);
+        return { kind: 'alt', options: [evaluate(node.consequent, env, depth + 1), evaluate(node.alternate, env, depth + 1)] };
+      }
+      case 'LogicalExpression': {
+        const left = evaluate(node.left, env, depth + 1);
+        const known = truth(left);
+        if (node.operator === '??' && (left.kind === 'undef' || left.kind === 'str' || left.kind === 'obj')) return left.kind === 'undef' ? evaluate(node.right, env, depth + 1) : left;
+        if (node.operator === '||' && known !== null) return known ? left : evaluate(node.right, env, depth + 1);
+        if (node.operator === '&&' && known !== null) return known ? evaluate(node.right, env, depth + 1) : left;
+        return { kind: 'alt', options: [left, evaluate(node.right, env, depth + 1)] };
+      }
+      case 'ObjectExpression':
+        return { kind: 'obj', node, env, depth };
+      case 'ParenthesizedExpression':
+        return evaluate(node.expression, env, depth);
+      case 'CallExpression': {
+        if (node.callee.type !== 'Identifier') return UNKNOWN;
+        const fn = lookup(node.callee.name, env, depth);
+        if (fn.kind !== 'fn') return UNKNOWN;
+        return returned(fn.node, bind(fn.node, node.arguments, env, depth + 1), depth + 1);
+      }
+      default:
+        if (isFn(node)) return { kind: 'fn', node };
+        return UNKNOWN;
+    }
+  }
+
+  // The values an expression may take: a conditional or `||`/`??` is each of its branches.
+  function branches(v, out = [], depth = 0) {
+    if (v.kind === 'alt' && depth < MAX_DEPTH) for (const o of v.options) branches(o, out, depth + 1);
+    else out.push(v);
+    return out;
+  }
+
+  // The methods an options value may send: { methods: Set } (an absent method is GET), or { reason } when unknown.
+  function methodsOf(v, depth = 0) {
+    if (depth > MAX_DEPTH) return { reason: 'options-not-inline' };
+    const methods = new Set();
+    for (const option of branches(v)) {
+      if (option.kind === 'undef') { methods.add('GET'); continue; }
+      if (option.kind !== 'obj') return { reason: 'options-not-inline' };
+      // Last writer wins: a later `method` or a spread that sets one replaces an earlier one.
+      let current = new Set(['GET']);
+      for (const prop of option.node.properties) {
+        if (prop.type === 'SpreadElement') {
+          const inner = methodsOf(evaluate(prop.argument, option.env, option.depth + 1), depth + 1);
+          // A spread the check cannot read leaves the method unknown, unless a later `method` replaces it.
+          if (inner.reason) { current = null; continue; }
+          // A spread that sets no method (it reads as GET) leaves the current method alone.
+          if (!(inner.methods.size === 1 && inner.methods.has('GET') && !setsMethod(prop.argument, option))) current = inner.methods;
+          continue;
+        }
+        if (prop.computed) return { reason: 'options-not-inline' };
+        const key = prop.key.type === 'Identifier' ? prop.key.name : prop.key.value;
+        if (key !== 'method') continue;
+        const values = branches(evaluate(prop.value, option.env, option.depth + 1));
+        if (!values.every((m) => m.kind === 'str' && m.exact && /^[A-Za-z]+$/.test(m.text))) return { reason: 'method-not-literal' };
+        current = new Set(values.map((m) => m.text.toUpperCase()));
+      }
+      if (!current) return { reason: 'options-not-inline' };
+      for (const m of current) methods.add(m);
+    }
+    return { methods };
+  }
+  // Whether a spread argument writes `method` at all (an explicit GET does; an object with no `method` does not).
+  function setsMethod(node, option) {
+    return branches(evaluate(node, option.env, option.depth + 1)).some((v) => v.kind === 'obj' && v.node.properties.some((p) => p.type === 'SpreadElement' || (!p.computed && (p.key.name ?? p.key.value) === 'method')));
+  }
+
+  // Every request a call issues: itself if it is `request(...)`, or each request inside a followed function.
+  function requestsAt(call, env, depth, stack = []) {
+    if (call.callee.type !== 'Identifier') return [];
+    const name = call.callee.name;
+    // `request` is the client however it arrived: imported, or a factory's parameter (`makeCycleWrites(request)`).
+    if (requestNames.has(name)) {
+      const urls = branches(evaluate(call.arguments[0], env, depth));
+      if (!urls.every((u) => u.kind === 'str' && u.text.startsWith('/') && !u.ambiguous)) return [{ reason: 'url-not-literal' }];
+      const opts = call.arguments[1];
+      const m = !opts ? { methods: new Set(['GET']) } : methodsOf(evaluate(opts, env, depth));
+      if (m.reason) return [{ reason: m.reason }];
+      return urls.flatMap((u) => [...m.methods].map((method) => ({ method, path: unwrapArgs(u.text), ...(u.text.includes(ARG_OPEN) ? { pattern: u.text } : {}) })));
+    }
+    if (!issuing.has(name) || stack.includes(name) || depth > MAX_DEPTH) return issuing.has(name) ? [{ reason: 'options-not-inline' }] : [];
+    const fn = fns.get(name);
+    const inner = bind(fn, call.arguments, env, depth + 1);
+    return requestsInside(fn, inner, depth + 1, [...stack, name]);
+  }
+  function requestsInside(fn, env, depth, stack) {
+    const out = [];
+    const visit = (n) => {
+      if (n !== fn && isFn(n)) {
+        // A nested function's own parameters and locals are unknown inside it.
+        const scoped = shadowed(env, n);
+        const walk = (m) => { if (m.type === 'CallExpression') out.push(...requestsAt(m, scoped, depth, stack)); children(m, walk); };
+        walk(n.body);
+        return;
+      }
+      if (n.type === 'CallExpression') out.push(...requestsAt(n, env, depth, stack));
+      children(n, visit);
+    };
+    visit(fn.body);
+    return out;
+  }
+
+  const calls = [];
+  const unresolved = [];
+  const record = (results, line) => {
+    for (const r of results) {
+      if (r.reason) unresolved.push({ file, line, reason: r.reason });
+      else calls.push({ method: r.method, path: r.path, line, ...(r.pattern ? { pattern: r.pattern } : {}) });
+    }
+  };
+  // Module-level functions that issue requests are read through their call sites; one with none here is read in place.
+  // An exported one is also read in place: a caller in another module is not followed, so what it may send is
+  // reported here instead of passing unchecked (#10237 adversarial review).
+  const exported = new Set();
+  for (const stmt of ast.body) {
+    if (stmt.type !== 'ExportNamedDeclaration' && stmt.type !== 'ExportDefaultDeclaration') continue;
+    const d = stmt.declaration;
+    for (const name of stmt.locals || []) exported.add(name);
+    if (d?.id?.name) exported.add(d.id.name);
+    if (d?.type === 'Identifier') exported.add(d.name);
+    for (const v of d?.declarations || []) if (v.id.type === 'Identifier') exported.add(v.id.name);
+  }
+  for (const name of issuing) {
+    const fn = fns.get(name);
+    const env = shadowed(new Map(), fn);
+    // With call sites here and no export, the call sites say what it sends; read in place its parameters are unknown.
+    if (localCallers.get(name) && !exported.has(name)) continue;
+    record(requestsInside(fn, env, 0, [name]), fn.loc.start.line);
+  }
+  const skip = new Set([...issuing].map((n) => fns.get(n)));
+  (function walk(n, env) {
+    if (skip.has(n)) return;
+    if (isFn(n)) { walk(n.body, shadowed(env, n)); return; }
+    // A block, loop or catch at module level declares its own names.
+    if (n.type === 'BlockStatement' || n.type === 'ForStatement' || n.type === 'CatchClause' || n.type === 'SwitchStatement') env = shadowed(env, n);
+    if (n.type === 'CallExpression') record(requestsAt(n, env, 0), n.loc.start.line);
+    children(n, (c) => walk(c, env));
+  })(ast, new Map());
+  for (const line of indirect) unresolved.push({ file, line, reason: 'request-not-direct' });
+  unresolved.sort((a, b) => a.line - b.line);
+  return { calls, unresolved };
+}
+
+/** `[{ method, path, line }]` for every resolved `request()` call in `src` (#10237: unresolved calls are left out, never read as GET). */
+export function extractClientCalls(src, file) {
+  return analyzeClientCalls(src, file).calls;
 }
 
 /**
@@ -301,20 +1322,35 @@ export function extractClientCalls(src) {
  * `allowlist` holds SPA path prefixes (without `/api`) known to be pending.
  */
 export function classifyCalls(calls, routes, allowlist = []) {
-  const exact = new Set(routes.map(([v, p]) => `${v} ${normalizePath(p)}`));
-  const anyVerb = new Set(routes.filter((r) => r[0] === 'ALL').map((r) => normalizePath(r[1])));
-  const pathOnly = new Set(routes.map((r) => normalizePath(r[1])));
+  // #10237: a call matches a route segment by segment. A Worker parameter (`:p`) matches the client's own placeholder,
+  // as before, and also a segment that reached the URL through a helper's argument (`write(uid, 'add')` into
+  // `/${action}`, served by `/:uid/:action`): the client code itself marks that segment as variable. A literal written
+  // in the URL still needs a literal route, so `/votes/leaderboard` is not served by `/votes/:p`.
+  // A Worker segment the route reader could not read (`r.post(`/:id/${action}`)` inside a loop over the actions) is
+  // unknown, not a parameter: it matches any client segment.
+  const UNREAD = '\u0003';
+  const byLength = new Map();
+  for (const [verb, path] of routes) {
+    const segments = normalizePath(path.replace(/\/\$\{[^}]*\}(?=\/|$)/g, `/${UNREAD}`)).split('/');
+    const list = byLength.get(segments.length) || [];
+    list.push({ verb, segments });
+    byLength.set(segments.length, list);
+  }
+  const viaArg = (seg) => seg.startsWith(ARG_OPEN) && seg.endsWith(ARG_CLOSE);
+  const matches = (route, segments) => route.segments.every((seg, i) => seg === UNREAD || seg === unwrapArgs(segments[i]) || (seg === ':p' && viaArg(segments[i])));
   const missingRoute = new Set();
   const missingMethod = new Set();
   const allowlisted = new Set();
-  for (const { method, path } of calls) {
+  for (const { method, path, pattern } of calls) {
     const full = normalizePath('/api' + path);
-    if (exact.has(`${method} ${full}`) || anyVerb.has(full)) continue;
+    const segments = normalizePath('/api' + (pattern || path)).split('/');
+    const candidates = (byLength.get(segments.length) || []).filter((r) => matches(r, segments));
+    if (candidates.some((r) => r.verb === method || r.verb === 'ALL')) continue;
     if ([...allowlist].some((a) => path === a || path.startsWith(a + '/'))) {
       allowlisted.add(`${method} ${full}`);
       continue;
     }
-    (pathOnly.has(full) ? missingMethod : missingRoute).add(`${method} ${full}`);
+    (candidates.length ? missingMethod : missingRoute).add(`${method} ${full}`);
   }
   return { missingRoute, missingMethod, allowlisted };
 }

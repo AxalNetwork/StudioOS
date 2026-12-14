@@ -74,7 +74,6 @@ date cloudflare-worker/test/article_approvals_d1292.test.ts 2
 date cloudflare-worker/test/article_metrics_d1294.test.ts 1
 date cloudflare-worker/test/article_publish_at_d484.test.ts 10
 date cloudflare-worker/test/article_queue_d1291.test.ts 1
-date cloudflare-worker/test/assistant_interviews_d667.test.ts 1
 date cloudflare-worker/test/auth_google.test.ts 5
 date cloudflare-worker/test/auth_google_popup_d722.test.ts 2
 date cloudflare-worker/test/auth_path_bounded.test.mjs 6
