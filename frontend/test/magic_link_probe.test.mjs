@@ -457,15 +457,21 @@ test('the gap calculator is right about the crons in this repo', () => {
 });
 
 test('both workflows serialize requests for the shared probe mailbox', () => {
-  const group = (path) => {
+  // #10264: this probe's runs all send, so its group is fixed. The insert probe sends only on a manual public-edge
+  // run: its group is an expression whose fallback (the sending path) is the mailbox group, and its scheduled D1
+  // reads take a group of their own (magic_link_insert_probe.test.mjs evaluates the expression per trigger).
+  const group = (path, fixed) => {
     const wf = read(path);
     const block = /^concurrency:\n((?:  .*\n)+)/m.exec(wf)?.[1] || '';
     assert.match(block, /^  cancel-in-progress: false$/m, path);
-    const name = /^  group: ([a-z0-9-]+)$/m.exec(block)?.[1];
-    assert.ok(name, `Missing fixed mailbox concurrency group in ${path}`);
+    const name = fixed
+      ? /^  group: ([a-z0-9-]+)$/m.exec(block)?.[1]
+      : /^  group: \$\{\{ .+ \|\| '([a-z0-9-]+)' \}\}$/m.exec(block)?.[1];
+    assert.ok(name, `Missing mailbox concurrency group in ${path}`);
     return name;
   };
-  assert.equal(group(WORKFLOW), group('.github/workflows/magic-link-insert-probe.yml'));
+  assert.equal(group(WORKFLOW, true), 'production-magic-link-mailbox');
+  assert.equal(group('.github/workflows/magic-link-insert-probe.yml', false), group(WORKFLOW, true));
 });
 
 test('the schedule cannot trip the limiter the worker actually enforces', () => {
