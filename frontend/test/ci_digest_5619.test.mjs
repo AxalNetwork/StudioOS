@@ -59,7 +59,7 @@ test('older pushes and fork runs never write',async()=>{
  }
 });
 test('report counts distinct red pushes through the first green SHA',async()=>{
- const api=async(m,p)=>p.startsWith('pulls/')?{head:{ref:'branch'}}:{workflow_runs:[{pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-01'},{pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-02'},{pull_requests:[{number:12}],head_sha:'b',conclusion:'success',created_at:'2026-01-03'}]};
+ const api=async(m,p)=>p.startsWith('pulls/')?{head:{ref:'branch'}}:p.includes('/jobs?')?{jobs:[{name:'test:drift (full suite)',conclusion:'success'}]}:{workflow_runs:[{id:1,pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-01'},{id:2,pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-02'},{id:3,pull_requests:[{number:12}],head_sha:'b',conclusion:'success',created_at:'2026-01-03'}]};
  assert.deepEqual(await pushesToGreen({api,pr:12}),{pr:12,pushesToGreen:2});
 });
 test('digest alone has write permission, base-SHA checkout and no gate dependency on digest',()=>{
