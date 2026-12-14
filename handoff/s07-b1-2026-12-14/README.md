@@ -32,3 +32,15 @@ The bundle's prerequisites are the three remote heads above. Then, on each PR br
 session, once publication is allowed): `git merge --ff-only b1/<branch>`; each local commit sits directly on
 the live remote head, so it fast-forwards. Patches (`patches/<issue>/*.patch`) apply with `git am` on the
 same heads. Check `SHA256SUMS` first: `sha256sum -c SHA256SUMS`.
+
+## Full `npm run test:drift` on #10112 local head `202e8617a8` (incomplete)
+
+After `npm run build` (exit 0), the run was stopped by the session's 2-hour background limit (exit 143) inside
+`test:guards`. Up to there: test:frontend 22,955 tests, 0 failed (2 skipped, 8 todo); test:worker 24,555, 0 failed
+(2 skipped, 2 todo); test:meeting-bot 220, 0 failed (54 skipped by name, no browser); test:merge-control 236/236;
+test:retention 1,200/1,200; guards 41 of 69 passed, 0 failed, 1 interrupted, 27 not run. Not reached: the
+rest of test:guards, test:types, test:types:frontend, lint:undef, check-dark-mode (worker `tsc` was run separately:
+exit 0). Log: `evidence/10112_test_drift_incomplete.log`. Not restarted. CI's full suite is the complete record.
+
+Drift parts for the other two local commits: #10225 `test:retention` 1,207/1,207 (after the build; the first run
+failed only because `docs/` was not built); #10242 `test:meeting-bot` 225 tests, 0 failed, 54 skipped, tsc 0.
