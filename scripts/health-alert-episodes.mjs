@@ -7,7 +7,7 @@ const marker = /\n?<!-- studioos-health:v1 ([^\n]+) -->/g;
 const locks = new Map();
 export function safeHealthFacts(facts = {}) {
   const out = {};
-  for (const key of ['pr', 'queued', 'waitedMin', 'days', 'failedCount', 'ignored', 'identityCount', 'ageHours', 'objectCount', 'byteCount']) if (Number.isSafeInteger(Number(facts[key])) && Number(facts[key]) >= 0) out[key] = Number(facts[key]);
+  for (const key of ['pr', 'queued', 'waitedMin', 'days', 'failedCount', 'ignored', 'identityCount', 'ageHours', 'objectCount', 'byteCount', 'backupIntervalSeconds', 'backupPointAgeSeconds']) if (Number.isSafeInteger(Number(facts[key])) && Number(facts[key]) >= 0) out[key] = Number(facts[key]);
   if (['run_failed', 'heartbeat_missing', 'heartbeat_invalid', 'run_reported_failure', 'copy_missing', 'missed_run', 'healthy'].includes(facts.backupReason)) out.backupReason = facts.backupReason;
   // D8754: only the named reasons and workflow files, never a run's log, secret or environment detail.
   const opsReasons = Array.isArray(facts.opsReasons) ? facts.opsReasons.filter(r => OPS_REASONS.includes(r)) : [];
