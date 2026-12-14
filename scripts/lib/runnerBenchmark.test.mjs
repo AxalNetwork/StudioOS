@@ -8,7 +8,7 @@ import { collect } from '../runner-benchmark-report.mjs';
 import { partsOf } from '../test-drift-parts.mjs';
 import { readFileSync } from 'node:fs';
 const price = { paid: { usdPerMinute: 0.02, url: 'https://example.test/pricing', asOf: '2026-11-12' } };
-const job = (over = {}) => ({ lane: 'paid', name: 'suite', created_at: '2026-11-12T00:00:00Z', started_at: '2026-11-12T00:01:30Z', completed_at: '2026-11-12T00:02:36Z', conclusion: 'success', ...over });
+const job = (over = {}) => ({ lane: 'paid', name: 'suite', runner_id: 1, created_at: '2026-11-12T00:00:00Z', started_at: '2026-11-12T00:01:30Z', completed_at: '2026-11-12T00:02:36Z', conclusion: 'success', ...over });
 test('wall includes wait; cost rounds every job up, not the sum down', () => {
   const [r] = summarise([job(), job({ started_at: '2026-11-12T00:03:00Z', completed_at: '2026-11-12T00:04:06Z' })], price);
   assert.equal(r.wallMin, 4.1); assert.equal(r.billedMinutes, 4); assert.equal(r.costUsd, 0.08);

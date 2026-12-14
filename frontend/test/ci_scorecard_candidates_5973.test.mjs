@@ -17,7 +17,7 @@ const CI = ['test:drift (full suite)', 'worker (typecheck)', 'frontend (build)',
 
 /** A required job: queued at the request, started at `start`, done at `end` (null = still running). */
 const job = (name, at, start, end, conclusion = end === null ? null : 'success') => ({
-  name, created_at: t(at), started_at: t(start), completed_at: end === null ? null : t(end),
+  name, runner_id: 1, created_at: t(at), started_at: t(start), completed_at: end === null ? null : t(end),
   status: end === null ? 'in_progress' : 'completed', conclusion,
 });
 /** The four queue workflow runs of one candidate. `jobs(name)` gives [start, end, conclusion?]; `sampled: false` leaves every run without jobs. */
@@ -63,7 +63,7 @@ test('one row per merge-group head SHA, each with exactly one outcome', () => {
   assert.deepEqual(rows.map(r => r.headSha).sort(), ['a', 'b', 'c', 'd', 'e'].map(sha));
   for (const r of rows) assert.ok(m.OUTCOMES.includes(r.outcome), r.outcome);
   assert.deepEqual(m.outcomeCounts(rows), { n: 5, counts: {
-    'deadline-expired': 1, 'failed-check': 1, 'cancelled-or-superseded': 1, merged: 1, 'missing-evidence': 1 } });
+    'deadline-expired': 1, 'failed-check': 1, 'cancelled-or-superseded': 1, merged: 1, 'missing-evidence': 1, 'lost-ref': 0 } });
 });
 
 test('a healthy late candidate is merged, with its request, first start and last required check', () => {
@@ -152,7 +152,7 @@ test('timeline parsing keeps the ending event, the merged commit and only a stri
 
 test('the Markdown counts rows per class and the request plan fits under the stated cap', () => {
   const md = m.report({ runs, prs, start: T0, now: T0 + 86_400_000, requests: 0, rows, deadline: 90 });
-  assert.match(md, /\| Merge-group candidates by outcome \| deadline-expired 1, failed-check 1, cancelled-or-superseded 1, merged 1, missing-evidence 1 \(n=5\); deadline 90 min;/);
+  assert.match(md, /\| Merge-group candidates by outcome \| deadline-expired 1, failed-check 1, cancelled-or-superseded 1, merged 1, missing-evidence 1, lost-ref 0 \(n=5\); deadline 90 min;/);
   // D5973 part 2: one plan for D5973's candidates and D6678's queue listing.
   const b = m.BUDGET;
   const plan = m.requestPlan();
@@ -192,7 +192,7 @@ test('the rows read every listing: a candidate split across the queue listing an
   assert.equal(m.candidateRows({ runs: union, prs: [split], deadline: 90 })[0].outcome, 'failed-check');
   // The report's own default reads both listings too.
   assert.match(m.report({ runs: [gitleaks, migrations], queueRuns: [ci], prs: [split], start: T0, now: T0 + 86_400_000, requests: 0 }),
-    /\| Merge-group candidates by outcome \| deadline-expired 0, failed-check 1, cancelled-or-superseded 0, merged 0, missing-evidence 0 \(n=1\)/);
+    /\| Merge-group candidates by outcome \| deadline-expired 0, failed-check 1, cancelled-or-superseded 0, merged 0, missing-evidence 0, lost-ref 0 \(n=1\)/);
   // A row with jobs wins over the same id without; a candidate missing one workflow's run is missing evidence, never guessed.
   const bare = { ...gitleaks, jobs: undefined };
   assert.equal(m.unionRuns([bare], [gitleaks])[0], gitleaks);
