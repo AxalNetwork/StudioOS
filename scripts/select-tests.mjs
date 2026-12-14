@@ -3,11 +3,12 @@
 // replay `--backtest`, or pick the PR base's trace; never skips CI execution.
 //
 // D5610: advisory selection records only. CI still executes the full suite.
-import { readFileSync, writeFileSync, readdirSync, existsSync, globSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { select, score, report, ALWAYS, traceAtOrBefore, replayInputs } from './lib/selectTests.mjs';
+import { suiteFiles } from './lib/testSuites.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const json = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
@@ -17,14 +18,9 @@ const runGit = (args) => {
   return r.stdout.trim();
 };
 
+// D10227: the same suite list the tracer expects (`ci/merge-test-deps.mjs` EXPECTED), from one module.
 export function testFiles() {
-  const { scripts } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
-  return [...new Set(['test:frontend', 'test:worker', 'test:meeting-bot', 'test:retention'].flatMap((key) => {
-    const cmd = scripts[key];
-    const part = cmd.slice(cmd.indexOf(' --test ') + 8).split(' && ')[0];
-    const patterns = part.match(/'[^']*'|"[^"]*"|\S+/g) || [];
-    return patterns.flatMap((p) => [...globSync(p.replace(/^['"]|['"]$/g, ''), { cwd: root })]);
-  }))].sort();
+  return suiteFiles();
 }
 
 export function importGraph(tests) {
