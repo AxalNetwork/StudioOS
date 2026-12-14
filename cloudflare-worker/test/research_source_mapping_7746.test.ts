@@ -503,11 +503,14 @@ test('13. keys follow D7326: name key, bare host', () => {
 test('D7754: the list and the one-record read return the lists a reviewer chooses from, as the service checks them', async () => {
   // Mutations checked: vocabulary dropped from the list → undefined; dropped from the record read → undefined; a kind's
   // allowed decisions widened in the copy sent → differs from KIND_DECISIONS.
-  const { VOCABULARY, KINDS, DECISIONS, KIND_DECISIONS, TARGET_TYPES, GROUNDS, REASON_CODES, OUTCOMES, UNRESOLVED_KINDS } = await import('../src/services/researchSourceMapping.ts');
+  const { VOCABULARY, KINDS, DECISIONS, KIND_DECISIONS, TARGET_TYPES, GROUNDS, REASON_CODES, REASON_DECISIONS, UNRESOLVED_REASON_CODES, OUTCOMES, UNRESOLVED_KINDS } = await import('../src/services/researchSourceMapping.ts');
   const f = await fixture();
   const want = {
     kinds: [...KINDS], decisions: [...DECISIONS], kind_decisions: JSON.parse(JSON.stringify(KIND_DECISIONS)), target_types: [...TARGET_TYPES],
-    grounds: [...GROUNDS], reason_codes: [...REASON_CODES], outcomes: [...OUTCOMES], unresolved: [...UNRESOLVED_KINDS],
+    grounds: [...GROUNDS], reason_codes: [...REASON_CODES],
+    // D10208: which decisions each reason goes with, and the reasons a `defer` takes.
+    reason_decisions: JSON.parse(JSON.stringify(REASON_DECISIONS)), unresolved_reason_codes: [...UNRESOLVED_REASON_CODES],
+    outcomes: [...OUTCOMES], unresolved: [...UNRESOLVED_KINDS],
   };
   assert.deepEqual(JSON.parse(JSON.stringify(VOCABULARY)), want);
   const list = await su(f, 'GET', '/mappings');
