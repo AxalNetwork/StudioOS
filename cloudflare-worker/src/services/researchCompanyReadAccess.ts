@@ -173,7 +173,7 @@ export const NOT_PROJECTIONS: Readonly<Record<string, string>> = Object.freeze({
   'routes/research_markets.ts#listed': 'The Listed companies read returns no directory company record.',
   'routes/research_company_mapping.ts': 'Admin writes (requireAdmin): recompute and sector overrides; no member read.',
   'routes/research_company_reviews.ts': 'Admin writes to the review ledger (requireAdmin); no member read.',
-  'services/researchFundOrgRole.ts': 'Imported by no route on main. Its own viewer rule (D7826: a company-linked organisation only for an account the Companies rule admits) applies when a fund org-role read lands, which registers itself here.',
+  'services/researchFundOrgRole.ts': 'Read by the fund directory, the fund profile and the fund mandate (D7844). Its own viewer rule (D7826) hides a company-linked organisation from an account the Companies rule does not admit, and from every account while that company is not served (REACHABLE_COMPANIES), so it returns no directory company record.',
   'routes/research_project_findings.ts': 'Reads the analysis copies attachments already stored; the subject was decided when the copy was made (analysis_copy).',
 });
 
