@@ -83,10 +83,30 @@ export async function pushesToGreen({ api, pr }) {
   if (!/^[1-9]\d*$/.test(String(pr))) throw new Error('invalid pull request');
   const pull = await api('GET', `pulls/${pr}`);
   const runs = await pages(api, `actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(pull.head.ref)}`, 'workflow_runs');
-  const ordered = runs.filter(r => r.pull_requests?.some(p => p.number === Number(pr))).sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  // D10251: GitHub drops closed PRs from this array. Match their actual commits, never just a reused branch name.
+  const commits = runs.some(r => !r.pull_requests?.length) ? await pages(api, `pulls/${pr}/commits`) : [];
+  const shas = new Set(commits.map(c => c.sha));
+  const ordered = runs.filter(r => r.pull_requests?.length ? r.pull_requests.some(p => p.number === Number(pr))
+    : shas.has(r.head_sha)).sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
+  if (!ordered.length) return { pr: Number(pr), pushesToGreen: null, reason: 'unknown: no run could be tied to this pull request' };
   const heads = new Set();
-  for (const run of ordered) { heads.add(run.head_sha); if (run.conclusion === 'success') return { pr: Number(pr), pushesToGreen: heads.size }; }
-  return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'No green run in the bounded history' };
+  for (const run of ordered) {
+    heads.add(run.head_sha);
+    if (run.conclusion !== 'success') continue;
+    let jobs;
+    try { jobs = await pages(api, `actions/runs/${run.id}/jobs?filter=latest`, 'jobs'); }
+    catch { return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'unknown: full-suite jobs could not be read' }; }
+    const full = jobs.find(j => j.name === 'test:drift (full suite)');
+    const draft = jobs.some(j => j.name === 'test:drift (draft fast tier)');
+    // A non-rest suite part proves the full tier even if the aggregate gate is not in an older run's job list.
+    const fullParts = jobs.some(j => /^suite \((?:frontend|worker)-/.test(j.name));
+    if (!draft && (full?.conclusion === 'success' || (!full && fullParts && jobs.some(j => j.name === 'landing gate' && j.conclusion === 'success')))) {
+      return { pr: Number(pr), pushesToGreen: heads.size };
+    }
+    // A success whose tier cannot be read may have been the first full green: no later run can settle the count.
+    if (!draft && !full && !fullParts) return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'unknown: a successful run lacks full-suite tier evidence' };
+  }
+  return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'No full-suite green run in the bounded history' };
 }
 export async function main(argv = process.argv.slice(2)) {
   try {
