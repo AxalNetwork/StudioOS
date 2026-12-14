@@ -131,10 +131,10 @@ function globMatch(pattern, path) {
       // Trying k = si first is what lets a double star followed by a slash match no folder.
       for (let k = si; k <= path.length && !ok; k += 1) ok = at(next, k);
     } else if (pattern[pi] === '*') {
-      ok = false;
-      for (let k = si; k <= path.length && !ok; k += 1) {
+      // Try each end point from si up to the next `/` or the path's end; never index past the end.
+      for (let k = si; ; k += 1) {
         ok = at(pi + 1, k);
-        if (path[k] === '/') break;
+        if (ok || k >= path.length || path[k] === '/') break;
       }
     } else if (pattern[pi] === '?') ok = si < path.length && path[si] !== '/' && at(pi + 1, si + 1);
     else ok = si < path.length && path[si] === pattern[pi] && at(pi + 1, si + 1);
