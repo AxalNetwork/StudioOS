@@ -63,20 +63,23 @@ export default function researchBoard(role, api) {
         columns: ['Document', 'Kind', 'State', 'Added'],
         empty: 'Nothing is in your library yet, so Ask has nothing to read.',
         summary: (d) => summary(
-          count(d?.indexed, 'answerable', 'answerable'),
-          count(d?.not_indexed, 'not answerable', 'not answerable'),
+          // D9832: `answerable` is each row's `in_ask` (D4610). `indexed`
+          // counted an indexed client share, which Ask never reads.
+          count(d?.answerable, 'answerable', 'answerable'),
+          count(d?.not_answerable, 'not answerable', 'not answerable'),
         ),
         rows: (d) => top(d?.items).map((x) => [
           x.title, x.kind, x.index_state, day(x.created_at),
         ]),
         // D391 — "Nobody can send you a document" stopped being true for an
         // advisor at migration 218: a founder can open their data room to a named
-        // advisor. Those files are read on Client prep under the founder's grant
-        // and never copied here, so the library sentence is about the library.
+        // advisor. D9832: such a file IS listed here, read-only, as "From
+        // [venture]" (`GET /api/research/documents`, `source: 'client'`); the
+        // old "never copied here" was wrong. It stays out of Ask.
         footnote: () => (isPartner
           ? 'Only what you uploaded yourself. Ask answers from these documents and nothing else.'
-          : 'Only what you uploaded yourself. Files a founder opens to you under a grant are read '
-            + 'in Client prep and never copied here, so Ask cannot cite them.'),
+          : 'Only what you uploaded yourself is in Ask. A file a founder opens to you under a grant is '
+            + 'listed here read-only, marked From and the venture, and Ask cannot cite it; its brief is on Client prep.'),
       },
     ],
   };
