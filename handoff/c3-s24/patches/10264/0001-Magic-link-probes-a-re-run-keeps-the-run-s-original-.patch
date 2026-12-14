@@ -1,0 +1,124 @@
+From f0783e8d8d7118a71e608741ed337b634c6d896d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:04:12 +0000
+Subject: [PATCH] Magic-link probes: a re-run keeps the run's original request
+ time (#10264)
+
+The send-age check read `run_started_at` for a re-run. That time restarts with
+each attempt, so re-running a request that sat in the mailbox queue for hours
+would have sent it as if it were new. The issue asks for the run's creation
+time, so every attempt now counts from the original `created_at`. To probe
+again after a stale run, dispatch a new run.
+
+A new test reads the triggers from both workflows (every event, every declared
+`probe` option, and one undeclared option). Every run that sends must be in
+production-magic-link-mailbox, and every run that only reads must take a group
+of its own run.
+
+Agent-Slot: S24
+Agent-Task: #10264
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Dzfwa5YkTdvqQ5ChF9wPCD
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../architecture/decisions/D10264.md          |  4 ++-
+ .../test/magic_link_insert_probe.test.mjs     | 31 ++++++++++++++++---
+ scripts/lib/magicLinkSendAge.mjs              | 10 +++---
+ 3 files changed, 34 insertions(+), 11 deletions(-)
+
+diff --git a/documentation/architecture/decisions/D10264.md b/documentation/architecture/decisions/D10264.md
+index ece5eb16..fcee361a 100644
+--- a/documentation/architecture/decisions/D10264.md
++++ b/documentation/architecture/decisions/D10264.md
+@@ -17,7 +17,9 @@
+ - **Every send waits in the mailbox group.** Every round-trip run sends, so its group stays fixed.
+ - **A send checks its age first.** `scripts/check-magic-link-send-age.mjs` reads this run's own record with the job
+   token (`actions: read`, no production or mailbox credential). `scripts/lib/magicLinkSendAge.mjs` compares the run's
+-  `created_at` with now (for a re-run, `run_started_at`):
++  original `created_at` with now, for every attempt. A re-run keeps its first attempt's time, because
++  `run_started_at` restarts with each attempt and would let a re-run of an old request send; to probe again after a
++  stale run, dispatch a new one:
+   - up to 30 minutes, the request is FRESH and the link is sent;
+   - past 30 minutes, it is STALE. The run ends "STALE REQUEST, NOT SENT", with a warning, and is not green;
+   - no usable time, or a time more than 2 minutes in the future, is UNREADABLE. Nothing is sent and the run ends
+diff --git a/frontend/test/magic_link_insert_probe.test.mjs b/frontend/test/magic_link_insert_probe.test.mjs
+index 1ab80547..39b2e51b 100644
+--- a/frontend/test/magic_link_insert_probe.test.mjs
++++ b/frontend/test/magic_link_insert_probe.test.mjs
+@@ -1067,15 +1067,18 @@ test('#10264: a run created 3 hours ago sends nothing and reports stale; one cre
+   assert.equal(SEND_MAX_AGE_MS, 30 * 60_000);
+   assert.equal(sendAge(created(SEND_MAX_AGE_MS), now).send, true);
+   assert.equal(sendAge(created(SEND_MAX_AGE_MS + 1), now).state, 'STALE');
+-  // A re-run counts from when it was asked for again, not from the first attempt.
++  // A re-run keeps the run's original creation time: re-running an old request just now does not make it fresh.
+   const rerun = created(5 * 3_600_000, { run_attempt: 2, run_started_at: new Date(now - 2 * 60_000).toISOString() });
+-  assert.equal(requestedAtMs(rerun), now - 2 * 60_000);
+-  assert.equal(sendAge(rerun, now).send, true);
+-  assert.equal(sendAge({ ...rerun, run_started_at: new Date(now - 2 * 3_600_000).toISOString() }, now).state, 'STALE');
++  assert.equal(requestedAtMs(rerun), now - 5 * 3_600_000);
++  assert.deepEqual([sendAge(rerun, now).send, sendAge(rerun, now).state], [false, 'STALE']);
++  // ... and a re-run of a request still inside the limit is fresh, on either side of the boundary.
++  const recentRerun = (ms) => created(ms, { run_attempt: 3, run_started_at: new Date(now).toISOString() });
++  assert.equal(sendAge(recentRerun(SEND_MAX_AGE_MS), now).send, true);
++  assert.equal(sendAge(recentRerun(SEND_MAX_AGE_MS + 1), now).state, 'STALE');
+   // Small clock skew is fresh; anything unreadable is not sent.
+   assert.equal(sendAge(created(-CLOCK_SKEW_MS), now).send, true);
+   for (const run of [null, {}, { created_at: '' }, { created_at: 'yesterday' }, created(-CLOCK_SKEW_MS - 60_000),
+-    { run_attempt: 2, created_at: new Date(now).toISOString() }]) {
++    { run_attempt: 2, run_started_at: new Date(now).toISOString() }]) {
+     const r = sendAge(run, now);
+     assert.deepEqual([r.send, r.state], [false, 'UNREADABLE'], JSON.stringify(run));
+   }
+@@ -1208,3 +1211,21 @@ test('#10264: stale messages: after a queue releases, the round trip sees only i
+   assert.equal(isFreshMessage({ internalDate: String(ownRequestedAt) }, ownRequestedAt), false);
+   assert.equal(isFreshMessage({ internalDate: 'n/a' }, ownRequestedAt), false);
+ });
++
++test('#10264: for every trigger the workflows declare, and any future probe option, a send cannot leave the mailbox group', () => {
++  for (const file of [INSERT_WF, MAIL_WF]) {
++    const doc = parseYaml(read(file));
++    const options = doc.on.workflow_dispatch?.inputs?.probe?.options ?? [];
++    const contexts = Object.keys(doc.on).flatMap((event) => (event === 'workflow_dispatch'
++      // Each declared option, and one the workflow does not declare yet: a new option must not send outside the group.
++      ? [...options, 'a-future-option'].map((probe) => ({ event, inputs: { probe } }))
++      : [{ event, inputs: {} }]));
++    assert.ok(contexts.length >= 2, `${file}: no triggers were read`);
++    for (const { event, inputs } of contexts) {
++      const { group, steps } = plan(file, { github: { event_name: event, run_id: 9001 }, inputs, steps: FRESH });
++      const label = `${file} on ${event}${inputs.probe ? ` (${inputs.probe})` : ''}`;
++      if (sends(steps)) assert.equal(group, MAILBOX, `${label} sends outside the mailbox group`);
++      else assert.ok(reads(steps) && group !== MAILBOX && group.endsWith('-9001'), `${label} neither sends nor reads in a group of its own run`);
++    }
++  }
++});
+diff --git a/scripts/lib/magicLinkSendAge.mjs b/scripts/lib/magicLinkSendAge.mjs
+index 77ee14fd..663568b1 100644
+--- a/scripts/lib/magicLinkSendAge.mjs
++++ b/scripts/lib/magicLinkSendAge.mjs
+@@ -7,9 +7,10 @@
+  * run's request time is compared with now: past SEND_MAX_AGE_MS the send is skipped and the run ends "stale request,
+  * not sent", never green.
+  *
+- * The request time is the run's `created_at` (when the schedule or the dispatch queued it). A re-run (attempt 2 and
+- * later) was asked for again by a person, so its `run_started_at` counts instead. A run whose time cannot be read is
+- * not sent either: an unknown age is not a fresh one.
++ * The request time is the run's original `created_at` (when the schedule or the dispatch queued it), for every attempt.
++ * A re-run keeps that time: `run_started_at` restarts with each attempt, so reading it would let a re-run of a request
++ * hours old send as if it were new. To probe again after a stale run, dispatch a new run. A run whose time cannot be
++ * read is not sent either: an unknown age is not a fresh one.
+  */
+ export const SEND_MAX_AGE_MS = 30 * 60_000;
+ // GitHub's clock and the runner's can disagree by a little; a request a few seconds "in the future" is a fresh one.
+@@ -17,8 +18,7 @@ export const CLOCK_SKEW_MS = 2 * 60_000;
+ 
+ /** The instant the run asked to send, in ms, or NaN when the run record does not say. */
+ export function requestedAtMs(run) {
+-  const attempt = Number(run?.run_attempt ?? 1);
+-  const value = attempt > 1 ? run?.run_started_at : run?.created_at;
++  const value = run?.created_at;
+   return typeof value === 'string' && value ? Date.parse(value) : Number.NaN;
+ }
+ 
+-- 
+2.43.0
+
