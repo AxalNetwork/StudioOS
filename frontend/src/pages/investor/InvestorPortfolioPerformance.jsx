@@ -201,7 +201,8 @@ function Cohorts({ cohorts, onRetry }) {
           {' '}<button type="button" className="pf-link-button" onClick={onRetry} data-testid="button-retry-perf-cohorts-distributions">Retry</button>
         </p>
       ) : null}
-      <p className="pf-foot" data-testid="perf-cohorts-foot">
+      {/* #10243: help text, so the failed-read check of scripts/check-workspace-frames.mjs does not read its "$0" as a figure. */}
+      <p className="pf-foot" data-testid="perf-cohorts-foot" data-help="true">
         DPI is distributed ÷ invested; TVPI is (distributed + carrying value) ÷ invested. A cohort with nothing distributed shows $0.
         {' '}The Book row is every listed position{cohorts.undated ? `, including ${cohorts.undated} with no first-cheque date that ${cohorts.undated === 1 ? 'is' : 'are'} in no cohort` : ''}
         {cohorts.unlisted ? `, and ${cohorts.unlisted} distributed by companies with no listed position` : ''}.
