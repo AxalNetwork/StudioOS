@@ -2,6 +2,8 @@
 // aggregate reporting; tests in `selectTests.test.mjs`.
 //
 // D5610: conservative affected-test selection and shadow scoring; no test is skipped by CI.
+import { runEvidence } from './shardPlan.mjs';
+
 export const FAN_IN_MAX = 500;
 export const STALE_COMMITS = 20;
 export const ALWAYS = Object.freeze(['test:guards', 'test:types', 'test:types:frontend', 'build']);
@@ -111,10 +113,11 @@ export function traceAtOrBefore(commits, artifacts) {
   const rows = Array.isArray(artifacts) ? artifacts : [];
   for (const [ageCommits, sha] of (Array.isArray(commits) ? commits : []).slice(0, STALE_COMMITS + 1).entries()) {
     if (!/^[a-f0-9]{40}$/.test(sha)) return null;
-    // D10230: a run known to have failed or been cancelled never supplies a trace. Artifact listings do not carry the
-    // run's conclusion; the trace's own `complete` flag, checked by select(), is what refuses a partial one.
+    // D10230: a run known not to have succeeded never supplies a trace (`runEvidence`, shared with the timing picker).
+    // Artifact listings do not carry the run's conclusion; the trace's own `complete` flag, checked by select(), is
+    // what refuses a partial one.
     const hit = rows.filter((a) => a && !a.expired && a.name === `test-deps-${sha}` && a.workflow_run?.head_sha === sha
-      && (a.workflow_run?.conclusion === undefined || a.workflow_run.conclusion === 'success') && Number.isSafeInteger(a.id) && a.id > 0 && typeof a.created_at === 'string')
+      && runEvidence(a) !== 'not-success' && Number.isSafeInteger(a.id) && a.id > 0 && typeof a.created_at === 'string')
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)[0];
     if (hit) return { id: hit.id, created_at: hit.created_at, sha, ageCommits };
   }

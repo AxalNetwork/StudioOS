@@ -45,8 +45,20 @@ export function planParts({ files, timings = {}, parts }) {
 export function newestMainArtifact(artifacts, commits) {
   const main = new Set(commits.map((c) => c.sha));
   // D10230: the exact name of a trace for that SHA (never `test-deps-partial-…` or another suffix), and never a run
-  // known to have failed. Timing weights from an incomplete trace are refused again by `timingsOf`.
+  // known not to have succeeded. Timing weights from an incomplete trace are refused again by `timingsOf`.
   return artifacts.filter((a) => !a.expired && a.name === `test-deps-${a.workflow_run?.head_sha}` && Number.isSafeInteger(a.id) && a.id > 0 && main.has(a.workflow_run?.head_sha)
-    && (a.workflow_run?.conclusion === undefined || a.workflow_run.conclusion === 'success'))
+    && runEvidence(a) !== 'not-success')
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)[0] || null;
+}
+
+// D10230: what an artifact row says about the run that uploaded it, for both trace pickers (this file's
+// `newestMainArtifact` and `selectTests.mjs` `traceAtOrBefore`). `verified-success` only when the row carries
+// `conclusion: 'success'`. `unavailable` when it carries none, which is the usual case: GitHub's artifact listing
+// omits the run's conclusion, so such a pick proves nothing about its run, and only the file's own `complete` flag
+// can make it usable. `not-success` for any other conclusion, `null` included (a run not yet concluded); a picker
+// never takes one.
+export function runEvidence(artifact) {
+  const run = artifact?.workflow_run;
+  if (!run || typeof run !== 'object' || !Object.hasOwn(run, 'conclusion') || run.conclusion === undefined) return 'unavailable';
+  return run.conclusion === 'success' ? 'verified-success' : 'not-success';
 }

@@ -7,11 +7,14 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 
 import { resolve, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { runEvidence } from './lib/shardPlan.mjs';
 import { select, score, report, ALWAYS, traceAtOrBefore, replayInputs } from './lib/selectTests.mjs';
 import { suiteFiles } from './lib/testSuites.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const json = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
+// D10230: the stderr wording for a trace pick's run evidence (`runEvidence` in lib/shardPlan.mjs).
+const evidenceNote = (e) => e === 'verified-success' ? 'concluded success' : 'conclusion unavailable from the artifact listing; only the file\'s own complete flag makes it usable';
 const runGit = (args) => {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (r.status !== 0) throw new Error('git evidence unavailable');
@@ -54,7 +57,10 @@ export function main(argv) {
     // D5610-p3: <commits file, base first> <directory of exact-name `actions/artifacts?name=` responses>.
     const commits = readFileSync(argv[1], 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
     const artifacts = recordsIn(argv[2]).flatMap((r) => Array.isArray(r.artifacts) ? r.artifacts : []);
-    console.log(JSON.stringify(traceAtOrBefore(commits, artifacts) || {}));
+    const pick = traceAtOrBefore(commits, artifacts);
+    console.log(JSON.stringify(pick || {}));
+    // D10230: say on stderr (logged, never parsed) whether the pick's run is known to have succeeded or only unrefuted.
+    if (pick) console.error(`trace artifact ${pick.id}: run ${evidenceNote(runEvidence(artifacts.find((a) => a?.id === pick.id)))}`);
     return;
   }
   const value = (key, fallback) => { const i = argv.indexOf(key); return i < 0 ? fallback : argv[i + 1]; };

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { select, score, traceAtOrBefore, replayInputs } from './selectTests.mjs';
-import { newestMainArtifact } from './shardPlan.mjs';
+import { newestMainArtifact, runEvidence } from './shardPlan.mjs';
 import { mergeTraces } from '../ci/merge-test-deps.mjs';
 import { timingsOf, buildPlan } from '../test-drift-parts.mjs';
 
@@ -110,5 +110,37 @@ test('backtest: a full fallback is printed as FULL, never PASS', () => {
     const line = out.stdout.split('\n').find((l) => l.startsWith(episode.firstRedCommit));
     assert.match(line, /: FULL \(incomplete-trace\)/);
     assert.doesNotMatch(line, /PASS/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('run evidence: a listed success is verified, a missing conclusion is only unavailable, anything else refuses', () => {
+  const run = (workflow_run) => ({ id: 1, name: `test-deps-${sha(1)}`, workflow_run });
+  assert.equal(runEvidence(run({ head_sha: sha(1), conclusion: 'success' })), 'verified-success');
+  for (const row of [run({ head_sha: sha(1) }), run({ head_sha: sha(1), conclusion: undefined }), run(undefined), {}, null]) assert.equal(runEvidence(row), 'unavailable');
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', 'skipped', 'neutral', null, '']) assert.equal(runEvidence(run({ head_sha: sha(1), conclusion })), 'not-success', String(conclusion));
+  // A run that has not concluded yet (conclusion: null) is refused by both pickers, like a failed one.
+  const open = { id: 9, name: `test-deps-${sha(1)}`, expired: false, created_at: '2026-12-13T10:00:00Z', workflow_run: { head_sha: sha(1), conclusion: null } };
+  assert.equal(traceAtOrBefore([sha(1)], [open]), null);
+  assert.equal(newestMainArtifact([open], [{ sha: sha(1) }]), null);
+});
+
+test('both picker CLIs keep stdout unchanged and say on stderr whether the run is verified or only unrefuted', () => {
+  const dir = mkdtempSync(join(tmpdir(), 's22-10230-cli-'));
+  try {
+    const listed = (conclusion) => ({ id: 42, name: `test-deps-${sha(1)}`, expired: false, created_at: '2026-12-13T10:00:00Z', workflow_run: { head_sha: sha(1), ...(conclusion ? { conclusion } : {}) } });
+    writeFileSync(join(dir, 'line.txt'), `${sha(1)}\n`);
+    writeFileSync(join(dir, 'commits.json'), JSON.stringify([{ sha: sha(1) }]));
+    for (const [conclusion, note] of [[undefined, /run conclusion unavailable from the artifact listing/], ['success', /run concluded success/]]) {
+      writeFileSync(join(dir, `${sha(1)}.json`), JSON.stringify({ artifacts: [listed(conclusion)] }));
+      writeFileSync(join(dir, 'artifacts.json'), JSON.stringify({ artifacts: [listed(conclusion)] }));
+      const trace = spawnSync(process.execPath, ['scripts/select-tests.mjs', '--trace-artifact', join(dir, 'line.txt'), dir], { encoding: 'utf8' });
+      assert.equal(trace.status, 0, trace.stderr);
+      assert.deepEqual(JSON.parse(trace.stdout), { id: 42, created_at: '2026-12-13T10:00:00Z', sha: sha(1), ageCommits: 0 });
+      assert.match(trace.stderr, note);
+      const timing = spawnSync(process.execPath, ['scripts/test-drift-parts.mjs', '--main-artifact', join(dir, 'artifacts.json'), join(dir, 'commits.json')], { encoding: 'utf8' });
+      assert.equal(timing.status, 0, timing.stderr);
+      assert.equal(timing.stdout, '42\n');
+      assert.match(timing.stderr, note);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

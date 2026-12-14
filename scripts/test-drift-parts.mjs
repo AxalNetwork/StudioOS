@@ -32,7 +32,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { planParts, assertExactOnce, newestMainArtifact } from './lib/shardPlan.mjs';
+import { planParts, assertExactOnce, newestMainArtifact, runEvidence } from './lib/shardPlan.mjs';
 import { buildGenerated } from './build-generated.mjs';
 import { failureReport, guardReports } from './lib/ciFailures.mjs';
 import { retryDecision } from './lib/flakyTests.mjs';
@@ -225,7 +225,11 @@ function main(argv) {
       throw new Error('invalid timing artifact or main commit inventory');
     }
     const artifact = newestMainArtifact(artifacts, commits);
-    if (artifact) console.log(artifact.id);
+    if (artifact) {
+      console.log(artifact.id);
+      // D10230: stdout stays the bare id the shell reads; stderr says how much the pick's run is known to prove.
+      console.error(`timing artifact ${artifact.id}: run ${runEvidence(artifact) === 'verified-success' ? 'concluded success' : "conclusion unavailable from the artifact listing; only the file's own complete flag makes its weights usable"}`);
+    }
     return 0;
   }
   const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
