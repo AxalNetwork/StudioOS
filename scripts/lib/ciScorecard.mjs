@@ -58,7 +58,8 @@ export function verdictLag(runs) {
     const fast = jobs.find(j => j.name === 'ci / fast');
     const parts = jobs.filter(j => /^suite \(.+\)$/.test(j.name));
     const landing = jobs.find(j => j.name === 'landing gate');
-    if (!lookup || !fast || !parts.length || !landing?.started_at) continue;
+    // A cancelled or queued gate can carry started_at with runner id 0 or null: that is no verdict start (D10252's hasRunner).
+    if (!lookup || !fast || !parts.length || !landing || !hasRunner(landing)) continue;
     const needed = [lookup, fast, ...parts];
     if (needed.some(j => !Number.isFinite(stamp(j.completed_at)) && j.conclusion !== 'skipped')) continue;
     const finished = needed.map(j => stamp(j.completed_at)).filter(Number.isFinite);

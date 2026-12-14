@@ -14,7 +14,7 @@ function run(lag, tier = 'draft', event = 'pull_request') {
     { name: 'merge-queue run lookup', conclusion: 'skipped', completed_at: at(0) },
     { name: 'ci / fast', completed_at: at(10) },
     { name: 'suite (rest)', completed_at: at(20) },
-    { name: 'landing gate', created_at: at(21), started_at: at(20 + lag) },
+    { name: 'landing gate', runner_id: 7, created_at: at(21), started_at: at(20 + lag) },
     { name: `test:drift (${tier === 'draft' ? 'draft fast tier' : 'full suite'})` },
     { name: 'unrelated advisory', completed_at: at(2000) },
   ] };
@@ -36,6 +36,15 @@ test('lag starts at the last prerequisite, not job creation, and separates event
   assert.deepEqual(verdictLag([skipped]), {}, 'all-skipped prerequisites with no timestamps do not throw');
   const backwards = run(-1);
   assert.deepEqual(verdictLag([backwards]), {}, 'inconsistent timestamps are not a negative wait');
+  // The suite part was cancelled at minute 22 (later than fast, at 10); the gate got a runner at minute 26.
+  const cancelledPart = run(6); cancelledPart.jobs[2] = { ...cancelledPart.jobs[2], conclusion: 'cancelled', completed_at: at(22) };
+  assert.equal(verdictLag([cancelledPart])['pull_request / draft'].p50.value, 4, 'a cancelled prerequisite ends at its recorded completion');
+  for (const runner_id of [0, null, undefined]) {
+    const noRunner = run(3); noRunner.jobs[3] = { ...noRunner.jobs[3], runner_id, conclusion: 'cancelled' };
+    assert.deepEqual(verdictLag([noRunner]), {}, `a landing gate with runner id ${runner_id} never started, whatever started_at says`);
+  }
+  const noGate = run(3); noGate.jobs.splice(4, 1);
+  assert.deepEqual(Object.keys(verdictLag([noGate])), ['pull_request / unknown'], 'an absent gate job leaves the tier unknown, never guessed');
   assert.match(report({ runs: [real], prs: [], start: Date.parse(at(0)), now: Date.parse(at(200)), requests: 0 }), /Landing verdict lag.*pull_request \/ draft: 90\.6/);
 });
 
