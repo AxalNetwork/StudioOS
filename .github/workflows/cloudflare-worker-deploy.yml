@@ -649,6 +649,45 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/check-baseline-drift.mjs
 
+  # D10225 (#10225): every queue the published Worker consumes has that Worker
+  # attached, with the dead-letter queue and retry count wrangler.toml names.
+  # Before publication `Verify required production queues` only records this,
+  # because `wrangler deploy` attaches the consumers itself; after it, a queue
+  # with no consumer would fill and never drain, so this job turns the run red.
+  # Its own job, like schema-drift: needing `deploy` alone, it cannot skip the
+  # smoke, the rollback decision or the branch redeploys.
+  queue-consumers:
+    name: production queues have their consumers attached
+    environment: production
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Verify the production environment branch policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-production-environment.mjs
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cloudflare-worker/package-lock.json
+
+      - name: Install Worker dependencies
+        run: npm ci --prefix cloudflare-worker
+
+      - name: Production queues have their consumers attached
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/check-production-queues.mjs "$GITHUB_SHA" --after-publish
+
   # D253 — EVERY BRANCH RUNS MAIN'S CODE, NOT THE CODE IT WAS PROVISIONED WITH.
   # Until this job, branch-provision.yml deployed a branch Worker once and
   # nothing deployed it again (task 356), so a fix merged here never reached

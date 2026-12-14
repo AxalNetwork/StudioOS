@@ -1,5 +1,5 @@
 /**
- * D8533 (#8533) — the queue consumer scenario harness: four ways an
+ * D8533 (#8533) — the queue consumer scenario harness: five ways an
  * at-least-once delivery goes wrong, run against ONE message, each ending in
  * one business outcome and a status a person can see.
  *
@@ -27,6 +27,9 @@
  * `retry()` reach nobody, and a fake external service the spec builds must
  * refuse work while `h.dead` is true (a dead isolate sends no email). The next
  * delivery runs in a new isolate.
+ *
+ *   transient     (D10225) the first delivery fails, the fault clears, and the
+ *                 platform's retry finishes the job, with no dead letter.
  *
  * HOW TO USE IT (#8516 and #8525 reuse it for their consumers):
  *
@@ -319,6 +322,36 @@ export async function runInterrupted<W extends QueueWorld>(spec: QueueConsumerSp
   return r;
 }
 
+/**
+ * D10225: the first delivery fails (the spec's `breakIt`), the fault clears before the
+ * platform delivers again (`heal`), and that retry finishes the job: one outcome, the done
+ * status, no dead letter, and exactly one more delivery than the failure. A consumer that
+ * swallows the failure and acks, or that never asks for the retry, ends with no outcome.
+ */
+export async function runTransient<W extends QueueWorld>(spec: QueueConsumerSpec<W>): Promise<ScenarioResult> {
+  const p = new Platform();
+  const w = await spec.setup(p);
+  const log: Delivery[] = [];
+  await spec.breakIt(w, p);
+  let healed = false;
+  const healAfterFirst: QueueConsumerSpec<W> = {
+    ...spec,
+    consumer: async (batch, env, ctx) => {
+      try { await spec.consumer(batch, env, ctx); } finally {
+        if (!healed) { healed = true; p.revive(); await spec.heal(w, p); }
+      }
+    },
+  };
+  assert.equal(await settle(healAfterFirst, w, p, w.body, log), 'acked', `${spec.name} — transient failure: the retry is acked (${JSON.stringify(log)})`);
+  const tries = log.filter((d) => d.queue === spec.queue);
+  assert.notEqual(tries[0]?.result, 'ack', `${spec.name} — transient failure: the failing delivery was acked, so nothing asks for the retry (${JSON.stringify(log)})`);
+  assert.equal(tries.length, 2, `${spec.name} — transient failure: delivered once more after the failure (${JSON.stringify(log)})`);
+  assert.equal(log.some((d) => d.queue === spec.dlqQueue), false, `${spec.name} — transient failure: nothing reaches the dead-letter queue (${JSON.stringify(log)})`);
+  const r = await observe(spec, w, log);
+  expectDone(spec, r, 'transient failure');
+  return r;
+}
+
 /** Every delivery fails: no outcome, the dead-lettered status, and one dead letter. */
 export async function runExhausted<W extends QueueWorld>(spec: QueueConsumerSpec<W>): Promise<{ result: ScenarioResult; world: W; platform: Harness }> {
   const p = new Platform();
@@ -351,13 +384,14 @@ export async function runReplay<W extends QueueWorld>(spec: QueueConsumerSpec<W>
   return r;
 }
 
-/** Register the four scenarios (one interrupted test per interruption point) as node:test tests. */
+/** Register the five scenarios (one interrupted test per interruption point) as node:test tests. */
 export function queueScenarioTests<W extends QueueWorld>(spec: QueueConsumerSpec<W>): void {
   const points = spec.interruptions?.length ? spec.interruptions : [{ label: 'its first durable write', after: () => true }];
   test(`${spec.name}: a duplicate delivery ends in one outcome (${spec.expect.done})`, async () => { await runDuplicate(spec); });
   for (const point of points) {
     test(`${spec.name}: interrupted after ${point.label}, the retry ends in one outcome (${spec.expect.done})`, async () => { await runInterrupted(spec, point); });
   }
+  test(`${spec.name}: a delivery that fails once is retried and ends in one outcome (${spec.expect.done})`, async () => { await runTransient(spec); });
   test(`${spec.name}: exhausted retries end in the dead letter with no outcome (${spec.expect.deadLettered})`, async () => { await runExhausted(spec); });
   test(`${spec.name}: the replayed dead letter ends in one outcome (${spec.expect.done})`, async () => { await runReplay(spec); });
 }
