@@ -198,6 +198,8 @@ export function timingsOf(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('invalid timings artifact');
   if (!Object.hasOwn(input, 'tests')) return input;
   if (!input.tests || typeof input.tests !== 'object' || Array.isArray(input.tests)) throw new Error('invalid timing tests');
+  // D10230: an incomplete trace's timings are not weights. Equal weights, as for a missing artifact.
+  if (input.complete !== true) return {};
   return Object.fromEntries(Object.entries(input.tests).map(([file, row]) => [file, row.wallMs]));
 }
 
