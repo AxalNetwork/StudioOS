@@ -23,7 +23,7 @@ import { readScanAlert, scanAlertBody, scanFacts } from './lib/scanScope.mjs';
 import { createHealthMonitor, runSource } from './health-alert-episodes.mjs';
 import { webhookDelivery } from './health-alert-transport.mjs';
 import { fileRecoveryHealth, latestFileSnapshotRun } from './lib/fileRecoveryHealth.mjs';
-import { WATCHED, groupPeerRuns, opsScheduleHealth, workflowHealth } from './lib/opsScheduleHealth.mjs';
+import { WATCHED, groupPeerRuns, opsScheduleHealth, withWaiting, workflowHealth } from './lib/opsScheduleHealth.mjs';
 import { readReleaseEvidence, releaseHealth, releaseWorkflowResult } from './lib/releaseHealth.mjs';
 import { exportTimeOf, pointsToRead } from './lib/backupRecoveryPoints.mjs';
 import { futureClockReport } from './future-clock-report.mjs';
@@ -147,7 +147,9 @@ async function main() {
       let runs = null, failedSteps = null, exportTimes;
       try {
         const listing = await gh(`/repos/${repo}/actions/workflows/${spec.workflow}/runs?branch=main&per_page=30`);
-        runs = Array.isArray(listing?.workflow_runs) ? listing.workflow_runs : null;
+        // #8797: the runs still waiting on an approval, however old, so a holder off the newest page is named.
+        const held = await gh(`/repos/${repo}/actions/workflows/${spec.workflow}/runs?branch=main&status=waiting&per_page=100`);
+        runs = withWaiting(listing?.workflow_runs, held?.workflow_runs);
         const finished = runs?.find(run => ['schedule', 'workflow_dispatch'].includes(run.event) && run.status === 'completed');
         if (finished?.conclusion === 'failure') {
           const jobs = await gh(`/repos/${repo}/actions/runs/${finished.id}/jobs?per_page=50`);

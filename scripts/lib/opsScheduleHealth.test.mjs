@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, opsScheduleHealth, workflowHealth } from './opsScheduleHealth.mjs';
+import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, opsScheduleHealth, withWaiting, workflowHealth } from './opsScheduleHealth.mjs';
 import { createHealthMonitor, safeHealthFacts } from '../health-alert-episodes.mjs';
 import { message } from './githubAlerts.mjs';
 
@@ -280,4 +280,42 @@ test('D9052: unreadable evidence stays active null; only run ids reach the alert
   assert.deepEqual(facts.opsBlockedBy, [44967515105, 44981282841]);
   assert.doesNotMatch(message('ops-schedules', 'open', { opsReasons: ['schedule_missed'] }), /queued behind/);
   assert.match(message('ops-schedules', 'open', { opsReasons: ['queued_behind'], opsBlockedBy: [1, 2] }), /waiting runs 1, 2; approve, reject or cancel them/);
+});
+
+// #8797, 2026-12-13: the probe's newest 30 runs were all `pending` behind run 44981282841, waiting on production-ops
+// since 2026-11-22. That run was not on the page, so the check said no_recent_success and named no blocker.
+test('#8797: a holder off the newest page is read on its own, reported, and named while it holds the group', () => {
+  const now = Date.parse('2026-12-13T13:06:00Z');
+  const page = Array.from({ length: 30 }, (_, i) => run(49085967203 - i, now - (2 + i * 4) * H, 'pending'));
+  const holder = run(44981282841, Date.parse('2026-11-22T03:34:50Z'), 'waiting');
+  const merged = withWaiting(page, [holder]);
+  assert.equal(merged.length, 31);
+  // Without the waiting read the holder is invisible: no approval wait, no blocker.
+  const before = workflowHealth(probe, page, null, now);
+  assert.deepEqual(before.blockedBy, []);
+  assert.ok(!before.reasons.includes('approval_pending'));
+  // With it, the approval wait is reported, whatever group the scheduled runs are in (#10264 moves them out).
+  const seen = workflowHealth(probe, merged, null, now);
+  assert.equal(seen.waiting, 1);
+  for (const reason of ['approval_pending', 'no_recent_success']) assert.ok(seen.reasons.includes(reason), reason);
+  // While scheduled runs share the mailbox group (main on 2026-12-13), the holder is named as the blocker.
+  const sharing = { ...probe, scheduledOutsideGroup: false };
+  const held = workflowHealth(sharing, merged, null, now);
+  assert.deepEqual(held.blockedBy, [44981282841]);
+  assert.ok(held.reasons.includes('queued_behind'));
+  const whole = opsScheduleHealth([held]);
+  assert.match(message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, opsWorkflows: whole.workflows, opsBlockedBy: whole.blockedBy })),
+    /queued behind waiting run 44981282841; approve, reject or cancel it/);
+});
+
+test('#8797: withWaiting keeps the page order, adds each waiting run once, and refuses an unread list', () => {
+  const a = run(3, 3 * H, 'pending'), b = run(2, 2 * H, 'waiting'), c = run(1, 1 * H, 'waiting');
+  assert.deepEqual(withWaiting([a, b], [b, c]).map((r) => r.id), [3, 2, 1], 'b is listed once; c is appended');
+  assert.deepEqual(withWaiting([a], [run(9, 9, 'completed', 'success')]).map((r) => r.id), [3], 'only waiting runs are added');
+  assert.equal(withWaiting(null, []), null);
+  assert.equal(withWaiting([a], undefined), null, 'an unread waiting list is no observation');
+  // The check reads each watched workflow's waiting runs on main, beside its newest page.
+  const reader = readFileSync(new URL('../github-alerts.mjs', import.meta.url), 'utf8');
+  assert.match(reader, /actions\/workflows\/\$\{spec\.workflow\}\/runs\?branch=main&status=waiting&per_page=100/);
+  assert.match(reader, /runs = withWaiting\(listing\?\.workflow_runs, held\?\.workflow_runs\);/);
 });
