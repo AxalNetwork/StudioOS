@@ -65,9 +65,11 @@ test('upload: the export is encrypted on the runner, put daily and monthly with 
   const r = w.copy();
   assert.equal(r.status, 0, r.out);
   const daily = `d1/studioos-db/daily/${stamp(w.m)}`;
-  const monthly = `d1/studioos-db/monthly/${w.m.exported_at.slice(0, 7)}`;
+  const monthly = `d1/studioos-db/monthly/${w.m.exported_at.slice(0, 7)}/${stamp(w.m)}`;
   assert.equal(r.last, daily);
+  assert.match(r.out, new RegExp(`^monthly: stored ${monthly}$`, 'm'));
   for (const k of [`${daily}/backup.sql.age`, `${daily}/manifest.json`, `${monthly}/backup.sql.age`, `${monthly}/manifest.json`]) assert.ok(existsSync(w.store(k)), k);
+  assert.deepEqual(JSON.parse(readFileSync(w.store(`d1/studioos-db/monthly/${w.m.exported_at.slice(0, 7)}/kept.json`), 'utf8')).point, monthly);
   const ct = readFileSync(w.store(`${daily}/backup.sql.age`));
   assert.ok(!ct.includes(SECRET), 'the stored object is ciphertext');
   const plain = execFileSync('age', ['-d', '-i', w.id, w.store(`${daily}/backup.sql.age`)]).toString();
@@ -118,6 +120,7 @@ test('upload: this month\'s point is kept once; a later day adds only its daily 
   const r = w.copy();
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /this month's point is already kept/);
+  assert.match(r.out, /^monthly: kept$/m);
   assert.equal(readdirSync(w.store('d1/studioos-db/daily')).length, 2);
   assert.equal(readdirSync(w.store('d1/studioos-db/monthly')).length, 1);
 });
@@ -140,12 +143,13 @@ test('D10260 upload: a retry after an interruption at any put stores a pair whos
     for (const n of [1, 2, 3, 4]) {
       const w = world();
       const first = w.copy({ [mode]: String(n) });
-      assert.equal(first.status, 2, `${mode}=${n}: the interrupted attempt fails: ${first.out}`);
+      // D10261: puts 3 and 4 are the monthly pair; with the daily pair complete the run exits 4, not 2.
+      assert.equal(first.status, n <= 2 ? 2 : 4, `${mode}=${n}: the interrupted attempt fails: ${first.out}`);
       const retry = w.copy();
       assert.equal(retry.status, 0, `${mode}=${n}: ${retry.out}`);
       const daily = `d1/studioos-db/daily/${stamp(w.m)}`;
       assert.equal(retry.last, daily, `${mode}=${n}`);
-      const monthly = `d1/studioos-db/monthly/${w.m.exported_at.slice(0, 7)}`;
+      const monthly = `d1/studioos-db/monthly/${w.m.exported_at.slice(0, 7)}/${stamp(w.m)}`;
       for (const dir of [daily, monthly]) {
         const ct = readFileSync(w.store(`${dir}/backup.sql.age`));
         const cm = JSON.parse(readFileSync(w.store(`${dir}/manifest.json`), 'utf8'));
@@ -176,6 +180,59 @@ test('D10260 upload: an earlier manifest that names other bytes than the stored 
   assert.match(r.out, /is incomplete: its manifest names another ciphertext/);
   assert.notEqual(r.last, daily, 'no recovery point is printed');
   assert.deepEqual(readFileSync(w.store(`${daily}/manifest.json`)), before);
+});
+
+test('D10261 upload: an interrupted monthly upload never blocks a later day; daily and monthly outcomes are reported apart', () => {
+  const w = world();
+  const month = w.m.exported_at.slice(0, 7);
+  const dayOne = { ...w.m, exported_at: `${month}-01T02:00:00Z` };
+  writeFileSync(join(w.dir, 'manifest.json'), JSON.stringify(dayOne));
+  // The fourth put is the monthly manifest: the month's pair is left half written, under object lock.
+  const cut = w.copy({ FAIL_PUT_AT: '4' });
+  assert.equal(cut.status, 4, cut.out);
+  assert.equal(cut.last, `d1/studioos-db/daily/${stamp(dayOne)}`, 'the complete daily point is still reported');
+  assert.match(cut.out, /^monthly: incomplete/m);
+  assert.ok(!existsSync(w.store(`d1/studioos-db/monthly/${month}/kept.json`)));
+  // A different export the next day.
+  const other = SQL.replace("'b'", "'c'");
+  writeFileSync(join(w.dir, 'other.sql'), other);
+  const dayTwo = { ...w.m, exported_at: `${month}-02T02:00:00Z`, sha256: sha(other), size_bytes: Buffer.byteLength(other) };
+  writeFileSync(join(w.dir, 'manifest.json'), JSON.stringify(dayTwo));
+  const next = w.copy({}, join(w.dir, 'other.sql'));
+  assert.equal(next.status, 0, next.out);
+  assert.equal(next.last, `d1/studioos-db/daily/${stamp(dayTwo)}`);
+  const monthly = `d1/studioos-db/monthly/${month}/${stamp(dayTwo)}`;
+  assert.match(next.out, new RegExp(`^monthly: stored ${monthly}$`, 'm'));
+  const ct = readFileSync(w.store(`${monthly}/backup.sql.age`));
+  assert.equal(JSON.parse(readFileSync(w.store(`${monthly}/manifest.json`), 'utf8')).independent_copy.ciphertext_sha256, sha(ct));
+  assert.ok(existsSync(w.store(`d1/studioos-db/monthly/${month}/${stamp(dayOne)}/backup.sql.age`)), 'the broken pair stays: nothing is deleted');
+  // A third day: the month is kept.
+  const dayThree = { ...dayTwo, exported_at: `${month}-03T02:00:00Z` };
+  writeFileSync(join(w.dir, 'manifest.json'), JSON.stringify(dayThree));
+  const third = w.copy({}, join(w.dir, 'other.sql'));
+  assert.equal(third.status, 0, third.out);
+  assert.match(third.out, /^monthly: kept$/m);
+  assert.equal(third.last, `d1/studioos-db/daily/${stamp(dayThree)}`);
+  // The owner restores the December point with their key.
+  writeFileSync(join(w.dir, 'manifest.json'), JSON.stringify(dayTwo));
+  const restored = drill({ ...w, m: dayTwo }, indepEnv({ ...w, m: dayTwo }, { DR_INDEPENDENT_POINT: monthly, DR_MAX_BACKUP_AGE_HOURS: '9600' }), { manifestJson: JSON.stringify(dayTwo) });
+  assert.equal(restored.status, 0, restored.out);
+  assert.notEqual(restored.marker?.reason, 'ciphertext_mismatch');
+});
+
+test('D10261 upload: a daily failure still fails the run with no point; a retry completes the monthly marker', () => {
+  const w = world();
+  const daily = w.copy({ FAIL_PUT_AT: '2' });
+  assert.equal(daily.status, 2, daily.out);
+  assert.doesNotMatch(daily.out, /^monthly:/m, 'the monthly copy is never tried before the daily pair is complete');
+  // The marker is the fifth put: refused before it lands, a retry of the same export records it.
+  const w2 = world();
+  const lost = w2.copy({ FAIL_PUT_AT: '5' });
+  assert.equal(lost.status, 4, lost.out);
+  const again = w2.copy();
+  assert.equal(again.status, 0, again.out);
+  assert.match(again.out, /^monthly: stored /m);
+  assert.ok(existsSync(w2.store(`d1/studioos-db/monthly/${w2.m.exported_at.slice(0, 7)}/kept.json`)));
 });
 
 test('workflow: the copy runs only when enabled, with no Cloudflare credential, and its heartbeat is written by a separate step', () => {
