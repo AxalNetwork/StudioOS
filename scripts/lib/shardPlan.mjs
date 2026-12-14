@@ -44,6 +44,9 @@ export function planParts({ files, timings = {}, parts }) {
 // A verified queue SHA can already be main even though its artifact still names a queue branch.
 export function newestMainArtifact(artifacts, commits) {
   const main = new Set(commits.map((c) => c.sha));
-  return artifacts.filter((a) => !a.expired && a.name?.startsWith('test-deps-') && Number.isSafeInteger(a.id) && a.id > 0 && main.has(a.workflow_run?.head_sha))
+  // D10230: the exact name of a trace for that SHA (never `test-deps-partial-…` or another suffix), and never a run
+  // known to have failed. Timing weights from an incomplete trace are refused again by `timingsOf`.
+  return artifacts.filter((a) => !a.expired && a.name === `test-deps-${a.workflow_run?.head_sha}` && Number.isSafeInteger(a.id) && a.id > 0 && main.has(a.workflow_run?.head_sha)
+    && (a.workflow_run?.conclusion === undefined || a.workflow_run.conclusion === 'success'))
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)[0] || null;
 }
