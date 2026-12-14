@@ -96,7 +96,7 @@ function Flow({ storage, now, nav }) {
   return h('div', null,
     h(RoleChip, { lane: role.lane, onChange: role.changeRole }),
     role.announcement ? h('p', { role: 'status', 'data-testid': 'register-role-changed' }, role.announcement) : null,
-    h('h2', { ref: headingRef, tabIndex: -1, 'data-testid': 'register-title' }, LANE_COPY[role.lane].title),
+    h('h1', { ref: headingRef, tabIndex: -1, 'data-testid': 'register-title' }, LANE_COPY[role.lane].title),
     h('input', { 'data-testid': 'register-name', value: form.name, onChange: (e) => setForm((f) => ({ ...f, name: e.target.value })) }));
 }
 
@@ -270,7 +270,10 @@ test('RegisterPage is wired to the role step: the question, the chip, focus, the
   assert.match(page, /step === 1 && role\.step === 'question' && \(\s*<RoleQuestion preselect=\{role\.preselect\} remembered=\{role\.remembered\} focusChoice=\{role\.focusTarget === 'choice'\}/);
   assert.match(page, /<RoleChip lane=\{lane\} onChange=\{role\.changeRole\} \/>/);
   assert.match(page, /useFocusRequest\(\(\) => headingRef\.current, role\.focusTarget === 'heading', role\.clearFocus\)/);
-  assert.match(page, /<h2 ref=\{headingRef\} tabIndex=\{-1\}/);
+  // #10245 (D10245): the form's title is the page's <h1>, and the page focuses it on arrival too.
+  assert.match(page, /<h1 ref=\{headingRef\} tabIndex=\{-1\}/);
+  assert.match(page, /useArrivalFocus\(\(\) => headingRef\.current\);/);
+  assert.match(page, /LinkComponent=\{Link\} titleRef=\{headingRef\}/);
   assert.match(page, /const planIntent = chosenPlan && lane && planFitsLane\(chosenPlan\.planKey, lane\) \? chosenPlan : null;/);
   assert.match(page, /lane === 'lp' && \([\s\S]*?role\.choose\('investor'\)[\s\S]*?ROLE_QUESTION\.lpAlternativeAction/);
   const form = page.indexOf('<form noValidate className="space-y-4"');

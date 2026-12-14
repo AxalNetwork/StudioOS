@@ -1,17 +1,26 @@
 #!/usr/bin/env node
 /**
- * #9035: fail on a test file or browser spec that nothing runs. A file counts
- * as run when it is:
+ * #9035: fail on a test file or browser spec that nothing runs. #10240: a
+ * mention is not a run. A file counts as run when it is:
  *
- *   · collected by a path or glob in a package.json script (`test:frontend`'s
- *     `frontend/test/*.test.mjs`, the meeting-bot package's `test/*.test.ts`);
- *   · named by a `run:` step in `.github/workflows/*.yml`, directly or through
- *     the `npm run` script the step calls, or collected by the step's
- *     `playwright test` config (testDir and testMatch) or its
- *     `python -m unittest discover -s <dir> -p <pattern>`;
+ *   · executed by a `run:` step in `.github/workflows/*.yml` whose job and step
+ *     `if:` is not the literal false: named or globbed by a command that runs
+ *     tests (`node --test`, `node <file>`, `playwright test` and its config's
+ *     testDir and testMatch, `python -m unittest` including `discover -s <dir>
+ *     -p <pattern>`, `python -m pytest`, `pytest`, `vitest`), or by the
+ *     package.json script the step reaches through `npm run`, `npm test` (with
+ *     their pre and post scripts) or a repository runner listed in RUNNERS
+ *     (`node scripts/test-drift-parts.mjs` runs test:drift). `echo`, `ls`,
+ *     `cat`, `grep`, `test -f` and shell comments run nothing;
+ *   · collected by a package.json script on BY_HAND, which names the scripts
+ *     meant to be run by hand, each with its reason;
  *   · imported by a file that is run (the `frontend/test` wrappers that import
- *     `scripts/**` tests), or, for a Python test, started by a run JS test
- *     that calls python with its path, or its module name and folder.
+ *     `scripts/**` tests), read from tokens so an import in a comment or a
+ *     string is not one; or, for a Python test, started by a run JS test that
+ *     calls python with its path, or its module name and folder.
+ *
+ * The summary line counts each way a file was credited, so a fall in "run by a
+ * workflow step" shows.
  *
  * Anything else must be listed in `scripts/baselines/test-collection.json`
  * with a one-line reason, keys in order (D4134). A listed file that no longer
@@ -96,8 +105,44 @@ function pathTokens(text) {
     .filter((t) => t && !t.startsWith('-') && !t.includes('${') && !t.includes('$(') && /[./*]/.test(t) && !/^[a-z]+:\/\//.test(t));
 }
 
-/** Script text with `\` continuations joined and whole-line shell comments dropped. */
-const shellText = (text) => String(text).replace(/\\\r?\n/g, ' ').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+/**
+ * Script text with `\` continuations joined, whole-line shell comments dropped and here-document bodies dropped
+ * (#10240: `cat <<EOF` text is data, not commands), unless the document feeds a shell, whose body it runs.
+ */
+const shellText = (text) => {
+  const out = [];
+  let doc = null;
+  for (const raw of String(text).replace(/\\\r?\n/g, ' ').split('\n')) {
+    if (doc) {
+      if (raw.trim() === doc.tag) doc = null;
+      else if (doc.shell && !/^\s*#/.test(raw)) out.push(dropShellComment(raw));
+      continue;
+    }
+    if (/^\s*#/.test(raw)) continue;
+    const line = dropShellComment(raw);
+    out.push(line);
+    const here = /<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/.exec(line.replace(/<<</g, '   '));
+    if (here) doc = { tag: here[2], shell: SHELLS.has(posix.basename(programWords(line.slice(0, here.index))[0] ?? '')) };
+  }
+  return out.join('\n');
+};
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
+
+/** #10240: a command without its redirections; `> out.test.mjs` writes a file and `< in` feeds one, neither runs it. */
+const withoutRedirects = (text) => text.replace(/(?:\d+|&)?(?:>>?|<)(?!\()&?\s*(?:'[^']*'|"[^"]*"|[^\s;&|()<>'"]+)/g, ' ');
+
+/** #10240: a line without its trailing ` # comment`, outside quotes. */
+function dropShellComment(line) {
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) { if (c === quote) quote = null; else if (c === '\\' && quote === '"') i++; continue; }
+    if (c === "'" || c === '"') quote = c;
+    else if (c === '\\') i++;
+    else if (c === '#' && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i);
+  }
+  return line;
+}
 
 /** Test files a path or glob token names, read relative to the command's directory and to the root. */
 function matchTokens(text, dir, tests) {
@@ -159,80 +204,332 @@ function collectScript(ctx, text, dir, depth = 0) {
   return hit;
 }
 
-/** Test files one command collects: the paths it names, its playwright config, unittest discovery, or the npm script it runs. */
+/**
+ * #10240: the repository's own test runners, which a step starts with `node <runner>` and which then run package
+ * scripts themselves. Each entry names the package scripts it runs and the literal its source must still contain, so a
+ * runner that stops running them fails here instead of crediting files nothing runs.
+ */
+export const RUNNERS = Object.freeze({
+  'scripts/test-drift-parts.mjs': { pkg: '.', scripts: ['test:drift'], proof: "scripts['test:drift']", why: 'D4130: runs every `npm run` step of test:drift, the shards and the rest part' },
+});
+
+/**
+ * #10240: package scripts meant to be run by hand, credited although no workflow step reaches them. Keep this short;
+ * each entry says why nothing in CI runs it.
+ */
+export const BY_HAND = Object.freeze({
+  '.': {},
+});
+
+/** Words that start a command without being the program: assignments, wrappers and shell keywords. */
+const WRAPPERS = new Set(['if', 'then', 'elif', 'else', 'do', 'while', 'until', '!', '{', '(', 'time', 'exec', 'command', 'nice', 'sudo', 'env', 'stdbuf']);
+const WITH_VALUE = { timeout: /^\d/, 'xvfb-run': null };
+
+/** A command's words, quotes kept per word, with leading wrappers removed: `timeout 5m npx playwright test` -> `playwright test`. */
+function programWords(command) {
+  const words = command.trim().match(/'[^']*'|"[^"]*"|\S+/g) || [];
+  let i = 0;
+  for (;;) {
+    const w = words[i];
+    if (w == null) return [];
+    if (WRAPPERS.has(w) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || (w.startsWith('-') && i > 0 && ['env', 'sudo', 'stdbuf', 'nice', 'xvfb-run', 'timeout', 'npx'].includes(words[i - 1]))) { i++; continue; }
+    if (w === 'timeout') { i++; while (words[i]?.startsWith('-')) i++; if (WITH_VALUE.timeout.test(words[i] ?? '')) i++; continue; }
+    if (w === 'xvfb-run' || w === 'npx') { i++; while (words[i]?.startsWith('-')) i++; continue; }
+    break;
+  }
+  return words.slice(i).map((w) => w.replace(/^\(+/, ''));
+}
+
+/** Options of node that take the next word as their value, so the script is not mistaken for it. */
+const NODE_VALUE_OPTIONS = new Set(['--import', '-r', '--require', '--loader', '--experimental-loader', '--env-file', '--test-reporter', '--test-reporter-destination', '--test-name-pattern', '--test-skip-pattern', '--test-shard', '--test-concurrency', '--conditions', '-C', '--input-type', '--test-timeout']);
+/** #10240: the value options whose module node loads and runs; the others' values (a reporter file, a name pattern) run nothing. */
+const NODE_LOADS = new Set(['--import', '-r', '--require', '--loader', '--experimental-loader']);
+/** #10240: per runner, the options that list or syntax-check tests without running them. */
+const LISTS_ONLY = { node: ['--check', '-c'], tsx: ['--check', '-c'], playwright: ['--list'], jest: ['--listTests'], pytest: ['--collect-only', '--co'], vitest: ['list'] };
+
+/** #10240: a `node --test` command's words without the values of options that run nothing (`--test-name-pattern x`). */
+function nodeTestText(words) {
+  const kept = [];
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k].replace(/^['"]|['"]$/g, '');
+    if (NODE_VALUE_OPTIONS.has(w) && !NODE_LOADS.has(w)) { k++; continue; }
+    const eq = /^(--?[\w-]+)=/.exec(w);
+    if (eq && NODE_VALUE_OPTIONS.has(eq[1]) && !NODE_LOADS.has(eq[1])) continue;
+    kept.push(words[k]);
+  }
+  return kept.join(' ');
+}
+
+/**
+ * #10240: what a command does to tests. `paths` means its path and glob tokens are test files it runs; `direct` is a
+ * single test file run as a script; `runner` is a RUNNERS entry; null means it runs no test (`echo`, `cat`, `grep`, `ls`,
+ * `test -f`, a script the check does not know). An npm command is followed separately.
+ */
+export function testExecution(command) {
+  const words = programWords(command);
+  if (!words.length) return null;
+  const program = posix.basename(words[0].replace(/^['"]|['"]$/g, ''));
+  const args = words.slice(1).map((w) => w.replace(/^['"]|['"]$/g, ''));
+  if (program === 'xargs') {
+    let k = 0;
+    while (args[k]?.startsWith('-')) k += /^-[EILnPs]$/.test(args[k]) ? 2 : 1;
+    const inner = testExecution(args.slice(k).join(' '));
+    return inner && { ...inner, xargs: true };
+  }
+  const runner = /^python(?:3(?:\.\d+)?)?$/.test(program) && args[args.indexOf('-m') + 1] === 'pytest' ? 'pytest' : program;
+  if (LISTS_ONLY[runner]?.some((a) => args.includes(a))) return null;
+  if (program === 'node' || program === 'tsx') {
+    if (args.includes('--test')) return { kind: 'paths', text: nodeTestText(words) };
+    for (let k = 0; k < args.length; k++) {
+      if (NODE_VALUE_OPTIONS.has(args[k])) { k++; continue; }
+      if (args[k].startsWith('-')) { if (args[k] === '-e' || args[k] === '--eval' || args[k] === '-p' || args[k] === '--print') return null; continue; }
+      const script = posix.normalize(args[k]).replace(/^\.\//, '');
+      return { kind: 'script', script };
+    }
+    return null;
+  }
+  if (program === 'playwright') return args[0] === 'test' ? { kind: 'paths' } : null;
+  if (/^python(?:3(?:\.\d+)?)?$/.test(program)) {
+    const m = args.indexOf('-m');
+    if (m >= 0) return ['unittest', 'pytest'].includes(args[m + 1]) ? { kind: 'paths' } : null;
+    if (args.includes('-c')) return null; // #10240: `python -c '…'` runs a command string, not a file
+    const script = args.find((a) => !a.startsWith('-'));
+    return script ? { kind: 'script', script: posix.normalize(script).replace(/^\.\//, '') } : null;
+  }
+  if (['pytest', 'vitest', 'jest', 'mocha'].includes(program)) return { kind: 'paths' };
+  return null;
+}
+
+/** Test files one command collects: the tests it executes, its playwright config, unittest discovery, a runner, or the npm script it runs. */
 function collectCommand(ctx, command, dir, depth) {
   const { root, tests, packages } = ctx;
-  const hit = matchTokens(command, dir, tests);
+  const hit = new Set();
+  // A pipeline runs each part; `find … | xargs node --test` runs what the parts before it print.
+  const parts = command.split(/(?<!\|)\|(?!\|)/);
+  parts.forEach((part, k) => {
+    const run = testExecution(part);
+    if (!run) return;
+    if (run.kind === 'paths') {
+      const own = run.text ?? part;
+      const text = withoutRedirects(run.xargs ? [...parts.slice(0, k), own].join(' ') : own);
+      for (const f of matchTokens(text, dir, tests)) hit.add(f);
+      return;
+    }
+    // A script started directly: a test file runs itself; a declared runner runs its package scripts.
+    const script = repoPath(dir, run.script);
+    if (script && tests.has(script)) { hit.add(script); return; }
+    const runner = script && Object.hasOwn(ctx.runners, script) ? ctx.runners[script] : null;
+    if (runner && depth < 8) {
+      const src = existsSync(posix.join(root, script)) ? readFileSync(posix.join(root, script), 'utf8') : '';
+      if (!src.includes(runner.proof)) throw new Error(`check-test-collection: RUNNERS says ${script} runs ${runner.scripts.join(', ')}, but its source no longer contains ${runner.proof}; update RUNNERS (#10240)`);
+      for (const name of runner.scripts) for (const f of runScript(ctx, runner.pkg, name, depth + 1)) hit.add(f);
+    }
+  });
   const pw = /\bplaywright\s+test\b(.*)/.exec(command);
-  if (pw && !matchTokens(pw[1], dir, tests).size) { // a run that names specs runs only those
+  if (pw && testExecution(command)?.kind === 'paths' && !matchTokens(pw[1], dir, tests).size) { // a run that names specs runs only those
     const c = /(?:^|\s)(?:-c|--config)(?:\s+|=)['"]?([^\s'"]+)/.exec(pw[1])?.[1];
     const config = c ? repoPath(dir, c) : PW_CONFIGS.map((n) => repoPath(dir, n)).find((p) => p && existsSync(posix.join(root, p)));
     for (const f of playwrightCollect(root, config, tests)) hit.add(f);
   }
   const ud = /\bunittest\s+discover\b(.*)/.exec(command);
-  if (ud) {
+  if (ud && testExecution(command)?.kind === 'paths') {
     const start = /(?:^|\s)(?:-s|--start-directory)\s+['"]?([^\s'"]+)/.exec(ud[1])?.[1] ?? '.';
     const pattern = /(?:^|\s)(?:-p|--pattern)\s+['"]?([^\s'"]+)/.exec(ud[1])?.[1] ?? 'test*.py';
     const base = repoPath(dir, start);
     const re = globToRegExp(pattern);
     for (const f of tests) if (base != null && (base === '.' || f.startsWith(`${base}/`)) && re.test(posix.basename(f))) hit.add(f);
   }
-  const npm = /\bnpm\s+(.*)/.exec(command);
-  if (npm && depth < 4) {
+  const npm = /^\s*(?:\S+=\S*\s+)*npm\s+(.*)/.exec(programWords(command).join(' '));
+  if (npm && depth < 8) {
     const words = npm[1].trim().split(/\s+/);
     const prefix = /--prefix[ =](\S+)/.exec(npm[1])?.[1];
-    const at = words.findIndex((w) => w === 'run' || w === 'run-script' || w === 'test');
-    const name = at < 0 ? null : words[at] === 'test' ? 'test' : words.slice(at + 1).find((w) => !w.startsWith('-'));
     const pkgDir = repoPath(dir, prefix ?? '.');
-    const script = name && packages.get(pkgDir)?.[name];
-    if (script) for (const f of collectScript(ctx, script, pkgDir, depth + 1)) hit.add(f);
+    const at = words.findIndex((w) => ['run', 'run-script', 'test', 't', 'ci', 'install', 'i'].includes(w));
+    if (at >= 0) {
+      const verb = words[at];
+      if (verb === 'run' || verb === 'run-script') {
+        const name = words.slice(at + 1).find((w) => !w.startsWith('-'));
+        if (name) for (const f of runScript(ctx, pkgDir, name, depth + 1)) hit.add(f);
+      } else if (verb === 'test' || verb === 't') {
+        for (const f of runScript(ctx, pkgDir, 'test', depth + 1)) hit.add(f);
+      } else {
+        // npm ci / install runs the install lifecycle scripts.
+        for (const name of ['preinstall', 'install', 'postinstall', 'prepare']) for (const f of runScript(ctx, pkgDir, name, depth + 1, false)) hit.add(f);
+      }
+    }
   }
   return hit;
 }
 
-/** Relative import specifiers of a JS/TS source. */
-function importsOf(src) {
+/** Test files `npm run <name>` collects in `pkgDir`, with its `pre` and `post` scripts. */
+function runScript(ctx, pkgDir, name, depth, hooks = true) {
+  const scripts = ctx.packages.get(pkgDir) ?? {};
+  const hit = new Set();
+  for (const step of hooks ? [`pre${name}`, name, `post${name}`] : [name]) {
+    const script = Object.hasOwn(scripts, step) ? scripts[step] : null;
+    if (typeof script !== 'string') continue;
+    ctx.reached.add(`${pkgDir}\u0000${step}`);
+    for (const f of collectScript(ctx, script, pkgDir, depth)) hit.add(f);
+  }
+  return hit;
+}
+
+/**
+ * #10240: the relative modules a JS/TS source imports: `import … from '…'`, `export … from '…'`, `import '…'`,
+ * `import('…')` and `require('…')`. Read from tokens, so an import in a comment, a string or a template (a fixture's
+ * source written by a test) is not one.
+ */
+export function importsOf(src) {
   const out = [];
-  for (const re of [/\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]/g, /\bimport\s*['"]([^'"]+)['"]/g, /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g, /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g]) {
-    for (const m of src.matchAll(re)) if (m[1].startsWith('.')) out.push(m[1]);
+  const tokens = jsTokens(src);
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k];
+    if (t.type !== 'string') continue;
+    const prev = tokens[k - 1];
+    const prev2 = tokens[k - 2];
+    const next = tokens[k + 1];
+    const dynamic = prev?.value === '(' && (prev2?.value === 'import' || prev2?.value === 'require') && tokens[k - 3]?.value !== '.' && next?.value === ')';
+    const bare = prev?.value === 'import' && tokens[k - 2]?.value !== '.';
+    let from = false;
+    if (prev?.value === 'from') {
+      // `from '…'` closes an import or export statement that starts at an `import` or `export` keyword. A TypeScript
+      // `import type …` or `export type …` is erased before it runs (`import type from` is a default import named type).
+      for (let j = k - 2; j >= 0 && tokens[j].value !== ';'; j--) {
+        if ((tokens[j].value === 'import' || tokens[j].value === 'export') && tokens[j].type === 'name') {
+          from = !(tokens[j + 1]?.value === 'type' && !['from', ',', '='].includes(tokens[j + 2]?.value));
+          break;
+        }
+        if (tokens[j].type === 'string' || tokens[j].value === '=' || tokens[j].value === '=>') break;
+      }
+    }
+    if ((dynamic || bare || from) && t.value.startsWith('.')) out.push(t.value);
   }
   return out;
+}
+
+/** JS/TS tokens: names, strings (with their text), templates and punctuation. Comments and regex literals are dropped. */
+function jsTokens(src) {
+  const tokens = [];
+  let i = 0;
+  const regexAllowed = () => {
+    const prev = tokens.at(-1);
+    if (!prev) return true;
+    if (prev.type === 'name') return ['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'].includes(prev.value);
+    if (prev.type !== 'punct') return false;
+    return ![')', ']', '}'].includes(prev.value);
+  };
+  const skipTemplate = (j) => {
+    // From after the opening backtick to after the closing one, skipping `${ … }` with its own strings and templates.
+    while (j < src.length) {
+      const c = src[j];
+      if (c === '\\') { j += 2; continue; }
+      if (c === '`') return j + 1;
+      if (c === '$' && src[j + 1] === '{') {
+        let depth = 1;
+        j += 2;
+        while (j < src.length && depth) {
+          const d = src[j];
+          if (d === '{') depth++;
+          else if (d === '}') depth--;
+          else if (d === '`') { j = skipTemplate(j + 1); continue; }
+          else if (d === '"' || d === "'") { j = skipString(j, d).end; continue; }
+          j++;
+        }
+        continue;
+      }
+      j++;
+    }
+    return j;
+  };
+  const skipString = (j, quote) => {
+    let value = '';
+    let k = j + 1;
+    while (k < src.length && src[k] !== quote && src[k] !== '\n') {
+      if (src[k] === '\\') { value += src[k + 1] ?? ''; k += 2; continue; }
+      value += src[k++];
+    }
+    return { value, end: k + 1 };
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === '/' && src[i + 1] === '*') { const end = src.indexOf('*/', i + 2); i = end < 0 ? src.length : end + 2; continue; }
+    if (c === '"' || c === "'") { const { value, end } = skipString(i, c); tokens.push({ type: 'string', value }); i = end; continue; }
+    if (c === '`') {
+      const end = skipTemplate(i + 1);
+      const body = src.slice(i + 1, end - 1);
+      // A template with no substitution is a string (`import(`./x.test.mjs`)`); one with a substitution is opaque.
+      tokens.push(body.includes('${') ? { type: 'template' } : { type: 'string', value: body });
+      i = end;
+      continue;
+    }
+    if (c === '/' && regexAllowed()) {
+      let j = i + 1;
+      let inClass = false;
+      for (; j < src.length && src[j] !== '\n'; j++) {
+        if (src[j] === '\\') { j++; continue; }
+        if (src[j] === '[') inClass = true;
+        else if (src[j] === ']') inClass = false;
+        else if (src[j] === '/' && !inClass) break;
+      }
+      i = j + 1;
+      while (i < src.length && /[a-z]/i.test(src[i])) i++;
+      tokens.push({ type: 'regex' });
+      continue;
+    }
+    const name = /^[\p{ID_Start}$_#][\p{ID_Continue}$]*/u.exec(src.slice(i, i + 256));
+    if (name) { tokens.push({ type: 'name', value: name[0] }); i += name[0].length; continue; }
+    const num = /^\d[\w.]*/.exec(src.slice(i, i + 64));
+    if (num) { tokens.push({ type: 'num', value: num[0] }); i += num[0].length; continue; }
+    const punct = /^(?:=>|\?\.|\.\.\.|[^\s\w])/.exec(src.slice(i, i + 3))[0];
+    tokens.push({ type: 'punct', value: punct });
+    i += punct.length;
+  }
+  return tokens;
 }
 
 /** JS source with block and line comments removed (approximate: enough to ignore a path a comment cites). */
 const withoutComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 
 /** Every test file something runs, with how. */
-export function collect(root, files) {
+export function collect(root, files, { runners = RUNNERS, byHand = BY_HAND } = {}) {
   const tests = new Set(files.filter(isTestFile));
   const packages = new Map();
   for (const f of files) {
     if (posix.basename(f) !== 'package.json' || f.includes('node_modules/')) continue;
     try { packages.set(posix.dirname(f), JSON.parse(readFileSync(posix.join(root, f), 'utf8')).scripts ?? {}); } catch { /* not ours to judge */ }
   }
-  const ctx = { root, tests, packages };
+  const ctx = { root, tests, packages, runners, reached: new Set() };
   const how = new Map();
-  const mark = (f, why) => { if (!how.has(f)) how.set(f, why); };
+  const category = new Map();
+  const mark = (f, why, kind) => { if (!how.has(f)) { how.set(f, why); category.set(f, kind); } };
 
-  for (const [dir, scripts] of packages) {
-    for (const [name, text] of Object.entries(scripts)) {
-      for (const f of matchTokens(shellText(text), dir, tests)) mark(f, `${dir === '.' ? '' : `${dir}/`}package.json ${name}`);
-    }
-  }
-
+  // #10240: a workflow step credits a test only when it executes it, directly or through the npm scripts and runners
+  // it starts. A job or step whose `if:` is the literal false never runs.
   const YAML = createRequire(posix.join(ROOT, 'package.json'))('yaml');
   const wfDir = '.github/workflows';
   for (const f of files.filter((p) => posix.dirname(p) === wfDir && /\.ya?ml$/.test(p)).sort()) {
     let doc;
     try { doc = YAML.parse(readFileSync(posix.join(root, f), 'utf8')); } catch { continue; }
     const wfWd = doc?.defaults?.run?.['working-directory'];
+    const dead = deadJobs(doc?.jobs ?? {});
     for (const [jobName, job] of Object.entries(doc?.jobs ?? {})) {
+      if (dead.has(jobName)) continue;
       const jobWd = job?.defaults?.run?.['working-directory'] ?? wfWd;
       for (const step of job?.steps ?? []) {
-        if (typeof step?.run !== 'string') continue;
+        if (typeof step?.run !== 'string' || neverRuns(step.if)) continue;
         const wd = String(step['working-directory'] ?? jobWd ?? '.').replace(/\$\{\{\s*github\.workspace\s*\}\}\/?/, '') || '.';
-        for (const t of collectScript(ctx, step.run, wd)) mark(t, `${posix.basename(f)} › ${jobName} › ${step.name ?? 'run'}`);
+        for (const t of collectScript(ctx, step.run, wd)) mark(t, `${posix.basename(f)} › ${jobName} › ${step.name ?? 'run'}`, 'step');
       }
+    }
+  }
+
+  // #10240: a package.json script no step reaches credits nothing, unless it is on BY_HAND with its reason.
+  for (const [dir, names] of Object.entries(byHand)) {
+    for (const [name, why] of Object.entries(names)) {
+      if (typeof packages.get(dir)?.[name] !== 'string') throw new Error(`check-test-collection: BY_HAND names ${dir}/package.json ${name}, which does not exist (#10240)`);
+      for (const t of runScript(ctx, dir, name, 0)) mark(t, `${dir === '.' ? '' : `${dir}/`}package.json ${name} (run by hand: ${why})`, 'hand');
     }
   }
 
@@ -248,7 +545,7 @@ export function collect(root, files) {
     try { src = readFileSync(posix.join(root, f), 'utf8'); } catch { continue; }
     for (const spec of importsOf(src)) {
       const target = repoPath(posix.dirname(f), spec);
-      if (target && tests.has(target) && !how.has(target)) { mark(target, `imported by ${f}`); queue.push(target); }
+      if (target && tests.has(target) && !how.has(target)) { mark(target, `imported by ${f}`, 'import'); queue.push(target); }
     }
     const code = withoutComments(src);
     if (!/\bpython3?\b/.test(code)) continue;
@@ -257,11 +554,32 @@ export function collect(root, files) {
       const stem = posix.basename(py, '.py');
       const folder = posix.basename(posix.dirname(py));
       const named = [stem, `${stem}.py`].some((name) => code.includes(`'${name}'`) || code.includes(`"${name}"`));
-      if (code.includes(py) || (named && code.includes(`${folder}/`))) mark(py, `started by ${f}`);
+      if (code.includes(py) || (named && code.includes(`${folder}/`))) mark(py, `started by ${f}`, 'python');
     }
   }
-  return { tests, how };
+  return { tests, how, category };
 }
+
+/**
+ * #10240: jobs that never run: an `if:` that is the literal false, or a `needs:` on a job that never runs, which skips
+ * this one too unless its `if:` calls always(), failure() or cancelled().
+ */
+export function deadJobs(jobs) {
+  const dead = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [name, job] of Object.entries(jobs)) {
+      if (dead.has(name)) continue;
+      const needs = [].concat(job?.needs ?? []);
+      const keepsGoing = /\b(?:always|failure|cancelled)\s*\(/.test(String(job?.if ?? ''));
+      if (neverRuns(job?.if) || (needs.some((n) => dead.has(n)) && !keepsGoing)) { dead.add(name); grew = true; }
+    }
+  }
+  return dead;
+}
+
+/** A job or step `if:` that is the literal false: `false`, 'false' or `${{ false }}`. Any real expression may run. */
+export const neverRuns = (cond) => cond === false || (typeof cond === 'string' && /^\s*(?:\$\{\{\s*false\s*\}\}|false)\s*$/.test(cond));
 
 /** Compare the unrun files with the reviewed list: unlisted, stale and out-of-order entries. */
 export function compare(tests, how, list) {
@@ -278,14 +596,14 @@ export function compare(tests, how, list) {
   }
   const unrun = [...tests].filter((t) => !how.has(t)).sort();
   for (const t of unrun) {
-    if (!Object.hasOwn(entries, t)) errors.push(`${t} is run by no package.json suite, workflow step or run test — wire it in (a frontend/test wrapper import, a suite glob or a named step) or list it in ${LIST} with a reason`);
+    if (!Object.hasOwn(entries, t)) errors.push(`${t} is run by no workflow step, run test or hand-run script — wire it in (a frontend/test wrapper import, a suite glob a step runs, or a named step) or list it in ${LIST} with a reason`);
   }
   return { errors, unrun };
 }
 
 export function main(root = ROOT, argv = []) {
   const files = listFiles(root);
-  const { tests, how } = collect(root, files);
+  const { tests, how, category } = collect(root, files);
   const listPath = posix.join(root, LIST);
   const list = existsSync(listPath) ? JSON.parse(readFileSync(listPath, 'utf8')) : { files: {} };
   const { errors, unrun } = compare(tests, how, list);
@@ -298,7 +616,8 @@ export function main(root = ROOT, argv = []) {
     console.error(`check-test-collection: ${errors.length} problem(s) (#9035).`);
     return 1;
   }
-  console.log(`✓ check-test-collection: ${tests.size} test files; ${how.size} run by a suite, a workflow step or a run test; ${unrun.length} listed with a reason in ${LIST}.`);
+  const n = (kind) => [...category.values()].filter((k) => k === kind).length;
+  console.log(`✓ check-test-collection: ${tests.size} test files; ${n('step')} run by a workflow step (directly or through the npm scripts and runners it starts), ${n('import')} imported by a run test, ${n('python')} started by a run test, ${n('hand')} by a script run by hand; ${unrun.length} listed with a reason in ${LIST}.`);
   return 0;
 }
 

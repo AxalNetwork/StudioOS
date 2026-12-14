@@ -21,7 +21,7 @@ import { KEY_FAILURES_PER_MINUTE } from '../src/mcp/grants.ts';
 import { createKey, revokeKey } from '../src/services/apiKeys.ts';
 import { bumpJwtMinIat } from '../src/auth.ts';
 import { ToolError } from '../src/services/assistantInterviews.ts';
-import { fixture as d666Fixture, connect } from './mcp_server_d666.test.ts';
+import { fixture as d666Fixture, connect } from './_mcp_server_d666_fixture.ts';
 
 const FOUNDER = 10;
 const P = 1, P2 = 2, P_OTHER = 3;
