@@ -35,7 +35,7 @@ import { resolve } from 'node:path';
 import { planParts, assertExactOnce, newestMainArtifact } from './lib/shardPlan.mjs';
 import { buildGenerated } from './build-generated.mjs';
 import { failureReport, guardReports } from './lib/ciFailures.mjs';
-import { retryDecision } from './lib/flakyTests.mjs';
+import { completionProblem, retryDecision } from './lib/flakyTests.mjs';
 
 /** How many shards each long test script is cut into. */
 export const SHARDS = Object.freeze({
@@ -97,12 +97,20 @@ export function withFailureReporters(cmd, reporters) {
   return `${cmd.slice(0, at)} --test-reporter=tap --test-reporter-destination=stdout${pairs}${cmd.slice(at)}`;
 }
 
-/** D6464: the reporter's file as [{ file, test }]; unreadable or malformed means none. */
-export function readFailures(path) {
+/** D10253: recover the reported failures and an independently validated end marker. */
+export function readFailureRun(path) {
   try {
-    return readFileSync(path, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
-      .filter((f) => typeof f?.file === 'string' && typeof f?.test === 'string');
-  } catch { return []; }
+    const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+    const failures = rows.filter(f => typeof f?.file === 'string' && typeof f?.test === 'string');
+    const end = rows.at(-1);
+    const complete = end?.end === true && Array.isArray(end.files) && end.files.every(f => typeof f === 'string')
+      && rows.length === failures.length + 1;
+    return { failures, end: complete ? end : null };
+  } catch { return { failures: [], end: null }; }
+}
+
+export function readFailures(path) {
+  return readFailureRun(path).failures;
 }
 
 /** D6464: the tracked list; a missing or malformed file is an empty list, so nothing retries. */
@@ -133,11 +141,11 @@ export function queueChangedFiles(root, env = process.env, run = spawnSync) {
  * when retryDecision allows it. Returns { status, lines }: status 0 only when
  * the retry ran and passed; `lines` go to the log and the job summary.
  */
-export function retryFailed({ cmd, failures, list, changedFiles, event, exec }) {
-  const decision = retryDecision({ event, failures, list, changedFiles });
+export function retryFailed({ cmd, failures, list, changedFiles, event, execution, report, plannedFiles, exec }) {
+  const decision = retryDecision({ event, failures, list, changedFiles, execution, report, plannedFiles });
   if (!decision.retry) return { status: 1, lines: [`No retry: ${decision.reason}.`] };
   const again = plannedCommand(cmd, decision.files);
-  const status = exec(again);
+  const status = exec(again, decision.files);
   const named = failures.map((f) => `- \`${f.file}\` › ${f.test}`);
   return status === 0
     ? { status: 0, lines: ['### Flaky, retried', `These listed flaky tests failed, and their files passed on one retry (\`scripts/flaky-tests.json\`):`, ...named] }
@@ -312,7 +320,8 @@ export function reportHeadSha(env = process.env) {
 /**
  * Run one part's commands in order; the first that fails ends the part with its exit status. Under merge_group a
  * failed node:test command may retry its listed flaky tests once (D6464), and a failure that stands publishes its
- * identity as `ci-failure-id` annotations (D7125) for the queue-stall alert. The exit status never changes.
+ * identity as `ci-failure-id` annotations (D7125). A complete passing retry may pass the part. Both
+ * executions keep their own result in the same Actions attempt's evidence.
  */
 export function runPart({ commands, env = process.env, root = process.cwd(), sh, log = console.log, error = console.error,
   flakyList = () => readFlakyList(root), changedFiles = () => queueChangedFiles(root, env), continueIndependent = false }) {
@@ -320,27 +329,36 @@ export function runPart({ commands, env = process.env, root = process.cwd(), sh,
   const headSha = reportHeadSha(env);
   const reports = [];
   let firstStatus = 0;
-  const record = (path, status) => {
+  const record = (path, status, { execution, signal, knownFailures = [], incomplete = false } = {}) => {
     if (!env.CI_FAILURE_DIR) return;
+    let failures = knownFailures, files = [], complete = false;
     try {
-      const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map(s => JSON.parse(s));
+      const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
       const end = rows.at(-1);
-      reports.push(failureReport({ failures: status ? rows.filter(r => r.file) : [], files: end?.files || [],
-        complete: end?.end === true && end.complete === true && [0, 1].includes(status), status,
-        testedSha: env.GITHUB_SHA, headSha, baseSha: env.CI_FAILURE_BASE, runId: env.GITHUB_RUN_ID,
-        attempt: env.GITHUB_RUN_ATTEMPT, part: env.CI_FAILURE_PART }));
-    } catch {
-      reports.push(failureReport({ status, complete: false, testedSha: env.GITHUB_SHA, headSha, runId: env.GITHUB_RUN_ID,
-        attempt: env.GITHUB_RUN_ATTEMPT, part: env.CI_FAILURE_PART }));
-    }
+      failures = status === 0 ? [] : rows.filter(r => r.file);
+      files = end?.files || [];
+      complete = end?.end === true && end.complete === true && [0, 1].includes(status) && !signal && !incomplete;
+    } catch { /* Keep the process result and any named failures from the retry reporter. */ }
+    reports.push({ ...failureReport({ failures, files, complete, status, testedSha: env.GITHUB_SHA,
+      headSha, baseSha: env.CI_FAILURE_BASE, runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, part: env.CI_FAILURE_PART }),
+      ...(execution ? { execution, signal: signal ?? null } : {}) });
     publish();
   };
   const publish = () => {
     if (!env.CI_FAILURE_DIR) return;
     try {
       mkdirSync(env.CI_FAILURE_DIR, { recursive: true });
+      const limit = 1024 * 1024;
       let encoded = JSON.stringify(reports);
-      if (Buffer.byteLength(encoded) > 1024 * 1024) encoded = JSON.stringify(reports.slice(-1).map(r => ({ ...r, complete: false, files: [] })));
+      if (Buffer.byteLength(encoded) > limit) {
+        const partial = reports.map(r => ({ ...r, complete: false, files: [], coverageIds: [] }));
+        encoded = JSON.stringify(partial);
+        error('CI diagnostic evidence exceeded the size limit. File coverage was omitted.');
+        if (Buffer.byteLength(encoded) > limit) {
+          encoded = JSON.stringify(partial.map(r => ({ ...r, omittedFailures: r.failures.length, failures: [] })));
+          error('CI diagnostic evidence exceeded the size limit after dropping coverage. Failure details were omitted.');
+        }
+      }
       writeFileSync(resolve(env.CI_FAILURE_DIR, 'failures.json'), encoded);
     } catch { error('CI diagnostic evidence could not be written; original test status is unchanged.'); }
   };
@@ -383,12 +401,28 @@ export function runPart({ commands, env = process.env, root = process.cwd(), sh,
       firstStatus ||= r.status || 1;
       continue;
     }
-    const failures = readFailures(out);
+    const first = readFailureRun(out);
+    const { failures } = first;
+    let plannedFiles = null;
+    try { plannedFiles = suiteFiles(cmd, root); } catch { /* Unknown plan cannot authorize retry. */ }
+    record(evidence, r.status, { execution: 'initial', signal: r.signal, knownFailures: failures,
+      incomplete: Boolean(completionProblem(first.end, plannedFiles)) });
     const retried = retryFailed({ cmd, failures, list: flakyList(),
-      changedFiles: changedFiles(), event, exec: (command) => { log(`\n> ${command}\n`); return sh(command).status; } });
+      changedFiles: changedFiles(), event, execution: r, report: first.end, plannedFiles, exec: (command, files) => {
+        const retryReporters = reporters.map(({ reporter, out }) => ({ reporter, out: `${out}.retry` }));
+        for (const { out } of retryReporters) rmSync(out, { force: true });
+        const retry = withFailureReporters(command, retryReporters);
+        log(`\n> ${retry}\n`);
+        const outcome = sh(retry);
+        const done = readFailureRun(`${out}.retry`);
+        const problem = completionProblem(done.end, files);
+        record(`${evidence}.retry`, outcome.status, { execution: 'flaky_retry', signal: outcome.signal,
+          knownFailures: done.failures, incomplete: Boolean(problem) });
+        if (problem) log(`test-drift-parts: Incomplete retry: ${problem}.`);
+        return outcome.signal || problem ? 1 : outcome.status;
+      } });
     for (const line of retried.lines) log(`test-drift-parts: ${line}`);
     if (env.GITHUB_STEP_SUMMARY && retried.lines[0].startsWith('###')) appendFileSync(env.GITHUB_STEP_SUMMARY, `${retried.lines.join('\n')}\n\n`);
-    record(evidence, retried.status === 0 ? 0 : r.status || 1);
     if (retried.status !== 0) {
       for (const f of failures.slice(0, FAILURE_ANNOTATIONS_MAX)) log(failureAnnotation(`${f.file} › ${f.test}`));
       if (!continueIndependent) return r.status || 1;

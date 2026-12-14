@@ -10,7 +10,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { safeHealthFacts } from '../../scripts/health-alert-episodes.mjs';
 import {
   message, possibleRepairs, queueChains, queueStallState, safeStallIdentities, stallEvidence, stallIdentities,
@@ -211,13 +213,19 @@ test('possible repairs: open PRs changing the failing test file with every requi
 /** A fake `sh` for runPart: answers each command with a status and writes the failed-test reporter's file. */
 const fakeSh = (answers) => (command) => {
   const next = answers.shift();
-  const out = /--test-reporter-destination='([^']+\.jsonl)'/.exec(command)?.[1];
-  if (out && next.failures) writeFileSync(out, next.failures.map(f => JSON.stringify(f)).join('\n'));
+  const out = /--test-reporter-destination='([^']+\.jsonl(?:\.retry)?)'/.exec(command)?.[1];
+  // #10253: every run's reporter ends with its record (every planned file, no cancellation); a retry needs it from
+  // both runs (lib/flakyTests.mjs completionProblem).
+  const planned = [...command.matchAll(/'([^']+\.test\.mjs)'/g)].map(m => m[1]);
+  if (out) writeFileSync(out, [...(next.failures || []), { end: true, files: planned, cancelled: 0 }].map(f => JSON.stringify(f)).join('\n'));
   return { status: next.status };
 };
 const drive = (event, commands, answers, flaky = []) => {
   const lines = [];
-  const status = runPart({ commands, env: { GITHUB_EVENT_NAME: event }, root: process.cwd(), sh: fakeSh(answers), log: (l) => lines.push(l), error: () => {},
+  // #10253: a retry needs the planned files to exist, so they are found the way the runner finds them.
+  const root = mkdtempSync(join(tmpdir(), 'q7125-'));
+  for (const f of ['a.test.mjs', 'b.test.mjs']) writeFileSync(join(root, f), '');
+  const status = runPart({ commands, env: { GITHUB_EVENT_NAME: event }, root, sh: fakeSh(answers), log: (l) => lines.push(l), error: () => {},
     flakyList: () => flaky, changedFiles: () => [] });
   return { status, annotations: lines.filter(l => l.startsWith('::error title=ci-failure-id::')) };
 };
