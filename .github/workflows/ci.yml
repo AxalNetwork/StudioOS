@@ -470,6 +470,15 @@ jobs:
           MACBOOK_WORKER_ENABLED: ${{ vars.MACBOOK_WORKER_ENABLED }}
           CHILD_RUN_ID: ${{ steps.macbook.outputs.child_run_id }}
         run: node scripts/ci/macbook-worker.mjs --cancel-owned
+      # D10250: diagnostic only; the required verdict still comes from the gate jobs.
+      - name: Report draft suite result (D10250)
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.draft }}
+        env:
+          SUITE_PART: ${{ matrix.part }}
+          SUITE_RESULT: ${{ job.status }}
+        run: |
+          printf '### Draft suite result\n\n`%s`: **%s**. Diagnostic only; wait for the required verdict.\n' "$SUITE_PART" "$SUITE_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          printf '::notice title=Draft suite result::%s: %s. Diagnostic only; wait for the required verdict.\n' "$SUITE_PART" "$SUITE_RESULT"
 
   # D5608: one dependency and timing artifact per commit, merged from the
   # parts' traces. Advisory: neither `landing` nor `gate` needs it, so its

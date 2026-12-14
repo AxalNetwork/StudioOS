@@ -48,6 +48,35 @@ export function runnerWait(runs) {
   return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, xs]) => [name, timings(xs)]));
 }
 
+/** D10250: last landing prerequisite completed to verdict runner start, grouped by event and observed tier. */
+export function verdictLag(runs) {
+  const groups = new Map();
+  for (const run of runs) {
+    if (run.priorAttempt || run.path !== '.github/workflows/ci.yml' || !Array.isArray(run.jobs)) continue;
+    const jobs = run.jobs;
+    const lookup = jobs.find(j => j.name === 'merge-queue run lookup');
+    const fast = jobs.find(j => j.name === 'ci / fast');
+    const parts = jobs.filter(j => /^suite \(.+\)$/.test(j.name));
+    const landing = jobs.find(j => j.name === 'landing gate');
+    // A cancelled or queued gate can carry started_at with runner id 0 or null: that is no verdict start (D10252's hasRunner).
+    if (!lookup || !fast || !parts.length || !landing || !hasRunner(landing)) continue;
+    const needed = [lookup, fast, ...parts];
+    if (needed.some(j => !Number.isFinite(stamp(j.completed_at)) && j.conclusion !== 'skipped')) continue;
+    const finished = needed.map(j => stamp(j.completed_at)).filter(Number.isFinite);
+    if (!finished.length) continue;
+    const lag = minutes(new Date(Math.max(...finished)).toISOString(), landing.started_at);
+    if (lag === null) continue;
+    const tier = jobs.some(j => j.name === 'test:drift (draft fast tier)') ? 'draft'
+      : jobs.some(j => j.name === 'test:drift (full suite)') ? 'full' : 'unknown';
+    const event = ['pull_request', 'push', 'merge_group', 'workflow_dispatch'].includes(run.event) ? run.event : 'other';
+    const key = `${event} / ${tier}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(lag);
+  }
+  return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, values]) => [key, { p50: percentile(values, 50), p95: percentile(values, 95) }]));
+}
+
 /** Last entry to merged: the time a PR spent in the queue on the entry that landed it. */
 export function queueToMerge(prs) {
   return timings(prs.filter(p => p.mergedAt && p.entries?.length)
@@ -519,6 +548,7 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
   rows = candidateRows({ runs: unionRuns(runs, queueRuns), prs, deadline: null }), deadline = null }) {
   const outcomes = outcomeCounts(rows);
   const waits = runnerWait(runs);
+  const lag = verdictLag(runs);
   const entries = entriesPerMergedPr(prs);
   const ready = readyGreenToMerged(prs);
   const candidate = candidateStartWait(queueRuns);
@@ -533,6 +563,7 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     '| Metric | Sample |', '| --- | --- |',
     `| PR feedback (min) | ${pair(prFeedback(runs))} |`,
     `| Runner wait (min) | ${Object.keys(waits).length ? Object.entries(waits).map(([name, v]) => `${name}: ${pair(v)}`).join('<br>') : 'n/a (n=0)'} |`,
+    `| Landing verdict lag (min; p50 / p95; watch p95 < 2) | ${Object.entries(lag).map(([key, v]) => `${key}: ${show(v.p50)} / ${show(v.p95)}`).join('<br>') || 'No samples (n=0)'} |`,
     `| Queue to merge, from the first entry (min) | ${pair(queueToMergeFirst(prs))} |`,
     `| Queue to merge, from the last entry (min) | ${pair(queueToMerge(prs))} |`,
     `| Entries per merged PR | ${pair(entries)}; merged on the first entry (%) ${show(entries.firstEntry, 100)} |`,
