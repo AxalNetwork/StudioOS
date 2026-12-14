@@ -84,7 +84,8 @@ export function sharedFiles(root, entry = BOT_ENTRY) {
  */
 export function filterPaths(workflow, event) {
   const lines = String(workflow).split('\n');
-  const start = lines.findIndex((l) => new RegExp(`^\\s+${event}:\\s*$`).test(l));
+  // A string compare, not a regex built from `event`: an indented line that is exactly `<event>:`.
+  const start = lines.findIndex((l) => /^\s/.test(l) && l.trim() === `${event}:`);
   if (start < 0) return null;
   const eventIndent = lines[start].search(/\S/);
   const out = [];
@@ -110,15 +111,37 @@ export function filterPaths(workflow, event) {
  * `/`, `?` one character except `/`; anything else is literal. A pattern starting with `!` excludes.
  */
 export function ghGlob(pattern) {
-  let re = '';
-  for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i];
-    if (ch === '*') {
-      if (pattern[i + 1] === '*') { re += '.*'; i += 1; if (pattern[i + 1] === '/') { re += '(?:/)?'; i += 1; } } else re += '[^/]*';
-    } else if (ch === '?') re += '[^/]';
-    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${re}$`);
+  return { test: (path) => globMatch(String(pattern), String(path)) };
+}
+
+/**
+ * Matches without building a RegExp from the pattern. `*` and `?` stop at `/`; a double star crosses it, and a
+ * double star followed by a slash may also match nothing. Memoised over (pattern index, path index), so the work is bounded by their product.
+ */
+function globMatch(pattern, path) {
+  const memo = new Map();
+  const at = (pi, si) => {
+    const key = pi * (path.length + 1) + si;
+    if (memo.has(key)) return memo.get(key);
+    let ok;
+    if (pi === pattern.length) ok = si === path.length;
+    else if (pattern[pi] === '*' && pattern[pi + 1] === '*') {
+      const next = pattern[pi + 2] === '/' ? pi + 3 : pi + 2;
+      ok = false;
+      // Trying k = si first is what lets a double star followed by a slash match no folder.
+      for (let k = si; k <= path.length && !ok; k += 1) ok = at(next, k);
+    } else if (pattern[pi] === '*') {
+      ok = false;
+      for (let k = si; k <= path.length && !ok; k += 1) {
+        ok = at(pi + 1, k);
+        if (path[k] === '/') break;
+      }
+    } else if (pattern[pi] === '?') ok = si < path.length && path[si] !== '/' && at(pi + 1, si + 1);
+    else ok = si < path.length && path[si] === pattern[pi] && at(pi + 1, si + 1);
+    memo.set(key, ok);
+    return ok;
+  };
+  return at(0, 0);
 }
 
 /** Whether a push or pull request changing `files` passes a `paths:` filter (any file matched, last pattern wins). */

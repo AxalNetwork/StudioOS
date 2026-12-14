@@ -74,8 +74,12 @@ test('the helpers: GitHub glob rules, the paths reader and the import reader', (
   assert.equal(ghGlob('cloudflare-worker/src/services/meetingBot*').test('cloudflare-worker/src/services/meetingBots/x.ts'), false, '* stops at /');
   assert.equal(ghGlob('scripts/*meeting-bot*').test('scripts/lib/meetingBotPaths.mjs'), false);
   assert.equal(matchesFilter(['src/**', '!src/skip.ts'], ['src/skip.ts']), false, 'a later ! excludes');
+  assert.equal(ghGlob('a.b').test('aXb'), false, 'a dot is literal');
+  assert.equal(ghGlob('**/x.ts').test('x.ts'), true, 'a leading double star and slash may match no folder');
+  assert.equal(ghGlob('a/**/b').test('a/x/y/b'), true);
+  assert.equal(ghGlob('a/?.ts').test('a//.ts'), false, '? stops at /');
 
-  const wf = "on:\n  push:\n    branches: [main]\n    paths:\n      # note\n      - 'a/**'\n      - \"b.ts\"\n  pull_request:\n    paths:\n      - 'c/*'\njobs:\n  x:\n    paths:\n      - 'z'\n";
+  const wf = "name: push and pull_request checks\non:\n  push:\n    branches: [main]\n    paths:\n      # note\n      - 'a/**'\n      - \"b.ts\"\n  pull_request:\n    paths:\n      - 'c/*'\njobs:\n  x:\n    paths:\n      - 'z'\n";
   assert.deepEqual(filterPaths(wf, 'push'), ['a/**', 'b.ts']);
   assert.deepEqual(filterPaths(wf, 'pull_request'), ['c/*']);
   assert.equal(filterPaths(wf, 'schedule'), null);
