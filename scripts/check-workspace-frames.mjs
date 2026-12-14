@@ -54,7 +54,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserPlan, launchFailure } from './lib/browserCheck.mjs';
-import { failedReadVerdict, collectFragments, assembleRegions, ratchetKnown, REGION_FIXTURES } from './lib/failedReadVerdict.mjs';
+import { failedReadVerdict, collectFragments, assembleRegions, ratchetKnown, knownDefectProblems, REGION_FIXTURES } from './lib/failedReadVerdict.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'docs');
@@ -218,6 +218,8 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
       + 'the right people for you — then check back, or search now.' },
   ] }],
 ]);
+// An exemption with no tracking issue, or a malformed one, fails every run rather than quietly matching nothing.
+for (const problem of knownDefectProblems(KNOWN_FAILED_READ_DEFECTS)) failures.push(`KNOWN_FAILED_READ_DEFECTS: ${problem}`);
 const knownSeen = [];
 
 /**

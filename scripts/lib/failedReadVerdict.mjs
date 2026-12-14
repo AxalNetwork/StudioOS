@@ -178,6 +178,37 @@ export function failedReadVerdict({ regions = [], skeletons = 0 } = {}) {
  * @param {Map<string, { issue: number, findings: Array<{ claim: string, text?: string, includes?: string }> }>} known
  * @returns {{ failures: string[], known: string | null }}
  */
+/**
+ * Why a KNOWN_FAILED_READ_DEFECTS table is not well formed, one line per problem (empty when it is). An entry must name
+ * a role and route, the issue that tracks the page's fix (a positive issue number: no exemption without an owner), and
+ * at least one finding, each an `empty` or `zero` claim with either the region's whole `text` or, for an empty claim
+ * only, a phrase it `includes`. check-workspace-frames fails the whole run on any problem, in every mode (#10243).
+ */
+export function knownDefectProblems(known) {
+  const problems = [];
+  if (!(known instanceof Map)) return ['the known-defect table is not a Map'];
+  const nonEmpty = (v) => typeof v === 'string' && v.trim() !== '';
+  for (const [key, entry] of known) {
+    if (!/^(?:founder|investor|advisor|partner) \/\S*$/.test(String(key))) problems.push(`"${key}" is not "<role> <route>"`);
+    if (!Number.isInteger(entry?.issue) || entry.issue < 1) {
+      problems.push(`"${key}" names no tracking issue (issue: ${JSON.stringify(entry?.issue)}); every exemption needs one`);
+    }
+    const findings = Array.isArray(entry?.findings) ? entry.findings : null;
+    if (!findings || findings.length === 0) { problems.push(`"${key}" lists no finding`); continue; }
+    findings.forEach((f, i) => {
+      const at = `"${key}" finding ${i + 1}`;
+      if (f?.claim !== 'empty' && f?.claim !== 'zero') problems.push(`${at}: claim ${JSON.stringify(f?.claim)} is not "empty" or "zero"`);
+      const hasText = f?.text !== undefined;
+      const hasIncludes = f?.includes !== undefined;
+      if (hasText === hasIncludes) problems.push(`${at}: give exactly one of text or includes`);
+      else if (hasText && !nonEmpty(f.text)) problems.push(`${at}: text is empty`);
+      else if (hasIncludes && !nonEmpty(f.includes)) problems.push(`${at}: includes is empty`);
+      if (hasIncludes && f?.claim !== 'empty') problems.push(`${at}: includes names an empty claim only; a zero gives the region's whole text`);
+    });
+  }
+  return problems;
+}
+
 export function ratchetKnown(key, findings, known) {
   const entry = known.get(key);
   if (!entry) return { failures: findings.map((f) => f.message), known: null };
