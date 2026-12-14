@@ -207,9 +207,6 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
     // The Card's text starts with the month ("Note for December 2026"), so the empty claim is named by its phrase.
     { claim: 'empty', includes: 'No runs of this yet, so there is no average to quote.' },
   ] }],
-  ['advisor /network/relationships', { issue: 10340, findings: [
-    { claim: 'zero', text: 'Referrals you have made 0 submitted · 0 still in motion' },
-  ] }],
   ['partner /network/relationships', { issue: 10341, findings: [
     { claim: 'zero', text: 'Contacts 0 across 0 organizations' },
     { claim: 'zero', text: 'Unassigned 0 no one at the firm owns these' },
