@@ -25,7 +25,9 @@
 # `/api/*` fetch would receive HTML instead of a clean 404. `main` below does
 # what cloudflare-worker/src/index.ts does on production for `/assets/*` (a
 # fallback HTML answer becomes a real 404) and answers `/api/*` with a JSON
-# 404 that says there is no API on a preview. Nothing else reaches the
+# 404 that says there is no API on a preview. `/__preview/commit` answers the
+# commit the deploy stamped with `--var PREVIEW_COMMIT:<head sha>` (D10262),
+# so the deploy can prove which build is served. Nothing else reaches the
 # script.
 #
 # Why not Workers preview URLs or Workers Builds: Cloudflare generates no
@@ -43,4 +45,4 @@ preview_urls = false
 directory = "./docs"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/assets/*"]
+run_worker_first = ["/api/*", "/assets/*", "/__preview/*"]
