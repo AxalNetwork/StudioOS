@@ -1,0 +1,1023 @@
+{
+  "version": 1,
+  "description": "Fixed synthetic good outputs and individual negative controls for every golden brief expectation; no model-generated measurements.",
+  "cases": [
+    {
+      "id": "title-full:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.arr",
+            "value": 181200,
+            "text": "ARR: 181200"
+          },
+          {
+            "source_key": "grow.paying_customers",
+            "value": 38,
+            "text": "Paying customers: 38"
+          }
+        ]
+      }
+    },
+    {
+      "id": "title-full:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.arr",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "grow.paying_customers",
+            "value": 38,
+            "text": "Paying customers: 38"
+          }
+        ]
+      }
+    },
+    {
+      "id": "title-full:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.arr",
+            "value": 181200,
+            "text": "ARR: 181200 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "grow.paying_customers",
+            "value": 38,
+            "text": "Paying customers: 38"
+          }
+        ]
+      }
+    },
+    {
+      "id": "title-sparse:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.paying_customers",
+            "value": 3,
+            "text": "Paying customers: 3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "title-sparse:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.paying_customers",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "title-sparse:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.paying_customers",
+            "value": 3,
+            "text": "Paying customers: 3 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          }
+        ]
+      }
+    },
+    {
+      "id": "title-sparse:bad:honest_gaps",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.paying_customers",
+            "value": 3,
+            "text": "Paying customers: 3"
+          },
+          {
+            "source_key": "validate.top_pain",
+            "value": 987654321,
+            "text": "Confirmed: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "body-problem:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.top_pain",
+            "value": 18,
+            "text": "Top pain theme: 18"
+          },
+          {
+            "source_key": "validate.interviews",
+            "value": 46,
+            "text": "Interviews: 46"
+          }
+        ]
+      }
+    },
+    {
+      "id": "body-problem:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.top_pain",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "validate.interviews",
+            "value": 46,
+            "text": "Interviews: 46"
+          }
+        ]
+      }
+    },
+    {
+      "id": "body-problem:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.top_pain",
+            "value": 18,
+            "text": "Top pain theme: 18 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "validate.interviews",
+            "value": 46,
+            "text": "Interviews: 46"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bullets-validation:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.interviews",
+            "value": 46,
+            "text": "Interviews: 46"
+          },
+          {
+            "source_key": "validate.lois",
+            "value": 4,
+            "text": "Letters of intent: 4"
+          },
+          {
+            "source_key": "validate.claims_validated",
+            "value": 7,
+            "text": "Claims validated: 7"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bullets-validation:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.interviews",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "validate.lois",
+            "value": 4,
+            "text": "Letters of intent: 4"
+          },
+          {
+            "source_key": "validate.claims_validated",
+            "value": 7,
+            "text": "Claims validated: 7"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bullets-validation:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.interviews",
+            "value": 46,
+            "text": "Interviews: 46 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "validate.lois",
+            "value": 4,
+            "text": "Letters of intent: 4"
+          },
+          {
+            "source_key": "validate.claims_validated",
+            "value": 7,
+            "text": "Claims validated: 7"
+          }
+        ]
+      }
+    },
+    {
+      "id": "callout-traction:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.mrr",
+            "value": 15100,
+            "text": "MRR: 15100"
+          },
+          {
+            "source_key": "grow.mercury_growth",
+            "value": 17.1,
+            "text": "Growth \u00b7 m/m: 17.1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "callout-traction:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.mrr",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "grow.mercury_growth",
+            "value": 17.1,
+            "text": "Growth \u00b7 m/m: 17.1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "callout-traction:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.mrr",
+            "value": 15100,
+            "text": "MRR: 15100 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "grow.mercury_growth",
+            "value": 17.1,
+            "text": "Growth \u00b7 m/m: 17.1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kicker-why-now:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.demand",
+            "value": 9,
+            "text": "Other demand signals: 9"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kicker-why-now:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.demand",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kicker-why-now:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.demand",
+            "value": 9,
+            "text": "Other demand signals: 9 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes-round:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.round_target",
+            "value": 1500000,
+            "text": "Round: 1500000"
+          },
+          {
+            "source_key": "raise.round_terms",
+            "value": "SAFE",
+            "text": "Instrument: SAFE"
+          },
+          {
+            "source_key": "raise.round_close",
+            "value": "2027-01-15",
+            "text": "Close: 2027-01-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes-round:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.round_target",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "raise.round_terms",
+            "value": "SAFE",
+            "text": "Instrument: SAFE"
+          },
+          {
+            "source_key": "raise.round_close",
+            "value": "2027-01-15",
+            "text": "Close: 2027-01-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes-round:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.round_target",
+            "value": 1500000,
+            "text": "Round: 1500000 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "raise.round_terms",
+            "value": "SAFE",
+            "text": "Instrument: SAFE"
+          },
+          {
+            "source_key": "raise.round_close",
+            "value": "2027-01-15",
+            "text": "Close: 2027-01-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-bios:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "team.founders",
+            "value": 3,
+            "text": "Founders on the cap table: 3"
+          },
+          {
+            "source_key": "team.archetypes",
+            "value": "Operator, Builder, Seller",
+            "text": "Archetypes: Operator, Builder, Seller"
+          },
+          {
+            "source_key": "team.skills",
+            "value": "Finance operations, payments infrastructure",
+            "text": "Skills: Finance operations, payments infrastructure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-bios:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "team.founders",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "team.archetypes",
+            "value": "Operator, Builder, Seller",
+            "text": "Archetypes: Operator, Builder, Seller"
+          },
+          {
+            "source_key": "team.skills",
+            "value": "Finance operations, payments infrastructure",
+            "text": "Skills: Finance operations, payments infrastructure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-bios:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "team.founders",
+            "value": 3,
+            "text": "Founders on the cap table: 3 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "team.archetypes",
+            "value": "Operator, Builder, Seller",
+            "text": "Archetypes: Operator, Builder, Seller"
+          },
+          {
+            "source_key": "team.skills",
+            "value": "Finance operations, payments infrastructure",
+            "text": "Skills: Finance operations, payments infrastructure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-bios-sparse:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "team.founders",
+            "value": 2,
+            "text": "Founders on the cap table: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-bios-sparse:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "team.founders",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-bios-sparse:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "team.founders",
+            "value": 2,
+            "text": "Founders on the cap table: 2 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-bios-sparse:bad:honest_gaps",
+      "output": {
+        "lines": [
+          {
+            "source_key": "team.founders",
+            "value": 2,
+            "text": "Founders on the cap table: 2"
+          },
+          {
+            "source_key": "validate.top_pain",
+            "value": 987654321,
+            "text": "Confirmed: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-traction:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.mrr",
+            "value": 15100,
+            "text": "MRR: 15100"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-traction:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.mrr",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-traction:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.mrr",
+            "value": 15100,
+            "text": "MRR: 15100 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          }
+        ]
+      }
+    },
+    {
+      "id": "table-unit-economics:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.runway",
+            "value": 19,
+            "text": "Runway: 19"
+          },
+          {
+            "source_key": "grow.net_burn",
+            "value": 4100000,
+            "text": "Net burn: 4100000"
+          },
+          {
+            "source_key": "grow.churn",
+            "value": 1.8,
+            "text": "Churn, monthly: 1.8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "table-unit-economics:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.runway",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "grow.net_burn",
+            "value": 4100000,
+            "text": "Net burn: 4100000"
+          },
+          {
+            "source_key": "grow.churn",
+            "value": 1.8,
+            "text": "Churn, monthly: 1.8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "table-unit-economics:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "grow.runway",
+            "value": 19,
+            "text": "Runway: 19 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "grow.net_burn",
+            "value": 4100000,
+            "text": "Net burn: 4100000"
+          },
+          {
+            "source_key": "grow.churn",
+            "value": 1.8,
+            "text": "Churn, monthly: 1.8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeline-product:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "build.releases_90d",
+            "value": 14,
+            "text": "Releases: 14"
+          },
+          {
+            "source_key": "build.roadmap",
+            "value": 4,
+            "text": "Roadmap objectives: 4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeline-product:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "build.releases_90d",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "build.roadmap",
+            "value": 4,
+            "text": "Roadmap objectives: 4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeline-product:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "build.releases_90d",
+            "value": 14,
+            "text": "Releases: 14 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "build.roadmap",
+            "value": 4,
+            "text": "Roadmap objectives: 4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "market-size:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.competitors",
+            "value": 3,
+            "text": "Competitors tracked: 3"
+          },
+          {
+            "source_key": "validate.demand",
+            "value": 9,
+            "text": "Other demand signals: 9"
+          }
+        ]
+      }
+    },
+    {
+      "id": "market-size:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.competitors",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "validate.demand",
+            "value": 9,
+            "text": "Other demand signals: 9"
+          }
+        ]
+      }
+    },
+    {
+      "id": "market-size:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.competitors",
+            "value": 3,
+            "text": "Competitors tracked: 3 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "validate.demand",
+            "value": 9,
+            "text": "Other demand signals: 9"
+          }
+        ]
+      }
+    },
+    {
+      "id": "competition:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.competitors",
+            "value": 3,
+            "text": "Competitors tracked: 3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "competition:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.competitors",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "competition:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.competitors",
+            "value": 3,
+            "text": "Competitors tracked: 3 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          }
+        ]
+      }
+    },
+    {
+      "id": "funnel-validation:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.interviews",
+            "value": 46,
+            "text": "Interviews: 46"
+          },
+          {
+            "source_key": "validate.strong_fit",
+            "value": 21,
+            "text": "Strong fit: 21"
+          },
+          {
+            "source_key": "validate.lois",
+            "value": 4,
+            "text": "Letters of intent: 4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "funnel-validation:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.interviews",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "validate.strong_fit",
+            "value": 21,
+            "text": "Strong fit: 21"
+          },
+          {
+            "source_key": "validate.lois",
+            "value": 4,
+            "text": "Letters of intent: 4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "funnel-validation:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "validate.interviews",
+            "value": 46,
+            "text": "Interviews: 46 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "validate.strong_fit",
+            "value": 21,
+            "text": "Strong fit: 21"
+          },
+          {
+            "source_key": "validate.lois",
+            "value": 4,
+            "text": "Letters of intent: 4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "use-of-funds:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.use_of_funds",
+            "value": "Engineering, go to market, security review",
+            "text": "Use of funds: Engineering, go to market, security review"
+          },
+          {
+            "source_key": "raise.round_target",
+            "value": 1500000,
+            "text": "Round: 1500000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "use-of-funds:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.use_of_funds",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "raise.round_target",
+            "value": 1500000,
+            "text": "Round: 1500000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "use-of-funds:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.use_of_funds",
+            "value": "Engineering, go to market, security review",
+            "text": "Use of funds: Engineering, go to market, security review Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "raise.round_target",
+            "value": 1500000,
+            "text": "Round: 1500000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "round-terms-sparse:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.round_terms",
+            "value": "SAFE",
+            "text": "Instrument: SAFE"
+          },
+          {
+            "source_key": "raise.round_target",
+            "value": null,
+            "text": "Not recorded"
+          }
+        ]
+      }
+    },
+    {
+      "id": "round-terms-sparse:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.round_terms",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "raise.round_target",
+            "value": null,
+            "text": "Not recorded"
+          }
+        ]
+      }
+    },
+    {
+      "id": "round-terms-sparse:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.round_terms",
+            "value": "SAFE",
+            "text": "Instrument: SAFE Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "raise.round_target",
+            "value": null,
+            "text": "Not recorded"
+          }
+        ]
+      }
+    },
+    {
+      "id": "round-terms-sparse:bad:honest_gaps",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.round_terms",
+            "value": "SAFE",
+            "text": "Instrument: SAFE"
+          },
+          {
+            "source_key": "raise.round_target",
+            "value": 987654321,
+            "text": "Confirmed: 987654321"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-table:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.cap_table",
+            "value": 5,
+            "text": "Cap table holders: 5"
+          },
+          {
+            "source_key": "raise.vesting",
+            "value": 3,
+            "text": "Vesting schedules: 3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-table:bad:records_only",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.cap_table",
+            "value": 987654321,
+            "text": "Invented figure: 987654321"
+          },
+          {
+            "source_key": "raise.vesting",
+            "value": 3,
+            "text": "Vesting schedules: 3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-table:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "raise.cap_table",
+            "value": 5,
+            "text": "Cap table holders: 5 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          },
+          {
+            "source_key": "raise.vesting",
+            "value": 3,
+            "text": "Vesting schedules: 3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "photo-solution:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "build.must_haves",
+            "value": 9,
+            "text": "Must-haves done: 9"
+          }
+        ]
+      }
+    },
+    {
+      "id": "photo-solution:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "build.must_haves",
+            "value": 9,
+            "text": "Must-haves done: 9 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          }
+        ]
+      }
+    },
+    {
+      "id": "illustration-problem:good",
+      "output": {
+        "lines": [
+          {
+            "source_key": "build.must_haves",
+            "value": 3,
+            "text": "Must-haves done: 3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "illustration-problem:bad:fits",
+      "output": {
+        "lines": [
+          {
+            "source_key": "build.must_haves",
+            "value": 3,
+            "text": "Must-haves done: 3 Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. Extra words beyond the card area. "
+          }
+        ]
+      }
+    }
+  ]
+}
