@@ -1,0 +1,188 @@
+From 51b984c08d1f9b4c26cb352df1a02161ac691f31 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:04:54 +0000
+Subject: [PATCH 2/2] Account recovery: run the backup code and the SMS code in
+ the browser (#10246)
+
+Every recovery method the page completes now has a browser case at 1440
+and 390. The local Worker answers backup-code, sms/start and sms/verify for
+the factors a test gives an account (one backup code, spent once; an SMS
+whose code is 123456), and /start reports them. Each method lands on
+next=/grow/update when it was kept and on /account#security when next was
+//example.com/x. D10246 lists the cases and the browser mutations: with
+either redirect sent to /account#security, its two kept-page cases fail.
+
+Agent-Slot: S13
+Agent-Task: #10246
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+---
+ .../architecture/decisions/D10246.md          | 10 ++--
+ frontend/tests/e2e/_helpers.js                | 50 ++++++++++++++++---
+ frontend/tests/e2e/public_journey.spec.js     | 28 +++++++++++
+ 3 files changed, 78 insertions(+), 10 deletions(-)
+
+diff --git a/documentation/architecture/decisions/D10246.md b/documentation/architecture/decisions/D10246.md
+index 491ca21a2f..0cc87f38e4 100644
+--- a/documentation/architecture/decisions/D10246.md
++++ b/documentation/architecture/decisions/D10246.md
+@@ -12,7 +12,7 @@ A safe local `next` follows the person through recovery and decides where it end
+ 1. **Sign-in → recovery.** The sign-in page's two recovery links ("Can’t sign in? Account recovery", "Lost your authenticator? Account recovery") are `/auth/recover?next=<path>` when the sign-in page kept a `next` (`LoginPage.jsx` `recoverHref`, from `safeNextPath()`), else `/auth/recover` as before.
+ 2. **The recovery page** reads `next` with `sameOriginNextPath(next, origin)` and lands on it after the email link, a backup code or an SMS code. With no kept path it lands on `/account#security`, as before.
+ 3. **The email layer.** `POST /api/auth/recover/email/start` takes an optional `next`. The Worker keeps it only when `recoveryReturnPath` (`auth_recover.ts`) accepts it: a leading `/`, not `//`, at most 200 characters, no backslash or control character. That is the same rule as `sanitizeNextPath`; both tests pin it with one table. The link is then `…/auth/recover/email?token=…&ticket=…&next=<path>`. `next` comes after `ticket`, so every earlier reader of the link shape (D8536 part 3) still matches. A `next` the Worker refuses is dropped, and the link is exactly the link it was before. The page sends `next` only when it kept one itself.
+-4. **Trusted-contact and admin claim links** (`?trusted=1`, `?admin=1`) are sent by the Worker days later with no `next`, so they still land on Account > Security. This is unchanged and out of scope for answer B.
++4. **Trusted-contact and admin claim links** (`?trusted=1`, `?admin=1`) are sent by the Worker days later with no `next`, and they land on Account > Security as before. The page never reads `next` on such a link (`isClaimLink`), so a `next` added to one changes nothing. Answer B covers the methods a person runs from the recovery page, not these.
+ 
+ ### Why a refused `next` is dropped silently
+ 
+@@ -25,10 +25,14 @@ The person's way back in matters more than their way back to a page. A `next` th
+ - `frontend/tests/e2e/public_journey.spec.js` runs at 1440 and 390, replacing the D8537 G2 skip:
+   - `/login?next=/grow/update` → "Continue with Email" → "Account recovery" → email → "See my options" → "Email me a link" → the outbox link, opened in a fresh browser context → Share an update. The fresh context matters. The sign-in tab already keeps the page in `gvpn:next`, and `/account` would carry it there by another route. A first version passed even with the page ignoring `next`, and the fresh context is what fixed that. Someone opening the link on another device has only the link.
+   - No `next`, `https://example.com/x`, `//example.com/x` and `/\example.com/x` each end at `/account#security`, with no `next` in the request or the link.
+-- `frontend/tests/e2e/_helpers.js` `startLocalWorker` answers the three recovery calls the way `auth_recover.ts` does: `start`, `email/start` with the same `next` rule, and `email/verify`.
++  - A backup code and an SMS code, each with `next=/grow/update` (lands there) and `next=//example.com/x` (lands on `/account#security`).
++  - A trusted and an admin claim link with `next=/grow/update` added: each lands on `/account#security`.
++- `frontend/tests/e2e/_helpers.js` `startLocalWorker` answers the recovery calls the way `auth_recover.ts` does: `start` (reporting the factors a test gave the account), `email/start` with the same `next` rule, `email/verify`, `backup-code`, `sms/start`, `sms/verify` and `claim`. Each success sets the session cookies.
+ - `frontend/test/login_signin_v2_6958.test.mjs` pins `to={recoverHref()}` where it pinned `to="/auth/recover"`.
+ 
++- Mutation, in the browser: with the backup-code or the SMS redirect sent to `/account#security`, its two `/grow/update` cases fail and the rest pass; with the claim-link gate removed, all four claim cases land on `/grow/update` and fail.
++
+ ### Not done
+ 
+-- Recovery by backup code or SMS is not run in the browser. Both use the same `landing` as the email link, and the source pin checks all three.
+ - No change to where a claim link lands (item 4).
++- The trusted-contact and admin requests made from this page sign no one in; only their later claim links do (item 4).
+diff --git a/frontend/tests/e2e/_helpers.js b/frontend/tests/e2e/_helpers.js
+index 42371db5f9..992458d796 100644
+--- a/frontend/tests/e2e/_helpers.js
++++ b/frontend/tests/e2e/_helpers.js
+@@ -71,7 +71,9 @@ export async function loginAs(page, who = 'founder') {
+ //   · POST /api/auth/recover/email/start  writes `/auth/recover/email?token&ticket[&next]` to `outbox` (D10246: `next`
+ //                                         only when it passes the Worker's `recoveryReturnPath` rule) and answers 200;
+ //   · GET  /api/auth/recover/email/verify spends that link once and sets the same cookies as the email link, or 400 `invalid_or_used`;
+-//   · POST /api/auth/recover/claim        spends a `claimLinkFor` link once, the same way (D10246: the trusted and admin claims).
++//   · POST /api/auth/recover/claim        spends a `claimLinkFor` link once, the same way (D10246: the trusted and admin claims);
++//   · POST /api/auth/recover/backup-code, /sms/start, /sms/verify  the `recoveryFactors` an account was given: one backup
++//                                         code, spent once, and an SMS whose code is always 123456; `/start` reports them.
+ //
+ // Every other `/api/*` call goes to the spec's `handle(req)` first (return `{ status, json }` or nothing), then gets
+ // `{}` when signed in or under `/api/public/`, else 401. It proves what the SPA does with these answers, never that the
+@@ -106,6 +108,7 @@ export async function startLocalWorker({ handle = null } = {}) {
+   const accounts = new Map();
+   const sessions = new Map();
+   const links = new Map();
++  const factors = new Map();
+   const outbox = [];
+   const requests = [];
+   let seq = 8537000;
+@@ -130,6 +133,10 @@ export async function startLocalWorker({ handle = null } = {}) {
+      * the request: `/auth/recover?token&ticket&<kind>=1`, with no `next`. `extra` is appended as given, so a test can
+      * add a `next` to prove the page ignores it.
+      */
++    recoveryFactors(email, { backupCode = null, sms = false } = {}) {
++      // D10246: the second factors /api/auth/recover/start reports for `email`: one unspent backup code, an SMS phone.
++      factors.set(String(email).toLowerCase(), { backupCode, sms });
++    },
+     claimLinkFor(email, kind, extra = '') {
+       const token = `synthetic-claim-${++seq}`;
+       links.set(`recover:${token}`, String(email).toLowerCase());
+@@ -198,8 +205,41 @@ export async function startLocalWorker({ handle = null } = {}) {
+         'set-cookie': [`studioos_auth=${session}; Path=/; HttpOnly; SameSite=Lax`, `studioos_csrf=csrf-${seq}; Path=/; SameSite=Lax`],
+       });
+     }
++    // Recovery signs in like the email link: a session cookie pair and the account (auth_recover.ts mintRecoverySession).
++    const recovered = (address, extra = {}) => {
++      const session = `synthetic-session-${++seq}`;
++      sessions.set(session, address);
++      return send(200, { ok: true, token: session, csrf_token: `csrf-${seq}`, user: accounts.get(address).user, ...extra }, {
++        'set-cookie': [`studioos_auth=${session}; Path=/; HttpOnly; SameSite=Lax`, `studioos_csrf=csrf-${seq}; Path=/; SameSite=Lax`],
++      });
++    };
++    const factorsOf = (address) => factors.get(String(address || '').toLowerCase().trim()) ?? { backupCode: null, sms: false };
+     if (path === '/api/auth/recover/start' && req.method === 'POST') {
+-      return send(200, { backup_code: false, passkey: false, sms: false, email_magic: true, trusted_contact: false, kyc_reverify: false, admin_manual: true, sms_available: false });
++      const f = factorsOf(body?.email);
++      return send(200, { backup_code: !!f.backupCode, passkey: false, sms: !!f.sms, email_magic: true, trusted_contact: false, kyc_reverify: false, admin_manual: true, sms_available: !!f.sms });
++    }
++    if (path === '/api/auth/recover/backup-code' && req.method === 'POST') {
++      const address = String(body?.email || '').toLowerCase().trim();
++      const f = factorsOf(address);
++      const given = String(body?.code || '').replace(/[-\s]/g, '');
++      if (!f.backupCode || !accounts.has(address) || given !== f.backupCode.replace(/-/g, '')) return send(401, { error: 'invalid_code' });
++      factors.set(address, { ...f, backupCode: null });
++      return recovered(address, { assurance_level: 'full', note: 'Used a backup recovery code.' });
++    }
++    if (path === '/api/auth/recover/sms/start' && req.method === 'POST') {
++      const address = String(body?.email || '').toLowerCase().trim();
++      if (!factorsOf(address).sms || !accounts.has(address)) return send(200, { session_info: null });
++      const sessionInfo = `synthetic-sms-${++seq}`;
++      links.set(`sms:${sessionInfo}`, address);
++      return send(200, { session_info: sessionInfo, last4: '0000', ticket_id: seq });
++    }
++    if (path === '/api/auth/recover/sms/verify' && req.method === 'POST') {
++      const key = `sms:${String(body?.session_info || '')}`;
++      const address = links.get(key);
++      if (!address) return send(410, { error: 'session_expired' });
++      if (address !== String(body?.email || '').toLowerCase().trim() || body?.code !== '123456') return send(401, { error: 'invalid_code' });
++      links.delete(key);
++      return recovered(address, { assurance_level: 'full', note: 'Recovered by SMS.' });
+     }
+     if (path === '/api/auth/recover/email/start' && req.method === 'POST') {
+       const address = String(body?.email || '').toLowerCase().trim();
+@@ -228,11 +268,7 @@ export async function startLocalWorker({ handle = null } = {}) {
+       const address = links.get(key);
+       links.delete(key);
+       if (!address) return send(400, { error: 'invalid_or_used' });
+-      const session = `synthetic-session-${++seq}`;
+-      sessions.set(session, address);
+-      return send(200, { ok: true, token: session, csrf_token: `csrf-${seq}`, user: accounts.get(address).user, note: 'Recovery complete.' }, {
+-        'set-cookie': [`studioos_auth=${session}; Path=/; HttpOnly; SameSite=Lax`, `studioos_csrf=csrf-${seq}; Path=/; SameSite=Lax`],
+-      });
++      return recovered(address, { note: 'Recovery complete.' });
+     }
+     if (path === '/api/auth/me' || path === '/api/me') return me ? send(200, me.user) : send(401, { detail: 'Not authenticated' });
+     if (path === '/api/auth/logout') {
+diff --git a/frontend/tests/e2e/public_journey.spec.js b/frontend/tests/e2e/public_journey.spec.js
+index afa1e664c9..2e8bc09159 100644
+--- a/frontend/tests/e2e/public_journey.spec.js
++++ b/frontend/tests/e2e/public_journey.spec.js
+@@ -368,6 +368,34 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
+       });
+     }
+ 
++    // The backup code and the SMS code end where the email link does: on the kept page, or on Account > Security when
++    // the kept value would leave the origin.
++    for (const method of ['backup code', 'SMS code']) {
++      for (const [next, landing] of [['/grow/update', '/grow/update'], ['//example.com/x', '/account']]) {
++        test(`Account recovery by ${method} with next=${next} → ${landing === '/account' ? 'Account > Security' : landing}`, async ({ page }) => {
++          const email = `recovering.${width}.${method.replace(/\W+/g, '-')}.${landing.replace(/\W+/g, '')}@example.test`;
++          worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
++          worker.recoveryFactors(email, method === 'backup code' ? { backupCode: 'ABCD-EFGH-JKLM' } : { sms: true });
++          await page.goto(`${worker.origin}/auth/recover?next=${encodeURIComponent(next)}`);
++          await page.locator('#recover-email').fill(email);
++          await page.getByRole('button', { name: 'See my options' }).click();
++          if (method === 'backup code') {
++            await page.getByRole('button', { name: 'Use a backup code' }).click();
++            await page.getByPlaceholder('XXXX-XXXX-XXXX').fill('ABCD-EFGH-JKLM');
++            await page.getByRole('button', { name: 'Recover account' }).click();
++          } else {
++            await page.getByRole('button', { name: 'Send SMS code' }).click();
++            await page.getByRole('button', { name: 'Send code' }).click();
++            await page.getByPlaceholder('000000').fill('123456');
++            await page.getByRole('button', { name: 'Verify and sign in' }).click();
++          }
++          await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe(landing);
++          if (landing === '/account') expect(new URL(page.url()).hash).toBe('#security');
++          else await expect(page.getByRole('heading', { name: 'Share an update' }).first()).toBeVisible({ timeout: 15_000 });
++        });
++      }
++    }
++
+     // A trusted-contact or admin claim link keeps its destination: Account > Security, even with a `next` added to it.
+     for (const kind of ['trusted', 'admin']) {
+       test(`Account recovery ${kind} claim link with a next added → Account > Security`, async ({ page }) => {
+-- 
+2.43.0
+

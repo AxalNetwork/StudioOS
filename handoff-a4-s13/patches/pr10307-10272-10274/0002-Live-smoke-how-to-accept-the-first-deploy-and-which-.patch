@@ -1,0 +1,73 @@
+From 9f5ea4807b1f5af153a1645bd008374aa5341622 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:17:40 +0000
+Subject: [PATCH 2/2] Live smoke: how to accept the first deploy, and which
+ bytes it checks (#10272, #10273)
+
+DEPLOY.md now lists the rows to read in the first release's spa-smoke log
+after D10272-D10274, and says what the two byte checks cover. An entry
+chunk is downloaded and parsed in full. A lazy chunk, or any other hashed
+file, is checked for status, type, immutable and a non-empty body, reading
+at most its first bytes, with no content comparison. A GET-only look at
+production cannot stand in for the log. D10273 records that a local build's
+docs/index.html is the shell and passes shellCspProblems, so the apex
+root's new check holds for the page the Worker serves.
+
+Agent-Slot: S13
+Agent-Task: #10272
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+---
+ .../architecture/decisions/D10273.md          |  4 ++++
+ documentation/operations/DEPLOY.md            | 21 +++++++++++++++++++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/documentation/architecture/decisions/D10273.md b/documentation/architecture/decisions/D10273.md
+index eb1e9e49d4..c23d13bbdb 100644
+--- a/documentation/architecture/decisions/D10273.md
++++ b/documentation/architecture/decisions/D10273.md
+@@ -24,3 +24,7 @@
+ here, naming the missing mount node and module script. `empty-leaf`, `empty-leaf-zero` and `empty-leaf-gzip` (a lazy
+ `.js` at 200, a JS type, immutable, no bytes) exit 0 on the old CLI and 1 here, naming the URL and `empty body`. A 404
+ leaf keeps its message.
++On a local build of this branch (base `49b2bbb140`), `docs/index.html` has the mount node and one hashed module
++entry, and `shellCspProblems` finds nothing against `docs/_headers`'s policy. The apex root's new shell check therefore
++holds for the page the Worker serves. A continuation added `apex-no-hsts`: the apex root without HSTS fails, naming
++`https://axal.vc/`.
+diff --git a/documentation/operations/DEPLOY.md b/documentation/operations/DEPLOY.md
+index dd6e6fcb6a..06775ed949 100644
+--- a/documentation/operations/DEPLOY.md
++++ b/documentation/operations/DEPLOY.md
+@@ -670,6 +670,27 @@ Each of these is a `[spa-live] FAIL  <live URL> — …` row, so the release
+ rollback decision (`scripts/lib/releaseRollback.mjs`, `smokeRows`) counts it
+ as an attributable service failure.
+ 
++**Accepting the first deploy after D10272–D10274.** Read that release's
++`spa-smoke` log for each host:
++
++- `PASS  https://<host>/ (SPA shell + security headers)` on both hosts, with no
++  `HTML loads entry … not the build just shipped` row and no `Entry identity
++  not checked` warning. A deploy run always has a manifest, so that warning
++  there means the manifest did not reach the smoke.
++- `PASS  https://<host> current build: N entry chunk(s), M lazy JS/CSS
++  file(s), 0 failure(s).`, and the same line for the previous build.
++- `PASS  https://<host>/api/health (Worker up: HTTP 200, status "ok")` after
++  the routing row.
++
++Two kinds of byte check are covered, and they are not the same. Each **entry**
++chunk is downloaded and parsed, so its whole body is checked. Each **lazy**
++chunk, and each hashed file the HTML names that is not an entry, is checked for
++status, type, `immutable` and a non-empty body. The non-empty check reads at
++most the first bytes; the content is never compared with the build. A run
++proves that much and no more. A GET-only look at production from outside a
++deploy cannot stand in for that log: it has no manifest to compare with, and
++the 2026-12-13 read (#10272) fetched only the entry bundle.
++
+ **A `WARN … OAuth connectors no client: …` line is not a failed deploy** (D751
+ T9, #1921). Each host's `/api/health-detail` (D9191: read with the
+ `HEALTH_DETAIL_TOKEN` secret, which the public `/api/health` no longer needs or
+-- 
+2.43.0
+

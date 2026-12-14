@@ -1,0 +1,147 @@
+From 80456ee11e7a6112aeb1ae2e052e455da1c56a2c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:00:48 +0000
+Subject: [PATCH 1/2] Account recovery: a trusted or admin claim link never
+ reads next (#10246)
+
+The Worker mails a trusted-contact or admin claim link with no `next`, and
+the owner's answer B keeps those links on Account > Security. The page read
+`next` from any link, so a `next` added to a claim link was followed. It is
+now ignored there: `keptNext` is null for a claim link, and the landing is
+Account > Security.
+
+The local Worker answers POST /api/auth/recover/claim for a synthetic
+`claimLinkFor` link, and public_journey runs a trusted and an admin claim
+link with `next=/grow/update` at 1440 and 390: each lands on
+/account#security. Mutation: with the gate removed, all four land on
+/grow/update and fail.
+
+Agent-Slot: S13
+Agent-Task: #10246
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+---
+ frontend/src/pages/RecoverPage.jsx            |  8 ++++---
+ .../test/recovery_return_path_10246.test.mjs  |  4 ++++
+ frontend/tests/e2e/_helpers.js                | 24 ++++++++++++++++++-
+ frontend/tests/e2e/public_journey.spec.js     | 12 ++++++++++
+ 4 files changed, 44 insertions(+), 4 deletions(-)
+
+diff --git a/frontend/src/pages/RecoverPage.jsx b/frontend/src/pages/RecoverPage.jsx
+index 7ac9cfaf2d..2c9daf3d21 100644
+--- a/frontend/src/pages/RecoverPage.jsx
++++ b/frontend/src/pages/RecoverPage.jsx
+@@ -107,8 +107,10 @@ export default function RecoverPage() {
+   // Account > Security. `sameOriginNextPath` drops anything that would leave
+   // this origin (`//host`, `/\host`, an absolute URL, a control character).
+   // A trusted-contact or admin claim link is sent days later by the Worker
+-  // with no `next`, so it keeps Account > Security.
+-  const keptNext = typeof window === 'undefined' ? null : sameOriginNextPath(params.get('next'), window.location.origin);
++  // with no `next`, and it ends on Account > Security whatever its query says:
++  // a `next` added to such a link is never read.
++  const isClaimLink = isTrusted || isAdmin;
++  const keptNext = isClaimLink || typeof window === 'undefined' ? null : sameOriginNextPath(params.get('next'), window.location.origin);
+   const landing = keptNext || '/account#security';
+ 
+   useEffect(() => {
+@@ -117,7 +119,7 @@ export default function RecoverPage() {
+     (async () => {
+       setBusy(true); setError(''); setInfo('');
+       try {
+-        const r = (isTrusted || isAdmin)
++        const r = isClaimLink
+           ? await post('/claim', { token: linkToken, ticket_id: Number(linkTicket) })
+           : await fetch(`/api/auth/recover/email/verify?token=${encodeURIComponent(linkToken)}&ticket=${encodeURIComponent(linkTicket)}`, { credentials: 'include' })
+               .then(async (res) => {
+diff --git a/frontend/test/recovery_return_path_10246.test.mjs b/frontend/test/recovery_return_path_10246.test.mjs
+index 0348bc1e8a..0b1d7047aa 100644
+--- a/frontend/test/recovery_return_path_10246.test.mjs
++++ b/frontend/test/recovery_return_path_10246.test.mjs
+@@ -20,6 +20,10 @@ const ORIGIN = 'https://axal.vc';
+ 
+ test('every recovery method ends on the kept page, or on Account > Security', () => {
+   assert.match(recover, /const keptNext = [^;]*sameOriginNextPath\(params\.get\('next'\), window\.location\.origin\)/);
++  // A trusted or admin claim link never reads `next`: its landing stays Account > Security.
++  assert.match(recover, /const isClaimLink = isTrusted \|\| isAdmin;/);
++  assert.match(recover, /const keptNext = isClaimLink \|\| typeof window === 'undefined' \? null : sameOriginNextPath\(/);
++  assert.match(recover, /const r = isClaimLink\n/);
+   assert.match(recover, /const landing = keptNext \|\| '\/account#security';/);
+   // The email link, the backup code and the SMS code: three redirects, all through `landing`.
+   assert.equal((recover.match(/window\.location\.href = landing;/g) || []).length, 3);
+diff --git a/frontend/tests/e2e/_helpers.js b/frontend/tests/e2e/_helpers.js
+index 39bae53625..42371db5f9 100644
+--- a/frontend/tests/e2e/_helpers.js
++++ b/frontend/tests/e2e/_helpers.js
+@@ -70,7 +70,8 @@ export async function loginAs(page, who = 'founder') {
+ //   · POST /api/auth/recover/start        the recovery layers, as auth_recover.ts answers an account with none enrolled;
+ //   · POST /api/auth/recover/email/start  writes `/auth/recover/email?token&ticket[&next]` to `outbox` (D10246: `next`
+ //                                         only when it passes the Worker's `recoveryReturnPath` rule) and answers 200;
+-//   · GET  /api/auth/recover/email/verify spends that link once and sets the same cookies as the email link, or 400 `invalid_or_used`.
++//   · GET  /api/auth/recover/email/verify spends that link once and sets the same cookies as the email link, or 400 `invalid_or_used`;
++//   · POST /api/auth/recover/claim        spends a `claimLinkFor` link once, the same way (D10246: the trusted and admin claims).
+ //
+ // Every other `/api/*` call goes to the spec's `handle(req)` first (return `{ status, json }` or nothing), then gets
+ // `{}` when signed in or under `/api/public/`, else 401. It proves what the SPA does with these answers, never that the
+@@ -124,6 +125,16 @@ export async function startLocalWorker({ handle = null } = {}) {
+       if (!mail) throw new Error(`no sign-in link in the outbox for ${email}`);
+       return mail.link;
+     },
++    /**
++     * D10246: a trusted-contact (`trusted`) or admin (`admin`) claim link for `email`, as the Worker mails it days after
++     * the request: `/auth/recover?token&ticket&<kind>=1`, with no `next`. `extra` is appended as given, so a test can
++     * add a `next` to prove the page ignores it.
++     */
++    claimLinkFor(email, kind, extra = '') {
++      const token = `synthetic-claim-${++seq}`;
++      links.set(`recover:${token}`, String(email).toLowerCase());
++      return `${harness.origin}/auth/recover?token=${token}&ticket=${seq}&${kind}=1${extra}`;
++    },
+     /** End every session of `email` on the server (an expiry or a revocation); the tab learns it on its next read. */
+     endSessions(email) {
+       for (const [sid, e] of sessions) if (e === String(email).toLowerCase()) sessions.delete(sid);
+@@ -212,6 +223,17 @@ export async function startLocalWorker({ handle = null } = {}) {
+         'set-cookie': [`studioos_auth=${session}; Path=/; HttpOnly; SameSite=Lax`, `studioos_csrf=csrf-${seq}; Path=/; SameSite=Lax`],
+       });
+     }
++    if (path === '/api/auth/recover/claim' && req.method === 'POST') {
++      const key = `recover:${String(body?.token || '')}`;
++      const address = links.get(key);
++      links.delete(key);
++      if (!address) return send(400, { error: 'invalid_or_used' });
++      const session = `synthetic-session-${++seq}`;
++      sessions.set(session, address);
++      return send(200, { ok: true, token: session, csrf_token: `csrf-${seq}`, user: accounts.get(address).user, note: 'Recovery complete.' }, {
++        'set-cookie': [`studioos_auth=${session}; Path=/; HttpOnly; SameSite=Lax`, `studioos_csrf=csrf-${seq}; Path=/; SameSite=Lax`],
++      });
++    }
+     if (path === '/api/auth/me' || path === '/api/me') return me ? send(200, me.user) : send(401, { detail: 'Not authenticated' });
+     if (path === '/api/auth/logout') {
+       if (sid) sessions.delete(sid);
+diff --git a/frontend/tests/e2e/public_journey.spec.js b/frontend/tests/e2e/public_journey.spec.js
+index a164c354f0..afa1e664c9 100644
+--- a/frontend/tests/e2e/public_journey.spec.js
++++ b/frontend/tests/e2e/public_journey.spec.js
+@@ -367,6 +367,18 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
+         expect(new URL(page.url()).hash).toBe('#security');
+       });
+     }
++
++    // A trusted-contact or admin claim link keeps its destination: Account > Security, even with a `next` added to it.
++    for (const kind of ['trusted', 'admin']) {
++      test(`Account recovery ${kind} claim link with a next added → Account > Security`, async ({ page }) => {
++        const email = `claiming.${width}.${kind}@example.test`;
++        worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
++        await page.goto(worker.claimLinkFor(email, kind, `&next=${encodeURIComponent('/grow/update')}`));
++        await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/account');
++        expect(new URL(page.url()).hash).toBe('#security');
++        expect(worker.requests.filter((r) => r.path === '/api/auth/recover/claim').map((r) => r.body?.token?.startsWith('synthetic-claim-'))).toEqual([true]);
++      });
++    }
+   });
+ }
+ 
+-- 
+2.43.0
+

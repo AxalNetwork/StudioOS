@@ -1,0 +1,43 @@
+From a18d133a9a70fd2c6f9fb001979bb31c795341d1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:10:28 +0000
+Subject: [PATCH] =?UTF-8?q?Research=20=E2=80=BA=20Companies:=20correct=20t?=
+ =?UTF-8?q?he=20fund=20org-role=20reason=20in=20the=20register=20(#7824)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+`NOT_PROJECTIONS['services/researchFundOrgRole.ts']` said the service was
+imported by no route. Since #10129 the fund directory, the fund profile and
+the fund mandate read it. Its own viewer rule (D7826) still hides a
+company-linked organisation from an account the Companies rule does not
+admit, and from every account while that company is not served, so it
+returns no directory company record and stays out of the register. Only the
+reason text changes; the enumeration test passes before and after.
+
+Agent-Slot: S13
+Agent-Task: #7824
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+---
+ cloudflare-worker/src/services/researchCompanyReadAccess.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/cloudflare-worker/src/services/researchCompanyReadAccess.ts b/cloudflare-worker/src/services/researchCompanyReadAccess.ts
+index 3a9805735b..818d3b5b9b 100644
+--- a/cloudflare-worker/src/services/researchCompanyReadAccess.ts
++++ b/cloudflare-worker/src/services/researchCompanyReadAccess.ts
+@@ -173,7 +173,7 @@ export const NOT_PROJECTIONS: Readonly<Record<string, string>> = Object.freeze({
+   'routes/research_markets.ts#listed': 'The Listed companies read returns no directory company record.',
+   'routes/research_company_mapping.ts': 'Admin writes (requireAdmin): recompute and sector overrides; no member read.',
+   'routes/research_company_reviews.ts': 'Admin writes to the review ledger (requireAdmin); no member read.',
+-  'services/researchFundOrgRole.ts': 'Imported by no route on main. Its own viewer rule (D7826: a company-linked organisation only for an account the Companies rule admits) applies when a fund org-role read lands, which registers itself here.',
++  'services/researchFundOrgRole.ts': 'Read by the fund directory, the fund profile and the fund mandate (D7844). Its own viewer rule (D7826) hides a company-linked organisation from an account the Companies rule does not admit, and from every account while that company is not served (REACHABLE_COMPANIES), so it returns no directory company record.',
+   'routes/research_project_findings.ts': 'Reads the analysis copies attachments already stored; the subject was decided when the copy was made (analysis_copy).',
+ });
+ 
+-- 
+2.43.0
+

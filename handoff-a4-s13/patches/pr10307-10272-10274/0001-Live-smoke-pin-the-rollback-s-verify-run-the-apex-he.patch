@@ -1,0 +1,127 @@
+From 421faa79b8a05d33b938a6faf75367a8ee69240b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:17:03 +0000
+Subject: [PATCH 1/2] Live smoke: pin the rollback's verify run, the apex
+ headers, an authorised probe and the rollback decision (#10272, #10273,
+ #10274)
+
+Four more CLI cases on the in-process fake fetch, no change to the checker:
+
+- #10272: in release-rollback.mjs's verify run, SMOKE_CURRENT_BUILD is the
+  previous manifest. HTML that loads the restored entry passes; HTML still
+  loading the build that was rolled off fails, naming both entries.
+- #10273: the apex root without HSTS fails, naming https://axal.vc/; the
+  app host passes on the same run.
+- #10274: a SMOKE_API_PROBE that answers JSON 401 passes routing as
+  "routing only" and prints no "Worker up" row; the rate-limited probe gets
+  no health row; /api/health prints one availability row per host.
+- #10274: decideRollback reads the two health rows from a failed run (and
+  the closing list names the URL) as a failed smoke, so a safe class gives
+  would-roll-back. releaseRollback.mjs is not edited.
+
+Mutations, each run against this file: identity check off, build dir read
+before the current manifest, apex root lenient again, health on every
+probe, health on the limited probe, the health failure listed without its
+URL, the health row moved to stdout as a WARN. 7 of 7 caught.
+
+Agent-Slot: S13
+Agent-Task: #10272
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RE7jwHbNjhmKyFQDQ2jW7r
+---
+ scripts/lib/spaChunks.test.mjs | 52 ++++++++++++++++++++++++++++++++--
+ 1 file changed, 49 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/lib/spaChunks.test.mjs b/scripts/lib/spaChunks.test.mjs
+index 27aa4077fa..6aad37eec8 100644
+--- a/scripts/lib/spaChunks.test.mjs
++++ b/scripts/lib/spaChunks.test.mjs
+@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path';
+ import { fileURLToPath, pathToFileURL } from 'node:url';
+ import { spawnSync } from 'node:child_process';
+ import { assetPath, assetProblem, declaredLength, entriesFromLedger, entryIdentityProblem, entryRefsFromHtml, parseViteMapDeps } from './spaChunks.mjs';
+-import { smokeRows } from './releaseRollback.mjs';
++import { decideRollback, smokeRows } from './releaseRollback.mjs';
+ 
+ const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+ // Actual Vite 8.3.4 output from a two-module app with lazy CSS; never executed.
+@@ -173,6 +173,8 @@ globalThis.fetch=async(input,init={})=>{
+  // D9191: the connector flags answer only the release token the smoke was given.
+  if(p==='/api/health-detail') return (init.headers||{}).Authorization==='Bearer '+process.env.SMOKE_HEALTH_DETAIL_TOKEN ? Response.json({connectors_oauth:{github:true}}) : Response.json({error:'unauthorized'},{status:401});
+  if(p==='/api/public/version') return Response.json({sha:'a'.repeat(40),version_id:null,built_at:null,missing:['version_id','built_at']});
++ // D10274: a substituted probe that answers as an authorised route does to a stranger: JSON 401, routing only.
++ if(p==='/api/auth-probe') return Response.json({error:'unauthorized'},{status:401});
+  if(p.startsWith('/api/')) return Response.json({}, {status:503});
+  if(p.startsWith('/assets/')) {
+   if(process.env.FAULT==='retry' && ['/assets/index-current.js','/assets/lazy-current.js'].includes(p)) {
+@@ -214,7 +216,9 @@ globalThis.fetch=async(input,init={})=>{
+  const ray=(Math.random()*2**52).toString(16).replace('.','').padEnd(16,'0').slice(0,16);
+  const jsd=(src)=>'<script>(function(){function c(){var b=a.contentDocument;if(b){var d=b.createElement(\\'script\\');d.innerHTML="window.__CF$cv$params={r:\\''+ray+'\\',t:\\'MTc5NjU1Mzg4NA==\\'};var u=\\''+src+'?ray='+ray+'\\',a=document.createElement(\\'script\\');a.src=u;";b.getElementsByTagName(\\'head\\')[0].appendChild(d)}}})();</script>';
+  const edge=process.env.FAULT==='cf-jsd' ? jsd('/cdn-cgi/challenge-platform/scripts/jsd/main.js') : process.env.FAULT==='cf-jsd-lookalike' && p==='/about' ? jsd('/cdn-cgi/challenge-platform/scripts/other.js') : '';
+- const sent=process.env.FAULT==='no-csp' && p==='/about' ? Object.fromEntries(Object.entries(headers).filter(([k])=>k!=='content-security-policy')) : headers;
++ // D10273: the apex root sent without HSTS, every other shell intact.
++ const dropped=process.env.FAULT==='no-csp' && p==='/about' ? 'content-security-policy' : process.env.FAULT==='apex-no-hsts' && u.host==='axal.vc' && p==='/' ? 'strict-transport-security' : '';
++ const sent=dropped ? Object.fromEntries(Object.entries(headers).filter(([k])=>k!==dropped)) : headers;
+  return new Response('<html><meta property="og:title" content="Insights — Axal VC"><div id="root"></div>'+inline+'<script type="module" src="/assets/index-'+entry+'.js"></script><link href="/assets/style.css">'+edge+'</html>',{headers:{...sent,'content-type':'text/html'}});
+ };`;
+ 
+@@ -245,7 +249,7 @@ function smoke(fault = '', stale = false, malformed = false, absent = false, nes
+       SMOKE_API_PROBE: '', SMOKE_API_PROBE_LIMITED: '', SMOKE_CONNECTORS_STRICT: '',
+       GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
+       REQUEST_LOG: join(dir, 'requests.jsonl'), FAULT: fault, STALE_SHELL: stale ? '1' : '',
+-      ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, v === 'BUILD_DIR' ? dir : v])),
++      ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, String(v).replace(/^BUILD_DIR/, dir)])),
+     }, ['--import', pathToFileURL(join(dir, 'fake.mjs')).href]);
+     return { ...result, summary: readFileSync(join(dir, 'summary.md'), 'utf8'), requests: readFileSync(join(dir, 'requests.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) };
+   } finally { rmSync(dir, { recursive: true, force: true }); }
+@@ -498,3 +502,45 @@ test('D10274: a Google config that is JSON but not an object fails without echoi
+   assert.equal(empty.status, 1);
+   assert.match(empty.stderr, /google\/config — `configured` is not a boolean; `popup` is not a boolean; `client_id` is handed out while `popup` is off/);
+ });
++
++// A4 continuation of D10272-D10274: the rollback's verify run, the apex's headers, an authorised probe, and the
++// rollback decision reading the new row.
++test('D10272: after a rollback the restored build is current: its entry passes, the build rolled off fails', () => {
++  // release-rollback.mjs verify: SMOKE_CURRENT_BUILD is the previous manifest and SMOKE_PREVIOUS_BUILD is unset.
++  const rollback = { ...PROD, SMOKE_CURRENT_BUILD: 'BUILD_DIR/previous.json', SMOKE_PREVIOUS_BUILD: '' };
++  const restored = smoke('', true, false, false, false, false, rollback);
++  assert.equal(restored.status, 0, restored.stderr);
++  assert.doesNotMatch(restored.stderr, /HTML loads entry|Entry identity not checked/);
++  const rolledOff = smoke('', false, false, false, false, false, rollback);
++  assert.equal(rolledOff.status, 1);
++  assert.match(rolledOff.stderr, /FAIL {2}https:\/\/axal\.vc\/ — HTML loads entry index-current\.js, not the build just shipped \(expected index-previous\.js\)/);
++});
++
++test('D10273: the apex root is held to the shell headers like every other route', () => {
++  const result = smoke('apex-no-hsts', false, false, false, false, true, PROD);
++  assert.equal(result.status, 1);
++  assert.match(result.stderr, /FAIL {2}https:\/\/axal\.vc\/ — missing security header strict-transport-security/);
++  assert.doesNotMatch(result.stderr, /FAIL {2}https:\/\/app\.axal\.vc\/ —/, 'the app host keeps its own checks and passes');
++});
++
++test('D10274: an authorised probe\'s JSON 401 is routing evidence, never health; the limited probe gets no health row', () => {
++  const result = smoke('', false, false, false, false, true, { ...PROD, SMOKE_API_PROBE: '/api/auth-probe' });
++  assert.equal(result.status, 0, result.stderr);
++  assert.match(result.stdout, /PASS {2}https:\/\/axal\.vc\/api\/auth-probe \(API reaches Worker, limiter EXEMPT; routing only, availability not checked on \/api\/auth-probe\)/);
++  assert.doesNotMatch(result.stdout, /Worker up/, 'a 401 is never called healthy');
++  const normal = smoke('', false, false, false, false, true, PROD);
++  assert.equal((normal.stdout.match(/Worker up: HTTP 200/g) || []).length, 2, 'one availability row per host, for /api/health');
++  assert.match(normal.stdout, /PASS {2}https:\/\/axal\.vc\/api\/__smoke\/rate-limited \(rate-limit middleware answers\)/);
++  assert.doesNotMatch(normal.stdout + normal.stderr, /rate-limited — Worker|rate-limited \(Worker up/);
++});
++
++test('D10274: the rollback decision reads a failed health row as a failed smoke on a safe class', () => {
++  const failed = smoke('health-503', false, false, false, false, true, PROD);
++  const rows = smokeRows(`${failed.stdout}\n${failed.stderr}`);
++  assert.match(failed.stderr, /^ {2}- https:\/\/app\.axal\.vc\/api\/health — Worker reached, health not ok: HTTP 503$/m, 'the closing list names the URL too');
++  assert.deepEqual(rows, ['https://axal.vc/api/health — Worker reached, health not ok: HTTP 503', 'https://app.axal.vc/api/health — Worker reached, health not ok: HTTP 503']);
++  const target = '11111111-1111-4111-8111-111111111111';
++  const published = '22222222-2222-4222-8222-222222222222';
++  const decision = decideRollback({ mode: 'report', record: { class: 'auto', previousVersionId: target }, firstSmoke: 'failure', smokeStep: 'failure', retry: { ok: false, rows }, published, live: published });
++  assert.deepEqual([decision.action, decision.smoke, decision.failedRows], ['would-roll-back', 'failed', rows]);
++});
+-- 
+2.43.0
+
