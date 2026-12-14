@@ -16,6 +16,7 @@ import type { Env } from '../src/types.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { memKV } from './_mem_kv.mjs';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
+import { setRequestMetricDrawForTests } from '../src/middleware/observability.ts';
 
 const secret = 'security-report-quiet-fixture-'.repeat(3);
 const MEMBER = 51, SUPER = 61;
@@ -23,6 +24,10 @@ const sign = (claims: Record<string, unknown>) => new SignJWT(claims).setProtect
   .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
 
 after(removeMigratedDatabases);
+// The request metric is sampled one in ten (D9202). Keep every row here, so the
+// table this test expects to grow grows on every run instead of 57% of them.
+setRequestMetricDrawForTests(() => 0);
+after(() => setRequestMetricDrawForTests());
 
 /** Rows per table, for every table of the database. */
 function counts(db: any): Record<string, number> {
