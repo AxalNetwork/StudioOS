@@ -40,7 +40,8 @@ export function fence(value) {
   return `${delimiter}text\n${text}\n${delimiter}`;
 }
 export function render(d) {
-  const meta = { verdict: d.verdict, fingerprint: d.fingerprint, headSha: d.headSha, digestCount: d.count };
+  const meta = { verdict: d.verdict, fingerprint: d.fingerprint, headSha: d.headSha, digestCount: d.count,
+    runNumber: d.runNumber, runId: d.runId, runAttempt: d.runAttempt };
   return `${MARKER}\n\`\`\`json\n${JSON.stringify(meta, null, 2)}\n\`\`\`\n\n### CI failure digest\n\n`
     + d.failures.map(f => `- ${f.url ? `[${f.name}](${f.url})` : f.name}: ${f.step}${f.flaky ? ' (flaky: passed in another attempt on this head)' : ''}${f.detail ? '\n\n' + fence(f.detail) : ''}`).join('\n')
     + (d.dont.length ? '\n\n' + d.dont.join(' ') + (d.incident ? ` Follow the [incident](${d.incident}).` : ' The incident link is unavailable.') : '')
