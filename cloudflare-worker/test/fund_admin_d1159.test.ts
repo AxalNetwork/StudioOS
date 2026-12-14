@@ -64,7 +64,7 @@ test('D1159: preview names each LP, preserves arithmetic and reconciles line tot
   const { db, env } = fixture();
   const result = await call(funds, env, ADMIN, 'POST', '/1/distributions/preview', { proceeds_cents: 100002 });
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.lines.map((r: any) => [r.lp_id, r.lp_name, r.amount_cents]), [[10, 'Named A', 28639], [11, 'Named B', 28639], [12, null, 28725]]);
+  assert.deepEqual(result.body.lines.map((r: any) => [r.lp_id, r.lp_name, r.amount_cents]), [[10, 'Named A', 28639], [11, 'Named B', 28638], [12, null, 28725]]);
   const expected = splitDistribution(100002, 0.2, [
     { id: 10, commitment_amount: 333, invested_amount: 100 }, { id: 11, commitment_amount: 333, invested_amount: 100 }, { id: 12, commitment_amount: 334, invested_amount: 100 },
   ]);

@@ -262,6 +262,13 @@ test('the per-LP distribution preview names each LP, and its total is the sum of
   assert.equal(distributionRows({ distributable_cents: 1000, unallocated_cents: 0, lines: [{ lp_id: 1, amount_cents: 600 }] }).balances, false);
 });
 
+test('D10226: lines over the distributable amount never balance, even when the negative remainder makes the sum agree', () => {
+  const over = distributionRows({ distributable_cents: 1000, unallocated_cents: -1, lines: [{ lp_id: 1, amount_cents: 600 }, { lp_id: 2, amount_cents: 401 }] });
+  assert.equal(over.total, 1001);
+  assert.equal(over.balances, false);
+  assert.equal(distributionRows({ distributable_cents: 1000, unallocated_cents: 0, lines: [{ lp_id: 1, amount_cents: 600 }, { lp_id: 2, amount_cents: 400 }] }).balances, true);
+});
+
 test('cumulative distributions add each month\'s paid lines to the months before, and leave pending lines out', () => {
   const c = cumulativeDistributions(DISTRIBUTIONS().items);
   assert.deepEqual(c.points.map((p) => [p.label, p.cents]), [['2026-06', 200000], ['2026-08', 500000]]);
