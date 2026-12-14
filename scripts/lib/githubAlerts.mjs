@@ -301,6 +301,27 @@ export function withQueueCutoffLine(body, facts) {
 }
 
 /**
+ * #10263: the queue as this run read it, so an open alert's numbers are not the opening ones days later. The
+ * opening line stays as written; this line sits under it and is replaced on every queue run while the issue is open.
+ */
+export function queueNowLine({ queued, waitedMin, readAt }) {
+  const at = Number.isFinite(readAt) ? new Date(readAt).toISOString().slice(0, 16) + 'Z' : null;
+  const count = Number.isSafeInteger(queued) && queued >= 0 ? queued : null;
+  if (at == null || count == null) return '';
+  const oldest = count > 0 && Number.isFinite(waitedMin) ? `, the oldest waiting ${waitedMin} min` : '';
+  return `Now: ${count} queued run(s)${oldest} (read ${at}).`;
+}
+
+const NOW_LINE = /^Now: \d+ queued run\(s\)[, ]/;
+/** #10263: the issue body with the Now line under its first line, replacing an earlier one; the marker is untouched. */
+export function withQueueNowLine(body, facts) {
+  const lines = String(body || '').split('\n').filter(l => !NOW_LINE.test(l));
+  const line = queueNowLine(facts);
+  if (!line) return lines.join('\n');
+  return [lines[0] ?? '', line, ...lines.slice(1)].join('\n');
+}
+
+/**
  * The queue from the Actions API's queued runs: how many, and how long the
  * oldest has waited. Backed up when either is over its threshold.
  */
