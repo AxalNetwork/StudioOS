@@ -137,11 +137,16 @@ test('real node reporter preserves exit code, test identity, coverage and bounde
 });
 import reporter from './ciFailureReporter.mjs';
 async function reported(events) { const rows = []; for await (const line of reporter((async function* () { yield* events; })())) rows.push(JSON.parse(line)); return rows; }
-test('reporter marks nested, cancelled, truncated titles and overflow incomplete; assertion values are absent', async () => {
+test('reporter marks cancelled and overflow incomplete, nested and over-long titles uncertain per file; assertion values are absent', async () => {
   const event = { type: 'test:fail', data: { file: 'scripts/lib/refund.test.mjs', name: 'refund', nesting: 0, details: { type: 'test', error: { code: 'ERR_ASSERTION', message: 'private-value', actual: 'private-value' } } } };
-  const rows = await reported([event]); assert.equal(rows.at(-1).complete, true); assert.ok(!JSON.stringify(rows).includes('private-value'));
-  for (const events of [[{ ...event, data: { ...event.data, nesting: 1 } }], [event, { type: 'test:summary', data: { counts: { cancelled: 1 } } }], [{ ...event, data: { ...event.data, name: 'x'.repeat(241) } }], Array.from({ length: 201 }, () => event)]) {
+  const rows = await reported([event]); assert.equal(rows.at(-1).complete, true); assert.deepEqual(rows.at(-1).uncertainFiles, []); assert.ok(!JSON.stringify(rows).includes('private-value'));
+  for (const events of [[event, { type: 'test:summary', data: { counts: { cancelled: 1 } } }], Array.from({ length: 201 }, () => event)]) {
     assert.equal((await reported(events)).at(-1).complete, false);
+  }
+  // D10229 (was a whole-stream rule under D5502): only the file with the nested or over-long result is uncertain.
+  for (const events of [[{ ...event, data: { ...event.data, nesting: 1 } }], [{ ...event, data: { ...event.data, name: 'x'.repeat(241) } }]]) {
+    const end = (await reported(events)).at(-1);
+    assert.equal(end.complete, true); assert.deepEqual(end.uncertainFiles, ['scripts/lib/refund.test.mjs']);
   }
 });
 test('public rendering neutralizes markdown, tokens and forged links, and is bounded', () => {
@@ -439,4 +444,15 @@ test('D10255: a complete queue report cannot make a truncated evidence collectio
   const r = await collectEvidence(f);
   assert.equal(r.shared[0].baseSource, 'merge_group');
   assert.equal(r.verdict, 'main_health_unknown');
+});
+
+test('D10229: the collector reads version 2 records with their per-file list and refuses one without it', async () => {
+  const v2 = (failures, uncertainFiles = []) => ({ ...report(failures), version: 2, uncertainFiles });
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([failure()]), currentReport: v2([failure()]) }))).verdict, 'inherited_main_failure');
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([]), currentReport: v2([failure()]) }))).verdict, 'pr_failure');
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([]), currentReport: v2([failure()], ['cloudflare-worker/test/refund.test.ts']) }))).verdict, 'main_health_unknown');
+  const { uncertainFiles, ...noList } = v2([]);
+  const missing = await collectEvidence(fixture({ baseReport: noList, currentReport: v2([failure()]) }));
+  assert.equal(missing.verdict, 'main_health_unknown'); assert.ok(missing.warnings.length);
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([]), currentReport: v2([failure()], ['../private.test.ts']) }))).verdict, 'main_health_unknown');
 });
