@@ -195,9 +195,6 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
   // text (case and spacing aside), or, for an empty claim only, a phrase it contains. A new zero in a known region
   // changes its text, and a finding no entry matches fails as usual; an entry no finding matches fails too, so it comes
   // off when the page is fixed (`ratchetKnown`).
-  ['founder /grow/focus', { issue: 10339, findings: [{ claim: 'empty', text: 'No startup is available.' }] }],
-  ['founder /grow/customers', { issue: 10339, findings: [{ claim: 'empty', text: 'No startup is available.' }] }],
-  ['founder /grow/launch', { issue: 10339, findings: [{ claim: 'empty', text: 'No startup is available.' }] }],
   ['advisor /practice/sessions', { issue: 8677, findings: [
     { claim: 'zero', text: 'Booked 0 0 paid · no free intros booked' },
     { claim: 'zero', text: 'Open slots 0 after buffers and cap · 0 slots in the grid' },
