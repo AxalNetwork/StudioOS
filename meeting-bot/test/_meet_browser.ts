@@ -22,7 +22,10 @@ async function findChromium(): Promise<{ launch: () => Promise<Browser> } | stri
   try { pw = await import('playwright'); } catch { return 'Playwright is not installed'; }
   const exe = process.env.CHROMIUM_PATH || process.env.PW_CHROMIUM_PATH || pw.chromium.executablePath();
   if (!exe || !existsSync(exe)) return 'no Chromium (set CHROMIUM_PATH or PW_CHROMIUM_PATH)';
-  const args = ['--lang=en-US', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream'];
+  // #10242: the fixture's WebRTC call is between two peers on this machine. The image step runs with
+  // `--network none`, where loopback is the only interface; Chromium leaves loopback out of a peer
+  // connection's candidates unless told otherwise, so the call would carry no audio there.
+  const args = ['--lang=en-US', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--allow-loopback-in-peer-connection'];
   return { launch: () => pw.chromium.launch({ executablePath: exe, args }) };
 }
 
