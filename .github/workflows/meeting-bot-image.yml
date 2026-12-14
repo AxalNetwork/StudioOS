@@ -106,6 +106,44 @@ jobs:
       - name: Remove the isolated smoke container
         if: always()
         run: docker rm --force meeting-bot-smoke || true
+      # #10242: the Chromium fixture tests, which the suite job skips by name for want of a browser, run here
+      # in the runtime image with no network at all. The browser is checked first; MEETING_BOT_BROWSER_REQUIRED
+      # turns a missing one into a failure; the cases are then compared with meeting-bot/test/browser-cases.json.
+      - name: Check the runtime image's Chromium (executable and version)
+        env:
+          IMAGE: ${{ steps.runtime.outputs.image }}
+        run: |
+          docker run --rm --network none --entrypoint node "$IMAGE" -e "
+            const pw = require('playwright'); const fs = require('fs'); const { execFileSync } = require('child_process');
+            const exe = pw.chromium.executablePath();
+            if (!fs.existsSync(exe)) { console.error('No Chromium at ' + exe); process.exit(1); }
+            console.log(exe + ': ' + execFileSync(exe, ['--version'], { encoding: 'utf8' }).trim());"
+      - name: Run the browser fixture tests in the runtime image, offline
+        env:
+          IMAGE: ${{ steps.runtime.outputs.image }}
+          RESULTS: ${{ runner.temp }}/meeting-bot-browser-cases
+        run: |
+          mkdir -p "$RESULTS"
+          status=0
+          docker run --rm --network none --entrypoint node --env MEETING_BOT_BROWSER_REQUIRED=1 \
+            --volume "$GITHUB_WORKSPACE/meeting-bot/test:/app/test:ro" "$IMAGE" \
+            --experimental-strip-types --no-warnings --test \
+            --test-reporter=./test/_case_reporter.mjs --test-reporter-destination=stdout \
+            --test-reporter=spec --test-reporter-destination=stderr \
+            test/meet_adapter.test.ts test/meet_signin.test.ts test/meet_selectors.test.ts \
+            test/teams_page_driver.test.ts test/diagnose_teams.test.ts > "$RESULTS/cases.jsonl" || status=$?
+          compare=0
+          node scripts/check-meeting-bot-browser-cases.mjs "$RESULTS/cases.jsonl" || compare=$?
+          { echo "### Meeting bot browser fixture cases (${{ github.event_name }})"; echo; echo "node --test exit: $status; case-list comparison exit: $compare"; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" -eq 0 ] && [ "$compare" -eq 0 ]
+      # A dispatch run's result is kept under its own name, apart from pull-request runs.
+      - name: Retain the browser case results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meeting-bot-browser-cases-${{ github.event_name }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/meeting-bot-browser-cases
+          if-no-files-found: ignore
 
   publish:
     # No PR code ever receives package-write permission or registry credentials.
