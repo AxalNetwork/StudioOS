@@ -7,6 +7,7 @@ or public official statistics (`eurostat_sbs_7717/`): no real person, venture or
 | --- | --- | --- |
 | `advisor-scenarios.json` | Advisor conversation scenarios | `advisor.scenarios.test.ts` |
 | `profiling-v2-personas.json` | Profiling v2 personas | `profiling_v2_personas_fixture.test.ts` and the profile bank and scoring tests |
+| `deckGoldenOutputs_10238.json` | Fixed synthetic good outputs and per-expectation negative controls for every golden brief; offline, no model measurements | `deck_offline_eval_10238.test.ts`, `scripts/eval-elements.mjs --offline` |
 | `pitchStoryFixtures.ts` | Full, sparse and conflicting venture records as `readSources` items (D897 §9) | `deck_new_d897.test.ts`, `deck_visuals_d903.test.ts` |
 | `pitchReferenceDecks.ts` | Reference decks for the deck design system | `deck_design_system_d898.test.ts` |
 | `workers_ai_catalogue.json` | The Workers AI catalogue snapshot (D760) | `ai_catalogue_d760.test.mjs` |

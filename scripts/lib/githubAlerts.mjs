@@ -301,6 +301,27 @@ export function withQueueCutoffLine(body, facts) {
 }
 
 /**
+ * #10263: the queue as this run read it, so an open alert's numbers are not the opening ones days later. The
+ * opening line stays as written; this line sits under it and is replaced on every queue run while the issue is open.
+ */
+export function queueNowLine({ queued, waitedMin, readAt }) {
+  const at = Number.isFinite(readAt) ? new Date(readAt).toISOString().slice(0, 16) + 'Z' : null;
+  const count = Number.isSafeInteger(queued) && queued >= 0 ? queued : null;
+  if (at == null || count == null) return '';
+  const oldest = count > 0 && Number.isFinite(waitedMin) ? `, the oldest waiting ${waitedMin} min` : '';
+  return `Now: ${count} queued run(s)${oldest} (read ${at}).`;
+}
+
+const NOW_LINE = /^Now: \d+ queued run\(s\)[, ]/;
+/** #10263: the issue body with the Now line under its first line, replacing an earlier one; the marker is untouched. */
+export function withQueueNowLine(body, facts) {
+  const lines = String(body || '').split('\n').filter(l => !NOW_LINE.test(l));
+  const line = queueNowLine(facts);
+  if (!line) return lines.join('\n');
+  return [lines[0] ?? '', line, ...lines.slice(1)].join('\n');
+}
+
+/**
  * The queue from the Actions API's queued runs: how many, and how long the
  * oldest has waited. Backed up when either is over its threshold.
  */
@@ -355,6 +376,38 @@ export function queueDeadlineState({ runs, required, activeHeads, deadlineMinute
   }
   return {active:candidates.length?true:unread?null:false,candidates,unknown:unread};
 }
+/** #10269: one poll of the 5-minute fallback cron; a first sighting further than this past the warning point is late. */
+export const DEADLINE_POLL_MINUTES = 5;
+const minuteIso = ms => new Date(ms).toISOString().slice(0, 16) + 'Z';
+/**
+ * #10269: whether this check saw a candidate late. A candidate is late when it is more than one poll past the
+ * warning point (deadline x share) and the previous check ran before it crossed that point, or that time is
+ * unreadable. Returns null when nothing is late or the inputs are not readable.
+ */
+export function deadlineLateness({ candidates, deadlineMinutes, warnShare = QUEUE_DEADLINE_DEFAULTS.warnShare, checkedAt, previousCheckAt }) {
+  const now = Date.parse(checkedAt || '');
+  if (!Number.isFinite(now) || !Number.isFinite(deadlineMinutes) || deadlineMinutes <= 0 || !(warnShare > 0 && warnShare <= 1)) return null;
+  const prev = Date.parse(previousCheckAt || '');
+  const warnAt = deadlineMinutes * warnShare;
+  const late = (Array.isArray(candidates) ? candidates : []).map(c => c?.ageMinutes - warnAt)
+    .filter(past => Number.isFinite(past) && past > DEADLINE_POLL_MINUTES && (!Number.isFinite(prev) || prev < now - past * 60_000));
+  if (!late.length) return null;
+  return { pastWarnMinutes: Math.floor(Math.max(...late)), warnMinutes: Math.round(warnAt), previousCheckAt: Number.isFinite(prev) ? minuteIso(prev) : null,
+    sinceMinutes: Number.isFinite(prev) ? Math.round((now - prev) / 60_000) : null };
+}
+/** #10269: the late-warning line, or '' when the warning was on time. */
+export function deadlineLateLine(facts) {
+  const l = deadlineLateness({ candidates: facts.deadlineCandidates, deadlineMinutes: facts.deadlineMinutes, warnShare: facts.warnShare, checkedAt: facts.checkedAt, previousCheckAt: facts.previousCheckAt });
+  if (!l) return '';
+  const prev = l.previousCheckAt ? `the previous check ran at ${l.previousCheckAt}, ${l.sinceMinutes} min earlier` : 'the previous check\'s time is unreadable';
+  return `Late warning: first seen ${l.pastWarnMinutes} min past the ${l.warnMinutes}-min warning point; ${prev}.`;
+}
+const deadlineAge = (c, deadline) => {
+  if (!(Number.isSafeInteger(deadline) && deadline > 0)) return `age ${c.ageMinutes} min`;
+  const left = deadline - c.ageMinutes;
+  return `age ${c.ageMinutes} of ${deadline} min, ${left > 0 ? `${left} min left` : 'past the deadline'}`;
+};
+
 /** Bounded public metadata only; also used by the existing durable alert intent sanitizer. */
 export function safeDeadlineCandidates(list) {
   const text=v=>String(v??'').replace(/[\u0000-\u001f\u007f<>&\\`*_|\[\]]/g,' ').replaceAll('@',' at ').replace(/\s+/g,' ').trim().slice(0,120);
@@ -459,12 +512,17 @@ export function message(kind, action, facts = {}) {
   }
   if (kind === 'queue-deadline') {
     const rows=safeDeadlineCandidates(facts.deadlineCandidates);
-    return `:warning: *Active merge-queue candidates nearing the response deadline.*${run}${issue}\n${rows.length?rows.map(c=>`#${c.pr} (${c.sha.slice(0,12)}), age ${c.ageMinutes} min: ${c.pending.map(p=>`${p.name}${p.unknown?' (unknown/unreadable)':''}`).join(', ')}`).join('\n'):'Candidate evidence is unknown; inspect the reporter run.'}\nPending required checks are named above; this warning changes no timeout, queue entry or retry policy.`;
+    const late=rows.length?deadlineLateLine({...facts,deadlineCandidates:rows}):'';
+    return `:warning: *Active merge-queue candidates nearing the response deadline.*${run}${issue}\n${rows.length?rows.map(c=>`#${c.pr} (${c.sha.slice(0,12)}), ${deadlineAge(c,facts.deadlineMinutes)}: ${c.pending.map(p=>`${p.name}${p.unknown?' (unknown/unreadable)':''}`).join(', ')}`).join('\n'):'Candidate evidence is unknown; inspect the reporter run.'}${late?`\n${late}`:''}\nPending required checks are named above; this warning changes no timeout, queue entry or retry policy.`;
   }
   if (kind === 'file-backup') return `:warning: *File recovery backup unhealthy* (${facts.backupReason || 'unavailable'}).${run}${issue} Check the private heartbeat and both copies; no live object content is included in this alert.`;
   if (kind === 'ops-schedules') {
     const reasons = Array.isArray(facts.opsReasons) && facts.opsReasons.length ? facts.opsReasons.join(', ') : 'unavailable';
     const age = Number.isSafeInteger(facts.ageHours) ? ` The newest successful D1 backup is ${facts.ageHours} h old (objective: 24 h).` : '';
+    // D10258: the recovery points, from the export's start: the two newest apart, and the newest's age.
+    const span = (s) => `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+    const points = Number.isSafeInteger(facts.backupIntervalSeconds) && facts.backupIntervalSeconds >= 0
+      ? ` The two newest recovery points were exported ${span(facts.backupIntervalSeconds)} apart${Number.isSafeInteger(facts.backupPointAgeSeconds) && facts.backupPointAgeSeconds >= 0 ? `; the newest was exported ${span(facts.backupPointAgeSeconds)} ago` : ''} (RPO: 24 h).` : '';
     // D9050: the last commit the deploy workflow published, and how long ago its run started.
     const release = /^[a-f0-9]{40}$/.test(facts.releaseSha || '')
       ? ` Production last published ${facts.releaseSha.slice(0, 12)}${Number.isSafeInteger(facts.releaseAgeHours) ? `, ${facts.releaseAgeHours} h ago` : ''} (bound: 24 h while main moves).`
@@ -472,7 +530,7 @@ export function message(kind, action, facts = {}) {
     // D9052: the waiting run that newer runs queue behind; deciding or cancelling it releases them.
     const ids = Array.isArray(facts.opsBlockedBy) ? facts.opsBlockedBy.filter(id => Number.isSafeInteger(id) && id > 0) : [];
     const blocked = ids.length ? ` Runs are queued behind waiting run${ids.length > 1 ? 's' : ''} ${ids.join(', ')}; approve, reject or cancel ${ids.length > 1 ? 'them' : 'it'} to release the queue.` : '';
-    return `:rotating_light: *Scheduled production operations are not running* (${reasons}).${age}${release}${blocked}${run}${issue}\nA run waiting on approval holds the backup, the probe or the deploy until someone approves it in the environment. See D8754, D9050, D9052 and documentation/operations/D1_RECOVERY.md.`;
+    return `:rotating_light: *Scheduled production operations are not running* (${reasons}).${age}${points}${release}${blocked}${run}${issue}\nA run waiting on approval holds the backup, the probe or the deploy until someone approves it in the environment. See D8754, D9050, D9052 and documentation/operations/D1_RECOVERY.md.`;
   }
   if (kind === 'scan') return `New unsuppressed scan fingerprints on main.${run}`;
   if (kind === 'future-clock') {
