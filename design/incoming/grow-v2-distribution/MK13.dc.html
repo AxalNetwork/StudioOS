@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Extra states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}.mu{color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.ro{border:1.5px solid var(--ink)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.in{height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;display:flex;align-items:center;font-size:12.5px}.in.er{border-color:var(--neg)}.err{color:var(--neg);font-size:11.5px}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;width:1440px;height:1300px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px;align-content:start">
+
+<div class="pn"><span class="cap">Ask running</span><div class="card"><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn" aria-busy="true">◌ Asking…</button><span class="mu" style="font-size:12px">Holds up to $[0.03] · you pay what it uses</span></div></div></div>
+
+<div class="pn"><span class="cap">AI paused for the studio</span><div class="card"><div class="nt"><span class="ic" aria-hidden="true">‖</span><div><b>AI is paused for the studio.</b> Everything manual still works.</div></div><button type="button" class="btn" aria-disabled="true" style="align-self:flex-start">Ask</button></div></div>
+
+<div class="pn"><span class="cap">Unreadable inside a form</span><div class="card"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Unreadable: Eadwyn’s suggestions for this form could not be read.</b> Type the values, or Try again.</div><button type="button" class="btn">↻ Try again</button></div></div></div>
+
+<div class="pn" style="grid-column:span 2"><span class="cap">Admin read-only session</span><div class="card"><div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Read only: you are reading a founder’s record.</b> Reason: [support ticket 0000]. Every read is logged.</div><button type="button" class="btn">End access now</button></div>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn p" aria-disabled="true" aria-describedby="ro">New campaign</button><span id="ro" class="mu" style="font-size:12.5px">Read only: you are reading a founder’s record</span></div>
+<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--hair);padding-top:10px"><span aria-hidden="true" style="width:22px;height:22px;border-radius:7px;background:#a1a1aa;color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center">E</span><span class="mu" style="font-size:12.5px">Eadwyn is off while you read a founder’s record.</span></div></div></div>
+
+<div class="pn"><span class="cap">Advisor refusal</span><div class="card"><div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>You can read this venture’s campaigns but not change them.</b></div></div><span class="tg ro" style="align-self:flex-start">⊘ Read only</span></div></div>
+
+<div class="pn"><span class="cap">Locked by plan</span><div class="card"><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;border:1.5px dashed var(--hair2);border-radius:10px;padding:14px"><b>Campaigns and outreach are part of the [Raise + Grow] plan.</b><button type="button" class="btn p">Upgrade to unlock</button></div></div></div>
+
+<div class="pn" style="grid-column:span 2"><span class="cap">Campaign errors</span><div class="card" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:700">UTM tag</span><div class="in er">spring-demo</div><span class="err">! This UTM tag is already used by another campaign of this venture</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:700">Status</span><div class="in" style="color:var(--mu)">Ended</div><span class="err">! Ended campaigns can’t be restarted.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:700">End date</span><div class="in er">[10 Jan]</div><span class="err">! The end date is before the start date</span></div>
+</div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prospects gaps</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.wf{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.no{border-style:dashed;background:transparent;color:var(--mu)}
+.mu{color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}.card h2{margin:0;font-size:15px;font-weight:800}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 8px;border-bottom:1px solid var(--hair)}td{padding:8px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:middle}
+label{font-size:12px;font-weight:700}input,select,textarea{height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Space Grotesk',sans-serif;background:var(--card);width:100%}
+.rb{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--hair);border-radius:10px;padding:10px 12px;font-size:12.5px}.rb input{width:16px;height:16px;margin-top:2px}
+.ft{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 11.5px 'Space Grotesk',sans-serif}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;width:1440px;height:1200px;overflow:hidden;padding:40px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:32px;align-content:start">
+
+<div class="pn"><span class="cap">MK7b · Consent by step</span>
+<section class="card" aria-labelledby="cs"><h2 id="cs">Consent by step · [Ops leads outreach]</h2>
+<table><thead><tr><th scope="col">Prospect</th><th scope="col">Email 1</th><th scope="col">Email 2</th><th scope="col">Voice note</th></tr></thead><tbody>
+<tr><td>[Prospect A]</td><td><span class="tg ok">✓ Opted in</span></td><td><span class="tg ok">✓ Opted in</span></td><td><span class="tg ok">✓ Opted in</span></td></tr>
+<tr><td>[Prospect F]</td><td><span class="tg wf">↩ Wrote first</span></td><td><span class="tg wf">↩ Wrote first</span></td><td><span class="tg no">○ No consent</span></td></tr>
+<tr><td>[Prospect I]</td><td><span class="tg no">○ No consent</span></td><td><span class="tg no">○ No consent</span></td><td><span class="tg no">○ No consent</span></td></tr>
+</tbody></table>
+<span class="mu" style="font-size:12px">[Prospect I] is skipped: no consent to email.</span>
+</section></div>
+
+<div class="pn"><span class="cap">MK7c · Add a prospect (sheet)</span>
+<section class="card" role="dialog" aria-labelledby="ap" style="box-shadow:0 10px 40px rgba(24,24,27,.14)"><h2 id="ap">Add a prospect</h2>
+<label for="n1">Name</label><input id="n1" value="[Prospect J]">
+<label for="c1">Company</label><input id="c1" value="[Harbor Co]">
+<label for="e1">Email</label><input id="e1" placeholder="name@company"><span class="mu" style="font-size:11.5px">Shown only in this prospect’s own sheet.</span>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label for="s1">Source</label><select id="s1"><option>Added by hand</option></select></div><div><label for="k1">Campaign</label><select id="k1"><option>[Ops leads outreach]</option></select></div></div>
+<fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px"><legend style="font-size:12px;font-weight:700;margin-bottom:4px">How they agreed to hear from you</legend>
+<label class="rb" style="font-weight:600"><input type="radio" name="cn" checked><span>Opted in on a form<br><span class="mu" style="font-weight:400">Keep the form and date as proof</span></span></label>
+<label class="rb" style="font-weight:600"><input type="radio" name="cn"><span>Wrote to you first<br><span class="mu" style="font-weight:400">Their message is the proof</span></span></label>
+<label class="rb" style="font-weight:600"><input type="radio" name="cn"><span>No consent yet<br><span class="mu" style="font-weight:400">Steps stay blocked until they agree</span></span></label>
+</fieldset>
+<div style="display:flex;justify-content:space-between;align-items:center"><label for="nt">Note</label><button type="button" class="ft" aria-label="Ask Eadwyn to draft a note">E · Ask</button></div><textarea id="nt" style="height:60px;padding:8px 10px;resize:none"></textarea>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Add prospect</button></div>
+</section></div>
+
+<div class="pn"><span class="cap">MK7d · Prospect sheet</span>
+<section class="card" aria-labelledby="ps" style="box-shadow:0 10px 40px rgba(24,24,27,.14)"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="ps">[Prospect F]</h2><span class="tg wf">Replied</span></div>
+<span class="mu">[Harbor Co] · VP Ops</span>
+<dl style="margin:0;display:grid;grid-template-columns:110px 1fr;gap:6px 10px;font-size:12.5px"><dt class="mu">Email</dt><dd style="margin:0">[prospect-f@harbor.example]</dd><dt class="mu">Source</dt><dd style="margin:0">Update ask</dd><dt class="mu">Consent</dt><dd style="margin:0">Opted in email · <span class="mo">[3 Oct]</span></dd><dt class="mu">Sequence</dt><dd style="margin:0">Paused at step 2 · they replied</dd></dl>
+<span class="eye">Activity</span>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12.5px"><li><span class="mo mu">[7 Dec]</span> Email step 1 sent from your mailbox</li><li><span class="mo mu">[9 Dec]</span> Replied: “Happy to see a demo.”</li><li><span class="mo mu">[9 Dec]</span> Sequence paused</li></ul>
+<div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--hair);padding-top:10px"><a href="#" class="btn">Book a demo</a><button type="button" class="btn p">Move to Qualified</button></div>
+</section></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

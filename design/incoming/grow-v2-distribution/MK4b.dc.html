@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Planned piece sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nr{color:var(--mu);font-style:italic}.mu{color:var(--mu)}
+dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:8px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+.ft{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 11.5px 'Space Grotesk',sans-serif}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;width:1440px;height:1000px;overflow:hidden;position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;padding:30px 30px 30px 230px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-content:start"><div style="height:120px;border-radius:8px;background:var(--card)"></div><div style="height:120px;border-radius:8px;background:var(--card)"></div><div style="height:120px;border-radius:8px;background:var(--card)"></div><div style="height:120px;border-radius:8px;background:var(--card)"></div><div style="height:120px;border-radius:8px;background:var(--card)"></div><div style="height:120px;border-radius:8px;background:var(--card)"></div><div style="height:120px;border-radius:8px;background:var(--card)"></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="sh" style="position:absolute;top:0;right:0;bottom:0;width:480px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:16px 20px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="eye">Planned piece · LinkedIn</span><button type="button" class="btn" aria-label="Close" style="min-width:32px;padding:0">✕</button></div>
+<h2 id="sh" style="margin:0;font-size:17px;font-weight:800">[Dispatch in an hour]</h2>
+<div style="display:flex;gap:6px;align-items:center"><span class="tg vi">Planned</span><span class="mo mu" style="font-size:11.5px">utm=spring-demo</span></div>
+</header>
+<div style="padding:16px 20px;display:flex;flex-direction:column;gap:16px;flex:1">
+<dl><dt>Planned for</dt><dd class="mo">[Tue 15 Dec, 9:00]</dd><dt>Status</dt><dd>Planned</dd><dt>Channel</dt><dd>LinkedIn</dd><dt>URL</dt><dd class="nr" style="font-weight:400">Not recorded: added once it is published</dd></dl>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="cp" style="font-size:12px;font-weight:700">Copy</label><div style="position:relative"><textarea id="cp" placeholder="Write the post, or ask Eadwyn." style="width:100%;height:140px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;font:13px 'Space Grotesk',sans-serif;resize:none"></textarea><button type="button" class="ft" aria-label="Ask Eadwyn to draft the copy" style="position:absolute;right:8px;bottom:12px">E · Ask</button></div><span class="mo mu" style="font-size:10.5px">Holds up to $[0.03] · you pay what it uses</span></div>
+<button type="button" class="btn" style="align-self:flex-start">+ Add an image</button>
+</div>
+<footer style="padding:14px 20px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center"><button type="button" class="btn">Edit</button><button type="button" class="btn p" aria-haspopup="menu">Publish to… ▾</button></footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

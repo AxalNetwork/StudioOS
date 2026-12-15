@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Campaigns · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nr{color:var(--mu);font-style:italic}.mu{color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.nyr{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--hair);font-size:12.5px}
+.cm{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--hair)}td{padding:7px 8px;border-bottom:1px solid var(--hair);font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;width:1440px;height:1000px;overflow:hidden;padding:40px;display:grid;grid-template-columns:minmax(0,1fr) 480px;gap:40px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:12px"><span class="cap">MK1 on dark</span>
+<section class="card" aria-labelledby="ny" style="gap:2px"><b id="ny" style="font-size:14px;margin-bottom:6px">Needs you</b>
+<div class="nyr"><span class="tg am" style="width:84px;justify-content:center">UTM</span><span style="flex:1"><b>[Waitlist sign-ups]</b> has no UTM tag, so its leads are not counted.</span><button type="button" class="btn">Add a UTM tag</button></div>
+<div class="nyr"><span class="tg am" style="width:84px;justify-content:center">BUDGET</span><span style="flex:1"><b>[Pricing guide launch]</b> is paused: its budget was reached on [28 Nov].</span><button type="button" class="btn">Change the budget</button></div>
+<div class="nyr"><span class="tg am" style="width:84px;justify-content:center">REPLIES</span><span style="flex:1"><span class="mo">[4]</span> replies wait.</span><button type="button" class="btn">Open Inbox</button></div>
+</section>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div class="cm" style="border-left:3px solid var(--pos)"><div style="display:flex;justify-content:space-between"><b>[Spring demo push]</b><span class="tg ok">✓ Active</span></div><span class="mo" style="font-size:12px">Leads [18] · Demos <b>[5]</b> · Customers [1]</span><span class="mu" style="font-size:12px">Budget used $[620] of $[1,000]</span></div>
+<div class="cm" style="border-left:3px dashed var(--hair2)"><div style="display:flex;justify-content:space-between"><b>[Waitlist sign-ups]</b><span class="tg">○ Draft</span></div><span class="nr" style="font-size:12px">Leads, demos, customers: Not recorded</span><span class="mu" style="font-size:12px">Starts [4 Jan]</span></div>
+<div class="cm" style="border-left:3px solid var(--amD)"><div style="display:flex;justify-content:space-between"><b>[Pricing guide launch]</b><span class="tg am">‖ Paused</span></div><span class="mo" style="font-size:12px">Leads <b>[15]</b> · Demos [1] · Customers [0]</span><span style="font-size:12px;color:var(--amT);font-weight:700">! Budget used $[1,000] of $[1,000]</span></div>
+<div class="cm" style="border-left:3px solid var(--mu);opacity:.7"><div style="display:flex;justify-content:space-between"><b>[Beta launch]</b><span class="tg">■ Ended</span></div><span class="mo" style="font-size:12px">Leads <b>[61]</b> · Demos [8] · Customers [3]</span></div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px"><span class="cap">MK3 on dark</span>
+<section class="card" role="dialog" aria-labelledby="sh" style="box-shadow:0 10px 40px rgba(0,0,0,.5);gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:center"><b id="sh" style="font-size:17px">[Spring demo push]</b><button type="button" class="btn" aria-label="More actions: Edit, Archive">…</button></div>
+<div style="display:flex;gap:6px"><span class="tg vi">Demos</span><span class="tg ok">✓ Active</span></div>
+<button type="button" class="btn" style="align-self:flex-start">Pause</button>
+<table><thead><tr><th scope="col">Channel</th><th scope="col">Planned</th><th scope="col">Spent</th></tr></thead><tbody><tr><td>Google Search</td><td class="mo">$[40] a day</td><td class="mo">$[320]</td></tr><tr><td>LinkedIn</td><td class="mo">$[400] lifetime</td><td class="nr">Not recorded</td></tr></tbody></table>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><div><span class="cap">Leads</span><div class="mo" style="font-size:18px;font-weight:800">[18]</div></div><div><span class="cap">Demos</span><div class="mo" style="font-size:22px;font-weight:800">[5]</div></div><div><span class="cap">Customers</span><div class="mo" style="font-size:18px;font-weight:800">[1]</div></div></div>
+<span class="mu" style="font-size:12px">States keep their words and shapes on dark. Not recorded stays muted, never red.</span>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

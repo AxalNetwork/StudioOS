@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Campaign detail sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn.d{background:var(--neg);border-color:var(--neg);color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nr{color:var(--mu);font-style:italic}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--hair)}td{padding:7px 8px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:middle}
+.sec{display:flex;flex-direction:column;gap:6px}.sec h3{margin:0;font-size:12.5px;font-weight:800}
+.vc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:1000px;overflow:hidden;position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;padding:30px 30px 30px 230px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-content:start"><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div>
+<div style="position:absolute;left:40px;top:460px;width:880px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<span class="cap" style="grid-column:1 / -1;color:#fff">Other states of the sheet (drawn beside it for the build)</span>
+<div class="vc"><span class="cap">Draft</span><div style="display:flex;gap:6px"><button type="button" class="btn p">Activate</button></div></div>
+<div class="vc"><span class="cap">Paused</span><div style="display:flex;gap:6px"><button type="button" class="btn p">Resume</button><button type="button" class="btn">End campaign</button></div></div>
+<div class="vc"><span class="cap">Ended</span><span class="mu" style="font-size:12.5px">Ended campaigns can’t be restarted.</span></div>
+<section class="vc" role="alertdialog" aria-labelledby="ar" aria-describedby="ard"><b id="ar">Archive [Spring demo push]?</b><span id="ard" class="mu" style="font-size:12.5px">It leaves this list; its links are kept.</span><div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Archive</button></div></section>
+</div>
+<section role="dialog" aria-modal="true" aria-labelledby="sh" style="position:absolute;top:0;right:0;bottom:0;width:480px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:16px 20px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="sh" style="margin:0;font-size:17px;font-weight:800">[Spring demo push]</h2><div style="display:flex;gap:4px"><button type="button" class="btn" aria-label="More actions: Edit, Archive" aria-haspopup="menu">…</button><button type="button" class="btn" aria-label="Close" style="min-width:32px;padding:0">✕</button></div></div>
+<div style="display:flex;gap:6px"><span class="tg vi">Demos</span><span class="tg ok">✓ Active</span></div>
+<div style="display:flex;gap:6px"><button type="button" class="btn">Pause</button></div>
+</header>
+<div style="padding:16px 20px;display:flex;flex-direction:column;gap:16px;flex:1">
+<div class="sec"><h3>Dates and audience</h3><span class="mo">[5 Jan] – [31 Jan]</span><span>[Ops leads, 20–200 staff] · ICP from Validate</span><span class="mo mu" style="font-size:11.5px">utm_campaign=spring-demo</span></div>
+<div class="sec"><h3>Channels</h3><table><thead><tr><th scope="col">Channel</th><th scope="col">Planned</th><th scope="col">Spent</th><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Actions</span></th></tr></thead><tbody>
+<tr><td>Google Search</td><td class="mo">$[40] a day</td><td class="mo">$[320] <span class="tg">Mercury</span></td><td><button type="button" class="btn t">Remove</button></td></tr>
+<tr><td>LinkedIn</td><td class="mo">$[400] lifetime</td><td class="nr">Not recorded</td><td><button type="button" class="btn t">Remove</button></td></tr>
+</tbody></table></div>
+<div class="sec"><h3>Linked pieces and drafts</h3>
+<div style="display:flex;justify-content:space-between;align-items:center"><span>LinkedIn post · <span class="mo">[15 Dec]</span> <span class="tg vi">Planned</span></span><button type="button" class="btn t">Unlink</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><span>Search ad copy <span class="tg">Draft</span></span><button type="button" class="btn t">Unlink</button></div></div>
+<div class="sec"><h3>Results</h3><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><div><span class="cap">Leads</span><div class="mo" style="font-size:18px;font-weight:800">[18]</div></div><div><span class="cap">Demos</span><div class="mo" style="font-size:22px;font-weight:800">[5]</div></div><div><span class="cap">Customers</span><div class="mo" style="font-size:18px;font-weight:800">[1]</div></div></div><span class="mu" style="font-size:11.5px">Contacts tagged spring-demo · lifetime</span></div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

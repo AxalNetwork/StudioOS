@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distribution · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nc{border-style:dashed;background:transparent;color:var(--mu)}.tg.ro{border:1.5px solid var(--ink)}
+.nr{color:var(--mu);font-style:italic}.mu{color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}.card h3{margin:0;font-size:14px;font-weight:800}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.sk{background:var(--skel);border-radius:6px;height:12px}.pn{display:flex;flex-direction:column;gap:8px;min-width:0}
+.em{border:1.5px dashed var(--hair2);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1500px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px;align-content:start">
+
+<div class="pn"><span class="cap">Loading</span><div class="card" aria-busy="true"><span class="mu" style="font-size:12px">Loading Distribution…</span><div aria-hidden="true" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><div class="sk" style="height:64px"></div><div class="sk" style="height:64px"></div><div class="sk" style="height:64px"></div></div><div aria-hidden="true" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div class="sk" style="height:96px"></div><div class="sk" style="height:96px"></div></div></div></div>
+
+<div class="pn"><span class="cap">Empty · no campaigns</span><div class="card"><div class="em"><b>No campaigns yet.</b><span class="mu" style="font-size:12.5px">A campaign groups your channels, audience, budget and posts toward one goal.</span><button type="button" class="btn p">New campaign</button></div></div></div>
+
+<div class="pn"><span class="cap">Empty · week, pipeline, inbox</span><div class="card"><span class="nr" style="font-size:12.5px">This week: Nothing scheduled</span><span class="nr" style="font-size:12.5px">Pipeline: No prospects yet. Import contacts or add one.</span><div class="em" style="padding:10px"><span style="font-size:12.5px">No replies yet. Replies to your emails appear here when your mailbox allows reading.</span></div></div></div>
+
+<div class="pn"><span class="cap">Not recorded (never 0, never red)</span><div class="card"><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><b style="font-size:12px">Reach</b><div class="nr" style="font-size:12px">Not recorded: no connected ad or social account reports it</div></div><div><b style="font-size:12px">Clicks</b><div class="nr" style="font-size:12px">Not recorded: no connected ad or social account reports it</div></div></div><div style="font-size:12px"><b>[Oct]</b> LinkedIn spend: <span class="nr">Not recorded</span> (a gap, not a zero)</div><div style="font-size:12px"><b>[Waitlist sign-ups]</b> leads: <span class="nr">Not recorded: no UTM tag</span></div></div></div>
+
+<div class="pn"><span class="cap">Unreadable · one block</span><div class="card"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Couldn’t be read.</b> This is not a claim that there are none.</div><button type="button" class="btn">↻ Try again</button></div><span class="mu" style="font-size:12px">Active campaigns could not be read. The KPI strip, This week and Channels still load.</span></div></div>
+
+<div class="pn"><span class="cap">Refused · advisor</span><div class="card"><div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>You can read this venture’s campaigns but not change them.</b></div></div><div style="display:flex;gap:6px"><button type="button" class="btn p" aria-disabled="true">New campaign</button><span class="tg ro">⊘ Read only</span></div></div></div>
+
+<div class="pn"><span class="cap">Refused · support session on the Inbox</span><div class="card"><div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>Use your own account to read replies.</b></div></div></div></div>
+
+<div class="pn"><span class="cap">Admin read-only (ST banner)</span><div class="card" style="gap:8px"><div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Read only: you are reading a founder’s record.</b> Reason: [support ticket 0000]. Every read is logged.</div><button type="button" class="btn">End access now</button></div><span class="mu" style="font-size:12px">Eadwyn is off while you read a founder’s record.</span></div></div>
+
+<div class="pn"><span class="cap">Channel not connected</span><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>Publish</b><span class="tg nc">○ Not connected</span></div><span class="mu" style="font-size:12.5px">No place to publish to yet. Connect one first. Nothing is posted until you confirm it.</span><a href="DS2.dc.html" class="btn" style="align-self:flex-start">Open Channels</a></div></div>
+
+<div class="pn"><span class="cap">Budget reached</span><div class="card"><div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>[Spring demo push] reached its Google Search budget on [28 Nov] and is paused.</b></div></div><button type="button" class="btn" style="align-self:flex-start">Change the budget</button></div></div>
+
+<div class="pn"><span class="cap">Message blocked for consent</span><div class="card"><div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div><b>Message blocked: [Quayside Ops] has not opted into WhatsApp.</b> The step is skipped for them.</div></div></div></div>
+
+<div class="pn"><span class="cap">Provider error</span><div class="card"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>[Beehiiv] did not answer. Nothing was sent.</b></div><button type="button" class="btn">↻ Try again</button></div><span class="mu" style="font-size:12px">The provider’s own error text is never shown.</span></div></div>
+
+<div class="pn"><span class="cap">AI off</span><div class="card"><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="aio">Ask</button><span id="aio" class="mu" style="font-size:12.5px">AI is switched off. Everything manual still works.</span></div></div></div>
+
+<div class="pn"><span class="cap">Out of AI tokens</span><div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn" aria-disabled="true" aria-describedby="tok">Ask</button><span id="tok" class="mu" style="font-size:12.5px">No AI tokens left this month.</span><a href="#" class="btn">Add tokens</a></div></div></div>
+
+<div class="pn"><span class="cap">Zero, Not recorded, Unreadable side by side</span><div class="card"><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12px"><div><b>Replies</b><div class="mo" style="font-size:20px;font-weight:800">0</div><span class="mu">Recorded: none this month</span></div><div><b>Reach</b><div class="nr">Not recorded</div><span class="mu">No account reports it</span></div><div><b>Leads</b><div style="color:var(--neg);font-weight:700">! Unreadable</div><span class="mu">Try again</span></div></div></div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

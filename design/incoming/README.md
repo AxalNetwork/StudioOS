@@ -2958,7 +2958,7 @@ Violet dashed ◇ tags mark values the platform does not record yet (runs now, w
 
 ◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
 
-## Landed 2026-12-15 — Public site, Grow From X and Distribution canvases (#6977, #6978, #6980, #6981, #8816)
+## Landed 2026-12-15 — Public site, Grow From X and Distribution canvases (#6977, #6978, #6980, #6981, #8816, #6105)
 
 Redrawn on 2026-12-15 from the updated Claude Design prompts S26 posted on each brief on 2026-12-13, and approved by the owner the same day in S01's session. Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and a note.
 
@@ -2967,6 +2967,7 @@ Redrawn on 2026-12-15 from the updated Claude Design prompts S26 posted on each 
 - **`public-site-platform/`**: SITE-01 (`Main.dc.html`) with `SITE-02` to `SITE-08` and `SITE-03B`. The Platform page, Eadwyn's first screens and Request a walkthrough (#6980, D6980).
 - **`public-site-network-lists/`**: WS-01 (`Main.dc.html`) with `WS-02` to `WS-09`. The Network hub, directory, circles, jobs and articles, with their empty states (#6981, D6981).
 - **`grow-v2-from-x/`**: X1·A (`Main.dc.html`) with `X1-B` to `X5`. A reconstruction of the lost X1–X5 export for Grow's From X (#8816, D8816).
+- **`grow-v2-distribution/`**: DS1 (`Main.dc.html`) with `DS2` to `DS13` on the DS page and the MK gap boards (`MK1` to `MK16`) on the MK page. A reconstruction of Grow's Distribution canvas (#6105, D6105).
 
 The images are artifact uploads (`/_blob/…`) copied from `frontend/public/`; no repo file resolves those links, and the build uses the files in `frontend/public/`. None is built yet. Names, figures and dates are sample content.
 
