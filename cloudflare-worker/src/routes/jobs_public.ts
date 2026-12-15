@@ -75,14 +75,32 @@ jobsPublic.get('/jobs', async (c) => {
   // the LEFT JOIN below) per the spec's "search by role/startup/city" ask.
   const { where, binds } = buildPublicJobFeedWhere({ employmentType, seniority, remote, q });
 
-  const rows = await c.env.DB.prepare(
-    `SELECT j.*, p.name AS project_name
-       FROM job_postings j
-       LEFT JOIN projects p ON p.id = j.project_id
-      WHERE ${where.join(' AND ')}
-      ORDER BY j.created_at DESC LIMIT ? OFFSET ?`,
-  ).bind(...binds, limit, offset).all();
-  return c.json({ jobs: (rows.results || []).map((r) => shapeJobPosting(r)) });
+  // #10389: `total` counts the postings that match the same predicate as the
+  // page of rows, so the page can offer the next one and say how many roles
+  // there are. The id breaks a tie on `created_at` so no posting is skipped or
+  // repeated between two pages.
+  const predicate = where.join(' AND ');
+  const [rows, counted] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT j.*, p.name AS project_name
+         FROM job_postings j
+         LEFT JOIN projects p ON p.id = j.project_id
+        WHERE ${predicate}
+        ORDER BY j.created_at DESC, j.id DESC LIMIT ? OFFSET ?`,
+    ).bind(...binds, limit, offset).all(),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS n
+         FROM job_postings j
+         LEFT JOIN projects p ON p.id = j.project_id
+        WHERE ${predicate}`,
+    ).bind(...binds).first<{ n: number }>(),
+  ]);
+  return c.json({
+    jobs: (rows.results || []).map((r) => shapeJobPosting(r)),
+    total: Number(counted?.n ?? 0),
+    limit,
+    offset,
+  });
 });
 
 // ── GET /jobs/:slug — public detail ────────────────────────────────────────
