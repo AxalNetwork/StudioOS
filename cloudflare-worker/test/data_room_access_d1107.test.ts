@@ -52,6 +52,7 @@ function fixture() {
   addColumnsFrom(db, MIG('622_dd_documents_due_reminders.sql'), 'dd_requests');
   db.exec(MIG('436_round_calls.sql'));
   db.exec(MIG('595_data_room_access_requests.sql').split('INSERT OR IGNORE')[0]);
+  db.exec(MIG('202612151032_9790_deck_share_access_requests.sql')); // D9790: the deck_share source and its link column
   const u = db.prepare('INSERT INTO users (id, role, founder_id, name, email) VALUES (?,?,?,?,?)');
   u.run(FOUNDER, 'founder', 100, 'Fran', 'fran@example.com');
   u.run(HOLDER, 'investor', null, 'Hol', 'hol@example.com');
