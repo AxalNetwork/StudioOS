@@ -2958,6 +2958,14 @@ Violet dashed ◇ tags mark values the platform does not record yet (runs now, w
 
 ◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
 
+## Landed 2026-12-15 — HQ Formation Console: requests to partners (#10171)
+
+**Approved by the owner on 2026-12-15** in S01's session. Drawn the same day from S14's Claude Design prompt on #10171, with both owner questions drawn as option A. It continues `HQ Formation Console` (D6721, HQI-01 to HQI-14) with its HQ admin shell, case header and step-up. One small project in its own folder:
+
+- **`hq-formation-requests-to-partners/`**: HQI-15 (`Main.dc.html`) with `HQI-16`, `HQI-16B`, `HQI-17`, `HQI-18` and `HQI-19`. The Requests to partners section on the HQ case page: preview the exact text and send each deletion or return request once, behind step-up (D6721-p1). `canvas.json` holds the board titles and a note.
+
+None is built yet. Firms, cases and dates are sample content; ◇ marks backend work, and no legal wording is drawn.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).
