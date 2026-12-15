@@ -139,16 +139,28 @@ export function mergeList(existing, found, now, { expiryDays = EXPIRY_DAYS, minR
     .sort((a, b) => a.file.localeCompare(b.file) || a.test.localeCompare(b.test));
 }
 
+/** A node:test execution reached the aggregate summary and every planned file ended. */
+export function completionProblem(report, plannedFiles) {
+  if (!report?.end) return 'the test reporter did not reach its end marker';
+  if (report.cancelled !== 0) return 'the test run recorded cancellations or could not establish their count';
+  const reported = new Set(report.files);
+  if (!plannedFiles?.length || plannedFiles.some(file => !reported.has(file))) return 'some planned test files did not report';
+  return null;
+}
+
 /**
  * Whether a failed part may re-run its failed files once.
  * `failures`: [{ file, test }] from the reporter; `list`: the tracked list;
  * `changedFiles`: files the queue entry changed, or null when unknown.
- * Retry only under merge_group, only when every failure is listed, and only
- * when no failed file is one the entry changed (unknown changes: no retry).
+ * Retry only under merge_group after an ordinary failing exit and full file coverage,
+ * with every failure listed and every failed file outside the entry's changes.
  * Returns { retry, files, reason }.
  */
-export function retryDecision({ event, failures, list, changedFiles }) {
+export function retryDecision({ event, failures, list, changedFiles, execution, report, plannedFiles }) {
   if (event !== 'merge_group') return { retry: false, files: [], reason: `no retry under ${event || 'an unknown event'}` };
+  if (execution?.status !== 1 || execution.signal) return { retry: false, files: [], reason: 'the first test run did not exit normally with status 1' };
+  const problem = completionProblem(report, plannedFiles);
+  if (problem) return { retry: false, files: [], reason: problem };
   if (!failures.length) return { retry: false, files: [], reason: 'no failed test was recorded' };
   const listed = new Set((list || []).map((e) => `${e.file}\u0000${e.test}`));
   const unlisted = failures.filter((f) => !listed.has(`${f.file}\u0000${f.test}`));

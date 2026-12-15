@@ -58,3 +58,25 @@ export async function readDeadlineEvidence({ rest, graph, repo }) {
   if(after.some(h=>!before.some(b=>b.sha===h.sha))) throw new Error('Queue changed during observation');
   return {runs:runs.map(r=>({...r,checks:checks.get(r.head_sha)??null})),activeHeads:after,required,deadlineMinutes};
 }
+
+/** #10269: the job name both queue-deadline jobs carry (github-alerts.yml's schedule, queue-stalled.yml's workflow_run). */
+export const DEADLINE_JOB_NAME = 'Merge queue deadline warning';
+/**
+ * #10269: when the previous queue-deadline check started, from the newest completed runs of the two workflows that
+ * carry the job, reading at most `jobReads` job lists. Returns an ISO time, or null when it cannot be read; a null
+ * never fails the check, it only makes the late line say the time is unreadable.
+ */
+export async function previousDeadlineCheck({ rest, currentRunId, jobReads = 10 }) {
+  try {
+    const lists = await Promise.all(['github-alerts.yml', 'queue-stalled.yml'].map(w => rest(`actions/workflows/${w}/runs?status=completed&per_page=20`)));
+    const runs = lists.flatMap(l => (Array.isArray(l?.workflow_runs) ? l.workflow_runs : []))
+      .filter(r => Number.isSafeInteger(r?.id) && String(r.id) !== String(currentRunId ?? '') && Number.isFinite(Date.parse(r.created_at)))
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, jobReads);
+    for (const r of runs) {
+      const { jobs } = await rest(`actions/runs/${r.id}/jobs?filter=latest&per_page=100`);
+      const job = (Array.isArray(jobs) ? jobs : []).find(j => j?.name === DEADLINE_JOB_NAME && ['success', 'failure'].includes(j.conclusion));
+      if (job && Number.isFinite(Date.parse(job.started_at))) return new Date(Date.parse(job.started_at)).toISOString();
+    }
+    return null;
+  } catch { return null; }
+}
