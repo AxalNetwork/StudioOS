@@ -173,12 +173,14 @@ test('D9790: the request store takes the deck source and keeps 595\'s rule of on
     const cols = f.db.prepare('PRAGMA table_info(data_room_access_requests)').all().map((c: any) => c.name);
     assert.ok(cols.includes('share_token_id'));
     const sql = String((f.db.prepare("SELECT sql FROM sqlite_master WHERE name = 'data_room_access_requests'").get() as any).sql);
-    assert.match(sql, /'deck_share'/);
+    assert.match(sql, /CHECK \(source IN \('round_call', 'deal_page', 'deck_share'\)\)/);
+    // A plain INSERT (not OR IGNORE, which would hide a CHECK refusal) takes the deck source.
+    f.db.prepare("INSERT INTO data_room_access_requests (uid, project_id, investor_user_id, source, state) VALUES ('q-deck', ?, ?, 'deck_share', 'declined')").run(P, INVESTOR);
     assert.throws(() => f.db.prepare("INSERT INTO data_room_access_requests (uid, project_id, investor_user_id, source) VALUES ('q-x', ?, ?, 'carrier_pigeon')").run(P, INVESTOR), /CHECK/);
     const ins = f.db.prepare("INSERT OR IGNORE INTO data_room_access_requests (uid, project_id, investor_user_id, source, state) VALUES (?, ?, ?, ?, 'open')");
     ins.run('q-1', P, INVESTOR, 'round_call');
     ins.run('q-2', P, INVESTOR, 'deck_share');
-    assert.equal(requestRows(f).length, 1, 'the partial unique index survived the rebuild');
+    assert.equal(requestRows(f).filter((r: any) => r.state === 'open').length, 1, 'the partial unique index survived the rebuild');
   } finally { f.close(); }
 });
 
