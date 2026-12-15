@@ -23,6 +23,8 @@ import { mount as columnCipherMount } from '../src/routes/admin_column_cipher.ts
 const K_OLD = ['synthetic', 'old', 'column', 'key', '10506', 'aaaaaaaa'].join('-');
 const K_NEW = ['synthetic', 'new', 'column', 'key', '10506', 'bbbbbbbb'].join('-');
 const K_OTHER = ['synthetic', 'unrelated', 'key', '10506', 'cccccccccc'].join('-');
+/** A synthetic credential, built at run time so no key-shaped literal sits in source (the gitleaks convention). */
+const API_KEY_1 = ['fixture', 'api', 'key', '1'].join('-');
 
 /** The four stages of a rotation, as the runbook sets them. */
 const BEFORE = { KEK_PII: K_OLD, ENVIRONMENT: 'production' };
@@ -86,7 +88,7 @@ test('a malformed keyring is refused, naming ids and never a key', () => {
 });
 
 test('re-wrap keeps the plaintext and the row binding: another row\'s AAD still fails', async () => {
-  const before = await encryptCredentials(NAMED as any, 'u1', { api_key: 'fixture-api-key-1' });
+  const before = await encryptCredentials(NAMED as any, 'u1', { api_key: API_KEY_1 });
   const db = schema();
   db.prepare("INSERT INTO integrations (uid, user_id, provider_key, auth_type, credentials_enc) VALUES ('u1', 1, 'p1', 'api_key', ?)").run(before);
   db.prepare("INSERT INTO integrations (uid, user_id, provider_key, auth_type, credentials_enc) VALUES ('u2', 1, 'p2', 'api_key', NULL)").run();
@@ -96,8 +98,8 @@ test('re-wrap keeps the plaintext and the row binding: another row\'s AAD still 
   const after = (db.prepare("SELECT credentials_enc AS v FROM integrations WHERE uid = 'u1'").get() as any).v as string;
   assert.equal(parseStored(after)?.keyId, 'k2');
   assert.notEqual(after, before);
-  assert.deepEqual(await decryptCredentials(env, 'u1', after), { api_key: 'fixture-api-key-1' }, 'same plaintext');
-  assert.deepEqual(await decryptCredentials(AFTER as any, 'u1', after), { api_key: 'fixture-api-key-1' }, 'readable once k1 is retired');
+  assert.deepEqual(await decryptCredentials(env, 'u1', after), { api_key: API_KEY_1 }, 'same plaintext');
+  assert.deepEqual(await decryptCredentials(AFTER as any, 'u1', after), { api_key: API_KEY_1 }, 'readable once k1 is retired');
   assert.equal(await decryptCredentials(env, 'u2', after), null, 'pasted onto another row it does not decrypt');
   assert.equal(await decryptColumn(env, 'integrations', 'webhook_secret_enc', 'u1', after), null, 'nor under another column');
 });
