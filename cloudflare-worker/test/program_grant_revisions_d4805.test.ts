@@ -32,7 +32,7 @@ import { SignJWT } from 'jose';
 import grantsRoute from '../src/routes/admin_program_grants.ts';
 import { onProgramScheduleEnvelopeCompleted } from '../src/services/programSchedule.ts';
 import { retryPendingLicencePushes } from '../src/services/licencePush.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { loadSchema } from './_schema_once.mjs';
 
@@ -84,9 +84,7 @@ function wrap(db: DatabaseSync, o: { race?: Race; log?: string[][]; failPushRead
         const dead: any = { bind: () => dead, first: async () => { throw new Error('db unavailable'); }, all: async () => { throw new Error('db unavailable'); }, run: async () => { throw new Error('db unavailable'); } };
         return dead;
       }
-      const api = d1.prepare(sql);
-      api.sql = sql;
-      return api;
+      return patchStatement(d1.prepare(sql), (api: any) => { api.sql = sql; });
     },
     batch: async (stmts: any[]) => {
       o.log?.push(stmts.map((s) => String(s.sql)));

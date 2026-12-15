@@ -17,6 +17,7 @@ import { COMPANY, PROJECT, SPONSOR, AGENT, fakeAgentRun, loopDeps, world } from 
 import { load } from '../src/agents/loop.ts';
 import { projectMoveStatements } from '../src/services/projectMove.ts';
 import { retryMoveFollowups, runFollowup, type MovedDeps } from '../src/services/agents/transfer.ts';
+import { patchStatement } from './_d1_sqlite.mjs';
 
 test.after(() => removeMigratedDatabases());
 
@@ -31,7 +32,7 @@ function hold(env: any, n: number, opts: { first?: RegExp; before?: () => void }
   const sqlOf = (stmts: any[]) => stmts.map((s) => s.__sql ?? '').join('\n');
   env.DB = {
     ...inner,
-    prepare(sql: string) { const s = inner.prepare(sql); s.__sql = sql; return s; },
+    prepare(sql: string) { return patchStatement(inner.prepare(sql), (s: any) => { s.__sql = sql; }); },
     batch(stmts: any[]) {
       return new Promise((done, fail) => {
         waiting.push({ stmts, done, fail });
