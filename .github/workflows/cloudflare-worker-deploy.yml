@@ -57,7 +57,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '22'
       # D8517 (#8517) - SHADOW MODE. Report the slot, task and provenance verdict of every pull
@@ -119,7 +119,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-production-environment.mjs
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '22'
           cache: 'npm'
@@ -441,7 +441,7 @@ jobs:
       smoke_step: ${{ steps.smoke.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '22'
       - name: Restore this deploy's smoke inputs
@@ -500,7 +500,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-production-environment.mjs
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '22'
           cache: 'npm'
@@ -619,7 +619,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-production-environment.mjs
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '22'
           cache: 'npm'
@@ -673,7 +673,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-production-environment.mjs
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '22'
           cache: 'npm'
@@ -736,7 +736,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-production-environment.mjs
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: '22'
           cache: 'npm'
