@@ -33,10 +33,14 @@ import { SQL as STORE_SQL, sha256Hex, type Manifest } from './researchSourceReco
 /** What a staged record is. The staged kinds are this issue's; a catalogue row's kinds are #7744's. */
 export const KINDS = Object.freeze(['manager', 'vehicle', 'accelerator', 'resource', 'company', 'funding_round', 'individual'] as const);
 export type Kind = typeof KINDS[number];
-export const DECISIONS = Object.freeze(['create', 'link', 'retain_private', 'reject'] as const);
+export const DECISIONS = Object.freeze(['create', 'link', 'retain_private', 'reject', 'defer'] as const);
 export type Decision = typeof DECISIONS[number];
 
-/** What each kind may take here. A company, a funding round and an individual are only kept privately or rejected. */
+/**
+ * What each kind may take here. A company, a funding round and an individual are only kept privately or rejected.
+ * D10208: `defer` is a person's "I could not decide this", with an unresolved reason; it is offered for the four
+ * directory kinds only, since the rules (#7761) already settle every company, round and individual.
+ */
 export const KIND_DECISIONS: Readonly<Record<Kind, readonly Decision[]>> = Object.freeze({
   manager: DECISIONS, vehicle: DECISIONS, accelerator: DECISIONS, resource: DECISIONS,
   company: ['retain_private', 'reject'], funding_round: ['retain_private', 'reject'], individual: ['retain_private', 'reject'],
@@ -51,14 +55,38 @@ export const GROUNDS = Object.freeze(['name_key', 'manager_fund_number', 'websit
 export type Ground = typeof GROUNDS[number];
 const CANDIDATE_GROUNDS: ReadonlySet<string> = new Set(['name_key', 'manager_fund_number', 'website_host', 'retired_uid']);
 
-/** Why a record is kept privately or rejected, or why a person verified a link. */
+/**
+ * Why a record is kept privately or rejected, why a person verified a link, or (D10208) why a person could not decide.
+ * One list, so the console that reads `VOCABULARY` offers every code; `REASON_DECISIONS` says which decisions each may
+ * go with, and a code sent with any other decision is refused as `reason_invalid`. The first eight keep the meaning
+ * and the reach they had before D10208.
+ */
 export const REASON_CODES = Object.freeze([
   'not_an_investor', 'duplicate_in_source', 'out_of_scope', 'insufficient_evidence', 'about_a_person', 'closed_or_defunct',
   'verified_by_operator', 'other',
+  // D10208: kept privately because the Companies plan, not the Funds catalogue, will hold it (#7761 done-when 4).
+  'companies_plan',
+  // D10208: the unresolved reasons, one per #7761 rule a person can be stopped by.
+  'candidates_ambiguous', 'only_shared_website_ground', 'awaiting_owner_answer',
 ] as const);
-const NEEDS_REASON: ReadonlySet<Decision> = new Set(['retain_private', 'reject']);
+export type ReasonCode = typeof REASON_CODES[number];
+/** D10208: the reasons a `defer` takes (`other` included). Each gets a follow-up issue when its count is above 0. */
+export const UNRESOLVED_REASON_CODES = Object.freeze(['candidates_ambiguous', 'only_shared_website_ground', 'awaiting_owner_answer', 'other'] as const);
+const BEFORE_D10208: readonly Decision[] = ['create', 'link', 'retain_private', 'reject'];
+/** D10208: which decisions each reason may go with. */
+export const REASON_DECISIONS: Readonly<Record<ReasonCode, readonly Decision[]>> = Object.freeze({
+  not_an_investor: BEFORE_D10208, duplicate_in_source: BEFORE_D10208, out_of_scope: BEFORE_D10208,
+  insufficient_evidence: BEFORE_D10208, about_a_person: BEFORE_D10208, closed_or_defunct: BEFORE_D10208,
+  verified_by_operator: BEFORE_D10208, other: DECISIONS,
+  companies_plan: ['retain_private'],
+  candidates_ambiguous: ['defer'], only_shared_website_ground: ['defer'], awaiting_owner_answer: ['defer'],
+});
+const NEEDS_REASON: ReadonlySet<Decision> = new Set(['retain_private', 'reject', 'defer']);
 
-/** Outcomes, derived on every read. `unresolved` splits into `no_decision` and `awaiting_promotion`. */
+/**
+ * Outcomes, derived on every read. `unresolved` splits into `no_decision` and `awaiting_promotion`. A `defer` is
+ * `no_decision` (D10208): a person looked and could not decide, so nothing awaits promotion.
+ */
 export const OUTCOMES = Object.freeze(['created', 'linked', 'retained_private', 'rejected', 'unresolved'] as const);
 export type Outcome = typeof OUTCOMES[number];
 export const UNRESOLVED_KINDS = Object.freeze(['no_decision', 'awaiting_promotion'] as const);
@@ -69,7 +97,8 @@ export const UNRESOLVED_KINDS = Object.freeze(['no_decision', 'awaiting_promotio
  */
 export const VOCABULARY = Object.freeze({
   kinds: KINDS, decisions: DECISIONS, kind_decisions: KIND_DECISIONS, target_types: TARGET_TYPES, grounds: GROUNDS,
-  reason_codes: REASON_CODES, outcomes: OUTCOMES, unresolved: UNRESOLVED_KINDS,
+  reason_codes: REASON_CODES, reason_decisions: REASON_DECISIONS, unresolved_reason_codes: UNRESOLVED_REASON_CODES,
+  outcomes: OUTCOMES, unresolved: UNRESOLVED_KINDS,
 });
 
 /** The flag this file computes. Flags supplied with the package (#7742's store) are listed beside it as supplied. */
@@ -316,6 +345,23 @@ export async function loadState(db: D1Database): Promise<State> {
 
 export const isSharedWebsite = (state: State, s: Staged) => !!s.host && state.sharedHosts.has(s.host);
 
+/**
+ * A link whose ground is the website host, where that host is shared on the record's side or the target's. A write is
+ * refused on this; the report (D10208) counts standing links that read this way now, since a host can become shared
+ * after the link was made.
+ */
+export function restsOnSharedWebsite(state: State, s: Staged | undefined,
+  l: { decision: string; ground_code: string | null; target_type: string | null; target_source_key: string | null; target_id: string | null }): boolean {
+  if (l.decision !== 'link' || l.ground_code !== 'website_host' || !s) return false;
+  if (isSharedWebsite(state, s)) return true;
+  if (l.target_type === 'catalogue_fund') {
+    const host = l.target_id ? state.served.get(l.target_id)?.host : null;
+    return !!host && state.sharedHosts.has(host);
+  }
+  const t = l.target_source_key && l.target_id ? state.staged.get(keyOf(l.target_source_key, l.target_id)) : undefined;
+  return !!t && isSharedWebsite(state, t);
+}
+
 /** The candidates for one record, each with its ground. Offered, never applied. */
 export function candidatesFor(state: State, s: Staged): Candidate[] {
   const out = new Map<string, Candidate>();
@@ -375,6 +421,7 @@ export function outcomeOf(state: State, key: string): Derived {
     }
     case 'retain_private': return { outcome: 'retained_private', unresolved: null, resolved_uid: null };
     case 'reject': return { outcome: 'rejected', unresolved: null, resolved_uid: null };
+    case 'defer': return { outcome: 'unresolved', unresolved: 'no_decision', resolved_uid: null };
     default: return waiting;
   }
 }
@@ -411,6 +458,9 @@ export function shapeOf(input: DecisionInput, index?: number): Checked {
   if (ground !== null && !(GROUNDS as readonly unknown[]).includes(ground)) throw new MappingRefusal(400, 'ground_invalid', ref);
   const reason = input.reason ?? null;
   if (reason !== null && !(REASON_CODES as readonly unknown[]).includes(reason)) throw new MappingRefusal(400, 'reason_invalid', ref);
+  if (reason !== null && !REASON_DECISIONS[reason as ReasonCode].includes(input.decision as Decision)) {
+    throw new MappingRefusal(400, 'reason_invalid', { ...ref, decision: input.decision as string });
+  }
   const note = input.note ?? null;
   if (note !== null && (typeof note !== 'string' || note.length > MAPPING_LIMITS.NOTE_CHARS)) throw new MappingRefusal(400, 'note_invalid', ref);
   const target = input.target ?? null;
@@ -486,10 +536,7 @@ export function checkAgainstState(state: State, list: Checked[], notes: Map<stri
         if (t?.decision !== 'create') throw new MappingRefusal(422, 'link_target_not_create', { ...ref, target_source: c.target_source_key, target_record_id: c.target_id });
         if (t.kind !== c.kind) throw new MappingRefusal(422, 'link_kind_mismatch', { ...ref, kind: c.kind, target_kind: t.kind });
       }
-      const targetShared = c.target_type === 'catalogue_fund'
-        ? !!state.served.get(c.target_id!)?.host && state.sharedHosts.has(state.served.get(c.target_id!)!.host!)
-        : (() => { const t = state.staged.get(keyOf(c.target_source_key!, c.target_id!)); return !!t && isSharedWebsite(state, t); })();
-      if (c.ground_code === 'website_host' && (isSharedWebsite(state, s) || targetShared)) throw new MappingRefusal(422, 'shared_website_ground', ref);
+      if (restsOnSharedWebsite(state, s, c)) throw new MappingRefusal(422, 'shared_website_ground', ref);
       if (CANDIDATE_GROUNDS.has(c.ground_code!)) {
         const offered = candidatesFor(state, s).some((k) => k.ground === c.ground_code && k.target_type === c.target_type &&
           k.target_id === c.target_id && (k.target_source_key ?? null) === c.target_source_key && !k.retired);
@@ -638,7 +685,7 @@ export function rowFor(state: State, s: Staged) {
   const d = outcomeOf(state, s.key);
   return {
     source_key: s.source_key, provider_record_id: s.provider_record_id, record_id: s.record_id, label: s.label,
-    kind: link?.kind ?? null, decision: link?.decision ?? null, outcome: d.outcome, unresolved: d.unresolved,
+    kind: link?.kind ?? null, decision: link?.decision ?? null, reason: link?.reason_code ?? null, outcome: d.outcome, unresolved: d.unresolved,
     resolved_uid: d.resolved_uid, flags: s.flags, candidates: candidateCount(state, s), revision: link?.revision ?? 0,
   };
 }
@@ -719,6 +766,31 @@ export async function readRecord(db: D1Database, env: Env, actorId: number, body
 
 /* ------------------------------------------------------------------ the reconciliation report */
 
+/**
+ * D10208: per source, what was decided, apart from what it came to. Each staged record is in exactly one of the six
+ * (`none`: no decision taken), so they sum to the staged total; `by_reason` counts the reason codes of the three
+ * decisions that need one. A create counts here whether or not it was promoted.
+ */
+type DecisionTally = Record<Decision | 'none', number> & { by_reason: Record<'retain_private' | 'reject' | 'defer', Record<string, number>> };
+const emptyDecisions = (): DecisionTally => ({ create: 0, link: 0, retain_private: 0, reject: 0, defer: 0, none: 0, by_reason: { retain_private: {}, reject: {}, defer: {} } });
+function addDecision(t: DecisionTally, link: LinkRow | undefined) {
+  const d = (link && (DECISIONS as readonly string[]).includes(link.decision) ? link.decision : 'none') as Decision | 'none';
+  t[d]++;
+  if ((d === 'retain_private' || d === 'reject' || d === 'defer') && link?.reason_code) {
+    const by = t.by_reason[d];
+    by[link.reason_code] = (by[link.reason_code] ?? 0) + 1;
+  }
+}
+function mergeDecisions(into: DecisionTally, from: DecisionTally) {
+  for (const k of [...DECISIONS, 'none'] as const) into[k] += from[k];
+  for (const d of ['retain_private', 'reject', 'defer'] as const) {
+    for (const [code, n] of Object.entries(from.by_reason[d])) into.by_reason[d][code] = (into.by_reason[d][code] ?? 0) + n;
+  }
+}
+const sortedKeys = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+const sortedDecisions = (t: DecisionTally): DecisionTally => ({ ...t, by_reason: {
+  retain_private: sortedKeys(t.by_reason.retain_private), reject: sortedKeys(t.by_reason.reject), defer: sortedKeys(t.by_reason.defer) } });
+
 type Tally = { staged: number; created: number; linked: number; retained_private: number; rejected: number; unresolved: number; no_decision: number; awaiting_promotion: number };
 const emptyTally = (): Tally => ({ staged: 0, created: 0, linked: 0, retained_private: 0, rejected: 0, unresolved: 0, no_decision: 0, awaiting_promotion: 0 });
 
@@ -731,9 +803,15 @@ const emptyTally = (): Tally => ({ staged: 0, created: 0, linked: 0, retained_pr
 export async function reconciliation(db: D1Database, offset = 0) {
   const state = await loadState(db);
   const bySource = new Map<string, Map<string, Tally>>();
+  const decisionsBySource = new Map<string, DecisionTally>();
+  const sharedOnlyBySource = new Map<string, number>();
   const lines: Array<Record<string, unknown>> = [];
   for (const s of state.staged.values()) {
     const link = state.links.get(s.key);
+    const dt = decisionsBySource.get(s.source_key) ?? emptyDecisions();
+    decisionsBySource.set(s.source_key, dt);
+    addDecision(dt, link);
+    if (link && restsOnSharedWebsite(state, s, link)) sharedOnlyBySource.set(s.source_key, (sharedOnlyBySource.get(s.source_key) ?? 0) + 1);
     const kind = link?.kind ?? 'unclassified';
     const d = outcomeOf(state, s.key);
     const kinds = bySource.get(s.source_key) ?? new Map<string, Tally>();
@@ -744,7 +822,7 @@ export async function reconciliation(db: D1Database, offset = 0) {
     t[d.outcome]++;
     if (d.unresolved) t[d.unresolved]++;
     lines.push({ source_key: s.source_key, provider_record_id: s.provider_record_id, kind: link?.kind ?? null, decision: link?.decision ?? null,
-      outcome: d.outcome, unresolved: d.unresolved, resolved_uid: d.resolved_uid });
+      reason: link?.reason_code ?? null, outcome: d.outcome, unresolved: d.unresolved, resolved_uid: d.resolved_uid });
   }
   const orphanLinks = [...state.links.keys()].filter((k) => !state.staged.has(k)).length;
 
@@ -763,6 +841,8 @@ export async function reconciliation(db: D1Database, offset = 0) {
   const sourceKeys = [...new Set([...bySource.keys(), ...newest.keys()])].sort();
   const rules = (await db.prepare(STORE_SQL.rulesFor).bind(JSON.stringify(sourceKeys)).all<{ source_key: string }>()).results ?? [];
   const sources = [];
+  const allDecisions = emptyDecisions();
+  let allSharedOnly = 0;
   for (const key of sourceKeys) {
     const kinds = bySource.get(key) ?? new Map<string, Tally>();
     const total = emptyTally();
@@ -770,9 +850,15 @@ export async function reconciliation(db: D1Database, offset = 0) {
     const stored = await db.prepare(STORE_SQL.countRecord).bind(key, null).first<{ records: number }>();
     const m = newest.get(key);
     const columns = rules.filter((r) => r.source_key === key).length;
+    const decisions = decisionsBySource.get(key) ?? emptyDecisions();
+    const sharedOnly = sharedOnlyBySource.get(key) ?? 0;
+    mergeDecisions(allDecisions, decisions);
+    allSharedOnly += sharedOnly;
     sources.push({
       source_key: key,
       records: total,
+      decisions: sortedDecisions(decisions),
+      links_on_shared_website_only: sharedOnly,
       kinds: Object.fromEntries([...kinds.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
       manifest: m ? {
         run_uid: m.run_uid, run_status: m.status,
@@ -787,7 +873,10 @@ export async function reconciliation(db: D1Database, offset = 0) {
   return {
     summary: {
       unit: 'records',
-      sources: sources.map((s) => ({ source_key: s.source_key, records: s.records, kinds: s.kinds, manifest: s.manifest })),
+      sources: sources.map((s) => ({ source_key: s.source_key, records: s.records, decisions: s.decisions,
+        links_on_shared_website_only: s.links_on_shared_website_only, kinds: s.kinds, manifest: s.manifest })),
+      // D10208: the same decision counts over every source, and the standing links that rest on a shared website alone.
+      totals: { decisions: sortedDecisions(allDecisions), links_on_shared_website_only: allSharedOnly },
       links_without_staged_record: orphanLinks,
     },
     lines: lines.slice(start, start + MAPPING_LIMITS.REPORT_LINES),

@@ -2967,6 +2967,13 @@ Three canvases drawn on 2026-12-13 from S01's Claude Design prompts and approved
 - **`network-access/`**: NIE23 (`Main.dc.html`) with `NIE24` to `NIE33`. `/hq/network/access`, which extends `Network External Introduction Requests` (#10158, D10158).
 
 None is built yet. Names, figures and dates are sample content; ◇ marks backend work, and owner questions are drawn as their answered option A.
+## Landed 2026-12-13 — Public Site: Spin-Out Lab (#6979)
+
+**Approved by the owner on 2026-12-08** as drawn (option A on both open questions), recorded on #6979. Drawn on 2026-11-16 from the #6979 brief. It revises the signed-out Spin-Out Lab views (D38, D305, D385) and reuses the homepage canvas's site kit (#6977). One pair:
+
+- **`Public Site Spin-Out Lab Page.dc.html`**, **`Public Site Spin-Out Lab · Boards.dc.html`**: WB-01 to WB-09. They cover the signed-out `/spinout-lab` at 1440, 768 and 390; the cohort card and graduates in every state; the application handoff strip on `/register` and `/spinout-lab/apply`; the programme card on `/events` and `/resources`; contrast and focus; and the handoff (D6979).
+
+The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
 
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 

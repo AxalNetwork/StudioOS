@@ -16,19 +16,20 @@
  * for `main-red` and `queue`), GITHUB_REPOSITORY, and SLACK_GITHUB_WEBHOOK_URL. Without the
  * webhook, the issue is still opened or closed and the job warns; the trusted reporter fails visibly on unreadable evidence without changing the watched result.
  */
-import { ALERT_KINDS, FAILURE_ID_TITLE, QUEUE_DEFAULTS, mainState, parseQueueCutoff, parseDeadlineWarnShare, possibleRepairs, message, queueAfterCutoff, queueDeadlineState, safeDeadlineCandidates, queueStallState, queueState, reviewState, stallEvidence, stallRunsToRead, stallTestFile, withQueueCutoffLine } from './lib/githubAlerts.mjs';
+import { ALERT_KINDS, FAILURE_ID_TITLE, QUEUE_DEFAULTS, mainState, parseQueueCutoff, parseDeadlineWarnShare, possibleRepairs, message, queueAfterCutoff, queueDeadlineState, safeDeadlineCandidates, queueStallState, queueState, reviewState, stallEvidence, stallRunsToRead, stallTestFile, withQueueCutoffLine, withQueueNowLine } from './lib/githubAlerts.mjs';
 import { SUMMARY_JOBS, safeGithubUrl } from './lib/ciClassify.mjs';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { readScanAlert, scanAlertBody, scanFacts } from './lib/scanScope.mjs';
 import { createHealthMonitor, runSource } from './health-alert-episodes.mjs';
 import { webhookDelivery } from './health-alert-transport.mjs';
 import { fileRecoveryHealth, latestFileSnapshotRun } from './lib/fileRecoveryHealth.mjs';
-import { WATCHED, groupPeerRuns, opsScheduleHealth, workflowHealth } from './lib/opsScheduleHealth.mjs';
+import { WATCHED, groupPeerRuns, opsScheduleHealth, withWaiting, workflowHealth } from './lib/opsScheduleHealth.mjs';
 import { readReleaseEvidence, releaseHealth, releaseWorkflowResult } from './lib/releaseHealth.mjs';
+import { exportTimeOf, pointsToRead } from './lib/backupRecoveryPoints.mjs';
 import { futureClockReport } from './future-clock-report.mjs';
 import { breakDate, futureClockLogLines, futureClockSummary, withFutureClockRunLine } from './lib/futureClockNames.mjs';
 
-import { readDeadlineEvidence } from './lib/queueDeadline.mjs';
+import { previousDeadlineCheck, readDeadlineEvidence } from './lib/queueDeadline.mjs';
 
 const env = process.env;
 const api = env.GITHUB_API_URL || 'https://api.github.com';
@@ -143,29 +144,42 @@ async function main() {
     const now = Date.now();
     const listings = [];
     for (const spec of WATCHED) {
-      let runs = null, failedSteps = null;
+      let runs = null, failedSteps = null, exportTimes;
       try {
         const listing = await gh(`/repos/${repo}/actions/workflows/${spec.workflow}/runs?branch=main&per_page=30`);
-        runs = Array.isArray(listing?.workflow_runs) ? listing.workflow_runs : null;
+        // #8797: the runs still waiting on an approval, however old, so a holder off the newest page is named.
+        const held = await gh(`/repos/${repo}/actions/workflows/${spec.workflow}/runs?branch=main&status=waiting&per_page=100`);
+        runs = withWaiting(listing?.workflow_runs, held?.workflow_runs);
         const finished = runs?.find(run => ['schedule', 'workflow_dispatch'].includes(run.event) && run.status === 'completed');
         if (finished?.conclusion === 'failure') {
           const jobs = await gh(`/repos/${repo}/actions/runs/${finished.id}/jobs?per_page=50`);
           failedSteps = Array.isArray(jobs?.jobs) ? jobs.jobs.flatMap(j => (j.steps || []).filter(st => st.conclusion === 'failure').map(st => String(st.name))) : null;
         }
+        // D10258: each newest successful backup's export start, from its export step (same `actions: read`).
+        if (spec.backup && runs) {
+          exportTimes = new Map();
+          for (const point of pointsToRead(runs)) {
+            // filter=latest: a re-run attempt's own export step, never the failed attempt's.
+            const at = exportTimeOf(await gh(`/repos/${repo}/actions/runs/${point.id}/jobs?filter=latest&per_page=50`));
+            if (at) exportTimes.set(point.id, at);
+          }
+        }
       } catch (error) { console.log(JSON.stringify({ event: 'ops_schedule_unreadable', workflow: spec.workflow, error: String(error.message) })); }
-      listings.push({ spec, runs, failedSteps });
+      listings.push({ spec, runs, failedSteps, exportTimes });
     }
     // D9052: a waiting run blocks every workflow in its concurrency group, so each job also sees its peers' listings
     // (already read above: no further API path).
-    const results = listings.map(({ spec, runs, failedSteps }) => workflowHealth(spec, runs, failedSteps, now, groupPeerRuns(spec, listings)));
+    const results = listings.map(({ spec, runs, failedSteps, exportTimes }) => workflowHealth(spec, runs, failedSteps, now, groupPeerRuns(spec, listings), exportTimes));
     // D9050: whether the deploy workflow actually published, beside the scheduled jobs (same permissions).
     const release = releaseHealth({ ...(await readReleaseEvidence({ gh, repo })), now });
     results.push(releaseWorkflowResult(release));
     const state = opsScheduleHealth(results);
     console.log(JSON.stringify({ event: 'ops_schedule_state', active: state.active, reasons: state.reasons, workflows: state.workflows, ageHours: state.ageHours, blockedBy: state.blockedBy,
+      backupIntervalSeconds: state.backupIntervalSeconds ?? null, backupPointAgeSeconds: state.backupPointAgeSeconds ?? null,
       release: { active: release.active, ageHours: release.ageHours, lastPublishedSha: release.lastPublishedSha, waitingApproval: release.waitingApproval } }));
     if (state.active === null) process.exitCode = 1;
     return apply('ops-schedules', state.active, { opsReasons: state.reasons, opsWorkflows: state.workflows, ageHours: state.ageHours ?? undefined, opsBlockedBy: state.blockedBy,
+      backupIntervalSeconds: state.backupIntervalSeconds ?? undefined, backupPointAgeSeconds: state.backupPointAgeSeconds ?? undefined,
       releaseSha: release.lastPublishedSha ?? undefined, releaseAgeHours: release.ageHours ?? undefined },
       runSource(env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT));
   }
@@ -176,11 +190,17 @@ async function main() {
       graph:async(query,variables)=>{const r=await gh('/graphql',{method:'POST',body:JSON.stringify({query,variables})});if(r.errors?.length||!r.data)throw new Error('queue_membership_unreadable');return r.data;},
     });
     const open=await openIssue('queue-deadline');
-    const state=queueDeadlineState({...evidence,now:Date.now(),issueOpen:Boolean(open),warnShare});
+    const now=Date.now();
+    const state=queueDeadlineState({...evidence,now,issueOpen:Boolean(open),warnShare});
     if(state.active===null) process.exitCode=1;
-    console.log(JSON.stringify({kind:'queue-deadline',active:state.active,deadlineMinutes:evidence.deadlineMinutes,candidates:safeDeadlineCandidates(state.candidates)}));
-    if(env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, state.active===true ? `${message('queue-deadline','open',{deadlineCandidates:state.candidates})}\n` : `Queue deadline: ${state.active===false?'no near-deadline candidates':'unknown evidence; no recovery inferred'}.\n`);
-    return apply('queue-deadline',state.active,{deadlineCandidates:state.candidates,runUrl:env.GITHUB_RUN_ID?`https://github.com/${repo}/actions/runs/${env.GITHUB_RUN_ID}`:undefined},runSource(env.GITHUB_RUN_ID,env.GITHUB_RUN_ATTEMPT));
+    // #10269: the deadline and minutes left on each row; on a first sighting, when the previous check ran.
+    const previousCheckAt=state.active===true&&!open?await previousDeadlineCheck({rest:path=>gh(`/repos/${repo}/${path}`),currentRunId:env.GITHUB_RUN_ID}):undefined;
+    const facts={deadlineCandidates:state.candidates,deadlineMinutes:evidence.deadlineMinutes,warnShare,checkedAt:new Date(now).toISOString(),...(previousCheckAt?{previousCheckAt}:{}),
+      runUrl:env.GITHUB_RUN_ID?`https://github.com/${repo}/actions/runs/${env.GITHUB_RUN_ID}`:undefined};
+    if(open) delete facts.checkedAt; // an open alert has already been seen: no late line on its later runs
+    console.log(JSON.stringify({kind:'queue-deadline',active:state.active,deadlineMinutes:evidence.deadlineMinutes,candidates:safeDeadlineCandidates(state.candidates),...(previousCheckAt?{previousCheckAt}:{})}));
+    if(env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, state.active===true ? `${message('queue-deadline','open',facts)}\n` : `Queue deadline: ${state.active===false?'no near-deadline candidates':'unknown evidence; no recovery inferred'}.\n`);
+    return apply('queue-deadline',state.active,facts,runSource(env.GITHUB_RUN_ID,env.GITHUB_RUN_ATTEMPT));
   }
   if (mode === 'queue-stalled') {
     // D7125: every status, so a chain links through candidates still running or green; the newest 100 runs.
@@ -236,11 +256,14 @@ async function main() {
     const read = queueAfterCutoff({ total, runs: cutoff ? pages.flatMap(p => p.workflow_runs) : last.slice(-1), cutoff });
     if (read.queued && !Number.isFinite(Date.parse(read.oldestCreatedAt || ''))) throw new Error('queue_age_unreadable');
     const open = await openIssue('queue');
-    if (open && cutoff) {
-      const body = withQueueCutoffLine(open.body, read);
+    const readAt = Date.now();
+    const q = queueState({ queued: read.queued, oldestCreatedAt: read.oldestCreatedAt, now: readAt, thresholds, issueOpen: Boolean(open) });
+    if (open) {
+      // #10263: the opening line keeps the opening numbers; the Now line under it carries this read's.
+      const withCutoff = cutoff ? withQueueCutoffLine(open.body, read) : open.body;
+      const body = withQueueNowLine(withCutoff, { queued: q.queued, waitedMin: q.waitedMin, readAt });
       if (body !== open.body) await gh(`/repos/${repo}/issues/${open.number}`, { method: 'PATCH', body: JSON.stringify({ body }) });
     }
-    const q = queueState({ queued: read.queued, oldestCreatedAt: read.oldestCreatedAt, thresholds, issueOpen: Boolean(open) });
     return apply('queue', q.active, { ...q, ignored: read.ignored, cutoff: read.cutoff });
   }
   if (mode === 'future-clock') {

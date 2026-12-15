@@ -18,7 +18,7 @@ cheap one is also the safe one.**
 | | **Time Travel** | **The nightly R2 export** |
 | --- | --- | --- |
 | what it does | restores `studioos-db` **in place** to a point in time | imports a `.sql` file into **a different database** |
-| how far back | **30 days**, to any instant | to 02:10 UTC on a backed-up day |
+| how far back | **30 days**, to any instant | to the start of an export: about 02:10 and 14:10 UTC, as late as GitHub delivers them (D10258) |
 | how much is lost | whatever happened after the chosen instant | **up to 24 hours** |
 | creates a database? | **no** | **yes — and see §4** |
 | EU residency | **preserved by construction** | **lost unless you pass the flag** |
@@ -91,8 +91,20 @@ created, so nothing has to be re-requested.
 
 ## 3. The nightly export
 
-`backup-d1.yml` runs `wrangler d1 export` daily and puts the file in R2 under
-`studioos-backups`, keyed per database, with a manifest beside it (§5, D4558).
+`backup-d1.yml` runs `wrangler d1 export` twice a day (02:10 and 14:10 UTC, D10258) and puts the file in R2 under
+`studioos-backups`, keyed per database, with a manifest beside it (§5, D4558). A concurrency group keyed by the
+database keeps two exports of it from overlapping; a run that arrives during an export waits and is not cancelled.
+
+**The recovery point is the export's start** (`exported_at` in the manifest and heartbeat), not the run's creation or
+start, which can precede it by over an hour while the job waits for a runner (1 h 19 min on 6 December 2026), and not
+its completion or upload, which follow it. GitHub delivered the single 02:10 schedule 9 to 16 h late and later each
+day, so 10 of the 16 gaps between export starts from 26 November to 13 December were over 24 h (largest
+32 h 41 min 20 s). The second daily run is the second chance; the alert below measures the gap whatever GitHub delivers.
+
+The hourly `ops-schedules` alert also reads the export step's start for the three newest successful backups
+(`scripts/lib/backupRecoveryPoints.mjs`) and reports `backup_interval_exceeded` when the two newest recovery points
+are more than 24 h apart, and `backup_rpo_warning` when the newest is more than 20 h old, before the RPO is missed. Its
+message gives both in hours and minutes.
 It runs in the `production-backup` environment, which has no reviewer, so it never waits for a person (D8754).
 The hourly `ops-schedules` alert opens when no successful backup started in 26 hours, a run waits on an
 approval, the schedule did not fire, or the run failed at its secret check.
@@ -360,7 +372,10 @@ copy:
 - **RPO 24 h**, from the export's real start. **RTO 4 h** for an export
   restore. The drill's marker records both targets, `rpo_met` and `rto_met`,
   and a passing run that misses one pages. A backup more than 30 h old fails
-  the drill: the 24 h cadence plus GitHub's scheduling delay.
+  the drill: the 24 h cadence plus GitHub's scheduling delay. Since D10258
+  the export runs twice a day, and the hourly `ops-schedules` alert measures
+  the gap between export starts against the 24 h RPO itself (§3); the
+  drill's 30 h bound is unchanged.
 - **The copy:** an S3-compatible bucket with object lock in compliance mode,
   in an account **outside the production Cloudflare account**.
   `backup-d1.yml` writes to it with a write-only key.
