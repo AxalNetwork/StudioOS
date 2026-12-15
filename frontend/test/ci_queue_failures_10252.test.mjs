@@ -57,3 +57,48 @@ test('review: real build and drift step names are assertions; a prior attempt is
   assert.equal(m.candidateRows({runs:[merged],prs:[pr],deadline:90})[0].outcome,'merged');
   assert.equal(m.candidateRows({runs:[merged],prs:[{...pr,mergeCommit:'b'.repeat(40)}],deadline:90})[0].outcome,'lost-ref','withdrawn, merged as another commit');
 });
+
+const url = (runId, jobId) => `https://github.com/AxalNetwork/StudioOS/actions/runs/${runId}/job/${jobId}`;
+const at = (job, minute, link) => ({ ...job, completed_at: t(minute), html_url: link });
+test('each failed leaf gets a site fingerprint, recurrence across heads and PRs, and a link to its first failure', () => {
+  // Failed merge groups 49491063259 (pr-10287) and 49491058928 (pr-10232): one leaf, suite (worker-4-of-6), behind dependent summaries.
+  const step = 'Run node scripts/test-drift-parts.mjs worker-4-of-6';
+  const q1 = { ...run([at(leaf(step, 'suite (worker-4-of-6)'), 40, url(49491063259, 152357584927)), summary('landing gate'), summary('test:drift (full suite)'), cancelled(0)]),
+    head_branch: 'gh-readonly-queue/main/pr-10287-aaaa', head_sha: 'b'.repeat(40) };
+  const q2 = { ...run([at(leaf(step, 'suite (worker-4-of-6)'), 30, url(49491058928, 152357572950))]), head_branch: 'gh-readonly-queue/main/pr-10232-bbbb', head_sha: 'c'.repeat(40) };
+  const pr = { ...run([at(leaf(step, 'suite (worker-4-of-6)'), 50, url(1, 2)), at(leaf('Run npm ci', 'scan'), 10, url(1, 3))]),
+    event: 'pull_request', pull_requests: [{ number: 10352 }], head_sha: 'd'.repeat(40) };
+  const retried = { ...q2, priorAttempt: true };
+  const drafted = run([leaf('x', 'test:drift (draft fast tier)')]);
+  const leaves = m.leafFingerprints([q1, q2, pr, retried, drafted, { ...q1, status: 'in_progress' }]);
+  assert.equal(leaves.length, 2, 'summary jobs, the draft gate, a prior attempt and an unfinished run add no leaf');
+  const [top, other] = leaves;
+  assert.match(top.fingerprint, /^[0-9a-f]{12}$/);
+  assert.deepEqual({ ...top, fingerprint: undefined }, { fingerprint: undefined, workflow: 'ci.yml', job: 'suite (worker-4-of-6)', step,
+    failures: 3, heads: 3, prs: [10232, 10287, 10352], events: ['merge_group', 'pull_request'], firstSeen: t(30), lastSeen: t(50), firstUrl: url(49491058928, 152357572950) });
+  assert.equal(other.job, 'scan');
+  assert.equal(m.leafSite(q1, q1.jobs[0]).fingerprint, top.fingerprint, 'the same site always hashes the same');
+  assert.notEqual(m.leafSite(q1, { ...q1.jobs[0], steps: [{ name: 'Run npm ci', conclusion: 'failure' }] }).fingerprint, top.fingerprint, 'another failed step is another site');
+  assert.notEqual(m.leafSite({ ...q1, path: '.github/workflows/gitleaks.yml' }, q1.jobs[0]).fingerprint, top.fingerprint, 'another workflow is another site');
+  const unsafe = m.leafFingerprints([run([at(leaf(step), 5, 'https://evil.example/actions/runs/1/job/2')])]);
+  assert.equal(unsafe[0].firstUrl, null, 'only a github.com job link is printed');
+  const text = m.report({ runs: [pr], queueRuns: [q1, q2], prs: [], start: Date.parse(t(0)), now: Date.parse(t(60)), requests: 0 });
+  assert.match(text, new RegExp(`\\| Recurring failed leaves[^|]*\\| ${top.fingerprint} ci\\.yml / suite \\(worker-4-of-6\\): ${step}; 3 failures, 3 heads, 3 PRs \\(merge_group, pull_request\\), \\[first\\]\\(${url(49491058928, 152357572950).replace(/[./]/g, '\\$&')}\\)<br>`));
+  const many = Array.from({ length: 7 }, (_, i) => run([leaf(`step ${i}`)]));
+  assert.match(m.report({ runs: many, prs: [], start: Date.parse(t(0)), now: Date.parse(t(60)), requests: 0 }), /2 more in the candidates artifact/);
+  assert.match(m.report({ runs: [], prs: [], start: Date.parse(t(0)), now: Date.parse(t(60)), requests: 0 }), /Recurring failed leaves[^|]*\| None \(n=0\) \|/);
+});
+
+test('a candidate row links its first failed leaf, by completion time, never a summary job', () => {
+  const early = at(leaf('Run npm ci', 'worker (typecheck)'), 7, url(5, 50));
+  const late = at(leaf('TypeScript check', 'suite (rest)'), 9, url(5, 51));
+  const r = run([late, at(summary('landing gate'), 1, url(5, 52)), early]);
+  const row = m.candidateRows({ runs: [r], prs: [], deadline: 90 })[0];
+  assert.deepEqual({ ...row.firstFailedLeaf, fingerprint: undefined }, { workflow: 'ci.yml', job: 'worker (typecheck)', step: 'Run npm ci',
+    fingerprint: undefined, completedAt: t(7), url: url(5, 50) });
+  const gitleaks = { ...run([at(leaf('Scan', 'scan'), 3, url(6, 60))]), path: '.github/workflows/gitleaks.yml' };
+  assert.equal(m.candidateRows({ runs: [r, gitleaks], prs: [], deadline: 90 })[0].firstFailedLeaf.job, 'scan', 'the earliest across the SHA\'s workflows');
+  assert.equal(m.firstFailedLeaf(run([summary('landing gate')])), null);
+  assert.equal(m.firstFailedLeaf(run([{ ...leaf('x'), completed_at: null }])).completedAt, null, 'a leaf with no completion is still named');
+  assert.equal(m.candidateRows({ runs: [{ ...run([]), conclusion: 'success' }], prs: [], deadline: 90 })[0].firstFailedLeaf, null);
+});

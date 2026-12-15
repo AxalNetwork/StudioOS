@@ -6,6 +6,7 @@
  * `merged` or `missing-evidence`, and the scorecard's request budget. D9027:
  * the queue rows by the agent slot the PR's commit trailers name.
  */
+import { createHash } from 'node:crypto';
 import * as ci from './ciClassify.mjs';
 import { REQUIRED } from './requiredChecks.mjs';
 import { count, dispatchable, KINDS, LABELS } from '../landing-bot/rules.mjs';
@@ -169,6 +170,64 @@ export function queueFailureClass(run) {
     return bad.length && bad.every(s => s.name === 'Check merge queue ref still exists' || setupStep(s));
   })) return 'setup';
   return 'other';
+}
+
+/*
+ * D10252: a failed leaf's site. The scorecard reads job records, not logs, so
+ * the fingerprint names where a run failed (workflow, job, failed step), not
+ * which test: two assertions failing in one shard's test step share it. It is
+ * the first 12 hex digits of sha256 over those three names. The test id lives
+ * in the failure digest (ciDigest.mjs), which this does not read.
+ */
+const leafJobs = run => (run.jobs || []).filter(j => failed(j) && !ci.SUMMARY_JOBS.has(j.name)
+  && j.name !== 'test:drift (full suite)' && j.name !== 'test:drift (draft fast tier)');
+const jobLink = value => (typeof value === 'string'
+  && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+\/job\/\d+$/.test(value) ? value : null);
+
+export function leafSite(run, job) {
+  const workflow = String(run.path || '').split('/').pop() || '(unshown workflow)';
+  const name = ci.safeJobName(job.name) || '(unreadable job)';
+  const step = ci.safeJobName((job.steps || []).find(failed)?.name) || '(step unavailable)';
+  return { workflow, job: name, step, fingerprint: createHash('sha256').update(JSON.stringify([workflow, name, step])).digest('hex').slice(0, 12) };
+}
+
+/** The run's failed leaf that finished first, with its job link; null when no leaf failed. */
+export function firstFailedLeaf(run) {
+  const leaves = leafJobs(run).filter(j => Number.isFinite(stamp(j.completed_at)))
+    .sort((a, b) => stamp(a.completed_at) - stamp(b.completed_at) || String(a.name).localeCompare(String(b.name)));
+  const job = leaves[0] || leafJobs(run)[0];
+  return job ? { ...leafSite(run, job), completedAt: job.completed_at || null, url: jobLink(job.html_url) } : null;
+}
+
+const runPr = run => (queueCi(run) ? queuePr(run) : run.pull_requests?.[0]?.number);
+
+/*
+ * D10252: failed leaves across every event, grouped by fingerprint, most
+ * failures first: distinct head SHAs and PRs that hit it, the events, the
+ * first and last failure, and a link to the first one. One count per run (its
+ * latest attempt); a prior attempt adds nothing.
+ */
+export function leafFingerprints(runs) {
+  const groups = new Map();
+  for (const run of runs) {
+    if (run.priorAttempt || !complete(run)) continue;
+    for (const job of leafJobs(run)) {
+      const site = leafSite(run, job);
+      if (!groups.has(site.fingerprint)) groups.set(site.fingerprint, { ...site, failures: 0, heads: new Set(), prs: new Set(), events: new Set(), seen: [] });
+      const g = groups.get(site.fingerprint);
+      g.failures++;
+      if (run.head_sha) g.heads.add(run.head_sha);
+      const pr = runPr(run);
+      if (Number.isSafeInteger(pr)) g.prs.add(pr);
+      g.events.add(ci.safeJobName(run.event) || 'other');
+      g.seen.push({ at: job.completed_at || run.updated_at || null, url: jobLink(job.html_url) });
+    }
+  }
+  return [...groups.values()].map(({ heads, prs, events, seen, ...g }) => {
+    const ordered = seen.filter(x => Number.isFinite(stamp(x.at))).sort((a, b) => stamp(a.at) - stamp(b.at));
+    return { ...g, heads: heads.size, prs: [...prs].sort((a, b) => a - b), events: [...events].sort(),
+      firstSeen: ordered[0]?.at || null, lastSeen: ordered.at(-1)?.at || null, firstUrl: ordered.find(x => x.url)?.url || null };
+  }).sort((a, b) => b.failures - a.failures || b.prs.length - a.prs.length || a.fingerprint.localeCompare(b.fingerprint));
 }
 
 /** A cancelled job without a runner may have timestamps but consumed no runner minutes. */
@@ -461,6 +520,8 @@ export function candidateRows({ runs, prs, deadline }) {
         runtimeMinutes: hasRunner(last) ? minutes(last.started_at, last.completed_at) : null } : null,
       queueEnteredAt: entry?.start || null, queueRemovedAt: removedAt, removalEvent: entry?.endEvent || null,
       removalReason: entry?.reason || null, outcome: kind, evidence,
+      firstFailedLeaf: runsAt.map(firstFailedLeaf).filter(Boolean)
+        .sort((a, b) => (stamp(a.completedAt) || Infinity) - (stamp(b.completedAt) || Infinity))[0] || null,
     };
   }).sort((a, b) => stamp(a.requestedAt) - stamp(b.requestedAt) || a.headSha.localeCompare(b.headSha));
 }
@@ -555,6 +616,9 @@ export function slotSection(prs, rows = []) {
 const show = ({ value, n }, scale = 1) => value === null ? `n/a (n=${n})` : `${(value * scale).toFixed(1)} (n=${n})`;
 const pair = result => `p50 ${show(result.p50)}, p90 ${show(result.p90)}`;
 
+const leafCell = leaves => leaves.slice(0, 5).map(l => `${l.fingerprint} ${l.workflow} / ${l.job}: ${l.step}; ${l.failures} failures, ${l.heads} heads, ${l.prs.length} PRs (${l.events.join(', ')})`
+  + (l.firstUrl ? `, [first](${l.firstUrl})` : ', first link unavailable')).join('<br>') + (leaves.length > 5 ? `<br>${leaves.length - 5} more in the candidates artifact` : '') || 'None (n=0)';
+
 export function report({ runs, queueRuns = [], prs, start, now, requests, queueListingComplete = true,
   rows = candidateRows({ runs: unionRuns(runs, queueRuns), prs, deadline: null }), deadline = null }) {
   const outcomes = outcomeCounts(rows);
@@ -582,6 +646,7 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     `| Merges per hour | ${hourly.n ? `peak ${hourly.peak}, median ${hourly.median}` : 'n/a'} (n=${hourly.n} merges, ${hourly.hours} hours) |`,
     `| Failures by class (PR jobs; queue CI runs) | ${failures.n ? Object.entries(failures.counts).map(([k, v]) => `${k} ${v}`).join(', ') : 'n/a'} (n=${failures.n}) |`,
     `| Queue failed runs (once per run) | ${['lost-ref', 'assertion', 'setup', 'other'].map(k => `${k} ${failures.counts[k]}`).join(', ')} |`,
+    `| Recurring failed leaves (site: workflow, job, failed step; top 5) | ${leafCell(leafFingerprints(unionRuns(runs, queueRuns)))} |`,
     `| Cancelled jobs | with runner ${cancelled.withRunner}, without runner ${cancelled.withoutRunner}; runner minutes ${cancelled.runnerMinutes.toFixed(1)} |`,
     `| Queue CI runs per PR (entries inside the window) | ${show(runsPerQueuedPr(queueRuns, prs, start))}${queueListingComplete ? '' : ', queue listing incomplete'} |`,
     `| Runner minutes per merged PR | ${show(cost)} (${cost.jobs} jobs)${Object.entries(cost.breakdown).map(([name, value]) => `<br>${name}: ${value === null ? 'n/a' : value.toFixed(1)}`).join('')} |`,

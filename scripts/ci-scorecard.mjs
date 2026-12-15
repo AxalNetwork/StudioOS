@@ -7,7 +7,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUDGET, LANDING_BUDGET, QUEUE_WORKFLOWS, botKind, candidateRows, evenlySpaced, greenAt, landingReport, mergeCommit, providerFromLog,
-  prProvenance, pushesMissingQueueRun, queueDeadline, queueEntries, jobSample, readyAt, report, slimEvents, unionRuns } from './lib/ciScorecard.mjs';
+  prProvenance, pushesMissingQueueRun, queueDeadline, queueEntries, jobSample, leafFingerprints, readyAt, report, slimEvents, unionRuns } from './lib/ciScorecard.mjs';
 import { dispatchable, KINDS } from './landing-bot/rules.mjs';
 import { classifyPr } from './ci/agent-provenance.mjs';
 import { REQUIRED } from './lib/requiredChecks.mjs';
@@ -247,7 +247,7 @@ async function main() {
   // D5973: the per-candidate rows, uploaded by the workflow as an artifact.
   const out = process.env.CI_SCORECARD_ROWS || join(process.env.RUNNER_TEMP || '.', 'ci-scorecard-candidates.json');
   writeFileSync(out, `${JSON.stringify({ window: { start: new Date(start).toISOString(), end: new Date(now).toISOString() },
-    deadlineMinutes: deadline, requiredChecks: Object.keys(REQUIRED), rows }, null, 2)}\n`);
+    deadlineMinutes: deadline, requiredChecks: Object.keys(REQUIRED), rows, leaves: leafFingerprints(unionRuns(runs, queueAll)) }, null, 2)}\n`);
   const notes = [complete ? '' : 'Run listing reached the page limit.',
     ...others.filter(o => !o.complete).map(o => `The merge_group listing of ${o.file} reached the page limit; its earliest candidates read as missing evidence.`),
     read + skipped < candidates ? `PR timelines stopped at the request budget: ${read} of ${candidates} read.` : '',
