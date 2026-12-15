@@ -9,7 +9,7 @@
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/public_jobs_paging_10389.test.mjs
  */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -48,9 +48,13 @@ async function mounted({ answer = (url) => response(feed(url)) } = {}) {
   globalThis.fetch = async (u, options = {}) => { requests.push(String(u)); return answer(String(u), options); };
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   const container = document.createElement('div'); document.body.appendChild(container);
+  mock.timers.enable({ apis: ['setTimeout'] });
   const root = createRoot(container);
   await act(async () => root.render(h(MemoryRouter, null, h(PublicJobsPage))));
-  const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+  // The page waits on a timer before it reads (300 ms while a search is typed,
+  // none otherwise). That timer is mocked (D5614), so each turn steps past it
+  // and then lets the stubbed fetch and React's scheduler run.
+  const flush = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { mock.timers.tick(300); await new Promise((r) => setImmediate(r)); }); };
   await flush();
   const nodes = () => { const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)]; return walk(container); };
   const text = (n) => (n?.nodeType === 3 ? n.textContent : n?.childNodes?.length ? n.childNodes.map(text).join('') : n?.textContent || '');
@@ -79,7 +83,7 @@ async function mounted({ answer = (url) => response(feed(url)) } = {}) {
       await act(async () => { props(n).onClick({ preventDefault() {}, stopPropagation() {} }); });
       await flush();
     },
-    async close() { await act(async () => root.unmount()); Object.assign(globalThis, previous); restore(); },
+    async close() { await act(async () => root.unmount()); mock.timers.reset(); Object.assign(globalThis, previous); restore(); },
   };
 }
 const offsetOf = (url) => Number(new URL(url, 'http://t').searchParams.get('offset'));

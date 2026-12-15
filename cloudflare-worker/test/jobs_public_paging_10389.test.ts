@@ -100,3 +100,13 @@ test('limit and offset keep their bounds: default 20, at most 100, bad values fa
   assert.deepEqual(past.jobs, []);
   assert.equal(past.total, 21, 'past the end, the count still says how many there are');
 });
+
+test('postings posted in the same second split across pages by id, newest id first, each shown once', async () => {
+  const env = fixture();
+  // Every posting now carries one shared timestamp, so only the id orders them.
+  await env.DB.prepare(`UPDATE job_postings SET created_at = '2026-12-01 09:00:00'`).run();
+  const first = await feed(env);
+  const second = await feed(env, '?offset=20');
+  assert.deepEqual(titles(first), Array.from({ length: 20 }, (_, i) => `Role ${21 - i}`));
+  assert.deepEqual(titles(second), ['Role 1']);
+});

@@ -78,26 +78,29 @@ jobsPublic.get('/jobs', async (c) => {
   // #10389: `total` counts the postings that match the same predicate as the
   // page of rows, so the page can offer the next one and say how many roles
   // there are. The id breaks a tie on `created_at` so no posting is skipped or
-  // repeated between two pages.
-  const predicate = where.join(' AND ');
-  const [rows, counted] = await Promise.all([
-    c.env.DB.prepare(
-      `SELECT j.*, p.name AS project_name
+  // repeated between two pages. One statement carries both, so the predicate
+  // is written into the query once: `feed` is every matching posting, `page`
+  // the requested slice of it, and the LEFT JOIN from a one-row table still
+  // answers the count when the offset runs past the end (one row, no posting).
+  const answer = await c.env.DB.prepare(
+    `WITH feed AS (
+       SELECT j.*, p.name AS project_name
          FROM job_postings j
          LEFT JOIN projects p ON p.id = j.project_id
-        WHERE ${predicate}
-        ORDER BY j.created_at DESC, j.id DESC LIMIT ? OFFSET ?`,
-    ).bind(...binds, limit, offset).all(),
-    c.env.DB.prepare(
-      `SELECT COUNT(*) AS n
-         FROM job_postings j
-         LEFT JOIN projects p ON p.id = j.project_id
-        WHERE ${predicate}`,
-    ).bind(...binds).first<{ n: number }>(),
-  ]);
+        WHERE ${where.join(' AND ')}
+     ),
+     page AS (
+       SELECT * FROM feed ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+     )
+     SELECT page.*, (SELECT COUNT(*) FROM feed) AS feed_total
+       FROM (SELECT 1 AS one) AS anchor
+       LEFT JOIN page ON 1 = 1
+      ORDER BY page.created_at DESC, page.id DESC`,
+  ).bind(...binds, limit, offset).all();
+  const results: any[] = answer.results || [];
   return c.json({
-    jobs: (rows.results || []).map((r) => shapeJobPosting(r)),
-    total: Number(counted?.n ?? 0),
+    jobs: results.filter((r) => r.id != null).map((r) => shapeJobPosting(r)),
+    total: Number(results[0]?.feed_total ?? 0),
     limit,
     offset,
   });
