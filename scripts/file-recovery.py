@@ -327,11 +327,16 @@ def d1_post(url, token, sql, params):
     return batches[0].get('results', [])
 
 
-def restore(store, manifest, target, suppression_check, keys=None):
+def restore(store, manifest, target, suppression_check, keys=None, requested_run_id=None):
     """Restore a verified snapshot, skipping every suppressed object; asking for a suppressed one is refused.
 
     `suppression_check` is the SuppressionLedger read before this call (or, in unit tests, a callable from key to
     'restore' | 'suppress'). There is no default empty ledger and no override.
+
+    `requested_run_id` is the snapshot the operator asked for (#10502). When it is given, a manifest whose own
+    `run_id` differs is refused before any entry is decided, any object is read or the target is created: a valid
+    manifest for another snapshot must never be restored under the requested name. `restore_main` and the drill
+    always pass it; unit tests that build a manifest in memory may leave it out, since nothing was requested.
     """
     if isinstance(suppression_check, SuppressionLedger):
         decide = suppression_check.decision
@@ -341,6 +346,9 @@ def restore(store, manifest, target, suppression_check, keys=None):
         raise ValueError('A current suppression-ledger checker is required (#6654).')
     if manifest.get('version') != 1 or not re.fullmatch('[a-f0-9-]{36}', manifest.get('run_id', '')):
         raise ValueError('Invalid manifest.')
+    if requested_run_id is not None and manifest['run_id'] != requested_run_id:
+        # Generic, like the other manifest refusals: neither id is named (#10502).
+        raise ValueError('The manifest is not the requested snapshot.')
     entries = checked_entries(manifest)
     decisions = []
     for entry in entries:
@@ -441,7 +449,7 @@ def restore_main(argv):
     store = AwsStore(account)
     manifest = json.loads(store.get(ARCHIVE_PREFIX + args.run_id + '/manifest.json', archive=True))
     try:
-        result = restore(store, manifest, args.target, ledger)
+        result = restore(store, manifest, args.target, ledger, requested_run_id=args.run_id)
     except RestoreIncomplete as stopped:
         # Counts only, never a key or a path: the operator learns what is in the target before the generic failure.
         print(json.dumps({'outcome': 'incomplete', **stopped.receipt}))
