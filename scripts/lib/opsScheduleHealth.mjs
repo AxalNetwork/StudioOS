@@ -22,7 +22,11 @@
  *                        20 h old;
  *   queued_behind        D9052: a run has sat `pending` longer than QUEUED_GRACE_MS while an older run in the same
  *                        concurrency group is `waiting`. The waiting run is named (`blockedBy`): it is the one to decide
- *                        or cancel, not the workflow whose runs queue behind it.
+ *                        or cancel, not the workflow whose runs queue behind it;
+ *   independent_copy_off D10442: the newest successful D1 backup made no independent copy (D4558): the copy step or its
+ *                        heartbeat step was skipped, absent or not a success. A STANDING reason: it never opens the
+ *                        alert on its own (the owner may knowingly leave the copy off, #1008) and is carried as a line
+ *                        on an alert another reason opened.
  *
  * Unreadable evidence is `active: null`, never a recovery: an open alert stays open until a read proves it healthy.
  */
@@ -30,7 +34,25 @@ export const APPROVAL_GRACE_MS = 60 * 60_000;
 export const BACKUP_MAX_AGE_MS = 26 * 60 * 60_000;
 export const QUEUED_GRACE_MS = 60 * 60_000;
 export const OPS_REASONS = Object.freeze(['approval_pending', 'backup_stale', 'schedule_missed', 'credentials_missing', 'release_stale',
-  'no_recent_success', 'queued_behind', 'backup_interval_exceeded', 'backup_rpo_warning']);
+  'no_recent_success', 'queued_behind', 'backup_interval_exceeded', 'backup_rpo_warning', 'independent_copy_off']);
+/** D10442: reasons shown on the alert but never opening it alone. */
+export const STANDING_REASONS = Object.freeze(['independent_copy_off']);
+/** D10442: the two backup-d1.yml steps that make and record the independent copy (D4558), by their names. */
+export const INDEPENDENT_COPY_STEPS = Object.freeze([/^Independent encrypted copy \(D4558\)$/, /^Write the independent copy's heartbeat$/]);
+
+/**
+ * D10442: whether one backup run made its independent copy, from that run's jobs listing
+ * (`GET /actions/runs/<id>/jobs`): 'written' when both INDEPENDENT_COPY_STEPS succeeded, 'off' when either was skipped,
+ * absent or anything but a success (the copy is switched off with `DR_SECOND_COPY_ENABLED`, and GitHub then marks both
+ * steps skipped), and null when the listing is unread: an unread listing is no observation, never 'copy present'.
+ */
+export function independentCopyOf(jobs) {
+  const list = Array.isArray(jobs?.jobs) ? jobs.jobs : Array.isArray(jobs) ? jobs : null;
+  if (!list) return null;
+  const steps = list.flatMap((job) => (Array.isArray(job?.steps) ? job.steps : []));
+  return INDEPENDENT_COPY_STEPS.every((name) => steps.some((step) => name.test(String(step?.name)) && step.conclusion === 'success'))
+    ? 'written' : 'off';
+}
 
 const HOUR = 60 * 60_000;
 /**
@@ -68,9 +90,11 @@ const scheduled = (run) => run?.head_branch === 'main' && ['schedule', 'workflow
  * the failed steps of the newest finished run when it failed (null when unread); `peerRuns` are the listed runs of the
  * other watched workflows in the same concurrency group (D9052), read only for a `waiting` run that blocks this one.
  * `exportTimes` (D10258, the backup only) maps run id to the export's start for the runs `pointsToRead` names; left
- * undefined, the recovery-point checks are not judged.
+ * undefined, the recovery-point checks are not judged. `independentCopy` (D10442, the backup only) is
+ * `independentCopyOf` the newest successful run's jobs: 'off' adds `independent_copy_off`, null (read and unreadable)
+ * makes the result unreadable, and undefined (not read, or no successful run listed) judges nothing.
  */
-export function workflowHealth(spec, runs, failedSteps, now, peerRuns = [], exportTimes = undefined) {
+export function workflowHealth(spec, runs, failedSteps, now, peerRuns = [], exportTimes = undefined, independentCopy = undefined) {
   if (!Array.isArray(runs) || !Number.isFinite(now)) return { workflow: spec.workflow, readable: false, reasons: [], blockedBy: [] };
   const own = runs.filter(scheduled);
   const reasons = [];
@@ -105,6 +129,9 @@ export function workflowHealth(spec, runs, failedSteps, now, peerRuns = [], expo
     if (!rp.readable) readable = false;
     reasons.push(...rp.reasons);
     recoveryPoint = rp.recoveryPoint;
+    // D10442: the newest successful run's independent copy. Unread is neither the reason nor a recovery.
+    if (independentCopy === 'off') reasons.push('independent_copy_off');
+    else if (independentCopy === null) readable = false;
   }
   return { workflow: spec.workflow, label: spec.label, readable, reasons, waiting: waiting.length, ageHours, successAgeHours, blockedBy, recoveryPoint };
 }
@@ -131,11 +158,15 @@ export function groupPeerRuns(spec, listings) {
   return listings.filter((l) => l.spec !== spec && l.spec?.group === spec.group).flatMap((l) => (Array.isArray(l.runs) ? l.runs : []));
 }
 
-/** Every watched workflow together. Active when any has a reason; null when any could not be read and none has one. */
+/**
+ * Every watched workflow together. Active when any has a reason other than a STANDING one; null when any could not be
+ * read and none has one. A standing reason (D10442) is listed in `reasons`, so an open alert carries its line, but it
+ * opens nothing and holds nothing open: with it alone the alert is `active: false`.
+ */
 export function opsScheduleHealth(results) {
   if (!Array.isArray(results) || results.length === 0) return { active: null, reasons: [], workflows: [] };
-  const failing = results.filter((r) => r.reasons.length);
-  const reasons = OPS_REASONS.filter((reason) => failing.some((r) => r.reasons.includes(reason)));
+  const failing = results.filter((r) => r.reasons.some((reason) => !STANDING_REASONS.includes(reason)));
+  const reasons = OPS_REASONS.filter((reason) => results.some((r) => r.reasons.includes(reason)));
   const backup = results.find((r) => r.workflow === 'backup-d1.yml');
   // D9052: the waiting runs that hold others in their concurrency group, oldest first, once each.
   const blockedBy = [...new Set(failing.flatMap((r) => (Array.isArray(r.blockedBy) ? r.blockedBy : [])))];

@@ -23,7 +23,7 @@ import { readScanAlert, scanAlertBody, scanFacts } from './lib/scanScope.mjs';
 import { createHealthMonitor, runSource } from './health-alert-episodes.mjs';
 import { webhookDelivery } from './health-alert-transport.mjs';
 import { fileRecoveryHealth, latestFileSnapshotRun } from './lib/fileRecoveryHealth.mjs';
-import { WATCHED, groupPeerRuns, opsScheduleHealth, withWaiting, workflowHealth } from './lib/opsScheduleHealth.mjs';
+import { WATCHED, groupPeerRuns, independentCopyOf, opsScheduleHealth, withWaiting, workflowHealth } from './lib/opsScheduleHealth.mjs';
 import { readReleaseEvidence, releaseHealth, releaseWorkflowResult } from './lib/releaseHealth.mjs';
 import { exportTimeOf, pointsToRead } from './lib/backupRecoveryPoints.mjs';
 import { futureClockReport } from './future-clock-report.mjs';
@@ -144,7 +144,7 @@ async function main() {
     const now = Date.now();
     const listings = [];
     for (const spec of WATCHED) {
-      let runs = null, failedSteps = null, exportTimes;
+      let runs = null, failedSteps = null, exportTimes, independentCopy;
       try {
         const listing = await gh(`/repos/${repo}/actions/workflows/${spec.workflow}/runs?branch=main&per_page=30`);
         // #8797: the runs still waiting on an approval, however old, so a holder off the newest page is named.
@@ -158,18 +158,25 @@ async function main() {
         // D10258: each newest successful backup's export start, from its export step (same `actions: read`).
         if (spec.backup && runs) {
           exportTimes = new Map();
-          for (const point of pointsToRead(runs)) {
+          const points = pointsToRead(runs);
+          // D10442: the newest successful run's independent copy, from the same jobs listing. Null until that listing
+          // is read, so a read that throws leaves it unread (no observation), never 'copy present'.
+          if (points.length) independentCopy = null;
+          for (const [i, point] of points.entries()) {
             // filter=latest: a re-run attempt's own export step, never the failed attempt's.
-            const at = exportTimeOf(await gh(`/repos/${repo}/actions/runs/${point.id}/jobs?filter=latest&per_page=50`));
+            const jobs = await gh(`/repos/${repo}/actions/runs/${point.id}/jobs?filter=latest&per_page=50`);
+            const at = exportTimeOf(jobs);
             if (at) exportTimes.set(point.id, at);
+            if (i === 0) independentCopy = independentCopyOf(jobs);
           }
         }
       } catch (error) { console.log(JSON.stringify({ event: 'ops_schedule_unreadable', workflow: spec.workflow, error: String(error.message) })); }
-      listings.push({ spec, runs, failedSteps, exportTimes });
+      listings.push({ spec, runs, failedSteps, exportTimes, independentCopy });
     }
     // D9052: a waiting run blocks every workflow in its concurrency group, so each job also sees its peers' listings
     // (already read above: no further API path).
-    const results = listings.map(({ spec, runs, failedSteps, exportTimes }) => workflowHealth(spec, runs, failedSteps, now, groupPeerRuns(spec, listings), exportTimes));
+    const results = listings.map(({ spec, runs, failedSteps, exportTimes, independentCopy }) =>
+      workflowHealth(spec, runs, failedSteps, now, groupPeerRuns(spec, listings), exportTimes, independentCopy));
     // D9050: whether the deploy workflow actually published, beside the scheduled jobs (same permissions).
     const release = releaseHealth({ ...(await readReleaseEvidence({ gh, repo })), now });
     results.push(releaseWorkflowResult(release));

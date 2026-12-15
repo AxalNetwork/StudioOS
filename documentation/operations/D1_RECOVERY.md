@@ -390,7 +390,11 @@ copy:
   (`PROCESSING_AND_RETENTION_5510.md` §4.1, #5510).
 
 Until the owner finishes step 1 below, `DR_SECOND_COPY_ENABLED` is unset and
-nothing is copied.
+nothing is copied. An open `ops-schedules` alert carries "no independent
+copy" while the newest successful run made none; that line alone never opens
+the alert (D10442). Once the owner lands D10442's summary step, each backup
+run's job summary also says "Independent copy: written and read back" or
+"No independent copy: …".
 
 ### 7.1 Owner: provisioning, once
 

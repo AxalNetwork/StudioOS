@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, opsScheduleHealth, withWaiting, workflowHealth } from './opsScheduleHealth.mjs';
+import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, INDEPENDENT_COPY_STEPS, OPS_REASONS, QUEUED_GRACE_MS, STANDING_REASONS, WATCHED, groupPeerRuns, independentCopyOf, opsScheduleHealth, withWaiting, workflowHealth } from './opsScheduleHealth.mjs';
 import { createHealthMonitor, safeHealthFacts } from '../health-alert-episodes.mjs';
 import { message } from './githubAlerts.mjs';
 
@@ -318,4 +318,79 @@ test('#8797: withWaiting keeps the page order, adds each waiting run once, and r
   const reader = readFileSync(new URL('../github-alerts.mjs', import.meta.url), 'utf8');
   assert.match(reader, /actions\/workflows\/\$\{spec\.workflow\}\/runs\?branch=main&status=waiting&per_page=100/);
   assert.match(reader, /runs = withWaiting\(listing\?\.workflow_runs, held\?\.workflow_runs\);/);
+});
+
+// D10442 (#10442): a backup that made only the primary copy says so. Jobs listings below are synthetic and shaped like
+// `GET /actions/runs/<id>/jobs`; step names are backup-d1.yml's own.
+const COPY = 'Independent encrypted copy (D4558)';
+const COPY_HEARTBEAT = "Write the independent copy's heartbeat";
+const jobsWith = (copy, heartbeat = copy) => ({ jobs: [{ name: 'backup', steps: [
+  { name: 'Record the Time Travel bookmark before the export', conclusion: 'success' },
+  { name: 'Write D1 heartbeat marker', conclusion: 'success' },
+  // null: the step is absent from the listing.
+  ...(copy === null ? [] : [{ name: COPY, conclusion: copy }]),
+  ...(heartbeat === null ? [] : [{ name: COPY_HEARTBEAT, conclusion: heartbeat }]),
+] }] });
+const HEALTHY = [run(9, NOW - 7 * H, 'completed', 'success')];
+
+test('D10442: the copy step names match backup-d1.yml, and the reason is standing', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/backup-d1.yml', import.meta.url), 'utf8');
+  const names = [...yml.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1].trim());
+  for (const step of INDEPENDENT_COPY_STEPS) assert.equal(names.filter((n) => step.test(n)).length, 1, String(step));
+  assert.ok(OPS_REASONS.includes('independent_copy_off'));
+  assert.deepEqual(STANDING_REASONS, ['independent_copy_off']);
+});
+
+test('D10442: independentCopyOf reads written, off (skipped, absent, failed) and unread', () => {
+  assert.equal(independentCopyOf(jobsWith('success')), 'written');
+  assert.equal(independentCopyOf(jobsWith('skipped')), 'off');
+  assert.equal(independentCopyOf(jobsWith(null)), 'off');
+  assert.equal(independentCopyOf(jobsWith('success', 'skipped')), 'off');
+  assert.equal(independentCopyOf(jobsWith('success', null)), 'off');
+  assert.equal(independentCopyOf(jobsWith('failure', 'skipped')), 'off');
+  assert.equal(independentCopyOf({ jobs: [] }), 'off');
+  for (const unread of [null, undefined, {}, { jobs: null }, 'text']) assert.equal(independentCopyOf(unread), null);
+});
+
+test('D10442: copy off gives independent_copy_off on the backup and "no independent copy" on the alert it rides', () => {
+  const off = workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(jobsWith('skipped')));
+  assert.deepEqual([off.reasons, off.readable], [['independent_copy_off'], true]);
+  // Alone it opens nothing: the owner may knowingly leave the copy off (#1008), and every run would page.
+  const alone = opsScheduleHealth([off]);
+  assert.deepEqual([alone.active, alone.reasons, alone.workflows], [false, ['independent_copy_off'], []]);
+  // With another reason the alert opens, and the copy's line is on it; the heading lists only the reasons that opened it.
+  const stale = workflowHealth(backup, RECORD, null, NOW, [], undefined, 'off');
+  const both = opsScheduleHealth([stale]);
+  assert.deepEqual([both.active, both.reasons], [true, ['approval_pending', 'backup_stale', 'independent_copy_off']]);
+  const text = message('ops-schedules', 'open', safeHealthFacts({ opsReasons: both.reasons, opsWorkflows: both.workflows, ageHours: both.ageHours }));
+  assert.match(text, /no independent copy/);
+  assert.match(text, /\(approval_pending, backup_stale\)/);
+  // Only the fixed sentence: no bucket, endpoint, account or key name.
+  assert.doesNotMatch(text, /DR_COPY|bucket|endpoint|AWS_|age1|ACCESS_KEY/i);
+  assert.doesNotMatch(message('ops-schedules', 'open', { opsReasons: ['backup_stale'] }), /independent copy/);
+});
+
+test('D10442: a written copy gives no reason; skipped or absent gives it; an unread listing gives neither reason nor recovery', () => {
+  const written = workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(jobsWith('success')));
+  assert.deepEqual([written.reasons, written.readable, opsScheduleHealth([written]).active], [[], true, false]);
+  for (const jobs of [jobsWith('skipped'), jobsWith(null)]) {
+    assert.deepEqual(workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(jobs)).reasons, ['independent_copy_off']);
+  }
+  const unread = workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(null));
+  assert.deepEqual([unread.reasons, unread.readable], [[], false]);
+  // Unread is no observation: an open alert stays open (active null), it is not a recovery.
+  assert.equal(opsScheduleHealth([unread]).active, null);
+  // Not read at all (no successful run listed) judges nothing; only the backup job is ever judged.
+  assert.deepEqual(workflowHealth(backup, HEALTHY, null, NOW).reasons, []);
+  assert.deepEqual(workflowHealth(overlap, [run(3, NOW - H, 'completed', 'success')], null, NOW, [], undefined, 'off').reasons, []);
+});
+
+test('D10442: the reporter reads the copy from the newest successful run\'s jobs it already lists, and passes it on', () => {
+  const src = readFileSync(new URL('../github-alerts.mjs', import.meta.url), 'utf8');
+  const mode = src.split("if (mode === 'ops-schedules') {")[1].split("if (mode === 'queue-deadline')")[0];
+  assert.match(mode, /if \(points\.length\) independentCopy = null;/);
+  assert.match(mode, /if \(i === 0\) independentCopy = independentCopyOf\(jobs\);/);
+  assert.match(mode, /workflowHealth\(spec, runs, failedSteps, now, groupPeerRuns\(spec, listings\), exportTimes, independentCopy\)/);
+  // No new API path: the copy comes from the jobs listing D10258 already reads.
+  assert.equal([...mode.matchAll(/\/actions\/runs\/\$\{point\.id\}\/jobs/g)].length, 1);
 });
