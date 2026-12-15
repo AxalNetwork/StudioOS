@@ -58,7 +58,7 @@ async function install(page, { item = PROJECT, notes = () => 200, save = () => 2
       const s = save();
       return s === 200 ? json({ item: JSON.parse(req.postData() || '{}') }) : json({ detail: s === 409 ? 'subject_notes_conflict' : 'unavailable' }, s);
     }
-    if (/\/study-questions$/.test(path)) return json({ recorded: false, counts: null, questions: [] });
+    if (/\/study\/questions$/.test(path)) return json({ recorded: false, counts: null, questions: [] });
     if (/\/findings$/.test(path)) return json({ items: [], proposals: [], passages: [], evidence: [] });
     if (/\/brief$/.test(path)) return json({ item: null });
     if (req.method() !== 'GET') return json({ ok: true });
@@ -119,7 +119,9 @@ for (const [label, viewport] of WIDTHS) {
       await expect(row.getByTestId('shortlist-input-rationale')).toBeFocused();
       await page.keyboard.type('[Thermal inspection overlaps our site audits]');
       await expect(row.getByTestId('shortlist-save')).toBeDisabled();
-      await row.getByTestId('shortlist-status-considering').check();
+      await row.getByTestId('shortlist-status-considering').focus();
+      await page.keyboard.press('Space');
+      await expect(row.getByTestId('shortlist-status-considering')).toBeChecked();
       await expect(row.getByTestId('shortlist-save')).toBeEnabled();
       expect(await noSideScroll(page)).toBe(true);
       await shot(page, `RCQ04B-${tag}`);
@@ -128,7 +130,8 @@ for (const [label, viewport] of WIDTHS) {
       expect(log).toEqual([]);
       await row.getByTestId('shortlist-edit').press('Enter');
       await row.getByTestId('shortlist-input-next').fill('[Book a call with their site team]');
-      await row.getByTestId('shortlist-status-shortlisted').check();
+      await row.getByTestId('shortlist-status-shortlisted').focus();
+      await page.keyboard.press('Space');
       await row.getByTestId('shortlist-save').click();
       await expect(row.getByTestId('shortlist-editor-co_h')).toHaveCount(0);
       expect(log).toHaveLength(1);
