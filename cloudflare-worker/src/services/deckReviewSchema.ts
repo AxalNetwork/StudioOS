@@ -22,7 +22,7 @@ export async function ensureDeckReviewSchema(env: Env): Promise<void> {
   if (READY.get(bindingKey(env))) return;
   try {
     await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS deck_reviews (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, project_id INTEGER, source TEXT NOT NULL DEFAULT 'upload', filename TEXT, mime TEXT, size INTEGER NOT NULL DEFAULT 0, r2_key TEXT, raw_retained INTEGER NOT NULL DEFAULT 0, extraction_status TEXT NOT NULL DEFAULT 'pending', chunks_json TEXT NOT NULL DEFAULT '[]', sections_json TEXT NOT NULL DEFAULT '[]', review_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'draft', title TEXT, edited INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), deck_id INTEGER, deck_version INTEGER)",
+      "CREATE TABLE IF NOT EXISTS deck_reviews (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, project_id INTEGER, source TEXT NOT NULL DEFAULT 'upload', filename TEXT, mime TEXT, size INTEGER NOT NULL DEFAULT 0, r2_key TEXT, raw_retained INTEGER NOT NULL DEFAULT 0, extraction_status TEXT NOT NULL DEFAULT 'pending', chunks_json TEXT NOT NULL DEFAULT '[]', sections_json TEXT NOT NULL DEFAULT '[]', review_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'draft', title TEXT, edited INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), deck_id INTEGER, deck_version INTEGER, extraction_coverage_json TEXT)",
     );
     // D900 (migration 541): the studio version a review read. A table made before
     // 541 gains both columns here; two literal statements, never a built name.
@@ -32,6 +32,8 @@ export async function ensureDeckReviewSchema(env: Env): Promise<void> {
     await runSchemaBootstrap(env, [
       'ALTER TABLE deck_reviews ADD COLUMN deck_id INTEGER',
       'ALTER TABLE deck_reviews ADD COLUMN deck_version INTEGER',
+      // D10449: the extraction's coverage; NULL on an older row reads as not recorded.
+      'ALTER TABLE deck_reviews ADD COLUMN extraction_coverage_json TEXT',
     ]);
     await env.DB.exec('CREATE INDEX IF NOT EXISTS idx_deck_reviews_deck ON deck_reviews (deck_id, created_at)');
     await env.DB.exec(
