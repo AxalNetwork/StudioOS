@@ -23,6 +23,19 @@ Every way data leaves or enters StudioOS as a file, and what each one is. Decisi
 
 The test fails when such a handler has no row here, or when a row names a file or handler that no longer exists. "Gate seen in the handler" and "Seen in the handler" (row caps, formula-safe cells) are read from the handler's own text. A gate in the router's middleware, or cell escaping inside a service, is not shown there. For example, `services/capTableRegister.ts` escapes every register cell. Each exporter's header comment gives its full scope.
 
+## What a member can take out (D10403)
+
+The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
+
+| Area | Answer | Where it stands |
+| --- | --- | --- |
+| Cap table | Supported interchange (CSV/XLSX) | The record and register exports below answer CSV. There is no XLSX yet. |
+| Financials | Supported interchange (CSV/XLSX) | The `export.xlsx` route answers CSV under an `.xlsx` name (#10554). |
+| Network | Supported interchange (CSV/XLSX) | No Worker route exports it. Which data "Network" means is the owner's question on #10555. |
+| Fund reporting, data room, research, events, account and AI usage, and every other export | Reports only | Columns, caps and format may change. |
+| Re-import | Not promised | No export and import pair is a supported round trip (see Re-import above). |
+| A member who leaves | A full export | `GET /api/settings/data-export`, below. Whether it is complete is #4675 and D9045's open questions. |
+
 ## Supported interchange
 
 | Route | Kind | Format | Gate seen in the handler | Seen in the handler | Re-import | File |
