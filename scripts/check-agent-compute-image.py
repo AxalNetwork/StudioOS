@@ -78,6 +78,15 @@ class Phases:
         body = {'verdict': 'passed' if not failing else 'failed', 'failing_phases': failing,
                 'phases': self.status, **self.extra}
         (self.output / 'phase-status.json').write_text(json.dumps(body, indent=2) + '\n')
+        # The same verdict in the log, so a red run names its phase and findings even
+        # where the evidence directory is not kept.
+        for name in PHASES:
+            entry = self.status[name]
+            detail = entry.get('reason') or (f"stopped by {entry['stopped_by']}" if entry.get('stopped_by') else '')
+            print(f"phase {name}: {entry['status']}" + (f' ({detail})' if detail else ''), file=sys.stderr)
+            for f in entry.get('findings') or []:
+                print(f"  {f['severity']} {f['id']} {f['package']} {f['installed']} (fixed: {f['fixed'] or 'none'}) in {f['target']}", file=sys.stderr)
+        print(f"verdict: {body['verdict']}", file=sys.stderr)
 
 
 def main():

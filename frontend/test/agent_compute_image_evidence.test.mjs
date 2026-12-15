@@ -84,6 +84,9 @@ test('a HIGH finding still fails the run, but only after the scan report and the
   assert.deepEqual(r.status.phases.scan.findings.map((f) => [f.id, f.severity]), [['CVE-0000-00001', 'HIGH']]);
   assert.equal(r.status.phases.sbom.status, 'passed');
   assert.equal(r.status.phases.profile.status, 'passed', 'the profile runs as designed');
+  assert.match(r.stderr, /phase scan: failed/, 'the log names the failing phase without the artifact');
+  assert.match(r.stderr, /HIGH CVE-0000-00001 synthetic-lib 1\.0 \(fixed: 1\.1\)/);
+  assert.match(r.stderr, /verdict: failed/);
 });
 
 test('a scanner that writes no SBOM is recorded as absent, never as passed, and fails the run', () => {
