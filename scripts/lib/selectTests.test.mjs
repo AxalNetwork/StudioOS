@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { select, score, report, FAN_IN_MAX, STALE_COMMITS, ALWAYS, traceAtOrBefore, replayInputs } from './selectTests.mjs';
 const now = Date.parse('2026-11-11T12:00:00Z');
 const tests = Array.from({ length: 100 }, (_, i) => `test/${i}.test.mjs`);
-const fixture = () => ({ changed: [], deps: { generatedAt: '2026-11-11T11:00:00Z', tests: Object.fromEntries(tests.map((t) => [t, { files: [], directories: [] }])) }, tests, meta: { now, ageCommits: 0 } });
+const fixture = () => ({ changed: [], deps: { generatedAt: '2026-11-11T11:00:00Z', complete: true, tests: Object.fromEntries(tests.map((t) => [t, { files: [], directories: [] }])) }, tests, meta: { now, ageCommits: 0 } });
 
 test('traced fs reads select a non-imported SQL consumer', () => {
   const f = fixture(); f.changed = ['x.sql']; f.deps.tests[tests[0]].files = ['x.sql'];
@@ -19,11 +19,14 @@ test('directory addition, deletion and rename select listers; content-only edits
   for (const path of ['sql/new.sql', 'sql-other/new.sql']) assert.deepEqual(select({ ...f, changed: [{ status: 'M', path }] }).files, []);
 });
 
-test('changed/new tests and transitive static imports for untraced tests are selected', () => {
-  const f = fixture();delete f.deps.tests[tests[0]];
+test('changed/new tests are selected; an untraced unchanged test no longer falls back to its static imports (D10230)', () => {
+  const f = fixture();
+  f.changed = [{ status: 'A', path: 'test/new.test.mjs' }, tests[1]];
+  assert.deepEqual(select({ ...f, tests: [...tests, 'test/new.test.mjs'] }).files, ['test/new.test.mjs', tests[1]].sort());
+  delete f.deps.tests[tests[0]];
   f.graph = { [tests[0]]: ['a.mjs'], 'a.mjs': ['b.mjs'], 'b.mjs': ['a.mjs'] };
   f.changed = ['b.mjs', tests[1]];
-  assert.deepEqual(select(f).files, tests.slice(0, 2).sort());
+  assert.deepEqual([select(f).mode, select(f).reason], ['full', 'incomplete-trace']);
 });
 
 test('generator inputs select consumers of generated outputs', () => {
@@ -66,7 +69,7 @@ test('missing or non-PR failure evidence is unscored, never zero misses', () => 
   for (const failure of [null, {}, { verdict: 'pr_failure', failures: [] }, { verdict: 'inherited_main_failure', failures: [{ file: tests[0] }] }]) assert.deepEqual(score({ files: [] }, failure), { scoring: 'unscored', misses: null, failing: null });
   assert.deepEqual(score({ files: [tests[0]] }, { verdict: 'pr_failure', failures: [{ file: tests[0] }, { file: tests[1] }] }).misses, [tests[1]]);
   const records = [{ mode: 'full', ...score({ files: [] }, null) }, { mode: 'selected', ...score({ files: [] }, { verdict: 'pr_failure', failures: [{ file: tests[0] }] }) }];
-  assert.deepEqual(report(records), { runs: 2, failing: 1, unscored: 1, misses: 1, fallbackFraction: 0.5, gate: 'not-met' });
+  assert.deepEqual(report(records), { runs: 2, failing: 1, unscored: 1, misses: 1, fallbackFraction: 0.5, counted: 0, fullFallbacks: 0, duplicates: 0, unidentified: 2, gate: 'not-met' });
 });
 
 
@@ -106,7 +109,7 @@ test('D5610-p3: guard failures never miss and never unscore a run with test fail
 
 test('D5610-p3: replay inputs judge the first red change against the recorded trace', () => {
   const deps = { sha: sha(1), tests: Object.fromEntries(tests.map((t, i) => [t, { files: i ? [] : ['x.sql'], directories: [] }])) };
-  const inputs = replayInputs({ changed: [{ status: 'M', path: 'x.sql' }, { status: 'A', path: 'new/a.test.mjs' }, { status: 'D', path: 'old/b.test.mjs' }], deps, traceCreatedAt: '2026-11-20T22:10:06Z', ageCommits: 2 });
+  const inputs = replayInputs({ changed: [{ status: 'M', path: 'x.sql' }, { status: 'A', path: 'new/a.test.mjs' }, { status: 'D', path: 'old/b.test.mjs' }], deps, untraced: [], traceCreatedAt: '2026-11-20T22:10:06Z', ageCommits: 2 });
   assert.deepEqual(inputs.tests, ['new/a.test.mjs', ...tests].sort());
   assert.deepEqual(inputs.graph, { 'new/a.test.mjs': [] });
   assert.equal(inputs.deps.generatedAt, '2026-11-20T22:10:06Z');

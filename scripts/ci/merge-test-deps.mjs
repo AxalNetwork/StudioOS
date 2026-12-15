@@ -3,21 +3,18 @@
 import { globSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { suiteGlobs } from '../lib/testSuites.mjs';
 
 const LISTS = ['reads', 'directories', 'modules', 'sqlite', 'children'];
-export const EXPECTED = [
-  'frontend/test/*.test.mjs',
-  'cloudflare-worker/test/*.test.{ts,mjs}',
-  'meeting-bot/test/*.test.ts',
-  'merge-control/test/*.test.ts',
-  'scripts/lib/*.test.mjs',
-];
+// D10227: the suites `test:drift` runs with `--test`, from the module the selector reads too (D5608-p3 had to add
+// merge-control here by hand once; the selector then missed it).
+export const EXPECTED = Object.freeze(suiteGlobs());
 
 function unique(items) {
   return [...new Set(items)].sort();
 }
 
-export function mergeTraces(records, expected, { sha, node }) {
+export function mergeTraces(records, expected, { sha, node, invalid = 0 }) {
   const byTest = new Map();
   for (const record of records) {
     if (!byTest.has(record.test)) byTest.set(record.test, []);
@@ -47,9 +44,14 @@ export function mergeTraces(records, expected, { sha, node }) {
     }
   }
   const untraced = unique(expected.filter((path) => !rooted.has(path)));
+  // D10230: a trace is complete only when every expected test has a root record and no process record was invalid.
+  // Both files say so, so neither the selector nor a timing plan can use a partial trace as if it were whole.
+  const expectedCount = unique(expected).length;
+  const complete = expectedCount > 0 && untraced.length === 0 && invalid === 0;
+  const coverage = { complete, expectedCount, untracedCount: untraced.length, invalid };
   return {
-    dependencies: { sha, node, tests: Object.fromEntries(deps) },
-    timings: { sha, node, tests: Object.fromEntries(timings), untraced },
+    dependencies: { sha, node, ...coverage, tests: Object.fromEntries(deps) },
+    timings: { sha, node, ...coverage, tests: Object.fromEntries(timings), untraced },
   };
 }
 
@@ -84,13 +86,13 @@ function main(args) {
     } catch { invalid += 1; }
   }
   const expected = globSync(EXPECTED, { cwd: root });
-  const { dependencies, timings } = mergeTraces(records, expected, { sha, node: process.version });
+  const { dependencies, timings } = mergeTraces(records, expected, { sha, node: process.version, invalid });
   mkdirSync(output, { recursive: true });
   for (const [name, data] of [['test-deps.json', dependencies], ['test-timings.json', timings]]) {
     writeFileSync(join(output, name), `${JSON.stringify(data, null, 2)}\n`);
   }
   const opaque = Object.values(dependencies.tests).filter((row) => row.opaque).length;
-  console.log(`Trace: ${Object.keys(timings.tests).length} tests recorded, ${opaque} opaque, ${timings.untraced.length} untraced, ${invalid} invalid process records.`);
+  console.log(`Trace: ${Object.keys(timings.tests).length} tests recorded, ${opaque} opaque, ${timings.untraced.length} untraced, ${invalid} invalid process records; complete: ${dependencies.complete}.`);
   if (timings.untraced.length) console.log(`Untraced tests:\n${timings.untraced.join('\n')}`);
 }
 
