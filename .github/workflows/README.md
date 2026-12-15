@@ -508,3 +508,7 @@ is performed. See [D5974](../../documentation/architecture/decisions/D5974.md).
 D5974 configuration: `QUEUE_DEADLINE_WARN_SHARE` is optional, finite and in
 `0 < share <= 1`; blank/unset uses 0.8. Invalid values fail explicitly before
 reading evidence. The clear share is 0.875 times that warning share.
+
+### Draft suite feedback (D10250)
+
+On a draft pull request, the suite runner writes its result in its final always-run step to the job summary and a notice. This is diagnostic only: permissions, exit status, landing gate and required full-suite contexts are unchanged. The scorecard reports last prerequisite completion to landing runner start by event/tier, with p50 and p95; p95 under two minutes is a capacity target to watch, not a promise from this step.
