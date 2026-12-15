@@ -75,3 +75,15 @@ D9033 (#9033). Four tables that grow with traffic. Each keeps 30 days, pruned at
 | `cf_dlq_mirror` | dead letters of the Cloudflare job queue, with their payloads | 30 days by `received_at`, as `dead_letter_queue` (`Jobs.cleanup`) | the 03:00 log prune | a payload may name a person (an email job's log id, a member id) |
 
 Admin comparisons over longer periods read `analytics_snapshots`, written at 02:05 from the day's rollup, not `system_metrics`.
+
+## Operation evidence (D10393)
+
+D10393 (#10393). The keys and receipts that say whether a business operation ran. The periods are defaults recorded on the owner's instruction of 2026-12-15, and the owner may amend them on #10393. D10392 maps which step each table answers for.
+
+| Table | Holds | Kept | Pruned by | Personal data |
+|---|---|---|---|---|
+| `job_idempotency` | one claim per queue-job delivery key: when it was first seen, and its result once finished | finished rows (`result_json` set): 30 days by `first_seen_at`; unfinished rows: until resolved | **no prune yet**: the only delete is the consumer's claim release; a batched prune of finished rows is a follow-up named in D10393 | no user id; a key may embed a record id (`incorp_packet:<id>`) |
+| `queue_jobs` | D1-transport jobs: type, payload, status, attempts | completed and failed rows: 7 days by `created_at` | `Jobs.cleanup` (daily, `cloudflare-worker/src/models/jobs.ts`) | a payload may name a person (a member id) |
+| `connector_flow_runs`, `connector_flow_steps` | each connector flow run and step: status, outcome, key, quote and charge | with the run; no time limit | nothing | yes: `user_id` on the run |
+| `publish_sends` | each publication: key, envelope, status, provider id, retraction | with the send; no time limit | nothing | yes: `confirmed_by`, `retracted_by` |
+| `stripe_webhook_events` | one receipt per Stripe event: type, mode, received and handled times | no time limit until #8512 sets its reconciliation window | nothing | no |
