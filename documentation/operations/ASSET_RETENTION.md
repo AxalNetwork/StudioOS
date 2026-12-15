@@ -42,8 +42,8 @@ A failed write is named in the summary and changes neither that step's exit nor 
 What the owner provisions, and nothing more:
 - one private R2 bucket, `studioos-spa-retention`: no public `r2.dev` URL and no custom domain (created 2026-12-15);
 - one lifecycle rule on the bucket: delete objects under the prefix `spa-retention/commits/` 14 days after upload (added 2026-12-15, beside Cloudflare's default rule that aborts unfinished multipart uploads after 7 days);
-- a dedicated Cloudflare API token with only *Workers R2 Storage Bucket Item Write* on that bucket, stored in the GitHub `production` environment as `SPA_RETENTION_CLOUDFLARE_API_TOKEN`. The release token is not edited and never reaches these steps. The two steps that touch the store get the dedicated token as their `CLOUDFLARE_API_TOKEN`, and neither step needs anything else. The account-wide *Workers R2 Storage: Edit* would let the token delete every bucket, so it is never used here;
-- the variable `SPA_RETENTION_BUCKET=studioos-spa-retention`, set on the `production` environment (not the repository), so preview and pull-request jobs never see it.
+- a dedicated Cloudflare API token with only *Workers R2 Storage Bucket Item Write* on that bucket, stored in the GitHub `production` environment as `SPA_RETENTION_CLOUDFLARE_API_TOKEN` (created 2026-12-15 as *StudioOS SPA retention (deploy, bucket only)*). The release token is not edited and never reaches these steps. The two steps that touch the store get the dedicated token as their `CLOUDFLARE_API_TOKEN`, and neither step needs anything else. The account-wide *Workers R2 Storage: Edit* would let the token delete every bucket, so it is never used here;
+- the variable `SPA_RETENTION_BUCKET=studioos-spa-retention`, set on the `production` environment (not the repository), so preview and pull-request jobs never see it (set 2026-12-15).
 
 **Size bound.**
 - Each archive holds at most the retention cap: 18,000 files, one deploy's `docs/assets`.
