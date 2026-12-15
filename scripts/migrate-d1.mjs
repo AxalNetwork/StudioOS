@@ -30,6 +30,14 @@
 //   node scripts/migrate-d1.mjs --remote --verify-marked
 //                                                  # un-mark baselined files whose effect
 //                                                  # is absent from the live schema
+//   node scripts/migrate-d1.mjs --remote --reconcile
+//                                                  # D10468: read only. Per file without a
+//                                                  # ledger row: unapplied, present, partial
+//                                                  # or not readable from the schema
+//   node scripts/migrate-d1.mjs --remote --record <file>
+//                                                  # D10468: write the ledger row of ONE
+//                                                  # file, after re-checking that every
+//                                                  # object it creates is present
 //
 // A foreign ledger (found in production 2026-09-03): a `schema_migrations`
 // with columns `name, applied_at` that nothing in this repo wrote. Against it
@@ -82,6 +90,7 @@ import {
 } from './lib/migrationPlan.mjs';
 import { resolveTarget, bootstrapRefusal, branchConfigPath } from './lib/migrationTargets.mjs';
 import { withPresentColumnAdoption, predictAdoptions } from './lib/migrationAdopt.mjs';
+import { reconcilePending, reconcileLines, recordDecision, recordStatement } from './lib/migrationReconcile.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER_DIR = path.join(ROOT, 'cloudflare-worker');
@@ -98,6 +107,9 @@ const MODE_BASELINE = has('--baseline');
 const MODE_BOOTSTRAP = has('--bootstrap');
 const MODE_VERIFY_MARKED = has('--verify-marked');
 const ADOPT_LEGACY = has('--adopt-legacy-ledger');
+const MODE_RECONCILE = has('--reconcile');
+const recordIndex = argv.indexOf('--record');
+const RECORD_FILE = recordIndex === -1 ? null : argv[recordIndex + 1] ?? '';
 
 // Target selection lives in lib/migrationTargets.mjs — local, preview,
 // production, and one branch database per subsidiary.
@@ -288,6 +300,74 @@ function verifyMarkedRun(target, files, appliedSet) {
   }
 }
 
+// D10468 — live-schema probes for the reconcile report. Names come out of
+// \w+ captures over repo-controlled SQL; sqlite_master takes them quoted, and
+// PRAGMA takes no bind parameter, so that character class is its escaping.
+function schemaProbes(target) {
+  const objects = new Map();
+  const columns = new Map();
+  return {
+    objectExists(type, name) {
+      const key = `${type}:${name}`;
+      if (!objects.has(key)) {
+        const rows = wrangler(target, {
+          json: true,
+          command: `SELECT name FROM sqlite_master WHERE type=${sqlQuote(type)} AND name=${sqlQuote(name)}`,
+        });
+        objects.set(key, rows.length > 0);
+      }
+      return objects.get(key);
+    },
+    tableColumns(t) {
+      if (!columns.has(t)) {
+        const rows = wrangler(target, { json: true, command: `PRAGMA table_info(${t})` });
+        columns.set(t, new Set(rows.map((r) => String(r.name).toLowerCase())));
+      }
+      return columns.get(t);
+    },
+  };
+}
+
+// D10468 — the ledger as it is, read only. A missing ledger table is null,
+// which --reconcile reports as "every file lacks a row" and --record refuses.
+// Any other failure is thrown: a read error is never "nothing applied".
+function readLedgerReadOnly(target) {
+  const problem = ledgerShapeProblem(ledgerColumns(target));
+  if (problem) fail(`${problem}\n  Reconcile reads a ledger of the runner's shape only; see documentation/operations/DEPLOY.md §4.`);
+  try {
+    const rows = wrangler(target, { json: true, command: `SELECT filename, checksum FROM ${LEDGER_TABLE}` });
+    return new Map(rows.map((r) => [r.filename, r.checksum]));
+  } catch (e) {
+    if (/no such table/i.test(String(e?.message ?? ''))) return null;
+    throw e;
+  }
+}
+
+function reconcileRun(target, files) {
+  const ledger = readLedgerReadOnly(target);
+  if (ledger == null) console.log(`[migrate-d1] NOTE: ${LEDGER_TABLE} does not exist on ${target.label}; every file is reported.`);
+  const results = reconcilePending(files, ledger ?? new Map(), schemaProbes(target));
+  for (const line of reconcileLines({
+    results,
+    database: target.label,
+    generatedAt: new Date().toISOString(),
+    candidate: process.env.GITHUB_SHA || null,
+    flags: target.flags,
+  })) console.log(line);
+}
+
+function recordRun(target, files, name) {
+  const ledger = readLedgerReadOnly(target);
+  if (ledger == null) fail(`--record: ${LEDGER_TABLE} does not exist on ${target.label}. A plain run creates it; nothing was written.`);
+  const decision = recordDecision(name, files, ledger, schemaProbes(target));
+  if (!decision.ok) fail(`--record refused, nothing was written: ${decision.reason}`);
+  wrangler(target, { command: recordStatement(decision.file) });
+  console.log(
+    `[migrate-d1] recorded ${decision.file.name} (checksum ${decision.file.checksum}) on ${target.label}: ` +
+      `every object it creates is present (${decision.result.present.join(', ')}).`,
+  );
+}
+
 function main() {
   const files = listMigrationFiles(MIGRATIONS_DIR);
   if (files.length === 0) fail(`no migrations found in ${MIGRATIONS_DIR}`);
@@ -324,6 +404,20 @@ function main() {
       `no generated config for rehearsal ${target.rehearsal}.\n` +
       '  scripts/schema-rehearsal.mjs writes it after creating the database it declares.',
     );
+  }
+
+  if (MODE_RECONCILE || RECORD_FILE != null) {
+    if (MODE_RECONCILE && RECORD_FILE != null) fail('--reconcile and --record are separate steps: report first, then record one file.');
+    if (MODE_BOOTSTRAP || MODE_BASELINE || MODE_DRY_RUN || MODE_VERIFY_MARKED || ADOPT_LEGACY) {
+      fail('--reconcile and --record cannot be combined with --bootstrap, --baseline, --dry-run, --verify-marked or --adopt-legacy-ledger.');
+    }
+    if (RECORD_FILE != null) {
+      if (!RECORD_FILE || RECORD_FILE.startsWith('--')) fail('--record needs one migration file name, e.g. --record 202612150000_10468_example.sql');
+      recordRun(target, files, RECORD_FILE);
+    } else {
+      reconcileRun(target, files);
+    }
+    return;
   }
 
   if (MODE_BOOTSTRAP) {
@@ -614,11 +708,13 @@ function main() {
           : `migration FAILED: ${file.name}`;
     console.error(`\u2716 [migrate-d1] ${what}\n${(error && error.message) || error}`);
     if (phase === 'record-after-apply') {
+      // D10468 — a checked command, not a hand-written INSERT.
       console.error(
-        `[migrate-d1] The SQL ran but the ledger row was not written. Insert it ` +
-          `by hand, then re-run:\n` +
-          `  INSERT OR REPLACE INTO ${LEDGER_TABLE} (filename, checksum, applied_at) ` +
-          `VALUES (${sqlQuote(file.name)}, ${sqlQuote(file.checksum)}, datetime('now'));`,
+        `[migrate-d1] The SQL ran but the ledger row was not written. Check, then record it:\n` +
+          `  node scripts/migrate-d1.mjs ${target.flags.join(' ')} --reconcile\n` +
+          `  node scripts/migrate-d1.mjs ${target.flags.join(' ')} --record ${file.name}\n` +
+          '  --record writes the row only if every object the file creates is present. ' +
+          'See documentation/operations/DEPLOY.md §4.',
       );
     }
     console.error(
