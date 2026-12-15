@@ -13,7 +13,7 @@ A tab opened before a deploy still asks for the previous build's hashed chunks. 
 | 3 | The live hosts: the build `index.html` serves, walked through its module graph | `rebuilt`, via `hosts` | `--host` on the command line |
 | - | none of them | `absent` | - |
 
-Which of sources 2 and 3 production uses is the owner's decision on #10484. Until it is made, the workflow is unchanged: the cache is the only source, and a miss warns.
+The owner chose both sources 2 and 3 on #10484 (option C, 2026-12-15). Until the workflow lines in PR #10543's description are landed (T2), the workflow is unchanged: the cache is the only source, and a miss warns.
 
 `absent` warns and the deploy still ships, as a cache miss always has. Whether `absent` should block a release waits on the timing objectives decision.
 
@@ -31,23 +31,25 @@ A rejected file is never written to `docs/assets` and is dropped from every gene
 - **The release evidence:** `$RUNNER_TEMP/release-evidence/spa-retention.json` holds the source, the via, the counts, the rejected and unresolved files, and what was tried before.
 - **The step outputs:** `source` and `via`. `capture-spa-previous.mjs` treats `SPA_RETENTION_SOURCE` set to `restored` or `rebuilt` as restored.
 
-## The durable store (option A on #10484)
+## The durable store (source 2)
 
 `scripts/record-asset-deploy.mjs` stamps the ledger after a confirmed publish. When `SPA_RETENTION_BUCKET` is set, it then writes one archive (`docs/assets` plus the ledger) to two keys:
-- `spa-retention/<commit>.tar.gz`;
-- `spa-retention/latest.tar.gz`.
+- `spa-retention/commits/<commit>.tar.gz`, one per deploy;
+- `spa-retention/latest.tar.gz`, overwritten on every deploy. The restore reads only this key.
 
 A failed write is named in the summary and changes neither that step's exit nor the cache save that follows.
 
-What the owner would provision, and nothing more:
-- one private R2 bucket (proposed name `studioos-spa-retention`), with no public access and no custom domain;
-- R2 object read and write on the release job's Cloudflare token, for that bucket only;
+What the owner provisions, and nothing more:
+- one private R2 bucket, `studioos-spa-retention`: no public `r2.dev` URL and no custom domain;
+- object read and write on the release job's token (`CLOUDFLARE_API_TOKEN`) for that bucket only: the permission group *Workers R2 Storage Bucket Item Write*, scoped to the bucket. The account-wide *Workers R2 Storage: Edit* would also let the deploy token delete other buckets, so it is not the fallback without the owner's say;
+- one lifecycle rule on the bucket: delete objects under the prefix `spa-retention/commits/` 14 days after upload;
 - the repository variable `SPA_RETENTION_BUCKET` set to the bucket's name.
 
 **Size bound.**
 - Each archive holds at most the retention cap: 18,000 files, one deploy's `docs/assets`.
 - Today's tree is a few tens of MB; compressed, it is smaller.
-- `latest` is overwritten on each deploy. The per-commit keys need a lifecycle rule; 14 days, to match the release evidence, is proposed. With it, the bucket holds about one archive per deploy for two weeks.
+- The lifecycle rule deletes the per-commit archives after 14 days, matching the release evidence. The bucket therefore holds about one archive per deploy for two weeks, plus `latest`.
+- `latest` is outside the rule's prefix on purpose. A rule on all of `spa-retention/` would delete `latest` after 14 days without a deploy, which is the eviction this store exists to survive.
 
 ## How to rebuild the store by hand
 

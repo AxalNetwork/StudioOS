@@ -28,6 +28,12 @@ import { restoreRetention, retentionSummary, saveDurable } from './lib/spaRetent
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEDGER = '.asset-retention.json';
 export const STORE_PREFIX = 'spa-retention';
+// latest.tar.gz sits outside commits/: the bucket's 14-day lifecycle rule covers only
+// spa-retention/commits/, so a quiet fortnight never deletes the copy a restore reads.
+export const storeKeys = (sha) => ({
+  latest: `${STORE_PREFIX}/latest.tar.gz`,
+  commit: sha ? `${STORE_PREFIX}/commits/${sha}.tar.gz` : null,
+});
 
 const note = (msg) => console.log(`[spa-retention] ${msg}`);
 
@@ -46,7 +52,7 @@ export function r2Store({ bucket = process.env.SPA_RETENTION_BUCKET, sha = proce
       const dir = mkdtempSync(path.join(os.tmpdir(), 'spa-retention-'));
       try {
         const file = path.join(dir, 'tree.tar.gz');
-        wrangler(['get', `${bucket}/${STORE_PREFIX}/latest.tar.gz`, '--file', file]);
+        wrangler(['get', `${bucket}/${storeKeys().latest}`, '--file', file]);
         const out = path.join(dir, 'tree');
         mkdirSync(out);
         run('tar', ['-xzf', file, '-C', out, '--no-same-owner', '--no-same-permissions']);
@@ -58,8 +64,9 @@ export function r2Store({ bucket = process.env.SPA_RETENTION_BUCKET, sha = proce
       try {
         const file = path.join(dir, 'tree.tar.gz');
         run('tar', ['-czf', file, '-C', docsDir, 'assets', LEDGER]);
-        if (sha) wrangler(['put', `${bucket}/${STORE_PREFIX}/${sha}.tar.gz`, '--file', file]);
-        wrangler(['put', `${bucket}/${STORE_PREFIX}/latest.tar.gz`, '--file', file]);
+        const keys = storeKeys(sha);
+        if (keys.commit) wrangler(['put', `${bucket}/${keys.commit}`, '--file', file]);
+        wrangler(['put', `${bucket}/${keys.latest}`, '--file', file]);
       } finally { rmSync(dir, { recursive: true, force: true }); }
     },
   };

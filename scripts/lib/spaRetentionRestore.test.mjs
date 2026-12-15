@@ -10,7 +10,7 @@ import {
   SOURCES, assetRefs, fileProblem, isSpaHtml, rebuildFromHosts, restoreRetention, retentionSummary, saveDurable, verifyTree,
 } from './spaRetentionRestore.mjs';
 import { planAssetRetention } from './assetRetention.mjs';
-import { main } from '../restore-spa-retention.mjs';
+import { main, r2Store } from '../restore-spa-retention.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHELL = '<!doctype html><html><head><script type="module" src="/assets/index-NEWHASH1.js"></script></head><body><div id="root"></div></body></html>';
@@ -294,4 +294,30 @@ test('capture-spa-previous: a store restore or a live rebuild counts as restored
     assert.deepEqual(run({ SPA_RETENTION_SOURCE: 'absent' }), { entries: [], reason: 'cache-miss' });
     assert.deepEqual(run({}), { entries: [], reason: 'cache-miss' });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('r2Store writes the commit copy under commits/ and keeps latest outside the lifecycle prefix', async () => {
+  const calls = [];
+  const run = (cmd, args) => { calls.push([cmd, ...args]); return ''; };
+  const store = r2Store({ bucket: 'studioos-spa-retention', sha: 'abc123', run });
+  await store.write('/nonexistent-docs');
+  const puts = calls.filter((c) => c[0] === 'npx').map((c) => c[c.indexOf('put') + 1]);
+  assert.deepEqual(puts, [
+    'studioos-spa-retention/spa-retention/commits/abc123.tar.gz',
+    'studioos-spa-retention/spa-retention/latest.tar.gz',
+  ]);
+  for (const c of calls.filter((x) => x[0] === 'npx')) assert.equal(c.at(-1), '--remote');
+  calls.length = 0;
+  await r2Store({ bucket: 'studioos-spa-retention', sha: '', run }).write('/nonexistent-docs');
+  assert.deepEqual(calls.filter((c) => c[0] === 'npx').map((c) => c[c.indexOf('put') + 1]), ['studioos-spa-retention/spa-retention/latest.tar.gz']);
+  calls.length = 0;
+  await r2Store({ bucket: 'studioos-spa-retention', run }).read().catch(() => {});
+  const get = calls.find((c) => c[0] === 'npx' && c.includes('get'));
+  assert.equal(get[get.indexOf('get') + 1], 'studioos-spa-retention/spa-retention/latest.tar.gz');
+  assert.equal(r2Store({ bucket: 'Bad_Name', run }), null);
+  assert.equal(r2Store({ bucket: 'Studioos-spa', run }), null);
+  assert.equal(r2Store({ bucket: '', run }), null);
+  const saved = process.env.SPA_RETENTION_BUCKET;
+  delete process.env.SPA_RETENTION_BUCKET;
+  try { assert.equal(r2Store({ run }), null); } finally { if (saved !== undefined) process.env.SPA_RETENTION_BUCKET = saved; }
 });
