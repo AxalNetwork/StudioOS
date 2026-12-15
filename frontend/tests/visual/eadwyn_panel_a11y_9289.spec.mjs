@@ -27,6 +27,13 @@ import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
 import { prepare } from './_editor.mjs';
 
+// #10424 (as #7247): a handler here awaits `route.fetch()`; if the test ends while that request is in flight, the await
+// throws "route.fetch: Test ended" and fails a passing test. Unrouting with `ignoreErrors` stops waiting on that handler and drops what it throws.
+test.afterEach(async ({ page }) => {
+  // A test that closed its own tab has no routes left to wait for.
+  if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test.setTimeout(120_000);
 
 const QUESTION = 'Before we go any further, which customer segment would you serve first, what do they pay for today instead, and why would they switch to you within the next two quarters?';

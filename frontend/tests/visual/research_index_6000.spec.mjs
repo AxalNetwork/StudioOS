@@ -26,9 +26,25 @@ async function seed(request) {
   return seeded;
 }
 
+// #10424 (as #7247): a handler here awaits `route.fetch()` on a page this file opens itself. Closing its context
+// while that request is in flight fails the handler, so every context is closed through releaseContext(): it unroutes
+// each page and the context first with `ignoreErrors`, which stops waiting on running handlers and silently drops what
+// they throw afterwards. The afterEach releases a context a failed test left open.
+const opened = new Set();
+async function releaseContext(context) {
+  opened.delete(context);
+  for (const p of context.pages()) if (!p.isClosed()) await p.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.close();
+}
+test.afterEach(async () => {
+  for (const context of [...opened]) await releaseContext(context);
+});
+
 /** A page signed in as the seeded founder, dark when asked, with every outside request aborted. */
 async function open(browser, s, width, { dark = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC' });
+  opened.add(context);
   await context.addInitScript(({ token, user, consentVersion }) => {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(user));
@@ -111,7 +127,7 @@ test('V3 at 1440: each count is the Worker\'s, and each queue chip shows exactly
   await expect(dataRows(page).first().getByTestId('records-row-action')).toHaveText('Retry');
   await page.screenshot({ path: testInfo.outputPath('va03-1440-failed.png'), fullPage: true });
   await shotParts(page, testInfo, 'va03-1440-failed');
-  await context.close();
+  await releaseContext(context);
 });
 
 test('V3 at 1440 in dark', async ({ browser, request }, testInfo) => {
@@ -122,7 +138,7 @@ test('V3 at 1440 in dark', async ({ browser, request }, testInfo) => {
   await expect(chip(page, 'needs_review')).toContainText('2');
   await page.screenshot({ path: testInfo.outputPath('va03-1440-dark.png'), fullPage: true });
   await shotParts(page, testInfo, 'va03-1440-dark');
-  await context.close();
+  await releaseContext(context);
 });
 
 test('VA03m at 390: the counts, the chips and a failed row whose tap says Retry', async ({ browser, request }, testInfo) => {
@@ -136,7 +152,7 @@ test('VA03m at 390: the counts, the chips and a failed row whose tap says Retry'
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath('va03m-390.png'), fullPage: true });
   await shotParts(page, testInfo, 'va03m-390');
-  await context.close();
+  await releaseContext(context);
 });
 
 test('V13: the empty venture counts zeros with their windows; an unreadable table says Unavailable, never 0', async ({ browser, request }, testInfo) => {
@@ -161,7 +177,7 @@ test('V13: the empty venture counts zeros with their windows; an unreadable tabl
   await expect(page.getByTestId('research-index-count')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('v13-unavailable-1440.png'), fullPage: true });
   await shotParts(page, testInfo, 'v13-unavailable-1440');
-  await context.close();
+  await releaseContext(context);
 });
 
 test('failed transcription → Retry → the row, its chip and the Worker\'s count move together', async ({ browser, request }, testInfo) => {
@@ -183,5 +199,5 @@ test('failed transcription → Retry → the row, its chip and the Worker\'s cou
   await expect(sam.getByTestId('records-row-action')).toHaveText('Move stage');
   await page.screenshot({ path: testInfo.outputPath('va03-1440-after-retry.png'), fullPage: true });
   await shotParts(page, testInfo, 'va03-1440-after-retry');
-  await context.close();
+  await releaseContext(context);
 });

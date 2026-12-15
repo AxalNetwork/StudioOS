@@ -140,12 +140,38 @@ test('destination parsing agrees with country metadata, the unchanged allowlist,
   ]);
 });
 
-test('the sixth request is rate limited; success contains a mask and timing, never the destination', async t => {
-  const f = await fixture(t), results = [];
-  for (let i = 0; i < 6; i++) results.push(await post(f, 'start-enrollment', startBody));
-  assert.deepEqual(results.map(r => r.status), [200, 200, 200, 200, 200, 429]);
+// #10424: rate() buckets by the fixed window, Math.floor(now / windowSec), so
+// these cases pin Date instead of reading the wall clock. BOUNDARY is a minute
+// edge that is not a two-minute edge (2026-12-15 is a multiple of 86400 s), so
+// a 60 s window resets there and a 120 s one does not; FIRST sits 50 s before
+// it, past a 30 s edge, so a 30 s window would reset before the sixth request.
+const BOUNDARY = Date.UTC(2026, 11, 15, 0, 1, 0);
+const FIRST = BOUNDARY - 50_000;
+async function rateWindow(t: any, route = sms) {
+  // Each call owns the mocked clock, so the mutation loop can run it again in
+  // the same test; the clock is restored even when an assertion throws.
+  t.mock.timers.enable({ apis: ['Date'], now: FIRST });
+  try {
+    const f = await fixture(t), results = [];
+    for (let i = 0; i < 5; i++) results.push(await post(f, 'start-enrollment', startBody, route));
+    t.mock.timers.setTime(BOUNDARY - 1_000);
+    results.push(await post(f, 'start-enrollment', startBody, route));
+    t.mock.timers.setTime(BOUNDARY);
+    results.push(await post(f, 'start-enrollment', startBody, route));
+    assert.deepEqual([results.map(r => r.status), Date.now()], [[200, 200, 200, 200, 200, 429, 200], BOUNDARY]);
+    return results;
+  } finally {
+    t.mock.timers.reset();
+  }
+}
+test('within one window the sixth request is rate limited; success contains a mask and timing, never the destination', async t => {
+  const results = await rateWindow(t);
   assert.deepEqual(results[0].body, { session_info: 'synthetic-session', last4: '0000', resend_after_s: 60, expires_in_s: 600 });
   assert.deepEqual([JSON.stringify(results[0].body).includes(PHONE), results[5].body.message], [false, 'Too many codes asked for. Wait a minute and try again.']);
+});
+test('the per-user count starts again once the clock crosses the window boundary', async t => {
+  const results = await rateWindow(t);
+  assert.deepEqual([results[5].body.error, results[6].body.session_info], ['rate_limited', 'synthetic-session']);
 });
 
 async function confirmation(t: any, route = sms) {
@@ -187,10 +213,15 @@ async function mutationCheck(url: URL, verify: (m: any) => Promise<void>, mutati
   }
   await verify(await sourceModule(source, url));
 }
-test('specified token, expiry, quota and country-list faults are detected and restored', async t => {
+test('specified token, expiry, quota, country-list and enrolment-limiter faults are detected and restored', async t => {
   await mutationCheck(new URL('../src/services/gcip.ts', import.meta.url), m => forwarding(t, m), [["if (recaptcha) body.recaptchaToken = recaptcha;", '']]);
   const route = new URL('../src/routes/auth_sms.ts', import.meta.url);
   await mutationCheck(route, m => refusals(t, m.default), [["r.code === 'quota_exceeded' ? 429", "r.code === 'quota_exceeded' ? 502"]]);
   await mutationCheck(route, m => confirmation(t, m.default), [["v.code === 'session_expired' ? 410", "v.code === 'session_expired' ? 502"]]);
   await mutationCheck(route, m => statusRead(t, m.default), [['allowed_countries: smsCountryAllowlist(c.env),', '']]);
+  const limiter = '`sms-enroll-user:${user.id}`, 5, 60)';
+  await mutationCheck(route, m => rateWindow(t, m.default), [
+    [limiter, '`sms-enroll-user:${user.id}`, 6, 60)'], [limiter, '`sms-enroll-user:${user.id}`, 4, 60)'],
+    [limiter, '`sms-enroll-user:${user.id}`, 5, 30)'], [limiter, '`sms-enroll-user:${user.id}`, 5, 120)'],
+  ]);
 });
