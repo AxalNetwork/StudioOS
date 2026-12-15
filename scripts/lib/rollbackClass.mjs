@@ -31,6 +31,7 @@
 // until #7152 acts on it.
 
 import { parseToml } from './branchConfig.mjs';
+import { PLAN_JSON_MARK, PLAN_JSON_VERSION } from './migrationPlan.mjs';
 
 export const CLASSES = Object.freeze(['auto', 'auto-additive', 'manual']);
 
@@ -47,6 +48,14 @@ export const MANUAL_RULES = Object.freeze({
   'unrecognised': 'a statement this classifier does not recognise (unknown is manual)',
   'migration-unreadable': 'a pending migration file could not be read',
   'plan-unreadable': 'the D1 migration plan could not be read',
+  'plan-json-missing': 'the dry run printed no machine-readable plan record (D10467), so only its prose was read',
+  'plan-json-truncated': 'the machine-readable plan record is cut short',
+  'plan-json-malformed': 'the machine-readable plan record is not valid',
+  'plan-json-version': 'the machine-readable plan record has a version this classifier does not read',
+  'plan-mark': 'the plan marks a file applied without running it',
+  'plan-adopt': 'a live apply would adopt columns the Worker already added at runtime (D8936), so the file does not do all it says',
+  'plan-predicted-fail': 'a pending file is predicted to fail when it is applied',
+  'plan-prediction-unknown': 'the live schema was not read, so no pending file\'s outcome is known',
   'do-migration': 'a Durable Object migration: Cloudflare refuses a rollback across it',
   'do-tag-unknown': 'the live Durable Object migration tag could not be read',
   'do-tag-foreign': 'the live Durable Object migration tag is not in this release\'s list',
@@ -279,6 +288,84 @@ export function pendingFromPlan(log) {
     if (m[1] === 'apply') pending.push(m[2]);
   }
   return pending;
+}
+
+const PLAN_ACTIONS = new Set(['apply', 'skip', 'mark']);
+const PLAN_PREDICTIONS = new Set(['apply', 'adopt', 'fail', 'unknown']);
+const PLAN_FILE = /^[\w.-]+\.sql$/;
+
+/** The reason a plan record is not one this classifier reads, or null. */
+function planRecordProblem(rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return 'plan-json-malformed';
+  if (!('version' in rec)) return 'plan-json-malformed';
+  if (rec.version !== PLAN_JSON_VERSION) return 'plan-json-version';
+  if (typeof rec.database !== 'string' || !rec.database || typeof rec.generatedAt !== 'string' || !rec.generatedAt) return 'plan-json-malformed';
+  if (!Array.isArray(rec.rows) || !Number.isInteger(rec.rowCount) || rec.rowCount < 0) return 'plan-json-malformed';
+  if (rec.rows.length !== rec.rowCount) return 'plan-json-truncated';
+  const seen = new Set();
+  for (const r of rec.rows) {
+    if (!r || typeof r !== 'object' || !PLAN_ACTIONS.has(r.action)) return 'plan-json-malformed';
+    if (typeof r.file !== 'string' || !PLAN_FILE.test(r.file) || seen.has(r.file)) return 'plan-json-malformed';
+    if (typeof r.checksum !== 'string' || !r.checksum) return 'plan-json-malformed';
+    if (r.action === 'apply' && !PLAN_PREDICTIONS.has(r.prediction)) return 'plan-json-malformed';
+    seen.add(r.file);
+  }
+  return null;
+}
+
+/**
+ * The pending files of `migrate-d1.mjs --remote --dry-run`, from the plan
+ * record it prints (D10467), with the reasons that plan alone makes the
+ * release manual. Returns `{ source, pending, reasons, record }`:
+ *
+ *   source   'json' (the record was read), 'text' (no record: the prose rows
+ *            were read by `pendingFromPlan`, as before) or 'none' (no log)
+ *   pending  the files in apply order that are not skipped, or null when the
+ *            plan cannot be read
+ *   reasons  `[{ rule, file }]`, each rule in MANUAL_RULES
+ *
+ * A readable plan with `mark` or adopt rows, a predicted failure or an
+ * unknown prediction still lists its pending files (so their statements are
+ * classified), and names each such row as a reason.
+ */
+export function planFromLog(log) {
+  if (log == null || !String(log).trim()) return { source: 'none', pending: null, reasons: [], record: null };
+  const text = String(log);
+  const marked = text.split('\n').filter((l) => l.startsWith(PLAN_JSON_MARK));
+  if (marked.length === 0) {
+    return { source: 'text', pending: pendingFromPlan(text), reasons: [{ rule: 'plan-json-missing', file: null }], record: null };
+  }
+  const bad = (rule) => ({ source: 'json', pending: null, reasons: [{ rule, file: null }], record: null });
+  if (marked.length > 1) return bad('plan-json-malformed');
+  const body = marked[0].slice(PLAN_JSON_MARK.length).trimEnd();
+  if (!body.endsWith('}')) return bad('plan-json-truncated');
+  let rec;
+  try { rec = JSON.parse(body); } catch { return bad('plan-json-malformed'); }
+  const problem = planRecordProblem(rec);
+  if (problem) return bad(problem);
+  if (/would REFUSE|No plan can be made/.test(text)) return { source: 'json', pending: null, reasons: [], record: rec };
+  const pending = [];
+  const reasons = [];
+  for (const r of rec.rows) {
+    if (r.action === 'skip') continue;
+    pending.push(r.file);
+    if (r.action === 'mark') reasons.push({ rule: 'plan-mark', file: r.file });
+    else if (r.prediction === 'adopt') reasons.push({ rule: 'plan-adopt', file: r.file });
+    else if (r.prediction === 'fail') reasons.push({ rule: 'plan-predicted-fail', file: r.file });
+    else if (r.prediction === 'unknown') reasons.push({ rule: 'plan-prediction-unknown', file: r.file });
+  }
+  return { source: 'json', pending, reasons, record: rec };
+}
+
+/**
+ * `classifyRelease`'s result with the plan's own reasons added (from
+ * `planFromLog`). Any one makes the release manual; the pending files and the
+ * statement reasons already in the result are kept.
+ */
+export function withPlanReasons(result, reasons = []) {
+  if (!reasons.length) return result;
+  const extra = reasons.map((x) => ({ rule: x.rule, file: x.file ?? null, line: null, text: MANUAL_RULES[x.rule] }));
+  return { ...result, class: 'manual', reasons: [...extra, ...result.reasons] };
 }
 
 // ── wrangler.toml ─────────────────────────────────────────────────────────

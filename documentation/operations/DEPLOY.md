@@ -436,6 +436,31 @@ column, or touches only a table the same release creates) or **`manual`**
 manual). The class itself changes nothing in the release, and a `manual`
 release needs the compatibility check above before any rollback.
 
+The classifier reads the pending files from the plan record that
+`migrate-d1.mjs --dry-run` prints before its prose plan, in this form:
+`[migrate-d1] plan-json {…}`. The record is version 1 and carries:
+- the candidate commit;
+- the database label (never an id);
+- the time it was generated;
+- whether the live schema was read;
+- the row count;
+- one row per file, in apply order, with its action, file name, checksum
+  and, for `apply`, its prediction (`apply`, `adopt`, `fail` or `unknown`).
+
+A readable plan lists every pending file and classifies its statements, even
+when the release is manual for another reason. Each of these rows makes the
+release manual and names its file:
+- `plan-mark`: a `mark` row;
+- `plan-adopt`: an adopt prediction (D8936);
+- `plan-predicted-fail`: a predicted failure;
+- `plan-prediction-unknown`: an unknown prediction, because the live schema
+  was not read.
+
+A record that is cut short (`plan-json-truncated`), not valid
+(`plan-json-malformed`) or of another version (`plan-json-version`) lists no
+files. A log with no record is read from its prose rows as before, and is
+`plan-json-missing` (D10467).
+
 **Automatic rollback (D7152) is off by default.** The repository variable
 `RELEASE_ROLLBACK_MODE` selects it; unset (or any other value) is off and the
 `rollback` job of `cloudflare-worker-deploy.yml` is skipped. When it is

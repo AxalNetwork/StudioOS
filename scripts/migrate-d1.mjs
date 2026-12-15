@@ -78,6 +78,7 @@ import {
   verifyMarked,
   BASELINE_CUTOFF,
   bootstrapStateProblem,
+  dryRunPlanLines,
 } from './lib/migrationPlan.mjs';
 import { resolveTarget, bootstrapRefusal, branchConfigPath } from './lib/migrationTargets.mjs';
 import { withPresentColumnAdoption, predictAdoptions } from './lib/migrationAdopt.mjs';
@@ -471,7 +472,9 @@ function main() {
     // D8936 — a pending file whose columns the Worker already added at
     // runtime is ADOPTED by a live apply run, and one with only some of them
     // FAILS. Read the live schema so the plan says which, rather than "apply".
-    let predictions = new Map();
+    // `null` when it was not read: the record then says each pending file's
+    // outcome is unknown (D10467).
+    let predictions = null;
     if (dryMode === 'apply') {
       try {
         predictions = predictAdoptions(dryActions, (t) => liveTableColumns(target, t));
@@ -483,23 +486,16 @@ function main() {
       }
     }
 
-    console.log('\n[migrate-d1] Plan:');
-    for (const a of dryActions) {
-      const p = predictions.get(a.file.name);
-      if (p?.action === 'adopt') {
-        console.log(`  adopt ${a.file.name}  (will adopt present columns: ${p.columns.join(', ')}; the rest of the file runs)`);
-      } else if (p?.action === 'fail') {
-        console.log(`  apply ${a.file.name}  \u26a0 will FAIL with duplicate column name and not be adopted: ${p.reason}`);
-      } else {
-        console.log(`  ${a.action.padEnd(5)} ${a.file.name}`);
-      }
-    }
-    if (predictions.size) {
-      console.log(
-        '  (adopt/FAIL read against the live schema now, plus the columns earlier pending files add; ' +
-          'see documentation/operations/DEPLOY.md §4(e).)',
-      );
-    }
+    // D10467 — the plan as one marked JSON record, then the same prose as
+    // before. The release's rollback classifier reads the record.
+    console.log('');
+    for (const line of dryRunPlanLines({
+      actions: dryActions,
+      predictions,
+      candidate: process.env.GITHUB_SHA || null,
+      database: target.label,
+      generatedAt: new Date().toISOString(),
+    })) console.log(line);
     return;
   }
 
