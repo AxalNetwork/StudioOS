@@ -45,14 +45,14 @@ function world(opts: { events?: boolean } = {}) {
   db.exec(`INSERT INTO cohort_cycles(id,year,month,start_at,end_at,app_status) VALUES
     (1,2035,1,'2035-01-01 05:00:00','2035-02-01 05:00:00','open'),
     (3,2035,3,'2035-03-01 05:00:00','2035-04-01 05:00:00','open')`);
-  const applied = stamp(Date.now() - 48 * H);
+  const applied = stamp(Date.now() - 48 * H); // clock-ok: relative
   for (const [id, user] of [[1, 2], [2, 3]]) {
     db.prepare("INSERT INTO spinout_applications(id,user_id,company_name,idea,created_at) VALUES(?,?,'Synthetic','Synthetic',?)").run(id, user, applied);
     db.prepare('INSERT INTO cohort_applicants(id,application_id,user_id,cohort_cycle_id,created_at) VALUES(?,?,?,1,?)').run(id, id, user, applied);
   }
   db.exec("INSERT INTO cohort_settings(key,value) VALUES('max_cohort_size','5')");
   db.prepare("INSERT INTO lp_applications(id,user_id,investor_type,accredited,status,created_at) VALUES(1,4,'individual',1,'pending',?)")
-    .run(stamp(Date.now() - 10 * H));
+    .run(stamp(Date.now() - 10 * H)); // clock-ok: relative
   const env: any = { DB: d1Over(db), JWT_SECRET: KEY, ENVIRONMENT: 'test' };
   return { db, env };
 }
@@ -102,7 +102,7 @@ test('LP: approved then reversed is two events, a note with no change of status 
   assert.equal(ev[0].requested_at, one(w, 'SELECT created_at FROM lp_applications WHERE id = 1').created_at);
 
   // The age is the FIRST decision's: request 10h ago, decided now, not the reversal.
-  const ages = await applicationAges(w.env, Date.now());
+  const ages = await applicationAges(w.env, Date.now()); // clock-ok: relative
   const lp = lane(ages, 'lp_applications');
   assert.equal(lp.available, true);
   assert.equal(lp.n, 1);
@@ -146,7 +146,7 @@ test('cohort: declined, decided again, then moved keeps the first decision and t
   assert.deepEqual([last.item_id, last.row_id, last.from_status, last.to_status], [1, newRow.id, 'approved', 'waitlisted']);
   assert.equal(last.requested_at, applied);
 
-  const c = lane(await applicationAges(w.env, Date.now()), 'cohort_applications');
+  const c = lane(await applicationAges(w.env, Date.now()), 'cohort_applications'); // clock-ok: relative
   assert.equal(c.n, 1, 'one application, timed once');
   assert.ok(Math.abs(c.hours[0] - 48) <= 0.1, `48h from the application, not from the moved row; got ${c.hours[0]}`);
 });
@@ -158,7 +158,7 @@ test('cohort: an admission with no application writes its event from no status, 
   const ev = events(w, 'cohort_applications');
   assert.equal(ev.length, 1);
   assert.deepEqual([ev[0].from_status, ev[0].to_status, ev[0].decided_by], [null, 'approved', 'admin:1']);
-  const c = lane(await applicationAges(w.env, Date.now()), 'cohort_applications');
+  const c = lane(await applicationAges(w.env, Date.now()), 'cohort_applications'); // clock-ok: relative
   assert.equal(c.n, 0);
   assert.equal(c.not_timed, 1);
   assert.equal(c.median_hours, null);
@@ -247,7 +247,7 @@ test('the events cannot be rewritten or deleted', () => {
 
 test('hours from the events only: never reviewed_at or decided_at, never a decision before since, never 0 for none', async () => {
   const w = world();
-  const now = Date.now();
+  const now = Date.now(); // clock-ok: relative
   // Decided inside the window by their columns, with no event: not timed.
   w.db.prepare("UPDATE lp_applications SET status = 'approved', reviewed_at = ? WHERE id = 1").run(stamp(now - 2 * H));
   w.db.prepare("UPDATE cohort_applicants SET status = 'approved', decided_at = ? WHERE id = 1").run(stamp(now - 2 * H));
@@ -280,7 +280,7 @@ test('hours from the events only: never reviewed_at or decided_at, never a decis
 
 test('a missing or unreadable event table makes each lane unreadable with its reason, never zero or empty', async () => {
   const w = world({ events: false });
-  const ages = await quiet(() => applicationAges(w.env, Date.now()));
+  const ages = await quiet(() => applicationAges(w.env, Date.now())); // clock-ok: relative
   assert.equal(ages.length, 2);
   for (const l of ages) {
     assert.equal(l.available, false);
