@@ -1,3 +1,4 @@
+// D10270: the workflow-failure reporter's scheduled checkpoint: read before cache, saved after reporting, loss raises one alert.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
