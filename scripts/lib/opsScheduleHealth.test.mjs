@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, opsScheduleHealth, workflowHealth } from './opsScheduleHealth.mjs';
+import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, inGroup, opsScheduleHealth, withWaiting, workflowHealth } from './opsScheduleHealth.mjs';
 import { createHealthMonitor, safeHealthFacts } from '../health-alert-episodes.mjs';
 import { message } from './githubAlerts.mjs';
 
@@ -79,6 +79,38 @@ test('the whole: active on any reason, null when unreadable and nothing is wrong
   assert.equal(opsScheduleHealth([ok(backup), unread, ok(drift)]).active, null);
   assert.equal(opsScheduleHealth([workflowHealth(backup, RECORD, null, NOW), unread]).active, true, 'a known problem is not hidden by an unread one');
   assert.equal(opsScheduleHealth([]).active, null);
+});
+
+// D10258 (#10258): the RPO between recovery points, from the export step's start, not the run's.
+test('runs exported at 7 Dec 11:25:47 and 8 Dec 13:25:13, now 8 Dec 14:00: backup_interval_exceeded, 25 h apart', () => {
+  const runs = [
+    run(48066225484, Date.parse('2026-12-08T13:04:37Z'), 'completed', 'success', { run_started_at: '2026-12-08T13:04:37Z' }),
+    run(47809707458, Date.parse('2026-12-07T11:24:03Z'), 'completed', 'success', { run_started_at: '2026-12-07T11:24:03Z' }),
+  ];
+  const exportTimes = new Map([[48066225484, '2026-12-08T13:25:13Z'], [47809707458, '2026-12-07T11:25:47Z']]);
+  const now = Date.parse('2026-12-08T14:00:00Z');
+  const r = workflowHealth(backup, runs, null, now, [], exportTimes);
+  assert.deepEqual(r.reasons, ['backup_interval_exceeded']);
+  assert.equal(r.recoveryPoint.intervalHours, 25);
+  assert.equal(r.recoveryPoint.intervalSeconds, 93_566);
+  assert.equal(r.recoveryPoint.newestAgeSeconds, 2_087);
+  // The same runs judged by run start alone, as before #10258: nothing to report.
+  assert.deepEqual(workflowHealth(backup, runs, null, now).reasons, []);
+  const whole = opsScheduleHealth([r]);
+  assert.equal(whole.active, true);
+  assert.deepEqual(whole.reasons, ['backup_interval_exceeded']);
+  assert.equal(whole.backupIntervalSeconds, 93_566);
+  assert.ok(OPS_REASONS.includes('backup_interval_exceeded') && OPS_REASONS.includes('backup_rpo_warning'));
+  const text = message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, backupIntervalSeconds: whole.backupIntervalSeconds, backupPointAgeSeconds: whole.backupPointAgeSeconds }));
+  assert.match(text, /backup_interval_exceeded/);
+  assert.match(text, /The two newest recovery points were exported 25 h 59 min apart; the newest was exported 0 h 34 min ago \(RPO: 24 h\)\./);
+});
+
+test('D10258: an unread export step leaves the backup unread, never healthy', () => {
+  const runs = [run(2, NOW - 2 * H, 'completed', 'success'), run(1, NOW - 14 * H, 'completed', 'success')];
+  const r = workflowHealth(backup, runs, null, NOW, [], new Map([[2, new Date(NOW - 2 * H).toISOString()]]));
+  assert.equal(r.readable, false);
+  assert.equal(opsScheduleHealth([r]).active, null);
 });
 
 function fixture() {
@@ -161,7 +193,9 @@ test('D9052: watched jobs carry a success window and a concurrency group; pr-ove
     assert.ok(Number.isFinite(spec.successWindow) && spec.successWindow > 0, spec.workflow);
     if (spec.group) {
       const yml = readFileSync(new URL(`../../.github/workflows/${spec.workflow}`, import.meta.url), 'utf8');
-      assert.match(yml, new RegExp(`\\n  group: ${spec.group}\\n`), `${spec.workflow} is in concurrency group ${spec.group}`);
+      // #10264: a workflow whose scheduled runs leave the group names it as the expression's fallback.
+      const fixed = spec.scheduledOutsideGroup ? `\\$\\{\\{ .+ \\|\\| '${spec.group}' \\}\\}` : spec.group;
+      assert.match(yml, new RegExp(`\\n  group: ${fixed}\\n`), `${spec.workflow} is in concurrency group ${spec.group}`);
     }
   }
   assert.equal(overlap.successWindow, 24 * H);
@@ -221,6 +255,8 @@ test('D9052: queued_behind needs a pending run past the grace and an older waiti
 
 test('D9052: the round-trip probe queues behind the insert probe\'s waiting run in the shared mailbox group, which is named', () => {
   // 29 November: magic-link-probe.yml's runs all pending, magic-link-insert-probe.yml's run 44981282841 waiting since the 22nd.
+  // That was the layout before #10264, when the insert probe's scheduled reads were in the mailbox group too.
+  const probe = { ...WATCHED.find((w) => w.workflow === 'magic-link-insert-probe.yml'), scheduledOutsideGroup: false };
   const now = Date.parse('2026-11-29T18:00:00Z');
   const trip = [run(46268625057, at('2026-11-29T13:39:38Z'), 'pending'), run(44953309502, at('2026-11-21T21:46:55Z'), 'completed', 'failure')];
   const insert = [run(46263669722, at('2026-11-29T12:42:23Z'), 'pending'), run(44981282841, at('2026-11-22T03:34:50Z'), 'waiting'),
@@ -248,4 +284,65 @@ test('D9052: unreadable evidence stays active null; only run ids reach the alert
   assert.deepEqual(facts.opsBlockedBy, [44967515105, 44981282841]);
   assert.doesNotMatch(message('ops-schedules', 'open', { opsReasons: ['schedule_missed'] }), /queued behind/);
   assert.match(message('ops-schedules', 'open', { opsReasons: ['queued_behind'], opsBlockedBy: [1, 2] }), /waiting runs 1, 2; approve, reject or cancel them/);
+});
+
+test('#10264: the insert probe\'s scheduled evidence reads neither hold up nor queue behind the mailbox group; its sends still do', () => {
+  assert.equal(probe.scheduledOutsideGroup, true, 'the insert probe\'s scheduled reads are out of the mailbox group');
+  assert.equal(roundTrip.scheduledOutsideGroup, undefined, 'every round-trip run sends, so every one stays in the group');
+  const now = Date.parse('2026-12-13T18:00:00Z');
+  const trip = [run(901, now - 3 * H, 'pending'), run(900, now - 30 * H, 'completed', 'success')];
+  // The same shape as 29 November: an old scheduled read waiting on its environment, a newer one pending.
+  const reads = [run(812, now - 2 * H, 'pending'), run(811, now - 9 * H, 'waiting'), run(810, now - 20 * H, 'completed', 'success')];
+  const listings = [{ spec: probe, runs: reads }, { spec: roundTrip, runs: trip }];
+  assert.deepEqual(groupPeerRuns(roundTrip, listings), [], 'a scheduled read is not a peer in the mailbox group');
+  assert.ok(!workflowHealth(roundTrip, trip, [], now, groupPeerRuns(roundTrip, listings)).reasons.includes('queued_behind'));
+  const own = workflowHealth(probe, reads, [], now, groupPeerRuns(probe, listings));
+  assert.ok(!own.reasons.includes('queued_behind'), 'a scheduled read in its own group is not queued behind another read');
+  assert.ok(own.reasons.includes('approval_pending'), 'the waiting read is still reported, as an approval wait');
+  // A manual public-edge send of the insert probe is in the mailbox group: waiting, it is named as the blocker.
+  const send = run(820, now - 5 * H, 'waiting', null, { event: 'workflow_dispatch' });
+  const withSend = [{ spec: probe, runs: [...reads, send] }, { spec: roundTrip, runs: trip }];
+  assert.deepEqual(groupPeerRuns(roundTrip, withSend).map((x) => x.id), [820]);
+  assert.deepEqual(workflowHealth(roundTrip, trip, [], now, groupPeerRuns(roundTrip, withSend)).blockedBy, [820]);
+  assert.equal(inGroup(probe, send), true);
+  assert.equal(inGroup(probe, reads[0]), false);
+  assert.equal(inGroup(roundTrip, trip[0]), true);
+});
+
+// #8797, 2026-12-13: the probe's newest 30 runs were all `pending` behind run 44981282841, waiting on production-ops
+// since 2026-11-22. That run was not on the page, so the check said no_recent_success and named no blocker.
+test('#8797: a holder off the newest page is read on its own, reported, and named while it holds the group', () => {
+  const now = Date.parse('2026-12-13T13:06:00Z');
+  const page = Array.from({ length: 30 }, (_, i) => run(49085967203 - i, now - (2 + i * 4) * H, 'pending'));
+  const holder = run(44981282841, Date.parse('2026-11-22T03:34:50Z'), 'waiting');
+  const merged = withWaiting(page, [holder]);
+  assert.equal(merged.length, 31);
+  // Without the waiting read the holder is invisible: no approval wait, no blocker.
+  const before = workflowHealth(probe, page, null, now);
+  assert.deepEqual(before.blockedBy, []);
+  assert.ok(!before.reasons.includes('approval_pending'));
+  // With it, the approval wait is reported, whatever group the scheduled runs are in (#10264 moves them out).
+  const seen = workflowHealth(probe, merged, null, now);
+  assert.equal(seen.waiting, 1);
+  for (const reason of ['approval_pending', 'no_recent_success']) assert.ok(seen.reasons.includes(reason), reason);
+  // While scheduled runs share the mailbox group (main on 2026-12-13), the holder is named as the blocker.
+  const sharing = { ...probe, scheduledOutsideGroup: false };
+  const held = workflowHealth(sharing, merged, null, now);
+  assert.deepEqual(held.blockedBy, [44981282841]);
+  assert.ok(held.reasons.includes('queued_behind'));
+  const whole = opsScheduleHealth([held]);
+  assert.match(message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, opsWorkflows: whole.workflows, opsBlockedBy: whole.blockedBy })),
+    /queued behind waiting run 44981282841; approve, reject or cancel it/);
+});
+
+test('#8797: withWaiting keeps the page order, adds each waiting run once, and refuses an unread list', () => {
+  const a = run(3, 3 * H, 'pending'), b = run(2, 2 * H, 'waiting'), c = run(1, 1 * H, 'waiting');
+  assert.deepEqual(withWaiting([a, b], [b, c]).map((r) => r.id), [3, 2, 1], 'b is listed once; c is appended');
+  assert.deepEqual(withWaiting([a], [run(9, 9, 'completed', 'success')]).map((r) => r.id), [3], 'only waiting runs are added');
+  assert.equal(withWaiting(null, []), null);
+  assert.equal(withWaiting([a], undefined), null, 'an unread waiting list is no observation');
+  // The check reads each watched workflow's waiting runs on main, beside its newest page.
+  const reader = readFileSync(new URL('../github-alerts.mjs', import.meta.url), 'utf8');
+  assert.match(reader, /actions\/workflows\/\$\{spec\.workflow\}\/runs\?branch=main&status=waiting&per_page=100/);
+  assert.match(reader, /runs = withWaiting\(listing\?\.workflow_runs, held\?\.workflow_runs\);/);
 });
