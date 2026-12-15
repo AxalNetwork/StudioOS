@@ -169,3 +169,20 @@ export function recordDecision(name, files, appliedSet, probes) {
 export function recordStatement(file) {
   return `INSERT INTO ${LEDGER_TABLE} (filename, checksum, applied_at) VALUES (${sqlQuote(file.name)}, ${sqlQuote(file.checksum)}, datetime('now'))`;
 }
+
+/**
+ * D10468 owner answer C: before a plain apply, the warning for each pending
+ * file already partly in the schema. It never stops the run; the owner's next
+ * step (A) is to make it refuse once a warning has fired in a real deploy.
+ * @returns {string[]} no lines when no pending file is partial
+ */
+export function partialWarningLines(results) {
+  const partial = results.filter((r) => r.state === STATE.PARTIAL);
+  if (partial.length === 0) return [];
+  const lines = [`⚠ [migrate-d1] ${partial.length} pending file(s) are already partly in the schema (D10468). Applying as before; this warning does not stop the run.`];
+  for (const r of partial) {
+    lines.push(`  partial ${r.file}`, `      present: ${r.present.join(', ')}`, `      missing: ${r.missing.join(', ')}`);
+  }
+  lines.push('  If one fails, run --reconcile and see documentation/operations/DEPLOY.md §4 (f). Report this warning on #10468.');
+  return lines;
+}
