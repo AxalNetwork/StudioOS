@@ -48,33 +48,60 @@ export function runnerWait(runs) {
   return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, xs]) => [name, timings(xs)]));
 }
 
-/** D10250: last landing prerequisite completed to verdict runner start, grouped by event and observed tier. */
-export function verdictLag(runs) {
+/*
+ * D10250: last prerequisite completed to verdict runner start, grouped by event
+ * and observed draft/full tier, for each verdict job in VERDICT_GATES: the
+ * landing gate and the required `test:drift` job (its draft name included,
+ * which is the same job publishing a different context). Each group carries
+ * its sample count n, and `waiting`: gates whose prerequisites all finished
+ * but which have no runner yet, the backlog a finished-runs sample cannot
+ * show; `oldestWaitingMinutes` is measured to `now` when it is given.
+ */
+const DRIFT_GATE = /^test:drift \((?:full suite|draft fast tier)\)$/;
+export const VERDICT_GATES = Object.freeze({
+  'landing gate': { gate: j => j.name === 'landing gate', needs: ['merge-queue run lookup', 'ci / fast'] },
+  'test:drift': { gate: j => DRIFT_GATE.test(j.name), needs: ['merge-queue run lookup', 'suite plan'], optional: ['capacity route'] },
+});
+
+export function verdictLag(runs, { gate: gateName = 'landing gate', now = null } = {}) {
+  const spec = VERDICT_GATES[gateName];
+  if (!spec) throw new Error(`Unknown verdict gate: ${gateName}`);
   const groups = new Map();
+  const group = key => {
+    if (!groups.has(key)) groups.set(key, { lags: [], waiting: [] });
+    return groups.get(key);
+  };
   for (const run of runs) {
     if (run.priorAttempt || run.path !== '.github/workflows/ci.yml' || !Array.isArray(run.jobs)) continue;
     const jobs = run.jobs;
-    const lookup = jobs.find(j => j.name === 'merge-queue run lookup');
-    const fast = jobs.find(j => j.name === 'ci / fast');
+    const named = spec.needs.map(name => jobs.find(j => j.name === name));
     const parts = jobs.filter(j => /^suite \(.+\)$/.test(j.name));
-    const landing = jobs.find(j => j.name === 'landing gate');
-    // A cancelled or queued gate can carry started_at with runner id 0 or null: that is no verdict start (D10252's hasRunner).
-    if (!lookup || !fast || !parts.length || !landing || !hasRunner(landing)) continue;
-    const needed = [lookup, fast, ...parts];
+    const gate = jobs.find(spec.gate);
+    if (named.some(j => !j) || !parts.length || !gate) continue;
+    const needed = [...named, ...jobs.filter(j => (spec.optional || []).includes(j.name)), ...parts];
     if (needed.some(j => !Number.isFinite(stamp(j.completed_at)) && j.conclusion !== 'skipped')) continue;
     const finished = needed.map(j => stamp(j.completed_at)).filter(Number.isFinite);
     if (!finished.length) continue;
-    const lag = minutes(new Date(Math.max(...finished)).toISOString(), landing.started_at);
-    if (lag === null) continue;
+    const ready = new Date(Math.max(...finished)).toISOString();
     const tier = jobs.some(j => j.name === 'test:drift (draft fast tier)') ? 'draft'
       : jobs.some(j => j.name === 'test:drift (full suite)') ? 'full' : 'unknown';
     const event = ['pull_request', 'push', 'merge_group', 'workflow_dispatch'].includes(run.event) ? run.event : 'other';
     const key = `${event} / ${tier}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(lag);
+    // A cancelled or queued gate can carry started_at with runner id 0 or null: that is no verdict start (D10252's hasRunner).
+    if (!hasRunner(gate)) {
+      // Still waiting: not finished and no runner yet. A gate cancelled before a runner took it is no sample and no wait.
+      if (gate.status !== 'completed' && !gate.conclusion && !gate.completed_at) group(key).waiting.push(now === null ? null : minutes(ready, new Date(now).toISOString()));
+      continue;
+    }
+    const lag = minutes(ready, gate.started_at);
+    if (lag !== null) group(key).lags.push(lag);
   }
   return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, values]) => [key, { p50: percentile(values, 50), p95: percentile(values, 95) }]));
+    .map(([key, { lags, waiting }]) => {
+      const ages = waiting.filter(Number.isFinite);
+      return [key, { n: lags.length, p50: percentile(lags, 50), p95: percentile(lags, 95),
+        waiting: waiting.length, oldestWaitingMinutes: ages.length ? Math.max(...ages) : null }];
+    }));
 }
 
 /** Last entry to merged: the time a PR spent in the queue on the entry that landed it. */
@@ -454,6 +481,77 @@ export function candidateRows({ runs, prs, deadline }) {
   }).sort((a, b) => stamp(a.requestedAt) - stamp(b.requestedAt) || a.headSha.localeCompare(b.headSha));
 }
 
+/** D10250: the required status contexts in `GET rules/branches/main`, or null when unread. */
+export function rulesetContexts(rules) {
+  if (!Array.isArray(rules)) return null;
+  const checks = rules.filter(r => r?.type === 'required_status_checks')
+    .flatMap(r => r.parameters?.required_status_checks || []).map(c => c?.context).filter(c => typeof c === 'string');
+  return checks.length ? [...new Set(checks)].sort() : null;
+}
+
+/** The ruleset's contexts against REQUIRED, the map the scorecard reads them from. */
+export function requiredDrift(contexts, map = REQUIRED) {
+  if (!contexts) return null;
+  const names = Object.keys(map);
+  return { missing: contexts.filter(c => !names.includes(c)), extra: names.filter(n => !contexts.includes(n)) };
+}
+
+export const CONTEXT_STATES = Object.freeze(['success', 'failure', 'cancelled', 'skipped', 'pending', 'absent', 'unsampled']);
+
+const contextState = job => {
+  if (!job) return 'absent';
+  if (job.status !== 'completed' && !job.conclusion) return 'pending';
+  if (job.conclusion === 'success') return 'success';
+  if (job.conclusion === 'skipped' || job.conclusion === 'neutral') return 'skipped';
+  if (job.conclusion === 'cancelled') return 'cancelled';
+  return 'failure';
+};
+
+/*
+ * D10250: one row per pull_request or merge_group head SHA, with the state of
+ * each required context there: the latest run of the workflow that reports it
+ * (REQUIRED) on that SHA and event, and the job of that name in it. `absent`
+ * means the run's jobs were read and none carries the context (a draft run
+ * publishes `test:drift (draft fast tier)` instead); `unsampled` means no run
+ * or no jobs were read, never a pass. `skipped` is listed apart because GitHub
+ * counts a skipped required check as passed. A row is `eligible` only when
+ * every context succeeded.
+ */
+export function requiredContextRows(runs, contexts = Object.keys(REQUIRED)) {
+  const latest = new Map();
+  for (const run of runs) {
+    if (run.priorAttempt || !['pull_request', 'merge_group'].includes(run.event) || !isSha(run.head_sha)) continue;
+    const key = `${run.event} ${run.head_sha} ${run.path}`;
+    const prev = latest.get(key);
+    if (!prev || stamp(run.created_at) > stamp(prev.created_at) || (stamp(run.created_at) === stamp(prev.created_at) && !prev.jobs && run.jobs)) latest.set(key, run);
+  }
+  const heads = [...new Set([...latest.values()].filter(r => Object.values(REQUIRED).some(f => r.path === `.github/workflows/${f}`))
+    .map(r => `${r.event} ${r.head_sha}`))];
+  return heads.map(head => {
+    const [event, headSha] = head.split(' ');
+    const states = Object.fromEntries(contexts.map(context => {
+      const file = REQUIRED[context];
+      const run = file ? latest.get(`${head} .github/workflows/${file}`) : null;
+      if (!run || !Array.isArray(run.jobs)) return [context, 'unsampled'];
+      return [context, contextState(run.jobs.find(j => j.name === context))];
+    }));
+    const runsAt = [...latest.values()].filter(r => r.event === event && r.head_sha === headSha);
+    return { event, headSha, createdAt: runsAt.map(r => r.created_at).sort((a, b) => stamp(a) - stamp(b))[0] || null,
+      states, eligible: Object.values(states).every(s => s === 'success') };
+  }).sort((a, b) => stamp(a.createdAt) - stamp(b.createdAt) || a.headSha.localeCompare(b.headSha) || a.event.localeCompare(b.event));
+}
+
+/** Per-event counts over requiredContextRows: eligible SHAs, and SHAs with at least one context in each state. */
+export function eligibilityCounts(rows) {
+  const out = {};
+  for (const event of ['pull_request', 'merge_group']) {
+    const at = rows.filter(r => r.event === event);
+    out[event] = { n: at.length, eligible: at.filter(r => r.eligible).length,
+      ...Object.fromEntries(CONTEXT_STATES.filter(s => s !== 'success').map(s => [s, at.filter(r => Object.values(r.states).includes(s)).length])) };
+  }
+  return out;
+}
+
 export function outcomeCounts(rows) {
   return { n: rows.length, counts: Object.fromEntries(OUTCOMES.map(k => [k, rows.filter(r => r.outcome === k).length])) };
 }
@@ -544,11 +642,22 @@ export function slotSection(prs, rows = []) {
 const show = ({ value, n }, scale = 1) => value === null ? `n/a (n=${n})` : `${(value * scale).toFixed(1)} (n=${n})`;
 const pair = result => `p50 ${show(result.p50)}, p90 ${show(result.p90)}`;
 
+const lagCell = groups => Object.entries(groups).map(([key, v]) => `${key}: ${show(v.p50)} / ${show(v.p95)}`
+  + (v.waiting ? `; waiting with no runner ${v.waiting}${v.oldestWaitingMinutes === null ? '' : `, oldest ${v.oldestWaitingMinutes.toFixed(1)}`}` : '')).join('<br>') || 'No samples (n=0)';
+
+const eligibilityCell = (counts, drift) => Object.entries(counts).map(([event, c]) => `${event}: eligible ${c.eligible} of ${c.n}`
+  + CONTEXT_STATES.filter(s => s !== 'success' && c[s]).map(s => `, ${s} ${c[s]}`).join('')).join('<br>')
+  + `<br>Ruleset: ${drift === null ? 'unread, contexts from requiredChecks.mjs'
+    : drift.missing.length || drift.extra.length ? `differs from requiredChecks.mjs${drift.missing.length ? `; not in the map: ${drift.missing.join(', ')}` : ''}${drift.extra.length ? `; not in the ruleset: ${drift.extra.join(', ')}` : ''}`
+      : 'matches requiredChecks.mjs'}`;
+
 export function report({ runs, queueRuns = [], prs, start, now, requests, queueListingComplete = true,
-  rows = candidateRows({ runs: unionRuns(runs, queueRuns), prs, deadline: null }), deadline = null }) {
+  rows = candidateRows({ runs: unionRuns(runs, queueRuns), prs, deadline: null }), deadline = null, contexts = null,
+  contextRows = requiredContextRows(unionRuns(runs, queueRuns), contexts || Object.keys(REQUIRED)) }) {
   const outcomes = outcomeCounts(rows);
   const waits = runnerWait(runs);
-  const lag = verdictLag(runs);
+  const lag = verdictLag(runs, { now });
+  const driftLag = verdictLag(runs, { gate: 'test:drift', now });
   const entries = entriesPerMergedPr(prs);
   const ready = readyGreenToMerged(prs);
   const candidate = candidateStartWait(queueRuns);
@@ -563,7 +672,8 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     '| Metric | Sample |', '| --- | --- |',
     `| PR feedback (min) | ${pair(prFeedback(runs))} |`,
     `| Runner wait (min) | ${Object.keys(waits).length ? Object.entries(waits).map(([name, v]) => `${name}: ${pair(v)}`).join('<br>') : 'n/a (n=0)'} |`,
-    `| Landing verdict lag (min; p50 / p95; watch p95 < 2) | ${Object.entries(lag).map(([key, v]) => `${key}: ${show(v.p50)} / ${show(v.p95)}`).join('<br>') || 'No samples (n=0)'} |`,
+    `| Landing verdict lag (min; p50 / p95; watch p95 < 2) | ${lagCell(lag)} |`,
+    `| Required full-suite verdict lag (min; p50 / p95; watch p95 < 2) | ${lagCell(driftLag)} |`,
     `| Queue to merge, from the first entry (min) | ${pair(queueToMergeFirst(prs))} |`,
     `| Queue to merge, from the last entry (min) | ${pair(queueToMerge(prs))} |`,
     `| Entries per merged PR | ${pair(entries)}; merged on the first entry (%) ${show(entries.firstEntry, 100)} |`,
@@ -577,6 +687,7 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     `| Peak observed concurrent jobs | ${show(peakConcurrentJobs(runs, start, now))} |`,
     `| Main push SHAs without a green queue run | ${show(pushesWithoutQueueRun(runs))} |`,
     `| Cancelled run share (%) | ${show(cancelledShare(runs), 100)} |`,
+    `| Required contexts per head SHA (eligible: every context succeeded) | ${eligibilityCell(eligibilityCounts(contextRows), requiredDrift(contexts))} |`,
     `| Merge-group candidates by outcome | ${outcomes.n ? Object.entries(outcomes.counts).map(([k, v]) => `${k} ${v}`).join(', ') : 'n/a'} (n=${outcomes.n}); deadline ${deadline ? `${deadline} min` : 'unread'}; one row per head SHA in the candidates artifact |`,
     ...slotSection(prs, rows),
   ].join('\n');

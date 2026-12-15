@@ -7,7 +7,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUDGET, LANDING_BUDGET, QUEUE_WORKFLOWS, botKind, candidateRows, evenlySpaced, greenAt, landingReport, mergeCommit, providerFromLog,
-  prProvenance, pushesMissingQueueRun, queueDeadline, queueEntries, jobSample, readyAt, report, slimEvents, unionRuns } from './lib/ciScorecard.mjs';
+  prProvenance, pushesMissingQueueRun, queueDeadline, queueEntries, jobSample, readyAt, report, requiredContextRows, rulesetContexts, slimEvents, unionRuns } from './lib/ciScorecard.mjs';
 import { dispatchable, KINDS } from './landing-bot/rules.mjs';
 import { classifyPr } from './ci/agent-provenance.mjs';
 import { REQUIRED } from './lib/requiredChecks.mjs';
@@ -236,24 +236,29 @@ async function main() {
   const queueAll = unionRuns(queueRuns, ...others.map(o => shared(o.rows)),
     runs.filter(r => r.event === 'merge_group' && QUEUE_WORKFLOWS.includes(r.path)));
   let deadline = null;
+  let contexts = null;
   try {
-    deadline = queueDeadline(await get('rules/branches/main'));
+    const mainRules = await get('rules/branches/main');
+    deadline = queueDeadline(mainRules);
+    contexts = rulesetContexts(mainRules);
   } catch {
     console.log('::notice::Main branch rules could not be read; no deadline expiry can be confirmed from run data.');
   }
   await collectJobs(runs, queueAll);
   const { prs, read, skipped, candidates } = await collectPrs([...runs, ...queueAll], start, now);
   const rows = candidateRows({ runs: unionRuns(runs, queueAll), prs, deadline });
+  // D10250: each pull_request and merge_group head SHA against the ruleset's contexts (requiredChecks.mjs when unread).
+  const contextRows = requiredContextRows(unionRuns(runs, queueAll), contexts || Object.keys(REQUIRED));
   // D5973: the per-candidate rows, uploaded by the workflow as an artifact.
   const out = process.env.CI_SCORECARD_ROWS || join(process.env.RUNNER_TEMP || '.', 'ci-scorecard-candidates.json');
   writeFileSync(out, `${JSON.stringify({ window: { start: new Date(start).toISOString(), end: new Date(now).toISOString() },
-    deadlineMinutes: deadline, requiredChecks: Object.keys(REQUIRED), rows }, null, 2)}\n`);
+    deadlineMinutes: deadline, requiredChecks: Object.keys(REQUIRED), rulesetContexts: contexts, rows, requiredContexts: contextRows }, null, 2)}\n`);
   const notes = [complete ? '' : 'Run listing reached the page limit.',
     ...others.filter(o => !o.complete).map(o => `The merge_group listing of ${o.file} reached the page limit; its earliest candidates read as missing evidence.`),
     read + skipped < candidates ? `PR timelines stopped at the request budget: ${read} of ${candidates} read.` : '',
     skipped ? `${skipped} PR timelines over ${BUDGET.timelinePages * 100} events were skipped.` : ''].filter(Boolean);
   const landing = await collectLanding({ created, runs, queueAll, prs });
-  const markdown = report({ runs, queueRuns, prs, start, now, requests, queueListingComplete: queue.complete, rows, deadline })
+  const markdown = report({ runs, queueRuns, prs, start, now, requests, queueListingComplete: queue.complete, rows, deadline, contexts, contextRows })
     + (notes.length ? `\n\n${notes.join('\n')}` : '')
     + `\n\n${landingReport({ ...landing, runs, queueRuns: queueAll, prs, start, now,
       modelCap: process.env.LANDING_BOT_DAILY_MODEL_RUNS, requests: landingRequests })}`;
