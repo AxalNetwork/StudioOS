@@ -42,7 +42,8 @@ const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 const BASELINE = read('cloudflare-worker/sql/schema_baseline.sql');
 const noFks = (sql: string) => sql.replace(/\s+REFERENCES\s+\w+\s*\([^)]*\)/gi, '');
 
-const TODAY = new Date().toISOString().slice(0, 10);
+// A fixed day after every invented date here, so no case reads the real clock (check-test-clock).
+const TODAY = '2025-12-31';
 const WITHDRAWN_ON = '2025-08-20';
 const CALL_1 = 10_000_000; // 100,000.00, issued 2025-01-15, partly received
 const CALL_2 = 5_000_000;  //  50,000.00, issued 2025-04-10, withdrawn 2025-08-20
