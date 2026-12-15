@@ -113,10 +113,10 @@ function refusedUnlisted(pair: { rest: Side; mcp: Side }, code: string, label: s
     `${label}: MCP now answers ${JSON.stringify(pair.mcp.data)}; if it carries ${code}, the gap is closed: use refusedAlike`);
 }
 
-const minute = () => Math.floor(Date.now() / 60_000);
-/** Fill a rate counter for this minute and the next, so a minute boundary cannot let a call through. */
+/** Answer every minute's counter under `prefix` as already at `n`, so no minute boundary and no clock read matter. */
 async function exhaust(env: any, prefix: string, n: number) {
-  for (const m of [minute(), minute() + 1]) await env.RATE_LIMITS.put(`${prefix}:${m}`, String(n), { expirationTtl: 120 });
+  const get = env.RATE_LIMITS.get.bind(env.RATE_LIMITS);
+  env.RATE_LIMITS.get = async (k: string, ...rest: unknown[]) => (k.startsWith(`${prefix}:`) ? String(n) : get(k, ...rest));
 }
 /** Swap a registered tool's run for one call, as both surfaces share the one registry. */
 async function withTool<T>(name: string, patch: { run?: (...a: any[]) => Promise<unknown>; timeoutMs?: number }, f: () => Promise<T>): Promise<T> {
