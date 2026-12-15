@@ -1,0 +1,13 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T16:40:00Z"},"title":"Grow v2 From X · X1 to X5 (redraw)","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1720,"title":"X1·A · Distribution · From X · light"},
+"X1-B.dc.html":{"x":1520,"y":0,"w":1440,"h":1720,"title":"X1·B · Distribution · From X · dark"},
+"X2-A.dc.html":{"x":0,"y":1840,"w":1440,"h":1060,"title":"X2·A · Revenue and traction · From X · audience · light"},
+"X2-B.dc.html":{"x":1520,"y":1840,"w":1440,"h":1060,"title":"X2·B · Revenue and traction · From X · audience · dark"},
+"X3-A.dc.html":{"x":0,"y":3020,"w":1440,"h":1000,"title":"X3·A · Post to X · the Publish to… sheet"},
+"X3-BC.dc.html":{"x":1520,"y":3020,"w":1440,"h":760,"title":"X3·B confirm · X3·C sent and retract"},
+"X4-1.dc.html":{"x":0,"y":4140,"w":1440,"h":1400,"title":"X4 · States S1 to S10"},
+"X4-2.dc.html":{"x":1520,"y":4140,"w":1440,"h":1000,"title":"X4 · States S11 to S19"},
+"X5.dc.html":{"x":0,"y":5660,"w":1330,"h":964,"title":"X5 · Phone 390 · A light, B dark, C Post to X"}
+},"order":["Main.dc.html","X1-B.dc.html","X2-A.dc.html","X2-B.dc.html","X3-A.dc.html","X3-BC.dc.html","X4-1.dc.html","X4-2.dc.html","X5.dc.html"],"notes":{
+"brief":{"x":0,"y":-300,"w":560,"text":"Redraw of the X1 to X5 boards (#8816), reconstructed by S26 on 2026-12-13 from #2403's board list, the owner's eight answers there and what main builds; the 2026-11-07 export was lost. It continues Grow v2 From TikTok and From Facebook. Owner question drawn as A: a post row is identified by its date, with Open on X built from the post id. Open for the owner: main shows X figures to the venture's team only, and S1's 11-09 note read D2407 as anyone who may read the venture's Grow; these boards draw what is built.","fill":"orange"}
+},"designSystems":[]}

@@ -1,0 +1,13 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T16:20:00Z"},"title":"Public Site Network · WS-01 to WS-09","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1900,"title":"WS-01 · Network hub (/resources) · desktop · frontend only"},
+"WS-02.dc.html":{"x":1520,"y":0,"w":1440,"h":1240,"title":"WS-02 · Directory · loaded, empty, unavailable, members only · desktop · frontend only"},
+"WS-03.dc.html":{"x":3040,"y":0,"w":1440,"h":1080,"title":"WS-03 · Circles and Jobs · empty and loaded · desktop · frontend only"},
+"WS-04.dc.html":{"x":4560,"y":0,"w":1440,"h":1600,"title":"WS-04 · Articles list · desktop · frontend only"},
+"WS-05.dc.html":{"x":0,"y":2020,"w":1440,"h":1040,"title":"WS-05 · Article end and author header · desktop · frontend only"},
+"WS-06.dc.html":{"x":1520,"y":2020,"w":1440,"h":1000,"title":"WS-06 · List states, focus and keyboard · desktop · frontend only"},
+"WS-07.dc.html":{"x":3040,"y":2020,"w":900,"h":1300,"title":"WS-07 · Hub and Directory · phone 390 · frontend only"},
+"WS-08.dc.html":{"x":4020,"y":2020,"w":1760,"h":1120,"title":"WS-08 · Articles, article end, Circles and Jobs · phone 390 · frontend only"},
+"WS-09.dc.html":{"x":0,"y":3180,"w":768,"h":1400,"title":"WS-09 · Hub · tablet 768 · frontend only"}
+},"order":["Main.dc.html","WS-02.dc.html","WS-03.dc.html","WS-04.dc.html","WS-05.dc.html","WS-06.dc.html","WS-07.dc.html","WS-08.dc.html","WS-09.dc.html"],"notes":{
+"brief":{"x":0,"y":-300,"w":560,"text":"Brief #6981 (S26's prompt of 2026-12-13). New canvas Public Site Network, boards WS-01 to WS-09; WS-11 to WS-17 (Articles filters, D8791-p2) are landed and not redrawn. Owner decisions drawn: the empty directory stays in the Network menu; members are approved by Axal VC before they are listed; no affiliation line for an author, a link to the team; an essay's tags choose its Next link, else /about. Light only; every board frontend only. Sample content in brackets.","fill":"purple"}
+},"designSystems":[]}

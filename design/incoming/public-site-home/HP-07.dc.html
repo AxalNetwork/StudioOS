@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Variants and newsletter states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.pr{font-family:'Public Sans',system-ui,sans-serif;color:#141118;font-size:14.5px;line-height:1.6;box-sizing:border-box}.pr *{box-sizing:border-box}
+.pr h2,.pr h3{font-family:'Bricolage Grotesque','Public Sans',sans-serif;font-weight:800;margin:0}.pr p{margin:0}
+.cap{font-family:'Roboto Mono',monospace;font-size:12px;font-weight:700;color:#6b6577}.mo{font-family:'Roboto Mono',monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:11px;font-weight:800;font-size:14px;min-height:44px;padding:0 18px;text-decoration:none;border:1px solid transparent;white-space:nowrap;font-family:'Public Sans',sans-serif}
+.pri{background:#6d28d9;color:#fff}.tl{color:#6d28d9;font-weight:700;text-decoration:none}
+.card{background:#fff;border:1px solid #ececf1;border-radius:15px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.role{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.04em;white-space:nowrap;align-self:flex-start}.role i{width:7px;height:7px;border-radius:99px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800;border:1px solid #dedce4;color:#3f3b47;background:#fff;white-space:nowrap}
+.nl{background:#faf9fc;border:1px solid #f0eff3;border-radius:15px;padding:28px 32px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:center}
+.nl input{flex:1 1 auto;min-width:0;padding:11px 14px;border-radius:10px;border:1px solid #e4e2ea;background:#fff;color:#141118;font-size:13.5px;font-family:'Public Sans',sans-serif;min-height:44px}
+</style>
+</helmet>
+<div class="pr" style="width:1440px;height:1100px;overflow:hidden;background:#fff;padding:48px 80px;display:flex;flex-direction:column;gap:20px">
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px">
+<div style="display:flex;flex-direction:column;gap:12px"><span class="cap">Step 3 · the "Live" variant (set from code at build)</span>
+<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mo" style="font-weight:700;color:#6d28d9">3</span><span class="tag" style="color:#047857;border-color:#a7f3d0;background:#ecfdf5"><span aria-hidden="true">●</span>Live</span></div><h3 style="font-size:20px">Show investors the evidence.</h3><p style="color:#4a4553">Your problem slide points back to what your customers said. You choose what to share.</p></div></div>
+<div style="display:flex;flex-direction:column;gap:12px"><span class="cap">Investors role card · without the "Coming soon" chip</span>
+<article class="card" style="padding:0;overflow:hidden;flex-direction:row"><img src="/_blob/bc5943401a48b26191386e062d34adb1" alt="" aria-hidden="true" style="width:200px;object-fit:cover"><div style="padding:20px;display:flex;flex-direction:column;gap:10px"><span class="role" style="color:#047857;background:#e9f8f1"><i style="background:#059669"></i>Investors</span><p style="color:#4a4553">See the customer evidence behind a pitch, not only the deck.</p><a href="#" class="tl">For investors →</a></div></article></div>
+</div>
+
+<span class="cap" style="margin-top:20px">Newsletter · Sending</span>
+<section class="nl" aria-labelledby="n1"><div><h2 id="n1" style="font-size:24px">The Axal VC Brief</h2><p style="color:#4a4553;margin-top:6px">Monthly: essays, portfolio news, open roles and events.</p></div>
+<form style="display:flex;gap:8px"><label for="e1" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Email</label><input id="e1" type="email" value="[you@company.com]" disabled><button type="submit" class="btn pri" disabled style="opacity:.7">Sending…</button></form></section>
+
+<span class="cap">Newsletter · Sent</span>
+<section class="nl" aria-labelledby="n2"><div><h2 id="n2" style="font-size:24px">The Axal VC Brief</h2><p style="color:#4a4553;margin-top:6px">Monthly: essays, portfolio news, open roles and events.</p></div>
+<div role="status" style="border:1px solid #a7f3d0;background:#ecfdf5;border-radius:12px;padding:14px 16px;color:#065f46"><b><span aria-hidden="true">✓ </span>Check your inbox to confirm.</b><p style="font-size:13.5px;margin-top:4px">If that email is already subscribed, we’ve sent a link to manage your topics instead.</p><a href="#" class="tl" style="font-size:12.5px;display:inline-block;margin-top:8px">Use another email</a></div></section>
+
+<span class="cap">Newsletter · Failed (the address stays in the field)</span>
+<section class="nl" aria-labelledby="n3"><div><h2 id="n3" style="font-size:24px">The Axal VC Brief</h2><p style="color:#4a4553;margin-top:6px">Monthly: essays, portfolio news, open roles and events.</p></div>
+<form style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:8px"><label for="e3" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Email</label><input id="e3" type="email" value="[you@company.com]" aria-describedby="e3r" style="border-color:#b91c1c"><button type="submit" class="btn pri">Try again</button></div>
+<p id="e3r" role="alert" style="color:#b91c1c;font-size:13px"><span aria-hidden="true">! </span>We could not subscribe you just now. Nothing was saved. Try again in a moment.</p></form></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

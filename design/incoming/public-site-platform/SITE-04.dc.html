@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Platform pages · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.s{font-family:'Public Sans',system-ui,sans-serif;color:#4a4553;background:#f3f1f7;font-size:14.5px;line-height:1.55;box-sizing:border-box}.s *{box-sizing:border-box}
+.h{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;color:#141118;letter-spacing:-.03em;margin:0}
+.lb{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:#6b6577}.cap{font:700 11px 'Roboto Mono',monospace;color:#4a4553}
+.b{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:11px;font:800 14px 'Public Sans',sans-serif;text-decoration:none;border:1px solid transparent;white-space:nowrap}
+.b.p{background:#6d28d9;color:#fff}.b.q{background:#fff;color:#141118;border-color:#dedce4}.b[disabled]{opacity:.6}
+.tl{color:#6d28d9;font-weight:700;text-decoration:none}
+.pnl{background:#fff;border:1px solid #ececf1;border-radius:15px;padding:24px;display:flex;flex-direction:column;gap:14px}
+label{font-size:13px;font-weight:700;color:#141118}.in{height:44px;border:1px solid #dedce4;border-radius:11px;padding:0 14px;font:14.5px 'Public Sans',sans-serif;width:100%;color:#141118}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:11px;font-size:14px;border:1px solid #dedce4;background:#faf9fc;color:#141118}
+.nt .ic{width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:1.5px solid currentColor}
+.nt.bad{background:#fef2f2;border-color:#fecaca;color:#991b1b}.nt.ok{background:#e9f8f1;border-color:#a7f3d0;color:#065f46}
+.mem{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#6b6577;border:1px solid #dedce4;border-radius:99px;padding:2px 9px;align-self:flex-start}
+</style>
+</helmet>
+<div class="s" style="width:1440px;height:1300px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;align-content:start">
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">/intelligence · Models · model list unavailable</span>
+<section class="pnl" aria-labelledby="m1"><span class="lb">02 · Models</span><h2 id="m1" class="h" style="font-size:28px">The model behind each feature.</h2>
+<div class="nt bad" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Unavailable.</b> We could not load the model list.</div><button type="button" class="b q" style="min-height:36px">Try again</button></div>
+<span style="font-size:13px;color:#6b6577">The rest of the page works: the hero, the example and Research are unchanged.</span></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">/platform · Members only · a tool card on hover and focus</span>
+<section class="pnl" aria-label="Tool card with its tooltip" style="flex-direction:row;gap:20px;align-items:flex-start">
+<article style="width:220px;border:1px solid #ececf1;border-radius:15px;padding:12px;display:flex;flex-direction:column;gap:8px;outline:2px solid #6d28d9;outline-offset:3px" tabindex="0" aria-describedby="tip"><div style="height:96px;border-radius:11px;background:linear-gradient(160deg,#f6f3fe,#ece4fb)" aria-hidden="true"></div><b style="color:#141118">Cap table</b><span style="font-size:13px">Founder stock, vesting, SAFEs and the option pool.</span><span class="mem">Members only · sign in to open</span></article>
+<div id="tip" role="tooltip" style="margin-top:118px;background:#141118;color:#fff;border-radius:9px;padding:9px 12px;font-size:13px;max-width:240px">Create an account or sign in to open this tool.</div>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">/demo · form · Sending</span>
+<form class="pnl" aria-busy="true">
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px"><div style="display:flex;flex-direction:column;gap:6px"><label for="a1">Name</label><input id="a1" class="in" value="[Name]" disabled></div><div style="display:flex;flex-direction:column;gap:6px"><label for="a2">Email</label><input id="a2" class="in" value="[you@company.com]" disabled></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="a3">A short message</label><input id="a3" class="in" value="[What I would like to see]" disabled></div>
+<div><button type="submit" class="b p" disabled>Sending…</button></div></form></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">/demo · form · Sent</span>
+<section class="pnl"><div class="nt ok" role="status"><span class="ic" aria-hidden="true">✓</span><div><b>Thanks. We will reply by email to arrange a time.</b></div></div><a href="#" class="tl">Send another request</a></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">/demo · form · Failed (entries stay in the fields)</span>
+<form class="pnl">
+<div class="nt bad" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Your request was not sent.</b> We could not reach our server. Your entries are still here.</div></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px"><div style="display:flex;flex-direction:column;gap:6px"><label for="b1">Name</label><input id="b1" class="in" value="[Name]"></div><div style="display:flex;flex-direction:column;gap:6px"><label for="b2">Email</label><input id="b2" class="in" value="[you@company.com]"></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="b3">A short message</label><input id="b3" class="in" value="[What I would like to see]"></div>
+<div><button type="submit" class="b p">Try again</button></div></form></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">/demo · calendar unavailable · the form in its place</span>
+<form class="pnl">
+<div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div>The calendar could not load, so request a time here and we will reply by email.</div></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px"><div style="display:flex;flex-direction:column;gap:6px"><label for="c1">Name</label><input id="c1" class="in"></div><div style="display:flex;flex-direction:column;gap:6px"><label for="c2">Email</label><input id="c2" class="in" type="email"></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><button type="submit" class="b p">Request a time →</button><a href="#" class="tl">Prefer to write? Contact us</a></div></form></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

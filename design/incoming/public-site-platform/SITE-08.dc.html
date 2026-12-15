@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Platform pages · focus</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.s{font-family:'Public Sans',system-ui,sans-serif;color:#4a4553;background:#f3f1f7;font-size:14.5px;line-height:1.55;box-sizing:border-box}.s *{box-sizing:border-box}
+.cap{font:700 11px 'Roboto Mono',monospace;color:#4a4553}
+.b{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:11px;font:800 14px 'Public Sans',sans-serif;text-decoration:none;border:1px solid transparent;white-space:nowrap}
+.b.p{background:#6d28d9;color:#fff}.b.q{background:#fff;color:#141118;border-color:#dedce4}
+.fo{outline:2px solid #6d28d9;outline-offset:3px}
+.pnl{background:#fff;border:1px solid #ececf1;border-radius:15px;padding:28px;display:flex;flex-direction:column;gap:14px}
+.tab{flex:1;text-align:left;border:1px solid #dedce4;border-radius:15px;background:#fff;padding:16px 18px;display:flex;flex-direction:column;gap:4px;font:14px 'Public Sans',sans-serif;color:#4a4553}
+.tab b{color:#141118;font-size:15px}.tab[aria-selected="true"]{border:2px solid #6d28d9;background:#f4f0fe}
+.mem{display:inline-flex;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#6b6577;border:1px solid #dedce4;border-radius:99px;padding:2px 9px;align-self:flex-start}
+</style>
+</helmet>
+<div class="s" style="width:1440px;height:900px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;align-content:start">
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">1 · Hero, Create account → focused (Tab 1 after the header)</span>
+<div class="pnl" style="flex-direction:row;gap:12px"><a href="#" class="b p fo">Create account →</a><a href="#" class="b q">Request a walkthrough</a></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">2 · Hero, Request a walkthrough focused (Tab 2)</span>
+<div class="pnl" style="flex-direction:row;gap:12px"><a href="#" class="b p">Create account →</a><a href="#" class="b q fo">Request a walkthrough</a></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">3 · A tool card focused, with its tooltip</span>
+<div class="pnl" style="flex-direction:row;align-items:flex-start;gap:20px">
+<article class="fo" tabindex="0" aria-describedby="t8" style="width:220px;border:1px solid #ececf1;border-radius:15px;padding:12px;display:flex;flex-direction:column;gap:8px"><div style="height:96px;border-radius:11px;background:linear-gradient(160deg,#f6f3fe,#ece4fb)" aria-hidden="true"></div><b style="color:#141118">Roadmap</b><span style="font-size:13px">What to build first, by value and effort.</span><span class="mem">Members only · sign in to open</span></article>
+<div id="t8" role="tooltip" style="margin-top:118px;background:#141118;color:#fff;border-radius:9px;padding:9px 12px;font-size:13px;max-width:240px">Create an account or sign in to open this tool.</div>
+</div>
+<span style="font-size:12.5px;color:#4a4553">The card is not a link: focus shows the tooltip and Enter does nothing.</span></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">4 · /demo subjects: Investor conversation chosen by keyboard (arrow keys)</span>
+<div class="pnl"><div role="tablist" aria-label="Subject" style="display:flex;gap:12px">
+<button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1"><b>Product walkthrough · 30 minutes</b><span>For founders and teams.</span></button>
+<button type="button" role="tab" class="tab fo" aria-selected="true"><b>Investor conversation</b><span>For investors and LPs.</span></button>
+<button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1"><b>Partnership enquiry</b><span>For partner firms.</span></button>
+</div><span style="font-size:12.5px;color:#4a4553">Arrow keys move between subjects; Tab moves on to the form.</span></div></div>
+
+<p style="grid-column:1 / -1;margin:0;font-size:13px;color:#4a4553">Focus is a 2px violet outline with a 3px offset everywhere on these pages; on the footer it is lilac (#c4b5fd).</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
