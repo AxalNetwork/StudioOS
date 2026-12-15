@@ -94,6 +94,12 @@
  * and the first five failures per build, never a line per healthy chunk.
  * This verifies HTTP delivery, not authenticated rendering or JS execution.
  *
+ * D10272-D10274 (#10272-#10274): the HTML's module entry must be in the
+ * current build manifest (one WARN when there is none); `/` is a shell route
+ * on the apex too; a hashed file with an empty body fails; `/api/health` is
+ * read twice over, for routing and for availability (`lib/apiSmoke.mjs`); and
+ * a Google config that is JSON but not an object fails.
+ *
  * Exit 0 when every check passes; exit 1 after checking both hosts.
  *
  * Invocation:
@@ -144,7 +150,8 @@ import { probeUnsignedWebhook } from './lib/webhookGuard.mjs';
 import { VERSION_PATH, versionVerdict } from './lib/deployProvenance.mjs';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assetPath, assetProblem, entriesFromLedger, entryRefsFromHtml, parseViteMapDeps } from './lib/spaChunks.mjs';
+import { assetPath, assetProblem, declaredLength, entriesFromLedger, entryIdentityProblem, entryRefsFromHtml, parseViteMapDeps } from './lib/spaChunks.mjs';
+import { googleConfigVerdict, healthProblem } from './lib/apiSmoke.mjs';
 import { CONNECTOR_READINESS_PATH, CONNECTOR_TOKEN_ENV, connectorReadinessGate, connectorReadinessVerdict, summaryMarkdown, warnLine } from './lib/connectorReadiness.mjs';
 import { shellCspProblems } from './lib/spaCsp.mjs';
 
@@ -221,9 +228,8 @@ const REQUIRED_SHELL_HEADERS = [
 // file to the same rule; this measures what the host actually sends).
 const GOOGLE_WINDOW_ROUTE = '/login';
 const GOOGLE_CONFIG_PATH = '/api/auth/google/config';
-// A Google OAuth web client ID's shape. Only the shape is checked: the value
-// is the deployment's, and nothing here prints it.
-const GOOGLE_CLIENT_ID_RE = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+// The client ID's shape and the rest of the config's verdict live in
+// `lib/apiSmoke.mjs` (googleConfigVerdict); nothing here prints the value.
 
 const hostsArg =
   process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ') ||
@@ -243,11 +249,9 @@ if (process.env.SKIP_LIVE_SMOKE === '1') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A route check declares the path and whether the SPA shell is required.
-// `shell: false` means "only require a 200 + HTML body" — used for the apex
-// root, a leniency from when another host served `/` on the apex (see the
-// note on that entry below).
-function routesForHost(base) {
-  const isApex = /\/\/axal\.vc/i.test(base);
+// Every route is a shell route since D10273: `shell: false` ("only require a
+// 200 + HTML body") is still understood by checkRoute, but nothing uses it.
+function routesForHost() {
   const appRoutes = [
     { path: '/about', shell: true },
     { path: '/dashboard', shell: true },
@@ -338,11 +342,14 @@ function routesForHost(base) {
     // and the worker's own older CTAs still arrive here.
     { path: '/docs', shell: true },
   ];
-  // Apex `/` is checked leniently (`shell: false`): it was a separate
-  // marketing page (GitHub Pages, then Cloudflare Pages) until 2026-09-01.
-  // Since 1d320dda9 the Worker's assets binding answers `/` on both hosts
-  // with the same shell; the leniency is kept as-is here, not yet tightened.
-  appRoutes.unshift({ path: '/', shell: !isApex });
+  // `/` is a shell route on both hosts (D10273, #10273). The apex root was a
+  // separate marketing page (GitHub Pages, then Cloudflare Pages) until
+  // 2026-09-01 and was checked only for a 200 HTML document, so a blank page
+  // passed there while the same page failed on app.axal.vc. Since 1d320dda9
+  // the Worker's assets binding answers `/` on both hosts with the built
+  // `docs/index.html`: the shell, with the home page's prerendered heading
+  // inside the mount node (scripts/prerender-og.mjs).
+  appRoutes.unshift({ path: '/', shell: true });
   return appRoutes;
 }
 
@@ -428,8 +435,32 @@ function extractAssetRefs(body) {
   return refs;
 }
 
-// Lightweight metadata fetch: we only need status + content-type, so cancel
-// the body stream instead of downloading the (often 500KB+) bundle.
+// D10273: how many bytes the body has, at least. A positive, uncompressed
+// Content-Length is taken at its word and the body is cancelled unread; only
+// when the length is absent, zero or compressed is the body read, and then
+// only until its first non-empty chunk, so the run never downloads a chunk.
+async function observedSize(res) {
+  const declared = declaredLength(res.headers.get('content-length'), res.headers.get('content-encoding'));
+  if (declared !== null || !res.body) {
+    try { await res.body?.cancel(); } catch { /* body already consumed/empty */ }
+    return declared ?? 0;
+  }
+  const reader = res.body.getReader();
+  let size = 0;
+  try {
+    while (size === 0) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value?.byteLength ?? 0;
+    }
+  } finally {
+    try { await reader.cancel(); } catch { /* already closed */ }
+  }
+  return size;
+}
+
+// Lightweight metadata fetch: status, content-type, cache policy and whether
+// the body is empty (observedSize), never the whole (often 500KB+) bundle.
 async function fetchAssetMeta(url) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -439,12 +470,9 @@ async function fetchAssetMeta(url) {
       signal: ctrl.signal,
       headers: { 'User-Agent': 'axal-spa-smoke/1.0' },
     });
-    try {
-      await res.body?.cancel();
-    } catch {
-      /* body already consumed/empty */
-    }
+    const size = await observedSize(res);
     return {
+      size,
       status: res.status,
       ctype: res.headers.get('content-type') || '',
       cacheControl: res.headers.get('cache-control') || '',
@@ -466,9 +494,10 @@ async function checkAsset(base, ref, quiet = false, attempts = RETRIES) {
   let lastErr = '';
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const { status, ctype, cacheControl } = await fetchAssetMeta(url);
+      const { status, ctype, cacheControl, size } = await fetchAssetMeta(url);
       // D9168: every hashed file the shell references, the entry module first, leaves as immutable.
-      const problem = assetProblem({ status, ctype, cacheControl }, ref);
+      // D10273: and none answers 200 with an empty body.
+      const problem = assetProblem({ status, ctype, cacheControl, size }, ref);
       if (!problem) return null;
       lastErr = problem;
     } catch (err) {
@@ -519,7 +548,11 @@ function assertRecordCard(body) {
 // Returns null on success, or a human-readable failure reason string. On
 // success, any hashed `/assets/*.{js,css}` the document references are added to
 // `assetSink` so the caller can verify they actually resolve on this host.
-async function checkRoute(base, route, assetSink, entrySink) {
+// D10272: with a current build manifest (`currentEntries`), every module entry
+// the HTML loads must be in it; without one, the HTML's entries seed the lazy
+// walk (`entrySink`) as they always did. The retries below are the allowance
+// for a host still propagating the deploy.
+async function checkRoute(base, route, assetSink, entrySink, currentEntries = []) {
   const url = base.replace(/\/$/, '') + route.path;
   let lastErr = '';
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
@@ -540,6 +573,8 @@ async function checkRoute(base, route, assetSink, entrySink) {
         if (route.path === GOOGLE_WINDOW_ROUTE) problems.push(...assertOpenerPolicy(headers));
         if (route.path === GOOGLE_WINDOW_ROUTE) problems.push(...assertSignInPolicy(headers, body));
         if (route.card) problems.push(...assertRecordCard(body));
+        const stale = entryIdentityProblem(entryRefsFromHtml(body, base), currentEntries);
+        if (stale) problems.push(stale);
       } else if (!/<html|<!doctype/i.test(body)) {
         problems.push('body is not an HTML document');
       }
@@ -548,15 +583,13 @@ async function checkRoute(base, route, assetSink, entrySink) {
         // asset collection may omit it. Normalize to a no-op sink so this path
         // stays safe without a redundant truthiness guard.
         const sink = assetSink ?? { add() {} };
-        // The apex root is a `shell: false` route (a healthy HTML response is
-        // all this checker asserts there), a leniency from when a separate
-        // marketing site answered `/` on the apex and its asset manifest could
-        // not be mixed with the Worker's. Both hosts' `/` now come from the
-        // Worker's assets binding, but only `shell: true` routes feed the
-        // asset checks, so the split is kept.
+        // Only shell routes feed the asset checks. The HTML's entries seed the
+        // lazy walk only when no current manifest was given: with one, they
+        // were just checked to be members of it (D10272), and the walk starts
+        // from the manifest itself.
         if (route.shell) {
           for (const ref of extractAssetRefs(body)) sink.add(ref);
-          for (const ref of entryRefsFromHtml(body, base)) entrySink?.add(ref);
+          if (currentEntries.length === 0) for (const ref of entryRefsFromHtml(body, base)) entrySink?.add(ref);
         }
         return null;
       }
@@ -582,7 +615,13 @@ async function checkRoute(base, route, assetSink, entrySink) {
 // or `/api/*` left `run_worker_first` and the assets binding's SPA fallback
 // answered with `index.html`. (Before 2026-09-01 it was the apex's other
 // host — GitHub Pages, then Cloudflare Pages — answering with its HTML 404.)
-async function checkApiRouting(base, probePath = API_PROBE_PATH) {
+//
+// D10274: with `health` set (the default `/api/health` probe only), the same
+// answer is also held to the health contract, and the result is
+// `{ routing, health }`: a JSON 503 reaches the Worker (routing passes) and
+// is not up (health fails). Both are retried together, so a host that is
+// still starting gets the same allowance as any other request.
+async function checkApiRouting(base, probePath = API_PROBE_PATH, { health = false } = {}) {
   const url = base.replace(/\/$/, '') + probePath;
   // Both hosts are Workers Custom Domains (since 2026-09-01, 1d320dda9); the
   // apex/app split below only chooses which failure text is printed. Match the
@@ -590,7 +629,9 @@ async function checkApiRouting(base, probePath = API_PROBE_PATH) {
   // `//app.axal.vc`) so each host gets its own message.
   const isApex = /\/\/axal\.vc/i.test(base);
   let lastErr = '';
+  let lastHealth = null;
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
+    lastHealth = health ? 'Worker not reached, so health was not read' : null;
     try {
       const { status, ctype, body } = await fetchOnce(url);
       const isHtml = /text\/html/i.test(ctype) || looksLikeHtml(body);
@@ -608,7 +649,10 @@ async function checkApiRouting(base, probePath = API_PROBE_PATH) {
             `to the Worker (Worker error page or custom-domain misconfig)`;
       } else if (isJson) {
         // Worker reached (any status — a JSON 401 still proves routing works).
-        return null;
+        lastErr = '';
+        if (!health) return null;
+        lastHealth = healthProblem(status, body);
+        if (!lastHealth) return { routing: null, health: null };
       } else {
         lastErr =
           `non-JSON API response (HTTP ${status}, ` +
@@ -619,12 +663,12 @@ async function checkApiRouting(base, probePath = API_PROBE_PATH) {
     }
     if (attempt < RETRIES) {
       console.log(
-        `[spa-live]   retry ${attempt}/${RETRIES - 1} for ${url} (${lastErr})`,
+        `[spa-live]   retry ${attempt}/${RETRIES - 1} for ${url} (${lastErr || lastHealth})`,
       );
       await sleep(RETRY_MS);
     }
   }
-  return lastErr;
+  return health ? { routing: lastErr || null, health: lastHealth } : lastErr;
 }
 
 // D8073 — `GET /api/public/version` names the build that answers, from the
@@ -655,36 +699,17 @@ async function checkServedVersion(base) {
 // rate-limit exempt, so it must answer on every deploy; a host where it does
 // not answer is a host where every click quietly takes the redirect. Returns
 // null when healthy, else a reason. The client ID is never echoed: a reason
-// names only which field is wrong.
+// names only which field is wrong. The verdict, including the D10274 refusal of
+// a 200 body that is JSON but not an object, is `googleConfigVerdict`.
 async function checkGoogleConfig(base) {
   const url = base.replace(/\/$/, '') + GOOGLE_CONFIG_PATH;
   let lastErr = '';
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
     try {
       const { status, ctype, body } = await fetchOnce(url);
-      const problems = [];
-      if (status !== 200) problems.push(`HTTP ${status} (expected 200)`);
-      if (!/application\/json/i.test(ctype)) problems.push(`Content-Type "${ctype || '(none)'}" is not JSON`);
-      let cfg = null;
-      try { cfg = JSON.parse(body); } catch { problems.push('body is not JSON'); }
-      // The fields are read only off a 200: a JSON 404 means the route is
-      // not deployed, and listing its missing fields would bury that.
-      if (status === 200 && cfg && typeof cfg === 'object') {
-        if (typeof cfg.configured !== 'boolean') problems.push('`configured` is not a boolean');
-        if (typeof cfg.popup !== 'boolean') problems.push('`popup` is not a boolean');
-        if (cfg.popup === true && cfg.configured !== true) problems.push('`popup` is on while `configured` is not');
-        if (cfg.popup === true) {
-          if (typeof cfg.client_id !== 'string' || !GOOGLE_CLIENT_ID_RE.test(cfg.client_id)) {
-            problems.push('`client_id` is not shaped like a Google web client ID while `popup` is on');
-          }
-        } else if (cfg.client_id !== null) {
-          problems.push('`client_id` is handed out while `popup` is off');
-        }
-      }
-      if (problems.length === 0) {
-        return { ok: true, popup: cfg.popup, configured: cfg.configured };
-      }
-      lastErr = problems.join('; ');
+      const verdict = googleConfigVerdict(status, ctype, body);
+      if (verdict.ok) return verdict;
+      lastErr = verdict.problems.join('; ');
     } catch (err) {
       lastErr = `request failed: ${err?.message || err}`;
     }
@@ -851,6 +876,11 @@ async function main() {
     console.error(`[spa-live] FAIL  ${problem}`);
     failures.push(problem);
   }
+  if (builds.current.length === 0) {
+    // D10272: a manual run against a custom host has no manifest. Say so once;
+    // it is not a failure (an unreadable manifest already failed above).
+    console.warn('[spa-live] WARN  Entry identity not checked: no current build manifest (SMOKE_CURRENT_BUILD or SMOKE_BUILD_DIR), so the HTML\'s entry is not compared with the build just shipped.');
+  }
   if (builds.previous.entries.length === 0) {
     console.warn(`[spa-live] WARN  Previous build not verified: ${builds.previous.reason}.`);
     if (process.env.GITHUB_STEP_SUMMARY) {
@@ -873,13 +903,28 @@ async function main() {
     // else.
     {
       const apiUrl = base.replace(/\/$/, '') + API_PROBE_PATH;
-      const reason = await checkApiRouting(base);
+      // D10274: the default probe is also the availability check. Another
+      // SMOKE_API_PROBE path proves routing only, and its PASS line says so.
+      const isHealth = API_PROBE_PATH === '/api/health';
+      const result = await checkApiRouting(base, API_PROBE_PATH, { health: isHealth });
+      const reason = isHealth ? result.routing : result;
       if (reason) {
         console.error(`[spa-live] FAIL  ${apiUrl} — ${reason}`);
         failures.push(`${apiUrl} — ${reason}`);
         if (/\/\/axal\.vc/i.test(base)) apexApiRoutingFailed = true;
       } else {
-        console.log(`[spa-live] PASS  ${apiUrl} (API reaches Worker, limiter EXEMPT)`);
+        const scope = isHealth ? '' : `; routing only, availability not checked on ${API_PROBE_PATH}`;
+        console.log(`[spa-live] PASS  ${apiUrl} (API reaches Worker, limiter EXEMPT${scope})`);
+      }
+      // Its own row, after routing: a Worker that answers JSON but is not up.
+      // Routing failures carry the routing help text; this one never does.
+      if (isHealth && !reason) {
+        if (result.health) {
+          console.error(`[spa-live] FAIL  ${apiUrl} — ${result.health}`);
+          failures.push(`${apiUrl} — ${result.health}`);
+        } else {
+          console.log(`[spa-live] PASS  ${apiUrl} (Worker up: HTTP 200, status "ok")`);
+        }
       }
       exemptProbeOk[base] = !reason;
     }
@@ -954,12 +999,14 @@ async function main() {
 
     const routes = routesForHost(base);
     const assetSink = new Set();
+    // D10272: the walk starts from the build just shipped. The HTML's own
+    // entries join it only when no current manifest was given.
     const entrySink = new Set(builds.current);
     const assetChecks = new Map();
     const entryChecks = new Map();
     for (const route of routes) {
       const url = base.replace(/\/$/, '') + route.path;
-      const reason = await checkRoute(base, route, assetSink, entrySink);
+      const reason = await checkRoute(base, route, assetSink, entrySink, builds.current);
       if (reason) {
         console.error(`[spa-live] FAIL  ${url} — ${reason}`);
         failures.push(`${url} — ${reason}`);

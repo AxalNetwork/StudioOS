@@ -3,11 +3,12 @@
 // replay `--backtest`, or pick the PR base's trace; never skips CI execution.
 //
 // D5610: advisory selection records only. CI still executes the full suite.
-import { readFileSync, writeFileSync, readdirSync, existsSync, globSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { select, score, report, ALWAYS, traceAtOrBefore, replayInputs } from './lib/selectTests.mjs';
+import { suiteFiles } from './lib/testSuites.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const json = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
@@ -17,14 +18,9 @@ const runGit = (args) => {
   return r.stdout.trim();
 };
 
+// D10227: the same suite list the tracer expects (`ci/merge-test-deps.mjs` EXPECTED), from one module.
 export function testFiles() {
-  const { scripts } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
-  return [...new Set(['test:frontend', 'test:worker', 'test:meeting-bot', 'test:retention'].flatMap((key) => {
-    const cmd = scripts[key];
-    const part = cmd.slice(cmd.indexOf(' --test ') + 8).split(' && ')[0];
-    const patterns = part.match(/'[^']*'|"[^"]*"|\S+/g) || [];
-    return patterns.flatMap((p) => [...globSync(p.replace(/^['"]|['"]$/g, ''), { cwd: root })]);
-  }))].sort();
+  return suiteFiles();
 }
 
 export function importGraph(tests) {
@@ -77,12 +73,16 @@ export function main(argv) {
         const unzip = spawnSync('unzip', ['-p', zip, 'test-deps.json'], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
         if (unzip.status !== 0) throw new Error('trace unreadable');
         const deps = JSON.parse(unzip.stdout);
+        // D10230: the same artifact's timings name the tests it never traced; without them the trace is incomplete.
+        const timings = spawnSync('unzip', ['-p', zip, 'test-timings.json'], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
+        let untraced = null;
+        try { if (timings.status === 0) untraced = JSON.parse(timings.stdout).untraced; } catch { untraced = null; }
         if (deps.sha !== episode.trace.sha) throw new Error('trace names another commit');
         const changed = [];
         const fields = runGit(['diff', '--name-status', '-z', '--no-renames', episode.parentCommit, episode.firstRedCommit]).split('\0');
         for (let i = 0; i + 1 < fields.length; i += 2) changed.push({ status: fields[i], path: fields[i + 1] });
         const ageCommits = Number(runGit(['rev-list', '--count', `${episode.trace.sha}..${episode.parentCommit}`]));
-        writeFileSync(resolve(dir, `${episode.firstRedCommit}.json`), JSON.stringify(replayInputs({ changed, deps, traceCreatedAt: episode.trace.createdAt, ageCommits })));
+        writeFileSync(resolve(dir, `${episode.firstRedCommit}.json`), JSON.stringify(replayInputs({ changed, deps, untraced, traceCreatedAt: episode.trace.createdAt, ageCommits })));
         console.log(`${episode.firstRedCommit}: evidence written`);
       } catch (error) {
         console.log(`${episode.firstRedCommit}: no evidence (${error.message})`);
@@ -106,7 +106,9 @@ export function main(argv) {
       }
       const selection = select(episode);
       const result = score(selection, { verdict: 'pr_failure', failures: episode.failingFiles.map((file) => ({ file })) });
-      console.log(`${episode.firstRedCommit}: ${result.misses.length ? 'MISS' : 'PASS'} ${JSON.stringify(result.misses)}`);
+      // D10230: a full fallback lists every file, so it cannot miss; it is reported as FULL, never as a PASS.
+      const verdict = result.scoring !== 'scored' ? 'UNSCORED' : result.misses.length ? 'MISS' : selection.mode === 'full' ? `FULL (${selection.reason})` : 'PASS';
+      console.log(`${episode.firstRedCommit}: ${verdict} ${JSON.stringify(result.misses)}`);
     }
     return;
   }
@@ -126,13 +128,13 @@ export function main(argv) {
       ageCommits = Number(runGit(['rev-list', '--count', `${deps.sha}..${base}`]));
     }
     const trace = deps && { ...deps, generatedAt: deps.generatedAt || process.env.TRACE_CREATED_AT };
-    selection = select({ changed, deps: trace, tests, graph: deps ? importGraph(tests) : {}, meta: { now: Date.now(), ageCommits } });
+    selection = select({ changed, deps: trace, tests, meta: { now: Date.now(), ageCommits } });
   } catch { /* a missing base, stale commit or failed read never narrows execution */ }
   const failureFiles = recordsIn(resolve(root, value('--failures', 'ci-failures')));
   // Only the agreed machine-readable contract can score. Missing/unknown schema remains unscored.
   const evidence = failureFiles.filter((f) => f.verdict === 'pr_failure' && Array.isArray(f.failures));
   const failure = evidence.length ? { verdict: 'pr_failure', failures: evidence.flatMap((f) => f.failures) } : null;
-  const record = { kind: 'selection-shadow', version: 1, run: process.env.GITHUB_RUN_ID || null, sha: process.env.GITHUB_SHA || null, always: ALWAYS, ...selection, ...score(selection, failure) };
+  const record = { kind: 'selection-shadow', version: 1, run: process.env.GITHUB_RUN_ID || null, attempt: process.env.GITHUB_RUN_ATTEMPT || null, sha: process.env.GITHUB_SHA || null, always: ALWAYS, ...selection, ...score(selection, failure) };
   writeFileSync(resolve(root, value('--output', 'selection-shadow.json')), `${JSON.stringify(record, null, 2)}\n`);
   console.log(JSON.stringify({ mode: record.mode, reason: record.reason, scoring: record.scoring, misses: record.misses, selected: record.files.length, total: tests.length }));
 }
