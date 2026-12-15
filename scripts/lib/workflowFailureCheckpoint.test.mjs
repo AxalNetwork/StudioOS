@@ -1,3 +1,6 @@
+// D6387 (#10270, #10271): the scheduled reporter's durable checkpoint on a
+// pinned issue: restore order, write-after-success, loud failure on an
+// unreadable or foreign marker, activation provenance and cold recovery.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -12,7 +15,7 @@ const bot = { login: 'github-actions[bot]' };
 const root = '/repos/AxalNetwork/StudioOS';
 const marker = state => '<!-- studioos-workflow-failure-checkpoint:v1 ' + JSON.stringify(state) + ' -->';
 
-async function fixture(t, { durable, cache, rejectRead, rejectReport, rejectWrite } = {}) {
+async function fixture(t, { durable, cache, rejectRead, rejectReport, rejectWrite, comments, issue, reporter, failedRun } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'workflow-checkpoint-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const env = { CURSOR_FILE: join(directory, 'cursor.json'), GITHUB_STEP_SUMMARY: join(directory, 'summary'),
@@ -23,10 +26,10 @@ async function fixture(t, { durable, cache, rejectRead, rejectReport, rejectWrit
   const options = { async api(path, init = {}) {
     calls.push(path);
     const u = new URL(path, 'https://api.github.com');
-    if (u.pathname === root + '/issues/99') return { number: 99 };
+    if (u.pathname === root + '/issues/99') return issue ?? { number: 99 };
     if (u.pathname === root + '/issues/99/comments' && !init.method) {
       if (rejectRead) throw new Error('github_http_503');
-      return comment ? [comment] : [];
+      return comments ?? (comment ? [comment] : []);
     }
     if (u.pathname === root + '/issues/99/comments' || u.pathname === root + '/issues/comments/80') {
       if (rejectWrite) throw new Error('github_http_503');
@@ -45,14 +48,15 @@ async function fixture(t, { durable, cache, rejectRead, rejectReport, rejectWrit
     }
     if (path.includes('/jobs?')) return { total_count: 0, jobs: [] };
     assert.equal(u.pathname, root + '/actions/runs');
-    if (rejectReport) {
+    if (rejectReport || failedRun) {
       return { total_count: 1, workflow_runs: [{ id: 1, run_attempt: 1, workflow_id: 1,
         repository: { full_name: 'AxalNetwork/StudioOS' }, status: 'completed', conclusion: 'failure',
         created_at: new Date(now - 1000).toISOString(), updated_at: new Date(now).toISOString() }] };
     }
     return { total_count: 0, workflow_runs: [] };
-  }, hints: async () => ({}), reporter: { async report() { throw new Error('unconfirmed_issue_write'); } } };
-  return { env, calls, writes, issues, run: () => runScheduledReconciliation(options, workflowOutcomeSummary(), env, now) };
+  }, hints: async () => ({}), reporter: reporter ?? { async report() { throw new Error('unconfirmed_issue_write'); } } };
+  const control = { set rejectWrite(value) { rejectWrite = value; } };
+  return { env, calls, writes, issues, control, run: () => runScheduledReconciliation(options, workflowOutcomeSummary(), env, now) };
 }
 
 test('durable state restores without cache and is patched only after the complete scan', async t => {
@@ -71,6 +75,7 @@ test('durable cursor outranks a cache and cache can seed an empty issue', async 
   const cache = { ...snapshot, until: snapshot.until + hour };
   const first = await fixture(t, { durable: snapshot, cache });
   const second = await fixture(t, { cache });
+  second.env.WORKFLOW_FAILURE_ACTIVATION = new Date(cache.activation).toISOString().replace('.000Z', 'Z');
   for (const [f, state] of [[first, snapshot], [second, cache]]) {
     await f.run();
     const range = new URL(f.calls.find(p => p.includes('/actions/runs?')), 'https://api.github.com').searchParams.get('created');
@@ -129,4 +134,87 @@ test('a cold recovery reports the uncovered interval and persists the separate r
   assert.equal(next.activation, now - 48 * hour);
   assert.equal(next.recoveryFloor, now - 24 * hour);
   assert.deepEqual(f.writes, [{ body: marker(next) }]);
+});
+
+const iso = value => new Date(value).toISOString().replace('.000Z', 'Z');
+
+test('a cache cannot seed the issue without the fixed rollout time, and the failure names the last scan', async t => {
+  const f = await fixture(t, { cache: snapshot });
+  await assert.rejects(f.run(), /checkpoint_activation_not_configured/);
+  const summary = await readFile(f.env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /Last known complete scan: 2026-11-15T02:00:00.000Z \(from the cache, not verified\)/);
+  assert.equal(f.calls.some(p => p.includes('/actions/')), false);
+  assert.equal(f.writes.length, 0);
+});
+
+test('a cache-seeded activation that moved forward is replaced by the rollout time and its gap is alerted', async t => {
+  const f = await fixture(t, { cache: snapshot });
+  f.env.WORKFLOW_FAILURE_ACTIVATION = iso(now - 30 * hour);
+  await f.run();
+  const next = JSON.parse(await readFile(f.env.CURSOR_FILE, 'utf8'));
+  assert.equal(next.activation, now - 30 * hour);
+  assert.equal(next.recoveryFloor, snapshot.activation);
+  assert.equal(f.issues.length, 1);
+  assert.match(f.issues[0].body, /Potentially uncovered completion interval: \[2026-11-14T06:00:00.000Z, 2026-11-14T16:00:00.000Z\)/);
+  assert.deepEqual(f.writes, [{ body: marker(next) }]);
+});
+
+test('a cache-seeded activation earlier than the rollout time takes the rollout time without a gap alert', async t => {
+  const f = await fixture(t, { cache: snapshot });
+  f.env.WORKFLOW_FAILURE_ACTIVATION = iso(now - 15 * hour);
+  await f.run();
+  const next = JSON.parse(await readFile(f.env.CURSOR_FILE, 'utf8'));
+  assert.equal(next.activation, now - 15 * hour);
+  assert.equal('recoveryFloor' in next, false);
+  assert.equal(f.issues.length, 0);
+});
+
+test('a durable activation that differs from the configured rollout time fails red and writes nothing', async t => {
+  const f = await fixture(t, { durable: snapshot, cache: { ...snapshot, until: snapshot.until + hour } });
+  f.env.WORKFLOW_FAILURE_ACTIVATION = iso(snapshot.activation - hour);
+  await assert.rejects(f.run(), /activation_provenance_mismatch/);
+  const summary = await readFile(f.env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /activation_provenance_mismatch.*Last known complete scan: 2026-11-15T03:00:00.000Z/);
+  assert.equal(f.calls.some(p => p.includes('/actions/')), false);
+  assert.equal(f.writes.length, 0);
+});
+
+test('only one well-formed marker from the bot on the configured issue is accepted', async t => {
+  const foreign = { id: 81, user: { login: 'someone' }, body: marker({ ...snapshot, until: snapshot.until + 5 * hour }) };
+  const ignored = await fixture(t, { durable: snapshot, comments: [foreign, { id: 80, user: bot, body: marker(snapshot) }] });
+  await ignored.run();
+  const range = new URL(ignored.calls.find(p => p.includes('/actions/runs?')), 'https://api.github.com').searchParams.get('created');
+  assert.equal(Date.parse(range.split('..')[0]), snapshot.until - 120000, 'a marker from another author is not state');
+  for (const [failure, message] of [
+    [{ comments: [{ id: 80, user: bot, body: marker(snapshot) }, { id: 82, user: bot, body: marker(snapshot) }] }, /ambiguous_checkpoint_comment/],
+    [{ comments: [{ id: 80, user: bot, body: 'see ' + marker(snapshot) }] }, /malformed_checkpoint_comment/],
+    [{ comments: [{ id: 80, user: bot, body: '<!-- studioos-workflow-failure-checkpoint:v1 [1] -->' }] }, /malformed_checkpoint_comment/],
+    [{ issue: { number: 99, pull_request: {} } }, /invalid_checkpoint_issue/],
+    [{ issue: { number: 98 } }, /invalid_checkpoint_issue/],
+  ]) {
+    const f = await fixture(t, { cache: snapshot, ...failure });
+    await assert.rejects(f.run(), message);
+    assert.match(await readFile(f.env.GITHUB_STEP_SUMMARY, 'utf8'), /could not be read or verified/);
+    assert.equal(f.writes.length, 0);
+  }
+});
+
+test('a durable write that fails after the report keeps the cursor, and the re-run reports the same exact attempt once', async t => {
+  const receipts = new Map(), seen = [];
+  const reporter = { async report({ run }) {
+    const key = run.id + ':' + run.run_attempt;
+    seen.push(key);
+    if (receipts.has(key)) return { action: 'duplicate', issueNumber: receipts.get(key) };
+    receipts.set(key, 500);
+    return { action: 'opened', issueNumber: 500 };
+  } };
+  const f = await fixture(t, { durable: snapshot, cache: snapshot, reporter, failedRun: true, rejectWrite: true });
+  await assert.rejects(f.run());
+  assert.deepEqual(JSON.parse(await readFile(f.env.CURSOR_FILE)), snapshot);
+  f.control.rejectWrite = false;
+  await f.run();
+  assert.deepEqual(seen, ['1:1', '1:1'], 'the re-run scans the same interval again');
+  assert.equal(receipts.size, 1);
+  assert.equal(f.writes.length, 1);
+  assert.equal(JSON.parse(await readFile(f.env.CURSOR_FILE)).until, now);
 });

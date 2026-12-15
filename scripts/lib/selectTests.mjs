@@ -15,7 +15,7 @@ export const GENERATED_INPUTS = Object.freeze({
   'cloudflare-worker/src/services/agents/skillLibrary.generated.ts': ['scripts/build-skill-library.mjs', 'cloudflare-worker/src/services/agents/skills/'],
 });
 
-export function select({ changed, deps, tests, graph = {}, meta = {} }) {
+export function select({ changed, deps, tests, meta = {} }) {
   const all = [...new Set(tests)].sort();
   const full = (reason) => ({ mode: 'full', reason, files: all, fraction: all.length ? 1 : 0 });
   const changes = changed.map((c) => typeof c === 'string' ? { path: c, status: 'M' } : c);
@@ -26,6 +26,12 @@ export function select({ changed, deps, tests, graph = {}, meta = {} }) {
   if (!deps || typeof deps !== 'object' || Array.isArray(deps) || !deps.tests || typeof deps.tests !== 'object' || Array.isArray(deps.tests)) return full('missing-or-invalid-trace');
   const age = meta.now - Date.parse(deps.generatedAt);
   if (!Number.isFinite(age) || age < 0 || age > DAY || !Number.isInteger(meta.ageCommits) || meta.ageCommits < 0 || meta.ageCommits > STALE_COMMITS) return full('stale-trace');
+  // D10230: only a trace marked complete, with a row for every test this change does not touch, may narrow. A
+  // test with no row would fall back to its static import graph, which misses fs reads (#5610 measured 24.6%).
+  // A test the change adds or edits is selected as changed, so it needs no row.
+  if (deps.complete !== true) return full('incomplete-trace');
+  const touched = new Set(changes.map((c) => c.path));
+  if (all.some((t) => !deps.tests[t] && !touched.has(t))) return full('incomplete-trace');
   const changedPaths = new Set(changes.map((c) => c.path));
   for (const [output, inputs] of Object.entries({ ...GENERATED_INPUTS, ...meta.generated })) {
     if (changes.some((c) => inputs.some((i) => i.endsWith('/') ? c.path.startsWith(i) : c.path === i))) changedPaths.add(output);
@@ -41,18 +47,9 @@ export function select({ changed, deps, tests, graph = {}, meta = {} }) {
       if (trace.opaque || files.length > FAN_IN_MAX || files.some((f) => changedPaths.has(f))) selected.add(t);
       // Only additions/deletions affect a directory listing; modifications affect file readers.
       if (changes.some((c) => /^[ADR]/.test(c.status) && trace.directories.some((d) => (d === '.' || d === '' || c.path.startsWith(`${d.replace(/\/$/, '')}/`))))) selected.add(t);
-    } else {
-      // Static transitive import closure for tests not yet traced. Missing graph is unsafe.
-      if (!Array.isArray(graph[t])) return full('missing-static-graph');
-      const seen = new Set();
-      const visit = (file) => {
-        if (seen.has(file)) return;
-        seen.add(file);
-        for (const dep of graph[file] || []) visit(dep);
-      };
-      visit(t);
-      if ([...seen].some((f) => changedPaths.has(f))) selected.add(t);
     }
+    // D10230: a test with no row is reached here only when this change adds or edits it, and is already selected.
+    // The static import closure that used to stand in for a missing row is gone: it cannot see fs reads.
   }
   const files = [...selected].sort();
   const fraction = all.length ? files.length / all.length : 0;
@@ -71,13 +68,38 @@ export function score(selection, failure) {
   return { scoring: 'scored', failing, misses: failing.filter((f) => !selection.files.includes(f)) };
 }
 
+export const GATE_RUNS = 300;
+
+// D5610-p5 (#10228, owner answer A): a run counts toward the gate only when the selector narrowed it
+// (`mode: 'selected'`) and it is the first record of its run id and attempt (or head SHA when no run id). A full
+// fallback lists every file, so it cannot miss and proves nothing about selection; a copy of a record proves
+// nothing twice. Both are reported in their own columns. A miss in any scored record, full ones included, still
+// fails the gate: a full-mode miss is a failing file outside the inventory.
+export const runKey = (r) => /^\d+$/.test(String(r?.run ?? '')) ? `run:${r.run}:${/^\d+$/.test(String(r.attempt ?? '')) ? r.attempt : '1'}`
+  : /^[a-f0-9]{40}$/.test(r?.sha || '') ? `sha:${r.sha}` : null;
+
 export function report(records) {
   const scored = records.filter((r) => r.scoring === 'scored');
+  const seen = new Set();
+  let duplicates = 0, unidentified = 0;
+  const distinct = [];
+  for (const r of records) {
+    const key = runKey(r);
+    if (!key) { unidentified += 1; continue; }
+    if (seen.has(key)) { duplicates += 1; continue; }
+    seen.add(key);
+    distinct.push(r);
+  }
+  const counted = distinct.filter((r) => r.scoring === 'scored' && r.mode === 'selected' && Array.isArray(r.misses));
+  const misses = scored.reduce((n, r) => n + (Array.isArray(r.misses) ? r.misses.length : 0), 0);
   return {
     runs: records.length, failing: scored.length, unscored: records.length - scored.length,
-    misses: scored.reduce((n, r) => n + r.misses.length, 0),
+    misses,
     fallbackFraction: records.length ? records.filter((r) => r.mode === 'full').length / records.length : null,
-    gate: scored.length >= 300 && scored.every((r) => r.misses.length === 0) ? 'backtest-required' : 'not-met',
+    counted: counted.length,
+    fullFallbacks: distinct.filter((r) => r.scoring === 'scored' && r.mode === 'full').length,
+    duplicates, unidentified,
+    gate: counted.length >= GATE_RUNS && misses === 0 && scored.every((r) => Array.isArray(r.misses)) ? 'backtest-required' : 'not-met',
   };
 }
 
@@ -89,7 +111,10 @@ export function traceAtOrBefore(commits, artifacts) {
   const rows = Array.isArray(artifacts) ? artifacts : [];
   for (const [ageCommits, sha] of (Array.isArray(commits) ? commits : []).slice(0, STALE_COMMITS + 1).entries()) {
     if (!/^[a-f0-9]{40}$/.test(sha)) return null;
-    const hit = rows.filter((a) => a && !a.expired && a.name === `test-deps-${sha}` && a.workflow_run?.head_sha === sha && Number.isSafeInteger(a.id) && a.id > 0 && typeof a.created_at === 'string')
+    // D10230: a run known to have failed or been cancelled never supplies a trace. Artifact listings do not carry the
+    // run's conclusion; the trace's own `complete` flag, checked by select(), is what refuses a partial one.
+    const hit = rows.filter((a) => a && !a.expired && a.name === `test-deps-${sha}` && a.workflow_run?.head_sha === sha
+      && (a.workflow_run?.conclusion === undefined || a.workflow_run.conclusion === 'success') && Number.isSafeInteger(a.id) && a.id > 0 && typeof a.created_at === 'string')
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)[0];
     if (hit) return { id: hit.id, created_at: hit.created_at, sha, ageCommits };
   }
@@ -99,10 +124,13 @@ export function traceAtOrBefore(commits, artifacts) {
 // D5610-p3: the replay inputs for one red-main episode: the first red commit's own change, judged against the
 // trace at or before its parent. Tests are the trace's keys plus changed test files (new tests are selected as
 // changed); a failing file outside both is never selected, so it counts as a miss, never as a pass.
-export function replayInputs({ changed, deps, traceCreatedAt, ageCommits }) {
+// D10230: a recorded trace from before `complete` existed is complete only when its own test-timings.json listed no
+// untraced test. Without that list it is incomplete, and the replay is a full fallback, never a pass.
+export function replayInputs({ changed, deps, untraced, traceCreatedAt, ageCommits }) {
   const added = changed.filter((c) => !/^D/.test(c.status) && /\.test\.(?:mjs|ts)$/.test(c.path)).map((c) => c.path);
   const tests = [...new Set([...Object.keys(deps?.tests || {}), ...added])].sort();
   const graph = Object.fromEntries(tests.filter((t) => !deps?.tests?.[t]).map((t) => [t, []]));
-  const trace = deps && { ...deps, generatedAt: deps.generatedAt || traceCreatedAt };
+  const trace = deps && { ...deps, generatedAt: deps.generatedAt || traceCreatedAt,
+    complete: typeof deps.complete === 'boolean' ? deps.complete : Array.isArray(untraced) && untraced.length === 0 };
   return { changed, deps: trace, tests, graph, meta: { now: Date.parse(traceCreatedAt), ageCommits } };
 }

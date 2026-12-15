@@ -465,6 +465,136 @@ test('EX-20 live details: changed or fresh revisions require explicit Reload and
   }
 });
 
+/**
+ * S39's sequence (#9816): typed text, Save refused 409 stale, and the draft
+ * replaced elsewhere before the stale details are read, so the page asks for
+ * an explicit Reload. `plain` is the other conflict: Save refused because the
+ * draft's revision already moved.
+ */
+async function toReplacement(s, f, { plain = false } = {}) {
+  await type(f, 'advisor-profile-headline', '[My kept edit]');
+  const replace = () => { s.draft = { ...s.draft, revision: 'rev-other', profile: { ...s.draft.profile, headline: '[Replacement private text]' } }; };
+  if (plain) replace();
+  else {
+    moved(s);
+    const save = s.draftApi.save;
+    s.draftApi.save = async (...a) => { try { return await save(...a); } finally { s.draftApi.save = save; replace(); } };
+  }
+  await f.submit();
+  await observed(f, () => Boolean(tid(f, 'profile-conflict')), 'the replacement is a conflict');
+}
+
+test('EX-20 A (owner, 10 Dec): on a plain conflict the kept line follows later typing, including after a failed Reload', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[My kept edit\]/);
+    await type(f, 'advisor-profile-headline', '[Typed after the conflict]');
+    assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[Typed after the conflict\]/);
+    assert.doesNotMatch(textOf(tid(f, 'profile-conflict-kept')), /My kept edit/, 'the line is the live text, not the snapshot');
+    const before = s.calls.length;
+    s.fail.get = { err: refusal(503, 'unavailable'), times: 1 };
+    await f.click('Reload draft');
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), 'a failed Reload says so');
+    await type(f, 'advisor-profile-headline', '[Typed after a failed Reload]');
+    assert.match(textOf(tid(f, 'profile-conflict-kept')), /Headline: \[Typed after a failed Reload\]/);
+    assert.ok(!s.calls.slice(before).some((c) => ['save', 'publish', 'discard', 'upsertMyAdvisor'].includes(c)), 'typing and a failed Reload write nothing');
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 live details: a failed explicit Reload keeps the typed text, basis and conflict, and Retry only reads', async () => {
+  // S39 (#9816): the published read succeeding while the draft read fails used to seed the published profile over the text.
+  for (const [failing, plain] of [['get', false], ['getMyAdvisor', false], ['get', true]]) {
+    const s = liveStore(); const f = await mount(s);
+    try {
+      await toReplacement(s, f, { plain });
+      if (failing === 'get') s.fail.get = { err: refusal(503, 'unavailable'), times: 1 };
+      else { const real = s.profileApi.getMyAdvisor; let once = true; s.profileApi.getMyAdvisor = async () => { if (once) { once = false; throw refusal(503, 'unavailable'); } return real(); }; }
+      const before = s.calls.length;
+      await f.click('Reload draft');
+      await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), `${failing}: a failed Reload says so`);
+      assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]', `${failing}: the typed text stays`);
+      assert.ok(tid(f, 'profile-conflict'), `${failing}: the conflict and its kept edits stay`);
+      assert.match(textOf(tid(f, 'profile-conflict-kept')), /My kept edit/);
+      if (!plain) {
+        assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true, `${failing}: Save stays off`);
+        assert.equal(f.props(tid(f, 'profile-publish')).disabled, true, `${failing}: Publish stays off`);
+      }
+      assert.ok(!s.calls.slice(before).some((c) => ['save', 'publish', 'discard', 'upsertMyAdvisor'].includes(c)), `${failing}: a failed Reload only reads`);
+      await f.click('Try again');
+      await observed(f, () => f.props(tid(f, 'advisor-profile-headline'))?.value === '[Replacement private text]', `${failing}: Retry adopts the replacement once both reads succeed`);
+      assert.ok(!tid(f, 'profile-conflict'), `${failing}: the conflict clears after a complete Reload`);
+      assert.ok(!s.calls.slice(before).some((c) => ['save', 'publish', 'discard', 'upsertMyAdvisor'].includes(c)), `${failing}: Retry only reads`);
+      assert.equal(s.publicView().headline, plain ? PUBLISHED.headline : '[Published somewhere else]', `${failing}: nothing private was published`);
+    } finally { await f.unmount(); }
+  }
+});
+
+test('EX-20 live details: an in-flight Reload keeps the form read-only and a late reply after unmount changes nothing', async () => {
+  const s = liveStore(); const f = await mount(s); const pending = deferred(); const get = s.draftApi.get;
+  try {
+    // A plain conflict leaves the form editable, so only the Reload itself makes it read-only.
+    await toReplacement(s, f, { plain: true });
+    assert.ok(!f.props(tid(f, 'advisor-profile-headline')).readOnly, 'editable before the Reload');
+    s.draftApi.get = () => pending.promise;
+    // Not awaited: the handler waits on the pending read.
+    await act(async () => { void f.props(tid(f, 'profile-conflict-reload')).onClick(); });
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reloading')), 'reloading is announced');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).readOnly, true, 'no newer input while the reads are pending');
+    assert.equal(f.props(tid(f, 'profile-conflict-reload')).disabled, true, 'one Reload at a time');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]', 'nothing replaced while pending');
+  } finally { await f.unmount(); }
+  // Resolving after unmount must not throw or write.
+  await act(async () => { pending.resolve({ draft: { ...s.draft } }); await pending.promise; });
+  s.draftApi.get = get;
+  assert.ok(!s.calls.some((c) => ['publish', 'discard', 'upsertMyAdvisor'].includes(c)));
+});
+
+test('EX-20 live details: Discard during a Reload fences its late reply, and the cancelled Reload offers Try again', async () => {
+  const s = liveStore(); const f = await mount(s); const pending = deferred(); const get = s.draftApi.get;
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.draftApi.get = () => pending.promise;
+    await act(async () => { void f.props(tid(f, 'profile-conflict-reload')).onClick(); });
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reloading')), 'the Reload is in flight');
+    // The local draft's revision is out of date, so this Discard is refused 409; it still supersedes the Reload.
+    await press(f, 'profile-discard'); await press(f, 'profile-discard-submit');
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), 'the cancelled Reload is not left Reloading');
+    await act(async () => { pending.resolve({ draft: { ...s.draft, profile: { ...s.draft.profile } } }); await pending.promise; });
+    await settle(f);
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]', 'the late reply replaced nothing');
+    assert.ok(tid(f, 'profile-conflict-reload-unreadable'), 'Try again is still offered');
+    s.draftApi.get = get;
+    await f.click('Try again');
+    await observed(f, () => f.props(tid(f, 'advisor-profile-headline'))?.value === '[Replacement private text]', 'Try again reads afresh');
+    assert.equal(s.calls.filter((x) => x === 'publish').length, 0);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 live details: a superseded Reload that fails late does not mark a later conflict unreadable', async () => {
+  const s = liveStore(); const f = await mount(s); const pending = deferred(); const get = s.draftApi.get;
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.draftApi.get = () => pending.promise;
+    await act(async () => { void f.props(tid(f, 'profile-conflict-reload')).onClick(); });
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reloading')), 'the first Reload is in flight');
+    await press(f, 'profile-discard'); await press(f, 'profile-discard-submit');
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), 'the Discard supersedes it');
+    s.draftApi.get = get;
+    await f.click('Try again');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the second Reload completes');
+    // Another tab replaces the draft again; the next Save is a fresh conflict.
+    await type(f, 'advisor-profile-headline', '[Second edit]');
+    s.draft = { ...s.draft, revision: 'rev-third' };
+    await f.submit();
+    await observed(f, () => Boolean(tid(f, 'profile-conflict')), 'a fresh conflict');
+    await act(async () => { pending.reject(refusal(503, 'unavailable')); await pending.promise.catch(() => {}); });
+    await settle(f);
+    assert.ok(!tid(f, 'profile-conflict-reload-unreadable'), 'the first Reload\'s late failure is fenced');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Second edit]');
+  } finally { await f.unmount(); }
+});
+
 test('EX-20 live details: licence refusal says Refused without a read retry or another mutation', async () => {
   const s = liveStore(); const f = await mount(s);
   try {
@@ -521,5 +651,169 @@ test('EX-20 live details: failed Discard ends cancelled checking and offers a re
     await observed(f, () => textOf(tid(f, 'profile-stale')).includes('Changed from Admin support.'), 'detail Retry recovers');
     assert.equal(s.calls.filter((x) => x === 'discard').length, 1, 'reading details does not retry deletion');
     assert.ok(s.draft);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 live details: a refused Reload says Refused, offers no read retry, keeps the text and only reads', async () => {
+  for (const status of [401, 403]) {
+    const s = liveStore(); const f = await mount(s);
+    try {
+      await toReplacement(s, f, { plain: true });
+      s.fail.get = { err: refusal(status, 'forbidden'), times: 1 };
+      const before = s.calls.length;
+      await f.click('Reload draft');
+      await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), `${status}: the refusal is shown`);
+      assert.ok(!textOf(tid(f, 'profile-conflict-reload-unreadable')).includes('Try again'), `${status}: a refusal is not retried as a read`);
+      assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]', `${status}: the typed text stays`);
+      assert.match(textOf(tid(f, 'profile-conflict-kept')), /My kept edit/);
+      assert.deepEqual(s.calls.slice(before), ['getMyAdvisor', 'get'], `${status}: only the two reads`);
+    } finally { await f.unmount(); }
+  }
+});
+
+test('EX-20 live details: a Reload after the draft was published elsewhere adopts the published profile and offers no Publish', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    // Another tab publishes the replacement: the draft is gone and the published row carries its text.
+    s.published = { ...s.draft.profile, updated_at: '2026-11-28T08:00:00Z' }; s.draft = null;
+    const before = s.calls.length;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the conflict clears');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Replacement private text]');
+    assert.ok(!tid(f, 'profile-publish'), 'no draft, so nothing to publish');
+    assert.equal(f.props(tid(f, 'advisor-profile-save')).disabled, true, 'nothing typed since the Reload, so nothing to save');
+    assert.deepEqual(s.calls.slice(before), ['getMyAdvisor', 'get']);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 live details: a Reload after the advisor row is gone reads no draft and writes nothing', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.published = null; s.draft = null;
+    const before = s.calls.length;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the conflict clears');
+    assert.deepEqual(s.calls.slice(before), ['getMyAdvisor'], 'no advisor row, so no draft route is asked, as in the first load');
+    assert.ok(!tid(f, 'profile-publish'));
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 save after Reload: a plain conflict saves onto the reloaded revision; a stale replacement opens read-only with Discard', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the Reload completes');
+    await type(f, 'advisor-profile-headline', '[After reload]');
+    const before = s.calls.length;
+    await f.submit(); await settle(f);
+    assert.deepEqual(s.calls.slice(before), ['save'], 'one save, against the reloaded revision');
+    assert.ok(!tid(f, 'profile-conflict'), 'no second conflict');
+    assert.equal(s.draft.profile.headline, '[After reload]');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'a save never publishes');
+  } finally { await f.unmount(); }
+  const s2 = liveStore(); const f2 = await mount(s2);
+  try {
+    await toReplacement(s2, f2);
+    await f2.click('Reload draft');
+    await observed(f2, () => !tid(f2, 'profile-conflict'), 'the Reload completes');
+    assert.equal(s2.draft.stale, true, 'the replacement is itself out of date');
+    assert.ok(tid(f2, 'profile-stale'), 'it opens as stale');
+    assert.equal(f2.props(tid(f2, 'advisor-profile-headline')).readOnly, true);
+    assert.equal(f2.props(tid(f2, 'advisor-profile-save')).disabled, true, 'nothing to save onto a stale draft');
+  } finally { await f2.unmount(); }
+});
+
+test('EX-20 save after a failed Reload is refused again and overwrites nothing; after Try again it saves', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.fail.get = { err: refusal(503, 'unavailable'), times: 1 };
+    await f.click('Reload draft');
+    await observed(f, () => Boolean(tid(f, 'profile-conflict-reload-unreadable')), 'the Reload failed');
+    const before = s.calls.length;
+    await f.submit(); await settle(f);
+    assert.deepEqual(s.calls.slice(before), ['save'], 'the save is sent with the old revision');
+    assert.equal(s.draft.profile.headline, '[Replacement private text]', 'the other tab\'s draft is not overwritten');
+    assert.ok(tid(f, 'profile-conflict'), 'it is a conflict again');
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[My kept edit]', 'the typed text stays');
+    await f.click('Try again');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the second Reload completes');
+    await type(f, 'advisor-profile-headline', '[After retry]');
+    await f.submit(); await settle(f);
+    assert.equal(s.draft.profile.headline, '[After retry]');
+    assert.equal(s.publicView().headline, PUBLISHED.headline);
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 save after a Reload that found the draft published elsewhere starts a new draft on the new published profile', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.published = { ...s.draft.profile, updated_at: '2026-11-28T08:00:00Z' }; s.draft = null;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the Reload completes');
+    await type(f, 'advisor-profile-headline', '[New draft text]');
+    const before = s.calls.length;
+    await f.submit(); await settle(f);
+    assert.deepEqual(s.calls.slice(before), ['save']);
+    assert.deepEqual([s.draft.profile.headline, s.draft.base_revision], ['[New draft text]', '2026-11-28T08:00:00Z'], 'the new draft is based on the newly published profile');
+    assert.equal(s.publicView().headline, '[Replacement private text]', 'the public profile is the one published elsewhere, untouched');
+    assert.ok(tid(f, 'profile-publish'), 'the new draft can be published explicitly');
+    await press(f, 'profile-publish');
+    const confirm = textOf(tid(f, 'profile-publish-confirm'));
+    assert.match(confirm, /Replacement private text/, 'Published → Draft compares with the profile published elsewhere');
+    assert.ok(!confirm.includes(PUBLISHED.headline), 'not with the profile read before the Reload');
+    assert.ok(!s.calls.includes('publish'), 'opening the confirm publishes nothing');
+  } finally { await f.unmount(); }
+});
+
+test('EX-19 B after Reload: with the advisor row gone, the page offers Create your profile and no founder preview', async () => {
+  const s = liveStore(); const f = await mount(s);
+  try {
+    await toReplacement(s, f, { plain: true });
+    s.published = null; s.draft = null;
+    await f.click('Reload draft');
+    await observed(f, () => !tid(f, 'profile-conflict'), 'the Reload completes');
+    assert.match(f.text(), /Create your profile/, 'the approved absent state (D4823-p2 EX-19)');
+    assert.ok(!tid(f, 'profile-preview-founder'), 'no public page to preview yet');
+    assert.ok(!tid(f, 'profile-publish') && !tid(f, 'profile-discard'), 'no draft actions without a profile');
+  } finally { await f.unmount(); }
+});
+
+test('EX-18 Publish: Cancel publishes nothing and keeps the draft; a confirmed Publish points the preview at the current profile', async () => {
+  const s = store({ draft: { revision: 'rev-0', base_revision: PUBLISHED.updated_at, updated_at: '2026-11-27T10:42:00Z', stale: false, profile: { ...PUBLISHED, headline: '[Draft headline]' } } });
+  const f = await mount(s);
+  try {
+    await press(f, 'profile-publish');
+    assert.ok(tid(f, 'profile-publish-confirm'), 'the confirm opens');
+    await f.click('Cancel');
+    await settle(f);
+    assert.ok(!tid(f, 'profile-publish-confirm'), 'the confirm closes');
+    assert.ok(!s.calls.includes('publish'), 'Cancel publishes nothing');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'founders keep the published profile');
+    assert.equal(s.draft.revision, 'rev-0', 'the draft is kept');
+    await press(f, 'profile-publish');
+    await press(f, 'profile-publish-submit');
+    await settle(f);
+    assert.equal(s.publicView().headline, '[Draft headline]');
+    const link = tid(f, 'profile-preview-founder');
+    assert.ok(link, 'the founder preview is offered');
+    assert.equal(f.props(link).href ?? f.props(link).to, `/advisors/${encodeURIComponent(PUBLISHED.uid)}`, 'it points at this advisor\'s current public page');
+  } finally { await f.unmount(); }
+});
+
+test('EX-20 leaving and returning (a role switch) reopens the saved private draft from the server, not the published profile', async () => {
+  const s = liveStore(); let f = await mount(s);
+  try {
+    await type(f, 'advisor-profile-headline', '[Saved before leaving]');
+    await f.submit(); await settle(f);
+    assert.equal(s.draft.profile.headline, '[Saved before leaving]');
+    await f.unmount();
+    f = await mount(s);
+    assert.equal(f.props(tid(f, 'advisor-profile-headline')).value, '[Saved before leaving]', 'the saved draft comes back');
+    assert.equal(s.publicView().headline, PUBLISHED.headline, 'and it is still private');
   } finally { await f.unmount(); }
 });

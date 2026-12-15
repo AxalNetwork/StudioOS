@@ -45,7 +45,7 @@ The candidate is refused in these cases:
 
 The initial job skips a `superseded` or `stale` candidate; under the lock, every refusal stops the release. The evidence records `main`, `behind_by` and `deployed`. A completed CI push can use the merge-queue result through CI's exact-SHA reuse logic. A different merge-group SHA provides no proof for this candidate.
 
-Under the lock, the release job revalidates eligibility, builds the SPA from the pinned checkout, verifies the production queue inventory, and measures the production-shaped dry-run bundle. It records the migration plan and previous Worker deployment and rechecks `main` immediately before migrations. A missing DLQ must be provisioned by the Cloudflare account owner. An inconclusive queue lookup or startup profile blocks the release. See [D5535](../architecture/decisions/D5535.md) and [D5532](../architecture/decisions/D5532.md).
+Under the lock, the release job revalidates eligibility, builds the SPA from the pinned checkout, verifies the production queue inventory, and measures the production-shaped dry-run bundle. It records the migration plan and previous Worker deployment and rechecks `main` immediately before migrations. A missing DLQ must be provisioned by the Cloudflare account owner. An inconclusive queue lookup or startup profile blocks the release. See [D5535](../architecture/decisions/D5535.md) and [D5532](../architecture/decisions/D5532.md). Before publication the queue step also records whether each consumed queue has the `studioos` Worker attached, as evidence only, because `wrangler deploy` attaches its own consumers. After publication the `queue-consumers` job requires it, with the configured dead-letter queue and retry count, and turns the run red otherwise without holding the smoke or rollback jobs ([D10225](../architecture/decisions/D10225.md)).
 
 The job applies pending D1 migrations, then publishes through Wrangler on the same pinned checkout. The published Worker receives the candidate in `WORKER_DEPLOY_VERSION`. The artifact records the preflight bundle digest and the resulting Worker version ID. Wrangler packages again at publication, so the digest identifies the prepared check artifact. The workflow records admission, migrations and publishing separately. Live smoke, branch rollout and schema parity remain distinct jobs.
 
@@ -636,6 +636,39 @@ Check the release run for live smoke, branch rollout, and schema parity. To repe
 ```bash
 npm run verify:live      # = node scripts/check-spa-live.mjs
 ```
+
+**What a passing smoke proves on each host**, beyond the served commit above:
+
+- **The fresh HTML loads the build just shipped** (D10272). Every module entry
+  a shell route's HTML names must be in the current build manifest
+  (`SMOKE_CURRENT_BUILD`, or the build in `SMOKE_BUILD_DIR`). The previous
+  entry stays live for the old-bundle window, so "it resolves" is not enough:
+  a host still serving it to new visitors fails with a row naming the host, the
+  route and both entry file names. The per-request retries are the allowance
+  for propagation. With no manifest (a manual run against a custom host) the
+  run prints one `WARN … Entry identity not checked` line and does not fail.
+  The previous-build walk is unchanged: it proves an open tab can still fetch
+  its chunks.
+- **Every route is the shell, the apex root included** (D10273). `/` on
+  `axal.vc` is held to the same contract as every other route (mount node,
+  module script, security headers, CSP), and its assets feed the asset walk.
+- **No hashed file is empty** (D10273). A JS or CSS file that answers 200 with
+  zero bytes fails, named, with `empty body`. A positive, uncompressed
+  `Content-Length` is believed; otherwise the body is read up to its first
+  bytes only.
+- **The Worker is up, not only reached** (D10274). `/api/health` gives two
+  rows: routing (any JSON answer reaches the Worker) and availability (HTTP 200
+  with `status: "ok"`). A JSON 503 passes the first and fails the second, as
+  `Worker reached, health not ok: HTTP 503`, without the custom-domain help
+  text. A `SMOKE_API_PROBE` other than `/api/health` is routing only, and its
+  PASS line says so. The rate-limited probe stays routing only.
+- **`/api/auth/google/config` is an object** (D10274). A 200 JSON body that is
+  `false`, a number, a string, `null` or an array fails as `body is not a JSON
+  object`, before any field is read. The body is never printed.
+
+Each of these is a `[spa-live] FAIL  <live URL> — …` row, so the release
+rollback decision (`scripts/lib/releaseRollback.mjs`, `smokeRows`) counts it
+as an attributable service failure.
 
 **A `WARN … OAuth connectors no client: …` line is not a failed deploy** (D751
 T9, #1921). Each host's `/api/health-detail` (D9191: read with the

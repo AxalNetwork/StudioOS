@@ -306,7 +306,7 @@ export async function runScheduledReconciliation(options, outcomes, env, now) {
     console[level]('::' + level.replace('warn', 'warning') + '::' + message);
     if (summary) await appendFile(summary, '### Workflow failure checkpoint\n\n' + message + '\n\n');
   };
-  let store, durable, state;
+  let store, durable, state, seededGap;
   try {
     store = createIssueCheckpointStore({
       api: options.api, repository, issueNumber: env.WORKFLOW_FAILURE_STATE_ISSUE,
@@ -321,10 +321,40 @@ export async function runScheduledReconciliation(options, outcomes, env, now) {
       const until = Math.floor(now / 1000) * 1000;
       if (!state || !positive(state.activation) || state.activation > state.until) throw new Error('invalid_activation_time');
       validateCheckpoint(state, until);
+      // #10270: activation provenance. The durable marker is authoritative and
+      // immutable, so a different configured rollout time is an operator
+      // error. A cache written before #10271 may carry a moved activation, so
+      // seeding from it needs the configured rollout time and adopts it.
+      const configured = env.WORKFLOW_FAILURE_ACTIVATION ? configuredActivation(env.WORKFLOW_FAILURE_ACTIVATION) : undefined;
+      if (durable) {
+        if (configured !== undefined && configured !== state.activation) throw new Error('activation_provenance_mismatch');
+      } else {
+        if (configured === undefined) throw new Error('checkpoint_activation_not_configured');
+        if (configured > state.until) throw new Error('invalid_activation_time');
+        if (configured !== state.activation) seededGap = { from: state.activation, configured };
+        const floor = Math.max(state.recoveryFloor ?? state.activation, configured);
+        state = { ...state, activation: configured };
+        delete state.recoveryFloor;
+        if (floor > configured) state.recoveryFloor = floor;
+        validateCheckpoint(state, until);
+      }
     }
   } catch (error) {
-    await reportGap('error', 'The workflow failure checkpoint could not be read or verified. Coverage since the last complete scan is unknown through ' + new Date(now).toISOString() + '. No checkpoint was advanced.');
+    let lastScan = 'unknown';
+    try {
+      const cached = JSON.parse(await readFile(env.CURSOR_FILE, 'utf8'));
+      if (positive(cached?.until) && cached.until <= now) lastScan = new Date(cached.until).toISOString() + ' (from the cache, not verified)';
+    } catch { /* No readable cache: the last complete scan time stays unknown. */ }
+    await reportGap('error', 'The workflow failure checkpoint could not be read or verified (' + (/^[a-z_0-9]+$/.test(error.message) ? error.message : 'unreadable_evidence') +
+      '). Last known complete scan: ' + lastScan + '. Coverage since then is unknown through ' + new Date(now).toISOString() + '. No checkpoint was advanced.');
     throw error;
+  }
+  if (seededGap) {
+    const at = value => new Date(value).toISOString();
+    const gap = 'The cache-seeded checkpoint recorded activation ' + at(seededGap.from) + ', not the fixed rollout time ' + at(seededGap.configured) +
+      '. The rollout time is kept.' + (seededGap.from > seededGap.configured ? ' Potentially uncovered completion interval: [' + at(seededGap.configured) + ', ' + at(seededGap.from) + ').' : '');
+    await reportGap('warn', gap);
+    if (seededGap.from > seededGap.configured) await store.alertGap(gap);
   }
   let activation;
   if (!state) {

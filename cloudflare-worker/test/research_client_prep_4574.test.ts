@@ -45,8 +45,9 @@ const MOVED = [
 // D7651 (#7651): the routes this router has gained since the move, the summary
 // of one reading and (part 2) of all of them. They are held to the same rules
 // as the moved ones. The all-readings summary is registered ahead of
-// `GET /market-readings/:uid`, which also matches its path.
-const ADDED = ['GET /market-readings/:uid/summary'];
+// `GET /market-readings/:uid`, which also matches its path. D9805 (#9805): the
+// other readings on a reading's line, and what the line falls back to.
+const ADDED = ['GET /market-readings/:uid/summary', 'GET /market-readings/:uid/older'];
 const OWN = [
   ...MOVED.slice(0, 2), 'GET /market-readings/summary', ...MOVED.slice(2, 4), ...ADDED, ...MOVED.slice(4),
 ];
