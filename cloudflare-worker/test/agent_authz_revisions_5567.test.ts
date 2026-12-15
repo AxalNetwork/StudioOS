@@ -7,6 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { authorizationRevision } from '../src/services/agents/computeBridge.ts';
@@ -97,4 +98,70 @@ test('agents: a sponsor change raises the old and the new sponsor; a pause and a
   assert.equal(rev(db, 7), 3, 'the old sponsor'); assert.equal(rev(db, 8), 2, 'and the new one');
   db.prepare('DELETE FROM team_agents WHERE id = ?').run(id); assert.equal(rev(db, 8), 3);
   assert.equal(rev(db, 7), 3, 'the deletion is the current sponsor\'s');
+});
+
+// D10501 (#10501): migration 202612151019's triggers. A narrowing change of company role, primary admin, project
+// owner or project company raises the revision; a same-value write and any other column do not.
+const MIGRATION_10501 = new URL('../sql/migrations/202612151019_10501_agent_authz_rev_company_role.sql', import.meta.url);
+
+test('company role: a demotion raises it by exactly one; same-value and unrelated writes do not', () => {
+  const db = fresh();
+  const id = insert(db, 'user_company_links', { user_id: 7, company_id: 1, role_in_company: 'Admin', is_primary_admin: 0, title: 'CTO' });
+  db.prepare("UPDATE user_company_links SET role_in_company = 'Admin', is_primary_admin = 0 WHERE id = ?").run(id);
+  db.prepare("UPDATE user_company_links SET title = 'CEO' WHERE id = ?").run(id);
+  assert.equal(rev(db, 7), 1, 'a same-value write and a title edit change nothing');
+  db.prepare("UPDATE user_company_links SET role_in_company = 'Member' WHERE id = ?").run(id);
+  assert.equal(rev(db, 7), 2, 'a demotion raises it by one');
+  db.prepare("UPDATE user_company_links SET role_in_company = 'Admin' WHERE id = ?").run(id); assert.equal(rev(db, 7), 3, 'a promotion');
+  db.prepare("UPDATE user_company_links SET role_in_company = 'Member' WHERE id = ?").run(id); assert.equal(rev(db, 7), 4, 'and the demotion after it');
+});
+
+test('primary admin: granting and removing each raise it; a transfer raises both members', () => {
+  const db = fresh();
+  const a = insert(db, 'user_company_links', { user_id: 7, company_id: 1, role_in_company: 'Admin', is_primary_admin: 1 });
+  const b = insert(db, 'user_company_links', { user_id: 8, company_id: 1, role_in_company: 'Admin', is_primary_admin: 0 });
+  db.prepare('UPDATE user_company_links SET is_primary_admin = 1 WHERE id = ?').run(a);
+  assert.equal(rev(db, 7), 1, 'a same-value write');
+  db.prepare('UPDATE user_company_links SET is_primary_admin = 0 WHERE id = ?').run(a); assert.equal(rev(db, 7), 2, 'removing it');
+  db.prepare('UPDATE user_company_links SET is_primary_admin = 1 WHERE id = ?').run(a); assert.equal(rev(db, 7), 3, 'granting it');
+  db.prepare('UPDATE user_company_links SET is_primary_admin = CASE id WHEN ? THEN 0 ELSE 1 END WHERE company_id = 1').run(a);
+  assert.equal(rev(db, 7), 4, 'the previous primary admin'); assert.equal(rev(db, 8), 2, 'and the new one');
+});
+
+test('company role: one statement that moves the link and changes the role raises it once', () => {
+  const db = fresh();
+  const id = insert(db, 'user_company_links', { user_id: 7, company_id: 1, role_in_company: 'Admin' });
+  db.prepare("UPDATE user_company_links SET company_id = 2, role_in_company = 'Member' WHERE id = ?").run(id);
+  assert.equal(rev(db, 7), 2);
+});
+
+test('projects: a new owner or company raises the previous owner\'s members; same-value and other columns do not', () => {
+  const db = fresh();
+  insert(db, 'users', { id: 7, email: 'old@example.test', role: 'founder', is_active: 1, founder_id: 70 });
+  insert(db, 'users', { id: 8, email: 'new@example.test', role: 'founder', is_active: 1, founder_id: 80 });
+  insert(db, 'user_company_links', { user_id: 9, company_id: 5, role_in_company: 'Admin' });
+  insert(db, 'user_company_links', { user_id: 9, company_id: 6, role_in_company: 'Admin' });
+  const p = insert(db, 'projects', { founder_id: 70, company_id: 5, name: 'P' });
+  db.prepare("UPDATE projects SET founder_id = 70, company_id = 5, name = 'Renamed' WHERE id = ?").run(p);
+  assert.deepEqual([rev(db, 7), rev(db, 8), rev(db, 9)], [1, 1, 1], 'a same-value write and a rename change nothing');
+  db.prepare('UPDATE projects SET founder_id = 80 WHERE id = ?').run(p);
+  assert.deepEqual([rev(db, 7), rev(db, 8)], [2, 1], 'the previous owner, not the new one');
+  db.prepare('UPDATE projects SET company_id = 6 WHERE id = ?').run(p);
+  assert.equal(rev(db, 9), 2, 'a member of the previous company, counted once though linked to the new one too');
+  const q = insert(db, 'projects', { founder_id: null, company_id: null, name: 'Q' });
+  db.prepare('UPDATE projects SET founder_id = 80, company_id = 5 WHERE id = ?').run(q);
+  assert.deepEqual([rev(db, 7), rev(db, 8), rev(db, 9)], [2, 1, 2], 'a first owner or company takes nothing away');
+});
+
+test('the migration leaves an existing revision as it is, and the next demotion raises it from there', () => {
+  const db = fresh();
+  for (const t of ['agent_authz_rev_company_link_role', 'agent_authz_rev_project_owner', 'agent_authz_rev_project_company']) db.exec(`DROP TRIGGER ${t}`);
+  const id = insert(db, 'user_company_links', { user_id: 7, company_id: 1, role_in_company: 'Admin' });
+  db.prepare('INSERT INTO agent_authz_revisions (member_id, revision) VALUES (7, 5)').run();
+  db.prepare("UPDATE user_company_links SET role_in_company = 'Member' WHERE id = ?").run(id);
+  assert.equal(rev(db, 7), 5, 'without the migration a demotion is missed');
+  db.exec(readFileSync(MIGRATION_10501, 'utf8'));
+  assert.equal(rev(db, 7), 5, 'applying it changes no revision');
+  db.prepare("UPDATE user_company_links SET role_in_company = 'Viewer' WHERE id = ?").run(id);
+  assert.equal(rev(db, 7), 6);
 });
