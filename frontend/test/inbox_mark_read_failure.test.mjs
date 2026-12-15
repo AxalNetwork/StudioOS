@@ -83,7 +83,7 @@ test('a refused mark-read (503) leaves the row unread, keeps the badge and shows
   const calls = { list: 0, count: 0, mark: 0 };
   const m = await mountBell({
     notificationsUnreadCount: async () => { calls.count += 1; return { count: 1 }; },
-    listNotifications: async () => { calls.list += 1; return { notifications: [{ id: 5, title: 'Row five', body: null, type: 'ticket_update', created_at: new Date().toISOString(), read_at: null, link: null }] }; },
+    listNotifications: async () => { calls.list += 1; return { notifications: [{ id: 5, title: 'Row five', body: null, type: 'ticket_update', created_at: '2026-12-12T10:00:00.000Z', read_at: null, link: null }] }; },
     markNotificationsRead: async () => { calls.mark += 1; throw Object.assign(new Error('Request failed'), { status: 503 }); },
   });
   try {
@@ -102,7 +102,7 @@ test('a network failure mid mark-read is uncertain, so the bell re-reads list an
   const calls = { list: 0, count: 0, mark: 0 };
   const m = await mountBell({
     notificationsUnreadCount: async () => { calls.count += 1; return { count: 1 }; },
-    listNotifications: async () => { calls.list += 1; return { notifications: [{ id: 5, title: 'Row five', body: null, type: 'ticket_update', created_at: new Date().toISOString(), read_at: null, link: null }] }; },
+    listNotifications: async () => { calls.list += 1; return { notifications: [{ id: 5, title: 'Row five', body: null, type: 'ticket_update', created_at: '2026-12-12T10:00:00.000Z', read_at: null, link: null }] }; },
     markNotificationsRead: async () => { calls.mark += 1; throw new TypeError('fetch failed'); },
   });
   try {
