@@ -8,6 +8,11 @@ on:
       - 'frontend/src/pages/cycles/FormLightbox.jsx'
       - 'frontend/src/ui/Lightbox.jsx'
       - 'frontend/test/*d695*'
+      # #10279: the direct imports of the tests this workflow runs (shared entry points stay off, owner answer B).
+      - 'frontend/test/lightbox_d685.test.mjs'
+      - 'frontend/src/pages/cycles/forms.js'
+      - 'frontend/src/pages/cycles/modules.js'
+      - 'frontend/src/ui/lightboxFocus.js'
       - '.github/workflows/form-lightbox-contracts.yml'
 
 permissions:

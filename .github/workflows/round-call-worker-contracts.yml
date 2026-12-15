@@ -14,6 +14,15 @@ on:
       - 'cloudflare-worker/test/round_calls_d653.test.ts'
       - 'cloudflare-worker/test/round_call_policy_d653.test.ts'
       - 'cloudflare-worker/test/cycle_raise_d663.test.ts'
+      # #10279: the direct imports of the tests this workflow runs (shared entry points stay off, owner answer B).
+      - 'cloudflare-worker/src/routes/decks.ts'
+      - 'cloudflare-worker/src/routes/portfolio_updates.ts'
+      - 'cloudflare-worker/src/services/accountLicences.ts'
+      - 'cloudflare-worker/src/services/cycleCards.ts'
+      - 'cloudflare-worker/src/services/deckSlideDwell.ts'
+      - 'cloudflare-worker/src/services/decks/spinoutDeckOverrides.ts'
+      - 'cloudflare-worker/src/services/projectTrash.ts'
+      - 'cloudflare-worker/src/util/useOfFunds.ts'
       - '.github/workflows/round-call-worker-contracts.yml'
 
 permissions:

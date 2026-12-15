@@ -6,18 +6,20 @@
 //   node --test scripts/lib/flakyTests.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { classify, issueTitle, stillDefined, mergeList, parseFailures, queuePr, repoFile, retryDecision, wouldTurnGreen } from './flakyTests.mjs';
-import { isNodeTest, queueChangedFiles, readFailures, readFlakyList, retryFailed, withFailureReporter } from '../test-drift-parts.mjs';
+import failedTestsReporter from './failedTestsReporter.mjs';
+import { isNodeTest, queueChangedFiles, readFailureRun, readFailures, readFlakyList, retryFailed, runPart, withFailureReporter } from '../test-drift-parts.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const A = { file: 'frontend/test/a.test.mjs', test: '11. for a founder the bare address is the module page' };
 const B = { file: 'cloudflare-worker/test/b.test.ts', test: '7b. the push is durable' };
 const LIST = [{ ...A, firstSeen: '2026-11-08', lastSeen: '2026-11-14', count: 10 }];
+const NORMAL = { execution: { status: 1, signal: null }, report: { end: true, files: [A.file], cancelled: 0 }, plannedFiles: [A.file] };
 const CMD = "node --import ./frontend/test/_deck-loader.mjs --test 'frontend/test/a.test.mjs' 'frontend/test/z.test.mjs'";
 
 test('D6464: a job log yields each failed test with its file, once', () => {
@@ -89,7 +91,7 @@ test('D6464: the list adds a test seen in two runs, updates known ones, and expi
 });
 
 test('D6464: only merge_group retries, only listed failures, and never in a file the entry changed', () => {
-  const ok = { event: 'merge_group', failures: [A], list: LIST, changedFiles: [] };
+  const ok = { ...NORMAL, event: 'merge_group', failures: [A], list: LIST, changedFiles: [] };
   assert.deepEqual(retryDecision(ok), { retry: true, files: [A.file], reason: 'every failure is on the flaky list' });
   for (const event of ['pull_request', 'push', undefined]) assert.equal(retryDecision({ ...ok, event }).retry, false, String(event));
   assert.match(retryDecision({ ...ok, failures: [A, B] }).reason, /not on the flaky list: cloudflare-worker\/test\/b\.test\.ts/);
@@ -102,17 +104,17 @@ test('D6464: only merge_group retries, only listed failures, and never in a file
 test('D6464: a listed file is re-run once and only once; its result is the part\'s result', () => {
   const calls = [];
   const exec = (code) => (cmd) => { calls.push(cmd); return code; };
-  const passed = retryFailed({ cmd: CMD, failures: [A], list: LIST, changedFiles: [], event: 'merge_group', exec: exec(0) });
+  const passed = retryFailed({ ...NORMAL, cmd: CMD, failures: [A], list: LIST, changedFiles: [], event: 'merge_group', exec: exec(0) });
   assert.equal(passed.status, 0);
   assert.deepEqual(calls, ["node --import ./frontend/test/_deck-loader.mjs --test 'frontend/test/a.test.mjs'"]);
   assert.equal(passed.lines[0], '### Flaky, retried');
   assert.ok(passed.lines.includes(`- \`${A.file}\` › ${A.test}`));
   calls.length = 0;
-  const failed = retryFailed({ cmd: CMD, failures: [A], list: LIST, changedFiles: [], event: 'merge_group', exec: exec(1) });
+  const failed = retryFailed({ ...NORMAL, cmd: CMD, failures: [A], list: LIST, changedFiles: [], event: 'merge_group', exec: exec(1) });
   assert.deepEqual([failed.status, calls.length, failed.lines[0]], [1, 1, '### Flaky retry failed']);
   calls.length = 0;
   for (const args of [{ failures: [B] }, { event: 'pull_request' }, { event: 'push' }]) {
-    const r = retryFailed({ cmd: CMD, failures: [A], list: LIST, changedFiles: [], event: 'merge_group', exec: exec(0), ...args });
+    const r = retryFailed({ ...NORMAL, cmd: CMD, failures: [A], list: LIST, changedFiles: [], event: 'merge_group', exec: exec(0), ...args });
     assert.equal(r.status, 1);
     assert.match(r.lines[0], /^No retry: /);
   }
@@ -143,6 +145,9 @@ test('D6464: the reporter writes each failed test; the runner reads it back', ()
     { file: 'frontend/test/a.test.mjs', test: 'inner fails' },
     { file: 'frontend/test/b.test.mjs', test: 'frontend/test/b.test.mjs' },
   ]);
+  const end = readFailureRun(out).end;
+  assert.deepEqual(end, { end: true, files: ['frontend/test/a.test.mjs'], cancelled: 0 },
+    'a file that crashes before its own summary is not complete');
   assert.deepEqual(readFailures(join(dir, 'missing.jsonl')), []);
   assert.deepEqual(parseFailures(r.stdout).map((f) => f.test).sort(), ['fails here', 'frontend/test/b.test.mjs', 'inner fails'], 'the collector reads the same failures from the log');
 });
@@ -206,4 +211,129 @@ test('D6464: a test renamed or removed since it failed leaves the list', () => {
   assert.equal(stillDefined(src, '11. for a founder the bare address is the module page'), false);
   assert.equal(stillDefined(null, 'x'), false, 'a deleted file');
   assert.equal(stillDefined(src, ''), false);
+});
+
+
+function runRetryFixture(t, { first = { status: 1 }, firstEnd, retryEnd, firstFailures = [A], changedFiles = [], list = LIST } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'flaky-10253-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'frontend/test'), { recursive: true });
+  const planned = [A.file, 'frontend/test/z.test.mjs'];
+  for (const file of planned) writeFileSync(join(root, file), '');
+  const complete = files => ({ end: true, files, cancelled: 0 });
+  const calls = [];
+  const status = runPart({ root, commands: [CMD], env: {
+    CI_FAILURE_DIR: root, CI_FAILURE_PART: 'frontend-1-of-2', GITHUB_EVENT_NAME: 'merge_group',
+    GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '4',
+  }, flakyList: () => list, changedFiles: () => changedFiles, log() {}, error() {},
+  sh(command) {
+    calls.push(command);
+    const initial = calls.length === 1;
+    const end = initial ? (firstEnd === undefined ? complete(planned) : firstEnd) : (retryEnd === undefined ? complete([A.file]) : retryEnd);
+    for (const path of [...command.matchAll(/--test-reporter-destination='([^']+)'/g)].map((m) => m[1])) {
+      const data = initial ? firstFailures : [];
+      writeFileSync(path, data.concat(end ? [{ ...end, complete: true }] : []).map(row => JSON.stringify(row)).join('\n'));
+      t.after(() => rmSync(path, { force: true }));
+    }
+    return initial ? first : { status: 0 };
+  } });
+  return { status, calls, reports: JSON.parse(readFileSync(join(root, 'failures.json'), 'utf8')) };
+}
+
+test('D10253: signal, abnormal exit, missing file and cancellation forbid partial retry', t => {
+  const outcomes = [
+    { first: { status: null, signal: 'SIGTERM' } },
+    { first: { status: 137 } },
+    { firstEnd: { end: true, files: [A.file], cancelled: 0 } },
+    { firstEnd: null },
+    { firstEnd: { end: true, files: [A.file, 'frontend/test/z.test.mjs'], cancelled: 1 } },
+  ];
+  for (const fixture of outcomes) {
+    const result = runRetryFixture(t, fixture);
+    assert.notEqual(result.status, 0, JSON.stringify(fixture));
+    assert.equal(result.calls.length, 1, JSON.stringify(fixture));
+    assert.equal(result.reports[0].status, fixture.first ? fixture.first.status : 1);
+  }
+});
+
+test('D10253: complete failure and successful retry keep both results from the same Actions attempt', t => {
+  const result = runRetryFixture(t);
+  assert.equal(result.status, 0);
+  assert.equal(result.calls.length, 2);
+  assert.deepEqual(result.reports.map(row => [row.execution, row.status, row.runId, row.attempt, row.failures.length]), [
+    ['initial', 1, '123', '4', 1], ['flaky_retry', 0, '123', '4', 0],
+  ]);
+  assert.equal(result.reports[0].failures[0].test, A.test);
+  assert.deepEqual(result.reports[1].files, [A.file]);
+});
+
+test('D10253: incomplete retry stays red and is retained separately', t => {
+  const result = runRetryFixture(t, { retryEnd: null });
+  assert.equal(result.status, 1);
+  assert.equal(result.calls.length, 2);
+  assert.deepEqual(result.reports.map(row => [row.execution, row.status, row.complete]), [
+    ['initial', 1, true], ['flaky_retry', 0, false],
+  ]);
+});
+
+test('D10253: missing, changed or unlisted failures still cannot retry', t => {
+  for (const rejection of [{ list: [] }, { changedFiles: [A.file] }, { firstFailures: [A, B] }]) {
+    const result = runRetryFixture(t, rejection);
+    assert.equal(result.status, 1);
+    assert.equal(result.calls.length, 1);
+  }
+});
+
+test('D10253: real Node reporting permits one verified retry and retains the initial failure', t => {
+  const root = mkdtempSync(join(tmpdir(), 'flaky-10253-real-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  symlinkSync(join(ROOT, 'scripts'), join(root, 'scripts'), 'dir');
+  writeFileSync(join(root, 'a.test.mjs'), `import test from 'node:test';
+import { existsSync, writeFileSync } from 'node:fs';
+test('fails once', () => {
+  if (!existsSync('.replayed')) {
+    writeFileSync('.replayed', '');
+    throw new Error('synthetic first failure');
+  }
+});
+`);
+  writeFileSync(join(root, 'b.test.mjs'), "import test from 'node:test'; test('other file runs', () => {});");
+  const { NODE_TEST_CONTEXT, ...childEnv } = process.env;
+  const calls = [];
+  const status = runPart({ root, commands: ["node --test 'a.test.mjs' 'b.test.mjs'"], env: {
+    CI_FAILURE_DIR: root, CI_FAILURE_PART: 'rest', GITHUB_EVENT_NAME: 'merge_group',
+    GITHUB_RUN_ID: '555', GITHUB_RUN_ATTEMPT: '2', GITHUB_SHA: 'b'.repeat(40),
+  }, flakyList: () => [{ file: 'a.test.mjs', test: 'fails once' }], changedFiles: () => [], log() {}, error() {},
+  sh(cmd) {
+    const result = spawnSync('sh', ['-c', cmd], { env: childEnv, cwd: root, encoding: 'utf8' });
+    calls.push(result.status);
+    return result;
+  } });
+  const reports = JSON.parse(readFileSync(join(root, 'failures.json'), 'utf8'));
+  assert.equal(status, 0);
+  assert.deepEqual(calls, [1, 0]);
+  assert.deepEqual(reports.map(r => [r.execution, r.status, r.complete, r.files.sort(), r.failures.map(f => f.test)]), [
+    ['initial', 1, true, ['a.test.mjs', 'b.test.mjs'], ['fails once']],
+    ['flaky_retry', 0, true, ['a.test.mjs'], []],
+  ]);
+});
+
+
+test('D10253: a short failure stream cannot produce an end marker', async () => {
+  const a = { type: 'test:fail', data: { file: A.file, name: A.test } };
+  const file = { type: 'test:summary', data: { file: A.file, counts: { cancelled: 0, failed: 1 } } };
+  const overall = { type: 'test:summary', data: { counts: { cancelled: 0, failed: 2 } } };
+  const rows = [];
+  for await (const line of failedTestsReporter([a, file, overall])) rows.push(JSON.parse(line));
+  assert.deepEqual(rows, [A]);
+});
+
+test('D10253: an over-size evidence artifact retains the status of both executions', t => {
+  const files = [A.file, 'frontend/test/z.test.mjs'];
+  for (let n = 0; n < 8000; n++) files.push(`frontend/test/very-long-${n}-${'x'.repeat(150)}.test.mjs`);
+  const r = runRetryFixture(t, { firstEnd: { end: true, files, cancelled: 0 } });
+  assert.equal(r.status, 0);
+  assert.deepEqual(r.reports.map(row => [row.execution, row.status, row.complete, row.failures.length]), [
+    ['initial', 1, false, 1], ['flaky_retry', 0, false, 0],
+  ]);
 });
