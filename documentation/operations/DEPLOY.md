@@ -749,11 +749,15 @@ Each production deploy leaves three things behind:
   Worker bundle. Its URL is what the record's `attestation_url` points at.
 
 **What is live today.** The route, the record, the table and the smoke
-assertion ship with #8073. The deploy workflow lines are #8069's: the
-attestation step, `WORKER_BUILT_AT`, the `[version_metadata]` binding, the
-record step and `SMOKE_EXPECT_SHA`. They are proposed there as a diff, and
-until they land:
-- `version_id` and `built_at` read `null`;
+assertion ship with #8073. The `[version_metadata]` binding
+`CF_VERSION_METADATA` is in `wrangler.toml`, in the top-level table and in
+`[env.production]` (D10485), so `version_id` is set from the first deploy
+after it merges; `cloudflare-worker/test/version_metadata_binding.test.mjs`
+fails if either table loses it. Still waiting on the owner (workflow lines
+are T2): `--var WORKER_BUILT_AT:<ISO 8601 UTC>` on the `wrangler deploy`
+line (the exact diff is in the D10485 pull request), the attestation step,
+the record step and `SMOKE_EXPECT_SHA` (#8069, #10206). Until they land:
+- `built_at` reads `null`;
 - the smoke checks only that some sha is served;
 - the record is written by hand from a shell that holds the token, for
   example after an operator dispatch:
