@@ -85,7 +85,7 @@ test('a day starts at local midnight on both sides of a daylight-saving change',
 });
 
 test('over a range spanning today, Upcoming and Past are disjoint and together are the range; a running event is Upcoming', async () => {
-  const now = Date.now();
+  const now = Date.now(); // clock-ok: relative
   const f = fixture([
     { slug: 'finished', starts_at: iso(now - 26 * HOUR), ends_at: iso(now - 25 * HOUR) },
     { slug: 'running', starts_at: iso(now - HOUR), ends_at: iso(now + HOUR) },
