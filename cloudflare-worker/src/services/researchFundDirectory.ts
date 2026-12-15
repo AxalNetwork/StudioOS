@@ -291,11 +291,36 @@ export interface DirectoryQuery extends MandateQuery {
    * never `parseDirectoryQuery`. `focus_in` is the raw `sector_focus` strings
    * whose Fit against the venture is the one asked for (computed by `fundFit`,
    * which SQL cannot run), with `focus_in_blank` for a fund that records none;
-   * `name_in` is the lower-cased fund names the caller's own network works at.
+   * D10426: `uid_in` is the funds whose name keys (`fundNameKey`) match a
+   * company in the caller's own network; it replaced `name_in`, which SQL
+   * compared with `LOWER(TRIM(name))` and so lost accented capitals and
+   * doubled inner spaces that the row still matched.
    */
   focus_in?: string[] | null;
   focus_in_blank?: boolean;
-  name_in?: string[] | null;
+  uid_in?: string[] | null;
+}
+
+/**
+ * D10426 (#10426): the one key a fund's name and a contact's company are
+ * compared by, for the warm-path row and the warm filter alike. Unicode NFC
+ * (the same letter typed precomposed or with a combining accent is one
+ * letter), trimmed, every run of whitespace one space, lower-cased with
+ * Unicode's full rules (so É matches é, which SQLite's LOWER does not).
+ * Conservative on purpose: accents are NOT folded (Évora and Evora are two
+ * names), and neither punctuation nor legal suffixes are, so two different
+ * funds never share a key by accident.
+ */
+export function fundNameKey(s: unknown): string {
+  return String(s ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** D10426: the served funds whose `fundNameKey` is one of `keys`, by uid. A failed read throws. */
+export async function servedFundUidsByNameKey(env: Env, keys: ReadonlySet<string>): Promise<string[]> {
+  if (!keys.size) return [];
+  const r = await env.DB.prepare(`SELECT f.uid AS uid, f.name AS name FROM ${SERVED_FUNDS} AS f`).all<{ uid: string; name: string | null }>();
+  if (!r || (r as { success?: boolean }).success === false || !Array.isArray(r.results)) throw new Error('fund directory names unreadable');
+  return r.results.filter((f) => keys.has(fundNameKey(f.name))).map((f) => String(f.uid));
 }
 
 function int(field: string, raw: string | undefined, min: number, max: number): number | null {
@@ -546,7 +571,7 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
       : `sector_focus IN (SELECT value FROM json_each(?))`);
     binds.push(JSON.stringify(q.focus_in));
   }
-  if (q.name_in) { where.push(`LOWER(TRIM(name)) IN (SELECT value FROM json_each(?))`); binds.push(JSON.stringify(q.name_in)); }
+  if (q.uid_in) { where.push(`uid IN (SELECT value FROM json_each(?))`); binds.push(JSON.stringify(q.uid_in)); }
   // D7750: only with a readable store (`listDirectory` refuses the filter otherwise).
   if (q.reported_from && r.store) {
     where.push(`uid IN (SELECT rd_uid FROM ${REPORTED_DATES} WHERE rd_reported >= ?)`);
