@@ -42,6 +42,7 @@ import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
+import { readJsonObject } from '../util/jsonBody';
 import { getDeckRow, projectOwned, revokeShareLink, rowToDeck } from './decks';
 import { createDeckLink, WriterError } from '../services/raiseWriters';
 import { timePerSlideOn } from '../services/decks/slideAnalytics';
@@ -281,7 +282,8 @@ deckInvestorLinks.patch('/:id/variants/:uid', async (c) => {
   if ('refused' in got) return got.refused;
   const v = await variantOf(c.env, Number(got.row.id), String(c.req.param('uid')));
   if (!v) return refuse(c, 404, VARIANT_NOT_FOUND);
-  const b = await c.req.json<any>().catch(() => ({}));
+  const b = await readJsonObject(c);
+  if (b instanceof Response) return b;
   const name = typeof b?.name === 'string' ? b.name.trim().slice(0, 80) : '';
   if (!name) return refuse(c, 400, { code: 'name_missing', message: 'Name the variant, for example the investor it is for.' });
   await c.env.DB.prepare('UPDATE deck_variants SET name = ? WHERE id = ? AND deck_id = ?').bind(name, v.id, Number(got.row.id)).run();
