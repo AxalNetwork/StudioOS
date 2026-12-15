@@ -118,7 +118,7 @@ async function mounted(url, answer) {
   const Spy = () => { where.search = useLocation().search; return null; };
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(Routes, null,
     h(Route, { path: '/match', element: h(React.Fragment, null, h(CapRelMatch, { projectId: 3 }), h(Spy)) })))));
-  const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+  const flush = () => act(async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); });
   await flush();
   const nodes = () => { const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)]; return walk(container); };
   const text = (n) => (n?.nodeType === 3 ? n.textContent : n?.childNodes?.length ? n.childNodes.map(text).join(' ') : n?.textContent || '');
