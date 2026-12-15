@@ -302,9 +302,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: suite-plan
+      # D7108, as in ci.yml's suite job: a worker-* part runs test:worker alone,
+      # which reads neither frontend/node_modules nor docs/, so it skips the
+      # frontend install and the SPA build; the frontend-* parts keep both.
+      # ci_worker_parts_7108.test.mjs pins this job's conditions too.
       - name: Install frontend deps
         working-directory: frontend
         run: npm ci
+        if: ${{ !startsWith(matrix.part, 'worker') }}
       - name: Install worker deps
         working-directory: cloudflare-worker
         run: npm ci
@@ -314,6 +319,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq age faketime
       - name: Build the SPA
         run: npm run build
+        if: ${{ !startsWith(matrix.part, 'worker') }}
       # The same part CI runs, with every test process's clock 7 days ahead.
       # libfaketime moves the operating system's clock, so Date, node:sqlite's
       # datetime('now') and a shell's date agree, as D1 and the Worker do; the
