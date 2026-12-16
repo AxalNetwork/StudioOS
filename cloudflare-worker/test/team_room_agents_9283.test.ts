@@ -90,14 +90,19 @@ test('permitted: once HQ enforces capabilities, an action whose capability the a
   } finally { w.close(); }
 });
 
-test('configured: the default Research agent stops at configured (research.library has no reader), as a run would (#9283 Q5)', async () => {
+test('configured: a default agent granted a read with no reader stops at configured, as a run would (#9283 Q5)', async () => {
+  // D10390 (owner, 2026-12-15) took `research.library` out of the Research agent's default grant, so that agent now
+  // passes this step; the CTO's `github.repos` (#10413) is the gap this case uses until its reader lands.
+  // `agent_role_readers_guard.test.ts` (#10407) compares this refusal with the task engine's for whichever key is missing.
   const w = world();
   try {
-    w.agent(67, 'research_analyst');
+    w.agent(67, 'cto');
     const r = await agentReadiness(w.env, P, uid(67));
     assert.equal(r.stopped?.step, 'configured');
     assert.equal(r.stopped?.code, 'read_unavailable');
-    assert.match(r.stopped!.message, /research\.library/);
+    assert.match(r.stopped!.message, /github\.repos/);
+    w.agent(74, 'research_analyst');
+    assert.equal((await agentReadiness(w.env, P, uid(74))).steps.configured, true, 'the Research agent still asks for an unbuilt read');
   } finally { w.close(); }
 });
 
