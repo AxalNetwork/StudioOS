@@ -33,6 +33,7 @@ const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 const BASELINE = read('cloudflare-worker/sql/schema_baseline.sql');
 const M315 = read('cloudflare-worker/sql/migrations/315_spinout_application_lifecycle.sql');
 const M316 = read('cloudflare-worker/sql/migrations/316_spinout_application_interviews.sql');
+const M10429 = read('cloudflare-worker/sql/migrations/202612151158_10429_approval_decision_events.sql');
 const M396 = read('cloudflare-worker/sql/migrations/396_spinout_week1_plans.sql');
 
 function ddl(name: string): string {
@@ -48,7 +49,7 @@ const TABLES = ['users', 'user_spinout_flags', 'spinout_applications', 'spinout_
 function freshDb({ migrate = true } = {}) {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   for (const t of TABLES) db.exec(ddl(t));
-  db.exec(M315); db.exec(M316);
+  db.exec(M315); db.exec(M316); db.exec(M10429);
   // Migration 602's interview outcome, which the withdrawal's interview cancel reads.
   db.exec('ALTER TABLE spinout_application_interviews ADD COLUMN outcome TEXT');
   if (migrate) db.exec(M396);
