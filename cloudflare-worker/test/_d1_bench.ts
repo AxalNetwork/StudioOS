@@ -135,8 +135,8 @@ export class Meter {
     return {
       prepare(sql: string) {
         const st = base.prepare(sql);
-        const api: any = {
-          bind(...a: unknown[]) { st.bind(...a); return api; },
+        const make = (st: any): any => { const api: any = {
+          bind(...a: unknown[]) { return make(st.bind(...a)); },
           all: () => timed(sql, () => st.all()),
           first: (col?: string) => timed(sql, () => st.first(col)),
           run: () => timed(sql, () => st.run()),
@@ -148,7 +148,7 @@ export class Meter {
             return r;
           },
         };
-        return api;
+        return api; }; return make(st);
       },
       async batch(stmts: any[]) { const c = meter.als.getStore(); if (c) c.batches++; return base.batch(stmts); },
       exec: (sql: string) => base.exec(sql),
