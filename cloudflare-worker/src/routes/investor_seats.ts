@@ -406,14 +406,15 @@ seats.delete('/:id', async (c) => {
 
 /**
  * Cron-friendly downgrader: any users whose investor_trial_ends_at is in
- * the past AND status='trialing' → tier='free', status='free'.
+ * the past AND status='trialing' → tier='free', status='free'. Every role
+ * (#10168): an investor sign-up still awaiting role review is `exploring`, and
+ * its lapsed trial is downgraded too, not left reading `trialing`.
  */
 export async function downgradeExpiredInvestorTrials(env: Env): Promise<{ scanned: number; downgraded: number }> {
   await ensureInvestorPaywallSchema(env);
   const due = await env.DB.prepare(
     `SELECT id FROM users
-     WHERE role = 'investor'
-       AND investor_subscription_status = 'trialing'
+     WHERE investor_subscription_status = 'trialing'
        AND investor_trial_ends_at IS NOT NULL
        AND datetime(investor_trial_ends_at) <= datetime('now')`
   ).all<{ id: number }>();

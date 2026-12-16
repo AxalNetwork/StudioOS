@@ -17,7 +17,7 @@ import { SignJWT } from 'jose';
 import reviews, { mount } from '../src/routes/research_company_reviews.ts';
 import { IDENTITY_SQL, MAX_UIDS } from '../src/services/researchCompanyReview.ts';
 import { COUNTED_COMPANIES, readCompanyByUid } from '../src/services/researchCompanyRead.ts';
-import { MAINTENANCE_WRITERS, PENDING_READERS, checkReaders } from './research_company_read_guard_7819.test.ts';
+import { MAINTENANCE_WRITERS, PENDING_READERS, checkReaders } from './_research_company_read_guard_7819.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 

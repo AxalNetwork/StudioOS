@@ -10,7 +10,8 @@
  *
  * Pull-request preview Worker — the script behind wrangler.pr-preview.toml.
  *
- * Two jobs, and only the two `run_worker_first` prefixes reach it; everything
+ * Two jobs, plus the commit it was deployed for at `/__preview/commit`
+ * (D10262), and only the `run_worker_first` prefixes reach it; everything
  * else is answered by the assets binding before any code runs — the SPA shell
  * for pages and deep links, with `docs/_headers` applied.
  *
@@ -33,6 +34,18 @@
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    // D10262: the commit this Worker was deployed for, stamped by the trusted
+    // deploy as a plain var from the run's head commit (never from the
+    // artifact) and read back before the pull request's comment is posted.
+    if (pathname === '/__preview/commit') {
+      const commit = typeof env.PREVIEW_COMMIT === 'string' && /^[0-9a-f]{40}$/.test(env.PREVIEW_COMMIT) ? env.PREVIEW_COMMIT : null;
+      return new Response(JSON.stringify({ commit }), {
+        status: commit ? 200 : 404,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
+    // Nothing else under /__preview/ exists; an artifact file there is never served.
+    if (pathname.startsWith('/__preview/')) return new Response('Not found\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     if (pathname.startsWith('/api/')) {
       return new Response(
         JSON.stringify({ error: 'No API on a pull-request preview: this Worker serves the SPA build only.' }),
