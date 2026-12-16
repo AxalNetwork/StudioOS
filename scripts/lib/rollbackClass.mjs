@@ -21,7 +21,10 @@
 //                  a table, a view, a non-unique index, a column that is
 //                  nullable or has a default, or anything (rows, a unique
 //                  index, a trigger) confined to a table this same release
-//                  creates. The old code never names any of them.
+//                  creates. The old code never names any of them. A table
+//                  counts as created here only when it is proven absent
+//                  before: `CREATE TABLE IF NOT EXISTS` on a table that
+//                  exists, or might, proves nothing.
 //   manual         anything else. Unknown is manual: a statement this module
 //                  does not recognise, a plan it cannot read, or a deployed
 //                  state it could not observe is never treated as safe.
@@ -189,18 +192,30 @@ export function columnConstraintsSelfContained(def, alsoNew = new Set()) {
  * One statement's verdict: `{ additive: true, kind }` or `{ additive: false, rule }`.
  * `created` is the set of tables this release creates before the statement,
  * and `added` maps a table to the columns this release added to it before.
+ *
+ * `prior` is the set of tables known to exist before this release (see
+ * `tablesIn`), or null when that is not known. `CREATE TABLE IF NOT EXISTS t`
+ * creates nothing when `t` is already there, so it proves a table new only
+ * when `prior` is known and does not hold it. Otherwise the statement is
+ * still additive by itself (`create-table-conditional`), but `t` is NOT added
+ * to `created`: a unique index, a trigger or rows that follow are judged as
+ * changes to a table the previous Worker already writes (#88 of the
+ * 2026-12-13 CI research: the conditional create turned a `unique-index`
+ * release into `auto-additive`). A plain `CREATE TABLE t` fails to apply when
+ * `t` exists, so it is its own proof.
  */
-export function classifyStatement(text, created = new Set(), added = new Map()) {
+export function classifyStatement(text, created = new Set(), added = new Map(), prior = null) {
   const s = String(text).trim();
   let m;
-  if ((m = new RegExp(String.raw`^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) {
-    created.add(tableName(m[1]));
+  const create = (raw) => {
+    const conditional = new RegExp(String.raw`\bTABLE\s+IF\s+NOT\s+EXISTS\b`, 'i').test(raw.slice(0, raw.indexOf(m[1])));
+    const table = tableName(m[1]);
+    if (conditional && !created.has(table) && (prior == null || prior.has(table))) return { additive: true, kind: 'create-table-conditional' };
+    created.add(table);
     return { additive: true, kind: 'create-table' };
-  }
-  if ((m = new RegExp(String.raw`^CREATE\s+VIRTUAL\s+TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) {
-    created.add(tableName(m[1]));
-    return { additive: true, kind: 'create-table' };
-  }
+  };
+  if ((m = new RegExp(String.raw`^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) return create(s);
+  if ((m = new RegExp(String.raw`^CREATE\s+VIRTUAL\s+TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) return create(s);
   if ((m = new RegExp(String.raw`^CREATE\s+UNIQUE\s+INDEX\s+${IFNE}${NAME}\s+ON\s+${NAME}`, 'i').exec(s))) {
     return created.has(tableName(m[2])) ? { additive: true, kind: 'create-index' } : { additive: false, rule: 'unique-index' };
   }
@@ -237,11 +252,32 @@ export function classifyStatement(text, created = new Set(), added = new Map()) 
 }
 
 /**
+ * The tables a body of SQL creates or renames into being: what "existed
+ * before" means for `classifyMigrations`' `priorTables` when it is fed the
+ * schema baseline and every migration that is not pending. A table dropped
+ * since stays in the set, which errs toward `manual`.
+ */
+export function tablesIn(sql) {
+  const out = new Set();
+  for (const st of sqlStatements(sql)) {
+    let m;
+    if ((m = new RegExp(String.raw`^CREATE\s+(?:(?:TEMP(?:ORARY)?|VIRTUAL)\s+)?TABLE\s+${IFNE}${NAME}`, 'i').exec(st.text))) out.add(tableName(m[1]));
+    else if ((m = new RegExp(String.raw`^ALTER\s+TABLE\s+${NAME}\s+RENAME\s+TO\s+${NAME}`, 'i').exec(st.text))) out.add(tableName(m[2]));
+  }
+  return out;
+}
+
+/**
  * Every pending migration, in apply order. `files` are `{ name, sql }`, and
  * `sql: null` means the file could not be read. Returns the blocking reasons
  * (with file and line) and the additive statements seen.
+ *
+ * `priorTables` names the tables that existed before these files (an
+ * iterable), or is null when nobody could say: then no `CREATE TABLE IF NOT
+ * EXISTS` proves its table new.
  */
-export function classifyMigrations(files) {
+export function classifyMigrations(files, { priorTables = null } = {}) {
+  const prior = priorTables == null ? null : new Set([...priorTables].map(tableName));
   const created = new Set();
   const added = new Map();
   const reasons = [];
@@ -252,7 +288,7 @@ export function classifyMigrations(files) {
       continue;
     }
     for (const st of sqlStatements(f.sql)) {
-      const v = classifyStatement(st.text, created, added);
+      const v = classifyStatement(st.text, created, added, prior);
       const where = { file: f.name, line: st.line, statement: st.text.slice(0, 160) };
       if (v.additive) additive.push({ kind: v.kind, ...where });
       else reasons.push({ rule: v.rule, ...where, text: MANUAL_RULES[v.rule] });
@@ -374,15 +410,17 @@ export function pendingDoTags(candidateTags, deployedTag) {
  *   deployed      `reduceVersion(...)` of the live version, or null
  *   deployedTag   the live Durable Object migration tag, or null if unknown
  *   previous      `previousVersion(...)`
+ *   priorTables   the tables that existed before the pending files, or null
+ *                 if unknown (then a conditional create proves nothing)
  */
-export function classifyRelease({ plan, migrations = [], candidate, deployed, deployedTag, previous }) {
+export function classifyRelease({ plan, migrations = [], candidate, deployed, deployedTag, previous, priorTables = null }) {
   const reasons = [];
   const add = (rule, extra = {}) => reasons.push({ rule, file: null, line: null, ...extra, text: extra.text ?? MANUAL_RULES[rule] });
 
   let additive = [];
   if (plan == null) add('plan-unreadable');
   else {
-    const m = classifyMigrations(migrations);
+    const m = classifyMigrations(migrations, { priorTables });
     reasons.push(...m.reasons);
     additive = m.additive;
   }
