@@ -331,15 +331,17 @@ export function runPart({ commands, env = process.env, root = process.cwd(), sh,
   let firstStatus = 0;
   const record = (path, status, { execution, signal, knownFailures = [], incomplete = false } = {}) => {
     if (!env.CI_FAILURE_DIR) return;
-    let failures = knownFailures, files = [], complete = false;
+    let failures = knownFailures, files = [], uncertainFiles = [], complete = false;
     try {
       const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
       const end = rows.at(-1);
       failures = status === 0 ? [] : rows.filter(r => r.file);
       files = end?.files || [];
-      complete = end?.end === true && end.complete === true && [0, 1].includes(status) && !signal && !incomplete;
+      uncertainFiles = Array.isArray(end?.uncertainFiles) ? end.uncertainFiles : [];
+      complete = end?.end === true && end.complete === true && Array.isArray(end.uncertainFiles) && [0, 1].includes(status)
+        && !signal && !incomplete;
     } catch { /* Keep the process result and any named failures from the retry reporter. */ }
-    reports.push({ ...failureReport({ failures, files, complete, status, testedSha: env.GITHUB_SHA,
+    reports.push({ ...failureReport({ failures, files, uncertainFiles, complete, status, testedSha: env.GITHUB_SHA,
       headSha, baseSha: env.CI_FAILURE_BASE, runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, part: env.CI_FAILURE_PART }),
       ...(execution ? { execution, signal: signal ?? null } : {}) });
     publish();
