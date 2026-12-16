@@ -22,11 +22,13 @@ import {
   extractDeck,
   mapSections,
   mapSectionsHeuristic,
-  chunkMarkdown,
+  extractionFrom,
+  sourceDigest,
   generateReview,
   DECK_SECTIONS,
   type DeckSection,
   type DeckChunk,
+  type ExtractionCoverage,
   type DeckReview,
 } from '../services/deckExtract';
 import { putRecord } from '../services/recordStore';
@@ -77,6 +79,8 @@ function mapRow(row: Record<string, unknown>): Record<string, unknown> {
     size: row.size,
     raw_retained: !!row.raw_retained,
     extraction_status: row.extraction_status,
+    // D10449: null on a row written before coverage was recorded; never read as complete.
+    extraction_coverage: safeParse<ExtractionCoverage | null>(row.extraction_coverage_json, null),
     status: row.status,
     title: row.title,
     edited: !!row.edited,
@@ -189,7 +193,8 @@ deckReviewer.post('/upload', async (c) => {
   if (storage && rawRetained) await noteStorageLanded(c.env, storage);
 
   const extraction = await extractDeck(c.env, bytes, mime, file.name || 'deck', { userId: Number(user.id) || 0, surface: AI_SURFACE.raisePitchReview });
-  if (extraction.status !== 'ok') {
+  // D10449: `partial` is readable text a size limit cut; it is reviewed like `ok` and keeps its own status.
+  if (extraction.status !== 'ok' && extraction.status !== 'partial') {
     await sql`UPDATE deck_reviews SET extraction_status = ${extraction.status === 'empty' ? 'empty' : 'failed'}, status = 'needs_manual', updated_at = ${nowIso()} WHERE id = ${id}`;
     const full = await loadReview(c.env, user.id, id);
     return c.json({ ...full, extraction_error: extraction.error || null, fallback: 'paste' });
@@ -200,7 +205,7 @@ deckReviewer.post('/upload', async (c) => {
   const ctx = await projectContext(c.env, user, projectId);
   const review = await generateReview(c.env, user.id, sections, { startup: ctx }, rail);
 
-  await sql`UPDATE deck_reviews SET extraction_status = 'ok', status = 'complete', chunks_json = ${JSON.stringify(extraction.chunks)}, sections_json = ${JSON.stringify(sections)}, review_json = ${JSON.stringify(review)}, updated_at = ${nowIso()} WHERE id = ${id}`;
+  await sql`UPDATE deck_reviews SET extraction_status = ${extraction.status}, extraction_coverage_json = ${extraction.coverage ? JSON.stringify(extraction.coverage) : null}, status = 'complete', chunks_json = ${JSON.stringify(extraction.chunks)}, sections_json = ${JSON.stringify(sections)}, review_json = ${JSON.stringify(review)}, updated_at = ${nowIso()} WHERE id = ${id}`;
   await sql`INSERT INTO deck_review_history (id, review_id, review_json, created_at) VALUES (${crypto.randomUUID()}, ${id}, ${JSON.stringify(review)}, ${nowIso()})`;
 
   const full = await loadReview(c.env, user.id, id);
@@ -221,9 +226,11 @@ deckReviewer.post('/paste', async (c) => {
   const projectId = body.project_id != null && body.project_id !== '' ? Number(body.project_id) : null;
 
   const id = crypto.randomUUID();
-  const chunks = chunkMarkdown(text.slice(0, 40_000));
-  await sql`INSERT INTO deck_reviews (id, user_id, project_id, source, filename, mime, size, r2_key, raw_retained, extraction_status, status, title, created_at, updated_at)
-    VALUES (${id}, ${user.id}, ${projectId}, 'paste', ${typeof body.filename === 'string' ? body.filename.slice(0, 200) : 'Pasted deck'}, 'text/plain', ${text.length}, NULL, 0, 'ok', 'processing', ${typeof body.filename === 'string' ? body.filename.slice(0, 200) : 'Pasted deck'}, ${nowIso()}, ${nowIso()})`;
+  // D10449: the pasted text is measured the same way as a file; a paste past the limit is `partial`.
+  const pasted = extractionFrom(text, { sourceSha256: await sourceDigest(new TextEncoder().encode(text)) });
+  const chunks = pasted.chunks;
+  await sql`INSERT INTO deck_reviews (id, user_id, project_id, source, filename, mime, size, r2_key, raw_retained, extraction_status, extraction_coverage_json, status, title, created_at, updated_at)
+    VALUES (${id}, ${user.id}, ${projectId}, 'paste', ${typeof body.filename === 'string' ? body.filename.slice(0, 200) : 'Pasted deck'}, 'text/plain', ${text.length}, NULL, 0, ${pasted.status}, ${pasted.coverage ? JSON.stringify(pasted.coverage) : null}, 'processing', ${typeof body.filename === 'string' ? body.filename.slice(0, 200) : 'Pasted deck'}, ${nowIso()}, ${nowIso()})`;
 
   const rail = railFor(c, { page: DECK_REVIEW_PAGE, option: DECK_REVIEW_OPTIONS.text }, `deck_review:${id}`);
   const sections = await mapSections(c.env, user.id, text, chunks, rail);

@@ -433,7 +433,10 @@ Object migration, no binding removed), **`auto-additive`** (every pending
 statement only adds a table, view, non-unique index or nullable/defaulted
 column, or touches only a table the same release creates) or **`manual`**
 (anything else, each reason with its file and line; anything it cannot read is
-manual). The class itself changes nothing in the release, and a `manual`
+manual). A table counts as created by the release only when it is proven
+absent before: `CREATE TABLE IF NOT EXISTS` on a table that the baseline or an
+applied migration already made creates nothing, so a unique index, trigger or
+rows that follow it are judged as changes to an existing table. The class itself changes nothing in the release, and a `manual`
 release needs the compatibility check above before any rollback.
 
 **Automatic rollback (D7152) is off by default.** The repository variable
@@ -449,6 +452,11 @@ deploy is running) and the `production` environment:
   has no smoke evidence, so it is recorded as `incomplete` and nothing is
   decided. If the smoke step failed, the job runs the same smoke once more. A
   failure followed by a pass is flaky and never rolls back.
+- A retry that failed on the runner's own inputs never rolls back. A row
+  marked `[local input]` (a build manifest the smoke could not read), or a
+  failed retry that names no live URL at all (a crash, a timeout), is a broken
+  check and not an outage: the job records `incomplete`, raises the error
+  annotation and leaves production alone for a person to decide.
 - Two failures on a release classed `manual` (or whose class is unreadable)
   never roll back: the job summary and an error annotation carry the class's
   reasons and the fix-forward line — check compatibility as above, or land a
