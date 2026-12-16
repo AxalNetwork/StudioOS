@@ -220,7 +220,7 @@ function runRetryFixture(t, { first = { status: 1 }, firstEnd, retryEnd, firstFa
   mkdirSync(join(root, 'frontend/test'), { recursive: true });
   const planned = [A.file, 'frontend/test/z.test.mjs'];
   for (const file of planned) writeFileSync(join(root, file), '');
-  const complete = files => ({ end: true, files, cancelled: 0 });
+  const complete = files => ({ end: true, files, uncertainFiles: [], cancelled: 0 }); // the reporter's end row (D10229 adds uncertainFiles)
   const calls = [];
   const status = runPart({ root, commands: [CMD], env: {
     CI_FAILURE_DIR: root, CI_FAILURE_PART: 'frontend-1-of-2', GITHUB_EVENT_NAME: 'merge_group',
