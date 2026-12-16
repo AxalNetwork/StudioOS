@@ -200,6 +200,52 @@ export function runnerMinPerMergedPr(runs, prs) {
     breakdown: Object.fromEntries([...by].sort().map(([name, value]) => [name, n ? value / n : null])) };
 }
 
+/*
+ * D5506 (#5506): throughput per unit of runner time, the inverse of runner minutes per merged PR, so a trial
+ * reads "more merges for the same minutes" directly. Null when no merged PR or no sampled job minute.
+ */
+export function mergesPerRunnerHour(runs, prs) {
+  const cost = runnerMinPerMergedPr(runs, prs);
+  return { n: cost.n, jobs: cost.jobs, value: cost.value ? 60 / cost.value : null };
+}
+
+/*
+ * D5506 (#5506): repeated work in the queue. Every sampled merge-group job minute (all queue workflows) goes
+ * to one bucket:
+ *   kept         - its head SHA is the PR's merge commit;
+ *   notMerged    - the PR's candidate at another SHA, or one removed without merging (afterRemoval: the part
+ *                  of it whose job started at or after the entry's removal);
+ *   rerun        - a re-run attempt's jobs (`priorAttempt`);
+ *   pending      - the entry it ran for is still open;
+ *   unattributed - no PR in the window's timelines, or merged with no merge commit read.
+ * `share` is (notMerged + rerun) over every attributed bucket; `perMergedPr` the same minutes per merged PR.
+ * Sampled jobs only: like the runner-minute row, it may understate.
+ */
+export function repeatedQueueWork({ runs, prs }) {
+  const byNumber = new Map(prs.map(p => [p.number, p]));
+  const out = { kept: 0, notMerged: 0, afterRemoval: 0, rerun: 0, pending: 0, unattributed: 0, jobs: 0 };
+  for (const run of runs.filter(queueRun)) {
+    for (const job of (run.jobs || []).filter(j => j.conclusion !== 'skipped')) {
+      const d = minutes(job.started_at, job.completed_at);
+      if (d === null) continue;
+      out.jobs++;
+      if (run.priorAttempt) { out.rerun += d; continue; }
+      const pr = byNumber.get(queuePr(run));
+      if (!pr || (pr.mergedAt && !pr.mergeCommit)) { out.unattributed += d; continue; }
+      if (pr.mergeCommit && pr.mergeCommit === run.head_sha) { out.kept += d; continue; }
+      const entry = everyEntry(pr).find(e => stamp(e.start) <= stamp(run.created_at) && (!e.end || stamp(run.created_at) <= stamp(e.end)));
+      if (entry && !entry.end && !pr.mergedAt) { out.pending += d; continue; }
+      out.notMerged += d;
+      if (entry?.end && stamp(job.started_at) >= stamp(entry.end)) out.afterRemoval += d;
+    }
+  }
+  const repeated = out.notMerged + out.rerun;
+  const attributed = out.kept + repeated + out.pending;
+  const merged = prs.filter(p => p.mergedAt).length;
+  return { ...out, repeated, merged, n: out.jobs, value: attributed ? repeated / attributed : null,
+    perMergedPr: merged && out.jobs ? repeated / merged : null };
+}
+
 const span = (a, b, start, end) => {
   const low = Math.max(stamp(a), start);
   const high = Math.min(stamp(b), end);
@@ -526,6 +572,9 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
   const failures = failureClasses(runs);
   const cost = runnerMinPerMergedPr(runs, prs);
   const stalls = queueStalledMinutes(runs, prs, start, now);
+  // unionRuns drops re-run attempts; repeated work counts them, once per run and attempt.
+  const priors = [...new Map([...runs, ...queueRuns].filter(r => r?.priorAttempt).map(r => [`${r.id ?? ''}:${r.run_attempt ?? ''}`, r])).values()];
+  const repeat = repeatedQueueWork({ runs: [...unionRuns(runs, queueRuns), ...priors], prs });
   return [
     '## Daily CI scorecard', '',
     `Window: ${new Date(start).toISOString()} to ${new Date(now).toISOString()}`,
@@ -542,6 +591,8 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     `| Failed jobs by class | ${failures.n ? Object.entries(failures.counts).map(([k, v]) => `${k} ${v}`).join(', ') : 'n/a'} (n=${failures.n}) |`,
     `| Queue CI runs per PR (entries inside the window) | ${show(runsPerQueuedPr(queueRuns, prs, start))}${queueListingComplete ? '' : ', queue listing incomplete'} |`,
     `| Runner minutes per merged PR | ${show(cost)} (${cost.jobs} jobs)${Object.entries(cost.breakdown).map(([name, value]) => `<br>${name}: ${value === null ? 'n/a' : value.toFixed(1)}`).join('')} |`,
+    `| Merges per runner-hour | ${show(mergesPerRunnerHour(runs, prs))} |`,
+    `| Queue runner minutes no merge kept (%) | ${show(repeat, 100)}${repeat.value === null ? '' : `; ${repeat.repeated.toFixed(1)} of ${(repeat.kept + repeat.repeated + repeat.pending).toFixed(1)} min, after removal ${repeat.afterRemoval.toFixed(1)}, re-runs ${repeat.rerun.toFixed(1)}, per merged PR ${repeat.perMergedPr === null ? 'n/a' : repeat.perMergedPr.toFixed(1)}, still queued ${repeat.pending.toFixed(1)}, unattributed ${repeat.unattributed.toFixed(1)}`} |`,
     `| Queue stalled (min) | ${show(stalls)} (${stalls.jobs} queue job spans) |`,
     `| Peak observed concurrent jobs | ${show(peakConcurrentJobs(runs, start, now))} |`,
     `| Main push SHAs without a green queue run | ${show(pushesWithoutQueueRun(runs))} |`,
