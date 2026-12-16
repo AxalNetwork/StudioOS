@@ -117,12 +117,13 @@ def drill(ledger=None):
     store.source.clear()  # Then the source is lost; recover only from verified archive bytes.
     suppression = recovery.load_ledger(ledger.query())  # The ledger first, before any archive object is read.
     with tempfile.TemporaryDirectory(prefix='synthetic-recovery-') as tmp:
-        result = recovery.restore(store, manifest, Path(tmp) / 'restored', suppression)
+        result = recovery.restore(store, manifest, Path(tmp) / 'restored', suppression, requested_run_id=manifest['run_id'])
         assert (Path(tmp) / 'restored' / recovery.sha((prefix + 'one').encode())).read_bytes() == b'Synthetic contract v1'
         assert not (Path(tmp) / 'restored' / recovery.sha(erased.encode())).exists()
         assert result == {'restored': 1, 'suppressed': 1}
         try:
-            recovery.restore(store, manifest, Path(tmp) / 'asked', suppression, keys=[erased])
+            recovery.restore(store, manifest, Path(tmp) / 'asked', suppression, keys=[erased],
+                             requested_run_id=manifest['run_id'])
         except recovery.SuppressedObjectRefused:
             pass
         else:
