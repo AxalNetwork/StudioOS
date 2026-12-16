@@ -616,7 +616,8 @@ async function indexResearchDocument(env: Env, id: number): Promise<boolean> {
   if (extracted.status === 'empty') {
     return fail('unsupported', 'No text could be read from this file, so Ask cannot answer from it.');
   }
-  if (extracted.status !== 'ok') {
+  // D10449: `partial` is readable text that a size limit cut; it is indexed, and the document says so below.
+  if (extracted.status !== 'ok' && extracted.status !== 'partial') {
     return fail('failed', extracted.error === 'document_conversion_unavailable'
       ? 'Document conversion is unavailable right now. This will be retried.'
       : 'This file could not be converted to text, so Ask cannot read it.');
@@ -683,17 +684,35 @@ async function indexResearchDocument(env: Env, id: number): Promise<boolean> {
   // re-index or a delete removes all of them.
   const complete = written === chunks.length;
   if (!complete) console.error('[research] index partial', { op: 'upsert', document_id: id, written, chunks: chunks.length });
+  // D10449: a document the extractor cut is `partial` too, even when every passage was written: Ask never saw its
+  // tail. The note says how much was read. A cut is not retried (the limit would cut it again), so it still returns
+  // `complete` for the writes.
+  const cutNote = cutCoverageNote(extracted.coverage);
+  const notes = [complete ? null : `${written} of ${chunks.length} passages were indexed; the rest could not be written. Reindex to try again.`, cutNote].filter(Boolean);
   await env.DB.prepare(
     `UPDATE research_documents
         SET index_state = ?, index_note = ?, chunk_count = ?,
             indexed_at = ?, updated_at = datetime('now')
       WHERE id = ?`
   ).bind(
-    complete ? 'indexed' : 'partial',
-    complete ? null : `${written} of ${chunks.length} passages were indexed; the rest could not be written. Reindex to try again.`,
+    complete && !cutNote ? 'indexed' : 'partial',
+    notes.length ? notes.join(' ') : null,
     span, revision, id,
   ).run();
   return complete;
+}
+
+/**
+ * D10449: the Library note for a document the extractor cut, or null when nothing was cut (or the extraction predates
+ * coverage). It says how much was read and that the rest is beyond the size limit.
+ */
+export function cutCoverageNote(coverage: { chars_converted: number; chars_kept: number; blocks_found: number; blocks_kept: number; blocks_shortened: number; cut: boolean } | undefined | null): string | null {
+  if (!coverage?.cut) return null;
+  const n = (v: number) => v.toLocaleString('en-US');
+  const parts = [`Only part of this document was read: ${n(coverage.chars_kept)} of ${n(coverage.chars_converted)} characters`];
+  if (coverage.blocks_found > coverage.blocks_kept) parts.push(`${n(coverage.blocks_kept)} of ${n(coverage.blocks_found)} passages`);
+  if (coverage.blocks_shortened) parts.push(`${n(coverage.blocks_shortened)} passage${coverage.blocks_shortened === 1 ? '' : 's'} shortened`);
+  return `${parts.join(', ')}. The rest is beyond the size limit, so Ask cannot answer from it.`;
 }
 
 /**
