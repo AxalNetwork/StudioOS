@@ -5196,6 +5196,7 @@ export const api = {
     const qs = new URLSearchParams();
     if (opts.limit) qs.set('limit', opts.limit);
     if (opts.onlyUnread) qs.set('only_unread', '1');
+    if (opts.before) qs.set('before', opts.before);
     const q = qs.toString();
     return request(`/notifications${q ? `?${q}` : ''}`);
   },
