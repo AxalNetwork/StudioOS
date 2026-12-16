@@ -84,14 +84,14 @@ export function meteredD1(db: DatabaseSync): { DB: any; stats: D1Stats; reset():
     prepare(sql: string) {
       const st = base.prepare(sql);
       const note = (rows: number) => { stats.statements++; stats.rows += rows; stats.sql.push(sql.replace(/\s+/g, ' ').trim()); };
-      const api: any = {
-        bind(...a: unknown[]) { st.bind(...a); return api; },
+      const make = (st: any): any => { const api: any = {
+        bind(...a: unknown[]) { return make(st.bind(...a)); },
         all: async () => { const r = await st.all(); note((r?.results ?? []).length); return r; },
         first: async (col?: string) => { const r = await st.first(col); note(r == null ? 0 : 1); return r; },
         run: async () => { const r = await st.run(); note(0); return r; },
         runSync: () => st.runSync(),
       };
-      return api;
+      return api; }; return make(st);
     },
   };
   return { DB, stats, reset() { stats.statements = 0; stats.rows = 0; stats.sql = []; } };

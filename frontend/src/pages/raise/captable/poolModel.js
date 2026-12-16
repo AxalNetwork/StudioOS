@@ -188,7 +188,13 @@ export function grantRows(plan, record) {
     const own = g.issuance_uid ? grants.filter((r) => r.uid === g.issuance_uid)
       : grants.filter((r) => g.holder_id != null && r.holder?.holder_id === g.holder_id).sort((a, b) => String(b.issued_on || '').localeCompare(String(a.issued_on || '')));
     const rec = own[0] || null;
-    const exercised = exercises.filter((r) => r.holder?.holder_id === g.holder_id).reduce((s, r) => s + (num(r.shares) ?? 0), 0);
+    // D10458 (#10458): an exercise counts against the grant it names, and only
+    // that one. A holder's exercise with no recorded grant is shown once for the
+    // holder (`unallocatedExercises`), and their grant rows then say the
+    // exercise is not recorded rather than a number or "Not exercised".
+    const holderExercises = exercises.filter((r) => r.holder?.holder_id === g.holder_id);
+    const exercised = rec ? holderExercises.filter((r) => r.related_uid === rec.uid).reduce((s, r) => s + (num(r.shares) ?? 0), 0) : 0;
+    const unallocated = holderExercises.some((r) => !linkedToGrant(r, grants));
     const name = String(h?.name || rec?.holder?.name || '').trim();
     return {
       key: g.id,
@@ -206,11 +212,30 @@ export function grantRows(plan, record) {
       unvested: shares(g.unvested_shares),
       vestedBasis: vestedBasis(g),
       ...(plan.elections ? { election: electionWord(plan.elections, g.holder_id) } : {}),
-      exercise: exercised > 0 ? `Exercised ${shares(exercised)}` : 'Not exercised',
+      exercise: exercised > 0 ? `Exercised ${shares(exercised)}` : unallocated ? NOT_RECORDED : 'Not exercised',
       document: rec?.document_ref ? documentWord(rec) : null,
       carta: g.source === 'connector_carta',
     };
   });
+}
+
+/** D10458: whether a recorded exercise names one of the recorded grants. */
+const linkedToGrant = (r, grants) => Boolean(r.related_uid) && grants.some((g) => g.uid === r.related_uid);
+
+/**
+ * D10458 (#10458): the exercises no recorded grant claims, once per holder:
+ * "Exercised N · grant not recorded". Nothing is guessed from dates or sizes.
+ */
+export function unallocatedExercises(record) {
+  const grants = recordedRows(record).filter((r) => r.kind === 'grant');
+  const by = new Map();
+  for (const r of recordedRows(record).filter((x) => x.kind === 'exercise' && !linkedToGrant(x, grants))) {
+    const key = r.holder?.holder_id ?? `n:${String(r.holder?.name || '').trim().toLowerCase()}`;
+    const held = by.get(key) || { key: String(key), holder: String(r.holder?.name || '').trim() || NOT_RECORDED, n: 0 };
+    held.n += num(r.shares) ?? 0;
+    by.set(key, held);
+  }
+  return [...by.values()].filter((h) => h.n > 0).map((h) => ({ key: h.key, holder: h.holder, exercise: `Exercised ${shares(h.n)} · grant not recorded` }));
 }
 
 /** D6086: where a grant's Vested comes from, in words, or null when it is the stored count. */

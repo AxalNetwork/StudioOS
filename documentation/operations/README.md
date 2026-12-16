@@ -13,6 +13,7 @@ files say how to act on it.
 | `D1_BENCHMARK.md` | Measure whether the one D1 database limits mixed agent and financial load: the local benchmark (`npm run bench:d1`), the owner's read-only production baseline, the hosted preview run behind #4566's preflight, and what each result may claim (D4567). |
 | `AGENT_EXECUTION_VALIDATION.md` | Test agent execution outside production: the preview isolation matrix, the fail-closed preflight, synthetic fixtures and their cleanup, the owner-only actions and teardown, and how evidence is classed (D4566). |
 | `STAGING.md` | Provision, rebuild and tear down staging, the isolated `studioos-preview` Worker over synthetic data: the resource inventory, the cost estimate awaiting the owner's approval, the isolation rules and the runbook (D7147). |
+| `DEPENDENCY_UPDATES.md` | Own, repair and close a Dependabot pull request: one updater per manifest, a repair on a successor session branch, and the adoption record written before a bot pull request closes (D10391). |
 | `AGENT_ENGINE_GO_LIVE.md` | Prepare and stage agent rollout, verify the $100 gateway limit, cohort membership, halt and breaker controls (D4423). |
 | `DEPLOY.md` | Ship the Worker and the SPA to production, and roll a deploy back. |
 | `ASSET_RETENTION.md` | Where the deploy's previous SPA assets come from (the Actions cache, a durable store, the live hosts), how each file is verified before it is seeded, what the durable store needs and its size bound (D10484). |

@@ -18,7 +18,7 @@
  *
  *   Layer 2d (email magic link) — LOWER ASSURANCE ('email_only'), 24h
  *   cool-off, 7-day step-up deadline.
- *   POST /email/start                 { email } → 202
+ *   POST /email/start                 { email, next? } → 202 (D10246: a safe local `next` rides the link)
  *   GET  /email/verify?token=…        → session + redirect token
  *
  *   Layer 3f (trusted-contact 2-of-2) — full assurance, 24h cool-off,
@@ -626,6 +626,23 @@ recover.post('/sms/verify', async (c) => {
 
 // ─────────────────────────────────────────────── Layer 2d — email magic
 
+/**
+ * D10246 (#10246): the page a person started recovery from, kept in the email
+ * link so the recovery page can return them there. Only a local path is kept:
+ * a single leading `/`, never `//`, at most 200 characters, and no backslash
+ * or control character (a browser reads `/\evil.com` and `/<tab>/evil.com` as
+ * another host). The same rule as the frontend's `sanitizeNextPath`; anything
+ * else is dropped and the page falls back to Account > Security.
+ */
+export function recoveryReturnPath(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  if (!raw.startsWith('/') || raw.startsWith('//')) return null;
+  if (raw.length > 200) return null;
+  // eslint-disable-next-line no-control-regex
+  if (/[\\\u0000-\u001f\u007f]/.test(raw)) return null;
+  return raw;
+}
+
 recover.post('/email/start', async (c) => {
   if (!(await rate(c.env, `recover-email-ip:${clientIp(c.req.raw)}`, 5, 300))) {
     return c.json({ error: 'Too many requests' }, 429);
@@ -648,7 +665,10 @@ recover.post('/email/start', async (c) => {
     { token_hash: tokenHash, expires_at: expires }, c);
 
   const appUrl = stripTrailingSlashes(String((c.env as any).APP_URL || 'https://axal.vc'));
-  const magicUrl = `${appUrl}/auth/recover/email?token=${raw}&ticket=${ticketId}`;
+  // D10246: `next` goes after `ticket`, so the link's token and ticket keep their place.
+  const next = recoveryReturnPath(body?.next);
+  const magicUrl = `${appUrl}/auth/recover/email?token=${raw}&ticket=${ticketId}`
+    + (next ? `&next=${encodeURIComponent(next)}` : '');
 
   // D8536 part 3: under the delivery contract. The subject is this ticket
   // (one ticket, one issuance of the link), whose account holder is the

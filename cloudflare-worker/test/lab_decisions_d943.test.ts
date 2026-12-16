@@ -8,7 +8,7 @@ import admin from '../src/routes/admin.ts';
 import cohort from '../src/routes/admin_cohort.ts';
 import { adminLabHosts } from '../src/routes/lab_hosts.ts';
 import { AUTH_ERROR_STATUSES, branchSuspendedBody } from '../src/util/authErrors.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 
 const KEY = 'test'.repeat(16);
 const baseline = readFileSync(new URL('../sql/schema_baseline.sql', import.meta.url), 'utf8');
@@ -154,12 +154,12 @@ test('D943: two decisions on the same previously read applicant save only one ve
     let release!: () => void;
     const barrier = new Promise<void>((resolve,reject) => { release=resolve;timer=setTimeout(()=>reject(new Error('Synthetic barrier timed out')),30000); });
     w.env.DB = { ...db, prepare(sql: string) {
-      const st = db.prepare(sql);
-      if (sql.startsWith('SELECT ca.*')) {
-        const first = st.first.bind(st);
-        st.first = async () => { const row = await first();if(++arrived===2){clearTimeout(timer);release();}await barrier;return row; };
-      }
-      return st;
+      return patchStatement(db.prepare(sql), (st: any) => {
+        if (sql.startsWith('SELECT ca.*')) {
+          const first = st.first.bind(st);
+          st.first = async () => { const row = await first();if(++arrived===2){clearTimeout(timer);release();}await barrier;return row; };
+        }
+      });
     } };
     const results = await Promise.all([post(w,cyclePath(),{ status:'approved',reason:'Synthetic' }),post(w,legacyPath(),{ decision:'refused',reason:'Synthetic' })]);
     assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
