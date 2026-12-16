@@ -1034,7 +1034,7 @@ interface FundAnswer {
  * D7167: the item also carries its dated `provenance` and the four `proposed`
  * fields, and the answer a vehicle-labelled `history` (services/researchFundProfile.ts).
  */
-export async function getFund(env: Env, uid: string, movedFrom: string | null = null): Promise<FundAnswer | null> {
+export async function getFund(env: Env, uid: string, movedFrom: string | null = null, viewer?: OrgViewer | null): Promise<FundAnswer | null> {
   const [row, reviews] = await Promise.all([
     env.DB.prepare(`SELECT ${COLUMNS} FROM ${SERVED_FUNDS} AS f WHERE uid = ?`).bind(uid).first<DirectoryRow>(),
     loadFundSources(env),
@@ -1046,7 +1046,7 @@ export async function getFund(env: Env, uid: string, movedFrom: string | null = 
       // D7166: a uid the vehicle re-import retired opens the vehicle it moved to (one hop).
       const move = await env.DB.prepare(`SELECT new_uid FROM research_fund_directory_uid_moves WHERE old_uid = ?`)
         .bind(uid).first<{ new_uid: string }>().catch(() => null);
-      return move?.new_uid ? getFund(env, move.new_uid, uid) : null;
+      return move?.new_uid ? getFund(env, move.new_uid, uid, viewer) : null;
     }
     if (!held) return null;
     const review = reviews.get(held.source_name);
@@ -1064,10 +1064,10 @@ export async function getFund(env: Env, uid: string, movedFrom: string | null = 
       const sized = isSizeCurrency(c) && x.fund_size_cents != null;
       return { ...x, fund_size_cents: sized ? x.fund_size_cents : null, size_currency: sized ? c : null };
     });
-    const profile = await fundProfile(env, row, reviews);
+    const profile = await fundProfile(env, row, reviews, new Date(), viewer);
     return { item: { ...presentCited(row, reviews), provenance: profile.provenance, proposed: profile.proposed }, history: profile.history, reports, reports_status: 'ok' as const, moved_from: movedFrom };
   } catch {
-    const profile = await fundProfile(env, row, reviews);
+    const profile = await fundProfile(env, row, reviews, new Date(), viewer);
     return { item: { ...presentCited(row, reviews), provenance: profile.provenance, proposed: profile.proposed }, history: profile.history, reports: [], reports_status: 'unreadable' as const, reports_reason: 'Unreadable', moved_from: movedFrom };
   }
 }
