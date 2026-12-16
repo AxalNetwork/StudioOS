@@ -781,6 +781,73 @@ assertion and the script. The `deployments` table stays, unread, because
 migrations are forward-only. Unsetting `DEPLOY_RECORD_TOKEN` alone stops new
 records: the route answers 503.
 
+### 5.3 When a release is stuck, partial or serving the wrong build (D10498)
+
+Use this when a production release is in a state you cannot name. Find what you
+see in the table, run its **First check**, and take the **Next decision** only
+if you are the person it names. **This runbook grants no approval: every write
+still needs the approval the workflow or the named authority requires.**
+
+Every command here reads only, unless it is marked **(writes: needs …)**. The
+reads use the same `production` credentials the release uses; a shell without
+them runs only the `curl` and `gh api` reads.
+
+**Who decides what.** Three authorities, and only these:
+
+| Action | Authority | Where it is recorded |
+| --- | --- | --- |
+| Code reversal: return the Worker to the version the release recorded | The owner, by hand (§3). The `rollback` job, by itself, only for a release D7151 classed `auto` or `auto-additive`, and only while the owner has set `RELEASE_ROLLBACK_MODE=act` | [§3](#3-capture-a-rollback-point-first), [D7151](../architecture/decisions/D7151.md), [D7152](../architecture/decisions/D7152.md) |
+| Data restore: put D1 back as it was | not decided: ask the owner. A Worker rollback never reverts D1 (§3) | [§3](#3-capture-a-rollback-point-first) |
+| Side-effect reconciliation: emails, payments, webhooks or queue messages the release's code sent | not decided: ask the owner | none yet |
+
+**The five observations.**
+
+| # | What you see | First check (read only) | Next decision, and who takes it |
+| --- | --- | --- | --- |
+| 1 | **Verified and approved, no runner.** The `production` approval is given, and `build and deploy studioos Worker` stays queued. | `gh api repos/AxalNetwork/StudioOS/actions/runs/<run id>/jobs --jq '.jobs[] \| [.name, .status, .started_at] \| @tsv'`. A queued job has written nothing: no step has started. | Wait: nothing has been written, so there is nothing to undo. Who may cancel the run instead is not decided: ask the owner. |
+| 2 | **A superseded or rejected attempt.** The run ended `cancelled` (a newer candidate replaced it, §1.1.1), or its approval was rejected. | The same jobs read, plus the steps of the deploy job: `gh api repos/AxalNetwork/StudioOS/actions/jobs/<job id> --jq '.steps[] \| [.name, .conclusion] \| @tsv'`. Confirm that no step from the D1 migrations on has a conclusion of `success` or `failure`. | None if no write step ran: a superseded commit ships with the newer one. Check that one with §5.2. Who may dispatch a rejected candidate again is not decided: ask the owner. If a write step did run, treat it as observation 3. |
+| 3 | **D1 migration started, publication unclear.** The migration step ran, and the publish step failed, timed out or has no outcome. | In this order: (1) `node scripts/reconcile-publish.mjs <evidence-dir> --log deploy.log` from the run's evidence artifact (D10487). It answers `published`, `not_published`, `migrations_applied_only` or `unknown`. (2) `curl -s https://axal.vc/api/public/version` and the same for `https://app.axal.vc`. (3) `cd cloudflare-worker && npx wrangler deployments list --config ../wrangler.toml --env production`. (4) `node scripts/migrate-d1.mjs --remote --dry-run` for the ledger. | Follow **The partial-publication response** below. Finishing forward, by running the release again, needs the `production` approval. Reversing the code is the owner's (§3). Data restore is not decided: ask the owner. |
+| 4 | **Published, smoke failed.** The deploy job succeeded and `spa-smoke` failed. | `node scripts/check-spa-live.mjs https://axal.vc https://app.axal.vc` with `SMOKE_EXPECT_SHA=<candidate sha>` (§5). Then read the run's `rollback-class.md` in the evidence artifact, and the `rollback` job's decision if it ran (D7152). | With `RELEASE_ROLLBACK_MODE=act` and class `auto` or `auto-additive`, the `rollback` job decides (D7152). In every other case the owner decides between fixing forward and a §3 rollback. Class `manual` is fixed forward (D7151). |
+| 5 | **Smoke passed, run still pending.** `spa-smoke` passed, and the run shows a job queued or waiting, for example `branches` or `rollback` asking for approval. | `curl -s https://axal.vc/api/public/version` and `https://app.axal.vc`: both serve the candidate `sha` (§5.2). Then the jobs read from observation 1, to name what is pending. | Production serves the candidate, so the release itself is done. Approving a pending job is the `production` environment reviewer's decision. Who may cancel it is not decided: ask the owner. Write the closure record either way. |
+
+**Before any write by hand.** Do not run a command that writes to production D1
+or publishes the Worker until every line holds:
+
+- [ ] You are the authority the table names for this action, or they asked you in writing.
+- [ ] No other release or manual D1 write is running or queued (§1.1.1, §1.2).
+- [ ] You have read, and written down, what both hosts serve now (`/api/public/version`).
+- [ ] You have read the ledger (`migrate-d1.mjs --remote --dry-run`) and know which migrations ran.
+- [ ] You know the version a code reversal would return to (§3, or the release's `rollback-class.json`), and that a reversal leaves D1 as it is.
+- [ ] You have a rollback point recorded for the write you are about to make (§3).
+- [ ] The closure record below is open, and its observation and reads are filled in.
+
+**The partial-publication response.** When D1 writes began and publication is
+unclear, read in this order, and decide only after all four:
+
+1. **The reconcile verdict:** `node scripts/reconcile-publish.mjs <evidence-dir>`. `published` means the candidate serves. `migrations_applied_only` means D1 moved and the Worker did not. `not_published` means neither moved. `unknown` means a read failed: do not decide on it.
+2. **The live version on both hosts:** `curl -s https://axal.vc/api/public/version`, and the same for `https://app.axal.vc`. Two different answers is a release still settling, or a fault: read again after a minute.
+3. **The migration ledger:** `node scripts/migrate-d1.mjs --remote --dry-run`. What it lists as pending did not run. For a file that ran without its ledger row, see §4.
+4. **The rollback class:** `rollback-class.md` in the evidence (D7151). It says whether the previous Worker can run on the schema this release migrated.
+
+Then choose:
+- **Finish forward:** run the release again. Migrations with a ledger row are skipped, and the Worker publishes. After `migrations_applied_only` the previous Worker is already running on the new schema, so this changes the least. It needs the `production` approval.
+- **Reverse the code:** a §3 rollback, by the owner. Only when the class is `auto` or `auto-additive`, or the owner has read the class's reasons and accepts them. D1 stays as it is.
+
+**The closure record.** Post one per unclear release, as a comment on the
+release's failure issue or on the task that owns it:
+
+```text
+Release closure record
+candidate commit:
+run:
+observed:            (which of the five, and when)
+read:                (each First check, with its time and result)
+decision:            (finish forward / reverse the code / none needed)
+decided by:          (the authority, by role)
+production serves at close:  axal.vc sha=…, version_id=… ; app.axal.vc sha=…, version_id=…
+open follow-ups:     (data restore, side effects, pending jobs; "none" if none)
+```
+
 ---
 
 ## 6. Provisioning a branch — `branch-provision.yml`
