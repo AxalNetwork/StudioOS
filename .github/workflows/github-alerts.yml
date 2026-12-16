@@ -95,15 +95,18 @@ jobs:
           key: workflow-failure-state-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: workflow-failure-state-v1-
       - name: Report verified failures
+        id: reconcile-failures
         run: node scripts/workflow-failure-reconcile.mjs
         env:
+          WORKFLOW_FAILURE_ACTIVATION: ${{ vars.WORKFLOW_FAILURE_ACTIVATION }}
+          WORKFLOW_FAILURE_STATE_ISSUE: ${{ vars.WORKFLOW_FAILURE_STATE_ISSUE }}
           GITHUB_TOKEN: ${{ github.token }}
           ATTEMPTS: ${{ inputs.attempts }}
           RUN_ID: ${{ inputs.run_id }}
           RUN_ATTEMPT: ${{ inputs.run_attempt }}
           CURSOR_FILE: ${{ runner.temp }}/workflow-failure-state.json
       - name: Save the completed reconciliation checkpoint
-        if: success() && inputs.run_id == '' && inputs.attempts == ''
+        if: success() && steps.reconcile-failures.outputs.checkpoint_saved == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/workflow-failure-state.json
