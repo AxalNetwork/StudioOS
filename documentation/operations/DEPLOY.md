@@ -439,6 +439,31 @@ applied migration already made creates nothing, so a unique index, trigger or
 rows that follow it are judged as changes to an existing table. The class itself changes nothing in the release, and a `manual`
 release needs the compatibility check above before any rollback.
 
+The classifier reads the pending files from the plan record that
+`migrate-d1.mjs --dry-run` prints before its prose plan, in this form:
+`[migrate-d1] plan-json {…}`. The record is version 1 and carries:
+- the candidate commit;
+- the database label (never an id);
+- the time it was generated;
+- whether the live schema was read;
+- the row count;
+- one row per file, in apply order, with its action, file name, checksum
+  and, for `apply`, its prediction (`apply`, `adopt`, `fail` or `unknown`).
+
+A readable plan lists every pending file and classifies its statements, even
+when the release is manual for another reason. Each of these rows makes the
+release manual and names its file:
+- `plan-mark`: a `mark` row;
+- `plan-adopt`: an adopt prediction (D8936);
+- `plan-predicted-fail`: a predicted failure;
+- `plan-prediction-unknown`: an unknown prediction, because the live schema
+  was not read.
+
+A record that is cut short (`plan-json-truncated`), not valid
+(`plan-json-malformed`) or of another version (`plan-json-version`) lists no
+files. A log with no record is read from its prose rows as before, and is
+`plan-json-missing` (D10467).
+
 **Automatic rollback (D7152) is off by default.** The repository variable
 `RELEASE_ROLLBACK_MODE` selects it; unset (or any other value) is off and the
 `rollback` job of `cloudflare-worker-deploy.yml` is skipped. When it is
@@ -535,8 +560,9 @@ rehearses; it does not gate the deploy.
 
 ## 4. If a migration fails
 
-`migrate-d1.mjs` aborts loudly and names the offending file. Five cases, and
-one, (e), the runner now handles itself:
+`migrate-d1.mjs` aborts loudly and names the offending file. Six cases. The
+runner handles (e) itself, and (f) is read with `--reconcile` and closed with
+`--record` (D10468):
 
 **(a) A genuinely new migration has bad SQL.**
 Fix the `.sql` file and re-run. The ledger only records files that applied
@@ -563,8 +589,8 @@ file back on the first error, so nothing of it landed and it is not in the
 ledger (GOTCHAS has the 2026-09-03 worked example, with the seeded local
 reproduction showing the source table untouched). Fix the file, prove it
 against a local D1 the way GOTCHAS describes, and re-run. The one exception
-is a file someone applied by hand statement-by-statement: inspect the live
-schema first, then either make the file safely re-runnable or write a
+is a file someone applied by hand statement-by-statement. Read its state with
+`--reconcile` (case (f)), then either make the file safely re-runnable or write a
 forward fix-up.
 
 **(d) `schema_migrations exists but is not this runner's ledger`.**
@@ -626,6 +652,48 @@ run: `adopt <file> (will adopt present columns: …)` or
 `apply <file> ⚠ will FAIL … partial state`. After an adopting run the summary
 lists every file adopted and its columns. That list is what to check against
 the code that added them.
+
+**(f) The run stopped between a file's SQL and its ledger row, or nobody knows
+what an interrupted run left (D10468).**
+The runner prints `applied OK but FAILED to record in the ledger: <file>` when
+the SQL ran and the ledger write did not. A cancelled job or a lost runner can
+leave the same state with no message. Do not write the row by hand, and do not
+reach for a baseline. Read the state first. This writes nothing:
+
+```bash
+node scripts/migrate-d1.mjs --remote --reconcile
+```
+
+For each file with no ledger row, it compares the tables, columns, indexes,
+triggers and views the file creates with the live schema. It prints one marked
+record (`[migrate-d1] reconcile-json {…}`, in the dry-run plan's format), then
+one line per file:
+
+| State | What it means | What to do |
+| --- | --- | --- |
+| `unapplied` | none of its objects exist | nothing: the next plain run applies it |
+| `present without a ledger row` | every object exists | review why the row is missing, then record it (below) |
+| `partial` | some objects exist, some do not; the report lists both | a reviewed human step: a forward fix-up, or finish the missing objects by hand, then reconcile again |
+| `not readable from the schema` | the file writes data, drops, renames or runs anything else the schema cannot show | a reviewed human step: check its effect by hand; `--record` refuses it |
+
+`present` means the objects exist, not that this file created them. The Worker
+creates some tables and columns at runtime (case (e)), and a
+`CREATE TABLE IF NOT EXISTS` may name a table an earlier file made. Record one
+file at a time:
+
+```bash
+node scripts/migrate-d1.mjs --remote --record <file>
+```
+
+`--record` re-reads the live schema and writes the row (file name and checksum)
+only if every object is still present. It refuses a file that is `unapplied`,
+`partial` or `not readable from the schema`, an unknown name, and a file that
+already has a row. Its statement is a plain `INSERT`, so it can never replace an
+existing row. Then run `--dry-run` to see what a plain run will apply.
+
+A data-only file that ran without its row leaves nothing in the schema. The
+report calls it `not readable from the schema`, never `unapplied`, and that
+case stays a human check (D10468 §Limit).
 
 ### Two rules with no exceptions
 
