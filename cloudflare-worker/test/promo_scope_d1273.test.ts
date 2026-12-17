@@ -64,7 +64,7 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   if (path.startsWith('/subscriptions') && method === 'GET') return json({ data: [], has_more: false });
   if (path.startsWith('/subscriptions')) {
     if (refuseSubscription) return json({ error: { message: 'card declined' } }, 402);
-    return json({ id: 'sub_1', status: 'incomplete', latest_invoice: { id: 'in_1', payment_intent: { id: 'pi_1', client_secret: 'pi_1_secret_fixture' } } });
+    return json({ id: 'sub_1', status: 'incomplete', latest_invoice: { id: 'in_1', status: 'open', confirmation_secret: { type: 'payment_intent', client_secret: 'pi_1_secret_fixture' } } });
   }
   if (path.startsWith('/customers')) return json({ id: 'cus_new' });
   if (path.startsWith('/payment_intents')) return json({ id: 'pi_one', client_secret: 'pi_one_secret_fixture', status: 'requires_payment_method' });

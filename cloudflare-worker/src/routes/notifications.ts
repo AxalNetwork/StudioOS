@@ -186,11 +186,18 @@ notifications.get('/', async (c) => {
   // Existing callers still pass `?only_unread=1`; honour both.
   const onlyUnread = c.req.query('only_unread') === '1' || c.req.query('unread') === 'true';
   const category = (c.req.query('category') || '').trim();
+  const beforeRaw = (c.req.query('before') || '').trim();
   const wheres = ['user_id = ?'];
   const binds: any[] = [user.id];
   if (onlyUnread) wheres.push('read_at IS NULL');
   if (category) { wheres.push('category = ?'); binds.push(category); }
-  const sql = `SELECT * FROM notifications_inbox WHERE ${wheres.join(' AND ')} ORDER BY created_at DESC LIMIT ?`;
+  if (beforeRaw) {
+    const before = /^(.+)\|(\d+)$/.exec(beforeRaw);
+    if (!before) return c.json({ error: 'invalid_cursor', message: 'That notifications cursor is invalid.' }, 422);
+    wheres.push('(created_at < ? OR (created_at = ? AND id < ?))');
+    binds.push(before[1], before[1], Number(before[2]));
+  }
+  const sql = `SELECT * FROM notifications_inbox WHERE ${wheres.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT ?`;
   binds.push(limit);
   const r: any = await c.env.DB.prepare(sql).bind(...binds).all();
   return c.json({ notifications: (r?.results || []).map(dto) });

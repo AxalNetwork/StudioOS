@@ -7,7 +7,7 @@ import { SignJWT } from 'jose';
 import { Hono } from 'hono';
 import deals from '../src/routes/deals.ts';
 import { requireInvestorTierExcept } from '../src/middleware/requireInvestorTier.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { tableFromBaseline } from './_baseline.mjs';
 const SECRET = 'synthetic-deal-flow-test-'.repeat(3);
 const baseline = readFileSync(new URL('../sql/schema_baseline.sql', import.meta.url), 'utf8');
@@ -94,7 +94,7 @@ test('the INSERT protects the last Free slot even when the earlier count is stal
   const f=fixture();try {
     await call(f,1,'POST','/101/dealroom/join',10);
     const prepare=f.env.DB.prepare.bind(f.env.DB);
-    f.env.DB.prepare=(sql:string)=>{const q=prepare(sql);if(sql.includes('SELECT COUNT(*) AS n FROM investor_dealroom_members'))q.first=async()=>({n:0});return q;};
+    f.env.DB.prepare=(sql:string)=>{return patchStatement(prepare(sql), (q: any) => {if(sql.includes('SELECT COUNT(*) AS n FROM investor_dealroom_members'))q.first=async()=>({n:0});});};
     const r=await call(f,1,'POST','/102/dealroom/join',20);
     assert.equal(r.status,402);assert.equal(r.body.code,'quota_dealrooms_exhausted');assert.deepEqual(rows(f,1).map(r=>r.deal_id),[101]);
   }finally{f.db.close();}
@@ -126,7 +126,7 @@ test('requests accept the panel’s live stages and refuse rejected, deleted and
 test('a UNIQUE race rechecks the stored firm instead of claiming another firm’s request',async()=>{
   const f=fixture();try {
     const prepare=f.env.DB.prepare.bind(f.env.DB);let raced=false;
-    f.env.DB.prepare=(sql:string)=>{const q=prepare(sql);if(sql.includes('INSERT INTO investor_dealroom_members')){const run=q.run.bind(q);q.run=async()=>{if(!raced){raced=true;f.db.exec('INSERT INTO investor_dealroom_members(investor_user_id,deal_id,company_id) VALUES(2,101,10)');}return run();};}return q;};
+    f.env.DB.prepare=(sql:string)=>{return patchStatement(prepare(sql), (q: any) => {if(sql.includes('INSERT INTO investor_dealroom_members')){const run=q.run.bind(q);q.run=async()=>{if(!raced){raced=true;f.db.exec('INSERT INTO investor_dealroom_members(investor_user_id,deal_id,company_id) VALUES(2,101,10)');}return run();};}});};
     const r=await call(f,2,'POST','/101/dealroom/join',20);assert.equal(r.status,409);assert.equal(r.body.error,'room_requested_for_other_firm');
     assert.deepEqual(rows(f,2).map(r=>r.company_id),[10]);
   }finally{f.db.close();}

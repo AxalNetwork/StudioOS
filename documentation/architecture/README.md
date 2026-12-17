@@ -21,6 +21,7 @@ disagrees with the code, the document is the thing to fix.
 | `DECISIONS.md` | Why is it built this way and not the obvious way? Numbered, D1…D525, each recording what was decided and what it cost. Takes no new entries. |
 | `decisions/` | The same record from D526 on: one file per decision, `D<n>.md`. Its README has the naming rule and what checks it. |
 | `GOTCHAS.md` | What will bite me? |
+| `IMPORT_EXPORT_MATRIX.md` | D10402: every route that answers a CSV or a file download, or accepts an import, with its kind (interchange, report, import), gate and re-import answer. `cloudflare-worker/test/import_export_matrix.test.ts` fails on an unlisted route or a stale row. |
 | `MCP_API_PLATFORM.md` | The MCP engine, member API keys and AI token metering: what exists, the contracts, the security decisions, and which task builds what (#2463). Updated every session. |
 | `PROFILING_V2.md` | The Profiling v2 spec (D356): trait model, question formats, skills evidence, values across roles, the evolution model and its parameters, and what Sessions 7–15 build. The source of truth for that programme; `cloudflare-worker/test/fixtures/profiling-v2-personas.json` is held to it. |
 | `AXAL_FIT_METHODOLOGY.md` | Why Axal Fit scores the way it does: rubrics, weights, bands, values, skill axes and red flags, each reproduced from `cloudflare-worker/src/services/axalFit.ts`, which wins if they disagree. Moved here from `attached_assets/`. |
