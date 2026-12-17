@@ -85,3 +85,67 @@ export async function waitForRollbacks({ read, sleep, ownRunId, pollMs = 30_000,
   }
   return { ok: false, polls: maxPolls, why: 'a rollback was still underway when the wait ran out', blocking };
 }
+
+// D10496 (#10496): peer discovery reads every unfinished run of the deploy
+// workflow, by status and to the last page, instead of one page of the 50
+// newest runs. A short, malformed or runaway listing throws (unreadable), so
+// `waitForRollbacks` fails closed and `rollbackModeAfterPeers` gets null
+// (report); it is never read as "no peer".
+
+/** The run statuses GitHub gives a run that has not finished. */
+export const UNFINISHED_STATUSES = ['queued', 'in_progress', 'waiting', 'pending', 'requested'];
+export const RUNS_PER_PAGE = 100;
+/** Pages read per status before the listing counts as runaway (1,000 runs). */
+export const MAX_RUN_PAGES = 10;
+
+const isRunId = (id) => Number.isSafeInteger(id) && id > 0;
+
+/**
+ * Every unfinished run of the workflow, once each, newest listing order kept.
+ * @param get async (path) => parsed JSON; throws on an HTTP failure
+ * @returns [{ id, status }]
+ */
+export async function listUnfinishedRuns(get, { workflow = WORKFLOW_FILE, statuses = UNFINISHED_STATUSES, perPage = RUNS_PER_PAGE, maxPages = MAX_RUN_PAGES } = {}) {
+  const seen = new Map();
+  for (const status of statuses) {
+    const ids = new Set();
+    let first = null;
+    for (let page = 1; ; page++) {
+      if (page > maxPages) throw new Error(`Runs unreadable: more than ${maxPages} pages of ${status} runs.`);
+      const listed = await get(`/actions/workflows/${workflow}/runs?status=${status}&per_page=${perPage}&page=${page}`);
+      const runs = listed?.workflow_runs;
+      const total = listed?.total_count;
+      if (!Array.isArray(runs) || !Number.isSafeInteger(total) || total < 0) throw new Error('Runs unreadable.');
+      // A run that finishes between two pages shifts a later run onto a page
+      // already read, where it would be missed; a count that moved is unreadable
+      // and the caller reads again.
+      first ??= total;
+      if (total !== first) throw new Error(`Runs unreadable: the ${status} count changed during the read.`);
+      for (const r of runs) {
+        if (!isRunId(r?.id)) throw new Error('Runs unreadable: a run without an id.');
+        ids.add(r.id);
+        if (!seen.has(r.id)) seen.set(r.id, { id: r.id, status: r.status ?? status });
+      }
+      if (ids.size >= total) break;
+      // A page short of a full one ends the listing; fewer runs than total_count
+      // says is a truncated answer, not a complete one.
+      if (runs.length < perPage) throw new Error(`Runs unreadable: ${ids.size} of ${total} ${status} runs listed.`);
+    }
+  }
+  return [...seen.values()];
+}
+
+/**
+ * The unfinished runs with their latest jobs, the input `peers` takes.
+ * @param get as for listUnfinishedRuns
+ * @returns [{ id, jobs }]
+ */
+export async function readPeerRuns(get, options = {}) {
+  const runs = [];
+  for (const run of await listUnfinishedRuns(get, options)) {
+    const jobs = await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
+    if (!Array.isArray(jobs?.jobs)) throw new Error('Jobs unreadable.');
+    runs.push({ id: run.id, jobs: jobs.jobs });
+  }
+  return runs;
+}
