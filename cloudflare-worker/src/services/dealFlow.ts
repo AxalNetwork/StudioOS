@@ -443,7 +443,8 @@ async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>) {
   const policy = { threshold: 'high', min_score: THESIS_HIGH_FIT, cap: THESIS_MATCH_CAP, scan: THESIS_SCAN };
   if (!thesisIsSet(thesis)) return { items: [] as Item[], source: { recorded: false, available: true, thesis_set: false, reason: THESIS_NOT_SET, ...policy } };
   const scanned = (await env.DB.prepare(`SELECT 'thesis:' || d.id AS item_key, d.id AS deal_id, COALESCE(d.stage_changed_at, d.created_at) AS at,
-      d.status AS round_status, d.minimum_check, d.currency, p.id AS project_id, p.name AS venture, p.sector AS sector, p.stage AS venture_stage, p.founder_id
+      d.status AS round_status, d.minimum_check, d.currency, p.id AS project_id, p.name AS venture, p.sector AS sector, p.stage AS venture_stage, p.founder_id,
+      d.updated_at AS deal_updated_at, p.updated_at AS project_updated_at
     FROM deals d JOIN projects p ON p.id = d.project_id
     WHERE d.status = ? AND p.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM deal_flow_entries f WHERE f.scope_key = ? AND f.deal_id = d.id)
@@ -464,6 +465,7 @@ async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>) {
       sector: r.sector ?? null, stage: open ? r.venture_stage ?? null : null,
       minimumCheck: r.minimum_check == null ? null : Number(r.minimum_check), currency: r.currency ?? null,
       regions: geo?.regions ?? null, geographyIncomplete: geo?.geographyIncomplete ?? false,
+      updatedAt: { project: r.project_updated_at ?? null, deal: r.deal_updated_at ?? null, markets: geo?.updatedAt ?? null },
     });
     if (fit.state !== 'recorded' || fit.score == null || fit.score < THESIS_HIGH_FIT) continue;
     matched.push({ key: String(r.item_key), source: 'thesis', entered_via: 'thesis', deal_id: Number(r.deal_id), venture: r.venture ?? null, sector: r.sector ?? null,

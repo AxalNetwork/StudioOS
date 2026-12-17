@@ -8,7 +8,7 @@ import admin from '../src/routes/admin.ts';
 import cohort from '../src/routes/admin_cohort.ts';
 import { adminLabHosts } from '../src/routes/lab_hosts.ts';
 import { AUTH_ERROR_STATUSES, branchSuspendedBody } from '../src/util/authErrors.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 
 const KEY = 'test'.repeat(16);
 const baseline = readFileSync(new URL('../sql/schema_baseline.sql', import.meta.url), 'utf8');
@@ -20,6 +20,7 @@ function world() {
   db.exec(readFileSync(new URL('../sql/migrations/316_spinout_application_interviews.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../sql/migrations/602_lab_interview_outcome_and_reached_weeks.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../sql/migrations/256_branch_local_copies.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../sql/migrations/202612151158_10429_approval_decision_events.sql', import.meta.url), 'utf8')); // D10429
   for (const [id, role] of [[1, 'admin'], [2, 'founder'], [3, 'founder']] as const) {
     db.prepare('INSERT INTO users(id,role,name,email,is_active) VALUES(?,?,?,?,1)').run(id, role, 'Synthetic', `synthetic${id}@example.test`);
   }
@@ -154,12 +155,12 @@ test('D943: two decisions on the same previously read applicant save only one ve
     let release!: () => void;
     const barrier = new Promise<void>((resolve,reject) => { release=resolve;timer=setTimeout(()=>reject(new Error('Synthetic barrier timed out')),30000); });
     w.env.DB = { ...db, prepare(sql: string) {
-      const st = db.prepare(sql);
-      if (sql.startsWith('SELECT ca.*')) {
-        const first = st.first.bind(st);
-        st.first = async () => { const row = await first();if(++arrived===2){clearTimeout(timer);release();}await barrier;return row; };
-      }
-      return st;
+      return patchStatement(db.prepare(sql), (st: any) => {
+        if (sql.startsWith('SELECT ca.*')) {
+          const first = st.first.bind(st);
+          st.first = async () => { const row = await first();if(++arrived===2){clearTimeout(timer);release();}await barrier;return row; };
+        }
+      });
     } };
     const results = await Promise.all([post(w,cyclePath(),{ status:'approved',reason:'Synthetic' }),post(w,legacyPath(),{ decision:'refused',reason:'Synthetic' })]);
     assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);

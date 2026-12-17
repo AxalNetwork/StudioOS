@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { pageReadFailure } from '../lib/pageReadFailure';
 import SitePage from '../components/site/SitePage';
@@ -25,15 +25,28 @@ import './site/network.css';
  * The figures are the stats endpoint's D675 counts, each drawn only when it
  * comes back as a positive number. The pills are the entity types the loaded
  * rows carry; the canvas's Partners, LPs and Founders filters have no live
- * type and are not drawn. Search, the detailed filters, the verified-only
- * switch, the Verified and Featured marks and the profile links are the
- * page's own behaviour, kept.
+ * type and are not drawn. Search, the Verified and Featured marks and the
+ * profile links are the page's own behaviour, kept.
+ *
+ * D10479 (#10479): no Category, Capacity, Pricing tier or Max hourly rate
+ * control. The directory read records none of them, so each one either did
+ * nothing or (rate) could only ever match nobody; the route now refuses the
+ * first three and matches nothing for a rate. Search is the only filter, and
+ * only the latest read is drawn: an earlier response that lands after a later
+ * search, a Clear or a Try again is dropped.
  */
 
-const CATEGORIES = ['legal', 'accounting', 'design', 'recruiting', 'fractional_cfo', 'gtm', 'engineering', 'marketing'];
-const CAPACITY = ['available', 'limited', 'unavailable'];
-const PRICING = ['$', '$$', '$$$'];
-const BLANK = { q: '', category: '', capacity: '', pricing: '', verified_only: false, rate_max: '' };
+const BLANK = { q: '' };
+
+/** The count line: the exact total, and the cap when the read returned only its first rows. */
+export function directoryCountLine(data) {
+  const total = Number(data?.total);
+  if (!Number.isFinite(total)) return '';
+  if (data?.capped && Number.isFinite(Number(data?.cap))) {
+    return `Showing the first ${Number(data.cap).toLocaleString('en-US')} of ${total.toLocaleString('en-US')} listed`;
+  }
+  return `${total.toLocaleString('en-US')} listed`;
+}
 
 /** The four figures, as boxed cards; nothing at all when none came back. */
 export function DirectoryFigures({ stats }) {
@@ -78,26 +91,28 @@ export default function PublicDirectoryPage() {
   const [error, setError] = useState(null);
   const [filters, setFilters] = useState(BLANK);
   const [applied, setApplied] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
   const [type, setType] = useState('');
 
   const lastParams = useRef({});
+  const latest = useRef(0);
   const load = (params) => {
+    const seq = ++latest.current;
     lastParams.current = params;
     setLoading(true); setError(null);
     api.publicListPartners(params)
-      .then(setData)
-      .catch((e) => setError(pageReadFailure(e, { unreadable: 'The directory could not be read, which is not a claim that no one is listed.' })))
-      .finally(() => setLoading(false));
+      .then((d) => { if (seq === latest.current) setData(d); })
+      .catch((e) => {
+        if (seq === latest.current) setError(pageReadFailure(e, { unreadable: 'The directory could not be read, which is not a claim that no one is listed.' }));
+      })
+      .finally(() => { if (seq === latest.current) setLoading(false); });
   };
 
   useEffect(() => { load({}); }, []);
 
   const apply = () => {
-    const p = { ...filters };
-    if (!p.verified_only) delete p.verified_only;
-    if (!p.rate_max) delete p.rate_max;
-    setApplied(Object.values(p).some(Boolean));
+    const q = filters.q.trim();
+    const p = q ? { q } : {};
+    setApplied(Boolean(q));
     load(p);
   };
 
@@ -117,8 +132,8 @@ export default function PublicDirectoryPage() {
   useEffect(() => {
     if (type && !typeOptions.some((o) => o.value === type)) setType('');
   }, [type, typeOptions]);
-  const dirty = filters.q || filters.category || filters.capacity || filters.pricing || filters.verified_only || filters.rate_max;
-  const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const dirty = Boolean(filters.q) || applied;
+  const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
 
   return (
     <SitePage title="Directory">
@@ -148,48 +163,16 @@ export default function PublicDirectoryPage() {
               className="ax-nw-input"
             />
           </div>
-          <button type="button" onClick={() => setShowFilters((s) => !s)} aria-expanded={showFilters} className="ax-btn ax-btn-sm ax-btn-quiet">
-            <SlidersHorizontal size={14} aria-hidden="true" /> Filters
-          </button>
           <button type="button" onClick={apply} className="ax-btn ax-btn-sm ax-btn-primary">Search</button>
           {dirty && (
             <button type="button" onClick={reset} className="ax-btn ax-btn-sm ax-btn-quiet">
               <X size={14} aria-hidden="true" /> Clear
             </button>
           )}
-          {!loading && !error && <span className="ax-nw-count">{data?.total || 0} listed</span>}
+          {!loading && !error && directoryCountLine(data) && <span className="ax-nw-count" data-testid="directory-count">{directoryCountLine(data)}</span>}
         </div>
 
-        {showFilters && (
-          <div className="ax-dir-filters">
-            <div>
-              <label htmlFor="ax-dir-category">Category</label>
-              <select id="ax-dir-category" value={filters.category} onChange={set('category')} className="ax-nw-select">
-                <option value="">All categories</option>
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="ax-dir-capacity">Capacity</label>
-              <select id="ax-dir-capacity" value={filters.capacity} onChange={set('capacity')} className="ax-nw-select">
-                <option value="">Any</option>
-                {CAPACITY.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="ax-dir-pricing">Pricing tier</label>
-              <select id="ax-dir-pricing" value={filters.pricing} onChange={set('pricing')} className="ax-nw-select">
-                <option value="">Any</option>
-                {PRICING.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="ax-dir-rate">Max hourly rate (USD)</label>
-              <input id="ax-dir-rate" type="number" min="0" value={filters.rate_max} onChange={set('rate_max')} className="ax-nw-input" />
-            </div>
-            {/* D5513 (#5513): no KYB-verified filter: the directory read records no KYB status, so the filter never narrowed anything. */}
-          </div>
-        )}
+        {/* D5513 (#5513): no KYB-verified filter. D10479 (#10479): no category, capacity, pricing or rate filter — the directory read records none of them. */}
 
         <div className="ax-nw-panel ax-dir-list">
           {loading && <p className="ax-nw-empty">Loading directory…</p>}
@@ -201,7 +184,7 @@ export default function PublicDirectoryPage() {
           )}
           {!loading && !error && shown.length === 0 && (
             <p className="ax-nw-empty">
-              {applied ? 'No partners match your filters yet.' : 'No one is listed in the directory yet.'}
+              {applied ? 'No partners match your search yet.' : 'No one is listed in the directory yet.'}
             </p>
           )}
           {!loading && !error && shown.length > 0 && (
