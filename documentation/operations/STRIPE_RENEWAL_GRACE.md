@@ -27,16 +27,17 @@ building this change.
 
 ## Webhook payload version
 
-Two Stripe API versions decide whether renewals work (D8510, #8510):
+Two Stripe API versions decide whether renewals work (D8510, #8510). The owner
+read both in Stripe Workbench on 2026-12-15 and recorded them on #8510:
 
 - **The request version.** `stripeCall()` in `routes/billing.ts` sends
-  `Stripe-Version` from the constant `STRIPE_API_VERSION`. The constant is
-  **unset**, so no header is sent and every platform call runs on the
-  account's default version, which a dashboard upgrade can change. Account
-  default version: **UNVERIFIED** (owner to record on #8510).
+  `Stripe-Version` from the constant `STRIPE_API_VERSION`, which is
+  **`2026-04-22.dahlia`**, the account's default version. A dashboard upgrade
+  of the default no longer changes what the Worker receives.
 - **The webhook destination's version.** It is configured in Stripe, not in
-  the repository, and decides the shape of the events `/api/billing/webhook`
-  receives. Destination version: **UNVERIFIED** (owner to record on #8510).
+  the repository, and decides the shape of the events
+  `/api/billing/stripe/webhook` receives. Destination version:
+  **`2026-04-22.dahlia`**.
 
 The renewal handlers (`invoice.paid`, `invoice.payment_failed`,
 `invoice.payment_action_required`) read an invoice's subscription from both
@@ -44,17 +45,16 @@ shapes through `services/stripeInvoiceShape.ts`: `invoice.subscription`
 (pre-Basil, for example `2024-06-20`) and
 `invoice.parent.subscription_details.subscription` (Basil, `2025-03-31.basil`
 and later). `test/stripe_api_version_8510.test.ts` runs each event in both
-shapes through the real webhook. Before D8510 the Basil shape opened no alert,
-sent no renewal notice and repaired no row left at `incomplete`.
+shapes through the real webhook.
 
-Still pre-Basil only: the renewal **Pay** and **Confirm** actions read
-`invoice.payment_intent` from an API response (`billingRecovery.ts`,
-`billingAlerts.ts`). Basil removed that field, so setting
-`STRIPE_API_VERSION` to a Basil version must move those reads in the same
-change.
+Basil also removed `Invoice.payment_intent` and `Invoice.paid`, and Stripe
+refuses to expand a removed field. Every Worker read of an invoice's payment
+therefore asks for `confirmation_secret` and `payments` instead (D8510 part 2):
+the plan purchases, an upgrade's proration invoice, the renewal **Pay** and
+**Confirm** actions and the incorporation order. The same test fails if one of
+them expands an invoice's `payment_intent` again.
 
-To record the values: in Stripe Workbench, read the account's default API
-version and the API version of the event destination that points at
-`/api/billing/webhook`, and post both strings on #8510 (version strings only,
-never an endpoint id or key). Setting the constant is then a one-line change,
-reviewed with the fixtures. Do not guess either version from a fixture.
+A later version move is one reviewed change: the constant, the fixtures and
+the destination's version together. Record the new strings on the issue that
+makes it (version strings only, never an endpoint id or key), and never guess
+either version from a fixture.

@@ -106,6 +106,11 @@ for (const width of [320, 390, 768]) {
       expect(await sideways(page)).toBe(0);
       const region = page.getByRole('region', { name: 'Standard sections' });
       await expect(region).toBeVisible();
+      // #10241: the region itself ends inside the window and inside its card. An ancestor clips sideways overflow,
+      // so a region wider than the screen is cut off without widening the document, and `sideways` alone stays 0.
+      const edges = await region.evaluate((el) => ({ region: el.getBoundingClientRect().right, card: el.closest('section').getBoundingClientRect().right }));
+      expect(edges.region, 'the region ends inside the window').toBeLessThanOrEqual(width);
+      expect(edges.region, 'the region ends inside its card').toBeLessThanOrEqual(edges.card);
       const overflows = await region.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
       expect(overflows, 'the 720 px table is wider than the region below 768').toBe(true);
       await expect(region).toHaveAttribute('tabindex', '0');

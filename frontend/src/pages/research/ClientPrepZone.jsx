@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Card, Pill } from '../../ui';
 import { api } from '../../lib/api';
 import {
@@ -10,6 +11,7 @@ import { Instrument, NotRecorded, SourceLegend } from '../../workspaces/canvasKi
 import { accentChipClass } from '../../workspaces/shellConfig';
 import { useRailPage } from '../../ui/railCrumbs';
 import { railOptionFor } from '../../lib/railOptions';
+import { clientPrepProjectFrom } from './advisorPartnerOverviewRead.js';
 import { Unreadable } from '../../ui/Honesty';
 import { OverflowMenu, RemovedToast, focusEl, removeItems, useNoteRemoval } from './MarketRemoval.jsx';
 import {
@@ -75,7 +77,11 @@ export default function ClientPrepZone({ zoneActions, zoneFilters, role = 'advis
   // D779: the band's key on this profile's board (D772's lookup), where the inventory names one.
   const railPage = useRailPage()?.page ?? null;
   const [inbox, setInbox] = useState({ loading: true, error: null, items: [] });
-  const [chosen, setChosen] = useState(null);
+  // D9832 (#9832): `?project=<granted project uid>` opens Client prep on that
+  // client (the Overview's Client prep and Draft a checkpoint brief links). A
+  // uid with no live grant reads the brief's 404, which is the ended-grant state.
+  const wanted = clientPrepProjectFrom(useLocation().search);
+  const [chosen, setChosen] = useState(wanted);
   const [brief, setBrief] = useState({ loading: false, error: null, data: null });
   // D9804 (#9804, RMP-17, RMP-19): the notes read has its own state. A failed
   // read is Unavailable, never an empty list; a 404 is the grant ending.

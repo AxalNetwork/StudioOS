@@ -114,12 +114,12 @@ Counts are reported with rates, because these cohorts are small.
 | Plan selection | `pricing_plan_selected`, with stable `plan` and `interval` | — |
 | Registration | `register_submit` / `register_success`, by `mode` | Google sign-up has no success event (ANALYTICS_FUNNEL.md) |
 | Verification | `verify_email_result(outcome=success)` | OAuth and magic-link completion reconciled separately |
-| First useful output | **No event.** `dashboard_first_view` is a first visit, not an output | Missing: the owner counts the segment's named output from its own store, for example persisted decks or interview records, per account |
+| First useful output | `firstOutputCohort` (`cloudflare-worker/src/services/firstOutputCohort.ts`, D10451): per creation-week cohort, accounts with a persisted output of the chosen kind (`deck_export` or `recorded_interview`) within 7 days of sign-up, over every account created that week. `null` until the week has passed day 7; counts only. `dashboard_first_view` is a first visit, not an output | No caller yet: the read is defined and tested, and serving it waits on the owner. Which output kind stands for which segment is the owner's choice |
 | Payment | **No funnel event.** Billing records, read by HQ through `GET /api/admin/revenue/summary` | A browser-to-account link stays missing unless consent allows it |
-| Continued use, days 31–60 | **No event or report** | Missing: a repeat of the qualifying output, counted per paid account |
+| Continued use, days 31–60 | `firstOutputCohort` (D10451): among accounts with a first payment (the earliest live `financial_events` charge not refunded or withdrawn in full), those with the same kind of output in days 31–60 after it, over every such payer | No caller yet. `null` until every payer in the cohort has passed day 60. Complimentary access writes no charge, so it is never a payer, and no record lets it be counted apart |
 | Renewal / cancel | Billing records; a cancellation reason only where recorded | Reasons are often unrecorded |
 
-The three missing milestones (first useful output, continued use, cancellation reason) are reported as gaps here and **not added in this PR**. Each would need its own task and a check that it fits the consent rules in the evidence record. Until such a task lands, the owner counts them from the stores above, per account, as aggregates.
+First useful output and continued use are now a tested read on the account population (D10451, #10451): aggregate counts per creation week, never joined to the browser funnel, so they sit beside the browser rows above and are not a conversion rate from them. They are a ready measurement method, not an observation: no figure has been read from production and nothing here is customer evidence. The cancellation reason is still a gap, and needs its own task and a check that it fits the consent rules in the evidence record.
 
 **Success and stop thresholds per segment.** These are set before the pilot starts and are not changed during it.
 
