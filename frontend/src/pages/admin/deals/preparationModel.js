@@ -173,7 +173,18 @@ export function changesFrom(form, base) {
   // D5456 part 3: the proposed lead is an id (or null when cleared), chosen from the lead picker.
   const lead = Number.isSafeInteger(form.lead_partner_id) ? form.lead_partner_id : null;
   if (lead !== (Number.isSafeInteger(base.lead_partner_id) ? base.lead_partner_id : null)) changes.lead_partner_id = lead;
+  // D10167: the release audience, saved through the same PATCH (D5458-p4). Recipients compare in ascending id order,
+  // as the server stores them (owner, 2026-12-10: order does not count), so a pick that only reorders is no change.
+  const audience = audienceValue(form.audience_manifest);
+  if (!same(audience, audienceValue(base.audience_manifest))) changes.audience_manifest = audience;
   return changes;
+}
+
+/** D10167 — a release audience as it is saved: `{ audience, recipients }` with recipients in ascending id order, or null. */
+export function audienceValue(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const recipients = Array.isArray(value.recipients) ? [...value.recipients].sort((a, b) => a - b) : [];
+  return { audience: value.audience ?? null, recipients };
 }
 
 /** Keep the edits made after a save started, even if a user changed a field back while it was in flight. */

@@ -11,7 +11,8 @@
 // what happened, never a new one. `reviews` is the review, release and delivery record; `preview` is the server's
 // side-effect-free, simulated audience view of the live release or the candidate under review.
 // #10167 (part of #5460): `pickInvestors`, active investors an invited audience can name, id and name only, paged
-// like the other pickers; it decides no eligibility (readiness and publication re-read every recipient).
+// like the other pickers; it decides no eligibility (readiness and publication re-read every recipient). With `ids`
+// (#10167 part 2, at most 25) it answers which of those saved recipients the picker would list.
 import { request } from '../api.js';
 
 const qs = (params) => {
@@ -25,7 +26,7 @@ export const adminDealPreparationsApi = {
   queue: ({ state, limit, cursor } = {}) => request(`/admin/deals${qs({ state, limit, cursor })}`),
   pickProjects: ({ q, cursor, limit } = {}) => request(`/admin/deals/pickers/projects${qs({ q, cursor, limit })}`),
   pickLeads: ({ q, cursor, limit } = {}) => request(`/admin/deals/pickers/leads${qs({ q, cursor, limit })}`),
-  pickInvestors: ({ q, cursor, limit } = {}) => request(`/admin/deals/pickers/investors${qs({ q, cursor, limit })}`),
+  pickInvestors: ({ q, cursor, limit, ids } = {}) => request(`/admin/deals/pickers/investors${qs({ q, cursor, limit, ids: Array.isArray(ids) ? ids.join(',') : undefined })}`),
   readiness: (uid, { pointer } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/readiness${qs({ pointer })}`),
   sources: (uid, kind, { q, cursor, limit } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/sources/${encodeURIComponent(kind)}${qs({ q, cursor, limit })}`),
   get: (uid) => request(`/admin/deals/${encodeURIComponent(uid)}`),
