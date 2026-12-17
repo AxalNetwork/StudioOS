@@ -118,6 +118,17 @@ what the cause is.
 > explanation, no jargon, no blame>. We're working on a fix and will
 > update again by HH:MM UTC.
 
+### Mitigated
+
+> **Mitigated — <feature>**
+> _Posted YYYY-MM-DD HH:MM UTC_
+>
+> <Feature> has stopped failing as of HH:MM UTC. This is mitigated, not
+> yet recovered: the recovery checks in
+> [Recovery verification](#recovery-verification) are running, and the
+> soak for this severity ends at HH:MM UTC. We will post "Resolved" only
+> when the checks have passed for the full soak.
+
 ### Resolved
 
 > **Resolved — <feature>**
@@ -126,12 +137,69 @@ what the cause is.
 > <Feature> is fully restored as of HH:MM UTC. The incident lasted
 > roughly NN minutes. A full post-mortem will be published within 5
 > business days at <link>.
+>
+> Recovery evidence (one line per check in
+> [Recovery verification](#recovery-verification)):
+> - Smoke: `node scripts/check-spa-live.mjs` passed on both hosts at HH:MM UTC.
+> - Telemetry: readable again ([PLATFORM_OBSERVABILITY.md](PLATFORM_OBSERVABILITY.md) § 7.4) as of HH:MM UTC.
+> - Queues: backlog and dead letters drained or each accounted for (§ 5.3 and § 7.3) at HH:MM UTC.
+> - Platform Health: not `unknown`, not `degraded`, held so for the full severity soak ending HH:MM UTC.
 
 ### Post-mortem summary (5 business days later)
 
 Use [`docs/POSTMORTEM_TEMPLATE.md`](docs/POSTMORTEM_TEMPLATE.md). Post
 the summary to the changelog (`/changelog`) and email affected
 customers.
+
+---
+
+## Recovery verification
+
+A fix or a rollback that stops the symptom is not yet a recovery. An
+incident after mitigation is in exactly one of two states:
+
+- **Mitigated** — the symptom has stopped: the rollback completed, the
+  failing job was paused, the bad deploy is no longer serving. Anything
+  past this point has not been shown.
+- **Recovered** — every check below passes **and has kept passing for the
+  whole soak** for the incident's severity. Only a recovered incident may
+  be posted as "Resolved".
+
+### The four checks
+
+1. **Live smoke.** `node scripts/check-spa-live.mjs` passes on both hosts
+   (`axal.vc` and `app.axal.vc`). A failing shell route means the incident
+   is not over, whatever the war-room thread believes.
+2. **Telemetry is readable.** The platform's own read of traffic, latency
+   and errors answers again — see
+   [PLATFORM_OBSERVABILITY.md](PLATFORM_OBSERVABILITY.md) § 7.4. Recovery
+   declared while telemetry cannot be read is a guess, not a measurement.
+3. **Queues are drained or accounted for.** Backlog has drained and dead
+   letters are either reprocessed or each one is individually accounted
+   for — § 5.3 and § 7.3 of the same document. "It stopped getting worse"
+   with a full backlog is mitigated, not recovered.
+4. **HQ Platform Health holds.** `/hq/platform` is neither `unknown` nor
+   `degraded`, and stays that way for the full soak — never "healthy"
+   with a gap, never healthy for one screenshot.
+
+### Soak lengths
+
+| Severity | Soak before "Resolved" |
+|----------|------------------------|
+| SEV-1 | 60 minutes |
+| SEV-2 | 30 minutes |
+| SEV-3 | 15 minutes |
+| SEV-4 | none — the four checks pass once |
+
+A check that fails during the soak restarts that soak from zero. The
+"Resolved" post carries one evidence line per check (what was run, when,
+the result); see the [templates](#customer-communication-templates).
+
+### A stuck or partial release
+
+When the incident is a release that is stuck or only partially deployed,
+the recovery path is the release runbook: [DEPLOY.md](DEPLOY.md). The
+checks above still decide when it is recovered.
 
 ---
 
@@ -352,5 +420,8 @@ non-involved engineer.
 ## Change Log
 
 - **2026-05-20** — Initial playbook (Task #5 IE).
+- **2026-12-15** — Recovery verification (#10443): mitigated vs recovered,
+  the four checks, soak lengths per severity, evidence lines in "Resolved",
+  a "Mitigated" template, and the DEPLOY.md pointer for stuck releases.
 
 R2 retention reference: [Cloudflare bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/).
