@@ -6072,7 +6072,8 @@ export const events = {
 export const eventsPublic = {
   // D1032: `format` (virtual, in_person, hybrid) and `price` (free, paid); the reply carries an exact `total`.
   // #5868 (D3724 gap 5): `topic`, one of the Worker's `EVENT_TOPICS` (D1487).
-  list: ({ limit = 20, offset = 0, type, from, to, q, past, format, price, topic } = {}) => {
+  // D10480 (#10480): `tz`, the IANA zone a date-only `from`/`to` is read in (the Worker defaults to UTC).
+  list: ({ limit = 20, offset = 0, type, from, to, tz, q, past, format, price, topic } = {}) => {
     const qs = new URLSearchParams();
     qs.set('limit', String(limit));
     qs.set('offset', String(offset));
@@ -6082,6 +6083,7 @@ export const eventsPublic = {
     if (topic) qs.set('topic', topic);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
+    if (tz) qs.set('tz', tz);
     if (q) qs.set('q', q);
     if (past) qs.set('past', '1');
     return request(`/public/events?${qs.toString()}`);

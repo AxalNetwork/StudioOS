@@ -11,7 +11,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import decks, { ensureSchema, insertVersion } from '../src/routes/decks.ts';
 import { withThrownResponses } from '../src/util/thrownResponse.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { stripForeignKeys, tableFromBaseline } from './_baseline.mjs';
 
 const baseline = readFileSync(new URL('../sql/schema_baseline.sql', import.meta.url), 'utf8');
@@ -72,28 +72,28 @@ async function world() {
   const DB = {
     ...real,
     prepare(sql: string) {
-      const statement = real.prepare(sql);
-      const originalFirst = statement.first;
-      statement.first = async (column?: string) => {
-        const row = await originalFirst(column);
-        if (remaining && /SELECT \* FROM pitch_decks WHERE id = \?/i.test(sql)) {
-          if (--remaining === 0) release!();
-          await gate;
-        }
-        return row;
-      };
-      const originalRun = statement.run;
-      statement.run = async () => {
-        if (failInsert && /INSERT INTO pitch_decks\b/i.test(sql)) throw new Error('synthetic insert failure');
-        return originalRun();
-      };
-      const originalRunSync = statement.runSync;
-      statement.runSync = () => {
-        if (failInsert && /INSERT INTO pitch_decks\b/i.test(sql)) throw new Error('synthetic insert failure');
-        return originalRunSync();
-      };
-      statements.set(statement, sql);
-      return statement;
+      return patchStatement(real.prepare(sql), (statement: any) => {
+        const originalFirst = statement.first;
+        statement.first = async (column?: string) => {
+          const row = await originalFirst(column);
+          if (remaining && /SELECT \* FROM pitch_decks WHERE id = \?/i.test(sql)) {
+            if (--remaining === 0) release!();
+            await gate;
+          }
+          return row;
+        };
+        const originalRun = statement.run;
+        statement.run = async () => {
+          if (failInsert && /INSERT INTO pitch_decks\b/i.test(sql)) throw new Error('synthetic insert failure');
+          return originalRun();
+        };
+        const originalRunSync = statement.runSync;
+        statement.runSync = () => {
+          if (failInsert && /INSERT INTO pitch_decks\b/i.test(sql)) throw new Error('synthetic insert failure');
+          return originalRunSync();
+        };
+        statements.set(statement, sql);
+      });
     },
     async batch(items: any[]) {
       if (items.some(s => /UPDATE pitch_decks SET is_current/i.test(statements.get(s) ?? ''))) saveBatches++;
