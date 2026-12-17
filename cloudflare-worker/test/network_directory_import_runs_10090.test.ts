@@ -90,7 +90,7 @@ test('populated: planned and checkpointed counts, sources from the checkpoints, 
   const [fresh, done] = r.body.runs;
   assert.deepEqual(done, {
     uid: 'run-old', status: 'complete', mapping_version: 'directory-plan-v-synthetic', input_hash: 'sha256:run-old',
-    started_at: '2026-12-01 10:00:00', completed_at: '2026-12-01 10:05:00',
+    started_at: '2026-12-01 10:00:00', completed_at: '2026-12-01 10:05:00', refusal: null,
     planned: { input: 4, accepted: 2, review: 1, skipped: 1 },
     applied: { rows: 4, accepted: 2, review: 1, skipped: 1 },
     sources: [{ uid: 'src-a', name: 'Synthetic source A', rows: 2 }, { uid: 'src-b', name: 'Synthetic source B', rows: 2 }],

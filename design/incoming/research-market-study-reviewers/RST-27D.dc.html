@@ -1,0 +1,219 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RST-27D · States</title><script src="./support.js"></script></head><body><x-dc><helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}
+a:hover{color:#7c3aed;text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',system-ui,sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;box-sizing:border-box;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;line-height:16px}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.tag.ro{background:var(--raised);color:var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:1.45;border:1px solid var(--hair);background:var(--raised)}
+.nt.r{background:var(--negBg);border-color:var(--negE)}
+.gl{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--card);border:1px solid var(--hair2)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.cap{font:700 11px 'Roboto Mono',monospace;letter-spacing:.04em;color:var(--mu);height:16px}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.mu{color:var(--mu)}
+.sk{background:var(--skel);border-radius:6px;display:block}
+.opt{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:9px;font-size:13px;font-weight:700;box-sizing:border-box}
+.ta{width:100%;height:72px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;font:13px/1.5 'Space Grotesk',sans-serif;resize:none;box-sizing:border-box;background:var(--card);color:var(--ink)}
+.row{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.err{color:var(--neg);font-size:12.5px;font-weight:600;display:flex;gap:6px;align-items:flex-start}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:2520px;overflow:hidden;box-sizing:border-box;padding:40px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:32px">
+
+<!-- Row 1 · the list -->
+<div style="display:grid;grid-template-columns:664px 664px;gap:32px;align-items:start">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">LOADING · THE LIST /research/reviews</span>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Asked to review</h1>
+      <section class="card" aria-busy="true" aria-label="Shared with you, loading">
+        <div style="display:flex;justify-content:space-between"><b style="font-size:14px">Shared with you</b><span class="mono mu" style="font-size:11.5px">Loading…</span></div>
+        <div style="display:flex;align-items:center;gap:16px;padding:10px 0;border-top:1px solid var(--hair)"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><span class="sk" style="width:250px;height:13px"></span><span class="sk" style="width:120px;height:11px"></span></div><span class="sk" style="width:90px;height:13px"></span><span class="sk" style="width:110px;height:18px;border-radius:999px"></span><span class="sk" style="width:58px;height:32px;border-radius:9px"></span></div>
+        <div style="display:flex;align-items:center;gap:16px;padding:10px 0;border-top:1px solid var(--hair)"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><span class="sk" style="width:250px;height:13px"></span><span class="sk" style="width:120px;height:11px"></span></div><span class="sk" style="width:90px;height:13px"></span><span class="sk" style="width:110px;height:18px;border-radius:999px"></span><span class="sk" style="width:58px;height:32px;border-radius:9px"></span></div>
+        <div style="display:flex;align-items:center;gap:16px;padding:10px 0;border-top:1px solid var(--hair)"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><span class="sk" style="width:250px;height:13px"></span><span class="sk" style="width:120px;height:11px"></span></div><span class="sk" style="width:90px;height:13px"></span><span class="sk" style="width:110px;height:18px;border-radius:999px"></span><span class="sk" style="width:58px;height:32px;border-radius:9px"></span></div>
+      </section>
+    </div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">UNAVAILABLE · THE LIST</span>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Asked to review</h1>
+      <div class="nt r" role="alert"><span class="gl" aria-hidden="true" style="background:var(--neg);border-color:var(--neg);color:#fff">!</span><div style="flex:1"><b>The versions shared with you could not be read.</b><br>This is not the same as nothing shared with you.</div><button type="button" class="btn">Try again</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2 · the page -->
+<div style="display:grid;grid-template-columns:664px 664px;gap:32px;align-items:start">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">LOADING · THE PAGE /research/reviews/:uid</span>
+    <div aria-busy="true" aria-label="Report version, loading" style="display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:12px"><a href="/research/reviews">Asked to review</a> / <span class="sk" style="display:inline-block;width:220px;height:11px;vertical-align:middle"></span></div>
+      <span class="sk" style="width:380px;height:24px"></span>
+      <span class="sk" style="width:300px;height:12px"></span>
+      <div style="display:grid;grid-template-columns:1fr 220px;gap:12px;align-items:start">
+        <div class="card" style="gap:12px"><span class="sk" style="width:140px;height:10px"></span><span class="sk" style="width:260px;height:15px"></span>
+          <span class="sk" style="width:70%;height:12px"></span><span class="sk" style="width:85%;height:12px"></span><span class="sk" style="width:60%;height:12px"></span><span class="sk" style="width:80%;height:12px"></span><span class="sk" style="width:55%;height:12px"></span><span class="sk" style="width:75%;height:12px"></span><span class="sk" style="width:65%;height:12px"></span><span class="sk" style="width:50%;height:12px"></span></div>
+        <div class="card" style="gap:10px"><span class="sk" style="width:120px;height:14px"></span><span class="sk" style="width:100%;height:44px;border-radius:9px"></span><span class="sk" style="width:100%;height:44px;border-radius:9px"></span><span class="sk" style="width:100%;height:64px;border-radius:8px"></span><span class="sk" style="width:110px;height:32px;border-radius:9px"></span></div>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">UNAVAILABLE · THE PAGE</span>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:12px"><a href="/research/reviews">Asked to review</a></div>
+      <div class="nt r" role="alert"><span class="gl" aria-hidden="true" style="background:var(--neg);border-color:var(--neg);color:#fff">!</span><div style="flex:1"><b>This report version could not be read.</b><br>Nothing was changed. Try again in a moment.</div><button type="button" class="btn">Try again</button></div>
+      <p class="mu" style="margin:0;font-size:12px;line-height:1.5">A read failure, drawn apart from the refusal page (RST-27E): it keeps the red notice and Try again, and names no study.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Row 3 · recording -->
+<div style="display:grid;grid-template-columns:432px 432px 432px;gap:32px;align-items:start">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">RECORDING…</span>
+    <section class="card" aria-labelledby="h5" aria-busy="true">
+      <h2 id="h5" style="margin:0;font-size:14px;font-weight:800">Record a verdict</h2>
+      <fieldset disabled="disabled" style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;opacity:.75">
+        <legend style="font-size:12px;font-weight:700;padding:0;margin-bottom:8px">Verdict</legend>
+        <label for="a5" class="opt" style="border-color:var(--posE);background:var(--posBg);color:var(--pos)"><input type="radio" id="a5" name="v5" checked="checked"><span aria-hidden="true">✓</span>Approved</label>
+        <label for="c5" class="opt"><input type="radio" id="c5" name="v5"><span aria-hidden="true" style="color:var(--amT)">✎</span>Changes requested</label>
+      </fieldset>
+      <div style="display:flex;flex-direction:column;gap:6px;opacity:.75"><label for="n5" style="font-size:12px;font-weight:700">Note</label><textarea id="n5" class="ta" disabled="disabled">[Part 6 now cites the 2023 count. The sizing holds.]</textarea><span class="mono mu" style="font-size:11.5px">Optional, up to 2,000 characters · [52] / 2,000</span></div>
+      <div style="display:flex;align-items:center;gap:10px"><button type="button" class="btn p" aria-disabled="true" style="opacity:.8"><span aria-hidden="true">◌</span>Recording…</button><span role="status" class="tag ro"><span aria-hidden="true">◌</span>Saving</span></div>
+    </section>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">RECORDED · STATUS LINE AND A NEW HISTORY ROW</span>
+    <section class="card" aria-labelledby="h6">
+      <h2 id="h6" style="margin:0;font-size:14px;font-weight:800">Record a verdict</h2>
+      <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+        <legend style="font-size:12px;font-weight:700;padding:0;margin-bottom:8px">Verdict</legend>
+        <label for="a6" class="opt" style="border-color:var(--posE);background:var(--posBg);color:var(--pos)"><input type="radio" id="a6" name="v6" checked="checked"><span aria-hidden="true">✓</span>Approved</label>
+        <label for="c6" class="opt"><input type="radio" id="c6" name="v6"><span aria-hidden="true" style="color:var(--amT)">✎</span>Changes requested</label>
+      </fieldset>
+      <div style="display:flex;flex-direction:column;gap:6px"><label for="n6" style="font-size:12px;font-weight:700">Note</label><textarea id="n6" class="ta">[Part 6 now cites the 2023 count. The sizing holds.]</textarea><span class="mono mu" style="font-size:11.5px">Optional, up to 2,000 characters · [52] / 2,000</span></div>
+      <div style="display:flex;align-items:center;gap:10px"><button type="button" class="btn p">Record verdict</button><span role="status" style="font-size:12.5px;font-weight:700;color:var(--pos)"><span aria-hidden="true">✓</span> Verdict recorded</span></div>
+    </section>
+    <section class="card" aria-labelledby="y6" style="gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="y6" style="margin:0;font-size:14px;font-weight:800">Your verdicts</h2><span class="mono mu" style="font-size:11px">newest first</span></div>
+      <div class="row" style="border-color:var(--lavE);background:var(--lav)">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>Version [3] <span class="mono" style="font-size:10.5px;color:var(--vt);margin-left:4px">NEW</span></b><span class="tag ok"><span aria-hidden="true">✓</span>Approved</span></div>
+        <span>“[Part 6 now cites the 2023 count. The sizing holds.]”</span>
+        <span class="mono mu" style="font-size:11px">[13 Dec 2026]</span>
+      </div>
+      <div class="row">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>Version [3]</b><span class="tag ch"><span aria-hidden="true">✎</span>Changes requested</span></div>
+        <span>“[Part 6 still has no source for the sensor count.]”</span>
+        <span class="mono mu" style="font-size:11px">[13 Dec 2026] · earlier, kept as history</span>
+      </div>
+      <span class="mu" style="font-size:11.5px">[1] earlier verdict below, kept as history.</span>
+    </section>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">RECORD FAILED · CHOICE AND NOTE KEPT</span>
+    <section class="card" aria-labelledby="h7">
+      <h2 id="h7" style="margin:0;font-size:14px;font-weight:800">Record a verdict</h2>
+      <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+        <legend style="font-size:12px;font-weight:700;padding:0;margin-bottom:8px">Verdict</legend>
+        <label for="a7" class="opt" style="border-color:var(--posE);background:var(--posBg);color:var(--pos)"><input type="radio" id="a7" name="v7" checked="checked"><span aria-hidden="true">✓</span>Approved</label>
+        <label for="c7" class="opt"><input type="radio" id="c7" name="v7"><span aria-hidden="true" style="color:var(--amT)">✎</span>Changes requested</label>
+      </fieldset>
+      <div style="display:flex;flex-direction:column;gap:6px"><label for="n7" style="font-size:12px;font-weight:700">Note</label><textarea id="n7" class="ta">[Part 6 now cites the 2023 count. The sizing holds.]</textarea><span class="mono mu" style="font-size:11.5px">Optional, up to 2,000 characters · [52] / 2,000</span></div>
+      <div class="nt r" role="alert"><span class="gl" aria-hidden="true" style="background:var(--neg);border-color:var(--neg);color:#fff">!</span><div style="flex:1"><b>Not recorded.</b><br>Your verdict and note are kept.</div><button type="button" class="btn">Try again</button></div>
+    </section>
+  </div>
+</div>
+
+<!-- Row 4 · validation and support session -->
+<div style="display:grid;grid-template-columns:432px 432px 432px;gap:32px;align-items:start">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">NOTE TOO LONG · INLINE</span>
+    <section class="card" aria-labelledby="h8">
+      <h2 id="h8" style="margin:0;font-size:14px;font-weight:800">Record a verdict</h2>
+      <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+        <legend style="font-size:12px;font-weight:700;padding:0;margin-bottom:8px">Verdict</legend>
+        <label for="a8" class="opt"><input type="radio" id="a8" name="v8"><span aria-hidden="true" style="color:var(--pos)">✓</span>Approved</label>
+        <label for="c8" class="opt" style="border-color:var(--amE);background:var(--amBg);color:var(--amT)"><input type="radio" id="c8" name="v8" checked="checked"><span aria-hidden="true">✎</span>Changes requested</label>
+      </fieldset>
+      <div style="display:flex;flex-direction:column;gap:6px"><label for="n8" style="font-size:12px;font-weight:700">Note</label><textarea id="n8" class="ta" aria-invalid="true" aria-describedby="e8" style="border-color:var(--neg)">[Part 6 cites the count, but the segment split in part 3 …]</textarea>
+        <div style="display:flex;justify-content:space-between"><span class="mono mu" style="font-size:11.5px">Optional, up to 2,000 characters</span><span class="mono" style="font-size:11.5px;color:var(--neg);font-weight:700">[2,014] / 2,000</span></div>
+        <span id="e8" class="err"><span aria-hidden="true">!</span>Keep the note to 2,000 characters. It is [2,014] now.</span></div>
+      <button type="button" class="btn p" style="align-self:flex-start">Record verdict</button>
+    </section>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">NO CHOICE MADE</span>
+    <section class="card" aria-labelledby="h9">
+      <h2 id="h9" style="margin:0;font-size:14px;font-weight:800">Record a verdict</h2>
+      <fieldset aria-describedby="e9" style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+        <legend style="font-size:12px;font-weight:700;padding:0;margin-bottom:8px">Verdict</legend>
+        <label for="a9" class="opt" style="border-color:var(--neg)"><input type="radio" id="a9" name="v9" aria-invalid="true"><span aria-hidden="true" style="color:var(--pos)">✓</span>Approved</label>
+        <label for="c9" class="opt" style="border-color:var(--neg)"><input type="radio" id="c9" name="v9" aria-invalid="true"><span aria-hidden="true" style="color:var(--amT)">✎</span>Changes requested</label>
+        <span id="e9" class="err"><span aria-hidden="true">!</span>Choose Approved or Changes requested.</span>
+      </fieldset>
+      <div style="display:flex;flex-direction:column;gap:6px"><label for="n9" style="font-size:12px;font-weight:700">Note</label><textarea id="n9" class="ta">[The sizing holds.]</textarea><span class="mono mu" style="font-size:11.5px">Optional, up to 2,000 characters · [18] / 2,000</span></div>
+      <button type="button" class="btn p" style="align-self:flex-start">Record verdict</button>
+    </section>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">CAN NO LONGER RECORD · SUPPORT SESSION</span>
+    <div class="nt" role="status"><span class="gl" aria-hidden="true" style="border:1.5px solid var(--ink)">⊘</span><div><b>This is a support session, so no verdict can be recorded on it.</b><br>The report and your verdicts stay readable.</div></div>
+    <section class="card" aria-labelledby="y10" style="gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="y10" style="margin:0;font-size:14px;font-weight:800">Your verdicts</h2><span class="mono mu" style="font-size:11px">newest first</span></div>
+      <div class="row">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>Version [3]</b><span class="tag ch"><span aria-hidden="true">✎</span>Changes requested</span></div>
+        <span>“[Part 6 still has no source for the sensor count.]”</span>
+        <span class="mono mu" style="font-size:11px">[13 Dec 2026]</span>
+      </div>
+      <div class="row">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>Version [3]</b><span class="tag ch"><span aria-hidden="true">✎</span>Changes requested</span></div>
+        <span class="mu" style="font-style:italic">No note</span>
+        <span class="mono mu" style="font-size:11px">[12 Dec 2026] · earlier, kept as history</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Row 5 · archived -->
+<div style="display:flex;flex-direction:column;gap:8px">
+  <span class="cap">CAN NO LONGER RECORD · THE STUDY IS ARCHIVED · THE PANEL IS REPLACED; THE REPORT AND THE HISTORY STAY READABLE</span>
+  <div style="display:flex;flex-direction:column;gap:12px;border:1px solid var(--hair);border-radius:12px;padding:18px 20px;background:var(--bg)">
+    <div style="font-size:12px"><a href="/research/reviews">Asked to review</a> / <b>[Market study: Cold-chain sensors, EU] · Version [3]</b></div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start"><div><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Market study: Cold-chain sensors, EU]</h1><div class="mu" style="font-size:13px;margin-top:4px">Version [3] · Taken by [Founder A] on [12 Dec 2026] · Named by [Founder A] on [12 Dec 2026]</div></div><span class="tag ro"><span aria-hidden="true">⊘</span>Read only · no download</span></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 384px;gap:14px;align-items:start">
+      <article class="card" aria-label="Report, version [3]" style="gap:10px">
+        <div style="display:flex;justify-content:space-between"><span class="eye">Version [3] · frozen</span><span class="mono mu" style="font-size:11px">[12 Dec 2026] · [Founder A]</span></div>
+        <div style="font-size:13px;font-weight:800">1 · Scope, segments and origin</div><div style="font-size:12.5px;margin:-6px 0 0">[Product, boundary, model, decision and horizon as recorded in version 3.]</div>
+        <div style="font-size:13px;font-weight:800">2 · The decision</div><div style="font-size:12.5px;margin:-6px 0 0">[Enter the EU pharma cold-chain segment first.]</div>
+        <div style="font-size:13px;font-weight:800">3 · Questions with evidence for and against</div><div style="font-size:12.5px;margin:-6px 0 0">[Is sensor-level monitoring a buying criterion?] <span class="mono">[5] for · [2] against</span></div>
+        <div class="mu" style="font-size:12px">Parts 4 to 12 follow as on RST-27B, readable.</div>
+      </article>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="nt" role="status"><span class="gl" aria-hidden="true" style="border:1.5px solid var(--ink)">⊘</span><div><b>This study is archived, so no verdict can be recorded on it.</b><br>The report and your verdicts stay readable.</div></div>
+        <section class="card" aria-labelledby="y11" style="gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="y11" style="margin:0;font-size:14px;font-weight:800">Your verdicts</h2><span class="mono mu" style="font-size:11px">newest first</span></div>
+          <div class="row">
+            <div style="display:flex;justify-content:space-between;align-items:center"><b>Version [3]</b><span class="tag ch"><span aria-hidden="true">✎</span>Changes requested</span></div>
+            <span>“[Part 6 still has no source for the sensor count.]”</span>
+            <span class="mono mu" style="font-size:11px">[13 Dec 2026]</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2520}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>

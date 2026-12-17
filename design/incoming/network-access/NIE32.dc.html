@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>NIE32 · Accessibility</title><script src="./support.js"></script></head><body><x-dc><helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-underline-offset:2px}
+a:hover{color:#7c3aed}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.cap{font:700 11px 'Roboto Mono',monospace;letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0;min-height:24px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
+.tag.k{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.n{flex:none;width:22px;height:22px;border-radius:50%;background:#18181b;color:#fff;display:inline-grid;place-items:center;font:700 11px 'Roboto Mono',monospace}
+.fr{outline:2px solid #7c3aed;outline-offset:2px}
+.row{display:flex;gap:16px;align-items:flex-start;padding:12px 0 0;border-top:1px solid var(--hair)}
+.rs{font-size:13px;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.gl{font-size:12.5px;line-height:18px;color:var(--mu);margin:0}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:18px;border:1px solid var(--hair);background:var(--raised)}
+.ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--card);border:1px solid var(--hair2)}
+td,th{text-align:left;vertical-align:top;padding:8px 10px;border-top:1px solid var(--hair);font-size:12px;line-height:17px}
+th{font:700 10.5px 'Roboto Mono',monospace;color:var(--mu);text-transform:uppercase;letter-spacing:.04em;border-top:0}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1200px;overflow:hidden;box-sizing:border-box;padding:30px 40px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;display:grid;grid-template-columns:820px 1fr;gap:32px;align-items:start">
+
+  <!-- left: keyboard order on NIE23, then focus after actions -->
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span class="cap">Keyboard order on NIE23 · Grant access → the groups → each row's Revoke</span>
+    <div style="background:var(--bg);border:1px solid var(--hair2);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
+      <header style="display:flex;justify-content:space-between;gap:24px;align-items:flex-start">
+        <div style="display:flex;flex-direction:column;gap:6px;max-width:520px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Network access</h1><p class="gl" style="font-size:13px;line-height:19px">Who may work introduction requests and who decides requester readiness. Each change needs a reason and your authenticator.</p></div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="n" aria-hidden="true">1</span><button type="button" class="btn p fr">+ Grant access</button></div>
+      </header>
+
+      <section class="card" aria-labelledby="a-op">
+        <div style="display:flex;align-items:center;gap:8px"><span class="n" aria-hidden="true">2</span><h2 id="a-op" tabindex="-1" style="margin:0;font-size:15px;font-weight:800">Operators <span class="mo" style="color:var(--mu);font-weight:600">[2]</span></h2><span class="gl mo" style="font-size:11.5px;margin-left:auto">[2] grants in force now · oldest first</span></div>
+        <div class="row">
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">[Sam Okafor]</b><span class="tag k">Operator</span><span class="tag" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)">⊘ Not an HQ admin</span></div>
+            <p class="gl">Granted <span class="mo">[3 Oct 2026]</span> by [Iris Chen]</p>
+            <p class="rs">[Runs the Thursday introductions queue with Tom. Knows the investor side of the network well and has handled most of the fund-to-founder requests since the summer.]</p>
+            <button type="button" class="btn t" style="align-self:flex-start" aria-label="Show all of [Sam Okafor]'s operator reason">Show all</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="n" aria-hidden="true">3</span><button type="button" class="btn">Revoke [Sam Okafor]'s operator access</button></div>
+        </div>
+        <div class="row">
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">[Tom Becker]</b><span class="tag k">Operator</span></div>
+            <p class="gl">Granted <span class="mo">[12 Nov 2026]</span> by [Iris Chen]</p>
+            <p class="rs">[Leads introductions for the founder cohort this quarter. Will triage new requests each morning, assign them, review targets and requesters, and decide what is sent.]</p>
+            <button type="button" class="btn t" style="align-self:flex-start" aria-label="Show all of [Tom Becker]'s operator reason">Show all</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="n" aria-hidden="true">4</span><button type="button" class="btn">Revoke [Tom Becker]'s operator access</button></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="a-rv">
+        <div style="display:flex;align-items:center;gap:8px"><span class="n" aria-hidden="true">5</span><h2 id="a-rv" tabindex="-1" style="margin:0;font-size:15px;font-weight:800">Reviewers <span class="mo" style="color:var(--mu);font-weight:600">[1]</span></h2><span class="gl mo" style="font-size:11.5px;margin-left:auto">[1] grant in force now · oldest first</span></div>
+        <div class="row">
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">[Tom Becker]</b><span class="tag k">Reviewer</span></div>
+            <p class="gl">Granted <span class="mo">[20 Nov 2026]</span> by [Iris Chen]</p>
+            <p class="rs">[Second pair of eyes on requester readiness while the reviewer desk is new. Checks each requester's standing and history before an introduction goes ahead.]</p>
+            <button type="button" class="btn t" style="align-self:flex-start" aria-label="Show all of [Tom Becker]'s reviewer reason">Show all</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="n" aria-hidden="true">6</span><button type="button" class="btn">Revoke [Tom Becker]'s reviewer access</button></div>
+        </div>
+      </section>
+    </div>
+    <p class="gl" style="font-size:12px">Before 1: the crumb, the Team tabs and the three desk links, in reading order. Each row's Show all is reached just before that row's Revoke. The violet ring is the focus indicator (2px, offset 2px) on every control.</p>
+
+    <span class="cap" style="margin-top:14px">Where focus goes</span>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+      <div class="card" style="gap:8px">
+        <b style="font-size:14px">The sheet traps focus</b>
+        <ol style="margin:0;padding-left:18px;font-size:12px;line-height:19px">
+          <li>Close Grant access</li><li>HQ admin</li><li>Kind</li><li>Reason</li><li>Cancel</li><li>Continue to review</li>
+        </ol>
+        <p class="gl" style="font-size:12px">Tab after the last returns to Close. The revoke dialog and "Confirm it's you" trap focus the same way.</p>
+      </div>
+      <div class="card" style="gap:8px">
+        <b style="font-size:14px">Closing returns focus</b>
+        <p class="gl" style="font-size:12px">Cancel, ✕, Esc or the Result: focus goes back to the button that opened the sheet.</p>
+        <button type="button" class="btn p fr" style="align-self:flex-start">+ Grant access</button>
+      </div>
+      <div class="card" style="gap:8px">
+        <b style="font-size:14px">After a revoke</b>
+        <p class="gl" style="font-size:12px">The row leaves the list. Focus goes to that row's group heading, which takes focus without joining the Tab order.</p>
+        <span class="fr" style="align-self:flex-start;font-size:15px;font-weight:800;border-radius:4px;padding:0 4px">Operators <span class="mo" style="color:var(--mu)">[1]</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- right: live region, names -->
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span class="cap">One polite live region</span>
+      <div class="card" style="gap:10px">
+        <div role="status" aria-live="polite" aria-label="Live region" style="border:1.5px dashed #7c3aed;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+          <span class="mo" style="font-size:10.5px;font-weight:700;color:var(--vt)">aria-live=polite · one per page</span>
+          <span style="font-size:13px;line-height:19px">“[Priya Nair] is now a Reviewer”</span>
+          <span class="mo" style="font-size:10.5px;color:var(--mu)">or</span>
+          <span style="font-size:13px;line-height:19px">“[Tom Becker]'s operator access was revoked”</span>
+          <span class="mo" style="font-size:10.5px;color:var(--mu)">or the refusal sentence, e.g.</span>
+          <span style="font-size:13px;line-height:19px">“Only a Super Admin manages network access. Ask a Super Admin.”</span>
+        </div>
+        <p class="gl" style="font-size:12px">It speaks once per answer. A write refusal reads its own sentence, for example “Sign in with your authenticator to change access.”</p>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span class="cap">Every action has a row-specific accessible name</span>
+      <div class="card" style="padding:8px 8px 4px">
+        <table style="border-collapse:collapse;width:100%">
+          <thead><tr><th scope="col">Control</th><th scope="col">Shows</th><th scope="col">Accessible name</th></tr></thead>
+          <tbody>
+            <tr><td>Revoke, desktop row</td><td>Revoke [Tom Becker]'s operator access</td><td>the same</td></tr>
+            <tr><td>Revoke, phone card</td><td>Revoke</td><td>Revoke [Tom Becker]'s operator access</td></tr>
+            <tr><td>Show all</td><td>Show all</td><td>Show all of [Tom Becker]'s operator reason</td></tr>
+            <tr><td>Group heading</td><td>Operators [2]</td><td>Operators, [2] grants in force now</td></tr>
+            <tr><td>Close the sheet</td><td>✕</td><td>Close Grant access</td></tr>
+            <tr><td>Picker option</td><td>[Tom Becker] ⊘ Already an operator</td><td>[Tom Becker], already an operator</td></tr>
+            <tr><td>Holder chip</td><td>⊘ Not an HQ admin</td><td>read with the row: [Sam Okafor], not an HQ admin</td></tr>
+            <tr><td>Try again</td><td>Try again</td><td>Try again: read the grants</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>Words, not colour.</b> Every chip carries a word and a glyph. Phone targets are 44px. Text meets 4.5:1 on both themes.</div></div>
+  </div>
+</div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1200}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>

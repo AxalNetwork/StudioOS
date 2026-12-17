@@ -1031,6 +1031,59 @@ export function rowLastRead(tools, ventureName = null) {
   return { text, stale };
 }
 
+/**
+ * D9927 (#9927, BLS11 A–F): which phone sheet Build's Connect a tool draws
+ * above its list below 1024px, with the step eyebrow the canvas gives it.
+ * Pure. The canvas draws the setup for GitHub, the one tool that records the
+ * venture it reads, so with no GitHub in the catalogue there is no card and
+ * the list's own prompt stands. Null for a state no BLS11 frame draws.
+ *   A  step 1: the venture is in no company and the viewer may link it.
+ *   F  the venture is in no company and only its owner (or an admin) may link it.
+ *   C  step 3: GitHub serves the venture's company, no repository chosen for it.
+ *   D  healthy: all three scopes hold; the last read and what it feeds.
+ * B (step 2, the link sheet) and E (the stop or disconnect sheet) open from
+ * these; `PHONE_STEP` holds their eyebrows. Item counts per module are not
+ * recorded for a connection (#9927 item 1), so `feeds` names modules only.
+ */
+export const PHONE_STEP = Object.freeze({ link: 'Step 1 of 3', company: 'Step 2 of 3', repositories: 'Step 3 of 3', stop: 'Scope' });
+
+export function phoneSetup(catalogue, { scope = null, projectId = null, project = null, user = null, ventureName = null } = {}) {
+  const gh = Array.isArray(catalogue) ? catalogue.find((p) => p?.key === 'github') : null;
+  if (!gh || !scope || !projectId) return null;
+  const tool = gh.display_name || 'GitHub';
+  const venture = ventureName || 'this venture';
+  const title = `${tool} for ${venture}`;
+  if (scope.state === 'none') {
+    const owner = ventureOwner(project, user);
+    if (owner.canLink) {
+      const fid = Number(project?.founder_id);
+      const own = !!user && Number.isSafeInteger(fid) && fid > 0 && Number(user.founder_id) === fid;
+      return {
+        frame: 'A', key: gh.key, eyebrow: PHONE_STEP.link, title,
+        fix: `Link ${venture} to a company`,
+        why: own ? `You own ${venture}, so you can. This setup opens again after.` : `Axal admins may link ${venture}. This setup opens again after.`,
+        button: 'Link to a company…', foot: 'Feeds nothing until it is linked.',
+      };
+    }
+    const name = owner.name || null;
+    return {
+      frame: 'F', key: gh.key, eyebrow: 'Who can fix this', title,
+      owner: name ? `${name}, the venture’s owner` : 'The venture’s owner',
+      why: `Only ${name || 'the venture’s owner'} (or an Axal admin) can link ${venture} to a company.`,
+      button: 'Copy link to this setup',
+    };
+  }
+  const feed = ventureFeed(gh, scope, projectId);
+  if (feed === 'no_repo') {
+    return { frame: 'C', key: gh.key, eyebrow: PHONE_STEP.repositories, title: 'Choose repositories', feeds: venture, company: scope.name || 'its company', button: 'Choose repositories' };
+  }
+  if (feed === 'effective') {
+    const feeds = (Array.isArray(gh.feeds) ? gh.feeds : []).map((k) => moduleLabel(gh, k)).filter(Boolean);
+    return { frame: 'D', key: gh.key, eyebrow: `Feeds ${venture}`, title, feeds, button: 'Stop or disconnect…' };
+  }
+  return null;
+}
+
 /** The plan a locked tool needs, by its plan's name (#2182); never the canvas's placeholder "Pro". */
 export const UPGRADE_TIER = TIER_LABEL;
 
