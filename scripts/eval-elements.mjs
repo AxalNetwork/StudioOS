@@ -18,12 +18,13 @@
  * run it through the test loader:
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
- *     scripts/eval-elements.mjs [--plan | --benchmark [--write] | --live]
+ *     scripts/eval-elements.mjs [--plan | --offline | --benchmark [--write] | --live]
  *
  *   --plan       (default) each golden brief against its element's job and
  *                the models #3741's rail suggests for it (≤ 3, from
  *                `ELEMENT_ROUTES` and `choicesFor`): what a live run would
  *                call. Calls nothing.
+ *   --offline    fixed synthetic good/bad output controls against every golden brief, no model.
  *   --benchmark  the zero-edit acceptance arm: the one-click output for the
  *                three sample ventures exactly as generated (`buildCards` on
  *                the venture's records, every unrecorded record unticked, the
@@ -38,10 +39,11 @@
  * Results feed documentation/product/ELEMENT_EVAL.md as proposed changes to
  * #3721's plan: there is no separate defaults file.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GOLDEN_BRIEFS, VENTURES, baselineTable, liveRefusal, zeroEditVerdict } from './lib/deckEval.mjs';
+import { GOLDEN_BRIEFS, VENTURES, baselineTable, liveRefusal, zeroEditVerdict, evaluateGoldenCases } from './lib/deckEval.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BENCHMARK = resolve(root, 'documentation/product/DECK_BENCHMARK.md');
@@ -88,7 +90,38 @@ export function withBaseline(markdown, rows) {
   return `${head}<!-- zero-edit:start -->\n${baselineTable(rows)}\n<!-- zero-edit:end -->${tail}`;
 }
 
+/** #10238: fixed output controls scored by the existing harness and Worker geometry. */
+export async function offlineArm(cases = null) {
+  const fixtures = await import('../cloudflare-worker/test/fixtures/pitchStoryFixtures.ts');
+  const { fitText } = await import('../cloudflare-worker/src/services/decks/designSystem.ts');
+  const { LAYOUTS } = await import('../cloudflare-worker/src/services/decks/slideModel.ts');
+  const { promptFiles, promptsHash } = await import('./check-prompt-eval.mjs');
+  const raw = readFileSync(resolve(root, 'cloudflare-worker/test/fixtures/deckGoldenOutputs_10238.json'), 'utf8');
+  const document = JSON.parse(raw);
+  if (document.version !== 1 || !Array.isArray(document.cases)) throw new Error('unsupported offline fixture version');
+  const contexts = Object.fromEntries(Object.entries(VENTURES).map(([key, fn]) => [key, fixtures[fn]()]));
+  const result = evaluateGoldenCases(cases ?? document.cases, brief => ({
+    items: contexts[brief.venture].items,
+    fit: (b, text) => {
+      const title = b.element === 'title';
+      const kicker = b.element === 'kicker';
+      const layout = LAYOUTS.find(layout => layout.id === (title || kicker ? 'title' : 'two_columns'));
+      const block = layout.blocks[title ? 0 : 1];
+      return fitText(block.grid, title ? 'display' : kicker ? 'kicker' : 'paragraph', text).fits;
+    },
+  }));
+  return { ...result, evaluator: 'deck-golden-offline-v1', fixture_version: document.version,
+    timestamp: new Date().toISOString(), prompts_hash: promptsHash(promptFiles()),
+    fixture_hash: createHash('sha256').update(raw).digest('hex'),
+    rubric_hash: createHash('sha256').update(readFileSync(resolve(root, 'scripts/lib/deckEval.mjs'))).digest('hex') };
+}
+
 async function main(argv) {
+  if (argv.includes('--offline')) {
+    const result = await offlineArm();
+    console.log(JSON.stringify(result));
+    return result.passed === result.total ? 0 : 1;
+  }
   if (argv.includes('--live')) {
     const refusal = liveRefusal(process.env);
     console.error(refusal ?? 'The live arm is not wired on this base: it lands once decisions N and F are made (D1518 §5). Nothing was run.');

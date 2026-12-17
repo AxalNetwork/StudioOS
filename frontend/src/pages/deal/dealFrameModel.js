@@ -17,6 +17,7 @@
  */
 import { dealMoney, roundAsk } from '../../components/deals/dealMoney.js';
 import { day, itemTitle } from '../cycles/evidence/evidenceView.js';
+import { fitCoverage } from '../investor/dealflow/flowModel.js';
 
 export const STEPS = ['Invited', 'Reviewing', 'Diligence', 'IC', 'Terms', 'Committed', 'Signed', 'Funded'];
 export const YOU_PASSED = 'You passed';
@@ -343,10 +344,12 @@ export function caseView(read) {
   const again = Boolean(read.reloading);
   const fit = caseBlock('thesis_fit', d.thesis_fit, again, (b) => {
     const f = b.fit;
-    if (!f || typeof f.score !== 'number') return null;
+    // D10483: never a figure without what it rests on.
+    const covered = fitCoverage(f);
+    if (!f || typeof f.score !== 'number' || !covered) return null;
     const reasons = (Array.isArray(f.criteria) ? f.criteria : []).filter((c) => c && (c.state === 'match' || c.state === 'outside') && CRITERION[c.key])
       .map((c) => `${CRITERION[c.key]} ${c.state === 'match' ? 'matches your thesis' : 'is outside your thesis'}`);
-    return { line: `Fit to my thesis ${f.score}${f.confidence_label ? ` (${f.confidence_label})` : ''}`, reasons };
+    return { line: `Fit to my thesis ${f.score}${f.confidence_label ? ` (${f.confidence_label})` : ''} · ${covered}`, reasons };
   });
   const evidence = caseBlock('main_evidence', d.main_evidence, again, (b) => {
     if (!Array.isArray(b.groups)) return null;

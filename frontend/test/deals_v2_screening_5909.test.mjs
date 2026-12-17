@@ -48,7 +48,7 @@ const BATCH = {
 const FLOW = { items: [{ deal_id: 2, stage: 'diligence' }] };
 // D6148: the firm's own passes, from its deal flow (`GET /api/deals/flow/passes`).
 const PASSES = { scope: 'you', total: 4, buckets: [{ reason: 'valuation', label: 'Valuation', count: 4, pct: 100 }], items: [] };
-const FITS = { items: [{ deal_id: 1, state: 'scored', score: 84, confidence_label: 'High' }] };
+const FITS = { items: [{ deal_id: 1, state: 'scored', score: 84, confidence_label: 'High', coverage: { recorded: 3, total: 4 } }] };
 
 const stripsOf = (batch) => ({ status: 'ready', items: new Map(batch.items.map((i) => [i.deal_id, i])) });
 

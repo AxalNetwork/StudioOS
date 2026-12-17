@@ -579,7 +579,7 @@ test('D4558 workflow: the backup is read back before its manifest and heartbeat 
   const publish = BACKUP_WF.slice(at('- name: Upload to R2'), at('- name: Independent encrypted copy'));
   assert.doesNotMatch(publish, /^\s*continue-on-error:\s*true|^\s*if:.*(?:always|failure|cancelled)\(\)/m, 'readback and heartbeat require the preceding step to succeed');
   assert.ok(at('${BACKUP_KEY%.sql}.manifest.json" \\') > at('sha256sum readback.sql'), 'the manifest is written after the check');
-  assert.ok(at('heartbeat-d1.json \\') > at('${BACKUP_KEY%.sql}.manifest.json" \\'), 'the heartbeat is written last');
+  assert.ok(at('scripts/d1-heartbeat-pointer.sh "${HEARTBEAT_KEY}" heartbeat-d1.json') > at('${BACKUP_KEY%.sql}.manifest.json" \\'), 'the heartbeat is written last');
   assert.match(BACKUP_WF, /if \[\[ "\$\{WANT\}" != "\$\{GOT\}" \]\]; then[\s\S]*?exit 1/);
   assert.match(BACKUP_WF, /^\s+PAGER_CONFIGURED: \$\{\{ secrets\.PAGER_WEBHOOK_URL != '' \}\}$/m);
   const notify = BACKUP_WF.slice(BACKUP_WF.indexOf('- name: Notify on failure'));

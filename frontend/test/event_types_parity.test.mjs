@@ -102,7 +102,10 @@ test('D916: the public Format filter categorises new and legacy in-person events
   assert.equal(eventFormat({ location_kind: 'physical' }), 'in_person');
   assert.equal(eventFormat({ location_kind: 'virtual' }), 'online');
   assert.equal(eventFormat({ location_kind: 'hybrid' }), 'hybrid');
-  assert.match(src, /events\.filter\(\(ev\) => eventFormat\(ev\) === filterFormat\)/);
+  // D10480 (#10480): the filter itself is now the Worker's `format`; its In person
+  // keeps matching the legacy `physical` value, as this grouping does.
+  assert.match(src, /format: SERVER_FORMAT\[filterFormat\]/);
+  assert.match(read('cloudflare-worker/src/routes/events_public.ts'), /if \(format === 'in_person'\) where\.push\("location_kind IN \('in_person', 'physical'\)"\)/);
 });
 
 // D1115 replaces the browser-zone converter: mounted Worker/editor regressions
