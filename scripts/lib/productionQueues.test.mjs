@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { candidateConfig, checkProductionQueues, productionQueues } from '../check-production-queues.mjs';
+import { fileURLToPath } from 'node:url';
+import { candidateConfig, checkProductionQueues, consumerState, productionConsumers, productionQueues } from '../check-production-queues.mjs';
 
 const account = 'a'.repeat(32);
 const previewAccount = 'b'.repeat(32);
@@ -81,4 +82,81 @@ test('authorization, incomplete inventory and a preview account fail distinctly'
 test('candidate config rejects an abbreviated or mismatched revision', () => {
   assert.throws(() => candidateConfig('abcd123'), /trusted candidate SHA/);
   assert.throws(() => candidateConfig('0'.repeat(40)), /trusted candidate SHA/);
+});
+
+// D10225 (#10225): the consumer-attached reading. Row shapes follow what wrangler 4.166.0 reads
+// from the same list endpoint (`queue.consumers[]` with type, script or service, dead_letter_queue
+// and settings.max_retries, in `updateQueueConsumers` and `resolveWorkerConsumerByName`).
+const SCRIPT = 'studioos';
+const CONSUMERS = [
+  { queue: 'prod-jobs', deadLetterQueue: 'prod-dlq', maxRetries: 3 },
+  { queue: 'prod-dlq', deadLetterQueue: null, maxRetries: 5 },
+];
+const worker = (over = {}) => ({ type: 'worker', script: SCRIPT, consumer_id: 'c1', settings: { max_retries: 3 }, ...over });
+
+function rows(consumersByQueue, pages = [['prod-jobs', 'prod-dlq']]) {
+  return async url => {
+    const page = Number(url.searchParams.get('page'));
+    return Response.json({ success: true, result_info: { page, total_pages: pages.length },
+      result: pages[page - 1].map(queue_name => ({ queue_name, ...(queue_name in consumersByQueue ? { consumers: consumersByQueue[queue_name] } : {}) })) });
+  };
+}
+const healthy = () => ({
+  'prod-jobs': [worker({ dead_letter_queue: 'prod-dlq' })],
+  'prod-dlq': [worker({ consumer_id: 'c2', settings: { max_retries: 5 } })],
+});
+const check = (fetchImpl, afterPublish) => checkProductionQueues({ names: ['prod-dlq', 'prod-jobs'], account, token: 'fixture',
+  consumers: CONSUMERS, script: SCRIPT, afterPublish, fetchImpl });
+
+test('after publication, a consumed queue with no consumer is consumer_missing, naming that queue', async () => {
+  const listed = { ...healthy(), 'prod-jobs': [] };
+  assert.deepEqual(await check(rows(listed), true), { status: 'consumer_missing', consumers: [{ queue: 'prod-jobs', state: 'not_attached' }] });
+});
+
+test('before publication the same reading is evidence only: the deploy attaches the consumer itself', async () => {
+  const listed = { ...healthy(), 'prod-jobs': [] };
+  assert.deepEqual(await check(rows(listed), false), { status: 'verified', required: ['prod-dlq', 'prod-jobs'],
+    consumers: [{ queue: 'prod-jobs', state: 'not_attached' }, { queue: 'prod-dlq', state: 'attached' }] });
+});
+
+test('after publication, an attached consumer with the configured dead letter and retries verifies, across pages', async () => {
+  assert.deepEqual(await check(rows(healthy(), [['prod-jobs'], ['prod-dlq']]), true), { status: 'verified', required: ['prod-dlq', 'prod-jobs'],
+    consumers: [{ queue: 'prod-jobs', state: 'attached' }, { queue: 'prod-dlq', state: 'attached' }] });
+});
+
+test('each way a consumer can differ from the config has its own state, and fails after publication', async () => {
+  const cases = [
+    ['other_consumer', [worker({ script: 'someone-else', dead_letter_queue: 'prod-dlq' })]],
+    ['other_consumer', [{ type: 'http_pull', consumer_id: 'p1', settings: {} }]],
+    ['dead_letter_differs', [worker()]],
+    ['dead_letter_differs', [worker({ dead_letter_queue: 'prod-other-dlq' })]],
+    ['retries_differ', [worker({ dead_letter_queue: 'prod-dlq', settings: { max_retries: 10 } })]],
+  ];
+  for (const [state, consumers] of cases) {
+    const result = await check(rows({ ...healthy(), 'prod-jobs': consumers }), true);
+    assert.deepEqual(result, { status: 'consumer_missing', consumers: [{ queue: 'prod-jobs', state }] }, state);
+  }
+  // A consumer bound through its service name is the same Worker.
+  assert.equal(consumerState({ consumers: [{ type: 'worker', service: SCRIPT, dead_letter_queue: 'prod-dlq', settings: { max_retries: 3 } }] }, { script: SCRIPT, ...CONSUMERS[0] }), 'attached');
+});
+
+test('a row whose consumers cannot be read is inconclusive after publication, never verified', async () => {
+  const unread = healthy();
+  delete unread['prod-jobs'];
+  assert.deepEqual(await check(rows(unread), true), { status: 'inconclusive', consumers: [{ queue: 'prod-jobs', state: 'unreadable' }, { queue: 'prod-dlq', state: 'attached' }] });
+  assert.equal((await check(rows(unread), false)).status, 'verified');
+});
+
+test('a missing queue still stops the release before any consumer is read', async () => {
+  assert.deepEqual(await check(rows(healthy(), [['prod-jobs']]), true), { status: 'missing', missing: ['prod-dlq'] });
+});
+
+test('the production config resolves to the studioos Worker and its four consumers with their dead letters', () => {
+  const real = productionConsumers(fileURLToPath(new URL('../../wrangler.toml', import.meta.url)));
+  assert.equal(real.script, 'studioos');
+  assert.deepEqual(real.consumers.map(c => [c.queue, c.deadLetterQueue]), [
+    ['studioos-job-queue', 'studioos-job-queue-dlq'], ['studioos-job-queue-dlq', null],
+    ['studioos-agent-queue', 'studioos-agent-queue-dlq'], ['studioos-agent-queue-dlq', null],
+  ]);
+  assert.ok(real.consumers.every(c => Number.isInteger(c.maxRetries)), 'every production consumer names its max_retries');
 });

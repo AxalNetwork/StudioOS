@@ -94,3 +94,7 @@ does not break them.
 
 - `AgreementReplacement.jsx` — D6562: L09 comparison and five-field readiness, L10 frozen text/hash preview, and the send-readiness predicate. ContractStep integration awaits #5920's ownership handoff.
 - `LicencePackageOffers.jsx`, `packageOfferModel.js` — D5026: L31/L32 immutable offer review, explicit HQ decisions and retained exact-operation retries; the existing offer client and server write bar remain authoritative.
+- `regionChangeModel.js` — D10092 (#10092): the rules for editing and retiring a named region (the displayed
+  fingerprint on every change, a `409` as a kept change with the current record and an explicit reapply, the
+  read-back after a save, and the recorder and date or Not recorded). No sheet calls it yet: the L69 boards draw no
+  edit or retire sheet, so the screen waits for a canvas (D10092).

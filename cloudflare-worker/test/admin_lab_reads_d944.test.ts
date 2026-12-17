@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import adminCohort from '../src/routes/admin_cohort.ts';
 import { labWeeks } from '../src/routes/admin_lab.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, onStatements } from './_d1_sqlite.mjs';
 import { JWT_SECRET } from './_esign_harness.ts';
 
 const NOW=Date.UTC(2026,10,3,5,30);
@@ -186,7 +186,7 @@ test('D944: pre-cohort incorporation milestones are not attributed to a later ac
 
 test('D944: a failed D1 result and a malformed week timestamp stay visibly unreadable',async()=>{
   const f=fixture();const original=f.env.DB;
-  f.env.DB={...original,prepare(sql:string){const st=original.prepare(sql);if(sql.includes('FROM spinout_certificates'))st.all=async()=>({success:false,results:[]});return st;}};
+  f.env.DB=onStatements(original,(sql:string,st:any)=>{if(sql.includes('FROM spinout_certificates'))st.all=async()=>({success:false,results:[]});});
   f.db.exec("UPDATE week_windows SET unlock_at='not a date' WHERE week_number=1");
   const c=october(await f.call('/overview'));assert.equal(c.certificates_issued.available,false);assert.equal(c.certificates_issued.value,undefined);assert.equal(c.weeks.items[0].state,'unreadable');assert.equal(c.applied.value,9);f.db.close();
 });
@@ -205,15 +205,15 @@ test('D944: large application pages respect D1’s per-row size limit instead of
     f.db.prepare("INSERT INTO cohort_applicants (application_id,user_id,cohort_cycle_id,status) VALUES (?,1,10,'pending')").run(n);
   }
   const original=f.env.DB;
-  f.env.DB={...original,prepare(sql:string){const st=original.prepare(sql);const all=st.all.bind(st);st.all=async()=>{
+  f.env.DB=onStatements(original,(sql:string,st:any)=>{const all=st.all.bind(st);st.all=async()=>{
     const result=await all();for(const row of result.results)if(new TextEncoder().encode(JSON.stringify(row)).length>2*1024*1024)throw new Error('D1 row exceeds 2 MiB');return result;
-  };return st;}};
+  };});
   const r=await f.call('/applications/list?q=Large%20payload&limit=100');assert.equal(r.body.available,true);assert.equal(r.body.total,100);assert.equal(r.body.items.length,100);assert.equal(r.body.items[0].answers.why_axal.length,4000);f.db.close();
 });
 
 test('D944: a pool-summary query failure does not discard independently readable waiting and interview counts',async()=>{
   const f=fixture();const original=f.env.DB;
-  f.env.DB={...original,prepare(sql:string){const st=original.prepare(sql);if(sql.includes('COUNT(*) AS applied'))st.all=async()=>{throw new Error('synthetic pool summary failure');};return st;}};
+  f.env.DB=onStatements(original,(sql:string,st:any)=>{if(sql.includes('COUNT(*) AS applied'))st.all=async()=>{throw new Error('synthetic pool summary failure');};});
   const c=october(await f.call('/overview'));assert.equal(c.applied.available,false);assert.equal(c.waiting.value,1);assert.equal(c.interview_set.value,1);assert.equal(c.weeks.available,true);f.db.close();
 });
 
@@ -224,7 +224,7 @@ test('D944: legacy starts and graduates without application assignments are coun
 
 test('D944: a failed start read is unavailable without losing pool counts or weekly outcomes',async()=>{
   const f=fixture();const original=f.env.DB;
-  f.env.DB={...original,prepare(sql:string){const st=original.prepare(sql);if(sql.includes('AS started FROM candidates'))st.all=async()=>{throw new Error('synthetic starts failure');};return st;}};
+  f.env.DB=onStatements(original,(sql:string,st:any)=>{if(sql.includes('AS started FROM candidates'))st.all=async()=>{throw new Error('synthetic starts failure');};});
   const c=october(await f.call('/overview'));assert.equal(c.started.available,false);assert.equal(c.started.value,undefined);assert.equal(c.applied.value,9);assert.equal(c.weeks.available,true);f.db.close();
 });
 

@@ -1387,6 +1387,8 @@ export interface BrandedInvoiceOpts {
   invoiceNumber?: string | null;
   hostedInvoiceUrl?: string | null;
   pdfBytes?: Uint8Array | null;
+  /** D10439 (#10439): where the invoice can be downloaded. Named only when no PDF is attached. */
+  invoiceDownloadUrl?: string | null;
   paidAt?: Date | null;
   /** D755 (#1914): the legal seller, named in the footer when given. Without it the receipt is unchanged. */
   seller?: string | null;
@@ -1395,6 +1397,9 @@ export interface BrandedInvoiceOpts {
 }
 
 export const TOKEN_PACK_EMAIL_NOTE = 'The tokens are added to your top-up balance once Stripe confirms the payment. You will see them in Usage › Top-ups.';
+
+/** D10439 (#10439): the receipt's words when the invoice PDF could not be attached. */
+export const INVOICE_NOT_ATTACHED_NOTE = 'We could not attach your invoice to this email. You can download it from your order at any time.';
 
 /** The receipt's subject, HTML and text, pure (no Gmail), so a test can read them. */
 export function brandedInvoiceContent(opts: BrandedInvoiceOpts): { subject: string; html: string; text: string } {
@@ -1410,9 +1415,12 @@ export function brandedInvoiceContent(opts: BrandedInvoiceOpts): { subject: stri
   const hostedBtn = opts.hostedInvoiceUrl
     ? `<tr><td style="padding:8px 32px 4px;"><a href="${escapeHtml(opts.hostedInvoiceUrl)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:10px;">View invoice online</a></td></tr>`
     : '';
+  const downloadUrl = !opts.pdfBytes && opts.invoiceDownloadUrl ? opts.invoiceDownloadUrl : null;
   const pdfNote = opts.pdfBytes
     ? `<p style="font-size:13px;color:#6b7280;margin:14px 0 0;line-height:1.6;">Your invoice PDF is attached to this email.</p>`
-    : '';
+    : downloadUrl
+      ? `<p style="font-size:13px;color:#374151;margin:14px 0 0;line-height:1.6;">${escapeHtml(INVOICE_NOT_ATTACHED_NOTE)} <a href="${escapeHtml(downloadUrl)}" style="color:#6d28d9;">Download your invoice</a></p>`
+      : '';
   const seller = opts.seller && opts.seller.trim() ? opts.seller.trim() : null;
   const sellerNote = seller ? `Sold by ${escapeHtml(seller)}. ` : '';
   const topUpNote = opts.topUp
@@ -1471,7 +1479,7 @@ ${hostedBtn}
     `Amount paid: ${formatMoney(opts.amountCents, opts.currency)}`,
     '',
     opts.hostedInvoiceUrl ? `View invoice online: ${opts.hostedInvoiceUrl}` : '',
-    opts.pdfBytes ? `Your invoice PDF is attached.` : '',
+    opts.pdfBytes ? `Your invoice PDF is attached.` : downloadUrl ? `${INVOICE_NOT_ATTACHED_NOTE} ${downloadUrl}` : '',
     opts.topUp ? `${TOKEN_PACK_EMAIL_NOTE} ${opts.topUp.usageUrl}` : '',
     seller ? `Sold by ${seller}.` : '',
   ].filter(Boolean);

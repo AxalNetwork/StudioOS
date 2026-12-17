@@ -74,14 +74,14 @@ export function barrierOver(inner: any) {
     prepare(sql: string) {
       const st = inner.prepare(sql);
       const write = WRITE.test(sql);
-      const api: any = {
-        bind(...a: unknown[]) { st.bind(...a); return api; },
+      const make = (st: any): any => { const api: any = {
+        bind(...a: unknown[]) { return make(st.bind(...a)); },
         run: () => (write ? gated(() => st.run())() : st.run()),
         all: () => (write ? gated(() => st.all())() : st.all()),
         first: (col?: string) => (write ? gated(() => st.first(col))() : st.first(col)),
         runSync: () => st.runSync(),
       };
-      return api;
+      return api; }; return make(st);
     },
     batch: (stmts: any[]) => gated(() => inner.batch(stmts))(),
     exec: (sql: string) => inner.exec(sql),

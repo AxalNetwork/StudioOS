@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { DataState } from '../../ui/Honesty.jsx';
-import { NO_NAME, TOLD_VIA, countsStrip, loopRow, markToldError, peopleLine, rankThemes, revenueLines, toldResult } from './feedbackLoopModel.js';
+import {
+  NO_NAME, TOLD_VIA, askerRows, companyRevenue, countsStrip, loopRow, markToldError, peopleLine, rankThemes, revenueLines, roadmapRows,
+  toldCount, toldResult,
+} from './feedbackLoopModel.js';
 
 /**
  * D6865 (#6865) — Grow › Feedback (the #6099 canvas): the counts strip
@@ -14,6 +18,11 @@ import { NO_NAME, TOLD_VIA, countsStrip, loopRow, markToldError, peopleLine, ran
  * own card and the counts still show. Mark told is
  * `POST /api/cycles/grow/feedback/told`; Axal never messages a customer, and
  * Write email opens a draft in the founder's own mail.
+ *
+ * D6865 part 4: Who asked is a table (a card per person below 768px), with
+ * revenue per company; each roadmap item it led to shows its column, its item
+ * count and Open in Roadmap; Close the loop shows each person's email, a
+ * Write email draft on every Due row with one, "N of M told" and Choose all.
  */
 const CARD = 'rounded-xl border border-axal-hairline bg-white p-4 dark:border-gray-800 dark:bg-gray-900';
 const EYEBROW = 'm-0 text-[11px] font-semibold uppercase tracking-wide text-axal-muted dark:text-gray-400';
@@ -39,29 +48,71 @@ export function CountsStrip({ counts }) {
   );
 }
 
+const TH = 'border-b border-axal-hairline px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-axal-muted dark:border-gray-800 dark:text-gray-400';
+const TD = 'border-b border-axal-hairline px-2 py-2 align-top dark:border-gray-800';
+const LINK = 'inline-flex min-h-[44px] items-center font-semibold text-axal-violet underline sm:min-h-0 dark:text-violet-300';
+const quiet = (on) => (on ? 'text-axal-ink dark:text-gray-100' : MUTED);
+
 export function WeightCard({ w }) {
   const rev = revenueLines(w.revenue);
+  const askers = askerRows(w);
+  const companies = companyRevenue(w.revenue);
+  const roadmap = roadmapRows(w);
+  const unlinked = Number(w.open_not_on_roadmap) || 0;
+  const days = w.revenue?.window_days ?? 60;
   return (
-    <div className="flex flex-col gap-3" data-testid="feedback-weight">
+    <div className="flex min-w-0 flex-col gap-3" data-testid="feedback-weight">
       <p className={EYEBROW}>Who asked · {w.theme}</p>
       <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100">
         {peopleLine(w)} · {w.by_status?.open ?? 0} open · {w.by_status?.planned ?? 0} planned · {w.by_status?.shipped ?? 0} shipped
       </p>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[12.5px]">
-        {(w.people || []).map((p, i) => (
-          <li key={i} className="flex flex-wrap gap-x-2">
-            <b className="text-axal-ink dark:text-gray-100">{p.name || p.email || NO_NAME}</b>
-            <span className={MUTED}>{p.company || 'No company named'}</span>
-            <span className={MUTED}>{p.record ? `Linked · ${p.record.audience}` : 'Not linked'}</span>
-          </li>
-        ))}
-      </ul>
+      {askers.length ? (
+        <>
+          <table className="hidden w-full border-collapse text-[12.5px] md:table" data-testid="feedback-who-asked">
+            <thead>
+              <tr><th className={TH}>Person</th><th className={TH}>Customer record</th><th className={`${TH} text-right`}>Items</th><th className={`${TH} text-right`}>Recurring · last {days} days</th></tr>
+            </thead>
+            <tbody>
+              {askers.map((a, i) => (
+                <tr key={i}>
+                  <td className={TD}><b className="block text-axal-ink dark:text-gray-100">{a.name}</b><span className={MUTED}>{a.company}</span></td>
+                  <td className={`${TD} ${quiet(a.linked)}`}>{a.record}</td>
+                  <td className={`${TD} text-right font-mono text-axal-ink dark:text-gray-100`}>{a.items}</td>
+                  <td className={`${TD} text-right font-mono ${quiet(a.recorded)}`}>{a.revenue}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[12.5px] md:hidden" data-testid="feedback-who-asked-cards">
+            {askers.map((a, i) => (
+              <li key={i} className="rounded-lg border border-axal-hairline p-3 dark:border-gray-800">
+                <b className="block break-words text-axal-ink dark:text-gray-100">{a.name}</b>
+                <span className={`block break-words ${MUTED}`}>{a.company}</span>
+                <dl className="m-0 mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+                  <dt className={MUTED}>Customer record</dt><dd className={`m-0 break-words ${quiet(a.linked)}`}>{a.record}</dd>
+                  <dt className={MUTED}>Items</dt><dd className="m-0 font-mono text-axal-ink dark:text-gray-100">{a.items}</dd>
+                  <dt className={MUTED}>Recurring · {days} days</dt><dd className={`m-0 break-words font-mono ${quiet(a.recorded)}`}>{a.revenue}</dd>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <div>
-        <p className={EYEBROW}>Recurring revenue · last {w.revenue?.window_days ?? 60} days</p>
+        <p className={EYEBROW}>The revenue behind it · last {days} days</p>
         {rev.amounts.length
           ? <p className="m-0 font-mono text-[15px] text-axal-ink dark:text-gray-100">{rev.amounts.join(' + ')}</p>
           : null}
         <p className={`m-0 text-[12px] ${MUTED}`}>{rev.line}</p>
+        {companies.length ? (
+          <ul className="m-0 mt-1 list-none p-0 text-[12.5px]" data-testid="feedback-weight-companies">
+            {companies.map((c) => (
+              <li key={c.company} className="flex flex-wrap justify-between gap-x-3">
+                <span className="text-axal-ink dark:text-gray-100">{c.company}</span><span className="font-mono text-axal-ink dark:text-gray-100">{c.amount}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {(w.revenue?.not_recorded || []).length ? (
           <ul className={`m-0 mt-1 list-none p-0 text-[12px] ${MUTED}`} data-testid="feedback-weight-not-recorded">
             {w.revenue.not_recorded.map((n, i) => <li key={i}><span aria-hidden="true">○ </span>Not recorded · {n.name || NO_NAME}: {n.reason}</li>)}
@@ -69,8 +120,19 @@ export function WeightCard({ w }) {
         ) : null}
       </div>
       <div>
-        <p className={EYEBROW}>Roadmap items</p>
-        <p className={`m-0 text-[12.5px] ${MUTED}`}>{(w.roadmap_items || []).length ? w.roadmap_items.map((r) => r.label).join(' · ') : 'Not linked to a roadmap item'}</p>
+        <p className={EYEBROW}>Roadmap items it led to</p>
+        <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 text-[12.5px]" data-testid="feedback-weight-roadmap">
+          {roadmap.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-x-2">
+              <b className="text-axal-ink dark:text-gray-100">{r.label}</b>
+              <span className="rounded-full border border-axal-hairline px-2 py-0.5 text-[11px] text-axal-ink dark:border-gray-700 dark:text-gray-200">{r.state}</span>
+              <span className={MUTED}>{r.items} {r.items === 1 ? 'item' : 'items'}</span>
+              {r.href ? <Link to={r.href} className={LINK}>Open in Roadmap ↗</Link> : null}
+            </li>
+          ))}
+          {unlinked ? <li className={MUTED} data-testid="feedback-weight-unlinked">{unlinked} open {unlinked === 1 ? 'item' : 'items'} · Not linked to a roadmap item</li> : null}
+          {!roadmap.length && !unlinked ? <li className={MUTED}>Not linked to a roadmap item</li> : null}
+        </ul>
       </div>
     </div>
   );
@@ -85,6 +147,10 @@ export function CloseTheLoop({ rows, onMark, initialPicked = [] }) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return null;
   const toggle = (uid) => setPicked((s) => { const n = new Set(s); if (n.has(uid)) n.delete(uid); else n.add(uid); return n; });
+  // D6865-p4: Choose all covers the rows that can be told (Due) and nothing else.
+  const due = list.filter((r) => loopRow(r).selectable).map((r) => r.uid);
+  const allPicked = due.length > 0 && due.every((uid) => picked.has(uid));
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(due));
   const mark = async () => {
     setBusy(true); setError(null); setResult(null);
     try { const out = await onMark([...picked], via); setResult(out); setPicked(new Set()); }
@@ -94,17 +160,26 @@ export function CloseTheLoop({ rows, onMark, initialPicked = [] }) {
   return (
     <div className="flex flex-col gap-2" data-testid="feedback-close-loop">
       <p className={EYEBROW}>Close the loop</p>
+      <p className="m-0 text-[13px] font-semibold text-axal-ink dark:text-gray-100" data-testid="feedback-told-count">Tell the people who asked · {toldCount(list)}</p>
       <p className={`m-0 text-[12px] ${MUTED}`}>Axal never messages your customer. Mark told records that you told them; Write email opens a draft in your own mail.</p>
+      {onMark && due.length > 1 ? (
+        <label className="flex min-h-11 items-center gap-2 text-[12.5px] text-axal-ink sm:min-h-8 dark:text-gray-100">
+          <input type="checkbox" className="h-5 w-5" checked={allPicked} onChange={toggleAll} data-testid="feedback-choose-all" />
+          Choose all {due.length} due
+        </label>
+      ) : null}
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {list.map((r) => {
           const s = loopRow(r);
           return (
-            <li key={r.uid} className="flex min-h-11 items-center gap-2 text-[12.5px] sm:min-h-8">
+            <li key={r.uid} className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] sm:min-h-8" data-testid="feedback-loop-row">
               {s.selectable
-                ? <input type="checkbox" className="h-5 w-5" checked={picked.has(r.uid)} onChange={() => toggle(r.uid)} aria-label={`Choose ${r.name || 'this person'}`} />
+                ? <input type="checkbox" className="h-5 w-5" checked={picked.has(r.uid)} onChange={() => toggle(r.uid)} aria-label={`Choose ${r.name || NO_NAME}`} />
                 : <span className="inline-block h-5 w-5" aria-hidden="true" />}
-              <b className="text-axal-ink dark:text-gray-100">{r.name || NO_NAME}</b>
+              <b className="text-axal-ink dark:text-gray-100">{r.name || NO_NAME}{r.company ? <span className={`font-normal ${MUTED}`}> · {r.company}</span> : null}</b>
+              <span className={`min-w-0 break-all ${MUTED}`}>{s.contact}</span>
               <span className={MUTED}>{s.word}{s.detail ? ` · ${s.detail}` : ''}</span>
+              {s.mailto ? <a className={LINK} href={s.mailto} data-testid="feedback-loop-write-email">Write email ↗</a> : null}
             </li>
           );
         })}

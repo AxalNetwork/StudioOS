@@ -6,7 +6,7 @@ import { actionGhost, actionPrimary } from '../../../ui';
 import CapTableDialog, { useWrite } from './CapTableDialog';
 import {
   ADMIN_FOOT, CONFIRM_TAIL, FIELDS, NOT_FOUND, PRICE_LABEL, PROPOSE_FOOT, RECORD_FOOT, RECORD_TYPES,
-  classesFor, correctionBody, draftBody, draftView, isoDay, issuanceBody, poolsOf, registerHolders, voidLine,
+  classesFor, correctionBody, draftBody, draftView, exerciseGrants, exerciseGrantUid, isoDay, issuanceBody, poolsOf, registerHolders, voidLine,
 } from './historyModel';
 import { money as moneyOf } from './capTableModel';
 import { Tag } from './CapTableTag';
@@ -139,7 +139,10 @@ export function RecordDialog({ projectId, record, mode = 'record', admin = false
   const room = useDataRoom(projectId);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
   const write = useWrite(onDone);
-  const built = grantBody(issuanceBody(form, { currency: code, admin }), form);
+  // D10458: the grant an exercise draws on, linked when the holder has one, chosen when several.
+  const grantChoices = form.kind === 'exercise' ? exerciseGrants(record, form.holder, form.pool_uid) : [];
+  const grantUid = exerciseGrantUid(form, grantChoices);
+  const built = grantBody(issuanceBody({ ...form, grant_uid: grantUid }, { currency: code, admin }), form);
   const holders = registerHolders(record);
   const want = new Set(FIELDS[form.kind]);
   // D9794 (#9794, RA-52): "Add a class" opens the same sheet as By class and returns here with it chosen.
@@ -198,6 +201,16 @@ export function RecordDialog({ projectId, record, mode = 'record', admin = false
           <select className={INPUT} value={form.pool_uid} onChange={set('pool_uid')} aria-label="Pool"><option value="">Choose…</option>{pools.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}</select>
           {addClass('option_pool')}
         </Field>
+      ) : null}
+      {form.kind === 'exercise' && grantChoices.length > 1 ? (
+        <Field label="From the grant" sub="Which of the holder’s grants this exercise draws on. Leave it unallocated if the record does not say." testId="captable-record-grant">
+          <select className={INPUT} value={grantUid} onChange={set('grant_uid')} aria-label="Grant" data-testid="captable-record-grant-select">
+            <option value="">Grant not recorded</option>
+            {grantChoices.map((g) => <option key={g.uid} value={g.uid}>{g.label}</option>)}
+          </select>
+        </Field>
+      ) : form.kind === 'exercise' && grantChoices.length === 1 ? (
+        <p className="m-0 text-[11.5px] text-axal-muted dark:text-gray-400" data-testid="captable-record-grant-one">Draws on the holder’s grant of {grantChoices[0].label}.</p>
       ) : null}
       {want.has('class') ? (
         <Field label="Class" sub={classes.length ? null : propose ? 'No share class is recorded yet. The owner adds it.' : 'No share class is recorded yet. Add one here.'} testId="captable-record-class">
