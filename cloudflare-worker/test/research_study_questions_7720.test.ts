@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { openSchema, schemaInputs } from './_schema_once.mjs';
 import { migrationNumber } from '../../scripts/lib/migrationPlan.mjs';
 // Cache the unchanged prefix once; apply this migration and every later one in order per fixture.
@@ -50,8 +50,10 @@ function fixture() {
       (4,'finding-foreign',4,701,'conclusion','other project',NULL,NULL,701,701,'2026-11-19 10:03:00');`);
   const base = d1Over(db); const hooks: { beforeBatch?: () => void; beforeRun?: () => void } = {};
   const DB = { ...base, prepare(sql: string) {
-    const s = base.prepare(sql); const run = s.run;
-    s.run = async () => { const h = hooks.beforeRun; delete hooks.beforeRun; h?.(); return run(); }; return s;
+    return patchStatement(base.prepare(sql), (s: any) => {
+      const run = s.run;
+      s.run = async () => { const h = hooks.beforeRun; delete hooks.beforeRun; h?.(); return run(); };
+    });
   }, async batch(stmts: any[]) { const h = hooks.beforeBatch; delete hooks.beforeBatch; h?.(); return base.batch(stmts); } };
   return { db, hooks, env: { DB, JWT_SECRET: SECRET, ENVIRONMENT: 'development' } as any };
 }

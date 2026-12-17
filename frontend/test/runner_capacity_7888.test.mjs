@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { assessWorkerPilot, collectCapacity, overlapMetrics, validateManifest } from '../../scripts/ci/runners/verify-capacity.mjs';
+import { assessWorkerPilot, collectCapacity, hostedDemand, overlapMetrics, validateManifest } from '../../scripts/ci/runners/verify-capacity.mjs';
 
 import { buildPlan } from '../../scripts/test-drift-parts.mjs';
 import { planDigest } from '../../scripts/ci/runner-execution.mjs';
@@ -282,4 +282,79 @@ test('7974: one millisecond is observed overlap, not an invented one-minute thre
     assert.equal(f.assess().structural_result, 'consistent');
     assert.equal(f.assess().linux_linux_hosted_overlap_ms, 1);
   } finally { f.close(); }
+});
+
+// D7888 hosted demand: what the hosted pool ran in one window, read from job rows a person fetched.
+// It measures demand and waits only; it never claims that added capacity exists.
+const at = (min) => new Date(Date.UTC(2026, 11, 12, 18, 0, 0) + min * 60000).toISOString();
+const hostedJob = (created, started, completed, extra = {}) => ({ created_at: at(created), started_at: at(started), completed_at: completed == null ? null : at(completed), status: completed == null ? 'in_progress' : 'completed', labels: ['ubuntu-latest'], ...extra });
+const WINDOW = { from: at(0), to: at(60) };
+
+test('D7888 demand: running levels, peak, median and time at each level come from the job intervals', () => {
+  const jobs = [hostedJob(0, 0, 30), hostedJob(5, 10, 20), hostedJob(5, 15, 25), hostedJob(40, 40, 50)];
+  const d = hostedDemand(jobs, WINDOW);
+  assert.equal(d.peak_running, 3);
+  assert.equal(d.peak_at, at(15));
+  assert.equal(hostedDemand([...jobs, hostedJob(41, 42, 44), hostedJob(41, 43, 45)], WINDOW).peak_at, at(15)); // three again at 43 (with the 40-50 job): the first time is reported
+  assert.deepEqual(d.ms_at_running, { 1: 25 * 60000, 2: 10 * 60000, 3: 5 * 60000 });
+  assert.equal(d.median_running, 1); // 20 idle minutes + 25 at one reach half of 60
+  assert.equal(d.live_capacity_proof, 'not_verified');
+  assert.deepEqual([d.jobs, d.started, d.not_started], [4, 4, 0]);
+});
+
+test('D7888 demand: waits are quantiles of start minus creation, and a long wait records how many already ran', () => {
+  // Waits 0, 1, 12 and 2 minutes; the second job starts at minute 2, the instant the third is created, so it counts as running then.
+  const jobs = [hostedJob(0, 0, 40), hostedJob(1, 2, 40), hostedJob(2, 14, 20), hostedJob(3, 5, 6)];
+  const d = hostedDemand(jobs, { ...WINDOW, longWaitMin: 10 });
+  assert.deepEqual(d.wait_minutes, { p50: 1, p90: 12, p99: 12, max: 12 }); // nearest rank: p50 of four is the second
+  assert.deepEqual(d.long_waits, { threshold_min: 10, count: 1, running_at_creation: { median: 2, min: 2, max: 2 } });
+  assert.equal(hostedDemand(jobs, { ...WINDOW, longWaitMin: 13 }).long_waits.count, 0);
+});
+
+test('D7888 demand: a job GitHub still shows queued is not started, though GitHub filled its started_at', () => {
+  const jobs = [hostedJob(0, 0, 10), { ...hostedJob(20, 20, null), status: 'queued' }];
+  const d = hostedDemand(jobs, WINDOW);
+  assert.deepEqual([d.started, d.not_started], [1, 1]);
+  assert.equal(d.peak_running, 1);
+  assert.deepEqual(d.open_waits, { count: 1, max_minutes: 40 });
+  assert.equal(d.wait_minutes.max, 0);
+});
+
+test('D7888 demand: the window clips intervals and drops jobs created outside it; labels are counted apart', () => {
+  const jobs = [hostedJob(-10, -10, 10), hostedJob(50, 55, 90), hostedJob(70, 70, 80),
+    hostedJob(1, 1, 2, { labels: [] }), hostedJob(1, 1, 2, { labels: ['self-hosted', 'linux'] })];
+  const d = hostedDemand(jobs, WINDOW);
+  assert.equal(d.jobs, 3);
+  assert.deepEqual([d.hosted_label_jobs, d.other_label_jobs, d.unlabelled_jobs], [1, 1, 1]);
+  // 55-60 one job (clipped from 90); 1-2 the unlabelled and the self-hosted job together
+  assert.deepEqual(d.ms_at_running, { 1: 5 * 60000, 2: 1 * 60000 });
+});
+
+test('D7888 demand: nothing ran means unknown, not zero; bad input is refused by name', () => {
+  const d = hostedDemand([], WINDOW);
+  assert.equal(d.peak_running, null);
+  assert.equal(d.median_running, null);
+  assert.deepEqual(d.wait_minutes, { p50: null, p90: null, p99: null, max: null });
+  assert.equal(d.long_waits.running_at_creation, null);
+  assert.throws(() => hostedDemand([], { from: at(10), to: at(0) }), /invalid_demand_window/);
+  assert.throws(() => hostedDemand([], { from: 'not a date', to: at(0) }), /invalid_demand_window/);
+  assert.throws(() => hostedDemand({}, WINDOW), /invalid_demand_jobs/);
+  assert.throws(() => hostedDemand([], { ...WINDOW, longWaitMin: 0 }), /invalid_long_wait/);
+});
+
+test('D7888 demand CLI reads a local file only and reports a missing file by name', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'demand-7888-'));
+  try {
+    const file = join(dir, 'jobs.json');
+    writeFileSync(file, JSON.stringify({ jobs: [hostedJob(0, 2, 10)] }));
+    const script = fileURLToPath(new URL('../../scripts/ci/runners/verify-capacity.mjs', import.meta.url));
+    const env = { ...process.env, PATH: dir }; // no gh on PATH: a network read would fail
+    const ok = spawnSync(process.execPath, [script, '--demand', file, '--from', WINDOW.from, '--to', WINDOW.to], { encoding: 'utf8', env });
+    assert.equal(ok.status, 0, ok.stderr);
+    const out = JSON.parse(ok.stdout);
+    assert.deepEqual([out.peak_running, out.wait_minutes.max, out.live_capacity_proof], [1, 2, 'not_verified']);
+    const missing = spawnSync(process.execPath, [script, '--demand', join(dir, 'none.json'), '--from', WINDOW.from, '--to', WINDOW.to], { encoding: 'utf8', env });
+    assert.equal(missing.status, 1);
+    assert.equal(JSON.parse(missing.stderr).reason, 'demand_jobs_unavailable');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

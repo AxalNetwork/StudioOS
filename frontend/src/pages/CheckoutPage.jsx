@@ -20,6 +20,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { getStripe, buildAppearance } from '../lib/stripe';
 import { useCart } from '../components/products/useCart';
 import { formatMoney, vatRate, cycleCadenceLabel } from '../components/products/productsShared';
+import { canPay, promoRefusalOf, quoteFromIntent, quoteKey, quoteView } from './checkout/checkoutQuote.js';
 
 const PROMO_REASONS = {
   not_found: "That code isn't valid.",
@@ -40,18 +41,21 @@ const PROMO_REASONS = {
 };
 
 // Left column — editable order summary + promo.
-export function OrderSummary({ cart, appliedPromo, onPromoChange, billingCountry, pack = null }) {
+// D10437: discount, VAT and total are the Worker's latest quote (`view`, from
+// checkout/checkoutQuote.js), never browser arithmetic. While a newer quote is
+// read the rows say so; a failed read says the total could not be read.
+export function OrderSummary({ cart, appliedPromo, onPromoChange, view = { state: 'updating', figures: null }, onRetry, promoNotice = null, pack = null }) {
   const [code, setCode] = useState(appliedPromo?.code || '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
   useEffect(() => { setCode(appliedPromo?.code || ''); }, [appliedPromo]);
 
-  const subtotal = cart.subtotal;
-  const discount = appliedPromo?.discount_cents || 0;
-  const taxable = Math.max(0, subtotal - discount);
-  const vat = Math.round(taxable * vatRate(billingCountry));
-  const total = taxable + vat;
+  const figures = view?.state === 'current' ? view.figures : null;
+  const net = figures ? Math.max(0, figures.subtotal - figures.discount) : 0;
+  const vatPct = figures?.estimate ? Math.round(figures.estimate * 100) : figures && net > 0 ? Math.round((figures.vat * 100) / net) : null;
+  const pending = view?.state === 'unreadable' ? '—' : 'Updating…';
+  const shown = (v) => (figures ? formatMoney(v, figures.currency || cart.currency) : pending);
 
   const apply = useCallback(async () => {
     const trimmed = code.trim();
@@ -63,17 +67,16 @@ export function OrderSummary({ cart, appliedPromo, onPromoChange, billingCountry
         onPromoChange(null);
         setMsg({ ok: false, text: PROMO_REASONS[res?.reason] || "That code can't be applied." });
       } else {
-        let discountCents = 0;
-        if (res.percent_off) discountCents = Math.round(subtotal * (res.percent_off / 100));
-        else if (res.amount_off) discountCents = Math.min(res.amount_off, subtotal);
-        onPromoChange({ ...res, code: res.code || trimmed, discount_cents: discountCents });
+        // D10437: the code only; the discount is whatever the next quote says.
+        const { discount_cents: _browserDiscount, ...validated } = res;
+        onPromoChange({ ...validated, code: res.code || trimmed });
         setMsg({ ok: true, text: res.free ? 'Your order is free.' : 'Promo applied.' });
       }
     } catch (e) {
       onPromoChange(null);
       setMsg({ ok: false, text: e?.message || "Couldn't check that code." });
     } finally { setBusy(false); }
-  }, [code, busy, cart.items, subtotal, onPromoChange]);
+  }, [code, busy, cart.items, onPromoChange]);
 
   return (
     <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5">
@@ -117,6 +120,11 @@ export function OrderSummary({ cart, appliedPromo, onPromoChange, billingCountry
           {busy ? <Loader2 size={14} className="animate-spin" /> : 'Apply'}
         </button>
       </div>
+      {promoNotice && !msg && (
+        <p data-testid="checkout-promo-notice" className="mt-2 text-xs flex items-center gap-1 text-red-600 dark:text-red-400">
+          <AlertTriangle size={12} /> {promoNotice}
+        </p>
+      )}
       {msg && (
         <p className={`mt-2 text-xs flex items-center gap-1 ${msg.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
           {msg.ok ? <CheckCircle2 size={12} /> : <AlertTriangle size={12} />} {msg.text}
@@ -124,39 +132,45 @@ export function OrderSummary({ cart, appliedPromo, onPromoChange, billingCountry
       )}
 
       </>}
-      <div className="mt-4 space-y-2 text-sm border-t border-gray-200 dark:border-gray-800 pt-4">
+      <div data-testid="checkout-totals" data-quote-state={view?.state} aria-busy={view?.state === 'updating'} className={`mt-4 space-y-2 text-sm border-t border-gray-200 dark:border-gray-800 pt-4 ${view?.state === 'updating' ? 'animate-pulse' : ''}`}>
         <div className="flex justify-between text-gray-500 dark:text-gray-400">
           <span>Subtotal</span>
-          <span className="text-gray-900 dark:text-gray-100 font-semibold">{formatMoney(subtotal, cart.currency)}</span>
+          <span data-testid="checkout-subtotal" className="text-gray-900 dark:text-gray-100 font-semibold">{shown(figures?.subtotal)}</span>
         </div>
-        {discount > 0 && (
+        {figures && figures.discount > 0 && (
           <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
             <span>Discount ({appliedPromo?.code})</span>
-            <span className="font-semibold">−{formatMoney(discount, cart.currency)}</span>
+            <span data-testid="checkout-discount" className="font-semibold">−{shown(figures.discount)}</span>
           </div>
         )}
         <div className="flex justify-between text-gray-500 dark:text-gray-400">
-          <span>VAT ({Math.round(vatRate(billingCountry) * 100)}%, est.)</span>
-          <span className="text-gray-900 dark:text-gray-100 font-semibold">{formatMoney(vat, cart.currency)}</span>
+          <span>{vatPct === null ? 'VAT' : `VAT (${vatPct}%${figures?.estimate ? ', est.' : ''})`}</span>
+          <span data-testid="checkout-vat" className="text-gray-900 dark:text-gray-100 font-semibold">{shown(figures?.vat)}</span>
         </div>
         <div className="flex justify-between items-baseline pt-2 border-t border-gray-200 dark:border-gray-800">
           <span className="text-sm font-bold text-gray-900 dark:text-gray-100">Total</span>
-          <span className="text-2xl font-extrabold text-gray-900 dark:text-gray-100">{formatMoney(total, cart.currency)}</span>
+          <span data-testid="checkout-total" className="text-2xl font-extrabold text-gray-900 dark:text-gray-100">{shown(figures?.total)}</span>
         </div>
+        {view?.state === 'unreadable' && (
+          <div data-testid="checkout-quote-unreadable" className="rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/20 p-3 text-sm text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
+            <span className="flex items-start gap-2"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> The total could not be read.</span>
+            {onRetry && <button type="button" data-testid="checkout-quote-retry" onClick={onRetry} className="text-xs font-semibold underline">Try again</button>}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 // Right column — Stripe payment form (mounted inside <Elements>).
-function PaymentForm({ email, fullName, onCountryChange, onPay, submitting, error }) {
+function PaymentForm({ email, fullName, onCountryChange, onPay, submitting, error, quoteCurrent = false }) {
   const stripe = useStripe();
   const elements = useElements();
   const [ready, setReady] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!stripe || !elements) return;
+    if (!stripe || !elements || !quoteCurrent) return;
     onPay(stripe, elements);
   };
 
@@ -203,7 +217,7 @@ function PaymentForm({ email, fullName, onCountryChange, onPay, submitting, erro
 
       <button
         type="submit"
-        disabled={!stripe || !elements || submitting || !ready}
+        disabled={!stripe || !elements || submitting || !ready || !quoteCurrent}
         className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50 transition-colors"
       >
         {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Processing…</> : 'Pay & complete order'}
@@ -281,6 +295,21 @@ export function Checkout({ cart, pack = null }) {
   const [intentError, setIntentError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [payError, setPayError] = useState(null);
+  // D10437: the latest quote, the key of the cart it is for, and whether a newer one is being read.
+  const [quote, setQuote] = useState(null);
+  const [reading, setReading] = useState(true);
+  const [quoteFailed, setQuoteFailed] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  const [promoNotice, setPromoNotice] = useState(null);
+  const currentKey = quoteKey({ items: cart.items, promoCode: pack ? '' : appliedPromo?.code, billingCountry });
+  // #10437 scope: a token pack keeps its own summary (one fixed line, no promo, VAT estimated from the
+  // billing country) and its own pay gate, as before; only the cart reads the quote.
+  const packRate = pack ? vatRate(billingCountry) : 0;
+  const view = pack
+    ? { state: 'current', figures: { subtotal: cart.subtotal, discount: 0, vat: Math.round(cart.subtotal * packRate),
+      total: cart.subtotal + Math.round(cart.subtotal * packRate), currency: cart.currency, free: false, estimate: packRate } }
+    : quoteView({ quote, currentKey, reading, failed: quoteFailed });
+  const payable = canPay(view);
 
   const nonceRef = useRef(null);
   if (nonceRef.current == null) {
@@ -294,8 +323,11 @@ export function Checkout({ cart, pack = null }) {
   // Create / refresh the combined order PaymentIntent whenever the cart, promo
   // or billing country changes. Server recomputes amounts (never trusts client).
   useEffect(() => {
-    if (empty || stripeConfigured !== true) return;
+    if (empty || stripeConfigured !== true) { if (stripeConfigured === false) setReading(false); return; }
     let cancelled = false;
+    const key = quoteKey({ items: cart.items, promoCode: pack ? '' : appliedPromo?.code, billingCountry });
+    setReading(true);
+    setQuoteFailed(false);
     setIntentError(null);
     setClientSecret(null);
     setOrderRef(null);
@@ -310,6 +342,10 @@ export function Checkout({ cart, pack = null }) {
       .then((res) => {
         if (cancelled) return;
         if (pack && res?.free) throw new Error('The token-pack order could not be read. Refresh to retry.');
+        const next = quoteFromIntent(res, key);
+        if (!next && !pack) throw new Error('The total could not be read.');
+        setQuote(next);
+        setReading(false);
         setOrderRef(res?.order_ref || null);
         if (res?.free) {
           setFreeOrder(true);
@@ -319,9 +355,21 @@ export function Checkout({ cart, pack = null }) {
           setClientSecret(res?.client_secret || null);
         }
       })
-      .catch((e) => { if (!cancelled) setIntentError(e?.message || 'Could not start checkout.'); });
+      .catch((e) => {
+        if (cancelled) return;
+        // D10437: a promo the Worker refuses for this cart is cleared with its reason, and a quote without it is read.
+        const refused = !pack && appliedPromo?.code ? promoRefusalOf(e) : null;
+        if (refused) {
+          setPromoNotice(PROMO_REASONS[refused] || "That code can't be applied.");
+          setAppliedPromo(null);
+          return;
+        }
+        setQuoteFailed(true);
+        setReading(false);
+        setIntentError(e?.message || 'Could not start checkout.');
+      });
     return () => { cancelled = true; };
-  }, [empty, stripeConfigured, cart.items, appliedPromo, billingCountry, pack]);
+  }, [empty, stripeConfigured, cart.items, appliedPromo, billingCountry, pack, retryTick]);
 
   const finish = useCallback(async (paymentIntentId) => {
     try {
@@ -337,10 +385,10 @@ export function Checkout({ cart, pack = null }) {
 
   // Free order (100%-off promo) — server already fulfilled; just redirect.
   const completeFree = useCallback(async () => {
-    if (!orderRef) return;
+    if (!orderRef || !payable) return;
     cart.clear();
     navigate(`/checkout/confirmation?order=${encodeURIComponent(orderRef)}`);
-  }, [cart, navigate, orderRef]);
+  }, [cart, navigate, orderRef, payable]);
 
   const pay = useCallback(async (stripe, elements) => {
     if (submitting) return;
@@ -411,8 +459,10 @@ export function Checkout({ cart, pack = null }) {
           cart={cart}
           pack={pack}
           appliedPromo={appliedPromo}
-          onPromoChange={setAppliedPromo}
-          billingCountry={billingCountry}
+          onPromoChange={(p) => { setPromoNotice(null); setAppliedPromo(p); }}
+          view={view}
+          onRetry={() => setRetryTick((t) => t + 1)}
+          promoNotice={promoNotice}
         />
 
         <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 space-y-4">
@@ -453,7 +503,7 @@ export function Checkout({ cart, pack = null }) {
                 <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
                 <span>Your promo covers the full amount — no payment required.</span>
               </div>
-              <button onClick={completeFree} className="w-full px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-semibold">
+              <button onClick={completeFree} disabled={!payable} data-testid="checkout-complete-free" className="w-full disabled:opacity-50 px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-semibold">
                 Complete free order
               </button>
             </div>
@@ -476,6 +526,7 @@ export function Checkout({ cart, pack = null }) {
                 onPay={pay}
                 submitting={submitting}
                 error={payError}
+                quoteCurrent={payable}
               />
             </Elements>
           )}

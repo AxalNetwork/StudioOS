@@ -3,9 +3,10 @@
  * invoice payload shapes its renewal webhooks read, and a guard on direct
  * Stripe calls.
  *
- *   - `STRIPE_API_VERSION` is unset until the owner records the account's
- *     version on #8510: `stripeCall()` then sends no `Stripe-Version` header
- *     (the behaviour before D8510), and sends exactly one when it is set.
+ *   - `STRIPE_API_VERSION` is the account's version the owner read on
+ *     2026-12-15 (`2026-04-22.dahlia`, #8510); `stripeCall()` sends it on
+ *     every platform call, and no Worker read expands the invoice field Basil
+ *     removed (D8510 part 2).
  *   - `invoice.paid`, `invoice.payment_failed` and
  *     `invoice.payment_action_required` each run through the real webhook route
  *     in the pre-Basil shape (`invoice.subscription`) and the Basil shape
@@ -108,14 +109,32 @@ function invoice(shape: Shape, sub: string, over: Record<string, unknown> = {}):
 
 // ── the version constant ────────────────────────────────────────────────────
 
-test('STRIPE_API_VERSION is unset until the owner records it, and stripeCall then sends no Stripe-Version header', async () => {
-  assert.equal(STRIPE_API_VERSION, null, 'set only to the value read in Stripe Workbench (#8510 step 1), never a guess');
-  assert.deepEqual(stripeVersionHeaders(), {});
+test('STRIPE_API_VERSION is the account version the owner read, and stripeCall sends it on every platform call', async () => {
+  // #8510 step 1, answered 2026-12-15: the account's default and the live webhook destination are both
+  // `2026-04-22.dahlia` (read in Stripe Workbench; recorded on #8510 and #8512). Never a guess.
+  assert.equal(STRIPE_API_VERSION, '2026-04-22.dahlia');
+  assert.deepEqual(stripeVersionHeaders(), { 'Stripe-Version': '2026-04-22.dahlia' });
   assert.deepEqual(stripeVersionHeaders(null), {});
   assert.deepEqual(stripeVersionHeaders('2099-01-01.fixture'), { 'Stripe-Version': '2099-01-01.fixture' });
   stripe['/accounts/acct_fixture'] = { id: 'acct_fixture' };
   await stripeCall({ STRIPE_SECRET_KEY: 'sk_test_sentinel' } as any, '/accounts/acct_fixture', {}, { method: 'GET' });
-  assert.deepEqual(calls, [{ method: 'GET', path: '/accounts/acct_fixture', version: null }]);
+  assert.deepEqual(calls, [{ method: 'GET', path: '/accounts/acct_fixture', version: '2026-04-22.dahlia' }]);
+});
+
+test('the version is post-Basil, so no Worker read expands the removed Invoice.payment_intent', () => {
+  // Basil (`2025-03-31.basil`) removed `Invoice.payment_intent` and `Invoice.paid` and added `payments` and
+  // `confirmation_secret` (stripe-node changelog). Stripe refuses to expand a removed field, so on `dahlia` an
+  // expand of `payment_intent` on an invoice is a failed request: the plan purchase, Pay and Confirm (D8510 part 2).
+  const files = ['cloudflare-worker/src/routes/billing.ts', 'cloudflare-worker/src/services/billingRecovery.ts', 'cloudflare-worker/src/services/billingAlerts.ts',
+    'cloudflare-worker/src/routes/payments.ts', 'cloudflare-worker/src/routes/billing_checkout.ts',
+    'cloudflare-worker/src/routes/legal.ts'];
+  for (const f of files) {
+    const src = read(f);
+    assert.doesNotMatch(src, /'latest_invoice\.payment_intent'/, `${f} expands latest_invoice.payment_intent`);
+    assert.doesNotMatch(src, /'expand\[(\d*)\]': 'payment_intent'/, `${f} expands an invoice's payment_intent`);
+  }
+  assert.match(read('cloudflare-worker/src/routes/billing.ts'), /'expand\[0\]': 'latest_invoice\.confirmation_secret'/);
+  assert.match(read('cloudflare-worker/src/routes/payments.ts'), /'expand\[0\]': 'latest_invoice\.confirmation_secret'/);
 });
 
 test('stripeCall builds its headers from stripeVersionHeaders, so setting the constant versions every platform call', () => {
@@ -177,7 +196,7 @@ for (const shape of ['pre-basil', 'basil'] as Shape[]) {
     const paid = invoice(shape, 'sub_fixturebea', { id: 'in_fixture2', billing_reason: 'subscription_create', customer: 'cus_fixturebea' });
     assert.equal(await hook(db, 'invoice.paid', paid), 200);
     assert.ok(calls.some((c) => c.method === 'GET' && c.path === '/subscriptions/sub_fixturebea'), 'the subscription the invoice names is read');
-    assert.ok(calls.every((c) => c.version === null), 'no version header while the constant is unset');
+    assert.ok(calls.every((c) => c.version === '2026-04-22.dahlia'), 'every platform call names the account version');
     const bea = db.prepare('SELECT subscription_tier, subscription_status FROM users WHERE id = ?').get(BEA) as any;
     assert.deepEqual([bea.subscription_tier, bea.subscription_status], ['growth', 'active']);
   });
