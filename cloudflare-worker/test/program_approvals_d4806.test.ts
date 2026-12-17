@@ -27,7 +27,7 @@ import { Hono } from 'hono';
 import adminPrograms from '../src/routes/admin_programs.ts';
 import adminProgramProposals from '../src/routes/admin_program_proposals.ts';
 import { keyFromName } from '../src/services/programRegistry.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -80,7 +80,7 @@ function wrap(db: DatabaseSync, race?: Race) {
   let pending = race ?? null;
   return {
     ...d1,
-    prepare(sql: string) { const api = d1.prepare(sql); api.sql = sql; return api; },
+    prepare(sql: string) { return patchStatement(d1.prepare(sql), (api: any) => { api.sql = sql; }); },
     batch: async (stmts: any[]) => {
       if (pending && String(stmts[0]?.sql).includes(pending.match)) { const r = pending; pending = null; r.run(); }
       return d1.batch(stmts);

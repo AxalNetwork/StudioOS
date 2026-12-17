@@ -46,7 +46,10 @@ import {
   bootstrapStateProblem,
   sqlQuote,
   verifyMarked,
+  dryRunPlanLines,
 } from '../../scripts/lib/migrationPlan.mjs';
+import { predictAdoptions } from '../../scripts/lib/migrationAdopt.mjs';
+import { classifyRelease, planFromLog, withPlanReasons } from '../../scripts/lib/rollbackClass.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REAL_MIGRATIONS = path.join(HERE, '..', 'sql', 'migrations');
@@ -480,4 +483,64 @@ test('D1456 migration 760 adds a nullable constrained failure stage and the runn
     assert.equal(second.failure,null);
     assert.equal(second.applied.length,0);
   } finally {db.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+// D10467 — producer to consumer: the dry run's real printer, planned against a
+// local SQLite ledger and schema, read back by the release's rollback
+// classifier. If the record the printer writes and the reader it feeds drift
+// apart, this fails.
+test('D10467: the dry-run plan record from a local database reads back in the rollback classifier', () => {
+  const { dir, files } = tmpMigrations({
+    '001_base.sql': 'CREATE TABLE deals (id INTEGER PRIMARY KEY);',
+    '002_deal_note.sql': 'ALTER TABLE deals ADD COLUMN note TEXT;',
+    '003_deal_index.sql': 'CREATE INDEX IF NOT EXISTS idx_deals_note ON deals (note);',
+  });
+  try {
+    const dryRun = (db: InstanceType<typeof DatabaseSync>) => {
+      const actions = planActions(files, makeEngine(db).appliedSet(), { mode: 'apply' });
+      const predictions = predictAdoptions(actions, (t: string) => {
+        const rows = db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[];
+        return new Map(rows.map((r) => [String(r.name).toLowerCase(), r]));
+      });
+      const log = dryRunPlanLines({ actions, predictions, candidate: 'c0ffee', database: 'local', generatedAt: new Date(0).toISOString() }).join('\n');
+      const read = planFromLog(log);
+      const pending = read.pending ?? [];
+      const migrations = pending.map((name: string) => ({ name, sql: files.find((f: { name: string }) => f.name === name).sql }));
+      const result = withPlanReasons(
+        classifyRelease({ plan: read.pending, migrations, candidate: { migrationTags: [], bindings: [] }, deployed: { bindings: [] }, deployedTag: null, previous: { id: 'v', split: false } }),
+        read.reasons,
+      );
+      return { log, read, result };
+    };
+
+    // 1. Only plain pending files: the record lists them, and the release is additive.
+    const plain = new DatabaseSync(':memory:');
+    const engine = makeEngine(plain);
+    plain.exec(files[0].sql);
+    engine.record(files[0]);
+    const a = dryRun(plain);
+    assert.match(a.log, /^\[migrate-d1\] plan-json \{/);
+    assert.equal(a.read.source, 'json');
+    assert.deepEqual(a.read.pending, ['002_deal_note.sql', '003_deal_index.sql']);
+    assert.deepEqual(a.read.reasons, []);
+    assert.equal(a.read.record.database, 'local');
+    assert.deepEqual(a.read.record.rows.map((r: { checksum: string }) => r.checksum), files.map((f: { checksum: string }) => f.checksum));
+    assert.equal(a.result.class, 'auto-additive');
+    assert.deepEqual(a.result.reasons, []);
+
+    // 2. One file's column was already added at runtime: a live apply would adopt it.
+    const adopted = new DatabaseSync(':memory:');
+    const engine2 = makeEngine(adopted);
+    adopted.exec(files[0].sql);
+    engine2.record(files[0]);
+    adopted.exec('ALTER TABLE deals ADD COLUMN note TEXT;');
+    const b = dryRun(adopted);
+    assert.match(b.log, /\n {2}adopt 002_deal_note\.sql/);
+    assert.deepEqual(b.read.pending, ['002_deal_note.sql', '003_deal_index.sql']);
+    assert.deepEqual(b.read.reasons, [{ rule: 'plan-adopt', file: '002_deal_note.sql' }]);
+    assert.equal(b.result.class, 'manual');
+    assert.equal(b.result.reasons[0].rule, 'plan-adopt');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RST-26F · Keyboard</title><script src="./support.js"></script></head><body><x-dc><helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)} a:hover{color:var(--vi)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.btn{min-height:32px;border-radius:9px;padding:0 13px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.fo{outline:2px solid #7c3aed;outline-offset:2px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;line-height:16px}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.tag.ro{background:var(--raised);color:var(--ink)}
+.eye{font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.cap{font:700 11px 'Roboto Mono',monospace;letter-spacing:.04em;color:var(--mu)}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--hair)}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hd h2{margin:0;font-size:15px;font-weight:800}
+.n{width:20px;height:20px;border-radius:50%;background:#6d28d9;color:#fff;font:700 11px 'Roboto Mono',monospace;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pk{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;font-size:13px;border-radius:6px}
+.lv{border:1.5px dashed var(--hair2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;background:var(--raised)}
+.ol li{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.5;padding:7px 0;border-top:1px solid var(--hair)}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1120px;overflow:hidden;box-sizing:border-box;padding:40px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-variant-numeric:tabular-nums;display:grid;grid-template-columns:640px 688px;column-gap:32px;row-gap:32px;align-content:start;align-items:start">
+
+<!-- Left: the section with its tab stops -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">TAB ORDER THROUGH THE REVIEWERS SECTION · NUMBERED STOPS</span>
+<section class="card" aria-label="Reviewers">
+<div class="hd"><h2>Reviewers</h2><span class="mono" style="font-size:11px;color:var(--mu)">Version [2]</span></div>
+<p style="margin:0;font-size:12.5px;line-height:1.5;color:var(--mu)">Ask a co-founder to read version [2] and record a verdict. They see this version only, read-only, with no download.</p>
+<div style="display:flex;gap:10px;align-items:flex-start"><span class="n" aria-hidden="true">1</span>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px">
+<span id="pkF-l" style="font-size:12px;font-weight:700">Name a reviewer</span>
+<div role="radiogroup" aria-labelledby="pkF-l" class="fo" style="border:1px solid var(--hair2);border-radius:8px;padding:4px">
+<label class="pk" for="pkF-b" style="color:var(--mu)"><input type="radio" id="pkF-b" name="pkF" disabled="disabled"><span style="flex:1">[Co-founder B]</span><span class="tag ro">Named</span></label>
+<label class="pk" for="pkF-c" style="background:var(--lav)"><input type="radio" id="pkF-c" name="pkF" checked="checked"><span style="flex:1;font-weight:700">[Co-founder C]</span></label>
+</div>
+</div></div>
+<div style="display:flex;gap:10px;align-items:center"><span class="n" aria-hidden="true">2</span><button type="button" class="btn p">Name</button></div>
+<span class="eye">On this version · 2 of 20 · newest named first</span>
+<div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder C]</b><div style="font-size:12px;color:var(--mu);margin:2px 0 4px">Named by [Founder A] on [18 Nov 2026]</div><span class="tag ok">✓ Can open it</span></div><span class="n" aria-hidden="true">3</span><button type="button" class="btn" aria-label="Remove [Co-founder C]">Remove</button></div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder B]</b><div style="font-size:12px;color:var(--mu);margin:2px 0 4px">Named by [Founder A] on [12 Nov 2026]</div><span class="tag ok">✓ Can open it</span></div><span class="n" aria-hidden="true">4</span><button type="button" class="btn" aria-label="Remove [Co-founder B]">Remove</button></div>
+</div>
+<div style="display:flex;gap:10px;align-items:flex-start"><span class="n" aria-hidden="true">5</span>
+<section tabindex="0" aria-label="Verdicts, newest first" style="flex:1;border:1px solid var(--hair);border-radius:10px;padding:10px 12px">
+<span class="eye">Verdicts · newest first</span>
+<ul style="list-style:none;margin:6px 0 0;padding:0">
+<li class="row" style="align-items:flex-start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">[Co-founder B]</b><span class="tag ok">✓ Approved</span></div><div style="font-size:12.5px;margin-top:4px">“[The sizing holds; I would cite the 2023 count.]”</div></div><span class="mono" style="font-size:11px;color:var(--mu)">[20 Nov 2026]</span></li>
+<li class="row" style="align-items:flex-start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">[Co-founder B]</b><span class="tag ch">✎ Changes requested</span></div><div style="font-size:12.5px;margin-top:4px;font-style:italic;color:var(--mu)">No note · earlier, kept as history</div></div><span class="mono" style="font-size:11px;color:var(--mu)">[14 Nov 2026]</span></li>
+</ul>
+</section></div>
+</section>
+</div>
+
+<!-- Right: the order written out, live region, focus -->
+<div style="display:flex;flex-direction:column;gap:12px;padding-top:24px">
+<section class="card" aria-label="Tab order">
+<div class="hd"><h2>Tab order</h2><span class="mono" style="font-size:11px;color:var(--mu)">after the report versions</span></div>
+<ol class="ol" style="list-style:none;margin:0;padding:0">
+<li><span class="n" aria-hidden="true">1</span><span><b>Name a reviewer</b>, the picker. One stop; ↑ and ↓ move between names. A person already Named is announced “Named” and cannot be chosen.</span></li>
+<li><span class="n" aria-hidden="true">2</span><span><b>Name.</b> Enter or Space names the chosen person on version [2].</span></li>
+<li><span class="n" aria-hidden="true">3</span><span><b>Remove [Co-founder C].</b> Opens the inline question; Tab moves to its Remove, then Keep. Esc is Keep.</span></li>
+<li><span class="n" aria-hidden="true">4</span><span><b>Remove [Co-founder B].</b> One Remove for each row that can still be removed; a removed row has no stop.</span></li>
+<li><span class="n" aria-hidden="true">5</span><span><b>Verdicts, newest first.</b> One stop on the list; a screen reader reads each verdict as reviewer, Approved or Changes requested, note or “No note”, date.</span></li>
+</ol>
+</section>
+<section class="card" aria-label="Live region">
+<div class="hd"><h2>Live region</h2><span class="mono" style="font-size:11px;color:var(--mu)">one polite region for the section</span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<div class="lv"><span class="mono" style="font-size:10.5px;color:var(--mu)">aria-live=polite · after Name</span><b style="font-size:13px">[Co-founder C] named on version [2]</b></div>
+<div class="lv"><span class="mono" style="font-size:10.5px;color:var(--mu)">aria-live=polite · after Remove</span><b style="font-size:13px">[Co-founder C] removed</b></div>
+</div>
+</section>
+<section class="card" aria-label="Where focus goes">
+<div class="hd"><h2>Where focus goes</h2></div>
+<ul class="ol" style="list-style:none;margin:0;padding:0">
+<li><span class="mono" style="width:96px;flex:none;font-size:11px;color:var(--mu)">After Name</span><span>Back to the picker, with the new reviewer now marked Named.</span></li>
+<li><span class="mono" style="width:96px;flex:none;font-size:11px;color:var(--mu)">After Remove</span><span>To the next row’s Remove. With no next row, to the previous one; with none left, to the picker.</span></li>
+<li><span class="mono" style="width:96px;flex:none;font-size:11px;color:var(--mu)">After Keep</span><span>Back to that row’s Remove. Nothing changed.</span></li>
+</ul>
+</section>
+</div>
+
+<!-- After Name -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">AFTER NAME · FOCUS RETURNS TO THE PICKER</span>
+<section class="card" aria-label="Reviewers, after Name">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span id="pkF2-l" style="font-size:12px;font-weight:700">Name a reviewer</span>
+<div role="radiogroup" aria-labelledby="pkF2-l" class="fo" style="border:1px solid var(--hair2);border-radius:8px;padding:4px">
+<label class="pk" for="pkF2-b" style="color:var(--mu)"><input type="radio" id="pkF2-b" name="pkF2" disabled="disabled"><span style="flex:1">[Co-founder B]</span><span class="tag ro">Named</span></label>
+<label class="pk" for="pkF2-c" style="color:var(--mu)"><input type="radio" id="pkF2-c" name="pkF2" disabled="disabled"><span style="flex:1">[Co-founder C]</span><span class="tag ro">Named</span></label>
+</div>
+</div>
+<div class="lv" aria-live="polite"><span class="mono" style="font-size:10.5px;color:var(--mu)">aria-live=polite</span><b style="font-size:13px">[Co-founder C] named on version [2]</b></div>
+</section>
+</div>
+
+<!-- After Remove -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">AFTER REMOVE · FOCUS MOVES TO THE NEXT ROW</span>
+<section class="card" aria-label="Reviewers, after Remove">
+<div>
+<div class="row" style="border-top:0;color:var(--mu)"><div style="flex:1"><b style="font-size:13px">[Co-founder C]</b><div style="font-size:12px;margin-top:2px">Named by [Founder A] on [18 Nov 2026] · Removed on [22 Nov 2026]</div></div><span class="tag ro" style="color:var(--mu)">Removed</span></div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder B]</b><div style="font-size:12px;color:var(--mu);margin-top:2px">Named by [Founder A] on [12 Nov 2026]</div></div><span class="tag ok">✓ Can open it</span><button type="button" class="btn fo" aria-label="Remove [Co-founder B]">Remove</button></div>
+</div>
+<div class="lv" aria-live="polite"><span class="mono" style="font-size:10.5px;color:var(--mu)">aria-live=polite</span><b style="font-size:13px">[Co-founder C] removed</b></div>
+</section>
+</div>
+
+</div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>
