@@ -55,12 +55,8 @@ function world() {
     INSERT INTO pitch_decks(id,project_id,version,slides,title,created_at) VALUES(70,7,3,'${SLIDES.replace(/'/g, "''")}','Seed deck','2026-10-20 10:00:00'),(71,7,4,'[]','Seed deck','2026-10-25 10:00:00'),(80,8,1,'[]','Other deck','2026-10-20');
     INSERT INTO deal_notes(uid,deal_id,author_user_id,company_id,tag,body) VALUES('n1',9,1,11,'thesis','PRIVATE INVESTOR NOTE');`);
   const raw = d1Over(db);
-  const DB = { ...raw, prepare(sql: string) {
-    const p = raw.prepare(sql); let values: any[] = []; const bind = p.bind;
-    p.bind = (...v: any[]) => { values = v; return bind(...v); };
-    if (/^SELECT\b/i.test(sql.trim())) p.runSync = () => ({ success: true, results: db.prepare(sql).all(...values), meta: { changes: 0, last_row_id: 0 } });
-    return p;
-  } };
+  // A batch's SELECT returns its rows, as D1's does (the shared helper, #10417).
+  const DB = { ...raw };
   const app = new Hono();
   app.route('/api/deals', deckGrants as any);
   app.route('/api/deals', dealContext as any);

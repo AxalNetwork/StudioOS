@@ -39,6 +39,7 @@ import {
 import { weekStartOf } from '../src/services/okrWeeks.ts';
 import { AE_ACTIVE_ROW_CAP } from '../src/services/analyticsReports.ts';
 import { METRICS } from '../src/services/branchBenchmarks.ts';
+import { APPLICATION_DECISION_SINCE } from '../src/services/applicationDecisionEvents.ts';
 import { branchOverview } from '../src/rpc/branchOps.ts';
 import branchInsights from '../src/routes/branch_insights.ts';
 import hq from '../src/routes/admin_hq.ts';
@@ -274,6 +275,7 @@ function branchDb(opts: { log?: boolean; escalations?: boolean; licence?: boolea
   if (log) db.exec(stripForeignKeys(tableFromBaseline(BASELINE, 'activity_logs')));
   db.exec(stripForeignKeys(tableFromBaseline(BASELINE, 'referral_submissions')));
   db.exec(stripForeignKeys(tableFromBaseline(BASELINE, 'referral_submission_events')));
+  db.exec(migration('202612151158_10429_approval_decision_events.sql')); // D10429: LP and cohort decision events (whole: its triggers hold semicolons)
   if (escalations) exec(db, migration('261_branch_escalations.sql'));
   if (licence || benchmarks) {
     exec(db, migration('256_branch_local_copies.sql'));
@@ -465,11 +467,16 @@ test('S15 times content sent to HQ from raise to HQ\'s answer, and names whose c
   assert.equal(content.n, 2);
   assert.equal(content.median_hours, 6);
   assert.match(content.clock, /HQ/);
+  // D10429: the two application lanes are timed from their decision events
+  // since the day those began; with none decided they say so, never 0.
   for (const key of ['lp_applications', 'cohort_applications']) {
     const lane = lanes.find((l: any) => l.key === key);
-    assert.equal(lane.available, false, `${key} has no decision timestamp that survives a second move`);
-    assert.ok(lane.reason.length > 40);
-    assert.equal(lane.median_hours, undefined);
+    assert.equal(lane.available, true, `${key} is read from its decision events`);
+    assert.equal(lane.since, APPLICATION_DECISION_SINCE);
+    assert.equal(lane.median_hours, null);
+    assert.equal(lane.n, 0);
+    assert.match(lane.reason, new RegExp(`not recorded.*${APPLICATION_DECISION_SINCE}|${APPLICATION_DECISION_SINCE}.*not recorded`));
+    assert.equal(lane.hours, undefined, 'the page is sent no list of hours');
   }
 });
 

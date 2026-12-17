@@ -53,13 +53,14 @@ r.get('/:id/case', async (c) => {
   const [thesisFit, mainEvidence, openQuestions, missing] = await Promise.all([
     block('Thesis fit', async () => {
       const thesis = await readThesis(c.env, user.id);
-      const row = await c.env.DB.prepare(`SELECT d.minimum_check, d.currency, p.sector, p.stage FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ?`)
-        .bind(id).first<{ minimum_check: number | null; currency: string | null; sector: string | null; stage: string | null }>();
+      const row = await c.env.DB.prepare(`SELECT d.minimum_check, d.currency, p.sector, p.stage, d.updated_at AS deal_updated_at, p.updated_at AS project_updated_at FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ?`)
+        .bind(id).first<{ minimum_check: number | null; currency: string | null; sector: string | null; stage: string | null; deal_updated_at: string | null; project_updated_at: string | null }>();
       if (!row) throw new Error('deal_missing');
       const geo = thesis?.regions.length ? (await readFitGeographies(c.env, [projectId])).get(projectId) : undefined;
       if (geo?.unreadable) throw new Error('geography_unreadable');
       const fit = computeThesisFit(thesis, { sector: row.sector, stage: row.stage, minimumCheck: row.minimum_check, currency: row.currency,
-        regions: geo?.regions ?? null, geographyIncomplete: geo?.geographyIncomplete ?? false });
+        regions: geo?.regions ?? null, geographyIncomplete: geo?.geographyIncomplete ?? false,
+        updatedAt: { project: row.project_updated_at, deal: row.deal_updated_at, markets: geo?.updatedAt ?? null } });
       if (fit.state === 'not_set') return { state: 'not_recorded' as const, reason: CASE_REASONS.thesisNotSet, fit };
       if (fit.state !== 'recorded') return { state: 'not_recorded' as const, reason: CASE_REASONS.thesisThin, fit };
       return { state: 'recorded' as const, fit };

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { SignJWT } from 'jose';
 import perks from '../src/routes/perks.ts';
 import { perkCreditSummary } from '../src/services/perkCreditSummary.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
 
 const scratch=mkdtempSync(join(tmpdir(),'credit-summary-d957-')),seed=join(scratch,'seed.sqlite');
@@ -33,11 +33,11 @@ function fixture(){
  const binding=d1Over(db);let aggregateReads=0;
  const state:{fault?:string;fake?:unknown}={};
  const DB:any={...binding,prepare(sql:string){
-  const statement=binding.prepare(sql);
-  if(sql.includes('WITH balances AS')){
-   const all=statement.all;statement.all=async()=>{aggregateReads++;if(state.fault)throw new Error(state.fault);if(state.fake!==undefined)return state.fake;return all();};
-  }
-  return statement;
+  return patchStatement(binding.prepare(sql), (statement: any) => {
+    if(sql.includes('WITH balances AS')){
+     const all=statement.all;statement.all=async()=>{aggregateReads++;if(state.fault)throw new Error(state.fault);if(state.fake!==undefined)return state.fake;return all();};
+    }
+  });
  }};
  const env:any={DB,JWT_SECRET:SECRET,ENVIRONMENT:'development'};
  const call=async(who:number|null=1,path='/admin/credits/summary',claims:Record<string,unknown>={})=>{

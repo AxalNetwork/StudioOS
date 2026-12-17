@@ -13,10 +13,6 @@ permissions:
   issues: read
   pull-requests: read
 
-concurrency:
-  group: coordinator-lifecycle-report
-  cancel-in-progress: false
-
 jobs:
   report:
     if: >-
@@ -27,7 +23,14 @@ jobs:
       (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
       github.event.sender.login == github.event.comment.user.login &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-      !contains(github.event.comment.body, '<!-- coordinator-audit:v1'))
+      !contains(github.event.comment.body, '<!-- coordinator-audit:v1') &&
+      (contains(github.event.comment.body, 'STATUS') || contains(github.event.changes.body.from, 'STATUS')))
+    # The report reads only a comment's STATUS block, so another comment starts no job; the script
+    # applies the exact rule (reportScope). Concurrency is per job, after the condition: a skipped event
+    # never takes the pending slot, the sweep has its own group, and an issue's events replace only each other.
+    concurrency:
+      group: coordinator-lifecycle-report-${{ github.event_name == 'schedule' && 'sweep' || format('issue-{0}', github.event.issue.number) }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

@@ -11,6 +11,15 @@
 | `security/` | Hash-locked Python 3.11 dependencies for the CI audit tool. Install with `python -m pip install --require-hashes -r scripts/security/pip-audit-requirements.txt`. |
 | `vendor/` | HTML5 parser for the SPA policy check. A clean deployment smoke job imports it without an install. After changing its root dependency pins, run `npm ci` and `node scripts/build-csp-parser.mjs` to rebuild it with the upstream licenses. |
 
+## Changed-test clock checks
+
+`future-clock-changed.mjs` (D7124/D10235) runs changed tests at +7d and +9d 11h
+in non-draft PR CI. Meeting-bot, merge-control, and scripts/lib run at both
+offsets even after the file cap or time budget. When frontend or Worker runs
+are deferred, the summary and `future-clock-deferrals-attempt-*` artifact
+record the checkout SHA, path, offset, reason, and nightly eligibility. The
+nightly plans only the sharded suites at +7d.
+
 ## The guards
 
 `npm run test:guards` runs every `check-*.mjs`. They exist because each one

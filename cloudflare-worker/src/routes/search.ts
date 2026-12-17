@@ -14,14 +14,15 @@
  *      twice just re-embeds.
  */
 import { Hono } from 'hono';
-import type { Env } from '../types';
+import type { Env, User } from '../types';
 import { requireAuth, requireAdmin } from '../auth';
 // ALL_ENTITY_TYPES is deliberately NOT imported here any more — see VALID_TYPES
 // below. Importing it again is how the two lists would quietly re-converge.
 import { searchSemantic, type EntityType, type SearchHit } from '../services/vectorize';
 import { keepFindable } from '../services/investorFindable';
 import { hiddenDealIds } from '../services/dealPreparation';
-import { isDealStaff } from '../services/dealAccess';
+import { isDealStaff, readableWorkspaceDealIds } from '../services/dealAccess';
+import { canAccessProject, readMembershipFacts } from '../services/projectAccess';
 import { Jobs } from '../models/jobs';
 
 const search = new Hono<{ Bindings: Env }>();
@@ -114,6 +115,47 @@ function scrubSnippet(h: SearchHit): SearchHit {
   return h;
 }
 
+/**
+ * D10504 (#10504) — the owner's rule (a): a `project` or `document` hit is returned only if the caller can open it
+ * now. It is checked before its title, snippet, group or count goes out, in batched reads per response (never one
+ * read per hit), and the grouped, ungrouped and `type=` answers share it.
+ *
+ *   project   the gate `GET /api/projects/:id` applies (`projectReadFor`): an investor reaches the masked view of a
+ *             venture D702 lets them find (`keepFindable` already ran); anyone else needs `canAccessProject` (the
+ *             owner, an accepted member, or the admin). A project that no longer exists, or is deleted, is dropped.
+ *   document  the document's deal must be one the caller may read (`readableWorkspaceDealIds`: deal staff, the
+ *             venture's founder, or an investor invited to or committed in the deal), on a venture not deleted.
+ *
+ * Every other type passes through unchanged (deal hits keep D5454, investor findability keeps D702).
+ */
+export async function keepOpenable(env: Env, user: User, hits: SearchHit[]): Promise<SearchHit[]> {
+  const ids = (t: EntityType) => [...new Set(hits.filter((h) => h.type === t).map((h) => Number(h.entity_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+  const projectIds = ids('project');
+  const documentIds = ids('document');
+  const openProjects = new Set<number>();
+  if (projectIds.length) {
+    const { results } = await env.DB.prepare(
+      `SELECT id, founder_id FROM projects WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) AND deleted_at IS NULL`,
+    ).bind(JSON.stringify(projectIds)).all<{ id: number; founder_id: number | null }>();
+    const rows = results || [];
+    const membership = user.role === 'investor' ? undefined : await readMembershipFacts(env, Number(user.id), rows.map((r) => Number(r.id)));
+    for (const r of rows) {
+      if (user.role === 'investor' || await canAccessProject(env, user, { id: Number(r.id), founder_id: r.founder_id }, { membership })) openProjects.add(Number(r.id));
+    }
+  }
+  const openDocuments = new Set<number>();
+  if (documentIds.length) {
+    const { results } = await env.DB.prepare(
+      `SELECT id, deal_id FROM legal_documents WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`,
+    ).bind(JSON.stringify(documentIds)).all<{ id: number; deal_id: number }>();
+    const rows = results || [];
+    const readable = await readableWorkspaceDealIds(env, user, rows.map((r) => Number(r.deal_id)));
+    for (const r of rows) if (readable.has(Number(r.deal_id))) openDocuments.add(Number(r.id));
+  }
+  return hits.filter((h) => (h.type === 'project' ? openProjects.has(Number(h.entity_id))
+    : h.type === 'document' ? openDocuments.has(Number(h.entity_id)) : true));
+}
+
 search.get('/', async (c) => {
   const user = await requireAuth(c);
   const q = (c.req.query('q') || '').trim();
@@ -160,6 +202,8 @@ search.get('/', async (c) => {
   // D702 — an investor does not get a project hit for a venture whose founder
   // chose "through introductions only" unless they have an introduction to it.
   hits = await keepFindable(c.env, user, hits, (h) => (h.type === 'project' ? h.entity_id : null));
+  // D10504 — a project or document hit the caller cannot open now is dropped before groups and counts are built.
+  hits = await keepOpenable(c.env, user, hits);
 
   if (grouped || !requestedType) {
     const groups: Record<string, SearchHit[]> = {};
