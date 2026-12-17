@@ -30,6 +30,7 @@ async function setup() {
   const baseline = readFileSync('cloudflare-worker/sql/schema_baseline.sql', 'utf8');
   // deals, commitments and deal_invitations come from the shared world (`_mercury_d713.ts`, since #1887).
   db.exec(tableFromBaseline(baseline, 'lp_applications'));
+  db.exec(mig('202612151158_10429_approval_decision_events.sql')); // D10429: a review writes its decision event in the same batch
   db.exec(mig('491_mercury_capital_attestations.sql'));
   db.exec(`INSERT INTO users (id, role, name, email) VALUES (31, 'investor', 'Second Investor', 'second@example.test');
     INSERT INTO lp_applications (id, user_id, fund_slug, investor_type, target_commitment, status) VALUES

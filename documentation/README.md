@@ -36,6 +36,7 @@ nothing here is served.
 | Why is it built this way and not the obvious way? | [architecture/DECISIONS.md](architecture/DECISIONS.md) for D1–D525, and one file per decision from D526 on in [architecture/decisions/](architecture/decisions/) |
 | How do archetype, skills and values profiling work, and how do they change over time? | [architecture/PROFILING_V2.md](architecture/PROFILING_V2.md) — the Profiling v2 spec (D356) that Sessions 7–15 build against. |
 | What will bite me? | [architecture/GOTCHAS.md](architecture/GOTCHAS.md) |
+| Which files can a member download or upload, and can a download be brought back? | [architecture/IMPORT_EXPORT_MATRIX.md](architecture/IMPORT_EXPORT_MATRIX.md) (D10402) |
 | How do I deploy to production? | [operations/DEPLOY.md](operations/DEPLOY.md) |
 | May I add to `api.js`, `App.jsx`, `CycleRoute.jsx`, `index.ts` or `advisors.ts`? | No: [architecture/HUBS.md](architecture/HUBS.md) says where each new entry goes instead (D5615) |
 

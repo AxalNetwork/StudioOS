@@ -11,6 +11,7 @@
 import type { Env, User } from '../types';
 import { hashEmail } from '../util/hashEmail';
 import { getCohortSizeSettings, notifyOnce, monthLabel, claimDecisionEmail } from './cohortApplications';
+import { cohortEventAfterUpdate } from './applicationDecisionEvents';
 
 export type DecisionStatus = 'approved' | 'rejected' | 'waitlisted';
 export const DECISION_STATUSES: readonly DecisionStatus[] = ['approved', 'rejected', 'waitlisted'];
@@ -164,6 +165,9 @@ export async function decideApplicant(env: Env, admin: User, row: Record<string,
          AND (? <> 'approved' OR status = 'approved' OR ? = 1 OR
            (SELECT COUNT(*) FROM cohort_applicants WHERE cohort_cycle_id = ? AND id <> ? AND status IN ('approved', 'activated')) < ?)`
     ).bind(status, `admin:${admin.id}`, reason, applicantId, row.status, status, confirmed ? 1 : 0, row.cohort_cycle_id, applicantId, max),
+    // D10429: the decision's event, in the same batch; it writes only when
+    // the decision did, and keeps the `changes() = 1` chain below intact.
+    cohortEventAfterUpdate(env.DB, { rowId: applicantId, from: String(row.status), actor: `admin:${admin.id}` }),
     env.DB.prepare(
       `INSERT INTO cohort_cycle_events (cohort_cycle_id, event_type, details, actor)
        SELECT ?, ?, ?, ? WHERE changes() = 1`
