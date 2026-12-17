@@ -87,19 +87,56 @@ export function checklistSummary(read, today) {
 // ---------------------------------------------------------------------------
 
 /**
- * An envelope's state in the agreement lifecycle's words. Executed means
- * completed and nothing else; a sent envelope with some signatures is Partly
- * signed.
+ * D10459 (#10459) — the stored envelope status → closing state, the same table as the Worker's
+ * `cloudflare-worker/src/services/closingStatus.ts` (`frontend/test/closing_final_statuses.test.mjs` pins that the
+ * two agree, status by status). Both spellings of each final state are stored (`void`/`voided`,
+ * `rejected`/`declined`). A final status wins over any signature count; a status not listed is unrecognised and is
+ * never read as Sent.
+ */
+export const ENVELOPE_STATUS_STATE = Object.freeze({
+  draft: 'draft',
+  sent: 'sent',
+  partially_signed: 'partly_signed',
+  completed: 'executed',
+  rejected: 'rejected',
+  declined: 'rejected',
+  void: 'void',
+  voided: 'void',
+});
+
+/** An envelope's closing state: a sent envelope with a signature is partly signed; nothing else moves. */
+export function closingStateOf(env) {
+  const s = String(env?.status ?? '');
+  const state = Object.prototype.hasOwnProperty.call(ENVELOPE_STATUS_STATE, s) ? ENVELOPE_STATUS_STATE[s] : 'unrecognised';
+  if (state === 'sent' && (Number(env?.signed_count) || 0) > 0) return 'partly_signed';
+  return state;
+}
+
+/** Signatures still to come: unsigned recipients on sent and partly signed paper; no recipient count is uncounted. */
+export function outstandingOn(env) {
+  const state = closingStateOf(env);
+  if (state !== 'sent' && state !== 'partly_signed') return { awaiting: false, counted: true, outstanding: 0 };
+  const need = Number(env?.recipient_count);
+  if (env?.recipient_count == null || !Number.isFinite(need) || need <= 0) return { awaiting: true, counted: false, outstanding: 0 };
+  return { awaiting: true, counted: true, outstanding: Math.max(0, need - (Number(env?.signed_count) || 0)) };
+}
+
+const PAPER_STATE = Object.freeze({
+  executed: { key: 'executed', word: 'Executed', glyph: '✓' },
+  void: { key: 'voided', word: 'Voided', glyph: '–' },
+  rejected: { key: 'rejected', word: 'Rejected', glyph: '✕' },
+  draft: { key: 'draft', word: 'Draft', glyph: '○' },
+  partly_signed: { key: 'partly', word: 'Partly signed', glyph: '◐' },
+  sent: { key: 'sent', word: 'Sent', glyph: '◷' },
+  unrecognised: { key: 'unrecognised', word: 'Unrecognised status', glyph: '?' },
+});
+
+/**
+ * An envelope's state in the agreement lifecycle's words. Executed means completed and nothing else; a rejected or
+ * void envelope reads as final whatever its signature count (D10459).
  */
 export function paperState(env) {
-  const s = String(env?.status || '');
-  if (s === 'completed') return { key: 'executed', word: 'Executed', glyph: '✓' };
-  if (s === 'voided') return { key: 'voided', word: 'Voided', glyph: '–' };
-  if (s === 'declined') return { key: 'rejected', word: 'Rejected', glyph: '✕' };
-  if (s === 'draft') return { key: 'draft', word: 'Draft', glyph: '○' };
-  const signed = Number(env?.signed_count) || 0;
-  if (signed > 0) return { key: 'partly', word: 'Partly signed', glyph: '◐' };
-  return { key: 'sent', word: 'Sent', glyph: '◷' };
+  return PAPER_STATE[closingStateOf(env)];
 }
 
 /** The deal's envelopes, newest sent first, with their state and "n of m signed". */
@@ -121,7 +158,7 @@ export function paperRows(read, dealId) {
     })
     .sort((a, b) => String(b.sent || '').localeCompare(String(a.sent || '')));
   const count = (k) => rows.filter((r) => r.status.key === k).length;
-  return { state: 'ready', rows, executed: count('executed'), partly: count('partly'), voided: count('voided'), rejected: count('rejected') };
+  return { state: 'ready', rows, executed: count('executed'), partly: count('partly'), voided: count('voided'), rejected: count('rejected'), unrecognised: count('unrecognised') };
 }
 
 // ---------------------------------------------------------------------------

@@ -28,7 +28,7 @@ test('invalid paths, control text and oversized failures never enter public repo
 
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { readFailureArchive, collectEvidence, boundedBody } from './ciFailureCollector.mjs';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -122,10 +122,11 @@ test('real node reporter preserves exit code, test identity, coverage and bounde
   const dir = mkdtempSync(resolve(tmpdir(), 'ci5502-'));
   const file = 'refund.test.mjs';
   try {
+    symlinkSync(resolve('scripts'), resolve(dir, 'scripts'), 'dir');
     writeFileSync(resolve(dir, file), "import { test } from 'node:test'; import assert from 'node:assert/strict'; test('refund is idempotent', () => assert.equal(1, 2));");
     for (const event of ['pull_request', 'merge_group', 'push']) {
       const lines = [];
-      const status = runPart({ commands: [`node --test ${file}`], env: { GITHUB_EVENT_NAME: event, CI_FAILURE_DIR: dir, GITHUB_SHA: other, GITHUB_RUN_ID: '10', GITHUB_RUN_ATTEMPT: '1', CI_FAILURE_PART: 'rest' }, root: process.cwd(), sh: cmd => { const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; const r = spawnSync('sh', ['-c', cmd], { encoding: 'utf8', env, cwd: dir }); assert.notEqual(r.status, 0, r.stdout + r.stderr); return r; }, flakyList: () => [], changedFiles: () => [], log: line => lines.push(line), error() {} });
+      const status = runPart({ commands: [`node --test ${file}`], env: { GITHUB_EVENT_NAME: event, CI_FAILURE_DIR: dir, GITHUB_SHA: other, GITHUB_RUN_ID: '10', GITHUB_RUN_ATTEMPT: '1', CI_FAILURE_PART: 'rest' }, root: dir, sh: cmd => { const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; const r = spawnSync('sh', ['-c', cmd], { encoding: 'utf8', env, cwd: dir }); assert.notEqual(r.status, 0, r.stdout + r.stderr); return r; }, flakyList: () => [], changedFiles: () => [], log: line => lines.push(line), error() {} });
       assert.equal(status, 1);
       const rows = JSON.parse(readFileSync(resolve(dir, 'failures.json'), 'utf8'));
       assert.equal(rows[0].complete, true); assert.equal(rows[0].failures[0].file, file); assert.equal(rows[0].failures[0].test, 'refund is idempotent'); assert.ok(rows[0].failures[0].repro.startsWith('npm run build && node'));
@@ -137,11 +138,16 @@ test('real node reporter preserves exit code, test identity, coverage and bounde
 });
 import reporter from './ciFailureReporter.mjs';
 async function reported(events) { const rows = []; for await (const line of reporter((async function* () { yield* events; })())) rows.push(JSON.parse(line)); return rows; }
-test('reporter marks nested, cancelled, truncated titles and overflow incomplete; assertion values are absent', async () => {
+test('reporter marks cancelled and overflow incomplete, nested and over-long titles uncertain per file; assertion values are absent', async () => {
   const event = { type: 'test:fail', data: { file: 'scripts/lib/refund.test.mjs', name: 'refund', nesting: 0, details: { type: 'test', error: { code: 'ERR_ASSERTION', message: 'private-value', actual: 'private-value' } } } };
-  const rows = await reported([event]); assert.equal(rows.at(-1).complete, true); assert.ok(!JSON.stringify(rows).includes('private-value'));
-  for (const events of [[{ ...event, data: { ...event.data, nesting: 1 } }], [event, { type: 'test:summary', data: { counts: { cancelled: 1 } } }], [{ ...event, data: { ...event.data, name: 'x'.repeat(241) } }], Array.from({ length: 201 }, () => event)]) {
+  const rows = await reported([event]); assert.equal(rows.at(-1).complete, true); assert.deepEqual(rows.at(-1).uncertainFiles, []); assert.ok(!JSON.stringify(rows).includes('private-value'));
+  for (const events of [[event, { type: 'test:summary', data: { counts: { cancelled: 1 } } }], Array.from({ length: 201 }, () => event)]) {
     assert.equal((await reported(events)).at(-1).complete, false);
+  }
+  // D10229 (was a whole-stream rule under D5502): only the file with the nested or over-long result is uncertain.
+  for (const events of [[{ ...event, data: { ...event.data, nesting: 1 } }], [{ ...event, data: { ...event.data, name: 'x'.repeat(241) } }]]) {
+    const end = (await reported(events)).at(-1);
+    assert.equal(end.complete, true); assert.deepEqual(end.uncertainFiles, ['scripts/lib/refund.test.mjs']);
   }
 });
 test('public rendering neutralizes markdown, tokens and forged links, and is bounded', () => {
@@ -439,4 +445,15 @@ test('D10255: a complete queue report cannot make a truncated evidence collectio
   const r = await collectEvidence(f);
   assert.equal(r.shared[0].baseSource, 'merge_group');
   assert.equal(r.verdict, 'main_health_unknown');
+});
+
+test('D10229: the collector reads version 2 records with their per-file list and refuses one without it', async () => {
+  const v2 = (failures, uncertainFiles = []) => ({ ...report(failures), version: 2, uncertainFiles });
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([failure()]), currentReport: v2([failure()]) }))).verdict, 'inherited_main_failure');
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([]), currentReport: v2([failure()]) }))).verdict, 'pr_failure');
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([]), currentReport: v2([failure()], ['cloudflare-worker/test/refund.test.ts']) }))).verdict, 'main_health_unknown');
+  const { uncertainFiles, ...noList } = v2([]);
+  const missing = await collectEvidence(fixture({ baseReport: noList, currentReport: v2([failure()]) }));
+  assert.equal(missing.verdict, 'main_health_unknown'); assert.ok(missing.warnings.length);
+  assert.equal((await collectEvidence(fixture({ baseReport: v2([]), currentReport: v2([failure()], ['../private.test.ts']) }))).verdict, 'main_health_unknown');
 });

@@ -248,7 +248,7 @@ test('region recorder and date are scoped to Super Admin, with a null name for a
   assert.equal(byId['US-CA'].created_at, one("SELECT created_at FROM territory_regions WHERE id = 'US-CA'").created_at);
   assert.equal(byId['US-CA'].retired_at, null);
   assert.equal(byId['CA-EXAMPLE'].created_by_name, null);
-  const changed = await call(SUPER, 'PATCH', `${R}/CA-EXAMPLE`, { kind: 'subnational', reason: 'Correct an unused region' });
+  const changed = await call(SUPER, 'PATCH', `${R}/CA-EXAMPLE`, { kind: 'subnational', reason: 'Correct an unused region', expected_fingerprint: byId['CA-EXAMPLE'].fingerprint });
   assert.equal(changed.status, 200);
   assert.equal(one("SELECT kind FROM territory_regions WHERE id = 'CA-EXAMPLE'").kind, 'subnational');
 });
@@ -266,16 +266,18 @@ test('region edits and retirement require the write bar and keep committed geogr
   assert.equal((await call(SUPER, 'PATCH', R, { name: 'Edited', reason })).status, 403);
   assert.equal((await call(SUPER, 'POST', `${R}/retire`, { reason })).status, 403);
   db.exec("UPDATE user_sessions SET factor = 'totp' WHERE jti = 'totp-1'");
-  assert.equal((await call(SUPER, 'PATCH', R, { kind: 'metro', reason })).body.error, 'region_in_use');
-  const edited = await call(SUPER, 'PATCH', R, { name: 'Revised California', reason });
+  // #10091: each change names the version it read.
+  const seen = (await call(SUPER, 'GET', '/api/admin/territory-regions')).body.regions.find((x: any) => x.id === 'US-CA').fingerprint;
+  assert.equal((await call(SUPER, 'PATCH', R, { kind: 'metro', reason, expected_fingerprint: seen })).body.error, 'region_in_use');
+  const edited = await call(SUPER, 'PATCH', R, { name: 'Revised California', reason, expected_fingerprint: seen });
   assert.equal(edited.status, 200, JSON.stringify(edited.body));
   assert.equal(edited.body.region.name, 'Revised California');
   assert.equal(one("SELECT name FROM territory_regions WHERE id = 'US-CA'").name, 'Revised California');
-  const retired = await call(SUPER, 'POST', `${R}/retire`, { reason });
+  const retired = await call(SUPER, 'POST', `${R}/retire`, { reason, expected_fingerprint: edited.body.region.fingerprint });
   assert.equal(retired.status, 200, JSON.stringify(retired.body));
   assert.ok(retired.body.region.retired_at);
   assert.equal(one("SELECT retired_at FROM territory_regions WHERE id = 'US-CA'").retired_at, retired.body.region.retired_at);
-  assert.equal((await call(SUPER, 'POST', `${R}/retire`, { reason })).status, 409);
+  assert.equal((await call(SUPER, 'POST', `${R}/retire`, { reason, expected_fingerprint: retired.body.region.fingerprint })).body.error, 'region_retired');
   assert.deepEqual(one('SELECT territory_json FROM licence_exclusivity_terms WHERE licence_uid = ?', US), before);
   const existing = await call(SUPER, 'GET', P(US));
   assert.deepEqual(existing.body.exclusivity.territory.regions, ['US-CA']);

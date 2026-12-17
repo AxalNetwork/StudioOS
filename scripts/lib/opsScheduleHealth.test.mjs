@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, OPS_REASONS, QUEUED_GRACE_MS, WATCHED, groupPeerRuns, inGroup, opsScheduleHealth, workflowHealth } from './opsScheduleHealth.mjs';
+import { APPROVAL_GRACE_MS, BACKUP_MAX_AGE_MS, INDEPENDENT_COPY_STEPS, OPS_REASONS, QUEUED_GRACE_MS, STANDING_REASONS, WATCHED, groupPeerRuns, inGroup, independentCopyOf, opsScheduleHealth, withWaiting, workflowHealth } from './opsScheduleHealth.mjs';
 import { createHealthMonitor, safeHealthFacts } from '../health-alert-episodes.mjs';
 import { message } from './githubAlerts.mjs';
 
@@ -79,6 +79,38 @@ test('the whole: active on any reason, null when unreadable and nothing is wrong
   assert.equal(opsScheduleHealth([ok(backup), unread, ok(drift)]).active, null);
   assert.equal(opsScheduleHealth([workflowHealth(backup, RECORD, null, NOW), unread]).active, true, 'a known problem is not hidden by an unread one');
   assert.equal(opsScheduleHealth([]).active, null);
+});
+
+// D10258 (#10258): the RPO between recovery points, from the export step's start, not the run's.
+test('runs exported at 7 Dec 11:25:47 and 8 Dec 13:25:13, now 8 Dec 14:00: backup_interval_exceeded, 25 h apart', () => {
+  const runs = [
+    run(48066225484, Date.parse('2026-12-08T13:04:37Z'), 'completed', 'success', { run_started_at: '2026-12-08T13:04:37Z' }),
+    run(47809707458, Date.parse('2026-12-07T11:24:03Z'), 'completed', 'success', { run_started_at: '2026-12-07T11:24:03Z' }),
+  ];
+  const exportTimes = new Map([[48066225484, '2026-12-08T13:25:13Z'], [47809707458, '2026-12-07T11:25:47Z']]);
+  const now = Date.parse('2026-12-08T14:00:00Z');
+  const r = workflowHealth(backup, runs, null, now, [], exportTimes);
+  assert.deepEqual(r.reasons, ['backup_interval_exceeded']);
+  assert.equal(r.recoveryPoint.intervalHours, 25);
+  assert.equal(r.recoveryPoint.intervalSeconds, 93_566);
+  assert.equal(r.recoveryPoint.newestAgeSeconds, 2_087);
+  // The same runs judged by run start alone, as before #10258: nothing to report.
+  assert.deepEqual(workflowHealth(backup, runs, null, now).reasons, []);
+  const whole = opsScheduleHealth([r]);
+  assert.equal(whole.active, true);
+  assert.deepEqual(whole.reasons, ['backup_interval_exceeded']);
+  assert.equal(whole.backupIntervalSeconds, 93_566);
+  assert.ok(OPS_REASONS.includes('backup_interval_exceeded') && OPS_REASONS.includes('backup_rpo_warning'));
+  const text = message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, backupIntervalSeconds: whole.backupIntervalSeconds, backupPointAgeSeconds: whole.backupPointAgeSeconds }));
+  assert.match(text, /backup_interval_exceeded/);
+  assert.match(text, /The two newest recovery points were exported 25 h 59 min apart; the newest was exported 0 h 34 min ago \(RPO: 24 h\)\./);
+});
+
+test('D10258: an unread export step leaves the backup unread, never healthy', () => {
+  const runs = [run(2, NOW - 2 * H, 'completed', 'success'), run(1, NOW - 14 * H, 'completed', 'success')];
+  const r = workflowHealth(backup, runs, null, NOW, [], new Map([[2, new Date(NOW - 2 * H).toISOString()]]));
+  assert.equal(r.readable, false);
+  assert.equal(opsScheduleHealth([r]).active, null);
 });
 
 function fixture() {
@@ -275,4 +307,117 @@ test('#10264: the insert probe\'s scheduled evidence reads neither hold up nor q
   assert.equal(inGroup(probe, send), true);
   assert.equal(inGroup(probe, reads[0]), false);
   assert.equal(inGroup(roundTrip, trip[0]), true);
+});
+
+// #8797, 2026-12-13: the probe's newest 30 runs were all `pending` behind run 44981282841, waiting on production-ops
+// since 2026-11-22. That run was not on the page, so the check said no_recent_success and named no blocker.
+test('#8797: a holder off the newest page is read on its own, reported, and named while it holds the group', () => {
+  const now = Date.parse('2026-12-13T13:06:00Z');
+  const page = Array.from({ length: 30 }, (_, i) => run(49085967203 - i, now - (2 + i * 4) * H, 'pending'));
+  const holder = run(44981282841, Date.parse('2026-11-22T03:34:50Z'), 'waiting');
+  const merged = withWaiting(page, [holder]);
+  assert.equal(merged.length, 31);
+  // Without the waiting read the holder is invisible: no approval wait, no blocker.
+  const before = workflowHealth(probe, page, null, now);
+  assert.deepEqual(before.blockedBy, []);
+  assert.ok(!before.reasons.includes('approval_pending'));
+  // With it, the approval wait is reported, whatever group the scheduled runs are in (#10264 moves them out).
+  const seen = workflowHealth(probe, merged, null, now);
+  assert.equal(seen.waiting, 1);
+  for (const reason of ['approval_pending', 'no_recent_success']) assert.ok(seen.reasons.includes(reason), reason);
+  // While scheduled runs share the mailbox group (main on 2026-12-13), the holder is named as the blocker.
+  const sharing = { ...probe, scheduledOutsideGroup: false };
+  const held = workflowHealth(sharing, merged, null, now);
+  assert.deepEqual(held.blockedBy, [44981282841]);
+  assert.ok(held.reasons.includes('queued_behind'));
+  const whole = opsScheduleHealth([held]);
+  assert.match(message('ops-schedules', 'open', safeHealthFacts({ opsReasons: whole.reasons, opsWorkflows: whole.workflows, opsBlockedBy: whole.blockedBy })),
+    /queued behind waiting run 44981282841; approve, reject or cancel it/);
+});
+
+test('#8797: withWaiting keeps the page order, adds each waiting run once, and refuses an unread list', () => {
+  const a = run(3, 3 * H, 'pending'), b = run(2, 2 * H, 'waiting'), c = run(1, 1 * H, 'waiting');
+  assert.deepEqual(withWaiting([a, b], [b, c]).map((r) => r.id), [3, 2, 1], 'b is listed once; c is appended');
+  assert.deepEqual(withWaiting([a], [run(9, 9, 'completed', 'success')]).map((r) => r.id), [3], 'only waiting runs are added');
+  assert.equal(withWaiting(null, []), null);
+  assert.equal(withWaiting([a], undefined), null, 'an unread waiting list is no observation');
+  // The check reads each watched workflow's waiting runs on main, beside its newest page.
+  const reader = readFileSync(new URL('../github-alerts.mjs', import.meta.url), 'utf8');
+  assert.match(reader, /actions\/workflows\/\$\{spec\.workflow\}\/runs\?branch=main&status=waiting&per_page=100/);
+  assert.match(reader, /runs = withWaiting\(listing\?\.workflow_runs, held\?\.workflow_runs\);/);
+});
+
+// D10442 (#10442): a backup that made only the primary copy says so. Jobs listings below are synthetic and shaped like
+// `GET /actions/runs/<id>/jobs`; step names are backup-d1.yml's own.
+const COPY = 'Independent encrypted copy (D4558)';
+const COPY_HEARTBEAT = "Write the independent copy's heartbeat";
+const jobsWith = (copy, heartbeat = copy) => ({ jobs: [{ name: 'backup', steps: [
+  { name: 'Record the Time Travel bookmark before the export', conclusion: 'success' },
+  { name: 'Write D1 heartbeat marker', conclusion: 'success' },
+  // null: the step is absent from the listing.
+  ...(copy === null ? [] : [{ name: COPY, conclusion: copy }]),
+  ...(heartbeat === null ? [] : [{ name: COPY_HEARTBEAT, conclusion: heartbeat }]),
+] }] });
+const HEALTHY = [run(9, NOW - 7 * H, 'completed', 'success')];
+
+test('D10442: the copy step names match backup-d1.yml, and the reason is standing', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/backup-d1.yml', import.meta.url), 'utf8');
+  const names = [...yml.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1].trim());
+  for (const step of INDEPENDENT_COPY_STEPS) assert.equal(names.filter((n) => step.test(n)).length, 1, String(step));
+  assert.ok(OPS_REASONS.includes('independent_copy_off'));
+  assert.deepEqual(STANDING_REASONS, ['independent_copy_off']);
+});
+
+test('D10442: independentCopyOf reads written, off (skipped, absent, failed) and unread', () => {
+  assert.equal(independentCopyOf(jobsWith('success')), 'written');
+  assert.equal(independentCopyOf(jobsWith('skipped')), 'off');
+  assert.equal(independentCopyOf(jobsWith(null)), 'off');
+  assert.equal(independentCopyOf(jobsWith('success', 'skipped')), 'off');
+  assert.equal(independentCopyOf(jobsWith('success', null)), 'off');
+  assert.equal(independentCopyOf(jobsWith('failure', 'skipped')), 'off');
+  assert.equal(independentCopyOf({ jobs: [] }), 'off');
+  for (const unread of [null, undefined, {}, { jobs: null }, 'text']) assert.equal(independentCopyOf(unread), null);
+});
+
+test('D10442: copy off gives independent_copy_off on the backup and "no independent copy" on the alert it rides', () => {
+  const off = workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(jobsWith('skipped')));
+  assert.deepEqual([off.reasons, off.readable], [['independent_copy_off'], true]);
+  // Alone it opens nothing: the owner may knowingly leave the copy off (#1008), and every run would page.
+  const alone = opsScheduleHealth([off]);
+  assert.deepEqual([alone.active, alone.reasons, alone.workflows], [false, ['independent_copy_off'], []]);
+  // With another reason the alert opens, and the copy's line is on it; the heading lists only the reasons that opened it.
+  const stale = workflowHealth(backup, RECORD, null, NOW, [], undefined, 'off');
+  const both = opsScheduleHealth([stale]);
+  assert.deepEqual([both.active, both.reasons], [true, ['approval_pending', 'backup_stale', 'independent_copy_off']]);
+  const text = message('ops-schedules', 'open', safeHealthFacts({ opsReasons: both.reasons, opsWorkflows: both.workflows, ageHours: both.ageHours }));
+  assert.match(text, /no independent copy/);
+  assert.match(text, /\(approval_pending, backup_stale\)/);
+  // Only the fixed sentence: no bucket, endpoint, account or key name.
+  assert.doesNotMatch(text, /DR_COPY|bucket|endpoint|AWS_|age1|ACCESS_KEY/i);
+  assert.doesNotMatch(message('ops-schedules', 'open', { opsReasons: ['backup_stale'] }), /independent copy/);
+});
+
+test('D10442: a written copy gives no reason; skipped or absent gives it; an unread listing gives neither reason nor recovery', () => {
+  const written = workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(jobsWith('success')));
+  assert.deepEqual([written.reasons, written.readable, opsScheduleHealth([written]).active], [[], true, false]);
+  for (const jobs of [jobsWith('skipped'), jobsWith(null)]) {
+    assert.deepEqual(workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(jobs)).reasons, ['independent_copy_off']);
+  }
+  const unread = workflowHealth(backup, HEALTHY, null, NOW, [], undefined, independentCopyOf(null));
+  assert.deepEqual([unread.reasons, unread.readable], [[], false]);
+  // Unread is no observation: an open alert stays open (active null), it is not a recovery.
+  assert.equal(opsScheduleHealth([unread]).active, null);
+  // Not read at all (no successful run listed) judges nothing; only the backup job is ever judged.
+  assert.deepEqual(workflowHealth(backup, HEALTHY, null, NOW).reasons, []);
+  assert.deepEqual(workflowHealth(overlap, [run(3, NOW - H, 'completed', 'success')], null, NOW, [], undefined, 'off').reasons, []);
+});
+
+test('D10442: the reporter reads the copy from the newest successful run\'s jobs it already lists, and passes it on', () => {
+  const src = readFileSync(new URL('../github-alerts.mjs', import.meta.url), 'utf8');
+  const mode = src.split("if (mode === 'ops-schedules') {")[1].split("if (mode === 'queue-deadline')")[0];
+  assert.match(mode, /if \(points\.length\) independentCopy = null;/);
+  assert.match(mode, /if \(i === 0\) independentCopy = independentCopyOf\(jobs\);/);
+  assert.match(mode, /workflowHealth\(spec, runs, failedSteps, now, groupPeerRuns\(spec, listings\), exportTimes, independentCopy\)/);
+  // No new API path: the copy comes from the jobs listing D10258 already reads.
+  assert.equal([...mode.matchAll(/\/actions\/runs\/\$\{point\.id\}\/jobs/g)].length, 1);
 });

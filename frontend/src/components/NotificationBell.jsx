@@ -3,6 +3,7 @@ import { Bell, CheckCheck, Settings as SettingsIcon, BellRing, BellOff } from 'l
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import NotificationList from './NotificationList';
+import { markReadFailure, markRowsRead } from '../pages/inbox/inboxReadModel.js';
 import { NOTIFICATION_REMOVED_EVENT } from '../lib/notificationEvents.js';
 import {
   isPushSupported,
@@ -43,6 +44,7 @@ export default function NotificationBell({ userId, tone }) {
   const [pushState, setPushState] = useState({ supported: false, subscribed: false, permission: 'default' });
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState('');
+  const [markMsg, setMarkMsg] = useState('');
 
   const refreshPush = useCallback(async () => {
     try { setPushState(await getPushState()); } catch {}
@@ -174,9 +176,17 @@ export default function NotificationBell({ userId, tone }) {
 
   const onItemClick = async (n) => {
     if (!n.read_at) {
-      try { await api.markNotificationsRead({ ids: [n.id] }); } catch {}
-      setItems((prev) => prev.map((x) => x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x));
-      setCount((c) => Math.max(0, c - 1));
+      try {
+        await api.markNotificationsRead({ ids: [n.id] });
+        setItems((prev) => markRowsRead(prev, [n.id], new Date().toISOString()));
+        setCount((c) => Math.max(0, c - 1));
+        setMarkMsg('');
+      } catch (err) {
+        const failure = markReadFailure(err);
+        setMarkMsg(failure.message);
+        if (failure.kind === 'uncertain') await Promise.all([loadList(), refreshCount()]);
+        return;
+      }
     }
     if (n.link) {
       setOpen(false);
@@ -185,9 +195,16 @@ export default function NotificationBell({ userId, tone }) {
   };
 
   const markAll = async () => {
-    try { await api.markNotificationsRead({ all: true }); } catch {}
-    setItems((prev) => prev.map((x) => x.read_at ? x : { ...x, read_at: new Date().toISOString() }));
-    setCount(0);
+    try {
+      await api.markNotificationsRead({ all: true });
+      setItems((prev) => prev.map((x) => x.read_at ? x : { ...x, read_at: new Date().toISOString() }));
+      setCount(0);
+      setMarkMsg('');
+    } catch (err) {
+      const failure = markReadFailure(err);
+      setMarkMsg(failure.message);
+      if (failure.kind === 'uncertain') await Promise.all([loadList(), refreshCount()]);
+    }
   };
 
   return (
@@ -215,8 +232,8 @@ export default function NotificationBell({ userId, tone }) {
           <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
             <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">Notifications</div>
             <div className="flex items-center gap-2">
-              <button onClick={markAll} title="Mark all read"
-                className="p-1.5 rounded hover:bg-gray-100 text-gray-500" disabled={!count}>
+              <button onClick={markAll} title={countUnread ? 'Unread count is unavailable.' : 'Mark all read'}
+                className="p-1.5 rounded hover:bg-gray-100 text-gray-500" disabled={countUnread || !count}>
                 <CheckCheck size={14} />
               </button>
               <button onClick={() => { setOpen(false); navigate('/account/notifications'); }} title="Notification settings"
@@ -225,6 +242,9 @@ export default function NotificationBell({ userId, tone }) {
               </button>
             </div>
           </div>
+          {markMsg && (
+            <p role="status" className="border-b border-gray-100 px-4 py-2 text-[11px] text-amber-700 dark:border-gray-800 dark:text-amber-400" data-testid="bell-mark-status">{markMsg}</p>
+          )}
           {pushState.supported && (
             <div className="px-4 py-2 border-b border-gray-100 bg-gray-50/60 flex items-center gap-2">
               <button
