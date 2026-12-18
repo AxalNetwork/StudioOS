@@ -43,7 +43,7 @@ const DEAL = { id: 4, project_id: 7, project_name: 'Harbour Robotics', project_s
 const INVESTOR = { id: 21, role: 'investor', name: 'Ada', email: 'ada@example.com', subscription_tier: 'professional' };
 const OWN = { uid: 'c-own', deal_id: 4, investor_user_id: 21, company_id: 501, company_name: 'Alder Ventures', firm_context: 501, in_context: true, amount: 50000, status: 'pending' };
 
-const FIT = { state: 'recorded', fit: { state: 'recorded', score: 75, confidence_label: 'High', criteria: [
+const FIT = { state: 'recorded', fit: { state: 'recorded', score: 75, confidence_label: 'High', coverage: { recorded: 3, total: 4 }, criteria: [
   { key: 'sector', state: 'match' }, { key: 'stage', state: 'not_set' }, { key: 'region', state: 'not_recorded' }, { key: 'ticket', state: 'outside' }] } };
 const EVIDENCE = { state: 'recorded', partial: false, groups: [
   { area: 'Capital model', kind: 'revenue-receipt', source_label: 'connector', count: 3, newest: '2026-11-03T10:00:00Z' },
@@ -69,7 +69,7 @@ test('caseView: all four blocks recorded, as DE04 draws them', () => {
   const v = caseView(ready(CASE));
   assert.equal(v.state, 'ready');
   assert.equal(v.fit.state, 'recorded');
-  assert.equal(v.fit.line, 'Fit to my thesis 75 (High)');
+  assert.equal(v.fit.line, 'Fit to my thesis 75 (High) · 3 of 4 criteria recorded');
   assert.deepEqual(v.fit.reasons, ['Sector matches your thesis', 'Ticket is outside your thesis'], 'not set and not recorded are not reasons');
   assert.deepEqual(v.evidence.rows.map((r) => [r.text, r.newest]), [['Capital model · Revenue receipt · 3', '3 Nov 2026'], ['Use of funds · Bank statement · 1', null]]);
   assert.equal(v.evidence.partial, null, 'a complete list says nothing about being incomplete');
@@ -113,7 +113,7 @@ test('caseView: an unreadable block keeps its reason, the others draw; Try again
   assert.equal(v.notes.state, 'recorded');
   const again = caseView(ready(failed, { reloading: true }));
   assert.equal(again.missing.state, 'loading', 'the failed block reads again');
-  assert.equal(again.fit.line, 'Fit to my thesis 75 (High)', 'a block that drew keeps drawing');
+  assert.equal(again.fit.line, 'Fit to my thesis 75 (High) · 3 of 4 criteria recorded', 'a block that drew keeps drawing');
   // A block missing from the answer, or recorded in a shape the card cannot draw, is unreadable, never empty.
   const gone = caseView(ready({ deal_id: 4 }));
   assert.equal(gone.fit.line, 'Thesis fit could not be read. Try again.');
@@ -208,7 +208,7 @@ test('mounted: the four blocks recorded, from one case read and no other read fo
   try {
     assert.equal(v.propOf('deal-case', 'className').includes('lg:col-span-7'), true, 'beside Your position');
     assert.equal(v.textOf('deal-case-summary'), 'Picking robots for small warehouses.');
-    assert.equal(v.textOf('deal-case-fit'), 'Fit to my thesis 75 (High)Sector matches your thesisTicket is outside your thesis');
+    assert.equal(v.textOf('deal-case-fit'), 'Fit to my thesis 75 (High) · 3 of 4 criteria recordedSector matches your thesisTicket is outside your thesis');
     assert.equal(v.textOf('deal-case-evidence-list'), 'Capital model · Revenue receipt · 3 · newest 3 Nov 2026Use of funds · Bank statement · 1');
     assert.equal(v.propOf('deal-case-evidence', 'children').at(-1).props.to, '/deals/4/evidence', 'Open the shared evidence is still the way in');
     assert.ok(!v.has('deal-case-evidence-partial'));

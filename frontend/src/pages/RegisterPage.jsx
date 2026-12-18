@@ -14,6 +14,7 @@ import { planIntentFrom } from '../lib/planIntent';
 import { FORM_SHORT, LANE_ROLE, LANE_SHORT, MEMBERSHIP_STEPS, REGISTER_ACTIONS, ROLE_QUESTION, SPINOUT_LAB_PRODUCT, SPINOUT_LAB_SIGNUP, planFitsLane, registerHeading } from '../lib/registerCopy';
 import { RegistrationPlanBlock, RegistrationSteps } from '../components/auth/RegistrationPlan';
 import { RoleChip, RoleQuestion, useFocusRequest, useRegisterRole } from '../components/auth/RegisterRole';
+import { useArrivalFocus } from '../hooks/useFocusRequest';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
 
@@ -51,6 +52,8 @@ export default function RegisterPage() {
   const planIntent = chosenPlan && lane && planFitsLane(chosenPlan.planKey, lane) ? chosenPlan : null;
   const headingRef = useRef(null);
   useFocusRequest(() => headingRef.current, role.focusTarget === 'heading', role.clearFocus);
+  // #10245 (D10245): on arrival, focus the page's <h1> — the question's title or the form's — without scrolling.
+  useArrivalFocus(() => headingRef.current);
   const [selection, setSelection] = useState(null);
   // Task #1 — validated `?next=` return path (e.g. a startup-team invitation
   // that bounced a brand-new user here). Also persisted to localStorage so it
@@ -340,7 +343,7 @@ export default function RegisterPage() {
 
           {step === 1 && role.step === 'question' && (
             <RoleQuestion preselect={role.preselect} remembered={role.remembered} focusChoice={role.focusTarget === 'choice'}
-              onFocused={role.clearFocus} onContinue={role.choose} LinkComponent={Link}
+              onFocused={role.clearFocus} onContinue={role.choose} LinkComponent={Link} titleRef={headingRef}
               signInHref={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'} />
           )}
 
@@ -351,7 +354,7 @@ export default function RegisterPage() {
               {role.announcement && (
                 <p role="status" className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-2" data-testid="register-role-changed">{role.announcement}</p>
               )}
-              <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-gray-900 mb-1 focus:outline-none" data-testid="register-title">{heading.title}</h2>
+              <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-gray-900 mb-1 focus:outline-none" data-testid="register-title">{heading.title}</h1>
               {/* D6989 (#6989): the programme this sign-up is for, one line. */}
               {forLab && <p className="text-sm font-semibold text-gray-800 mb-1" data-testid="register-programme">{SPINOUT_LAB_SIGNUP.context}</p>}
               {/* D8676: one short line; the long lane copy and the steps are in "What happens after you sign up". */}
@@ -370,7 +373,7 @@ export default function RegisterPage() {
                 </div>
               )}
 
-              {error && <div id="register-error" role="alert" className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
+              {error && <div id="register-error" role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
 
               {/* Task #10 — real <form> so Enter submits (audit fix 12);
                   inputs get autocomplete/inputmode and ≥16px mobile font
@@ -512,7 +515,7 @@ export default function RegisterPage() {
                 </div>
               )}
 
-              {error && <div id="register-error" role="alert" className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
+              {error && <div id="register-error" role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
 
               {emailWarning && verificationUrl ? (
                 <div className="mb-5">

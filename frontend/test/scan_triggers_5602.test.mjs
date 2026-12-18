@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import * as policy from '../../scripts/lib/scanScope.mjs';
-import { prepareState, previousState, selectScope, verifyArtifactRead } from '../../scripts/scan-scope.mjs';
+import { ignoredLabelEvent, prepareState, previousState, selectScope, verifyArtifactRead } from '../../scripts/scan-scope.mjs';
 
 const root = process.cwd();
 const read = file => readFileSync(resolve(root, file), 'utf8');
@@ -159,6 +159,40 @@ test('the effects reader inventories all PR pages, scans API caps/under-counts a
     writeFileSync(file, JSON.stringify({ pull_request: { number: 42, labels: [{ name: 'security-scan' }] } }));
     assert.equal(await selectScope(env, async () => { throw Error('must not need files for a label override'); }), true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('D10425: a labeled event scans only for security-scan; another label scans nothing, and synchronize is unchanged', async () => {
+  // Mutation checked: the ignoredLabelEvent line removed from selectScope → the unrelated label re-lists and scans.
+  const dir = mkdtempSync(join(tmpdir(), 'scope-10425-'));
+  try {
+    const file = join(dir, 'event.json');
+    const env = { GITHUB_EVENT_PATH: file, GITHUB_EVENT_NAME: 'pull_request', GITHUB_REPOSITORY: 'synthetic/repo', GITHUB_RUN_ID: '20' };
+    const sensitive = async () => [{ filename: 'cloudflare-worker/sql/new.sql' }];
+    const event = (body) => writeFileSync(file, JSON.stringify({ number: 42, ...body }));
+    event({ action: 'labeled', label: { name: 'state:review' }, pull_request: { number: 42, labels: [{ name: 'state:review' }] } });
+    assert.equal(await selectScope(env, async () => { throw Error('an ignored label must not read the inventory'); }), false);
+    event({ action: 'labeled', label: { name: 'state:review' }, pull_request: { number: 42, labels: [{ name: 'state:review' }, { name: 'security-scan' }] } });
+    assert.equal(await selectScope(env, sensitive), false, 'another label on a PR that already carries security-scan forces nothing new');
+    event({ action: 'labeled', label: { name: 'security-scan' }, pull_request: { number: 42, labels: [{ name: 'security-scan' }] } });
+    assert.equal(await selectScope(env, async () => { throw Error('must not need files for a label override'); }), true);
+    event({ action: 'synchronize', pull_request: { number: 42, labels: [{ name: 'state:review' }] } });
+    assert.equal(await selectScope(env, sensitive), true, 'a push to the PR still scans sensitive paths');
+    assert.equal(await selectScope(env, async () => [{ filename: 'README.md' }]), false, 'and still skips the rest');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('D10425: ignoredLabelEvent ignores only another label\'s labeled or unlabeled event', () => {
+  for (const [payload, own, ignored] of [
+    [{ action: 'labeled', label: { name: 'state:ready' } }, 'security-scan', true],
+    [{ action: 'unlabeled', label: { name: 'state:ready' } }, 'changelog', true],
+    [{ action: 'labeled', label: { name: 'security-scan' } }, 'security-scan', false],
+    [{ action: 'unlabeled', label: { name: 'changelog' } }, 'changelog', false],
+    [{ action: 'labeled' }, 'changelog', true],
+    [{ action: 'synchronize', label: { name: 'state:ready' } }, 'changelog', false],
+    [{ action: 'opened' }, 'security-scan', false],
+    [{ action: 'ready_for_review' }, 'prompt-eval-waiver', false],
+    [undefined, 'security-scan', false],
+  ]) assert.equal(ignoredLabelEvent(payload, own), ignored, JSON.stringify([payload, own]));
 });
 
 test('artifact proof redeems a different main run with actions:read, follows no signed URL and rejects denied access', async () => {

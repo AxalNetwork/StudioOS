@@ -117,7 +117,7 @@ test('an investor receives only the funded deals they may read, and only their o
   const row = r.body.deals[0];
   assert.deepEqual([row.name, row.currency, row.capital_committed], ['Fixture Venture', 'USD', 250000]);
   assert.deepEqual(row.checklist, { state: 'recorded', done: 1, total: 2 });
-  assert.deepEqual(row.envelopes, { state: 'recorded', executed: 0, total: 1, signatures_outstanding: 1, uncounted: 0 },
+  assert.deepEqual(row.envelopes, { state: 'recorded', executed: 0, total: 1, signatures_outstanding: 1, uncounted: 0, rejected: 0, void: 0, unrecognised: 0 },
     'only the envelope Ivy is asked to sign; Ben’s executed paper is not hers');
   assert.deepEqual(row.conditions, { state: 'recorded', open: 0, held: true }, 'another firm’s condition holds the deal without a number');
   assert.deepEqual(row.transfer, { state: 'recorded', recorded: true, count: 1 });
@@ -133,7 +133,7 @@ test('another investor reads their own deals and their own line, not the first i
   assert.deepEqual(Object.keys(rows).map(Number).sort(), [DEAL, OTHER_DEAL], 'committed on 41, invited to 42');
   assert.deepEqual(rows[DEAL].closing.own_lines, [{ uid: 'line-ben', status: 'open' }]);
   assert.deepEqual(rows[DEAL].transfer, { state: 'recorded', recorded: false, count: 0 }, 'Ivy’s transfer is not Ben’s (D6866-p3)');
-  assert.deepEqual(rows[DEAL].envelopes, { state: 'recorded', executed: 1, total: 1, signatures_outstanding: 0, uncounted: 0 });
+  assert.deepEqual(rows[DEAL].envelopes, { state: 'recorded', executed: 1, total: 1, signatures_outstanding: 0, uncounted: 0, rejected: 0, void: 0, unrecognised: 0 });
   assert.deepEqual(rows[OTHER_DEAL].closing, { state: 'unrecorded', reason: OVERVIEW_REASONS.noClosing });
   assert.deepEqual(rows[OTHER_DEAL].checklist, { state: 'unrecorded', reason: OVERVIEW_REASONS.noChecklist });
   assert.deepEqual(rows[OTHER_DEAL].envelopes, { state: 'unrecorded', reason: OVERVIEW_REASONS.noEnvelopes }, 'paper Ben cannot read is not counted as his');
@@ -147,7 +147,7 @@ test('an admin receives every funded deal, every envelope and every open conditi
   assert.equal(r.status, 200, r.text);
   const rows = byId(r.body);
   assert.deepEqual(Object.keys(rows).map(Number).sort(), [DEAL, OTHER_DEAL], 'never the active deal or the deleted venture');
-  assert.deepEqual(rows[DEAL].envelopes, { state: 'recorded', executed: 1, total: 2, signatures_outstanding: 1, uncounted: 0 });
+  assert.deepEqual(rows[DEAL].envelopes, { state: 'recorded', executed: 1, total: 2, signatures_outstanding: 1, uncounted: 0, rejected: 0, void: 0, unrecognised: 0 });
   assert.deepEqual(rows[DEAL].conditions, { state: 'recorded', open: 1, held: true });
   assert.deepEqual([rows[DEAL].closing.reach, rows[DEAL].closing.own_lines], ['all', []], 'an admin holds no line of their own');
   assert.deepEqual(rows[OTHER_DEAL].conditions, { state: 'recorded', open: 0, held: false });
@@ -215,7 +215,7 @@ test('the part rules: a skipped item counts neither way; only completed is execu
     { status: 'draft', recipient_count: 3, signed_count: 0 },
     { status: 'sent', recipient_count: 3, signed_count: 1 },
     { status: 'sent', recipient_count: 0, signed_count: 0 },
-  ]), { state: 'recorded', executed: 1, total: 4, signatures_outstanding: 2, uncounted: 1 });
+  ]), { state: 'recorded', executed: 1, total: 4, signatures_outstanding: 2, uncounted: 1, rejected: 0, void: 0, unrecognised: 0 });
   assert.deepEqual(envelopesPart([{ status: 'sent', recipient_count: undefined as any, signed_count: 0 }]),
-    { state: 'recorded', executed: 0, total: 1, signatures_outstanding: 0, uncounted: 1 }, 'a recipient count that is not a number is reported apart, never added');
+    { state: 'recorded', executed: 0, total: 1, signatures_outstanding: 0, uncounted: 1, rejected: 0, void: 0, unrecognised: 0 }, 'a recipient count that is not a number is reported apart, never added');
 });

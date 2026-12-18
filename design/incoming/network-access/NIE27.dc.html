@@ -1,0 +1,165 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>NIE27 · States</title><script src="./support.js"></script></head><body><x-dc><helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-underline-offset:2px}
+a:hover{color:#7c3aed}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu);letter-spacing:.04em;text-transform:uppercase}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.btn.p[disabled]{background:#c9b8f3;border-color:#c9b8f3;color:#3b1d72;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
+.tag.k{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.tag.nr{border-style:dashed;font-style:italic;color:var(--mu)}
+.tag.un{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.tag.rf{background:var(--raised);border:1.5px solid var(--ink);color:var(--ink)}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{display:inline-flex;padding:1px 6px;border:1.5px dashed #7c3aed;border-radius:6px;color:var(--vt);font:700 10.5px 'Roboto Mono',monospace;white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:18px;border:1px solid var(--hair);background:var(--raised)}
+.nt.r{background:var(--negBg);border-color:var(--negE)}
+.nt.a{background:var(--amBg);border-color:var(--amE)}
+.ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--card);border:1px solid var(--hair2)}
+.sk{background:var(--skel);border-radius:6px}
+.gl{font-size:12.5px;color:var(--mu);margin:0;line-height:18px}
+.lb{font-size:12px;font-weight:700}
+.in{height:60px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;font:13px/18px 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);box-sizing:border-box;width:100%;resize:none}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1640px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;padding:30px;box-sizing:border-box;display:flex;flex-direction:column;gap:26px">
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px">
+    <div class="pn">
+      <span class="cap">Loading · two-group skeleton</span>
+      <div class="card" aria-busy="true" aria-label="Loading network access">
+        <div class="sk" style="width:130px;height:16px"></div>
+        <div style="display:flex;gap:12px;padding-top:10px;border-top:1px solid var(--hair)"><div class="sk" style="width:30px;height:30px;border-radius:50%"></div><div style="flex:1;display:flex;flex-direction:column;gap:7px"><div class="sk" style="width:60%;height:13px"></div><div class="sk" style="width:45%;height:11px"></div><div class="sk" style="width:90%;height:11px"></div></div></div>
+        <div style="display:flex;gap:12px;padding-top:10px;border-top:1px solid var(--hair)"><div class="sk" style="width:30px;height:30px;border-radius:50%"></div><div style="flex:1;display:flex;flex-direction:column;gap:7px"><div class="sk" style="width:55%;height:13px"></div><div class="sk" style="width:40%;height:11px"></div><div class="sk" style="width:85%;height:11px"></div></div></div>
+      </div>
+      <div class="card" aria-hidden="true">
+        <div class="sk" style="width:120px;height:16px"></div>
+        <div style="display:flex;gap:12px;padding-top:10px;border-top:1px solid var(--hair)"><div class="sk" style="width:30px;height:30px;border-radius:50%"></div><div style="flex:1;display:flex;flex-direction:column;gap:7px"><div class="sk" style="width:58%;height:13px"></div><div class="sk" style="width:88%;height:11px"></div></div></div>
+      </div>
+    </div>
+
+    <div class="pn">
+      <span class="cap">Not recorded · blank names</span>
+      <div class="card">
+        <h2 style="margin:0;font-size:15px;font-weight:800">Operators <span class="mo" style="color:var(--mu);font-weight:600">[2]</span></h2>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--hair)">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">HQ admin #[41]</b><span class="tag k">Operator</span><span class="tag nr">○ Name not recorded</span></div>
+          <p class="gl">Granted <span class="mo">[12 Nov 2026]</span> by Super Admin #[3] <span class="tag nr">○ Not recorded</span></p>
+          <span class="mk" style="align-self:flex-start">◇ #10158 · granter name</span>
+          <button type="button" class="btn" style="align-self:flex-start;margin-top:4px">Revoke HQ admin #[41]'s operator access</button>
+        </div>
+      </div>
+      <div class="nt"><span class="ic" aria-hidden="true">○</span><div><b>Three looks, never alike.</b> Zero: <span class="tag">∅ None</span> and 0 grants in force now. Not recorded: <span class="tag nr">○ Not recorded</span>. Unavailable: <span class="tag un">! Unavailable</span>.</div></div>
+    </div>
+
+    <div class="pn">
+      <span class="cap">Unavailable · list read failed <span class="mk">◇ 503</span></span>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">Network access</b><button type="button" class="btn p" disabled="disabled" aria-describedby="ga-off">+ Grant access</button></div>
+        <div class="nt r" role="alert"><span class="ic" aria-hidden="true" style="color:var(--neg);border-color:var(--negE)">!</span><div><b>The grants could not be read just now.</b><br>Nothing was changed.<div style="margin-top:8px"><button type="button" class="btn">Try again</button></div></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag un">! Operators: Unavailable</span><span class="tag un">! Reviewers: Unavailable</span></div>
+        <p id="ga-off" class="gl">Grant access stays off: who already holds a kind is unknown. No empty list, no zero count.</p>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px">
+    <div class="pn">
+      <span class="cap">Unavailable · HQ admin list (inside NIE24)</span>
+      <div class="card" style="border-radius:12px 0 0 12px;box-shadow:0 10px 40px rgba(24,24,27,.18)">
+        <b style="font-size:16px">Grant access</b>
+        <span class="gl">Step 1 of 4 · Scope</span>
+        <label class="lb" for="adm27">HQ admin</label>
+        <input id="adm27" disabled="disabled" placeholder="Search active HQ admins" style="height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Space Grotesk',sans-serif;background:var(--raised)">
+        <div class="nt r" role="alert" style="margin-top:-4px"><span class="ic" aria-hidden="true" style="color:var(--neg);border-color:var(--negE)">!</span><div><b>The HQ admin list could not be read.</b><div style="margin-top:8px"><button type="button" class="btn">Try again</button></div></div></div>
+        <span class="lb">Kind</span>
+        <div style="display:flex;gap:8px"><span class="tag k">● Reviewer</span><span class="tag">○ Operator</span></div>
+        <label class="lb" for="rs27">Reason</label>
+        <textarea id="rs27" class="in">[Covers requester readiness while the reviewer desk is new.]</textarea>
+        <span class="mo" style="font-size:11.5px;color:var(--mu)">[64] / 500 · nothing else in the sheet is lost</span>
+      </div>
+    </div>
+
+    <div class="pn">
+      <span class="cap">Saving</span>
+      <div class="card">
+        <b style="font-size:15px">Review</b>
+        <p style="margin:0;font-size:13px;line-height:19px">[Priya Nair] becomes a Reviewer. Reason: [Covers requester readiness while the reviewer desk is new.] Nobody is notified.</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:12px;border-top:1px solid var(--hair)"><button type="button" class="btn" disabled="disabled">Back</button><button type="button" class="btn p" disabled="disabled" aria-busy="true">◌ Saving…</button></div>
+        <p class="gl">The button is disabled while the Worker answers.</p>
+      </div>
+    </div>
+
+    <div class="pn">
+      <span class="cap">Save failed, or the answer was lost</span>
+      <div class="card">
+        <div class="nt a" role="alert"><span class="ic" aria-hidden="true" style="color:var(--amT);border-color:var(--amE)">?</span><div><b>Not saved — or we could not tell.</b><br>The list is read again.</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--hair)">
+          <span class="cap" style="font-size:10px">If the grant is now there</span>
+          <div class="nt"><span class="ic" aria-hidden="true" style="color:var(--pos)">✓</span><div><span class="tag ok">✓ Recorded</span> [Priya Nair] is a Reviewer. The grant was recorded after all.</div></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--hair)">
+          <span class="cap" style="font-size:10px">Otherwise</span>
+          <p class="gl">Try again is safe: a repeat answers Already granted.</p>
+          <button type="button" class="btn p" style="align-self:flex-start">Try again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pn">
+    <span class="cap">Refused · each with its own words and no list</span>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:24px">
+      <div class="card"><span class="tag rf" style="align-self:flex-start">⊘ Signed out</span><b style="font-size:15px">Sign in to see network access.</b><a href="#" class="btn p" style="align-self:flex-start;text-decoration:none">Sign in</a></div>
+      <div class="card"><span class="tag rf" style="align-self:flex-start">⊘ Refused · member</span><b style="font-size:15px">Admin required</b><p class="gl">This page is for HQ admins.</p></div>
+      <div class="card"><span class="tag rf" style="align-self:flex-start">⊘ Refused · HQ admin or grant holder</span><b style="font-size:15px">Only a Super Admin manages network access. Ask a Super Admin.</b></div>
+      <div class="card"><span class="tag rf" style="align-self:flex-start">⊘ Refused · branch deployment</span><b style="font-size:15px">HQ only: network access is managed on HQ</b><p class="gl">Shown to a Super Admin on a branch deployment.</p></div>
+    </div>
+  </div>
+
+  <div class="pn">
+    <span class="cap">Write refusals · the typed reason is always kept</span>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px">
+      <div class="card">
+        <span class="tag rf" style="align-self:flex-start">⊘ Password session</span>
+        <div class="nt r" role="alert"><span class="ic" aria-hidden="true" style="color:var(--neg);border-color:var(--negE)">⊘</span><div><b>Sign in with your authenticator to change access.</b></div></div>
+        <p class="gl">No way around it is offered. Reason kept: <span class="mo">[64] / 500</span></p>
+      </div>
+      <div class="card">
+        <span class="tag rf" style="align-self:flex-start">⊘ Step-up older than 15 minutes</span>
+        <ol style="margin:0;padding-left:18px;font-size:12.5px;line-height:19px">
+          <li>The shipped “Confirm it's you” modal opens.</li>
+          <li>After it, one automatic retry: <span class="tag">◌ Retrying once</span></li>
+          <li>A second refusal shows the Worker's sentence: <span class="mo" style="font-size:11.5px">[Confirm it's you again to change access.]</span></li>
+        </ol>
+      </div>
+      <div class="card">
+        <span class="tag rf" style="align-self:flex-start">⊘ Field refused</span>
+        <label class="lb" for="rs27e">Reason</label>
+        <textarea id="rs27e" class="in" aria-invalid="true" aria-describedby="rs27e-m" style="border-color:var(--neg)"></textarea>
+        <span id="rs27e-m" style="font-size:12px;color:var(--neg);font-weight:600">! Say why, in up to 500 characters. The reason is kept with the grant.</span>
+        <p class="gl">The Worker's sentence beside the field: missing or too-long reason, unknown kind, bad member reference.</p>
+      </div>
+      <div class="card">
+        <span class="tag rf" style="align-self:flex-start">⊘ No longer an active HQ admin</span>
+        <div class="nt r" role="alert"><span class="ic" aria-hidden="true" style="color:var(--neg);border-color:var(--negE)">⊘</span><div><b>Only an active HQ admin can be named an operator or a reviewer.</b></div></div>
+        <p class="gl">The picker keeps the reason; choose someone else.</p>
+      </div>
+      <div class="card">
+        <span class="tag rf" style="align-self:flex-start">⊘ Already granted</span>
+        <div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>Already granted</b><br>[Tom Becker] is already an operator. Nothing was recorded.</div></div>
+      </div>
+      <div class="card">
+        <span class="tag rf" style="align-self:flex-start">⊘ Already revoked</span>
+        <div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>Already revoked</b><br>[Tom Becker]'s operator access was already gone. The list is read again.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { askViewFrom } from './advisorPartnerOverviewRead.js';
 import { Link } from 'react-router-dom';
 import { Card, Pill, Stat } from '../../ui';
 import { formatCost, formatRate } from '../../ui/assistCost';
@@ -187,7 +189,11 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
   // D3701 part 4: a 402 from Ask is a budget stop, drawn as RS-11's card.
   const [tokens, setTokens] = useState(null);
   const [lib, setLib] = useState({ loading: true, error: '', payload: null });
-  const [view, setView] = useState('session');
+  // D9832 (#9832): `?view=saved` opens the Saved tab and `?view=all` the
+  // history (the Overview's Saved answers and Continue links). Read once, on
+  // arrival; the tabs change the view from there.
+  const arrivedView = askViewFrom(useLocation().search);
+  const [view, setView] = useState(arrivedView || 'session');
   const [thread, setThread] = useState({ loading: true, error: '', payload: null });
   const [pricing, setPricing] = useState(null);
   const [savingUid, setSavingUid] = useState('');
