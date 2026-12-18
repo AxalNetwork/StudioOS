@@ -39,7 +39,7 @@
 .psl-radio { width: 22px; height: 22px; border-radius: 99px; border: 2px solid var(--ax-faint); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #fff; flex: none; }
 .psl-radio.is-on { background: var(--ax-violet); border-color: var(--ax-violet); }
 .psl-selw { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--ax-violet); background: #f4f0fe; border-radius: 99px; padding: 3px 10px; }
-.psl-sp-t { font-family: var(--font-site-display); font-weight: 800; font-size: 18px; line-height: 1.25; letter-spacing: -.02em; }
+.psl-sp-t { font-family: inherit; font-weight: 800; font-size: 18px; line-height: 1.25; letter-spacing: -.02em; }
 .psl-sp-d { font-size: 14.5px; line-height: 1.6; color: var(--ax-body); }
 
 /* Weeks */
