@@ -10,7 +10,7 @@
 //   POST /api/admin/licences/:uid/exclusivity/reviews { reason, trigger? }
 //   POST /api/admin/licences/:uid/exclusivity/reviews/:rid/preview { action, territory?, cure_period_days? } → { consequence, next, stored: false }
 //   POST /api/admin/licences/:uid/exclusivity/reviews/:rid/resolve { action, reason, expected_revision, acknowledge_consequence: true, … }
-//   GET|POST /api/admin/territory-regions
+//   GET|POST /api/admin/territory-regions; PATCH /:id and POST /:id/retire { …, reason, expected_fingerprint } (#10091)
 import { request } from '../api.js';
 
 const enc = encodeURIComponent;
@@ -26,6 +26,10 @@ export const licenceExclusivityApi = {
   resolve: (uid, rid, body) => post(`${base(uid)}/reviews/${enc(rid)}/resolve`, body),
   regions: () => request('/admin/territory-regions'),
   addRegion: (body) => post('/admin/territory-regions', body),
-  editRegion: (id, body) => request(`/admin/territory-regions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  retireRegion: (id, body) => post(`/admin/territory-regions/${enc(id)}/retire`, body),
+  // #10091: `fingerprint` is the region's `fingerprint` as the editor read it; a stale one answers 409 region_stale with the current `region`.
+  editRegion: (id, body, fingerprint) => request(`/admin/territory-regions/${enc(id)}`, {
+    method: 'PATCH', body: JSON.stringify({ ...(body || {}), expected_fingerprint: fingerprint ?? body?.expected_fingerprint }),
+  }),
+  retireRegion: (id, body, fingerprint) => post(`/admin/territory-regions/${enc(id)}/retire`,
+    { ...(body || {}), expected_fingerprint: fingerprint ?? body?.expected_fingerprint }),
 };

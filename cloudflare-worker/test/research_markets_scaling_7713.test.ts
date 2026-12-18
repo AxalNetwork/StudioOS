@@ -73,10 +73,8 @@ interface Read { sql: string; count: number; args: SQLInputValue[]; columns: str
 function spy(db: DatabaseSync, reads: Read[]) {
   const real = d1Over(db);
   return { prepare(sql: string) {
-    const statement = real.prepare(sql);
-    let args: SQLInputValue[] = [];
-    return {
-      bind(...values: SQLInputValue[]) { args = values; statement.bind(...args); return this; },
+    const make = (statement: any, args: SQLInputValue[]): any => ({
+      bind(...values: SQLInputValue[]) { return make(statement.bind(...values), values); },
       async all() {
         const read: Read = { sql, args, count: -1, columns: [] };
         reads.push(read);
@@ -93,7 +91,8 @@ function spy(db: DatabaseSync, reads: Read[]) {
         read.columns = Object.keys(result ?? {});
         return result;
       },
-    };
+    });
+    return make(real.prepare(sql), []);
   } };
 }
 

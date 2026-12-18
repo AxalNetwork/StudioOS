@@ -241,14 +241,109 @@ test('Q1 A: a market matches only through the published crosswalk; keywords neve
   const PROFILE = read('cloudflare-worker/src/routes/investor_signals.ts');
   const listed = (pattern) => PROFILE.match(pattern)[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
   for (const opt of listed(/const LEGACY_SECTOR_OPTIONS: readonly string\[\] = \[([^\]]+)\]/)) assert.ok(opt in THESIS_CROSSWALK, opt);
-  // #6131: the Worker also keeps the NFX labels. The owner-approved crosswalk
-  // maps none of them yet beyond a label they share (Robotics), so a thesis of
-  // the other NFX labels is set but can match nothing.
+  // #6131 / #8742: every NFX label the Worker keeps is in the crosswalk, mapped
+  // exactly as the owner approved (7534861646: the 12-04 draft with Hardware
+  // and Manufacturing to none). Each answer is pinned here, label by label.
   const nfx = listed(/const NFX_SECTORS: readonly string\[\] = \[([^\]]+)\]/);
   assert.equal(nfx.length, 82);
-  const nfxThesis = thesisFrom({ thesis_text: '', sectors: nfx.filter((s) => !(s in THESIS_CROSSWALK)) });
-  assert.equal(nfxThesis.kind, 'set');
-  assert.deepEqual(nfxThesis.tracked, []);
+  const APPROVED = new Map([
+    ['Advertising', []],
+    ['AgTech', ['Climate Intelligence']],
+    ['AI', ['Enterprise AI', 'AI Infrastructure', 'Agentic B2B']],
+    ['Analytics', ['Data / Analytics']],
+    ['AR/VR', []],
+    ['AudioTech', []],
+    ['AutoTech', ['Autonomous Robotics']],
+    ['BioTech', ['Bio-Automation']],
+    ['Chemicals', []],
+    ['ClimateTech/CleanTech', ['Climate Intelligence']],
+    ['Cloud Infrastructure', ['AI Infrastructure', 'DevTools']],
+    ['ConstructionTech', ['Vertical SaaS']],
+    ['Consumer Health', []],
+    ['Consumer Internet', []],
+    ['Cosmetics', []],
+    ['Creator/Passion Economy', []],
+    ['Cybersecurity', ['Cybersecurity']],
+    ['Data Services', ['Data / Analytics']],
+    ['DeepTech', ['Quantum Infrastructure', 'AI Infrastructure']],
+    ['DefenseTech', []],
+    ['Developer Tools', ['DevTools']],
+    ['Diagnostics', ['Bio-Automation']],
+    ['Digital Health', []],
+    ['Direct-to-Consumer (DTC)', []],
+    ['Drug Delivery', ['Bio-Automation']],
+    ['E-commerce', []],
+    ['Education', []],
+    ['EnergyTech', ['Climate Intelligence']],
+    ['Enterprise Applications', ['Vertical SaaS', 'Enterprise AI']],
+    ['Enterprise Infrastructure', ['AI Infrastructure', 'DevTools']],
+    ['Enterprise', ['Vertical SaaS', 'Enterprise AI']],
+    ['Entertainment & Sports', []],
+    ['Fashion', []],
+    ['FinTech', ['Fintech / DeFi']],
+    ['Food and Beverage', []],
+    ['Future of Work', ['Agentic B2B']],
+    ['Games', []],
+    ['Gaming/eSports', []],
+    ['General Tech', []],
+    ['Generative Tech/AI', ['Enterprise AI', 'AI Infrastructure', 'Agentic B2B']],
+    ['Gig Economy', []],
+    ['GovTech', []],
+    ['Hardware', []],
+    ['Health & Hospital Services', []],
+    ['Health IT', ['Vertical SaaS']],
+    ['Human Capital/HRTech', ['Vertical SaaS']],
+    ['Impact', []],
+    ['Insurance', ['Fintech / DeFi']],
+    ['IoT', []],
+    ['LegalTech', ['Vertical SaaS']],
+    ['Local Services', []],
+    ['Lodging/Hospitality', []],
+    ['Logistics', []],
+    ['Manufacturing', []],
+    ['MarketingTech', ['Vertical SaaS']],
+    ['Marketplaces', []],
+    ['Material Science', []],
+    ['Media/Content', []],
+    ['Medical Devices', []],
+    ['Messaging', []],
+    ['Parenting/Families', []],
+    ['Payments', ['Fintech / DeFi']],
+    ['Pharmaceuticals', ['Bio-Automation']],
+    ['Real Estate/PropTech', ['Vertical SaaS']],
+    ['Retail', []],
+    ['Robotics', ['Autonomous Robotics']],
+    ['SaaS', ['Vertical SaaS']],
+    ['Sales & CRM', ['Vertical SaaS', 'Agentic B2B']],
+    ['Security', ['Cybersecurity']],
+    ['Semiconductors', ['AI Infrastructure']],
+    ['Smart Cities/UrbanTech', []],
+    ['SMB Software', ['Vertical SaaS']],
+    ['Social Commerce', []],
+    ['Social Networks', []],
+    ['Space', []],
+    ['Supply Chain Tech', ['Vertical SaaS']],
+    ['Therapeutics', ['Bio-Automation']],
+    ['TransportationTech', []],
+    ['Travel', []],
+    ['Web3/Blockchain', ['Fintech / DeFi']],
+    ['Web3/Crypto', ['Fintech / DeFi']],
+    ['Wellness & Fitness', []],
+  ]);
+  assert.equal(APPROVED.size, 82);
+  for (const label of nfx) {
+    assert.ok(label in THESIS_CROSSWALK, `${label} is in the crosswalk`);
+    assert.deepEqual(THESIS_CROSSWALK[label], APPROVED.get(label), label);
+  }
+  assert.equal([...APPROVED.values()].filter((t) => t.length).length, 39, '39 NFX labels map, 43 match nothing');
+  // A thesis of only the none-mapped NFX labels is set but matches nothing.
+  const nfxNone = thesisFrom({ thesis_text: '', sectors: nfx.filter((s) => !APPROVED.get(s).length) });
+  assert.equal(nfxNone.kind, 'set');
+  assert.deepEqual(nfxNone.tracked, []);
+  // Q3=B: Hardware and Manufacturing match nothing, not Autonomous Robotics.
+  assert.deepEqual(thesisMatch({ mi_sector: 'Autonomous Robotics' }, thesisFrom({ thesis_text: '', sectors: ['Hardware', 'Manufacturing'] })), { kind: 'no_match' });
+  // A mapped NFX label matches through itself.
+  assert.deepEqual(thesisMatch({ mi_sector: 'Fintech / DeFi' }, thesisFrom({ thesis_text: '', sectors: ['Payments', 'Games'] })), { kind: 'match', through: ['Payments'] });
   assert.equal(thesisMatchCount({ by_sector: [{ sector: 'Climate Intelligence', markets: 9 }, { sector: 'DevTools', markets: 7 }] }, t), 9);
 });
 

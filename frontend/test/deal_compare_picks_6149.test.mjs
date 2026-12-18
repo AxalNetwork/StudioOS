@@ -34,7 +34,7 @@ const BATCH = { items: [
 ] };
 const TRACTION = { masked: false, history: { state: 'recorded', data: [{ month: '2026-10', state: 'reported', figures: [{ key: 'customers', value: 12, unit: 'count' }] }] } };
 const venture = (o) => ({ id: '1', name: 'Acme Robotics', sector: 'Robotics', round: 'Raising', ask: 1500000, currency: 'EUR', instrument: 'SAFE', valuation: 9000000, close: '2026-12-01',
-  inFlow: true, stage: 'diligence', daysInStage: 9, scores: scoresOf(BATCH, 1), fit: { state: 'recorded', score: 86, confidence_label: 'High' }, traction: TRACTION, ...o });
+  inFlow: true, stage: 'diligence', daysInStage: 9, scores: scoresOf(BATCH, 1), fit: { state: 'recorded', score: 86, confidence_label: 'High', coverage: { recorded: 3, total: 4 } }, traction: TRACTION, ...o });
 const VENTURES = () => [
   venture(),
   venture({ id: '2', name: 'Northwind Labs', ask: null, instrument: null, valuation: null, close: null, inFlow: false, stage: null, daysInStage: null, scores: scoresOf(BATCH, 2), fit: { state: 'unavailable' }, traction: { masked: true } }),
