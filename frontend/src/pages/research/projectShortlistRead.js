@@ -154,15 +154,14 @@ export function saveBody(draft, note) {
   };
 }
 
-const codeOf = (err) => err?.code || err?.detail || (typeof err?.message === 'string' && /^[a-z_]+$/.test(err.message) ? err.message : null);
-
 /**
  * What a refused or failed save says. Every outcome keeps what was typed:
  * `conflict` (the note changed elsewhere) offers the newer note, `archived`
  * says the project is read-only, `failed` offers Try again.
+ * The machine code is `err.code` (D258). `err.message` is the sentence.
  */
 export function saveFailure(err) {
-  const code = codeOf(err);
+  const code = err?.code || null;
   if (err?.status === 409 && code === 'subject_notes_conflict') {
     return { kind: 'conflict', message: 'This note was changed in another tab. Nothing was saved. Your text is kept below; copy it, then load the newer note.' };
   }
