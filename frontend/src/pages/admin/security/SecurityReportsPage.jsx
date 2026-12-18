@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, Sparkles } from 'lucide-react';
 import { api } from '../../../lib/api';
@@ -33,7 +33,7 @@ function ReportList({ items, read, filter, selected, onSelect }) {
             <tr key={item.uid} className={selected === item.uid ? 'bg-violet-50 dark:bg-violet-950/40' : undefined}>
               <td className="p-2"><ReportStatus status={item.status} /></td>
               <td className="break-words p-2">
-                <button type="button" className={link + ' min-h-11 text-left'} onClick={(e) => open(e, item.uid)} aria-pressed={selected === item.uid}>
+                <button type="button" data-report-uid={item.uid} className={link + ' min-h-11 text-left'} onClick={(e) => open(e, item.uid)} aria-pressed={selected === item.uid}>
                   {item.affected}
                 </button>
                 {item.unreadable && <p className="text-xs">Text unreadable</p>}
@@ -48,7 +48,7 @@ function ReportList({ items, read, filter, selected, onSelect }) {
       <ul className="divide-y divide-axal-hairline dark:divide-gray-800 lg:hidden" aria-label={filters[filter] + ' security reports'}>
         {items.map((item) => (
           <li key={item.uid}>
-            <button type="button" className="block min-h-12 w-full space-y-2 rounded-lg p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600"
+            <button type="button" data-report-uid={item.uid} className="block min-h-12 w-full space-y-2 rounded-lg p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600"
               onClick={(e) => open(e, item.uid)} aria-pressed={selected === item.uid}>
               <span className="block break-words font-semibold">{item.affected}</span>
               <span className="flex flex-wrap items-center justify-between gap-2 text-xs"><ReportStatus status={item.status} /> <span>{age(item)}</span></span>
@@ -96,6 +96,10 @@ function ReportInbox({ reports, verify }) {
   const opener = useRef(null);
   const title = useRef(null);
   const proposalTitle = useRef(null);
+  const list = useRef(null);
+  // #9820: focus waits for the render that shows its target. On a phone the list is `hidden` while a report is
+  // open, so focusing the row in the same tick as Back went nowhere and left focus on <body>.
+  const pendingFocus = useRef(null);
   const ready = read.state === 'ready';
   const counts = ready ? reportCounts(read.items) : null;
   const visible = ready ? read.items.filter((item) => filter === 'all' || item.status === filter) : [];
@@ -118,10 +122,29 @@ function ReportInbox({ reports, verify }) {
     setMessage(null);
   }
 
+  function focusLater(target) {
+    pendingFocus.current = target;
+  }
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    const shown = (el) => el?.isConnected && !el.closest('[hidden]') && el.getClientRects?.().length !== 0;
+    let el = null;
+    if (target.uid) {
+      el = shown(target.el) ? target.el
+        : [...(list.current?.querySelectorAll('[data-report-uid]') || [])].find((b) => b.dataset.reportUid === target.uid && shown(b));
+    }
+    if (!el && shown(title.current)) el = title.current;
+    if (!el) return;
+    pendingFocus.current = null;
+    el.focus();
+  });
+
   function closeDetail() {
+    focusLater({ uid: selected, el: opener.current });
     setSelected(null);
     setReview(null);
-    (opener.current || title.current)?.focus?.();
   }
 
   function acceptProposal() {
@@ -155,7 +178,7 @@ function ReportInbox({ reports, verify }) {
     if (next?.state !== 'ready') {
       setSelected(null);
       setReview(null);
-      title.current?.focus?.();
+      focusLater({});
       return;
     }
     if (review) {
@@ -163,11 +186,11 @@ function ReportInbox({ reports, verify }) {
       setReview(pending.length ? { ...review, pending } : null);
       setSelected(pending[0] ?? null);
       if (pending.length) setMove('acknowledged');
-      if (!pending.length) title.current?.focus?.();
+      if (!pending.length) focusLater({});
       return;
     }
     if ((filter !== 'all' && filter !== target) || !next.items.some((item) => item.uid === selected)) closeDetail();
-    else title.current?.focus?.();
+    else focusLater({});
   }
 
   function missing() {
@@ -179,7 +202,7 @@ function ReportInbox({ reports, verify }) {
   return (
     <RailFrame rail={ready ? <ReportProposalRail count={canPropose ? proposed.length : 0} onReview={() => proposalTitle.current?.focus?.()} /> : null}
       data-testid="hq-security-reports">
-      <section aria-label="Security reports inbox" className="min-w-0 space-y-4 py-3 text-axal-ink dark:text-gray-100" hidden={phone && !!detail}>
+      <section ref={list} aria-label="Security reports inbox" className="min-w-0 space-y-4 py-3 text-axal-ink dark:text-gray-100" hidden={phone && !!detail}>
         <header className="space-y-2">
           <Link to="/admin/security" className={link + ' inline-flex min-h-11 items-center gap-1.5 text-sm'}><ShieldCheck size={16} aria-hidden="true" /> HQ · Security</Link>
           <h1 ref={title} tabIndex={-1} className="text-2xl font-extrabold tracking-tight">Security reports</h1>

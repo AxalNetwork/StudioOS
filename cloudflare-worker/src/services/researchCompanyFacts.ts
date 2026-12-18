@@ -20,6 +20,8 @@ import {
   type EvidenceState,
   type StatementType,
 } from './researchEvidenceVocabulary';
+import { COUNTED_COMPANIES } from './researchCompanyRead';
+import { foldResearchCompanySearch } from './researchCompanySearchFold';
 
 /** The closed attribute list; the migration's CHECK holds the same twelve. */
 export const COMPANY_FACT_ATTRIBUTES = Object.freeze([
@@ -318,5 +320,177 @@ export function companyCompleteness(record: Record<string, any>, facts: CompanyF
       },
     },
     boundary: 'Each field is supported with its evidence or reads Not recorded with Needs research. No number and no score.',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// D7859 (#7859): capability search over the facts of the companies the directory serves.
+// ---------------------------------------------------------------------------
+
+/** Page size: 25 by default, 100 at most, as the company directory pages. */
+export const CAPABILITY_SEARCH_LIMIT_DEFAULT = 25;
+export const CAPABILITY_SEARCH_LIMIT_MAX = 100;
+/** The longest term accepted, as the directory's `q`. */
+export const CAPABILITY_SEARCH_TERM_MAX = 120;
+
+/** A bad query string: a 400 with its own code, never a silent default. */
+export class CapabilitySearchQueryError extends Error {
+  readonly code: 'capability_search_attribute_unknown' | 'capability_search_query_invalid';
+  readonly field: string;
+  readonly sentence: string;
+  constructor(code: CapabilitySearchQueryError['code'], field: string, sentence: string) {
+    super(code);
+    this.code = code;
+    this.field = field;
+    this.sentence = sentence;
+  }
+}
+
+/**
+ * The normalised form a term and a value are compared in: the company-search fold (D9669: lower case,
+ * accents and letter equivalents folded), then every run of anything that is not a letter or a digit
+ * becomes one space. "Route-planning" and "route planning" are the same two terms.
+ */
+export function normalizeCapabilityText(raw: string): string {
+  return foldResearchCompanySearch(raw.normalize('NFKC'))
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** True when the normalised term occurs in the normalised value as whole terms, never inside a longer one. */
+export function wholeTermMatch(normalizedValue: string, normalizedTerm: string): boolean {
+  if (!normalizedTerm) return true;
+  return ` ${normalizedValue} `.includes(` ${normalizedTerm} `);
+}
+
+export type CapabilitySearchQuery = {
+  attribute: CompanyFactAttribute;
+  term: string | null;
+  normalized_term: string | null;
+  limit: number;
+  offset: number;
+};
+
+function boundedInt(field: string, raw: string | undefined, min: number, max: number, fallback: number): number {
+  if (raw === undefined || raw === '') return fallback;
+  if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max)
+    throw new CapabilitySearchQueryError(
+      'capability_search_query_invalid',
+      field,
+      `${field} must be a whole number from ${min} to ${max}.`,
+    );
+  return Number(raw);
+}
+
+/** Read and validate the query string. An attribute outside the closed list of D7828 is refused. */
+export function parseCapabilitySearch(get: (k: string) => string | undefined): CapabilitySearchQuery {
+  const attribute = String(get('attribute') ?? '').trim();
+  if (!(COMPANY_FACT_ATTRIBUTES as readonly string[]).includes(attribute))
+    throw new CapabilitySearchQueryError(
+      'capability_search_attribute_unknown',
+      'attribute',
+      `Choose an attribute from the recorded list: ${COMPANY_FACT_ATTRIBUTES.join(', ')}.`,
+    );
+  const rawTerm = get('term');
+  let term: string | null = null;
+  let normalized: string | null = null;
+  if (rawTerm !== undefined && rawTerm.trim() !== '') {
+    term = rawTerm.trim();
+    if (term.length > CAPABILITY_SEARCH_TERM_MAX)
+      throw new CapabilitySearchQueryError(
+        'capability_search_query_invalid',
+        'term',
+        `The term is longer than ${CAPABILITY_SEARCH_TERM_MAX} characters.`,
+      );
+    normalized = normalizeCapabilityText(term);
+    if (!normalized)
+      throw new CapabilitySearchQueryError('capability_search_query_invalid', 'term', 'The term has no letters or digits.');
+  }
+  return {
+    attribute: attribute as CompanyFactAttribute,
+    term,
+    normalized_term: normalized,
+    limit: boundedInt('limit', get('limit'), 1, CAPABILITY_SEARCH_LIMIT_MAX, CAPABILITY_SEARCH_LIMIT_DEFAULT),
+    offset: boundedInt('offset', get('offset'), 0, 1_000_000, 0),
+  };
+}
+
+// The served company rows (COUNTED_COMPANIES, D7819): no held, excluded or withdrawn record, the same
+// rows the directory list counts. Member projection as FACTS_SQL; the conflict partners of each fact
+// are read across the company's attributes, as readCompanyFactRows marks them.
+const CAPABILITY_SEARCH_SQL = `SELECT c.uid AS company_uid,c.name AS company_name,
+ f.id,f.fact_key,f.attribute,f.value,f.statement_type,f.source_url,f.publisher,
+ f.passage,f.source_field,f.market_country,f.published_at,f.retrieved_at,f.reviewed_at,f.state,
+ f.conflicts_with_key,f.replaces_key,f.replaced_by_key,
+ p.licence_id,p.licence_name,p.licence_link,p.required_attribution,
+ (SELECT group_concat(o.fact_key, char(31)) FROM research_company_facts o
+   WHERE o.company_uid=f.company_uid AND o.fact_key<>f.fact_key
+   AND (o.conflicts_with_key=f.fact_key OR f.conflicts_with_key=o.fact_key)) AS conflict_keys
+ FROM ${COUNTED_COMPANIES} c JOIN research_company_facts f ON f.company_uid=c.uid AND f.attribute=?
+ LEFT JOIN research_company_publishers p ON p.source_name=f.publisher
+ ORDER BY c.name COLLATE NOCASE ASC,c.uid ASC,f.id`;
+const SERVED_COMPANIES_SQL = `SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c`;
+
+type SearchRow = Row & { company_uid: string; company_name: string; conflict_keys: string | null };
+
+/**
+ * One attribute's facts across the served companies, and how many companies are served.
+ * Errors propagate: the route answers 503, never an empty list or a zero count.
+ */
+export async function readCapabilitySearchRows(env: Pick<Env, 'DB'>, attribute: CompanyFactAttribute) {
+  const [rows, served] = await Promise.all([
+    env.DB.prepare(CAPABILITY_SEARCH_SQL).bind(attribute).all<SearchRow>(),
+    env.DB.prepare(SERVED_COMPANIES_SQL).first<{ n: number }>(),
+  ]);
+  if (!rows || !Array.isArray(rows.results)) throw new Error('capability_search_rows_missing');
+  if (!served || typeof served.n !== 'number') throw new Error('capability_search_served_missing');
+  return { rows: rows.results, served: served.n };
+}
+
+/**
+ * The search answer. A company matches when a current found fact for the attribute holds the term as
+ * whole terms (any found fact when no term is given); only found facts support. Of the rest, a company
+ * with any row for the attribute (a found fact that does not hold the term, an absence, an outdated
+ * fact) is recorded but not supporting; a served company with no row is "needs research". The three
+ * counts add up to the served companies. Order is name, then uid; no fit, no score.
+ */
+export function capabilitySearch(q: CapabilitySearchQuery, read: { rows: SearchRow[]; served: number }) {
+  const companies = new Map<string, { uid: string; name: string; supporting: CompanyFact[] }>();
+  for (const row of read.rows) {
+    let company = companies.get(row.company_uid);
+    if (!company) {
+      company = { uid: row.company_uid, name: row.company_name, supporting: [] };
+      companies.set(row.company_uid, company);
+    }
+    if (row.state !== 'found' || typeof row.value !== 'string') continue;
+    if (q.normalized_term && !wholeTermMatch(normalizeCapabilityText(row.value), q.normalized_term)) continue;
+    const conflicts = row.conflict_keys ? [...new Set(row.conflict_keys.split('\u001f'))].sort() : [];
+    company.supporting.push(project(row, conflicts));
+  }
+  const matching = [...companies.values()].filter((c) => c.supporting.length > 0);
+  const recorded = companies.size;
+  // The two reads disagree (a write between them): no count is better than a wrong one.
+  if (recorded > read.served) throw new Error('capability_search_counts_inconsistent');
+  return {
+    attribute: q.attribute,
+    attribute_label: COMPANY_FACT_LABELS[q.attribute],
+    term: q.term,
+    normalized_term: q.normalized_term,
+    items: matching.slice(q.offset, q.offset + q.limit).map((c) => ({ uid: c.uid, name: c.name, facts: c.supporting })),
+    limit: q.limit,
+    offset: q.offset,
+    counts: {
+      served: read.served,
+      matches: matching.length,
+      recorded_not_supporting: recorded - matching.length,
+      needs_research: read.served - recorded,
+    },
+    count_labels: {
+      matches: 'Companies with a sourced fact that supports this search',
+      recorded_not_supporting: 'Companies with a recorded fact for this attribute that does not support this search',
+      needs_research: 'Nothing recorded for this attribute. Needs research',
+    },
+    boundary:
+      'Only found facts support a search, and a term matches whole terms of the recorded value, never part of a word. Results are ordered by name, with no fit or score. A company with nothing recorded needs research; it is not a non-match.',
   };
 }

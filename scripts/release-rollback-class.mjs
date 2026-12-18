@@ -13,7 +13,10 @@
 // migration plan and previous Worker version" and before any write, and reads
 // what that step left in the evidence directory:
 //
-//   migration-plan.log         migrate-d1 --remote --dry-run (the pending files)
+//   migration-plan.log         migrate-d1 --remote --dry-run (the pending files,
+//                              from its plan-json record, D10467)
+//                              (the tables that existed before them are read
+//                              from schema_baseline.sql and every other file)
 //   previous-deployments.json  wrangler deployments list --json (the live version)
 //
 // It then reads, with the credentials the release already holds, the live
@@ -31,17 +34,19 @@
 // Usage: node scripts/release-rollback-class.mjs <evidence-dir>
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   MANUAL_RULES,
   classifyRelease,
-  pendingFromPlan,
+  planFromLog,
   previousVersion,
   productionConfig,
   reduceVersion,
   renderSummary,
+  tablesIn,
+  withPlanReasons,
 } from './lib/rollbackClass.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,8 +76,31 @@ function run(cmd, args, opts = {}) {
   return r.stdout;
 }
 
+/**
+ * The tables production had before the pending files: the baseline plus every
+ * migration that is not pending. null when any of them cannot be read, and
+ * then no `CREATE TABLE IF NOT EXISTS` counts as creating its table.
+ */
+function priorTables(pending) {
+  try {
+    const skip = new Set(pending);
+    const out = tablesIn(readFileSync(path.join(MIGRATIONS, '..', 'schema_baseline.sql'), 'utf8'));
+    for (const name of readdirSync(MIGRATIONS)) {
+      if (!name.endsWith('.sql') || skip.has(name)) continue;
+      for (const t of tablesIn(readFileSync(path.join(MIGRATIONS, name), 'utf8'))) out.add(t);
+    }
+    return [...out];
+  } catch (e) {
+    note(`the tables that existed before this release could not be listed: ${firstLine(e?.message)}`);
+    return null;
+  }
+}
+
 function main() {
-  const plan = pendingFromPlan(read(path.join(evidence, 'migration-plan.log')));
+  // D10467: the plan record the dry run prints; its prose rows only when the
+  // log has no record (and that is itself a reason).
+  const planRead = planFromLog(read(path.join(evidence, 'migration-plan.log')));
+  const plan = planRead.pending;
   const migrations = (plan ?? []).map((name) => ({
     name,
     sql: /^[\w.-]+\.sql$/.test(name) ? read(path.join(MIGRATIONS, name)) : null,
@@ -102,10 +130,13 @@ function main() {
     }
   }
 
-  const result = classifyRelease({ plan, migrations, candidate, deployed, deployedTag, previous });
+  const result = withPlanReasons(classifyRelease({ plan, migrations, candidate, deployed, deployedTag, previous, priorTables: plan == null ? null : priorTables(plan) }), planRead.reasons);
   const record = {
     candidate: process.env.GITHUB_SHA ?? null,
     ...result,
+    planSource: planRead.source,
+    planCandidate: planRead.record?.candidate ?? null,
+    planGeneratedAt: planRead.record?.generatedAt ?? null,
     deployedDoTagSource: tagSource,
     deployedCommit: deployed?.commit ?? null,
     deployedBindings: deployed?.bindings ?? null,

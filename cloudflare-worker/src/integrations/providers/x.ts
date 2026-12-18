@@ -16,6 +16,11 @@
  * tokens at X, best effort, and the route then deletes the row.
  *
  * D8815 (#8815, part 3a): disconnect also deletes the Grow facts the connection fed (`services/x/growFeeds.ts`).
+ *
+ * D8818 (#8818, part 4): X is a publish target (`services/x/publish.ts`). The
+ * connection's own account is its one destination, offered only when the
+ * sign-in granted `tweet.write`; `publish` and `retract` check it again before
+ * any request.
  */
 import type { Context } from 'hono';
 import type { Env } from '../../types';
@@ -25,11 +30,12 @@ import {
   buildAuthorizeUrl as xAuthorizeUrl, exchangeCodeForToken, getMe, refreshAccessToken, revokeToken,
   XError, type XAppCredentials,
 } from '../../services/xClient';
-import { ConnectRefusal, registerProvider, type IntegrationRow, type ProviderImpl } from '../registry';
+import { ConnectRefusal, PublishError, registerProvider, type IntegrationRow, type ProviderImpl } from '../registry';
 import { decryptCredentials, encryptCredentials } from '../secrets';
 import { acquireRefreshLease } from '../refreshLease';
 import { X_PUBLISH_SCOPES, X_READ_SCOPES, X_WRITE_SCOPES } from '../xScopes';
 import { purgeXConnection } from '../../services/x/growFeeds';
+import { previewPost, publishPost, retractPost, X_AUDIENCE, xAccountOf } from '../../services/x/publish';
 
 export function redirectUri(env: Env): string {
   return oauthCallbackUrl(env, 'x');
@@ -72,6 +78,16 @@ export function assertPublishGranted(row: Pick<IntegrationRow, 'config_json'>): 
   if (!Array.isArray(scopes) || !scopes.includes('tweet.write')) {
     throw new ConnectRefusal(403, 'x_publish_not_granted', 'Publishing to X is off for this connection. Turn on publishing first.');
   }
+}
+
+/** Whether this connection may post: `assertPublishGranted` without the throw. */
+export function publishGranted(row: Pick<IntegrationRow, 'config_json'>): boolean {
+  try { assertPublishGranted(row); return true; } catch { return false; }
+}
+
+/** `assertPublishGranted` as the publish path reads it: no request was made, so no post exists. */
+function assertPublishable(row: Pick<IntegrationRow, 'config_json'>): void {
+  if (!publishGranted(row)) throw new PublishError('not_created', 'x_publish_not_granted', { httpStatus: 403 });
 }
 
 /** The connection's access token, refreshed behind the lease when within a minute of expiry. */
@@ -190,6 +206,23 @@ const provider: ProviderImpl = {
     // D8815: the connection's Grow facts, their ledger rows and its venture link go with it, whether or not X
     // answered the revoke, as the row itself does. The founder's monthly read budget stays.
     await purgeXConnection(c.env, row.id);
+  },
+  // D8818: the founder's own account, and only once publishing was granted.
+  async listDestinations(_env, row) {
+    const account = xAccountOf(row);
+    if (!account || !publishGranted(row)) return [];
+    return [{ external_account_id: account.id, display_name: `@${account.handle}`, audience_label: X_AUDIENCE }];
+  },
+  async publishPreview(_env, row, input) {
+    return previewPost(row, input);
+  },
+  async publish(env, row, envelope) {
+    assertPublishable(row);
+    return publishPost(row, envelope, () => xFounderAccessToken(env, row));
+  },
+  async retract(env, row, externalPostId) {
+    assertPublishable(row);
+    await retractPost(row, externalPostId, () => xFounderAccessToken(env, row));
   },
 };
 

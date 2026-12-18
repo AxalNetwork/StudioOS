@@ -13,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { mount as offers } from '../src/routes/admin_package_offers.ts';
 import { mount as snapshots } from '../src/routes/admin_licence_pricing_apply.ts';
@@ -278,9 +278,9 @@ test('a late failure rolls back accepted price, every grant, items, policy and a
   const f = fixture(ctx); await f.setup(); const o = await f.offered();
   const real = f.env.DB.prepare.bind(f.env.DB);
   f.env.DB.prepare = (sql: string) => {
-    const stmt = real(sql);
-    if (/INSERT INTO licence_package_items/.test(sql)) stmt.runSync = () => { throw new Error('SQLITE_ERROR: injected package item failure'); };
-    return stmt;
+    return patchStatement(real(sql), (stmt: any) => {
+      if (/INSERT INTO licence_package_items/.test(sql)) stmt.runSync = () => { throw new Error('SQLITE_ERROR: injected package item failure'); };
+    });
   };
   assert.equal((await f.accept(o)).status, 500);
   assert.equal(f.one('SELECT state FROM licence_package_offers WHERE uid = ?', o.uid).state, 'offered');
@@ -430,7 +430,7 @@ test('failed branch delivery leaves a durable normal licence push, never a secon
   const o = await f.offered();
   let atomicIntent: number | null = null;
   const prepare = f.env.DB.prepare.bind(f.env.DB);
-  f.env.DB.prepare = (sql: string) => { const stmt = prepare(sql); stmt.sql = sql; return stmt; };
+  f.env.DB.prepare = (sql: string) => { return patchStatement(prepare(sql), (stmt: any) => { stmt.sql = sql; }); };
   const batch = f.env.DB.batch.bind(f.env.DB);
   f.env.DB.batch = async (stmts: any[]) => {
     const result = await batch(stmts);

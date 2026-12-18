@@ -226,8 +226,8 @@ function racing(f: any, edit: (scenarioId: number) => Promise<unknown> | unknown
         if (!sql.includes('AS is_variant, inputs_json FROM cap_table_scenarios WHERE id = ?')) return st;
         let id = 0;
         return {
-          bind: (...a: any[]) => { st.bind(...a); id = Number(a[0]); return { first: async () => {
-            const row = await st.first();
+          bind: (...a: any[]) => { const bound = st.bind(...a); id = Number(a[0]); return { first: async () => {
+            const row = await bound.first();
             if (!done.has(id)) { done.add(id); await edit(id); }
             return row;
           } }; },

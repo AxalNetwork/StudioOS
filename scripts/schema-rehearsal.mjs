@@ -33,7 +33,7 @@ import { join, resolve } from 'node:path';
 
 import {
   rehearsalNames, createdDatabaseId, rehearsalConfig, schemaMap, rowCountQueries, countMap,
-  compareRestore, FIXTURE_TABLES,
+  compareRestore, FIXTURE_TABLES, VALUE_ROW_CAP, valueQuery, valueDigest,
 } from './lib/schemaRehearsal.mjs';
 import { rehearsalConfigPath } from './lib/migrationTargets.mjs';
 import {
@@ -107,7 +107,15 @@ function snapshot(side) {
   const rows = query(side, "SELECT type, name, sql FROM sqlite_master WHERE type IN ('table','index','view','trigger')");
   const schema = schemaMap(rows);
   const tables = rows.filter((r) => r.type === 'table' && !/^(_cf_|sqlite_)/.test(r.name)).map((r) => r.name);
-  return { rows, schema, counts: countAll(side, tables) };
+  const counts = countAll(side, tables);
+  // Every table that holds rows, by value: a count cannot see a changed field.
+  const values = new Map();
+  for (const t of tables.filter((n) => counts.get(n) > 0).sort()) {
+    const got = query(side, valueQuery(t));
+    if (got.length > VALUE_ROW_CAP) throw new Error(`table ${t} holds more than ${VALUE_ROW_CAP} rows, too many to compare by value`);
+    values.set(t, valueDigest(got));
+  }
+  return { rows, schema, counts, values };
 }
 
 function step(name, fn) {
@@ -205,9 +213,10 @@ try {
     const fk = query(names.dst, 'PRAGMA foreign_key_check');
     if (!cmp.ok || fk.length) {
       throw new Error(`restored database differs: ${JSON.stringify({ missing: cmp.missing.slice(0, 20), extra: cmp.extra.slice(0, 20),
-        sql_differs: cmp.sqlDiffers.slice(0, 20), count_differs: cmp.countDiffers.slice(0, 20), fk_violations: fk.length })}`);
+        sql_differs: cmp.sqlDiffers.slice(0, 20), count_differs: cmp.countDiffers.slice(0, 20),
+        value_differs: cmp.valueDiffers.slice(0, 20), fk_violations: fk.length })}`);
     }
-    return { objects: restored.schema.size, tables: restored.counts.size, fk_violations: 0 };
+    return { objects: restored.schema.size, tables: restored.counts.size, tables_compared_by_value: restored.values.size, fk_violations: 0 };
   });
 
   summary.verdict = 'pass';

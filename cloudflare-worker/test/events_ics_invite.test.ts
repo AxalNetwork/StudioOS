@@ -61,10 +61,13 @@ test('buildEventIcs REQUEST emits a meeting invite with ORGANIZER + ATTENDEE + S
   assert.match(ics, /METHOD:REQUEST/);
   assert.doesNotMatch(ics, /METHOD:PUBLISH/);
   assert.match(ics, /ORGANIZER;CN="Axal VC":mailto:noreply@axal\.vc/);
+  // D10480 (#10480): the ATTENDEE line is longer than 75 octets, so it is folded
+  // (RFC 5545 §3.1); it is matched on the unfolded text.
   assert.match(
-    ics,
+    ics.replace(/\r\n /g, ''),
     /ATTENDEE;CN="Guest One";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:guest@example\.com/,
   );
+  for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line) <= 75, line);
   assert.match(ics, /STATUS:CONFIRMED/);
   assert.match(ics, /SEQUENCE:0/);
 });
@@ -75,7 +78,8 @@ test('buildEventIcs REQUEST without an attendee name omits the CN parameter', ()
     organizer: { email: 'noreply@axal.vc', name: 'Axal VC' },
     attendee: { email: 'guest@example.com' },
   });
-  assert.match(ics, /ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:guest@example\.com/);
+  // D10480 (#10480): matched on the unfolded text, as above.
+  assert.match(ics.replace(/\r\n /g, ''), /ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:guest@example\.com/);
 });
 
 test('buildRawMimeMessage: the .ics METHOD and EVERY MIME text/calendar method= agree (no REQUEST/PUBLISH mismatch)', () => {
