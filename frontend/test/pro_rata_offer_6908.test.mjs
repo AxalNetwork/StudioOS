@@ -26,7 +26,7 @@ const OFFER = { amount_cents: 31000000, currency: 'USD', respond_by: '2026-11-30
 
 test('model: a live round with an offer reads the canvas line and links the round', () => {
   assert.deepEqual(proRataAction(ok({ live_round: ROUND, offer: OFFER, offer_not_recorded: null })), {
-    kind: 'round', line: 'Series A is live · offer to you: up to $310,000 · respond by 30 Nov 2026', href: '/deals/41', hrefNote: null, offerRecorded: true,
+    kind: 'round', line: 'Series A is live · offer to you: up to $310,000 · respond by 30 Nov 2026', response: null, href: '/deals/41', hrefNote: null, offerRecorded: true,
   });
   const noDay = proRataAction(ok({ live_round: ROUND, offer: { ...OFFER, respond_by: null } }));
   assert.equal(noDay.line, 'Series A is live · offer to you: up to $310,000');
@@ -147,7 +147,7 @@ test('the round manager’s Pro-rata panel records the offer and the respond-by 
   assert.match(src, /const b = respondByPatch\(e\.target\.value, h\.respond_by\);/);
   // The Worker fields these send are the ones PUT /api/contacts/raise-pro-rata/:id reads.
   const worker = readFileSync(new URL('../../cloudflare-worker/src/routes/contacts.ts', import.meta.url), 'utf8');
-  assert.match(worker, /const offer = offerCents\(body\.offer_amount\);/);
+  assert.match(worker, /const offer = offerCents\(body\.offer_amount, (currency|rowCurrency)\);/); // D10460: at the currency's own exponent
   assert.match(worker, /body\.respond_by !== undefined \? ymd\(body\.respond_by\)/);
 });
 

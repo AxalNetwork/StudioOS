@@ -107,6 +107,7 @@ const SCHEMA = [
   'CREATE TABLE user_recovery_state (user_id INTEGER PRIMARY KEY, cooling_off_until TEXT, step_up_due_at TEXT);',
   stripForeignKeys(read('../sql/migrations/264_admin_notices.sql')),
   read('../sql/migrations/312_fund_call_ledger.sql'),
+  read('../sql/migrations/202612151158_10429_approval_decision_events.sql'), // D10429: the LP review writes its decision event
   read('../sql/migrations/418_fund_ledger.sql'),
   read('../sql/migrations/202612052238_9812_fund_ledger_retired_account.sql'),
   read('../sql/migrations/473_fund_management_fees.sql'),

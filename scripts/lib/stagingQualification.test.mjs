@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { crc32 } from 'node:zlib';
 import {
-  LAST_ACTIVE_SENTINEL, PROBES, RESULT_NAME, apiHealthVerdict, cookieHeader, csrfToken, databaseIdProblem, driftVerdict,
+  LAST_ACTIVE_BEFORE, LAST_ACTIVE_SENTINEL, PROBES, RESULT_NAME, apiHealthVerdict, cookieHeader, csrfToken, databaseIdProblem, driftVerdict,
   dryRunVerdict, probeAddress, probePng, qualificationResult, readRelease, runQualification, schemaParityVerdict,
   signInRoundTrip, spaLiveVerdict, storageReachability, summaryMarkdown, targetProblems, withOneRetry,
 } from './stagingQualification.mjs';
@@ -441,4 +441,77 @@ test('the CLI reads production\'s targets from wrangler.toml itself', async () =
   assert.ok(t.d1Names.has('studioos-db'));
   assert.ok(!t.d1Names.has('studioos-db-preview'));
   assert.equal(t.d1Ids.size, 1);
+});
+
+// #10473: a retry may pass only after this run's own Last Active baseline is confirmed.
+const BASELINE_SQL = /^UPDATE users SET last_active_at = \? WHERE email = \?$/;
+const runStorage = async (s, d1) => (await runQualification({ release: ok(release()), production: production(), effects: { ...s.effects, d1 }, retryMs: 0, storage: { settleMs: 0, pollMs: 0, stampWaitMs: 1000 } }))
+  .rows.find((x) => x.probe === 'storage_reachability');
+
+test('storage (#10473): a first attempt whose baseline write failed is retried with its own baseline, never an earlier run\'s stamp', async () => {
+  // The bug: an earlier run left a stamp, nothing stamps now, and attempt 1's baseline write changed 0 rows. The old
+  // retry skipped the baseline, read the earlier run's stamp as fresh and ended pass_after_retry.
+  for (const fault of ['zero rows', 'throws', 'two rows']) {
+    const s = fakeStaging({ priorStamp: '2026-12-01 09:00:00', noStamp: true });
+    let baselines = 0;
+    const d1 = async (sql, p) => {
+      if (BASELINE_SQL.test(sql) && baselines++ === 0) {
+        if (fault === 'throws') throw new Error('D1 timeout');
+        return { ok: true, rows: [], changes: fault === 'zero rows' ? 0 : 2 };
+      }
+      return s.effects.d1(sql, p);
+    };
+    const st = await runStorage(s, d1);
+    assert.notEqual(st.status, 'pass_after_retry', `${fault}: passed on another run's stamp`);
+    assert.notEqual(st.status, 'pass', fault);
+    assert.equal(st.status, 'cannot_run', fault);
+    assert.equal(baselines, 2, `${fault}: the retry wrote the baseline again`);
+    assert.deepEqual(st.attempts.map((a) => a.baseline), ['unconfirmed', 'written'], fault);
+    assert.deepEqual(st.attempts.map((a) => a.outcome), ['fail', 'cannot_run'], fault);
+  }
+});
+
+test('storage (#10473): the retry confirms the baseline and passes on this run\'s own stamp', async () => {
+  const s = fakeStaging({ priorStamp: '2026-12-01 09:00:00' });
+  let baselines = 0;
+  const d1 = async (sql, p) => (BASELINE_SQL.test(sql) && baselines++ === 0 ? { ok: true, rows: [], changes: 0 } : s.effects.d1(sql, p));
+  const st = await runStorage(s, d1);
+  assert.equal(st.status, 'pass_after_retry');
+  assert.deepEqual(st.attempts.map((a) => [a.outcome, a.baseline]), [['fail', 'unconfirmed'], ['pass', 'written']]);
+  assert.equal(st.attempts[0].detail, 'the Last Active baseline write changed 0 row(s), not 1');
+});
+
+test('storage (#10473): a baseline confirmed on neither attempt ends fail or cannot_run, never a pass', async () => {
+  const s = fakeStaging();
+  const zero = async (sql, p) => (BASELINE_SQL.test(sql) ? { ok: true, rows: [], changes: 0 } : s.effects.d1(sql, p));
+  const st = await runStorage(s, zero);
+  assert.equal(st.status, 'fail');
+  assert.deepEqual(st.attempts.map((a) => [a.outcome, a.baseline]), [['fail', 'unconfirmed'], ['fail', 'unconfirmed']]);
+  assert.equal(s.calls.fetch.filter((u) => /headshot/.test(u)).length, 0, 'no storage request without a baseline');
+  const s2 = fakeStaging();
+  const refused = async (sql, p) => (BASELINE_SQL.test(sql) ? { ok: false, cannotRun: true, why: 'HTTP 403' } : s2.effects.d1(sql, p));
+  const st2 = await runStorage(s2, refused);
+  assert.equal(st2.status, 'cannot_run');
+  assert.deepEqual(st2.attempts.map((a) => [a.detail, a.baseline]), [['D1 write: HTTP 403', 'unconfirmed']]);
+  const s3 = fakeStaging();
+  const thrown = async (sql, p) => { if (BASELINE_SQL.test(sql)) throw new Error('D1 timeout'); return s3.effects.d1(sql, p); };
+  assert.equal((await runStorage(s3, thrown)).status, 'fail');
+});
+
+test('storage (#10473): a confirmed baseline is kept, not rewritten, on the retry, and no address or stamp is recorded', async () => {
+  const s = fakeStaging();
+  let baselines = 0;
+  const d1 = async (sql, p) => { if (BASELINE_SQL.test(sql)) baselines++; return s.effects.d1(sql, p); };
+  let reads = 0;
+  const blippy = async (url, init) => (/\/api\/settings\/headshot\/[^/]+$/.test(new URL(url).pathname) && reads++ === 0
+    ? { status: 502, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) }
+    : s.effects.fetch(url, init));
+  const out = await runQualification({ release: ok(release()), production: production(), effects: { ...s.effects, d1, fetch: blippy }, retryMs: 0, storage: { settleMs: 0, pollMs: 0 } });
+  const st = out.rows.find((x) => x.probe === 'storage_reachability');
+  assert.equal(st.status, 'pass_after_retry');
+  assert.equal(baselines, 1, 'the retry did not rewrite the baseline');
+  assert.deepEqual(st.attempts.map((a) => a.baseline), ['written', 'kept']);
+  const evidence = JSON.stringify(out);
+  assert.ok(!evidence.includes(probeAddress(RUN, SHA)), 'no probe address in the evidence');
+  for (const stamp of [LAST_ACTIVE_BEFORE, LAST_ACTIVE_SENTINEL]) assert.ok(!evidence.includes(stamp), `no stamp value ${stamp}`);
 });

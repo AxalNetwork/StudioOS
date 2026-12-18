@@ -699,6 +699,19 @@ async function checkComplete(env: Env, projectId: number, f: Fields, actor: Reco
       const conv = await env.DB.prepare('SELECT kind, status FROM cap_table_issuances WHERE id = ? AND project_id = ?').bind(f.related_issuance_id, projectId).first<{ kind: string; status: string }>();
       if (!conv || !MONEY_KINDS.has(conv.kind) || conv.status !== 'recorded') throw new RecordError(400, 'bad_related_uid', 'A conversion converts a recorded SAFE or note.');
     }
+    // D10458 (#10458): an exercise may name the grant it came from, through the
+    // same `related_uid` a conversion uses. It must be a recorded grant of the
+    // same holder from the same pool. With none named, the exercise stays the
+    // holder's, unallocated: no grant is ever guessed for it.
+    if (kind === 'exercise' && f.related_issuance_id != null) {
+      const g = await env.DB.prepare('SELECT kind, status, holder_id, holder_name, class_id FROM cap_table_issuances WHERE id = ? AND project_id = ?')
+        .bind(f.related_issuance_id, projectId).first<{ kind: string; status: string; holder_id: number | null; holder_name: string | null; class_id: number | null }>();
+      if (!g || g.kind !== 'grant' || g.status !== 'recorded') throw new RecordError(400, 'bad_related_uid', 'An exercise names a recorded option grant.', { field: 'related_uid' });
+      if (holderKey(g.holder_id, g.holder_name) !== holderKey(f.holder_id, f.holder_name)) {
+        throw new RecordError(400, 'grant_other_holder', 'That grant belongs to another holder; an exercise draws on the holder’s own grant.', { field: 'related_uid' });
+      }
+      if (g.class_id !== f.from_class_id) throw new RecordError(400, 'grant_other_pool', 'That grant was made from another option pool.', { field: 'related_uid' });
+    }
   }
 }
 
@@ -716,6 +729,17 @@ async function checkBalance(env: Env, projectId: number, f: Fields, excludeId: n
   const held = bucket.get(from)?.get(cls) ?? 0;
   if (held < Math.abs(f.shares ?? 0)) {
     throw new RecordError(409, 'insufficient_shares', 'The record does not show that many shares held there.', { held });
+  }
+  // D10458: a linked exercise also fits inside its own grant, less what earlier
+  // recorded exercises linked to that grant already took.
+  if (kind === 'exercise' && f.related_issuance_id != null) {
+    const grant = rows.find((r) => r.id === f.related_issuance_id);
+    const taken = rows.filter((r) => r.id !== excludeId && r.kind === 'exercise' && r.status === 'recorded' && r.related_issuance_id === f.related_issuance_id)
+      .reduce((s, r) => s + Number(r.shares ?? 0), 0);
+    const left = Number(grant?.shares ?? 0) - taken;
+    if (left < Math.abs(f.shares ?? 0)) {
+      throw new RecordError(409, 'grant_exceeded', 'That grant does not hold that many options left to exercise.', { held: left });
+    }
   }
 }
 

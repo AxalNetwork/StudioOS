@@ -352,7 +352,7 @@ export function ProRataPanel({ projectId, onError }) {
                       on Ownership & rights; nothing is derived from the entitlement. */}
                   <td className="px-3 py-2.5 text-right">
                     <input type="number" min="0" step="1000" defaultValue={offerInputValue(h.offer_cents, h.currency)}
-                      aria-label={`Offer to ${h.holder_name}`} placeholder="Not recorded" data-testid={`pro-rata-offer-${h.uid}`}
+                      aria-label={`Offer to ${h.holder_name} in ${h.currency || 'the round’s currency'}`} placeholder={h.currency ? `Not recorded · ${h.currency}` : 'Not recorded'} data-testid={`pro-rata-offer-${h.uid}`}
                       onBlur={(e) => {
                         const b = offerPatch(e.target.value, h.offer_cents, h.currency);
                         if (b?.problem) onError?.(b.problem); else if (b) patch(h.id, b);

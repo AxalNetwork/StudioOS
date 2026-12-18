@@ -433,8 +433,36 @@ Object migration, no binding removed), **`auto-additive`** (every pending
 statement only adds a table, view, non-unique index or nullable/defaulted
 column, or touches only a table the same release creates) or **`manual`**
 (anything else, each reason with its file and line; anything it cannot read is
-manual). The class itself changes nothing in the release, and a `manual`
+manual). A table counts as created by the release only when it is proven
+absent before: `CREATE TABLE IF NOT EXISTS` on a table that the baseline or an
+applied migration already made creates nothing, so a unique index, trigger or
+rows that follow it are judged as changes to an existing table. The class itself changes nothing in the release, and a `manual`
 release needs the compatibility check above before any rollback.
+
+The classifier reads the pending files from the plan record that
+`migrate-d1.mjs --dry-run` prints before its prose plan, in this form:
+`[migrate-d1] plan-json {…}`. The record is version 1 and carries:
+- the candidate commit;
+- the database label (never an id);
+- the time it was generated;
+- whether the live schema was read;
+- the row count;
+- one row per file, in apply order, with its action, file name, checksum
+  and, for `apply`, its prediction (`apply`, `adopt`, `fail` or `unknown`).
+
+A readable plan lists every pending file and classifies its statements, even
+when the release is manual for another reason. Each of these rows makes the
+release manual and names its file:
+- `plan-mark`: a `mark` row;
+- `plan-adopt`: an adopt prediction (D8936);
+- `plan-predicted-fail`: a predicted failure;
+- `plan-prediction-unknown`: an unknown prediction, because the live schema
+  was not read.
+
+A record that is cut short (`plan-json-truncated`), not valid
+(`plan-json-malformed`) or of another version (`plan-json-version`) lists no
+files. A log with no record is read from its prose rows as before, and is
+`plan-json-missing` (D10467).
 
 **Automatic rollback (D7152) is off by default.** The repository variable
 `RELEASE_ROLLBACK_MODE` selects it; unset (or any other value) is off and the
@@ -449,6 +477,11 @@ deploy is running) and the `production` environment:
   has no smoke evidence, so it is recorded as `incomplete` and nothing is
   decided. If the smoke step failed, the job runs the same smoke once more. A
   failure followed by a pass is flaky and never rolls back.
+- A retry that failed on the runner's own inputs never rolls back. A row
+  marked `[local input]` (a build manifest the smoke could not read), or a
+  failed retry that names no live URL at all (a crash, a timeout), is a broken
+  check and not an outage: the job records `incomplete`, raises the error
+  annotation and leaves production alone for a person to decide.
 - Two failures on a release classed `manual` (or whose class is unreadable)
   never roll back: the job summary and an error annotation carry the class's
   reasons and the fix-forward line — check compatibility as above, or land a
@@ -527,8 +560,9 @@ rehearses; it does not gate the deploy.
 
 ## 4. If a migration fails
 
-`migrate-d1.mjs` aborts loudly and names the offending file. Five cases, and
-one, (e), the runner now handles itself:
+`migrate-d1.mjs` aborts loudly and names the offending file. Six cases. The
+runner handles (e) itself, and (f) is read with `--reconcile` and closed with
+`--record` (D10468):
 
 **(a) A genuinely new migration has bad SQL.**
 Fix the `.sql` file and re-run. The ledger only records files that applied
@@ -555,8 +589,8 @@ file back on the first error, so nothing of it landed and it is not in the
 ledger (GOTCHAS has the 2026-09-03 worked example, with the seeded local
 reproduction showing the source table untouched). Fix the file, prove it
 against a local D1 the way GOTCHAS describes, and re-run. The one exception
-is a file someone applied by hand statement-by-statement: inspect the live
-schema first, then either make the file safely re-runnable or write a
+is a file someone applied by hand statement-by-statement. Read its state with
+`--reconcile` (case (f)), then either make the file safely re-runnable or write a
 forward fix-up.
 
 **(d) `schema_migrations exists but is not this runner's ledger`.**
@@ -618,6 +652,48 @@ run: `adopt <file> (will adopt present columns: …)` or
 `apply <file> ⚠ will FAIL … partial state`. After an adopting run the summary
 lists every file adopted and its columns. That list is what to check against
 the code that added them.
+
+**(f) The run stopped between a file's SQL and its ledger row, or nobody knows
+what an interrupted run left (D10468).**
+The runner prints `applied OK but FAILED to record in the ledger: <file>` when
+the SQL ran and the ledger write did not. A cancelled job or a lost runner can
+leave the same state with no message. Do not write the row by hand, and do not
+reach for a baseline. Read the state first. This writes nothing:
+
+```bash
+node scripts/migrate-d1.mjs --remote --reconcile
+```
+
+For each file with no ledger row, it compares the tables, columns, indexes,
+triggers and views the file creates with the live schema. It prints one marked
+record (`[migrate-d1] reconcile-json {…}`, in the dry-run plan's format), then
+one line per file:
+
+| State | What it means | What to do |
+| --- | --- | --- |
+| `unapplied` | none of its objects exist | nothing: the next plain run applies it |
+| `present without a ledger row` | every object exists | review why the row is missing, then record it (below) |
+| `partial` | some objects exist, some do not; the report lists both | a reviewed human step: a forward fix-up, or finish the missing objects by hand, then reconcile again |
+| `not readable from the schema` | the file writes data, drops, renames or runs anything else the schema cannot show | a reviewed human step: check its effect by hand; `--record` refuses it |
+
+`present` means the objects exist, not that this file created them. The Worker
+creates some tables and columns at runtime (case (e)), and a
+`CREATE TABLE IF NOT EXISTS` may name a table an earlier file made. Record one
+file at a time:
+
+```bash
+node scripts/migrate-d1.mjs --remote --record <file>
+```
+
+`--record` re-reads the live schema and writes the row (file name and checksum)
+only if every object is still present. It refuses a file that is `unapplied`,
+`partial` or `not readable from the schema`, an unknown name, and a file that
+already has a row. Its statement is a plain `INSERT`, so it can never replace an
+existing row. Then run `--dry-run` to see what a plain run will apply.
+
+A data-only file that ran without its row leaves nothing in the schema. The
+report calls it `not readable from the schema`, never `unapplied`, and that
+case stays a human check (D10468 §Limit).
 
 ### Two rules with no exceptions
 
@@ -772,6 +848,73 @@ here. `rollback_of` only names the recorded deploy that a rollback undid.
 assertion and the script. The `deployments` table stays, unread, because
 migrations are forward-only. Unsetting `DEPLOY_RECORD_TOKEN` alone stops new
 records: the route answers 503.
+
+### 5.3 When a release is stuck, partial or serving the wrong build (D10498)
+
+Use this when a production release is in a state you cannot name. Find what you
+see in the table, run its **First check**, and take the **Next decision** only
+if you are the person it names. **This runbook grants no approval: every write
+still needs the approval the workflow or the named authority requires.**
+
+Every command here reads only, unless it is marked **(writes: needs …)**. The
+reads use the same `production` credentials the release uses; a shell without
+them runs only the `curl` and `gh api` reads.
+
+**Who decides what.** Three authorities, and only these:
+
+| Action | Authority | Where it is recorded |
+| --- | --- | --- |
+| Code reversal: return the Worker to the version the release recorded | The owner, by hand (§3). The `rollback` job, by itself, only for a release D7151 classed `auto` or `auto-additive`, and only while the owner has set `RELEASE_ROLLBACK_MODE=act` | [§3](#3-capture-a-rollback-point-first), [D7151](../architecture/decisions/D7151.md), [D7152](../architecture/decisions/D7152.md) |
+| Data restore: put D1 back as it was | not decided: ask the owner. A Worker rollback never reverts D1 (§3) | [§3](#3-capture-a-rollback-point-first) |
+| Side-effect reconciliation: emails, payments, webhooks or queue messages the release's code sent | not decided: ask the owner | none yet |
+
+**The five observations.**
+
+| # | What you see | First check (read only) | Next decision, and who takes it |
+| --- | --- | --- | --- |
+| 1 | **Verified and approved, no runner.** The `production` approval is given, and `build and deploy studioos Worker` stays queued. | `gh api repos/AxalNetwork/StudioOS/actions/runs/<run id>/jobs --jq '.jobs[] \| [.name, .status, .started_at] \| @tsv'`. A queued job has written nothing: no step has started. | Wait: nothing has been written, so there is nothing to undo. Who may cancel the run instead is not decided: ask the owner. |
+| 2 | **A superseded or rejected attempt.** The run ended `cancelled` (a newer candidate replaced it, §1.1.1), or its approval was rejected. | The same jobs read, plus the steps of the deploy job: `gh api repos/AxalNetwork/StudioOS/actions/jobs/<job id> --jq '.steps[] \| [.name, .conclusion] \| @tsv'`. Confirm that no step from the D1 migrations on has a conclusion of `success` or `failure`. | None if no write step ran: a superseded commit ships with the newer one. Check that one with §5.2. Who may dispatch a rejected candidate again is not decided: ask the owner. If a write step did run, treat it as observation 3. |
+| 3 | **D1 migration started, publication unclear.** The migration step ran, and the publish step failed, timed out or has no outcome. | In this order: (1) `node scripts/reconcile-publish.mjs <evidence-dir> --log deploy.log` from the run's evidence artifact (D10487). It answers `published`, `not_published`, `migrations_applied_only` or `unknown`. (2) `curl -s https://axal.vc/api/public/version` and the same for `https://app.axal.vc`. (3) `cd cloudflare-worker && npx wrangler deployments list --config ../wrangler.toml --env production`. (4) `node scripts/migrate-d1.mjs --remote --dry-run` for the ledger. | Follow **The partial-publication response** below. Finishing forward, by running the release again, needs the `production` approval. Reversing the code is the owner's (§3). Data restore is not decided: ask the owner. |
+| 4 | **Published, smoke failed.** The deploy job succeeded and `spa-smoke` failed. | `node scripts/check-spa-live.mjs https://axal.vc https://app.axal.vc` with `SMOKE_EXPECT_SHA=<candidate sha>` (§5). Then read the run's `rollback-class.md` in the evidence artifact, and the `rollback` job's decision if it ran (D7152). | With `RELEASE_ROLLBACK_MODE=act` and class `auto` or `auto-additive`, the `rollback` job decides (D7152). In every other case the owner decides between fixing forward and a §3 rollback. Class `manual` is fixed forward (D7151). |
+| 5 | **Smoke passed, run still pending.** `spa-smoke` passed, and the run shows a job queued or waiting, for example `branches` or `rollback` asking for approval. | `curl -s https://axal.vc/api/public/version` and `https://app.axal.vc`: both serve the candidate `sha` (§5.2). Then the jobs read from observation 1, to name what is pending. | Production serves the candidate, so the release itself is done. Approving a pending job is the `production` environment reviewer's decision. Who may cancel it is not decided: ask the owner. Write the closure record either way. |
+
+**Before any write by hand.** Do not run a command that writes to production D1
+or publishes the Worker until every line holds:
+
+- [ ] You are the authority the table names for this action, or they asked you in writing.
+- [ ] No other release or manual D1 write is running or queued (§1.1.1, §1.2).
+- [ ] You have read, and written down, what both hosts serve now (`/api/public/version`).
+- [ ] You have read the ledger (`migrate-d1.mjs --remote --dry-run`) and know which migrations ran.
+- [ ] You know the version a code reversal would return to (§3, or the release's `rollback-class.json`), and that a reversal leaves D1 as it is.
+- [ ] You have a rollback point recorded for the write you are about to make (§3).
+- [ ] The closure record below is open, and its observation and reads are filled in.
+
+**The partial-publication response.** When D1 writes began and publication is
+unclear, read in this order, and decide only after all four:
+
+1. **The reconcile verdict:** `node scripts/reconcile-publish.mjs <evidence-dir>`. `published` means the candidate serves. `migrations_applied_only` means D1 moved and the Worker did not. `not_published` means neither moved. `unknown` means a read failed: do not decide on it.
+2. **The live version on both hosts:** `curl -s https://axal.vc/api/public/version`, and the same for `https://app.axal.vc`. Two different answers is a release still settling, or a fault: read again after a minute.
+3. **The migration ledger:** `node scripts/migrate-d1.mjs --remote --dry-run`. What it lists as pending did not run. For a file that ran without its ledger row, see §4.
+4. **The rollback class:** `rollback-class.md` in the evidence (D7151). It says whether the previous Worker can run on the schema this release migrated.
+
+Then choose:
+- **Finish forward:** run the release again. Migrations with a ledger row are skipped, and the Worker publishes. After `migrations_applied_only` the previous Worker is already running on the new schema, so this changes the least. It needs the `production` approval.
+- **Reverse the code:** a §3 rollback, by the owner. Only when the class is `auto` or `auto-additive`, or the owner has read the class's reasons and accepts them. D1 stays as it is.
+
+**The closure record.** Post one per unclear release, as a comment on the
+release's failure issue or on the task that owns it:
+
+```text
+Release closure record
+candidate commit:
+run:
+observed:            (which of the five, and when)
+read:                (each First check, with its time and result)
+decision:            (finish forward / reverse the code / none needed)
+decided by:          (the authority, by role)
+production serves at close:  axal.vc sha=…, version_id=… ; app.axal.vc sha=…, version_id=…
+open follow-ups:     (data restore, side effects, pending jobs; "none" if none)
+```
 
 ---
 

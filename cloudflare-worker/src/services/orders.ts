@@ -25,6 +25,12 @@ import {
 import { canRedeemPromo, reservePromo, type Refusal } from './promoRedemption';
 import { sendBrandedInvoiceEmailBound } from './email';
 import { AXAL_ENTITIES } from './legalDocFormat';
+import {
+  renderOrderInvoiceDocument,
+  renderInvoiceAttachment,
+  orderInvoiceDownloadUrl,
+  type InvoiceLayoutInput,
+} from './orderInvoicePdf';
 import { bindingKey } from '../util/schemaBootstrap';
 import { suffixAmount } from '../../../frontend/src/lib/money.js';
 
@@ -593,7 +599,10 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
         .bind(row.user_id)
         .first<{ email: string; name: string | null }>();
       if (buyer?.email) {
-        const pdfBytes = await renderOrderInvoicePdf(env, orderRef).catch(() => null);
+        // D10439: a failed render is logged and the receipt names the download page instead.
+        const invoice = await renderInvoiceAttachment(orderRef, () => renderOrderInvoicePdf(env, orderRef), {
+          downloadUrl: orderInvoiceDownloadUrl(String(env.PUBLIC_BASE_URL || (env as any).APP_URL || 'https://axal.vc'), orderRef),
+        });
         let topUp: { usageUrl: string } | null = null;
         for (const line of items) {
           if (await isTokenPackPrice(env, line.price_id)) {
@@ -611,7 +620,8 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
           currency: row.currency,
           description: items.map((l) => `${l.name} ×${l.quantity}`).join(', ') || 'Axal StudioOS',
           invoiceNumber: orderRef,
-          pdfBytes: pdfBytes ?? null,
+          pdfBytes: invoice.pdfBytes,
+          invoiceDownloadUrl: invoice.downloadUrl,
           paidAt: new Date(),
           seller: AXAL_ENTITIES.management.name,
           topUp,
@@ -642,7 +652,8 @@ function formatMoneyCents(cents: number, currency: string): string {
   return suffixAmount(cents, (currency || 'usd').toUpperCase()) ?? '';
 }
 
-export async function renderOrderInvoicePdf(env: Env, orderRef: string): Promise<Uint8Array> {
+/** D10439 (#10439): the invoice's words for `layoutOrderInvoice`, read from the order (and, today, the account). */
+export async function orderInvoiceInput(env: Env, orderRef: string): Promise<InvoiceLayoutInput> {
   const row = await getOrderRow(env, orderRef);
   if (!row) throw new Error('order_not_found');
   const items = (() => {
@@ -656,128 +667,41 @@ export async function renderOrderInvoicePdf(env: Env, orderRef: string): Promise
     .bind(row.user_id)
     .first<{ email: string; name: string | null }>();
 
-  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
-  const doc = await PDFDocument.create();
-  doc.setTitle(`Invoice ${orderRef}`);
-  doc.setAuthor(AXAL_ENTITIES.management.name);
-  doc.setProducer('Axal StudioOS');
-  const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-
-  const PAGE_W = 612;
-  const PAGE_H = 792;
-  const MARGIN = 54;
-  const INK = rgb(0.13, 0.17, 0.22);
-  const MUTED = rgb(0.55, 0.55, 0.58);
-  const BRAND = rgb(0.486, 0.227, 0.929);
-  const LINE = rgb(0.85, 0.85, 0.85);
-
-  const page = doc.addPage([PAGE_W, PAGE_H]);
-  let y = PAGE_H - 64;
-
+  // D10439 (#10439): the words only; encoding, truncation and pages are `orderInvoicePdf.ts`'s.
   // D755 (#1914): every cart order is `marketplace`, paid to Management
   // (D707), so the seller is Axal VC Management LLC.
   const seller = AXAL_ENTITIES.management;
-  page.drawText(seller.name, { x: MARGIN, y, size: 16, font: bold, color: BRAND });
-  page.drawText('INVOICE', {
-    x: PAGE_W - MARGIN - bold.widthOfTextAtSize('INVOICE', 16),
-    y,
-    size: 16,
-    font: bold,
-    color: INK,
-  });
-  y -= 14;
-  page.drawText(seller.descriptor, { x: MARGIN, y, size: 9, font: regular, color: MUTED });
-  y -= 18;
-  page.drawText(`Invoice: ${orderRef}`, { x: MARGIN, y, size: 10, font: regular, color: MUTED });
-  y -= 14;
-  const paidDate = (row.paid_at || row.created_at || '').slice(0, 10);
-  page.drawText(`Date: ${paidDate}`, { x: MARGIN, y, size: 10, font: regular, color: MUTED });
-  y -= 14;
-  if (buyer?.email) {
-    page.drawText(`Billed to: ${buyer.name ? `${buyer.name} · ` : ''}${buyer.email}`, {
-      x: MARGIN,
-      y,
-      size: 10,
-      font: regular,
-      color: MUTED,
-    });
-    y -= 14;
-  }
-  page.drawText(`Status: ${row.status.toUpperCase()}`, {
-    x: MARGIN,
-    y,
-    size: 10,
-    font: regular,
-    color: MUTED,
-  });
-  y -= 22;
-
-  page.drawLine({
-    start: { x: MARGIN, y },
-    end: { x: PAGE_W - MARGIN, y },
-    thickness: 0.5,
-    color: LINE,
-  });
-  y -= 18;
-
-  // Column headers.
-  const amountX = PAGE_W - MARGIN - 120;
-  const qtyX = amountX - 60;
-  page.drawText('Item', { x: MARGIN, y, size: 9.5, font: bold, color: INK });
-  page.drawText('Qty', { x: qtyX, y, size: 9.5, font: bold, color: INK });
-  page.drawText('Amount', { x: amountX, y, size: 9.5, font: bold, color: INK });
-  y -= 16;
-
+  const billedTo: string[] = [];
+  if (buyer?.email) billedTo.push(`Billed to: ${buyer.name ? `${buyer.name} · ` : ''}${buyer.email}`);
   const { isTokenPackPrice } = await import('./aiCredits');
   const packLines = await Promise.all(items.map((l) => isTokenPackPrice(env, l.price_id)));
-  for (const [i, line] of items.entries()) {
-    let label = packLines[i] ? tokenPackLineWords(line.line_total) : line.name || line.price_id;
-    while (label.length > 4 && regular.widthOfTextAtSize(label, 10) > qtyX - MARGIN - 8) {
-      label = label.slice(0, -2);
-    }
-    page.drawText(label, { x: MARGIN, y, size: 10, font: regular, color: INK });
-    page.drawText(String(line.quantity), { x: qtyX, y, size: 10, font: regular, color: INK });
-    page.drawText(formatMoneyCents(line.line_total, row.currency), {
-      x: amountX,
-      y,
-      size: 10,
-      font: regular,
-      color: INK,
-    });
-    y -= 16;
-  }
-
-  y -= 6;
-  page.drawLine({
-    start: { x: MARGIN, y },
-    end: { x: PAGE_W - MARGIN, y },
-    thickness: 0.5,
-    color: LINE,
-  });
-  y -= 18;
-
-  const totalsRow = (label: string, cents: number, strong = false) => {
-    const font = strong ? bold : regular;
-    page.drawText(label, { x: qtyX - 40, y, size: strong ? 11 : 10, font, color: INK });
-    page.drawText(formatMoneyCents(cents, row.currency), {
-      x: amountX,
-      y,
-      size: strong ? 11 : 10,
-      font,
-      color: INK,
-    });
-    y -= strong ? 18 : 15;
+  const totals: InvoiceLayoutInput['totals'] = [{ label: 'Subtotal', amount: formatMoneyCents(row.subtotal_cents, row.currency) }];
+  if (row.discount_cents > 0) totals.push({ label: 'Discount', amount: formatMoneyCents(-row.discount_cents, row.currency) });
+  totals.push({ label: 'VAT', amount: formatMoneyCents(row.vat_cents, row.currency) });
+  totals.push({ label: 'Total', amount: formatMoneyCents(row.total_cents, row.currency), strong: true });
+  return {
+    orderRef,
+    sellerName: seller.name,
+    sellerDescriptor: seller.descriptor,
+    date: (row.paid_at || row.created_at || '').slice(0, 10),
+    billedTo,
+    status: row.status.toUpperCase(),
+    lines: items.map((line, i) => ({
+      label: packLines[i] ? tokenPackLineWords(line.line_total) : line.name || line.price_id,
+      quantity: String(line.quantity),
+      amount: formatMoneyCents(line.line_total, row.currency),
+    })),
+    totals,
+    // A mixed order cannot exist (CR1 refuses it), so a pack line means a pack order.
+    note: packLines.some(Boolean) ? TOKEN_PACK_INVOICE_NOTE : null,
   };
-  totalsRow('Subtotal', row.subtotal_cents);
-  if (row.discount_cents > 0) totalsRow('Discount', -row.discount_cents);
-  totalsRow('VAT', row.vat_cents);
-  totalsRow('Total', row.total_cents, true);
-  // A mixed order cannot exist (CR1 refuses it), so a pack line means a pack order.
-  if (packLines.some(Boolean)) {
-    y -= 10;
-    page.drawText(TOKEN_PACK_INVOICE_NOTE, { x: MARGIN, y, size: 9, font: regular, color: MUTED });
-  }
+}
 
-  return await doc.save();
+export async function renderOrderInvoicePdf(env: Env, orderRef: string): Promise<Uint8Array> {
+  const input = await orderInvoiceInput(env, orderRef);
+  const { bytes } = await renderOrderInvoiceDocument(input, {
+    title: `Invoice ${orderRef}`,
+    author: AXAL_ENTITIES.management.name,
+  });
+  return bytes;
 }
