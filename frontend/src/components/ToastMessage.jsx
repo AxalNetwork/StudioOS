@@ -26,12 +26,16 @@ export function toastIsError(toast) {
   return !!toast && typeof toast === 'object' && ERROR_KINDS.has(String(toast.kind || '').toLowerCase());
 }
 
-export default function ToastMessage({ toast, onDismiss }) {
+/**
+ * `placement` moves the toast off a panel that owns the bottom-right corner (#9806: the Review comments sheet's
+ * footer); it is Tailwind position classes and defaults to the corner every other page uses.
+ */
+export default function ToastMessage({ toast, onDismiss, placement = 'bottom-4 right-4' }) {
   const text = toastText(toast);
   if (!text) return null;
   const bad = toastIsError(toast);
   return (
-    <div className="fixed bottom-4 right-4 z-[60] max-w-sm" data-testid="toast-message">
+    <div className={`fixed ${placement} z-[60] max-w-sm`} data-testid="toast-message">
       <div
         role={bad ? 'alert' : 'status'}
         className={`flex items-start gap-2 rounded-lg px-4 py-3 text-sm text-white shadow-lg ${bad ? 'bg-red-600' : 'bg-emerald-600'}`}

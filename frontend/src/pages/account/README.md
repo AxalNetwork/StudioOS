@@ -119,3 +119,7 @@ draws the local Teams mark and `BrandIcon` for everything else.
 `ConnectorPilotSection.jsx` — D5830/D5841: a selected-company venture and fixed OAuth task return for the survey/search connectors.
 
 `connectorPilotReturn.js` — controlled task-return notices; query markers never establish connection status or trigger a write.
+
+`QuickBooksConnector.jsx` — D5836 part 3 (#5836, RA-38 to RA-40, RA-45 A): QuickBooks Online's page in place of the generic band and Your connection. It draws the one connection's facts, the statements read for its venture, Manage (Sync now through the ledger's Sync sheet, Connect again, and Disconnect as Scope → Review → Result), the venture choice with the move warning (owner's Q4 A) and the sign-in's return. `ConnectorPage.jsx` hands it the `quickbooks` key and leaves its return to it.
+
+`quickbooksConnectorModel.js` — D5836 part 3: that page's rules, pure. It covers the connection's state and its one primary action, the editable ventures, the move warning, the return tasks and the sign-in's return, and the statements read rows.

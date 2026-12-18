@@ -42,6 +42,8 @@ const r = new Hono<{ Bindings: Env }>();
 
 export const OFFER_NOT_RECORDED = 'Offer not recorded';
 export const ROUND_NOT_ON_AXAL = 'This round has no deal page on Axal.';
+/** D10460: an offer stored in another currency than its round's is not formatted in either. */
+export const OFFER_CURRENCY_MISMATCH = 'This offer was recorded in a different currency from the round, so its amount is not shown. Ask the company to correct it.';
 
 const isAdminUser = (u: User) => u.role === 'admin';
 
@@ -79,6 +81,9 @@ r.get('/:projectUid', async (c) => {
     const deal = found && !(await dealHiddenFrom(c.env, Number(found.id), 'discovery')) ? found : null;
     const mine = await canReadOwnOffer(c.env, Number(round.id), user);
     const recorded = mine && mine.offer_cents != null && Number(mine.offer_cents) > 0;
+    // D10460: the row's own currency; a row in another currency than its round's is unreadable, never formatted.
+    const rowCurrency = mine ? String(mine.currency || '') : '';
+    const mismatched = recorded && round.currency != null && rowCurrency !== String(round.currency);
     return c.json({
       project_uid: proj.uid,
       live_round: {
@@ -88,10 +93,17 @@ r.get('/:projectUid', async (c) => {
         href: deal ? `/deals/${deal.id}` : null,
         href_not_recorded: deal ? null : ROUND_NOT_ON_AXAL,
       },
-      offer: recorded
+      offer: mismatched
         ? {
+            readable: false, reason: OFFER_CURRENCY_MISMATCH, currency: rowCurrency, round_currency: String(round.currency),
+            amount_cents: null, taking_cents: null, state: String(mine.state || 'offered'), respond_by: mine.respond_by ?? null,
+            responded_at: mine.responded_at ?? null,
+          }
+        : recorded
+        ? {
+            readable: true,
             amount_cents: Number(mine.offer_cents),
-            currency: String(mine.currency || round.currency || 'USD'),
+            currency: rowCurrency || String(round.currency || 'USD'),
             respond_by: mine.respond_by ?? null,
             state: String(mine.state || 'offered'),
             taking_cents: mine.taking_cents == null ? null : Number(mine.taking_cents),

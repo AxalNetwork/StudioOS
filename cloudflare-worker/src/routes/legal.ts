@@ -15,6 +15,7 @@ import { checkCompanyName } from '../services/nameCheck';
 import { catalogueHandoffSteps, catalogueJurisdictions } from '../services/formationCatalogueReaders';
 import { orderQuoteRefusal } from '../services/incorporationQuote';
 import { stripeCall } from './billing';
+import { invoiceClientSecret, invoicePaymentIntentId } from '../services/stripeInvoiceShape';
 import { ensurePaymentsCustomer } from './payments';
 import { findCatalogPriceById, getCatalog, priceForPlanMetadata } from '../services/catalog';
 import { automaticTaxParams, stripeTaxEnabled } from '../util/stripeTax';
@@ -37,7 +38,7 @@ import {
 import { refuse } from '../util/refusal';
 import { incorporationKey } from '../util/stripeKey';
 import { canEdit } from '../services/companyAccess';
-import { caseOrder, failOrderStatement, linkOrderStatement, type CaseOrder } from '../services/formationCasePay';
+import { caseOrder, failOrderStatement, linkOrderStatement, screenBeforeCharge, type CaseOrder } from '../services/formationCasePay';
 import { listPositions, recordParties, recordPosition } from '../services/cofounderAgreementParties';
 
 const legal = new Hono<{ Bindings: Env }>();
@@ -451,6 +452,9 @@ async function orderCase(c: any, user: any, body: { case_uid?: unknown; project_
   const order = await caseOrder(c.env, user, body.case_uid);
   if (!order.ok) return { kase: null, refused: refuse(c, order.status, { code: order.code, message: order.message }) };
   if (body.jurisdiction_id != null && body.jurisdiction_id !== order.formKey) return { kase: null, refused: refuse(c, 409, { code: 'formation_case_form_mismatch', message: 'The case chose another company form. Reload it before paying.' }) };
+  // D9772: screened before the charge; a held case is refused here and waits in HQ's screening queue.
+  const screened = await screenBeforeCharge(c.env, user, order);
+  if (!screened.ok) return { kase: null, refused: refuse(c, screened.status, { code: screened.code, message: screened.message }) };
   return { kase: order, refused: null };
 }
 const caseMoved = (c: any) => refuse(c, 409, { code: 'formation_case_moved', message: 'The case changed before it was paid. Nothing was charged; reload it and try again.' });
@@ -826,21 +830,21 @@ legal.post('/incorporation/order', async (c) => {
       description: `Incorporation — ${j.label} — ${companyName}`,
     }, { moneyKind: 'marketplace', idempotencyKey: incorporationKey(incId, 'item') });
     // 3) Finalize → Stripe mints the PaymentIntent we confirm in-app.
-    const finalized = await stripeCall<{
-      id: string;
-      payment_intent: { id: string; client_secret: string } | string;
-    }>(c.env, `/invoices/${inv.id}/finalize`, { 'expand[0]': 'payment_intent' }, { idempotencyKey: incorporationKey(incId, 'finalize') });
+    //    D8510: Basil removed Invoice.payment_intent, and Stripe refuses to expand a removed field, so the
+    //    PaymentIntent is named by the invoice's default payment and its secret is the confirmation_secret.
+    const finalized = await stripeCall<{ id: string; payments?: unknown; confirmation_secret?: unknown; payment_intent?: unknown }>(
+      c.env, `/invoices/${inv.id}/finalize`, { 'expand[0]': 'payments', 'expand[1]': 'confirmation_secret' },
+      { idempotencyKey: incorporationKey(incId, 'finalize') });
 
-    let piId: string;
-    let clientSecret: string;
-    if (typeof finalized.payment_intent === 'string') {
+    const named = invoicePaymentIntentId(finalized);
+    if (!named) throw new Error('the finalized invoice names no PaymentIntent');
+    let piId = named;
+    let clientSecret = invoiceClientSecret(finalized);
+    if (!clientSecret) {
       const piObj = await stripeCall<{ id: string; client_secret: string }>(
-        c.env, `/payment_intents/${finalized.payment_intent}`, {}, { method: 'GET' },
+        c.env, `/payment_intents/${named}`, {}, { method: 'GET' },
       );
       piId = piObj.id; clientSecret = piObj.client_secret;
-    } else {
-      piId = finalized.payment_intent.id;
-      clientSecret = finalized.payment_intent.client_secret;
     }
 
     // 4) Stamp metadata so `payment_intent.succeeded` dispatches to the

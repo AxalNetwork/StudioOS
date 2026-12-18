@@ -541,6 +541,14 @@
     ]
   },
   {
+    "id": "check-test-imports",
+    "command": [
+      "node",
+      "--no-warnings",
+      "scripts/check-test-imports.mjs"
+    ]
+  },
+  {
     "id": "check-like-patterns",
     "command": [
       "node",

@@ -247,3 +247,51 @@ test('the targets: RPO 24 h and RTO 4 h are in the marker; a passing run that mi
   const stale = drill(w, {}, { manifestJson: JSON.stringify(manifest(SQL, { ageHours: 31 })) });
   assert.deepEqual([stale.status, stale.marker?.reason], [2, 'stale'], 'past 30 h the drill is red');
 });
+
+// D10442 (#10442): a run that made only the primary copy says so in its job summary. Workflow lines are owner-landed
+// (T2): this is the exact step the PR's description proposes, to sit between "Write the independent copy's heartbeat"
+// and "Notify on failure". Its own logic is run here now; the workflow check below holds once the owner lands it.
+const SUMMARY_STEP = `      - name: Say whether the independent copy was made (D10442)
+        # Always runs, so a green run is never read as two copies. Fixed sentences only: no storage location or credential name.
+        if: always()
+        env:
+          COPY_ENABLED: \${{ vars.DR_SECOND_COPY_ENABLED }}
+          COPY_OUTCOME: \${{ steps.second_copy.outcome }}
+        run: |
+          if [[ "\${COPY_ENABLED}" != "true" ]]; then
+            echo "No independent copy: the second copy is switched off" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "\${COPY_OUTCOME}" == "success" ]]; then
+            echo "Independent copy: written and read back" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No independent copy: the copy step did not succeed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+`;
+
+test('D10442: the proposed summary step always runs, reads only the switch and the copy\'s outcome, and says one fixed sentence', () => {
+  assert.match(SUMMARY_STEP, /^ {8}if: always\(\)$/m);
+  assert.deepEqual([...SUMMARY_STEP.matchAll(/\$\{\{ ([^}]+) \}\}/g)].map((m) => m[1]), ['vars.DR_SECOND_COPY_ENABLED', 'steps.second_copy.outcome']);
+  assert.doesNotMatch(SUMMARY_STEP, /secrets\.|DR_COPY_|AWS_|DR_AGE|bucket|endpoint/i);
+  const script = SUMMARY_STEP.split('        run: |\n')[1].replace(/^ {10}/gm, '');
+  const say = (enabled, outcome) => {
+    const dir = mkdtempSync(join(tmpdir(), 'd10442-'));
+    const summary = join(dir, 'summary.md');
+    const r = spawnSync('bash', ['-eo', 'pipefail', '-c', script], { env: { PATH: process.env.PATH, COPY_ENABLED: enabled, COPY_OUTCOME: outcome, GITHUB_STEP_SUMMARY: summary }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(summary, 'utf8');
+  };
+  assert.equal(say('true', 'success'), 'Independent copy: written and read back\n');
+  // Switched off: GitHub reports the skipped copy step's outcome as `skipped`; an unset variable is off too.
+  for (const [enabled, outcome] of [['', 'skipped'], ['false', 'skipped'], ['', '']]) assert.equal(say(enabled, outcome), 'No independent copy: the second copy is switched off\n');
+  // On, but the copy did not succeed: never "written", and never blamed on the switch.
+  for (const outcome of ['failure', 'cancelled', 'skipped', '']) assert.equal(say('true', outcome), 'No independent copy: the copy step did not succeed\n');
+});
+
+test('D10442: backup-d1.yml carries the summary step after the copy\'s heartbeat', {
+  skip: WF.includes('Say whether the independent copy was made (D10442)') ? false
+    : '#10442: the owner lands the summary step in backup-d1.yml (T2); this check holds from that merge',
+}, () => {
+  assert.ok(WF.includes(SUMMARY_STEP), 'the landed step is the proposed one, byte for byte');
+  const at = (name) => WF.indexOf(`      - name: ${name}`);
+  assert.ok(at("Write the independent copy's heartbeat") < at('Say whether the independent copy was made (D10442)'));
+  assert.ok(at('Say whether the independent copy was made (D10442)') < at('Notify on failure'));
+});

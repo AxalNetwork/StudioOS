@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { CiCapacity, SqlCapacityStore, CAPACITY_RETENTION_MS } from './ciCapacity.ts';
 import { authenticateCapacity, capacityBearer, capacityBody, capacityPlatformFetch } from './ciCapacityAuth.ts';
 import { capacityGithubClient, capacityInventoryClient, GithubCapacityPorts } from './ciCapacityGithub.ts';
+import { CapacityCallBudget } from './ciCapacityBudget.ts';
 import type { CapacityApi, CapacityConfig, CapacityExecutionResultReader } from './ciCapacityGithub.ts';
 import { CapacityOutbox } from './ciCapacityOutbox.ts';
 import { CapacityTransport, capacityIdentityLane } from './ciCapacityTransport.ts';
@@ -205,11 +206,16 @@ export class CapacityControl extends DurableObject<CapacityEnv> {
       client ??= capacityGithubClient(this.env, capacityPlatformFetch);
       return (await client)(method, path, body);
     };
-    const {capacity,config}=await this.components(api);
-    const outbox=new CapacityOutbox(this.ctx.storage,api,config);
+    // #10267: the tick may not spend the calls publication needs; each keeps its own lane of the same budget.
+    const budget=new CapacityCallBudget();
+    const {capacity,config}=await this.components(budget.lane(api,'tick'));
+    const outbox=new CapacityOutbox(this.ctx.storage,budget.lane(api,'publish'),config);
     const failures=await this.results.replayFailures((receipt,jobId)=>capacity.recordExecutionFailure(receipt,jobId));
     const next=await capacity.tick();
     const publication=await outbox.publish(this.store,id=>capacity.status(id),config.publication);
+    const walk=capacity.lastTick;
+    if(walk?.budgetStop||walk?.stalled||walk?.apiErrors)console.log(JSON.stringify({component:'ci-capacity',event:'tick',visited:walk.visited,candidates:walk.candidates,
+      budgetStop:walk.budgetStop,stalled:walk.stalled,apiErrors:walk.apiErrors,tickCalls:budget.tickCalls,publishCalls:budget.publishCalls}));
     if(next===null&&!publication&&!failures&&!garbage)await this.ctx.storage.deleteAlarm();
     else if(next===null&&!failures&&outbox.historyDelayMs>0){
       await this.ctx.storage.setAlarm(Date.now()+outbox.historyDelayMs);

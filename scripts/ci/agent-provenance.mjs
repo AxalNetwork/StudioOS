@@ -54,18 +54,22 @@ const TRAILER_LINE = /^([A-Za-z0-9][A-Za-z0-9-]*): (\S(?:.*\S)?)$/;
 export const shown = (v) => JSON.stringify(String(v).replace(/[^\x20-\x7e]/g, '?').slice(0, 80));
 
 /**
- * The trailer block of a commit message: its last paragraph, when that is not the subject
- * and every one of its lines is `Key: value`. Anything else has no trailers at all.
- * Returns a map of key to every value given for it.
+ * The trailer block of a commit message: the run of paragraphs at its end in which every line
+ * is `Key: value`, never including the subject. Anything else has no trailers at all.
+ * D10098: a tool that appends its own attribution after a blank line (`Co-Authored-By`, a
+ * session link) splits the block into two paragraphs; both are still the message's trailers.
+ * A prose paragraph after them still voids them. Returns a map of key to every value given.
  */
 export function parseTrailers(message) {
   const paragraphs = String(message).replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n/);
   const out = new Map();
-  if (paragraphs.length < 2) return out;
-  const lines = paragraphs.at(-1).split('\n');
-  const parsed = lines.map((l) => TRAILER_LINE.exec(l));
-  if (parsed.some((m) => !m)) return out;
-  for (const [, key, value] of parsed) out.set(key, [...(out.get(key) ?? []), value]);
+  const block = [];
+  for (let i = paragraphs.length - 1; i >= 1; i -= 1) {
+    const parsed = paragraphs[i].split('\n').map((l) => TRAILER_LINE.exec(l));
+    if (parsed.some((m) => !m)) break;
+    block.unshift(...parsed);
+  }
+  for (const [, key, value] of block) out.set(key, [...(out.get(key) ?? []), value]);
   return out;
 }
 

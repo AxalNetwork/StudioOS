@@ -19,6 +19,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aiBudgetFixture } from './_ai_budget_fixture.mjs';
+import { patchStatement } from './_d1_sqlite.mjs';
 import { createJWT } from '../src/auth.ts';
 import { registerProvider } from '../src/integrations/registry.ts';
 import eadwyn, * as route from '../src/routes/eadwyn.ts';
@@ -58,15 +59,13 @@ function faults(DB: any) {
   };
   const prepare = DB.prepare.bind(DB);
   const batch = DB.batch.bind(DB);
-  DB.prepare = (s: string) => {
-    const api = prepare(s);
+  DB.prepare = (s: string) => patchStatement(prepare(s), (api: any) => {
     for (const k of ['run', 'all', 'first'] as const) {
       const real = api[k];
       api[k] = async (...a: unknown[]) => { hit(s); return real(...a); };
     }
     api.__sql = s;
-    return api;
-  };
+  });
   DB.batch = async (stmts: any[]) => { for (const st of stmts) hit(st.__sql ?? ''); return batch(stmts); };
   return (re: RegExp, times = 1) => { rules.push({ re, times }); };
 }

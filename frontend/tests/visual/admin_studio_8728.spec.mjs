@@ -47,6 +47,16 @@ const ALL = {
   total: 3,
   unfiltered_total: undefined,
 };
+// Overdue in two lanes (SAD12): two Spin-Out Lab applications and one KYC check over 72 hours.
+const KYC_OVERDUE = { lane: 'kyc', lane_label: 'KYC', id: 4, who: '[Inês Duarte]', what: 'KYC · founder', created_at: '2026-11-21 09:00:00', age_hours: 120, sla: 'past', assignee: null };
+const TWO_LANES = LANES.map((l) => (l.key === 'cohort' ? { ...l, count: 2, bands: { ok: 0, due_soon: 0, past: 2, unknown: 0 } }
+  : l.key === 'kyc' ? { ...l, bands: { ok: 0, due_soon: 0, past: 1, unknown: 0 } } : l));
+const PAST_TWO = { ...PAST, items: [OVERDUE, { ...OVERDUE, id: 220, who: '[Tom Becker]', age_hours: 80 }, KYC_OVERDUE], total: 3, unfiltered_total: 4, lanes: TWO_LANES, tiles: { over_72h: 3, unassigned: 3 } };
+/** The Inbox's answer to `?age=past&lane=<key>`: only that lane's overdue rows. */
+const laneOnly = (key) => {
+  const items = PAST_TWO.items.filter((i) => i.lane === key);
+  return { ...PAST_TWO, items, total: items.length, unfiltered_total: 4 };
+};
 const EMPTY = { ...PAST, items: [], total: 0, unfiltered_total: 0, tiles: { over_72h: 0, unassigned: 0 }, lanes: LANES.map((l) => ({ ...l, count: 0, bands: { ok: 0, due_soon: 0, past: 0, unknown: 0 } })) };
 const GLANCE = (open) => ({
   tier: 'branch',
@@ -64,7 +74,7 @@ const POSTURE = {
   fields: Array.from({ length: 11 }, (_, i) => ({ id: `admin.q${i}`, section: ['OVERSIGHT', 'OPERATIONS', 'GOVERNANCE', 'PREFS'][i % 4], label: `Question ${i + 1}`, state: 'not_recorded', value: null })),
 };
 
-/** Signs in as the branch admin and answers every read; `queue` is 'one' | 'empty' | 'down'. */
+/** Signs in as the branch admin and answers every read; `queue` is 'one' | 'two' | 'empty' | 'down'. */
 async function open(page, request, { viewport = DESK, queue = 'one', theme = 'light', path = '/studio' } = {}) {
   await page.setViewportSize(viewport);
   await prepare(page, request);
@@ -77,11 +87,15 @@ async function open(page, request, { viewport = DESK, queue = 'one', theme = 'li
     if (p === '/api/settings/appearance') return json({ theme });
     // The first-login tour has been seen, so it does not make the page inert.
     if (p === '/api/onboarding/checklist') return json({ meta: { tour_seen_at: '2026-11-01 09:00:00' } });
-    if (p === '/api/admin/studio/glance') return json(GLANCE(queue === 'one'));
+    if (p === '/api/admin/studio/glance') return json(GLANCE(queue === 'one' || queue === 'two'));
     if (p === '/api/advisor/admin-posture') return json(POSTURE);
     if (p === '/api/admin/approvals') {
       if (queue === 'down') return json({ detail: 'down' }, 503);
       if (queue === 'empty') return json(EMPTY);
+      if (queue === 'two' && x.searchParams.get('age') === 'past') {
+        const lane = x.searchParams.get('lane');
+        return json(lane ? laneOnly(lane) : PAST_TWO);
+      }
       return json(x.searchParams.get('age') === 'past' ? PAST : ALL);
     }
     return json({});
@@ -134,6 +148,28 @@ for (const [name, viewport] of [['desk', DESK], ['phone', PHONE]]) {
       await page.goBack();
       await expect(page).toHaveURL(/\/studio$/);
       await expect(page.getByTestId('studio-overdue-review')).toBeFocused();
+    });
+
+    test('overdue in two lanes: each lane line opens its own filtered Approvals, and Back returns focus to that line', async ({ page, request }) => {
+      await open(page, request, { viewport, queue: 'two' });
+      const card = page.getByTestId('studio-needs-decision');
+      // The figure and its words are separate elements, so the text runs together.
+      await expect(card).toContainText(/3\s*overdue · over 72 hours\s*in 2 lanes/);
+      await expect(card).toContainText(/Spin-Out Lab applications\s*· 2 overdue/);
+      await expect(card).toContainText(/KYC\s*· 1 overdue/);
+      for (const [key, rows] of [['kyc', 1], ['cohort', 2]]) {
+        const line = page.getByTestId(`studio-overdue-lane-${key}`);
+        await line.click();
+        await expect(page).toHaveURL(new RegExp(`/admin/approvals\\?age=past&lane=${key}$`));
+        await expect(page.getByTestId(name === 'desk' ? 'admin-page-crumb' : 'admin-page-back')).toBeVisible();
+        await expect(page.getByTestId('approvals-chip-age')).toContainText('Age: Over 72 hours');
+        // The landing shows exactly the rows the lane line counted: Studio's figure and the Inbox's agree.
+        await expect(page.getByTestId('approvals-result-count')).toHaveText(rows === 1 ? '1 result' : `${rows} results`);
+        expect(await wide(page)).toBeLessThanOrEqual(viewport.width);
+        await page.goBack();
+        await expect(page).toHaveURL(/\/studio$/);
+        await expect(line, `back from the ${key} lane, focus is on its own line, not the primary action`).toBeFocused();
+      }
     });
 
     test('a territory with nothing waiting is all clear; an unreadable queue is never 0 or all clear', async ({ page, request }) => {

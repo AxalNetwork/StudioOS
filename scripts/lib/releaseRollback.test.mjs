@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   FIX_FORWARD,
+  LOCAL_INPUT_ROW,
   NEXT_RELEASE,
   afterRollback,
   decideRollback,
@@ -21,6 +22,7 @@ import {
   republishGate,
   rollbackMode,
   runRollbackDecision,
+  smokeEvidence,
   smokeRows,
 } from './releaseRollback.mjs';
 import { planAssetRetention } from './assetRetention.mjs';
@@ -457,4 +459,80 @@ test('the deploy job\'s re-run gate runs only in act, after the last admission c
   assert.match(S[at], /\n {8}if: vars\.RELEASE_ROLLBACK_MODE == 'act'\n/);
   assert.match(S[at], /REPUBLISH_ROLLED_BACK: \$\{\{ inputs\.republish_rolled_back \}\}/);
   assert.match(WORKFLOW, /\n {2}workflow_dispatch:\n {4}inputs:\n(?: {6}#.*\n)? {6}republish_rolled_back:\n[\s\S]*?type: boolean\n {8}default: false\n/);
+});
+
+// ── missing evidence is not an outage (finding 87, 2026-12-13 CI research) ──
+
+const INPUT_ROWS = [
+  '[local input] Current lazy-build input is unreadable; live shell checks continue.',
+  '[local input] Previous lazy-build input is unreadable; live shell checks continue.',
+];
+
+test('two unreadable build manifests never reach the rollback, in report or act, on a safe release', async () => {
+  for (const mode of ['report', 'act']) {
+    const f = fake({ smokes: { retry: { ok: false, rows: INPUT_ROWS } } });
+    const d = await run(mode, record('auto'), f);
+    assert.equal(d.action, 'alert', mode);
+    assert.equal(d.smoke, 'incomplete');
+    assert.equal(d.page, false);
+    assert.match(d.why, /missing evidence/);
+    // Nothing past the retry ran: no marker read, no live version read, no rollback.
+    assert.deepEqual(f.calls, ['smoke:retry'], mode);
+    assert.deepEqual(d.failedRows, INPUT_ROWS);
+    assert.match(renderDecision(d), /Evidence: incomplete/);
+  }
+});
+
+test('one unreadable input beside a real service failure still blocks the automatic action', async () => {
+  const f = fake({ smokes: { retry: { ok: false, rows: [ROWS[0], INPUT_ROWS[1]] } } });
+  const d = await run('act', record('auto-additive'), f);
+  assert.equal(d.action, 'alert');
+  assert.equal(f.calls.some((c) => c.startsWith('rollback:')), false);
+});
+
+test('a retry that failed without naming one live URL (a crash, a timeout) is not a second failure', async () => {
+  const f = fake({ smokes: { retry: { ok: false, rows: [] } } });
+  const d = await run('act', record('auto'), f);
+  assert.equal(d.action, 'alert');
+  assert.equal(d.smoke, 'incomplete');
+  assert.deepEqual(f.calls, ['smoke:retry']);
+});
+
+test('two attributable service failures on a safe release permit exactly one rollback', async () => {
+  const f = fake({ smokes: { retry: FAIL, verify: PASS } });
+  const d = await run('act', record('auto'), f);
+  assert.equal(d.action, 'rolled-back');
+  assert.equal(f.calls.filter((c) => c.startsWith('rollback:')).length, 1);
+  // The same commit again: the marker refuses a second one.
+  const again = fake({ smokes: { retry: FAIL }, prior: true });
+  assert.equal((await run('act', record('auto'), again)).action, 'page');
+  assert.equal(again.calls.some((c) => c.startsWith('rollback:')), false);
+});
+
+test('a verification that failed on its own inputs pages without blaming the restored version', async () => {
+  const f = fake({ smokes: { retry: FAIL, verify: { ok: false, rows: [INPUT_ROWS[0]] } } });
+  const d = await run('act', record('auto'), f);
+  assert.equal(d.action, 'page');
+  assert.match(d.why, /could not verify the restored version/);
+  assert.doesNotMatch(d.why, /the fault is not the release/);
+});
+
+test('smokeEvidence splits the rows, and check-spa-live marks its two input rows with the prefix the decision reads', () => {
+  assert.deepEqual(smokeEvidence({ rows: [...INPUT_ROWS, ROWS[0]] }), { input: INPUT_ROWS, service: [ROWS[0]] });
+  assert.deepEqual(smokeEvidence(null), { input: [], service: [] });
+  const src = readFileSync(path.join(ROOT, 'scripts', 'check-spa-live.mjs'), 'utf8');
+  const prefix = /const LOCAL_INPUT_PREFIX = '([^']+)';/.exec(src)?.[1];
+  assert.ok(prefix && LOCAL_INPUT_ROW.test(`${prefix}x`), 'the prefix check-spa-live writes must match LOCAL_INPUT_ROW');
+  const marked = src.match(/problems\.push\(`\$\{LOCAL_INPUT_PREFIX\}(?:Current|Previous) lazy-build input is unreadable/g) ?? [];
+  assert.equal(marked.length, 2, 'both lazy-build input rows carry the prefix');
+  assert.doesNotMatch(src, /problems\.push\('(?:Current|Previous) lazy-build input is unreadable/);
+});
+
+test('check-spa-live prints the prefixed row when a build manifest is missing', () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check-spa-live.mjs')], {
+    encoding: 'utf8', timeout: 60_000,
+    env: { PATH: process.env.PATH, SKIP_LIVE_SMOKE: '0', SMOKE_HOSTS: 'http://127.0.0.1:9', SMOKE_CURRENT_BUILD: path.join(tmpdir(), 'no-such-current.json'), SMOKE_PREVIOUS_BUILD: path.join(tmpdir(), 'no-such-previous.json'), SMOKE_RETRIES: '1', SMOKE_RETRY_MS: '1', SMOKE_TIMEOUT_MS: '500' },
+  });
+  const rows = smokeRows(`${r.stdout}\n${r.stderr}`, 200);
+  assert.equal(rows.filter((x) => LOCAL_INPUT_ROW.test(x)).length, 2, rows.join(' | '));
 });

@@ -58,9 +58,9 @@ export default function CoFounderCanvasPreview({ data = {} }) {
       {/* Hero */}
       <div style={{ padding: '28px 34px 34px' }}>
         <div style={lm}>A letter from the founder · 2026</div>
-        <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 40, lineHeight: 1.02, letterSpacing: '-.02em', margin: '12px 0 16px', maxWidth: '18ch' }}>
+        <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 40, lineHeight: 1.02, letterSpacing: '-.02em', margin: '12px 0 16px', maxWidth: '18ch' }}>
           {headline}
-        </h1>
+        </p>
         <p style={{ fontSize: 12.5, margin: '0 0 8px', maxWidth: '58ch' }}>{subheadline}</p>
         <span style={{ display: 'inline-block', fontSize: 11, fontWeight: 600, background: themeColor, color: '#fff', borderRadius: 999, padding: '10px 20px' }}>{ctaText}</span>
         <span style={{ marginLeft: 14, fontFamily: MONO, fontSize: 8.5, textDecoration: 'underline', textUnderlineOffset: 3 }}>Read the whole thing first</span>

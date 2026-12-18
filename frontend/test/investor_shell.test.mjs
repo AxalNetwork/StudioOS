@@ -458,7 +458,9 @@ test('the investor full-bleed list covers every investor root and zone route', (
   // 20 since D546 (#1080) added Geographies to the Research bucket; 19 since
   // D1243 (#3256) retired Deals · Pipeline. #6211 adds Portfolio Performance.
   // 21 since D9025 (#9025) added People to the Network bucket; 20 once D8821 (#8821) moved Geographies inside Markets.
-  assert.equal(allZoneRoutes('investor').length, 20, 'the investor shell declares 20 zones');
+  // 21 since D9744 (#9744) added My Research (`/research/projects`) to the Research bucket.
+  assert.equal(allZoneRoutes('investor').length, 21, 'the investor shell declares 21 zones');
+  assert.ok(listed.has('/research/projects'), 'D9744: My Research owns the page like every other investor zone');
   // D8821: no longer a zone, still a page the Research shell draws, so every
   // licence keeps it full-bleed rather than centred and padded twice.
   for (const [role, list] of Object.entries({ investor: INVESTOR_FULL_BLEED, founder: FOUNDER_FULL_BLEED, advisor: ADVISOR_FULL_BLEED, partner: PARTNER_FULL_BLEED })) {

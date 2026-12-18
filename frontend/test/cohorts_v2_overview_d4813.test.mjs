@@ -24,7 +24,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { codeOnly } from './_codeOnly.mjs';
 import { renderedText } from './_renderedText.mjs';
 import {
-  attentionItems, createRequestGate, filterFounders, founderRows, founderState, guardedRead,
+  attentionItems, createRequestGate, filterFounders, founderRows, founderState, guardedRead, mergeRead,
   guidanceActivity, parseCohortParam, progressGrid, resolveCohort, summaryFigures, upcomingDays,
   weekOfLabel, withCohort, cohortRange,
 } from '../src/pages/advisor/cohorts/cohortModel.js';
@@ -99,15 +99,20 @@ test('D4813: a late answer for the previous cohort never replaces the current on
   assert.equal(await first, false, 'the older read reports that it did not land');
   const landed = states.filter((s) => s.data);
   assert.deepEqual(landed.map((s) => s.data.cohort), ['November']);
-  assert.deepEqual(states.at(-1), { loading: false, error: '', data: { cohort: 'November' } });
+  assert.deepEqual(states.at(-1), { loading: false, error: '', data: { cohort: 'November' }, status: null, refused: false });
 });
 
-test('D4813: a late failure for the previous cohort is ignored too, and loading clears old data first', async () => {
+test('D4813: a late failure for the previous cohort is ignored too, and a new cohort starts from nothing', async () => {
   const gate = createRequestGate();
   const states = [];
   const old = deferred();
   const p = guardedRead({ gate, fetch: () => old.promise, onState: (s) => states.push(s) });
-  assert.deepEqual(states[0], { loading: true, error: '', data: null }, 'the old cohort’s content is cleared before the new one loads');
+  // D8677 (#8677): starting a read no longer clears the data, so the same cohort keeps its last good answer
+  // through a refresh. Clearing moved to `mergeRead`: a patch for another cohort starts from nothing.
+  assert.deepEqual(states[0], { loading: true, error: '' }, 'the start patch carries no data');
+  const october = { loading: false, error: '', data: { cohort: 'October' }, for: 9, lastGood: 1, attempts: 1 };
+  assert.equal(mergeRead(october, states[0], 12).data, null, 'the old cohort’s content is cleared before the new one loads');
+  assert.deepEqual(mergeRead(october, states[0], 9).data, { cohort: 'October' }, 'the same cohort keeps its last good data while it reloads');
   gate.invalidate(); // the advisor switched cohort
   old.reject(new Error('boom'));
   assert.equal(await p, false);
@@ -118,7 +123,8 @@ test('D4813: a 200 that is a failed Lab read is an error, never an empty week', 
   const gate = createRequestGate();
   let last;
   await guardedRead({ gate, fetch: async () => ({ available: false, detail: 'Lab down' }), accept: (d) => (d.available === false ? d.detail : null), onState: (s) => { last = s; } });
-  assert.deepEqual(last, { loading: false, error: 'Lab down', data: null });
+  assert.deepEqual(last, { loading: false, error: 'Lab down', status: null, refused: false });
+  assert.equal(mergeRead(undefined, last, 12).data, null, 'with nothing read before, a failed Lab read shows no week');
 });
 
 // ── Founder states ────────────────────────────────────────────────────────

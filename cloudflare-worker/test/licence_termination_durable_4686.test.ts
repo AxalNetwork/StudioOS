@@ -33,7 +33,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { SignJWT } from 'jose';
 import { DatabaseSync } from 'node:sqlite';
-import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
+import { openSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { applyLicenceCopy, unbindAdmin } from '../src/rpc/branchOps.ts';
 import { sha256Hex } from '../src/rpc/secret.ts';
@@ -67,10 +67,11 @@ await build({
 });
 const worker = (await import(pathToFileURL(out).href)).default;
 
+/** A fresh database with the run's cached schema. #8437: a private file copy of that cached file (`openSchema`,
+ *  D5503), not `loadSchema`'s table-by-table rebuild into memory. Same schema bytes and options; every test still
+ *  opens its own databases, each removed on close or at exit. */
 function buildFresh(): DatabaseSync {
-  const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS as any);
-  loadSchema(db);
-  return db;
+  return openSchema({}, SCHEMA_OPTIONS as any);
 }
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
