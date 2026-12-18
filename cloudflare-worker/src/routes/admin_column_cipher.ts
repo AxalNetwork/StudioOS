@@ -15,6 +15,7 @@ import { Hono, type Context } from 'hono';
 import { requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
 import type { Env } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import { mapError } from './_t13t14t15_helpers';
 import { logAdminAction } from '../services/adminAudit';
@@ -49,8 +50,9 @@ const wholeNumber = (v: unknown, fallback: number) =>
 columnCipher.post('/rewrap', async (c) => {
   try {
     const admin = await requireSuperAdminWriteBar(c);
-    const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
-    if (!isRewrapColumn(body?.column)) {
+    const body = await readJsonObject(c);
+    if (body instanceof Response) return body;
+    if (!isRewrapColumn(body.column)) {
       return refuse(c, 400, { code: 'invalid_column', message: `column is one of ${REWRAP_COLUMNS.join(', ')}.` });
     }
     const afterId = wholeNumber(body?.after_id, 0);
