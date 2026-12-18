@@ -561,13 +561,18 @@ publicRoutes.get('/startup/:handle', async (c) => {
 // a follow-up populates them from a richer source. The page's
 // PartnerCard already handles null/empty values gracefully.
 //
-// Filters supported:
-//   q      — case-insensitive LIKE against name/company/specialization
-// All other filter params (category, capacity, pricing,
-// verified_only, rate_max) are accepted but ignored at this layer
-// — they have no backing columns yet. Returning the full set rather
-// than a 400 keeps the UI working when a user toggles a filter on
-// the existing page.
+// D10479 (#10479): every filter is applied in the query or refused.
+//   q         — case-insensitive LIKE against name/company/specialization.
+//   rate_max  — a number ≥ 0. No partner has a recorded rate, and an unknown
+//               rate is never read as zero, so it matches nothing until one is
+//               recorded. Anything but a number ≥ 0 is a 400.
+//   category, capacity, pricing, verified_only — no backing column: a 400
+//               naming the field, never silently ignored.
+// The reply carries `total`, the exact match count, and `capped: true` with
+// `cap` when more than PUBLIC_PARTNERS_CAP match.
+export const PUBLIC_PARTNERS_CAP = 200;
+export const PUBLIC_PARTNERS_UNSUPPORTED = ['category', 'capacity', 'pricing', 'verified_only'] as const;
+
 publicRoutes.get('/partners', async (c) => {
   // Admin-gated directory: only rows where the admin has flipped
   // `directory_listed = 1` are visible to anonymous visitors. The
@@ -575,6 +580,27 @@ publicRoutes.get('/partners', async (c) => {
   // in the PartnerCard grid via the `featured: true` field on the
   // response payload. See `routes/admin_partners.ts` for the admin
   // toggle endpoints.
+  for (const field of PUBLIC_PARTNERS_UNSUPPORTED) {
+    if (c.req.query(field) !== undefined) {
+      return refuse(c, 400, {
+        code: 'filter_unsupported',
+        message: `The directory does not record ${field.replace(/_/g, ' ')} yet, so it cannot filter by it.`,
+        audience: 'member',
+        extra: { field },
+      });
+    }
+  }
+  const rateRaw = c.req.query('rate_max');
+  let rateMax: number | null = null;
+  if (rateRaw !== undefined) {
+    const n = Number(rateRaw);
+    if (rateRaw.trim() === '' || !Number.isFinite(n) || n < 0) {
+      return refuse(c, 400, {
+        code: 'rate_max_invalid', message: 'A maximum hourly rate must be a number of 0 or more.', audience: 'member', extra: { field: 'rate_max' },
+      });
+    }
+    rateMax = n;
+  }
   const q = String(c.req.query('q') || '').trim().toLowerCase();
   const params: any[] = [];
   let where = DIRECTORY_LISTED_WHERE;
@@ -585,20 +611,26 @@ publicRoutes.get('/partners', async (c) => {
     where += ` AND (lower(name) LIKE ? ESCAPE '\\' OR lower(coalesce(company, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(specialization, '')) LIKE ? ESCAPE '\\')`;
     params.push(like, like, like);
   }
+  // No partner records an hourly rate, so a rate ceiling matches none of them.
+  if (rateMax !== null) where += ' AND 0 = 1';
   const sqlText = `SELECT uid, name, company, specialization, referral_code, referrals_count,
                           directory_featured
                      FROM partners
                     WHERE ${where}
                     ORDER BY directory_featured DESC, referrals_count DESC, name ASC
-                    LIMIT 200`;
+                    LIMIT ${PUBLIC_PARTNERS_CAP}`;
+  const countText = `SELECT COUNT(*) AS n FROM partners WHERE ${where}`;
   try {
     const { ensurePartnerDirectoryColumns } = await import('../services/partnerDirectorySchema');
     await ensurePartnerDirectoryColumns(c.env);
-    const rs = await c.env.DB.prepare(sqlText).bind(...params).all<{
-      uid: string; name: string; company: string | null;
-      specialization: string | null; referral_code: string | null;
-      referrals_count: number; directory_featured: number;
-    }>();
+    const [rs, counted] = await Promise.all([
+      c.env.DB.prepare(sqlText).bind(...params).all<{
+        uid: string; name: string; company: string | null;
+        specialization: string | null; referral_code: string | null;
+        referrals_count: number; directory_featured: number;
+      }>(),
+      c.env.DB.prepare(countText).bind(...params).first<{ n: number }>(),
+    ]);
     const partners = (rs.results || []).map((r) => ({
       slug: r.uid,
       name: r.name,
@@ -616,7 +648,12 @@ publicRoutes.get('/partners', async (c) => {
       // still use referrals_count as the only "engagement" proxy.
       ranking_score: (r.directory_featured ? 1_000_000 : 0) + (r.referrals_count || 0),
     }));
-    return c.json({ partners, total: partners.length });
+    const total = Number(counted?.n ?? partners.length);
+    return c.json({
+      partners,
+      total,
+      ...(total > PUBLIC_PARTNERS_CAP ? { capped: true, cap: PUBLIC_PARTNERS_CAP } : {}),
+    });
   } catch (e) {
     // D9793 (#9793): a failed read is a 503 refusal, never `{ partners: [] }`
     // with 200, which the directory and the Resources hub drew as "No one is

@@ -7,6 +7,7 @@ or public official statistics (`eurostat_sbs_7717/`): no real person, venture or
 | --- | --- | --- |
 | `advisor-scenarios.json` | Advisor conversation scenarios | `advisor.scenarios.test.ts` |
 | `profiling-v2-personas.json` | Profiling v2 personas | `profiling_v2_personas_fixture.test.ts` and the profile bank and scoring tests |
+| `deckGoldenOutputs_10238.json` | Fixed synthetic good outputs and per-expectation negative controls for every golden brief; offline, no model measurements | `deck_offline_eval_10238.test.ts`, `scripts/eval-elements.mjs --offline` |
 | `pitchStoryFixtures.ts` | Full, sparse and conflicting venture records as `readSources` items (D897 §9) | `deck_new_d897.test.ts`, `deck_visuals_d903.test.ts` |
 | `pitchReferenceDecks.ts` | Reference decks for the deck design system | `deck_design_system_d898.test.ts` |
 | `workers_ai_catalogue.json` | The Workers AI catalogue snapshot (D760) | `ai_catalogue_d760.test.mjs` |
@@ -22,6 +23,7 @@ or public official statistics (`eurostat_sbs_7717/`): no real person, venture or
 | `incorporation_readers_6691/` | D6691 (#6691): the incorporation readers' responses recorded from main `d26a93a252`, before they read the formation catalogue: `jurisdictions.json` (`GET /api/legal/jurisdictions`), `wizard_handoff.json` (the admin wizard's `handoff`, per form) and `name_check.json` (the adapter and "verify manually" outcome per form, with no register keys). Never re-record: a change here is a change a founder sees | `incorporation_catalogue_readers_6691.test.ts` |
 | `incorporation_quote_6707/` | D6707 (#6707): `itemised_quote.json`, the itemised quote (`GET /api/legal/incorporation/itemised-quote`) for each of the six legacy forms, recorded from main `9b92d09389` before the quote read the catalogue's fee lines, on the full schema with a synthetic Stripe mirror (Delaware and UK incorporation prices, a registered agent, one add-on). The test compares it with the added fields removed. Never re-record: a change here is a change a founder sees | `incorporation_fee_lines_6707.test.ts` |
 | `skill_eval_8520/` | D8520 (#8520): one synthetic skill with its golden case and scenario pack, `before/` and `after/` a pull request that drops `stripe.read` from its tools while a case still feeds `stripe.revenue` | `skill_eval_cases_8520.test.ts` |
+| `extraction_fidelity/` | D10450 (#10450): the generator of twelve synthetic documents (tagged and untagged PDF, image-only PDF, two columns, tables with a merged header, repeated headings, names in five scripts, either side of the length limit, DOCX, PPTX) and the manifest of the facts each must yield, with its hash. No document is committed | `extraction_fidelity_manifest_10450.test.ts`, `scripts/run-extraction-fidelity.mjs` |
 
 ## Rules
 

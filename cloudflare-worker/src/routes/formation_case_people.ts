@@ -18,6 +18,7 @@ import {
 } from '../services/formationPeople';
 import { isDate } from '../services/formationPartners';
 import { formationCountry } from '../services/formationPrefill';
+import { consentWithdrawnNotice } from '../services/formationPartnerNoticeProducers';
 
 const router = new Hono<{ Bindings: Env }>();
 const authorizedCases = new WeakMap<Request, FounderCase>();
@@ -252,6 +253,8 @@ router.post('/:uid/:action', async (c) => {
           )
           .bind(row.id, b.id),
         changed,
+        // D6711 part 4: the firm this consent named is asked to delete what it read (recorded, sent only with counsel's wording).
+        consentWithdrawnNotice(db, row.id, b.id, row.user_id),
       );
       break;
     default:

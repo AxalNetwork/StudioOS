@@ -41,7 +41,7 @@ test('flaky requires a successful job on the same head; unsafe strings and wrong
 });
 test('one existing marker is updated, no comment is created; unchanged digest does not write',async()=>{
  const previous=fixture('main_health_unknown');const comments=[{id:42,user:{login:'github-actions[bot]'},body:render(previous)}],writes=[];
- const api=async(m,p,b)=>{if(m==='GET')return comments;writes.push({m,p,b});comments[0].body=b.body;};
+ const api=async(m,p,b)=>{if(m==='GET')return p.startsWith('pulls/')?{head:{sha:headSha,repo:{full_name:'AxalNetwork/StudioOS'}},base:{repo:{full_name:'AxalNetwork/StudioOS'}}}:comments;writes.push({m,p,b});comments[0].body=b.body;};
  const d=fixture('pr_failure');assert.deepEqual(await publish({api,pr:5619,d}),{updated:true,created:false});
  assert.equal(writes.length,1);assert.equal(writes[0].m,'PATCH');assert.equal(d.count,2);
  assert.deepEqual(await publish({api,pr:5619,d:fixture('pr_failure')}),{updated:false,created:false});assert.equal(writes.length,1);
@@ -59,7 +59,7 @@ test('older pushes and fork runs never write',async()=>{
  }
 });
 test('report counts distinct red pushes through the first green SHA',async()=>{
- const api=async(m,p)=>p.startsWith('pulls/')?{head:{ref:'branch'}}:{workflow_runs:[{pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-01'},{pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-02'},{pull_requests:[{number:12}],head_sha:'b',conclusion:'success',created_at:'2026-01-03'}]};
+ const api=async(m,p)=>p.startsWith('pulls/')?{head:{ref:'branch'}}:p.includes('/jobs?')?{jobs:[{name:'test:drift (full suite)',conclusion:'success'}]}:{workflow_runs:[{id:1,pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-01'},{id:2,pull_requests:[{number:12}],head_sha:'a',conclusion:'failure',created_at:'2026-01-02'},{id:3,pull_requests:[{number:12}],head_sha:'b',conclusion:'success',created_at:'2026-01-03'}]};
  assert.deepEqual(await pushesToGreen({api,pr:12}),{pr:12,pushesToGreen:2});
 });
 test('digest alone has write permission, base-SHA checkout and no gate dependency on digest',()=>{

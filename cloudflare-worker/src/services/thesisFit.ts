@@ -10,9 +10,22 @@ export type FitFacts = {
   sector: string | null; stage: string | null;
   regions: string[] | null; geographyIncomplete?: boolean;
   minimumCheck: number | null; currency: string | null;
+  /**
+   * D10483 (#10483): when each source ROW last changed, as its `updated_at`
+   * (any column of that row moves it, so it is never presented as the date
+   * one value was set). Null or absent when the row records none.
+   */
+  updatedAt?: { project?: string | null; deal?: string | null; markets?: string | null };
 };
 type CriterionState = 'match' | 'outside' | 'not_set' | 'not_recorded';
-type Criterion = { key: 'sector' | 'stage' | 'region' | 'ticket'; state: CriterionState; source: string; reason: string };
+type Criterion = { key: 'sector' | 'stage' | 'region' | 'ticket'; state: CriterionState; source: string; reason: string;
+  /** D10483: the source row's `updated_at` as an ISO date, or null when the row records none. Never the request's time. */
+  source_updated_at: string | null };
+/** D10483: an ISO date (YYYY-MM-DD) from a stored timestamp, or null. */
+export const rowDate = (v: unknown): string | null => {
+  const d = typeof v === 'string' ? v.slice(0, 10) : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+};
 const normalize = (v: string) => v.trim().toLowerCase().replace(/[_\s]+/g, '-');
 const stageKey = (v: string) => normalize(v).replace(/^preseed$/, 'pre-seed');
 const includes = (values: string[], value: string, key = normalize) => values.some(v => key(v) === key(value));
@@ -48,18 +61,19 @@ export function thesisRegion(region: string): string | null {
   return regions[region] ?? null;
 }
 
-export type FitGeography = { regions: string[] | null; geographyIncomplete: boolean; unreadable?: boolean };
+/** D10483: `updatedAt` is the oldest `updated_at` among the market rows read, the ones that decide the region. */
+export type FitGeography = { regions: string[] | null; geographyIncomplete: boolean; unreadable?: boolean; updatedAt?: string | null };
 /** SCORING's Geographic facts cite Grow's recorded markets; never parse projects.hq.
  * One bound query serves the batch. A malformed source row stays local to its project.
  */
 export async function readFitGeographies(env: Env, projectIds: number[]): Promise<Map<number, FitGeography>> {
-  const grouped = new Map(projectIds.map(id => [id, { regions: [] as string[], geographyIncomplete: false, unreadable: false }]));
+  const grouped = new Map(projectIds.map(id => [id, { regions: [] as string[], geographyIncomplete: false, unreadable: false, updatedAt: null as string | null }]));
   if (!grouped.size) return new Map();
-  const rows = await env.DB.prepare(`SELECT m.project_id, m.geography_ref, c.region FROM markets m
+  const rows = await env.DB.prepare(`SELECT m.project_id, m.geography_ref, c.region, m.updated_at FROM markets m
     LEFT JOIN research_countries c ON c.code = m.geography_ref
     WHERE m.project_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
     AND m.state IN ('considering','entering','served')`).bind(JSON.stringify([...grouped.keys()]))
-    .all<{ project_id: number; geography_ref: string | null; region: string | null }>();
+    .all<{ project_id: number; geography_ref: string | null; region: string | null; updated_at: string | null }>();
   if (!Array.isArray(rows.results)) throw new Error('geography_unreadable');
   for (const row of rows.results) {
     const entry = grouped.get(row.project_id);
@@ -67,6 +81,8 @@ export async function readFitGeographies(env: Env, projectIds: number[]): Promis
     if ((row.region != null && typeof row.region !== 'string') || (row.geography_ref != null && typeof row.geography_ref !== 'string')) {
       entry.unreadable = true; continue;
     }
+    const at = rowDate(row.updated_at);
+    if (at && (!entry.updatedAt || at < entry.updatedAt)) entry.updatedAt = at;
     const region = row.region ? thesisRegion(row.region) : null;
     if (region) entry.regions.push(region); else entry.geographyIncomplete = true;
   }
@@ -89,11 +105,12 @@ export function computeThesisFit(thesis: Thesis | null, facts: FitFacts) {
   const criteria: Criterion[] = [];
   function choice(key: 'sector' | 'stage', wanted: string[], excluded: string[], actual: string | null) {
     const source = `projects.${key}`;
-    if (!wanted.length && !excluded.length) { criteria.push({ key, source, state: 'not_set', reason: 'No thesis preference is recorded for this criterion.' }); return; }
-    if (!actual?.trim()) { criteria.push({ key, source, state: 'not_recorded', reason: 'The venture has not recorded this criterion.' }); return; }
+    const source_updated_at = rowDate(facts.updatedAt?.project);
+    if (!wanted.length && !excluded.length) { criteria.push({ key, source, source_updated_at, state: 'not_set', reason: 'No thesis preference is recorded for this criterion.' }); return; }
+    if (!actual?.trim()) { criteria.push({ key, source, source_updated_at, state: 'not_recorded', reason: 'The venture has not recorded this criterion.' }); return; }
     const canonical = key === 'stage' ? stageKey : normalize;
     const match = !includes(excluded, actual, canonical) && (!wanted.length || includes(wanted, actual, canonical));
-    criteria.push({ key, source, state: match ? 'match' : 'outside', reason: match
+    criteria.push({ key, source, source_updated_at, state: match ? 'match' : 'outside', reason: match
       ? 'The recorded value matches your thesis.' : 'The recorded value is outside your thesis.' });
   }
   const t = thesis ?? { sectors: [], stages: [], regions: [], excludedSectors: [], excludedStages: [], ticketMin: null, ticketMax: null };
@@ -101,7 +118,7 @@ export function computeThesisFit(thesis: Thesis | null, facts: FitFacts) {
   choice('sector', t.sectors, t.excludedSectors, facts.sector);
   choice('stage', t.stages, t.excludedStages, facts.stage);
   const regionMatch = facts.regions?.some(r => includes(t.regions, r)) ?? false;
-  criteria.push({ key: 'region', source: 'markets.geography_ref → research_countries.region',
+  criteria.push({ key: 'region', source: 'markets.geography_ref → research_countries.region', source_updated_at: rowDate(facts.updatedAt?.markets),
     state: !t.regions.length ? 'not_set' : regionMatch ? 'match' : !facts.regions?.length || facts.geographyIncomplete ? 'not_recorded' : 'outside',
     reason: !t.regions.length ? 'No thesis region is recorded.' : regionMatch ? 'A recorded market region matches your thesis.'
       : !facts.regions?.length || facts.geographyIncomplete ? 'Market geography is not fully recorded.' : 'The recorded market regions are outside your thesis.' });
@@ -111,7 +128,7 @@ export function computeThesisFit(thesis: Thesis | null, facts: FitFacts) {
   // Only a thesis maximum can constrain that floor; a thesis minimum alone cannot.
   const comparable = minimumCheck != null && facts.currency === 'USD' && t.ticketMax != null;
   const ticketMatch = comparable && minimumCheck <= t.ticketMax!;
-  criteria.push({ key: 'ticket', source: 'deals.minimum_check + deals.currency',
+  criteria.push({ key: 'ticket', source: 'deals.minimum_check + deals.currency', source_updated_at: rowDate(facts.updatedAt?.deal),
     state: !ticketSet ? 'not_set' : !comparable ? 'not_recorded' : ticketMatch ? 'match' : 'outside',
     reason: !ticketSet ? 'No thesis ticket range is recorded.' : !comparable ? 'A comparable USD minimum check and thesis maximum ticket are not recorded.'
       : ticketMatch ? 'The recorded minimum check does not exceed your maximum ticket; no allocation is assumed.'

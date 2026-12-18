@@ -93,10 +93,12 @@ export default function PartnerWorkspaceTabs({ set, user, children }) {
   const rail = <WorkerRail workspace={railMeta.workspace} role="partner" note={railMeta.note} />;
   return (
     <RailFrame rail={rail}>
+      {/* D9863 (#9863): every page these tabs wrap draws its own <h1>, so the shell's title is a <p>. */}
       <PartnerWorkspaceShell
         {...meta}
         tabs={visibleTabs}
         rail={false}
+        titleAs="p"
       >
         {children}
       </PartnerWorkspaceShell>

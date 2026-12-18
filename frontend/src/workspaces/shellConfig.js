@@ -171,6 +171,9 @@ const RESEARCH_ZONES = {
     { slug: 'library', label: 'Library', archetype: A.COLLECTION },
   ],
   investor: [
+    // D9744 (#9744): My Research for an investor, first as the founder's is; the
+    // project store is owner-scoped, so it lists only the investor's own projects.
+    { slug: 'projects', label: 'My Research', archetype: A.COLLECTION },
     { slug: 'ask', label: 'Ask', archetype: A.FEED },
     { slug: 'diligence', label: 'Diligence', archetype: A.COLLECTION },
     { slug: 'benchmarking', label: 'Benchmarking', archetype: A.ANALYTICS },

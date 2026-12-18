@@ -158,8 +158,28 @@ const COMPARABLE = `fact = 'initial_cheque' AND qualifier IN ('range', 'lower_bo
 
 const FACT_OF = { stage: 'investment_stage', invests_in: 'investment_geography' } as const;
 
-const uidsWith = (fact: string) => `SELECT fund_uid FROM ${FACT_STMT[fact]}`;
-const uidsWithTerm = (fact: string) => `SELECT st.fund_uid FROM ${FACT_STMT[fact]} st
+/**
+ * D7844 (#7844): a statement read (`stmt`, a literal of this file) with the
+ * statements a vehicle's manager states for it beside its own. `managed` is
+ * researchFundOrgRole.ts's `managedPairs` literal: `(vehicle_uid,
+ * manager_uid)` for a recorded, sourced 'manages' relationship between
+ * organisations the viewer may see. A manager's statement is read under the
+ * vehicle's uid with `manager_uid` naming the manager row; the vehicle's own
+ * statements carry `manager_uid` null. With no pairs literal (no organisation
+ * store) the read is the row's own statements, as before D7844. One hop: only
+ * the manager row's own statements are lent, never one it was lent.
+ */
+export function withManager(stmt: string, managed: string | null | undefined): string {
+  if (!managed) return stmt;
+  return `(SELECT s0.*, NULL AS manager_uid FROM ${stmt} s0
+    UNION ALL
+    SELECT s1.id, mp.vehicle_uid, s1.fact, s1.wording, s1.source_name, s1.source_url, s1.reported_on, s1.imported_on,
+           s1.qualifier, s1.min_cents, s1.max_cents, s1.point_cents, s1.currency, s1.currency_basis, s1.fund_uid
+      FROM ${stmt} s1 JOIN ${managed} mp ON mp.manager_uid = s1.fund_uid)`;
+}
+
+const uidsWith = (fact: string, managed?: string | null) => `SELECT fund_uid FROM ${withManager(FACT_STMT[fact], managed)}`;
+const uidsWithTerm = (fact: string, managed?: string | null) => `SELECT st.fund_uid FROM ${withManager(FACT_STMT[fact], managed)} st
   JOIN research_fund_observation_terms t ON t.observation_id = st.id
  WHERE st.fact = '${fact}' AND t.vocabulary = ? AND t.term = ?`;
 
@@ -206,26 +226,27 @@ export const REPORTED_BASIS = 'The reported date is the latest of the row\'s own
  * `omit`. Each is a literal; every value goes into `binds`. Only called when
  * the store can be read.
  */
-export function mandateConditions(q: MandateQuery, omit: 'stage' | 'invests_in' | 'cheque' | string | null) {
+export function mandateConditions(q: MandateQuery, omit: 'stage' | 'invests_in' | 'cheque' | string | null, managed?: string | null) {
   const where: string[] = [];
   const binds: unknown[] = [];
+  const cheques = withManager(CHEQUE_STMT, managed);
   if (q.stage && omit !== 'stage') {
-    if (q.stage === 'none') where.push(`uid NOT IN (${uidsWith(FACT_OF.stage)})`);
-    else { where.push(`uid IN (${uidsWithTerm(FACT_OF.stage)})`); binds.push('stage', q.stage); }
+    if (q.stage === 'none') where.push(`uid NOT IN (${uidsWith(FACT_OF.stage, managed)})`);
+    else { where.push(`uid IN (${uidsWithTerm(FACT_OF.stage, managed)})`); binds.push('stage', q.stage); }
   }
   if (q.invests_in && omit !== 'invests_in') {
-    if (q.invests_in === 'none') where.push(`uid NOT IN (${uidsWith(FACT_OF.invests_in)})`);
-    else { where.push(`uid IN (${uidsWithTerm(FACT_OF.invests_in)})`); binds.push(q.invests_in.vocabulary, q.invests_in.term); }
+    if (q.invests_in === 'none') where.push(`uid NOT IN (${uidsWith(FACT_OF.invests_in, managed)})`);
+    else { where.push(`uid IN (${uidsWithTerm(FACT_OF.invests_in, managed)})`); binds.push(q.invests_in.vocabulary, q.invests_in.term); }
   }
   if (q.cheque != null && omit !== 'cheque') {
-    if (q.cheque === 'none') where.push(`uid NOT IN (${uidsWith('initial_cheque')})`);
+    if (q.cheque === 'none') where.push(`uid NOT IN (${uidsWith('initial_cheque', managed)})`);
     else if (q.cheque === 'worded') {
-      where.push(`uid IN (${uidsWith('initial_cheque')}) AND uid NOT IN (SELECT fund_uid FROM ${CHEQUE_STMT} WHERE ${COMPARABLE})`);
+      where.push(`uid IN (${uidsWith('initial_cheque', managed)}) AND uid NOT IN (SELECT fund_uid FROM ${cheques} WHERE ${COMPARABLE})`);
     } else {
       // The store keeps hundredths whatever the currency (researchFundObservations' CENT_DIGITS), so the
       // asked amount is scaled the same way, not by lib/money's minor unit, which differs for JPY or KWD.
       const cents = Math.round(q.cheque * 10 ** CENT_DIGITS);
-      where.push(`uid IN (SELECT fund_uid FROM ${CHEQUE_STMT} WHERE ${COMPARABLE} AND currency = ?
+      where.push(`uid IN (SELECT fund_uid FROM ${cheques} WHERE ${COMPARABLE} AND currency = ?
         AND (min_cents IS NULL OR min_cents <= ?) AND (max_cents IS NULL OR max_cents >= ?))`);
       binds.push(q.cheque_currency, cents, cents);
     }
@@ -284,9 +305,10 @@ export const STAGE_LABEL: Readonly<Record<string, string>> = {
  * every other filter applied): rows per term, `none` and the unmapped rows.
  * A row two sources call seed counts once.
  */
-export async function termFacet(env: Env, which: 'stage' | 'invests_in', matches: string, binds: unknown[], countryNames: Map<string, string>) {
+export async function termFacet(env: Env, which: 'stage' | 'invests_in', matches: string, binds: unknown[], countryNames: Map<string, string>, managed?: string | null) {
   const fact = FACT_OF[which];
-  const one = FACT_STMT[fact];
+  // D7844: a row counts once per term, whether the statement is its own or its manager's (`withManager`).
+  const one = withManager(FACT_STMT[fact], managed);
   const rows = await env.DB.prepare(
     `WITH m AS MATERIALIZED (${matches})
      SELECT 'term' AS k, t.vocabulary AS vocabulary, t.term AS v, COUNT(DISTINCT st.fund_uid) AS n
@@ -330,20 +352,21 @@ export async function termFacet(env: Env, which: 'stage' | 'invests_in', matches
  * statements hold none comparable in the asked currency; without one, the
  * worded rows.
  */
-export async function chequeFacet(env: Env, q: MandateQuery, matches: string, binds: unknown[]) {
+export async function chequeFacet(env: Env, q: MandateQuery, matches: string, binds: unknown[], managed?: string | null) {
   const asked = typeof q.cheque === 'number';
+  const cheques = withManager(CHEQUE_STMT, managed);
   const rows = await env.DB.prepare(
     `WITH m AS MATERIALIZED (${matches})
      SELECT 'currency' AS k, currency AS v, COUNT(DISTINCT fund_uid) AS n, MIN(min_cents) AS lo, MAX(max_cents) AS hi
-       FROM ${CHEQUE_STMT} WHERE ${COMPARABLE} AND fund_uid IN (SELECT uid FROM m) GROUP BY currency
+       FROM ${cheques} WHERE ${COMPARABLE} AND fund_uid IN (SELECT uid FROM m) GROUP BY currency
      UNION ALL
      SELECT 'worded', NULL, COUNT(*), NULL, NULL FROM m
-      WHERE uid IN (${uidsWith('initial_cheque')}) AND uid NOT IN (SELECT fund_uid FROM ${CHEQUE_STMT} WHERE ${COMPARABLE})
+      WHERE uid IN (${uidsWith('initial_cheque', managed)}) AND uid NOT IN (SELECT fund_uid FROM ${cheques} WHERE ${COMPARABLE})
      UNION ALL
-     SELECT 'none', NULL, COUNT(*), NULL, NULL FROM m WHERE uid NOT IN (${uidsWith('initial_cheque')})
+     SELECT 'none', NULL, COUNT(*), NULL, NULL FROM m WHERE uid NOT IN (${uidsWith('initial_cheque', managed)})
      UNION ALL
      SELECT 'not_comparable', NULL, COUNT(*), NULL, NULL FROM m
-      WHERE uid IN (${uidsWith('initial_cheque')}) AND uid NOT IN (SELECT fund_uid FROM ${CHEQUE_STMT} WHERE ${COMPARABLE} AND currency = ?)`,
+      WHERE uid IN (${uidsWith('initial_cheque', managed)}) AND uid NOT IN (SELECT fund_uid FROM ${cheques} WHERE ${COMPARABLE} AND currency = ?)`,
   ).bind(...binds, asked ? q.cheque_currency : null).all<{ k: string; v: string | null; n: number; lo: number | null; hi: number | null }>();
   const list = rows.results || [];
   const pick = (k: string) => Number(list.find((x) => x.k === k)?.n ?? 0);
@@ -364,6 +387,8 @@ interface StatementRow {
   reported_on: string | null; imported_on: string | null; qualifier: Qualifier | null; min_cents: number | null;
   max_cents: number | null; point_cents: number | null; currency: string | null; currency_basis: CurrencyBasis | null;
   terms: string | null;
+  /** D7844: the manager row whose statement this is, when it is lent to a vehicle; null for the row's own. */
+  manager_uid?: string | null;
 }
 
 const isComparable = (s: Pick<StatementRow, 'fact' | 'qualifier' | 'currency_basis' | 'currency'>) =>
@@ -385,15 +410,16 @@ export const MANDATE_NOT_RECORDED = 'Not recorded: no served source states this'
  * the number of sources and each statement's provenance. Only these three
  * facts are read, so a description or any other fact never reaches it.
  */
-export async function readMandates(env: Env, uids: string[]) {
+export async function readMandates(env: Env, uids: string[], managed?: string | null) {
   const out = new Map<string, ReturnType<typeof summarise>>();
   if (!uids.length) return out;
   const r = await env.DB.prepare(
     `SELECT st.fund_uid, st.fact, st.wording, st.source_name, st.source_url, st.reported_on, st.imported_on,
             st.qualifier, st.min_cents, st.max_cents, st.point_cents, st.currency, st.currency_basis,
+            ${managed ? 'st.manager_uid' : 'NULL'} AS manager_uid,
             (SELECT json_group_array(json_object('vocabulary', t.vocabulary, 'term', t.term))
                FROM research_fund_observation_terms t WHERE t.observation_id = st.id) AS terms
-       FROM ${MANDATE_STMT} st
+       FROM ${withManager(MANDATE_STMT, managed)} st
       WHERE st.fund_uid IN (SELECT value FROM json_each(?))`,
   ).bind(JSON.stringify([...new Set(uids)])).all<StatementRow>();
   const by = new Map<string, StatementRow[]>();
@@ -402,6 +428,9 @@ export async function readMandates(env: Env, uids: string[]) {
   return out;
 }
 
+/** D7844: a manager's statement lent to a vehicle says so, and names the manager row; the row's own carries nothing new. */
+const lent = (s: StatementRow) => (s.manager_uid ? { stated_for: 'manager' as const, manager_uid: s.manager_uid } : {});
+
 const provenance = (s: StatementRow) => ({
   source_name: s.source_name, source_url: s.source_url, reported_on: s.reported_on, imported_on: s.imported_on,
 });
@@ -409,7 +438,7 @@ const provenance = (s: StatementRow) => ({
 function termBlock(list: StatementRow[], vocab: (t: { vocabulary: string; term: string }) => boolean) {
   const statements = list.sort(compareStatements as (a: StatementRow, b: StatementRow) => number).map((s) => {
     const terms = parseTerms(s.terms).filter(vocab);
-    return { wording: s.wording, qualifier: null, terms: terms.map((t) => t.term), provenance: provenance(s), _terms: terms };
+    return { wording: s.wording, qualifier: null, terms: terms.map((t) => t.term), provenance: provenance(s), ...lent(s), _terms: terms };
   });
   const seen = new Map<string, { vocabulary: string; term: string }>();
   for (const s of statements) for (const t of s._terms) seen.set(`${t.vocabulary}:${t.term}`, t);
@@ -448,7 +477,7 @@ function summarise(rows: StatementRow[]) {
       source_count: sources(ch),
       statements: ch.map((s) => ({
         wording: s.wording, qualifier: s.qualifier, min_cents: s.min_cents, max_cents: s.max_cents, point_cents: s.point_cents,
-        currency: s.currency, currency_basis: s.currency_basis, comparable: isComparable(s), provenance: provenance(s),
+        currency: s.currency, currency_basis: s.currency_basis, comparable: isComparable(s), provenance: provenance(s), ...lent(s),
       })),
       ...(ch.length ? {} : { reason: MANDATE_NOT_RECORDED }),
     },
@@ -457,4 +486,4 @@ function summarise(rows: StatementRow[]) {
 
 export const MANDATE_UNAVAILABLE_BLOCK = { status: 'unavailable' as const, reason: MANDATE_UNAVAILABLE };
 
-export const MANDATE_BASIS = 'Stage, where a fund invests and its cheque come from each source\'s own current statement about that row; nothing is inherited between a manager and its vehicles. Where it invests is literal: a statement that names a region matches that region only, never its countries, and a country never matches a region. It is never read from the headquarters. A cheque amount is compared only with a stated range or bound in the asked currency; an average, a typical amount or an amount with no stated currency is never compared.';
+export const MANDATE_BASIS = 'Stage, where a fund invests and its cheque come from each source\'s own current statement about that row; nothing is inherited between a manager and its vehicles, except that where a sourced manages relationship joins their organisations the manager\'s own current statement also answers for the vehicle, marked as stated for the manager. Where it invests is literal: a statement that names a region matches that region only, never its countries, and a country never matches a region. It is never read from the headquarters. A cheque amount is compared only with a stated range or bound in the asked currency; an average, a typical amount or an amount with no stated currency is never compared.';

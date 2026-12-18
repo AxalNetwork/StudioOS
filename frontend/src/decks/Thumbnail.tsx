@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { TemplateMeta } from './templates';
-import type { DeckData } from './DeckBase';
+import { DeckHeadingsContext, type DeckData } from './DeckBase';
 import { previewDataFor } from './sample';
 // The first `.tsx` caller of the JS logger. `frontend/tsconfig.json` sets
 // `allowJs: true` with `checkJs: false` for exactly this — the module is
@@ -176,7 +176,10 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({ template, data, slideIndex
               left: 0,
             }}
           >
-            <Comp data={data ?? previewDataFor(template.key)} editable={false} />
+            {/* D9863 (#9863): a thumbnail's slide titles are not the page's headings. */}
+            <DeckHeadingsContext.Provider value={false}>
+              <Comp data={data ?? previewDataFor(template.key)} editable={false} />
+            </DeckHeadingsContext.Provider>
           </div>
         )}
       </div>

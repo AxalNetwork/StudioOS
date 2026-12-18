@@ -30,6 +30,7 @@ import {
   claimOrResumeJob, completeJobRun,
 } from './cohortTiming';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
+import { cohortRollEvent, cohortActivationEvent } from './applicationDecisionEvents';
 
 export const APP_REMINDER_THRESHOLDS_HOURS = [72, 24] as const;
 export const DEFAULT_MIN_COHORT_SIZE = 1;
@@ -537,10 +538,14 @@ async function evaluateCapacity(env: Env, nowMs: number): Promise<void> {
       await assignApplicationToCycle(env, m.application_id, m.user_id, nextCycle.id, {
         status: m.status, rolledFromCycleId: cyc.id,
       });
-      await env.DB.prepare(
-        `UPDATE cohort_applicants SET status = 'rolled_forward', decided_at = datetime('now'), decided_by = 'system',
-                decision_reason = ? WHERE id = ? AND status != 'rolled_forward'`,
-      ).bind(`Below minimum cohort size (${approved} approved < ${min}) — combined into ${nextLabel}`, m.id).run();
+      // D10429: the roll and its event are one batch.
+      await env.DB.batch([
+        cohortRollEvent(env.DB, { rowId: m.id, actor: 'system' }),
+        env.DB.prepare(
+          `UPDATE cohort_applicants SET status = 'rolled_forward', decided_at = datetime('now'), decided_by = 'system',
+                  decision_reason = ? WHERE id = ? AND status != 'rolled_forward'`,
+        ).bind(`Below minimum cohort size (${approved} approved < ${min}) — combined into ${nextLabel}`, m.id),
+      ]);
       await notifyOnce(env, {
         userId: m.user_id, cycleId: cyc.id, notifType: 'cohorts_combined',
         title: `Your Spin-Out Lab cohort moved to ${nextLabel}`,
@@ -608,6 +613,9 @@ async function activateDueCycles(env: Env, nowMs: number): Promise<void> {
           env.DB.prepare(
             `UPDATE spinout_applications SET status = 'accepted', decided_at = datetime('now') WHERE id = ? AND status = 'pending'`,
           ).bind(a.application_id),
+          // D10429: the activation's event, read before the row moves; the
+          // activation stays the batch's last statement.
+          cohortActivationEvent(env.DB, { rowId: a.id }),
           env.DB.prepare(
             `UPDATE cohort_applicants SET status = 'activated', decided_at = datetime('now') WHERE id = ? AND status = 'approved'`,
           ).bind(a.id),
@@ -645,10 +653,14 @@ async function activateDueCycles(env: Env, nowMs: number): Promise<void> {
         await assignApplicationToCycle(env, m.application_id, m.user_id, nextCycle.id, {
           status: m.status, rolledFromCycleId: cyc.id,
         });
-        await env.DB.prepare(
-          `UPDATE cohort_applicants SET status = 'rolled_forward', decided_at = datetime('now'), decided_by = 'system',
-                  decision_reason = 'Undecided at cohort start — carried to the next cycle' WHERE id = ? AND status != 'rolled_forward'`,
-        ).bind(m.id).run();
+        // D10429: the roll and its event are one batch.
+        await env.DB.batch([
+          cohortRollEvent(env.DB, { rowId: m.id, actor: 'system' }),
+          env.DB.prepare(
+            `UPDATE cohort_applicants SET status = 'rolled_forward', decided_at = datetime('now'), decided_by = 'system',
+                    decision_reason = 'Undecided at cohort start — carried to the next cycle' WHERE id = ? AND status != 'rolled_forward'`,
+          ).bind(m.id),
+        ]);
       }
     }
     await env.DB.prepare(

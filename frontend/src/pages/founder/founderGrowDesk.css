@@ -34,3 +34,6 @@
 .dark .a5-funds b{color:#eee9f1}
 .dark .a5-funds p,.dark .a5-funds span{color:#bbb3c2}
 .dark .a5-funds small{color:#c4b5fd}
+/* D9862 (#9862): the rail titles and labels (and the Eadwyn trust line, which takes `.a5-rail span`) had no dark
+   colour and read 3.47:1; #aaa1b5 reads 6.05:1 on the dark rail. */
+.dark .a5-rail-title,.dark .a5-rail span{color:#aaa1b5}

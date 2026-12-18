@@ -20,18 +20,25 @@ const ResearchProject = lazy(() => import('../pages/research/ResearchProject'));
  * D7729 (#7729): the Study tab is one route with an optional `:section`, so
  * `/study` is the study home and each section (`study/sections/`) needs no
  * route line of its own.
+ *
+ * D9744 (#9744): the investor shell lists My Research too, so an investor is
+ * admitted and browses in their own shell (`researchRole` stays `investor`).
+ * Nothing an investor reads widens: every project route answers only the
+ * caller's own rows (`checkProjectOwner`, `owner_user_id = ?`). The advisor and
+ * partner shells have no such zone, so they stay refused. The role lists stay
+ * literal: `route_role_zone_contract.test.mjs` reads them from this file.
  */
 export default function researchProjectsRoutes({ guard, labRoles, effectiveRole }) {
   const researchRole = (!effectiveRole || effectiveRole === 'admin') ? 'founder' : effectiveRole;
   return (
     <>
-      <Route path="/research/projects" element={guard(labRoles(['admin', 'founder']), <MyResearch role={researchRole} />)} />
-      <Route path="/research/projects/:uid" element={guard(labRoles(['admin', 'founder']), <ResearchProject role={researchRole} tab="overview" />)} />
-      <Route path="/research/projects/:uid/evidence" element={guard(labRoles(['admin', 'founder']), <ResearchProject role={researchRole} tab="evidence" />)} />
-      <Route path="/research/projects/:uid/findings" element={guard(labRoles(['admin', 'founder']), <ResearchProject role={researchRole} tab="findings" />)} />
-      <Route path="/research/projects/:uid/comparisons" element={guard(labRoles(['admin', 'founder']), <ResearchProject role={researchRole} tab="comparisons" />)} />
-      <Route path="/research/projects/:uid/brief" element={guard(labRoles(['admin', 'founder']), <ResearchProject role={researchRole} tab="brief" />)} />
-      <Route path="/research/projects/:uid/study/:section?" element={guard(labRoles(['admin', 'founder']), <ResearchProject role={researchRole} tab="study" />)} />
+      <Route path="/research/projects" element={guard(labRoles(['admin', 'founder', 'investor']), <MyResearch role={researchRole} />)} />
+      <Route path="/research/projects/:uid" element={guard(labRoles(['admin', 'founder', 'investor']), <ResearchProject role={researchRole} tab="overview" />)} />
+      <Route path="/research/projects/:uid/evidence" element={guard(labRoles(['admin', 'founder', 'investor']), <ResearchProject role={researchRole} tab="evidence" />)} />
+      <Route path="/research/projects/:uid/findings" element={guard(labRoles(['admin', 'founder', 'investor']), <ResearchProject role={researchRole} tab="findings" />)} />
+      <Route path="/research/projects/:uid/comparisons" element={guard(labRoles(['admin', 'founder', 'investor']), <ResearchProject role={researchRole} tab="comparisons" />)} />
+      <Route path="/research/projects/:uid/brief" element={guard(labRoles(['admin', 'founder', 'investor']), <ResearchProject role={researchRole} tab="brief" />)} />
+      <Route path="/research/projects/:uid/study/:section?" element={guard(labRoles(['admin', 'founder', 'investor']), <ResearchProject role={researchRole} tab="study" />)} />
     </>
   );
 }

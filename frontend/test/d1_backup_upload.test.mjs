@@ -44,6 +44,18 @@ console.log(JSON.stringify({ success: true, result: { status, id: '${tokenId}' }
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const flag = name => args[args.indexOf(name) + 1];
+if (args[0] === 's3api' && args[1] === 'head-object') {
+  // D7127: the write-once check. Same credentials and endpoint as the upload.
+  if (flag('--bucket') !== 'studioos-backups' || flag('--key') !== '${key}' ||
+      flag('--endpoint-url') !== 'https://${account}.r2.cloudflarestorage.com' || flag('--region') !== 'auto' ||
+      process.env.AWS_ACCESS_KEY_ID !== '${tokenId}' || process.env.AWS_SECRET_ACCESS_KEY !== '${secret}' ||
+      process.env.CLOUDFLARE_API_TOKEN) process.exit(68);
+  fs.appendFileSync('calls', 'head\\n');
+  if (process.env.MODE === 'exists') { console.log('{"ContentLength": 1}'); process.exit(0); }
+  if (process.env.MODE === 'head-denied') { console.error('An error occurred (403) when calling the HeadObject operation: Forbidden'); process.exit(254); }
+  console.error('An error occurred (404) when calling the HeadObject operation: Not Found');
+  process.exit(254);
+}
 const cp = args.indexOf('cp');
 if (!args.includes('s3') || cp < 0 || fs.statSync(args[cp + 1]).size !== ${exportBytes} ||
     args[cp + 2] !== 's3://studioos-backups/${key}' ||
@@ -71,7 +83,7 @@ for (const scope of ['user', 'account']) {
   test(`large D1 backup uploads the original export using ${scope}-owned credentials`, t => {
     const result = exerciseUpload(t, scope);
     assert.equal(result.status, 0);
-    assert.deepEqual(result.calls, scope === 'user' ? ['user', 'upload'] : ['user', 'account', 'upload']);
+    assert.deepEqual(result.calls, scope === 'user' ? ['user', 'head', 'upload'] : ['user', 'account', 'head', 'upload']);
   });
 }
 
@@ -85,5 +97,19 @@ test('an inactive token stops the backup before upload', t => {
 test('a rejected transfer fails the workflow upload step', t => {
   const result = exerciseUpload(t, 'upload-failure');
   assert.notEqual(result.status, 0);
-  assert.deepEqual(result.calls, ['user', 'upload']);
+  assert.deepEqual(result.calls, ['user', 'head', 'upload']);
+});
+
+// D7127: every run names its own key, so a key that already exists is someone's backup,
+// perhaps the one the heartbeat advertises. It is never written over.
+test('an object already at the key is never written over', t => {
+  const result = exerciseUpload(t, 'exists');
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(result.calls, ['user', 'head']);
+});
+
+test('a key whose absence cannot be confirmed stops the upload (fail closed)', t => {
+  const result = exerciseUpload(t, 'head-denied');
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(result.calls, ['user', 'head']);
 });

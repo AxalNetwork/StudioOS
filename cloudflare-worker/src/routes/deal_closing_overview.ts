@@ -6,7 +6,8 @@
  *               unreleased preparation (`hiddenDealIds('transactional')`)
  *   checklist   the deal's closing checklist (`closingChecklistForDeal`): items done of items counted
  *   envelopes   the deal's envelopes this caller may read (`esignEnvelopeScope`): executed of total,
- *               and signatures outstanding on paper out for signature
+ *               signatures outstanding on paper out for signature, and how many are rejected, void or of a
+ *               status no mapping knows (`services/closingStatus.ts`, D10459)
  *   conditions  open IC conditions (`openConditionsOnDeal`): the number the caller may see; another
  *               firm's open condition only holds the deal, with no number, as `transfer-gate` says
  *   transfer    whether a transfer is recorded on the deal (`deal_transfers`)
@@ -18,11 +19,12 @@
  */
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
+import { closingStateOf, outstandingOn } from '../services/closingStatus';
 import { requireAuth } from '../auth';
 import type { RouteMount } from '../util/routeRegistry';
 import deals, { closingChecklistForDeal } from './deals';
 import { openConditionsOnDeal } from './ic';
-import { readableWorkspaceDealIds } from '../services/dealAccess';
+import { dealAudiences, readableWorkspaceDealIds } from '../services/dealAccess';
 import { hiddenDealIds } from '../services/dealPreparation';
 import { esignEnvelopeScope } from '../services/tenancyScope';
 import { listClosings, readClosing } from '../services/closings';
@@ -69,21 +71,31 @@ export function checklistPart(list: any): Part {
  * for signature (`sent`); an envelope that records no recipient cannot be counted and is reported
  * apart (`uncounted`), never folded in as 0.
  */
+/**
+ * The envelopes part, through the one status mapping (D10459, `services/closingStatus.ts`): signatures outstanding
+ * are the unsigned recipients on sent and partly signed paper; executed, rejected and void paper adds none, whatever
+ * its counts; an awaiting envelope with no recipient count is `uncounted`, never 0; a status the mapping does not
+ * know is `unrecognised`, never read as sent.
+ */
 export function envelopesPart(rows: Array<{ status: string; recipient_count: number; signed_count: number }>): Part {
   if (!rows.length) return unrecorded(OVERVIEW_REASONS.noEnvelopes);
   let outstanding = 0; let uncounted = 0;
+  const states = rows.map((e) => closingStateOf(e));
   for (const e of rows) {
-    if (e.status !== 'sent') continue;
-    const need = Number(e.recipient_count);
-    if (!Number.isFinite(need) || need <= 0) { uncounted += 1; continue; }
-    outstanding += Math.max(0, need - (Number(e.signed_count) || 0));
+    const o = outstandingOn(e);
+    if (!o.counted) uncounted += 1;
+    else outstanding += o.outstanding;
   }
+  const n = (s: string) => states.filter((x) => x === s).length;
   return {
     state: 'recorded',
-    executed: rows.filter((e) => e.status === 'completed').length,
+    executed: n('executed'),
     total: rows.length,
     signatures_outstanding: outstanding,
     uncounted,
+    rejected: n('rejected'),
+    void: n('void'),
+    unrecognised: n('unrecognised'),
   };
 }
 
@@ -101,11 +113,24 @@ async function envelopesByDeal(env: Env, user: User, dealIds: number[]) {
   return out;
 }
 
-async function transfersByDeal(env: Env, dealIds: number[]) {
-  const res = await env.DB.prepare(
-    `SELECT deal_id, COUNT(*) AS n FROM deal_transfers
-      WHERE deal_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) GROUP BY deal_id`,
-  ).bind(JSON.stringify(dealIds)).all<{ deal_id: number; n: number }>();
+/**
+ * Transfers per deal. `investorId` set: only the transfers recorded against that investor's own closing line
+ * (D6866-p3, owner 2026-12-10: an investor reads only the transfers they are party to).
+ */
+async function transfersByDeal(env: Env, dealIds: number[], investorId: number | null = null) {
+  if (!dealIds.length) return new Map<number, number>();
+  const res = await (investorId == null
+    ? env.DB.prepare(
+      `SELECT deal_id, COUNT(*) AS n FROM deal_transfers
+        WHERE deal_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) GROUP BY deal_id`,
+    ).bind(JSON.stringify(dealIds))
+    : env.DB.prepare(
+      `SELECT deal_id, COUNT(*) AS n FROM deal_transfers
+        WHERE deal_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
+          AND closing_line_uid IN (SELECT uid FROM closing_lines WHERE investor_user_id = ?)
+        GROUP BY deal_id`,
+    ).bind(JSON.stringify(dealIds), investorId)
+  ).all<{ deal_id: number; n: number }>();
   return new Map((res.results || []).map((t) => [Number(t.deal_id), Number(t.n) || 0]));
 }
 
@@ -127,10 +152,10 @@ async function closingPart(env: Env, user: User, closings: any[], dealId: number
 r.get('/closing-overview', async (c) => {
   const user = await requireAuth(c);
   // The deal record is the list itself: without it there are no rows to draw, so it alone fails the read.
-  let rows: Array<{ id: number; project_id: number; name: string | null; currency: string | null; capital_committed: number }>;
+  let rows: Array<{ id: number; project_id: number; name: string | null; founder_id: number | null; currency: string | null; capital_committed: number }>;
   try {
     const funded = await c.env.DB.prepare(
-      `SELECT d.id, d.project_id, p.name AS name, d.currency,
+      `SELECT d.id, d.project_id, p.name AS name, p.founder_id AS founder_id, d.currency,
               (SELECT COALESCE(SUM(cm.amount), 0) FROM commitments cm WHERE cm.deal_id = d.id AND cm.status = 'confirmed') AS capital_committed
          FROM deals d JOIN projects p ON p.id = d.project_id
         WHERE d.status = 'funded' AND p.deleted_at IS NULL
@@ -149,7 +174,16 @@ r.get('/closing-overview', async (c) => {
 
   // The batched reads: one failure costs that part on every row, and nothing else.
   const envelopes = await envelopesByDeal(c.env, user, ids).catch(() => null);
-  const transfers = await transfersByDeal(c.env, ids).catch(() => null);
+  // D6866-p3: a deal the caller reads as one of its investors counts only that investor's own transfers.
+  const transfers = await (async () => {
+    const audiences = await dealAudiences(c.env, user, rows.map((d) => ({ id: Number(d.id), founder_id: d.founder_id })));
+    const own = ids.filter((id) => audiences.get(id) === 'investor');
+    const [all, mine] = await Promise.all([
+      transfersByDeal(c.env, ids.filter((id) => audiences.get(id) !== 'investor')),
+      transfersByDeal(c.env, own, Number(user.id)),
+    ]);
+    return new Map([...all, ...mine]);
+  })().catch(() => null);
   const closings = await listClosings(c.env, user).catch(() => null);
 
   const out = [];

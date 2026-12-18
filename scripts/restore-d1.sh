@@ -135,8 +135,8 @@ if [[ "${SOURCE}" == "independent" ]]; then
   dr_fetch_independent "${SOURCE_ARG}" "${DR_AGE_IDENTITY_FILE:-}" "${TMP}"
 elif [[ "${SOURCE_ARG}" == r2://* ]]; then
   LATEST_KEY="${SOURCE_ARG#r2://"${BUCKET}"/}"
-  if [[ "${LATEST_KEY}" == "${SOURCE_ARG}" ]] || ! [[ "${LATEST_KEY}" =~ ^d1/([a-z0-9-]+/)?backup-[0-9]{4}-[0-9]{2}-[0-9]{2}\.sql$ ]]; then
-    refuse source_invalid "an r2:// source is r2://${BUCKET}/d1/<db>/backup-YYYY-MM-DD.sql"
+  if [[ "${LATEST_KEY}" == "${SOURCE_ARG}" ]] || ! [[ "${LATEST_KEY}" =~ ^d1/([a-z0-9-]+/)?backup-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{1,20}-[0-9]{1,4})?\.sql$ ]]; then
+    refuse source_invalid "an r2:// source is r2://${BUCKET}/d1/<db>/backup-YYYY-MM-DD[-<run>-<attempt>].sql"
   fi
   log "downloading r2://${BUCKET}/${LATEST_KEY} and its manifest"
   dr_fetch_primary "${BUCKET}" "${LATEST_KEY}" "${TMP}"

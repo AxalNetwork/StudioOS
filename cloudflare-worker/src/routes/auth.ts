@@ -1286,12 +1286,24 @@ function publicBase(env: Env): string {
 }
 
 auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link. Please try again in a moment.', async (c) => {
+  // #8755: the scheduled canary's receipt records how long each awaited step took, so a slow start names its own
+  // cause. Only the canary's request is measured; a person's request carries nothing extra.
+  const canary = insertCanaryRows(c.req.raw);
+  let lap = Date.now();
+  const phase = (name: string) => {
+    if (!canary) return;
+    const at = Date.now();
+    (canary.phases ??= {})[name] = at - lap;
+    lap = at;
+  };
   await ensureAuthBlockersSchema(c.env);
+  phase('schema');
   const ip = (c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64);
   const startIpGate = rateGate(
     c, await checkRateLimit(c.env, `magic-start-ip:${ip || 'unknown'}`, 5, 300),
     'Too many requests. Please wait a minute and try again.',
   );
+  phase('rate_ip');
   if (startIpGate) return startIpGate;
   const parsed = await readJson(c);
   if (!parsed.ok) return parsed.res;
@@ -1301,13 +1313,13 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
     c, await checkRateLimit(c.env, `magic-start-email:${email}`, 3, 900),
     'Too many requests for this email. Please wait a few minutes.',
   );
+  phase('rate_email');
   if (startEmailGate) return startEmailGate;
 
   const raw = generateToken();
   const tokenHash = await hashToken(raw);
   const expires = new Date(Date.now() + MAGIC_LINK_TTL_MIN * 60 * 1000).toISOString();
   const ua = (c.req.header('user-agent') || '').slice(0, 500);
-  const canary = insertCanaryRows(c.req.raw);
   let tokenId = 0;
   try {
     const inserted = await c.env.DB.prepare(
@@ -1319,6 +1331,7 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
     console.error('[AUTH:magic-start] token insert failed', e);
     return c.json({ error: 'Could not send your sign-in link. Please try again in a moment.' }, 500);
   }
+  phase('token_insert');
 
   const magicUrl = `${publicBase(c.env)}/api/auth/magic/verify?token=${raw}`;
   // Use the account's name if we already know it — no enumeration leak, the
@@ -1330,6 +1343,7 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
     await sql.end();
     if (rows.length && rows[0].name) name = rows[0].name;
   } catch {}
+  phase('name_read');
   // THE LINK IS ALREADY VALID; THE QUEUE ACCEPTANCE IS NOT OPTIONAL. `send()`
   // inserts the send log and hands the message to the job queue. It does not
   // call Gmail — the queue consumer does, so this await is a D1 write plus a
@@ -1350,6 +1364,7 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
   const signup = parsed.body?.purpose === 'signup';
   const ref = { flow: 'sign_in' as const, subject: { kind: 'magic_link_token' as const, id: tokenId }, attempt: 1 };
   const queued = await sendBound(c.env, signup ? 'auth_signup_link' : 'auth_magic_link', ref, { name, magic_url: magicUrl });
+  phase('send');
   if (canary) canary.sendId = queued.log_id;
   if (!queued.ok) {
     console.error('[AUTH:magic-start] email enqueue failed', queued.reason || 'unknown');
@@ -1367,6 +1382,7 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
   } catch (e) {
     console.error('[AUTH:magic-start] earlier links not retired', (e as Error)?.name || 'Error');
   }
+  phase('retire');
   return c.json({ ok: true, message: 'If that email is valid, a sign-in link is on its way. It expires in 15 minutes.' }, 202);
 }));
 
