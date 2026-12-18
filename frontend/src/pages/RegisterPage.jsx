@@ -373,7 +373,7 @@ export default function RegisterPage() {
                 </div>
               )}
 
-              {error && <div id="register-error" role="alert" className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
+              {error && <div id="register-error" role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
 
               {/* Task #10 — real <form> so Enter submits (audit fix 12);
                   inputs get autocomplete/inputmode and ≥16px mobile font
@@ -515,7 +515,7 @@ export default function RegisterPage() {
                 </div>
               )}
 
-              {error && <div id="register-error" role="alert" className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
+              {error && <div id="register-error" role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
 
               {emailWarning && verificationUrl ? (
                 <div className="mb-5">
