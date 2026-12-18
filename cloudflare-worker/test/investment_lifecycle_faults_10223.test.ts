@@ -165,15 +165,15 @@ function faultyD1(base: any) {
     prepare(sql: string) {
       const inner = base.prepare(sql);
       const isWrite = WRITE.test(sql);
-      const api: any = {
+      const make = (inner: any): any => { const api: any = {
         __inner: inner,
-        bind(...a: any[]) { inner.bind(...a); return api; },
+        bind(...a: any[]) { return make(inner.bind(...a)); },
         all: () => (isWrite ? durable(short(sql), () => inner.all()) : inner.all()),
         first: (col?: string) => (isWrite ? durable(short(sql), () => inner.first(col)) : inner.first(col)),
         run: () => (isWrite ? durable(short(sql), () => inner.run()) : inner.run()),
         runSync: () => inner.runSync(),
       };
-      return api;
+      return api; }; return make(inner);
     },
     batch(stmts: any[]) {
       return durable(`batch[${stmts.length}]`, () => base.batch(stmts.map((s) => s.__inner ?? s)));

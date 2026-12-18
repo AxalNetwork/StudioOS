@@ -12,6 +12,11 @@
  * decision filed from #10090). Each run lists the fields it does not record in `not_recorded`, so a board says
  * "Not recorded", never 0.
  *
+ * D10178 (#10178): a run whose apply was refused carries that refusal as `refusal: { code, at }`, so the board can
+ * tell a stopped run from one in progress. `null` means no refusal is recorded since the run's last successful call;
+ * a run refused before #10178 shipped reads null too, which is why the board words a planned run without a refusal as
+ * "not complete" rather than "in progress".
+ *
  * Counts and source names only: no entry, person, contact cell or private source is selected. An unreadable store
  * answers 503 `import_runs_unavailable`, never an empty list.
  */
@@ -28,6 +33,8 @@ export type ImportRun = {
   input_hash: string;
   started_at: string;
   completed_at: string | null;
+  /** The last refusal of this run's apply, cleared by a later successful call (#10178). */
+  refusal: { code: string; at: string } | null;
   /** What the reviewed plan expected; `input` is always accepted + review + skipped (a CHECK on the table). */
   planned: Counts & { input: number };
   /** What the apply has checkpointed so far, by the source record's outcome. */
@@ -54,7 +61,8 @@ export async function operatorImportRuns(env: Env, opts: { limit?: string | null
     const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM network_directory_import_runs').first<{ n: number }>();
     // Newest first; the cursor is the last run's uid, compared as the (created_at, uid) pair it sorts by.
     const rows = (await env.DB.prepare(
-      `SELECT uid, planner_version, input_hash, input_count, accepted_count, review_count, skipped_count, status, created_at, completed_at
+      `SELECT uid, planner_version, input_hash, input_count, accepted_count, review_count, skipped_count, status, created_at, completed_at,
+              last_refusal_code, last_refused_at
          FROM network_directory_import_runs
         WHERE ? IS NULL OR (created_at, uid) < (SELECT created_at, uid FROM network_directory_import_runs WHERE uid = ?)
         ORDER BY created_at DESC, uid DESC LIMIT ?`,
@@ -85,6 +93,7 @@ export async function operatorImportRuns(env: Env, opts: { limit?: string | null
       return {
         uid: r.uid, status: r.status, mapping_version: r.planner_version, input_hash: r.input_hash,
         started_at: r.created_at, completed_at: r.completed_at ?? null,
+        refusal: r.status === 'planned' && r.last_refusal_code ? { code: String(r.last_refusal_code), at: String(r.last_refused_at ?? '') } : null,
         planned: { input: Number(r.input_count), accepted: Number(r.accepted_count), review: Number(r.review_count), skipped: Number(r.skipped_count) },
         applied,
         sources: applied.rows === 0 ? null : [...sources.values()].sort((a, b) => a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid)),

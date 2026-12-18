@@ -103,6 +103,16 @@ export interface Figure {
   value: number | null; source: FigureSource | null; as_of: string | null; reason: string | null;
   /** True for a figure read from the founder's Mercury. */
   team_only: boolean;
+  /** D10477: on growth only, the two MRR figures compared, and whether they come from different sources. */
+  basis?: GrowthBasis;
+}
+
+/** D10477 (#10477): what a growth figure compares. `sentence` is the line a reader or an export prints. */
+export interface GrowthBasis {
+  mixed: boolean;
+  current: { source: FigureSource; as_of: string | null; mrr: number };
+  baseline: { source: FigureSource; as_of: string; mrr: number };
+  sentence: string;
 }
 
 const WORD: Record<Provider, SourceWord> = {
@@ -122,6 +132,19 @@ const read = (def: FigureDef, value: number, source: FigureSource, asOf: string 
 });
 
 type SnapRow = { snapshot_date: string; source: string | null; [col: string]: number | string | null };
+
+const amount = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+/** D10477: the growth figure's basis, and its sentence for the report body and any export. */
+function growthBasis(mrr: Figure, prev: SnapRow, mixed: boolean): GrowthBasis {
+  const current = { source: mrr.source!, as_of: mrr.as_of, mrr: mrr.value! };
+  const baseline = { source: src(providerOf(prev.source)), as_of: prev.snapshot_date, mrr: Number(prev.mrr) };
+  const now = `${current.source.word.toLowerCase()} MRR of ${amount(current.mrr)} on ${current.as_of ?? 'a date not recorded'}`;
+  const then = `${baseline.source.word.toLowerCase()} MRR of ${amount(baseline.mrr)} on ${baseline.as_of}`;
+  const sentence = mixed
+    ? `Growth compares ${now} (${current.source.provider}) with ${then} (${baseline.source.provider}): two different sources, so it is not a like-for-like rate.`
+    : `Growth compares ${now} with ${then}, from the same source (${current.source.provider}).`;
+  return { mixed, current, baseline, sentence };
+}
 
 /**
  * The latest snapshot in the period that records `col`. On one date a
@@ -185,12 +208,22 @@ export async function assembleReport(env: Env, projectId: number, period: { star
     };
     pick('mrr', 'mrr'); pick('customers', 'paying_accounts'); pick('arr', 'arr'); pick('net_retention', 'nrr_pct'); pick('net_burn', 'net_burn');
     pick('cash_balance', 'cash_balance');
-    // Growth: this period's MRR against the last MRR recorded before it, from the same provider family.
+    // Growth: this period's MRR against the last MRR recorded before it.
+    // D10477 (#10477): the baseline is the latest earlier MRR from the SAME
+    // provider as this period's figure. Only when no such row exists is the
+    // latest earlier MRR from another source used, and the figure is then
+    // marked mixed and names both sources, dates and amounts in `basis`.
     const mrr = out.get('mrr')!;
-    const prev = latestIn(snaps.value.before, 'mrr');
-    out.set('growth', mrr.value != null && prev && Number(prev.mrr) > 0
-      ? read(def('growth'), Math.round(((mrr.value - Number(prev.mrr)) / Number(prev.mrr)) * 1000) / 10, { ...mrr.source!, computed: true }, mrr.as_of)
-      : unread(def('growth'), `${NOT_RECORDED}: growth needs MRR recorded in this period and before it`));
+    const provider = mrr.source?.provider ?? null;
+    const same = provider ? latestIn(snaps.value.before.filter((r) => providerOf(r.source) === provider), 'mrr') : null;
+    const prev = same ?? latestIn(snaps.value.before, 'mrr');
+    if (mrr.value != null && prev && Number(prev.mrr) > 0) {
+      const g = read(def('growth'), Math.round(((mrr.value - Number(prev.mrr)) / Number(prev.mrr)) * 1000) / 10, { ...mrr.source!, computed: true }, mrr.as_of);
+      g.basis = growthBasis(mrr, prev, !same);
+      out.set('growth', g);
+    } else {
+      out.set('growth', unread(def('growth'), `${NOT_RECORDED}: growth needs MRR recorded in this period and before it`));
+    }
     // D6104: with no ARR recorded in the period, ARR is 12 × the period's MRR, marked computed.
     if (out.get('arr')!.value == null && mrr.value != null) {
       out.set('arr', read(def('arr'), mrr.value * 12, { ...mrr.source!, computed: true }, mrr.as_of));

@@ -6,7 +6,8 @@
  *               unreleased preparation (`hiddenDealIds('transactional')`)
  *   checklist   the deal's closing checklist (`closingChecklistForDeal`): items done of items counted
  *   envelopes   the deal's envelopes this caller may read (`esignEnvelopeScope`): executed of total,
- *               and signatures outstanding on paper out for signature
+ *               signatures outstanding on paper out for signature, and how many are rejected, void or of a
+ *               status no mapping knows (`services/closingStatus.ts`, D10459)
  *   conditions  open IC conditions (`openConditionsOnDeal`): the number the caller may see; another
  *               firm's open condition only holds the deal, with no number, as `transfer-gate` says
  *   transfer    whether a transfer is recorded on the deal (`deal_transfers`)
@@ -18,6 +19,7 @@
  */
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
+import { closingStateOf, outstandingOn } from '../services/closingStatus';
 import { requireAuth } from '../auth';
 import type { RouteMount } from '../util/routeRegistry';
 import deals, { closingChecklistForDeal } from './deals';
@@ -69,21 +71,31 @@ export function checklistPart(list: any): Part {
  * for signature (`sent`); an envelope that records no recipient cannot be counted and is reported
  * apart (`uncounted`), never folded in as 0.
  */
+/**
+ * The envelopes part, through the one status mapping (D10459, `services/closingStatus.ts`): signatures outstanding
+ * are the unsigned recipients on sent and partly signed paper; executed, rejected and void paper adds none, whatever
+ * its counts; an awaiting envelope with no recipient count is `uncounted`, never 0; a status the mapping does not
+ * know is `unrecognised`, never read as sent.
+ */
 export function envelopesPart(rows: Array<{ status: string; recipient_count: number; signed_count: number }>): Part {
   if (!rows.length) return unrecorded(OVERVIEW_REASONS.noEnvelopes);
   let outstanding = 0; let uncounted = 0;
+  const states = rows.map((e) => closingStateOf(e));
   for (const e of rows) {
-    if (e.status !== 'sent') continue;
-    const need = Number(e.recipient_count);
-    if (!Number.isFinite(need) || need <= 0) { uncounted += 1; continue; }
-    outstanding += Math.max(0, need - (Number(e.signed_count) || 0));
+    const o = outstandingOn(e);
+    if (!o.counted) uncounted += 1;
+    else outstanding += o.outstanding;
   }
+  const n = (s: string) => states.filter((x) => x === s).length;
   return {
     state: 'recorded',
-    executed: rows.filter((e) => e.status === 'completed').length,
+    executed: n('executed'),
     total: rows.length,
     signatures_outstanding: outstanding,
     uncounted,
+    rejected: n('rejected'),
+    void: n('void'),
+    unrecognised: n('unrecognised'),
   };
 }
 
