@@ -55,7 +55,8 @@ test('the page pages, and does not blank itself while appending', () => {
     'page 2 must append, not replace');
   assert.match(s, /loading && offset === 0 \?/,
     'the full-page spinner must not replace the list during a Load more');
-  assert.match(s, /setHasMore\(page\.length === PAGE_SIZE\)/);
+  // D10480 (#10480): "more" follows the reply's exact `total`, not the page length.
+  assert.match(s, /setHasMore\(hasMoreEvents\(\{ offset, pageLength: page\.length, total: data\?\.total, pageSize: PAGE_SIZE \}\)\)/);
 });
 
 test('changing a filter restarts paging', () => {

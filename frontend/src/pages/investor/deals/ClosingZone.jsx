@@ -15,6 +15,7 @@ import {
 } from './closingListModel';
 import { useAuth } from '../../../hooks/useAuthSync';
 import { exportView } from '../../../lib/csvExport';
+import { closingStateOf } from './closingWorkspaceModel.js';
 import FromMercury from '../FromMercury';
 import ClosingWorkspace from './ClosingWorkspace';
 import { transferBody, verifierOptions } from './closingWorkspaceModel';
@@ -174,11 +175,12 @@ function OpenDeal({ id, onOpen }) {
 const day = (v) => (v ? String(v).slice(0, 16).replace('T', ' ') : null);
 
 /**
- * How an envelope's status reads. `completed` is the only one that means the
- * paper is executed; every other value is a stage on the way there, and none
- * of them is a failure, so none is drawn in red.
+ * How an envelope's closing state reads, keyed by the one status mapping
+ * (D10459), so `partially_signed`, `rejected` and `void` take the tone of
+ * their state rather than falling through to neutral. Only executed paper is
+ * drawn as done; a declined envelope is the one drawn in red.
  */
-const STATUS_TONE = { completed: 'ok', sent: 'info', draft: 'neutral', declined: 'danger', voided: 'warn' };
+const STATUS_TONE = { executed: 'ok', sent: 'info', partly_signed: 'info', draft: 'neutral', rejected: 'danger', void: 'warn', unrecognised: 'neutral' };
 
 /** The three closing templates, as the legal library names them. */
 const TEMPLATE_LABEL = {
@@ -966,7 +968,7 @@ export default function InvestorClosingZone() {
                   text: e.deal?.project_name || `Deal #${e.deal_id}`,
                   node: <OpenDeal id={e.deal_id} onOpen={navigate} />,
                 },
-                { text: '', pill: paperWord(e.status), pillTone: STATUS_TONE[e.status] || 'neutral' },
+                { text: '', pill: paperWord(e.status), pillTone: STATUS_TONE[closingStateOf(e)] || 'neutral' },
                 Number.isFinite(Number(e.recipient_count)) && Number(e.recipient_count) > 0
                   ? { text: `${e.signed_count ?? 0} of ${e.recipient_count}` }
                   : { nr: true, sub: 'no recipient recorded' },
