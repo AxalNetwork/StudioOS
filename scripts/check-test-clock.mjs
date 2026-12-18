@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // D5614: AST check for new test clock reads/fixed sleeps;
-// `test-clock-allowlist.txt` is a stale-checked inventory that can only shrink.
+// `test-clock-allowlist.txt` is a stale-checked inventory that can only shrink, by entry and
+// by the count each entry permits (D10236).
 //
 // D5614: reject new real-clock test reads; existing exceptions can only shrink.
 //
@@ -124,26 +125,68 @@ export function scanTree(root) {
   return suiteFiles(root).flatMap((file) => scanSource(readFileSync(resolve(root, file), 'utf8'), file));
 }
 
-export const entriesOf = (findings) => [...new Set(findings.filter((f) => f.rule !== 'opt-out').map((f) => `${f.rule} ${f.path}`))].sort();
-export function parseAllowlist(text) {
+// D10236: an entry is `rule path count`. The count is how many findings of that rule the file may hold, so a new
+// clock read in a listed file fails like a read in an unlisted one, and a fixed read must lower the count. Counts, not
+// line numbers: moving a read passes.
+const ENTRY = /^(date|sleep) ([^\s]+) ([1-9][0-9]*)$/;
+const LEGACY_ENTRY = /^(date|sleep) ([^\s]+)$/;
+const keyOf = (f) => `${f.rule} ${f.path}`;
+const grouped = (findings) => {
+  const byKey = new Map();
+  for (const f of findings) if (f.rule !== 'opt-out') byKey.set(keyOf(f), [...(byKey.get(keyOf(f)) || []), f.line]);
+  return byKey;
+};
+/** The allowlist the scan would write: one `rule path count` line per rule and file, sorted by `rule path`. */
+export const entriesOf = (findings) => [...grouped(findings)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, lines]) => `${key} ${lines.length}`);
+/**
+ * `rule path count` lines, sorted and unique by `rule path`. With `legacy`, a line without a count is accepted too and
+ * read as "no count recorded": only for a base or main list written before D10236, never for the tree's own list.
+ */
+export function parseAllowlist(text, { legacy = false } = {}) {
   const lines = text.split(/\r?\n/).filter((line) => line.trim());
-  for (const line of lines) if (!/^(date|sleep) [^\s]+$/.test(line)) throw new Error(`invalid allowlist entry: ${line}`);
-  if (JSON.stringify(lines) !== JSON.stringify([...new Set(lines)].sort())) throw new Error('allowlist must be sorted with no duplicates');
+  const keys = [];
+  for (const line of lines) {
+    const match = ENTRY.exec(line) || (legacy ? LEGACY_ENTRY.exec(line) : null);
+    if (!match) throw new Error(`invalid allowlist entry (expected "date|sleep <path> <count>"): ${line}`);
+    keys.push(`${match[1]} ${match[2]}`);
+  }
+  if (JSON.stringify(keys) !== JSON.stringify([...new Set(keys)].sort())) throw new Error('allowlist must be sorted with no duplicates');
   return lines;
+}
+/** `rule path` -> permitted count; null for a legacy line with no count. */
+export function countsOf(entries) {
+  const counts = new Map();
+  for (const entry of entries) {
+    const match = ENTRY.exec(entry);
+    if (match) counts.set(`${match[1]} ${match[2]}`, Number(match[3]));
+    else { const legacy = LEGACY_ENTRY.exec(entry); if (legacy) counts.set(entry, null); }
+  }
+  return counts;
 }
 
 export function compareAllowlist(findings, allowed) {
-  const active = new Set(entriesOf(findings));
-  const list = new Set(allowed);
-  return [
-    ...findings.filter((f) => f.rule === 'opt-out' || !list.has(`${f.rule} ${f.path}`)).map((f) => `${f.path}:${f.line} [${f.rule}] ${f.reason || 'new real-clock dependency'}`),
-    ...allowed.filter((entry) => !active.has(entry)).map((entry) => `stale or missing-file allowlist entry: ${entry}`),
-  ];
+  const permitted = countsOf(allowed);
+  const found = grouped(findings);
+  const problems = findings.filter((f) => f.rule === 'opt-out' || !permitted.has(keyOf(f))).map((f) => `${f.path}:${f.line} [${f.rule}] ${f.reason || 'new real-clock dependency'}`);
+  for (const [key, count] of permitted) {
+    const lines = found.get(key) || [];
+    const [rule, path] = key.split(' ');
+    if (!lines.length) problems.push(`stale or missing-file allowlist entry: ${key} ${count}`);
+    else if (lines.length > count) problems.push(`${path} [${rule}] ${lines.length} found, ${count} permitted (lines ${lines.join(', ')}): new real-clock dependency in a listed file`);
+    else if (lines.length < count) problems.push(`${path} [${rule}] ${lines.length} found, ${count} permitted: lower the count to ${lines.length}`);
+  }
+  return problems;
 }
 
+/** Against the base: a new `rule path` is growth, and so is a higher count than the base recorded for it. */
 export function compareGrowth(current, base) {
-  const original = new Set(base);
-  return current.filter((entry) => !original.has(entry)).map((entry) => `allowlist growth is forbidden: ${entry}`);
+  const original = countsOf(base);
+  const problems = [];
+  for (const [key, count] of countsOf(current)) {
+    if (!original.has(key)) problems.push(`allowlist growth is forbidden: ${key} ${count}`);
+    else if (original.get(key) != null && count > original.get(key)) problems.push(`allowlist growth is forbidden: ${key} ${original.get(key)} -> ${count}`);
+  }
+  return problems;
 }
 
 export const needsBaseCheck = (env) => (/^(?:true|1)$/i.test(env.CI || '') || /^(?:true|1)$/i.test(env.GITHUB_ACTIONS || '')) && !(env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF === 'refs/heads/main');
@@ -153,7 +196,7 @@ export function readMainAllowlist(root) {
   if (fetch.status !== 0) throw new Error('cannot fetch origin/main to verify allowlist growth');
   const show = spawnSync('git', ['show', `origin/main:${ALLOWLIST}`], { cwd: root, encoding: 'utf8', timeout: 10_000 });
   if (show.status !== 0) throw new Error('cannot read origin/main allowlist; merge the reviewed seed inventory first');
-  return parseAllowlist(show.stdout);
+  return parseAllowlist(show.stdout, { legacy: true });
 }
 
 /**
@@ -174,7 +217,7 @@ export function readBaseAllowlist(root, env) {
   const base = list[0];
   if (run(['cat-file', '-e', `${base}^{commit}`]).status !== 0 && run(['fetch', 'origin', base, '--depth=1'], 60_000).status !== 0) return null;
   const show = run(['show', `${base}:${ALLOWLIST}`]);
-  return show.status === 0 ? { base, entries: parseAllowlist(show.stdout) } : null;
+  return show.status === 0 ? { base, entries: parseAllowlist(show.stdout, { legacy: true }) } : null;
 }
 
 export function main(root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env) {
@@ -187,7 +230,8 @@ export function main(root = resolve(dirname(fileURLToPath(import.meta.url)), '..
     problems.push(...compareGrowth(allowed, base ? base.entries : readMainAllowlist(root)));
   }
   if (problems.length) { for (const p of problems) console.error(`✖ test-clock: ${p}`); return 1; }
-  console.log(`✓ test-clock: ${suiteFiles(root).length} tests/helpers, ${allowed.length} existing rule/file exceptions; no new or stale entries.`);
+  const total = [...countsOf(allowed).values()].reduce((sum, n) => sum + n, 0);
+  console.log(`✓ test-clock: ${suiteFiles(root).length} tests/helpers, ${allowed.length} existing rule/file exceptions holding ${total} reads; no new, grown or stale entries.`);
   return 0;
 }
 
