@@ -179,9 +179,9 @@ test('#6959: Resend on "Check your email" can send — it is not gated on a Turn
   // "Please complete the verification challenge first." with no challenge anywhere on screen (found by #6959's
   // browser run). The control the page names must be one that works.
   const send = src.slice(src.indexOf('const sendMagicLink'), src.indexOf('\n  };', src.indexOf('const sendMagicLink')));
-  const gate = send.match(/if \(TURNSTILE_SITE_KEY && ([^)]*?)!turnstileToken\)/);
-  assert.ok(gate, 'the link form no longer checks its Turnstile token');
-  assert.match(gate[1], /step === 'link' &&/, "the token check must apply only to the link step, which mounts the widget");
+  // D8687: the gate reads the readiness state and the token, and still applies only to the link step.
+  const gate = send.match(/if \(TURNSTILE_SITE_KEY && step === 'link' && !\(turnstileFailed \|\| \(canSend\(readiness, 'link'\) && turnstileToken\)\)\) \{\s*refuseEarly\(\);/);
+  assert.ok(gate, "the link form's gate on its Turnstile check is gone, or no longer applies only to the link step");
   const sent = src.slice(src.indexOf("(step === 'sent') {"), src.indexOf("(step === 'code') {"));
   assert.match(sent, /onClick=\{sendMagicLink\}/, 'Resend no longer sends');
   assert.ok(!/<TurnstileBox /.test(sent), 'the sent step mounts a widget now; revisit this gate');
