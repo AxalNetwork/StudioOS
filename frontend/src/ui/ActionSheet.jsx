@@ -62,7 +62,7 @@ export default function ActionSheet({
         )}
       </header>}
       {steps.length > 0 && (
-        <ol aria-label="Steps" className="flex shrink-0 gap-1.5 overflow-x-auto whitespace-nowrap border-b border-axal-hairline px-5 py-2.5 dark:border-gray-800" data-testid={`${testId}-steps`}>
+        <ol aria-label="Steps" tabIndex={0} className="flex shrink-0 gap-1.5 overflow-x-auto whitespace-nowrap border-b border-axal-hairline px-5 py-2.5 dark:border-gray-800" data-testid={`${testId}-steps`}>
           {steps.map((label, i) => (
             <li key={label} aria-current={i === step ? 'step' : undefined}
               className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${i === step ? PILL.current : i < step ? PILL.done : PILL.todo}`}>
