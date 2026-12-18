@@ -178,7 +178,6 @@ test('M3 · after each decision the item, its event, the proposal, the response 
       const proposal = await getRail(w.env, LEAD, uid);
       const list = await w.req(LEAD, 'GET', `/api/deals/${DEAL}/closing-checklist`);
       assert.equal(list.status, 200, list.text);
-      const listed = JSON.stringify(list.body);
       const log = await w.req(ADMIN, 'GET', `/api/deals/${DEAL}/closing-checklist/events`);
       assert.equal(log.status, 200, log.text);
       const rows: any[] = (log.body.events ?? log.body.items ?? log.body.rows ?? []);
@@ -191,12 +190,20 @@ test('M3 · after each decision the item, its event, the proposal, the response 
         assert.deepEqual({ owner_user_id: decided.owner_user_id, owner_label: decided.owner_label, due_date: decided.due_date }, kept, `${tag}: decided payload`);
         const ev = w.db.prepare("SELECT e.actor_user_id, e.owner_user_id, e.owner_label, e.due_date FROM deal_closing_checklist_events e JOIN deal_closing_checklist_items i ON i.id = e.item_id WHERE i.uid = 'it-11' ORDER BY e.id DESC LIMIT 1").get() as any;
         assert.deepEqual({ ...ev }, { actor_user_id: LEAD, ...kept }, `${tag}: the latest event`);
-        assert.match(listed, new RegExp(kept.due_date), `${tag}: the workspace checklist read`);
+        const shownKept = (list.body?.checklist?.items ?? []).find((i: any) => i.uid === 'it-11');
+        assert.deepEqual({ owner_user_id: shownKept?.owner_user_id, owner_label: shownKept?.owner_label, due_date: shownKept?.due_date }, kept, `${tag}: the workspace checklist read`);
         assert.equal(rows.filter((e) => e.item_uid === 'it-11' && e.due_date === kept.due_date && e.actor_user_id === LEAD).length, 1, `${tag}: the audit tab shows the keep once`);
       } else {
         assert.equal(events(w), 0, `${tag}: no event`);
         assert.equal(rows.length, 0, `${tag}: the audit tab is empty`);
-        assert.doesNotMatch(listed, /2026-12-18|2026-12-22/, `${tag}: the workspace never shows the proposed values`);
+        // Read the item's own fields, not the whole response: the checklist's applied_at is today's
+        // clock, so a date pattern over the JSON failed on the day it named (2026-12-18).
+        const shown = (list.body?.checklist?.items ?? []).find((i: any) => i.uid === 'it-11');
+        assert.ok(shown, `${tag}: the workspace checklist lists it-11`);
+        const fields = { owner_user_id: shown.owner_user_id, owner_label: shown.owner_label, due_date: shown.due_date };
+        assert.notDeepEqual(fields, PROPOSED, `${tag}: the workspace never shows the proposed values`);
+        assert.notDeepEqual(fields, EDITED, `${tag}: the workspace never shows the edited values`);
+        assert.ok(![PROPOSED.due_date, EDITED.due_date].includes(shown.due_date), `${tag}: the workspace never shows a proposed due date`);
         assert.equal((proposal as any)?.decided_payload ?? null, null, `${tag}: no decided payload`);
       }
     } finally { w.db.close(); }
