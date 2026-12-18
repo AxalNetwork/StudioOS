@@ -121,7 +121,11 @@ for (const width of [1440, 390]) {
       await code.press('Enter');
       await expect(review).toHaveCount(0);
       expect(journal).toEqual([{ report: 'sec_demo_0', status: 'acknowledged' }]);
-      if (width === 390) await detail.getByRole('button', { name: 'Back to security reports' }).click();
+      if (width === 390) {
+        // #9820: Back returns keyboard focus to the row that opened the report, never to <body>.
+        await detail.getByRole('button', { name: 'Back to security reports' }).press('Enter');
+        await expect(inbox.getByRole('button', { name: /^Example billing page/ })).toBeFocused();
+      }
       await expect(inbox.getByRole('button', { name: 'Open 1', exact: true })).toBeVisible();
     });
   }

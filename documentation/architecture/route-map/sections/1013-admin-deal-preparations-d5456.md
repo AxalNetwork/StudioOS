@@ -11,5 +11,6 @@ client is `frontend/src/lib/api/adminDealPreparations.js`.
 | `GET /:uid/revisions` | Revision metadata, newest first, no content |
 | `POST /` | Create a private draft for a company-backed project (operation key) |
 | `PATCH /:uid` | Save a new working revision from `expected_revision` (operation key); a stale revision is 409 `revision_conflict` |
+| `GET /queue/readiness` | D5457-p3 (`admin_deal_package.ts`): the queue's release checks for up to 25 listed preparations, each the same evaluator's answer as `GET /:uid/readiness`; one row's failed read is that row's `unreadable` |
 
 A draft owns no `deals` row and cannot go live until ADP-04's release (#5458). Nothing here publishes, invites or changes a legacy deal route.

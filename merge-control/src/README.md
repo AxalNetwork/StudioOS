@@ -17,6 +17,7 @@
 | `ciCapacityRetention.ts` | D8339, D8348: read-only publication evidence (owed, revisable, final) for full requests and compact records, composed by the disabled runtime. |
 | `ciCapacityAuth.ts` | D7973: bounded signed GitHub OIDC identity and body reads. |
 | `ciCapacityGithub.ts` | D7973: bounded App-backed provenance, inventory, dispatch, observation and cancellation ports. |
+| `ciCapacityBudget.ts` | D10267: one alarm's GitHub call budget, split into a tick lane and a publication reserve; a spent budget stops the tick's walk before anything is sent. |
 | `ciCapacityTransport.ts` | D7973: authenticated exact-plan submission and owned receipt retrieval. |
 | `ciCapacityCorrections.ts` | D7909-p8: durable negative-publication due set, bounded legacy discovery and fail-closed backfill readiness. |
 | `ciCapacityOutbox.ts` | D7973: durable publication intents and distinct pilot/full-suite authority. |

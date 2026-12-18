@@ -511,7 +511,7 @@ function RunsBoard({ tick }) {
                   <td className={TD}><span className={MONO}>{v.uid}</span><small className="block text-[12px] text-axal-muted dark:text-gray-400">Mapping {NR(v.mapping)} · Snapshot <Unrecorded reason={SNAPSHOT_REASON} /></small></td>
                   <td className={TD}>{v.sources ? v.sources.join(' · ') : <Unrecorded reason="No row of this run is checkpointed, so no source is named." />}</td>
                   <td className={TD}><RunCounts v={v} /></td>
-                  <td className={TD}>{v.statusWord}{v.completed ? <small className={`block ${MONO}`}>{fmt(v.completed)}</small> : null}</td>
+                  <td className={TD} data-testid="nsrc-run-status">{v.statusWord}{v.completed ? <small className={`block ${MONO}`}>{fmt(v.completed)}</small> : null}{v.refusal?.at ? <small className={`block ${MONO}`}>{fmt(v.refusal.at)}</small> : null}</td>
                   <td className={TD}><Unrecorded reason="A run does not record who applied it; the admin audit log does." /></td>
                   <td className={`${TD} font-mono text-[12px]`}>{fmt(v.started) || <Unrecorded />}</td>
                 </tr>
