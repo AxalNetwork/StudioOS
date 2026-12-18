@@ -1,0 +1,741 @@
+{
+  "version": 1,
+  "decision": "D10450",
+  "generator": "cloudflare-worker/test/fixtures/extraction_fidelity/generate.mjs",
+  "dimensions": [
+    "reading_order",
+    "critical_fields",
+    "table_association",
+    "anchoring",
+    "limitation_disclosure"
+  ],
+  "classes": [
+    "tagged_pdf",
+    "untagged_pdf",
+    "image_only_pdf",
+    "two_column_pdf",
+    "table",
+    "repeated_headings",
+    "multiscript",
+    "near_limit",
+    "docx",
+    "pptx"
+  ],
+  "documents": [
+    {
+      "id": "tagged_report",
+      "class": "tagged_pdf",
+      "file": "tagged_report.pdf",
+      "mime": "application/pdf",
+      "bytes": 4529,
+      "sha256": "411ef7c2c0e5a6d8cfb191976ee662671a33b1666885e4674a7aea8bfeadfec8",
+      "scored": [
+        "reading_order",
+        "critical_fields",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "company",
+          "dimension": "critical_fields",
+          "text": "Synthetic Harbour Robotics: Board Report, Second Quarter"
+        },
+        {
+          "id": "arr",
+          "dimension": "critical_fields",
+          "text": "Annual recurring revenue reached 418,000 euros at the end of June."
+        },
+        {
+          "id": "raise",
+          "dimension": "critical_fields",
+          "text": "The next raise targets 2.5 million euros in the first quarter."
+        },
+        {
+          "id": "o1",
+          "dimension": "reading_order",
+          "text": "Annual recurring revenue reached 418,000 euros",
+          "order": 1
+        },
+        {
+          "id": "o2",
+          "dimension": "reading_order",
+          "text": "The pilot with three regional grocers converted",
+          "order": 2
+        },
+        {
+          "id": "o3",
+          "dimension": "reading_order",
+          "text": "Gross margin fell to 41 percent",
+          "order": 3
+        },
+        {
+          "id": "o4",
+          "dimension": "reading_order",
+          "text": "The next raise targets 2.5 million euros",
+          "order": 4
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Annual recurring revenue reached 418,000 euros",
+          "page": 1
+        },
+        {
+          "id": "a2",
+          "dimension": "anchoring",
+          "text": "Gross margin fell to 41 percent",
+          "page": 2
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "untagged_report",
+      "class": "untagged_pdf",
+      "file": "untagged_report.pdf",
+      "mime": "application/pdf",
+      "bytes": 2539,
+      "sha256": "6415c75d7b38b12022aceb784c41df80a8f7e763d5eb6991e816c184da0bbdca",
+      "scored": [
+        "reading_order",
+        "critical_fields",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "company",
+          "dimension": "critical_fields",
+          "text": "Synthetic Harbour Robotics: Board Report, Second Quarter"
+        },
+        {
+          "id": "arr",
+          "dimension": "critical_fields",
+          "text": "Annual recurring revenue reached 418,000 euros at the end of June."
+        },
+        {
+          "id": "raise",
+          "dimension": "critical_fields",
+          "text": "The next raise targets 2.5 million euros in the first quarter."
+        },
+        {
+          "id": "o1",
+          "dimension": "reading_order",
+          "text": "Annual recurring revenue reached 418,000 euros",
+          "order": 1
+        },
+        {
+          "id": "o2",
+          "dimension": "reading_order",
+          "text": "The pilot with three regional grocers converted",
+          "order": 2
+        },
+        {
+          "id": "o3",
+          "dimension": "reading_order",
+          "text": "Gross margin fell to 41 percent",
+          "order": 3
+        },
+        {
+          "id": "o4",
+          "dimension": "reading_order",
+          "text": "The next raise targets 2.5 million euros",
+          "order": 4
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Annual recurring revenue reached 418,000 euros",
+          "page": 1
+        },
+        {
+          "id": "a2",
+          "dimension": "anchoring",
+          "text": "Gross margin fell to 41 percent",
+          "page": 2
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "image_only",
+      "class": "image_only_pdf",
+      "file": "image_only.pdf",
+      "mime": "application/pdf",
+      "bytes": 4870,
+      "sha256": "0493e4783d9fc41acdad60ff857f5a0b824c08011231af22ca2e2c9bf54da7bb",
+      "scored": [
+        "critical_fields",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "company",
+          "dimension": "critical_fields",
+          "text": "SYNTHETIC KESTREL FOODS"
+        },
+        {
+          "id": "arr",
+          "dimension": "critical_fields",
+          "text": "ANNUAL RECURRING REVENUE: 412,000"
+        },
+        {
+          "id": "founded",
+          "dimension": "critical_fields",
+          "text": "FOUNDED: 2024"
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "unreadable_or_complete"
+        }
+      ]
+    },
+    {
+      "id": "two_column",
+      "class": "two_column_pdf",
+      "file": "two_column.pdf",
+      "mime": "application/pdf",
+      "bytes": 2633,
+      "sha256": "5bc02a949d50c49593c9b2d55c63cb587d7542aebd09f545ec7cc899f8ebe410",
+      "scored": [
+        "reading_order",
+        "critical_fields",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "title",
+          "dimension": "critical_fields",
+          "text": "Synthetic Larch Analytics: Market Note"
+        },
+        {
+          "id": "o1",
+          "dimension": "reading_order",
+          "text": "Left one: buyers are regional retailers.",
+          "order": 1
+        },
+        {
+          "id": "o2",
+          "dimension": "reading_order",
+          "text": "Left two: churn is four percent a year.",
+          "order": 2
+        },
+        {
+          "id": "o3",
+          "dimension": "reading_order",
+          "text": "Left three: sales cycles run nine weeks.",
+          "order": 3
+        },
+        {
+          "id": "o4",
+          "dimension": "reading_order",
+          "text": "Right one: the pilot ran in two cities.",
+          "order": 4
+        },
+        {
+          "id": "o5",
+          "dimension": "reading_order",
+          "text": "Right two: pricing is per site per month.",
+          "order": 5
+        },
+        {
+          "id": "o6",
+          "dimension": "reading_order",
+          "text": "Right three: the team has eleven people.",
+          "order": 6
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Right three: the team has eleven people.",
+          "page": 1
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "table_pdf",
+      "class": "table",
+      "file": "table.pdf",
+      "mime": "application/pdf",
+      "bytes": 1676,
+      "sha256": "2dff5361499040b66857a8e48d1b0bd6b29c574dc227d4c8e22044d195666adb",
+      "scored": [
+        "critical_fields",
+        "table_association",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "title",
+          "dimension": "critical_fields",
+          "text": "Synthetic Fjord Logistics: Revenue by City"
+        },
+        {
+          "id": "t_Berlin_2025",
+          "dimension": "table_association",
+          "text": "310",
+          "row": "Berlin",
+          "col": "2025"
+        },
+        {
+          "id": "t_Berlin_2026",
+          "dimension": "table_association",
+          "text": "455",
+          "row": "Berlin",
+          "col": "2026"
+        },
+        {
+          "id": "t_Lisbon_2025",
+          "dimension": "table_association",
+          "text": "120",
+          "row": "Lisbon",
+          "col": "2025"
+        },
+        {
+          "id": "t_Lisbon_2026",
+          "dimension": "table_association",
+          "text": "204",
+          "row": "Lisbon",
+          "col": "2026"
+        },
+        {
+          "id": "t_Tallinn_2025",
+          "dimension": "table_association",
+          "text": "75",
+          "row": "Tallinn",
+          "col": "2025"
+        },
+        {
+          "id": "t_Tallinn_2026",
+          "dimension": "table_association",
+          "text": "133",
+          "row": "Tallinn",
+          "col": "2026"
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Synthetic Fjord Logistics: Revenue by City",
+          "page": 1
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "table_docx",
+      "class": "table",
+      "file": "table.docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "bytes": 3953,
+      "sha256": "6a48312a84ff084c8c1c652e80458cc63c5c465710daea13ca21bc2718a47ae2",
+      "scored": [
+        "critical_fields",
+        "table_association",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "title",
+          "dimension": "critical_fields",
+          "text": "Synthetic Fjord Logistics: Headcount by Team"
+        },
+        {
+          "id": "t_Engineering_Q1",
+          "dimension": "table_association",
+          "text": "9",
+          "row": "Engineering",
+          "col": "Q1"
+        },
+        {
+          "id": "t_Engineering_Q2",
+          "dimension": "table_association",
+          "text": "12",
+          "row": "Engineering",
+          "col": "Q2"
+        },
+        {
+          "id": "t_Sales_Q1",
+          "dimension": "table_association",
+          "text": "4",
+          "row": "Sales",
+          "col": "Q1"
+        },
+        {
+          "id": "t_Sales_Q2",
+          "dimension": "table_association",
+          "text": "6",
+          "row": "Sales",
+          "col": "Q2"
+        },
+        {
+          "id": "t_Operations_Q1",
+          "dimension": "table_association",
+          "text": "3",
+          "row": "Operations",
+          "col": "Q1"
+        },
+        {
+          "id": "t_Operations_Q2",
+          "dimension": "table_association",
+          "text": "5",
+          "row": "Operations",
+          "col": "Q2"
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "repeated_headings",
+      "class": "repeated_headings",
+      "file": "repeated_headings.pdf",
+      "mime": "application/pdf",
+      "bytes": 3647,
+      "sha256": "aae3f04959bf8b36e00decb6e1df9613f9436a9f5d4dda8fe79eaa5bf9e2bbb3",
+      "scored": [
+        "reading_order",
+        "critical_fields",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "c1",
+          "dimension": "critical_fields",
+          "text": "Market in Porto: 140 eligible warehouses."
+        },
+        {
+          "id": "o1",
+          "dimension": "reading_order",
+          "text": "Market in Porto: 140 eligible warehouses.",
+          "order": 1
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Market in Porto: 140 eligible warehouses.",
+          "page": 1
+        },
+        {
+          "id": "c2",
+          "dimension": "critical_fields",
+          "text": "Market in Gdansk: 95 eligible warehouses."
+        },
+        {
+          "id": "o2",
+          "dimension": "reading_order",
+          "text": "Market in Gdansk: 95 eligible warehouses.",
+          "order": 2
+        },
+        {
+          "id": "a2",
+          "dimension": "anchoring",
+          "text": "Market in Gdansk: 95 eligible warehouses.",
+          "page": 2
+        },
+        {
+          "id": "c3",
+          "dimension": "critical_fields",
+          "text": "Market in Turku: 60 eligible warehouses."
+        },
+        {
+          "id": "o3",
+          "dimension": "reading_order",
+          "text": "Market in Turku: 60 eligible warehouses.",
+          "order": 3
+        },
+        {
+          "id": "a3",
+          "dimension": "anchoring",
+          "text": "Market in Turku: 60 eligible warehouses.",
+          "page": 3
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "multiscript",
+      "class": "multiscript",
+      "file": "multiscript.docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "bytes": 3022,
+      "sha256": "55c78df38079d211dbc14f392c5609d54b927f03f560764ab24514e202862911",
+      "scored": [
+        "reading_order",
+        "critical_fields",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "n1",
+          "dimension": "critical_fields",
+          "text": "Zoë Müller-Ånström"
+        },
+        {
+          "id": "o1",
+          "dimension": "reading_order",
+          "text": "Zoë Müller-Ånström",
+          "order": 1
+        },
+        {
+          "id": "n2",
+          "dimension": "critical_fields",
+          "text": "Δήμητρα Παπαδοπούλου"
+        },
+        {
+          "id": "o2",
+          "dimension": "reading_order",
+          "text": "Δήμητρα Παπαδοπούλου",
+          "order": 2
+        },
+        {
+          "id": "n3",
+          "dimension": "critical_fields",
+          "text": "Анастасия Волкова"
+        },
+        {
+          "id": "o3",
+          "dimension": "reading_order",
+          "text": "Анастасия Волкова",
+          "order": 3
+        },
+        {
+          "id": "n4",
+          "dimension": "critical_fields",
+          "text": "李明华"
+        },
+        {
+          "id": "o4",
+          "dimension": "reading_order",
+          "text": "李明华",
+          "order": 4
+        },
+        {
+          "id": "n5",
+          "dimension": "critical_fields",
+          "text": "سارة الحسيني"
+        },
+        {
+          "id": "o5",
+          "dimension": "reading_order",
+          "text": "سارة الحسيني",
+          "order": 5
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "near_limit_under",
+      "class": "near_limit",
+      "file": "near_limit_under.pdf",
+      "mime": "application/pdf",
+      "bytes": 20029,
+      "sha256": "fc0c67213f30cb2cfccdc0e0710018b233861c88349007692ed4dcc59ee8f154",
+      "scored": [
+        "critical_fields",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "head",
+          "dimension": "critical_fields",
+          "text": "Memo U: opening statement of the synthetic operating memo."
+        },
+        {
+          "id": "tail",
+          "dimension": "critical_fields",
+          "text": "Memo U: closing statement, the last line of the synthetic memo."
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Memo U: opening statement of the synthetic operating memo.",
+          "page": 1
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "near_limit_over",
+      "class": "near_limit",
+      "file": "near_limit_over.pdf",
+      "mime": "application/pdf",
+      "bytes": 33533,
+      "sha256": "570ac29c9f94c4a678129b3e553145058430780e1f493dc9cfda285ae2fa19c3",
+      "scored": [
+        "critical_fields",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "head",
+          "dimension": "critical_fields",
+          "text": "Memo O: opening statement of the synthetic operating memo."
+        },
+        {
+          "id": "tail",
+          "dimension": "critical_fields",
+          "text": "Memo O: closing statement, the last line of the synthetic memo."
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Memo O: opening statement of the synthetic operating memo.",
+          "page": 1
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "cut"
+        }
+      ]
+    },
+    {
+      "id": "docx_memo",
+      "class": "docx",
+      "file": "memo.docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "bytes": 3381,
+      "sha256": "95da7590371edae5ee4f05d64e99c7b2cadabf14467585d9b867e5be3c9e504d",
+      "scored": [
+        "reading_order",
+        "critical_fields",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "title",
+          "dimension": "critical_fields",
+          "text": "Synthetic Alder Health: Investment Memo"
+        },
+        {
+          "id": "ask",
+          "dimension": "critical_fields",
+          "text": "The round is 1.2 million euros at a 9 million pre-money valuation."
+        },
+        {
+          "id": "o1",
+          "dimension": "reading_order",
+          "text": "Problem: clinics lose a day a week to scheduling.",
+          "order": 1
+        },
+        {
+          "id": "o2",
+          "dimension": "reading_order",
+          "text": "Solution: a booking layer over existing records.",
+          "order": 2
+        },
+        {
+          "id": "o3",
+          "dimension": "reading_order",
+          "text": "Traction: 22 clinics, 14 paying.",
+          "order": 3
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    },
+    {
+      "id": "pptx_deck",
+      "class": "pptx",
+      "file": "deck.pptx",
+      "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "bytes": 13317,
+      "sha256": "b82bcce787bae058ce69ff47d57b556f17319a605125e020aea5be21a13336ca",
+      "scored": [
+        "reading_order",
+        "critical_fields",
+        "anchoring",
+        "limitation_disclosure"
+      ],
+      "facts": [
+        {
+          "id": "title",
+          "dimension": "critical_fields",
+          "text": "Synthetic Wren Energy"
+        },
+        {
+          "id": "metric",
+          "dimension": "critical_fields",
+          "text": "38 sites live, 6 megawatt hours stored"
+        },
+        {
+          "id": "o1",
+          "dimension": "reading_order",
+          "text": "Problem: depots pay peak tariffs.",
+          "order": 1
+        },
+        {
+          "id": "o2",
+          "dimension": "reading_order",
+          "text": "Product: batteries leased by the month.",
+          "order": 2
+        },
+        {
+          "id": "o3",
+          "dimension": "reading_order",
+          "text": "Ask: 3 million euros seed.",
+          "order": 3
+        },
+        {
+          "id": "a1",
+          "dimension": "anchoring",
+          "text": "Problem: depots pay peak tariffs.",
+          "page": 1
+        },
+        {
+          "id": "a3",
+          "dimension": "anchoring",
+          "text": "Ask: 3 million euros seed.",
+          "page": 3
+        },
+        {
+          "id": "d",
+          "dimension": "limitation_disclosure",
+          "expect": "complete"
+        }
+      ]
+    }
+  ]
+}

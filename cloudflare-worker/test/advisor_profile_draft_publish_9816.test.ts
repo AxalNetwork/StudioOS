@@ -129,9 +129,9 @@ function between(env: any, hook: () => void) {
   env.DB = { ...real, prepare(sql: string) {
     const st = real.prepare(sql);
     if (!/SET publish_requested_at/.test(sql)) return st;
-    const run = st.run.bind(st);
-    const wrap: any = { ...st, bind: (...x: any[]) => { st.bind(...x); return wrap; }, run: async () => { if (armed) { armed = false; hook(); } return run(); } };
-    return wrap;
+    const make = (st: any): any => { const run = st.run.bind(st);
+    const wrap: any = { ...st, bind: (...x: any[]) => make(st.bind(...x)), run: async () => { if (armed) { armed = false; hook(); } return run(); } };
+    return wrap; }; return make(st);
   } };
 }
 

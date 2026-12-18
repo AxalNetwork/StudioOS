@@ -121,6 +121,7 @@ function ProRataAction({ action, onRetry }) {
   return (
     <span className="pf-rights-round" data-testid="rights-pro-rata-round">
       <span data-testid="rights-pro-rata-offer" data-recorded={action.offerRecorded ? 'yes' : 'no'}>{action.line}</span>
+      {action.response ? <span className="pf-sm" data-testid="rights-pro-rata-response">{action.response}</span> : null}
       {action.href
         ? <Link className="pf-btn is-quiet" to={action.href} data-testid="rights-pro-rata-open-round">Open the round →</Link>
         : action.hrefNote ? <small data-testid="rights-pro-rata-no-page">{action.hrefNote}</small> : null}
