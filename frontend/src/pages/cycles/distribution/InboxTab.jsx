@@ -51,7 +51,7 @@ export function MessageBubble({ message, name, onSave = null, savedUid = null, i
     {message.preview && <p className="inbox-meta">Mailbox preview</p>}
     {direction === 'inbound' && saved ? <p className="m-0 mt-1 flex flex-wrap items-center gap-2 text-[12px]" data-testid="inbox-saved-feedback">
       <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">✓ Saved as feedback</span>
-      {itemHref ? <Link to={itemHref(saved)} className="font-semibold text-violet-700 underline dark:text-violet-300">Open item</Link> : null}
+      {itemHref ? <Link to={itemHref(saved)} className="inline-flex min-h-[44px] items-center font-semibold text-violet-700 underline sm:min-h-0 dark:text-violet-300">Open item</Link> : null}
     </p> : direction === 'inbound' && onSave && message.body ? <p className="m-0 mt-1 flex flex-wrap items-center gap-2 text-[12px]">
       <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-violet-200 bg-white px-3 font-semibold text-violet-800 hover:bg-violet-50 sm:min-h-8 dark:border-violet-800 dark:bg-gray-900 dark:text-violet-200 dark:hover:bg-violet-950/40"
         onMouseDown={(e) => e.preventDefault()} onClick={() => onSave(message, selectedWithin(box.current))} data-testid="inbox-save-feedback">Save as feedback</button>

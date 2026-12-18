@@ -57,7 +57,7 @@ test('the classifier is its own job, after failures on every CI event, read-only
   const gate = ci.slice(ci.indexOf('  gate:\n'), ci.indexOf('\n  classify:'));
   assert.ok(!gate.includes('ci-classify'), 'the required gate is untouched');
   const job = ci.slice(ci.indexOf('  classify:\n'), ci.indexOf('\n  visual:'));
-  assert.match(job, /needs: \[frontend, worker, verified, plan, suite, fast, landing, visual, drift, og-tags, dev-backend\]\n\s+if: failure\(\)/);
+  assert.match(job, /needs: \[frontend, worker, verified, plan, suite, fast, landing, visual, visual-2, drift, og-tags, dev-backend\]\n\s+if: failure\(\)/);
   assert.match(job, /continue-on-error: true/);
   assert.match(job, /permissions:\n\s+contents: read\n\s+actions: read\n\s+issues: read\n\s+steps:/);
   assert.ok(!/: write/.test(job), 'no write permission');

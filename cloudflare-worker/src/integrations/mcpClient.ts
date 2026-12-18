@@ -343,6 +343,11 @@ export interface McpSession {
    * still needs a live publish ticket to be called.
    */
   readonly write_offered: readonly string[];
+  /**
+   * D10416: an offered read tool's schemas exactly as this session listed them (and, where the record pins tools,
+   * as their fingerprint matched the pin), so its arguments can be checked before the call; null for any other name.
+   */
+  readToolSchema(name: string): { inputSchema: unknown; outputSchema: unknown } | null;
   /** POSTs made so far, the probe and the handshake included. */
   readonly requests: number;
   /**
@@ -591,6 +596,7 @@ export async function openMcpSession(provider: McpProvider, opts: McpSessionOpti
   for (const name of listed.keys()) {
     if (!provider.read_tools.includes(name) && !provider.write_tools.includes(name) && !setupTools.includes(name)) drift.push({ tool: sanitizedName(name), why: 'unknown' });
   }
+  const readSchemas = new Map<string, { inputSchema: unknown; outputSchema: unknown }>();
   for (const name of provider.read_tools) {
     const tool = listed.get(name);
     if (!tool) continue;
@@ -601,6 +607,7 @@ export async function openMcpSession(provider: McpProvider, opts: McpSessionOpti
     if (provider.tool_pins && provider.tool_pins[name] !== await toolFingerprint(tool)) { drift.push({ tool: name, why: 'changed' }); continue; }
     params.set(name, mirrored);
     offered.push(name);
+    readSchemas.set(name, Object.freeze({ inputSchema: tool.inputSchema ?? null, outputSchema: tool.outputSchema ?? null }));
   }
   // D856: a setup tool changes the member's own account, so it is not
   // read-only; one the server calls destructive is refused all the same.
@@ -645,6 +652,7 @@ export async function openMcpSession(provider: McpProvider, opts: McpSessionOpti
     write_offered: frozenWrite,
     drift: Object.freeze(drift),
     get requests() { return requests; },
+    readToolSchema(name: string) { return frozenOffered.includes(name) ? readSchemas.get(name) ?? null : null; },
     async callTool(name: string, args: Record<string, unknown> = {}, ticket?: McpSetupTicket | McpPublishTicket): Promise<unknown> {
       // Refused before any request: a name off the record, or one this server
       // does not offer as the record allows. D856: a setup tool also needs its

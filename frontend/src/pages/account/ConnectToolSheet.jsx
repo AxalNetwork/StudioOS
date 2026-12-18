@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
-import { BrandIcon, Pill, Unreadable } from '../../ui';
+import { BrandIcon, Pill, Unreadable, Unrecorded } from '../../ui';
 import Lightbox from '../../ui/Lightbox.jsx';
 import ActionSheet from '../../ui/ActionSheet.jsx';
 import { BTN, INPUT, LoadingRows } from './AccountCenter';
@@ -9,8 +9,8 @@ import { connectorsApi } from '../../lib/api/connectors';
 import { successBanner } from './githubSync';
 import { Banner, ConnectorPanel, Group, Row, SheetFrame, disconnect, openingView, useConnectors } from './ConnectorSheet';
 import {
-  TOOL_FILTERS, accountDisconnectNote, companiesWith, companiesWithout, companyBanner, disconnectResult, disconnectReview, linkPrompt, projectCompany,
-  retryOutcome, rowLastRead, scopeLadder, servesCompany, stopForCompanyNote, toolBanner, toolDeepLink, toolGroups, toolRow, ventureOwner,
+  PHONE_STEP, TOOL_FILTERS, accountDisconnectNote, companiesWith, companiesWithout, companyBanner, disconnectResult, disconnectReview, linkPrompt, phoneSetup,
+  projectCompany, retryOutcome, rowLastRead, scopeLadder, servesCompany, stopForCompanyNote, toolBanner, toolDeepLink, toolGroups, toolRow, ventureOwner,
 } from './connectorsModel';
 import { cyclesApi } from '../../lib/api/cycles.js';
 import { useViewMode } from '../../contexts/ViewModeContext.js';
@@ -18,6 +18,9 @@ import { isFounderPreview } from '../cycles/previewUploadModel.js';
 import { useAuth } from '../../hooks/useAuthSync';
 import { companyActionsApi } from '../../lib/api/companyActions.js';
 import { ActionDialog } from './companies/LifecycleDialogs.jsx';
+import { lifecycleRefusal } from './companies/companiesModel';
+import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
+import { PhoneSheet } from '../../ui/phone/PhoneSheet.jsx';
 
 /**
  * D651 (#1463) — Build's "Connect a tool", drawn to `Cycle Action.dc.html`'s
@@ -64,6 +67,15 @@ import { ActionDialog } from './companies/LifecycleDialogs.jsx';
  * this venture, from Operating systems' own read. A Super Admin previewing
  * the founder shell is told that the tools listed are their own and that
  * anything done here, linking included, is written as them.
+ *
+ * D9927 (#9927, BLS11 A–F): below 1024px, in the cycle route's page mode, the
+ * GitHub setup is a card above the list with the canvas's step eyebrows
+ * (`phoneSetup`): step 1 Link (A), the owner named (F), step 3 Choose
+ * repositories (C, which opens the sync view under the same eyebrow) and
+ * healthy (D). Step 2, the link, is a bottom sheet (`LinkCompanySheet`, B),
+ * and Stop or disconnect is a bottom sheet holding Scope → Review → Result
+ * (E). Each sheet takes focus when it opens, Escape closes it, and focus
+ * returns to the control that opened it. At 1024px and up nothing changes.
  */
 
 // D703 (#1665): `asPage` is the cycle route's page mode below 1024px. Share an update's nested Connect a tool passes none, so it stays a dialog.
@@ -163,6 +175,12 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('All');
   const [panel, setPanel] = useState(null); // { key, view }
+  // D9927: the phone sheets are the page form's (the cycle route below 1024px); the dialog form keeps the steps inline.
+  const phone = usePhoneWidth();
+  const sheets = phone && asPage?.pageBelow === 'lg';
+  const stopOpener = useRef(null);
+  const linkOpener = useRef(null);
+  const openerOf = (e) => e?.currentTarget || (typeof document !== 'undefined' ? document.activeElement : null) || null;
   // Per row: the stop or disconnect steps (D8774 part 3, BLS07: { key, step: scope|review|result, choice, result }),
   // and Try again's answer.
   const [confirm, setConfirm] = useState(null);
@@ -194,6 +212,7 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
     try { await navigator.clipboard.writeText(`${window.location.origin}/build/connect?project_id=${encodeURIComponent(String(projectId))}`); setCopied(true); }
     catch { setCopied(false); }
   };
+  const setup = sheets ? phoneSetup(data.catalogue, { scope, projectId, project, user, ventureName }) : null;
   const banner = toolBanner(data.catalogue);
   // While the failed banner shows, the failing tool's group is drawn first.
   const pin = banner?.view === 'failed' ? (data.catalogue.find((p) => p.key === banner.key)?.category || 'Other') : null;
@@ -211,7 +230,7 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
     return frame(
       <ConnectorPanel
         key={`${panel.key}:${panelP.connection ? 'c' : 'n'}`}
-        eyebrow="Build"
+        eyebrow={setup?.frame === 'C' && panel.key === setup.key && panel.view === 'sync' ? PHONE_STEP.repositories : 'Build'}
         p={panelP}
         view={panel.view}
         ret={panel.ret || {}}
@@ -275,6 +294,10 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
     finally { setBusy(null); }
   };
 
+  // With a scoped stop to offer, Scope comes first; otherwise there is one thing to stop, so Review.
+  const firstStop = (p) => (scope?.state === 'ok' && servesCompany(p.connection, scope.companyId) === true
+    ? { key: p.key, step: 'scope', choice: 'stop' } : { key: p.key, step: 'review', choice: 'account' });
+
   const action = (p, row) => {
     const testid = `tool-action-${p.key}`;
     // Connecting or reconnecting is for a company the member is in (D686 §5.4).
@@ -290,10 +313,7 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
     if (row.action === 'retry') return <button type="button" className={BTN.primary} data-testid={testid} disabled={busy === p.key} onClick={() => retry(p)}>{busy === p.key ? 'Trying…' : row.actionLabel}</button>;
     if (row.action === 'disconnect') {
       const open = confirm?.key === p.key;
-      // With a scoped stop to offer, Scope comes first; otherwise there is one thing to stop, so Review.
-      const first = scope?.state === 'ok' && servesCompany(p.connection, scope.companyId) === true
-        ? { key: p.key, step: 'scope', choice: 'stop' } : { key: p.key, step: 'review', choice: 'account' };
-      return <button type="button" className={BTN.ghost} data-testid={testid} aria-expanded={open} onClick={() => setConfirm(open ? null : first)}>Disconnect</button>;
+      return <button type="button" className={BTN.ghost} data-testid={testid} aria-expanded={open} onClick={(e) => { stopOpener.current = openerOf(e); setConfirm(open ? null : firstStop(p)); }}>Disconnect</button>;
     }
     if (row.action === 'connect') return <button type="button" className={BTN.primary} data-testid={testid} onClick={() => setPanel({ key: p.key, view: openingView(p) })}>Connect</button>;
     return null;
@@ -310,18 +330,28 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
         </Banner>
       )}
       {companyNote && <Banner tone="warn" data-testid={`connect-tool-company-${scope.state}`}>{companyNote}</Banner>}
-      {owner && (
+      {setup && (
+        <PhoneSetup setup={setup} ladder={scopeLadder(data.catalogue.find((p) => p.key === setup.key), scope, projectId, ventureName)} ventureName={ventureName}
+          ventureRead={setup.frame === 'D' ? ventureRead : null} copied={copied}
+          onLink={(e) => { linkOpener.current = openerOf(e); setLinking(true); }} onCopy={copySetupLink}
+          onChoose={() => setPanel({ key: setup.key, view: 'sync' })}
+          onStop={(e) => { const p = data.catalogue.find((x) => x.key === setup.key); stopOpener.current = openerOf(e); setConfirm(firstStop(p)); }} />
+      )}
+      {owner && !(setup && (setup.frame === 'A' || setup.frame === 'F')) && (
         <div className="mx-5 mt-3 flex flex-wrap items-center gap-2" data-testid={`connect-tool-link-${owner.canLink ? 'owner' : 'member'}`}>
           <p className="m-0 min-w-0 flex-1 text-[12.5px] text-axal-ink/80 dark:text-gray-300">{linkPrompt(owner, ventureName)}</p>
           {owner.canLink
-            ? <button type="button" className={BTN.primary} onClick={() => setLinking(true)} data-testid="connect-tool-link-company">Link to a company…</button>
+            ? <button type="button" className={BTN.primary} onClick={(e) => { linkOpener.current = openerOf(e); setLinking(true); }} data-testid="connect-tool-link-company">Link to a company…</button>
             : <button type="button" className={BTN.ghost} onClick={copySetupLink} data-testid="connect-tool-copy-link">{copied ? 'Link copied' : 'Copy link to this setup'}</button>}
         </div>
       )}
-      {linking && (
+      {linking && (sheets ? (
+        <LinkCompanySheet projectId={projectId} ventureName={ventureName} companies={data.companies} actor={preview ? (actor || 'the Super Admin') : null} opener={linkOpener}
+          onClose={() => setLinking(false)} onDone={() => { setLinking(false); onLinked?.(); }} />
+      ) : (
         <LinkCompanyDialog projectId={projectId} ventureName={ventureName} companies={data.companies} actor={preview ? (actor || 'the Super Admin') : null} onClose={() => setLinking(false)}
           onDone={() => { setLinking(false); onLinked?.(); }} />
-      )}
+      ))}
       {banner && <Banner tone={banner.tone} data-testid={`connect-tool-${banner.view}`}>{banner.text}</Banner>}
       <div className="mx-5 mt-4 flex flex-col gap-2">
         <input type="search" aria-label="Search tools" placeholder="Search tools…" className={INPUT} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -345,6 +375,8 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
             // The scoped stop is offered only while the tool serves this venture's company (Q1 option A).
             const scoped = scope?.state === 'ok' && servesCompany(p.connection, scope.companyId) === true;
             const note = rowNote[p.key];
+            // D9927: on a phone the setup card draws the GitHub ladder and last read, so the row does not repeat them.
+            const inCard = setup?.key === p.key;
             // A connected tool's name opens its detail; Disconnect is the row's action (D686 §3.1 item 2).
             const name = p.connection
               ? <button type="button" className="text-left font-semibold text-axal-ink hover:underline dark:text-gray-100" data-testid={`tool-name-${p.key}`} onClick={() => setPanel({ key: p.key, view: 'detail' })}>{p.display_name}</button>
@@ -352,14 +384,14 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
             return (
               <div key={p.key} data-testid={`tool-row-${p.key}`}>
                 <Row icon={<BrandIcon provider={p.key} name={p.display_name} size={24} />} a={name} b={row.detail} tone={row.state === 'failing' ? 'danger' : undefined} pill={<Pill tone={row.pill[1]}>{row.pill[0]}</Pill>} action={action(p, row)} />
-                {ladder && (
+                {ladder && !inCard && (
                   <dl className="m-0 flex flex-wrap gap-x-4 gap-y-0.5 px-3 pb-2 text-[11.5px] text-axal-muted dark:text-gray-400" data-testid={`tool-scope-${p.key}`}>
                     {ladder.map((l) => <div key={l.key} className="flex gap-1" data-testid={`tool-scope-${p.key}-${l.key}`}><dt className="font-semibold">{l.label}:</dt><dd className="m-0">{l.value}</dd></div>)}
                   </dl>
                 )}
-                {p.key === 'github' && ventureRead && ladder && <LastRead ventureRead={ventureRead} ventureName={ventureName} />}
+                {p.key === 'github' && ventureRead && ladder && !inCard && <LastRead ventureRead={ventureRead} ventureName={ventureName} />}
                 {confirm?.key === p.key && (
-                  <StopSteps p={p} step={confirm.step} choice={confirm.choice} result={confirm.result} scoped={scoped} busy={busy === p.key}
+                  <StopSteps p={p} sheet={sheets} opener={stopOpener} step={confirm.step} choice={confirm.choice} result={confirm.result} scoped={scoped} busy={busy === p.key}
                     scopeNote={scoped ? stopForCompanyNote(p, scope, data.companies) : null} accountNote={accountDisconnectNote(p, data.companies)}
                     review={disconnectReview(p, confirm.choice, facts())} companyName={scope?.name || 'this company'}
                     onChoose={(choice) => setConfirm({ key: p.key, step: 'scope', choice })}
@@ -385,11 +417,24 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
  * stays and who, with focus on its heading so the destructive button is never
  * focused first; Result is a polite status with the time it was done.
  */
-function StopSteps({ p, step, choice, result, scoped, busy, scopeNote, accountNote, review, companyName, onChoose, onReview, onBack, onCancel, onConfirm }) {
+function StopSteps({ sheet = false, opener = null, ...props }) {
+  // D9927 (BLS11 E): on a phone the steps are a bottom sheet over the page; focus returns to the control that opened it.
+  if (!sheet) return <StopStepsBody {...props} />;
+  return (
+    <PhoneSheet label={`Stop or disconnect ${props.p.display_name}`} onClose={props.onCancel} opener={opener}>
+      <StopStepsBody {...props} sheet />
+    </PhoneSheet>
+  );
+}
+
+function StopStepsBody({ p, step, choice, result, scoped, busy, scopeNote, accountNote, review, companyName, onChoose, onReview, onBack, onCancel, onConfirm, sheet = false }) {
   const heading = useRef(null);
   useEffect(() => { if (step !== 'scope') heading.current?.focus?.(); }, [step]);
-  const wrap = 'flex flex-col gap-2 border-t border-axal-hairline bg-axal-ground px-3 py-2 dark:border-gray-800 dark:bg-gray-800';
-  const tap = 'min-h-[44px] sm:min-h-0';
+  const wrap = sheet ? 'flex flex-col gap-3 pb-1' : 'flex flex-col gap-2 border-t border-axal-hairline bg-axal-ground px-3 py-2 dark:border-gray-800 dark:bg-gray-800';
+  const tap = sheet ? 'min-h-[44px] w-full' : 'min-h-[44px] sm:min-h-0';
+  // On a phone the buttons stack full width. Scope puts Review first, as BLS11 E draws; Review keeps Back first, so Tab
+  // from its heading never meets the destructive button before the way out.
+  const actions = sheet ? 'flex flex-col gap-2' : 'flex flex-wrap justify-end gap-2';
   if (step === 'result' && result) {
     return (
       <div className={wrap} data-testid={`tool-confirm-${p.key}`}>
@@ -397,7 +442,7 @@ function StopSteps({ p, step, choice, result, scoped, busy, scopeNote, accountNo
           <h3 ref={heading} tabIndex={-1} className="m-0 text-[13px] font-semibold text-axal-ink dark:text-gray-100">✓ {result.title}</h3>
           <p className="m-0 text-[12px] text-axal-muted dark:text-gray-300">{result.detail}</p>
         </div>
-        <div className="flex justify-end"><button type="button" className={`${BTN.ghost} ${tap}`} onClick={onCancel} data-testid={`tool-result-done-${p.key}`}>Back to Connect a tool</button></div>
+        <div className={sheet ? 'flex flex-col' : 'flex justify-end'}><button type="button" className={`${BTN.ghost} ${tap}`} onClick={onCancel} data-testid={`tool-result-done-${p.key}`}>Back to Connect a tool</button></div>
       </div>
     );
   }
@@ -410,15 +455,22 @@ function StopSteps({ p, step, choice, result, scoped, busy, scopeNote, accountNo
     );
     return (
       <div className={wrap} data-testid={`tool-confirm-${p.key}`}>
+        {sheet && (
+          <div>
+            <span className="block text-[10.5px] font-bold uppercase tracking-axal-label text-axal-violet-deep dark:text-violet-300" data-testid={`tool-scope-eyebrow-${p.key}`}>{PHONE_STEP.stop}</span>
+            <h2 className="m-0 text-[18px] font-extrabold text-axal-ink dark:text-gray-100" data-testid={`tool-scope-title-${p.key}`}>What do you want to stop?</h2>
+          </div>
+        )}
         <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" data-testid={`tool-scope-step-${p.key}`}>
-          <legend className="mb-1 text-[12px] font-semibold text-axal-ink dark:text-gray-100">What do you want to stop?</legend>
+          <legend className={sheet ? 'sr-only' : 'mb-1 text-[12px] font-semibold text-axal-ink dark:text-gray-100'}>What do you want to stop?</legend>
           {scoped && <div data-testid={`tool-stop-${p.key}`}>{option('stop', `Stop using ${p.display_name} for ${companyName}`, scopeNote, `tool-choose-stop-${p.key}`)}</div>}
           <div data-testid={`tool-confirm-account-${p.key}`}>{option('account', `Disconnect ${p.display_name} from your account`, accountNote, `tool-choose-account-${p.key}`)}</div>
         </fieldset>
         <p className="m-0 text-[12px] text-axal-muted dark:text-gray-400">Either way, items already in Build stay.</p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={`${BTN.ghost} ${tap}`} onClick={onCancel}>Cancel</button>
+        <div className={actions}>
+          {!sheet && <button type="button" className={`${BTN.ghost} ${tap}`} onClick={onCancel}>Cancel</button>}
           <button type="button" className={`${BTN.primary} ${tap}`} onClick={onReview} data-testid={`tool-review-${p.key}`}>Review</button>
+          {sheet && <button type="button" className={`${BTN.ghost} ${tap}`} onClick={onCancel} data-testid={`tool-scope-cancel-${p.key}`}>Cancel</button>}
         </div>
       </div>
     );
@@ -431,7 +483,7 @@ function StopSteps({ p, step, choice, result, scoped, busy, scopeNote, accountNo
           <div key={k} className="contents"><dt className="font-semibold text-axal-ink dark:text-gray-200">{k}</dt><dd className="m-0 text-axal-muted dark:text-gray-300">{v}</dd></div>
         ))}
       </dl>
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className={actions}>
         <button type="button" className={`${BTN.ghost} ${tap}`} onClick={onBack} data-testid={`tool-review-back-${p.key}`}>{scoped ? 'Back' : 'Keep it'}</button>
         <button type="button" className={`${BTN.dangerSolid} ${tap}`} disabled={busy} onClick={onConfirm}
           data-testid={choice === 'stop' ? `tool-confirm-stop-${p.key}` : `tool-confirm-disconnect-${p.key}`}>
@@ -460,5 +512,143 @@ function LastRead({ ventureRead, ventureName }) {
     <p className="m-0 px-3 pb-2 text-[11.5px] text-axal-muted dark:text-gray-400" data-testid="tool-last-read-github">
       {read.text}{read.stale && <> · <span className="font-semibold text-amber-800 dark:text-amber-300">◷ {read.stale}</span></>}
     </p>
+  );
+}
+
+const EYEBROW = 'block text-[10.5px] font-bold uppercase tracking-axal-label text-axal-violet-deep dark:text-violet-300';
+const TAP = 'min-h-[44px] w-full';
+const TAP_PRIMARY = 'min-h-[48px] w-full';
+
+/**
+ * D9927 (#9927, BLS11 A, C, D, F): the GitHub setup card a phone draws above
+ * the list, from `phoneSetup`. Its eyebrow is the canvas's step; the ladder is
+ * `scopeLadder`'s three scopes, as an ordered list no wider than the screen.
+ * D names the modules GitHub feeds and says their item counts are not
+ * recorded (#9927 item 1): no figure is drawn for them.
+ */
+function PhoneSetup({ setup, ladder, ventureName, ventureRead, copied, onLink, onCopy, onChoose, onStop }) {
+  const steps = ladder && (
+    <ol className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label={`Where GitHub connects, for ${ventureName || 'this venture'}`} data-testid="phone-setup-ladder">
+      {ladder.map((l, i) => (
+        <li key={l.key} className="flex min-w-0 items-start gap-2 rounded-[9px] border border-axal-hairline bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+          <i aria-hidden="true" className="not-italic text-[11px] font-bold text-axal-muted dark:text-gray-400">{i + 1}</i>
+          <span className="min-w-0"><small className="block text-[11px] text-axal-muted dark:text-gray-400">{l.label}</small><b className="block break-words text-[13px] text-axal-ink dark:text-gray-100">{l.value}</b></span>
+        </li>
+      ))}
+    </ol>
+  );
+  const top = setup.frame === 'A' || setup.frame === 'C';
+  return (
+    <section className="mx-5 mt-4 flex min-w-0 flex-col gap-3" aria-labelledby="phone-setup-title" data-testid={`phone-setup-${setup.frame}`}>
+      <div>
+        {top && <span className={EYEBROW} data-testid="phone-setup-eyebrow">{setup.eyebrow}</span>}
+        <h2 id="phone-setup-title" className="m-0 mt-1 text-[17px] font-extrabold text-axal-ink dark:text-gray-100" data-testid="phone-setup-title">{setup.title}</h2>
+      </div>
+      {setup.frame === 'A' && (
+        <>
+          {steps}
+          <div className="flex flex-col gap-1.5 rounded-[12px] border border-axal-violet/30 bg-axal-lavender px-3 py-3 dark:border-violet-800 dark:bg-violet-900/30">
+            <b className="text-[13.5px] text-axal-ink dark:text-gray-100">{setup.fix}</b>
+            <span className="text-[12.5px] text-axal-ink/80 dark:text-gray-300">{setup.why}</span>
+            <button type="button" className={`${BTN.primary} ${TAP_PRIMARY}`} onClick={onLink} data-testid="connect-tool-link-company">{setup.button}</button>
+          </div>
+          <span className="font-mono text-[11.5px] text-axal-muted dark:text-gray-400">{setup.foot}</span>
+        </>
+      )}
+      {setup.frame === 'F' && (
+        <>
+          {steps}
+          <div className="flex flex-col gap-1.5 rounded-[12px] border border-axal-hairline bg-white px-3 py-3 dark:border-gray-700 dark:bg-gray-900">
+            <span className={EYEBROW} data-testid="phone-setup-eyebrow">{setup.eyebrow}</span>
+            <b className="text-[13.5px] text-axal-ink dark:text-gray-100" data-testid="phone-setup-owner">{setup.owner}</b>
+            <span className="text-[12.5px] text-axal-ink/80 dark:text-gray-300">{setup.why}</span>
+            <button type="button" className={`${BTN.ghost} ${TAP}`} onClick={onCopy} data-testid="connect-tool-copy-link">{copied ? 'Link copied' : setup.button}</button>
+          </div>
+        </>
+      )}
+      {setup.frame === 'C' && (
+        <>
+          <div className="flex flex-col rounded-[12px] border border-axal-hairline bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+            <span className={EYEBROW}>Feeds</span>
+            <b className="text-[13.5px] text-axal-ink dark:text-gray-100">{setup.feeds}</b>
+            <span className="font-mono text-[11.5px] text-axal-muted dark:text-gray-400">in {setup.company}</span>
+          </div>
+          <button type="button" className={`${BTN.primary} ${TAP_PRIMARY}`} onClick={onChoose} data-testid="phone-setup-choose">{setup.button}</button>
+        </>
+      )}
+      {setup.frame === 'D' && (
+        <>
+          {steps}
+          {ventureRead && <div className="-mx-3"><LastRead ventureRead={ventureRead} ventureName={ventureName} /></div>}
+          <span className={EYEBROW} data-testid="phone-setup-eyebrow">{setup.eyebrow}</span>
+          {setup.feeds.length ? (
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0" data-testid="phone-setup-feeds">
+              {setup.feeds.map((f) => (
+                <li key={f} className="flex min-h-[44px] min-w-0 items-center gap-2 rounded-[9px] border border-axal-hairline bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+                  <b className="min-w-0 flex-1 break-words text-[13px] text-axal-ink dark:text-gray-100">{f}</b>
+                  <Pill tone="ok">Feeding</Pill>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="m-0 flex flex-wrap items-center gap-1.5 text-[12px] text-axal-muted dark:text-gray-400" data-testid="phone-setup-counts">
+            <span>Items per module:</span>
+            <Unrecorded reason="The connection does not record per-venture item counts." reasonVisible />
+          </p>
+          <button type="button" className={`${BTN.ghost} ${TAP}`} onClick={onStop} data-testid="phone-setup-stop">{setup.button}</button>
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * D9927 (#9927, BLS11 B): step 2 on a phone, the link as a bottom sheet. The
+ * same write as `LinkCompanyDialog` (`POST /projects/:id/move`) and the same
+ * refusal words (`lifecycleRefusal`), said inside the sheet.
+ */
+export function LinkCompanySheet({ projectId, ventureName, companies, onClose, onDone, actor = null, opener = null }) {
+  const options = (Array.isArray(companies) ? companies : [])
+    .filter((c) => Number.isSafeInteger(Number(c?.id)) && Number(c.id) > 0)
+    .map((c) => ({ value: String(c.id), label: c.company_name || c.name || 'Unnamed company' }));
+  const [to, setTo] = useState(options[0]?.value ?? null);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState('');
+  const venture = ventureName || 'this venture';
+  const chosen = options.find((o) => o.value === to) || null;
+  const close = () => { if (!busy) onClose(); };
+  const go = async () => {
+    if (busy || !chosen) return;
+    setBusy(true); setRefusal('');
+    try { const out = await companyActionsApi.moveProject(projectId, { company_id: Number(chosen.value) }); setBusy(false); onDone(out); }
+    catch (e) { setRefusal(lifecycleRefusal(e)); setBusy(false); }
+  };
+  return (
+    <PhoneSheet label={`Link ${venture} to a company`} onClose={close} opener={opener}>
+      <div className="flex flex-col gap-3" data-testid="link-company-sheet">
+        <div>
+          <span className={EYEBROW} data-testid="link-company-step">{PHONE_STEP.company}</span>
+          <h2 className="m-0 text-[18px] font-extrabold text-axal-ink dark:text-gray-100" data-testid="link-company-title">{`Link ${venture} to a company`}</h2>
+        </div>
+        {actor && <p className="m-0 text-[12.5px] text-axal-muted dark:text-gray-400">{`Axal admins may move a venture. This link is written as you, ${actor}, not as the founder.`}</p>}
+        {options.length ? (
+          <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" data-testid="link-company-options">
+            <legend className="mb-1 text-[12px] font-semibold text-axal-ink dark:text-gray-100">Your companies</legend>
+            {options.map((o) => (
+              <label key={o.value} className="flex min-h-[44px] items-center gap-2 rounded-[9px] border border-axal-hairline bg-white px-3 py-2 text-[13px] text-axal-ink dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">
+                <input type="radio" name="link-company-sheet" checked={to === o.value} onChange={() => setTo(o.value)} data-testid={`link-company-${o.value}`} />
+                <b>{o.label}</b>
+              </label>
+            ))}
+          </fieldset>
+        ) : <p className="m-0 text-[12.5px] text-axal-muted dark:text-gray-400" data-testid="link-company-none">You belong to no company yet. Create one in Account › Companies first.</p>}
+        {chosen && <p className="m-0 text-[12.5px] text-axal-muted dark:text-gray-400" data-testid="link-company-note">{`${venture} then shows only under ${chosen.label}. GitHub reads nothing for it until step 3.`}</p>}
+        {refusal && <p role="alert" className="m-0 text-[12.5px] text-axal-destructive dark:text-red-400" data-testid="link-company-refusal">{refusal}</p>}
+        <button type="button" className={`${BTN.primary} ${TAP_PRIMARY}`} disabled={busy || !chosen} onClick={go} data-testid="link-company-sheet-confirm">
+          {busy ? 'Linking…' : chosen ? `Link to ${chosen.label}` : 'Link'}
+        </button>
+        <button type="button" className={`${BTN.ghost} ${TAP}`} disabled={busy} onClick={close} data-testid="link-company-sheet-cancel">Cancel</button>
+      </div>
+    </PhoneSheet>
   );
 }

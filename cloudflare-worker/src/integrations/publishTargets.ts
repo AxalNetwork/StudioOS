@@ -50,6 +50,23 @@ export const PUBLISH_TARGETS: readonly PublishTarget[] = Object.freeze([
     ]),
     verified_on: null,
   }),
+  // D8818 (#8818, X part 4): a public post on the founder's own X account,
+  // sent only by the founder's confirm on a connection that granted
+  // `tweet.write`. Text only for now: one post of at most 280 weighted
+  // characters (X's own count). Retract `delete`: X deletes the post.
+  Object.freeze({
+    key: 'x',
+    text_limit: 280,
+    media_limit: 0,
+    media_types: Object.freeze([]),
+    audience: 'Public · Can be deleted later',
+    retract: 'delete',
+    modules: Object.freeze([
+      'overview', 'updates', 'product-improvement', 'distribution', 'revenue-and-traction',
+      'team-expansion', 'partner-network', 'market-expansion', 'durable-company-building',
+    ]),
+    verified_on: null,
+  }),
 ]);
 
 /** The owner's ceiling on sends a destination makes a day (#2400 decision D); a founder may set lower. */

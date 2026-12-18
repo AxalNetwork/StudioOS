@@ -107,8 +107,8 @@ export default function FounderGrowCustomers() {
               filters={founderZoneFilters('grow/customers', { value: view, onChange: setView, dynamic: { sources: sources.map((source) => ({ key: source, label: source })) } })}
               actions={founderZoneActions('grow/customers', { query, view: { scope: project?.name, header: ['Account', 'Email', 'Source', 'Recorded stage', 'Captured'], rows: visible, cells: (r) => [r.name, r.email, r.source, r.crm_status, r.created_at] } })}
             /></header>
-    {error && <div className="a5-grow-error" data-testid="status-grow-customers-partial"><AlertCircle size={15} /><span>{error}</span><button type="button" onClick={load}><RefreshCw size={13} /> Retry</button></div>}
-    {loading ? <CustomersSkeleton /> : !project ? <EmptyCustomers /> : <CustomersContent project={project} customers={customers} visible={visible} grouped={grouped} sources={sources} view={view} setView={setView} query={query} error={error} stalledCount={stalledCount} />}
+    {error && <div role="alert" className="a5-grow-error" data-testid="status-grow-customers-partial"><AlertCircle size={15} /><span>{!project ? 'The startup could not be read.' : error}</span><button type="button" onClick={load}><RefreshCw size={13} /> Retry</button></div>}
+    {loading ? <CustomersSkeleton /> : !project ? (error ? null : <EmptyCustomers />) : <CustomersContent project={project} customers={customers} visible={visible} grouped={grouped} sources={sources} view={view} setView={setView} query={query} error={error} stalledCount={stalledCount} />}
   </div><CustomersRail project={project} customers={customers} grouped={grouped} error={error} /></div></main>;
 }
 

@@ -15,6 +15,13 @@ on:
       - 'scripts/lib/branchConfig.mjs'
       - 'scripts/lib/branchConfig.test.mjs'
       - 'scripts/check-wrangler-binding-parity.mjs'
+      # #10279: the direct imports of the tests this workflow runs (shared entry points stay off, owner answer B).
+      - 'cloudflare-worker/src/routes/_founder_validate_proposals.ts'
+      - 'cloudflare-worker/src/routes/founder_validate_structure.ts'
+      - 'cloudflare-worker/src/services/aiRouter.ts'
+      - 'cloudflare-worker/src/services/assistantInterviews.ts'
+      - 'cloudflare-worker/src/services/interviewStructuring.ts'
+      - 'cloudflare-worker/src/services/validateWriters.ts'
       - '.github/workflows/mcp-worker-contracts.yml'
 
 permissions:
