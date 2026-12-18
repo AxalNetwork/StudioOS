@@ -119,7 +119,7 @@ test('company role: a demotion raises it by exactly one; same-value and unrelate
 test('primary admin: granting and removing each raise it; a transfer raises both members', () => {
   const db = fresh();
   const a = insert(db, 'user_company_links', { user_id: 7, company_id: 1, role_in_company: 'Admin', is_primary_admin: 1 });
-  const b = insert(db, 'user_company_links', { user_id: 8, company_id: 1, role_in_company: 'Admin', is_primary_admin: 0 });
+  insert(db, 'user_company_links', { user_id: 8, company_id: 1, role_in_company: 'Admin', is_primary_admin: 0 });
   db.prepare('UPDATE user_company_links SET is_primary_admin = 1 WHERE id = ?').run(a);
   assert.equal(rev(db, 7), 1, 'a same-value write');
   db.prepare('UPDATE user_company_links SET is_primary_admin = 0 WHERE id = ?').run(a); assert.equal(rev(db, 7), 2, 'removing it');

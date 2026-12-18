@@ -14,6 +14,7 @@
 --
 -- Additive only: three triggers. Rollback: drop the three triggers; the revisions already raised stay (a higher
 -- revision only refuses older grants).
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612151019_10501_agent_authz_rev_company_role.fix.sql
 
 CREATE TRIGGER IF NOT EXISTS agent_authz_rev_company_link_role
 AFTER UPDATE OF role_in_company, is_primary_admin ON user_company_links
