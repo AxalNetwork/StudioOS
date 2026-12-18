@@ -39,6 +39,8 @@ const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8');
 const BASELINE = read('cloudflare-worker/sql/schema_baseline.sql');
 const MIG436 = read('cloudflare-worker/sql/migrations/436_round_calls.sql');
 const MIG595 = read('cloudflare-worker/sql/migrations/595_data_room_access_requests.sql');
+// D9790 (#9790): the rebuild that adds the `deck_share` source and the link column, as production has it after 595.
+const MIG9790 = read('cloudflare-worker/sql/migrations/202612151032_9790_deck_share_access_requests.sql');
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 
 const FOUNDER = 1;   // founders row 100, owns p-room
@@ -52,7 +54,7 @@ const ADMIN = 7;     // an admin: owner by tenancy, not the venture's founder
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const inDays = (n: number) => iso(new Date(Date.now() + n * 86400_000));
 
-const MIG595_TABLE = stripForeignKeys(MIG595.slice(0, MIG595.indexOf('INSERT OR IGNORE')));
+const MIG595_TABLE = stripForeignKeys(MIG595.slice(0, MIG595.indexOf('INSERT OR IGNORE'))) + '\n' + stripForeignKeys(MIG9790);
 const MIG595_BACKFILL = MIG595.slice(MIG595.indexOf('INSERT OR IGNORE'));
 
 function baseDb() {
