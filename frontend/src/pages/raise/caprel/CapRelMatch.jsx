@@ -117,7 +117,7 @@ export default function CapRelMatch({ projectId, search = '' }) {
       .catch((e) => {
         if (!alive) return;
         // D10475: the fund statements cannot be read, so the stage, country and cheque filters cannot answer.
-        if (e?.status === 503 && e?.code === 'mandate_unavailable') { setRead({ status: 'mandate_unavailable', data: null, error: String(e.message || ''), field: null }); return; }
+        if (e?.status === 503 && e?.code === 'mandate_unavailable') { setRead({ status: 'mandate_unavailable', data: null, error: '', field: null }); return; }
         setRead({ status: e?.status === 400 ? 'refused' : 'unreadable', data: null, error: userFacingRaiseError(e, { fallback: '' }), field: e?.field || null });
       });
     return () => { alive = false; };
@@ -176,7 +176,7 @@ export default function CapRelMatch({ projectId, search = '' }) {
             {read.status === 'refused' && !chequeFieldError ? <p role="alert" className="m-0 px-4 py-3 text-[12.5px] text-red-700 dark:text-red-300">{read.error || 'That filter is not one the directory takes.'}</p> : null}
             {read.status === 'mandate_unavailable' ? (
               <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12.5px] text-amber-800 dark:text-amber-300" data-testid="caprel-match-mandate-unavailable">
-                <span className="mr-auto"><strong>Stage, country and cheque filters are unavailable.</strong> {read.error}. This is not a claim that no fund fits.</span>
+                <span className="mr-auto"><strong>Stage, country and cheque filters are unavailable.</strong> The fund statements could not be read. This is not a claim that no fund fits.</span>
                 <button type="button" className={BTN_S} onClick={() => setF(NO_MANDATE)} data-testid="caprel-match-without-mandate">Show the list without them</button>
               </div>
             ) : null}
