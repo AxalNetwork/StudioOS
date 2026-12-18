@@ -76,12 +76,41 @@ test('every visual spec that awaits route.fetch() unroutes in an afterEach', () 
   assert.deepEqual(specs.map((name) => [name, teardownProblem(read(name))]).filter(([, problem]) => problem), []);
 });
 
+/** Drop every top-level `test.afterEach(...)` call, including one that contains braces. */
+function withoutAfterEach(source) {
+  let out = '';
+  let i = 0;
+  const mark = 'test.afterEach(';
+  while (i < source.length) {
+    const at = source.indexOf(mark, i);
+    if (at < 0) { out += source.slice(i); break; }
+    if (source.slice(source.lastIndexOf('\n', at) + 1, at).trim() !== '') {
+      out += source.slice(i, at + mark.length);
+      i = at + mark.length;
+      continue;
+    }
+    out += source.slice(i, source.lastIndexOf('\n', at) + 1);
+    let depth = 0;
+    let j = at + mark.length - 1;
+    for (; j < source.length; j++) {
+      if (source[j] === '(') depth += 1;
+      else if (source[j] === ')' && --depth === 0) { j += 1; break; }
+    }
+    if (source[j] === ';') j += 1;
+    if (source[j] === '\n') j += 1;
+    i = j;
+  }
+  return out;
+}
+
 test('the buttons panel spec fails the rule without its afterEach', () => {
   const source = read('pitch_buttons_panel_9789.spec.mjs');
-  const hook = /test\.afterEach\(async \(\{ page \}\) => \{[\s\S]*?\n\}\);\n/;
-  assert.match(source, hook);
+  assert.match(source, /test\.afterEach\(/);
   assert.equal(teardownProblem(source), null);
-  assert.equal(teardownProblem(source.replace(hook, '')), 'awaits route.fetch() and has no test.afterEach');
+  // The spec has two afterEach hooks. Both have to go, or the one left still unroutes.
+  const stripped = withoutAfterEach(source);
+  assert.equal(stripped.includes('test.afterEach'), false);
+  assert.equal(teardownProblem(stripped), 'awaits route.fetch() and has no test.afterEach');
 });
 
 test('the rule reads the handler, the hook and the unroute options, not words', () => {
