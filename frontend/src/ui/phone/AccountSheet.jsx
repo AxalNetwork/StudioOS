@@ -40,6 +40,12 @@ export function initialsOf(user) {
   return (words.length ? words.slice(0, 2).map(word => word[0]).join('') : (user?.email || '?')[0]).toUpperCase();
 }
 
+/**
+ * #10331: the phone header's account button shows the initials, so its name starts with them (WCAG 2.5.3, label in
+ * name). "Account" still says what the button opens.
+ */
+export const accountName = (user) => `${initialsOf(user)}, Account`;
+
 export function AccountSheet({ user, branchFact, onLogout, onClose, opener }) {
   const { company } = useActiveCompany();
   const eventsCurrent = isMyEventsPath(useLocation().pathname);
