@@ -1,7 +1,7 @@
 /**
  * #6984 (X2) — the role and plan a visitor chose on a public button travel into sign-up, and /register says them.
  *
- *   · each paid plan on /for-founders and /for-investors opens /register with its plan and interval (`registerPathFor`,
+ *   · each paid plan on the four doors opens /register with its plan and interval (`registerPathFor`,
  *     as Pricing's cards do), and that plan is named in the register context line; a free plan keeps the lane link;
  *   · Pricing's closing "Get started" keeps the active tab's role; the Institutional card asks on the invest topic;
  *   · an address lane wins and heads the form; a stored lane under 24 hours only pre-selects the question (D8676);
@@ -69,14 +69,20 @@ async function mountRegister(search, read = READ, saved = null, now = undefined)
 
 // ------------------------------------------------------------ audience pages
 
-test('every paid plan on /for-founders and /for-investors opens /register with its plan, interval and lane; the free plan keeps the lane link', () => {
-  const want = { founders: { lane: 'founder', paid: { growth: 'founder:growth', studio: 'founder:studio' } }, investors: { lane: 'investor', paid: { professional: 'investor:professional' } } };
+test('every paid plan on the four doors opens /register with its plan, interval and lane; the free plan keeps the lane link', () => {
+  // D6985: the investor door draws Pricing's Investor Plus card, and the partner and advisor doors their Pro cards.
+  const want = {
+    founders: { lane: 'founder', paid: { growth: 'founder:growth', studio: 'founder:studio' } },
+    investors: { lane: 'investor', paid: { plus: 'investor:plus', professional: 'investor:professional' } },
+    partners: { lane: 'partner', paid: { pro: 'partner:pro' } },
+    advisors: { lane: 'advisor', paid: { pro: 'advisor:pro' } },
+  };
   for (const [k, { lane, paid }] of Object.entries(want)) {
     const html = renderToStaticMarkup(h(MemoryRouter, { initialEntries: [DOORS[k].path] }, h(DoorPage, { door: k })));
     const cards = [...html.matchAll(/data-tier="([a-z]+)"[\s\S]*?class="ax-btn ax-door-plan-cta" href="([^"]+)"/g)].map((m) => [m[1], unamp(m[2])]);
     const seenPaid = [];
     for (const [tier, href] of cards) {
-      if (DOORS[k].plans.find((p) => p.tier === tier)?.custom) continue;
+      if (resolvePlans(DOORS[k]).find((p) => p.tier === tier)?.price === 'Custom') continue;
       const u = new URL(href, 'https://x.test');
       assert.equal(u.pathname, '/register', `${k} ${tier}`);
       assert.equal(u.searchParams.get('lane'), lane, `${k} ${tier}: the lane travels`);

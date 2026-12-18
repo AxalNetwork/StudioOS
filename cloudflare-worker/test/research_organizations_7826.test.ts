@@ -16,7 +16,7 @@ import { SignJWT } from 'jose';
 
 import organizations, { mount } from '../src/routes/research_organizations.ts';
 import { kindConflict, ORGANIZATION_ROLES } from '../src/services/researchOrganizations.ts';
-import { checkReaders, withoutComments } from './research_company_read_guard_7819.test.ts';
+import { checkReaders, withoutComments } from './_research_company_read_guard_7819.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 

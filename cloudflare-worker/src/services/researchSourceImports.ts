@@ -468,14 +468,18 @@ export async function sealImportRun(db: D1Database, env: Env, actorId: number, r
   const status = pendingChunks.length || run.status === 'uncertain' ? 'uncertain' : complete ? 'complete' : 'partial';
   const verifiedAt = status === 'uncertain' ? null : now.toISOString();
   const digests = Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, (v as { list_digest: unknown }).list_digest]));
-  await db.batch([
+  const written = await db.batch([
     sealStatusStatement(db, run.uid, status, now),
     adminAuditStatement(env, actorId, AUDIT_ACTIONS.sealed, {
       run_uid: run.uid, status, source_keys: manifest.sources.map((s) => s.source_key), list_digests: digests,
       counts: { missing: missing.length, hash_differs: hashDiffers.length, unexpected: unexpected.length, altered: altered.length, refused: refused.length },
       uncertain_chunks: pendingChunks,
-    }),
+    }, { onlyIfChanged: true }),
   ]);
+  // Closed, or sealed by another tab, after this read: nothing was written, and the answer names where it is now.
+  if (!Number(written?.[0]?.meta?.changes ?? 0)) {
+    throw new ImportRefusal(409, 'run_not_open', { status: (await runOrRefuse(db, run.uid)).status });
+  }
   return {
     run_uid: run.uid, status, verified_at: verifiedAt, sources, uncertain_chunks: pendingChunks,
     file_digest: { sha256: run.payload_sha256, status: 'declared_not_checked' },

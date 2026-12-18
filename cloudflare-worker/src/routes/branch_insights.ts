@@ -48,7 +48,7 @@ import {
 } from '../services/activeAccounts';
 import { currentPeriod } from '../services/branchBenchmarks';
 import {
-  APPROVAL_AGE_NOT_RECORDED, DECISION_WINDOW_DAYS, medianHours, referralDecisionSpans, utcMs,
+  applicationAges, DECISION_WINDOW_DAYS, medianHours, referralDecisionSpans, utcMs,
 } from '../services/approvalAge';
 import { branchLicencePayload } from './licence';
 
@@ -272,6 +272,12 @@ r.get('/analytics', async (c) => {
       };
     }
 
+    // D10429 — LP and cohort applications, from request to first decision,
+    // read from their decision events (unreadable per lane, with its reason).
+    // The page needs no list of hours; HQ gets them over RPC.
+    const applicationAgeRows = (await applicationAges(c.env, nowMs))
+      .map((q) => { const { hours: _hours, truncated: _cut, ...row } = q; return row; });
+
     // CONTENT TO HQ — what this branch asked HQ and how long HQ took. The
     // clock that ends it is HQ's (`answered_at` is HQ's stamp, pushed here).
     let contentAge: { available: boolean; unreadable?: true; median_hours: number | null; n: number; reason?: string };
@@ -406,7 +412,7 @@ r.get('/analytics', async (c) => {
         hq: { available: false, reason: 'HQ publishes no median of this, so there is nothing to set it against.' },
       },
       approval_age: [
-        ...APPROVAL_AGE_NOT_RECORDED.map((q) => ({ ...q, available: false })),
+        ...applicationAgeRows,
         { key: 'referrals', label: 'Referrals', window_days: DECISION_WINDOW_DAYS, ...referralAge },
         {
           key: 'content_to_hq', label: 'Content to HQ', window_days: DECISION_WINDOW_DAYS, ...contentAge,

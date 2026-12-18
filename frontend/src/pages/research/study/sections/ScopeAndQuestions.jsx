@@ -2,7 +2,8 @@
  * D7729 (#7729, canvas D7703-p2 RST-03, RST-14 C and D, RST-15 C) — the study's
  * first section, Scope and questions: its Scope half. The product and the
  * decision it informs, the horizon, the customer segments (one beachhead), the
- * linked venture and where the study started. The questions half is #7730.
+ * linked venture and where the study started. The questions half, completeness
+ * and the decisions are #7730's components, mounted below.
  *
  * WHAT IS STORED. Exactly the fields of the study record and its segments
  * (D7719): a PUT replaces the study with the version read, so a stale save is
@@ -26,6 +27,7 @@ import { useActiveProject } from '../../../../lib/activeProject.js';
 import { researchStudiesApi } from '../../../../lib/api/researchStudies.js';
 import StudyQuestions from '../StudyQuestions.jsx';
 import StudyDecision from '../StudyDecision.jsx';
+import StudyCompleteness from '../StudyCompleteness.jsx';
 import { countryName } from '../../marketDirectoryQuery.js';
 import {
   HORIZON_MONTHS_MAX, INDUSTRY_SCHEMES, SEGMENT_LIMITS, SEGMENT_MAX, STATISTICAL_UNITS, STUDY_LIMITS,
@@ -493,6 +495,7 @@ export default function ScopeAndQuestions({ projectUid, project, data, archived,
       <Segments projectUid={projectUid} data={data} archived={archived} reload={reload} announce={announce} />
       {study || !archived ? <VentureAndOrigin draft={draft} setVenture={setVenture} archived={archived} study={study} retry={retry} /> : null}
       <StudyQuestions key={projectUid} projectUid={projectUid} hasStudy={!!study} archived={archived} />
+      <StudyCompleteness key={`${projectUid}-completeness`} projectUid={projectUid} hasStudy={!!study} studyVersion={study?.version} />
       {study ? <StudyDecision key={projectUid} projectUid={projectUid} studyVersion={study.version} archived={archived} onRecorded={retry} /> : null}
     </section>
   );

@@ -316,7 +316,7 @@ test('the Worker workflow consumes the decision before taking the production loc
   assert.match(candidate, /id: candidate\b[\s\S]+STUDIOOS_RELEASE_CHECK: initial\b[\s\S]+verify-production-candidate\.mjs "\$GITHUB_SHA" --wait-for-decision$/);
   const deploy = source.split('\n  deploy:\n')[1].split('\n  spa-smoke:\n')[0];
   assert.match(deploy, /\n    needs: admission\n    if: needs\.admission\.outputs\.decision == 'verified'\n/);
-  for (const name of ['spa-smoke', 'schema-drift', 'branches']) {
+  for (const name of ['spa-smoke', 'schema-drift', 'queue-consumers', 'branches']) {
     const job = source.split(`\n  ${name}:\n`)[1].split(/^  [\w-]+:\n/m)[0].split('    steps:\n')[0];
     assert.match(job, /^    needs: deploy$/m);
     assert.doesNotMatch(job, /^    if:.*(?:always|cancelled|failure)\(/m);
@@ -331,6 +331,11 @@ test('real workflow gates the two mutation steps, retains diagnostics, and share
     'Confirm the candidate still owns the production release', 'Apply pending D1 migrations', 'Deploy to Cloudflare Worker']);
   assert.ok(phase.every(step => !/^        (?:if:|continue-on-error:)/m.test(step)));
   assert.match(phase[0], /node scripts\/check-production-queues\.mjs/);
+  // D10225: the consumer check runs after publication, in its own job, and nowhere before it.
+  assert.doesNotMatch(deploy, /--after-publish/);
+  const consumersJob = source.split('\n  queue-consumers:\n')[1].split(/^  [\w-]+:\n/m)[0];
+  assert.match(consumersJob, /node scripts\/check-production-queues\.mjs "\$GITHUB_SHA" --after-publish$/m);
+  assert.doesNotMatch(consumersJob, /continue-on-error/);
   assert.match(phase[1], /bash scripts\/prepare-production-worker\.sh/);
   assert.match(deploy, /needs: admission[\s\S]*group: studioos-production-release[\s\S]*cancel-in-progress: false/);
   assert.match(deploy, /Retain release evidence on success or failure\n        if: always\(\)/);

@@ -392,11 +392,9 @@ test('200 large versions list as metadata under 50 MB; opening one reads only it
     f.env.DB = {
       ...f.DB,
       prepare(sql: string) {
-        let binds: any[] = [];
-        const statement = prepare(sql);
-        const wrapped = {
+        const make = (statement: any, binds: any[]): any => ({
           ...statement,
-          bind(...args: any[]) { binds = args; statement.bind(...args); return wrapped; },
+          bind(...args: any[]) { return make(statement.bind(...args), args); },
           async all() {
             const results: any[] = [];
             let bytes = 2;
@@ -409,8 +407,8 @@ test('200 large versions list as metadata under 50 MB; opening one reads only it
             queryBytes.push(bytes);
             return { results, success: true };
           },
-        };
-        return wrapped;
+        });
+        return make(prepare(sql), []);
       },
     };
     const listed = await call(f, OWNER, 'GET', '/api/decks/by-project/1');

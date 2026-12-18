@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import accounts from '../src/routes/company_receiving_accounts.ts';
 import { acceptProposal, ownCommitments } from '../src/services/mercury/investorFeeds.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
 
 const scratch=mkdtempSync(join(tmpdir(),'receiving-d1217-')), seed=join(scratch,'seed.sqlite');
@@ -60,18 +60,15 @@ function fixture(){
  const base=d1Over(db);
  const DB:any={...base,prepare(sql:string){
   if(faults.afterSave&&/^SELECT/.test(sql))throw new Error('Synthetic post-save read outage');
-  const statement=base.prepare(sql);let binds:any[]=[];const bind=statement.bind;
-  statement.bind=(...values:any[])=>{binds=values;bind(...values);return statement;};
-  const run=statement.runSync;
-  statement.runSync=()=>{
-   if(faults.audit&&/INSERT INTO activity_logs/.test(sql))throw new Error('Synthetic audit outage');
-   // D1 batch SELECTs return rows; preserve the shim's synchronous transaction.
-   if(/^\s*SELECT/.test(sql))return {success:true,results:db.prepare(sql).all(...binds),meta:{changes:0}};
-   return run();
-  };
-  const execute=statement.run;statement.run=async()=>{if(faults.revealOutcome&&/UPDATE company_receiving_account_reveals/.test(sql))throw new Error('Synthetic outcome audit outage');if(faults.revealOutcomeZero&&/UPDATE company_receiving_account_reveals/.test(sql))return {success:true,meta:{changes:0}};return execute();};
-  const all=statement.all;statement.all=async()=>{if(faults.reveal&&/INSERT INTO company_receiving_account_reveals/.test(sql))throw new Error('Synthetic reveal audit outage');return all();};
-  return statement;
+  return patchStatement(base.prepare(sql), (statement: any) => {
+    const run=statement.runSync;
+    statement.runSync=()=>{
+     if(faults.audit&&/INSERT INTO activity_logs/.test(sql))throw new Error('Synthetic audit outage');
+     return run();
+    };
+    const execute=statement.run;statement.run=async()=>{if(faults.revealOutcome&&/UPDATE company_receiving_account_reveals/.test(sql))throw new Error('Synthetic outcome audit outage');if(faults.revealOutcomeZero&&/UPDATE company_receiving_account_reveals/.test(sql))return {success:true,meta:{changes:0}};return execute();};
+    const all=statement.all;statement.all=async()=>{if(faults.reveal&&/INSERT INTO company_receiving_account_reveals/.test(sql))throw new Error('Synthetic reveal audit outage');return all();};
+  });
  },async batch(statements:any[]){faults.beforeBatch?.();const result=await base.batch(statements);faults.afterBatch?.();return result;}};
  const env:any={DB,JWT_SECRET:SECRET,KEK_PII:'k'.repeat(48),ENVIRONMENT:'development',GMAIL_CLIENT_ID:'fixture',GMAIL_CLIENT_SECRET:'fixture',GMAIL_REFRESH_TOKEN:'fixture'};
  const app=new Hono<any>();app.route('/api/closings/company-receiving-accounts',accounts);

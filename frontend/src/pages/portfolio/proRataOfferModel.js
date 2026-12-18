@@ -40,14 +40,36 @@ export function proRataAction(read) {
   const round = read.value.live_round;
   if (!round) return { kind: 'none', line: NO_LIVE_ROUND };
   const name = String(round.name || '').trim() || 'The round';
-  const amount = read.value.offer ? offerMoney(read.value.offer.amount_cents, read.value.offer.currency) : null;
-  const by = read.value.offer ? day(read.value.offer.respond_by) : null;
+  const offer = read.value.offer;
+  // D10460 (#10460): an offer stored in another currency than its round's is not formatted; its reason is the line.
+  const unreadable = offer && offer.readable === false;
+  const amount = offer && !unreadable ? offerMoney(offer.amount_cents, offer.currency) : null;
+  const state = offer ? String(offer.state || 'offered') : null;
+  const by = offer ? day(offer.respond_by) : null;
   const parts = [`${name} is live`];
   if (amount) parts.push(`offer to you: up to ${amount}`);
-  else parts.push(read.value.offer_not_recorded || OFFER_NOT_RECORDED);
-  if (amount && by) parts.push(`respond by ${by}`);
+  else parts.push(unreadable ? String(offer.reason || OFFER_NOT_RECORDED) : read.value.offer_not_recorded || OFFER_NOT_RECORDED);
+  // D10460: "respond by" only while the offer is unanswered.
+  if (amount && by && state === 'offered') parts.push(`respond by ${by}`);
   const href = typeof round.href === 'string' && round.href.startsWith('/') ? round.href : null;
-  return { kind: 'round', line: parts.join(' · '), href, hrefNote: href ? null : (round.href_not_recorded || null), offerRecorded: !!amount };
+  return { kind: 'round', line: parts.join(' · '), response: offer ? responseLine(offer, unreadable) : null,
+    href, hrefNote: href ? null : (round.href_not_recorded || null), offerRecorded: !!amount };
+}
+
+/**
+ * D10460: the investor's recorded answer, apart from the offer. Null while the offer is unanswered. Taking says the
+ * amount in the offer's own currency and the day answered; an amount not recorded says so, never 0.
+ */
+export function responseLine(offer, unreadable = false) {
+  const state = String(offer?.state || 'offered');
+  const answered = day(offer?.responded_at);
+  if (state === 'taking') {
+    const amount = unreadable ? null : offerMoney(offer.taking_cents, offer.currency);
+    return `You are taking ${amount || 'an amount not recorded'}${answered ? ` · answered ${answered}` : ''}`;
+  }
+  if (state === 'waived') return `You waived this offer${answered ? ` · answered ${answered}` : ''}`;
+  if (state === 'expired') return 'This offer expired';
+  return null;
 }
 
 // ── The founder's side: the offer to one holder and the day to answer by ────────────────────────────────────
