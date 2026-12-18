@@ -194,7 +194,7 @@ export function ShareUpdateView({ s, on }) {
     const choices = [...periodChoices(s.now), { key: 'custom', label: 'Custom', start: custom?.start || '', end: custom?.end || '' }];
     body = (
       <div role="radiogroup" aria-label="Period">
-        <h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-faint">Period</h3>
+        <h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-muted dark:text-gray-400">Period</h3>
         <ul>{choices.map((p) => (
           <li key={p.key} className={ROW}>
             <div className="min-w-0 flex-1">
@@ -224,7 +224,7 @@ export function ShareUpdateView({ s, on }) {
       const removed = s.removedMetrics || [];
       body = (
         <div>
-        <h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-faint">From Revenue and traction</h3>
+        <h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-muted dark:text-gray-400">From Revenue and traction</h3>
         <ul data-testid="share-metrics">{s.metrics.filter((m) => !removed.includes(m.key)).map((m) => {
           const t = metricText(m);
           return (
@@ -250,9 +250,9 @@ export function ShareUpdateView({ s, on }) {
       body = (
         <div>
           {s.draftStatus === 'unavailable' && <p className="py-2 text-[12px] text-axal-muted">Eadwyn could not draft this time. Write the lines by hand; each one names its source.</p>}
-          <h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-faint">Highlights{s.draftStatus === 'drafted' ? ' · draft by Eadwyn' : ''}</h3>
+          <h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-muted dark:text-gray-400">Highlights{s.draftStatus === 'drafted' ? ' · draft by Eadwyn' : ''}</h3>
           <ul>{s.highlights.map((l, i) => <Line key={`h${i}`} line={l} editing={s.editing?.field === 'highlights' && s.editing.i === i} onToggle={() => on.toggleEdit('highlights', i)} onEdit={(t) => on.editLine('highlights', i, t)} onRemove={() => on.removeLine('highlights', i)} />)}</ul>
-          <h3 className="mt-3 text-[11px] font-extrabold uppercase tracking-wide text-axal-faint">Lowlights{s.draftStatus === 'drafted' ? ' · draft by Eadwyn' : ''}</h3>
+          <h3 className="mt-3 text-[11px] font-extrabold uppercase tracking-wide text-axal-muted dark:text-gray-400">Lowlights{s.draftStatus === 'drafted' ? ' · draft by Eadwyn' : ''}</h3>
           <ul>{s.lowlights.map((l, i) => <Line key={`l${i}`} line={l} editing={s.editing?.field === 'lowlights' && s.editing.i === i} onToggle={() => on.toggleEdit('lowlights', i)} onEdit={(t) => on.editLine('lowlights', i, t)} onRemove={() => on.removeLine('lowlights', i)} />)}</ul>
           <p className="py-2 text-[12px] text-axal-muted">Lines written by hand cite your own words as the source.</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -312,7 +312,7 @@ export function ShareUpdateView({ s, on }) {
     const recorded = s.metrics.filter((m) => m.value != null && !(s.removedMetrics || []).includes(m.key));
     body = (
       <ul data-testid="share-preview">
-        <li><h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-faint">{previewHeading(s.period?.start, s.period?.end)}</h3></li>
+        <li><h3 className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-axal-muted dark:text-gray-400">{previewHeading(s.period?.start, s.period?.end)}</h3></li>
         {ctx?.project?.name && <li className={ROW}><div className="font-semibold">{ventureRow(ctx.project.name, s.period?.start, s.period?.end)}</div></li>}
         <li className={ROW}><div><div className="font-semibold">{s.title}</div><div className="text-axal-muted">{recorded.length ? recorded.map((m) => `${m.label} ${metricText(m).value}`).join(' · ') : 'Metrics left out: none is recorded'}</div></div></li>
         <li className={ROW}><div className="font-semibold">Highlights</div><div className="text-axal-muted">{s.highlights.length} · Lowlights {s.lowlights.length}</div></li>
@@ -333,7 +333,7 @@ export function ShareUpdateView({ s, on }) {
       footNote={`Step ${step + 1} of 6`} footer={footer}>
       {s.error && banner && <p data-testid="share-banner" className="mb-2 text-[12.5px] text-axal-muted">{banner}</p>}
       {s.busy ? <p className="py-4 text-[12.5px] text-axal-muted">Working…</p> : body}
-      {step === 5 && <p className="mt-3 text-[11.5px] text-axal-faint">It also appears in Raise › Capital relationships as an investor update sent.</p>}
+      {step === 5 && <p className="mt-3 text-[11.5px] text-axal-muted dark:text-gray-400">It also appears in Raise › Capital relationships as an investor update sent.</p>}
     </ActionSheet>
   );
 }
