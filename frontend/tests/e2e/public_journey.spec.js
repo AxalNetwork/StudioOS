@@ -62,28 +62,10 @@ async function recoverByEmail(page, email) {
 }
 
 /**
- * Serious axe findings the app has today, each named in D8537 (G3) to be filed separately. Matched by rule and
- * element, so any other finding, or the same rule on another element, still fails the page.
+ * Serious axe findings the app has today. None: the D8537 (G3) findings were fixed at their source in #10331, so any
+ * serious or critical finding fails the page. A new entry needs its own issue, matched by rule and element.
  */
-const KNOWN = [
-  // The public header's logo link: named "Axal VC home", shows "Axal VC alpha".
-  { id: 'label-content-name-mismatch', html: 'aria-label="Axal VC home"' },
-  // The signed-in phone header's account button: named "Account", shows the member's initials.
-  { id: 'label-content-name-mismatch', html: 'aria-label="Account"' },
-  // Register's field error: red-600 on red-50, 4.36:1 at 12px.
-  { id: 'color-contrast', html: 'id="register-error"' },
-  // Grow's "Period" label (text-axal-faint); the phone cycle tabs' inactive labels and More (2.9:1); the signed-in
-  // footer's copyright line and its Terms and Privacy links (gray-400 on white, 2.6:1).
-  { id: 'color-contrast', html: 'text-axal-faint' },
-  { id: 'color-contrast', target: 'link-mobile-tab-' },
-  { id: 'color-contrast', target: 'More: open the menu' },
-  { id: 'color-contrast', html: '© Copyright' },
-  // The signed-in desktop sidebar's "Account" group label (gray-400 at 10px, 2.6:1).
-  { id: 'color-contrast', html: '<span>Account</span>' },
-  { id: 'color-contrast', html: 'hover:text-gray-700 dark:hover:text-gray-300 transition-colors' },
-  // The Share an update steps list scrolls sideways at 390 and cannot be reached by keyboard.
-  { id: 'scrollable-region-focusable', html: 'aria-label="Steps"' },
-];
+const KNOWN = [];
 const known = (id, node) => KNOWN.some((k) => k.id === id && (!k.html || node.html.includes(k.html)) && (!k.target || node.target.join(' ').includes(k.target)));
 
 /** No sideways scroll, and no serious or critical axe violation on the page as it stands beyond KNOWN. */
