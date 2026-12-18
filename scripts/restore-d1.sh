@@ -34,7 +34,7 @@
 #                             `.manifest.json` beside it
 #   DR_SOURCE=independent     the independent encrypted copy: the argument is
 #                             a recovery point (`d1/<db>/daily/<point>` or
-#                             `d1/<db>/monthly/<YYYY-MM>`), read from
+#                             `d1/<db>/monthly/<YYYY-MM>/<point>`, D10261), read from
 #                             DR_COPY_ENDPOINT / DR_COPY_BUCKET with a READ key
 #                             in AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, its
 #                             ciphertext checked and decrypted with the
