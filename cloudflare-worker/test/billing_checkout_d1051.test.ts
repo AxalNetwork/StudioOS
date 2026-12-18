@@ -30,6 +30,7 @@ const PERIOD_END = 1_900_000_000;
 // ── Stripe, stubbed ─────────────────────────────────────────────────────────
 type Call = { url: string; method: string; body: string; idem: string | null };
 let calls: Call[] = [];
+let piUpStatus = 'requires_action';
 let heldPrice = { id: 'price_growth_m', unit_amount: 7900 };
 // What Stripe lists per customer that D1 never saw (D892 §6), and a list read that fails.
 let stripeLists: Record<string, unknown[]> = {};
@@ -54,13 +55,18 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
       items: { data: [{ id: 'si_p', price: { id: 'price_partner_y', unit_amount: 99000, currency: 'usd', recurring: { interval: 'year', interval_count: 1 } } }] } });
   }
   if (path === '/subscriptions/sub_partner' && method === 'POST') {
-    return json({ id: 'sub_partner', status: 'active', latest_invoice: { id: 'in_p', payment_intent: { id: 'pi_p', status: 'succeeded' } } });
+    // D8510: the dahlia shape — no Invoice.payment_intent; status, confirmation_secret and payments instead.
+    return json({ id: 'sub_partner', status: 'active', latest_invoice: { id: 'in_p', status: 'paid', confirmation_secret: null, payments: { data: [{ is_default: true, status: 'paid', payment: { type: 'payment_intent', payment_intent: 'pi_p' } }] } } });
   }
   if (path === '/subscriptions/sub_held' && method === 'POST') {
-    return json({ id: 'sub_held', status: 'active', latest_invoice: { id: 'in_up', payment_intent: { id: 'pi_up', status: 'requires_action', client_secret: 'pi_up' + '_secret_' + 'fixture' } } });
+    return json({ id: 'sub_held', status: 'active', latest_invoice: { id: 'in_up', status: 'open', confirmation_secret: { type: 'payment_intent', client_secret: 'pi_up' + '_secret_' + 'fixture' }, payments: { data: [{ is_default: true, status: 'open', payment: { type: 'payment_intent', payment_intent: 'pi_up' } }] } } });
   }
   if (path === '/subscriptions' && method === 'POST') {
-    return json({ id: 'sub_new1', status: 'incomplete', latest_invoice: { id: 'in_1', payment_intent: { id: 'pi_1', client_secret: 'pi_1' + '_secret_' + 'fixture' } } });
+    return json({ id: 'sub_new1', status: 'incomplete', latest_invoice: { id: 'in_1', status: 'open', confirmation_secret: { type: 'payment_intent', client_secret: 'pi_1' + '_secret_' + 'fixture' } } });
+  }
+  if (path === '/payment_intents/pi_up' && method === 'GET') {
+    if (piUpStatus === 'unreadable') return new Response(JSON.stringify({ error: { type: 'api_error', message: 'down' } }), { status: 500 });
+    return json({ id: 'pi_up', status: piUpStatus });
   }
   if (path === '/subscriptions' && method === 'GET') {
     if (listFails) return new Response(JSON.stringify({ error: { type: 'api_error', message: 'down' } }), { status: 500 });
@@ -77,7 +83,7 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   return new Response('unexpected call in test: ' + method + ' ' + url, { status: 599 });
 }) as typeof fetch;
 process.on('exit', () => { globalThis.fetch = realFetch; });
-beforeEach(() => { calls = []; heldPrice = { id: 'price_growth_m', unit_amount: 7900 }; stripeLists = {}; listFails = false; });
+beforeEach(() => { calls = []; heldPrice = { id: 'price_growth_m', unit_amount: 7900 }; stripeLists = {}; listFails = false; piUpStatus = 'requires_action'; });
 const posts = () => calls.filter((c) => c.method === 'POST');
 const sent = (c: Call) => new URLSearchParams(c.body);
 
@@ -216,10 +222,11 @@ test('start, a new subscriber with a new card: one incomplete subscription with 
   assert.equal((await start(db, FOUNDER, { plan_key: 'founder:growth', nonce: '' })).body.error, 'nonce_required');
   const r = await start(db, FOUNDER, { plan_key: 'founder:growth' });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual([r.body.mode, r.body.ref, typeof r.body.client_secret], ['new', 'sub_new1', 'string']);
+  assert.deepEqual([r.body.mode, r.body.ref, r.body.client_secret], ['new', 'sub_new1', 'pi_1' + '_secret_' + 'fixture']);
   const subs = posts().filter((c) => c.url.endsWith('/v1/subscriptions'));
   assert.equal(subs.length, 1);
   const p = sent(subs[0]);
+  assert.equal(p.get('expand[0]'), 'latest_invoice.confirmation_secret', 'D8510: not the removed Invoice.payment_intent');
   assert.deepEqual([p.get('customer'), p.get('items[0][price]'), p.get('payment_behavior'), p.get('metadata[kind]'), p.get('metadata[tier]'), p.get('metadata[plan_key]'), p.get('metadata[money_kind]')],
     ['cus_founder', 'price_growth_m', 'default_incomplete', 'tier', 'growth', 'founder:growth', 'platform_plan']);
   // Mutation checked: drop the nonce from the key → a double press is two charges.
@@ -289,8 +296,12 @@ test('start, a change: behind the code; an upgrade now with the proration charge
   assert.equal((await start(db, FOUNDER, { plan_key: 'founder:studio' })).status, 403);
   const up = await start(db, FOUNDER, { plan_key: 'founder:studio' }, 'fresh');
   assert.equal(up.status, 200, up.text);
-  assert.deepEqual([up.body.direction, up.body.ref, typeof up.body.client_secret], ['upgrade', 'sub_held', 'string'], 'the proration invoice\'s secret');
+  assert.deepEqual([up.body.direction, up.body.ref, up.body.client_secret], ['upgrade', 'sub_held', 'pi_up' + '_secret_' + 'fixture'], 'the proration invoice\'s secret');
   const swap = posts().find((c) => c.url.endsWith('/v1/subscriptions/sub_held'))!;
+  // D8510: the confirmation secret and the payments list are expanded, never the removed Invoice.payment_intent,
+  // and the PaymentIntent the default payment names is read for its status.
+  assert.deepEqual([sent(swap).get('expand[0]'), sent(swap).get('expand[1]')], ['latest_invoice.confirmation_secret', 'latest_invoice.payments']);
+  assert.ok(calls.some((c) => c.method === 'GET' && c.url.includes('/v1/payment_intents/pi_up')), 'the PaymentIntent status is read');
   // Mutation checked: create_prorations → the difference waits for the next invoice instead of today.
   assert.deepEqual([sent(swap).get('proration_behavior'), sent(swap).get('payment_behavior'), sent(swap).get('items[0][price]'), sent(swap).get('metadata[tier]')],
     ['always_invoice', 'pending_if_incomplete', 'price_studio_m', 'studio']);
@@ -416,4 +427,20 @@ test('checkout start maps a stalled Stripe subscription lookup to plan_check_una
   assert.deepEqual(urls, ['https://api.stripe.com/v1/subscriptions?customer=cus_founder&status=all&limit=20']);
   assert.equal(result.status, 503, result.text);
   assert.equal(result.body.error, 'plan_check_unavailable');
+});
+
+test('D8510: an upgrade asks for confirmation only while its PaymentIntent waits on the member; a failed status read still hands over the secret', async () => {
+  const db = database();
+  holdGrowth(db);
+  // Mutation checked: return the secret whenever one exists → a processing charge is shown as needing the member.
+  piUpStatus = 'processing';
+  const processing = await start(db, FOUNDER, { plan_key: 'founder:studio' }, 'fresh');
+  assert.equal(processing.status, 200, processing.text);
+  assert.deepEqual([processing.body.paid, processing.body.client_secret], [true, undefined]);
+  // Mutation checked: treat a failed read as paid → the member is never asked to confirm a charge that may need them.
+  calls = [];
+  piUpStatus = 'unreadable';
+  const unreadable = await start(db, FOUNDER, { plan_key: 'founder:studio', nonce: 'nonce-upgrade-0002' }, 'fresh');
+  assert.equal(unreadable.status, 200, unreadable.text);
+  assert.equal(unreadable.body.client_secret, 'pi_up' + '_secret_' + 'fixture');
 });

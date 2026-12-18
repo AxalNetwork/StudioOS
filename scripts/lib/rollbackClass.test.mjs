@@ -18,6 +18,7 @@ import {
   classifyRelease,
   classifyStatement,
   pendingFromPlan,
+  planFromLog,
   previousVersion,
   productionConfig,
   reduceVersion,
@@ -25,7 +26,9 @@ import {
   renderSummary,
   sqlStatements,
   tablesIn,
+  withPlanReasons,
 } from './rollbackClass.mjs';
+import { PLAN_JSON_MARK, checksum, dryRunPlanLines } from './migrationPlan.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIR = path.join(ROOT, 'cloudflare-worker', 'sql', 'migrations');
@@ -308,6 +311,131 @@ test('the summary escapes backslashes before pipes, so a file name cannot break 
   const row = md.split('\n').find((l) => l.includes('`drop`'));
   assert.ok(row.includes('a\\\\\\|b'), row);
   assert.ok(!row.includes('x\ny'));
+});
+
+// ── D10467: the dry run's plan record ──────────────────────────────────────
+
+const ADD_A = '202611161255_6908_pro_rata_offer.sql';
+const ADD_B = '202611161155_6218_portfolio_attention_alerts.sql';
+const OLD = '001_initial_schema.sql';
+const planFile = (name) => {
+  const sql = name === OLD ? 'CREATE TABLE t (id INTEGER);' : file(name).sql;
+  return { name, sql, checksum: checksum(sql) };
+};
+// The real printer's lines, as the dry run logs them after its audit.
+const planLog = (rows, predictions, extra = {}) => {
+  const actions = rows.map(([action, name]) => ({ action, file: planFile(name) }));
+  return ['[migrate-d1] DRY RUN against remote (prod) — reads only, nothing written.', '',
+    ...dryRunPlanLines({ actions, predictions, candidate: 'abc123', database: 'remote (prod)', generatedAt: '2026-12-15T10:00:00.000Z', ...extra })].join('\n') + '\n';
+};
+const predicted = (entries) => new Map(entries);
+const fromLog = (log) => {
+  const p = planFromLog(log);
+  const migrations = (p.pending ?? []).map(file);
+  return { p, r: withPlanReasons(release([], { plan: p.pending, migrations }), p.reasons) };
+};
+
+test('D10467: plain apply rows followed by the footer list the pending files in order and classify them', () => {
+  const log = planLog([['skip', OLD], ['apply', ADD_B], ['apply', ADD_A]], predicted([[ADD_B, { action: 'apply' }], [ADD_A, { action: 'apply' }]]));
+  assert.match(log, /\(adopt\/FAIL read against the live schema now/, 'the footer is printed, as on main');
+  assert.equal(pendingFromPlan(log), null, 'the prose reader stops at the footer: on main this release was plan-unreadable');
+  const { p, r } = fromLog(log);
+  assert.equal(p.source, 'json');
+  assert.deepEqual(p.pending, [ADD_B, ADD_A]);
+  assert.deepEqual(p.reasons, []);
+  assert.equal(r.class, 'auto-additive');
+  assert.deepEqual(r.reasons, []);
+  assert.deepEqual(r.pendingMigrations, [ADD_B, ADD_A]);
+});
+
+test('D10467: an adopt row keeps the release manual, names the file, and still lists and classifies every pending file', () => {
+  const log = planLog([['apply', ADD_B], ['apply', ADD_A]], predicted([[ADD_B, { action: 'apply' }], [ADD_A, { action: 'adopt', columns: ['deals.pro_rata'] }]]));
+  assert.equal(pendingFromPlan(log), null);
+  const { p, r } = fromLog(log);
+  assert.deepEqual(p.pending, [ADD_B, ADD_A]);
+  assert.equal(r.class, 'manual');
+  assert.deepEqual(rules(r), ['plan-adopt']);
+  assert.equal(r.reasons.find((x) => x.rule === 'plan-adopt').file, ADD_A);
+  assert.ok(r.additive.some((a) => a.file === ADD_B), 'the other file\'s statements are still classified');
+  assert.equal(p.record.rows[1].columns[0], 'deals.pro_rata');
+});
+
+test('D10467: a predicted failure and an unknown prediction each keep the release manual with their own reason', () => {
+  const fail = fromLog(planLog([['apply', ADD_A]], predicted([[ADD_A, { action: 'fail', reason: 'only some columns present' }]])));
+  assert.deepEqual(fail.p.pending, [ADD_A]);
+  assert.deepEqual(rules(fail.r), ['plan-predicted-fail']);
+  assert.equal(fail.p.record.rows[0].reason, 'only some columns present');
+  const unknown = fromLog(planLog([['apply', ADD_A], ['apply', ADD_B]], null));
+  assert.deepEqual(unknown.p.pending, [ADD_A, ADD_B]);
+  assert.deepEqual(rules(unknown.r), ['plan-prediction-unknown']);
+  assert.equal(unknown.p.record.schemaRead, false);
+  assert.deepEqual(pendingFromPlan(planLog([['apply', ADD_A]], null)), [ADD_A], 'with no footer the prose rows still read as before');
+});
+
+test('D10467: an empty plan is [] and auto; a mark row is manual and listed', () => {
+  const empty = fromLog(planLog([['skip', OLD]], predicted([])));
+  assert.deepEqual(empty.p.pending, []);
+  assert.equal(empty.r.class, 'auto');
+  const mark = fromLog(planLog([['skip', OLD], ['mark', ADD_A]], null));
+  assert.deepEqual(mark.p.pending, [ADD_A]);
+  assert.deepEqual(rules(mark.r), ['plan-mark']);
+});
+
+test('D10467: a missing, truncated, malformed or wrong-version record each name their own reason', () => {
+  const good = planLog([['apply', ADD_A]], predicted([[ADD_A, { action: 'apply' }]]));
+  const line = good.split('\n').find((l) => l.startsWith(PLAN_JSON_MARK));
+  const rec = JSON.parse(line.slice(PLAN_JSON_MARK.length));
+  const swap = (next) => good.replace(line, next);
+  const only = (log) => { const p = planFromLog(log); return [p.pending, p.reasons.map((x) => x.rule)]; };
+
+  assert.deepEqual(only(swap(line.slice(0, line.length - 20))), [null, ['plan-json-truncated']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, rowCount: 2 }))), [null, ['plan-json-truncated']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + '{"version":1,}')), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(`${line}\n${line}`)), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, rows: [{ ...rec.rows[0], action: 'drop' }] }))), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, rows: [{ ...rec.rows[0], prediction: 'maybe' }] }))), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, rows: [{ ...rec.rows[0], file: '../x.sql' }] }))), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, rowCount: 2, rows: [rec.rows[0], rec.rows[0]] }))), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, rows: [{ ...rec.rows[0], checksum: '' }] }))), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, database: '' }))), [null, ['plan-json-malformed']]);
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, version: 2 }))), [null, ['plan-json-version']]);
+  const { version, ...unversioned } = rec;
+  assert.deepEqual(only(swap(PLAN_JSON_MARK + JSON.stringify(unversioned))), [null, ['plan-json-malformed']]);
+  const prose = planLog([['apply', ADD_A]], null);
+  const proseOnly = prose.replace(`${prose.split('\n').find((l) => l.startsWith(PLAN_JSON_MARK))}\n`, '');
+  assert.deepEqual(only(proseOnly), [[ADD_A], ['plan-json-missing']], 'no record: the prose is read as before, and the release is manual');
+  assert.deepEqual(only(good.replace(`${line}\n`, '')), [null, ['plan-json-missing']], 'no record and a footer: unreadable, as on main');
+  assert.deepEqual(only('[migrate-d1] no plan here\n'), [null, ['plan-json-missing']]);
+  assert.deepEqual(only(null), [null, []]);
+  assert.deepEqual(only(`  A live run in apply mode would REFUSE rather than replay history.\n${good}`), [null, []]);
+
+  const named = new Set(['plan-json-missing', 'plan-json-truncated', 'plan-json-malformed', 'plan-json-version', 'plan-mark', 'plan-adopt', 'plan-predicted-fail', 'plan-prediction-unknown']);
+  for (const rule of named) assert.ok(MANUAL_RULES[rule], rule);
+  const missing = fromLog(proseOnly);
+  assert.deepEqual(missing.p.pending, [ADD_A]);
+  assert.equal(missing.r.class, 'manual');
+  const bad = withPlanReasons(release([], { plan: null }), planFromLog(swap(PLAN_JSON_MARK + JSON.stringify({ ...rec, version: 2 }))).reasons);
+  assert.deepEqual(rules(bad), ['plan-json-version', 'plan-unreadable']);
+});
+
+test('D10467: the release step reads the record from the evidence log and names its reasons', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'rollback-class-plan-'));
+  try {
+    writeFileSync(path.join(dir, 'migration-plan.log'),
+      planLog([['apply', ADD_B], ['apply', ADD_A]], predicted([[ADD_B, { action: 'apply' }], [ADD_A, { action: 'adopt', columns: ['deals.pro_rata'] }]])));
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'release-rollback-class.mjs'), dir], {
+      encoding: 'utf8', env: { PATH: process.env.PATH },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const rec = JSON.parse(readFileSync(path.join(dir, 'rollback-class.json'), 'utf8'));
+    assert.equal(rec.planSource, 'json');
+    assert.equal(rec.planCandidate, 'abc123');
+    assert.deepEqual(rec.pendingMigrations, [ADD_B, ADD_A]);
+    assert.ok(rec.reasons.some((x) => x.rule === 'plan-adopt' && x.file === ADD_A));
+    assert.ok(!rec.reasons.some((x) => x.rule === 'plan-unreadable'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // ── a conditional create proves nothing about a table that may exist (#88) ──

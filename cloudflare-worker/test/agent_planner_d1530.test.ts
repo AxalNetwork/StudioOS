@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
-import { makeD1 } from './_d1_sqlite.mjs';
+import { makeD1, patchStatement } from './_d1_sqlite.mjs';
 import { addColumnsFrom, stripForeignKeys, tableFromBaseline } from './_baseline.mjs';
 import { AI_LOG_SCHEMA } from './_ai_budget_fixture.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -313,9 +313,9 @@ test('Accept: a storage failure needs no separate claim-release write and leaves
     const batch = w.env.DB.batch.bind(w.env.DB);
     let separateWrites = 0;
     w.env.DB.prepare = (sql: string) => {
-      const stmt = prepare(sql);
-      if (/^UPDATE ai_rail_proposals/.test(sql.trim())) stmt.run = async () => { separateWrites++; throw new Error('storage unavailable'); };
-      return stmt;
+      return patchStatement(prepare(sql), (stmt: any) => {
+        if (/^UPDATE ai_rail_proposals/.test(sql.trim())) stmt.run = async () => { separateWrites++; throw new Error('storage unavailable'); };
+      });
     };
     w.env.DB.batch = async () => { throw new Error('storage unavailable'); };
     const failed = await call(w, EDITOR, 'POST', `/goals/${g}/plan/accept`, { proposal: p.proposal.uid });

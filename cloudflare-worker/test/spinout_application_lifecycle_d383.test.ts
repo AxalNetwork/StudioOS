@@ -31,6 +31,7 @@ const M315 = read('cloudflare-worker/sql/migrations/315_spinout_application_life
 const M316 = read('cloudflare-worker/sql/migrations/316_spinout_application_interviews.sql');
 // D1123: 602 adds the interview's outcome; a database with 316 has it after deploy.
 const M602 = read('cloudflare-worker/sql/migrations/602_lab_interview_outcome_and_reached_weeks.sql');
+const M10429 = read('cloudflare-worker/sql/migrations/202612151158_10429_approval_decision_events.sql');
 
 function ddl(name: string): string {
   const at = `\n${BASELINE}`.indexOf(`\nCREATE TABLE ${name} (`);
@@ -45,7 +46,7 @@ const TABLES = ['users', 'user_spinout_flags', 'spinout_applications', 'spinout_
 function freshDb({ migrate = true } = {}) {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   for (const t of TABLES) db.exec(ddl(t));
-  if (migrate) { db.exec(M315); db.exec(M316); db.exec(M602); }
+  if (migrate) { db.exec(M315); db.exec(M316); db.exec(M602); db.exec(M10429); }
   const u = db.prepare(`INSERT INTO users (id, role, name, email, is_active) VALUES (?, ?, ?, ?, 1)`);
   u.run(ADMIN_ID, 'admin', 'Admin One', 'admin@example.test');
   u.run(FOUNDER_ID, 'founder', 'Ada Founder', 'ada@example.test');

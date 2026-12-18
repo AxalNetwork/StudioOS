@@ -20,6 +20,9 @@
 import type { Env } from '../types';
 import { verdictSpans, type VerdictEventRow } from './referralSubmissions';
 import { median } from './branchBenchmarks';
+import {
+  APPLICATION_DECISION_SINCE, COHORT_LANE, LP_LANE, applicationDecisionSpans, type ApplicationLane,
+} from './applicationDecisionEvents';
 
 /** The window a decision age is measured over, in days. */
 export const DECISION_WINDOW_DAYS = 30;
@@ -33,29 +36,86 @@ export const DECISION_WINDOW_DAYS = 30;
 export const DECISION_HOURS_CAP = 2000;
 
 /**
- * The canvas's two approval queues no database can time, and why. Read by a
- * branch's own S15 and by HQ's H15, so both pages give one reason. Each is a
- * measurement of the store, not a gap in the page: the timestamp a decision age
- * would need is either rewritten on every move or overwritten by the next one.
+ * D10429 — the two application lanes HQ does not pool across lines. Since
+ * `APPLICATION_DECISION_SINCE` each database records every LP and cohort
+ * application decision as its own event (`applicationDecisionEvents.ts`), and
+ * a branch's own S15 times them (`applicationAges`); each branch also sends
+ * HQ those hours (`rpc/branchOps.ts`). HQ's H15 does not yet set them against
+ * each other, so it prints this reason. Before `since` they are not recorded
+ * anywhere: the old columns kept only the last move.
  */
 export const APPROVAL_AGE_NOT_RECORDED = [
   {
     key: 'lp_applications',
     label: 'LP applications',
+    since: APPLICATION_DECISION_SINCE,
     reason:
-      '`reviewed_at` is rewritten on every status change — in review, needs follow-up, and a note '
-      + 'saved without a change of status — and a decision can be reversed, so the column holds the '
-      + 'last move, not the decision.',
+      `Each branch times its LP application decisions from ${APPLICATION_DECISION_SINCE} on its own Analytics page; `
+      + 'HQ does not pool them across lines yet. Decisions before that day are not recorded: `reviewed_at` '
+      + 'held only the last move, and a decision can be reversed.',
   },
   {
     key: 'cohort_applications',
     label: 'Cohort applications',
+    since: APPLICATION_DECISION_SINCE,
     reason:
-      '`decided_at` is overwritten when an application is decided again or rolled to the next '
-      + 'cohort, and a rolled application starts a new row with a new `created_at`, so neither end '
-      + 'of the interval survives a roll.',
+      `Each branch times its cohort application decisions from ${APPLICATION_DECISION_SINCE} on its own Analytics page; `
+      + 'HQ does not pool them across lines yet. Decisions before that day are not recorded: `decided_at` '
+      + 'was overwritten by the next move, and a rolled application started a new row.',
   },
 ] as const;
+
+/** Each application lane's key and label, in the canvas's order. */
+const APPLICATION_LANES: ReadonlyArray<{ key: ApplicationLane; label: string }> = [
+  { key: LP_LANE, label: 'LP applications' },
+  { key: COHORT_LANE, label: 'Cohort applications' },
+];
+
+/** One application lane's first-decision ages: durations only, no item, person or note. */
+export type ApplicationAges = {
+  key: ApplicationLane; label: string; since: string; window_days: number;
+} & (
+  | { available: true; median_hours: number | null; n: number; hours: number[]; truncated: boolean; not_timed: number; reason: string }
+  | { available: false; unreadable: true; median_hours: null; n: 0; hours: []; truncated: false; not_timed: 0; reason: string }
+);
+
+/**
+ * D10429 — LP and cohort applications, timed from request to FIRST decision,
+ * read from the decision events alone (never `reviewed_at` or `decided_at`).
+ * Only first decisions inside the window and on or after
+ * `APPLICATION_DECISION_SINCE` are timed; earlier ones are "not recorded
+ * before" that day. A lane whose events cannot be read is unreadable with its
+ * reason, never zero and never an empty lane.
+ */
+export async function applicationAges(env: Env, nowMs: number): Promise<ApplicationAges[]> {
+  const windowStartMs = nowMs - DECISION_WINDOW_DAYS * 86_400_000;
+  const out: ApplicationAges[] = [];
+  for (const lane of APPLICATION_LANES) {
+    const base = { key: lane.key, label: lane.label, since: APPLICATION_DECISION_SINCE, window_days: DECISION_WINDOW_DAYS };
+    try {
+      const { spans, notTimed } = await applicationDecisionSpans(env, lane.key, windowStartMs);
+      const hours = spanHours(spans).map((h) => Math.round(h * 10) / 10).sort((a, b) => a - b);
+      const words = [`Decisions before ${APPLICATION_DECISION_SINCE} are not recorded, so they are not timed.`];
+      if (!spans.length) words.push(`No application was first decided in the last ${DECISION_WINDOW_DAYS} days.`);
+      if (notTimed) {
+        words.push(`${notTimed} decided in the window ${notTimed === 1 ? 'is' : 'are'} not timed: the first decision was `
+          + `before ${APPLICATION_DECISION_SINCE}, or the founder was admitted without an application.`);
+      }
+      out.push({
+        ...base, available: true, median_hours: medianHours(spans), n: spans.length,
+        hours: hours.slice(0, DECISION_HOURS_CAP), truncated: hours.length > DECISION_HOURS_CAP,
+        not_timed: notTimed, reason: words.join(' '),
+      });
+    } catch (e) {
+      console.error('[approval-age] application events unreadable', lane.key, (e as Error)?.message);
+      out.push({
+        ...base, available: false, unreadable: true, median_hours: null, n: 0, hours: [], truncated: false, not_timed: 0,
+        reason: `The ${lane.label.toLowerCase()} decision log could not be read, so their decisions cannot be timed.`,
+      });
+    }
+  }
+  return out;
+}
 
 /** `YYYY-MM-DD HH:MM:SS`, UTC — the form `CURRENT_TIMESTAMP` columns hold (D162). */
 export function sqlStamp(ms: number): string {

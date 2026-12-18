@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { Link } from 'react-router-dom';
 import { useActiveCompany } from '../../contexts/ActiveCompanyContext.js';
 import { companyLabel, useCompanyReadState } from '../CompanySwitcher.jsx';
-import { AccountSheet, initialsOf } from './AccountSheet.jsx';
+import { AccountSheet, accountName, initialsOf } from './AccountSheet.jsx';
 import { CompanySheet } from './CompanySheet.jsx';
 import { usePhoneWidth } from './usePhoneWidth.js';
 import { AXAL_MARK } from '../../components/AxalLogo.jsx';
@@ -128,7 +128,7 @@ export function PhoneHeader({ user, onLogout, branchFact }) {
               ref={avatar}
               type="button"
               onClick={() => setSheet('account')}
-              aria-label="Account"
+              aria-label={accountName(user)}
               aria-haspopup="dialog"
               aria-expanded={sheet === 'account'}
               data-testid="phone-account-button"
