@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import {
-  CHECKER_ALERT_TITLE, FAILURES_TO_OPEN, checkerIssueBody, checkerSlackText, checkerTransition, readCheckerState,
+  CHECKER_ALERT_TITLE, CHECK_JOB, CHECK_STEP, FAILURES_TO_OPEN, HISTORY_WORKFLOWS, checkObservation, checkerIssueBody, checkerSlackText,
+  checkerTransition, historyState, readCheckerState,
 } from '../../scripts/lib/queueStallChecker.mjs';
 import { QUEUE_STALLED } from '../../scripts/lib/landPr.mjs';
 import { BREAKER_ALERTS } from '../../scripts/landing-bot/rules.mjs';
@@ -101,15 +102,21 @@ test('the watchdog imports nothing the check imports: only node: modules and its
 });
 
 /** Runs the watchdog against a simulated GitHub and Slack; returns its output, the calls and the saved count. */
-function runWatchdog({ outcome, saved, issues = [], listing = 'ok' }) {
+function runWatchdog({ outcome, saved, issues = [], listing = 'ok', history = null }) {
   const dir = mkdtempSync(join(tmpdir(), 'q7125p2-'));
   const file = join(dir, 'state.json');
   if (saved !== undefined) writeFileSync(file, saved);
   const code = `
-    const { issues, listing } = JSON.parse(process.env.Q_FIXTURE);
+    const { issues, listing, history } = JSON.parse(process.env.Q_FIXTURE);
     globalThis.fetch = async (url, init = {}) => {
       const u = new URL(String(url));
       console.log('CALL ' + (init.method || 'GET') + ' ' + u.host + u.pathname + (init.body ? ' ' + init.body : ''));
+      if (history && !init.method && u.pathname.includes('/actions/')) {
+        if (history === 'fail') return new Response('', { status: 502 });
+        const parts = u.pathname.split('/');
+        if (parts.at(-3) === 'workflows') return Response.json({ workflow_runs: (history.runs[parts.at(-2)] || []).map(id => ({ id })) });
+        if (parts.at(-1) === 'jobs') return Response.json({ jobs: history.jobs[parts.at(-2)] || [] });
+      }
       if (u.host === 'hooks.example') return new Response('ok');
       if (!init.method && u.pathname.endsWith('/issues')) return listing === 'fail' ? new Response('', { status: 502 }) : Response.json(issues);
       if (init.method === 'POST' && u.pathname.endsWith('/issues')) return Response.json({ number: 77, html_url: 'https://github.com/AxalNetwork/StudioOS/issues/77' });
@@ -118,7 +125,7 @@ function runWatchdog({ outcome, saved, issues = [], listing = 'ok' }) {
   const child = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(code), 'scripts/queue-stall-checker.mjs'], {
     encoding: 'utf8',
     env: { ...process.env, GITHUB_REPOSITORY: 'AxalNetwork/StudioOS', GITHUB_TOKEN: 'fixture', GITHUB_RUN_ID: '45000000001', GITHUB_SERVER_URL: 'https://github.com',
-      SLACK_GITHUB_WEBHOOK_URL: 'https://hooks.example/x', CHECK_OUTCOME: outcome, STATE_FILE: file, Q_FIXTURE: JSON.stringify({ issues, listing }) },
+      SLACK_GITHUB_WEBHOOK_URL: 'https://hooks.example/x', CHECK_OUTCOME: outcome, STATE_FILE: file, Q_FIXTURE: JSON.stringify({ issues, listing, history }) },
   });
   let state = null;
   try { state = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none written */ }
@@ -232,4 +239,81 @@ test('#10269: both queue-deadline jobs: the same steps, permissions and concurre
   assert.match(b.if, /github\.ref == 'refs\/heads\/main'/);
   assert.match(a.if, /github\.event\.schedule == '2-57\/5 \* \* \* \*'/, 'the schedule stays as the fallback');
   assert.ok(sched.on.schedule.some((s) => s.cron === '2-57/5 * * * *'));
+});
+
+/** D7125-p3: one `Merge queue stalled` job as the Actions API lists it. */
+const job = (runId, completedAt, stepConclusion, extra = {}) => ({
+  run_id: runId, name: CHECK_JOB, status: 'completed', completed_at: completedAt,
+  conclusion: stepConclusion === undefined ? 'failure' : (stepConclusion === 'success' ? 'success' : 'failure'),
+  steps: stepConclusion === undefined ? [] : [{ name: 'Set up job', status: 'completed', conclusion: 'success' },
+    { name: CHECK_STEP, status: 'completed', conclusion: stepConclusion }],
+  ...extra,
+});
+const REPO = 'AxalNetwork/StudioOS';
+
+test("D7125-p3: a job's reading of the check: the check step's outcome; a job that never got a runner failed; no reading otherwise", () => {
+  // Mutation checked: the no-step branch returning null (the 2026-11-30 jobs, failed in 2 s with no runner, read as nothing).
+  assert.equal(checkObservation(job(1, AT, 'success')), 'success');
+  assert.equal(checkObservation(job(1, AT, 'failure')), 'failure');
+  assert.equal(checkObservation(job(1, AT, 'cancelled')), 'failure', 'a timed-out check');
+  assert.equal(checkObservation(job(1, AT)), 'failure', 'failed before any step ran');
+  // Mutation checked: the job-name filter removed (the deadline job's failure counted as a stall-check failure).
+  assert.equal(checkObservation(job(1, AT, 'failure', { name: 'Merge queue deadline warning' })), null);
+  assert.equal(checkObservation(job(1, AT, undefined, { conclusion: 'cancelled' })), null, 'replaced in the concurrency group');
+  assert.equal(checkObservation(job(1, AT, 'failure', { conclusion: 'skipped' })), null);
+  assert.equal(checkObservation(job(1, AT, 'failure', { status: 'in_progress' })), null);
+  assert.equal(checkObservation(null), null);
+});
+
+test("D7125-p3: the count is rebuilt from both files' runs, newest first, stopping at the newest success; this run is left out", () => {
+  const jobs = [
+    job(10, '2026-12-14T16:26:36Z', 'success'),               // scheduled run, the last cache save
+    job(11, '2026-12-14T17:00:00Z', 'failure'),               // workflow_run: could not save
+    job(12, '2026-12-14T17:05:00Z', undefined, { conclusion: 'cancelled' }), // replaced, no reading
+    job(13, '2026-12-14T17:10:00Z', undefined),               // never got a runner
+    job(99, '2026-12-14T17:20:00Z', 'success'),               // this run
+  ];
+  const h = historyState(jobs, { currentRunId: '99', repo: REPO });
+  // Mutation checked: the currentRunId filter removed (count 0 from this run's own success).
+  assert.equal(h.failures, 2);
+  assert.equal(h.since, '2026-12-14T17:00:00.000Z');
+  assert.deepEqual(h.runs, [RUN(11), RUN(13)], 'oldest first, as the cache keeps them');
+  // Mutation checked: the loop not stopping at a success (the older failure 11 counted after the newer success).
+  assert.deepEqual(historyState([...jobs, job(14, '2026-12-14T17:15:00Z', 'success')], { currentRunId: '99', repo: REPO }),
+    { schema: 1, failures: 0, since: null, runs: [] });
+  // Order of the input does not matter.
+  assert.equal(historyState([...jobs].reverse(), { currentRunId: '99', repo: REPO }).failures, 2);
+  // No reading at all, or no repository name: null, and the caller keeps the cached count.
+  assert.equal(historyState([job(12, AT, undefined, { conclusion: 'cancelled' })], { repo: REPO }), null);
+  assert.equal(historyState([], { repo: REPO }), null);
+  assert.equal(historyState(jobs, { repo: 'not a repo' }), null);
+  assert.deepEqual(HISTORY_WORKFLOWS, ['queue-stalled.yml', 'github-alerts.yml']);
+  // The rebuilt state is one the cache reader accepts unchanged.
+  const reread = readCheckerState(JSON.stringify(h));
+  assert.deepEqual(reread, h);
+});
+
+test('CLI D7125-p3: two failed checks in a row on the workflow_run path open the alert even though the cache never saw the first', () => {
+  // The defect: the cache holds the scheduled run's 0, so before p3 this second failure counted 1 and opened nothing.
+  // Mutation checked: `if (rebuilt) prev = rebuilt` removed (failures 1, no POST).
+  const history = {
+    runs: { 'queue-stalled.yml': [45000000001, 902, 901], 'github-alerts.yml': [800] },
+    jobs: { 901: [job(901, '2026-12-14T17:00:00Z', 'success')], 902: [job(902, '2026-12-14T17:10:00Z', 'failure'),
+      { ...job(902, '2026-12-14T17:10:00Z', 'failure'), name: 'Merge queue deadline warning' }],
+    800: [job(800, '2026-12-14T16:26:36Z', 'success')] },
+  };
+  const r = runWatchdog({ outcome: 'failure', saved: '{"schema":1,"failures":0,"since":null,"runs":[]}', history });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.state.failures, 2);
+  assert.deepEqual(r.state.runs, [RUN(902), RUN(45000000001)]);
+  assert.ok(r.calls.some((c) => c.startsWith('CALL POST api.github.com/repos/AxalNetwork/StudioOS/issues ')), r.out);
+  assert.ok(!r.calls.some((c) => c.includes('/runs/45000000001/jobs')), 'this run is not read');
+});
+
+test('CLI D7125-p3: an unreadable run history warns and keeps the cached count; the step does not fail on it', () => {
+  // Mutation checked: the try/catch around the history read removed (the step exited 1).
+  const r = runWatchdog({ outcome: 'failure', saved: '{"schema":1,"failures":1,"since":null,"runs":[]}', history: 'fail' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /::warning::queue-stall-checker: run history unreadable \(github_http_502\); using the cached count/);
+  assert.equal(r.state.failures, 2);
 });

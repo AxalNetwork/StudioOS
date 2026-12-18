@@ -37,7 +37,7 @@ test('Mark told keeps its result and Write email links on screen; the weight is 
   const m = await mountContracts(h(ThemeWeightPanel, { theme: '[Sample theme]', projectId: 7, api, reload: () => { reloads += 1; } }), '/grow/product-improvement?project_id=7');
   try {
     await m.flush();
-    const boxes = m.nodes().filter((n) => n.tagName === 'INPUT' && m.props(n)?.type === 'checkbox');
+    const boxes = m.nodes().filter((n) => n.tagName === 'INPUT' && m.props(n)?.type === 'checkbox' && m.props(n)?.['data-testid'] !== 'feedback-choose-all');
     assert.equal(boxes.length, 2);
     for (const b of boxes) await act(async () => { m.props(b).onChange(); });
     await m.click('Mark 2 told');

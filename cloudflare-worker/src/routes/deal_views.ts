@@ -308,11 +308,12 @@ r.get('/fit', async c => {
     const unavailable = (id: number) => ({ deal_id: id, state: 'unavailable', label: 'Deal unavailable', score: null, confidence: null });
     if (!readable.size) return c.json({ items: wanted.map(unavailable) });
     const thesis = await readThesis(c.env, user.id);
-    const rows = await c.env.DB.prepare(`SELECT d.id, d.project_id, d.minimum_check, d.currency, p.sector, p.stage
+    const rows = await c.env.DB.prepare(`SELECT d.id, d.project_id, d.minimum_check, d.currency, p.sector, p.stage,
+        d.updated_at AS deal_updated_at, p.updated_at AS project_updated_at
       FROM deals d JOIN projects p ON p.id = d.project_id
       WHERE d.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) AND p.deleted_at IS NULL`)
       .bind(JSON.stringify([...readable])).all<{ id: number; project_id: number; minimum_check: number | null;
-        currency: string | null; sector: string | null; stage: string | null }>();
+        currency: string | null; sector: string | null; stage: string | null; deal_updated_at: string | null; project_updated_at: string | null }>();
     let geography: Map<number, FitGeography> | null = null;
     let geographyFailed = false;
     if (thesis?.regions.length) {
@@ -325,7 +326,8 @@ r.get('/fit', async c => {
         if (geographyFailed || recorded?.unreadable) throw new Error('geography_unreadable');
         return { deal_id: row.id, ...computeThesisFit(thesis, { sector: row.sector, stage: row.stage,
           minimumCheck: row.minimum_check, currency: row.currency, regions: recorded?.regions ?? null,
-          geographyIncomplete: recorded?.geographyIncomplete ?? false }) };
+          geographyIncomplete: recorded?.geographyIncomplete ?? false,
+          updatedAt: { project: row.project_updated_at, deal: row.deal_updated_at, markets: recorded?.updatedAt ?? null } }) };
       } catch { return { deal_id: row.id, state: 'unreadable', score: null, confidence: null,
         label: 'Unreadable', reason: 'The fit inputs could not be read. Try again.' }; }
     });

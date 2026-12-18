@@ -166,6 +166,20 @@ export function applyRefusal(error) {
 export const RUN_STATUS_WORDS = Object.freeze({ planned: 'Planned, not complete', complete: 'Complete and read back' });
 
 /**
+ * D10178 (#10178): the reason a stopped run shows, for each refusal the Worker records on a run (`applyPlan` in
+ * `services/networkDirectoryApply.ts`). A code not listed here still shows, as itself, never as in progress.
+ */
+export const RUN_REFUSAL_WORDS = Object.freeze({
+  apply_batch_failed: 'a batch failed and was rolled back; earlier batches are kept',
+  apply_step_failed: 'a step after the batches failed; what was committed is kept',
+  read_back_mismatch: 'the counts read back did not match the plan',
+  manifest_stale: 'a newer observation of a row already exists',
+  entity_kind_conflict: 'a planned entry exists as the other kind',
+  plan_exceeds_call_budget: 'the next batch does not fit in one call',
+  schema_not_ready: 'the directory tables were not ready',
+});
+
+/**
  * One run as the runs board shows it. Every figure is the Worker's: plan counts are what the reviewed plan expected,
  * checkpoint counts are what the apply wrote. A field the run does not record (`not_recorded`) is null here, so the
  * board says Not recorded, never 0. The actor is not stored on a run, so it is always null.
@@ -176,11 +190,14 @@ export function runView(run) {
   const applied = run?.applied || {};
   const input = Number.isInteger(planned.input) ? planned.input : null;
   const rows = Number.isInteger(applied.rows) ? applied.rows : null;
+  const refusal = run?.status === 'planned' && isObject(run?.refusal) && typeof run.refusal.code === 'string' && run.refusal.code ? run.refusal : null;
   return {
     uid: run?.uid || '',
     mapping: run?.mapping_version || null,
     status: run?.status || null,
-    statusWord: RUN_STATUS_WORDS[run?.status] || 'Not recorded',
+    /** A planned run whose last apply call was refused shows the refusal, never the planned wording (#10178). */
+    refusal: refusal ? { code: refusal.code, at: refusal.at || null, reason: RUN_REFUSAL_WORDS[refusal.code] || refusal.code } : null,
+    statusWord: refusal ? `Refused: ${RUN_REFUSAL_WORDS[refusal.code] || refusal.code}` : RUN_STATUS_WORDS[run?.status] || 'Not recorded',
     started: run?.started_at || null,
     completed: missing.has('completed_at') ? null : run?.completed_at || null,
     sources: missing.has('sources') || !Array.isArray(run?.sources) ? null : run.sources.map((s) => s.name),

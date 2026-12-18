@@ -45,7 +45,7 @@ const BATCH = { items: [
   { deal_id: 1, scopes: [sc('team', 'Strong'), sc('market', 'Fair', 'Medium'), sc('risk', 'Strong'), sc('technical', null, null, 'not_enough'), sc('geographic', null, null, 'not_expected')] },
   { deal_id: 3, locked: true },
 ] };
-const FITS = new Map([['1', { score: 72, confidence_label: 'Medium' }], ['2', { state: 'not_set' }], ['3', { state: 'unavailable' }], ['4', { state: 'unavailable' }]]);
+const FITS = new Map([['1', { score: 72, confidence_label: 'Medium', coverage: { recorded: 3, total: 4 } }], ['2', { state: 'not_set' }], ['3', { state: 'unavailable' }], ['4', { state: 'unavailable' }]]);
 const rowsOf = (scope = 'all', batch = BATCH, fits = FITS) => flowRows(scope, { flow: FLOW, deals: DEALS }).map((r) => ({ ...r, scores: scoresOf(batch, r.id), fit: fitOf(fits, r.id) }));
 const col = (out, label) => out.header.indexOf(label);
 const cellOf = (out, venture, label) => out.rows.find((r) => r[0] === venture)[col(out, label)];
@@ -83,7 +83,7 @@ test('scores are bands with confidence in words; every absence is its own word, 
   assert.equal(cellOf(out, 'Copperline, "Energy"', 'Team'), 'Locked');
   assert.equal(cellOf(out, 'Copperline, "Energy"', 'Scorecard'), 'Locked');
   assert.equal(cellOf(out, 'Northwind Labs', 'Team'), 'Not shared');
-  assert.equal(cellOf(out, 'Acme Robotics', 'Fit to my thesis'), '72, medium confidence');
+  assert.equal(cellOf(out, 'Acme Robotics', 'Fit to my thesis'), '72, medium confidence, 3 of 4 criteria recorded');
   assert.equal(cellOf(out, 'Northwind Labs', 'Fit to my thesis'), 'Thesis not set');
   assert.equal(cellOf(out, 'Copperline, "Energy"', 'Fit to my thesis'), 'Not shared');
   // An unreadable row, and a whole batch that failed, say Unreadable.
