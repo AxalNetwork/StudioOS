@@ -2,8 +2,8 @@
  * D701 (#1663) — the founder's Studio, read from its URL. Pure: no React, no
  * fetch, so a Node test imports it as it is.
  *
- * THE TAB LIVES IN THE URL, AT EVERY WIDTH (decision 3). `?tab=tasks` opens
- * Tasks and `?tab=tickets` opens My tickets; no `tab`, `?tab=conversations`
+ * THE TAB LIVES IN THE URL, AT EVERY WIDTH (decision 3). `?tab=teams` opens
+ * Teams (D9282), `?tab=tasks` Tasks and `?tab=tickets` My tickets; no `tab`, `?tab=conversations`
  * and any other value open Conversation. The ids are `PANEL_TABS`'s
  * (`components/advisor/EadwynPanels.jsx`).
  *
@@ -26,12 +26,12 @@ import { toUtcInstant } from '../../lib/notices.js';
 export const STUDIO_PATH = '/studio';
 export const STUDIO_TICKET_PATH = '/studio/tickets/new';
 
-const TABS = { tasks: 'tasks', tickets: 'tickets' };
+const TABS = { teams: 'teams', tasks: 'tasks', tickets: 'tickets' };
 const TICKET_TYPES = ['task', 'bug', 'feature'];
 
 const paramsOf = (search) => new URLSearchParams(typeof search === 'string' ? search : '');
 
-/** `'conversation'`, `'tasks'` or `'tickets'`. */
+/** `'conversation'` (the chat), `'teams'` (D9282), `'tasks'` or `'tickets'`. */
 export function studioTabOf(search) {
   return TABS[paramsOf(search).get('tab')] || 'conversation';
 }
