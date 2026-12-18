@@ -116,7 +116,7 @@ async function mounted(url, handler, { user = INVESTOR } = {}) {
 // D9109: the Investment case is one read, `GET /api/deals/4/case` (D6173).
 const CASE = {
   deal_id: 4,
-  thesis_fit: { state: 'recorded', fit: { state: 'recorded', score: 75, confidence_label: 'High', criteria: [{ key: 'sector', state: 'match' }, { key: 'ticket', state: 'outside' }] } },
+  thesis_fit: { state: 'recorded', fit: { state: 'recorded', score: 75, confidence_label: 'High', coverage: { recorded: 3, total: 4 }, criteria: [{ key: 'sector', state: 'match' }, { key: 'ticket', state: 'outside' }] } },
   main_evidence: { state: 'recorded', partial: false, groups: [{ area: 'Capital model', kind: 'revenue-receipt', source_label: 'connector', count: 3, newest: '2026-11-03T10:00:00Z' }] },
   open_questions: { state: 'recorded', items: [
     { uid: 'r1', tag: 'risk', body: 'Key-person risk on the CTO', created_at: '2026-11-12T09:00:00Z' },
@@ -161,7 +161,7 @@ test('mounted, an investor at /deals/4: DE04\'s four blocks in order, each from 
     // Investment case.
     assert.equal(v.textOf('deal-case-summary'), 'Ledger software for port operators.');
     assert.equal(v.textOf('deal-overview').split('Ledger software for port operators.').length - 1, 1, 'the summary is drawn once, in the case');
-    assert.match(v.textOf('deal-case-fit'), /^Fit to my thesis 75 \(High\)Sector matches your thesisTicket is outside your thesis$/);
+    assert.match(v.textOf('deal-case-fit'), /^Fit to my thesis 75 \(High\) · 3 of 4 criteria recordedSector matches your thesisTicket is outside your thesis$/);
     assert.equal(v.textOf('deal-case-evidence-list'), 'Capital model · Revenue receipt · 3 · newest 3 Nov 2026', 'D9109: the main evidence as counts');
     assert.equal(v.propOf('deal-case-evidence', 'children').at(-1).props.to, '/deals/4/evidence');
     assert.match(v.textOf('deal-case-notes'), /^Risk: Key-person risk on the CTOQuestion: Unit economics at 50 units\?Risk: Supplier concentration$/);

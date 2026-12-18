@@ -61,6 +61,62 @@ export function checkerTransition(state, { outcome, runUrl = null, at = null, is
   return { state: next, action: failures >= FAILURES_TO_OPEN && !issueOpen ? 'open' : 'none' };
 }
 
+/**
+ * D7125-p3: the count before this run, rebuilt from GitHub's own run records. A job started by `workflow_run`
+ * gets a read-only cache ("Cache mode: read"), so queue-stalled.yml's runs restore the scheduled job's count and
+ * never save their own: two failed checks in a row on that path each counted 1 and the alert could not open.
+ */
+/** The check step's name in both queue-stalled jobs, and the jobs' name. */
+export const CHECK_STEP = 'Check the merge queue for a stall';
+export const CHECK_JOB = 'Merge queue stalled';
+/** The two files whose `Merge queue stalled` job runs the check (one concurrency group). */
+export const HISTORY_WORKFLOWS = Object.freeze(['queue-stalled.yml', 'github-alerts.yml']);
+/** Completed runs listed per file, and job lists read in all: bounded, newest first. */
+export const HISTORY_LIMITS = Object.freeze({ runsPerWorkflow: 10, jobReads: 20 });
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/**
+ * One earlier job's reading of the check: 'success', 'failure', or null when it carries none (another job, still
+ * running, skipped, or replaced in the concurrency group before any step ran). A job that failed before any step
+ * (2026-11-30 19:52 to 20:27Z every workflow's jobs failed in 2 s with no runner) is a check that did not run.
+ */
+export function checkObservation(job) {
+  if (!job || job.name !== CHECK_JOB || job.status !== 'completed' || job.conclusion === 'skipped') return null;
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  const step = steps.find(s => s?.name === CHECK_STEP);
+  if (step) {
+    if (step.status !== 'completed') return null;
+    if (step.conclusion === 'success') return 'success';
+    return FAILED.has(step.conclusion) ? 'failure' : null;
+  }
+  return steps.length === 0 && job.conclusion === 'failure' ? 'failure' : null;
+}
+
+/**
+ * The saved-count shape rebuilt from earlier jobs of both files (any order): the failed readings since the newest
+ * success, newest last. This run (`currentRunId`) is left out: its outcome is the observation added next. Returns
+ * null when no earlier job carries a reading, or the repository is not a name; the caller then keeps the cache.
+ */
+export function historyState(jobs, { currentRunId = null, repo = '' } = {}) {
+  if (!REPO.test(String(repo))) return null;
+  const readings = (Array.isArray(jobs) ? jobs : [])
+    .filter(j => Number.isSafeInteger(j?.run_id) && String(j.run_id) !== String(currentRunId))
+    .map(j => ({ j, o: checkObservation(j), t: Date.parse(j.completed_at ?? '') }))
+    .filter(x => x.o && Number.isFinite(x.t))
+    .sort((a, b) => b.t - a.t);
+  if (!readings.length) return null;
+  const failed = [];
+  for (const x of readings) { if (x.o === 'success') break; failed.push(x); }
+  if (!failed.length) return { schema: 1, failures: 0, since: null, runs: [] };
+  const oldest = failed[failed.length - 1];
+  return {
+    schema: 1,
+    failures: failed.length,
+    since: new Date(oldest.t).toISOString(),
+    runs: [...new Set(failed.map(x => `https://github.com/${repo}/actions/runs/${x.j.run_id}`))].reverse().slice(-5),
+  };
+}
+
 /** The alert issue's body. */
 export function checkerIssueBody(state) {
   const runs = state.runs.length ? state.runs.map(u => `- ${u}`).join('\n') : '- (no run link recorded)';

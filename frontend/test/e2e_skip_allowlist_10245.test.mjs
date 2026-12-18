@@ -27,12 +27,6 @@ const SKIP = /\b(?:test|it|describe)(?:\.describe(?:\.(?:serial|parallel))?)?\.(
 
 export const ALLOWED = [
   {
-    file: 'frontend/tests/e2e/public_journey.spec.js',
-    fragment: "test.skip('GAP (D8537 G2): Account recovery by email returns to the page the person started from'",
-    issue: 10246,
-    why: 'Account recovery keeps no return destination; #10246 decides the landing page and replaces this case.',
-  },
-  {
     file: 'frontend/tests/e2e/_helpers.js',
     fragment: "test.skip(true, 'PLAYWRIGHT_BASE_URL not set",
     issue: 10245,
@@ -100,6 +94,6 @@ test('D8537 G1 (#10245) runs: no skip in public_journey.spec.js names it, and it
   const g1 = skipsIn(spec).filter((s) => /G1|main heading or first field/.test(s.at));
   assert.deepEqual(g1, [], 'the G1 case must run');
   assert.match(spec, /\n {4}test\('arriving at a public page moves focus to its main heading or first field \(D8537 G1, #10245\)'/);
-  const g2 = ALLOWED.find((e) => e.issue === 10246);
-  assert.ok(g2 && skipsIn(spec).some((s) => s.at.includes(g2.fragment)), 'G2 stays skipped against #10246');
+  // D10246 (#10246) replaced the G2 skip too: nothing in this spec is skipped.
+  assert.deepEqual(skipsIn(spec), [], 'public_journey.spec.js skips nothing');
 });

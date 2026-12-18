@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import routes from '../src/routes/account_licences.ts';
 import authRoutes from '../src/routes/auth.ts';
 import adminRoutes from '../src/routes/admin.ts';
@@ -385,7 +385,7 @@ test('ordinary Admins manage members and their own licence reads; another Admin 
 test('a primary correction racing an appointment cannot commit a territory binding or partial audit', async () => {
   const f=fixture(); try {
     const prepare=f.DB.prepare.bind(f.DB), batch=f.DB.batch.bind(f.DB); let corrected=false;
-    f.DB.prepare=(sql:string)=>Object.assign(prepare(sql),{syntheticSql:sql});
+    f.DB.prepare=(sql:string)=>patchStatement(prepare(sql),(st:any)=>{st.syntheticSql=sql;});
     f.DB.batch=async (statements:any[])=>{
       if (!corrected && statements.some(statement=>/INSERT\s+INTO\s+account_licences\b/i.test(statement.syntheticSql || ''))) {
         corrected=true; f.db.exec("UPDATE users SET role='investor' WHERE id=9001");

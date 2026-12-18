@@ -375,9 +375,36 @@ export async function applyOrganisationManifest(rawEnv: Env, input: ApplyEnvelop
   return applyPlan(rawEnv, input, await replan(input));
 }
 
-/** The shared apply of an already re-planned, reviewed plan (organisation and people contracts alike). */
+/**
+ * D10178 (#10178, owner's answer 1A): the run records the last refusal of its apply, so the runs board can tell a
+ * stopped run from one in progress. Written only while the run is still planned, so a completed run is never
+ * overwritten; a run that was never created (a refusal before its first batch) has no row and records nothing.
+ */
+const RECORD_REFUSAL = `UPDATE network_directory_import_runs SET last_refusal_code = ?, last_refused_at = datetime('now')
+  WHERE uid = ? AND status = 'planned'`;
+/** A call that applied without refusal clears it; the condition keeps an unrefused run's row untouched. */
+const CLEAR_REFUSAL = `UPDATE network_directory_import_runs SET last_refusal_code = NULL, last_refused_at = NULL
+  WHERE uid = ? AND last_refusal_code IS NOT NULL`;
+
+/**
+ * The shared apply of an already re-planned, reviewed plan (organisation and people contracts alike). Every refusal
+ * from here on concerns this run, so its code is recorded on the run once per refused call (#10178). The record is
+ * best effort: if it cannot be written, the refusal still leaves unchanged.
+ */
 export async function applyPlan(rawEnv: Env, input: ApplyEnvelope, plan: DirectoryPlan): Promise<ApplyResult> {
   const { env, meter } = metered(rawEnv);
+  try {
+    return await applySteps(env, meter, input, plan);
+  } catch (e) {
+    if (e instanceof DirectoryRefusal) {
+      try { await env.DB.prepare(RECORD_REFUSAL).bind(e.code, plan.summary.run_uid).run(); }
+      catch (w) { console.warn('[network_directory_apply] refusal not recorded on the run', (w as Error)?.name ?? 'unknown'); }
+    }
+    throw e;
+  }
+}
+
+async function applySteps(env: Env, meter: { used: number }, input: ApplyEnvelope, plan: DirectoryPlan): Promise<ApplyResult> {
   const budget = APPLY_LIMITS.STATEMENT_BUDGET;
   const runUid = plan.summary.run_uid;
   const tables = await env.DB.prepare(SCHEMA_PROBE).first<{ n: number }>();
@@ -407,7 +434,8 @@ export async function applyPlan(rawEnv: Env, input: ApplyEnvelope, plan: Directo
   const pending = plan.batches.filter(b => b.key === 'prepare' ? !run : !tailKeys.has(b.key) && !done.has(b.key));
   // Kept back in every call: the protected re-read, the review and completion batches, the four read-back counts
   // and the final run read, so the call that applies the last batch can still finish inside the budget.
-  const reserve = sources.length + tailBatches.reduce((n, b) => n + b.statements.length, 0) + 4 + 1;
+  // One more for clearing an earlier refusal (#10178).
+  const reserve = sources.length + tailBatches.reduce((n, b) => n + b.statements.length, 0) + 4 + 1 + 1;
   let applied = 0;
   let wrote = false;
   const progress = (extra: Record<string, unknown> = {}) => ({ run_uid: runUid, applied_batches: applied, pending_batches: pending.length - applied, wrote, ...extra });
@@ -428,6 +456,7 @@ export async function applyPlan(rawEnv: Env, input: ApplyEnvelope, plan: Directo
     const after = await existingEntries(env, sources, planned);
     if (fingerprint(before) !== fingerprint(after)) throw mismatch(await readBack(env, plan), progress({ protected_entry_changed: true }));
     if (applied < pending.length) {
+      if (wrote) await env.DB.prepare(CLEAR_REFUSAL).bind(runUid).run();
       return { ...base, status: 'in_progress', replayed: false, wrote, applied_batches: applied, pending_batches: pending.length - applied, statements_run: meter.used, read_back: null };
     }
     for (const b of tailBatches.filter(b => b.key === 'duplicate-reviews')) { wrote = true; await env.DB.batch(statements(env, b)); }
@@ -435,6 +464,7 @@ export async function applyPlan(rawEnv: Env, input: ApplyEnvelope, plan: Directo
     if (!rb.reconciled) throw mismatch(rb, progress());
     for (const b of tailBatches.filter(b => b.key === 'complete')) { wrote = true; await env.DB.batch(statements(env, b)); }
     if ((await runRow(env, runUid))?.status !== 'complete') throw mismatch(rb, progress({ run_not_complete: true }));
+    await env.DB.prepare(CLEAR_REFUSAL).bind(runUid).run();
     return { ...base, status: 'complete', replayed: false, wrote, applied_batches: applied, pending_batches: 0, statements_run: meter.used, read_back: rb };
   } catch (e) {
     if (e instanceof DirectoryRefusal) throw e;

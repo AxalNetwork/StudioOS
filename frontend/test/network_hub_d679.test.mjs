@@ -247,10 +247,12 @@ test('the directory pills are the entity types the live rows carry', () => {
   assert.match(src, /api\.publicListPartners\(params\)/, 'the rows are the public directory read');
   assert.match(src, /directoryTypeOptions\(partners\)/);
   assert.match(src, /directoryTypeOf\(p\) === type/, 'a pill filters the rows by type');
-  // The page keeps its own behaviour: search, the detailed filters, the profile links.
-  for (const keep of [/onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/, /CATEGORIES\.map/, /Request directory access →/]) {
+  // The page keeps its own behaviour: search and the profile links.
+  for (const keep of [/onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/, /Request directory access →/]) {
     assert.match(src, keep);
   }
+  // D10479 (#10479): no category, capacity, pricing or rate filter; the directory read records none of them.
+  assert.doesNotMatch(src, /CATEGORIES\.map|CAPACITY\.map|PRICING\.map|rate_max/);
   // D5513 (#5513): no KYB-verified filter is offered; the directory read records no KYB status.
   assert.doesNotMatch(src, /KYB-verified partners only/);
 

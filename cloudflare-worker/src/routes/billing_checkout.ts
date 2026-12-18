@@ -36,6 +36,7 @@ import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import { requireAuth, requireFactor, requireStepUp } from '../auth';
 import { stripeCall } from './billing';
+import { invoiceClientSecret, invoiceIsPaid, invoicePaymentIntentId } from '../services/stripeInvoiceShape';
 import { ensurePaymentsCustomer } from './payments';
 import { ensureTierSchema, type TierUser } from '../middleware/requireTier';
 import { paidInvestorTier } from '../services/investorTiers';
@@ -69,7 +70,9 @@ interface StripeSubLite {
   current_period_end?: number;
   schedule?: string | null;
   items?: { data?: Array<{ id: string; current_period_end?: number; price?: { id: string; unit_amount: number | null; currency: string; recurring?: { interval: string; interval_count: number } | null } }> };
-  latest_invoice?: { id?: string; status?: string; payment_intent?: { id?: string; status?: string; client_secret?: string } | null } | null;
+  // D8510: on `2026-04-22.dahlia` the invoice carries `confirmation_secret` and `payments`; `payment_intent` is
+  // the pre-Basil field, read only when an older payload carries it (services/stripeInvoiceShape.ts).
+  latest_invoice?: { id?: string; status?: string; confirmation_secret?: { client_secret?: string } | null; payments?: unknown; payment_intent?: unknown } | null;
 }
 interface StripeUpcoming { currency?: string; amount_due?: number; total?: number; tax?: number | null; subtotal?: number; lines?: { data?: Array<{ amount?: number; proration?: boolean }> } }
 
@@ -393,7 +396,8 @@ checkout.post('/checkout/start', async (c) => {
     'items[0][quantity]': '1',
     payment_behavior: 'default_incomplete',
     'payment_settings[save_default_payment_method]': 'on_subscription',
-    'expand[0]': 'latest_invoice.payment_intent',
+    // D8510: Basil removed Invoice.payment_intent; the first invoice's secret is its confirmation_secret.
+    'expand[0]': 'latest_invoice.confirmation_secret',
     'metadata[user_id]': String(user.id),
     'metadata[uid]': user.uid,
     'metadata[price_id]': price.id,
@@ -433,7 +437,7 @@ checkout.post('/checkout/start', async (c) => {
   }
   await logCheckout(c.env, user.id, 'checkout_started', sub.id, { plan_key: entry.key, interval, price_id: price.id, mode: 'new', before_plan_key: before, saved_card: !!pm });
   if (promo) await logCheckout(c.env, user.id, 'promo_applied', sub.id, { plan_key: entry.key, promo_code_id: promo.id, ...(auto ? { influencer_offer_uid: auto.offer.uid } : {}) });
-  const secret = sub.latest_invoice?.payment_intent?.client_secret;
+  const secret = invoiceClientSecret(sub.latest_invoice);
   if (!secret) {
     // A zero-due first invoice (a 100% code) has no payment to confirm: the plan is on.
     if (ON_STATUSES.has(sub.status)) {
@@ -444,6 +448,29 @@ checkout.post('/checkout/start', async (c) => {
   }
   return c.json({ mode: 'new', client_secret: secret, ref: sub.id, status: sub.status, saved_card: !!pm });
 });
+
+const NEEDS_MEMBER = new Set(['requires_action', 'requires_payment_method', 'requires_confirmation']);
+
+/**
+ * D8510: the proration invoice's secret when the member still has to confirm the charge, else null (paid, or
+ * nothing to confirm). The PaymentIntent's status is read from an expanded pre-Basil `payment_intent` when the
+ * payload carries one, else from the PaymentIntent the invoice's default payment names. When that read fails,
+ * an unpaid invoice with a secret is handed to the browser, which confirms or reports it, rather than shown as paid.
+ */
+async function upgradeSecretToConfirm(env: Env, invoice: StripeSubLite['latest_invoice']): Promise<string | null> {
+  if (!invoice || invoiceIsPaid(invoice)) return null;
+  const secret = invoiceClientSecret(invoice);
+  if (!secret) return null;
+  const old = invoice.payment_intent;
+  if (old && typeof old === 'object' && typeof (old as { status?: unknown }).status === 'string') {
+    return NEEDS_MEMBER.has((old as { status: string }).status) ? secret : null;
+  }
+  const piId = invoicePaymentIntentId(invoice);
+  if (!piId || !/^pi_[A-Za-z0-9]+$/.test(piId)) return secret;
+  const pi = await stripeCall<{ id?: string; status?: string }>(env, `/payment_intents/${piId}`, {}, { method: 'GET' }).catch(() => null);
+  if (!pi || pi.id !== piId || typeof pi.status !== 'string') return secret;
+  return NEEDS_MEMBER.has(pi.status) ? secret : null;
+}
 
 async function startChange(c: Ctx, user: CheckoutUser, a: {
   entry: CatalogueEntry; interval: string; price: { id: string; unit_amount: number | null; interval: string | null; interval_count: number | null };
@@ -463,17 +490,16 @@ async function startChange(c: Ctx, user: CheckoutUser, a: {
       updated = await stripeCall<StripeSubLite>(c.env, `/subscriptions/${a.held.id}`, {
         'items[0][id]': item.id, 'items[0][price]': a.price.id,
         proration_behavior: 'always_invoice', payment_behavior: 'pending_if_incomplete',
-        'expand[0]': 'latest_invoice.payment_intent',
+        // D8510: the proration invoice's secret and its payments (the PaymentIntent's id), not the removed payment_intent.
+        'expand[0]': 'latest_invoice.confirmation_secret', 'expand[1]': 'latest_invoice.payments',
         'metadata[plan_key]': a.entry.key, ...metaParams,
       }, { idempotencyKey: `checkout-change:${user.id}:${a.held.id}:${a.price.id}:${a.nonce}`, moneyKind: a.moneyKind });
     } catch (e) {
       return refuse(c, 502, { code: 'change_failed', message: 'The plan could not be changed. Nothing was charged; try again in a moment.', raw: e, audience: 'member' });
     }
     await logCheckout(c.env, user.id, 'plan_changed', a.held.id, { plan_key: a.entry.key, interval: a.interval, price_id: a.price.id, mode: 'change', direction, before_plan_key: a.before });
-    const pi = updated.latest_invoice?.payment_intent;
-    if (pi?.client_secret && (pi.status === 'requires_action' || pi.status === 'requires_payment_method' || pi.status === 'requires_confirmation')) {
-      return c.json({ mode: 'change', direction, ref: a.held.id, client_secret: pi.client_secret, change_at: 'now' });
-    }
+    const secret = await upgradeSecretToConfirm(c.env, updated.latest_invoice);
+    if (secret) return c.json({ mode: 'change', direction, ref: a.held.id, client_secret: secret, change_at: 'now' });
     return c.json({ mode: 'change', direction, ref: a.held.id, paid: true, change_at: 'now' });
   }
 
