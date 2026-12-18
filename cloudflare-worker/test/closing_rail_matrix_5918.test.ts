@@ -196,7 +196,9 @@ test('M3 · after each decision the item, its event, the proposal, the response 
       } else {
         assert.equal(events(w), 0, `${tag}: no event`);
         assert.equal(rows.length, 0, `${tag}: the audit tab is empty`);
-        assert.doesNotMatch(listed, /2026-12-18|2026-12-22/, `${tag}: the workspace never shows the proposed values`);
+        // The proposed due dates are date-only. A read's applied_at stamp of the
+        // same calendar day (SQL datetime('now')) is not one of those values.
+        assert.doesNotMatch(listed, /"due_date":"2026-12-18"|"due_date":"2026-12-22"/, `${tag}: the workspace never shows the proposed values`);
         assert.equal((proposal as any)?.decided_payload ?? null, null, `${tag}: no decided payload`);
       }
     } finally { w.db.close(); }
