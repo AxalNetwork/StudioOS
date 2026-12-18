@@ -83,6 +83,12 @@ regexes = [
   # now builds its seed from joined words. Pinned as D1135 does, rather than
   # rewriting the PR branch's published history.
   '''\bfixture-secret-9824-fixture-secret-9824\b''',
+  # #10223: this exact literal was only the distribution confirmation key of
+  # investment_lifecycle_faults_10223.test.ts in the PR's first commit (an
+  # idempotency key on an in-memory D1, no secret). The test now builds its key
+  # from joined words. Pinned as #9824 is, rather than rewriting the PR branch's
+  # published history.
+  '''\bfixture-10223-distribution-key-0001\b''',
   # D6473-p2: the review loop's numbered Claude accounts are named, never held, in code
   # (`secret: 'ANTHROPIC_API_KEY_2'`). Anchored to the exact names, so a value is still caught.
   '''^ANTHROPIC_API_KEY_[23]$''',

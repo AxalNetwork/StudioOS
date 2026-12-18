@@ -23,7 +23,11 @@
  *   9  investor statements   each LP's capital statement for the quarter, read by
  *                            `statementFigures` after every journey (no write, so no event)
  *   10 reconciliation        the statements' distributions against the proceeds less
- *                            the carry withheld (M7-M9); the cash half is still `todo`
+ *                            the carry withheld (M7-M9), and the cash half: the fund
+ *                            administrator posts the receipts, the exit proceeds and the
+ *                            payouts to the operational ledger and reconciles each cash
+ *                            line to its bank line (M10-M12)
+ *                            POST /api/fund-ledger/:id/periods/:p/entries, /lines/:id/reconcile
  *
  * THE FAULTS. `faultyD1` wraps the D1 binding and counts every durable write:
  * each `batch()` (one transaction, as D1 runs it) and each INSERT, UPDATE,
@@ -73,6 +77,7 @@ import ic from '../src/routes/ic.ts';
 import closings from '../src/routes/closings.ts';
 import positions from '../src/routes/positions.ts';
 import funds from '../src/routes/funds.ts';
+import fundLedger from '../src/routes/fund_ledger.ts';
 import { processQueueBatch } from '../src/services/queueWorker.ts';
 import { packLps, quarterPeriod, statementFigures } from '../src/services/fundReportBuild.ts';
 
@@ -94,6 +99,7 @@ const FOUNDER = 3;   // the founder who onboards the company
 const VOTER = 5;     // a second committee voter (Operating Partner)
 const INVESTOR = 6;  // the investor who commits to the round
 const GP = 40;       // the GP of record of the fund
+const FA = 41;       // the fund administrator (an investor account assigned to the fund, D628)
 const LP_A = 10, LP_B = 20;
 const FOUNDER_ID = 31;
 const FUND = 1;
@@ -105,9 +111,20 @@ const CALL_CENTS = 1_000_000;
 const PROCEEDS_CENTS = 1_500_005;
 const CARRY_CENTS = 100_001;
 const DISTRIBUTABLE_CENTS = PROCEEDS_CENTS - CARRY_CENTS;
-const EXECUTE_KEY = 'fixture-10223-distribution-key-0001';
+/** The confirmation Execute requires (D9757), built from words: it is an idempotency key, not a credential. */
+const EXECUTE_CONFIRMATION = ['fixture', '10223', 'distribution', 'confirmation'].join('-');
+
+/**
+ * Stage 10's bank statement: every line the fund's bank account shows for the journey, in cents,
+ * signed as the ledger reads a cash line (debit minus credit). Five lines: the two wires in, the
+ * exit proceeds in, and the two payouts out. The carry withheld stays in the account.
+ */
+const STATEMENT = 'fixture-bank-statement-10223';
+const BANK_LINES: Record<string, number> = {
+  'wire-in-a': 600_000, 'wire-in-b': 400_000, 'exit-proceeds': PROCEEDS_CENTS, 'payout-a': -840_002, 'payout-b': -560_002,
+};
 const COMPANY_NAME = 'Fixture Lifecycle Labs';
-const ROLE: Record<number, string> = { [ADMIN]: 'admin', [SUPER]: 'admin', [FOUNDER]: 'founder', [VOTER]: 'partner', [INVESTOR]: 'investor', [GP]: 'investor', [LP_A]: 'investor', [LP_B]: 'investor' };
+const ROLE: Record<number, string> = { [ADMIN]: 'admin', [SUPER]: 'admin', [FOUNDER]: 'founder', [VOTER]: 'partner', [INVESTOR]: 'investor', [GP]: 'investor', [FA]: 'investor', [LP_A]: 'investor', [LP_B]: 'investor' };
 const JTI: Record<number, string> = { [ADMIN]: 'totp-admin-10223', [SUPER]: 'totp-super-10223' };
 const TODAY = new Date().toISOString().slice(0, 10); // clock-ok: relative
 const DUE = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10); // clock-ok: relative
@@ -121,13 +138,14 @@ INSERT INTO users (id, email, name, role, is_active, email_verified, investor_ti
   (${VOTER}, 'voter@example.test', 'Fixture Voter', 'partner', 1, 1, 'free', 'active', NULL, NULL),
   (${INVESTOR}, 'investor@example.test', 'Fixture Investor', 'investor', 1, 1, 'free', 'active', 'approved', NULL),
   (${GP}, 'gp@example.test', 'Fixture GP', 'investor', 1, 1, 'institutional', 'active', 'approved', NULL),
+  (${FA}, 'fa@example.test', 'Fixture Fund Administrator', 'investor', 1, 1, 'free', 'active', 'approved', NULL),
   (${LP_A}, 'lp-a@example.test', 'Fixture LP A', 'investor', 1, 1, 'free', 'active', 'approved', NULL),
   (${LP_B}, 'lp-b@example.test', 'Fixture LP B', 'investor', 1, 1, 'free', 'active', 'approved', NULL);
 INSERT INTO super_admins (user_id) VALUES (${SUPER});
 INSERT INTO user_sessions (user_id, jti, factor, created_at) VALUES
   (${ADMIN}, '${JTI[ADMIN]}', 'totp', datetime('now')), (${SUPER}, '${JTI[SUPER]}', 'totp', datetime('now'));
-INSERT INTO vc_funds (id, name, slug, gp_user_id, carried_interest, management_fee)
-  VALUES (${FUND}, 'Fixture Fund I', 'spinout-fund-i', ${GP}, 0.2, 0.02);
+INSERT INTO vc_funds (id, name, slug, gp_user_id, carried_interest, management_fee, fund_admin_user_id)
+  VALUES (${FUND}, 'Fixture Fund I', 'spinout-fund-i', ${GP}, 0.2, 0.02, ${FA});
 INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amount, invested_amount, status) VALUES
   (${LPID_A}, ${FUND}, ${LP_A}, 'Fixture LP A', 'lp-a@example.test', 6000, 0, 'active'),
   (${LPID_B}, ${FUND}, ${LP_B}, 'Fixture LP B', 'lp-b@example.test', 4000, 0, 'active');
@@ -142,6 +160,7 @@ app.route('/api/ic', ic);
 app.route('/api/closings', closings);
 app.route('/api/positions', positions);
 app.route('/api/funds', funds);
+app.route('/api/fund-ledger', fundLedger);
 app.onError((err: any, c) => {
   if (err instanceof Response) return err;
   const status = AUTH_ERROR_STATUSES[String(err?.message ?? '')];
@@ -264,6 +283,19 @@ const lineUid = (w: World) => w.one(`SELECT l.uid FROM closing_lines l JOIN clos
   WHERE c.deal_id IS ? ORDER BY l.id LIMIT 1`, dealId(w))?.uid ?? null;
 const callLine = (w: World, lp: number) => w.one(`SELECT id FROM capital_calls WHERE limited_partner_id = ? ORDER BY id LIMIT 1`, lp)?.id ?? null;
 const distributionId = (w: World, lp: number) => w.one(`SELECT id FROM fund_distributions WHERE fund_id = ? AND lp_id = ? ORDER BY id LIMIT 1`, FUND, lp)?.id ?? null;
+const ledgerAccount = (w: World, code: string) => w.one('SELECT id FROM fund_ledger_accounts WHERE fund_id = ? AND code = ?', FUND, code)?.id ?? null;
+const ledgerPeriodId = (w: World) => w.one('SELECT id FROM fund_accounting_periods WHERE fund_id = ? ORDER BY id LIMIT 1', FUND)?.id ?? null;
+/**
+ * The cash line of the given signed amount a person would reconcile: the first one not yet
+ * reconciled, else the first. A duplicated entry's twin line is offered to the bank line again,
+ * so the route's own guards, not this helper, keep one bank line to one ledger line.
+ */
+const cashLine = (w: World, cents: number) => w.one(`SELECT l.id FROM fund_ledger_lines l JOIN fund_ledger_entries e ON e.id = l.entry_id AND e.posted = 1
+  WHERE l.fund_id = ? AND l.account_id IS ? AND l.debit_cents - l.credit_cents = ?
+  ORDER BY (l.reconciled_by IS NOT NULL), l.id LIMIT 1`, FUND, ledgerAccount(w, '1000'), cents)?.id ?? null;
+const paidTo = (w: World, lp: number) => Number(w.one(`SELECT COALESCE(SUM(amount_cents),0) AS s FROM fund_distributions WHERE fund_id = ? AND lp_id = ? AND status = 'paid'`, FUND, lp)?.s ?? 0);
+const reconcile = (w: World, bankLine: string) => w.call(FA, 'POST', `/api/fund-ledger/${FUND}/lines/${cashLine(w, BANK_LINES[bankLine])}/reconcile`, {
+  statement_reference: STATEMENT, statement_line_reference: bankLine, statement_date: TODAY, statement_amount_cents: BANK_LINES[bankLine] });
 const dealStatus = (w: World) => w.one('SELECT status FROM deals WHERE id IS ?', dealId(w))?.status ?? null;
 
 const EVENTS: Event[] = [
@@ -312,7 +344,7 @@ const EVENTS: Event[] = [
   { name: 'fund.receipt.b', stage: '5b LP paid-in capital', ok: [200, 201], needs: ['fund.call.issue'],
     run: (w) => w.call(GP, 'POST', `/api/funds/${FUND}/capital-calls/lines/${callLine(w, LPID_B)}/receipts`, { amount_cents: 400_000, received_on: TODAY, reference: 'fixture-wire-b' }) },
   { name: 'distribution.execute', stage: '8 distribution calculation', ok: [200],
-    run: (w) => w.call(SUPER, 'POST', '/api/funds/distributions/execute', { fund_id: FUND, proceeds_cents: PROCEEDS_CENTS, idempotency_key: EXECUTE_KEY }) },
+    run: (w) => w.call(SUPER, 'POST', '/api/funds/distributions/execute', { fund_id: FUND, proceeds_cents: PROCEEDS_CENTS, idempotency_key: EXECUTE_CONFIRMATION }) },
   // The queue consumer's drain, as the cron runs it: one delivery is one drain. A drain the
   // fault interrupts dies like a request; a job that throws is put back by the drain itself.
   { name: 'distribution.job', stage: '8 distribution calculation', ok: [200],
@@ -329,6 +361,41 @@ const EVENTS: Event[] = [
     run: (w) => w.call(ADMIN, 'POST', `/api/funds/distributions/${distributionId(w, LPID_A)}/mark-paid`) },
   { name: 'distribution.paid.b', stage: '8 distribution calculation', ok: [200], needs: ['distribution.job'],
     run: (w) => w.call(ADMIN, 'POST', `/api/funds/distributions/${distributionId(w, LPID_B)}/mark-paid`) },
+  // The fund administrator's chart of accounts and the period, set up once as the D8534 journey
+  // does (not one of the issue's stages, so not faulted).
+  { name: 'fixture.books', stage: 'fixture', ok: [200],
+    run: async (w) => {
+      for (const [code, name, category] of [['1000', 'Cash at bank', 'asset'], ['3000', 'Partners\' capital', 'equity'],
+        ['3100', 'Distributions to partners', 'equity'], ['4000', 'Exit proceeds', 'income']]) {
+        if (!ledgerAccount(w, code)) await w.call(FA, 'POST', `/api/fund-ledger/${FUND}/accounts`, { code, name, category });
+      }
+      const p = thisQuarter();
+      if (!ledgerPeriodId(w)) await w.call(FA, 'POST', `/api/fund-ledger/${FUND}/periods`, { label: p.label, start_date: p.start, end_date: p.end });
+      return { status: ledgerAccount(w, '4000') && ledgerPeriodId(w) ? 200 : 500, body: null, text: '' };
+    } },
+  { name: 'ledger.receipts', stage: '10 financial reconciliation', ok: [201],
+    run: (w) => w.call(FA, 'POST', `/api/fund-ledger/${FUND}/periods/${ledgerPeriodId(w)}/entries`, {
+      entry_date: TODAY, description: 'Fixture call receipts', lines: [
+        { account_id: ledgerAccount(w, '1000'), debit_cents: 600_000, credit_cents: 0 },
+        { account_id: ledgerAccount(w, '1000'), debit_cents: 400_000, credit_cents: 0 },
+        { account_id: ledgerAccount(w, '3000'), debit_cents: 0, credit_cents: 1_000_000 }] }) },
+  { name: 'ledger.proceeds', stage: '10 financial reconciliation', ok: [201],
+    run: (w) => w.call(FA, 'POST', `/api/fund-ledger/${FUND}/periods/${ledgerPeriodId(w)}/entries`, {
+      entry_date: TODAY, description: 'Fixture exit proceeds', lines: [
+        { account_id: ledgerAccount(w, '1000'), debit_cents: PROCEEDS_CENTS, credit_cents: 0 },
+        { account_id: ledgerAccount(w, '4000'), debit_cents: 0, credit_cents: PROCEEDS_CENTS }] }) },
+  // The payout entry reads what was paid from the fund's own rows, never a constant.
+  { name: 'ledger.payouts', stage: '10 financial reconciliation', ok: [201],
+    run: (w) => w.call(FA, 'POST', `/api/fund-ledger/${FUND}/periods/${ledgerPeriodId(w)}/entries`, {
+      entry_date: TODAY, description: 'Fixture distribution payouts', lines: [
+        { account_id: ledgerAccount(w, '3100'), debit_cents: paidTo(w, LPID_A) + paidTo(w, LPID_B), credit_cents: 0 },
+        { account_id: ledgerAccount(w, '1000'), debit_cents: 0, credit_cents: paidTo(w, LPID_A) },
+        { account_id: ledgerAccount(w, '1000'), debit_cents: 0, credit_cents: paidTo(w, LPID_B) }] }) },
+  { name: 'ledger.reconcile.wire-in-a', stage: '10 financial reconciliation', ok: [200], needs: ['ledger.receipts'], run: (w) => reconcile(w, 'wire-in-a') },
+  { name: 'ledger.reconcile.wire-in-b', stage: '10 financial reconciliation', ok: [200], needs: ['ledger.receipts'], run: (w) => reconcile(w, 'wire-in-b') },
+  { name: 'ledger.reconcile.exit-proceeds', stage: '10 financial reconciliation', ok: [200], needs: ['ledger.proceeds'], run: (w) => reconcile(w, 'exit-proceeds') },
+  { name: 'ledger.reconcile.payout-a', stage: '10 financial reconciliation', ok: [200], needs: ['ledger.payouts'], run: (w) => reconcile(w, 'payout-a') },
+  { name: 'ledger.reconcile.payout-b', stage: '10 financial reconciliation', ok: [200], needs: ['ledger.payouts'], run: (w) => reconcile(w, 'payout-b') },
 ];
 
 /* ── stage 9: the investor statements ───────────────────────────────────── */
@@ -395,6 +462,13 @@ async function ledger(w: World) {
     distributed_cents: Number(w.one(`SELECT COALESCE(SUM(amount_cents),0) AS s FROM fund_distributions WHERE fund_id = ? AND status = 'paid'`, FUND)?.s ?? 0),
     statement_paid_in: `${stCents(LPID_A, 'paid_in')} ${stCents(LPID_B, 'paid_in')}`,
     statement_distributions: `${stCents(LPID_A, 'distributions_to_date')} ${stCents(LPID_B, 'distributions_to_date')}`,
+    ledger_entries: w.rows(`SELECT description, posted, debit_cents FROM fund_ledger_entries WHERE fund_id = ? ORDER BY id`, FUND)
+      .map((r) => `${r.description}:${r.posted}:${r.debit_cents}`).join(' | '),
+    cash_cents: Number(w.one(`SELECT COALESCE(SUM(l.debit_cents - l.credit_cents),0) AS s FROM fund_ledger_lines l
+      JOIN fund_ledger_entries e ON e.id = l.entry_id AND e.posted = 1 WHERE l.fund_id = ? AND l.account_id IS ?`, FUND, ledgerAccount(w, '1000'))?.s ?? 0),
+    reconciled: w.rows(`SELECT statement_line_reference AS ref, statement_amount_cents AS c FROM fund_ledger_lines
+      WHERE fund_id = ? AND reconciled_by IS NOT NULL ORDER BY statement_line_reference`, FUND).map((r) => `${r.ref}=${r.c}`).join(' '),
+    unreconciled_cash_lines: w.n(`SELECT COUNT(*) AS n FROM fund_ledger_lines WHERE fund_id = ? AND account_id IS ? AND reconciled_by IS NULL`, FUND, ledgerAccount(w, '1000')),
     // Every audit row by action: activity_logs, admin_audit_log, the IC journal and the closing events above.
     audit: [
       ...w.rows(`SELECT 'activity:' || action AS a, COUNT(*) AS n FROM activity_logs GROUP BY action`),
@@ -425,7 +499,12 @@ function violations(want: Ledger, got: Ledger, keep: (field: string) => boolean 
  *       no LP holds more than one line per execution;
  *   M8  each LP's statement reports exactly the distributions paid to that LP;
  *   M9  the statements together report the paid lines, which are the proceeds of the executions
- *       less the carry withheld (stage 10's statements half), once every line is paid.
+ *       less the carry withheld (stage 10's statements half), once every line is paid;
+ *   M10 every posted ledger entry balances, its lines are its totals, and a reconciled line holds
+ *       exactly its bank line's amount;
+ *   M11 one bank line reconciles at most one ledger line;
+ *   M12 the reconciled cash lines total the receipts plus the executions' proceeds less the paid
+ *       distributions, once every line of the bank statement is reconciled (stage 10's cash half).
  */
 async function money(w: World): Promise<string[]> {
   const out: string[] = [];
@@ -480,6 +559,28 @@ async function money(w: World): Promise<string[]> {
   const paidTotal = lines.filter((l) => l.status === 'paid').reduce((s, l) => s + Number(l.amount_cents), 0);
   if (reported !== paidTotal) out.push(`M9 the statements report ${reported}, the paid lines total ${paidTotal}`);
   if (lines.length && lines.every((l) => l.status === 'paid') && reported !== bound) out.push(`M9 every line is paid, and the statements report ${reported} of the ${bound} to distribute`);
+  for (const e of w.rows(`SELECT e.id, e.posted, e.debit_cents AS d, e.credit_cents AS c,
+      (SELECT COALESCE(SUM(debit_cents),0) FROM fund_ledger_lines l WHERE l.entry_id = e.id) AS ld,
+      (SELECT COALESCE(SUM(credit_cents),0) FROM fund_ledger_lines l WHERE l.entry_id = e.id) AS lc
+      FROM fund_ledger_entries e WHERE e.fund_id = ?`, FUND)) {
+    if (Number(e.posted) === 1 && (Number(e.d) !== Number(e.c) || Number(e.ld) !== Number(e.d) || Number(e.lc) !== Number(e.c))) {
+      out.push(`M10 entry ${e.id} posts ${e.d}/${e.c} over lines of ${e.ld}/${e.lc}`);
+    }
+  }
+  const rec = w.rows(`SELECT id, debit_cents - credit_cents AS net, statement_reference AS sr, statement_line_reference AS ref, statement_amount_cents AS amt
+    FROM fund_ledger_lines WHERE fund_id = ? AND reconciled_by IS NOT NULL`, FUND);
+  for (const l of rec) {
+    if (l.sr !== STATEMENT || BANK_LINES[l.ref] === undefined) out.push(`M10 line ${l.id} reconciled to an unknown bank line ${l.sr}/${l.ref}`);
+    else if (Number(l.net) !== BANK_LINES[l.ref] || Number(l.amt) !== BANK_LINES[l.ref]) out.push(`M10 line ${l.id} holds ${l.net}, reconciled as ${l.amt}, against a bank line of ${BANK_LINES[l.ref]}`);
+  }
+  const perBankLine = new Map<string, number>();
+  for (const l of rec) perBankLine.set(`${l.sr}/${l.ref}`, (perBankLine.get(`${l.sr}/${l.ref}`) ?? 0) + 1);
+  for (const [k, n] of perBankLine) if (n > 1) out.push(`M11 bank line ${k} reconciles ${n} ledger lines`);
+  if (Object.keys(BANK_LINES).every((ref) => perBankLine.has(`${STATEMENT}/${ref}`))) {
+    const reconciledCash = rec.reduce((s, l) => s + Number(l.net), 0);
+    const records = receipts + executed - paidTotal;
+    if (reconciledCash !== records) out.push(`M12 the reconciled cash is ${reconciledCash}, the fund's records say ${records} (receipts ${receipts} + proceeds ${executed} - paid ${paidTotal})`);
+  }
   return out;
 }
 
@@ -618,19 +719,24 @@ const KNOWN: Record<string, Gap> = {
   'fund.receipt.b': { fields: ['audit'], reason: 'as fund.receipt.a' },
   'distribution.execute': { fields: ['audit'],
     reason: 'the execution is one, but its activity and audit rows are written after the batch: interrupted there, the retry replays the receipt and writes neither (funds.ts, the recorded-only branch after recordExecution)' },
-  'distribution.job': { fields: ['distribution_jobs', 'distributions', 'distribution_lines', 'distributed_cents', 'statement_distributions', 'audit'],
-    problems: /^distribution\.paid\.[ab] after the fault answered 404/,
+  'distribution.job': { fields: ['distribution_jobs', 'distributions', 'distribution_lines', 'distributed_cents', 'statement_distributions', 'audit',
+    'ledger_entries', 'cash_cents', 'reconciled', 'unreconciled_cash_lines'],
+    problems: /^(distribution\.paid\.[ab]|ledger\.payouts|ledger\.reconcile\.payout-[ab]) after the fault answered (400|404)/,
     reason: 'a drain that dies after claiming the job leaves it processing for good: claimBatch reads only pending jobs and nothing on main returns a stale processing returns_distribution job, so no LP line is ever written (models/jobs.ts claimBatch)' },
   'distribution.paid.a': { fields: ['audit'],
     reason: 'the payment is one, but its activity and audit rows are written after the conditional update: interrupted there, the retry answers 409 already settled and the payment keeps no or half its audit rows (funds.ts mark-paid)' },
   'distribution.paid.b': { fields: ['audit'], reason: 'as distribution.paid.a' },
+  'ledger.receipts': { fields: ['ledger_entries', 'cash_cents', 'unreconciled_cash_lines', 'audit'],
+    reason: 'no duplicate guard: each POST /api/fund-ledger/:id/periods/:p/entries mints a fresh entry uid (services/fundLedger.ts postLedgerEntry), so a retry posts the entry again and the books hold the cash twice; the second line can never reconcile, because its bank line is taken' },
+  'ledger.proceeds': { fields: ['ledger_entries', 'cash_cents', 'unreconciled_cash_lines', 'audit'], reason: 'as ledger.receipts' },
+  'ledger.payouts': { fields: ['ledger_entries', 'cash_cents', 'unreconciled_cash_lines', 'audit'], reason: 'as ledger.receipts' },
 };
 /** The ledger fields a stage is known to get wrong; every other field stays required. */
 const knownFields = (name: string) => new Set(KNOWN[name]?.fields ?? []);
 
 
 /** A plain duplicate (no interruption) is absorbed by every stage except these, for the reasons in KNOWN. */
-const KNOWN_DUP = ['deal.create', 'commitment.create', 'ic.open', 'closing.evidence', 'fund.call.issue'];
+const KNOWN_DUP = ['deal.create', 'commitment.create', 'ic.open', 'closing.evidence', 'fund.call.issue', 'ledger.receipts', 'ledger.proceeds', 'ledger.payouts'];
 
 /** Early deliveries the platform accepts on main, with why. */
 const KNOWN_EARLY: Record<string, string> = {
@@ -678,11 +784,17 @@ test('the clean journey: one of everything, each stage reconciled to the last', 
   assert.equal(b.distributed_cents, DISTRIBUTABLE_CENTS, 'the paid lines are the proceeds less the carry withheld');
   assert.equal(b.statement_paid_in, '600000 400000', 'each statement ties its paid-in capital to the receipts');
   assert.equal(b.statement_distributions, '840002 560002', 'each statement reports the distribution paid to its LP');
+  assert.equal(b.ledger_entries, `Fixture call receipts:1:1000000 | Fixture exit proceeds:1:${PROCEEDS_CENTS} | Fixture distribution payouts:1:${DISTRIBUTABLE_CENTS}`,
+    'one posted entry each for the receipts, the proceeds and the payouts');
+  assert.equal(b.cash_cents, CALL_CENTS + PROCEEDS_CENTS - DISTRIBUTABLE_CENTS, 'the cash left is the receipts and proceeds less the payouts: the carry withheld stays');
+  assert.equal(b.reconciled, `exit-proceeds=${PROCEEDS_CENTS} payout-a=-840002 payout-b=-560002 wire-in-a=600000 wire-in-b=400000`, 'every bank line reconciles one ledger line');
+  assert.equal(b.unreconciled_cash_lines, 0, 'no cash line is left unreconciled');
   assert.equal(b.audit, ['activity:capital_call_issued=1', 'activity:capital_call_notice=2', 'activity:capital_call_receipt_recorded=2',
     'activity:deal_commitment_pending=1', 'activity:distribution_marked_paid=2', 'activity:distribution_triggered=1',
     'activity:fund_admin.closing.evidence=1', 'activity:fund_admin.distribution.execute=1', 'activity:fund_admin.distribution.mark_paid=2',
+    'activity:fund_ledger_account_recorded=4', 'activity:fund_ledger_entry_posted=3', 'activity:fund_ledger_line_reconciled=5', 'activity:fund_ledger_period_recorded=1',
     'admin:fund_admin.closing.evidence=1', 'admin:fund_admin.distribution.execute=1', 'admin:fund_admin.distribution.mark_paid=2'].join(' '),
-    'one audit row per transition: the call, a notice per investor, a receipt per line, the commitment, the evidence, the execution, a payment per line');
+    'one audit row per transition: the call, a notice per investor, a receipt per line, the commitment, the evidence, the execution, a payment per line, the books set up, an entry each, a reconcile per bank line');
   for (const e of EVENTS.filter((x) => x.stage !== 'fixture')) assert.ok(clean.writes[e.name].length > 0, `${e.name} made no durable write`);
 });
 
@@ -747,8 +859,22 @@ for (const e of EVENTS.filter((x) => x.needs)) for (const need of e.needs!) {
   });
 }
 
+test('10 financial reconciliation — a duplicated entry\'s twin cash line cannot take a bank line that is already reconciled', async () => {
+  // The KNOWN gap on ledger.receipts leaves a twin entry; this holds what stands behind it.
+  const w = await world();
+  for (const e of EVENTS) {
+    await e.run(w);
+    if (e.name === 'ledger.receipts') await e.run(w);
+  }
+  const twin = cashLine(w, BANK_LINES['wire-in-a']);
+  assert.equal(w.one('SELECT reconciled_by FROM fund_ledger_lines WHERE id = ?', twin)?.reconciled_by ?? null, null, 'the twin line is the unreconciled one');
+  const again = await reconcile(w, 'wire-in-a');
+  assert.ok(again.status === 200 || (again.status >= 400 && again.status < 500), `answered ${again.status}`);
+  assert.equal(w.one('SELECT reconciled_by FROM fund_ledger_lines WHERE id = ?', twin)?.reconciled_by ?? null, null, 'the bank line did not reconcile the twin');
+  assert.deepEqual(await money(w), [], 'M10-M12 hold with the twin in the books');
+});
+
 /* ── stages not walked here, and who owns them ──────────────────────────── */
 
 test.todo('4 documents and signatures — no e-sign envelope gates a commitment, a closing or an LP on main (esign_envelopes.deal_id is never read); D8534 gap 1');
 test.todo('7 exit event — no route records an exit for a holding on main (LiquidityEvents.markExecuted has no caller; liquidity_events has no fund or position column)');
-test.todo('10 financial reconciliation, cash half — a receipt posts no ledger line on main, and a distribution\'s outgoing wire is never reconciled (D8534 gaps 4 and the receipt posting)');
