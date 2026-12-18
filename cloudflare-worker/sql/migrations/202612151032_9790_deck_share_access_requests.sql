@@ -16,6 +16,8 @@
 -- the rows are copied back. No table references this one, so nothing
 -- cascades when it is dropped. Every existing row is copied with its id, and
 -- its new column is NULL.
+--
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612151032_9790_deck_share_access_requests.fix.sql
 
 PRAGMA defer_foreign_keys = TRUE;
 
