@@ -239,11 +239,13 @@ test('D10259 scheduled drill: the independent heartbeat is aged in seconds, a fu
   const w = world();
   const on = { DR_SECOND_COPY_ENABLED: 'true' };
   const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  // world() stamps its manifest two hours back from the one clock read in manifest(); start from that.
+  const now = Date.parse(w.m.exported_at) + 2 * 3_600_000;
   const hb = (exported_at, extra = {}) => JSON.stringify({ kind: 'd1_independent', key: `d1/studioos-db/daily/${stamp(w.m)}`, exported_at, ...extra });
   // 30 h 59 m 59 s old, against the drill's 30 h limit: whole-hour arithmetic read it as 30 and passed it.
-  const late = drill(w, on, { indepHeartbeat: hb(iso(Date.now() - 111_599_000)) });
+  const late = drill(w, on, { indepHeartbeat: hb(iso(now - 111_599_000)) });
   assert.deepEqual([late.status, late.marker?.reason], [1, 'independent_copy_stale'], late.out);
-  const future = drill(w, on, { indepHeartbeat: hb(iso(Date.now() + 24 * 3_600_000)) });
+  const future = drill(w, on, { indepHeartbeat: hb(iso(now + 24 * 3_600_000)) });
   assert.deepEqual([future.status, future.marker?.reason], [1, 'independent_copy_future'], future.out);
   const kind = drill(w, on, { indepHeartbeat: hb(w.m.exported_at, { kind: 'd1' }) });
   assert.deepEqual([kind.status, kind.marker?.reason], [1, 'independent_copy_missing'], kind.out);
@@ -256,7 +258,8 @@ test('D10259 scheduled drill: the independent heartbeat is aged in seconds, a fu
 
 test('D10259 drill: a primary manifest stamped in the future, or of another database, is refused before any database exists', () => {
   const w = world();
-  const ahead = drill(w, {}, { manifestJson: JSON.stringify({ ...w.m, exported_at: new Date(Date.now() + 24 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z') }) });
+  const now = Date.parse(w.m.exported_at) + 2 * 3_600_000; // as in the D10259 heartbeat test
+  const ahead = drill(w, {}, { manifestJson: JSON.stringify({ ...w.m, exported_at: new Date(now + 24 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z') }) });
   assert.deepEqual([ahead.status, ahead.marker?.reason], [2, 'exported_in_future'], ahead.out);
   const other = drill(w, {}, { manifestJson: JSON.stringify({ ...w.m, database: 'other-db' }) });
   assert.deepEqual([other.status, other.marker?.reason], [2, 'database_mismatch'], other.out);
