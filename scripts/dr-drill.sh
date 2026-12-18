@@ -385,7 +385,7 @@ if [[ "${SOURCE}" == "primary" ]]; then
     log "FATAL: the heartbeat names no backup key"
     exit 1
   fi
-  if ! [[ "${LATEST_KEY}" =~ ^d1/(studioos-db/)?backup-[0-9]{4}-[0-9]{2}-[0-9]{2}\.sql$ ]]; then
+  if ! [[ "${LATEST_KEY}" =~ ^d1/(studioos-db/)?backup-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{1,20}-[0-9]{1,4})?\.sql$ ]]; then
     log "FATAL: the heartbeat's key is not a D1 backup key: ${LATEST_KEY}"
     LATEST_KEY=""
     exit 1

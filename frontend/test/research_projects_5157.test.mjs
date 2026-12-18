@@ -93,10 +93,12 @@ test('archive scope names what stays, with the project’s own counts', () => {
   assert.match(lines.join(' '), /restore/);
 });
 
-test('My Research is the founder shell’s first research zone', () => {
+test('My Research is the founder shell’s first research zone (and the investor’s, D9744)', () => {
   const zones = (role) => SHELLS[role].rows.find((r) => r.label === 'Research').zones;
   assert.deepEqual([zones('founder')[0].slug, zones('founder')[0].label], ['projects', 'My Research']);
-  assert.equal(zones('investor').some((z) => z.slug === 'projects'), false);
+  // D9744 (#9744): the investor shell lists it too; the advisor and partner shells do not.
+  assert.equal(zones('investor').some((z) => z.slug === 'projects'), true);
+  assert.equal(zones('advisor').some((z) => z.slug === 'projects'), false);
 });
 
 function stubProjects(over) {
@@ -234,5 +236,26 @@ test('Overview and context use one question read with answer and open counts', a
     await settle(m);
     assert.match(textOf(m.nodes().find(node => m.props(node)?.['aria-label'] === 'Research context')), /3 open.*Price acceptable.*Renewal likely.*Which channel/);
     assert.equal(reads, 1);
+  } finally { await m.unmount(); restore(); }
+});
+
+test('Overview: a failed questions read is Unavailable with Retry, never a guessed 0; Retry reads again and shows the count', async () => {
+  let reads = 0;
+  const { m, restore } = await mountProject('/research/projects/p1', {}, async () => {
+    reads += 1;
+    if (reads === 1) throw Object.assign(new Error('read failed'), { status: 503 });
+    return { recorded: true, counts: { total: 5, answered: 2, open: 3 }, questions: [] };
+  });
+  try {
+    await settle(m);
+    const cell = () => byTid(m, 'project-progress-questions');
+    assert.match(textOf(cell()), /Unavailable/);
+    assert.doesNotMatch(textOf(cell()), /\b0 of\b|None/);
+    const retry = m.nodes().find(node => node.tagName === 'BUTTON' && /Retry/.test(textOf(node)));
+    assert.ok(retry, 'Retry is offered');
+    await act(async () => m.props(retry).onClick());
+    await settle(m);
+    assert.equal(textOf(cell()), '2 of 5');
+    assert.equal(reads, 2);
   } finally { await m.unmount(); restore(); }
 });

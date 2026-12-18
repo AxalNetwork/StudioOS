@@ -118,6 +118,17 @@ what the cause is.
 > explanation, no jargon, no blame>. We're working on a fix and will
 > update again by HH:MM UTC.
 
+### Mitigated
+
+> **Mitigated — <feature>**
+> _Posted YYYY-MM-DD HH:MM UTC_
+>
+> <Feature> has stopped failing as of HH:MM UTC. This is mitigated, not
+> yet recovered: the recovery checks in
+> [Recovery verification](#recovery-verification) are running, and the
+> soak for this severity ends at HH:MM UTC. We will post "Resolved" only
+> when the checks have passed for the full soak.
+
 ### Resolved
 
 > **Resolved — <feature>**
@@ -126,12 +137,69 @@ what the cause is.
 > <Feature> is fully restored as of HH:MM UTC. The incident lasted
 > roughly NN minutes. A full post-mortem will be published within 5
 > business days at <link>.
+>
+> Recovery evidence (one line per check in
+> [Recovery verification](#recovery-verification)):
+> - Smoke: `node scripts/check-spa-live.mjs` passed on both hosts at HH:MM UTC.
+> - Telemetry: readable again ([PLATFORM_OBSERVABILITY.md](PLATFORM_OBSERVABILITY.md) § 7.4) as of HH:MM UTC.
+> - Queues: backlog and dead letters drained or each accounted for (§ 5.3 and § 7.3) at HH:MM UTC.
+> - Platform Health: not `unknown`, not `degraded`, held so for the full severity soak ending HH:MM UTC.
 
 ### Post-mortem summary (5 business days later)
 
 Use [`docs/POSTMORTEM_TEMPLATE.md`](docs/POSTMORTEM_TEMPLATE.md). Post
 the summary to the changelog (`/changelog`) and email affected
 customers.
+
+---
+
+## Recovery verification
+
+A fix or a rollback that stops the symptom is not yet a recovery. An
+incident after mitigation is in exactly one of two states:
+
+- **Mitigated** — the symptom has stopped: the rollback completed, the
+  failing job was paused, the bad deploy is no longer serving. Anything
+  past this point has not been shown.
+- **Recovered** — every check below passes **and has kept passing for the
+  whole soak** for the incident's severity. Only a recovered incident may
+  be posted as "Resolved".
+
+### The four checks
+
+1. **Live smoke.** `node scripts/check-spa-live.mjs` passes on both hosts
+   (`axal.vc` and `app.axal.vc`). A failing shell route means the incident
+   is not over, whatever the war-room thread believes.
+2. **Telemetry is readable.** The platform's own read of traffic, latency
+   and errors answers again — see
+   [PLATFORM_OBSERVABILITY.md](PLATFORM_OBSERVABILITY.md) § 7.4. Recovery
+   declared while telemetry cannot be read is a guess, not a measurement.
+3. **Queues are drained or accounted for.** Backlog has drained and dead
+   letters are either reprocessed or each one is individually accounted
+   for — § 5.3 and § 7.3 of the same document. "It stopped getting worse"
+   with a full backlog is mitigated, not recovered.
+4. **HQ Platform Health holds.** `/hq/platform` is neither `unknown` nor
+   `degraded`, and stays that way for the full soak — never "healthy"
+   with a gap, never healthy for one screenshot.
+
+### Soak lengths
+
+| Severity | Soak before "Resolved" |
+|----------|------------------------|
+| SEV-1 | 60 minutes |
+| SEV-2 | 30 minutes |
+| SEV-3 | 15 minutes |
+| SEV-4 | none — the four checks pass once |
+
+A check that fails during the soak restarts that soak from zero. The
+"Resolved" post carries one evidence line per check (what was run, when,
+the result); see the [templates](#customer-communication-templates).
+
+### A stuck or partial release
+
+When the incident is a release that is stuck or only partially deployed,
+the recovery path is the release runbook: [DEPLOY.md](DEPLOY.md). The
+checks above still decide when it is recovered.
 
 ---
 
@@ -159,7 +227,7 @@ finish technical mitigation.
 
 | What | Where | Schedule | Retention | Restore script |
 |------|-------|----------|-----------|----------------|
-| D1 database | R2 `studioos-backups/d1/<database>/backup-YYYY-MM-DD.sql` (flat `d1/backup-…` before 2026-09-15; `scripts/dr-drill.sh` reads both) | Daily 02:10 UTC (GH Actions) | 365 days, object-lock compliance mode | [`scripts/restore-d1.sh`](scripts/restore-d1.sh), into an empty EU database you create (`D1_RECOVERY.md` §3) |
+| D1 database | R2 `studioos-backups/d1/<database>/backup-YYYY-MM-DD-<run id>-<attempt>.sql`, one object per run and never written over (D7127; the date alone before then, flat `d1/backup-…` before 2026-09-15; `scripts/dr-drill.sh` and `scripts/restore-d1.sh` read every shape) | Daily 02:10 UTC (GH Actions) | 365 days, object-lock compliance mode | [`scripts/restore-d1.sh`](scripts/restore-d1.sh), into an empty EU database you create (`D1_RECOVERY.md` §3) |
 | KV (`TOKENS`) | R2 `studioos-backups/kv/TOKENS/YYYY-MM-DD.jsonl` | Daily 02:00 UTC (worker cron) | 365 days | manual `wrangler kv:bulk put` |
 | R2 contracts | Approved record classes only: append-only snapshots under `studioos-backups/files-recovery/`; optional age-encrypted second copy in the owner-provisioned outside-account bucket (D6653) | Daily 02:30 UTC, gated off until counsel/prefix approval and configuration | Seven years only where the class has a recorded legal retention basis | Primary synthetic drill: `python3 scripts/file-recovery-drill.py`; monthly outside-preview synthetic restore via `file-recovery-independent.py drill`; hourly `[alert] file recovery backup unhealthy` checks failure/freshness. Live restore awaits #6654 suppression-ledger integration |
 | R2 KYC | Only counsel-approved record prefixes from #6650; unclassified personal files are excluded | Same gated snapshot job; no live protection claimed before activation | Class-specific legal basis required before seven-year lock | Same verified snapshot path and suppression requirement; no dashboard version restore exists |
@@ -307,7 +375,7 @@ prerequisites; this task does not change D1/KV backup behavior.
 |--------|--------|---------------|
 | **Recovery Time Objective (RTO)** | **4 hours** | Worker rollback is sub-minute. For data, `wrangler d1 time-travel restore` acts on the live database in place — no provisioning step. The backup-file path needs a database created first: **there is no standing preview DB**, contrary to what this row claimed until D167. Create an empty one with `--jurisdiction eu`, then run `scripts/restore-d1.sh <backup> <target>` (`D1_RECOVERY.md` §3). Since D5337 the script runs the monthly drill's own code: it checks the backup against its manifest, imports it in chunks, and compares every table's row count. It also restores from the independent encrypted copy (`DR_SOURCE=independent`). It refuses a target that is production, is not EU-resident or is not empty. The drill's marker records how long that path took (`rto_met`). |
 | **Recovery Point Objective (RPO)** | **point-in-time, within 30 days** | **Corrected in D167.** This row read "24 hours (daily backups)", which is the *export cadence*, not the recovery point. D1 Time Travel restores to an instant within the last 30 days, so for damage inside that window the recovery point is the instant you choose. **24 hours is the fallback**, and it applies only where Time Travel cannot: damage older than 30 days, or a database that is gone rather than wrong. Since D4558 (the owner's answer, 2026-11-07) that 24 h is measured from the export's real start, the monthly drill records it against the target with the 4 h RTO, and an independent encrypted copy outside the production account carries the same recovery points (`D1_RECOVERY.md` §7). |
-| **Daily export → R2** | 02:10 UTC | `backup-d1.yml` runs `wrangler d1 export` into `studioos-backups`, keyed per database. The monthly DR drill imports the latest one. This is the fallback path above, not the primary one. |
+| **Daily export → R2** | 02:10 and 14:10 UTC (D10258) | `backup-d1.yml` runs `wrangler d1 export` into `studioos-backups`, keyed per database. The monthly DR drill imports the latest one. This is the fallback path above, not the primary one. |
 | **WAL streaming** (aspirational) | Not committed | D1 does not expose WAL streaming to customers. Time Travel is the point-in-time capability this row was waiting on, so the gap it describes is narrower than it was — but it is a restore, not a stream, and nothing here replicates continuously. |
 
 **The recovery runbook is [`D1_RECOVERY.md`](D1_RECOVERY.md)**, which also names
@@ -352,5 +420,8 @@ non-involved engineer.
 ## Change Log
 
 - **2026-05-20** — Initial playbook (Task #5 IE).
+- **2026-12-15** — Recovery verification (#10443): mitigated vs recovered,
+  the four checks, soak lengths per severity, evidence lines in "Resolved",
+  a "Mitigated" template, and the DEPLOY.md pointer for stuck releases.
 
 R2 retention reference: [Cloudflare bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/).

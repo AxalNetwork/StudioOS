@@ -12,6 +12,7 @@ import { TERMS_UPDATED } from '../TermsPage';
 import { PRIVACY_UPDATED } from '../PrivacyPage';
 import { RISK_UPDATED } from '../RiskDisclosuresPage';
 import { currentInterviewNotice } from '../InterviewNoticePage';
+import { followHref } from '../../lib/securityReportsView.js';
 import {
   DATA_REQUESTS, LINE, MATRIX_FOOT, NOT_RECORDED, NO_CHANGES, NO_CHANGES_SUB, PART_UNREADABLE, REPORT_DIALOG, REPORT_WAYS, RESPONSE_TIMES,
   SAFE_HARBOUR, SUBPROCESSORS_REQUEST, TABS, TITLE, TRY_AGAIN, UNCHECKED_WHY, UNREADABLE, YOUR_TRUST,
@@ -673,8 +674,8 @@ function ReportDialog({ onClose }) {
     if (!ok || busy) return;
     setBusy(true); setRefusal(null);
     try {
-      await securityReportsApi.send({ affected: affected.trim(), what_happened: what.trim(), ...(how.trim() ? { how_to_reproduce: how.trim() } : {}) });
-      setDone(true);
+      const sent = await securityReportsApi.send({ affected: affected.trim(), what_happened: what.trim(), ...(how.trim() ? { how_to_reproduce: how.trim() } : {}) });
+      setDone({ uid: sent?.uid || null });
     } catch (err) {
       setRefusal(err?.message || 'The report could not be sent. Try again, or use the advisory or email.');
     } finally { setBusy(false); }
@@ -687,7 +688,13 @@ function ReportDialog({ onClose }) {
           {done ? null : <button type="button" className={BTN_PRIMARY} onClick={send} disabled={!ok || busy} data-testid="trust-report-send">{busy ? 'Sending…' : 'Send privately'}</button>}
         </div>
       )}>
-      {done ? <p role="status" className="m-0 text-[13.5px] font-semibold" data-testid="trust-report-done">{REPORT_DIALOG.done}</p> : (
+      {done ? (
+        <div className="flex flex-col gap-2">
+          <p role="status" className="m-0 text-[13.5px] font-semibold" data-testid="trust-report-done">{REPORT_DIALOG.done}</p>
+          {/* D9821 (HC17 B): the same one line as the Help sheet's sent result. */}
+          <Link to={followHref(done.uid)} className="self-start text-[13px] font-bold text-violet-700 underline-offset-2 hover:underline dark:text-violet-300" data-testid="trust-report-follow">Follow it in Your security reports →</Link>
+        </div>
+      ) : (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1"><span className={EYE}>What is affected</span>
             <input className={INPUT} value={affected} maxLength={L.affected} onChange={(e) => setAffected(e.target.value)} placeholder="A page or a feature" data-testid="trust-report-affected" /></label>

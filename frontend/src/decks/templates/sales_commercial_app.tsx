@@ -15,7 +15,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Slide16x9, type DeckProps as RegistryDeckProps, BrandProvider } from '../DeckBase';
+import { Slide16x9, type DeckProps as RegistryDeckProps, BrandProvider, DeckH1 } from '../DeckBase';
 
 /* ───────────────────────────── types ────────────────────────────── */
 
@@ -248,9 +248,9 @@ const SectionLabel: React.FC<{ children: React.ReactNode; color?: string }> = ({
 );
 
 const Title: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <h1 className="leading-[1.08] tracking-[-0.015em]" style={{ fontFamily: fontSerif, fontWeight: 600, fontSize: '34px', color: C.ink }}>
+  <DeckH1 className="leading-[1.08] tracking-[-0.015em]" style={{ fontFamily: fontSerif, fontWeight: 600, fontSize: '34px', color: C.ink }}>
     {children}
-  </h1>
+  </DeckH1>
 );
 
 const Sub: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -1518,9 +1518,9 @@ const S18Next: React.FC<{ data: SalesData; e: Edit; step: number; total: number 
           Next steps
         </span>
       </div>
-      <h1 className="leading-[1.06] tracking-[-0.015em]" style={{ fontFamily: fontSerif, fontWeight: 600, fontSize: '36px' }}>
+      <DeckH1 className="leading-[1.06] tracking-[-0.015em]" style={{ fontFamily: fontSerif, fontWeight: 600, fontSize: '36px' }}>
         <Editable value={data.next_steps.headline} path={['next_steps', 'headline']} onEdit={e} />
-      </h1>
+      </DeckH1>
       <p className="mt-3 text-[13.5px] max-w-[820px]" style={{ color: '#A9BBD6' }}>
         <Editable value={data.next_steps.sub} path={['next_steps', 'sub']} onEdit={e} multiline />
       </p>

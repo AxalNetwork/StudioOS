@@ -3,7 +3,7 @@
  * D4558 (#4558) — the integrity manifest of a D1 backup, and its checks.
  *
  * `backup-d1.yml` writes one manifest beside each export
- * (`d1/<db>/backup-YYYY-MM-DD.manifest.json`), never inside it. The restore
+ * (`d1/<db>/backup-YYYY-MM-DD-<run>-<attempt>.manifest.json`, D7127), never inside it. The restore
  * drill (`scripts/dr-drill.sh`) refuses a backup its manifest does not vouch
  * for. Everything here is a hash, a size, a time, a count or a schema name:
  * no row content is read into the manifest or printed.

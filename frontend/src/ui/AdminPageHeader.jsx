@@ -254,7 +254,7 @@ export default function AdminPageHeader({
             {crumb.via ? <><span aria-hidden="true">›</span><Link to={crumb.via.to} className="text-axal-muted hover:text-axal-violet dark:text-gray-400 dark:hover:text-violet-300" data-testid="admin-page-crumb-via">{crumb.via.label}</Link></> : null}
             {crumb.current ? <><span aria-hidden="true">›</span><span>{crumb.current}</span></> : null}
           </nav>
-          <Link to={crumb.to} className="col-span-2 inline-flex min-h-[44px] items-center text-[13px] font-bold text-axal-violet sm:hidden" data-testid="admin-page-back">
+          <Link to={crumb.to} className="col-span-2 inline-flex min-h-[44px] items-center text-[13px] font-bold text-axal-violet dark:text-violet-300 sm:hidden" data-testid="admin-page-back">
             ‹ {crumb.label}
           </Link>
         </>

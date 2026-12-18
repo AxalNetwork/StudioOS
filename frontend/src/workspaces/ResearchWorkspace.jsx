@@ -8,10 +8,9 @@ import { zoneActionsFor } from './zoneActionsByRole';
 import { zoneFiltersFor } from './zoneFiltersByRole';
 import NoStoreYet from './NoStoreYet';
 import { storeGapFor } from './noStoreCopy';
-import BucketBoard from './BucketBoard';
-import { boardFor } from './boards';
-import { api } from '../lib/api';
-import ResearchOverviewPanel from '../pages/research/ResearchOverviewPanel';
+import ProfileHeaderAsk from './ProfileHeaderAsk';
+import AdvisorPartnerOverview from '../pages/research/AdvisorPartnerOverview';
+import { LIBRARY_UPLOAD_HREF } from '../pages/research/advisorPartnerOverviewRead.js';
 import { RestoredStatus } from '../pages/research/CompaniesAccess.jsx';
 import { EXPORT_HEADER as DILIGENCE_EXPORT_HEADER, exportCells as diligenceExportCells } from '../pages/research/diligenceZoneRead.js';
 import { stageWord } from '../pages/research/RoomDeals';
@@ -171,16 +170,33 @@ const ZONE_BLURB = {
   projects: 'Each research question you keep, with the evidence and Ask answers you attached to it.',
 };
 
+/**
+ * D9832 (#9832, RS-23 to RS-28; D8822 Q1-Q4 all A): the advisor and the
+ * operating partner get an Overview of their own cards, in place of the D536
+ * panel above the library board. The D536 panel now opens inside the
+ * Overview's collapsed Source coverage. The board stays registered
+ * (`boards/index.js`) because the shell's crumb reads its section anchors.
+ */
+export const OVERVIEW_ROLES = new Set(['advisor', 'partner']);
+
+/**
+ * The Research tabs for the advisor and the partner (RS-23): Overview first,
+ * then the zones as `shellConfig.js` lists them (Geographies inside Markets;
+ * no Companies for the partner).
+ */
+const RESEARCH_ROW = Object.freeze({ overview: 'Overview', scroll: true });
+
+/**
+ * RS-27: the Research header's Ask is a 48px target on a phone. The shared
+ * button is 44px there; only this page asks for more, so the size is set
+ * here, around the shared entry, and the shared button is not edited.
+ */
+const ASK_48 = 'inline-flex max-sm:[&_button]:min-h-[48px]';
+
 function ResearchOverview({ role }) {
   const bucket = bucketForPath(role, '/research');
   if (!bucket) return null;
-  const board = boardFor(role, '/research', api);
-  if (board) return <>
-    {/* D536 — the Research overview (Research · Main canvas, D546) above the
-        advisor and partner board. The board keeps its own sections. */}
-    <ResearchOverviewPanel />
-    <BucketBoard bucket={bucket} role={role} board={board} />
-  </>;
+  if (OVERVIEW_ROLES.has(role)) return <AdvisorPartnerOverview role={role} />;
   return (
     <>
     <BucketOverview
@@ -410,6 +426,13 @@ export default function ResearchWorkspace({ role = 'founder', user = null }) {
       role={role}
       title={isRoot ? bucketTitle(bucket) : undefined}
       activeSlug={isRoot ? null : zone?.slug}
+      zoneRow={OVERVIEW_ROLES.has(role) ? RESEARCH_ROW : null}
+      // D9832 (RS-23, Q3 A): Add a document, Library's upload, is the
+      // Overview's one primary, in the licence accent; Ask sits beside it.
+      primary={isRoot && OVERVIEW_ROLES.has(role)
+        ? { label: 'Add a document', to: LIBRARY_UPLOAD_HREF, accent: role, testid: 'research-add-document' }
+        : null}
+      ask={OVERVIEW_ROLES.has(role) ? <span className={ASK_48} data-testid="research-header-ask"><ProfileHeaderAsk role={role} /></span> : undefined}
       rail={(
         <WorkerRail
           workspace="Research"

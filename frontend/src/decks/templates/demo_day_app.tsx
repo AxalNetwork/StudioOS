@@ -15,7 +15,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Slide16x9, type DeckProps as RegistryDeckProps, BrandProvider } from '../DeckBase';
+import { Slide16x9, type DeckProps as RegistryDeckProps, BrandProvider, DeckH1 } from '../DeckBase';
 
 /* ───────────────────────────── types ────────────────────────────── */
 
@@ -806,12 +806,12 @@ const Slide1Cover: React.FC<SlideProps<'cover'>> = ({ data, onEdit, step, total 
             </div>
           </div>
         </div>
-        <h1
+        <DeckH1
           className="font-bold leading-[1.02] tracking-[-0.025em]"
           style={{ fontFamily: fontDisplay, fontSize: '72px' }}
         >
           <Editable value={data.cover.headline} path={['cover', 'headline']} onEdit={onEdit} />
-        </h1>
+        </DeckH1>
         <p className="mt-6 text-xl leading-snug" style={{ color: C.textSoft, maxWidth: 520 }}>
           <Editable value={data.cover.sub} path={['cover', 'sub']} onEdit={onEdit} multiline />
         </p>

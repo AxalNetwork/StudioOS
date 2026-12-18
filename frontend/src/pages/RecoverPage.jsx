@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Mail, MessageSquare, KeyRound, Users, ShieldAlert } from 'lucide-react';
 import AxalLogo from '../components/AxalLogo';
 import { refusalError } from '../lib/api';
+import { sameOriginNextPath } from '../lib/pendingNext.js';
 
 // Task #50 — Lost-TOTP recovery landing page. Lists available layers in
 // order of friction. Layers fan out into their own mini-flows below.
@@ -101,6 +102,15 @@ export default function RecoverPage() {
   const isTrusted = params.get('trusted') === '1';
   const isAdmin = params.get('admin') === '1';
 
+  // D10246 (#10246, owner answer B): after recovery, return to the page the
+  // person started from when a safe local `next` was kept, otherwise
+  // Account > Security. `sameOriginNextPath` drops anything that would leave
+  // this origin (`//host`, `/\host`, an absolute URL, a control character).
+  // A trusted-contact or admin claim link is sent days later by the Worker
+  // with no `next`, so it keeps Account > Security.
+  const keptNext = typeof window === 'undefined' ? null : sameOriginNextPath(params.get('next'), window.location.origin);
+  const landing = keptNext || '/account#security';
+
   useEffect(() => {
     // If landing here from the magic URL, resolve the session immediately.
     if (!linkToken || !linkTicket) return;
@@ -117,7 +127,7 @@ export default function RecoverPage() {
         if (r?.token) localStorage.setItem('token', r.token);
         if (r?.user) localStorage.setItem('user', JSON.stringify(r.user));
         setInfo(r?.note || 'Recovery complete. Redirecting…');
-        setTimeout(() => { window.location.href = '/account#security'; }, 1500);
+        setTimeout(() => { window.location.href = landing; /* codeql[js/client-side-unvalidated-url-redirection] -- landing is sameOriginNextPath() or a literal */ }, 1500);
       } catch (e) {
         setError(e?.message || 'Could not complete recovery.');
       } finally { setBusy(false); }
@@ -142,7 +152,7 @@ export default function RecoverPage() {
       if (r?.token) localStorage.setItem('token', r.token);
       if (r?.user) localStorage.setItem('user', JSON.stringify(r.user));
       setInfo(r?.note || 'Recovery complete.');
-      setTimeout(() => { window.location.href = '/account#security'; }, 1200);
+      setTimeout(() => { window.location.href = landing; /* codeql[js/client-side-unvalidated-url-redirection] -- landing is sameOriginNextPath() or a literal */ }, 1200);
     } catch (e) { setError(e?.message || 'Invalid code.'); }
     finally { setBusy(false); }
   };
@@ -165,7 +175,7 @@ export default function RecoverPage() {
       if (r?.token) localStorage.setItem('token', r.token);
       if (r?.user) localStorage.setItem('user', JSON.stringify(r.user));
       setInfo(r?.note || 'Recovery complete.');
-      setTimeout(() => { window.location.href = '/account#security'; }, 1500);
+      setTimeout(() => { window.location.href = landing; /* codeql[js/client-side-unvalidated-url-redirection] -- landing is sameOriginNextPath() or a literal */ }, 1500);
     } catch (e) { setError(e?.message || 'Invalid code.'); }
     finally { setBusy(false); }
   };
@@ -173,7 +183,7 @@ export default function RecoverPage() {
   const sendEmailMagic = async () => {
     setBusy(true); setError(''); setInfo('');
     try {
-      await post('/email/start', { email: email.trim() });
+      await post('/email/start', keptNext ? { email: email.trim(), next: keptNext } : { email: email.trim() });
       setInfo('If an account exists with that email, a sign-in link is on the way. It expires in 15 minutes. The resulting session is lower-assurance: re-enrol your authenticator within 7 days or your account will re-lock.');
     } catch (e) { setError(e?.message || 'Could not send email.'); }
     finally { setBusy(false); }

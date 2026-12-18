@@ -26,7 +26,7 @@ import { hashToken } from '../src/auth.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { getSQL } from '../src/db.ts';
 import { d1Over } from './_d1_sqlite.mjs';
-import { loadSchema } from './_schema_once.mjs';
+import { openSchema } from './_schema_once.mjs';
 
 const JWT_SECRET = 'synthetic-9043-test-secret-not-a-credential';
 
@@ -43,8 +43,9 @@ function beforeD9044(db: DatabaseSync): void {
 }
 
 function fixture() {
-  const db = new DatabaseSync(':memory:', { enableDoubleQuotedStringLiterals: true });
-  loadSchema(db);
+  // #10163: a private file copy of the cached schema (`openSchema`, D5503), not `loadSchema`'s rebuild into memory.
+  // Same options as before: double-quoted literals on, foreign keys at node:sqlite's default. One database per case.
+  const db: DatabaseSync = openSchema({}, { enableDoubleQuotedStringLiterals: true });
   const sent: any[] = [];
   const env: any = {
     USE_CF_QUEUE: 'true', APP_URL: 'https://axal.vc', ENVIRONMENT: 'development', JWT_SECRET,
