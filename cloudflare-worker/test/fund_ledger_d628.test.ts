@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SignJWT } from 'jose';
-import { makeD1 } from './_d1_sqlite.mjs';
+import { makeD1, patchStatement } from './_d1_sqlite.mjs';
 import route from '../src/routes/fund_ledger.ts';
 import worker from '../src/index.ts';
 import { memKV } from './_mem_kv.mjs';
@@ -311,7 +311,7 @@ test('posting rechecks concurrent close, administrator revocation and changed fe
 test('reported D1 read/write failure does not return success',async()=>{
   const f=await fixture();try{
     const prepare=f.DB.prepare.bind(f.DB);
-    f.DB.prepare=(sql:string)=>{const stmt=prepare(sql);const all=stmt.all.bind(stmt);stmt.all=async()=>({...await all(),success:false});return stmt;};
+    f.DB.prepare=(sql:string)=>{return patchStatement(prepare(sql), (stmt: any) => {const all=stmt.all.bind(stmt);stmt.all=async()=>({...await all(),success:false});});};
     assert.equal((await f.request('/10')).status,503);
     await assert.rejects(()=>readFundLedger(f.env,{id:10,name:'Fund A'},true));
     f.DB.prepare=prepare;

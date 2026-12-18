@@ -997,7 +997,10 @@ cofounder.get('/connections/:uid/nda.pdf', async (c) => {
     title: doc.title, body: doc.content,
     // Only this copy's signer's email, on their own line (D639).
     signer: { name: readA ? conn.nda_signed_name_a : conn.nda_signed_name_b, at: readA ? conn.nda_signed_at_a : conn.nda_signed_at_b, email: owner?.email ?? null },
-    counterparty: { name: readA ? conn.nda_signed_name_b : conn.nda_signed_name_a, at: readA ? conn.nda_signed_at_b : conn.nda_signed_at_a },
+    // A party never reads the other founder's typed name (D9802, as `they_signed_name`); only an admin's read carries it.
+    counterparty: isParty
+      ? { name: null, nameWithheld: true, at: readA ? conn.nda_signed_at_b : conn.nda_signed_at_a }
+      : { name: readA ? conn.nda_signed_name_b : conn.nda_signed_name_a, at: readA ? conn.nda_signed_at_b : conn.nda_signed_at_a },
   });
   await logActorAct(c.env, user, 'cofounder_nda_downloaded', { connection_uid: conn.uid, copy: readA ? 'a' : 'b' });
   return new Response(bytes, { status: 200, headers: {

@@ -241,7 +241,10 @@ without being merged.
 Every commit an agent writes ends with one trailer block that names its slot,
 its task, its run and its session (D8068). The block is the message's last
 paragraph, every line in it is `Key: value`, and each of these four keys
-appears exactly once, spelt as shown:
+appears exactly once, spelt as shown. A tool that adds its own attribution
+after a blank line splits the block in two; the run of `Key: value`
+paragraphs at the end still counts as one block (D10098), but a prose
+paragraph after it voids it:
 
 | Trailer | Value | Example |
 |---|---|---|
@@ -265,7 +268,9 @@ and on `agent/<agent>/<issue>-<slug>` the task is that issue. A branch that
 carries another task's commits may name that task's slot and task too, when
 the task is a sub-issue of the branch's issue and each such commit carries its
 own full chain (#9513). A merge commit
-needs no trailers only when it adds nothing of its own. A commit GitHub
+needs no trailers only when it adds nothing of its own: a merge whose conflicts
+were resolved by hand, by any tool or person, carries the chain like any other
+commit (GitHub's "Update branch" on a clean merge needs none). A commit GitHub
 wrote by merging another pull request into the branch needs none either
 (#8606): the workflow asks GitHub which commits those are, and that pull
 request's own commits were checked on its own branch. The `provenance`

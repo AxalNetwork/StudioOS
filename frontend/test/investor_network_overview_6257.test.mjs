@@ -350,8 +350,9 @@ test('390 px: the Overview reflows to a 2-by-2 figure grid, one column of lists,
   const css = readFileSync(new URL('../src/pages/investor/investorNetworkWorkspace.css', import.meta.url), 'utf8');
   const mediaBlock = (max) => {
     const out = [];
-    const re = new RegExp(`@media\\s*\\(max-width:\\s*${max}px\\)\\s*\\{`, 'g');
-    for (let m = re.exec(css); m; m = re.exec(css)) {
+    const re = /@media\s*\(max-width:\s*(\d+)px\)\s*\{/g;
+    for (const m of css.matchAll(re)) {
+      if (Number(m[1]) !== max) continue;
       let depth = 1; let i = m.index + m[0].length;
       for (; i < css.length && depth; i += 1) depth += css[i] === '{' ? 1 : css[i] === '}' ? -1 : 0;
       out.push(css.slice(m.index + m[0].length, i - 1));

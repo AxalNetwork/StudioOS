@@ -426,3 +426,9 @@ aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-f
 aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:524
 aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:836
 aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-first-2026-11-29.json:generic-api-key:860
+# #10225: not a secret. The queue test's first commit gave its synthetic
+# consumer message an idempotency key that the generic-api-key rule read as a
+# credential by name and entropy. It keys an in-memory fake only; the next
+# commit uses a low-entropy key, so no later commit carries it. Scoped to the
+# one finding, as D334's entry is.
+b5626d8d43c7106dcac03846c1f4b8bddaec4fd3:cloudflare-worker/test/queue_delivery_rows_10225.test.ts:generic-api-key:34

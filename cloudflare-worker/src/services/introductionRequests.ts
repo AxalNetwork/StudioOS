@@ -768,11 +768,13 @@ export async function reconcileAttempt(db: DB, operatorId: number, attemptUid: s
   if (!['pending', 'uncertain'].includes(a.delivery_state)) throw refusal(409, 'attempt_settled', 'That attempt is already settled.');
   const res = await db.batch([
     db.prepare(`UPDATE network_intro_contact_attempts SET delivery_state = ?, provider_ref = COALESCE(?, provider_ref), reconciled_at = datetime('now') WHERE uid = ? AND delivery_state = ?`).bind(body.delivery_state, body.provider_ref ?? null, attemptUid, a.delivery_state),
-    // The event lands only if this call settled the attempt from the state it read.
+    // The event lands only if this call's UPDATE settled the attempt (`changes()` is that statement's count, read in the
+    // same batch). Re-reading the attempt's state is not enough: a concurrent settle to the same state would pass it,
+    // and two events would record one reconciliation (#7673).
     db
       .prepare(`INSERT INTO network_intro_events (request_uid, actor_user_id, actor_role, event_type, visibility, detail_json)
-        SELECT ?, ?, 'operator', 'contact_reconciled', 'operator', ? WHERE EXISTS (SELECT 1 FROM network_intro_contact_attempts WHERE uid = ? AND delivery_state = ? AND reconciled_at IS NOT NULL)`)
-      .bind(a.request_uid, operatorId, JSON.stringify({ attempt_uid: attemptUid, from: a.delivery_state, delivery_state: body.delivery_state }), attemptUid, body.delivery_state),
+        SELECT ?, ?, 'operator', 'contact_reconciled', 'operator', ? WHERE changes() = 1`)
+      .bind(a.request_uid, operatorId, JSON.stringify({ attempt_uid: attemptUid, from: a.delivery_state, delivery_state: body.delivery_state })),
   ]);
   if (!res[0]?.meta?.changes) throw refusal(409, 'attempt_settled', 'That attempt is already settled.');
 }

@@ -33,6 +33,7 @@ import {
   planLabels, describeLabelChange, slotPicker, slotLoad, proposalLabels, classifyProposal,
   marker, parseMarkers, alreadyDone, staleReasons, renderNote, planFromFindings, deltaSelect, RUN_ID,
   prRelationships, claimEvidence, generatedIssue, issueEvidenceDigest, lifecycleSuggestion, applyReviewedItem, verifiedClosure,
+  reportScope,
 } from './lib/coordinator.mjs';
 
 const REPO = process.env.COORDINATOR_REPO || 'AxalNetwork/StudioOS';
@@ -55,7 +56,12 @@ function authArgs() {
   return ['-K', authConfig];
 }
 
+// Tests replace the network with a recorded fake; nothing else sets this.
+let transport = null;
+export function useTransportForTests(fn) { transport = fn; }
+
 export function gh(method, path, body) {
+  if (transport) return transport(method, path, body);
   const args = ['-sS', '--connect-timeout', '10', '--max-time', '40', '-X', method, '-H', 'Accept: application/vnd.github+json', '-H', 'Content-Type: application/json',
     '-w', '\n%{http_code}', ...authArgs(), path.startsWith('https://api.github.com/') ? path : API + path];
   if (body !== undefined) args.push('--data-binary', '@-');
@@ -243,13 +249,46 @@ function changedDependencies(issues, since, eventIssues = []) {
     .filter(([, dependency]) => dependency));
 }
 
-function report(out, since = new Date(Date.now() - 36 * 36e5).toISOString(), event = {}, selectedIssues = []) {
+// One issue's suggestion, read the same way whichever path selected it.
+function observeIssue([number, trigger], slimIssue, { mainSha, openPulls, recent }) {
+  const url = `https://github.com/${REPO}/issues/${number}`;
+  if (generatedIssue(slimIssue)) return { number, url, trigger, suggestion: { action: 'observe', reason: 'generated report or alert' } };
+  try {
+    const extraPulls = recent.filter(pr => prRelationships(pr.body, REPO).has(number)).map(pr => pr.number);
+    const { issue: current, facts } = readFacts(number, mainSha, openPulls, { extraPulls, bounded: true });
+    const { prs, dependencies, claim } = facts;
+    const suggestion = lifecycleSuggestion(current, { claim, prs, dependencies });
+    return { number, url, trigger, suggestion, claim: claim.state, prs, dependencies };
+  } catch { return { number, url, trigger, suggestion: { action: 'observe', reason: 'evidence read incomplete' } }; }
+}
+
+function writeReport(out, { mainSha, since, scope, incompletePulls, entries, deferred = 0 }) {
+  const counts = {};
+  for (const { suggestion } of entries) {
+    const action = suggestion?.action || 'none';
+    counts[action] = (counts[action] || 0) + 1;
+  }
+  const unique = issueEvidenceDigest({ mainSha, incompletePulls, entries });
+  writeJson(join(out, 'report.json'), { mainSha, since, scope, id: unique, counts, deferred, incompletePulls, entries });
+  console.log(`report ${unique.slice(0, 12)} on ${mainSha}: ${entries.length} checked, ${deferred} deferred. No GitHub writes.`);
+  if (incompletePulls) console.log(`PR evidence incomplete: ${incompletePulls}`);
+  for (const row of entries) console.log(`${row.url} — ${row.suggestion?.action || 'no proposed change'}${row.suggestion?.reason ? ` (${row.suggestion.reason})` : ''}`);
+}
+
+export function report(out, since = new Date(Date.now() - 36 * 36e5).toISOString(), event = {}, selectedIssues = []) {
   if (Number.isNaN(Date.parse(since))) throw new Error('--since must be an ISO time');
   if (parseMarkers(event.comment?.body).length) { console.log('coordinator note ignored'); return; }
-  const stopAt = Date.now() + 4 * 60_000;
   // Keep automatic runs read-only. A PR body or event can select evidence,
   // never the command, repository, credential, or source checkout.
+  const scope = selectedIssues.length ? { mode: 'sweep' } : reportScope(event);
+  if (scope.mode === 'skip') {
+    console.log(`#${scope.number}: ${scope.reason}, so no suggestion changes. No GitHub reads; the scheduled sweep reconciles.`);
+    return;
+  }
   mkdirSync(out, { recursive: true });
+  if (scope.mode === 'issue') return reportIssue(out, since, scope.number);
+  if (scope.mode === 'dependents') return reportDependents(out, since, scope);
+  const stopAt = Date.now() + 4 * 60_000;
   const all = pages('/issues?state=open');
   const mainSha = gh('GET', '/commits/main').sha;
   const issues = all.filter(issue => !issue.pull_request).map(slim);
@@ -276,33 +315,43 @@ function report(out, since = new Date(Date.now() - 36 * 36e5).toISOString(), eve
     .sort(([a, aTrigger], [b, bTrigger]) => Number(eventIssues.includes(b)) - Number(eventIssues.includes(a))
     || Number(aTrigger === 'check its recorded task state') - Number(bTrigger === 'check its recorded task state') || a - b);
   const entries = [];
-  const observe = ([number, trigger]) => {
-    const issue = byNumber.get(number);
-    const url = `https://github.com/${REPO}/issues/${number}`;
-    if (generatedIssue(issue)) return { number, url, trigger, suggestion: { action: 'observe', reason: 'generated report or alert' } };
-    try {
-      const extraPulls = recent.filter(pr => prRelationships(pr.body, REPO).has(number)).map(pr => pr.number);
-      const { issue: current, facts } = readFacts(number, mainSha, openPulls, { extraPulls, bounded: true });
-      const { prs, dependencies, claim } = facts;
-      const suggestion = lifecycleSuggestion(current, { claim, prs, dependencies });
-      return { number, url, trigger, suggestion, claim: claim.state, prs, dependencies };
-    } catch { return { number, url, trigger, suggestion: { action: 'observe', reason: 'evidence read incomplete' } }; }
-  };
   for (const item of ordered.slice(0, 20)) {
     if (Date.now() >= stopAt) break;
-    entries.push(observe(item));
+    entries.push(observeIssue(item, byNumber.get(item[0]), { mainSha, openPulls, recent }));
   }
-  const counts = {};
-  for (const { suggestion } of entries) {
-    const action = suggestion?.action || 'none';
-    counts[action] = (counts[action] || 0) + 1;
+  writeReport(out, { mainSha, since, scope: 'sweep', incompletePulls, entries, deferred: ordered.length - entries.length });
+}
+
+// An event about one open issue reads that issue and its related evidence only: no open-issue list,
+// no repository-wide comment or closed-issue sweep. Other issues wait for the scheduled sweep.
+function reportIssue(out, since, number) {
+  const mainSha = gh('GET', '/commits/main').sha;
+  const raw = gh('GET', `/issues/${number}`);
+  if (raw.pull_request || raw.state !== 'open') {
+    console.log(`#${number} is not an open issue: nothing to suggest.`);
+    return writeReport(out, { mainSha, since, scope: 'issue', incompletePulls: null, entries: [] });
   }
-  const unique = issueEvidenceDigest({ mainSha, incompletePulls, entries });
-  const deferred = ordered.length - entries.length;
-  writeJson(join(out, 'report.json'), { mainSha, since, id: unique, counts, deferred, incompletePulls, entries });
-  console.log(`report ${unique.slice(0, 12)} on ${mainSha}: ${entries.length} checked, ${deferred} deferred. No GitHub writes.`);
-  if (incompletePulls) console.log(`PR evidence incomplete: ${incompletePulls}`);
-  for (const row of entries) console.log(`${row.url} — ${row.suggestion?.action || 'no proposed change'}${row.suggestion?.reason ? ` (${row.suggestion.reason})` : ''}`);
+  const openPulls = pages('/pulls?state=open');
+  const { rows: recent, incomplete: incompletePulls } = recentPulls(since);
+  const entries = [observeIssue([number, 'event concerns this issue'], slim(raw), { mainSha, openPulls, recent })];
+  writeReport(out, { mainSha, since, scope: 'issue', incompletePulls, entries });
+}
+
+// A close or reopen can change only that issue and the open issues that name it as a dependency:
+// read the open list to find them, not the repository's comments, closed issues or label states.
+function reportDependents(out, since, { number, action }) {
+  const all = pages('/issues?state=open');
+  const mainSha = gh('GET', '/commits/main').sha;
+  const issues = all.filter(issue => !issue.pull_request).map(slim);
+  const openPulls = all.filter(issue => issue.pull_request);
+  const { rows: recent, incomplete: incompletePulls } = recentPulls(since);
+  const picked = [
+    ...issues.filter(issue => issue.number === number).map(issue => [issue, 'event concerns this issue']),
+    ...issues.filter(issue => issue.number !== number && namedDependencies(issue).includes(number))
+      .map(issue => [issue, `dependency #${number} ${action}`]),
+  ];
+  const entries = picked.slice(0, 20).map(([issue, trigger]) => observeIssue([issue.number, trigger], issue, { mainSha, openPulls, recent }));
+  writeReport(out, { mainSha, since, scope: 'dependents', incompletePulls, entries, deferred: picked.length - entries.length });
 }
 
 function plan(input, out) {

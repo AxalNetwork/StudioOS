@@ -16,6 +16,8 @@ const ALLOWED = new Map([
   ['pages/raise/dataroom/accessModel.js', /isSentence|raw = String/],
   // #5376: a 503 `*_off` keeps the Worker's sentence only after isSentence passes it.
   ['pages/raise/pitch/deckV2Adapter.js', /isSentence\(e\?\.message\)/],
+  // #9787: a variant save refusal keeps the Worker's sentence only after isSentence passes it.
+  ['pages/raise/pitch/variantSheetModel.js', /\.find\(isSentence\)/],
 ]);
 
 const walk = (d) => readdirSync(join('frontend/src', d)).flatMap((f) => {

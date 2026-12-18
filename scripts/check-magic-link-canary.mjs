@@ -28,6 +28,15 @@ export function latestCanarySlot(now) {
 const unobserved = (detail) => ({ code: 2, title: 'Incomplete observation', detail });
 const failed = (detail) => ({ code: 1, title: 'Application check failed', detail });
 
+// #8755: the Worker records how long each awaited step of the start took. Only these names, as whole milliseconds,
+// are reported; anything else in the receipt's `phases` is ignored.
+export const START_STEPS = ['schema', 'rate_ip', 'rate_email', 'token_insert', 'name_read', 'send', 'retire'];
+export function startSteps(phases) {
+  if (!phases || typeof phases !== 'object') return '';
+  const parts = START_STEPS.filter((k) => Number.isSafeInteger(phases[k]) && phases[k] >= 0).map((k) => `${k} ${phases[k]}`);
+  return parts.length ? ` (steps in ms: ${parts.join(', ')})` : '';
+}
+
 export async function observeCanary(select, address, now = Date.now()) {
   const receipts = await select(RECEIPT_SQL, []);
   if (!receipts || receipts.length !== 1) return unobserved('The scheduled receipt is missing or D1 could not read it.');
@@ -77,7 +86,7 @@ export async function observeCanary(select, address, now = Date.now()) {
   }
 
   const failures = [];
-  if (startMs > START_BUDGET_MS) failures.push(`start_latency took ${startMs} ms (budget ${START_BUDGET_MS} ms)`);
+  if (startMs > START_BUDGET_MS) failures.push(`start_latency took ${startMs} ms (budget ${START_BUDGET_MS} ms)${startSteps(receipt.phases)}`);
   if (!tokenFound) failures.push('token_row_written has no matching row for this receipt and address');
   else if (row.created_ms - startedAt > ROW_BUDGET_MS) failures.push(`token_row_written exceeded ${ROW_BUDGET_MS} ms`);
   if (!sendFound) failures.push('mail_send_recorded has no matching row for this receipt, address, and template');
@@ -92,7 +101,7 @@ export async function observeCanary(select, address, now = Date.now()) {
   if (failures.length) return failed(`HTTP 202. ${failures.join('. ')}.`);
   return {
     code: 0, title: 'Application checks passed',
-    detail: `Slot ${slotTime}. HTTP 202 in ${startMs} ms. The token row matched and the send log reached sent ${(row.sent_ms - row.enqueued_ms) / 1000} s after enqueue.`,
+    detail: `Slot ${slotTime}. HTTP 202 in ${startMs} ms${startSteps(receipt.phases)}. The token row matched and the send log reached sent ${(row.sent_ms - row.enqueued_ms) / 1000} s after enqueue.`,
   };
 }
 

@@ -301,15 +301,23 @@ seats.post('/accept', async (c) => {
   if (!token) return c.json({ error: 'token_required', message: 'This invitation link is missing its token.' }, 400);
 
   const seat = await c.env.DB.prepare(
-    `SELECT id, primary_user_id, seat_email, accepted_at, revoked_at
+    `SELECT id, primary_user_id, seat_email, seat_user_id, accepted_at, revoked_at
      FROM investor_seats WHERE invite_token = ?`
   ).bind(token).first<{
-    id: number; primary_user_id: number; seat_email: string;
+    id: number; primary_user_id: number; seat_email: string; seat_user_id: number | null;
     accepted_at: string | null; revoked_at: string | null;
   }>();
   if (!seat) return c.json({ error: 'invalid_token', message: 'This invitation link is not valid. Ask the inviter for a new one.' }, 404);
   if (seat.revoked_at) return c.json({ error: 'invite_revoked', message: 'The inviter revoked this seat. Ask them for a new link.' }, 410);
-  if (seat.accepted_at) return c.json({ error: 'already_accepted', message: 'This seat has already been accepted.' }, 409);
+  // #9858: a seat this same user accepted whose tier write never landed (the two
+  // writes used to run apart) may be accepted again to finish the grant; any
+  // other accepted seat is single-use as before.
+  if (seat.accepted_at) {
+    const mine = Number(seat.seat_user_id) === Number(user.id);
+    const granted = mine && await c.env.DB.prepare('SELECT 1 AS ok FROM users WHERE id = ? AND investor_seat_primary_user_id = ?')
+      .bind(user.id, seat.primary_user_id).first<{ ok: number }>();
+    if (!mine || granted) return c.json({ error: 'already_accepted', message: 'This seat has already been accepted.' }, 409);
+  }
   if (seat.seat_email.toLowerCase() !== String(user.email).toLowerCase()) {
     return c.json({ error: 'email_mismatch', message: 'This invitation was sent to a different email address. Sign in with that account.' }, 403);
   }
@@ -345,17 +353,31 @@ seats.post('/accept', async (c) => {
   const inheritedStatus = cover.status;
   // D632 — the token stays on the row, so the same link later reads "already
   // accepted" rather than "not valid". `accepted_at` is what keeps it single-use.
-  await c.env.DB.prepare(
-    `UPDATE investor_seats SET seat_user_id = ?, accepted_at = CURRENT_TIMESTAMP
-     WHERE id = ?`
-  ).bind(user.id, seat.id).run();
-  await c.env.DB.prepare(
-    `UPDATE users SET investor_seat_primary_user_id = ?,
-                       role = 'investor',
-                       investor_tier = ?,
-                       investor_subscription_status = ?, investor_subscription_renews_at = ?
-     WHERE id = ?`
-  ).bind(seat.primary_user_id, inheritedTier, inheritedStatus, cover.renewsAt, user.id).run();
+  // #9858: the seat and the user's tier commit together in one batch, or neither
+  // does. The seat write takes only a seat that is not revoked and is unaccepted
+  // or already this user's, so a revoke or another user's accept that landed
+  // after the read above wins; the user write needs that seat to be this
+  // user's. A failed batch leaves the seat unspent, so the same link retries.
+  const [seatWrite, userWrite] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE investor_seats SET seat_user_id = ?, accepted_at = COALESCE(accepted_at, CURRENT_TIMESTAMP)
+       WHERE id = ? AND revoked_at IS NULL AND (accepted_at IS NULL OR seat_user_id = ?)`
+    ).bind(user.id, seat.id, user.id),
+    c.env.DB.prepare(
+      `UPDATE users SET investor_seat_primary_user_id = ?,
+                         role = 'investor',
+                         investor_tier = ?,
+                         investor_subscription_status = ?, investor_subscription_renews_at = ?
+       WHERE id = ? AND EXISTS (SELECT 1 FROM investor_seats s
+         WHERE s.id = ? AND s.seat_user_id = ? AND s.revoked_at IS NULL)`
+    ).bind(seat.primary_user_id, inheritedTier, inheritedStatus, cover.renewsAt, user.id, seat.id, user.id),
+  ]);
+  if (Number(seatWrite?.meta?.changes ?? 0) !== 1 || Number(userWrite?.meta?.changes ?? 0) !== 1) {
+    const now = await c.env.DB.prepare('SELECT revoked_at FROM investor_seats WHERE id = ?')
+      .bind(seat.id).first<{ revoked_at: string | null }>();
+    if (!now || now.revoked_at) return c.json({ error: 'invite_revoked', message: 'The inviter revoked this seat. Ask them for a new link.' }, 410);
+    return c.json({ error: 'already_accepted', message: 'This seat has already been accepted.' }, 409);
+  }
   await logSeatAct(c.env, user, 'investor_seat_accepted', { seat_id: seat.id, primary_user_id: seat.primary_user_id, previous_role: user.role });
   return c.json({ ok: true, primary_user_id: seat.primary_user_id, tier: inheritedTier });
 });
@@ -406,14 +428,15 @@ seats.delete('/:id', async (c) => {
 
 /**
  * Cron-friendly downgrader: any users whose investor_trial_ends_at is in
- * the past AND status='trialing' → tier='free', status='free'.
+ * the past AND status='trialing' → tier='free', status='free'. Every role
+ * (#10168): an investor sign-up still awaiting role review is `exploring`, and
+ * its lapsed trial is downgraded too, not left reading `trialing`.
  */
 export async function downgradeExpiredInvestorTrials(env: Env): Promise<{ scanned: number; downgraded: number }> {
   await ensureInvestorPaywallSchema(env);
   const due = await env.DB.prepare(
     `SELECT id FROM users
-     WHERE role = 'investor'
-       AND investor_subscription_status = 'trialing'
+     WHERE investor_subscription_status = 'trialing'
        AND investor_trial_ends_at IS NOT NULL
        AND datetime(investor_trial_ends_at) <= datetime('now')`
   ).all<{ id: number }>();

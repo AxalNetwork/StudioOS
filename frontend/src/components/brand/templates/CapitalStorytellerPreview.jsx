@@ -74,7 +74,7 @@ export default function CapitalStorytellerPreview({ data = {} }) {
           <span style={mono}>Confidential investor brief</span>
           <span style={{ width: 32, height: 1, background: hairline }} />
         </div>
-        <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 38, lineHeight: 1.02, margin: 0, maxWidth: 560 }}>{headline}</h1>
+        <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 38, lineHeight: 1.02, margin: 0, maxWidth: 560 }}>{headline}</p>
         <p style={{ marginTop: 14, maxWidth: 440, fontSize: 11, lineHeight: 1.6, color: muted }}>{subheadline}</p>
         <div style={{ marginTop: 22, display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, raise.length))},1fr)`, gap: 1, background: hairline, border: `1px solid ${hairline}` }}>
           {raise.map((it, i) => stat(i, it.label, it.value))}

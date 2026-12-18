@@ -41,6 +41,7 @@ import {
 import { refuse } from '../util/refusal';
 import { planSubscriptionKey, planSwapKey } from '../util/stripeKey';
 import { assertStripeMoneyKind, type StripeMoneyKind } from '../services/moneyRails';
+import { invoiceClientSecret } from '../services/stripeInvoiceShape';
 
 // Epic 6 — Market Intel Pro billing surface.
 //
@@ -84,14 +85,15 @@ export function stripePathOf(path: string): string {
 }
 
 /**
- * D8510 (#8510): the Stripe API version every platform call names. Unset
- * (null) until the owner reads the account's default version in Stripe
- * Workbench and posts it on #8510; while unset no `Stripe-Version` header is
- * sent, which is the behaviour before D8510. Never set to a guess: the
- * value, the invoice fixtures (`test/stripe_api_version_8510.test.ts`) and
- * the webhook destination's version move together in one reviewed change.
+ * D8510 (#8510): the Stripe API version every platform call names: the
+ * account's default and the live webhook destination's version, both read in
+ * Stripe Workbench on 2026-12-15 and recorded on #8510 and #8512. Never set to
+ * a guess: the value, the invoice fixtures (`test/stripe_api_version_8510.test.ts`)
+ * and the webhook destination's version move together in one reviewed change.
+ * `dahlia` is post-Basil, so invoice payments are read through
+ * `services/stripeInvoiceShape.ts` (`payments`, `confirmation_secret`).
  */
-export const STRIPE_API_VERSION: string | null = null;
+export const STRIPE_API_VERSION: string | null = '2026-04-22.dahlia';
 
 /** The version header for `version`, or none when it is unset. Pure. */
 export function stripeVersionHeaders(version: string | null = STRIPE_API_VERSION): Record<string, string> {
@@ -648,6 +650,11 @@ billing.get('/investor/status', async (c) => {
   await ensureInvestorPaywallSchema(c.env);
   const tier = effectiveInvestorTier(user);
   const quotas = INVESTOR_QUOTAS[tier];
+  // #10168: a `trialing` row whose recorded end has passed reads Free on every gate. Until the nightly run writes it
+  // down, report it as it reads (free, no trial end) so Account › Billing never shows a lapsed trial as live.
+  const trialEnds = user.investor_trial_ends_at ? Date.parse(String(user.investor_trial_ends_at)) : NaN;
+  const lapsedTrial = (user.investor_subscription_status ?? '').toLowerCase() === 'trialing'
+    && Number.isFinite(trialEnds) && trialEnds <= Date.now();
   // Task #7 (W-2) — surface live deal-room usage so the frontend quota bar
   // can render used/cap. Source of truth is the same table the
   // `/api/deals/:id/dealroom/join` endpoint counts against.
@@ -660,11 +667,11 @@ billing.get('/investor/status', async (c) => {
   );
   return c.json({
     tier,
-    raw_tier: user.investor_tier ?? 'free',
-    status: user.investor_subscription_status ?? 'free',
+    raw_tier: lapsedTrial ? 'free' : user.investor_tier ?? 'free',
+    status: lapsedTrial ? 'free' : user.investor_subscription_status ?? 'free',
     // D816: how often the held plan is charged, from the recorded charge; null when none is recorded.
     interval: await heldInterval(c.env, Number(user.id), 'investor'),
-    trial_ends_at: user.investor_trial_ends_at ?? null,
+    trial_ends_at: lapsedTrial ? null : user.investor_trial_ends_at ?? null,
     renews_at: user.investor_subscription_renews_at ?? null,
     has_customer: !!user.investor_stripe_customer_id,
     quotas: {
@@ -794,7 +801,9 @@ billing.post('/plan/checkout', async (c) => {
     'items[0][quantity]': '1',
     payment_behavior: 'default_incomplete',
     'payment_settings[save_default_payment_method]': 'on_subscription',
-    'expand[0]': 'latest_invoice.payment_intent',
+    // D8510 part 2: Basil removed `Invoice.payment_intent`; the first invoice's client secret is its
+    // `confirmation_secret` (the default PaymentIntent's). Expanding `latest_invoice.payment_intent` is refused on `dahlia`.
+    'expand[0]': 'latest_invoice.confirmation_secret',
     'metadata[kind]': 'plan',
     'metadata[plan_group]': group,
     'metadata[user_id]': String(user.id),
@@ -805,9 +814,9 @@ billing.post('/plan/checkout', async (c) => {
   try {
     const sub = await stripeCall<{
       id: string; status: string;
-      latest_invoice?: { payment_intent?: { client_secret?: string } };
+      latest_invoice?: unknown;
     }>(c.env, '/subscriptions', subParams, { moneyKind: 'platform_plan', idempotencyKey: planSubscriptionKey(user.uid, priceId) });
-    const clientSecret = sub.latest_invoice?.payment_intent?.client_secret;
+    const clientSecret = invoiceClientSecret(sub.latest_invoice);
     if (!clientSecret) {
       // Zero-due first invoice (e.g. a trial) → already active/trialing.
       if (sub.status === 'active' || sub.status === 'trialing') {

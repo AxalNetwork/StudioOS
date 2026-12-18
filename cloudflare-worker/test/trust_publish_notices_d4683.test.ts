@@ -195,13 +195,13 @@ for (const phase of ['after-key-read', 'before-draft-read'] as const) {
             await resumed.promise;
             return phase === 'after-key-read' ? before : read();
           };
-          const wrapped = {
+          const make = (statement: any): any => { const wrapped = {
             ...statement,
-            bind(...args: unknown[]) { statement.bind(...args); return wrapped; },
+            bind(...args: unknown[]) { return make(statement.bind(...args)); },
             first: (column?: string) => gate(() => statement.first(column)),
             all: () => gate(() => statement.all()),
           };
-          return wrapped;
+          return wrapped; }; return make(statement);
         },
       };
       replay = h.call('POST', `${TC}/publish`, body, SUPER, scheduled);

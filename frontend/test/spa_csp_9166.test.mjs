@@ -126,15 +126,18 @@ test('the policy allows only hashes inline, and the third parties the SPA loads'
   const script = dir.get('script-src');
   assert.equal(script[0], "'self'");
   for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "'strict-dynamic'", 'https:', '*']) assert.ok(!script.includes(bad), `script-src has ${bad}`);
+  const frames = new Set(dir.get('frame-src'));
+  const scripts = new Set(script);
+  const connections = new Set(dir.get('connect-src'));
   for (const origin of ['https://js.stripe.com', 'https://challenges.cloudflare.com']) {
-    assert.ok(script.includes(origin), `script-src admits ${origin}`);
-    assert.ok(dir.get('frame-src').includes(origin), `frame-src admits ${origin}`);
+    assert.ok(scripts.has(origin), 'script-src admits ' + origin);
+    assert.ok(frames.has(origin), 'frame-src admits ' + origin);
   }
-  assert.ok(dir.get('connect-src').includes('https://api.stripe.com'));
-  assert.ok(dir.get('frame-src').includes('https://hooks.stripe.com'));
-  // D9166-p2: Cloudflare's Web Analytics, which the edge injects into every shell (Cloudflare's CSP reference).
-  assert.ok(script.includes('https://static.cloudflareinsights.com'), 'script-src admits the Web Analytics beacon');
-  assert.ok(dir.get('connect-src').includes('https://cloudflareinsights.com'), 'connect-src admits where the beacon reports');
+  assert.ok(connections.has('https://api.stripe.com'));
+  assert.ok(frames.has('https://hooks.stripe.com'));
+  // D9166-p2: Cloudflare injects the Web Analytics beacon into every shell.
+  assert.ok(scripts.has('https://static.cloudflareinsights.com'), 'script-src admits the Web Analytics beacon');
+  assert.ok(connections.has('https://cloudflareinsights.com'), 'connect-src admits where the beacon reports');
   assert.deepEqual(dir.get('object-src'), ["'none'"]);
   assert.deepEqual(dir.get('base-uri'), ["'self'"]);
   assert.deepEqual(dir.get('frame-ancestors'), ["'none'"], 'X-Frame-Options: DENY, said again');

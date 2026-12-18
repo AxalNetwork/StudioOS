@@ -12,7 +12,7 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   BASE_PATH, KINDS, kindOf, kindFromSearch, sourceWords, assetName, headWords, listCounts, readState, unitText, unitLabel,
   outcomeCounts, conflictsOf, parseDraft, confirmProblem, refusalOf, refusalWords, isStale, leaseAfter, fencesOf, clock,
-  releasePageFor,
+  releasePageFor, newKey,
 } from '../src/pages/hq/workgraph/drafting/draftingModel.js';
 import { ListContent } from '../src/pages/hq/workgraph/drafting/DraftingPage.jsx';
 import {
@@ -42,6 +42,13 @@ const PLAN = {
   ],
   review: [{ unitId: '9', categories: ['liability', 'money'] }], requiresHumanConfirmation: true,
 };
+
+test('drafting operation keys use Web Crypto even when randomUUID is unavailable', (t) => {
+  t.mock.getter(globalThis, 'crypto', () => ({
+    getRandomValues: (bytes) => bytes.fill(0xab),
+  }));
+  assert.equal(newKey('adopt'), 'adopt:' + 'ab'.repeat(16));
+});
 
 test('the owner\'s route A: /admin/workgraph/drafting and its asset pages, HQ only, linked from the WorkGraph header', () => {
   assert.equal(BASE_PATH, '/admin/workgraph/drafting');

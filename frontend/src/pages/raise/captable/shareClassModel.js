@@ -126,7 +126,7 @@ export function classPreview(form, code = 'USD') {
   const authText = String(form.authorized ?? '').trim();
   const auth = authText && WHOLE.test(authText.replace(/,/g, '')) ? `${Number(authText.replace(/,/g, '')).toLocaleString('en-US')} authorized` : `authorized ${NOT_RECORDED.toLowerCase()}`;
   const micros = microsFromText(form.price);
-  const price = micros == null || micros === undefined ? `price ${NOT_RECORDED.toLowerCase()}` : `${code} ${textFromMicros(micros)} a share`;
+  const price = micros == null ? `price ${NOT_RECORDED.toLowerCase()}` : `${code} ${textFromMicros(micros)} a share`;
   const parts = [`${kind} · ${name}`, auth, price];
   if (form.kind === 'preferred') parts.push(`${String(form.multiple || '1')}×, ${form.participating ? 'participating' : 'non-participating'}, converts 1 : ${String(form.ratio || '1')}`);
   if (form.kind === 'option_pool') parts.push('not outstanding until exercised');

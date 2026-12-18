@@ -1,4 +1,4 @@
-/** D9070 (#9070): the shared Network directory's operator routes (`/api/network/directory/admin/*`, D7674), for Admin › Network sources. Organisations only on the write side: the people apply is not called from here. */
+/** D9070 (#9070) and D10090 (#10090): the shared Network directory's operator routes (`/api/network/directory/admin/*`, D7674), for Admin › Network sources. Organisations only on the write side: the people apply is not called from here. */
 import { request } from '../api.js';
 
 /** `{ status, kind, cursor, limit, after }` as a query string; an empty value is left out, so the Worker applies its own default. */
@@ -22,6 +22,11 @@ export const networkDirectoryAdminApi = {
   entry: (uid) => request(`/network/directory/admin/entries/${ref(uid)}`),
   /** Identity review items with both source rows' kind, disposition and date: `{ reviews, total, next_after }`. */
   reviews: (params) => request(`/network/directory/admin/reviews${adminQuery(params)}`),
+  /**
+   * Import runs, newest first (D10090): `{ runs, total, next_after }`. Each run has its mapping version, plan and
+   * checkpoint counts and sources, and names in `not_recorded` what it does not store. Super Admin, HQ only.
+   */
+  importRuns: (params) => request(`/network/directory/admin/import-runs${adminQuery(params)}`),
   /** `{ idempotency_key, reason }`; write bar (TOTP and step-up). */
   publish: (uid, body) => post(`/network/directory/admin/entries/${ref(uid)}/publish`, body),
   suppress: (uid, body) => post(`/network/directory/admin/entries/${ref(uid)}/suppress`, body),

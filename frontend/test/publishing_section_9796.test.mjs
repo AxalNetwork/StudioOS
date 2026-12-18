@@ -112,7 +112,7 @@ test('which state the section draws', () => {
   assert.equal(sectionState({ ...base, read: { status: 'loading' } }), 'loading');
   assert.equal(sectionState({ ...base, read: { status: 'error' } }), 'unavailable');
   assert.equal(sectionState({ ...base, projects: { status: 'error' } }), 'unavailable');
-  assert.equal(sectionState({ ...base, projects: { status: 'ready', list: [] } }), 'no_venture')
+  assert.equal(sectionState({ ...base, projects: { status: 'ready', list: [] } }), 'no_venture');
   assert.equal(sectionState({ ...base, projects: { status: 'ready', list: [] }, read: { status: 'idle' } }), 'no_venture', 'no venture is said, not a skeleton that never ends');
   assert.equal(sectionState({ ...base, read: { status: 'idle' } }), 'loading');
   assert.equal(sectionState({ ...base, conn: { uid: 'int-other' } }), 'hidden', 'a connector the read does not list has no section');

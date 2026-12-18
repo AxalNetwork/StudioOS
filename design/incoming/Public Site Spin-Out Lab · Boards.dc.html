@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Site Spin-Out Lab · redesign boards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eeedf2}a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}</style>
+</helmet>
+<div style="display:flex;flex-direction:column;font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b">
+  <header style="padding:40px 44px 8px;display:flex;flex-direction:column;gap:8px">
+    <span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368">Public site · Spin-Out Lab landing, cohort card and application handoff · WB-01 to WB-09 · #6979</span>
+    <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em">Spin-Out Lab on the public site — dates, the four weeks, what is not promised, and the way into the application</h1>
+    <p style="margin:0;font-size:14px;color:#4a4553;max-width:980px;line-height:1.55">The signed-out /spinout-lab page, the programme card on /events and /resources, and the context line and stage strip on /register and /spinout-lab/apply. A founder decides whether to apply knowing the cohort dates, what the four weeks hold and what is not promised. It uses the public site kit of “Public Site · Homepage and Shell” (#6977): header, menu, footer and newsletter block, Bricolage Grotesque headings, Public Sans body, Roboto Mono figures, the real Axal mark, violet as the only primary-button colour, and only existing artwork (lab-band.webp, the tool-*.webp instruments). The cohort card is the homepage’s card, from the same public GET /api/spinout-lab/brief. No figure is typed: cohort values and the tool count are bracketed samples, and Not recorded and Unavailable never look like 0. One primary action: apply while a cohort is open, read the brief when none is. WB-03 needs the Worker for one value (◇, the stored starting point); every other board is frontend only. All five owner questions are drawn as option A.</p>
+    <p style="margin:0;font:600 12px 'Roboto Mono',monospace;color:#5f6368">Sample now: Mon 16 Nov 2026 · checked against main 5a80d52076 · the cohort values, the tool count, the graduates and the starting point are bracketed fictional samples; no real founder, company, investor, quote or logo</p>
+  </header>
+  <sc-for list="{{ boards }}" as="b" hint-placeholder-count="9">
+    <section id="{{ b.id }}" style="padding:36px 44px;border-bottom:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <a href="#{{ b.id }}" style="font:700 11px 'Roboto Mono',monospace;padding:3px 8px;background:#18181b;color:#fff;border-radius:5px">{{ b.id }}</a>
+        <h2 style="margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em">{{ b.t }}</h2>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a4553;max-width:980px">{{ b.cap }}</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ b.frames }}" as="f" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:none">
+            <sc-if value="{{ f.lab }}" hint-placeholder-val="{{ false }}"><span style="font:600 11px 'Roboto Mono',monospace;color:#6b6577">{{ f.lab }}</span></sc-if>
+            <div style="{{ f.box }}"><dc-import name="Public Site Spin-Out Lab Page" board="{{ f.b }}" hint-size="{{ f.hint }}"></dc-import></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (b, lab, w, h, r, hh) => ({ b, lab: lab || false, hint: '100%,' + (h || hh || 900) + 'px', box: 'width:' + (w || 1440) + 'px;' + (h ? 'height:' + h + 'px;' : '') + 'overflow:hidden;border-radius:' + (r || 12) + 'px;border:1px solid rgba(24,24,27,.12);background:#f4f3f7;box-shadow:0 1px 3px rgba(0,0,0,.06)' });
+    const F = (b, lab, h) => D(b, lab, 1440, h || 900);
+    const P = (b, lab) => D(b, lab, 390, 844, 28);
+    const C = (b, lab, w, hh) => D(b, lab, w, 0, 12, hh);
+    const W = (b, lab) => D(b, lab, 1200, 0, 12, 700);
+    const boards = [
+      ['WB-01', 'Spin-Out Lab · desktop 1440 · frontend only', 'The signed-out /spinout-lab. Dark hero over lab-band.webp with the homepage cohort card; Where is the company today? (three starting points, one selected); Week by week; [n] tools, all in StudioOS (cards, not links, Members only); What the programme does not promise; Graduates; the apply band with the starting point and the equity line; Not joining a cohort?; newsletter and footer. Primary action: Apply to [cohort name] →.', [F('PSL01', false, 4560)]],
+      ['WB-02', 'Cohort card and graduates, every state · frontend only', 'The cohort card from GET /api/spinout-lab/brief five ways: open, closed (the one action becomes Read the programme brief), unavailable (a failed read, never “closed”), blank fields (Not recorded) and loading. Graduates three ways: a list, none yet, unavailable. Nothing reads 0.', [C('PSL02A', 'Open', 1440, 580), C('PSL02B', 'Closed', 1440, 580), C('PSL02C', 'Unavailable', 1440, 580), C('PSL02D', 'Blank fields', 1440, 580), C('PSL02E', 'Loading', 1440, 580), C('PSL02F', 'Graduates: list, none, unavailable', 1440, 1195)]],
+      ['WB-03', 'Application handoff · desktop 1440 · Worker ◇', 'Not a redesign of the sign-up form. The context line, the five-stage strip (stage 1 current) and the new heading on /register when a visitor arrives from Apply; the same strip on /spinout-lab/apply after sign-in with stage 3 current and the starting point as a chip the applicant can change. The order of stages 3 and 4 is confirmed from code. ◇ the stored starting point.', [C('PSL03A', '/register · stage 1', 1440, 1152), C('PSL03B', '/spinout-lab/apply · stage 3', 1440, 1022)]],
+      ['WB-04', 'Programme card on Events and Resources · frontend only', 'One card for /events and /resources: Applications open or closed in words, Spin-Out Lab · [cohort name], the one-line description, the dates and places from the cohort read, See the programme →. Drawn above an empty events list so an open programme and an empty calendar sit together; then its closed, unavailable and blank states.', [F('PSL04A', 'On /events', 1473), C('PSL04B', 'Card states', 1440, 1003)]],
+      ['WB-05', 'Spin-Out Lab · phone 390 · frontend only', 'Header, label, headline, body, apply button full width, brief button, cohort card, starting points as a list, weeks stacked, tools two per row, the promise box, graduates, apply band, Not joining a cohort?, newsletter, footer. 44px targets; no sideways scroll.', [C('PSL05', false, 390, 7803)]],
+      ['WB-06', 'Card states and handoff · phone 390 · frontend only', 'The closed and unavailable cohort cards in the phone hero; the stage strip as one line, “Step 1 of 5 · Create your account”, with the context line wrapping under it, and the same at stage 3.', [C('PSL06A', 'Closed', 390, 711), C('PSL06B', 'Unavailable', 390, 847), C('PSL06C', 'Handoff strip', 390, 1107)]],
+      ['WB-07', 'Spin-Out Lab · tablet 768 · frontend only', 'Cohort card under the hero copy; starting points three across; weeks two-up; tools four per row.', [C('PSL07', false, 768, 5955)]],
+      ['WB-08', 'Contrast, focus and keyboard · frontend only', 'White and lavender text on the hero veil at 1440 and 390, and on the apply band, measured and written beside each. The focus ring on the apply button and on a starting-point card. A starting-point card selected by keyboard with the tick and “Selected”.', [C('PSL08A', 'Contrast', 1440, 1580), C('PSL08B', 'Focus', 1440, 1218), C('PSL08C', 'Selected by keyboard', 1440, 704)]],
+      ['WB-09', 'Handoff', 'What exists on main and what changes, backend required (one ◇), frontend-only work, accessibility, departures from the brief and the owner’s open questions.', [W('PSL09')]]
+].map(([id, t, cap, frames]) => ({ id, t, cap, frames }));
+    return { boards };
+  }
+}
+</script>
+</body>
+</html>

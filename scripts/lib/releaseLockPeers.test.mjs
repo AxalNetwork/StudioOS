@@ -7,6 +7,8 @@ import {
   deployRunning,
   peers,
   rollbackModeAfterPeers,
+  listUnfinishedRuns,
+  readPeerRuns,
   rollbackUnderway,
   waitForRollbacks,
 } from './releaseLockPeers.mjs';
@@ -80,4 +82,93 @@ test('a deploy and a rollback that start together cannot both act, and cannot wa
   const answers = [runs, after];
   const d = await waitForRollbacks({ ownRunId: 11, read: async () => answers.shift(), sleep: async () => {} });
   assert.deepEqual(d, { ok: true, polls: 2 });
+});
+
+// D10496 (#10496): peer discovery reads every unfinished run, by status and to the last page.
+
+/** A fake GitHub over `all` (newest first): the status-filtered listing pages, the unfiltered one is today's read. */
+function fakeGitHub(all, { jobsOf = () => [], tamper = () => null } = {}) {
+  const calls = [];
+  const get = async (path) => {
+    calls.push(path);
+    const u = new URL(path, 'https://api.test');
+    const jobs = u.pathname.match(/^\/actions\/runs\/(\d+)\/jobs$/);
+    if (jobs) return { jobs: jobsOf(Number(jobs[1])) };
+    const status = u.searchParams.get('status');
+    const perPage = Number(u.searchParams.get('per_page'));
+    const page = Number(u.searchParams.get('page') ?? 1);
+    const matching = status ? all.filter((r) => r.status === status) : all;
+    const answer = { total_count: matching.length, workflow_runs: matching.slice((page - 1) * perPage, page * perPage) };
+    return tamper({ status, page, answer }) ?? answer;
+  };
+  return { get, calls };
+}
+
+// What main did before D10496: one page of the 50 newest runs, unfinished ones kept.
+async function singlePageRead(get) {
+  const listed = await get('/actions/workflows/cloudflare-worker-deploy.yml/runs?per_page=50');
+  return listed.workflow_runs.filter((r) => r.status !== 'completed').map((r) => ({ id: r.id, jobs: [] }));
+}
+
+const completedRuns = (n, from) => Array.from({ length: n }, (_, i) => ({ id: from - i, status: 'completed' }));
+
+test('an unfinished rollback beyond the 50 newest runs is found', async () => {
+  // 60 newer runs have finished; the rollback of run 500 is still in progress.
+  const all = [...completedRuns(60, 1000), { id: 500, status: 'in_progress' }];
+  const { get } = fakeGitHub(all, { jobsOf: (id) => (id === 500 ? [job(ROLLBACK_JOB, 'in_progress', 77)] : []) });
+  assert.deepEqual(await singlePageRead(get), [], 'the old read sees no peer (the bug this guards)');
+  const runs = await readPeerRuns(get);
+  assert.deepEqual(peers(runs, rollbackUnderway, OWN).map((p) => [p.run, p.job]), [[500, 77]]);
+  const d = await waitForRollbacks({ ownRunId: OWN, read: () => readPeerRuns(get), sleep: async () => {}, maxPolls: 2 });
+  assert.equal(d.ok, false, 'the deploy went ahead under an older rollback');
+});
+
+test('runs over several pages and several statuses are each returned once', async () => {
+  const queued = Array.from({ length: 230 }, (_, i) => ({ id: 5000 - i, status: 'queued' }));
+  const others = [{ id: 9, status: 'in_progress' }, { id: 8, status: 'waiting' }, { id: 7, status: 'pending' }, { id: 6, status: 'requested' }];
+  const { get, calls } = fakeGitHub([...completedRuns(40, 9000), ...queued, ...others]);
+  const runs = await listUnfinishedRuns(get, { perPage: 100 });
+  assert.equal(runs.length, 234);
+  assert.equal(new Set(runs.map((r) => r.id)).size, 234);
+  assert.ok(runs.every((r) => r.status !== 'completed'));
+  assert.equal(calls.filter((c) => c.includes('status=queued')).length, 3, 'queued is read to its third page');
+  for (const s of ['in_progress', 'waiting', 'pending', 'requested']) assert.ok(calls.some((c) => c.includes(`status=${s}&`)), s);
+  // A run listed under two statuses (it moved between reads) counts once.
+  const moved = fakeGitHub([{ id: 3, status: 'queued' }], { tamper: ({ status }) => (status === 'in_progress' ? { total_count: 1, workflow_runs: [{ id: 3, status: 'in_progress' }] } : null) });
+  assert.deepEqual((await listUnfinishedRuns(moved.get)).map((r) => r.id), [3]);
+});
+
+test('a short, malformed, moving or runaway listing is unreadable, never no peer', async () => {
+  const queued = Array.from({ length: 150 }, (_, i) => ({ id: 800 - i, status: 'queued' }));
+  const cases = {
+    'short of total_count': ({ status, answer }) => (status === 'queued' ? { ...answer, total_count: answer.total_count + 1 } : null),
+    'workflow_runs not an array': ({ status }) => (status === 'waiting' ? { total_count: 0, workflow_runs: null } : null),
+    'total_count missing': ({ status }) => (status === 'pending' ? { workflow_runs: [] } : null),
+    'total_count negative': ({ status, answer }) => (status === 'queued' ? { ...answer, total_count: -1 } : null),
+    'a run without an id': ({ status, page, answer }) => (status === 'queued' && page === 2 ? { ...answer, workflow_runs: [{ status: 'queued' }, ...answer.workflow_runs] } : null),
+    'count changed between pages': ({ status, page, answer }) => (status === 'queued' && page === 2 ? { ...answer, total_count: 149 } : null),
+  };
+  for (const [name, tamper] of Object.entries(cases)) {
+    const { get } = fakeGitHub(queued, { tamper });
+    await assert.rejects(listUnfinishedRuns(get), /unreadable/i, name);
+  }
+  const { get } = fakeGitHub(queued);
+  await assert.rejects(listUnfinishedRuns(get, { maxPages: 1 }), /more than 1 pages/, 'the page cap');
+  assert.equal((await listUnfinishedRuns(get, { maxPages: 2 })).length, 150, 'within the cap it reads them all');
+  // A run whose jobs cannot be read is unreadable too.
+  await assert.rejects(readPeerRuns(fakeGitHub([{ id: 4, status: 'queued' }], { jobsOf: () => null }).get), /Jobs unreadable/);
+  // Empty is a complete answer when GitHub says there are none.
+  assert.deepEqual(await listUnfinishedRuns(fakeGitHub(completedRuns(5, 10)).get), []);
+});
+
+test('an unreadable listing keeps the deploy waiting closed and the rollback in report', async () => {
+  const short = fakeGitHub([{ id: 500, status: 'in_progress' }], { tamper: ({ status, answer }) => (status === 'in_progress' ? { ...answer, workflow_runs: [] } : null) });
+  const d = await waitForRollbacks({ ownRunId: OWN, read: () => readPeerRuns(short.get), sleep: async () => {}, maxErrors: 3 });
+  assert.equal(d.ok, false);
+  assert.match(d.why, /could not be read 3 times/);
+  // As release-lock-peers.mjs does for yield-to-deploy: a throw is null, and null in act is report.
+  let running;
+  try { running = peers(await readPeerRuns(short.get), deployRunning, OWN); } catch { running = null; }
+  assert.equal(running, null);
+  assert.equal(rollbackModeAfterPeers('act', running).mode, 'report');
 });

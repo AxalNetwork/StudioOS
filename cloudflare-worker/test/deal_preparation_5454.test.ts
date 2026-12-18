@@ -234,6 +234,12 @@ test('AC1 · the invitation inbox and the transfer list never carry a hidden dea
   const db = freshDb();
   try {
     db.exec(`INSERT INTO deal_transfers (uid, deal_id, amount_cents, recorded_by, recorded_at) VALUES ('t-6', 6, 100, 1, '2026-10-07 00:00:00'), ('t-3', 3, 200, 1, '2026-10-07 00:00:00')`);
+    // D6866-p3: an investor reads only the transfers on their own closing lines. Both are put on INV_REL's, so the
+    // hidden deal's transfer is kept out by the preparation rule alone.
+    db.exec(`ALTER TABLE deal_transfers ADD COLUMN closing_line_uid TEXT;
+             CREATE TABLE closing_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, investor_user_id INTEGER);
+             INSERT INTO closing_lines (uid, investor_user_id) VALUES ('ln-6', ${INV_REL}), ('ln-3', ${INV_REL});
+             UPDATE deal_transfers SET closing_line_uid = 'ln-' || deal_id;`);
     const inbox = await call(db, INV_REL, '/invitations/mine');
     assert.equal(inbox.status, 200, inbox.text);
     assert.deepEqual(inbox.body.map((r: any) => Number(r.deal_id)), [LEGACY_INVITED]);

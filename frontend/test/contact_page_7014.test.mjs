@@ -53,7 +53,8 @@ const ROUTE_KEYS = (() => {
 })();
 
 const render = (url) => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(ContactCard)));
-const decode = (s) => s.replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
+const htmlEntities = { '&amp;': '&', '&#x27;': "'", '&quot;': '"' };
+const decode = (s) => s.replace(/&amp;|&#x27;|&quot;/g, (entity) => htmlEntities[entity]);
 const selected = (html) => [...html.matchAll(/<button type="button" role="radio" aria-checked="true" tabindex="0"[^>]*>(<span[^>]*>✓<\/span>)?([^<]+)<\/button>/g)]
   .map((m) => ({ ticked: Boolean(m[1]), label: decode(m[2]) }));
 const question = (html) => decode(html.match(/<p class="ax-contact-q" id="ax-contact-q"[^>]*>([^<]*)<\/p>/)[1]);

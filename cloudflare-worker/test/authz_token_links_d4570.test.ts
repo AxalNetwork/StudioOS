@@ -406,7 +406,7 @@ test('#4570 slice 23: the subprocessor unsubscribe page changes nothing for any 
     assert.deepEqual(json.json, { ok: true, status: 'pending' });
     const page = await f.call('GET', `/api/public/trust/subprocessors/unsubscribe?token=${encodeURIComponent(token)}`, { accept: 'text/html' });
     assert.equal(page.status, 200);
-    assert.doesNotMatch(page.text, /<script>/, 'the token is echoed unescaped');
+    assert.doesNotMatch(page.text, /<script(?=[\s/>])/i, 'the token is echoed unescaped');
   }
   assert.equal(f.snapshot(), before, 'the unsubscribe page changed a row');
   assert.deepEqual(outbound.splice(0), []);

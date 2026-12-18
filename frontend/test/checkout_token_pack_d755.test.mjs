@@ -136,7 +136,9 @@ async function withWorld(check, options = {}) {
       createOrderIntent: async body => {
         requests.push(body); writes.push('intent');
         if (options.refusal) throw new Error(options.refusal);
-        return { order_ref: ORDER.order_ref, client_secret: 'pi_fixture_secret', free: false };
+        // #10437: the Worker's intent answer carries its quote; the cart's summary and Pay read it.
+        return { order_ref: ORDER.order_ref, client_secret: 'pi_fixture_secret', free: false,
+          currency: 'usd', subtotal: 2700, discount_cents: body.promo_code ? 100 : 0, vat_cents: 0, total: body.promo_code ? 2600 : 2700 };
       },
       confirmOrder: async () => { writes.push('confirm'); return {}; },
       getOrder: async ref => {

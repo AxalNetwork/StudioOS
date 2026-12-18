@@ -65,10 +65,13 @@ test('the Markets header is the D7036 header on every licence: Export view, then
   }
   assert.equal(FOUNDER_ZONE_ACTIONS['research/markets'][1].handler, 'newMarketResearch');
   assert.deepEqual(INVESTOR_ZONE_ACTIONS['research/markets'][1], { label: 'Edit thesis', kind: 'handler', handler: 'editThesis', primary: true });
-  // My Research admits founders and admins only, so the other licences draw it disabled.
+  // My Research admits founders and admins, and investors since D9744 (#9744), never the advisor or partner, so
+  // those two draw it disabled. The investor's Markets header offers Edit thesis, not New market research.
   assert.ok(ADVISOR_ZONE_ACTIONS['research/markets'][1].unbuilt);
   assert.ok(PARTNER_ZONE_ACTIONS['research/markets'][2].unbuilt);
-  assert.match(read('frontend/src/routes/researchProjects.jsx'), /path="\/research\/projects" element=\{guard\(labRoles\(\['admin', 'founder'\]\)/);
+  const gate = /path="\/research\/projects" element=\{guard\(labRoles\(\[([^\]]*)\]\)/.exec(read('frontend/src/routes/researchProjects.jsx'));
+  assert.ok(gate, 'the My Research route is guarded by a literal role list');
+  assert.deepEqual(gate[1].match(/'([a-z]+)'/g), ["'admin'", "'founder'", "'investor'"]);
 });
 
 test('the zone supplies New market research and Edit thesis, and hands the header its scoped export', () => {

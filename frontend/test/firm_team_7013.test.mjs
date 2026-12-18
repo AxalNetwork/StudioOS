@@ -127,7 +127,11 @@ test('/team: a blank title, biography or LinkedIn reads Not recorded, never empt
     assert.match(text, /Title: Not recorded/);
     assert.match(text, /Biography: Not recorded/);
     assert.match(text, /LinkedIn: Not recorded/);
-    assert.equal(v.nodes().filter((n) => tag(n) === 'A' && /linkedin\.com/.test(v.props(n).href || '')).length, 0, 'no LinkedIn link is guessed');
+    const links = v.nodes().filter((n) => tag(n) === 'A');
+    assert.ok(links.every((n) => {
+      const host = new URL(v.props(n).href || '', 'https://example.test').hostname;
+      return host !== 'linkedin.com' && !host.endsWith('.linkedin.com');
+    }), 'no LinkedIn link is guessed');
   } finally { await v.close(); }
 });
 
@@ -136,7 +140,7 @@ test('/team: a failed read says Unavailable with Try again, the rest of the page
   try {
     const text = v.text();
     assert.match(text, /Unavailable/);
-    assert.match(text, new RegExp(site.TEAM_UNAVAILABLE.replace(/\./g, '\\.')));
+    assert.ok(text.includes(site.TEAM_UNAVAILABLE));
     assert.equal(v.nodes().filter((n) => v.props(n)['data-testid'] === 'team-member').length, 0, 'no member card on a failed read');
     assert.match(text, new RegExp(`${OPERATOR} operates the platform\\.`), 'the firm card still shows');
     assert.match(text, /Why we invest early/, 'the essay still shows');
@@ -201,8 +205,14 @@ test('/team: the firm card names the two companies exactly as the legal notice d
 
 test('/team: the internal sentences, the typed biography and the hard-coded profile are gone', () => {
   const src = code(TEAM_SRC) + code(read('frontend/src/lib/siteFirm.js'));
-  for (const gone of [/Allocation weights for these themes are not recorded/, /Public Fund I terms are not recorded here/, /Over the past two decades/, /linkedin\.com\/in\/guillaumelauzier/, /'Managing Partner'/]) {
+  for (const gone of [/Allocation weights for these themes are not recorded/, /Public Fund I terms are not recorded here/, /Over the past two decades/, /'Managing Partner'/]) {
     assert.doesNotMatch(src, gone, `${gone} is gone`);
+  }
+  for (const [address] of src.matchAll(/https?:\/\/[^\s"'<>]+/g)) {
+    const url = URL.parse(address);
+    if (url && (url.hostname === 'linkedin.com' || url.hostname.endsWith('.linkedin.com'))) {
+      assert.notEqual(url.pathname.toLowerCase().split('/').slice(1, 3).join('/'), 'in/guillaumelauzier', 'the hard-coded profile is gone');
+    }
   }
   assert.match(code(TEAM_SRC), /<SitePage title="Team">/, 'the page is on SitePage, with the Brief block');
 });

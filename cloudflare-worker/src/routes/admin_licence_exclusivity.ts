@@ -14,6 +14,8 @@
  *   POST /api/admin/territory-regions                                 record one (write bar, reason)
  *   PATCH /api/admin/territory-regions/:id                            edit an active region (write bar, reason)
  *   POST /api/admin/territory-regions/:id/retire                      retire a region (write bar, reason)
+ *   (#10091: PATCH and retire name the `fingerprint` the editor read as `expected_fingerprint`;
+ *    a different one answers 409 `region_stale` with the current `region` and writes nothing)
  *
  * NOTHING REVOKES ITSELF: a missed target marks the exclusivity at risk and
  * opens a review; only HQ's action changes the territory or ends it. A change
@@ -316,7 +318,20 @@ r.post('/:uid/exclusivity/reviews/:rid/resolve', async (c) => {
   } catch (e) { return answer(c, e); }
 });
 
-type AdminRegion = Region & { created_by_name: string | null; created_at: string; retired_at: string | null };
+type AdminRegion = Region & { created_by_name: string | null; created_at: string; retired_at: string | null; fingerprint: string };
+
+/**
+ * #10091: the version of a region an editor saw. It covers every recorded
+ * field an edit or retire can change (kind, name, countries, parent,
+ * retirement), so any intervening write changes it. An edit or retire names
+ * it as `expected_fingerprint`; a different one is a stale write and saves
+ * nothing.
+ */
+async function regionFingerprint(r: Pick<AdminRegion, 'id' | 'kind' | 'name' | 'countries' | 'parent_region_id' | 'retired_at'>): Promise<string> {
+  const text = JSON.stringify([r.id, r.kind, r.name, [...r.countries].sort(), r.parent_region_id ?? null, r.retired_at ?? null]);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest)).slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 async function adminRegions(env: Env, id?: string): Promise<AdminRegion[]> {
   const result = await env.DB.prepare(`SELECT r.id, r.kind, r.name, r.countries_json, r.parent_region_id,
@@ -326,7 +341,10 @@ async function adminRegions(env: Env, id?: string): Promise<AdminRegion[]> {
     WHERE (?1 IS NULL OR r.id = ?1) ORDER BY r.id`).bind(id ?? null)
     .all<Omit<AdminRegion, 'countries'> & { countries_json: string }>();
   if (!result.success) throw new Error('Region records could not be read');
-  return result.results.map(({ countries_json, ...row }) => ({ ...row, countries: JSON.parse(countries_json) }));
+  return Promise.all(result.results.map(async ({ countries_json, ...row }) => {
+    const region = { ...row, countries: JSON.parse(countries_json) as string[] };
+    return { ...region, fingerprint: await regionFingerprint(region) };
+  }));
 }
 
 async function regionInput(env: Env, id: string, body: Record<string, unknown> | null, current?: AdminRegion): Promise<Region> {
@@ -363,8 +381,16 @@ async function editRegion(c: C, id: string, retire: boolean) {
   const body = await readJsonObjectOrNull<Record<string, unknown>>(c);
   const reason = reasonOf(body);
   if (!reason) return noReason(c);
+  const expected = typeof body?.expected_fingerprint === 'string' ? body.expected_fingerprint.trim() : '';
+  if (!expected) {
+    return refuse(c, 400, { code: 'region_fingerprint_required', message: 'Reload the region and save again: a change names the version of the region you saw.' });
+  }
   const [current] = await adminRegions(c.env, id);
   if (!current) return refuse(c, 404, { code: 'region_not_found', message: 'No region with that id is recorded.' });
+  // #10091: a write based on an older read saves nothing; the current record comes back so it can be reviewed and reapplied.
+  if (current.fingerprint !== expected) {
+    return refuse(c, 409, { code: 'region_stale', message: 'This region changed since you opened it, so nothing was saved. Review the current record, then reapply your change.', extra: { region: current } });
+  }
   if (current.retired_at) return refuse(c, 409, { code: 'region_retired', message: 'This region is already retired.' });
   const next = retire ? current : await regionInput(c.env, id, body, current);
   const geometryChanges = !retire && (next.kind !== current.kind || next.parent_region_id !== current.parent_region_id
@@ -391,12 +417,13 @@ async function editRegion(c: C, id: string, retire: boolean) {
   if (result.lost) {
     const [latest] = await adminRegions(c.env, id);
     if (geometryChanges && JSON.stringify(latest) === JSON.stringify(current)) {
-      return refuse(c, 409, { code: 'region_in_use', message: 'This region or its parent is in use or changed. Its geography was kept.' });
+      return refuse(c, 409, { code: 'region_in_use', message: 'This region or its parent is in use or changed. Its geography was kept.', extra: { region: latest } });
     }
-    return refuse(c, 409, { code: 'region_changed', message: 'This region changed. Reload it before making another change.' });
+    return refuse(c, 409, { code: 'region_changed', message: 'This region changed. Reload it before making another change.', extra: { region: latest ?? null } });
   }
   await logAdminAction(c.env, admin.id, admin.email || '', action, { id, reason }, { adminAuditAlreadyRecorded: true });
-  return c.json({ region: { ...current, ...next, retired_at: retiredAt } });
+  const region = { ...current, ...next, retired_at: retiredAt };
+  return c.json({ region: { ...region, fingerprint: await regionFingerprint(region) } });
 }
 
 regionsRouter.get('/', async (c) => {

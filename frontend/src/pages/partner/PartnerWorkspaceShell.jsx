@@ -51,7 +51,10 @@ export default function PartnerWorkspaceShell({
   tabs = [],
   children,
   rail = true,
+  // D9863 (#9863): 'p' when the page inside heads its own content with the page's one <h1> (D593).
+  titleAs = 'h1',
 }) {
+  const Title = titleAs;
   const location = useLocation();
   const navigate = useNavigate();
   const meta = WORKSPACE_META[workspace] || {};
@@ -75,7 +78,7 @@ export default function PartnerWorkspaceShell({
                     <CheckCircle2 size={12} /> Scoped live data
                   </span>
                 </div>
-                <h1 className="text-2xl font-bold tracking-tight text-gray-950 dark:text-white">{resolvedTitle}</h1>
+                <Title className="text-2xl font-bold tracking-tight text-gray-950 dark:text-white" data-testid="partner-workspace-title">{resolvedTitle}</Title>
                 {resolvedDescription && <p className="mt-1 max-w-2xl text-sm leading-6 text-gray-600 dark:text-gray-400">{resolvedDescription}</p>}
               </div>
             </div>
