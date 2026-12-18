@@ -2965,6 +2965,15 @@ Violet dashed ◇ tags mark values the platform does not record yet (runs now, w
 - **`hq-formation-requests-to-partners/`**: HQI-15 (`Main.dc.html`) with `HQI-16`, `HQI-16B`, `HQI-17`, `HQI-18` and `HQI-19`. The Requests to partners section on the HQ case page: preview the exact text and send each deletion or return request once, behind step-up (D6721-p1). `canvas.json` holds the board titles and a note.
 
 None is built yet. Firms, cases and dates are sample content; ◇ marks backend work, and no legal wording is drawn.
+## Landed 2026-12-13 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
+
+Three canvases drawn on 2026-12-13 from S01's Claude Design prompts and approved by the owner the same day. Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and a note.
+
+- **`build-roadmap-shortcut-key-results/`**: BLR09 (`Main.dc.html`) with `BLR09B` to `BLR09F`. The key-result editor on By quarter, which extends `Build Roadmap Shortcut` (#8776, D8776-p4).
+- **`research-market-study-reviewers/`**: RST-26 (`Main.dc.html`) with `RST-26B` to `RST-26F` and `RST-27` to `RST-27H`. They are the reviewer boards that `Research Markets Market Study Models and Report` held for the owner (#7703, D7703-p4). The note lists the changes still to make to that canvas's RST-29 to RST-35.
+- **`network-access/`**: NIE23 (`Main.dc.html`) with `NIE24` to `NIE33`. `/hq/network/access`, which extends `Network External Introduction Requests` (#10158, D10158).
+
+None is built yet. Names, figures and dates are sample content; ◇ marks backend work, and owner questions are drawn as their answered option A.
 ## Landed 2026-12-13 — Public Site: Spin-Out Lab (#6979)
 
 **Approved by the owner on 2026-12-08** as drawn (option A on both open questions), recorded on #6979. Drawn on 2026-11-16 from the #6979 brief. It revises the signed-out Spin-Out Lab views (D38, D305, D385) and reuses the homepage canvas's site kit (#6977). One pair:

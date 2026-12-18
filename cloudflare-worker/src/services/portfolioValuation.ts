@@ -78,6 +78,8 @@ export function positionMarkIdSql(positionColumn: string): string {
 export type MarkScope = { kind: 'fund'; fundId: number } | { kind: 'firm' };
 
 export interface ProjectMark {
+  /** The `portfolio_marks.uid` of the row that answered, so a history can say which row is in use (D10456). */
+  uid: string | null;
   fmv: number;
   as_of_date: string;
   basis: string;
@@ -95,10 +97,24 @@ const NEGATIVE_FMV = 'negative_fmv';
 /** A mark row as the store holds it, before the scope rule is applied. */
 interface MarkRow {
   project_id: number;
+  uid: string | null;
   fmv: number;
   as_of_date: string;
   basis: string;
   fund_id: number | null;
+}
+
+/**
+ * D10456 (#10456): the marks read failed. Thrown by `latestProjectMarks` so a
+ * failed read is never mistaken for "no mark recorded" — the old read caught the
+ * failure and answered an empty map, and every position then carried at cost
+ * as though it had never been marked. A caller reports `marks_unreadable`.
+ */
+export class MarksUnreadableError extends Error {
+  constructor() {
+    super('Portfolio valuation marks could not be read.');
+    this.name = 'MarksUnreadableError';
+  }
 }
 
 /**
@@ -110,6 +126,10 @@ interface MarkRow {
  *
  * `projectIds` null means every project the caller may already have scoped by
  * other means; an empty array means no project, and no query runs.
+ *
+ * D10456: a read that throws, or answers unsuccessful or without rows, throws
+ * `MarksUnreadableError`. Only a successful read with no row for a project
+ * means that project has no mark.
  */
 export async function latestProjectMarks(
   env: Env,
@@ -131,24 +151,31 @@ export async function latestProjectMarks(
   if (scope.kind === 'fund') binds.push(scope.fundId);
   binds.push(scopeCsv, scopeCsv);
 
-  const result = await env.DB.prepare(
-    `SELECT m.project_id, m.fmv, m.as_of_date, m.basis, m.fund_id
-       FROM portfolio_marks m
-      WHERE (? IS NULL OR m.as_of_date <= ?)
-        ${fundPredicate}
-        AND (? IS NULL OR instr(',' || ? || ',', ',' || CAST(m.project_id AS TEXT) || ',') > 0)
-      ORDER BY m.project_id, m.as_of_date DESC, ${scopePreference}, m.created_at DESC, m.id DESC`,
-  ).bind(...binds).all<MarkRow>().catch(() => ({ results: [] as MarkRow[] }));
+  let result: { success?: boolean; results?: MarkRow[] };
+  try {
+    result = await env.DB.prepare(
+      `SELECT m.project_id, m.uid, m.fmv, m.as_of_date, m.basis, m.fund_id
+         FROM portfolio_marks m
+        WHERE (? IS NULL OR m.as_of_date <= ?)
+          ${fundPredicate}
+          AND (? IS NULL OR instr(',' || ? || ',', ',' || CAST(m.project_id AS TEXT) || ',') > 0)
+        ORDER BY m.project_id, m.as_of_date DESC, ${scopePreference}, m.created_at DESC, m.id DESC`,
+    ).bind(...binds).all<MarkRow>();
+  } catch {
+    throw new MarksUnreadableError();
+  }
+  if (!result || result.success === false || !Array.isArray(result.results)) throw new MarksUnreadableError();
 
   // Rows arrive newest-first within each project, so the first row for a project
   // is its winner. For the firm scope the runners-up are still inspected, to see
   // whether a second fund marked the same effective date.
-  for (const row of (result.results || [])) {
+  for (const row of result.results) {
     const pid = Number(row.project_id);
     const fundId = row.fund_id == null ? null : Number(row.fund_id);
     const held = out.get(pid);
     if (!held) {
       out.set(pid, {
+        uid: row.uid == null ? null : String(row.uid),
         fmv: Number(row.fmv),
         as_of_date: String(row.as_of_date),
         basis: String(row.basis || 'gp_estimate'),
@@ -175,9 +202,11 @@ export async function latestProjectMarks(
  * there is none. Keeps "no mark", "the funds disagree" and "the recorded mark is
  * not a value" apart, so no caller has to guess from a bare null.
  */
+export type MarkUnavailableReason = 'no_mark' | 'fund_marks_conflict' | 'negative_fmv' | 'marks_unreadable';
+
 export function carryingValue(mark: ProjectMark | null | undefined): {
   fmv: number | null;
-  unavailable_reason: 'no_mark' | 'fund_marks_conflict' | 'negative_fmv' | null;
+  unavailable_reason: Exclude<MarkUnavailableReason, 'marks_unreadable'> | null;
 } {
   if (!mark) return { fmv: null, unavailable_reason: 'no_mark' };
   if (mark.conflict) return { fmv: null, unavailable_reason: mark.conflict };
@@ -186,8 +215,9 @@ export function carryingValue(mark: ProjectMark | null | undefined): {
 }
 
 /** The sentences the API puts beside an unavailable carrying value. */
-export const MARK_UNAVAILABLE_REASONS: Record<'no_mark' | 'fund_marks_conflict' | 'negative_fmv', string> = {
+export const MARK_UNAVAILABLE_REASONS: Record<MarkUnavailableReason, string> = {
   no_mark: 'No valuation is recorded for this position as of this date; invested cost is not its value.',
   fund_marks_conflict: 'Two funds recorded different values for this company on the same date. Record a firm-level mark, or read the fund on its own page.',
   negative_fmv: 'The recorded valuation is negative, which is not a carrying value.',
+  marks_unreadable: 'Unreadable: the valuation marks could not be read, so no carrying value is shown. Invested cost is not its value. Try again.',
 };

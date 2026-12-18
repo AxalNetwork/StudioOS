@@ -13,7 +13,8 @@
 // migration plan and previous Worker version" and before any write, and reads
 // what that step left in the evidence directory:
 //
-//   migration-plan.log         migrate-d1 --remote --dry-run (the pending files)
+//   migration-plan.log         migrate-d1 --remote --dry-run (the pending files,
+//                              from its plan-json record, D10467)
 //                              (the tables that existed before them are read
 //                              from schema_baseline.sql and every other file)
 //   previous-deployments.json  wrangler deployments list --json (the live version)
@@ -39,12 +40,13 @@ import { fileURLToPath } from 'node:url';
 import {
   MANUAL_RULES,
   classifyRelease,
-  pendingFromPlan,
+  planFromLog,
   previousVersion,
   productionConfig,
   reduceVersion,
   renderSummary,
   tablesIn,
+  withPlanReasons,
 } from './lib/rollbackClass.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -95,7 +97,10 @@ function priorTables(pending) {
 }
 
 function main() {
-  const plan = pendingFromPlan(read(path.join(evidence, 'migration-plan.log')));
+  // D10467: the plan record the dry run prints; its prose rows only when the
+  // log has no record (and that is itself a reason).
+  const planRead = planFromLog(read(path.join(evidence, 'migration-plan.log')));
+  const plan = planRead.pending;
   const migrations = (plan ?? []).map((name) => ({
     name,
     sql: /^[\w.-]+\.sql$/.test(name) ? read(path.join(MIGRATIONS, name)) : null,
@@ -125,10 +130,13 @@ function main() {
     }
   }
 
-  const result = classifyRelease({ plan, migrations, candidate, deployed, deployedTag, previous, priorTables: plan == null ? null : priorTables(plan) });
+  const result = withPlanReasons(classifyRelease({ plan, migrations, candidate, deployed, deployedTag, previous, priorTables: plan == null ? null : priorTables(plan) }), planRead.reasons);
   const record = {
     candidate: process.env.GITHUB_SHA ?? null,
     ...result,
+    planSource: planRead.source,
+    planCandidate: planRead.record?.candidate ?? null,
+    planGeneratedAt: planRead.record?.generatedAt ?? null,
     deployedDoTagSource: tagSource,
     deployedCommit: deployed?.commit ?? null,
     deployedBindings: deployed?.bindings ?? null,
