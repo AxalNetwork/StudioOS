@@ -1,5 +1,6 @@
 // D5460-p2 (#5460, ADP-05) — the reviewed release in the preparation editor: Review & publish, Investor preview and
-// Audience, drawn from the approved canvas (ADPW06–ADPW12) against the Worker routes of D5458-p3 (#5458).
+// Audience, drawn from the approved canvas (ADPW06–ADPW12) against the Worker routes of D5458-p3 (#5458). D10167 (#10167):
+// the Audience tab edits the working revision's audience from the investor picker.
 // Every action names the exact revision or release it acts on and carries an operation key; an answer that does not
 // say what happened keeps that key and offers "Check the outcome", which resends it, so a late success never acts
 // twice. Nothing here notifies anyone: notices are a separate step the server records per recipient.
@@ -7,8 +8,9 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useKeyedRead from '../../../hooks/useKeyedRead.js';
 import { newOperationKey } from '../../investor/dealflow/draftPreparationModel.js';
-import { labelOf } from './preparationModel.js';
+import { audienceValue, fieldError, labelOf } from './preparationModel.js';
 import { dealPreparations, readPrivate } from './preparationReads.js';
+import PagedPicker from './PagedPicker.jsx';
 import { button, control, heading, link, panel, primary, quiet, ReadState, warning } from './preparationUi.jsx';
 import {
   DELIVERY_STATES, PREVIEW_AUDIENCES, RELEASE_AUDIENCE_TEXT, RELEASE_STATES, REVIEW_ACTIONS,
@@ -334,24 +336,119 @@ export function PreviewSection({ uid, revision }) {
   );
 }
 
+/** The most recipients one audience names (D5457's `RECIPIENTS_MAX`); the server refuses a 26th. */
+export const RECIPIENTS_MAX = 25;
+const AUDIENCE_CHOICES = ['invited', 'invited_nda'];
+const loadInvestors = (options) => dealPreparations.pickInvestors(options);
+const savedIdsOf = (manifest) => (Array.isArray(manifest?.recipients) ? [...new Set(manifest.recipients.map(Number))].sort((a, b) => a - b) : []);
+
 /**
- * Audience (ADPW06): the audience the working revision names. The server refuses `audience_manifest` on a draft
- * save (`not_editable_here`) and serves no audience writer or investor picker yet, so it is shown, not chosen, here.
+ * The saved recipients, looked up through the investor picker's `ids` (#10167 part 2): a Map of the ids it still
+ * lists to their names. An id it does not return is no longer listed (inactive, unknown or not an investor). A failed
+ * lookup is unreadable, so the tab names nobody as unlisted on a read that did not answer.
  */
-export function AudienceSection({ content }) {
+function useSavedRecipients(ids) {
+  return useKeyedRead(ids.join(','), async () => {
+    const page = await dealPreparations.pickInvestors({ ids });
+    if (!Array.isArray(page?.items)) throw new Error('Invalid investor lookup');
+    return new Map(page.items.map((person) => [Number(person.id), person.name || null]));
+  }, { enabled: ids.length > 0 });
+}
+
+/**
+ * Audience (ADPW-06). With `setValue` and not `disabled` it edits the working revision's `audience_manifest` (D10167,
+ * #10167): the intended audience, and invited investors added from the server-paged investor picker. The pick is held
+ * here, so it survives other pages, another search and a failed lookup. The save is the editor's (D5458-p4), and
+ * readiness, publication and retrieval still decide who may receive: listing someone here decides nothing. Saved
+ * recipients are named through the picker's `ids` lookup, and one it no longer lists is marked, never dropped.
+ */
+export function AudienceSection({ content, baseline, setValue, error, disabled }) {
+  const editable = typeof setValue === 'function' && !disabled;
   const manifest = content?.audience_manifest;
   const recorded = manifest && typeof manifest === 'object' ? manifest : null;
   const recipients = Array.isArray(recorded?.recipients) ? recorded.recipients : [];
+  const [names, setNames] = useState(() => new Map());
+  const [adding, setAdding] = useState(false);
+  const unsaved = editable && baseline !== undefined && JSON.stringify(audienceValue(manifest)) !== JSON.stringify(audienceValue(baseline?.audience_manifest));
+  const savedIds = savedIdsOf(editable && baseline !== undefined ? baseline?.audience_manifest : recorded);
+  const lookup = useSavedRecipients(savedIds);
+  const listed = savedIds.length > 0 && lookup.status === 'ready' ? lookup.data : null;
+  const unlisted = (id) => !!listed && savedIds.includes(id) && !listed.has(id);
+  const nameOf = (id) => names.get(id) || listed?.get(id) || `Investor #${id}`;
+  const unlistedCount = recipients.filter(unlisted).length;
+  const lookupNote = savedIds.length > 0 && lookup.status === 'unreadable'
+    ? <p className={warning + ' mt-2'} role="status" data-testid="audience-lookup-unavailable">Saved investors are unavailable just now, so they show by id and none is checked. <button type="button" className={link} onClick={lookup.reload}>Try again</button></p>
+    : null;
+  const unlistedNote = unlistedCount > 0
+    ? <p className={warning + ' mt-2'} role="note" data-testid="audience-unlisted-note">{unlistedCount === 1 ? 'One saved investor is' : `${unlistedCount} saved investors are`} no longer listed as an active investor. They stay named until you remove them; readiness below decides whether the release can go ahead.</p>
+    : null;
+  const marker = (id) => (unlisted(id) ? <span className="ml-2 text-xs font-semibold text-amber-800 dark:text-amber-300" data-testid={`audience-unlisted-${id}`}>Not listed as an active investor</span> : null);
+  const write = (audience, ids) => setValue('audience_manifest', { audience, recipients: ids });
+  function toggle(person, checked) {
+    if (checked) setNames((current) => new Map(current).set(person.id, person.name || `Investor #${person.id}`));
+    const ids = checked ? (recipients.includes(person.id) ? recipients : [...recipients, person.id]) : recipients.filter((id) => id !== person.id);
+    write(AUDIENCE_CHOICES.includes(recorded?.audience) ? recorded.audience : 'invited', ids);
+  }
+
+  if (!editable) {
+    return (
+      <section className={panel} data-testid="release-audience">
+        <h2 className={heading}>Audience</h2>
+        <p className={quiet + ' mt-1'}>Invited investors come first. Broader discoverability is not available unless an approved policy permits it.</p>
+        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <div><dt className={quiet}>Intended audience</dt><dd className="font-semibold">{audienceText(recorded?.audience)}</dd></div>
+          <div><dt className={quiet}>Named recipients</dt><dd className="font-semibold">{recorded ? (recipients.length ? recipients.map((id, i) => <React.Fragment key={id}>{i ? ', ' : ''}{nameOf(id)}{marker(id)}</React.Fragment>) : 'None named') : 'Not recorded'}</dd></div>
+        </dl>
+        {lookupNote}
+        {unlistedNote}
+        <p className={warning + ' mt-3'} role="note">Choosing the audience is unavailable here: this revision is read-only in your current session.</p>
+        <p className={quiet + ' mt-3'}>Nobody is invited or notified from here: publishing and notices are separate steps.</p>
+      </section>
+    );
+  }
+
+  const full = recipients.length >= RECIPIENTS_MAX;
   return (
     <section className={panel} data-testid="release-audience">
-      <h2 className={heading}>Audience</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className={heading}>Intended audience</h2>
+        <span className={quiet} data-testid="audience-count">{recipients.length} invited</span>
+      </div>
       <p className={quiet + ' mt-1'}>Invited investors come first. Broader discoverability is not available unless an approved policy permits it.</p>
-      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-        <div><dt className={quiet}>Intended audience</dt><dd className="font-semibold">{audienceText(recorded?.audience)}</dd></div>
-        <div><dt className={quiet}>Named recipients</dt><dd className="font-semibold">{recorded ? (recipients.length ? recipients.map((id) => `Investor #${id}`).join(', ') : 'None named') : 'Not recorded'}</dd></div>
-      </dl>
-      <p className={warning + ' mt-3'} role="note">Choosing the audience is unavailable here: the server does not yet accept an audience on a saved revision. A revision without one cannot be submitted for review.</p>
-      <p className={quiet + ' mt-3'}>Nobody is invited or notified from here: publishing and notices are separate steps.</p>
+      <fieldset className="mt-3 space-y-1">
+        <legend className="text-sm font-semibold">Who the release is for</legend>
+        {AUDIENCE_CHOICES.map((choice) => (
+          <label key={choice} className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="radio" name="release-audience" checked={recorded?.audience === choice} onChange={() => write(choice, recipients)} />
+            <span>{RELEASE_AUDIENCE_TEXT[choice]}</span>
+          </label>
+        ))}
+      </fieldset>
+      {recorded?.audience === 'invited_nda' && <p className={quiet + ' mt-2'} data-testid="audience-nda-note">An investor without an NDA in force sees the teaser until it is.</p>}
+      {recipients.length > 0
+        ? <ol className="mt-3 space-y-2" data-testid="audience-recipients">
+          {recipients.map((id) => (
+            <li key={id} className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 text-sm dark:border-gray-800">
+              <span><span className="font-semibold">{nameOf(id)}</span>{marker(id)}</span>
+              <button type="button" className={button} onClick={() => toggle({ id }, false)} aria-label={`Remove ${nameOf(id)}`}>Remove</button>
+            </li>
+          ))}
+        </ol>
+        : <p className={quiet + ' mt-3'} data-testid="audience-none">{recorded ? 'No investor is named yet.' : 'No audience is chosen.'}</p>}
+      {lookupNote}
+      {unlistedNote}
+      {error && <p className="mt-2 text-sm font-semibold text-red-800 dark:text-red-300" role="alert" data-testid="audience-error">{fieldError(error)} ({error})</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" className={button} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>{adding ? 'Done adding' : '+ Add invited investor'}</button>
+        <span className={quiet}>Adding someone records intent only. Nobody is invited or notified from here.</span>
+      </div>
+      {full && <p className={quiet + ' mt-2'} data-testid="audience-full">An audience names at most {RECIPIENTS_MAX} investors. Remove one to add another.</p>}
+      {adding && <div className="mt-3">
+        <PagedPicker label="Choose invited investors" noun="investors" name="investors" load={loadInvestors}
+          selectedIds={recipients} canAdd={!full} onToggle={toggle} describe={(person) => person.name || `Investor #${person.id}`} />
+      </div>}
+      {unsaved && <p className={warning + ' mt-3'} role="status" data-testid="audience-unsaved">The audience has unsaved changes. Readiness below checks the last saved revision, not these picks.</p>}
+      <p className={quiet + ' mt-3'}>No mass invitations: publishing to this audience is a separate step, and notifying them is a separate choice on the publish confirmation.</p>
     </section>
   );
 }

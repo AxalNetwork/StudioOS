@@ -14,6 +14,9 @@
  *   P9  name ties page by id: two investors with one name never repeat or skip across pages
  *   P10 scope: any platform admin with `read` lists (Super Admin or not); a disabled investor reads as absent (200
  *       and an empty page), which is not the same answer as an unavailable read (503)
+ *   P11 owner answer A: the investor licence lists, not the role alone
+ *   P12 part 2: `ids` answers which saved recipients the picker would list, by the same rule, and nothing wider; a
+ *       malformed `ids` is 400 `invalid_ids`, after the admin gate and before any read
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/deal_investor_picker_10167.test.ts
@@ -271,5 +274,31 @@ test('P11 · owner answer A (10 Dec): the investor licence lists, not the role a
     assert.ok(!ids.includes(42), 'an investor role whose licence is suspended is not');
     assert.ok(ids.includes(43), 'an investor role whose licence is active is');
     assert.ok(!ids.includes(30), 'a founder with no investor licence is not');
+  } finally { db.close(); }
+});
+
+test('P12 · part 2: ids answers which saved recipients the picker would list, and a malformed ids is refused', async () => {
+  const db = freshDb();
+  try {
+    const found = await pick(db, AUTHOR, `?ids=${UNA},${IVY},30,999`);
+    assert.equal(found.status, 200, found.text);
+    assert.deepEqual(found.body, { items: [{ id: IVY, name: 'Ivy Investor' }, { id: UNA, name: 'Una Outsider' }], next_cursor: null },
+      'the investors among the ids, by id; a founder and an unknown id are absent');
+    assert.doesNotMatch(found.text, /@example\.test/, 'no email');
+    assert.deepEqual((await pick(db, AUTHOR, `?ids=${IVY},${IAN}&limit=1&q=zzz&cursor=999`)).body.items.map((i: any) => i.id), [IVY, IAN],
+      'ids is the whole question: q, cursor and limit do not narrow it');
+    assert.deepEqual((await pick(db, AUTHOR, `?ids=${IVY},${IVY}`)).body.items, [{ id: IVY, name: 'Ivy Investor' }], 'a repeated id is one');
+    db.exec(`UPDATE users SET is_active = 0 WHERE id = ${IAN}`);
+    assert.deepEqual((await pick(db, AUTHOR, `?ids=${IAN}`)).body, { items: [], next_cursor: null }, 'a deactivated recipient is not listed');
+    assert.equal((await pick(db, AUTHOR, '?ids=')).body.items.length, 2, 'a blank ids is the ordinary listing');
+    const tooMany = Array.from({ length: 26 }, (_, i) => i + 1).join(',');
+    for (const bad of ['abc', '1,,2', '0', '-1', '1.5', `${IVY},`, tooMany]) {
+      const res = await pick(db, AUTHOR, `?ids=${encodeURIComponent(bad)}`);
+      assert.equal(res.status, 400, `${bad}: ${res.text}`);
+      assert.equal(res.body.code ?? res.body.detail?.code ?? res.body.error, 'invalid_ids', res.text);
+    }
+    assert.equal((await pick(db, AUTHOR, `?ids=${Array.from({ length: 25 }, (_, i) => i + 1).join(',')}`)).status, 200, '25 ids are allowed');
+    assert.equal((await pick(db, PARTNER, '?ids=abc')).status, 403, 'the admin gate comes before the ids check');
+    assert.equal((await pick(db, AUTHOR, `?ids=${IVY}`, true)).status, 503, 'a failed lookup is unavailable, never an empty answer');
   } finally { db.close(); }
 });

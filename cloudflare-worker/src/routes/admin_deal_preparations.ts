@@ -9,7 +9,8 @@
  *   GET   /pickers/leads        D5456 part 3: active admins and partners who can lead a deal (`q`, `cursor`, `limit`),
  *                               id and name only
  *   GET   /pickers/investors    #10167 (part of #5460): active investors an invited audience can name (`q`, `cursor`,
- *                               `limit`), id and name only; it decides no eligibility
+ *                               `limit`), id and name only; it decides no eligibility. `ids` (1 to 25,
+ *                               #10167 part 2) answers which saved recipients it would list; 400 `invalid_ids`
  *   GET   /:uid                 the authoring view of one preparation: its working revision, revision token,
  *                               readiness warnings and both issuer contexts
  *   GET   /:uid/revisions       revision metadata, newest first (`before`, `limit` ≤ 100), no content
@@ -48,7 +49,7 @@ import {
 import {
   createPreparationDraft, readPreparationDetail, readPreparationRevisions, savePreparationDraft, type Refusal,
 } from '../services/dealDraftStore';
-import { pickPreparationInvestors, pickPreparationLeads, pickPreparationProjects } from '../services/dealPreparationPickers';
+import { PickerInputInvalid, pickPreparationInvestors, pickPreparationLeads, pickPreparationProjects } from '../services/dealPreparationPickers';
 import {
   decideReview, dispatchNotices, endRelease, previewRelease, pressNotice, publishRelease, readReviewHistory, reopenForEditing,
   submitForReview, type ReleaseDeps,
@@ -88,6 +89,7 @@ export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   issuer_reconciliation_required: 'The project is no longer linked to this draft’s company. Nothing was saved; the issuer must be reconciled first.',
   save_outcome_unknown: 'We could not confirm whether your change was saved. Retry with the same operation key to find out.',
   picker_unavailable: 'That list could not be read just now. Nothing is shown in its place; try again.',
+  invalid_ids: 'Send 1 to 25 investor ids as comma-separated whole numbers. Nothing was read.',
   // D5458-p3: the reviewed release.
   preparation_submit_not_permitted: 'You cannot submit this deal draft for review. Nothing was changed.',
   preparation_review_not_permitted: 'You cannot review this deal draft. Nothing was changed.',
@@ -167,8 +169,9 @@ async function picker(c: Context<{ Bindings: Env }>, read: typeof pickPreparatio
   if (!caps.has('read')) return send(c, { ok: false, status: 403, code: 'not_permitted' });
   const q = c.req.query();
   try {
-    return c.json(await read(c.env, { q: q.q, cursor: q.cursor, limit: q.limit }));
-  } catch {
+    return c.json(await read(c.env, { q: q.q, cursor: q.cursor, limit: q.limit, ids: q.ids }));
+  } catch (err) {
+    if (err instanceof PickerInputInvalid) return send(c, { ok: false, status: 400, code: err.code });
     console.warn('[deal-preparations] picker read failed', { code: 'picker_unavailable' });
     return send(c, { ok: false, status: 503, code: 'picker_unavailable' });
   }
