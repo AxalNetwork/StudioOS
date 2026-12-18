@@ -65,7 +65,7 @@ export default function CoFounderBuilderPreview({ data = {} }) {
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: paletteAccent, boxShadow: `0 0 0 3px ${paletteAccent}33` }} />
             Pre-seed · Founding engineer · Equity-led
           </span>
-          <h1 style={{ fontSize: 30, lineHeight: 1.08, letterSpacing: '-.02em', margin: '16px 0 10px', fontWeight: 600 }}>{headline}</h1>
+          <p style={{ fontSize: 30, lineHeight: 1.08, letterSpacing: '-.02em', margin: '16px 0 10px', fontWeight: 600 }}>{headline}</p>
           <p style={{ fontSize: 12, opacity: 0.74, maxWidth: '58ch', margin: '0 0 16px' }}>{subheadline}</p>
           <span style={{ display: 'inline-block', fontFamily: MONO, fontSize: 9, fontWeight: 600, background: themeColor, color: '#fff', borderRadius: 6, padding: '9px 15px' }}>{ctaText}</span>
           <span style={{ display: 'inline-block', marginLeft: 8, fontFamily: MONO, fontSize: 9, border: `1px solid ${paletteSecondary}`, borderRadius: 6, padding: '8px 12px' }}>Where we actually are</span>

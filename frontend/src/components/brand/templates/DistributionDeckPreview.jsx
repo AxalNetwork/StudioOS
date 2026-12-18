@@ -61,9 +61,9 @@ export default function DistributionDeckPreview({ data = {} }) {
       <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 26, padding: '34px 28px', borderBottom: hairline, alignItems: 'start' }}>
         <div>
           {eyebrow('01', 'Hero')}
-          <h1 style={{ margin: '0 0 10px', fontSize: 30, lineHeight: 1.05, letterSpacing: '-0.02em', fontWeight: 700 }}>
+          <p style={{ margin: '0 0 10px', fontSize: 30, lineHeight: 1.05, letterSpacing: '-0.02em', fontWeight: 700 }}>
             A distribution case for <span style={{ color: paletteAccent }}>{brandName}</span>, written for partners.
-          </h1>
+          </p>
           <p style={{ margin: '0 0 14px', fontSize: 11.5, opacity: 0.78 }}>{subheadline}</p>
           <span style={{ display: 'inline-block', fontSize: 10, fontWeight: 600, background: themeColor, color: '#fff', borderRadius: 5, padding: '7px 13px' }}>{ctaText}</span>
         </div>

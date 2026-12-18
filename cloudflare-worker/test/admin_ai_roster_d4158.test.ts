@@ -26,7 +26,7 @@ import teamAgents from '../src/routes/team_agents.ts';
 import { PERSONAS } from '../src/services/agents/personas.ts';
 import { FIXED_FIELDS, REASON_MIN } from '../src/services/agents/rosterAdmin.ts';
 import { d1Over } from './_d1_sqlite.mjs';
-import { loadSchema } from './_schema_once.mjs';
+import { openSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 const JWT_SECRET = 'synthetic-d4158-only-not-a-real-credential'.repeat(2);
@@ -39,8 +39,9 @@ const now = new Date();
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString().slice(0, 19).replace('T', ' ');
 
 function fixture({ unrecordedCharge = false } = {}) {
-  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
-  loadSchema(db);
+  // A private file copy of the run's cached schema (`openSchema`, D5503), not `loadSchema`'s table-by-table rebuild into
+  // memory: same schema bytes and options; every test still opens its own database, removed on close or at exit.
+  const db: DatabaseSync = openSchema({}, SCHEMA_OPTIONS as any);
   const user = db.prepare("INSERT INTO users (id, uid, email, name, role, is_active, founder_id, subscription_tier, subscription_status) VALUES (?, ?, ?, ?, ?, 1, ?, 'growth', 'active')");
   user.run(SUPER, 'u-super', EMAILS[0], 'Ada Super', 'admin', null);
   user.run(FOUNDER, 'u-founder', EMAILS[1], 'Femi Founder', 'founder', 200);

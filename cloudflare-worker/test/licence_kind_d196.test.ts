@@ -19,10 +19,11 @@
  * PAIRED, so the migration is shown to be what changed: `freshDb([M279])`
  * reproduces the before-half, where the column is absent.
  */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -30,6 +31,7 @@ import { splitStatements } from './_baseline.mjs';
 import { codeOnly } from './_codeOnly.mjs';
 import { BASELINE_CUTOFF, migrationNumber, compareMigrations } from '../../scripts/lib/migrationPlan.mjs';
 import { licenceRoutesSource } from './_licenceRoutes.mjs';
+import { loadSchemaFile } from './_schema_once.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL_DIR = resolve(HERE, '../sql');
@@ -41,17 +43,36 @@ const migrationNames = () =>
 
 /** A freshly provisioned database: the baseline, then every migration above
  *  the cutoff. `skip` drops one by filename, which is how the before-half of
- *  each pair below is built. */
+ *  each pair below is built.
+ *
+ *  #8586: each variant (all migrations, or all but `skip`) is built once per run, exactly as before (statement by
+ *  statement, error-tolerant, as the runner is), into a private file. Every call loads its own fresh in-memory copy
+ *  of that file, rows included (`loadSchemaFile`, #8377), so no test sees another's writes. */
+const scratch = mkdtempSync(join(tmpdir(), 'licence-kind-d196-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+const built = new Map<string, string>();
+function variantFile(skip: string[]) {
+  const key = [...skip].sort().join('|');
+  const have = built.get(key);
+  if (have) return have;
+  const file = join(scratch, `schema-${built.size}.sqlite`);
+  const seed = new DatabaseSync(file, { enableDoubleQuotedStringLiterals: true });
+  try {
+    seed.exec(readFileSync(resolve(SQL_DIR, 'schema_baseline.sql'), 'utf8'));
+    for (const name of migrationNames()) {
+      if (migrationNumber(name) <= BASELINE_CUTOFF || skip.includes(name)) continue;
+      for (const stmt of splitStatements(readFileSync(resolve(MIGRATIONS, name), 'utf8'))) {
+        try { seed.exec(stmt); } catch { /* error-tolerant, as the runner is */ }
+      }
+    }
+  } finally { seed.close(); }
+  built.set(key, file);
+  return file;
+}
+
 function freshDb(skip: string[] = []) {
   const db = new DatabaseSync(':memory:', { enableDoubleQuotedStringLiterals: true });
-  db.exec(readFileSync(resolve(SQL_DIR, 'schema_baseline.sql'), 'utf8'));
-  for (const name of migrationNames()) {
-    if (migrationNumber(name) <= BASELINE_CUTOFF || skip.includes(name)) continue;
-    for (const stmt of splitStatements(readFileSync(resolve(MIGRATIONS, name), 'utf8'))) {
-      try { db.exec(stmt); } catch { /* error-tolerant, as the runner is */ }
-    }
-  }
-  return db;
+  return loadSchemaFile(db, variantFile(skip));
 }
 
 const kindCol = (db: InstanceType<typeof DatabaseSync>) =>

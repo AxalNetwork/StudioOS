@@ -15,10 +15,11 @@ export async function ensureNewsSchema(env: Env): Promise<void> {
   if (READY.get(bindingKey(env))) return;
   try {
     // `publish_at` and `publish_at_set_by` are migration 346's (D484),
-    // `approved_by` is migration 635's (D1292), and `featured_at`,
-    // `featured_by` and the comments' `parent_id`, `resolved_by` and
-    // `edited_at` are migration 636's (D1293), named here so a database this
-    // creates matches one the migrations built.
+    // `approved_by` is migration 635's (D1292), `featured_at`, `featured_by`
+    // and the comments' `parent_id`, `resolved_by` and `edited_at` are
+    // migration 636's (D1293), and the comments' `seen_at` and `seen_by` are
+    // D9808's (#9808), named here so a database this creates matches one the
+    // migrations built.
     await env.DB.exec(
       "CREATE TABLE IF NOT EXISTS articles (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, subtitle TEXT, body_markdown TEXT NOT NULL DEFAULT '', body_html TEXT, cover_r2_key TEXT, cover_mime TEXT, tags TEXT, sector TEXT, status TEXT NOT NULL DEFAULT 'draft', author_user_id INTEGER NOT NULL REFERENCES users(id), reviewer_user_id INTEGER REFERENCES users(id), submitted_at TEXT, reviewed_at TEXT, approved_at TEXT, approved_by INTEGER REFERENCES users(id), published_at TEXT, rejected_at TEXT, rejection_reason TEXT, word_count INTEGER NOT NULL DEFAULT 0, read_minutes INTEGER NOT NULL DEFAULT 0, excerpt TEXT, seo_title TEXT, canonical_url TEXT, publish_at TEXT, publish_at_set_by INTEGER, featured_at TEXT, featured_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
     );
@@ -38,7 +39,7 @@ export async function ensureNewsSchema(env: Env): Promise<void> {
       'CREATE INDEX IF NOT EXISTS idx_article_revisions_article ON article_revisions(article_id, rev DESC)',
     );
     await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS article_review_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE, author_id INTEGER NOT NULL REFERENCES users(id), body TEXT NOT NULL, anchor TEXT, resolved_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), parent_id INTEGER REFERENCES article_review_comments(id) ON DELETE CASCADE, resolved_by INTEGER REFERENCES users(id), edited_at TEXT)",
+      "CREATE TABLE IF NOT EXISTS article_review_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE, author_id INTEGER NOT NULL REFERENCES users(id), body TEXT NOT NULL, anchor TEXT, resolved_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), parent_id INTEGER REFERENCES article_review_comments(id) ON DELETE CASCADE, resolved_by INTEGER REFERENCES users(id), edited_at TEXT, seen_at TEXT, seen_by INTEGER REFERENCES users(id))",
     );
     await env.DB.exec(
       'CREATE INDEX IF NOT EXISTS idx_article_comments_article ON article_review_comments(article_id, created_at)',
@@ -61,6 +62,9 @@ export async function ensureNewsSchema(env: Env): Promise<void> {
       'ALTER TABLE articles ADD COLUMN canonical_url TEXT',
       'ALTER TABLE articles ADD COLUMN views INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE articles ADD COLUMN approved_by INTEGER REFERENCES users(id)',
+      // D9808 (#9808): the reply receipt, migration 202612100123_9808_article_reply_seen.
+      'ALTER TABLE article_review_comments ADD COLUMN seen_at TEXT',
+      'ALTER TABLE article_review_comments ADD COLUMN seen_by INTEGER REFERENCES users(id)',
     ]);
     READY.set(bindingKey(env), true);
   } catch (e) {

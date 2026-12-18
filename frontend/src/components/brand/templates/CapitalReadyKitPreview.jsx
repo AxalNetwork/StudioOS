@@ -65,9 +65,9 @@ export default function CapitalReadyKitPreview({ data = {} }) {
           <span>01 / Investor brief · raising now</span>
           <div style={{ flex: 1, height: 1, background: hairline }} />
         </div>
-        <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 36, lineHeight: 0.98, letterSpacing: '-0.01em', margin: 0 }}>
+        <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 36, lineHeight: 0.98, letterSpacing: '-0.01em', margin: 0 }}>
           {headline.replace(/\.\s*$/, '')}<em style={{ color: paletteAccent }}>.</em>
-        </h1>
+        </p>
         <p style={{ marginTop: 14, maxWidth: 460, fontSize: 11, lineHeight: 1.6, color: muted }}>{subheadline}</p>
         <div style={{ marginTop: 22, display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, heroStats.length))},1fr)`, gap: 1, background: hairline, border: `1px solid ${hairline}` }}>
           {heroStats.map((s, i) => (

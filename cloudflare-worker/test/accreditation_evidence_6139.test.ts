@@ -3,7 +3,7 @@
  * verification letter (owner answer A), the fund team reviews it, and the
  * accept decision is the one writer of `accreditation_v1 = 'satisfied'`.
  *
- * Real schema (`loadSchema`, so migration 202611272256_6139 is applied), the
+ * Real schema (a private copy of the run's cached schema, `openSchema`, so migration 202611272256_6139 is applied), the
  * real routers mounted where `mount` puts them, synthetic fixtures and an
  * in-memory R2 that honours the write-once condition:
  *   SUPER     Super Admin, stepped up ('fresh') and not ('stale')
@@ -27,7 +27,7 @@ import { ensureTrustSchema, monthsToMs } from '../src/services/trust.ts';
 import { INVESTOR_RECORD_RETENTION_MONTHS, letterKeptUntil, sniffLetter } from '../src/services/accreditationEvidence.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { d1Over } from './_d1_sqlite.mjs';
-import { loadSchema } from './_schema_once.mjs';
+import { openSchema } from './_schema_once.mjs';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-accreditation-6139';
 const SUPER = 1, ADMIN = 2, INVESTOR = 3, RENEWER = 4, FOUNDER = 5;
@@ -49,8 +49,9 @@ function fakeR2() {
 }
 
 async function fixture() {
-  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
-  loadSchema(db);
+  // #10162: a private file copy of the cached schema (`openSchema`, D5503), not `loadSchema`'s rebuild into memory.
+  // Same options as before: foreign keys off, nothing else set. Each case still opens and closes its own database.
+  const db: DatabaseSync = openSchema({}, { enableForeignKeyConstraints: false });
   const u = db.prepare('INSERT INTO users (id, email, name, role) VALUES (?, ?, ?, ?)');
   u.run(SUPER, 'sue@axal.test', 'Sue Super', 'admin');
   u.run(ADMIN, 'ada@axal.test', 'Ada Admin', 'admin');

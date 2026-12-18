@@ -57,9 +57,9 @@ export default function AdvisorConnectPreview({ data = {} }) {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: 26, padding: '32px 32px 30px', borderBottom: `1px solid ${paletteSecondary}` }}>
         <div>
           <p style={{ ...eyebrow, marginBottom: 10 }}>An invitation, not a pitch</p>
-          <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 34, lineHeight: 1.06, letterSpacing: '-.01em', margin: 0 }}>
+          <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 34, lineHeight: 1.06, letterSpacing: '-.01em', margin: 0 }}>
             {headline || <>We're building <span style={{ fontStyle: 'italic' }}>{brandName}</span>.<br />We'd like your counsel.</>}
-          </h1>
+          </p>
           <p style={{ ...body, fontSize: 11.5, marginTop: 12, maxWidth: 420 }}>{subheadline}</p>
           <div style={{ display: 'flex', gap: 10, marginTop: 16, fontFamily: SANS }}>
             <span style={{ background: paletteInk, color: paletteBg, borderRadius: 6, padding: '8px 16px', fontSize: 10, fontWeight: 600 }}>{ctaText}</span>

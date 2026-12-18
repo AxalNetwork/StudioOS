@@ -33,7 +33,7 @@ import { onAgreementEnvelopeCompleted } from '../src/services/programAgreements.
 import { AGREEMENT_TEMPLATES, PACKAGES, agreementMergeValues, readinessOf } from '../src/services/agreementTemplates.ts';
 import { loadLicenceAgreementContexts } from '../src/services/contractAgreementSources.ts';
 import { getSQL } from '../src/db.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { loadSchema } from './_schema_once.mjs';
 import { readFileSync } from 'node:fs';
@@ -90,7 +90,7 @@ function wrap(db: DatabaseSync, race?: Race) {
   let pending = race ?? null;
   return {
     ...d1,
-    prepare(sql: string) { const api = d1.prepare(sql); api.sql = sql; return api; },
+    prepare(sql: string) { return patchStatement(d1.prepare(sql), (api: any) => { api.sql = sql; }); },
     batch: async (stmts: any[]) => {
       if (pending && String(stmts[0]?.sql).includes(pending.match)) { const r = pending; pending = null; r.run(); }
       return d1.batch(stmts);
