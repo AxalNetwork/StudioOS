@@ -46,6 +46,20 @@ function context(env) {
   return { repo, runId, runUrl: `https://github.com/${repo}/actions/runs/${runId}` };
 }
 
+/**
+ * D10425: a label event for a label the workflow does not read does nothing.
+ * The scanners read one label, `security-scan`; each gate reads its own
+ * (`changelog`, `prompt-eval-waiver`). Any other label added or removed is
+ * ignored: it starts no scan or gate and never replaces a run under way. The
+ * workflows apply the same rule in their concurrency group and job conditions.
+ */
+export const SCAN_LABEL = 'security-scan';
+export function ignoredLabelEvent(payload, ownLabel) {
+  const action = payload?.action;
+  if (action !== 'labeled' && action !== 'unlabeled') return false;
+  return payload?.label?.name !== ownLabel;
+}
+
 export async function selectScope(env = process.env, readApi = api) {
   const payload = jsonFile(env.GITHUB_EVENT_PATH);
   const event = env.GITHUB_EVENT_NAME;
@@ -54,6 +68,8 @@ export async function selectScope(env = process.env, readApi = api) {
   if (event === 'pull_request' && env.GITHUB_REPOSITORY === 'AxalNetwork/StudioOS'
       && pull?.head?.repo?.full_name === env.GITHUB_REPOSITORY && pull.user?.login === 'github-actions[bot]'
       && /^alert-(?:auto)?fix-[1-9]\d*$/.test(pull.head.ref)) return true;
+  // D10425: another label's event re-lists nothing and scans nothing.
+  if (event === 'pull_request' && ignoredLabelEvent(payload, SCAN_LABEL)) return false;
   const labels = pull?.labels || [];
   if (event !== 'pull_request' || labels.some(label => label?.name === 'security-scan')) return scanScope({ event, labels });
   const { repo } = context(env);

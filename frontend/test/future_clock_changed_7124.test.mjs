@@ -15,13 +15,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
-  BUDGET_MS, FIX, LIBFAKETIME, MAX_FILES, OFFSETS, clockEnv, dateBound, failureKeys, groupBySuite, main, parseOffset, suiteCommands,
+  BUDGET_MS, FIX, LIBFAKETIME, MAX_FILES, OFFSETS, PR_ONLY_SUITES, SUITES, clockEnv, dateBound, failureKeys, groupBySuite, main, parseOffset, suiteCommands,
 } from '../../scripts/future-clock-changed.mjs';
 import {
   breakDate, futureClockLogLines, futureClockSummary, repoTestPath, safeTestName, tapFailures, withFutureClockRunLine,
 } from '../../scripts/lib/futureClockNames.mjs';
+import { buildPlan, REST } from '../../scripts/test-drift-parts.mjs';
 import { verifiedFailures } from '../../scripts/future-clock-report.mjs';
 import { assessFutureClock } from '../../scripts/lib/futureClockEvidence.mjs';
 import { message } from '../../scripts/lib/githubAlerts.mjs';
@@ -31,12 +32,22 @@ const root = resolve(process.cwd());
 const read = (p) => readFileSync(resolve(root, p), 'utf8');
 const HOUR = 3_600_000;
 
-/** A temporary repository with one suite (`test:retention`) and the given test files. */
+const fixtureScripts = {
+  'test:frontend': "node --test 'frontend/test/*.test.mjs'",
+  'test:worker': "node --test 'cloudflare-worker/test/*.test.ts'",
+  'test:meeting-bot': "node --test 'meeting-bot/test/*.test.ts'",
+  'test:merge-control': "node --import ./merge-control/test/runtime-loader.mjs --test 'merge-control/test/*.test.ts'",
+  'test:retention': "node --test 'scripts/lib/*.test.mjs'",
+};
+
+/** A temporary repository with the supplied suite files. */
 function fixtureRoot(files) {
   const dir = mkdtempSync(join(tmpdir(), 'fc-changed-7124-'));
-  mkdirSync(join(dir, 'scripts/lib'), { recursive: true });
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { 'test:retention': "node --test 'scripts/lib/*.test.mjs'" } }));
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: fixtureScripts }));
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
   return dir;
 }
 
@@ -98,7 +109,7 @@ test('clockEnv: libfaketime and the loader ahead; every libfaketime variable emp
 test('only changed files a suite runs are tested, with that suite\'s own command; helpers and other files are not', () => {
   const scripts = JSON.parse(read('package.json')).scripts;
   const commands = suiteCommands(scripts);
-  assert.deepEqual(commands.map((c) => c.key), ['test:frontend', 'test:worker', 'test:meeting-bot', 'test:retention']);
+  assert.deepEqual(commands.map((c) => c.key), ['test:frontend', 'test:worker', 'test:meeting-bot', 'test:merge-control', 'test:retention']);
   assert.ok(!commands.find((c) => c.key === 'test:meeting-bot').cmd.includes('&&'), 'the tsc step after && is not a test command');
   const groups = groupBySuite([
     'frontend/test/github_alerts.test.mjs', 'frontend/test/_deck-loader.mjs', 'README.md',
@@ -122,7 +133,7 @@ test('dateBound: a failure ahead is the clock\'s unless the same test, or its wh
   assert.deepEqual([...failureKeys({ status: 1, failures: [{ file: 'other.test.mjs', test: 't' }] }, ['a.test.mjs'])], [k('a.test.mjs', 'a.test.mjs')]);
 });
 
-test('main: no changed test logs "no changed tests" and runs nothing; over the cap leaves it to the nightly', () => {
+test('main: no changed test logs "no changed tests" and runs nothing; over an unreadable diff fails', () => {
   const dir = fixtureRoot({ 'scripts/lib/a.test.mjs': '' });
   try {
     const logs = [];
@@ -135,13 +146,6 @@ test('main: no changed test logs "no changed tests" and runs nothing; over the c
     const out = [];
     assert.equal(main(['--list'], { root: dir, env: {}, log: (s) => out.push(s), error: quiet, sh, check, diff: () => ['README.md'] }), 0);
     assert.deepEqual(out, []);
-    const many = Array.from({ length: MAX_FILES + 1 }, (_, i) => `scripts/lib/t${i}.test.mjs`);
-    for (const f of many) writeFileSync(join(dir, f), '');
-    const capped = [];
-    assert.equal(main(['--list'], { root: dir, env: {}, log: (s) => capped.push(s), error: (s) => capped.push(`E ${s}`), sh, check, diff: () => many }), 0);
-    assert.equal(capped.length, 1);
-    assert.match(capped[0], /^E .*41 changed test files, over the cap of 40; the nightly future-clock run covers them/);
-    assert.equal(main([], { root: dir, env: {}, log: quiet, error: quiet, sh, check, diff: () => many }), 0);
     assert.equal(calls.length + checked, 0);
     // An unreadable diff is not "no changed tests".
     assert.equal(main([], { root: dir, env: {}, log: quiet, error: quiet, sh, check, diff: () => null }), 1);
@@ -183,41 +187,89 @@ test('main: fails ahead and passes now fails the step with file, test, offset an
   } finally { rmSync(dir, { recursive: true }); }
 });
 
-test('the step stops starting runs once its budget is spent; started runs finish and the rest are named for the nightly', () => {
-  // Owner answer A on #7124 (2026-11-26): about 150 s, then the nightly covers the rest, exit 0.
-  // Mutations checked: the budget check before each file dropped → every file runs; the offset-level check dropped →
-  // the second offset's clock proof still runs; `>=` turned to `>` → the run at exactly the budget starts.
-  assert.equal(BUDGET_MS, 150_000);
-  const dir = fixtureRoot({ 'scripts/lib/a.test.mjs': '', 'scripts/lib/b.test.mjs': '', 'scripts/lib/c.test.mjs': '' });
+test('the 42 changed PR-only files run at both offsets even over the cap, including a merge-control-only diff', () => {
+  const files = [...Array.from({ length: 41 }, (_, i) => `scripts/lib/t${i}.test.mjs`), 'merge-control/test/x.test.ts'];
+  const dir = fixtureRoot(Object.fromEntries(files.map((f) => [f, ''])));
   try {
-    let t = 0;
-    const { sh: inner, calls } = fakeShell((label, f) => (f === 'scripts/lib/b.test.mjs' && label === '+7d' ? ['expired'] : []));
-    const sh = (command, env) => { t += 60_000; return inner(command, env); };  // each run takes a minute
-    let proofs = 0;
-    const logs = [];
-    const status = main([], { root: dir, env: {}, log: (s) => logs.push(s), error: (s) => logs.push(s), sh, check: () => { proofs++; return { status: 0 }; },
-      diff: () => ['scripts/lib/a.test.mjs', 'scripts/lib/b.test.mjs', 'scripts/lib/c.test.mjs'], now: () => t, budgetMs: 150_000 });
-    // a (60 s), b ahead (120 s) fails, b today (180 s) still runs to decide it; c would start at 180 s, past the budget.
-    assert.deepEqual(calls.map((c) => [c.label, c.ran[0]]), [['+7d', 'scripts/lib/a.test.mjs'], ['+7d', 'scripts/lib/b.test.mjs'], [null, 'scripts/lib/b.test.mjs']]);
-    assert.equal(proofs, 1, 'the second offset is not even clock-checked');
-    assert.equal(status, 1, 'the date-bound test found inside the budget still fails the step');
-    const note = logs.find((l) => /budget was spent/.test(l));
-    assert.match(note, /the 150 s budget was spent; 4 run\(s\) not started, the nightly future-clock run covers them \(D7124\)/);
-    assert.match(note, /scripts\/lib\/c\.test\.mjs \+7d, scripts\/lib\/a\.test\.mjs \+9d 11h/);
-    // Within the budget nothing is skipped and nothing is said about it; a run at exactly the budget does not start.
-    t = 0; calls.length = 0;
-    const quietLogs = [];
-    assert.equal(main([], { root: dir, env: {}, log: (s) => quietLogs.push(s), error: quiet, sh, check: () => ({ status: 0 }), diff: () => ['scripts/lib/a.test.mjs'], now: () => t, budgetMs: 10 * 60_000 }), 0);
-    assert.equal(calls.length, 2);
-    assert.ok(!quietLogs.some((l) => /budget/.test(l)));
-    t = 0; calls.length = 0;
-    assert.equal(main([], { root: dir, env: {}, log: quiet, error: quiet, sh, check: () => ({ status: 0 }), diff: () => ['scripts/lib/a.test.mjs'], now: () => t, budgetMs: 60_000 }), 0);
-    assert.deepEqual(calls.map((c) => c.label), ['+7d'], 'the second run would start at exactly 60 s and does not');
+    for (const changed of [[files.at(-1)], files]) {
+      const { sh: inner, calls } = fakeShell(() => []);
+      const sh = (cmd, env) => {
+        if (cmd.includes('merge-control/test/x.test.ts')) assert.match(cmd, /--import \.\/merge-control\/test\/runtime-loader\.mjs/);
+        return inner(cmd, env);
+      };
+      assert.equal(main([], { root: dir, env: {}, log: quiet, error: quiet, diff: () => changed, sh, check: () => ({ status: 0 }) }), 0);
+      assert.deepEqual(calls.flatMap(({ label, ran }) => ran.map((file) => [label, file])),
+        OFFSETS.flatMap(({ label }) => [...changed].sort().map((file) => [label, file])));
+    }
   } finally { rmSync(dir, { recursive: true }); }
 });
 
+test('over the cap only sharded files defer, and the nightly covers only the first offset', () => {
+  const frontend = Array.from({ length: MAX_FILES }, (_, i) => `frontend/test/f${i}.test.mjs`).sort();
+  const sharded = [...frontend, 'cloudflare-worker/test/w.test.ts'];
+  const prOnly = ['meeting-bot/test/m.test.ts', 'merge-control/test/x.test.ts', 'scripts/lib/a.test.mjs'];
+  const files = [...sharded, ...prOnly];
+  const dir = fixtureRoot(Object.fromEntries(files.map((f) => [f, ''])));
+  const env = { GITHUB_SHA: 'a'.repeat(40), GITHUB_STEP_SUMMARY: join(dir, 'summary'), FUTURE_CLOCK_DEFERRALS: join(dir, 'deferrals.json') };
+  try {
+    const { sh, calls } = fakeShell(() => []);
+    const opts = { root: dir, env, log: quiet, error: quiet, diff: () => files, sh, check: () => ({ status: 0 }) };
+    const listed = [];
+    assert.equal(main(['--list'], { ...opts, log: (text) => listed.push(text) }), 0);
+    assert.deepEqual(listed.join('\n').split('\n').sort(), [...files].sort());
+    assert.equal(existsSync(env.FUTURE_CLOCK_DEFERRALS), false);
+    assert.equal(main([], opts), 0);
+    assert.deepEqual(calls.map(({ label, ran }) => [label, ran[0]]), OFFSETS.flatMap(({ label }) => prOnly.map((f) => [label, f])));
+    const rows = OFFSETS.flatMap(({ label }) => sharded
+      .map((path) => ({ sha: env.GITHUB_SHA, path, offset: label, reason: 'file cap', nightly: label === '+7d' ? 'planned' : 'not covered' })));
+    assert.deepEqual(JSON.parse(readFileSync(env.FUTURE_CLOCK_DEFERRALS, 'utf8')), { version: 1, deferred: rows });
+    const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+    for (const { sha, path, offset, reason, nightly } of rows) assert.ok(summary.includes(`| ${sha} | ${path} | ${offset} | ${reason} | ${nightly} |`));
+    calls.length = 0;
+    assert.equal(main([], { ...opts, diff: () => sharded, check: () => assert.fail('no clock proof is needed for pure deferral') }), 0);
+    assert.deepEqual(calls, []);
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+test('after the budget only PR-only files start, and the failed run still gets its real-clock check', () => {
+  assert.equal(BUDGET_MS, 150_000);
+  const [a, b, c, x] = ['frontend/test/a.test.mjs', 'frontend/test/b.test.mjs', 'frontend/test/c.test.mjs', 'merge-control/test/x.test.ts'];
+  const dir = fixtureRoot(Object.fromEntries([a, b, c, x].map((f) => [f, ''])));
+  const env = { GITHUB_SHA: 'b'.repeat(40), GITHUB_STEP_SUMMARY: join(dir, 'summary'), FUTURE_CLOCK_DEFERRALS: join(dir, 'deferrals.json') };
+  try {
+    let t = 0;
+    const { sh: inner, calls } = fakeShell((label, f) => f === b && label === '+7d' ? ['expired'] : []);
+    const sh = (command, childEnv) => { t += 60_000; return inner(command, childEnv); };
+    const proofs = [];
+    const opts = { root: dir, env, log: quiet, error: quiet, sh, check: (e) => { proofs.push(e.FAKETIME); return { status: 0 }; }, now: () => t };
+    assert.equal(main([], { ...opts, diff: () => [a, b, c, x] }), 1);
+    assert.deepEqual(calls.map(({ label, ran }) => [label, ran[0]]), [['+7d', a], ['+7d', b], [null, b], ['+7d', x], ['+9d 11h', x]]);
+    assert.deepEqual(proofs, ['+7d', '+227h']);
+    const rows = [[c, '+7d', 'planned'], [a, '+9d 11h', 'not covered'], [b, '+9d 11h', 'not covered'], [c, '+9d 11h', 'not covered']]
+      .map(([path, offset, nightly]) => ({ sha: env.GITHUB_SHA, path, offset, reason: 'time budget', nightly }));
+    assert.deepEqual(JSON.parse(readFileSync(env.FUTURE_CLOCK_DEFERRALS, 'utf8')).deferred, rows);
+    const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+    assert.ok(summary.includes('Date-bound tests (D7124)'));
+    for (const { sha, path, offset, reason, nightly } of rows) assert.ok(summary.includes(`| ${sha} | ${path} | ${offset} | ${reason} | ${nightly} |`));
+    t = 0; calls.length = 0; proofs.length = 0;
+    assert.equal(main([], { ...opts, diff: () => [a], budgetMs: 60_000 }), 0);
+    assert.deepEqual(calls.map(({ label }) => label), ['+7d']);
+    assert.deepEqual(proofs, ['+7d'], 'at exactly the budget, there is no second-offset proof for sharded tests alone');
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+test('every changed-test suite is in the nightly plan or explicitly PR-only', () => {
+  const scripts = JSON.parse(read('package.json')).scripts;
+  const workflow = read('.github/workflows/github-alerts.yml');
+  assert.match(workflow, /node scripts\/test-drift-parts\.mjs --plan test-timings\.json --without-rest/);
+  assert.match(workflow, /FUTURE_CLOCK_DAYS: '7'\s+FAKETIME: '\+7d'/);
+  const nightly = new Set(buildPlan(scripts, {}, root).parts.filter((p) => p.name !== REST).map((p) => p.script));
+  assert.deepEqual(SUITES.filter((suite) => !nightly.has(suite)), PR_ONLY_SUITES);
+  assert.ok(PR_ONLY_SUITES.every((suite) => !!scripts[suite] && !nightly.has(suite)));
+});
+
 // The real shape, under real libfaketime. CI's PR parts do not install it, so there this test says so and stops;
-// the nightly (which runs every suite under libfaketime) and a local run with `apt-get install faketime` run it.
+// the nightly's frontend parts and a local run with `apt-get install faketime` run it.
 test('under libfaketime: the 2026-11-17 shape fails at +7d, a pinned clock passes, a weekday test fails only at +9d 11h', (t) => {
   if (!existsSync(LIBFAKETIME)) { t.diagnostic(`libfaketime is not installed (${LIBFAKETIME}); the real-clock fixtures did not run`); return; }
   const now = kernelNow();
@@ -264,6 +316,11 @@ test('the step runs in ci.yml\'s rest part on non-draft pull requests only, and 
   const runIt = step.lastIndexOf('node scripts/future-clock-changed.mjs');
   assert.ok(list > 0 && list < exit && exit < install && install < runIt, 'list, then install only when a test changed, then run');
   assert.doesNotMatch(step, /continue-on-error|\|\| true/);
+  assert.match(step, /FUTURE_CLOCK_DEFERRALS: \$\{\{ runner\.temp \}\}\/future-clock-deferrals\.json/);
+  const upload = suite.slice(suite.indexOf('- name: Upload changed-test clock deferrals (D10235)'));
+  assert.match(upload, /if: always\(\) && github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft && matrix\.part == 'rest'/);
+  assert.match(upload, /path: \$\{\{ runner\.temp \}\}\/future-clock-deferrals\.json/);
+  assert.match(upload, /if-no-files-found: ignore/);
   assert.doesNotMatch(wf.slice(0, wf.indexOf('\n  suite:\n')), /future-clock-changed/, 'no new job');
 });
 

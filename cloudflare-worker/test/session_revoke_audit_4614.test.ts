@@ -53,8 +53,8 @@ function fixture() {
     prepare(sql: string) {
       const stmt = d1.prepare(sql);
       if (!hold || !hold.test(sql)) return stmt;
-      const first = stmt.first.bind(stmt);
-      const gated: any = { ...stmt, bind(...a: unknown[]) { stmt.bind(...a); return gated; } };
+      const make = (stmt: any): any => { const first = stmt.first.bind(stmt);
+      const gated: any = { ...stmt, bind(...a: unknown[]) { return make(stmt.bind(...a)); } };
       gated.first = async (col?: string) => {
         const row = await first(col);
         await new Promise<void>((resolve) => {
@@ -63,7 +63,7 @@ function fixture() {
         });
         return row;
       };
-      return gated;
+      return gated; }; return make(stmt);
     },
   };
   const holdReads = (re: RegExp, n: number) => { hold = re; holdCount = n; waiting = []; };

@@ -5,7 +5,7 @@
 import type { Env } from '../types';
 import { StripeApiError } from '../util/stripeError';
 import { subscriptionOwner } from './planSubscription';
-import { invoiceSubscriptionId } from './stripeInvoiceShape';
+import { invoiceIsPaid, invoicePaymentIntentId, invoiceSubscriptionId } from './stripeInvoiceShape';
 
 const invoiceId = /^in_[A-Za-z0-9]+$/;
 const subscriptionId = /^sub_[A-Za-z0-9]+$/;
@@ -26,19 +26,25 @@ export async function prepareRenewal(env: Env, userId: number, alertId: number, 
   const user = await env.DB.prepare('SELECT stripe_customer_id, investor_stripe_customer_id, investor_stripe_subscription_id FROM users WHERE id = ?')
     .bind(userId).first<{ stripe_customer_id: string | null; investor_stripe_customer_id: string | null; investor_stripe_subscription_id: string | null }>();
   const { stripeCall } = await import('../routes/billing');
-  const invoice = await stripeCall<{ id: string; subscription?: unknown; customer?: unknown; status?: string; paid?: boolean; payment_intent?: { id?: string; client_secret?: string; status?: string; customer?: unknown } }>(
-    env, `/invoices/${row.invoice_id}`, { 'expand[]': 'payment_intent' }, { method: 'GET' },
+  // D8510 part 2: Basil removed `Invoice.payment_intent`, so the invoice's payments are expanded instead and its
+  // default PaymentIntent is read on its own below. Expanding `payment_intent` is refused on `dahlia`.
+  const invoice = await stripeCall<{ id: string; subscription?: unknown; parent?: unknown; customer?: unknown; status?: string; paid?: boolean; payment_intent?: unknown; payments?: unknown }>(
+    env, `/invoices/${row.invoice_id}`, { 'expand[]': 'payments' }, { method: 'GET' },
   );
   const customer = ref(invoice.customer);
   if (invoice.id !== row.invoice_id || invoiceSubscriptionId(invoice) !== row.subscription_id || !customer || !customerId.test(customer)
     || ![user?.stripe_customer_id, user?.investor_stripe_customer_id].includes(customer)) return { ok: false, status: 404, error: 'alert_not_found' };
-  if (invoice.paid || invoice.status !== 'open') return { ok: false, status: 409, error: 'payment_not_needed' };
+  if (invoiceIsPaid(invoice) || invoice.status !== 'open') return { ok: false, status: 409, error: 'payment_not_needed' };
   const scope = user?.stripe_customer_id !== user?.investor_stripe_customer_id
     ? (customer === user?.investor_stripe_customer_id ? 'investor' : 'founder')
     : (row.subscription_id === user?.investor_stripe_subscription_id ? 'investor' : 'founder');
   if (action === 'pay') {
-    const pi = invoice.payment_intent;
-    if (!pi?.id || !/^pi_[A-Za-z0-9]+$/.test(pi.id) || !pi.client_secret || ref(pi.customer) !== customer
+    const piId = invoicePaymentIntentId(invoice);
+    if (!piId || !/^pi_[A-Za-z0-9]+$/.test(piId)) return { ok: false, status: 409, error: 'payment_not_needed' };
+    const pi = await stripeCall<{ id?: string; client_secret?: string; status?: string; customer?: unknown }>(
+      env, `/payment_intents/${piId}`, {}, { method: 'GET' },
+    );
+    if (pi.id !== piId || !pi.client_secret || ref(pi.customer) !== customer
       || !['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(String(pi.status))) return { ok: false, status: 409, error: 'payment_not_needed' };
     return { ok: true, kind: 'payment', client_secret: pi.client_secret, scope };
   }

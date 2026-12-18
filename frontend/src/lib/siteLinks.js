@@ -65,6 +65,9 @@ export const LEGAL_FOOTER_LINKS = [
 /** Where the shell's buttons go. */
 export const SITE_ACTIONS = {
   apply: '/register',
+  // D10177 (#10177, the owner's answer A): a signed-in visitor's header button. `/dashboard` is where sign-in
+  // already lands, and it sends every role to its own workspace home.
+  workspace: '/dashboard',
   lpLogin: '/lp-portal',
   lpLabel: 'LP & Investor workspace',
 };
