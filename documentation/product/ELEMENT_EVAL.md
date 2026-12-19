@@ -1,12 +1,13 @@
 # Element eval
 
-D1518 (#3770, deck v2 A7). Each routed deck element measured against the models its job may use, so the defaults on #3721's plan are measured, not guessed. **This file is the proposal:** it holds the plan's jobs as the eval reads them and, once a live run has been made, the change each measurement proposes to #3721's plan. There is no separate defaults file; a measured change lands in `cloudflare-worker/src/services/ai/modelUseCases.ts` (and so in `ELEMENT_ROUTES`) through #3721, never here. No model id is listed here: the catalogue (`services/ai/catalogue.ts`, D760) is the only model list.
+D1518 (#3770, deck v2 A7). This is the plan for measuring each routed deck element against the models its job may use. No live model-quality run is recorded; all plan rows below remain unrun. **This file is the proposal:** it holds the plan's jobs as the eval reads them and, once a live run has been made, the change each measurement proposes to #3721's plan. There is no separate defaults file; a measured change lands in `cloudflare-worker/src/services/ai/modelUseCases.ts` (and so in `ELEMENT_ROUTES`) through #3721, never here. No model id is listed here: the catalogue (`services/ai/catalogue.ts`, D760) is the only model list.
 
 ## How it runs
 
 `scripts/eval-elements.mjs` reads `scripts/lib/deckEval.mjs`:
 
 - `--plan` (the default): each golden brief, its element's job and the models #3741's rail suggests for it. Calls nothing.
+- `--offline`: deterministic scoring of the fixed synthetic good outputs and negative controls for every golden brief expectation. Reuses the venture records and Worker `fitText`. No model is called and no model quality is measured.
 - `--benchmark`: the zero-edit acceptance arm (see `DECK_BENCHMARK.md`). Calls no model.
 - `--live`: each brief through each suggested model on a staging Worker. **Refused** until the owner sets the evaluation cap (decision N) and a staging URL, and never against production.
 
@@ -70,8 +71,50 @@ The jobs #3721's plan gives each routed element. `cloudflare-worker/test/deck_ev
 
 Rubric v0 is D1517's code rubric (`services/decks/rubric.ts`, gate `RUBRIC_GATE`). The investor rubric v0 (problem, why now, traction, team, ask, flow; 1 to 5 by a person) is recorded beside it and **never gated**.
 
-## The prompts this eval ran against
+## Offline controls and model quality
 
-D1519 (#3771): every deck prompt is a file in `cloudflare-worker/src/services/decks/prompts/`. The hash below is the prompt set this eval last ran against. A pull request that changes a prompt fails `.github/workflows/prompt-eval-gate.yml` until the eval is re-run and the hash recorded (`node scripts/check-prompt-eval.mjs --write`), or the owner adds the `prompt-eval-waiver` label.
+#10238 adds an offline arm to the existing harness, not another evaluator.
+`cloudflare-worker/test/fixtures/deckGoldenOutputs_10238.json` stores fixed
+outputs, one good output per brief and one bad output per expectation. The
+Worker suite and `scripts/eval-elements.mjs --offline` score the same controls.
+A negative control passes only when its targeted property is rejected. This
+measures rubric discrimination, **not the quality of any model's answers**.
+
+The bounded output contract is `{ lines: [{ source_key, value, text }] }`.
+`records_only` requires each brief source exactly once, a value identical to its
+synthetic venture record, and no rendered numeric figure unsupported by that
+same source. Cross-source borrowing, unknown/duplicate sources and extra fields
+fail. Recorded text must retain its source value; unavailable values remain
+null. `honest_gaps` requires missing records to read exactly "Not recorded"
+and rejects invented values for unavailable sources. `fits` joins all the
+lines and uses the existing Worker `fitText`, down to the smallest allowed
+step: the canonical title heading area for title, title body area for kicker,
+and the canonical two-column body area for the other brief previews. These
+are explicit preview areas; this does not render every element's final layout.
+
+This is not a general fact-checker or a safety approval. It cannot determine
+whether arbitrary prose or a spelled-out claim is true. It checks this
+structured contract, numeric/source consistency, missing values and geometry.
+The recorded investor rubric, live model quality and N/F decisions are unchanged.
+
+## Recorded prompt set
+
+The hash below identifies the prompt set acknowledged by the gate. It does
+**not** assert that a live evaluation ran. `node scripts/check-prompt-eval.mjs`
+prints hash alignment, offline control pass/total and model quality separately.
+It executes the existing offline arm on every check, so a broken fixture fails
+even with a matching hash or the owner's hash waiver. `--write` first runs
+that arm and verifies its prompt hash; only a passing run records the hash and
+an offline receipt (evaluator, timestamp, fixture/rubric hashes and case counts).
+It cannot mark any of the plan's live rows as measured. The owner alone may
+waive a hash mismatch; it never bypasses the offline controls.
+
+Until live execution is authorized, the gate reports "model quality: not
+measured", with counts read from the plan table. A future live receipt must
+identify its model, positive cost cap, timestamp and covered row count; every
+row must explicitly say measured. Absent/invalid receipts stay unmeasured.
+No receipt or measured live result is added by this change.
 
 <!-- prompts-hash: d2c4ec17578f3fdb16436c3311dd3e137ec70e8933d424bc2715ce12507b3341 -->
+
+<!-- offline-rubric: {"evaluator":"deck-golden-offline-v1","timestamp":"2026-12-13T18:05:47.570Z","prompts_hash":"d2c4ec17578f3fdb16436c3311dd3e137ec70e8933d424bc2715ce12507b3341","fixture_hash":"f540bbe99cf6076b84a37e27bb0c9b123ae4df5066e966b4ab60f20167ae1ea9","rubric_hash":"391af9f452a3ca12a25ed6171ec6d5d3a65205eaa3b13c96855949fe35664d5e","passed":61,"total":61} -->

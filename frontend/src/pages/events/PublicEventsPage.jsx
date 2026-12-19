@@ -70,8 +70,29 @@ function DateTile({ when }) {
   );
 }
 
-// Map an event's location_kind onto our online / in-person / hybrid taxonomy so
-// the Format filter can work client-side against the live events feed.
+// D10480 (#10480): the Format filter is the Worker's `format` (D1032), whose
+// values are the event's `location_kind`; the page's "Online" is `virtual`.
+export const SERVER_FORMAT = Object.freeze({ online: 'virtual', in_person: 'in_person', hybrid: 'hybrid' });
+
+/**
+ * D10480: the zone the date inputs are read in — the viewer's own, since the
+ * dates they pick are days on their calendar. Each row still shows its time in
+ * the event's own zone. UTC when the browser names none.
+ */
+export function viewerTimeZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+}
+
+/** D10480: more pages remain while the rows drawn are fewer than the read's exact `total`. */
+export function hasMoreEvents({ offset, pageLength, total, pageSize }) {
+  const n = Number(total);
+  if (Number.isFinite(n)) return offset + pageLength < n;
+  // A reply without a total: a full page may have more behind it.
+  return pageLength === pageSize;
+}
+
+// Map an event's location_kind onto our online / in-person / hybrid taxonomy
+// for the row's place line.
 function eventFormat(ev) {
   const k = (ev.location_kind || '').toLowerCase();
   if (k === 'virtual' || k === 'online') return 'online';
@@ -143,7 +164,7 @@ export default function PublicEventsPage() {
   // old query would be appended under the new one.
   useEffect(() => {
     setOffset(0);
-  }, [filterType, filterFrom, filterTo, searchQ, when]);
+  }, [filterType, filterFormat, filterFrom, filterTo, searchQ, when]);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,8 +174,10 @@ export default function PublicEventsPage() {
       limit: PAGE_SIZE,
       offset,
       type: filterType || undefined,
+      format: SERVER_FORMAT[filterFormat] || undefined,
       from: filterFrom || undefined,
       to: filterTo || undefined,
+      tz: filterFrom || filterTo ? viewerTimeZone() : undefined,
       q: searchQ || undefined,
       past: when === 'past' ? true : undefined,
     })
@@ -162,10 +185,8 @@ export default function PublicEventsPage() {
         if (cancelled) return;
         const page = Array.isArray(data?.events) ? data.events : [];
         setEvents((prev) => (offset === 0 ? page : [...prev, ...page]));
-        // A short page is the end of the feed. A full one may or may not be —
-        // the endpoint returns no total — so the control says "Load more"
-        // rather than claiming a count nobody sent.
-        setHasMore(page.length === PAGE_SIZE);
+        // D10480: the reply's exact `total` says whether more remain.
+        setHasMore(hasMoreEvents({ offset, pageLength: page.length, total: data?.total, pageSize: PAGE_SIZE }));
         setLoading(false);
       })
       .catch((err) => {
@@ -175,16 +196,9 @@ export default function PublicEventsPage() {
         setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [filterType, filterFrom, filterTo, searchQ, when, offset]);
+  }, [filterType, filterFormat, filterFrom, filterTo, searchQ, when, offset]);
 
-  // Format is not a server-side filter on the public events API, so refine the
-  // returned page client-side.
-  const visibleEvents = useMemo(
-    () => (filterFormat ? events.filter((ev) => eventFormat(ev) === filterFormat) : events),
-    [events, filterFormat],
-  );
-
-  const monthSections = useMemo(() => groupByMonth(visibleEvents), [visibleEvents]);
+  const monthSections = useMemo(() => groupByMonth(events), [events]);
 
   const hasEventFilters = filterType || filterFormat || filterFrom || filterTo || searchQ;
   const isPast = when === 'past';
@@ -266,7 +280,7 @@ export default function PublicEventsPage() {
             <EmptyNote>Loading events…</EmptyNote>
           ) : error ? (
             <p role="alert" className="ax-n2-alert">{error}</p>
-          ) : visibleEvents.length === 0 ? (
+          ) : events.length === 0 ? (
             <div>
               <EmptyNote>{eventsEmptyLine({ isPast, filtered: Boolean(hasEventFilters) })}</EmptyNote>
               {hasEventFilters && (

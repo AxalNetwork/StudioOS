@@ -75,7 +75,7 @@ import {
   apiJsProblems,
   classifyCalls,
   clientSources,
-  extractClientCalls,
+  analyzeClientCalls,
 } from './lib/apiModules.mjs';
 import { registeredMounts } from './lib/routeRegistry.mjs';
 
@@ -217,11 +217,24 @@ function buildRouteTable() {
     if (!router) return;
     const { ident, source } = router;
 
-    const verbRe = /(\w+)\s*\.\s*(get|post|put|patch|delete|all)\(\s*['"`]([^'"`]*)['"`]/g;
+    // #10237: a route path written as a template over a top-level string constant of the same file
+    // (`const base = '/:uid/…/reviewers'; owner.get(`${base}/candidates`)`) reads as the constant's text.
+    const constants = new Map([...src.matchAll(/^const (\w+) = (['"])([^'"`\n]*)\2;/gm)].map((c) => [c[1], c[3]]));
+    const expand = (path) => path.replace(/\$\{(\w+)\}/g, (whole, name) => (constants.has(name) ? constants.get(name) : whole));
+    const verbRe = /(\w+)\s*\.\s*(get|post|put|patch|delete|all)\(\s*(['"`])((?:(?!\3)[^\n])*)\3/g;
     let m;
     while ((m = verbRe.exec(source)) !== null) {
       if (m[1] !== ident) continue;
-      const sub = m[3] === '/' ? '' : m[3];
+      const path = m[3] === '`' ? expand(m[4]) : m[4];
+      const sub = path === '/' ? '' : path;
+      routes.push([m[2].toUpperCase(), (prefix + sub).replace(/\/+$/, '') || prefix]);
+    }
+
+    // ... and so does the constant passed bare: `owner.get(base, …)`.
+    const bareRe = /(\w+)\s*\.\s*(get|post|put|patch|delete|all)\(\s*([A-Za-z_]\w*)\s*,/g;
+    while ((m = bareRe.exec(source)) !== null) {
+      if (m[1] !== ident || !constants.has(m[3])) continue;
+      const sub = constants.get(m[3]) === '/' ? '' : constants.get(m[3]);
       routes.push([m[2].toUpperCase(), (prefix + sub).replace(/\/+$/, '') || prefix]);
     }
 
@@ -340,7 +353,9 @@ const reexport = [
   ...apiIndexProblems(ROOT),
 ];
 const { routes, mounts, unresolved } = buildRouteTable();
-const calls = sources.flatMap(({ src }) => extractClientCalls(src));
+const analysed = sources.map(({ file, src }) => analyzeClientCalls(src, file));
+const calls = analysed.flatMap((a) => a.calls);
+const unresolvedCalls = analysed.flatMap((a) => a.unresolved);
 const { missingRoute, missingMethod, allowlisted } = classifyCalls(calls, routes, KNOWN_DRIFT_ALLOWLIST);
 
 const { violations: envelopeViolations, checked: errorResponses } = findEnvelopeViolations();
@@ -350,6 +365,12 @@ const current = {
   missing_method: [...missingMethod].sort(),
   error_envelope: envelopeViolations,
 };
+// #10237: calls whose URL or method is not a literal the reader can follow, counted per file. They are never read as
+// GET; the count may only fall (a shrink-only ledger, like missing_route), so a new one fails until it is written so
+// the reader can follow it.
+const unresolvedByFile = {};
+for (const u of unresolvedCalls) unresolvedByFile[u.file] = (unresolvedByFile[u.file] || 0) + 1;
+const unresolvedLedger = Object.fromEntries(Object.entries(unresolvedByFile).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 if (UPDATE) {
   writeFileSync(
@@ -367,8 +388,12 @@ if (UPDATE) {
           error_envelope:
             'file:line (status) — a >=400 c.json() with no error/detail/message key, so ' +
             "the SPA's request() helper can only surface \"Request failed\".",
+          unresolved_call:
+            'file -> count of request() calls whose URL or method the reader cannot follow ' +
+            '(url-not-literal, method-not-literal, options-not-inline, request-not-direct; #10237). Never read as GET.',
         },
         ...current,
+        unresolved_call: unresolvedLedger,
       },
       null,
       2,
@@ -378,7 +403,8 @@ if (UPDATE) {
   console.log(
     `[drift]   missing_route=${current.missing_route.length} ` +
       `missing_method=${current.missing_method.length} ` +
-      `error_envelope=${current.error_envelope.length}`,
+      `error_envelope=${current.error_envelope.length} ` +
+      `unresolved_call=${unresolvedCalls.length}`,
   );
   process.exit(0);
 }
@@ -391,6 +417,7 @@ console.log(`[drift] SPA calls examined:      ${calls.length} (api.js + ${source
 console.log(`[drift] Worker routes resolved:  ${routes.length} (from ${mounts.length} mounts)`);
 console.log(`[drift] Error responses checked: ${errorResponses}`);
 console.log(`[drift] Known-pending (allowlisted): ${allowlisted.size}`);
+console.log(`[drift] Calls not followed:      ${unresolvedCalls.length} (URL or method not a literal; never read as GET)`);
 
 if (unresolved.length) {
   // Not fatal, but it means part of the worker is invisible to this check —
@@ -427,6 +454,29 @@ for (const [key, label] of SECTIONS) {
   }
 }
 
+{
+  const known = baseline.unresolved_call || {};
+  const grown = Object.entries(unresolvedLedger).filter(([file, n]) => n > (known[file] || 0));
+  const shrunk = Object.entries(known).filter(([file, n]) => (unresolvedLedger[file] || 0) < n);
+  if (grown.length) {
+    failed = true;
+    console.error(`\n❌ NEW — request() calls this check cannot follow (${grown.reduce((t, [f, n]) => t + n - (known[f] || 0), 0)}):\n`);
+    for (const [file] of grown) {
+      for (const u of unresolvedCalls.filter((x) => x.file === file)) console.error(`   - ${u.file}:${u.line} ${u.reason}`);
+      console.error(`     (${file}: ${unresolvedLedger[file]} now, ${known[file] || 0} in the baseline)`);
+    }
+    console.error(
+      '\n   Write the call so its URL is a string that starts with "/" (a module-level const prefix and\n' +
+        '   templates are fine) and its method a literal in the options, or route it through a helper in\n' +
+        '   the same module that does. See scripts/lib/apiModules.mjs (#10237) for what is followed.',
+    );
+  }
+  if (shrunk.length) {
+    console.log(`\n✅ ${shrunk.length} file${shrunk.length === 1 ? '' : 's'} under "unresolved_call" now hold fewer calls this check cannot follow.`);
+    console.log('   Run `node scripts/check-api-drift.mjs --update-baseline` to bank the fix.');
+  }
+}
+
 if (failed) {
   console.error(
     '\nFix one of:\n' +
@@ -441,6 +491,7 @@ if (failed) {
 }
 
 const debt =
+  Object.values(baseline.unresolved_call || {}).reduce((t, n) => t + n, 0) +
   (baseline.missing_route?.length || 0) +
   (baseline.missing_method?.length || 0) +
   (baseline.error_envelope?.length || 0);

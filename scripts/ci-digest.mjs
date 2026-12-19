@@ -45,12 +45,24 @@ export async function publish({ api, pr, d, author = 'github-actions[bot]' }) {
   const existing = comments.find(c => c.user?.login === author && c.body?.startsWith(MARKER));
   let previous = null;
   try { previous = JSON.parse(/```json\n([\s\S]+?)\n```/.exec(existing?.body ?? '')?.[1]); } catch { /* recreate valid metadata on the same comment */ }
+  // D10256: a later attempt of an older run is still older. Legacy comments without identity can be replaced.
+  const identity = value => Number.isSafeInteger(value?.runNumber) && value.runNumber > 0
+    && Number.isSafeInteger(value?.runId) && value.runId > 0
+    && Number.isSafeInteger(value?.runAttempt) && value.runAttempt > 0;
+  if (previous?.headSha === d.headSha && identity(previous) && (!identity(d)
+    || previous.runNumber > d.runNumber || previous.runNumber === d.runNumber && previous.runAttempt > d.runAttempt)) {
+    return { updated: false, created: false };
+  }
   if (previous && previous.headSha === d.headSha && previous.fingerprint === d.fingerprint) {
     d.count = previous.digestCount;
     if (render(d) === existing.body) return { updated: false, created: false };
   }
   d.count = (Number.isSafeInteger(previous?.digestCount) ? previous.digestCount : 0) + 1;
   const body = render(d);
+  // Read immediately before the write: the PR may have advanced while evidence/comments were fetched.
+  const current = await api('GET', `pulls/${pr}`);
+  if (current.head?.sha !== d.headSha || !current.head?.repo?.full_name
+    || current.head.repo.full_name !== current.base?.repo?.full_name) return { updated: false, created: false };
   if (existing) await api('PATCH', `issues/comments/${existing.id}`, { body });
   else await api('POST', `issues/${pr}/comments`, { body });
   return { updated: Boolean(existing), created: !existing };
@@ -74,6 +86,9 @@ export async function runDigest({ api, pr, runId, headSha, artifact = null, evid
       attempts.push({ headSha: run.head_sha, jobs: await pages(api, `actions/runs/${runId}/attempts/${attempt}/jobs`, 'jobs') });
     }
     const d = digest({ classification: { verdict: evidence?.verdict || 'main_health_unknown', incident }, jobs, artifact, headSha, attempts });
+    const runIdentity = { runNumber: run.run_number, runId: run.id, runAttempt: run.run_attempt ?? 1 };
+    if (!Object.values(runIdentity).every(v => Number.isSafeInteger(v) && v > 0)) throw new Error('missing run identity');
+    Object.assign(d, runIdentity);
     await publish({ api, pr, d });
     log(`CI digest: ${d.verdict}, ${d.failures.length} failed jobs`);
   } catch { log('CI digest unavailable; advisory failure has no effect on CI.'); }
@@ -83,10 +98,31 @@ export async function pushesToGreen({ api, pr }) {
   if (!/^[1-9]\d*$/.test(String(pr))) throw new Error('invalid pull request');
   const pull = await api('GET', `pulls/${pr}`);
   const runs = await pages(api, `actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(pull.head.ref)}`, 'workflow_runs');
-  const ordered = runs.filter(r => r.pull_requests?.some(p => p.number === Number(pr))).sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  // D10251: GitHub drops closed PRs from this array. Match their actual commits, never just a reused branch name.
+  const commits = runs.some(r => !r.pull_requests?.length) ? await pages(api, `pulls/${pr}/commits`) : [];
+  const shas = new Set(commits.map(c => c.sha));
+  const ordered = runs.filter(r => r.pull_requests?.length ? r.pull_requests.some(p => p.number === Number(pr))
+    : shas.has(r.head_sha)).sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
+  if (!ordered.length) return { pr: Number(pr), pushesToGreen: null, reason: 'unknown: no run could be tied to this pull request' };
   const heads = new Set();
-  for (const run of ordered) { heads.add(run.head_sha); if (run.conclusion === 'success') return { pr: Number(pr), pushesToGreen: heads.size }; }
-  return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'No green run in the bounded history' };
+  let unknown = false;
+  for (const run of ordered) {
+    heads.add(run.head_sha);
+    if (run.conclusion !== 'success') continue;
+    let jobs;
+    try { jobs = await pages(api, `actions/runs/${run.id}/jobs?filter=latest`, 'jobs'); }
+    catch { return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size, reason: 'unknown: full-suite jobs could not be read' }; }
+    const full = jobs.find(j => j.name === 'test:drift (full suite)');
+    const draft = jobs.some(j => j.name === 'test:drift (draft fast tier)');
+    // A non-rest suite part proves the full tier even if the aggregate gate is not in an older run's job list.
+    const fullParts = jobs.some(j => /^suite \((?:frontend|worker)-/.test(j.name));
+    if (!draft && (full?.conclusion === 'success' || (!full && fullParts && jobs.some(j => j.name === 'landing gate' && j.conclusion === 'success')))) {
+      return { pr: Number(pr), pushesToGreen: heads.size };
+    }
+    if (!draft && !full && !fullParts) unknown = true;
+  }
+  return { pr: Number(pr), pushesToGreen: null, observedPushes: heads.size,
+    reason: unknown ? 'unknown: successful runs lack full-suite tier evidence' : 'No full-suite green run in the bounded history' };
 }
 export async function main(argv = process.argv.slice(2)) {
   try {

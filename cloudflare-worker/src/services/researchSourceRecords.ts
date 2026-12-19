@@ -232,6 +232,8 @@ export async function planChunk(input: PlanInput): Promise<ChunkPlan> {
     if (names.some((n) => typeof n !== 'string' || !rules.has(n))) { refuse('unknown_column'); continue; }
     if (new Set(names).size !== names.length) { refuse('duplicate_column'); continue; }
     if (!rec.cells.every((c) => c.length === 2 && wellFormed(c[1]))) { refuse('invalid_value'); continue; }
+    // D7747: `computed:` is reserved for the flags this Worker computes (owner answer, question C = A).
+    if ((rec.flags ?? []).some((f) => typeof f?.code !== 'string' || f.code.startsWith('computed:'))) { refuse('reserved_flag_code'); continue; }
 
     const values = new Map(rec.cells.map(([n, v]) => [n, v]));
     const kept: Array<[string, CellValue]> = [];

@@ -46,11 +46,11 @@ before(async () => {
         const p = base.prepare(sql);
         const rec = { sql, binds: [] as unknown[] };
         seen.push(rec);
-        const w: any = {
-          bind(...a: unknown[]) { rec.binds = a; p.bind(...a); return w; },
+        const make = (p: any): any => { const w: any = {
+          bind(...a: unknown[]) { rec.binds = a; return make(p.bind(...a)); },
           all: () => p.all(), first: (c?: string) => p.first(c), run: () => p.run(),
         };
-        return w;
+        return w; }; return make(p);
       },
     },
   };

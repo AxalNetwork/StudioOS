@@ -277,7 +277,8 @@ test('D699 the band: image, pill, Studio, bell and initials, all 44px targets (t
   assert.match(html, /max-w-\[96px\][^>]*><span class="truncate">Juniper Labs<\/span>/);
   assert.match(html, /<a aria-label="Studio"[^>]*href="\/studio"/);
   assert.match(html, /<a aria-label="Studio" class="[^"]*\bh-11\b/);
-  assert.match(html, /aria-label="Account"[^>]*>.*?>AQ<\/span>/);
+  // #10331: the name starts with the initials the button shows (label in name), then says what it opens.
+  assert.match(html, /aria-label="AQ, Account"[^>]*>.*?>AQ<\/span>/);
   for (const [, cls] of html.matchAll(/<(?:a|button)\b[^>]*class="([^"]*)"/g)) assert.match(cls, /\bh-11\b/, `a band control is under 44px: ${cls}`);
   assert.doesNotMatch(html, /Open menu/);
   assert.match(read('frontend/src/ui/phone/PhoneHeader.jsx'), /<NotificationBell userId=\{user\?\.id\} tone="band" \/>/);

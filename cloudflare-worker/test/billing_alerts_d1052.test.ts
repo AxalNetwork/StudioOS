@@ -208,16 +208,19 @@ test('Confirm fetches the client secret from Stripe when pressed, for the caller
   await hook(db, 'invoice.payment_action_required', renewal());
   const id = alerts(db)[0].id;
   assert.equal(calls.length, 0, 'nothing is fetched when the alert is written');
-  stripe['/invoices/in_ada1'] = { body: { id: 'in_ada1', payment_intent: { id: 'pi_conf1', status: 'requires_action', client_secret: SECRET } } };
+  // D8510 part 2: the account's version is post-Basil, so the invoice carries its payments, not `payment_intent`.
+  const confirmInvoice = { id: 'in_ada1', payments: { object: 'list', data: [{ object: 'invoice_payment', is_default: true, status: 'open', payment: { type: 'payment_intent', payment_intent: 'pi_conf1' } }] } };
+  stripe['/invoices/in_ada1'] = { body: confirmInvoice };
+  stripe['/payment_intents/pi_conf1'] = { body: { id: 'pi_conf1', status: 'requires_action', client_secret: SECRET } };
   assert.equal((await hit(db, 'POST', `/api/billing/alerts/${id}/confirm`, [IRA, 'founder'])).status, 404, 'another member’s alert');
   assert.equal(calls.length, 0, 'and Stripe is not asked');
   const r = await hit(db, 'POST', `/api/billing/alerts/${id}/confirm`, [ADA, 'founder']);
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { client_secret: SECRET, payment_intent: 'pi_conf1' });
   assert.equal(r.headers.get('Cache-Control'), 'private, no-store');
-  assert.deepEqual(calls, ['GET /invoices/in_ada1?expand%5B%5D=payment_intent']);
+  assert.deepEqual(calls, ['GET /invoices/in_ada1?expand%5B%5D=payments', 'GET /payment_intents/pi_conf1']);
   assert.doesNotMatch(JSON.stringify(alerts(db)), /secret/, 'the secret is not stored');
-  stripe['/invoices/in_ada1'] = { body: { id: 'in_ada1', payment_intent: { id: 'pi_conf1', status: 'succeeded', client_secret: SECRET } } };
+  stripe['/payment_intents/pi_conf1'] = { body: { id: 'pi_conf1', status: 'succeeded', client_secret: SECRET } };
   assert.deepEqual((await hit(db, 'POST', `/api/billing/alerts/${id}/confirm`, [ADA, 'founder'])).body, { error: 'confirmation_not_needed' });
   assert.equal((await hit(db, 'POST', '/api/billing/alerts/nope/confirm', [ADA, 'founder'])).status, 404);
   await hook(db, 'invoice.payment_failed', renewal({ id: 'in_ada9' }));
@@ -314,8 +317,21 @@ async function strong(db: DatabaseSync, path: string, who = ADA, recent = true, 
   const text = await res.text();
   return { status: res.status, body: JSON.parse(text), text, headers: res.headers };
 }
-const recoveryInvoice = (over = {}) => ({ id: 'in_ada1', subscription: 'sub_ada', customer: 'cus_ada', status: 'open', paid: false,
-  payment_intent: { id: 'pi_recover', client_secret: SECRET, customer: 'cus_ada', status: 'requires_payment_method' }, ...over });
+/**
+ * D8510 part 2: an open renewal invoice in the shape the account's version (`2026-04-22.dahlia`, post-Basil) returns.
+ * The subscription is at `parent.subscription_details`, the payment is the default InvoicePayment in the expanded
+ * `payments` list, and the PaymentIntent is read on its own, so its stub is registered here.
+ */
+const recoveryInvoice = (over: any = {}) => {
+  const { payment_intent: pi = { id: 'pi_recover', client_secret: SECRET, customer: 'cus_ada', status: 'requires_payment_method' }, subscription = 'sub_ada', ...rest } = over;
+  stripe[`/payment_intents/${pi.id}`] = { body: pi };
+  return {
+    id: 'in_ada1', customer: 'cus_ada', status: 'open',
+    parent: { type: 'subscription_details', quote_details: null, subscription_details: { metadata: {}, subscription } },
+    payments: { object: 'list', data: [{ object: 'invoice_payment', is_default: true, status: 'open', payment: { type: 'payment_intent', payment_intent: pi.id } }] },
+    ...rest,
+  };
+};
 const activity = (db: DatabaseSync) => db.prepare("SELECT user_id, action, details FROM activity_logs WHERE action IN ('payment_refused','renewal_failed','renewal_recovered') ORDER BY id").all().map((r: any) => ({ ...r })) as any[];
 
 test('D1133 renewal actions require fresh TOTP, caller ownership and an open failed alert before Stripe', async () => {
@@ -346,7 +362,8 @@ test('D1133 Pay now reuses the existing invoice intent; Update card prepares a S
     const paid = await strong(db, `/api/billing/alerts/${id}/pay`);
     assert.equal(paid.status, 200); assert.equal(paid.body.kind, 'payment'); assert.equal(paid.body.client_secret, SECRET);
     assert.equal(paid.headers.get('Cache-Control'), 'private, no-store');
-    assert.ok(calls.every((c) => c.startsWith('GET /invoices/')));
+    assert.deepEqual(calls, ['GET /invoices/in_ada1?expand%5B%5D=payments', 'GET /payment_intents/pi_recover'],
+      'reads only: the invoice with its payments (never the removed payment_intent field), then its default PaymentIntent');
     stripe['/setup_intents'] = { body: { client_secret: 'seti_fixture_secret_synthetic' } };
     const card = await strong(db, `/api/billing/alerts/${id}/update-card`);
     assert.equal(card.status, 200); assert.equal(card.body.kind, 'setup'); assert.equal(card.body.scope, 'founder');
@@ -365,7 +382,8 @@ test('D1133 stale, mismatched and failed Stripe reads never yield a usable payme
   const db = database();
   try {
     await hook(db, 'invoice.payment_failed', renewal()); const id = alerts(db)[0].id;
-    for (const [invoice, status] of [[recoveryInvoice({ paid: true }), 409], [recoveryInvoice({ status: 'void' }), 409],
+    for (const [invoice, status] of [[recoveryInvoice({ paid: true }), 409], [recoveryInvoice({ status: 'paid' }), 409], [recoveryInvoice({ status: 'void' }), 409],
+      [recoveryInvoice({ payments: { object: 'list', data: [] } }), 409],
       [recoveryInvoice({ payment_intent: { id: 'pi_x', client_secret: SECRET, customer: 'cus_ada', status: 'succeeded' } }), 409],
       [recoveryInvoice({ customer: 'cus_foreign' }), 404], [recoveryInvoice({ subscription: 'sub_foreign' }), 404],
       [recoveryInvoice({ payment_intent: { id: 'pi_x', client_secret: SECRET, customer: 'cus_foreign', status: 'requires_action' } }), 409]]) {

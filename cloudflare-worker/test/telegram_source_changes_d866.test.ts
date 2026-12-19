@@ -12,6 +12,7 @@ import { translateSession } from '../src/services/sessionTranslation.ts';
 import { digestSession } from '../src/services/validateEngine.ts';
 import { toSegments } from '../src/services/interviewStructuring.ts';
 import { runChannelJob } from '../src/services/channels/jobs.ts';
+import { patchStatement } from './_d1_sqlite.mjs';
 import {
   INTERVIEW, ME, PROJECT, JWT_SECRET, businessMessage, call, ids, mockFetch, noSecretsSeen, ref, seen, telegramApi, tgHook, world,
 } from './_channels_fixture.ts';
@@ -234,17 +235,17 @@ test('concurrent identical edits claim once and cannot delete a fresh replacemen
   const bothRead = new Promise<void>((r) => { releaseReads = r; });
   const firstBatchDone = new Promise<void>((r) => { releaseFirstBatch = r; });
   w.env.DB.prepare = (sql: string) => {
-    const stmt = prepare(sql);
-    if (sql.includes('speaker_label, text, source_ref, model')) {
-      const all = stmt.all.bind(stmt);
-      stmt.all = async () => {
-        const out = await all();
-        if (++reads === 2) releaseReads();
-        await bothRead; // Both callers saw the old text before either claim.
-        return out;
-      };
-    }
-    return stmt;
+    return patchStatement(prepare(sql), (stmt: any) => {
+      if (sql.includes('speaker_label, text, source_ref, model')) {
+        const all = stmt.all.bind(stmt);
+        stmt.all = async () => {
+          const out = await all();
+          if (++reads === 2) releaseReads();
+          await bothRead; // Both callers saw the old text before either claim.
+          return out;
+        };
+      }
+    });
   };
   const batch = w.env.DB.batch.bind(w.env.DB); let batches = 0, freshId = 0;
   w.env.DB.batch = async (stmts: any[]) => {
@@ -335,15 +336,15 @@ test('a long source snapshot is bound once for many placements and a stale sourc
   const snapshot = [{ id, text: sourceText }];
   const prepare = w.env.DB.prepare.bind(w.env.DB); let snapshotBinds = 0;
   w.env.DB.prepare = (sql: string) => {
-    const stmt = prepare(sql);
-    if (sql.includes('INSERT INTO validate_proposals')) {
-      const bind = stmt.bind.bind(stmt);
-      stmt.bind = (...args: any[]) => {
-        snapshotBinds += args.filter((v) => v === JSON.stringify(snapshot)).length;
-        return bind(...args);
-      };
-    }
-    return stmt;
+    return patchStatement(prepare(sql), (stmt: any) => {
+      if (sql.includes('INSERT INTO validate_proposals')) {
+        const bind = stmt.bind.bind(stmt);
+        stmt.bind = (...args: any[]) => {
+          snapshotBinds += args.filter((v) => v === JSON.stringify(snapshot)).length;
+          return bind(...args);
+        };
+      }
+    });
   };
   const opts = { projectId: PROJECT, sessionId: w.sid, interviewId: INTERVIEW, runId: 'long-synthetic', userId: ME, model: 'synthetic',
     sourceSnapshot: snapshot, placements: Array.from({ length: 40 }, (_, i) => ({ kind: 'competitor_mention', payload: { name: 'Synthetic ' + i },
@@ -439,16 +440,16 @@ test('a voice append racing the deletion lookup is either suppressed or found an
   let jobRun: Promise<unknown>;
   w.env.DB.prepare = (sql: string) => {
     if (sql.includes('INSERT INTO interview_chunk_transcripts')) staged = true;
-    const stmt = prepare(sql);
-    if (sql.includes('speaker_label, text, source_ref, model')) {
-      const all = stmt.all.bind(stmt);
-      stmt.all = async () => {
-        const rows = await all();
-        releaseAppend(); await jobRun;
-        return rows;
-      };
-    }
-    return stmt;
+    return patchStatement(prepare(sql), (stmt: any) => {
+      if (sql.includes('speaker_label, text, source_ref, model')) {
+        const all = stmt.all.bind(stmt);
+        stmt.all = async () => {
+          const rows = await all();
+          releaseAppend(); await jobRun;
+          return rows;
+        };
+      }
+    });
   };
   const batch = w.env.DB.batch.bind(w.env.DB);
   w.env.DB.batch = async (stmts: any[]) => {

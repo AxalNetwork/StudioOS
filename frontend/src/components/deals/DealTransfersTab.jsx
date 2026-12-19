@@ -31,7 +31,7 @@ export default function DealTransfersTab({ dealId, canRecord, currency = 'USD' }
     setState((s) => ({ ...s, loading: true, error: false }));
     try {
       const r = await api.dealTransfers(dealId);
-      setState({ loading: false, error: false, rows: Array.isArray(r?.items) ? r.items : [] });
+      setState({ loading: false, error: false, rows: Array.isArray(r?.items) ? r.items : [], own: r?.scope === 'own' });
     } catch {
       setState({ loading: false, error: true, rows: null });
     }
@@ -48,7 +48,7 @@ export function TransfersView({ dealId, currency = 'USD', state, onRetry, canRec
   let body;
   if (state.loading && !state.rows) body = <Loading what="transfers" />;
   else if (state.error) body = <Unreadable onRetry={onRetry}>{STATES.transfers.unread}</Unreadable>;
-  else if (!state.rows.length) body = <Empty action={formOpen ? null : cta}>{STATES.transfers.empty}</Empty>;
+  else if (!state.rows.length) body = <Empty action={formOpen ? null : cta}>{state.own ? STATES.transfers.emptyOwn : STATES.transfers.empty}</Empty>;
   else {
     body = (
       <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900" data-testid="dr-transfers">
