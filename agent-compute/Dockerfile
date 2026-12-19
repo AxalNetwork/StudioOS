@@ -15,4 +15,4 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LD_LIBRARY_PATH=/usr/local/lib 
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8080
-CMD ["/usr/local/bin/python3.12", "/app/server.py"]
+CMD ["/usr/local/bin/python3.15", "/app/server.py"]
