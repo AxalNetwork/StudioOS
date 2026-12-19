@@ -458,10 +458,10 @@ export function overflowing(measures) {
 // ── Use this template ───────────────────────────────────────────────────────
 
 /**
- * What Use this template carries and what it does not, as main's apply does
- * it today (`deck_templates.ts`, `/templates/:uid/apply`): the cards as
- * stored, through a proposal. The proposal keeps the current version's theme
- * when it is kept (D898), so the template's theme is said not to carry yet.
+ * What Use this template carries and what it does not (`deck_templates.ts`,
+ * `/templates/:uid/apply`): the cards as stored, through a proposal. D8770-p4
+ * (#8770, Q4 = A): the proposal also keeps the template's theme, and Keep
+ * applies it, except a brand-kit part that is locked (D1572), which stays.
  */
 export function carryLines(read, label) {
   const n = Array.isArray(read?.cards) ? read.cards.length : 0;
@@ -470,10 +470,10 @@ export function carryLines(read, label) {
     carries: [
       ['Structure', n ? `${n} cards in ${name}’s order` : `The cards in ${name}’s order`],
       ['Placeholders', 'Bracketed words where yours go; figures from your records, or “Not recorded”'],
+      ['Theme and type', `${name}’s colours and type when you keep it; a part your brand kit locks stays yours`],
     ],
     not: [
       ['Example', `[${EXAMPLE_COMPANY}]’s words, figures and pictures`],
-      ['Theme and type', 'Not yet: the kept version takes your current version’s theme, or the default when there is none'],
       ['Art', 'No image is generated · no model runs'],
     ],
   };
