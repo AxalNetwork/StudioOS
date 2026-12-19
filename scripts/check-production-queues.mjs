@@ -57,17 +57,20 @@ export function productionConsumers(configPath) {
 /**
  * D10225: how one queue row's consumers compare with what the candidate declares.
  * `attached`, `not_attached` (no consumer at all), `other_consumer` (consumers, none
- * of them this Worker), `dead_letter_differs`, `retries_differ`, or `unreadable`.
+ * of them this Worker), `shared` (this Worker and another consumer), `dead_letter_differs`,
+ * `retries_differ` (another max_retries, or none shown), or `unreadable`.
  */
 export function consumerState(row, { script, deadLetterQueue, maxRetries }) {
   if (!Array.isArray(row?.consumers)) return 'unreadable';
   const own = row.consumers.filter(c => c?.type === 'worker' && (c.script === script || c.service === script));
   if (own.length === 0) return row.consumers.length === 0 ? 'not_attached' : 'other_consumer';
   if (own.length > 1) return 'unreadable';
+  // A second consumer beside this Worker (another script, or an HTTP pull consumer) takes some of its messages.
+  if (row.consumers.length > 1) return 'shared';
   const [consumer] = own;
   if ((consumer.dead_letter_queue || null) !== deadLetterQueue) return 'dead_letter_differs';
-  const retries = consumer.settings?.max_retries;
-  if (maxRetries !== null && retries !== undefined && retries !== maxRetries) return 'retries_differ';
+  // wrangler sends the configured max_retries; a consumer that shows none does not carry it.
+  if (maxRetries !== null && consumer.settings?.max_retries !== maxRetries) return 'retries_differ';
   return 'attached';
 }
 
