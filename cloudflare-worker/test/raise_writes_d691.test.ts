@@ -1535,7 +1535,7 @@ test('D1192: Import adds at most 50 rows a request through createProspect, logs 
     { name: 'Juno Capital', stage: 'hot' },
     { email: 'not-an-email' },
     { name: 'Harbour Again', email: 'Deals@Harbour.example.test' },
-    { name: 'Kite Partner Fund', stage: 'meeting', amount: 25000 },
+    { name: 'Kite Partner Fund', stage: 'meeting' },
   ] });
   assert.equal(res.status, 200, res.raw);
   assert.deepEqual(res.body, { created: 2, total: 5, skipped: [
